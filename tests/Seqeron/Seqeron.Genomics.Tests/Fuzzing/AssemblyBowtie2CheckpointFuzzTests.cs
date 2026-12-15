@@ -75,7 +75,17 @@ public class AssemblyBowtie2CheckpointFuzzTests
             int len = rng.Next(2000, 2200);
             string core = Mutate(rng, reference.Substring(rng.Next(reference.Length - len - 20), len), rng.Next(0, 25), rng.Next(0, 4));
             string read = local ? Random(rng, rng.Next(0, 40)) + core + Random(rng, rng.Next(0, 40)) : core;
-            if (rng.Next(5) == 0) { var c = read.ToCharArray(); for (int k = 0; k < rng.Next(1, 6); k++) c[rng.Next(c.Length)] = 'N'; read = new string(c); }
+            if (rng.Next(5) == 0)
+            {
+                var c = read.ToCharArray();
+                int nCount = rng.Next(1, 6);
+                for (int k = 0; k < nCount; k++)
+                {
+                    c[rng.Next(c.Length)] = 'N';
+                }
+
+                read = new string(c);
+            }
             if (rng.Next(2) == 0) read = ReverseComplement(read);
             total++;
             SequenceAssembler.ReadAlignment? a = null;

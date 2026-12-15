@@ -46,6 +46,9 @@ Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are search
 | `globalSeed` | integer | No | --seed global random seed (default 0). (default: 0) |
 | `placementMode` | string | No | Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local: soft-clipped mates, --ma 2, --score-min G,20,8, TLEN over the soft-clipped coordinates). (default: "end-to-end") |
 | `seedIntervalCoefficient` | number | No | -i S,1,C coefficient of the seed interval (omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null) |
+| `checkpointMinLength` | integer | No | --cp-min (cminlen, heuristic; default 2000): reads of at least this many bases use the checkpointed fill and the mini-fill backtrace (aligner_bt.cpp) instead of the full-matrix backtrace; int.MaxValue disables it. (default: 2000) |
+| `checkpointPow2` | integer | No | --cp-ival (cpow2, heuristic; default 4): a checkpoint every 2^n diagonals / rows / columns, 1..16. (default: 4) |
+| `checkpointTriangles` | boolean | No | --tri (doTri, heuristic; default false): triangular instead of square mini-fills in the checkpointed backtrace. (default: false) |
 
 ## Output Schema
 

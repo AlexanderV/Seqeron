@@ -29,7 +29,7 @@ extendSeedsPaired. R5-WP1 (F660-F668) adds `--local` (P(local=True): fill_local 
 + nextAlignment's local branch + backtraceNucleotidesLocalSseU8/I16; local oneMmSearch / exact hits; -L 20 -i S,1,0.75; Perfect = ma*len; mapq_local), the default
 SwAligner::ungappedAlign path (bt2_search.cpp doUngapped = true), the strand-aware redundancy cells of RedundantAlns::makeRuns and the paired end-to-end streaks
 (nEeFail, mateStreaks_) with the check order of extendSeedsPaired. Still not modelled: --local paired-end (mate-window local DP / otherMate with soft clips), the
-checkpointed backtrace (read length >= 2000: aligner_bt.cpp BtBranchTracer), --ignore-quals.
+--ignore-quals. R9-WP2 (F770-F779) adds the checkpointed backtrace for reads of >= 2000 bases (`ckpt_alignments`, `np_fill`, `Ckpt`, `Tracer`; `gen_ckpt`, `gen_ckpt_local`, `gen_ckpt_tri`, `genpairs_ckpt`, `genpairs_ckpt_local`; `ckpt_selftest`).
 """
 import ctypes, itertools, json, math, random, re, sys
 
@@ -3278,3 +3278,40 @@ if __name__ == "__main__" and sys.argv[1] in ("genpairs_ckpt", "genpairs_ckpt_lo
                         local=sys.argv[1] == "genpairs_ckpt_local", tag="ckpl" if sys.argv[1] == "genpairs_ckpt_local" else "ckp")
     from collections import Counter
     print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "stats", STATS)
+
+
+def ckpt_selftest():
+    """np_fill equals fill_dp / fill_local on random rectangles; with cminlen lowered to 30 the checkpointed end-to-end path (square and triangle, cpow2 2..4) returns the
+    same alignment as the full-matrix path on random 60-100 base reads (the tracer reproduces the single-path backtrace where the tie rules agree)."""
+    rng = random.Random(5)
+    for local in (False, True):
+        p = P(local=local)
+        for _ in range(8):
+            g = make_genome(rng, 300, 2)
+            read = mutate_read(rng, g, 50, rng.choice([20, 40, 60]), False, 3, 1, 1)
+            ws, we = 40, 40 + len(read) + 30
+            pen = [p.pen(40)] * len(read)
+            H, E, F = np_fill(g, ws, we, read, pen, p)
+            if local:
+                h2, e2, f2 = fill_local(g, ws, we, read, pen, p)
+                ok = all(H[i, j] == h2[i][j] and E[i, j] == e2[i][j] and F[i, j] == f2[i][j] for i in range(len(read)) for j in range(we - ws))
+            else:
+                d = fill_dp(g, ws, we, read, pen, p); st = d["stride"]
+                ok = all(H[i, j] == d["H"][(i + 1) * st + j + 1] and E[i, j] == d["E"][(i + 1) * st + j + 1] and F[i, j] == d["F"][(i + 1) * st + j + 1]
+                         for i in range(len(read)) for j in range(we - ws))
+            assert ok, "np_fill differs from the established fill"
+    same = 0
+    for tri in (False, True):
+        for t in range(30):
+            g = make_genome(rng, 900, 2)
+            L = rng.choice([60, 80, 100])
+            read = mutate_read(rng, g, rng.randrange(0, 800 - L), L, rng.random() < .5, rng.choice([2, 3, 4, 6]), rng.choice([0, 1]), rng.choice([0, 1]))
+            a = Search(g, P()).align(read, "r%d" % t)
+            q = P(); q.cminlen = 30; q.cpow2 = rng.choice([2, 3, 4]); q.tri = tri
+            b = Search(g, q).align(read, "r%d" % t)
+            same += json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+    print("np_fill == fill_dp / fill_local: ok; checkpointed == full-matrix on", same, "/ 60 end-to-end reads")
+
+
+if __name__ == "__main__" and sys.argv[1] == "ckpt_selftest":
+    ckpt_selftest()
