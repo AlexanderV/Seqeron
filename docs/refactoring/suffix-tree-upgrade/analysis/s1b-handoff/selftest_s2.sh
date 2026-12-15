@@ -26,6 +26,7 @@ echo "1. syntax and the unit tests of the Python parts"
 for f in "$HERE"/*.sh; do bash -n "$f"; expect "bash -n $(basename "$f")" $?; done
 for f in "$HERE"/*.py "$HERE"/mutation_s2/*.py; do python3 -I -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$f"; expect "python syntax $(basename "$f")" $?; done
 for t in test_s1b_check.py test_s1b_sampler.py test_s2_check.py test_s2_form.py test_s2_fasta.py test_s2_pins.py test_s2_perfcell.py test_s2_preflight.py test_s2_filelist.py; do
+  if [ "$t" = test_s2_filelist.py ] && ! git -C "$HERE" rev-parse --is-inside-work-tree > /dev/null 2>&1; then skip "$t needs the repository checkout (git): not in the image"; continue; fi
   python3 -I "$HERE/$t" > "$W/$t.log" 2>&1; trc=$?; expect "unit tests $t ($(grep -E '^Ran ' "$W/$t.log"); $(tail -1 "$W/$t.log"))" $trc
 done
 if [ -f "$HERE/../em/make_1b9e_inputs.py" ]; then python3 -I "$HERE/test_s1b_gen.py" > "$W/test_s1b_gen.log" 2>&1; trc=$?; expect "unit tests test_s1b_gen.py ($(grep -E '^Ran ' "$W/test_s1b_gen.log"))" $trc; else skip "test_s1b_gen.py needs the in-memory generators of the repository: not in the image"; fi

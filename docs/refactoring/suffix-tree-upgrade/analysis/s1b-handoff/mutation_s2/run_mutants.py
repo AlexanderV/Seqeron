@@ -72,7 +72,7 @@ def main(argv):
             survivors += not killed
             print(f'{mid} line {line}: {"killed" if killed else "SURVIVED"} {first} ({secs:.1f} s)', flush=True)
         with open(opt['--out'], 'w') as fh:
-            fh.write('# attempt %s of the 40 mutants of the S2 branches of s1b_check.py (run_mutants.py); killed = a unit test of test_s2_check.py or test_s1b_check.py failed, errored or timed out\n' % opt.get('--attempt', '1'))
+            fh.write('# attempt %s of the %d mutants of the S2 branches of s1b_check.py (run_mutants.py); killed = a unit test of test_s2_check.py or test_s1b_check.py failed, errored or timed out\n' % (opt.get('--attempt', '1'), len(rows)))
             fh.write('id\twhat\tline\tresult\tfirst failing test\tseconds\n')
             for r in rows:
                 fh.write('\t'.join(str(x) for x in r) + '\n')

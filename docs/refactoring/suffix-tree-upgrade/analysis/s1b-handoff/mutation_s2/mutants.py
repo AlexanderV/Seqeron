@@ -43,4 +43,8 @@ M = [
     ('M38', 'F1: the twin\'s DOCMAP is left out of the comparison', "            if name == 'DOCMAP':\n                continue", "            if name == 'SA':\n                continue"),
     ('M39', 'F1: without a record table the container equals the twin', "        if not requested and (run.get('container') or {}).get('sha256') != twin.get('container_sha256'):", "        if requested and (run.get('container') or {}).get('sha256') != twin.get('container_sha256'):"),
     ('M40', 'PC1: below 0.97 over 30 or more processes is a warning', "    elif ab.get('n', 0) >= PERF_CELL_MIN_PROCS and ab['median'] < PERF_CELL_MIN:", "    elif ab.get('n', 0) > PERF_CELL_MIN_PROCS and ab['median'] < PERF_CELL_MIN:"),
+    # added after the run of the table above (reason: the step --queries no and its N/A branch were written after the first 40; the table of attempt 2 stays as it was)
+    ('M41', 'Q1: a switched-off query set is not applicable', "        if run.get('queries_requested') is False:\n            rep.line('N/A', 'Q1'", "        if run.get('queries_requested') is True:\n            rep.line('N/A', 'Q1'"),
+    ('M42', 'Q1: a query set that was asked for and did not run is incomplete', "        else:\n            rep.need('Q1', 'the query set was not run')\n        return\n    problems = []", "        else:\n            rep.line('N/A', 'Q1', 'the query set was not run')\n        return\n    problems = []"),
+    ('M43', 'Q1: not_run without a form of queries is the only switch', "    if q.get('status') == 'not_run':\n        if run.get('queries_requested') is False:", "    if q.get('status') != 'not_run':\n        if run.get('queries_requested') is False:"),
 ]
