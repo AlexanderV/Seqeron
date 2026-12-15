@@ -1,17 +1,22 @@
 #!/bin/bash
 # Pre-flight of the hand-off package (work package 1b.9f). Runs INSIDE the container (or natively on Linux) and says, with numbers, whether this machine can do the run at --n symbols, and what to change.
-# usage: preflight.sh [--n N] [--kind genome|dna|rep|prot] [--quick] [--no-form]
+# usage: preflight.sh [--n N] [--kind genome|dna|rep|prot] [--quick] [--no-form] [--stage s1b|s2] [--profile full|core] [--fasta-bytes B] [--reader yes|no]
 #   --n      symbols of the run to plan for (default 3000000000); decimal suffixes k m g allowed
 #   --quick  skip the write / mmap / msync test of the data directory
 #   --have   bytes of this run that are already on the volume (the text, the files of an interrupted build): they are not needed again
+#   --stage  s1b (default: the pre-flight of the S1 package, unchanged) or s2 (S2.16: the limits of S2 (4-byte container up to 2^32 - 4 symbols, the Structure level up to 2^36, the 32-bit surface up to 2,147,483,590), the scratch of
+#            the Structure level in --work (12 bytes a symbol, 14 above 2^32 - 4), the bitmap n / 8, the profile (Full has PSI, Core has not), a FASTA input of B bytes that sits on the volume beside its cleaned text)
+#   --reader yes|no  (s2) whether the Structure level and the engine run (default yes): they decide the memory and the scratch that are counted
 # Prints [ ok ] / [warn] / [REFUSE] lines, writes $S1B_DATA/env/env.tsv (what the form takes) and ends with RESULT: OK or REFUSED. Exit code 0 = no refusal (warnings allowed), 3 = at least one refusal.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=s1blib.sh
 . "$HERE/s1blib.sh"
+# shellcheck source=s2lib.sh
+. "$HERE/s2lib.sh"
 DATA=${S1B_DATA:-/data}
 BENCH=${S1B_BENCH:-/opt/s1b/bin/bench/SuffixTree.Esa.Bench.dll}
-N=3000000000; KIND=genome; QUICK=0; WRITE=1; HAVE=0
+N=3000000000; KIND=genome; QUICK=0; WRITE=1; HAVE=0; STAGE=s1b; PROFILE=full; FASTA_BYTES=0; READER=yes
 while [ $# -gt 0 ]; do
   case $1 in
     --n) N=$(size_n "$2"); shift 2 ;;
@@ -19,6 +24,10 @@ while [ $# -gt 0 ]; do
     --quick) QUICK=1; shift ;;
     --no-form) WRITE=0; shift ;;
     --have) HAVE=$2; shift 2 ;;
+    --stage) STAGE=$2; shift 2 ;;
+    --profile) PROFILE=$2; shift 2 ;;
+    --fasta-bytes) FASTA_BYTES=$2; shift 2 ;;
+    --reader) READER=$2; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -32,8 +41,23 @@ ENVF=$ENVDIR/env.tsv
 kv() { printf '%s\t%s\n' "$1" "$2" >> "$ENVF"; }
 
 SYS=$(uname -s); UNAME=$(uname -m)
-say "S1B pre-flight  ($(date -u +%Y-%m-%dT%H:%M:%SZ))   plan for n = $N, text kind $KIND, data directory $DATA"
+say "S$([ "$STAGE" = s2 ] && echo 2 || echo 1B) pre-flight  ($(date -u +%Y-%m-%dT%H:%M:%SZ))   plan for n = $N, text kind $KIND, data directory $DATA"
 say
+case $STAGE in s1b|s2) ;; *) echo "--stage must be s1b or s2" >&2; exit 2 ;; esac
+case $PROFILE in full|core) ;; *) echo "--profile must be full or core" >&2; exit 2 ;; esac
+kv stage "$STAGE"
+if [ "$STAGE" = s2 ]; then
+  say "0. Limits of the code of S2 (IndexLimits.cs) and what this run needs of them"
+  kv limit_container4 "$S2_LIMIT_CONTAINER4"; kv limit_structure "$S2_LIMIT_STRUCTURE"; kv limit_facade "$S2_LIMIT_FACADE"
+  say "     width-4 container (what the builder writes): at most $S2_LIMIT_CONTAINER4 symbols (2^32 - 4); the Structure level: at most $S2_LIMIT_STRUCTURE (2^36); the 32-bit surface (SuffixIndexFactory.Open): at most $S2_LIMIT_FACADE, above it the long surface (OpenIndex)"
+  if [ "$N" -gt "$S2_LIMIT_CONTAINER4" ]; then
+    refuse "n = $N is above $S2_LIMIT_CONTAINER4 symbols (2^32 - 4, IndexLimits.MaxContainer4): the builder writes containers of 4-byte positions only (no builder writes width 5, owner decision O2) and refuses a longer text. Plan for n <= $S2_LIMIT_CONTAINER4 (the run of 3x10^9 is inside)"
+  else
+    ok "n = $N is inside the width-4 container ($S2_LIMIT_CONTAINER4) and the Structure level ($S2_LIMIT_STRUCTURE); $([ "$N" -gt "$S2_LIMIT_FACADE" ] && echo "above the 32-bit surface ($S2_LIMIT_FACADE): the engine step uses OpenIndex, the long surface" || echo "inside the 32-bit surface: the engine step also runs the 32-bit members")"
+  fi
+  if [ "$N" -gt "$S2_LIMIT_PACKHEAP" ]; then say "     above $S2_LIMIT_PACKHEAP symbols (2^28) RankOf and ExtendLeft are unsupported by design, and the suffix link needs the PSI section (Full profile): the engine step checks the documented refusal"; fi
+  say
+fi
 say "1. Where this runs, processor architecture, emulation"
 INC=no; { [ -f /.dockerenv ] || grep -qaE 'docker|containerd|kubepods' /proc/1/cgroup 2> /dev/null; } && INC=yes
 kv in_container "$INC"; kv arch "$UNAME"; kv kernel "$(uname -r)"
@@ -72,6 +96,11 @@ elif [ "$EFF" -ge 1000000000 ]; then warn "only $(human "$EFF") available: the b
 else refuse "only $(human "$EFF") of memory: less than the anonymous memory of the build (0.3 GB) plus a working page cache"; fi
 if [ "${SWAPT:-0}" -gt 0 ]; then warn "swap is on ($(human "$SWAPT")): under memory pressure the kernel may swap anonymous pages out, and RssAnon (resident) then reads LOWER than the memory the build asked for; a run with swap in use proves nothing about the gate. The sampler records it only as RssAnon. Prefer Docker Desktop's swap at its minimum"; fi
 if [ "$N" -le "$S1B_READER_LIMIT" ]; then STRUCT_RSS=$(awk -v n="$N" 'BEGIN { printf "%.0f", n / 8 + 40e6 }'); say "     the Structure level of the reader needs about $(human "$STRUCT_RSS") of anonymous memory at this size (a bitmap of n / 8 bytes and 34 MB of buffers; measured 42 MB at 10^7, 109 MB at 10^8): it is not the build's gate"; fi
+if [ "$STAGE" = s2 ] && [ "$READER" = yes ]; then
+  STRUCT_RSS=$(s2_struct_rss_model "$N"); BITMAP=$(s2_bitmap "$N"); kv structure_rss_model_bytes "$STRUCT_RSS"; kv bitmap_bytes "$BITMAP"
+  say "     the Structure level (stage S2) holds a bitmap of n / 8 = $(human "$BITMAP") and about 0.3 bytes a symbol of garbage of its readers: expected RssAnon peak up to $(human "$STRUCT_RSS") at this size (MEASURED 80 MB at 10^8 and 140 MB at 5x10^8, S2.15; the S2.8 note gives 1.3 GB at 3x10^9). It is the reader's cost, reported, never the build's gate of $S1B_GATE_MB MB"
+  if [ "$EFF" -lt $((STRUCT_RSS + 500000000)) ]; then refuse "only $(human "$EFF") of memory is visible and the Structure level needs up to $(human "$STRUCT_RSS") of anonymous memory (bitmap $(human "$BITMAP")) plus 0.5 GB for the rest at n = $N: more memory (Docker Desktop: Settings > Resources > Memory) or --reader no"; fi
+fi
 say
 say "4. Disk of the data directory"
 mkdir -p "$DATA" 2> /dev/null
@@ -79,15 +108,25 @@ if [ ! -d "$DATA" ] || [ ! -w "$DATA" ]; then refuse "$DATA does not exist or is
   AVAIL=$(free_bytes_of "$DATA"); SIZE=$(size_bytes_of "$DATA")
   kv disk_free_bytes "$AVAIL"; kv disk_size_bytes "$SIZE"
   say "     free: $(human "$AVAIL") of $(human "$SIZE") on the file system of the data directory"
+  if [ "$STAGE" = s2 ]; then
+    say "     need at the peak of one run (the text n x 1, the container n x $(s2_container_bpc "$KIND" "$PROFILE") ($PROFILE), the scratch of the builder n x $S1B_SCRATCH_BPC (removed when the build ends) or the scratch of the Structure level in --work n x $S2_STRUCT_SCRATCH_BPC ($S2_STRUCT_SCRATCH_BPC_WIDE above 2^32 - 4), whichever is larger, a FASTA input of $FASTA_BYTES bytes, plus 2 GB and 2 %):"
+    for n in $(printf '%s\n' 100000000 500000000 3000000000 "$N" | sort -un); do
+      nd=$(s2_need_bytes "$n" "$KIND" "$PROFILE" "$FASTA_BYTES"); say "       n = $(printf '%13s' "$n"): $(human "$nd") (text $(human "$n"), container $(human "$(awk -v n="$n" -v c="$(s2_container_bpc "$KIND" "$PROFILE")" 'BEGIN { printf "%.0f", n * c }')"), build scratch $(human $((n * S1B_SCRATCH_BPC))), Structure scratch in --work $(human "$(s2_struct_scratch "$n")"))"
+    done
+    NEED=$(s2_need_bytes "$N" "$KIND" "$PROFILE" "$FASTA_BYTES")
+    kv plan_n "$N"; kv plan_profile "$PROFILE"; kv plan_peak_bytes "$NEED"; kv plan_text_bytes "$N"; kv plan_container_bytes "$(awk -v n="$N" -v c="$(s2_container_bpc "$KIND" "$PROFILE")" 'BEGIN { printf "%.0f", n * c }')"
+    kv plan_build_scratch_bytes "$((N * S1B_SCRATCH_BPC))"; kv plan_structure_scratch_bytes "$(s2_struct_scratch "$N")"
+  else
   say "     need at the peak of one run (the text n x 1, the container n x $(container_bpc "$KIND") reserved from the start, the scratch n x $S1B_SCRATCH_BPC at its peak, reached when the suffix array is complete, plus 2 GB and 2 %):"
   for n in $(printf '%s\n' 100000000 1000000000 3000000000 "$N" | sort -un); do
     nd=$(need_bytes "$n" "$KIND"); say "       n = $(printf '%13s' "$n"): $(human "$nd") (text $(human "$n"), container $(human "$(awk -v n="$n" -v c="$(container_bpc "$KIND")" 'BEGIN { printf "%.0f", n * c }')"), scratch $(human $((n * S1B_SCRATCH_BPC))))"
   done
   NEED=$(need_bytes "$N" "$KIND")
+  fi
   if [ "$HAVE" -gt 0 ]; then NEED=$((NEED > HAVE ? NEED - HAVE : 0)); say "     $(human "$HAVE") of this run are on the volume already (the text, the files of an interrupted build): the need is $(human "$NEED") more"; fi
   if [ "$AVAIL" -ge $((NEED + NEED / 4)) ]; then ok "the run at n = $N fits with room ($(human "$AVAIL") free, $(human "$NEED") needed)"
   elif [ "$AVAIL" -ge "$NEED" ]; then warn "the run at n = $N fits barely ($(human "$AVAIL") free, $(human "$NEED") needed): a second run beside it will not"
-  else refuse "the run at n = $N needs about $(human "$NEED") and only $(human "$AVAIL") are free. Free disk (Docker Desktop: the disk image size, Settings > Resources) or plan a smaller --n"; fi
+  else refuse "the run at n = $N needs about $(human "$NEED") and only $(human "$AVAIL") are free$([ "$STAGE" = s2 ] && echo " (text $(human "$N"), container $(human "$(awk -v n="$N" -v c="$(s2_container_bpc "$KIND" "$PROFILE")" 'BEGIN { printf "%.0f", n * c }')"), scratch of the build $(human $((N * S1B_SCRATCH_BPC))) or of the Structure level in --work $(human "$(s2_struct_scratch "$N")"), whichever is larger, 2 GB + 2 %)"). Free disk (Docker Desktop: the disk image size, Settings > Resources) or plan a smaller --n"; fi
 fi
 say
 say "5. File system of the data directory (a macOS bind mount is slow and unreliable for the mapped files of the build)"
