@@ -65,7 +65,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<(int Read1, int Read2)> pairs, int k, double insertLength,
         double insertStdDev, double? expectedCoverage, int minPairCount = 5, double pairedExpFraction = 0.1,
         int minContigLength = 0, bool singleReadConnections = true, bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0,
-        bool localCorrection = true, bool velvetGraph = false, bool autoCoverageCutoff = false)
+        bool localCorrection = true, bool? velvetGraph = null, bool autoCoverageCutoff = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(pairs);
@@ -83,7 +83,7 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<string> ResolveRepeatsWithLibraries(
         IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage,
         int minPairCount = 5, double pairedExpFraction = 0.1, int minContigLength = 0, bool singleReadConnections = true,
-        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true, bool velvetGraph = false,
+        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true, bool? velvetGraph = null,
         bool autoCoverageCutoff = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
@@ -120,9 +120,14 @@ public static partial class SequenceAssembler
             if (lib.Orientation == ReadPairOrientation.SameStrand)
                 foreach (var (a, _) in lib.Pairs)
                     folded[a] = ReverseComplement(folded[a]);
-        if (velvetGraph)
+        if (velvetGraph ?? k % 2 == 1)
+        {
+            if (k % 2 == 0)
+                throw new ArgumentOutOfRangeException(nameof(k), k, "The Velvet node graph needs an odd k (velveth rejects an even k: a palindromic k-mer would be its own reverse complement).");
             return RunVelvetPebble(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
                 cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection);
+        }
+
         double cov;
         if (expectedCoverage is { } given)
             cov = given;

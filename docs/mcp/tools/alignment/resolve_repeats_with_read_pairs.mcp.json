@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64",
-  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported.",
+  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported; for an odd k the stage runs on Velvet's node graph (persistent connection list, gap markers, dubious reads, -cov_cutoff auto), velvetNodeGraph=false selects the earlier sequence model.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -93,6 +93,14 @@
       "localCorrection": {
         "type": "boolean",
         "description": "Run correctGraphLocally before every Pebble step (default true = Velvet)."
+      },
+      "velvetNodeGraph": {
+        "type": "boolean",
+        "description": "Run Pebble on Velvet's node graph (per-node read starts, persistent connection list with incremental recentering, gap markers, renumbered nodes, dubious reads); false = the earlier sequence model; omitted = node graph for odd k, earlier model for even k."
+      },
+      "autoCoverageCutoff": {
+        "type": "boolean",
+        "description": "Velvet -cov_cutoff auto (estimated_cov / 2) when coverageCutoff is 0 (node-graph Pebble only; default false)."
       }
     },
     "required": [

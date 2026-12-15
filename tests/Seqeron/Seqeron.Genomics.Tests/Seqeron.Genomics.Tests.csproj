@@ -59,6 +59,12 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_onemm_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_sat_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ungapped_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_local_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_tri_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_tri_local_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_pairs_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_pairs_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_ee_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_local_oracle.jsonl" />
     <!-- ASSEMBLY-COVER-001 (B10 R8-WP2, F740): Bowtie 2 pair with one mate rejected by the N / score / length filter (bowtie2_heuristic_oracle.py genpairs_filt). -->
