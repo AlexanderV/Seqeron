@@ -236,3 +236,6 @@ Class `SequenceAssembler_AdapterTrimmingLinked_Tests` (Unit/Alignment): `TrimAda
 
 ## R4-WP3 addendum (F492, F493)
 `SequenceAssembler_NonAsciiFold_R4WP3_Tests`: `SequenceCase_ToLowerAsciiString_FoldsAsciiOnly`, `AdapterSequence_LongS_IsNotIupacS`, `LowercaseAction_AsciiOnly`. MCP (`AssemblyR4Wp3ToolsTests`, Alignment): `FindAdapterMatch_Binding_FullOccurrence`, `FindAdapterMatch_Binding_NoAdapter_IsNull_AndCutadaptNotation`.
+
+## R10-WP12 addendum (F911): `ReadAdaptersFasta` vs cutadapt 5.2
+`SequenceAssembler_ReadAdaptersFasta_Oracle_Tests`: `ReadAdaptersFasta_EqualsCutadaptReadAdaptersFasta_OnGeneratedTexts` (300 texts of `adapters_fasta_oracle.py`: multi-line records, CRLF / lone CR, blank lines, `#` comment lines, empty and multi-word headers, indented lines, no trailing newline, text not starting with `>`), `ReadAdaptersFasta_NullText_Throws_AndEmptyTextYieldsNoRecords`.
