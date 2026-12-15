@@ -94,7 +94,10 @@ internal static partial class EmbossRepeatCommandPrograms
         graph.SetCharscale(0.3f);
 
         float xstart = 0.0f, ystart = 0.0f;
-        bool nuc = set.IsNuc;
+        // embWordMatchListConvToFeat: each table is ajFeattableNewSeq of its own sequence, i.e. ajSeqIsProt of that sequence.
+        bool[] nucs = new bool[size];
+        for (int i = 0; i < size; i++)
+            nucs[i] = !EmbossSeqType.IsProt(seqs[i].Type, seqs[i].SeqText);
         for (int i = 0; i < size; i++)
         {
             var seq1 = seqs[i];
@@ -133,14 +136,16 @@ internal static partial class EmbossRepeatCommandPrograms
                     if (i < j && dumpfeat)
                     {
                         // embWordMatchListConvToFeat
-                        string type = nuc ? "SO:0000110" : "polypeptide_region";
-                        char strand = nuc ? '+' : '\0';
+                        string type1 = nucs[i] ? "SO:0000110" : "polypeptide_region";
+                        string type2 = nucs[j] ? "SO:0000110" : "polypeptide_region";
+                        char strand1 = nucs[i] ? '+' : '\0';
+                        char strand2 = nucs[j] ? '+' : '\0';
                         var list1 = tables[i] ??= [];
                         var list2 = tables[j] ??= [];
                         foreach (var m in matchlist)
                         {
-                            list1.Add(new EmbossFeature(type, "wordmatch", m.Start1 + 1, m.Start1 + m.Length, 1.0, strand, 0, [new("note", seq2.Name)]));
-                            list2.Add(new EmbossFeature(type, "wordmatch", m.Start2 + 1, m.Start2 + m.Length, 1.0, strand, 0, [new("note", seq1.Name)]));
+                            list1.Add(new EmbossFeature(type1, "wordmatch", m.Start1 + 1, m.Start1 + m.Length, 1.0, strand1, 0, [new("note", seq2.Name)]));
+                            list2.Add(new EmbossFeature(type2, "wordmatch", m.Start2 + 1, m.Start2 + m.Length, 1.0, strand2, 0, [new("note", seq1.Name)]));
                         }
                     }
 
@@ -189,6 +194,7 @@ internal static partial class EmbossRepeatCommandPrograms
                 if (tables[i] is null)
                     continue;                                       // ajFeattableWrite of no table writes nothing
                 string residues = seqs[i].SeqText;
+                bool nuc = nucs[i];
                 var seq = new EmbossReportSequence(seqs[i].Name, seqs[i].Name, "", "", residues, 1, residues.Length, 0, false, nuc);
                 seq1out.Write(new EmbossReport(seq, tables[i]!, !nuc, nuc ? "N" : "P", TableLength: residues.Length, WriteWhenEmpty: true));
             }

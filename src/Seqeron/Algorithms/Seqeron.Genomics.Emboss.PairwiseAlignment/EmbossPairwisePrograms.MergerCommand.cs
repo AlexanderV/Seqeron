@@ -27,7 +27,7 @@ public static partial class EmbossPairwisePrograms
         if (allA is null)
             return EmbossProgramBase.Died(ctx, "asequence");
         var seqA = allA.Next()!;
-        bool protein = !EmbossSeqType.IsNuc(seqA.Type, seqA.SeqText);
+        bool protein = EmbossSeqType.IsProt(seqA.Type, seqA.SeqText);
         var allB = EmbossProgramBase.Open("merger", a, files, ctx, protein ? "stopprotein" : "nucleotide", "bsequence", single: true);
         if (allB is null)
             return EmbossProgramBase.Died(ctx, "bsequence");

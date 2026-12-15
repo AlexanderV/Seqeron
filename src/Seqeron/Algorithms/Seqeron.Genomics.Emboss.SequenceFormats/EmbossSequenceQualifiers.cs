@@ -338,7 +338,7 @@ public sealed record EmbossSequenceQualifiers
     /// <summary><c>-iquery</c>: a query on the input (<c>id</c>, <c>field:value</c>, <c>{a|b}</c>); null = not given.</summary>
     public string? QueryFields { get; init; }
 
-    /// <summary><c>-squick</c>: read only the name (a quick read of the entry); accepted, the library of 6.6.0 does not use it for files.</summary>
+    /// <summary><c>-squick</c> (<c>seqin-&gt;Minimal</c>): read the identifier and the sequence only: the swissprot reader takes the simple description of the DE lines and skips the other annotation lines (B09 WP112n, F460); the other readers do not use it.</summary>
     public bool Quick { get; init; }
 
     /// <summary><c>-ioffset</c>: the byte position of a file where the reading starts (<see cref="ParseFile"/>); 0 = the start.</summary>

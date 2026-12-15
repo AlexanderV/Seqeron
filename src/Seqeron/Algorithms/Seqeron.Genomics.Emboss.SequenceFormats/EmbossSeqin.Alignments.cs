@@ -120,7 +120,7 @@ public sealed partial class EmbossSeqin
     private static readonly Regex RegGcgWgt = new(@"[Ww][Ee][Ii][Gg][Hh][Tt]:[ \t]*([0-9.]+)", RegexOptions.CultureInvariant);
 
     // seqGcgMsfDots
-    private bool GcgMsfDots(int maxlines)
+    private bool GcgMsfDots(EmbossSeq t, int maxlines)
     {
         int nlines = 0;
         while (nlines < maxlines)
@@ -137,7 +137,12 @@ public sealed partial class EmbossSeqin
                 continue;
             if (!RegGcgChk.IsMatch(_line))
                 return false;
-            return RegGcgMsf.IsMatch(_line);
+            if (!RegGcgMsf.IsMatch(_line))
+                return false;
+            var typ = RegGcgTyp.Match(_line);
+            if (typ.Success)
+                t.Type = typ.Groups[1].Value;                    // the first sequence takes the type of the "Type: P" / "Type: N" of the header line (the others are typed by their residues)
+            return true;
         }
 
         return false;
@@ -181,7 +186,7 @@ public sealed partial class EmbossSeqin
                     t.SetNuc();
             }
 
-            if (!GcgMsfDots(5000))
+            if (!GcgMsfDots(t, 5000))
             {
                 StoreReset();
                 return false;

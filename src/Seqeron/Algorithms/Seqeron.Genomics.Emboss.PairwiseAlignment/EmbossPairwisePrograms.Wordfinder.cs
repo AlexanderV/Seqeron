@@ -62,7 +62,7 @@ public static partial class EmbossPairwisePrograms
         var qrySet = EmbossSeqset.Read("wordfinder", a.Raw("asequence") ?? "", files, a.Sequence("asequence"), ctx, "any");
         if (qrySet is null)
             return EmbossProgramBase.Died(ctx, "asequence");
-        bool protein = !qrySet.IsNuc;
+        bool protein = qrySet.IsProt;
         var trgAll = EmbossProgramBase.Open("wordfinder", a, files, ctx, protein ? "stopprotein" : "nucleotide", "bsequence");
         if (trgAll is null)
             return EmbossProgramBase.Died(ctx, "bsequence");

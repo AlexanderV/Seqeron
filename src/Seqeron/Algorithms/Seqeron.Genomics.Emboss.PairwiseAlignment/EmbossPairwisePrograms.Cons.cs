@@ -30,7 +30,7 @@ public static partial class EmbossPairwisePrograms
             set = EmbossSeqset.Read("cons", a.Raw("sequence") ?? "", files, a.Sequence("sequence"), ctx, "gapany", aligned: true);
             if (set is null)
                 return EmbossProgramBase.Died(ctx, "sequence");
-            bool protein = !set.IsNuc;
+            bool protein = set.IsProt;
             string matrixName = a.Raw("datafile") ?? (protein ? "EBLOSUM62" : "EDNAFULL");
             if (matrixName.Length == 0)
             {

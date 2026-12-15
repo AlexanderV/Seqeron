@@ -125,6 +125,7 @@ public sealed class EmbossSeqall
         all._textin.QryFields = q.QueryFields ?? "";
         all._textin.Fpos = q.Offset;
         o.Circular = q.Circular;
+        o.Minimal = q.Quick;
         o.Upper = q.Upper;
         o.Lower = q.Lower;
         o.Begin = q.Begin;

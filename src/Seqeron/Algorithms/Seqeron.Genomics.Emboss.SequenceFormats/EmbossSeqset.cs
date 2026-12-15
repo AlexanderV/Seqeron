@@ -23,6 +23,9 @@ public sealed class EmbossSeqset
     /// <summary><c>ajSeqsetIsNuc</c>: the set's type is N, or the first member holds nucleic residues.</summary>
     public bool IsNuc => Seqs.Count > 0 && EmbossSeqType.IsNucSet(Seqs[0].Type, Seqs[0].SeqText);
 
+    /// <summary><c>ajSeqsetIsProt</c> (<c>$(sequence.protein)</c>, <c>acdprotein</c>): the type of the set (that of its first member) is P, else the set is not nucleic and its first member holds protein residues (a set whose reader says P is protein although its residues are nucleic).</summary>
+    public bool IsProt => Seqs.Count > 0 && (Seqs[0].Type == "P" || (!IsNuc && EmbossSeqType.IsProt(Seqs[0].Type, Seqs[0].SeqText)));
+
     /// <summary>
     /// <c>acdSetSeqset</c>: reads the set; null when it cannot be read (the program dies with "Unable to read sequence", the messages of the library are in <paramref name="context"/>).
     /// </summary>

@@ -275,6 +275,66 @@ public sealed partial class EmbossSeqin
 
     private static void Paren(StringBuilder desc, StringBuilder? item) => desc.Append(" (").Append(item).Append(')');
 
+    // the minimal DE line of seqReadSwiss (-squick): the words of the line, "RecName:" starts the text, an unknown "Word:" is text while text is wanted, the other keys end it once there is some, "Full=" starts it when there is none, the other "Key=" fields are skipped
+    private void MinimalDescription(StringBuilder desc, ref bool dodes)
+    {
+        var a = new StrTok(_line, " ");
+        a.Next(out _);
+        while (a.Next(out string token, " ;\n\r"))
+        {
+            if (token.Length > 0 && token[^1] == ':')
+            {
+                switch (DesSwiss(token))
+                {
+                    case 1:
+                        dodes = true;
+                        break;
+                    case 0:
+                        if (dodes)
+                        {
+                            if (desc.Length > 0)
+                                desc.Append(' ');
+                            desc.Append(token);
+                        }
+
+                        break;
+                    default:
+                        if (desc.Length > 0)
+                            dodes = false;
+                        break;
+                }
+            }
+            else if (token.Contains('=') && token[0] != '=')    // ajStrFindK > 0: the first '=' is not at the start
+            {
+                switch (DessubSwiss(ref token))
+                {
+                    case 1:
+                        if (desc.Length == 0)
+                            dodes = true;
+                        break;
+                    case 0:
+                        break;
+                    default:
+                        dodes = false;
+                        break;
+                }
+
+                if (dodes)
+                {
+                    if (desc.Length > 0)
+                        desc.Append(' ');
+                    desc.Append(token);
+                }
+            }
+            else if (dodes)
+            {
+                if (desc.Length > 0)
+                    desc.Append(' ');
+                desc.Append(token);
+            }
+        }
+    }
+
     // seqReadSwiss (the full description of the entry, DE lines of the RecName / AltName / SubName / Includes / Contains / Flags form; the gene, reference, comment, cross-reference and date lines are read and not stored)
     private bool ReadSwiss(EmbossSeq t)
     {
@@ -310,6 +370,7 @@ public sealed partial class EmbossSeqin
         var full = new Desc();
         t.FullDescMulti = [];
         var desc = new StringBuilder();
+        bool dodes = _opt.Minimal;
         bool dofeat = false;
         bool tryfeat = _opt.Features && !_opt.UfoGiven;
         List<string>? featureLines = null;
@@ -343,6 +404,16 @@ public sealed partial class EmbossSeqin
             {
                 dofeat = true;
                 (featureLines ??= []).Add(Chomp(_line));
+            }
+
+            if (_opt.Minimal)
+            {
+                // -squick (seqin->Minimal): only the simple description is needed: the DE line is read by the minimal rules, every other line type (genes, taxonomy, comments, references, dates, cross references) is skipped
+                if (lineprefix == Sw.De)
+                    MinimalDescription(desc, ref dodes);
+                ok = ReadLine();
+                lineprefix = PrefixSwiss(_line);
+                continue;
             }
 
             switch (lineprefix)
@@ -694,7 +765,8 @@ public sealed partial class EmbossSeqin
 
         if (cmtstr.Length > 0)
             t.Cmtlist.Add(cmtstr);
-        t.Fulldesc = full;
+        if (!_opt.Minimal)
+            t.Fulldesc = full;
         if (dofeat)
             t.Fttable = ReadFeatureLines(featureLines!, "swissprot", t.Name);
         ok = ReadLine();
@@ -708,7 +780,7 @@ public sealed partial class EmbossSeqin
 
         if (t.Fttable is { } table)
             table.Length = t.Seq.Length;
-        if (desc.Length == 0)
+        if (desc.Length == 0 && !_opt.Minimal)
         {
             desc.Append(full.Name);
             foreach (var s in full.Short)

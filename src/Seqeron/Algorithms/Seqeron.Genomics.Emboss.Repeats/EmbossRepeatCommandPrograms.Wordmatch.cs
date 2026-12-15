@@ -27,7 +27,7 @@ internal static partial class EmbossRepeatCommandPrograms
             return EmbossProgramBase.Died(ctx, "asequence");
         // ACD type of -bsequence: "@($(acdprotein) ? stopprotein : nucleotide)" with acdprotein = $(asequence.protein) = ajSeqsetIsProt: the type of the set (that of its first member) is P, else not nucleic and protein
         // residues; a set whose reader says P (Stockholm) is protein although its residues are nucleic
-        bool acdProtein = set.Seqs.Count > 0 && (set.Seqs[0].Type == "P" || (!set.IsNuc && EmbossSeqType.IsProt(set.Seqs[0].Type, set.Seqs[0].SeqText)));
+        bool acdProtein = set.IsProt;
         var all = EmbossProgramBase.Open("wordmatch", a, files, ctx, acdProtein ? "stopprotein" : "nucleotide", "bsequence");
         if (all is null)
             return EmbossProgramBase.Died(ctx, "bsequence");

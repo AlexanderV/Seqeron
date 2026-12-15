@@ -34,7 +34,7 @@ public static partial class EmbossPairwisePrograms
 
         if (set is null)
             return EmbossProgramBase.Died(ctx, "sequences");
-        bool protein = !set.IsNuc;
+        bool protein = set.IsProt;
         IEmbossScoring matrix;
         int winsizeInt;
         EmbossGraphXy? graph;

@@ -136,6 +136,9 @@ public sealed class EmbossSeqinOptions
     /// <summary><c>-sformat</c> found no such format: the program stops ("Unknown input format").</summary>
     public bool Lower, Upper, IsNuc, IsProt, Circular;
 
+    /// <summary><c>-squick</c> (<c>seqin-&gt;Minimal</c>): the readers read the identifier and the sequence only; the swissprot reader takes the simple description of the DE lines and skips every other annotation line.</summary>
+    public bool Minimal;
+
     /// <summary>The ACD type of the sequence input: <c>gapany</c> (seqret; gaps kept) or <c>any</c> (most programs: every character that is no letter and no <c>*</c> is removed).</summary>
     public string SequenceType = "gapany";
     public int Begin, End;
@@ -1264,8 +1267,8 @@ public sealed partial class EmbossSeqin
     private static readonly Regex RegGcgDot = new(@"[.][.]", RegexOptions.CultureInvariant);
     private static readonly Regex RegGcgChk = new(@"[Cc][Hh][Ee][Cc][Kk]:[ \t]*([0-9]+)", RegexOptions.CultureInvariant);
     private static readonly Regex RegGcgLen = new(@"[Ll][Ee][Nn][Gg][Tt][Hh]:[ \t]*([0-9]+)", RegexOptions.CultureInvariant);
-    private static readonly Regex RegGcgTyp = new(@"[Tt][Yy][Pp][Ee]:[ \t]*([NP])", RegexOptions.CultureInvariant);
     private static readonly Regex RegGcgNam = new(@"[^ \t>]+", RegexOptions.CultureInvariant);
+    private static readonly Regex RegGcgTyp = new(@"[Tt][Yy][Pp][Ee]:[ \t]*([NP])", RegexOptions.CultureInvariant);
     private static readonly Regex RegGcgMsf = new(@"[Mm][Ss][Ff]:[ \t]*([0-9]+)", RegexOptions.CultureInvariant);
 
     // seqGcgDots: the line with ".." and "Check:" (searched over at most maxlines lines)
