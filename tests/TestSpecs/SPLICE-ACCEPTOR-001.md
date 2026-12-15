@@ -69,7 +69,7 @@
 | `FindBranchPoints(sequence, searchStart, searchEnd, minScore[, BranchPointModel])` | SpliceSitePredictor | Canonical | yUnAy (default) / UACUAAC |
 | `FindAcceptorBranchPoint(sequence, acceptorAgPosition, minScore)` | SpliceSitePredictor | Canonical | best yUnAy 18–40 nt upstream + PPT fraction |
 | `ScoreAcceptorMaxEnt(window)` | SpliceSitePredictor | Canonical | MaxEntScan score3ss |
-| `ScoreAcceptorSiteShapiroSenapathy`, `ScoreAcceptorSiteMaxEnt`, `ScoreU12AcceptorSite`, `ScoreBranchPointConsensus` | SpliceSitePredictor | Internal | tested via the public scanners |
+| `ScoreAcceptorSiteShapiroSenapathy`, `ScoreAcceptorSiteMaxEnt`, `U12BranchBitsAt`, `ScoreBranchPointConsensus` | SpliceSitePredictor | Internal | tested via the public scanners; public `U12BranchLogOdds` tested directly (oracle-locked) |
 
 ---
 
@@ -77,7 +77,7 @@
 
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
-| INV-1 | S&S / U12 Score ∈ [0, 1] (MaxEnt in bits) | Yes | (t−l)/(h−l) halves; matches/9 |
+| INV-1 | S&S / U12 Score ∈ [0, 1] (MaxEnt in bits) | Yes | (t−l)/(h−l) halves; logistic of the U12 branch-site log-odds |
 | INV-2 | Confidence ∈ [0, 1] | Yes | clamp / logistic |
 | INV-3 | AG sites have Type = Acceptor | Yes | |
 | INV-4 | U12 candidates (AC/AG) have Type = U12Acceptor | Yes | |
@@ -109,7 +109,7 @@
 | M5 | all-U 1.0 > all-A 0.5171875 | | S&S |
 | M6–M9 | ranges, DNA≡RNA, case | | |
 | M10 | two AG 1.0/1.0; shadowed AG eliminated, first 0.9423076923… | | S&S |
-| S1 | U12 branch site at distance 8 → 1.0 at pos 16; window 8/21 in, 7/22 out; GT-AG U12 reported as both; 8/9 partial | | Brock 2008, Levine & Durbin 2001 |
+| S1 | U12 branch site at distance 8 → logistic of 12.91965171387989 bits at pos 16; window 8/21 in (12.92 bits), 7/22 out (-5.56 / -8.82 bits); GT-AG U12 reported as both; one-mismatch 7.158884739188345 bits (numpy oracle) | | Brock 2008, Levine & Durbin 2001; IAOD-trained log-odds (B11 F63) |
 | S2–S5, C1 | defaults, position, motif, threshold, < 12 upstream nt | | |
 | C2 | independent best-8-of-10 recomputation (363, 57, 377) | 0.978125 | S&S |
 | C3 | N inside window → no site; N outside → 1.0 | | full window |
@@ -140,7 +140,7 @@ All previously documented assumptions have been resolved:
 |---|-------------------|------------|----------|
 | 1 | PWM weights approximate | **Superseded (B11 F27)** — the 8-offset PWM had no table source; replaced by the S&S (1987) Table 1 3' ss score | S&S (1987) Table 1, Methods |
 | 2 | Normalization formula implementation-specific | **Superseded (B11 F27)** — published S&S formula, score/100 | S&S (1987) Methods |
-| 3 | U12 acceptor scoring | **Superseded (B11 F29)** — the YCCAC (1, 1, 0.5) + PPT /3.5 weights had no source; replaced by the UUCCUUAAC branch-site match fraction 8–21 nt upstream | Brock (2008), Levine & Durbin (2001), Turunen (2013) |
+| 3 | U12 acceptor scoring | **Superseded (B11 F29)** — the YCCAC (1, 1, 0.5) + PPT /3.5 weights had no source; replaced by the UUCCUUAAC branch-site match fraction 8–21 nt upstream; since B11 F63 (A9) the IAOD-trained U12-vs-U2 branch-site log-odds (EM-learned matrix, same window) | Brock (2008), Levine & Durbin (2001), Turunen (2013), Moyer (2020) |
 | 4 | Branch-point detection (consensus + window + weights) | **Resolved** — `FindAcceptorBranchPoint` uses the yUnAy consensus, 18–40 nt window, and per-position conservation weights all from Gao et al. (2008), corroborated by Mercer et al. (2015). No invented constants | Gao et al. (2008), Mercer et al. (2015) |
 | 5 | MaxEntScan score3ss model (tables + factorisation) | **Resolved** — `ScoreAcceptorMaxEnt` embeds the precomputed probability tables and applies the published factorisation from the MIT-licensed maxentpy port; reproduces the documented 2.89/8.19/-0.08 worked examples exactly. No invented or guessed values | Yeo & Burge (2004); maxentpy (MIT) |
 

@@ -63,9 +63,12 @@ public class FindDonorSitesTests
     [Test]
     public void FindDonorSites_U12_GTAG_ReportedWhenNonCanonical()
     {
-        // /GTATCCTT matches /RTATCCTY at 8/8; the U2 S&S score (376/548 = 0.686) is below 0.9.
-        var result = AnnotationTools.FindDonorSites("CAGGTATCCTTA", minScore: 0.9, includeNonCanonical: true);
-        Assert.That(result.Sites.Select(s => s.Type), Is.EquivalentTo(new[] { "U12Donor" }));
+        // /GTATCCTTTTGA: U12-vs-U2 log-odds 15.084069960696798 bits (score 0.99997); the U2 S&S score (376/548 = 0.686) is below 0.9.
+        // (The AT at position 5 is a second, far weaker candidate: filtered by position.)
+        var result = AnnotationTools.FindDonorSites("CAGGTATCCTTTTGACC", minScore: 0.9, includeNonCanonical: true);
+        Assert.That(result.Sites.Where(s => s.Position == 3).Select(s => s.Type), Is.EquivalentTo(new[] { "U12Donor" }));
+        Assert.That(result.Sites.Single(s => s.Type == "U12Donor" && s.Position == 3).Score,
+            Is.EqualTo(1.0 / (1.0 + Math.Pow(2.0, -15.084069960696798))).Within(1e-12));
     }
 
     [Test]

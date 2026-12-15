@@ -183,52 +183,54 @@ public class SpliceSitePredictorMutationTests
 
     #endregion
 
-    #region U12 minor-spliceosome donor — /RUAUCCUY consensus (matches/8)
+    #region U12 minor-spliceosome donor — U12-vs-U2 log-odds of the first 12 intron nt (B11 F63)
+
+    private static double U12Score(double bits) => 1.0 / (1.0 + Math.Pow(2.0, -bits));
 
     [Test]
-    public void FindDonorSites_U12_PerfectConsensus_ScoreIsExactlyOne()
+    public void FindDonorSites_U12_ConsensusWindow_ScoreIsLogisticOfOracleBits()
     {
-        // U12 donor scored against /RUAUCCUY (+1..+8; Sharp & Burge 1997) ⇒ 8/8 = 1.0.
-        const string seq = "AUAUCCUUAA";
-        var site = FindDonorSites(seq, minScore: 1.0, includeNonCanonical: true)
-            .Single(s => s.Type == SpliceSiteType.U12Donor);
-        Assert.That(site.Score, Is.EqualTo(1.0).Within(Tol));   // kills U12 score>minScore boundary
+        // /AUAUCCUUUUGA = 21.598580603723185 bits (numpy oracle) ⇒ logistic 0.99999968...
+        const string seq = "ATATCCTTTTGAA";
+        var site = FindDonorSites(seq, minScore: 0.5, includeNonCanonical: true)
+            .Single(s => s.Type == SpliceSiteType.U12Donor && s.Position == 0);
+        Assert.That(site.Score, Is.EqualTo(U12Score(21.598580603723185)).Within(Tol));
         Assert.That(site.Position, Is.EqualTo(0));
     }
 
     [Test]
-    public void FindDonorSites_U12_OneMismatch_ScoreIsSevenEighths()
+    public void FindDonorSites_U12_OneMismatch_ScoreIsLogisticOfOracleBits()
     {
-        // +6 C→G ⇒ 7 matches / 8. A '!=' mismatch-count mutant gives 1/8.
-        const string seq = "AUAUCGUCAA";
+        // +6 C→G ⇒ 10.87116583280065 bits.
+        const string seq = "ATATCGTTTTGAA";
         var site = FindDonorSites(seq, minScore: 0.5, includeNonCanonical: true)
-            .Single(s => s.Type == SpliceSiteType.U12Donor);
-        Assert.That(site.Score, Is.EqualTo(7.0 / 8.0).Within(Tol));
+            .Single(s => s.Type == SpliceSiteType.U12Donor && s.Position == 0);
+        Assert.That(site.Score, Is.EqualTo(U12Score(10.87116583280065)).Within(Tol));
     }
 
     #endregion
 
-    #region U12 minor-spliceosome acceptor — branch site UUCCUUAAC (matches/9)
+    #region U12 minor-spliceosome acceptor — branch-site log-odds (UUCCUUAAC matrix)
 
     [Test]
-    public void FindAcceptorSites_U12_MaxConsensus_ScoreIsExactlyOne()
+    public void FindAcceptorSites_U12_MaxConsensus_ScoreIsLogisticOfOracleBits()
     {
-        // Branch A (index 8) 8 nt upstream of the terminal C (index 16) ⇒ 9/9.
+        // Branch A (index 8) 8 nt upstream of the terminal C (index 16) ⇒ 12.91965171387989 bits.
         const string seq = "GUUCCUUAACGGGGGACGGG";
         var site = FindAcceptorSites(seq, minScore: 0.5, includeNonCanonical: true)
             .Single(s => s.Type == SpliceSiteType.U12Acceptor);
-        Assert.That(site.Score, Is.EqualTo(1.0).Within(Tol));
+        Assert.That(site.Score, Is.EqualTo(U12Score(12.91965171387989)).Within(Tol));
         Assert.That(site.Position, Is.EqualTo(16));
     }
 
     [Test]
-    public void FindAcceptorSites_U12_PartialConsensus_ScoreIsExactFraction()
+    public void FindAcceptorSites_U12_PartialConsensus_ScoreIsLogisticOfOracleBits()
     {
-        // UUCCUUAAC → UUCGUUAAC (one mismatch) ⇒ 8/9; no other placement matches better.
+        // UUCCUUAAC → UUCGUUAAC (one mismatch) ⇒ 5.5176534348942035 bits; no other placement scores better.
         const string seq = "GUUCGUUAACGGGGGACGGG";
         var site = FindAcceptorSites(seq, minScore: 0.0, includeNonCanonical: true)
             .Single(s => s.Type == SpliceSiteType.U12Acceptor);
-        Assert.That(site.Score, Is.EqualTo(8.0 / 9.0).Within(Tol));
+        Assert.That(site.Score, Is.EqualTo(U12Score(5.5176534348942035)).Within(Tol));
     }
 
     #endregion
@@ -443,9 +445,9 @@ public class SpliceSitePredictorMutationTests
     [Test]
     public void FindAcceptorSites_U12_ScoreEqualToMinScore_IsIncluded()
     {
-        // U12 acceptor max consensus score 1.0; minScore == 1.0 ⇒ '>=' keeps, '>' drops.
+        // U12 acceptor consensus score U12Score(12.91965171387989); minScore == that score ⇒ '>=' keeps, '>' drops.
         const string seq = "GUUCCUUAACGGGGGACGGG";
-        var sites = FindAcceptorSites(seq, minScore: 1.0, includeNonCanonical: true)
+        var sites = FindAcceptorSites(seq, minScore: SpliceSitePredictor.U12SiteScore(SpliceSitePredictor.U12BranchLogOdds(seq[..17])), includeNonCanonical: true)
             .Where(s => s.Type == SpliceSiteType.U12Acceptor).ToList();
         Assert.That(sites, Has.Count.EqualTo(1));
     }
@@ -472,12 +474,12 @@ public class SpliceSitePredictorMutationTests
     [Test]
     public void FindDonorSites_U12_DonorAtEnd_MotifBoundIsInclusive()
     {
-        // AU donor at position 0 with position+8 == length: the inclusive 'position+8 <= length'
-        // keeps the 8-nt window; a strict '<' mutant drops the site.
-        var sites = FindDonorSites("AUAUCCUU", minScore: 0.5, includeNonCanonical: true)
+        // AU donor at position 0 with position+12 == length: the inclusive 'position+12 <= length'
+        // keeps the 12-nt window; a strict '<' mutant drops the site.
+        var sites = FindDonorSites("AUAUCCUUUUGA", minScore: 0.5, includeNonCanonical: true)
             .Where(s => s.Type == SpliceSiteType.U12Donor).ToList();
         Assert.That(sites, Has.Count.EqualTo(1));
-        Assert.That(sites[0].Score, Is.EqualTo(1.0).Within(Tol));
+        Assert.That(sites[0].Score, Is.EqualTo(U12Score(21.598580603723185)).Within(Tol));
     }
 
     #endregion
@@ -487,33 +489,33 @@ public class SpliceSitePredictorMutationTests
     [Test]
     public void FindAcceptorSites_U12_MinusOnePositionDrivesFirstC()
     {
-        // Distance 8 (window minimum): the consensus placement is scored ⇒ 1.0; a '>' / 'd+1'
+        // Distance 8 (window minimum): the consensus placement is scored ⇒ 12.91965171387989 bits; a '>' / 'd+1'
         // mutant on the lower bound would miss it.
         const string seq = "GUUCCUUAACGGGGGACGGG";
         var site = FindAcceptorSites(seq, minScore: 0.0, includeNonCanonical: true)
             .Single(s => s.Type == SpliceSiteType.U12Acceptor);
-        Assert.That(site.Score, Is.EqualTo(1.0).Within(Tol));
+        Assert.That(site.Score, Is.EqualTo(U12Score(12.91965171387989)).Within(Tol));
     }
 
     [Test]
     public void FindAcceptorSites_U12_MinusTwoPositionDrivesSecondC()
     {
-        // Distance 21 (window maximum) ⇒ 1.0; '<' on the upper bound would miss it.
+        // Distance 21 (window maximum) ⇒ 12.91965171387989 bits; '<' on the upper bound would miss it.
         string seq = "G" + "UUCCUUAAC" + new string('G', 18) + "AC" + "GGG";
         var site = FindAcceptorSites(seq, minScore: 0.0, includeNonCanonical: true)
             .Single(s => s.Type == SpliceSiteType.U12Acceptor);
-        Assert.That(site.Score, Is.EqualTo(1.0).Within(Tol));
+        Assert.That(site.Score, Is.EqualTo(U12Score(12.91965171387989)).Within(Tol));
     }
 
     [Test]
     public void FindAcceptorSites_U12_MinusThreePositionDrivesPyrimidine()
     {
-        // Distance 22 is outside the window: best in-window placement matches 4/9 (GGGGGGGAC vs
-        // UUCCUUAAC: A@6, A@7, C@8 … ) ⇒ 4/9.
+        // Distance 22 is outside the window: only poor in-window placements ⇒ -8.822862543811805 bits
+        // (not the 12.92-bit consensus).
         string seq = "G" + "UUCCUUAAC" + new string('G', 19) + "AC" + "GGG";
         var site = FindAcceptorSites(seq, minScore: 0.0, includeNonCanonical: true)
             .Single(s => s.Type == SpliceSiteType.U12Acceptor);
-        Assert.That(site.Score, Is.EqualTo(4.0 / 9.0).Within(Tol));
+        Assert.That(site.Score, Is.EqualTo(U12Score(-8.822862543811805)).Within(Tol));
     }
 
     #endregion

@@ -376,13 +376,17 @@ public class SpliceSitePredictor_AcceptorSite_Tests
 
     #endregion
 
-    #region S1: U12 acceptor — U12 branch site UUCCUUAAC (Brock et al. 2008; Levine & Durbin 2001)
+    #region S1: U12 acceptor — U12-vs-U2 branch-site log-likelihood ratio (UUCCUUAAC; Brock et al. 2008; Levine & Durbin 2001; B11 F63)
+
+    // Expected bits come from the independent numpy oracle (docs/Evidence/SPLICE-PREDICT-001/u12_oracle.py);
+    // Score = Confidence = 2^b / (1 + 2^b). 12.91965171387989 bits = the consensus branch site UUCCUUAAC.
+    private static double U12Score(double bits) => 1.0 / (1.0 + Math.Pow(2.0, -bits));
 
     [Test]
     public void FindAcceptorSites_U12AcceptorYCCAC_DetectedWhenNonCanonicalEnabled()
     {
         // Consensus U12 branch site UUCCUUAAC, branch A (second A) at index 8; AT-AC terminus with
-        // the terminal C at index 16 → branch-to-acceptor distance 8 (window 8-21) → 9/9 = 1.0.
+        // the terminal C at index 16 → branch-to-acceptor distance 8 (window 8-21) → 12.91965171387989 bits.
         string sequence = "GUUCCUUAACGGGGGACGGG";
 
         var u12Sites = FindAcceptorSites(sequence, minScore: 0.1, includeNonCanonical: true)
@@ -392,15 +396,16 @@ public class SpliceSitePredictor_AcceptorSite_Tests
         {
             Assert.That(u12Sites, Has.Count.EqualTo(1));
             Assert.That(u12Sites[0].Position, Is.EqualTo(16), "Position = index of the terminal C of AC");
-            Assert.That(u12Sites[0].Score, Is.EqualTo(1.0));
+            Assert.That(u12Sites[0].Score, Is.EqualTo(U12Score(12.91965171387989)).Within(1e-12));
+            Assert.That(u12Sites[0].Confidence, Is.EqualTo(u12Sites[0].Score));
         });
     }
 
-    [TestCase(4, 0.4444444444444444)]  // distance 7 → consensus out of window
-    [TestCase(5, 1.0)]                 // distance 8 (window start)
-    [TestCase(18, 1.0)]                // distance 21 (window end)
-    [TestCase(19, 0.4444444444444444)] // distance 22 → out of window
-    public void FindAcceptorSites_U12_BranchSiteDistanceWindow_8To21(int spacer, double expected)
+    [TestCase(4, -5.563409593765423)]   // distance 7 → consensus out of window; best in-window placement
+    [TestCase(5, 12.91965171387989)]    // distance 8 (window start)
+    [TestCase(18, 12.91965171387989)]   // distance 21 (window end)
+    [TestCase(19, -8.822862543811805)]  // distance 22 → out of window
+    public void FindAcceptorSites_U12_BranchSiteDistanceWindow_8To21(int spacer, double expectedBits)
     {
         string sequence = "G" + "UUCCUUAAC" + new string('G', spacer) + "AC" + "GGG";
         int last = 1 + 9 + spacer + 1;
@@ -408,7 +413,7 @@ public class SpliceSitePredictor_AcceptorSite_Tests
         var site = FindAcceptorSites(sequence, 0.0, true)
             .Single(s => s.Type == SpliceSiteType.U12Acceptor && s.Position == last);
 
-        Assert.That(site.Score, Is.EqualTo(expected).Within(1e-15));
+        Assert.That(site.Score, Is.EqualTo(U12Score(expectedBits)).Within(1e-12));
     }
 
     [Test]
@@ -424,18 +429,18 @@ public class SpliceSitePredictor_AcceptorSite_Tests
             {
                 (21, SpliceSiteType.Acceptor), (21, SpliceSiteType.U12Acceptor)
             }));
-            Assert.That(sites[1].Score, Is.EqualTo(1.0));
+            Assert.That(sites[1].Score, Is.EqualTo(U12Score(12.91965171387989)).Within(1e-12));
         });
     }
 
     [Test]
-    public void FindAcceptorSites_U12_PartialBranchSite_ExactFraction()
+    public void FindAcceptorSites_U12_PartialBranchSite_ExactLogOdds()
     {
-        // UUCCAUAAC: one mismatch (-3 relative to branch A) → 8/9.
+        // UUCCAUAAC: one mismatch (-3 relative to branch A) → 7.158884739188345 bits (oracle).
         var site = FindAcceptorSites("GUUCCAUAACGGGGGGGGGGACGGG", 0.0, true)
             .Single(s => s.Type == SpliceSiteType.U12Acceptor && s.Position == 21);
 
-        Assert.That(site.Score, Is.EqualTo(8.0 / 9).Within(1e-15));
+        Assert.That(site.Score, Is.EqualTo(U12Score(7.158884739188345)).Within(1e-12));
     }
 
     #endregion

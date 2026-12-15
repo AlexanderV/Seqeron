@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.FindDonorSites",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L445",
-  "description": "Find candidate 5' (donor) splice sites: GU/GT (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over positions -2..+6 (published 0-100 score / 100) or with MaxEntScan score5 (bits); optional U12-type /RTATCCTY donors. Position = index of the G of GT (first intron nt).",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L436",
+  "description": "Find candidate 5' (donor) splice sites: GU/GT (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over positions -2..+6 (published 0-100 score / 100) or with MaxEntScan score5 (bits); optional U12-type donors (AT/GT start scored by the U12-vs-U2 log-likelihood ratio of the first 12 intron nt, IAOD-trained; Score = 2^bits/(1+2^bits)). Position = index of the G of GT (first intron nt).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,12 +17,12 @@
       },
       "minScore": {
         "type": "number",
-        "description": "Minimum score: [0,1] for shapiro-senapathy / U12, bits for maxent",
+        "description": "Minimum score: [0,1] for shapiro-senapathy and U12 (2^b/(1+2^b) of the U12 log-odds b), bits for maxent",
         "default": 0.5
       },
       "includeNonCanonical": {
         "type": "boolean",
-        "description": "Include GC donors and U12-type (/RTATCCTY, AT or GT start) donors",
+        "description": "Include GC donors and U12-type (AT or GT start, U12-vs-U2 log-odds) donors",
         "default": false
       },
       "model": {
@@ -75,7 +75,7 @@
             },
             "score": {
               "type": "number",
-              "description": "S&S score [0,1], U12 match fraction, or MaxEntScan bits"
+              "description": "S&S score [0,1], U12 logistic of the log-odds (2^b/(1+2^b)), or MaxEntScan bits"
             },
             "confidence": {
               "type": "number"

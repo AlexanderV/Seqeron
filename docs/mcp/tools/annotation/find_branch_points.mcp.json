@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.FindBranchPoints",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L768",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L761",
   "description": "Find branch-point candidates: human yUnAy (Gao et al. 2008; conservation-weighted match of y@-3, U@-2, A@0, y@+1, score [0,1]) or yeast UACUAAC (match fraction). Position = index of the branch adenosine position; motifs with non-ACGTU characters are skipped.",
   "inputSchema": {
     "type": "object",

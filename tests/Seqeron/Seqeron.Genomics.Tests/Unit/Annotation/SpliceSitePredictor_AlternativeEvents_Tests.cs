@@ -177,47 +177,47 @@ public class SpliceSitePredictor_AlternativeEvents_Tests
             Is.EqualTo(AllThree));
     }
 
-    // ---- PredictIntrons(u12MinSiteScore) ---------------------------------------------------------------------
+    // ---- PredictIntrons(u12MinSiteScore) — legacy 0-1 cut-off on the U12SiteScore scale (B11 F63) ----------------
 
-    // U12-like GU..AG intron: /GUAUGGUU donor (6 of 8 positions of /RTATCCTY), UUCCUUAAC branch site 12 nt upstream of AG.
+    // U12-type GU..AG intron: /GUAUCCUUUUGA donor (15.084069960696798 bits), UUCCUUAAC branch site 15 nt upstream of the
+    // last intron nucleotide (12.91965171387989 bits; numpy oracle).
     private static readonly string U12LikeGuAg =
-        C(30) + "GUAUGGUU" + new string('G', 20) + "UUCCUUAAC" + "GGGGGGGGGGGG" + "AG" + C(30);
+        C(30) + "GUAUCCUUUUGA" + new string('G', 20) + "UUCCUUAAC" + "GGGGGGGGGGGG" + "AG" + C(30);
+
+    private static string TypeOf(string seq, double u12MinSiteScore, int start = 30) =>
+        SpliceSitePredictor.PredictIntrons(seq, 30, 100000, 0.3, u12MinSiteScore)
+            .Single(i => i.Start == start && i.End == seq.Length - 31).Type.ToString();
 
     [Test]
     public void PredictIntrons_U12MinSiteScore_FlipsGuAgIntronBetweenU12AndU2()
     {
-        var u12 = SpliceSitePredictor.PredictIntrons(U12LikeGuAg, 30, 100000, 0.3, 0.7).Single(i => i.Start == 30);
-        Assert.That(u12.Type, Is.EqualTo(SpliceSitePredictor.IntronType.U12));
-        double weakest = Math.Min(u12.DonorSite.Score, u12.AcceptorSite.Score);
-        Assert.That(weakest, Is.GreaterThanOrEqualTo(0.7));
-
-        // Threshold at the weakest U12 site score: still U12; just above it: the same Start/End is typed U2.
-        var atThreshold = SpliceSitePredictor.PredictIntrons(U12LikeGuAg, 30, 100000, 0.3, weakest).Single(i => i.Start == 30 && i.End == u12.End);
-        Assert.That(atThreshold.Type, Is.EqualTo(SpliceSitePredictor.IntronType.U12));
-        var above = SpliceSitePredictor.PredictIntrons(U12LikeGuAg, 30, 100000, 0.3, Math.BitIncrement(weakest))
-            .Single(i => i.Start == 30 && i.End == u12.End);
-        Assert.That(above.Type, Is.EqualTo(SpliceSitePredictor.IntronType.U2));
-        Assert.That(above.Type, Is.Not.EqualTo(SpliceSitePredictor.IntronType.U12));
-        Assert.That(above.Score, Is.Not.EqualTo(u12.Score));
+        // Legacy parameter p: both log-odds must exceed log2(p / (1 - p)) bits. Branch site 12.92 bits (p = 0.99987),
+        // donor 15.08 bits: p = 0.9998 (12.29 bits) keeps U12, p = 0.9999 (13.29 bits) flips the same Start/End to U2.
+        Assert.That(TypeOf(U12LikeGuAg, 0.0), Is.EqualTo("U12"));
+        Assert.That(TypeOf(U12LikeGuAg, 0.5), Is.EqualTo("U12"));
+        Assert.That(TypeOf(U12LikeGuAg, 0.9998), Is.EqualTo("U12"));
+        Assert.That(TypeOf(U12LikeGuAg, 0.9999), Is.EqualTo("U2"));
+        Assert.That(TypeOf(U12LikeGuAg, 1.0), Is.EqualTo("U2"), "1 = no U12 call");
     }
 
     [Test]
-    public void PredictIntrons_U12MinSiteScore_DefaultOverloadUses075()
+    public void PredictIntrons_U12MinSiteScore_DefaultOverloadUsesDataDerivedThresholds()
     {
         var viaDefault = SpliceSitePredictor.PredictIntrons(U12LikeGuAg, 30, 100000, 0.3).Select(i => (i.Start, i.End, i.Type)).ToList();
-        var viaExplicit = SpliceSitePredictor.PredictIntrons(U12LikeGuAg, 30, 100000, 0.3, 0.75).Select(i => (i.Start, i.End, i.Type)).ToList();
-        Assert.That(viaDefault, Is.EqualTo(viaExplicit));
+        var viaThresholds = SpliceSitePredictor.PredictIntrons(U12LikeGuAg, 30, 100000, 0.3,
+            SpliceSitePredictor.U12TypingThresholds.Default).Select(i => (i.Start, i.End, i.Type)).ToList();
+        Assert.That(viaDefault, Is.EqualTo(viaThresholds));
+        Assert.That(viaDefault.Single(i => i.Start == 30 && i.End == U12LikeGuAg.Length - 31).Type,
+            Is.EqualTo(SpliceSitePredictor.IntronType.U12));
     }
 
     [Test]
     public void PredictIntrons_U12MinSiteScore_AuAcIntronVanishesWhenThresholdAboveItsSites()
     {
         // AU-AC has no U2 reading (donor must be GU/GC), so raising the threshold removes the intron.
-        string seq = C(30) + "AUAUCCUU" + new string('G', 20) + "UUCCUUAAC" + "GGGGGGGGGGGG" + "AC" + C(30);
-        var u12 = SpliceSitePredictor.PredictIntrons(seq, 30, 100000, 0.5, 0.75).Single(i => i.Type == SpliceSitePredictor.IntronType.U12);
-        double weakest = Math.Min(u12.DonorSite.Score, u12.AcceptorSite.Score);
-        Assert.That(SpliceSitePredictor.PredictIntrons(seq, 30, 100000, 0.5, weakest)
+        string seq = C(30) + "AUAUCCUUUUGA" + new string('G', 20) + "UUCCUUAAC" + "GGGGGGGGGGGG" + "AC" + C(30);
+        Assert.That(SpliceSitePredictor.PredictIntrons(seq, 30, 100000, 0.5, 0.5)
             .Any(i => i.Type == SpliceSitePredictor.IntronType.U12), Is.True);
-        Assert.That(SpliceSitePredictor.PredictIntrons(seq, 30, 100000, 0.5, Math.BitIncrement(weakest)), Is.Empty);
+        Assert.That(SpliceSitePredictor.PredictIntrons(seq, 30, 100000, 0.5, 1.0), Is.Empty);
     }
 }

@@ -105,8 +105,8 @@ The current intron-pairing and classification rules are:
 | Intron length | `acceptor.Position - donor.Position + 1` |
 | Candidate acceptance | Length in range and combined score `>= minScore` |
 | U2 / GC-AG score | `(donor + acceptor + branch) / 3`, branch term 0 when no branch point (fixed term set: a branch point can only raise the score) |
-| U12 score | `(U12 donor + U12 branch-site acceptor) / 2` |
-| U12 intron type | Only when BOTH the U12 donor (/RUAUCCUY) and the U12 acceptor (UUCCUUAAC branch site 8-21 nt upstream) score >= max(`minScore`, 0.75) with AU-AC or GU-AG termini; takes precedence over U2 for the same coordinates (overload `PredictIntrons(..., u12MinSiteScore)`) |
+| U12 score | `(U12 donor + U12 branch-site acceptor) / 2` of the 0-1 site scores `2^b/(1+2^b)` (b = U12-vs-U2 log-odds in bits) |
+| U12 intron type | Only when BOTH the U12-vs-U2 donor log-odds (`U12DonorLogOdds`, first 12 intron nt) and branch-site log-odds (`U12BranchLogOdds`, UUCCUUAAC-type matrix 8-21 nt upstream) exceed the data-derived `U12TypingThresholds.Default` (donor > 7.0 bits, branch > 0.75 bits; strict), their 0-1 scores are >= `minScore`, and the termini are AU-AC or GU-AG; takes precedence over U2 for the same coordinates. Overloads: `PredictIntrons(..., U12TypingThresholds)`; legacy `PredictIntrons(..., double u12MinSiteScore)` = 0-1 cut-off on the site-score scale, i.e. both log-odds > log2(p/(1-p)) bits (B11 F63) |
 | `GcAg` intron type | `GC` donor + `AG` acceptor |
 | `U2` intron type | `GU` donor + `AG` acceptor |
 | Coordinates | 0-based inclusive; `Start` = first intron nt (donor G/A), `End` = last intron nt (acceptor G/C) |
@@ -161,7 +161,7 @@ The current intron-pairing and classification rules are:
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | The intron score has no published form; a fixed term set (branch term 0 when absent) is used. | Behavior | A branch point can only raise the score. | accepted | B11 F33. |
-| 2 | The U12 site-score cut-off 0.75 is a heuristic (the former 500 nt / 0.8 retained-intron cut-offs were removed, B11 F43). | Behavior | Tunable (`u12MinSiteScore` overload). | accepted | No published cut-off for fraction-of-consensus scores. |
+| 2 | U12 typing thresholds (donor 7.0 / branch 0.75 bits) come from 5-fold cross-validation on the IAOD human introns (specificity >= 99.99% on 30,000 U2 introns, sensitivity 94.0%); they type an intron, they do not make a raw candidate scan specific: a scan of all donor x acceptor pairs inside U2 introns yields U12-like decoy pairs (1.0% of internal AT/GT sites pass donor > 7 bits, 16% of AC/AG sites pass branch > 0.75 bits), which the greedy structure can select. | Behavior | Tunable (`U12TypingThresholds`, `u12MinSiteScore`). | accepted | B11 F63; human-only training data; branch site unlabelled in IAOD (EM-derived). |
 
 ### 5.5 Splice-site + open-reading-frame dynamic program (`PredictGeneStructureDp`, B11 A3 / F45)
 

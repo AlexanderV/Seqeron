@@ -272,3 +272,4 @@ All previous assumptions have been eliminated:
   `score5('cagGTAAGT') == 10.86` plus two further reference values exactly (11.08 / -0.12). The
   existing PWM/consensus donor scorers (`FindDonorSites`, `ScoreDonorSite`) and their defaults are
   unchanged; `ScoreDonorMaxEnt` is a new, additive, opt-in method.
+- **2026-12 (audit A9, B11 F63)**: U12 donors scored by the IAOD-trained U12-vs-U2 log-likelihood ratio of the first 12 intron nt (bits; `Score` = `2^b/(1+2^b)`) instead of the /RTATCCTY match fraction; clean-room from the IAOD counts (Moyer et al. 2020, CC-BY; intronIC/geneid GPL data not used). Held-out 5-fold CV, oracle (max |bits diff| 7.1e-15 vs C#), decoy rates and real-gene check: see `SPLICE-PREDICT-001-Evidence.md` (section 'U12-vs-U2 log-likelihood typing') and `docs/Evidence/SPLICE-PREDICT-001/`. Locked values: `/ATATCCTTTTGA` 21.598580603723185 bits, `/GTATCCTTTTGA` 15.084069960696798, `/ATATCGTTTTGA` 10.87116583280065 (numpy oracle).

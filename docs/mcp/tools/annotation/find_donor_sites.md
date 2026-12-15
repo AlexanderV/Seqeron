@@ -25,20 +25,21 @@ Scans a sequence for 5' splice donor sites at every GU/GT dinucleotide (GC too w
 - **`model = "maxent"`:** MaxEntScan score5 (Yeo & Burge 2004) of the 9-nt window −3..+6 in bits (same as
   [maxent_score](maxent_score.md)); `minScore` is then a threshold in bits; `confidence` = 2^s/(1+2^s).
 - **U12-type donors** (`includeNonCanonical`, Shapiro–Senapathy model only): every AT/AU or GT/GU start is also
-  scored as the fraction of the 8 positions +1..+8 matching `/RTATCCTY` (Sharp & Burge 1997; Burge et al. 1999)
-  and reported as `U12Donor`; a GT can thus be reported both as `Donor` and `U12Donor`.
+  scored by the U12-vs-U2 log-likelihood ratio of the first 12 intron nucleotides (bits; IAOD-trained position matrices,
+  consensus `/RTATCCTY`: Sharp & Burge 1997; Burge et al. 1999; B11 F63) and reported as `U12Donor` with
+  `score = 2^b/(1+2^b)`; a GT can thus be reported both as `Donor` and `U12Donor`.
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L445](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L445)
+- Source: [SpliceSitePredictor.cs#L436](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L436)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | RNA/DNA sequence to scan |
-| `minScore` | number | No | Minimum score (default 0.5): [0,1] for shapiro-senapathy / U12, bits for maxent |
-| `includeNonCanonical` | boolean | No | Include GC donors and U12-type (/RTATCCTY) donors (default false) |
+| `minScore` | number | No | Minimum score (default 0.5): [0,1] for shapiro-senapathy / U12 (`2^b/(1+2^b)`), bits for maxent |
+| `includeNonCanonical` | boolean | No | Include GC donors and U12-type (U12-vs-U2 log-odds) donors (default false) |
 | `model` | string | No | `shapiro-senapathy` (default) or `maxent` |
 | `category` | string | No | S&S Table 1 subtable: `primate` (default), `total`, `rodent`, `othermammal`, `othervertebrate`, `invertebrate`, `plant`, `viral` |
 
@@ -48,8 +49,8 @@ Scans a sequence for 5' splice donor sites at every GU/GT dinucleotide (GC too w
 |-------|------|-------------|
 | `sites[].position` | integer | 0-based index of the G of GT/GC (first intron nt) |
 | `sites[].type` | string | `Donor` (U2-type GT/GC) or `U12Donor` |
-| `sites[].motif` | string | Context −3..+6 (U12: −3..+8), RNA alphabet, truncated at sequence ends |
-| `sites[].score` | number | S&S score in [0,1], U12 match fraction, or MaxEntScan bits |
+| `sites[].motif` | string | Context −3..+6 (U12: −3..+12), RNA alphabet, truncated at sequence ends |
+| `sites[].score` | number | S&S score in [0,1], U12 logistic `2^b/(1+2^b)` of the log-odds, or MaxEntScan bits |
 | `sites[].confidence` | number | See Description |
 
 ## Errors

@@ -356,3 +356,4 @@ All previously documented assumptions have been audited and resolved:
 - **2026-11-25 (B11 SPLICE-ACCEPTOR-001, F27–F31)**: default acceptor score = Shapiro & Senapathy (1987) 3' ss score
   (Table 1, all eight subtables; primate default; AG elimination); full-window-only scoring; `FindAcceptorSites`
   MaxEntScan mode; U12 acceptors by branch site; `FindBranchPoints` yUnAy / UACUAAC; Dataset 6 oracle.
+- **2026-12 (audit A9, B11 F63)**: U12 acceptors scored by the IAOD-trained U12-vs-U2 branch-site log-likelihood ratio (9-nt matrix learned by EM, seeded with UUCCUUAAC; 8-21 nt window; `Score` = `2^b/(1+2^b)`) instead of the consensus match fraction; held-out CV, oracle and real-gene numbers in `SPLICE-PREDICT-001-Evidence.md`. Locked values: consensus 12.91965171387989 bits, `UUCCAUAAC` 7.158884739188345, `UUCGUUAAC` 5.5176534348942035 (numpy oracle).
