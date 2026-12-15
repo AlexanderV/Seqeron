@@ -146,7 +146,7 @@ cmd_plan() {
   done
   echo "  (container bytes per symbol: Full dna 13.25, genome-like 13.50, MEASURED at 10^8 and 5x10^8 (13.25); Core = Full - 4 (9.25 MEASURED 5x10^8); peak total = (n x (1 + container) + the larger scratch) x 1.02 + 2 GB: ESTIMATE above 5x10^8)"
   echo
-  echo "RAM: the gate of the BUILD is RssAnon <= $S1B_GATE_MB MB at every n (default parameters, four threads); MEASURED 152 MB at 10^8, 165-167 MB at 5x10^8 (S2.15), 140 MB of margin by extrapolation at 3x10^9 (S2.14b)."
+  echo "RAM: the gate of the BUILD is RssAnon <= $S1B_GATE_MB MB at every n (default parameters, four threads); MEASURED: dna 152-154 MB at 10^8, 160-167 MB at 5x10^8; genome-like text 182-184 MB at 10^8, 304-310 MB at 5x10^8 (up to 317.7 MB at 5.2x10^8, then 153-165 MB from 5.21x10^8 to 10^9: the garbage bound of the builder fires above 64 chunks), 159-164 MB at 10^9; 3x10^9 NOT measured (S2.14b: 140 MB of margin by extrapolation)."
   echo "     The Structure level is the READER's cost, reported and never gated: a bitmap of n / 8 bytes + about 0.3 bytes a symbol of garbage of its readers (MEASURED 80 MB at 10^8, 140 MB at 5x10^8; the S2.8 note: about 1.3 GB at 3x10^9). The engine step: reported."
   echo
   echo "TIME (four threads, PSI on, fsync on, warm cache; the x86-64 box; MEASURED at 5x10^8, ESTIMATE at 3x10^9 = x6 linear plus the geometry that has never run):"
