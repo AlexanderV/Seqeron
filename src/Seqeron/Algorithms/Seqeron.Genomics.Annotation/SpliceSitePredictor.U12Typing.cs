@@ -63,6 +63,28 @@ public static partial class SpliceSitePredictor
                 bits = Math.Log2(minSiteScore / (1.0 - minSiteScore));
             return new U12TypingThresholds(bits, bits);
         }
+
+        /// <summary>
+        /// Thresholds from optional overrides: the legacy 0-1 site score (<see cref="FromSiteScore"/>) when given,
+        /// else <see cref="Default"/>; then the explicit bit thresholds (when given) replace the donor / branch part.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A site score or a bit threshold is NaN.</exception>
+        public static U12TypingThresholds Resolve(
+            double? minSiteScore = null, double? donorBits = null, double? branchBits = null,
+            bool requireCompatibleTermini = true)
+        {
+            if (donorBits is double nd && double.IsNaN(nd))
+                throw new ArgumentOutOfRangeException(nameof(donorBits), donorBits, "Donor bits must be a number.");
+            if (branchBits is double nb && double.IsNaN(nb))
+                throw new ArgumentOutOfRangeException(nameof(branchBits), branchBits, "Branch bits must be a number.");
+            var t = minSiteScore is double p ? FromSiteScore(p) : Default;
+            return t with
+            {
+                DonorBits = donorBits ?? t.DonorBits,
+                BranchBits = branchBits ?? t.BranchBits,
+                RequireCompatibleTermini = requireCompatibleTermini,
+            };
+        }
     }
 
     /// <summary>
@@ -137,15 +159,8 @@ public static partial class SpliceSitePredictor
         public static readonly U12Model Model = U12Model.Load();
     }
 
-    // A/C/G/T/U (either case) -> 0..3; -1 otherwise.
-    private static int U12BaseIndex(char c) => c switch
-    {
-        'A' or 'a' => 0,
-        'C' or 'c' => 1,
-        'G' or 'g' => 2,
-        'T' or 't' or 'U' or 'u' => 3,
-        _ => -1,
-    };
+    // A/C/G/T/U (either case) -> 0..3; -1 otherwise (the shared NucleotideColumn table on the upper-cased base).
+    private static int U12BaseIndex(char c) => NucleotideColumn(c is >= 'a' and <= 'z' ? (char)(c - 32) : c);
 
     /// <summary>
     /// U12-vs-U2 5' splice-site log-likelihood ratio, in bits: <c>sum_k log2(f_U12[k][b_k] / f_U2[k][b_k])</c>

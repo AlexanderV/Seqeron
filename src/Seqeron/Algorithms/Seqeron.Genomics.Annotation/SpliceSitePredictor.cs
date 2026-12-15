@@ -475,7 +475,7 @@ public static partial class SpliceSitePredictor
                 if (score is double s && s >= minScore)
                 {
                     double confidence = model == DonorScoringModel.MaxEntScan
-                        ? 1.0 / (1.0 + Math.Pow(2.0, -s))
+                        ? U12SiteScore(s)
                         : CalculateConfidence(s, 0.5, 1.0);
 
                     yield return new SpliceSite(
@@ -612,7 +612,7 @@ public static partial class SpliceSitePredictor
                 if (score is double s && s >= minScore)
                 {
                     double confidence = model == AcceptorScoringModel.MaxEntScan
-                        ? 1.0 / (1.0 + Math.Pow(2.0, -s))
+                        ? U12SiteScore(s)
                         : CalculateConfidence(s, 0.5, 1.0);
 
                     yield return new SpliceSite(

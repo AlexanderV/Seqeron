@@ -98,7 +98,7 @@ public class PredictIntronsTests
     [Test]
     public void PredictIntrons_U12Bits_NaN_Throws()
     {
-        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictIntrons(AtAc, u12MinDonorBits: double.NaN));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictIntrons(AtAc, u12MinBranchBits: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictIntrons(AtAc, u12MinDonorBits: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictIntrons(AtAc, u12MinBranchBits: double.NaN));
     }
 }

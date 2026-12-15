@@ -2375,20 +2375,8 @@ public class AnnotationTools
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (u12MinDonorBits is double nd && double.IsNaN(nd))
-            throw new ArgumentException("u12MinDonorBits must be a number", nameof(u12MinDonorBits));
-        if (u12MinBranchBits is double nb && double.IsNaN(nb))
-            throw new ArgumentException("u12MinBranchBits must be a number", nameof(u12MinBranchBits));
-
-        var thresholds = u12MinSiteScore is double p
-            ? SpliceSitePredictor.U12TypingThresholds.FromSiteScore(p)
-            : SpliceSitePredictor.U12TypingThresholds.Default;
-        thresholds = thresholds with
-        {
-            DonorBits = u12MinDonorBits ?? thresholds.DonorBits,
-            BranchBits = u12MinBranchBits ?? thresholds.BranchBits,
-            RequireCompatibleTermini = u12RequireCompatibleTermini,
-        };
+        var thresholds = SpliceSitePredictor.U12TypingThresholds.Resolve(
+            u12MinSiteScore, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini);
 
         var introns = SpliceSitePredictor
             .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, thresholds)
