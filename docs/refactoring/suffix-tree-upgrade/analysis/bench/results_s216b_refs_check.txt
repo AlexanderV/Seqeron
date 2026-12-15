@@ -1,0 +1,135 @@
+S2 result check of /tmp/stbench/s216b/data_ref/form.json (generated 2026-12-15T13:49:55Z, package commit unknown)
+environment
+  PASS    P1 native: kernel x86_64, image unknown, .NET process X64
+  PASS    X1 CRC-32C on the CPU instruction (Sse42.X64.Crc32), equal to the table path
+  info    4 cores, 16868556800 bytes of memory, cgroup 1, ext2/ext3/ext4, .NET 10.0.14, RssAnon source: proc
+run dna-n100000000 (dna, n = 100,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 23.925 s inside the build, container 1,325,019,393 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 152.7 MB (the build's own sampler, 10 ms) <= 320 MB; margin 167.3 MB
+  PASS    R2 RssAnon peak 152.7 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  PASS    I1 container SHA-256 d6717e642c1b1a1e... equals the reference table and the reference in the form
+  PASS    I2 the input text equals the reference text
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 6.66252 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 2,525,052,928 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 33.605972713 s at n = 100,000,000, scratch 1,199,769,480 bytes in --work
+  PASS    R3 RssAnon of the Structure level 80.2 MB (REPORTED, not the gate; its model 142.5 MB: bitmap 12.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 286,464,048 checks over 19 operations equal to the oracle; Traverse ok, walk full (162145805 nodes), LRS 26
+  PASS    E2 RssAnon of the engine step 851.4 MB, 62.671472623 s (REPORTED)
+  PASS    L1 the SA and the LCP of the container equal libsais int32 in all 100,000,000 entries, the SA SHA-256 e85a3c43db0a0e56...
+  PASS    I3 container, input and 8 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 2,625,052,928 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 4,677,500,000
+run dna-n100000000-core (dna, n = 100,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 16.537 s inside the build, container 925,016,321 bytes (9.25 per symbol)
+  PASS    R1 RssAnon peak 154.2 MB (the build's own sampler, 10 ms) <= 320 MB; margin 165.8 MB
+  PASS    R2 RssAnon peak 154.2 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for dna:100000000:nopsi (a new size): the hash 4741f0ba8eb71a29... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    I2 the input text equals the reference text
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 5.979673 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 1,996,632,064 bytes
+  PASS    C1 7 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 31.740507146 s at n = 100,000,000, scratch 1,199,769,480 bytes in --work
+  PASS    R3 RssAnon of the Structure level 76.9 MB (REPORTED, not the gate; its model 142.5 MB: bitmap 12.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 286,464,048 checks over 19 operations equal to the oracle; Traverse ok, walk full (162145805 nodes), LRS 26
+  PASS    E2 RssAnon of the engine step 851.6 MB, 60.533707618 s (REPORTED)
+  PASS    L1 the SA and the LCP of the container equal libsais int32 in all 100,000,000 entries, the SA SHA-256 e85a3c43db0a0e56...
+  PASS    I3 container, input and 7 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 2,224,881,920 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 4,269,500,000
+run dna-n500000000 (dna, n = 500,000,000, resume on)
+  PASS    B1 finished in 1 attempt(s), 144.834 s inside the build, container 6,625,019,137 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 160.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 159.1 MB
+  PASS    R2 RssAnon peak 160.9 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for dna:500000000:psi (a new size): the hash ab8da4b17cbf7122... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 37.392656 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 12,433,174,528 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 198.854227446 s at n = 500,000,000, scratch 5,998,781,880 bytes in --work
+  PASS    R3 RssAnon of the Structure level 139.6 MB (REPORTED, not the gate; its model 312.5 MB: bitmap 62.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 1,432,861,541 checks over 19 operations equal to the oracle; Traverse ok, walk full (810943706 nodes), LRS 28
+  PASS    E2 RssAnon of the engine step 2194.4 MB, 305.297418852 s (REPORTED)
+  PASS    L1 the SA and the LCP of the container equal libsais int32 in all 500,000,000 entries, the SA SHA-256 6edf12d4c1a17c24...
+  PASS    I3 container, input and 8 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 13,124,596,992 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 15,387,500,000
+run dna-n500000000-core (dna, n = 500,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 111.36 s inside the build, container 4,625,016,065 bytes (9.25 per symbol)
+  PASS    R1 RssAnon peak 160.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 159.1 MB
+  PASS    R2 RssAnon peak 160.9 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for dna:500000000:nopsi (a new size): the hash 585e0c4b653bc034... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 34.462851 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 10,433,191,936 bytes
+  PASS    C1 7 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 173.276064469 s at n = 500,000,000, scratch 5,998,781,880 bytes in --work
+  PASS    R3 RssAnon of the Structure level 139.1 MB (REPORTED, not the gate; its model 312.5 MB: bitmap 62.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 1,432,861,541 checks over 19 operations equal to the oracle; Traverse ok, walk full (810943706 nodes), LRS 28
+  PASS    E2 RssAnon of the engine step 2191.9 MB, 290.681673613 s (REPORTED)
+  PASS    I3 container, input and 7 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 11,124,626,688 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 13,347,500,000
+run genome-n100000000 (genome, n = 100,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 26.849 s inside the build, container 1,348,644,448 bytes (13.49 per symbol)
+  PASS    R1 RssAnon peak 145.8 MB (the build's own sampler, 10 ms) <= 320 MB; margin 174.2 MB
+  PASS    R2 RssAnon peak 145.8 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  PASS    I1 container SHA-256 18f5e260c66f91ba... equals the reference table and the reference in the form
+  PASS    I2 the input text equals the reference text
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 7.898963 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 2,452,406,272 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 30.985022281 s at n = 100,000,000, scratch 1,199,703,960 bytes in --work
+  PASS    R3 RssAnon of the Structure level 93.2 MB (REPORTED, not the gate; its model 142.5 MB: bitmap 12.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 298,179,387 checks over 19 operations equal to the oracle; Traverse ok, walk full (166050648 nodes), LRS 499999
+  PASS    E2 RssAnon of the engine step 977.8 MB, 62.687047541 s (REPORTED)
+  PASS    I3 container, input and 9 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 2,648,174,848 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 4,703,000,000
+run genome-n100000000-core (genome, n = 100,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 21.243 s inside the build, container 948,641,376 bytes (9.49 per symbol)
+  PASS    R1 RssAnon peak 145.7 MB (the build's own sampler, 10 ms) <= 320 MB; margin 174.3 MB
+  PASS    R2 RssAnon peak 145.7 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for genome:100000000:nopsi (a new size): the hash 5b9bca8e7ee8221e... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    I2 the input text equals the reference text
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 6.833139 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 1,996,828,672 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 31.266453473 s at n = 100,000,000, scratch 1,199,703,960 bytes in --work
+  PASS    R3 RssAnon of the Structure level 93.1 MB (REPORTED, not the gate; its model 142.5 MB: bitmap 12.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 298,179,387 checks over 19 operations equal to the oracle; Traverse ok, walk full (166050648 nodes), LRS 499999
+  PASS    E2 RssAnon of the engine step 977.9 MB, 62.007160067 s (REPORTED)
+  PASS    I3 container, input and 8 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 2,248,352,000 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 4,295,000,000
+run genome-n500000000 (genome, n = 500,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 144.489 s inside the build, container 6,749,370,560 bytes (13.50 per symbol)
+  PASS    R1 RssAnon peak 283.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 36.1 MB
+  PASS    R2 RssAnon peak 283.9 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for genome:500000000:psi (a new size): the hash a825534a31c0cc93... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 40.251993 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 12,557,684,736 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 170.946224853 s at n = 500,000,000, scratch 5,998,519,800 bytes in --work
+  PASS    R3 RssAnon of the Structure level 205.8 MB (REPORTED, not the gate; its model 312.5 MB: bitmap 62.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 1,488,558,060 checks over 19 operations equal to the oracle; Traverse ok, walk full (829508909 nodes), LRS 2499999
+  PASS    E2 RssAnon of the engine step 2858.8 MB, 300.430704573 s (REPORTED)
+  PASS    I3 container, input and 9 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 13,247,640,832 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 15,515,000,000
+run genome-n500000000-core (genome, n = 500,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 123.079 s inside the build, container 4,749,367,488 bytes (9.50 per symbol)
+  PASS    R1 RssAnon peak 283.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 36.1 MB
+  PASS    R2 RssAnon peak 283.9 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for genome:500000000:nopsi (a new size): the hash 3b7d7be134d13fe1... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 44.096752 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 10,495,668,224 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 175.054452884 s at n = 500,000,000, scratch 5,998,519,800 bytes in --work
+  PASS    R3 RssAnon of the Structure level 205.2 MB (REPORTED, not the gate; its model 312.5 MB: bitmap 62.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 1,488,558,060 checks over 19 operations equal to the oracle; Traverse ok, walk full (829508909 nodes), LRS 2499999
+  PASS    E2 RssAnon of the engine step 2860.3 MB, 309.41933822 s (REPORTED)
+  PASS    I3 container, input and 8 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 11,247,932,672 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 13,475,000,000
+tests
+SUMMARY: 115 PASS, 0 FAIL, 0 WARN, 6 N/A, 0 NOT RUN
+RESULT: PASS

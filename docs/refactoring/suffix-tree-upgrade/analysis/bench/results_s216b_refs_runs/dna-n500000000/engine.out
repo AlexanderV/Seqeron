@@ -1,0 +1,81 @@
+R	engine	e_input_length	500000000 bytes in the text file, 500000000 symbols in the container		dna-n500000000 equal
+R	engine	e_container	n 500000000, POS_WIDTH 4, format minor 0, header node count 810943706, LRS depth 28 at rank 265280393		dna-n500000000
+R	engine	e_open_s	0.016515604	s	dna-n500000000 SuffixIndexFactory.OpenIndex at the level Header, access Checked
+R	engine	e_support_Count	Native		dna-n500000000
+R	engine	e_support_ExtendRight	Native		dna-n500000000
+R	engine	e_support_ExtendLeft	Unsupported		dna-n500000000 needs the inverse suffix array: a container of more than PackHeapLimit = 268435456 symbols has no ISA section (this version of the format writes none) and the heap holds ISA only below the limit; use Lcp, Lca, Parent and the suffix link, which need only PSI and the RMQ section
+R	engine	e_support_LazyLocate	Native		dna-n500000000
+R	engine	e_support_TextAccess	Native		dna-n500000000
+R	engine	e_support_Parent	Degraded		dna-n500000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Child	Native		dna-n500000000
+R	engine	e_support_SuffixLink	Degraded		dna-n500000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_StringDepth	Native		dna-n500000000
+R	engine	e_support_SuffixArrayAccess	Native		dna-n500000000
+R	engine	e_support_InverseSuffixArrayAccess	Unsupported		dna-n500000000 needs the inverse suffix array: a container of more than PackHeapLimit = 268435456 symbols has no ISA section (this version of the format writes none) and the heap holds ISA only below the limit; use Lcp, Lca, Parent and the suffix link, which need only PSI and the RMQ section
+R	engine	e_support_LcpAccess	Native		dna-n500000000
+R	engine	e_support_Lcp	Degraded		dna-n500000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Lca	Degraded		dna-n500000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_total	1500	queries	dna-n500000000 the S1 set: lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+R	engine	e_set_sha256	ced43251821fe9a2d6c8ad0d4eb7fa5322e9c72f03b183ee39a97275c5b588b8		dna-n500000000 SHA-256 of the lengths, origins and bytes of the S1 set: equal to q_set_sha256 of `sesa handoff queries` for the same text and parameters
+R	engine	e_lrs_s	0.002782673	s	dna-n500000000
+R	engine	e_lrs_length	28	symbols	dna-n500000000
+R	engine	e_lrs_header_depth	28	symbols	dna-n500000000
+R	engine	e_oracle_scan_s	9.324295214	s	dna-n500000000 one pass over 500000000 symbols, 5 lengths, 1541 queries
+R	engine	e_oracle_hits_total	15959	occurrences	dna-n500000000 of the queries of the S1 set together: equal to q_oracle_hits_total of the S1 step
+R	engine	e_queries_s	0.33078568	s	dna-n500000000 count, exists, locate with paging and the 32-bit members of every query of the S1 set
+R	engine	e_navigation_s	1.026812311	s	dna-n500000000 60 descents, 1005 ranks, 200 pairs
+R	engine	e_traverse_nodes	810943706	nodes	dna-n500000000
+R	engine	e_traverse_leaves	500000001	nodes	dna-n500000000
+R	engine	e_traverse_depth	28	symbols	dna-n500000000
+R	engine	e_traverse_status	ok		dna-n500000000
+R	engine	e_traverse_s	128.696466627	s	dna-n500000000
+R	engine	e_walk_mode	full		dna-n500000000 every node of the tree through GetChildren
+R	engine	e_walk_nodes	810943706	nodes	dna-n500000000
+R	engine	e_walk_leaves	500000001	nodes	dna-n500000000
+R	engine	e_walk_depth	28	symbols	dna-n500000000
+R	engine	e_walk_s	165.822737536	s	dna-n500000000
+R	engine	e_op_count_checks	2600	checks	dna-n500000000
+R	engine	e_op_count_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_descent_checks	1440	checks	dna-n500000000
+R	engine	e_op_descent_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_enumerate_checks	1500	checks	dna-n500000000
+R	engine	e_op_enumerate_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_exists_checks	3000	checks	dna-n500000000
+R	engine	e_op_exists_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_int32_checks	3000	checks	dna-n500000000
+R	engine	e_op_int32_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_lca_checks	200	checks	dna-n500000000
+R	engine	e_op_lca_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_lcp_checks	200	checks	dna-n500000000
+R	engine	e_op_lcp_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_lcpat_checks	1005	checks	dna-n500000000
+R	engine	e_op_lcpat_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_locate_checks	10100	checks	dna-n500000000
+R	engine	e_op_locate_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_lrs_checks	5	checks	dna-n500000000
+R	engine	e_op_lrs_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_open_checks	3	checks	dna-n500000000
+R	engine	e_op_open_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_oracle_checks	1	checks	dna-n500000000
+R	engine	e_op_oracle_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_paging_checks	6000	checks	dna-n500000000
+R	engine	e_op_paging_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_parent_child_checks	300	checks	dna-n500000000
+R	engine	e_op_parent_child_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_rankof_checks	1	checks	dna-n500000000
+R	engine	e_op_rankof_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_suffix_link_checks	60	checks	dna-n500000000
+R	engine	e_op_suffix_link_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_suffixat_checks	1005	checks	dna-n500000000
+R	engine	e_op_suffixat_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_traverse_checks	3	checks	dna-n500000000
+R	engine	e_op_traverse_mismatches	0	mismatches	dna-n500000000
+R	engine	e_op_walk_checks	1432831118	checks	dna-n500000000
+R	engine	e_op_walk_mismatches	0	mismatches	dna-n500000000
+R	engine	e_int32_refused	0	calls	dna-n500000000 32-bit members that refused by name above the 32-bit surface (REPORTED; within it a refusal is a mismatch)
+R	engine	e_checks_total	1432861541	checks	dna-n500000000
+R	engine	e_mismatches_total	0	mismatches	dna-n500000000
+R	engine	e_rssanon_peak_mb	2194.337792	MB	dna-n500000000 this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)
+R	engine	e_seconds	305.297418852	s	dna-n500000000 the whole step
+R	engine	e_status	ok		dna-n500000000
+R	engine	e_result	PASS		dna-n500000000 every answer equals the oracle's or is the documented refusal

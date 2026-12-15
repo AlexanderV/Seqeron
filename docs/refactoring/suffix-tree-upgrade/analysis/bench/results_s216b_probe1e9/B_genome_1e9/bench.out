@@ -1,0 +1,54 @@
+M	start	0.0101
+M	scanned	1.4058
+M	created	1.4133
+M	packed	4.9416
+M	ph1	4.9502
+M	rank-written	11.4584
+M	rank-written	16.0828
+M	ph23	16.0840
+M	sa-built	106.4457
+M	b1	106.4519
+M	b2	128.4864
+M	b3	188.2747
+M	lcp-placed	188.3165
+M	lcp-child-built	233.8840
+M	info-written	233.8871
+M	checksummed	236.2054
+M	header-written	236.2107
+M	header-synced	236.2114
+M	magic-written	236.2115
+R	resume	total_s	236.20539723	s	p1e9_B resume False fsync True threads 4
+R	resume	wall_s	236.212533463	s	p1e9_B
+R	resume	scan_s	1.393783475	s	p1e9_B
+R	resume	pack_s	3.527529599	s	p1e9_B
+R	resume	ph1_s	11.13282373	s	p1e9_B
+R	resume	ph23_s	90.351300271	s	p1e9_B
+R	resume	ph45_s	127.431894776	s	p1e9_B
+R	resume	bwt_s	0	s	p1e9_B
+R	resume	psi_s	0	s	p1e9_B
+R	resume	crc_s	2.32091204	s	p1e9_B
+R	resume	seal_s	0.006932697	s	p1e9_B
+R	resume	n	1000000000	symbols	p1e9_B sigma 5
+R	resume	sort_partition_thread_s	71.547857397	s	p1e9_B PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	210.72099280999998	s	p1e9_B PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	2008	buckets	p1e9_B 1942 leaves, 66 partitions, depth 3
+R	resume	dcs_levels	2	levels	p1e9_B names unique at level 0: False
+R	resume	file_size	9504753888	bytes	p1e9_B LCP U8
+R	resume	overflow_pairs	16217372	pairs	p1e9_B entries of the LCP overflow list
+R	resume	scratch_peak	12000000000	bytes	p1e9_B the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	148743288	bytes	p1e9_B the largest peak of the native buffers of any stage
+R	resume	grown_bytes	129740511	bytes	p1e9_B the file grew behind its reserved length, growth Filled, creation Preallocated
+R	resume	crc_hardware	yes	bool	p1e9_B the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	12.890112	MB	p1e9_B
+R	resume	rssanon_ph1_mb	90.877952	MB	p1e9_B
+R	resume	rssanon_ph23_mb	120.7296	MB	p1e9_B
+R	resume	rssanon_ph45_mb	159.760384	MB	p1e9_B
+R	resume	rssanon_seal_mb	17.113088	MB	p1e9_B
+R	resume	counted_read	34861722064	bytes	p1e9_B
+R	resume	counted_write	28861601680	bytes	p1e9_B
+R	resume	counted_mapped_write	9766698139	bytes	p1e9_B
+R	resume	counted_flushes	6	calls	p1e9_B fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	75994920	sectors	p1e9_B over the call (512 B)
+R	resume	dev_sectors_written_synced	75995312	sectors	p1e9_B until the end of a sync after the call
+R	resume	dev_sectors_read	28664936	sectors	p1e9_B
+R	resume	rssanon_peak_mb	159.760384	MB	p1e9_B verdict Within

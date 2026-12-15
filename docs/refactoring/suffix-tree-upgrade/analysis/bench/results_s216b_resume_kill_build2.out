@@ -1,0 +1,60 @@
+M	start	0.0149
+M	scanned	0.7588
+M	created	5.5644
+M	packed	5.5649
+M	sa-built	5.5675
+M	b1	5.5723
+M	b2	15.8761
+M	b3	42.3590
+M	lcp-placed	42.3744
+M	lcp-child-built	64.9804
+M	info-written	64.9832
+M	checksummed	66.0909
+M	header-written	66.0963
+M	header-synced	66.0967
+M	magic-written	66.0968
+R	resume	total_s	66.087050198	s	genome-n520000000-core-k1 resume True fsync True threads 4
+R	resume	wall_s	66.095681527	s	genome-n520000000-core-k1
+R	resume	scan_s	0.741741067	s	genome-n520000000-core-k1
+R	resume	pack_s	6.247E-06	s	genome-n520000000-core-k1
+R	resume	ph1_s	0	s	genome-n520000000-core-k1
+R	resume	ph23_s	0	s	genome-n520000000-core-k1
+R	resume	ph45_s	58.81669771	s	genome-n520000000-core-k1
+R	resume	bwt_s	0	s	genome-n520000000-core-k1
+R	resume	psi_s	0	s	genome-n520000000-core-k1
+R	resume	crc_s	1.110055585	s	genome-n520000000-core-k1
+R	resume	seal_s	0.006806333	s	genome-n520000000-core-k1
+R	resume	n	520000000	symbols	genome-n520000000-core-k1 sigma 5
+R	resume	sort_partition_thread_s	0	s	genome-n520000000-core-k1 PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	0	s	genome-n520000000-core-k1 PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	0	buckets	genome-n520000000-core-k1 0 leaves, 0 partitions, depth 0
+R	resume	dcs_levels	0	levels	genome-n520000000-core-k1 names unique at level 0: False
+R	resume	file_size	4935487728	bytes	genome-n520000000-core-k1 LCP U8
+R	resume	overflow_pairs	7558686	pairs	genome-n520000000-core-k1 entries of the LCP overflow list
+R	resume	scratch_peak	6240000000	bytes	genome-n520000000-core-k1 the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	144811128	bytes	genome-n520000000-core-k1 the largest peak of the native buffers of any stage
+R	resume	grown_bytes	60473071	bytes	genome-n520000000-core-k1 the file grew behind its reserved length, growth Filled, creation Reopened
+R	resume	crc_hardware	yes	bool	genome-n520000000-core-k1 the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	12.468224	MB	genome-n520000000-core-k1
+R	resume	rssanon_ph45_mb	156.83584	MB	genome-n520000000-core-k1
+R	resume	rssanon_seal_mb	16.457728	MB	genome-n520000000-core-k1
+R	resume	counted_read	13000000004	bytes	genome-n520000000-core-k1
+R	resume	counted_write	10400005385	bytes	genome-n520000000-core-k1
+R	resume	counted_mapped_write	2660469691	bytes	genome-n520000000-core-k1
+R	resume	counted_flushes	4	calls	genome-n520000000-core-k1 fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	23684576	sectors	genome-n520000000-core-k1 over the call (512 B)
+R	resume	dev_sectors_written_synced	23684736	sectors	genome-n520000000-core-k1 until the end of a sync after the call
+R	resume	dev_sectors_read	1320	sectors	genome-n520000000-core-k1
+R	resume	rssanon_peak_mb	156.83584	MB	genome-n520000000-core-k1 verdict Within
+R	resume	skipped	packed,sa	stages	genome-n520000000-core-k1
+R	resume	state_found	yes	bool	genome-n520000000-core-k1 
+R	resume	verify_s	0.589183211	s	genome-n520000000-core-k1 state parsed and the outputs of the skipped stages verified (CRC-32C)
+R	resume	clear_scanned_bytes	2600014539	bytes	genome-n520000000-core-k1 read and compared with zero: the container outside the ranges of the kept stages
+R	resume	clear_bytes	0	bytes	genome-n520000000-core-k1 of those, written as zeros (units of 4096 bytes that held a non-zero byte)
+R	resume	clear_s	0.712431289	s	genome-n520000000-core-k1 the normalisation of the reopened container
+R	resume	state_writes	1	files	genome-n520000000-core-k1
+R	resume	state_bytes	1281	bytes	genome-n520000000-core-k1
+R	resume	ckpt_lcp_fsync_s	0.000839148	s	genome-n520000000-core-k1
+R	resume	ckpt_lcp_crc_s	0.579050833	s	genome-n520000000-core-k1 2660469493 bytes
+R	resume	ckpt_lcp_state_s	0.00979096	s	genome-n520000000-core-k1
+R	resume	ckpt_total_s	0.589680941	s	genome-n520000000-core-k1 recording all stages
