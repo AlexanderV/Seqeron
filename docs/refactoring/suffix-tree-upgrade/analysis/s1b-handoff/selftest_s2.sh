@@ -204,10 +204,13 @@ if [ "$NOPERF" = 1 ]; then skip "perf-cell switched off"
 elif ! command -v dotnet > /dev/null || ! dotnet --list-sdks 2> /dev/null | grep -q .; then skip "perf-cell needs the .NET SDK"
 elif ! git -C "$HERE" cat-file -e 56456a72 2> /dev/null; then skip "perf-cell needs the git history of the S1 head 56456a72 (S2_GIT_DIR)"
 else
+  D_MAIN=$D; D=$W/pfdata; rm -rf "$D"; mkdir -p "$D"   # a data directory that holds nothing but perf-cell: its form must still know the environment
   S1B_SRC=${S1B_SRC:-$(git -C "$HERE" rev-parse --show-toplevel)} run perf-cell --procs 3
   expect "perf-cell --procs 3 exits 0" "$LAST_RC"
   [ -f "$D/perf_cell.json" ] && python3 -I -c "import json;d=json.load(open('$D/perf_cell.json'));assert d['ab']['n']==3 and d['null']['n']==3 and d['host']['cpu_name'] and d['cell']=='prot_1m:mem:4'"; expect "  the figure, the null (3 processes each), the cell and the host line are in perf_cell.json" $?
   run check; has "PC1 "; expect "  the checker prints the figure with its host (PC1)" $?
+  grep -q '^  FAIL' "$W/last.out"; expect "  and nothing in it FAILs for a missing environment fact (P1, X1)" "$([ $? = 1 ] && echo 0 || echo 1)"
+  D=$D_MAIN
 fi
 
 echo

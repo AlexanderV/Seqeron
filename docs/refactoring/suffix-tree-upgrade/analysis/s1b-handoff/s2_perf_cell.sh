@@ -55,6 +55,8 @@ cmd_perf_cell() {
   python3 -I "$HERE/s2_perfcell.py" summarize --ab "$ab" --null "$nu" --head "$head" --s1-head "$S2_S1_HEAD" --procs "$PROCS" --host-json "$W/host.json" --out "$DATA/perf_cell.json" || { echo "the probe gave no figure" >&2; return 4; }
   cp "$ab" "$DATA/perf_cell.ab.txt"; cp "$nu" "$DATA/perf_cell.null.txt"
   rm -rf "$W/s1" "$W/head" "$W/probe_src" "$W/data"
+  # a data directory that holds nothing but this step has no environment facts yet (cores, memory, CRC path, emulation): the quick pre-flight writes them, otherwise the checker would FAIL P1 / X1 for a missing fact
+  [ -f "$DATA/env/env.tsv" ] || "$HERE/preflight.sh" --stage s2 --n 1000000 --kind dna --profile full --reader no --quick > "$DATA/preflight.perfcell.txt" 2>&1 || true
   step "form and checker"
   cmd_form; cmd_check || true
   return 0
