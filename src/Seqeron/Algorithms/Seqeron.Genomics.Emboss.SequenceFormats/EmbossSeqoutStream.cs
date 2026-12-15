@@ -212,6 +212,7 @@ public sealed class EmbossSeqoutStream
             // seqClone then seqWriteListAppend: the sequence (a copy cut to its range) is kept and the set is written when the output is closed
             _ = EmbossSeqRange.Cut(seq, out _, out _, out _);                                          // seqClone: the feature table is given the orientation and the range of the sequence
             var copy = EmbossSeqRange.CopyForList(seq);
+            _ = seq.Fttable?.NewFtable();                                                              // seqWriteListAppend: listseq = ajSeqNewSeq(seq) copies the feature table (the tags are checked again, which can warn again)
             EmbossSeqRange.Trim(copy);
             if (outSingle && EmbossSeqWrite.WritesToNullFileDies(format, Math.Max(copy.Seq.Length, _run.Saved.Count == 0 ? 0 : _run.Saved.Max(x => x.Seq.Length))))
                 throw new InvalidOperationException("A set format with -ossingle writes the saved list to a file that is not open (the reference program dies by a fault).");

@@ -73,200 +73,33 @@ public static class EmbossSeqretPrograms
         bool outSingle = r.OutSingle ?? split;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int nseqDup = 1;
-        var context = new EmbossFeatureReadContext { Program = program };
+        var context = new EmbossFeatureReadContext { Program = program, InputType = "gapany" };
         var seqall = EmbossSeqall.Open(program, r.Sequence, r.Files, r.Qualifiers ?? EmbossSequenceQualifiers.None, r.Feature, context, "gapany", false, r.Definitions);
         if (seqall is null)
             return Died(context);
-        string featFormat = r.OutFeatFormat ?? "gff3";
-        int featIndex = EmbossReportWriter.FeatureFormatIndex(featFormat);
-        string featName = EmbossReportWriter.FeatureFormatName(featIndex < 0 ? 1 : featIndex);
-        var seqOut = new StringBuilder();
-        var featOut = new StringBuilder();
-        var singles = new Dictionary<string, string>();
-        var state = new EmbossFeatureWriteState();
-        var runDate = r.RunDate ?? DateTime.Now;
-        var writeRun = new EmbossSeqWriteRun { NameMulti = context.NameMulti, RunDate = runDate, Program = program, CommandLine = r.CommandLine ?? "", Setoutdb = r.OutDbName ?? "" };
-        string? lastSingle = null;
-        int tables = 0, written = 0, count = 0;
-        // ajSeqoutUsaProcess: "format::file" names the output format (an empty format is "unknown")
-        string outName = r.OutSeq;
-        string formatName = r.OutSeqFormat ?? "fasta";
-        var um = System.Text.RegularExpressions.Regex.Match(outName, "^([A-Za-z0-9-]*)::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
-        if (um.Success)
+
+        // acdSetSeqout (ajSeqoutOpen) at the start of the run: the sequence output and, with -feature, its feature output (the default feature format of the request is gff3, the name of the feature file -ofname)
+        var options = new EmbossOutseqOptions(r.OutSeq, r.OutSeqFormat, outSingle, r.OutDirectory, r.OutExtension, r.OutDbName, r.OutName, r.ExistingDirectories)
         {
-            formatName = um.Groups[1].Value.Length == 0 ? "unknown" : um.Groups[1].Value;
-            outName = um.Groups[2].Value;
-        }
-
-        writeRun.FileName = outName;
-
-        // ajSeqoutOpen (at the start of the run, by acdSetSeqout): -osdirectory is the directory of the output file, too (not only of the files of -ossingle)
-        string outDir = EmbossOutPath.FixDirectory(r.OutDirectory);
-        string mainPath = outSingle ? outName : EmbossOutPath.Combine(outDir, outName);
-        if (!outSingle && !EmbossOutPath.DirectoryExists(r.ExistingDirectories, mainPath))
+            RunDate = r.RunDate ?? DateTime.Now,
+            CommandLine = r.CommandLine ?? "",
+            Features = r.Feature,
+            FeatFormat = r.OutFeatFormat ?? "gff3",
+            FeatName = r.OutFeat,
+        };
+        var stream = new EmbossSeqoutStream(program, context, options, null);
+        if (stream.OpenFailed)
+            return stream.DiedOutput();
+        while (TryNext(seqall, context, out var seq))
         {
-            EmbossOutPath.OpenFailed(context, outName, outDir, r.OutSeq);
-            return Died(context, "outseq");
-        }
-
-        var outFormat = EmbossSeqWrite.Find(formatName);
-        EmbossSeq? seq;
-        while (TryNext(seqall, context, out seq))
-        {
-            if (outFormat is null)
-            {
-                // ajSeqoutWriteSeq: the format is looked up when the first sequence is written (the message is printed once)
-                if (count++ == 0)
-                    context.Error($"unknown output sequence format '{formatName}'");
-                if (r.FirstOnly)
-                    break;
-                continue;
-            }
-
-            bool isNuc = seq.Type == "N", isProt = seq.Type == "P";
-            if (!(isNuc && outFormat.Nucleotide) && !(isProt && outFormat.Protein))
-            {
-                string kind = isNuc ? "not supported for nucleotide sequences" : "not supported for protein sequences";
-                if (!isNuc && !isProt)
-                    kind = "failed: unknown sequence type";
-                context.Error($"Sequence format '{formatName}' {kind}");
-                if (r.FirstOnly)
-                    break;
-                continue;
-            }
-
             if (split)
-                nseqDup = SplitName(names, seq, nseqDup, context);
-            if (outFormat.Save)
-            {
-                // seqClone then seqWriteListAppend: the sequence (a copy cut to its range) is kept and the set is written when the output is closed
-                // -ossingle: seqWriteListAppend writes the list at once, to a file that is not open (no file is made for a set format); the writers that print through the null file with a conversion that dereferences it
-                // (the file name, the date, ...) kill the process by a segmentation fault, the others write nothing
-                var copy = EmbossSeqRange.CopyForList(seq);
-                EmbossSeqRange.Trim(copy);
-                if (outSingle && EmbossSeqWrite.WritesToNullFileDies(outFormat, Math.Max(copy.Seq.Length, writeRun.Saved.Count == 0 ? 0 : writeRun.Saved.Max(x => x.Seq.Length))))
-                    throw new InvalidOperationException("A set format with -ossingle writes the saved list to a file that is not open (the reference program dies by a fault).");
-                if (seq.Type.Length > 0)
-                    writeRun.OutType = seq.Type;
-                EmbossSeqWrite.ListAppend(writeRun, new EmbossSeqSaved { Name = copy.Name, Desc = copy.Desc, Type = copy.Type, Seq = copy.SeqText, Weight = copy.Weight, Gene = seq.Genelist.Count > 0 ? seq.Genelist[0].Name : null }, seq.Entryname);
-                count++;
-                written++;
-                if (r.FirstOnly)
-                    break;
-                continue;
-            }
-
-            if (!EmbossSeqWrite.IsPorted(outFormat))
-                throw new NotSupportedException($"The sequence output format '{outFormat.Name}' is not written by this port.");
-            writeRun.UfoLocal = r.Feature && outFormat.Features;
-            // ajSeqoutSetNameDefaultS: an unnamed sequence is called EMBOSS_001, EMBOSS_002 ... (EMBOSS with -ossingle: the file of every unnamed sequence has the same name)
-            string name = seq.Name;
-            if (name.Length == 0)
-                name = context.NameDefault.NextDefault("", !outSingle);
-            string residues = EmbossSeqRange.Cut(seq, out int ibegin, out _, out _);                  // seqClone: the range of the sequence
-            var target = outSingle ? new StringBuilder() : seqOut;
-            var item = EmbossSeqWrite.Clone(seq, residues, ibegin, writeRun);
-            item.Name = name;
-            if (writeRun.UfoLocal)
-            {
-                // seqoutUfoLocal: the features are written into the sequence file, in the feature format of the sequence format
-                if (outFormat.Writer == "Genpept" || (outFormat.Writer is "Gff2" or "Gff3" && seq.Fttable is null))
-                    throw new InvalidOperationException("The writer takes a feature format the feature library does not have (genpept), or a feature table that does not exist (gff2, gff3 for a sequence without features): the reference program dies by a segmentation fault.");
-                string fmt = EmbossSeqWrite.LocalFeatureFormat(outFormat, seq.Type == "P");
-                if (seq.Fttable is { } ftable)
-                {
-                    // the feature table of a PIR entry has no type (ajFeattableIsNuc is true for it) and the writer of refseqp refuses such a table without a message (measured)
-                    string? ftext = outFormat.Writer == "Refseqp" && seq.Formatstr is "nbrf" or "pir" ? null : EmbossReportWriter.WriteFeatureTable(ftable, fmt, runDate, "seqret", context, new EmbossFeatureWriteState(), 0);
-                    if (ftext is null)
-                        context.Warn($"{EmbossSeqWrite.LocalFeatureWriterName(outFormat, seq.Type == "P")} features output failed UFO: ''");
-                    item.FeatureText = ftext ?? "";
-                }
-                else
-                {
-                    item.FeatureText = "";
-                }
-            }
-
-            writeRun.Count = outSingle ? 0 : count;
-            writeRun.HeaderCount = count;
-            if (outFormat.Writer == "Debug")
-            {
-                string ext = r.OutExtension ?? r.OutSeqFormat ?? "fasta";
-                string dirName = r.OutDirectory ?? "";
-                if (dirName.Length > 0 && !dirName.EndsWith('/'))
-                    dirName += "/";
-                writeRun.Debug = new EmbossSeqDebugInfo
-                {
-                    Usa = r.OutSeq, InputFormat = seq.Formatstr, OutputFormat = formatName, Filename = outName, Directory = dirName, Entryname = seq.Entryname, Single = outSingle, Features = r.Feature,
-                    FileNameOpen = outSingle ? (name + "." + ext).ToLowerInvariant() : outName, Extension = ext,
-                };
-            }
-
-            EmbossSeqWrite.Write(target, outFormat, item, writeRun);
-            if (outSingle)
-            {
-                string file = (name + "." + (r.OutExtension ?? r.OutSeqFormat ?? "fasta")).ToLowerInvariant();
-                string path = EmbossOutPath.Combine(outDir, file);
-                if (!EmbossOutPath.DirectoryExists(r.ExistingDirectories, path))
-                {
-                    if (!EmbossOutPath.SingleOpenSurvives(outFormat))
-                        throw new InvalidOperationException("The directory of a file of -ossingle does not exist: the library warns and the reference program dies by a segmentation fault.");
-                    EmbossOutPath.SingleOpenFailed(context, file, outDir);
-                }
-                else
-                {
-                    lastSingle = path;
-                    singles[lastSingle] = target.ToString();
-                }
-            }
-
-            count++;
-            written++;
-            if (r.Feature && !writeRun.UfoLocal && seq.Fttable is { } table)
-            {
-                string? ftext = EmbossReportWriter.WriteFeatureTable(table, featName, runDate, "seqret", context, state, tables);
-                if (ftext is not null)
-                {
-                    featOut.Append(ftext);
-                    tables++;
-                }
-            }
-
+                nseqDup = SplitName(names, seq, nseqDup, context);                 // seqretsplit.c: the name is made unique before the sequence is written
+            stream.Write(seq);
             if (r.FirstOnly)
                 break;
         }
 
-        if (outFormat is { Save: true } && writeRun.Saved.Count > 0 && !outSingle)
-        {
-            writeRun.Count = count;                                    // ajSeqoutClose writes the saved list
-            EmbossSeqWrite.WriteSaved(seqOut, outFormat, writeRun);
-        }
-
-        // seqCleanBam: the BGZF blocks of a BAM file are written when the output is closed (with -ossingle into the only file the writer can use)
-        if (outFormat is { Writer: "Bam" } && EmbossSeqWrite.FinishBam(writeRun) is { } bam)
-        {
-            if (lastSingle is not null)
-                singles[lastSingle] += bam;
-            else
-                seqOut.Append(bam);
-        }
-
-        // seqCleanDasdna / seqCleanDasseq: the footer of a DAS file is written when the file that is open at the end of the run is closed (with -ossingle only the last file has it)
-        if (written > 0 && EmbossSeqWrite.Footer(outFormat!) is { Length: > 0 } footer)
-        {
-            if (lastSingle is not null)
-                singles[lastSingle] += footer;
-            else if (!outSingle)
-                seqOut.Append(footer);
-        }
-
-        if (context.Fatal)
-            return new EmbossSeqretOutput(seqOut.ToString(), featOut.ToString(), written, [.. context.Messages]) { Died = true, FeatureFileName = r.OutFeat ?? "", SingleFiles = singles, SequenceFileName = mainPath };
-        if (count == 0 && !outSingle)                                  // with -ossingle there is no output file that stays empty: the files are opened for the sequences
-            context.Warn($"No sequences written to output file '{outName}'");
-        if (r.Feature && tables == 0 && outFormat is { Features: false })
-            context.Warn($"No features written to output file '{r.OutFeat ?? "o.gff"}'");
-        return new EmbossSeqretOutput(seqOut.ToString(), featOut.ToString(), written, [.. context.Messages]) { FeatureFileName = r.OutFeat ?? "", SingleFiles = singles, SequenceFileName = mainPath };
+        return stream.Close();
     }
 
     // seqretsplit_Name: a name that is in the table (any case) gets name.002, name.003 ... (the counter of the run grows with every duplicate); the name of the sequence is then put into the table

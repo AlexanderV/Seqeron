@@ -110,7 +110,7 @@ public class EmbossUnionFeature_Oracle_Tests
                 foreach (var kv in o.SingleFiles)
                     got[kv.Key] = kv.Value;
                 if (o.FeatureText.Length > 0 || o.FeatureFileName.Length > 0)
-                    got[EmbossOutPath.Combine(o.FeatureDirectory, o.FeatureFileName)] = o.FeatureText;
+                    got[o.FeatureFileName] = o.FeatureText;
                 if (overlapFile)
                     got["ov.txt"] = o.OverlapText;
                 string? why = null;
