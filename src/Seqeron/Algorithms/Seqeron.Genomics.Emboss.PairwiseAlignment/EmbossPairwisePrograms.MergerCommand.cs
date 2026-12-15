@@ -58,7 +58,7 @@ public static partial class EmbossPairwisePrograms
             align = EmbossAlignArgs.Open(a, ctx, "outfile", "merger", "simple", EmbossOutPath.DefaultBaseName(seqA.Name, a.Raw("asequence") ?? ""), date, files, writerMatrix, gapopen, gapextend, scoring: writerScoring);
             if (align is null)
                 return EmbossProgramBase.Died(ctx, "outfile");
-            outOptions = a.Seqout("outseq", seqA.Name, a.Raw("asequence") ?? "") with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            outOptions = a.Seqout("outseq", seqA.Name, a.Raw("asequence") ?? "") with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
         }
         catch (EmbossAcdDieException e)
         {

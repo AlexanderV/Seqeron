@@ -50,8 +50,12 @@ public static class EmbossOutPath
 
     /// <summary>The messages the library prints when <c>ajSeqoutOpen</c> cannot open the output file of a non-single output (<c>acdSetSeqout</c> then dies: "Bad value for '-qualifier'").</summary>
     public static void OpenFailed(EmbossFeatureReadContext context, string name, string directory, string usa, bool isDirectory = false)
+        => OpenFailed(context, name, directory, usa, isDirectory ? 21 : 2);
+
+    /// <summary>The messages of <see cref="OpenFailed(EmbossFeatureReadContext, string, string, string, bool)"/> for the <c>errno</c> <paramref name="error"/> that <c>fopen</c> ended with (2, 20 or 21).</summary>
+    public static void OpenFailed(EmbossFeatureReadContext context, string name, string directory, string usa, int error)
     {
-        context.Warn($"Failed to open output file '{name}' in directory '{directory}' {(isDirectory ? "error:21 'Is a directory'" : "error:2 'No such file or directory'")}");
+        context.Warn($"Failed to open output file '{name}' in directory '{directory}' error:{error} '{ErrorText(error)}'");
         if (directory.Length > 0)
         {
             context.Error($"failed to open filename '{name}' in directory '{directory}'");
@@ -71,8 +75,8 @@ public static class EmbossOutPath
     public static bool SingleOpenSurvives(EmbossSeqOutFormat format) => format.Writer is "Dasdna" or "Dasseq" or "Sam";
 
     /// <summary>The warning of a file of <c>-ossingle</c> that cannot be opened.</summary>
-    public static void SingleOpenFailed(EmbossFeatureReadContext context, string file, string directory)
-        => context.Warn($"Failed to open output file '{file}' in directory '{directory}' error:2 'No such file or directory'");
+    public static void SingleOpenFailed(EmbossFeatureReadContext context, string file, string directory, int error = 2)
+        => context.Warn($"Failed to open output file '{file}' in directory '{directory}' error:{error} '{ErrorText(error)}'");
 
     /// <summary>
     /// <c>acdSetReport</c>: the report file of a program. Without a file name (<paramref name="given"/> null) the default is <c>BASE.EXT</c> (<c>acdOutFilename</c>: <c>-rname</c> with <c>ajStrFmtWord</c> applied, else the saved name of the first input - the name of its first
@@ -132,7 +136,7 @@ public static class EmbossOutPath
     /// and a file in a directory that does not exist cannot be opened (the program dies on the item).
     /// </summary>
     /// <exception cref="EmbossAcdDieException">The file cannot be used.</exception>
-    public static string OpenOutfile(EmbossAcdArgs a, string item, string defaultName, IReadOnlyDictionary<string, string> files)
+    public static string OpenOutfile(EmbossAcdArgs a, string item, string defaultName, IReadOnlyDictionary<string, string> files, bool append = false)
     {
         string outfile = a.Raw(item) ?? defaultName;
         if (outfile.Length == 0)
@@ -140,12 +144,74 @@ public static class EmbossOutPath
         string odir = FixDirectory(a.RawAssoc(item, "odirectory"));
         if (odir.Length > 0 && !outfile.Contains('/', StringComparison.Ordinal))
             outfile = odir + outfile;
-        var existing = EmbossReportArgs.ExistingDirectories(files);
-        if (outfile is not ("stdout" or "stderr") && IsDirectory(existing, outfile))
-            throw a.Die(item, $"Warning: Failed to open output file '{outfile}' error:21 'Is a directory'", $"Error: Unable to open file '{outfile}' for output");
-        if (!DirectoryExists(existing, outfile))
-            throw a.Die(item, $"Warning: Failed to open output file '{outfile}' error:2 'No such file or directory'", $"Error: Unable to open file '{outfile}' for output");
+        // a file opened for append (the ACD attribute append, yank -newfile no) is opened with fopen: "stdout" and "stderr" are files of that name and ajWarn is not called
+        if (append || outfile is not ("stdout" or "stderr"))
+        {
+            int error = OpenError(files, outfile);
+            if (error != 0)
+                throw append
+                    ? a.Die(item, $"Error: Unable to open file '{outfile}' for output")
+                    : a.Die(item, $"Warning: Failed to open output file '{outfile}' error:{error} '{ErrorText(error)}'", $"Error: Unable to open file '{outfile}' for output");
+        }
+
         return outfile;
+    }
+
+    /// <summary>The text of an <c>errno</c> the opening of an output file can end with.</summary>
+    public static string ErrorText(int error) => error switch
+    {
+        2 => "No such file or directory",
+        20 => "Not a directory",
+        _ => "Is a directory",
+    };
+
+    /// <summary>
+    /// <c>fopen(path, "w")</c> in the work directory of a run whose files are <paramref name="files"/>: 0 when the file can be opened; 2 (<c>ENOENT</c>) when a directory of the path does not exist, 20 (<c>ENOTDIR</c>) when a component
+    /// of the path that has to be a directory is a file, 21 (<c>EISDIR</c>) when the path names a directory (also <c>.</c>, <c>..</c> and a path that ends in a slash). The components are looked up from the left, so the first failure decides;
+    /// <c>/</c> and <c>/dev</c> are directories, <c>/dev/null</c>, <c>/dev/stdout</c> and <c>/dev/stderr</c> files that can be opened.
+    /// </summary>
+    public static int OpenError(IReadOnlyDictionary<string, string> files, string path)
+    {
+        if (path.StartsWith('/'))
+        {
+            string t = path.TrimEnd('/');
+            if (t.Length == 0 || t == "/dev" || path.EndsWith('/') && t.StartsWith("/dev", StringComparison.Ordinal) && !t.StartsWith("/dev/", StringComparison.Ordinal))
+                return 21;
+            if (t.StartsWith("/dev/null/", StringComparison.Ordinal) || t.StartsWith("/dev/stdout/", StringComparison.Ordinal) || t.StartsWith("/dev/stderr/", StringComparison.Ordinal))
+                return 20;
+            return 0;
+        }
+
+        if (path.Length == 0)
+            return 2;                                                  // fopen("") is ENOENT
+        var dirs = EmbossReportArgs.ExistingDirectories(files);
+        var comps = path.Split('/').Where(p => p.Length > 0).ToList();
+        if (comps.Count == 0)
+            return 21;
+        var cur = new List<string>();
+        for (int i = 0; i < comps.Count - 1; i++)
+        {
+            if (comps[i] == ".")
+                continue;
+            if (comps[i] == "..")
+            {
+                if (cur.Count > 0)
+                    cur.RemoveAt(cur.Count - 1);
+                continue;
+            }
+
+            string candidate = string.Join('/', cur.Append(comps[i]));
+            if (files.ContainsKey(candidate))
+                return 20;
+            if (!dirs.Contains(candidate))
+                return 2;
+            cur.Add(comps[i]);
+        }
+
+        string last = comps[^1];
+        if (path.EndsWith('/') || last is "." or "..")
+            return 21;
+        return dirs.Contains(string.Join('/', cur.Append(last))) ? 21 : 0;
     }
 
     // acdInFileSave (the name of the first sequence, else the USA) + ajFilenameTrimAll + ajStrFmtLower, then ajStrFmtWord of acdOutFilename

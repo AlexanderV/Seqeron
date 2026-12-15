@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EmbossProgramRunner.Run",
   "docRef": "EmbossSequencePrograms.Sets.cs",
-  "description": "EMBOSS 6.6.0 nthseqset: the sets of the input (a file of several alignments: phylip, nexus ... or one set of all the sequences of the file) are counted and the number-th is written; with fewer sets the library reports 'No such sequence set - only N sequence sets were input.'. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.",
+  "description": "EMBOSS 6.6.0 nthseqset: the sets of the input (a file of several alignments: phylip, nexus ... or one set of all the sequences of the file) are counted and the number-th is written; with fewer sets the library reports 'No such sequence set - only N sequence sets were input.'; with -feature the features of the members are written into the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 359 more with -feature (feature input and output qualifiers) and on 320 more with -outseq / -osdirectory (directories, missing directory, directory as file name). B09 WP62, F281; WP112j, F456; WP112k, F457.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -38,6 +38,27 @@
       "sequenceValue": {
         "type": "string",
         "description": "The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE."
+      },
+      "feature": {
+        "type": "boolean",
+        "description": "Use the features of the sequences (-feature): they are written into the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files (default name stdout.gff; featureFormat, featureFile, featureDirectory, featureUfo set the format, name, directory and UFO). B09 WP112j, F456.",
+        "default": false
+      },
+      "featureFormat": {
+        "type": "string",
+        "description": "The format of the feature file (-offormat; default gff): gff3 gff2 gff embl genbank swiss pir tagseq bed dasgff debug ...; an unknown name is written as gff3 with the library's messages."
+      },
+      "featureFile": {
+        "type": "string",
+        "description": "The name of the feature file (-ofname; default: the name of the sequence output and the feature format as typed)."
+      },
+      "featureDirectory": {
+        "type": "string",
+        "description": "The directory of the feature file (-ofdirectory)."
+      },
+      "featureUfo": {
+        "type": "string",
+        "description": "The UFO of the feature output (-oufo): [format::]file."
       }
     },
     "required": [

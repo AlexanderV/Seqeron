@@ -4966,5 +4966,141 @@ public static partial class EmbossAcdProfiles
             G die boolean
             G version boolean
             """),
+        ("seqretsetall", """
+            P sequence 1 seqsetall
+            P outseq 2 seqoutall
+            Q feature boolean
+            A sequence sbegin 1 integer
+            A sequence send 1 integer
+            A sequence sreverse 1 boolean
+            A sequence sask 1 boolean
+            A sequence snucleotide 1 boolean
+            A sequence sprotein 1 boolean
+            A sequence slower 1 boolean
+            A sequence supper 1 boolean
+            A sequence scircular 1 boolean
+            A sequence squick 1 boolean
+            A sequence sformat 1 string
+            A sequence iquery 1 string
+            A sequence ioffset 1 integer
+            A sequence sdbname 1 string
+            A sequence sid 1 string
+            A sequence ufo 1 string
+            A sequence fformat 1 string
+            A sequence fopenfile 1 string
+            A outseq osformat 2 string
+            A outseq osextension 2 string
+            A outseq osname 2 string
+            A outseq osdirectory 2 string
+            A outseq osdbname 2 string
+            A outseq ossingle 2 boolean
+            A outseq oufo 2 string
+            A outseq offormat 2 string
+            A outseq ofname 2 string
+            A outseq ofdirectory 2 string
+            G auto boolean
+            G stdout boolean
+            G filter boolean
+            G options boolean
+            G debug boolean
+            G verbose boolean
+            G help boolean
+            G warning boolean
+            G error boolean
+            G fatal boolean
+            G die boolean
+            G version boolean
+            """),
+        ("sizeseq", """
+            P sequences 1 seqset
+            Q descending boolean
+            P outseq 2 seqoutall
+            Q feature boolean
+            A sequences sbegin 1 integer
+            A sequences send 1 integer
+            A sequences sreverse 1 boolean
+            A sequences sask 1 boolean
+            A sequences snucleotide 1 boolean
+            A sequences sprotein 1 boolean
+            A sequences slower 1 boolean
+            A sequences supper 1 boolean
+            A sequences scircular 1 boolean
+            A sequences squick 1 boolean
+            A sequences sformat 1 string
+            A sequences iquery 1 string
+            A sequences ioffset 1 integer
+            A sequences sdbname 1 string
+            A sequences sid 1 string
+            A sequences ufo 1 string
+            A sequences fformat 1 string
+            A sequences fopenfile 1 string
+            A outseq osformat 2 string
+            A outseq osextension 2 string
+            A outseq osname 2 string
+            A outseq osdirectory 2 string
+            A outseq osdbname 2 string
+            A outseq ossingle 2 boolean
+            A outseq oufo 2 string
+            A outseq offormat 2 string
+            A outseq ofname 2 string
+            A outseq ofdirectory 2 string
+            G auto boolean
+            G stdout boolean
+            G filter boolean
+            G options boolean
+            G debug boolean
+            G verbose boolean
+            G help boolean
+            G warning boolean
+            G error boolean
+            G fatal boolean
+            G die boolean
+            G version boolean
+            """),
+        ("splitsource", """
+            P sequence 1 seqall
+            P outseq 2 seqoutall
+            Q feature boolean
+            A sequence sbegin 1 integer
+            A sequence send 1 integer
+            A sequence sreverse 1 boolean
+            A sequence sask 1 boolean
+            A sequence snucleotide 1 boolean
+            A sequence sprotein 1 boolean
+            A sequence slower 1 boolean
+            A sequence supper 1 boolean
+            A sequence scircular 1 boolean
+            A sequence squick 1 boolean
+            A sequence sformat 1 string
+            A sequence iquery 1 string
+            A sequence ioffset 1 integer
+            A sequence sdbname 1 string
+            A sequence sid 1 string
+            A sequence ufo 1 string
+            A sequence fformat 1 string
+            A sequence fopenfile 1 string
+            A outseq osformat 2 string
+            A outseq osextension 2 string
+            A outseq osname 2 string
+            A outseq osdirectory 2 string
+            A outseq osdbname 2 string
+            A outseq ossingle 2 boolean
+            A outseq oufo 2 string
+            A outseq offormat 2 string
+            A outseq ofname 2 string
+            A outseq ofdirectory 2 string
+            G auto boolean
+            G stdout boolean
+            G filter boolean
+            G options boolean
+            G debug boolean
+            G verbose boolean
+            G help boolean
+            G warning boolean
+            G error boolean
+            G fatal boolean
+            G die boolean
+            G version boolean
+            """),
     ];
 }

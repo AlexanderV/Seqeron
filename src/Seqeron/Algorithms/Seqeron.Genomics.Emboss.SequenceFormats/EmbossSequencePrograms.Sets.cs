@@ -39,7 +39,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             n = a.IntLimited("number", 1, 1, int.MaxValue, ctx);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", features, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -52,8 +52,9 @@ public static partial class EmbossSequencePrograms
         int count = sets.Count;
         if (count < n)
         {
-            stream.Close();                                                    // ajSeqoutClose: the warning for an empty output, then the fatal error
-            return FatalAt(ctx, "nthseqset.c", 55, $"No such sequence set - only {count} sequence sets were input.");
+            var closed = EmbossRunResults.From(stream.Close());                // ajSeqoutClose: the warning for an empty output (the output file stays), then the fatal error
+            var died = FatalAt(ctx, "nthseqset.c", 55, $"No such sequence set - only {count} sequence sets were input.");
+            return died with { Files = closed.Files };
         }
 
         stream.WriteSet(sets[n - 1].Seqs);
@@ -80,9 +81,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             op = a.List("operator", "OR", ListorValues, 1, 1, ",")[0];
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, "listor", "firstsequences", "", "list");      // the set is named by its file
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "listor", "firstsequences", "", "list"), files);      // the set is named by its file
         }
         catch (EmbossAcdDieException e)
         {

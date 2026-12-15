@@ -34,7 +34,7 @@ public static partial class EmbossSequencePrograms
             reverse = a.Bool("reverse", true);
             tolower = a.Bool("tolower", false);
             fiveprime = a.Bool("fiveprime", true);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -178,7 +178,7 @@ public static partial class EmbossSequencePrograms
             desc = a.Raw("description") ?? throw a.Die("description");
             type = a.Menu("type", "N", "N", "P");
             sequence = a.Raw("sequence") ?? throw a.Die("sequence");
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -198,16 +198,37 @@ public static partial class EmbossSequencePrograms
 
     // ---------------------------------------------------------------------------------------------------------------- yank, seqcount
 
-    // an ACD outfile: the name "stdout" is the standard output (a file opened for append is a file of that name)
+    // an ACD outfile: the name "stdout" is the standard output, "stderr" the error stream (a file opened for append is a file of that name); /dev/stdout, /dev/stderr and /dev/null are the files of the system
     internal static EmbossRunResult OutfileResult(EmbossFeatureReadContext ctx, string outfile, string text, bool append = false)
     {
-        if (outfile == "stdout" && !append)
+        if (outfile == "/dev/stdout" || outfile == "stdout" && !append)
             return new EmbossRunResult(text, EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>());
-        // the file the run wrote, as a listing of the work directory names it: no empty and no "." segments ("./out.txt" is out.txt)
-        string name = (outfile.StartsWith('/') ? "/" : "") + string.Join('/', outfile.Split('/').Where(p => p.Length > 0 && p != "."));
-        var filesOut = new Dictionary<string, string> { [name] = text };
+        if (outfile == "/dev/stderr" || outfile == "stderr" && !append)
+            return new EmbossRunResult("", EmbossRunResult.Join(ctx.Messages) + text, 0, new Dictionary<string, string>());
+        if (outfile == "/dev/null")
+            return new EmbossRunResult("", EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>());
+        var filesOut = new Dictionary<string, string> { [OutfileKey(outfile)] = text };
         return new EmbossRunResult("", EmbossRunResult.Join(ctx.Messages), 0, filesOut);
     }
+
+    // the name of the file the run wrote, as a listing of the work directory names it: no empty and no "." segments ("./out.txt" is out.txt), ".." goes up ("sub/../o.txt" is o.txt)
+    internal static string OutfileKey(string outfile)
+    {
+        var parts = new List<string>();
+        foreach (string p in outfile.Split('/').Where(p => p.Length > 0 && p != "."))
+        {
+            if (p == ".." && parts.Count > 0)
+                parts.RemoveAt(parts.Count - 1);
+            else
+                parts.Add(p);
+        }
+
+        return (outfile.StartsWith('/') ? "/" : "") + string.Join('/', parts);
+    }
+
+    // a program that dies after the ACD opened its output file leaves the file empty (nothing for the standard streams and /dev/null)
+    internal static EmbossRunResult DiedWithOutfile(EmbossRunResult died, string outfile) =>
+        outfile is "stdout" or "stderr" or "/dev/stdout" or "/dev/stderr" or "/dev/null" ? died : died with { Files = new Dictionary<string, string> { [OutfileKey(outfile)] = "" } };
 
     /// <summary><c>yank</c>: the USA of the sequence written to a file.</summary>
     internal static EmbossRunResult Yank(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
@@ -222,9 +243,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             newfile = a.Bool("newfile", false);
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, "yank", "sequence", seq.Name);
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "yank", "sequence", seq.Name), files, !newfile);
         }
         catch (EmbossAcdDieException e)
         {
@@ -232,7 +251,13 @@ public static partial class EmbossSequencePrograms
         }
 
         // -newfile no: the file is opened for append (the ACD attribute append: @(!$(newfile)))
-        string old = !newfile && files.TryGetValue(outfile, out string? existing) ? existing : "";
+        string old = "";
+        if (!newfile)
+        {
+            string key = OutfileKey(outfile);
+            old = files.FirstOrDefault(f => OutfileKey(f.Key) == key).Value ?? "";
+        }
+
         return OutfileResult(ctx, outfile, old + UsaOf(seq) + "\n", !newfile);
     }
 
@@ -290,9 +315,7 @@ public static partial class EmbossSequencePrograms
         string outfile;
         try
         {
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, "seqcount", "sequence", firstName);
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "seqcount", "sequence", firstName), files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -348,7 +371,7 @@ public static partial class EmbossSequencePrograms
             {
                 while (pos + size <= len - 1)
                 {
-                    Chunk(stream, seq, text, pos, pos + size - 1, feature, ctx);
+                    Chunk(stream, seq, text, pos, pos + size - 1, SplitName(seq, pos, pos + size - 1), seq.Desc, feature, ctx);
                     pos += size - overlap;
                 }
             }
@@ -356,31 +379,58 @@ public static partial class EmbossSequencePrograms
             {
                 while (pos + size + overlap < len - 1)
                 {
-                    Chunk(stream, seq, text, pos, pos + size + overlap - 1, feature, ctx);
+                    Chunk(stream, seq, text, pos, pos + size + overlap - 1, SplitName(seq, pos, pos + size + overlap - 1), seq.Desc, feature, ctx);
                     pos += size;
                 }
             }
 
-            Chunk(stream, seq, text, pos, len - 1, feature, ctx);
+            Chunk(stream, seq, text, pos, len - 1, SplitName(seq, pos, len - 1), seq.Desc, feature, ctx);
         }
 
         return Finish(stream);
     }
 
-    // splitter_ProcessChunk
-    private static void Chunk(EmbossSeqoutStream stream, EmbossSeq seq, string text, int start, int end, bool feature, EmbossFeatureReadContext ctx)
+    /// <summary>
+    /// <c>ajStrAssignSubC(&amp;str, txt, start, end)</c> with the unsigned positions of <c>splitter_ProcessChunk</c> / <c>splitsource_ProcessChunk</c> (<c>ajuint</c> becomes a non-negative <c>ajlong</c>, so a position that is
+    /// -1 as an int is 4294967295 here): the length is <c>size_t</c> arithmetic, <c>end - start + 1</c>. A piece that ends before it starts has a length of 2^64 - n: the string is resized to it (<c>ajStrSetResRound</c> doubles the size
+    /// without end, the program never ends) or copied from the sequence (the copy of 2^64 bytes dies by a segmentation fault); a piece that ends after the sequence reads past its end.
+    /// </summary>
+    private static string AssignSubUnsigned(string text, uint start, uint end)
+    {
+        ulong ibegin = start, iend = end;
+        ulong ilen = unchecked(iend - ibegin + 1);
+        if (ilen == 0)
+            return "";
+        if (iend < ibegin)
+            throw new InvalidOperationException("ajStrAssignSubC: a piece that ends before it starts (an unsigned length of about 2^64): the reference program never ends (ajStrSetResRound doubles the size without end) or dies by a segmentation fault.");
+        int nul = text.IndexOf('\0', StringComparison.Ordinal);
+        ulong cstring = (ulong)(nul >= 0 ? nul : text.Length);
+        if (iend > cstring)
+            throw new InvalidOperationException("ajStrAssignSubC: a piece that ends behind the terminating NUL of the sequence copies the bytes of the heap behind it (zeros, stale bytes of an earlier sequence, or an invalid read): the result of the reference program is undefined.");
+        // the piece may end on the terminating NUL itself
+        var piece = new System.Text.StringBuilder((int)ilen);
+        for (ulong k = ibegin; k <= iend; k++)
+            piece.Append(k < (ulong)text.Length ? text[(int)k] : '\0');
+        return piece.ToString();
+    }
+
+    // splitter_MakeSubSeqName
+    private static string SplitName(EmbossSeq seq, int start, int end)
     {
         int begin = EmbossSeqRange.GetBegin(seq);
-        string name = seq.Name + "_" + ((uint)(begin + start)).ToString(CultureInfo.InvariantCulture) + "-" + ((uint)(begin + end)).ToString(CultureInfo.InvariantCulture);
+        return seq.Name + "_" + ((uint)(begin + start)).ToString(CultureInfo.InvariantCulture) + "-" + ((uint)(begin + end)).ToString(CultureInfo.InvariantCulture);
+    }
+
+    // splitter_ProcessChunk / splitsource_ProcessChunk: the piece start..end of the sequence with the name and the description of the program
+    private static void Chunk(EmbossSeqoutStream stream, EmbossSeq seq, string text, int start, int end, string name, string desc, bool feature, EmbossFeatureReadContext ctx)
+    {
         // ajFeattableNew(name) + ajFeattableSetNuc: the table of a piece is a nucleotide table whatever the sequence is
         var table = new EmbossSeqFeatureTable(ctx) { SeqId = name };
         table.SetType("N");
-        // ajStrAssignSubC(&str, seq, start, end): negative positions count from the end
-        long ibegin = start < 0 ? text.Length + start : start, iend = end < 0 ? text.Length + end : end;
-        string str = iend >= ibegin && ibegin >= 0 && iend < text.Length ? text.Substring((int)ibegin, (int)(iend - ibegin + 1)) : "";
+        string str = AssignSubUnsigned(text, unchecked((uint)start), unchecked((uint)end));
         if (feature)
             AddSubSeqFeat(table, start, end, seq);
-        var sub = EmbossProgramBase.NewSeq(name, seq.Desc, str, "");
+        var sub = EmbossProgramBase.NewSeq(name, desc, str, "");
         sub.Fttable = table;
         EmbossProgramBase.SeqType(sub);
         stream.Write(sub);
@@ -433,7 +483,7 @@ public static partial class EmbossSequencePrograms
                 throw a.Die("maskchar", "Error: Too short (maskchar) - minimum length is 1 characters");
             if (maskchar.Length > 1)
                 throw a.Die("maskchar", "Error: Too long (maskchar) - maximum length is 1 characters");
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -588,15 +638,16 @@ public static partial class EmbossSequencePrograms
         try
         {
             line = options(a, ctx);
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, program, "infile");
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, program, "infile"), files);
         }
         catch (EmbossAcdDieException e)
         {
             return EmbossProgramBase.Died(ctx, e);
         }
 
+        // the output file is opened (and truncated) by the ACD before the program reads: a file that is its own input is read empty
+        if (outfile is not ("stdout" or "stderr") && !outfile.StartsWith("/dev/", StringComparison.Ordinal) && OutfileKey(outfile) == OutfileKey(a.Raw("infile") ?? ""))
+            text = "";
         var sb = new StringBuilder();
         foreach (string l in ReadLines(text))
             sb.Append(line!(l));

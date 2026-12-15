@@ -41,7 +41,7 @@ public static partial class EmbossSequencePrograms
                 regions = Ranges(a, "regions", ctx);
             }
 
-            outOptions = a.Seqout("outseq", a.Raw("sequence") ?? "") with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            outOptions = a.Seqout("outseq", a.Raw("sequence") ?? "") with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
         }
         catch (EmbossAcdDieException e)
         {

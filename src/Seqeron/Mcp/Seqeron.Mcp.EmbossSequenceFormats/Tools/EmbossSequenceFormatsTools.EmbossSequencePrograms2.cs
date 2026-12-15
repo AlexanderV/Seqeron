@@ -160,7 +160,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossSequenceProgram("makeprotseq", args, all, outputFormat, nameof(amount), microseconds.HasValue ? new EmbossRunEnvironment(Microseconds: microseconds) : null);
     }
     [McpServerTool(Name = "nthseqset", Title = "Genome — EMBOSS nthseqset (write one set of sequences)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 nthseqset: the sets of the input (a file of several alignments: phylip, nexus ... or one set of all the sequences of the file) are counted and the number-th is written; with fewer sets the library reports 'No such sequence set - only N sequence sets were input.'. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.")]
+    [Description("EMBOSS 6.6.0 nthseqset: the sets of the input (a file of several alignments: phylip, nexus ... or one set of all the sequences of the file) are counted and the number-th is written; with fewer sets the library reports 'No such sequence set - only N sequence sets were input.'; with -feature the features of the members are written into the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 359 more with -feature (feature input and output qualifiers) and on 320 more with -outseq / -osdirectory (directories, missing directory, directory as file name). B09 WP62, F281; WP112j, F456; WP112k, F457.")]
     public static EmbossProgramToolResult Nthseqset(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("The number of the set (-number, default 1).")] int? number = null,
@@ -169,7 +169,12 @@ public partial class EmbossSequenceFormatsTools
         [Description("The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.")] string outputFormat = "fasta",
         CancellationToken cancellationToken = default,
         [Description("More files by name (file name -> text) that the program may read (a file named by a USA, @file).")] IReadOnlyDictionary<string, string>? files = null,
-        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null)
+        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null,
+        [Description("Use the features of the sequences (-feature): they are written into the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files (default name stdout.gff; featureFormat, featureFile, featureDirectory, featureUfo set the format, name, directory and UFO). B09 WP112j, F456.")] bool feature = false,
+        [Description("The format of the feature file (-offormat; default gff): gff3 gff2 gff embl genbank swiss pir tagseq bed dasgff debug ...; an unknown name is written as gff3 with the library's messages.")] string? featureFormat = null,
+        [Description("The name of the feature file (-ofname; default: the name of the sequence output and the feature format as typed).")] string? featureFile = null,
+        [Description("The directory of the feature file (-ofdirectory).")] string? featureDirectory = null,
+        [Description("The UFO of the feature output (-oufo): [format::]file.")] string? featureUfo = null)
     {
         if (string.IsNullOrWhiteSpace(sequence))
             throw new ArgumentException("The sequence cannot be empty", nameof(sequence));
@@ -184,10 +189,13 @@ public partial class EmbossSequenceFormatsTools
         AddQualifierTokens(args, qualifiers);
         if (number.HasValue)
             args.AddRange(["-number", number.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (feature)
+            args.Add("-feature");
+        AddFeatureOutputTokens(args, featureFormat, featureFile, featureDirectory, featureUfo);
         return RunEmbossSequenceProgram("nthseqset", args, all, outputFormat, nameof(sequence), null);
     }
     [McpServerTool(Name = "listor", Title = "Genome — EMBOSS listor (logical OR of two sets of sequences)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 listor: the USAs of the sequences of the first set and the second set that are (OR: all, AND: in both, XOR: in one only, NOT: in the first and not in the second); sequences are equal when their residues are equal ignoring the case. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.")]
+    [Description("EMBOSS 6.6.0 listor: the USAs of the sequences of the first set and the second set that are (OR: all, AND: in both, XOR: in one only, NOT: in the first and not in the second); sequences are equal when their residues are equal ignoring the case. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP62, F281; WP112k, F457.")]
     public static EmbossProgramToolResult Listor(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string firstSequences,
         [Description("The text of the second sequence file (any input format of seqret), or a sequence as letters.")] string secondSequences = "",
@@ -216,7 +224,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("listor", args, all, nameof(firstSequences), null);
     }
     [McpServerTool(Name = "infoseq", Title = "Genome — EMBOSS infoseq (basic information about sequences)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 infoseq: for every sequence the USA, database, name, accession, GI, version, type, length, percent GC (nucleic), organism and description, in columns (or delimited, or as an HTML table), with a heading line. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.")]
+    [Description("EMBOSS 6.6.0 infoseq: for every sequence the USA, database, name, accession, GI, version, type, length, percent GC (nucleic), organism and description, in columns (or delimited, or as an HTML table), with a heading line. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP62, F281; WP112k, F457.")]
     public static EmbossProgramToolResult Infoseq(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("Print the information in aligned columns (-columns, default true).")] bool columns = true,
@@ -287,7 +295,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("infoseq", args, all, nameof(sequence), null);
     }
     [McpServerTool(Name = "wordcount", Title = "Genome — EMBOSS wordcount (count the words of sequences)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 wordcount: the words of wordSize residues (default 4 for nucleic, 2 for protein sequences; words with the ambiguity code N / X are skipped) of all the sequences with their counts, the most frequent first (equal counts in the order of the hash table of the library), at least minCount. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.")]
+    [Description("EMBOSS 6.6.0 wordcount: the words of wordSize residues (default 4 for nucleic, 2 for protein sequences; words with the ambiguity code N / X are skipped) of all the sequences with their counts, the most frequent first (equal counts in the order of the hash table of the library), at least minCount. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP62, F281; WP112k, F457.")]
     public static EmbossProgramToolResult Wordcount(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("The size of a word (-wordsize).")] int? wordSize = null,
@@ -339,7 +347,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("seqxref", args, all, nameof(sequence), null);
     }
     [McpServerTool(Name = "showorf", Title = "Genome — EMBOSS showorf (nucleotide sequence and its translations)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 showorf: the sequence in blocks of width bases with a ruler and the numbers of the bases, and under it the translations of the frames (F1 F2 F3 forward, R1 R2 R3 reverse: the amino acid under the first base of every codon, the numbers of the first and last residue of the block); the genetic code is the EMBOSS table of the code number. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.")]
+    [Description("EMBOSS 6.6.0 showorf: the sequence in blocks of width bases with a ruler and the numbers of the bases, and under it the translations of the frames (F1 F2 F3 forward, R1 R2 R3 reverse: the amino acid under the first base of every codon, the numbers of the first and last residue of the block); the genetic code is the EMBOSS table of the code number. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP62, F281; WP112k, F457.")]
     public static EmbossProgramToolResult Showorf(
         [Description("The text of the sequence file (the first sequence is used), or a sequence as letters.")] string sequence,
         [Description("The frames to translate (-frames): a comma list of 0 none, 1 F1, 2 F2, 3 F3, 4 R1, 5 R2, 6 R3 (default 1,2,3,4,5,6).")] string? frames = null,
@@ -380,7 +388,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("showorf", args, all, nameof(sequence), null);
     }
     [McpServerTool(Name = "prettyseq", Title = "Genome — EMBOSS prettyseq (nucleotide sequence and its translation)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 prettyseq: the sequence in blocks of width bases with a ruler and numbers; the bases of the ranges are in lower case and the amino acid is written under the first base of each of their codons (the rest of the sequence in upper case with blanks under it). Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.")]
+    [Description("EMBOSS 6.6.0 prettyseq: the sequence in blocks of width bases with a ruler and numbers; the bases of the ranges are in lower case and the amino acid is written under the first base of each of their codons (the rest of the sequence in upper case with blanks under it). Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP62, F281; WP112k, F457.")]
     public static EmbossProgramToolResult Prettyseq(
         [Description("The text of the sequence file (the first sequence is used), or a sequence as letters.")] string sequence,
         [Description("The ranges to translate (-range '4-57,78-94'; default the whole sequence).")] string? range = null,

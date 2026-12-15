@@ -434,6 +434,7 @@ public sealed class EmbossAcdArgs
             FeatName = RawAssoc(master, "ofname"),
             FeatDirectory = RawAssoc(master, "ofdirectory"),
             ExistingDirectories = files is null ? null : EmbossReportArgs.ExistingDirectories(files),
+            Files = files,
         };
     }
 }

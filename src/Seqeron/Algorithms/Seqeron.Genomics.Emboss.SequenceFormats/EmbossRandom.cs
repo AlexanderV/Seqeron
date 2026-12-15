@@ -135,7 +135,7 @@ public sealed class EmbossRandom
     }
 
     // ajSortUintIncI: Shell sort of the index array p by the keys a[p[.]] (swap while a[p[j]] >= a[p[j+s]])
-    private static void SortUintIncI(uint[] a, uint[] p, int n)
+    internal static void SortUintIncI(uint[] a, uint[] p, int n)
     {
         for (uint s = (uint)n / 2; s > 0; s /= 2)
         {

@@ -14,7 +14,7 @@ EMBOSS 6.6.0 showorf: Displays a nucleotide sequence and its translations in pre
 
 ## Description
 
-EMBOSS 6.6.0 showorf: the sequence in blocks of width bases with a ruler and the numbers of the bases, and under it the translations of the frames (F1 F2 F3 forward, R1 R2 R3 reverse: the amino acid under the first base of every codon, the numbers of the first and last residue of the block); the genetic code is the EMBOSS table of the code number. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.
+EMBOSS 6.6.0 showorf: the sequence in blocks of width bases with a ruler and the numbers of the bases, and under it the translations of the frames (F1 F2 F3 forward, R1 R2 R3 reverse: the amino acid under the first base of every codon, the numbers of the first and last residue of the block); the genetic code is the EMBOSS table of the code number. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP62, F281; WP112k, F457.
 
 ## Core Documentation Reference
 

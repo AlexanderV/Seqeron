@@ -140,7 +140,7 @@ public static partial class EmbossMotifPrograms
             set = EmbossSeqset.Read("consambig", a.Raw("sequence") ?? "", files, a.Sequence("sequence"), ctx, "gapany", aligned: true);
             if (set is null)
                 return EmbossProgramBase.Died(ctx, "sequence");
-            outOptions = a.Seqout("outseq", a.Raw("sequence") ?? "") with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            outOptions = a.Seqout("outseq", a.Raw("sequence") ?? "") with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
             name = a.String("name", "");
         }
         catch (EmbossAcdDieException e)

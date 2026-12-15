@@ -119,7 +119,7 @@ public static partial class EmbossSequencePrograms
         {
             columns = a.Bool("columns", true);
             delimiter = a.String("delimiter", "|");
-            outfile = a.Raw("outfile") ?? "stdout";
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", "stdout", files);
             html = a.Bool("html", false);
             only = a.Bool("only", false);
             doheader = a.Bool("heading", true);
@@ -252,9 +252,7 @@ public static partial class EmbossSequencePrograms
         {
             wordsize = a.IntLimited("wordsize", EmbossSeqType.IsProt(first.Type, first.SeqText) ? 2 : 4, 1, int.MaxValue, ctx);
             mincount = a.IntLimited("mincount", 1, 1, int.MaxValue, ctx);
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, "wordcount", "sequence", first.Name);
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "wordcount", "sequence", first.Name), files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -372,9 +370,7 @@ public static partial class EmbossSequencePrograms
         {
             frames = a.List("frames", "1,2,3,4,5,6", "0: None, 1: F1,2: F2,3: F3,4: R1,5: R2,6: R3", 0, 6, ",");
             codestr = a.List("table", "0", TableValues, 1, 1)[0];
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, "showorf", "sequence", all.Peek().Name);
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "showorf", "sequence", all.Peek().Name), files);
             isrule = a.Bool("ruler", true);
             isp = a.Bool("plabel", true);
             isn = a.Bool("nlabel", true);
@@ -772,9 +768,7 @@ public static partial class EmbossSequencePrograms
             isp = a.Bool("plabel", true);
             isn = a.Bool("nlabel", true);
             width = a.IntLimited("width", 60, 10, int.MaxValue, ctx);
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, "prettyseq", "sequence", all.Peek().Name);
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "prettyseq", "sequence", all.Peek().Name), files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -804,7 +798,7 @@ public static partial class EmbossSequencePrograms
             {
                 var died = FatalAt(ctx, "prettyseq.c", 191, $"Range outside length of sequence [{unchecked((int)(st + (uint)beg)).ToString(CultureInfo.InvariantCulture)}-{(end + beg).ToString(CultureInfo.InvariantCulture)}]");
                 // the output file was opened by the ACD before the program died
-                return outfile == "stdout" ? died : died with { Files = new Dictionary<string, string> { [outfile] = "" } };
+                return DiedWithOutfile(died, outfile);
             }
         }
 

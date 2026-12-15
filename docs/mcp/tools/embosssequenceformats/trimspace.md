@@ -14,7 +14,7 @@ EMBOSS 6.6.0 trimspace: Cleans up whitespace in a text file, as trimspace of EMB
 
 ## Description
 
-EMBOSS 6.6.0 trimspace: every line loses its leading and trailing white space and every run of blanks becomes one (tabs and carriage returns are blanks). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.
+EMBOSS 6.6.0 trimspace: every line loses its leading and trailing white space and every run of blanks becomes one (tabs and carriage returns are blanks). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 300 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP61, F280; WP112k, F457.
 
 ## Core Documentation Reference
 

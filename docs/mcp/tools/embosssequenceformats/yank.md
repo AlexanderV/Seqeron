@@ -14,7 +14,7 @@ EMBOSS 6.6.0 yank: Writes the USA (the universal sequence address) of a sequence
 
 ## Description
 
-EMBOSS 6.6.0 yank: the text is the USA of the first sequence as the library makes it: format::file:name with the range [begin:end] or [end:begin:r]. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.
+EMBOSS 6.6.0 yank: the text is the USA of the first sequence as the library makes it: format::file:name with the range [begin:end] or [end:begin:r]. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null, an existing file of -newfile no that is appended to). B09 WP61, F280; WP112k, F457.
 
 ## Core Documentation Reference
 

@@ -161,6 +161,27 @@ def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False):
     return vg.returncode == 99 or re.search(rb'^==\d+== (Invalid|Conditional|Use of|Syscall|Mismatched|Source and destination|Process terminating)', vg.stderr, re.M) is not None
 
 
+_run_once = run
+
+
+def run_unbounded(prog, args, files, work, **kw):
+    """a run that does not end in 8 s is run again with 20 s (the programs of the sets end in milliseconds): one that still runs (100% of a CPU, no output) is a loop without an end in the
+    reference; it is stored as a row that hangs (status -25, no output) and the port refuses it with InvalidOperationException (B09 WP112f; installed by enable_unbounded)"""
+    r = _run_once(prog, args, files, work, **kw)
+    if r[4] and r[0] == -9:
+        r2 = _run_once(prog, args, files, work, **dict(kw, timeout=20))
+        if r2[4] and r2[0] == -9:
+            return -25, '', '', {}, True
+        return r2
+    return r
+
+
+def enable_unbounded():
+    """the rows of the set that run for more than 8 s are run again with 20 s and stored as hanging rows instead of being dropped"""
+    global run
+    run = run_unbounded
+
+
 def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
     """gen(rnd, i, dir) -> (args, files) or (args, files, extra): extra = {'usec': N} (the microseconds gettimeofday returns when the random number generator is seeded) or {'timetoday': 'yyyy-mm-dd hh:mm:ss'} (the value of the variable).
     binary: the name of the installed executable when it differs from the program (Debian installs `cons` as `em_cons`).
@@ -224,6 +245,24 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
             if nondet and not vgbad:
                 print('row', len(rows), 'not deterministic (valgrind clean): dropped', args, file=sys.stderr)
                 continue                                                            # a run that differs from its twin and reads valid memory only is not an oracle value
+            if rc == -11 and not hang and extra.get('vg') and os.environ.get('VG_CONFIRM_SIGNAL', '1') == '1':
+                try:
+                    confirmed = valgrind_bad(binary or prog, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                except TimeoutError as ex:
+                    print('row', len(rows), ex, args, file=sys.stderr)
+                    continue
+                if not confirmed:
+                    print('row', len(rows), 'killed by a signal that valgrind does not report: dropped', args, file=sys.stderr)
+                    continue
+            if not vgbad and extra.get('beyond') and rc >= 0 and not hang:
+                # a run in which a string function copies bytes behind the terminating NUL of its text (the heap behind the string: zeros, stale bytes of an earlier line or an invalid read): the shim of faketime.c
+                # (ajStrAssignSubC) notes it; such a result is undefined behaviour of the reference and is refused by the port
+                logfile = os.path.join(d, 'beyond.log')
+                if os.path.exists(logfile):
+                    os.remove(logfile)
+                run(binary or prog, args, files, work, env=dict(env, STRBEYOND_LOG=logfile), timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+                if os.path.exists(logfile):
+                    vgbad = True
             if vgbad:
                 rc, hang, o, e, outfiles = -11, False, '', '', {}                  # invalid memory access in the reference (the result may depend on the heap): refused by the port
             if rc >= 0 and not hang and 'Memory allocation failed' in e:

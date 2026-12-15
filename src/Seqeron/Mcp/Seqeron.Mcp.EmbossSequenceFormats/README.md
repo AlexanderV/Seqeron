@@ -5,7 +5,7 @@ MCP server — **EMBOSS sequence, format-conversion and sequence-database progra
 **Licence: see [LICENSE](LICENSE) (copyleft; NOT the MIT licence of the other Seqeron MCP servers).** The tool names and behaviour are the ones the tools had on the MIT `Seqeron.Mcp.Alignment` / `Seqeron.Mcp.Analysis` servers before the ports of GPL / LGPL programs were separated into their own assemblies
 (inventory: [docs/Validation/review-2026-09/LICENSES.md](../../../../docs/Validation/review-2026-09/LICENSES.md)).
 
-Exposes **43 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
+Exposes **46 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/embosssequenceformats/`](../../../../docs/mcp/tools/embosssequenceformats).
 
 ## Run
@@ -48,12 +48,15 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `revseq` | EMBOSS 6.6.0 revseq: Reverses and complements nucleotide sequences, as revseq of EMBOSS 6.6.0. |
 | `seqcount` | EMBOSS 6.6.0 seqcount: Counts the sequences of a file, as seqcount of EMBOSS 6.6.0. |
 | `seqret` | EMBOSS 6.6.0 seqret: the sequences of a file are read by the sequence readers of the EMBOSS library (ajseqread.c) and written in FASTA or... |
+| `seqretsetall` | EMBOSS 6.6.0 seqretsetall: every set of the input (the sets of an alignment file, or one set of all the sequences) written as a set to the sequence output, with the features of the sequences. |
 | `seqretsplit` | EMBOSS 6.6.0 seqretsplit: the sequences of a file (any input format of seqret) are written each to a file of its own, name.extension in l... |
 | `seqxref` | EMBOSS 6.6.0 seqxref: Reports the database cross-references of sequence entries, as seqxref of EMBOSS 6.6.0. |
 | `showdb` | EMBOSS 6.6.0 showdb: the table of the databases of the standard EMBOSS configuration. |
 | `showorf` | EMBOSS 6.6.0 showorf: Displays a nucleotide sequence and its translations in pretty format, as showorf of EMBOSS 6.6.0. |
 | `shuffleseq` | EMBOSS 6.6.0 shuffleseq: Shuffles sequences keeping their composition, as shuffleseq of EMBOSS 6.6.0. |
+| `sizeseq` | EMBOSS 6.6.0 sizeseq: the sequences of a set sorted by their length without gaps, shortest first or (descending) longest first. |
 | `skipseq` | EMBOSS 6.6.0 skipseq: Reads and writes sequences, skipping the first n, as skipseq of EMBOSS 6.6.0. |
+| `splitsource` | EMBOSS 6.6.0 splitsource: a sequence of its own for every source feature of every sequence, with the tags organism, strain and clone in the description. |
 | `splitter` | EMBOSS 6.6.0 splitter: Splits sequences into smaller sequences, as splitter of EMBOSS 6.6.0. |
 | `transeq` | EMBOSS 6.6.0 transeq: Translates nucleotide sequences to protein in the chosen frames, as transeq of EMBOSS 6.6.0. |
 | `trimest` | EMBOSS 6.6.0 trimest: Removes the poly-A tails of EST sequences, as trimest of EMBOSS 6.6.0. |

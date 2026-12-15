@@ -131,13 +131,13 @@ public static partial class EmbossProgressiveAlignmentPrograms
             noHGap = a.Bool("nohgap", false);
             maxDiv = a.IntClamped("maxdiv", 30, 0, 100, ctx);
             // extension: "aln" (the attribute of the ACD item; -osextension replaces it, the format does not): the file of a run without -outseq and the files of -ossingle
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
             string extension = outOptions.Extension is { Length: > 0 } e ? e : "aln";
             outOptions = outOptions with { Extension = extension };
             if (a.Raw("outseq") is null)
                 outOptions = outOptions with { OutSeq = (outOptions.Name is { Length: > 0 } n ? EmbossOutPath.FmtWord(n) : baseName) + "." + extension };
 
-            outOptions = outOptions with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            outOptions = outOptions with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
         }
         catch (EmbossAcdDieException e)
         {

@@ -429,6 +429,9 @@
 | find_repeat_pairs | Analysis | GenomicAnalyzer.FindRepeatPairs | AnalysisTools.cs | 0/0 | – | – | Build-Ready |
 | plotorf | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
 | wordfinder | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
+| seqretsetall | EmbossSequenceFormats | Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Seqretsetall | Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.SetOutput.cs | 0/0 | – | – | Build-Ready |
+| sizeseq | EmbossSequenceFormats | Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Sizeseq | Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.SetOutput.cs | 0/0 | – | – | Build-Ready |
+| splitsource | EmbossSequenceFormats | Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Splitsource | Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.SetOutput.cs | 0/0 | – | – | Build-Ready |
 | vectorstrip | EmbossMotifs | Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("vectorstrip") | Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Vectorstrip.cs | 0/0 | – | – | Build-Ready |
 | tfscan | EmbossMotifs | Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("tfscan") | Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Tfscan.cs | 0/0 | – | – | Build-Ready |
 | showseq | EmbossMotifs | Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("showseq") | Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Showseq.cs | 0/0 | – | – | Build-Ready |

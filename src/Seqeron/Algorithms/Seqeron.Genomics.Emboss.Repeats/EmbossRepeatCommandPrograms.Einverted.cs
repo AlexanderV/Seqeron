@@ -88,7 +88,7 @@ internal static partial class EmbossRepeatCommandPrograms
             st.Mismatch = a.IntLimited("mismatch", -4, int.MinValue, 0, ctx);
             st.MaxSave = a.IntLimited("maxrepeat", 2000, 0, int.MaxValue, ctx);
             outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName(first.Name, a.Raw("sequence") ?? "") + ".inv", files);
-            outOptions = a.Seqout("outseq", first.Name, a.Raw("sequence") ?? "") with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            outOptions = a.Seqout("outseq", first.Name, a.Raw("sequence") ?? "") with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
         }
         catch (EmbossAcdDieException e)
         {

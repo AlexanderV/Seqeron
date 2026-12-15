@@ -26,15 +26,20 @@ public sealed class EmbossSeqset
     /// <summary>
     /// <c>acdSetSeqset</c>: reads the set; null when it cannot be read (the program dies with "Unable to read sequence", the messages of the library are in <paramref name="context"/>).
     /// </summary>
-    public static EmbossSeqset? Read(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type, bool aligned = false)
+    public static EmbossSeqset? Read(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type, bool aligned = false, bool features = false)
     {
-        var all = EmbossSeqall.Open(program, spec, files, q with { Reverse = false }, false, context, type, false);
+        var all = EmbossSeqall.Open(program, spec, files, q with { Reverse = false }, features, context, type, false);
         if (all is null)
             return null;
         var set = new EmbossSeqset();
         EmbossSeq? seq;
         while ((seq = EmbossSeqretPrograms.TryNextMember(all, context)) is not null)
+        {
             set.Seqs.Add(seq);
+            if (all.MultiDone)                                                   // ajSeqsetRead: the first set of a format that holds several sets (the reader finished it)
+                break;
+        }
+
         if (aligned)
             set.Fill();
         if (q.Reverse && set.Seqs.Count > 0 && set.IsNuc)

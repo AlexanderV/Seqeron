@@ -33,3 +33,26 @@ int gettimeofday(struct timeval *tv, void *tz)
     int (*real)(struct timeval *, void *) = (int (*)(struct timeval *, void *)) dlsym(RTLD_NEXT, "gettimeofday");
     return real(tv, tz);
 }
+
+/* ajStrAssignSubC (the copy of a piece of a C string, ajstr.c): when $STRBEYOND_LOG names a file, a call whose piece ends behind the terminating NUL of the text (it copies bytes that are not part of the string:
+   the heap behind it) appends a line "beyond" to the file; the real function runs in every case. Used by the oracle of splitsource: such a run has no defined result and is refused by the port. */
+#include <string.h>
+#include <stdio.h>
+int ajStrAssignSubC(void *Pstr, const char *txt, long pos1, long pos2)
+{
+    const char *log = getenv("STRBEYOND_LOG");
+    if (log && txt)
+    {
+        size_t len = strlen(txt);
+        size_t ibegin = (size_t) pos1, iend = (size_t) pos2;
+        if (pos1 < 0) ibegin = len + (size_t) pos1;
+        if (pos2 < 0) iend = len + (size_t) pos2;
+        if (iend >= ibegin && iend > len)
+        {
+            FILE *f = fopen(log, "a");
+            if (f) { fputs("beyond\n", f); fclose(f); }
+        }
+    }
+    int (*real)(void *, const char *, long, long) = (int (*)(void *, const char *, long, long)) dlsym(RTLD_NEXT, "ajStrAssignSubC");
+    return real(Pstr, txt, pos1, pos2);
+}

@@ -121,9 +121,15 @@ public static class EmbossSeqType
     /// <summary><c>ajSeqGapS</c> / <c>ajSeqGap</c>: the gap characters (blank . ~ -) become <c>-</c>.</summary>
     public static string GapConvert(string s) => ExchangeSet(s, GapTest, "----");
 
-    /// <summary><c>ajStrRemoveGap</c>: everything that is no letter and no <c>*</c> is removed.</summary>
+    /// <summary><c>ajStrRemoveGap</c>: everything that is no letter and no <c>*</c> is removed. The library first measures the letters at the start of the string as a C string (<c>strspn</c>): when they end at the NUL character that ends the
+    /// text there is nothing to remove and the string stays as it is (also the characters behind an embedded NUL).</summary>
     public static string RemoveGap(string s)
     {
+        int span = 0;
+        while (span < s.Length && (char.IsAsciiLetter(s[span]) || s[span] == '*'))
+            span++;
+        if (span == s.Length || s[span] == '\0')
+            return s;
         var sb = new StringBuilder(s.Length);
         foreach (char c in s)
         {

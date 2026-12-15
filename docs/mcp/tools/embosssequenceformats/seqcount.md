@@ -14,7 +14,7 @@ EMBOSS 6.6.0 seqcount: Counts the sequences of a file, as seqcount of EMBOSS 6.6
 
 ## Description
 
-EMBOSS 6.6.0 seqcount: the number of sequences the file holds (with the range qualifiers, the sequences read). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.
+EMBOSS 6.6.0 seqcount: the number of sequences the file holds (with the range qualifiers, the sequences read). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP61, F280; WP112k, F457.
 
 ## Core Documentation Reference
 

@@ -32,7 +32,7 @@ public static partial class EmbossPairwisePrograms
             if (protein is null)
                 return EmbossProgramBase.Died(ctx, "bsequence");
             table = int.Parse(a.Menu("table", "0", EmbossTrn.TableCodes()), CultureInfo.InvariantCulture);
-            outOptions = a.Seqout("outseq", all.Peek().Name, a.Raw("asequence") ?? "") with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            outOptions = a.Seqout("outseq", all.Peek().Name, a.Raw("asequence") ?? "") with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
         }
         catch (EmbossAcdDieException e)
         {

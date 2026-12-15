@@ -91,6 +91,9 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_pattern_hits` | X | EMBOSS fuzznuc pattern language (classes, exclusions, repeats, ranges, anchors; mismatches; both strands) | `GenomicAnalyzer.FindPatternHits` |
 | `fuzztran` | X | EMBOSS fuzztran (protein pattern search after six-frame translation) | `GenomicAnalyzer.FindTranslatedPatternHits` |
 | `seqmatchall` | X | EMBOSS seqmatchall (all-against-all maximal exact word matches) | `GenomicAnalyzer.SeqMatchAll` |
+| `seqretsetall` | X | EMBOSS seqretsetall: every set of the input (the sets of an alignment file, or one set of all the sequences) written as a set to the sequence output, with the features of the sequences. | `EmbossSequencePrograms.Seqretsetall` |
+| `sizeseq` | X | EMBOSS sizeseq: the sequences of a set sorted by their length without gaps, shortest first or (descending) longest first. | `EmbossSequencePrograms.Sizeseq` |
+| `splitsource` | X | EMBOSS splitsource: a sequence of its own for every source feature of every sequence, with the tags organism, strain and clone in the description. | `EmbossSequencePrograms.Splitsource` |
 | `vectorstrip` | X | EMBOSS vectorstrip: strips the sequence of cloning vector at its 5-prime and 3-prime end, given a vectors file or two linker sequences. | `EmbossMotifProgramRunner.Run("vectorstrip")` |
 | `tfscan` | X | EMBOSS tfscan: scans DNA sequences for transcription factor binding sites (the patterns of a factor file) and reports the hits. | `EmbossMotifProgramRunner.Run("tfscan")` |
 | `showseq` | X | EMBOSS showseq: a nucleotide sequence displayed with translations of its frames, ticks, the complement, restriction sites, features and annotation one above the other. | `EmbossMotifProgramRunner.Run("showseq")` |

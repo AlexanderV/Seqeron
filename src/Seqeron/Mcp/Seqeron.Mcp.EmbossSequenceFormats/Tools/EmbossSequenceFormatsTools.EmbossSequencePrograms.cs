@@ -394,7 +394,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossSequenceProgram("newseq", args, all, outputFormat, nameof(name));
     }
     [McpServerTool(Name = "yank", Title = "Genome — EMBOSS yank (the USA of a sequence)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 yank: the text is the USA of the first sequence as the library makes it: format::file:name with the range [begin:end] or [end:begin:r]. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 yank: the text is the USA of the first sequence as the library makes it: format::file:name with the range [begin:end] or [end:begin:r]. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null, an existing file of -newfile no that is appended to). B09 WP61, F280; WP112k, F457.")]
     public static EmbossProgramToolResult Yank(
         [Description("The text of the sequence file (the first sequence is used), or a sequence as letters.")] string sequence,
         [Description("The input format (-sformat1); default: the program finds the format.")] string? sequenceFormat = null,
@@ -417,7 +417,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("yank", args, all, nameof(sequence));
     }
     [McpServerTool(Name = "seqcount", Title = "Genome — EMBOSS seqcount (count the sequences)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 seqcount: the number of sequences the file holds (with the range qualifiers, the sequences read). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 seqcount: the number of sequences the file holds (with the range qualifiers, the sequences read). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 320 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP61, F280; WP112k, F457.")]
     public static EmbossProgramToolResult Seqcount(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("The input format (-sformat1); default: the program finds the format.")] string? sequenceFormat = null,
@@ -578,7 +578,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossSequenceProgram("maskambigprot", args, all, outputFormat, nameof(sequence));
     }
     [McpServerTool(Name = "trimspace", Title = "Genome — EMBOSS trimspace (remove extra whitespace)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 trimspace: every line loses its leading and trailing white space and every run of blanks becomes one (tabs and carriage returns are blanks). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 trimspace: every line loses its leading and trailing white space and every run of blanks becomes one (tabs and carriage returns are blanks). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 300 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP61, F280; WP112k, F457.")]
     public static EmbossProgramToolResult Trimspace(
         [Description("The text of the file to process.")] string text,
         CancellationToken cancellationToken = default)
@@ -592,7 +592,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("trimspace", args, all, nameof(text));
     }
     [McpServerTool(Name = "nospace", Title = "Genome — EMBOSS nospace (remove whitespace)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 nospace: menu all removes all white space, end the trailing white space, excess the leading and trailing white space and the extra blanks (a unique abbreviation of the menu value is accepted). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 nospace: menu all removes all white space, end the trailing white space, excess the leading and trailing white space and the extra blanks (a unique abbreviation of the menu value is accepted). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 300 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP61, F280; WP112k, F457.")]
     public static EmbossProgramToolResult Nospace(
         [Description("The text of the file to process.")] string text,
         [Description("all, end or excess (-menu, default all).")] string? menu = null,
@@ -609,7 +609,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("nospace", args, all, nameof(text));
     }
     [McpServerTool(Name = "notab", Title = "Genome — EMBOSS notab (replace tabs by blanks)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 notab: every tab becomes the blanks up to the next multiple of eight columns. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 notab: every tab becomes the blanks up to the next multiple of eight columns. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 300 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP61, F280; WP112k, F457.")]
     public static EmbossProgramToolResult Notab(
         [Description("The text of the file to process.")] string text,
         CancellationToken cancellationToken = default)
@@ -623,7 +623,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("notab", args, all, nameof(text));
     }
     [McpServerTool(Name = "noreturn", Title = "Genome — EMBOSS noreturn (change the line ends)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 noreturn: the line ends become those of the system (unix LF, pc CRLF, mac CR); a carriage return inside a line is a line end unless the output is mac. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 noreturn: the line ends become those of the system (unix LF, pc CRLF, mac CR); a carriage return inside a line is a line end unless the output is mac. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and 300 more with -outfile / -odirectory (file names, a file in a directory, a missing directory, a directory as the file name, stdout, stderr, /dev/null). B09 WP61, F280; WP112k, F457.")]
     public static EmbossProgramToolResult Noreturn(
         [Description("The text of the file to process.")] string text,
         [Description("unix, pc or mac (-system, default unix).")] string? system = null,

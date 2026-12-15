@@ -37,7 +37,7 @@ public static partial class EmbossSequencePrograms
             reverse = a.Bool("reverse", true);
             complement = a.Bool("complement", true);
             tag = a.Bool("tag", true);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -138,7 +138,7 @@ public static partial class EmbossSequencePrograms
             clean = a.Bool("clean", false);
             alternative = a.Bool("alternative", false);
             methionine = a.Bool("methionine", true);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -240,7 +240,7 @@ public static partial class EmbossSequencePrograms
             else
                 regions = Ranges(a, "regions", ctx);
             separate = a.Bool("separate", false);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -289,7 +289,7 @@ public static partial class EmbossSequencePrograms
         {
             from = a.IntLimited("from", b, b, e, ctx);
             to = a.IntLimited("to", e, from, e, ctx);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException ex)
         {
@@ -325,7 +325,7 @@ public static partial class EmbossSequencePrograms
         EmbossOutseqOptions outOptions;
         try
         {
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException ex)
         {
@@ -365,7 +365,7 @@ public static partial class EmbossSequencePrograms
             star = a.Bool("star", false);
             left = a.Bool("left", true);
             right = a.Bool("right", true);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException ex)
         {
@@ -547,7 +547,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             n = a.IntLimited("number", 1, 1, int.MaxValue, ctx);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException ex)
         {
@@ -586,7 +586,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             exclude = a.Raw("exclude") ?? "";
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
             junkOptions = a.Seqout("junkoutseq") with { OutSeq = a.Raw("junkoutseq") ?? "/dev/null" };
         }
         catch (EmbossAcdDieException ex)
@@ -662,7 +662,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             pos = a.IntLimited("pos", EmbossSeqRange.GetEnd(seq), 0, EmbossSeqRange.GetEnd(seq), ctx);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException ex)
         {

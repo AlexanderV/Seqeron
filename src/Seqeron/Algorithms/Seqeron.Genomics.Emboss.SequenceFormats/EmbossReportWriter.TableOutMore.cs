@@ -433,7 +433,7 @@ public static partial class EmbossReportWriter
     });
 
     // ajFeatGetTagC: the nth tag of a name; a note "*name: value" counts as a tag of that name
-    private static string? FeatGetTag(EmbossSeqFeature f, string tname, int num)
+    internal static string? FeatGetTag(EmbossSeqFeature f, string tname, int num)
     {
         bool isnote = tname == "note";
         int inum = 0;

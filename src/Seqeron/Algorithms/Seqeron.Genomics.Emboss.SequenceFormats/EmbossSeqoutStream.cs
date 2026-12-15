@@ -24,6 +24,9 @@ public sealed record EmbossOutseqOptions(string OutSeq = "stdout", string? Forma
     /// <summary>The date of the run (the headers of some writers); null = now.</summary>
     public DateTime? RunDate { get; init; }
 
+    /// <summary>The files of the place the program runs in (the directories and files that make <c>fopen</c> of the output file fail with ENOENT, ENOTDIR or EISDIR); null: only <see cref="ExistingDirectories"/> is used.</summary>
+    public IReadOnlyDictionary<string, string>? Files { get; init; }
+
     /// <summary>The date of the clock (<c>ajTimeRefToday</c>, the headers of the set formats); null = <see cref="RunDate"/>.</summary>
     public DateTime? RefToday { get; init; }
 
@@ -82,6 +85,16 @@ public sealed class EmbossSeqoutStream
         _outType = outType ?? context.InputType ?? "";                // acdInTypeSeq: an output with no type of its own takes the type of the first input
         _formatName = options.Format ?? defaultFormat;
         _outName = options.OutSeq;
+        if (_outName.Length == 0)
+        {
+            // acdSetSeqout: an empty value is no USA
+            context.Error("Output USA is required");
+            OpenFailed = true;
+            _run = new EmbossSeqWriteRun();
+            _outDir = _mainPath = "";
+            return;
+        }
+
         // ajSeqoutUsaProcess: "format::file" names the output format (an empty format is "unknown")
         var um = System.Text.RegularExpressions.Regex.Match(_outName, "^([A-Za-z0-9-]*)::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
         if (um.Success)
@@ -105,10 +118,26 @@ public sealed class EmbossSeqoutStream
         // ajSeqoutOpen (at the start of the run, by acdSetSeqout): -osdirectory is the directory of the output file, too (not only of the files of -ossingle)
         _outDir = EmbossOutPath.FixDirectory(options.Directory);
         _mainPath = options.Single ? _outName : EmbossOutPath.Combine(_outDir, _outName);
-        bool isDirectory = !options.Single && EmbossOutPath.IsDirectory(options.ExistingDirectories, _mainPath);
-        if (!options.Single && (isDirectory || !EmbossOutPath.DirectoryExists(options.ExistingDirectories, _mainPath)))
+        int openError = 0;
+        if (!options.Single && _outName is not ("stdout" or "stderr"))
         {
-            EmbossOutPath.OpenFailed(context, _outName, _outDir, options.OutSeq, isDirectory);
+            if (options.Files is not null)
+            {
+                openError = EmbossOutPath.OpenError(options.Files, _mainPath);
+            }
+            else if (EmbossOutPath.IsDirectory(options.ExistingDirectories, _mainPath))
+            {
+                openError = 21;
+            }
+            else if (!EmbossOutPath.DirectoryExists(options.ExistingDirectories, _mainPath))
+            {
+                openError = 2;
+            }
+        }
+
+        if (openError != 0)
+        {
+            EmbossOutPath.OpenFailed(context, _outName, _outDir, options.OutSeq, openError);
             OpenFailed = true;
             return;
         }
@@ -175,7 +204,11 @@ public sealed class EmbossSeqoutStream
         }
 
         foreach (var seq in members)
-            WriteMember(seq, format);
+        {
+            if (!WriteMember(seq, format, true))
+                return;                                                // ajSeqoutWriteSet returns before seqDeclone and ajSeqoutFlush when the feature output fails
+        }
+
         Flush(format);
     }
 
@@ -204,7 +237,7 @@ public sealed class EmbossSeqoutStream
         }
     }
 
-    private void WriteMember(EmbossSeq seq, EmbossSeqOutFormat format)
+    private bool WriteMember(EmbossSeq seq, EmbossSeqOutFormat format, bool set = false)
     {
         bool outSingle = _o.Single;
         if (format.Save)
@@ -225,7 +258,7 @@ public sealed class EmbossSeqoutStream
                 _run.OutType = "";
             _count++;
             _written++;
-            return;
+            return true;
         }
 
         if (!EmbossSeqWrite.IsPorted(format))
@@ -247,7 +280,7 @@ public sealed class EmbossSeqoutStream
         _run.HeaderCount = _count;
         if (format.Writer == "Debug")
         {
-            string ext = _o.Extension ?? _o.Format ?? "fasta";
+            string ext = SingleExtension();
             string dirName = _o.Directory ?? "";
             if (dirName.Length > 0 && !dirName.EndsWith('/'))
                 dirName += "/";
@@ -261,13 +294,18 @@ public sealed class EmbossSeqoutStream
         EmbossSeqWrite.Write(target, format, item, _run);
         if (outSingle)
         {
-            string file = (name + "." + (_o.Extension ?? _o.Format ?? "fasta")).ToLowerInvariant();
+            string file = (name + "." + SingleExtension()).ToLowerInvariant();
             string path = EmbossOutPath.Combine(_outDir, file);
-            if (!EmbossOutPath.DirectoryExists(_o.ExistingDirectories, path))
+            int openError = 0;
+            if (_o.Files is not null)
+                openError = EmbossOutPath.OpenError(_o.Files, path);
+            else if (!EmbossOutPath.DirectoryExists(_o.ExistingDirectories, path))
+                openError = 2;
+            if (openError != 0)
             {
                 if (!EmbossOutPath.SingleOpenSurvives(format))
                     throw new InvalidOperationException("The directory of a file of -ossingle does not exist: the library warns and the reference program dies by a segmentation fault.");
-                EmbossOutPath.SingleOpenFailed(_context, file, _outDir);
+                EmbossOutPath.SingleOpenFailed(_context, file, _outDir, openError);
             }
             else
             {
@@ -279,8 +317,21 @@ public sealed class EmbossSeqoutStream
         _count++;
         _written++;
         // ajSeqoutWriteSeq: the features go to the feature file; when that fails the function returns before seqDeclone and the output object keeps the fields of the sequence for the next one
-        if (_features is not null && !local && !_features.Write(seq.Fttable, name, false))
+        if (_features is not null && !local && !_features.Write(seq.Fttable, name, false, set))
+        {
             _run.Carry = item;
+            return false;
+        }
+
+        return true;
+    }
+
+    // the extension of the files of -ossingle: -osextension, else the format as typed, else fasta (an empty value is not a value)
+    private string SingleExtension()
+    {
+        if (_o.Extension is { Length: > 0 } extension)
+            return extension;
+        return _o.Format is { Length: > 0 } format ? format : "fasta";
     }
 
     /// <summary><c>ajSeqoutClose</c>: the sets, the BAM blocks and the footer are written, the warning for an empty output is printed.</summary>
@@ -308,7 +359,7 @@ public sealed class EmbossSeqoutStream
         if (_context.Fatal)
             return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { Died = true, SingleFiles = _singles, SequenceFileName = _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false };
         if (_count == 0 && !outSingle)                                 // with -ossingle there is no output file that stays empty: the files are opened for the sequences
-            _context.Warn($"No sequences written to output file '{_outName}'");
+            _context.Warn($"No sequences written to output file '{_outName.Replace("//", "/", StringComparison.Ordinal)}'");        // %F: the print name of the file ("//" once as "/")
         _features?.Close();                                            // ajFeattabOutDel
         // with -ossingle the main output file is never opened: no sequence written, no file
         return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { SingleFiles = _singles, SequenceFileName = outSingle && _singles.Count == 0 ? "" : _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false };

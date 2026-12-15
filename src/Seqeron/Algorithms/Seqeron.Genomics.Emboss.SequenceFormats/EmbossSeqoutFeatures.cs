@@ -122,8 +122,9 @@ internal sealed class EmbossSeqoutFeatures
     /// <param name="table">The feature table of the sequence (null: the sequence has none).</param>
     /// <param name="name">The name the sequence is written with.</param>
     /// <param name="saved">The sequence is saved for a set format.</param>
+    /// <param name="set">The sequence is a member of a set written by <c>ajSeqoutWriteSet</c> (the warnings name that function).</param>
     /// <returns>False when the library gives up (<c>ajSeqoutWriteSeq</c> returns before <c>seqDeclone</c>): the output object keeps the fields of the sequence.</returns>
-    public bool Write(EmbossSeqFeatureTable? table, string name, bool saved)
+    public bool Write(EmbossSeqFeatureTable? table, string name, bool saved, bool set = false)
     {
         table?.SetDefname(name);
         if (!_handle)
@@ -136,7 +137,12 @@ internal sealed class EmbossSeqoutFeatures
             if (isDirectory || !EmbossOutPath.DirectoryExists(_existing, opened))
             {
                 _context.Warn($"Failed to open output file '{_filename}' in directory '{_directory}' {(isDirectory ? "error:21 'Is a directory'" : "error:2 'No such file or directory'")}");
-                _context.Warn(saved ? $"seqWriteListAppend features output failed to open UFO '{_ufo}'" : $"ajSeqoutWriteSeq features output file open failed '{_directory}{_filename}'");
+                if (saved)
+                    _context.Warn($"seqWriteListAppend features output failed to open UFO '{_ufo}'");
+                else if (set)
+                    _context.Warn($"ajSeqoutWriteSet features output failed to open UFO '{_ufo}'");
+                else
+                    _context.Warn($"ajSeqoutWriteSeq features output file open failed '{_directory}{_filename}'");
                 return false;
             }
 
@@ -148,7 +154,12 @@ internal sealed class EmbossSeqoutFeatures
         string? text = EmbossReportWriter.WriteFeatureTable(table, EmbossReportWriter.FeatureFormatIndex(_formatstr) >= 0 ? _formatstr : EmbossReportWriter.FeatureFormatName(_format), _runDate, _program, _context, _state, _count);
         if (text is null)
         {
-            _context.Warn(saved ? $"seqWriteListAppend features output failed UFO: '{_ufo}'" : $"ajSeqWriteSeq features output failed UFO: '{_ufo}'");
+            if (saved)
+                _context.Warn($"seqWriteListAppend features output failed UFO: '{_ufo}'");
+            else if (set)
+                _context.Warn($"ajSeqoutWriteSet features output failed UFO: '{_ufo}'");
+            else
+                _context.Warn($"ajSeqWriteSeq features output failed UFO: '{_ufo}'");
             return false;
         }
 

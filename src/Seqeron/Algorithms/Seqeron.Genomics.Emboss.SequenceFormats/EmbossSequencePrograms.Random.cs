@@ -36,7 +36,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             shuffles = a.Int("shuffle", 1);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -97,7 +97,7 @@ public static partial class EmbossSequencePrograms
             inframe = a.Bool("inframe", false);
             min = a.IntLimited("minimum", 1, 0, int.MaxValue, ctx);
             max = a.IntLimited("maximum", 10, min, int.MaxValue, ctx);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -411,7 +411,7 @@ public static partial class EmbossSequencePrograms
             a.Bool("useinsert", false);
             insert = a.String("insert", "");
             start = a.IntLimited("start", 1, 1, int.MaxValue, ctx);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
         {

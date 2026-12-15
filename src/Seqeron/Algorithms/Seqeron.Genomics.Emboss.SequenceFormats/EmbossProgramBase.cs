@@ -152,10 +152,10 @@ public static class EmbossProgramBase
     /// <summary>The item <c>-outseq</c> (a set of sequences) and its qualifiers; no value: the file <paramref name="baseName"/> (or <c>-osname</c>) with the extension of the format (<c>-osextension</c>, <c>-osformat</c>, else <c>fasta</c>).</summary>
     public static EmbossOutseqOptions OutseqOptions(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName)
     {
-        var outOptions = a.Seqout("outseq");
+        var outOptions = a.Seqout("outseq", false, files);
         if (a.Raw("outseq") is null)
             outOptions = outOptions with { OutSeq = (a.RawAssoc("outseq", "osname") is { Length: > 0 } on ? EmbossOutPath.FmtWord(on) : baseName) + "." + (a.RawAssoc("outseq", "osextension") is { Length: > 0 } oe ? oe : a.RawAssoc("outseq", "osformat") ?? "fasta") };
-        return outOptions with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+        return outOptions with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
     }
 
     /// <summary>The file a sequence output is written to ("" for <c>-ossingle</c>: a file for every sequence).</summary>

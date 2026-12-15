@@ -43,12 +43,15 @@
 | `revseq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/revseq.md) |
 | `seqcount` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/seqcount.md) |
 | `seqret` | Analysis | `EmbossSeqretPrograms.Seqret` | [doc](../../../../docs/mcp/tools/embosssequenceformats/seqret.md) |
+| `seqretsetall` | EmbossSequenceFormats | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Seqretsetall` | [doc](../../../../docs/mcp/tools/embosssequenceformats/seqretsetall.md) |
 | `seqretsplit` | Analysis | `EmbossSeqretPrograms.Seqretsplit` | [doc](../../../../docs/mcp/tools/embosssequenceformats/seqretsplit.md) |
 | `seqxref` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/seqxref.md) |
 | `showdb` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/showdb.md) |
 | `showorf` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/showorf.md) |
 | `shuffleseq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/shuffleseq.md) |
+| `sizeseq` | EmbossSequenceFormats | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Sizeseq` | [doc](../../../../docs/mcp/tools/embosssequenceformats/sizeseq.md) |
 | `skipseq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/skipseq.md) |
+| `splitsource` | EmbossSequenceFormats | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Splitsource` | [doc](../../../../docs/mcp/tools/embosssequenceformats/splitsource.md) |
 | `splitter` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/splitter.md) |
 | `transeq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/transeq.md) |
 | `trimest` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/trimest.md) |

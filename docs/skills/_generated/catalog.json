@@ -4053,6 +4053,13 @@
     "sourceLink": ""
   },
   {
+    "tool": "seqretsetall",
+    "server": "EmbossSequenceFormats",
+    "methodId": "Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Seqretsetall",
+    "docPath": "docs/mcp/tools/embosssequenceformats/seqretsetall.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.SetOutput.cs"
+  },
+  {
     "tool": "seqretsplit",
     "server": "Analysis",
     "methodId": "EmbossSeqretPrograms.Seqretsplit",
@@ -4088,11 +4095,25 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.Random.cs"
   },
   {
+    "tool": "sizeseq",
+    "server": "EmbossSequenceFormats",
+    "methodId": "Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Sizeseq",
+    "docPath": "docs/mcp/tools/embosssequenceformats/sizeseq.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.SetOutput.cs"
+  },
+  {
     "tool": "skipseq",
     "server": "Analysis",
     "methodId": "EmbossProgramRunner.Run",
     "docPath": "docs/mcp/tools/embosssequenceformats/skipseq.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.cs"
+  },
+  {
+    "tool": "splitsource",
+    "server": "EmbossSequenceFormats",
+    "methodId": "Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Splitsource",
+    "docPath": "docs/mcp/tools/embosssequenceformats/splitsource.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.SetOutput.cs"
   },
   {
     "tool": "splitter",

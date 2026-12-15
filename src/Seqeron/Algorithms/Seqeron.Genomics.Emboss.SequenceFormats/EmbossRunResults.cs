@@ -10,15 +10,19 @@ public static class EmbossRunResults
     public static EmbossRunResult From(EmbossSeqretOutput o, string stdoutName = "stdout")
     {
         var files = new Dictionary<string, string>();
-        string stdout = "";
+        string stdout = "", stderr = "";
         if (o.SingleFiles.Count > 0)
         {
             foreach (var (k, v) in o.SingleFiles)
-                files[k] = v;
+                files[EmbossSequencePrograms.OutfileKey(k)] = v;
         }
-        else if (o.SequenceFileName == stdoutName || o.SequenceFileName.Length == 0)
+        else if (o.SequenceFileName == stdoutName || o.SequenceFileName == "/dev/stdout" || o.SequenceFileName.Length == 0)
         {
             stdout = o.SequenceText;
+        }
+        else if (o.SequenceFileName is "stderr" or "/dev/stderr")
+        {
+            stderr = o.SequenceText;                                 // the output goes to the error stream (written after the messages that were printed before it)
         }
         else if (o.SequenceFileName == "/dev/null")
         {
@@ -26,12 +30,12 @@ public static class EmbossRunResults
         }
         else if (o.SequenceText.Length > 0 || !o.Died)
         {
-            files[o.SequenceFileName] = o.SequenceText;
+            files[EmbossSequencePrograms.OutfileKey(o.SequenceFileName)] = o.SequenceText;
         }
 
         if (o.FeatureOpened)
             files[o.FeatureFileName] = o.FeatureText;                // the feature file of -feature (a file that stays empty exists, too)
 
-        return new EmbossRunResult(stdout, EmbossRunResult.Join(o.Messages), o.Died ? 1 : 0, files);
+        return new EmbossRunResult(stdout, EmbossRunResult.Join(o.Messages) + stderr, o.Died ? 1 : 0, files);
     }
 }

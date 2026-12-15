@@ -610,7 +610,7 @@
 | `seqmatchall` | `GenomicAnalyzer.SeqMatchAll` | [doc](../../mcp/tools/embossrepeats/seqmatchall.md) |
 | `wordmatch` | `GenomicAnalyzer.Wordmatch` | [doc](../../mcp/tools/embossrepeats/wordmatch.md) |
 
-## Analysis (43 tools)
+## Analysis (46 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -642,12 +642,15 @@
 | `revseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/revseq.md) |
 | `seqcount` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/seqcount.md) |
 | `seqret` | `EmbossSeqretPrograms.Seqret` | [doc](../../mcp/tools/embosssequenceformats/seqret.md) |
+| `seqretsetall` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Seqretsetall` | [doc](../../mcp/tools/embosssequenceformats/seqretsetall.md) |
 | `seqretsplit` | `EmbossSeqretPrograms.Seqretsplit` | [doc](../../mcp/tools/embosssequenceformats/seqretsplit.md) |
 | `seqxref` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/seqxref.md) |
 | `showdb` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/showdb.md) |
 | `showorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/showorf.md) |
 | `shuffleseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/shuffleseq.md) |
+| `sizeseq` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Sizeseq` | [doc](../../mcp/tools/embosssequenceformats/sizeseq.md) |
 | `skipseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/skipseq.md) |
+| `splitsource` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Splitsource` | [doc](../../mcp/tools/embosssequenceformats/splitsource.md) |
 | `splitter` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/splitter.md) |
 | `transeq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/transeq.md) |
 | `trimest` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/trimest.md) |
