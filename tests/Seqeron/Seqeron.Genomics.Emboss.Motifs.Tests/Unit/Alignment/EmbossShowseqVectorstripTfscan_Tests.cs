@@ -184,4 +184,53 @@ public class EmbossShowseqVectorstripTfscan_Tests
             Assert.That(methylated.Files["out.txt"], Does.Not.Contain("BamHI"));
         });
     }
+
+    [TestCase("Efeatures.emboss")]
+    [TestCase("Etags.pir")]
+    [TestCase("Etags.swiss")]
+    [TestCase("EnsemblAliases.dat")]
+    public void Showseq_MethylationWithADataFileThatHoldsNoSite_EqualsTheRunWithAnEmptyMethylationFile(string mfile)
+    {
+        // B09 WP112b (F449, R15-12g): the lines of these files of the data directory are comments or pairs whose pattern has a letter that no nucleic sequence holds, so the methylation list is empty
+        var files = new Dictionary<string, string> { ["in.fa"] = Short, ["empty.m"] = "", ["REBASE/embossre.enz"] = "BamHI\tGGATCC\t6\t2\t0\t1\t5\t0\t0\n" };
+        string[] common = ["-sequence", "in.fa", "-format", "7", "-width", "30", "-outfile", "out.txt", "-nolimit", "-methylation"];
+        var data = Run("showseq", files, [.. common, "-mfile", mfile]);
+        var empty = Run("showseq", files, [.. common, "-mfile", "empty.m"]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(data.ExitCode, Is.EqualTo(0), data.Stderr);
+            Assert.That(data.Files["out.txt"], Is.EqualTo(empty.Files["out.txt"]));
+            Assert.That(data.Files["out.txt"], Does.Contain("BamHI"), "no site is masked");
+        });
+    }
+
+    [TestCase("Epk.dat", '1')]
+    [TestCase("Eenergy.dat", '5')]
+    [TestCase("Edayhoff.freq", '3')]
+    public void Showseq_MethylationWithADataFileOfAnIllegalPattern_StopsWithTheWarningOfTheCharacter(string mfile, char illegal)
+    {
+        // the pattern of the data line starts with a digit: patRestrictMethylMod warns "Illegal character" and dies (embpat.c line 1514), the same as for a methylation line "m 1"
+        var files = new Dictionary<string, string> { ["in.fa"] = Short, ["REBASE/embossre.enz"] = "BamHI\tGGATCC\t6\t2\t0\t1\t5\t0\t0\n" };
+        var r = Run("showseq", files, "-sequence", "in.fa", "-format", "7", "-outfile", "out.txt", "-methylation", "-mfile", mfile);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.ExitCode, Is.EqualTo(1));
+            Assert.That(r.Stderr, Does.StartWith($"Warning: Illegal character '{illegal}'\n"));
+            Assert.That(r.Stderr, Does.Contain("patRestrictMethylMod: Illegal pattern"));
+        });
+    }
+
+    [TestCase("Eembl.ior")]
+    [TestCase("Efreqs.dat")]
+    [TestCase("Etags.gff3")]
+    [TestCase("Efeatures.gff2protein")]
+    [TestCase("Efeatures.refseqp")]
+    [TestCase("Emwfilter.dat")]
+    public void Showseq_MethylationWithAFileWhoseWarningsQuoteItsLines_NamesTheOwnerDecision(string mfile)
+    {
+        // O-14: the program quotes lines of these files in its warnings; the text of the files is not held (third-party text)
+        var files = new Dictionary<string, string> { ["in.fa"] = Short, ["REBASE/embossre.enz"] = "BamHI\tGGATCC\t6\t2\t0\t1\t5\t0\t0\n" };
+        var e = Assert.Throws<NotSupportedException>(() => Run("showseq", files, "-sequence", "in.fa", "-format", "7", "-outfile", "out.txt", "-methylation", "-mfile", mfile));
+        Assert.That(e!.Message, Does.Contain("O-14"));
+    }
 }

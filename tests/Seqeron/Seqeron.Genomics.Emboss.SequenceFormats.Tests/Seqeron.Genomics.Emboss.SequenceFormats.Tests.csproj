@@ -154,6 +154,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_sixpack_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showseq.rebase_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_showseq.mfile_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_prettyplot.datafiles_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_plotcon.datafiles_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_cons.datafiles_oracle.jsonl.gz" />

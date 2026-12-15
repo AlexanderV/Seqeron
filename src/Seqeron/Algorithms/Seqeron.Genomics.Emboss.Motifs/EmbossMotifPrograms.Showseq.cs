@@ -57,7 +57,7 @@ public static partial class EmbossMotifPrograms
         {
             // the items in the order of the ACD file
             mfileName = a.Raw("mfile") ?? "Emethylsites.dat";
-            methylText = DataFileText(files, mfileName);
+            methylText = DataFileText(files, mfileName) ?? EmbossRebaseData.MethylFileText(mfileName);
             if (methylText is null && !EmbossMatrixf.IsUnheldDataFile(mfileName))                // a file of the installation is found whatever the data directory is
                 throw a.Die("mfile", $"Error: Unable to open data file '{mfileName}' for input");
             formatname = a.List("format", "2", ShowseqFormats, 1, 1, ",")[0];
@@ -200,49 +200,60 @@ public static partial class EmbossMotifPrograms
         }
 
         var report = new StringBuilder();
-        while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
+        try
         {
-            int begin = EmbossSeqRange.GetBegin(seq) - 1, end = EmbossSeqRange.GetEnd(seq) - 1;
-            var restrictlist = new EmbossPat.MatchList();
-            if (nameseq)
-                report.Append(html ? "<H2>" + seq.Name + "</H2>\n" : seq.Name + "\n");
-            if (description)
+            while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
             {
+                int begin = EmbossSeqRange.GetBegin(seq) - 1, end = EmbossSeqRange.GetEnd(seq) - 1;
+                var restrictlist = new EmbossPat.MatchList();
+                if (nameseq)
+                    report.Append(html ? "<H2>" + seq.Name + "</H2>\n" : seq.Name + "\n");
+                if (description)
+                {
+                    if (html)
+                        report.Append("<H3>").Append(seq.Desc).Append("</H3>\n");
+                    else
+                    {
+                        int wrap = unchecked(width + margin);
+                        report.Append(wrap < 0 ? seq.Desc : EmbossText.FmtWrap(seq.Desc, wrap)).Append('\n');
+                    }
+                }
+
+                var newfeattab = new List<EmbossSeqFeature>();
+                ShowseqFeatureFilter(seq.Fttable?.NewFtable(), newfeattab, matchsource, matchtype, matchsense, testscore, minscore, maxscore, matchtag, matchvalue, stricttags);
+                if (restrictFormat)
+                {
+                    string? methylContent = methylText;
+                    if (methyl && methylContent is null && Array.IndexOf(EmbossRebaseData.MethylCrashFiles, mfileName) >= 0)
+                        throw new InvalidOperationException($"'{mfileName}' is a file of the data directory of EMBOSS that showseq reads as the methylation file: the reference program dies by a signal on it (surveyed with the installed program): it has no defined result.");
+                    if (methyl && methylContent is null)
+                        throw new NotSupportedException(Array.IndexOf(EmbossRebaseData.MethylQuotingFiles, mfileName) >= 0
+                            ? $"'{mfileName}' is a data file of the EMBOSS installation that showseq reads as the methylation file and whose lines the program quotes in its warnings: this port does not hold the text of the file (owner decision O-14): give it in the files of the run."
+                            : $"'{mfileName}' is a data file of the EMBOSS installation (the methylation sites) that this port does not hold: give it in the files of the run.");
+                    uint hits = EmbossPat.Match(seq.Name, seq.SeqText, 1, (uint)seq.SeqText.Length, enzText!, methylContent, enzymes, (uint)sitelen, plasmid, ambiguity, (uint)mincuts, (uint)maxcuts, blunt, sticky, commercial, methyl, restrictlist, ctx.Warn);
+                    if (hits != 0)
+                    {
+                        EmbossPat.Restrict(restrictlist, hits, !limit, false);
+                        if (limit)
+                            EmbossPat.Preferred(restrictlist, retable!);
+                    }
+                }
+
+                var ss = new EmbossShow(seq, begin, end, width, length, margin, html, offset);
                 if (html)
-                    report.Append("<H3>").Append(seq.Desc).Append("</H3>\n");
-                else
-                {
-                    int wrap = unchecked(width + margin);
-                    report.Append(wrap < 0 ? seq.Desc : EmbossText.FmtWrap(seq.Desc, wrap)).Append('\n');
-                }
+                    report.Append("<PRE>");
+                ShowseqFormatShow(ss, format, trn, translate, revtranslate, uppercase, highlight, threeletter, numberseq, newfeattab, orfminsize, restrictlist.Items, plasmid, flat, annotation);
+                report.Append(ss.Print());
+                report.Append('\n');
+                if (html)
+                    report.Append("</PRE>\n");
             }
-
-            var newfeattab = new List<EmbossSeqFeature>();
-            ShowseqFeatureFilter(seq.Fttable?.NewFtable(), newfeattab, matchsource, matchtype, matchsense, testscore, minscore, maxscore, matchtag, matchvalue, stricttags);
-            if (restrictFormat)
-            {
-                string? methylContent = methylText;
-                if (methyl && methylContent is null && Array.IndexOf(EmbossRebaseData.MethylCrashFiles, mfileName) >= 0)
-                    throw new InvalidOperationException($"'{mfileName}' is a file of the data directory of EMBOSS that showseq reads as the methylation file: the reference program dies by a signal on it (surveyed with the installed program): it has no defined result.");
-                if (methyl && methylContent is null)
-                    throw new NotSupportedException($"'{mfileName}' is a data file of the EMBOSS installation (the methylation sites) that this port does not hold: give it in the files of the run.");
-                uint hits = EmbossPat.Match(seq.Name, seq.SeqText, 1, (uint)seq.SeqText.Length, enzText!, methylContent, enzymes, (uint)sitelen, plasmid, ambiguity, (uint)mincuts, (uint)maxcuts, blunt, sticky, commercial, methyl, restrictlist, ctx.Warn);
-                if (hits != 0)
-                {
-                    EmbossPat.Restrict(restrictlist, hits, !limit, false);
-                    if (limit)
-                        EmbossPat.Preferred(restrictlist, retable!);
-                }
-            }
-
-            var ss = new EmbossShow(seq, begin, end, width, length, margin, html, offset);
-            if (html)
-                report.Append("<PRE>");
-            ShowseqFormatShow(ss, format, trn, translate, revtranslate, uppercase, highlight, threeletter, numberseq, newfeattab, orfminsize, restrictlist.Items, plasmid, flat, annotation);
-            report.Append(ss.Print());
-            report.Append('\n');
-            if (html)
-                report.Append("</PRE>\n");
+        }
+        catch (EmbossProgramFatalException e)
+        {
+            // ajFatal ends the program with exit(): the report written so far (the names and descriptions of the sequences up to the one that failed) is in the output
+            var died = EmbossProgramBase.Fatal(ctx, e.Message);
+            return outfile == "stdout" ? died with { Stdout = report.ToString() } : died with { Files = new Dictionary<string, string> { [outfile] = report.ToString() } };
         }
 
         _ = warnings;
