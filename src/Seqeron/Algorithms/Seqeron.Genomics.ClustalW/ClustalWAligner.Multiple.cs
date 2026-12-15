@@ -567,7 +567,9 @@ public static partial class ClustalWAligner
                 StoppedAfterTrees = true;
                 return [];
             }
-            Process?.Info($"There are {steps.Count} groups");
+            // "There are %d groups" is printed by TreeInterface::getWeightsAndStepsUseOldGuideTreeNJ / getWeightsAndStepsFromTreeNJ only: the UPGMA path (getWeightsAndStepsFromDistMatUPGMA) prints nothing (B09 WP110e, F437)
+            if (UserTree != null || !_o.Upgma)
+                Process?.Info($"There are {steps.Count} groups");
             _seqWeight = seqWeight;
             _alnWeight = new int[n + 1];
 
@@ -603,12 +605,13 @@ public static partial class ClustalWAligner
         private List<int[]> BuildWeightsAndSteps(double[,] dist, double[,] sim, int[] seqWeight)
         {
             int n = _n;
+            // a guide tree from a file is read by the NJ code even with -CLUSTERING=UPGMA (TreeInterface::getWeightsAndStepsFromTree / getWeightsFromGuideTree "will only use the NJ"; B09 WP110e, F437)
+            if (UserTree != null)
+                return StepsFromUserTree(sim, seqWeight);
             if (_o.Upgma)
                 return BuildWeightsAndStepsUpgma(dist, sim, seqWeight);
             CwNode root;
             CwNode[] olptr;
-            if (UserTree != null)
-                return StepsFromUserTree(sim, seqWeight);
 
             if (n == 2)
             {

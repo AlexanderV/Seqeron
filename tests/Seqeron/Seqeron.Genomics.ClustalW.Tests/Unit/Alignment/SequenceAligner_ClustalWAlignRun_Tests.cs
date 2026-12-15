@@ -84,6 +84,52 @@ public class SequenceAligner_ClustalWAlignRun_Tests
         Assert.That(refused, Is.GreaterThan(0), "some runs are refused by the program");
     }
 
+    private static readonly Lazy<List<ClustalWProgramOracleRow>> UpgmaOracle = new(() => ClustalWProgramOracle.Load("clustalw_upgma_align_oracle.jsonl"));
+
+    /// <summary>
+    /// B09 WP110e (F437, R15-6d): the alignment commands with <c>-CLUSTERING=UPGMA</c>. The installed (-O2) program segfaults on every UPGMA run, so the oracle is the -O0 build of the same Debian source (hand-off package
+    /// A2-14f-clustalw-upgma-tree, run by the user, every set twice, identical): 7 groups x 300 sets (<c>upgmaalign</c>, <c>upgmanewtree</c>, <c>upgmaquick</c>, <c>upgmaiteration</c>, <c>upgmagaps</c>, <c>upgmaprofile</c>,
+    /// <c>upgmasequences</c>), stdout / stderr / exit status / every file written (the progress text, the alignment, the rooted <c>.dnd</c> tree) compared byte for byte.
+    /// </summary>
+    [TestCase("upgmaalign")]
+    [TestCase("upgmanewtree")]
+    [TestCase("upgmaquick")]
+    [TestCase("upgmaiteration")]
+    [TestCase("upgmagaps")]
+    [TestCase("upgmaprofile")]
+    [TestCase("upgmasequences")]
+    public void UpgmaAlignmentCommand_ReproducesTheO0BuildOfTheProgram_ByteForByte(string group)
+    {
+        var rows = UpgmaOracle.Value.Where(r => r.Group == group).ToList();
+        Assert.That(rows, Has.Count.EqualTo(300), "300 sets per group");
+        var failures = rows.Select(ClustalWProgramOracle.Compare).Where(m => m != null).ToList();
+        Assert.That(failures, Is.Empty, $"{failures.Count} of {rows.Count} sets differ; first:\n{string.Join("\n\n", failures.Take(3))}");
+    }
+
+    /// <summary>
+    /// The 53 rows with exit status 255 (the harness counted every status above 128 as a "crash" row) are ordinary refusals: <c>exit(-1)</c> after an <c>ERROR:</c> text (empty sequences, no sequences, a PIR end marker);
+    /// the -O0 build never died from a signal (the -O2 probe of 20 sets exits -11 on all of them), so no row asks the port to crash.
+    /// </summary>
+    [Test]
+    public void UpgmaAlignOracle_RowsWithAnExitStatusAbove128_AreRefusalsNotCrashes()
+    {
+        var rows = UpgmaOracle.Value;
+        var status255 = rows.Where(r => r.ExitCode == 255).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Has.Count.EqualTo(2100));
+            Assert.That(rows.Select(r => r.Group).Distinct().Count(), Is.EqualTo(7));
+            Assert.That(rows.All(r => r.Mode == "full" && r.Args.Count(a => a.Equals("-CLUSTERING=UPGMA", StringComparison.OrdinalIgnoreCase)) == 1), Is.True);
+            Assert.That(status255, Has.Count.EqualTo(53));
+            Assert.That(status255.All(r => (r.Stdout + r.Stderr).Contains("ERROR:", StringComparison.Ordinal)), Is.True, "every exit status 255 follows an ERROR text");
+            Assert.That(rows.All(r => r.ExitCode is 0 or 1 or 2 or 255), Is.True, "no row of the -O0 build died from a signal (exit status 139 / -11)");
+            Assert.That(rows.Count(r => r.ExitCode == 0), Is.EqualTo(1860));
+            Assert.That(rows.Count(r => r.ExitCode == 0 && r.Out.Keys.Any(k => k.EndsWith(".dnd", StringComparison.Ordinal))), Is.GreaterThan(1500), "rooted guide trees written");
+            Assert.That(rows.Count(r => r.Out.Keys.Any(k => k.EndsWith(".aln", StringComparison.Ordinal))), Is.GreaterThan(800), "CLUSTAL alignments written");
+            Assert.That(rows.Count(r => r.Stdout.Contains("Alignment Score", StringComparison.Ordinal)), Is.GreaterThan(1100), "runs that reach the multiple alignment");
+        });
+    }
+
     [Test]
     public void Run_AlignmentCommand_StdoutHasTheProgressText()
     {

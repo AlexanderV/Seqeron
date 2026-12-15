@@ -70,7 +70,10 @@ public static partial class ClustalWProgram
         {
             if (pairwise && (dna ? cmd.Dna.PairwiseMode : cmd.Protein.PairwiseMode) == ClustalWPairwiseMode.Quick)
                 p.Out.Append("\n\n");   // FastPairwiseAlign::pairwiseAlign
-            p.Info("Only 1 sequence, cannot do multiple alignment\n");
+            // TreeInterface::getWeightsAndStepsFromDistMatUPGMA (-ALIGN -CLUSTERING=UPGMA) builds nothing for one sequence and says nothing (only the NJ path, getWeightsAndStepsUseOldGuideTreeNJ, and the
+            // tree-file path print this text): the run ends with the empty alignment file (B09 WP110e, F437)
+            if (!(cmd.Verb == ClustalWVerb.Align && cmd.Tree.Upgma))
+                p.Info("Only 1 sequence, cannot do multiple alignment\n");
             return 0;
         }
 
