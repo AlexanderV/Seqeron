@@ -223,6 +223,7 @@ class P:
         self.local = bool(kw.get("local", False))
         self.ungapped = True                        # bt2_search.cpp resetOptions: doUngapped = true (`--no-ungapped` turns it off)
         self.max_ug = 300                           # maxUg
+        self.cminlen = 2000; self.cpow2 = 4; self.tri = False   # bt2_search.cpp resetOptions: cminlen = 2000, cpow2 = 4, doTri = false (`--tri`)
         self.ma = 0
         if self.local:                              # --local: bt2_search.cpp ARG_LOCAL + presets.cpp `sensitive-local` + aligner_seed_policy.cpp defaults
             self.seed_len = 20                      # -L 20
@@ -337,6 +338,9 @@ def dp_alignments(ref, ws, we, read, pen, p, minsc, rnd, n_ceil, cap, triml, cor
     states): every visited cell is marked reported-through at once, and reaching a marked cell fails the attempt (the branch stack cannot help: a popped branch
     cell is marked, so it fails again); a path that touches no core diagonal (overlappedCoreDiag) or has more than n_ceil N columns is rejected; the rejected
     and failed attempts have drawn already and their cells stay marked."""
+    if len(read) >= getattr(p, "cminlen", 2000):          # R9-WP2: checkpointed backtrace (aligner_sw.cpp `rdlen >= cperMinlen_`)
+        yield from ckpt_alignments(ref, ws, we, read, pen, p, minsc, rnd, n_ceil, cap, triml, corel, corer, minsc_now)
+        return
     d = fill_dp(ref, ws, we, read, pen, p)
     H, E, F, Mx, stride, L, W = d["H"], d["E"], d["F"], d["Mx"], d["stride"], d["L"], d["W"]
     U = NEG
@@ -478,6 +482,9 @@ def dp_alignments_local(ref, ws, we, read, pen, p, minsc, rnd, n_ceil, cap, trim
     extend, H-left open, E-left extend; the walk stops at a cell without a valid predecessor (H = a fresh start) or at row 0; every visited cell is marked
     reported-through; reaching a marked cell, or a cell whose predecessors exist but are all masked, fails the attempt; the path must touch a core diagonal
     and have at most n_ceil N columns; the rows before/after the path are soft-trimmed."""
+    if len(read) >= getattr(p, "cminlen", 2000):          # R9-WP2: checkpointed backtrace
+        yield from ckpt_alignments(ref, ws, we, read, pen, p, minsc, rnd, n_ceil, cap, triml, corel, corer, minsc_now)
+        return
     L, W = len(read), we - ws
     ma = p.ma
     H, E, F = fill_local(ref, ws, we, read, pen, p)
@@ -2633,3 +2640,641 @@ if __name__ == "__main__" and sys.argv[1] == "genpairs_filt":
     cs = gen_pairs_filt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 140)
     from collections import Counter
     print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "local:", sum(1 for c in cs if c["local"]))
+
+
+# ====================================================================== R9-WP2 (F770-F779): the checkpointed backtrace for reads of >= 2000 bases
+# bowtie2 v2.5.4: bt2_search.cpp cminlen = 2000, cpow2 = 4, doTri = false (`--tri`); aligner_sw.cpp SwAligner::align / nextAlignment `checkpointed = rdlen >=
+# cperMinlen_`; aligner_swsse_ee_u8.cpp / ee_i16 / loc_u8 / loc_i16 alignGatherEE8/EE16/Loc8/Loc16 (fill + the Checkpointer of sse_util.h: qdiag1s/qdiag2s for
+# triangles, qrows/qcols for squares) ; aligner_bt.cpp BtBranchTracer::initBt -> squareFill / triangleFill -> trySolutions(lookForOlap = false) -> trySolution.
+# The fill is NOT the striped SSE kernel here: the full H/E/F matrices come from numpy anti-diagonals (the recurrences of fill_dp / fill_local, checked against them
+# by `ckpt_selftest`) and the checkpoint cells are read from them through the same conversions as the SSE code (8-bit: byte 0 -> MIN_I16, else byte - 0xff;
+# 16-bit: raw != MIN_I16 -> raw - 0x7fff in int16 arithmetic; local: byte / raw + 0x8000). The tracer does not draw from the RNG (best(rnd) belongs to the
+# fill == false branch, which SwAligner::backtrace never selects); only the per-attempt reseed of nextAlignment consumes the generator.
+import numpy as np
+
+MIN16 = -32768
+
+
+def i16(x):
+    x &= 0xFFFF
+    return x - 0x10000 if x >= 0x8000 else x
+
+
+def np_fill(ref, ws, we, read, pen, p):
+    """H, E, F (L x W, 0-based) of one framed rectangle by anti-diagonals. End-to-end: NEG = unreachable; local: floor 0."""
+    L, W = len(read), we - ws
+    local = p.local
+    rdo, rde = p.rdg[0] + p.rdg[1], p.rdg[1]
+    rfo, rfe = p.rfg[0] + p.rfg[1], p.rfg[1]
+    ra = np.frombuffer(read.encode(), dtype=np.uint8)
+    fa = np.frombuffer(ref[ws:we].encode(), dtype=np.uint8)
+    racgt = np.isin(ra, np.frombuffer(b"ACGT", dtype=np.uint8))
+    facgt = np.isin(fa, np.frombuffer(b"ACGT", dtype=np.uint8))
+    pn = np.array(pen, dtype=np.int64)
+    ma = p.ma if local else 0
+    S = np.where(ra[:, None] == fa[None, :], ma, -pn[:, None])
+    S = np.where(racgt[:, None] & facgt[None, :], S, -p.np)
+    U = NEG
+    H = np.full((L, W), U, dtype=np.int64); E = H.copy(); F = H.copy()
+    gap_ok = np.array([p.gbar <= i <= L - 1 - p.gbar for i in range(L)])
+    for d in range(L + W - 1):
+        lo = max(0, d - (W - 1)); hi = min(L - 1, d)
+        ii = np.arange(lo, hi + 1); jj = d - ii
+        # diagonal
+        prev = np.where((ii > 0) & (jj > 0), H[np.maximum(ii - 1, 0), np.maximum(jj - 1, 0)], np.where(ii == 0, 0, (0 if local else U)))
+        if local: prev = np.maximum(prev, 0)
+        m = np.where(prev <= U // 2, U, prev + S[ii, jj])
+        if local: m = np.maximum(m, 0)
+        # E from the left
+        jl = np.maximum(jj - 1, 0)
+        el = np.where(jj > 0, E[ii, jl], U); hl = np.where(jj > 0, H[ii, jl], U)
+        e = np.maximum(np.where(el > U // 2, el - rde, U), np.where(hl > U // 2, hl - rdo, U))
+        iu = np.maximum(ii - 1, 0)
+        fu = np.where(ii > 0, F[iu, jj], U); hu = np.where(ii > 0, H[iu, jj], U)
+        f = np.maximum(np.where(fu > U // 2, fu - rfe, U), np.where(hu > U // 2, hu - rfo, U))
+        g = gap_ok[ii]
+        e = np.where(g, e, U); f = np.where(g, f, U)
+        if local:
+            e = np.where(g, np.maximum(e, 0), 0); f = np.where(g, np.maximum(f, 0), 0)
+        e = np.where(e < U // 2, U, e); f = np.where(f < U // 2, U, f)
+        h = np.maximum(m, np.maximum(e, f))
+        h = np.where(h < U // 2, U, h)
+        H[ii, jj] = h; E[ii, jj] = e; F[ii, jj] = f
+    return H, E, F
+
+
+class Ckpt:
+    """Checkpointer + the conversions of the four gather fills; reads cells from the full matrices."""
+    def __init__(self, H, E, F, local, is8, p):
+        self.L, self.W = H.shape
+        self.H, self.E, self.F = H, E, F
+        self.local, self.is8 = local, is8
+        self.pp = p.cpow2; self.per = 1 << p.cpow2; self.lomask = self.per - 1
+        self.niter = None
+
+    def conv(self, s):
+        """stored int16 value of a cell score (CpQuad / the vector word after the qlf conversion)."""
+        if self.local:
+            return i16(int(s))                             # 8-bit byte as is; 16-bit raw + 0x8000
+        if s <= NEG // 2: return MIN16
+        s = int(s)
+        if self.is8: return MIN16 if s <= -255 else s       # byte 0 -> MIN_I16 else byte - 0xff
+        return MIN16 if s <= -65535 else i16(s)             # raw == MIN_I16 -> MIN_I16 else int16(raw - 0x7fff)
+
+    def cell(self, which, r, c):
+        a = (self.H, self.E, self.F)[which]
+        return self.conv(a[r, c])
+
+    def is_checkpointed(self, row, col):
+        return ((row + col) & self.lomask) >= self.per - 2
+
+    def score_triangle(self, row, col, hef):
+        v = self.cell(hef, row, col)
+        return None if v == MIN16 else v                   # MIN_I64
+
+    def score_square(self, row, col, hef):
+        if (row & self.lomask) == self.lomask and hef != 1:
+            v = self.cell(hef, row, col)
+            return None if v == MIN16 else v
+        s = (self.H, self.E, self.F)[hef][row, col]       # qcols: E, F, H words, converted without int16 wrap
+        if self.local: return int(s)
+        if self.is8: return None if s <= -255 else int(s)
+        return None if s <= -65535 else int(s)             # asc = sc - 0x7fff, sc = raw int16
+
+
+class Tracer:
+    """BtBranchTracer with fill == true (the only value SwAligner::backtrace passes)."""
+    def __init__(self, ck, read, ref, ws, pen, p, nceil, triml, corel, corer):
+        self.ck, self.read, self.ref, self.ws, self.p = ck, read, ref, ws, p
+        self.rdo, self.rde = p.rdg[0] + p.rdg[1], p.rdg[1]
+        self.rfo, self.rfe = p.rfg[0] + p.rfg[1], p.rfg[1]
+        self.nceil, self.triml, self.corel, self.corer = nceil, triml, corel, corer
+        self.sawcell = set()                                # sawcell_[col] sets: cleared once per rectangle (initRef)
+        self.pen = pen
+        self.L = len(read)
+
+    # -- helpers
+    def qcode(self, r): return _code(self.read[r])
+    def rmask(self, c): return _mask(self.ref[self.ws + c])
+
+    def sc_diag(self, r, c):
+        rc_, fc = self.read[r], self.ref[self.ws + c]
+        if rc_ not in "ACGT" or fc not in "ACGT": return -self.p.np
+        return self.p.ma if (self.p.local and rc_ == fc) else (0 if rc_ == fc else -self.pen[r])
+
+    def check(self, r, c):
+        if r >= 0 and c >= 0:
+            if (r, c) in self.sawcell: return False         # abort
+            self.sawcell.add((r, c))
+        return True
+
+    def new_branch(self, row, col, e, root):
+        """BtBranch::init with extend == false: len_ = 1 for a mismatch edit (the cell itself), else 0."""
+        return dict(row=row, col=col, e=e, root=root, len=1 if (e is not None and e[0] == "M") else 0)
+
+    def init_bt(self, row, col, targ):
+        """BtBranchTracer::initBt (fill): returns the solution (list of branches, topmost last) or None."""
+        self.bs = []
+        self.sol = None
+        self.cells_path = []                                # (row, col, op) per step, from the start cell upward
+        r, c, hef, t = row, col, 0, targ
+        done = abort = False
+        while not done and not abort:
+            if self.p.tri:
+                r, c, hef, t, done, abort = self.fill(r, c, hef, t, True)
+            else:
+                r, c, hef, t, done, abort = self.fill(r, c, hef, t, False)
+        return self.sol if not abort else None
+
+    # -- move selection shared by both fills
+    @staticmethod
+    def select(hefc, mask):
+        sel = -1
+        if hefc == 0:
+            if mask & 1: sel = 0
+            elif mask & 8: sel = 3
+            elif mask & 16: sel = 4
+            elif mask & 2: sel = 1
+            elif mask & 4: sel = 2
+        elif hefc == 1:
+            if mask & 32: sel = 5
+            elif mask & 64: sel = 6
+        else:
+            if mask & 128: sel = 7
+            elif mask & 256: sel = 8
+        return sel
+
+    def cell_mask(self, rowc, colc, local, sc_h_dg, sc_h_up, sc_f_up, sc_h_lf, sc_e_lf, allow):
+        """The mask / best computation shared by squareFill and triangleFill (inputs are the already-adjusted *_c values)."""
+        sc_diag = self.sc_diag(rowc, colc)
+        sc_h_dg_c = MIN16
+        if sc_h_dg > MIN16: sc_h_dg_c = i16(sc_h_dg + sc_diag)
+        if local: sc_h_dg_c = max(sc_h_dg_c, 0)
+        mask = 0
+        sc_best = sc_h_dg_c
+        mask = 1                                            # `sc_h_dg_c > MIN_I64` is always true for an int16
+        if colc > 0 and sc_h_lf >= sc_best:
+            if sc_h_lf > sc_best: mask = 0
+            mask |= 2; sc_best = sc_h_lf
+        if colc > 0 and sc_e_lf >= sc_best:
+            if sc_e_lf > sc_best: mask = 0
+            mask |= 4; sc_best = sc_e_lf
+        if rowc > 0 and sc_h_up >= sc_best:
+            if sc_h_up > sc_best: mask = 0
+            mask |= 8; sc_best = sc_h_up
+        if rowc > 0 and sc_f_up >= sc_best:
+            if sc_f_up > sc_best: mask = 0
+            mask |= 16; sc_best = sc_f_up
+        sc_e_best = sc_h_lf
+        if colc > 0:
+            if sc_h_lf >= sc_e_lf:
+                if sc_h_lf == sc_e_lf: mask |= 64
+                mask |= 32
+            else:
+                sc_e_best = sc_e_lf; mask |= 64
+        if sc_e_best > sc_best:
+            sc_best = sc_e_best; mask &= ~31
+        sc_f_best = sc_h_up
+        if rowc > 0:
+            if sc_h_up >= sc_f_up:
+                if sc_h_up == sc_f_up: mask |= 256
+                mask |= 128
+            else:
+                sc_f_best = sc_f_up; mask |= 256
+        if sc_f_best > sc_best:
+            sc_best = sc_f_best; mask &= ~127
+        return sc_best, sc_e_best, sc_f_best, mask
+
+    # -- the move + branch bookkeeping shared by both fills; returns the new (rowc, colc, hefc)
+    def move(self, sel, rowc, colc, hefc):
+        local = self.p.local
+        rc = self.rmask(colc); qc = self.qcode(rowc)
+        cur = self.bs[-1]
+        if sel == 0:
+            if (rc & (1 << qc)) == 0:
+                empty = cur["len"] == 0 and len(self.bs) == 1
+                e = ("M", rc, qc)
+                if not empty:
+                    self.bs.append(self.new_branch(rowc, colc, e, False))
+                else:                                       # init the initial branch in place with the mismatch edit (root stays)
+                    self.bs[-1] = self.new_branch(rowc, colc, e, True)
+            else:
+                cur["len"] += 1
+            self.cells_path.append((rowc, colc, "M"))
+            return rowc - 1, colc - 1, 0
+        if (1 <= sel <= 2) or (5 <= sel <= 6):
+            self.bs.append(self.new_branch(rowc, colc - 1, ("D", rc, qc), False))
+            self.cells_path.append((rowc, colc, "D"))
+            return rowc, colc - 1, (0 if sel in (1, 5) else 1)
+        self.bs.append(self.new_branch(rowc - 1, colc, ("I", rc, qc), False))
+        self.cells_path.append((rowc, colc, "I"))
+        return rowc - 1, colc, (0 if sel in (3, 7) else 2)
+
+    def start_branch(self, rowc, colc):
+        if not self.bs:
+            self.bs.append(self.new_branch(rowc, colc, None, True))
+            self.bs[0]["len"] = 0
+
+    def add_solution(self):
+        self.sol = list(self.bs)
+
+    # -- squareFill
+    def fill(self, rw, cl, hef, targ, tri):
+        if tri: return self.triangle_fill(rw, cl, hef, targ)
+        return self.square_fill(rw, cl, hef, targ)
+
+    def square_fill(self, rw, cl, hef, targ):
+        ck = self.ck; local = self.p.local
+        per, lomask, pp = ck.per, ck.lomask, ck.pp
+        L = self.L
+        row, col = rw, cl
+        xmod, ymod = col & lomask, row & lomask
+        xdiv, ydiv = col >> pp, row >> pp
+        ncol_sq, nrow_sq = xmod + 1, ymod + 1
+        upper, left = ydiv == 0, xdiv == 0
+        xedge, yedge = xdiv * per, ydiv * per
+        gbar = self.p.gbar
+        sq = [[None] * ncol_sq for _ in range(nrow_sq)]
+        h_dg_lastrow = MIN16
+        for i in range(ymod + 1):
+            yi = yedge + i
+            fromend = L - yi - 1
+            allow = fromend >= gbar and yi >= gbar
+            h_lf_last = MIN16; e_lf_last = MIN16
+            for j in range(xmod + 1):
+                xi = xedge + j
+                h_up = f_up = h_lf = e_lf = MIN16
+                h_up_c = f_up_c = h_lf_c = e_lf_c = MIN16
+                if yi == 0: h_dg = 0
+                elif xi == 0: h_dg = 0 if local else MIN16
+                elif i == 0 and j == 0: h_dg = ck.cell(0, yedge - 1, xedge - 1)       # qup[-1].sc[0]
+                elif j == 0: h_dg = h_dg_lastrow
+                else:
+                    h_dg = ck.cell(0, yedge - 1, xi - 1) if i == 0 else sq[i - 1][j - 1][0]
+                if j == 0 and xi > 0:
+                    e_lf = ck.cell(1, yi, xi - 1); h_lf = ck.cell(0, yi, xi - 1)       # qlf words
+                    h_dg_lastrow = h_lf
+                if allow:
+                    if j == 0 and xi > 0:
+                        h_lf_c, e_lf_c = h_lf, e_lf
+                        if h_lf_c != MIN16: h_lf_c = i16(h_lf_c - self.rdo)
+                        if e_lf_c != MIN16: e_lf_c = i16(e_lf_c - self.rde)
+                    elif xi > 0:
+                        if h_lf_last != MIN16:
+                            h_lf = h_lf_last; h_lf_c = i16(h_lf - self.rdo)
+                        if e_lf_last != MIN16:
+                            e_lf = e_lf_last; e_lf_c = i16(e_lf - self.rde)
+                    if yi > 0:
+                        up0 = ck.cell(0, yedge - 1, xi) if i == 0 else sq[i - 1][j][0]
+                        up2 = ck.cell(2, yedge - 1, xi) if i == 0 else sq[i - 1][j][2]
+                        if up0 > MIN16: h_up = up0; h_up_c = i16(h_up - self.rfo)
+                        if up2 > MIN16: f_up = up2; f_up_c = i16(f_up - self.rfe)
+                    if local:
+                        h_up_c = max(h_up_c, 0); f_up_c = max(f_up_c, 0); h_lf_c = max(h_lf_c, 0); e_lf_c = max(e_lf_c, 0)
+                best, eb, fb, mask = self.cell_mask(yi, xi, local, h_dg, h_up_c, f_up_c, h_lf_c, e_lf_c, allow)
+                sq[i][j] = (best, eb, fb, mask)
+                h_lf_last, e_lf_last = best, eb
+        # backtrace in the square
+        rowc, colc, hefc = row, col, hef
+        if not self.bs:
+            if not self.check(rowc, colc): return rowc, colc, hefc, 0, False, True
+            self.start_branch(rowc, colc)
+        while True:
+            mask = sq[ymod][xmod][3]
+            sel = self.select(hefc, mask)
+            xexit = yexit = False
+            if sel == 0:
+                if xmod == 0: xexit = True
+                if ymod == 0: yexit = True
+                rowc, colc, hefc = self.move(sel, rowc, colc, hefc); ymod -= 1; xmod -= 1
+            elif (1 <= sel <= 2) or (5 <= sel <= 6):
+                if xmod == 0: xexit = True
+                rowc, colc, hefc = self.move(sel, rowc, colc, hefc); xmod -= 1
+            else:
+                if ymod == 0: yexit = True
+                rowc, colc, hefc = self.move(sel, rowc, colc, hefc); ymod -= 1
+            if not self.check(rowc, colc): return rowc, colc, hefc, 0, False, True
+            cur_new = sq[ymod][xmod] if (not xexit and not yexit) else None
+            if colc < 0 or rowc < 0 or (cur_new is not None and local and cur_new[0] == 0):
+                self.add_solution()
+                return rowc, colc, hefc, 0, True, False
+            if xexit or yexit:
+                if rowc < 0 or colc < 0: tn = 0
+                else:
+                    tn = ck.score_square(rowc, colc, hefc)
+                done = False
+                if local and tn == 0:
+                    done = True; self.add_solution()
+                return rowc, colc, hefc, tn, done, False
+
+    # -- triangleFill
+    def triangle_fill(self, rw, cl, hef, targ):
+        ck = self.ck; local = self.p.local
+        per, lomask, pp = ck.per, ck.lomask, ck.pp
+        L, W = self.L, ck.W
+        row, col = rw, cl
+        rowmax = L - 1; colmax = W - 1
+        mod = (row + col) & lomask
+        depth = mod + 1
+        breadth = depth
+        upperleft = ((row + col) >> pp) == 0
+        row_lo = row - mod
+        gbar = self.p.gbar
+        # tri[i] is a list of cells of diagonal i (upper right to lower left); prev1 / prev2 give the checkpoint diagonals
+        tri = []
+        # checkpoint diagonals of the previous double-diagonal: prev2 = diag (off*per + per - 2), prev1 = diag (off*per + per - 1); index j -> row row_lo - 1 + j
+        def qd(which, rowi, hef_i):
+            # qdiag1s (which 0) = cells with (r + c) & lomask == per - 2, qdiag2s (which 1) = per - 1, of the double diagonal `off`
+            off = ((row + col) >> pp) - 1
+            d = off * per + per - 2 + which
+            cc = d - rowi
+            if rowi < 0 or rowi >= L or cc < 0 or cc >= W: return MIN16
+            return ck.cell(hef_i, rowi, cc)
+        prev2 = lambda j, k: qd(0, row_lo - 1 + j, k)
+        prev1 = lambda j, k: qd(1, row_lo - 1 + j, k)
+        p1 = None; p2 = None                               # computed rows of earlier triangle diagonals once i > 0
+        for i in range(depth):
+            doff = mod - i
+            rowc0 = row - doff
+            colc = col
+            cur = [None] * breadth
+            for j in range(breadth):
+                rowc = rowc0 + j; cc = colc - j
+                if 0 <= rowc <= rowmax and 0 <= cc <= colmax:
+                    fromend = L - rowc - 1
+                    allow = fromend >= gbar and rowc >= gbar
+                    h_up = f_up = h_lf = e_lf = MIN16
+                    if allow:
+                        if rowc > 0:
+                            a0 = (prev1(j, 0), prev1(j, 2)) if i == 0 else (p1[j][0], p1[j][2])
+                            if upperleft and i == 0: a0 = (MIN16, MIN16)
+                            if a0[0] > MIN16:
+                                h_up = i16(a0[0] - self.rfo)
+                                if local: h_up = max(h_up, 0)
+                            if a0[1] > MIN16:
+                                f_up = i16(a0[1] - self.rfe)
+                                if local: f_up = max(f_up, 0)
+                        if cc > 0:
+                            b = (prev1(j + 1, 0), prev1(j + 1, 1)) if i == 0 else (p1[j + 1][0], p1[j + 1][1])
+                            if upperleft and i == 0: b = (MIN16, MIN16)
+                            if b[0] > MIN16:
+                                h_lf = i16(b[0] - self.rdo)
+                                if local: h_lf = max(h_lf, 0)
+                            if b[1] > MIN16:
+                                e_lf = i16(b[1] - self.rde)
+                                if local: e_lf = max(e_lf, 0)
+                    if rowc > 0 and cc > 0:
+                        if i == 0: h_dg = MIN16 if upperleft else prev2(j, 0)
+                        elif i == 1: h_dg = MIN16 if upperleft else prev1(j + 1, 0)
+                        else: h_dg = p2[j + 1][0]
+                    else:
+                        h_dg = 0
+                    if cc == 0 and rowc > 0 and not local: h_dg = MIN16
+                    best, eb, fb, mask = self.cell_mask(rowc, cc, local, h_dg, h_up, f_up, h_lf, e_lf, allow)
+                    cur[j] = (best, eb, fb, mask)
+            tri.append(cur)
+            if i < depth - 1:
+                breadth -= 1
+                p2 = p1; p1 = cur
+        return self.tri_walk(tri, row, col, hef, mod, row_lo, local)
+
+    def tri_walk(self, tri, row, col, hef, mod, row_lo, local):
+        ck = self.ck
+        pp = ck.pp
+        rowc, colc, hefc = row, col, hef
+        if not self.bs:
+            if not self.check(rowc, colc): return rowc, colc, hefc, 0, False, True
+            self.start_branch(rowc, colc)
+        idx_orig = (row + col) >> pp
+        while True:
+            m = (rowc + colc) & ck.lomask
+            row_off = rowc - row_lo - m
+            cell = tri[m][row_off]
+            mask = cell[3]
+            sel = self.select(hefc, mask)
+            rowc, colc, hefc = self.move(sel, rowc, colc, hefc)
+            if not self.check(rowc, colc): return rowc, colc, hefc, 0, False, True
+            mod_new = (rowc + colc) & ck.lomask
+            idx = (rowc + colc) >> pp
+            row_off_new = rowc - row_lo - mod_new
+            cur_new = tri[mod_new][row_off_new] if (colc >= 0 and rowc >= 0 and idx == idx_orig) else None
+            hit_new_tri = idx < idx_orig and colc >= 0 and rowc >= 0
+            if colc < 0 or rowc < 0 or (cur_new is not None and local and cur_new[0] == 0):
+                self.add_solution()
+                return rowc, colc, hefc, 0, True, False
+            if hit_new_tri:
+                tn = 0 if (rowc < 0 or colc < 0) else ck.score_triangle(rowc, colc, hefc)
+                done = False
+                if local and tn == 0:
+                    done = True; self.add_solution()
+                return rowc, colc, hefc, tn, done, False
+
+
+def try_solution(tr, sol, row0, col0, targ, ws):
+    """BtBranchTracer::trySolution with lookForOlap == false: N ceiling over mismatch edits, core diagonal over every branch cell; returns a result dict or None."""
+    ns = 0
+    for b in sol:
+        e = b["e"]
+        if e is not None and e[0] == "M":
+            if e[2] == 4 or e[1] == 16: ns += 1             # qchr == 'N' (read code 4) or chr == 'N' (reference mask 16)
+    if ns > tr.nceil: return None
+    core = False
+    for b in sol:
+        dg = b["col"] - b["row"] + tr.triml
+        if dg >= 0 and tr.corel <= dg <= tr.corer: core = True
+    if not core: return None
+    br = sol[-1]
+    off = br["col"] + 1 - br["len"]
+    trim_beg = br["row"] + 1 - br["len"]
+    return off, trim_beg
+
+
+def ckpt_alignments(ref, ws, we, read, pen, p, minsc, rnd, n_ceil, cap, triml, corel, corer, minsc_now=None):
+    """SwAligner::align (checkpointed) + nextAlignment as a lazy sequence; see the section header."""
+    L, W = len(read), we - ws
+    local = p.local
+    H, E, F = np_fill(ref, ws, we, read, pen, p)
+    ma = p.ma
+    cands = []
+    if not local:
+        is8 = minsc >= -254
+        STATS["dp"] += 1
+        for c in range(W):
+            s = int(H[L - 1, c])
+            if s > NEG // 2 and s >= minsc and (is8 or s >= -65534): cands.append((s, L - 1, c))
+        sse8 = is8
+    else:
+        bias = local_bias(p, read, pen)
+        colmax = [int(H[:, c].max()) for c in range(W)]
+        sat = False
+        for c in range(W):                                   # alignGatherLoc8: saturation first, then the bail test
+            if colmax[c] + bias >= 255: sat = True; break
+            if colmax[c] < minsc and colmax[c] + (W - c - 1) * ma < minsc: break
+        sse8 = not sat
+        if sat: STATS["sat16"] += 1
+        nproc, bailed = W, False
+        for c in range(W):
+            sc16 = colmax[c] if (sse8 or colmax[c] > 0) else NEG        # 16-bit: a column maximum of 0 is raw MIN_I16 -> score MIN_I64
+            if sc16 < minsc and max(sc16, 0) + (W - c - 1) * ma < minsc:
+                nproc = c + 1; bailed = True; break
+        gathered = range(nproc - 1) if bailed else range(nproc)
+        nb = {}
+        for c in gathered:
+            sc16 = colmax[c] if (sse8 or colmax[c] > 0) else NEG
+            if sc16 < minsc: continue
+            for r in range(L):
+                s = int(H[r, c])
+                if s < minsc: continue
+                rc_, fc = read[r], ref[ws + c]
+                if rc_ not in "ACGT" or fc not in "ACGT" or rc_ != fc: continue      # profile > bias - 1 / > 0: a match only
+                d = (L - 1 - r) + c
+                lst = nb.setdefault(d, [])
+                # NBest<DpBtCandidate>::add, N = 2: o > elts[i] means o sorts later (a LOWER score), so the two lowest candidates of a diagonal are kept
+                o = (s, r, c)
+                ncur = len(lst)
+                for i in range(2):
+                    if i > ncur: break
+                    if i >= ncur or _cand_gt(o, lst[i]):
+                        lst.insert(i, o)
+                        if len(lst) > 2: lst.pop()
+                        break
+        for d in sorted(nb): cands.extend(nb[d])
+        vmax = max(colmax[:nproc]) if nproc else 0
+        STATS["dp"] += 1
+        if vmax == 0 or vmax < minsc: return
+    cands.sort(key=lambda t: (-t[0], -t[1], -t[2]))
+    ck = Ckpt(H, E, F, local, sse8, p)
+    tr = Tracer(ck, read, ref, ws, pen, p, n_ceil, triml, corel, corer)
+    SQ = max(1, L >> 4)
+    done_list = []
+    n = 0
+    for sc, row0, col0 in cands:
+        if sc < (minsc_now() if minsc_now else minsc): continue
+        if local and any(abs(col0 - c2) <= SQ and abs(row0 - r2) <= SQ for (r2, c2) in done_list):
+            STATS["dominated"] += 1; continue
+        reseed = (rnd.u32() + 1) & M32
+        sol = tr.init_bt(row0, col0, sc)
+        res = None
+        if sol is not None:
+            r2 = try_solution(tr, sol, row0, col0, sc, ws)
+            if r2 is not None:
+                off, trim_beg = r2
+                res = _ckpt_result(tr, read, ref, ws, sc, row0, col0, off, trim_beg, local, L)
+        rnd.init((reseed + 1) & M32 if sse8 else reseed)
+        if local: done_list.append((row0, col0))
+        if res is None: continue
+        n += 1
+        yield res
+        if n > cap: return
+
+
+def _cand_gt(o, e):
+    """DpBtCandidate::operator> (o, e): true iff o sorts later (a lower score, then lower row, then lower column)."""
+    if o[0] < e[0]: return True
+    if o[0] > e[0]: return False
+    if o[1] < e[1]: return True
+    if o[1] > e[1]: return False
+    if o[2] < e[2]: return True
+    return False
+
+
+def _ckpt_result(tr, read, ref, ws, sc, row0, col0, off, trim_beg, local, L):
+    steps = tr.cells_path                                   # start cell first
+    ops = [o for (_, _, o) in steps]
+    cells = [(r, ws + c) for (r, c, o) in steps if o == "M"]
+    ops.reverse(); cells.reverse()
+    cig = []
+    for o in ops:
+        if cig and cig[-1][0] == o: cig[-1][1] += 1
+        else: cig.append([o, 1])
+    text = "".join(f"{k}{o}" for o, k in cig)
+    if local:
+        if trim_beg > 0: text = f"{trim_beg}S" + text
+        if row0 < L - 1: text += f"{L - 1 - row0}S"
+    ncols = sum(1 for (r, c) in cells if read[r] not in "ACGT" or ref[c] not in "ACGT")
+    return dict(score=sc, start=ws + off, end=ws + col0 + 1, cigar=text, cells=cells, ncols=ncols)
+
+
+def gen_ckpt(out, n_cases, seed=20261401, local=False, tri=False, tag="ck"):
+    """R9-WP2: reads of 2000+ bases (cminlen = 2000: the checkpointed backtrace, cpow2 = 4) end-to-end or --local; mismatches, indels, repeats, Ns, soft-clipped junk flanks."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([3200, 4200, 5200])
+        g = make_genome(rng, gl, rng.choice([0, 2, 4]))
+        pp = P(local=local); pp.tri = tri
+        search = Search(g, pp)
+        for _ in range(4):
+            if len(cases) >= n_cases: break
+            L = rng.choice([2000, 2001, 2016, 2047, 2100])
+            st = rng.randrange(0, gl - L - 150)
+            kind = rng.random()
+            nmm = rng.choice([2, 5, 9, 14, 22, 35]) if kind < 0.8 else 0
+            nins = rng.choice([0, 1, 1, 2, 4]) if kind < 0.9 else 0
+            ndel = rng.choice([0, 1, 1, 2, 4]) if kind < 0.9 else 0
+            if local:
+                lead = rng.choice([0, 0, 5, 20, 60]); trail = rng.choice([0, 0, 5, 20, 60])
+                read = local_read(rng, g, st, L, rng.random() < 0.5, nmm, nins, ndel, lead, trail)
+            else:
+                read = mutate_read(rng, g, st, L, rng.random() < 0.5, nmm, nins, ndel)
+            if rng.random() < 0.15:
+                for _ in range(rng.choice([1, 2, 5])):
+                    i = rng.randrange(len(read)); read = read[:i] + "N" + read[i + 1:]
+            if kind >= 0.95:
+                read = "".join(rng.choice("ACGT") for _ in range(len(read)))
+            name = f"{tag}{gi}_{len(cases)}"
+            qual = None
+            if rng.random() < 0.3:
+                qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read)
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, local=local, tri=tri, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] in ("gen_ckpt", "gen_ckpt_local", "gen_ckpt_tri"):
+    cs = gen_ckpt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 120, seed=int(sys.argv[4]) if len(sys.argv) > 4 else 20261401,
+                  local=sys.argv[1] == "gen_ckpt_local", tri=sys.argv[1] == "gen_ckpt_tri",
+                  tag={"gen_ckpt": "ck", "gen_ckpt_local": "ckl", "gen_ckpt_tri": "ckt"}[sys.argv[1]])
+    print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned; stats", STATS)
+
+
+def gen_pairs_ckpt(out, n_cases, seed=20261404, local=False, tag="ckp"):
+    """R9-WP2: pairs whose mates are 2000+ bases (both the anchor extension and the mate-window DP run the checkpointed backtrace); -I 0 -X 4500, FR."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([5200, 6200])
+        g = make_genome(rng, gl, rng.choice([0, 2]))
+        search = Search(g, P(local=local))
+        pe = PE(PE_FR, 0, 4500)
+        for _ in range(3):
+            if len(cases) >= n_cases: break
+            L1 = rng.choice([2000, 2010, 2048]); L2 = rng.choice([2000, 2005, 2064])
+            ins = rng.randrange(max(L1, L2) + 150, 3600)
+            st = rng.randrange(0, gl - ins - 5)
+            frag = g[st:st + ins]
+            f1 = mutate_read(rng, frag, 0, L1, False, rng.choice([2, 5, 12, 25]), rng.choice([0, 1, 2]), rng.choice([0, 1, 2]))
+            f2 = mutate_read(rng, frag, ins - L2, L2, True, rng.choice([2, 5, 12, 25]), rng.choice([0, 1, 2]), rng.choice([0, 1, 2]))
+            if rng.random() < 0.15:
+                i = rng.randrange(len(f1)); f1 = f1[:i] + "N" + f1[i + 1:]
+            name = f"{tag}{gi}_{len(cases)}"
+            res = align_pair(search, f1, f2, name + "/1", name + "/2", None, None, pe)
+            cases.append(dict(ref=g, read1=f1, read2=f2, name=name, minins=0, maxins=4500, local=local, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] in ("genpairs_ckpt", "genpairs_ckpt_local"):
+    cs = gen_pairs_ckpt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 36, seed=int(sys.argv[4]) if len(sys.argv) > 4 else 20261404,
+                        local=sys.argv[1] == "genpairs_ckpt_local", tag="ckpl" if sys.argv[1] == "genpairs_ckpt_local" else "ckp")
+    from collections import Counter
+    print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "stats", STATS)
