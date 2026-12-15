@@ -101,10 +101,13 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_infoseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_listor_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_makenucseq_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_makenucseq.codonformats_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_makeprotseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_marscan_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskambignuc_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskambignuc.features_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskambigprot_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskambigprot.features_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_merger_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_msbar_oracle.jsonl.gz" />
@@ -132,7 +135,9 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showorf_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_shuffleseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_skipseq_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_skipseq.features_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_splitter_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_splitter.features_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_tcode_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_tranalign_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_transeq_oracle.jsonl.gz" />

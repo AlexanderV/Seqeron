@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EmbossProgramRunner.Run",
   "docRef": "EmbossSequencePrograms.Random.cs",
-  "description": "EMBOSS 6.6.0 makenucseq: amount sequences of length lower case nucleotides, each residue picked at random from ACGT (or from the codons of the codon usage file with the frequencies of the file, the end cut to the length), with the insert put at start; the names are EMBOSS_001, EMBOSS_002 .... Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.",
+  "description": "EMBOSS 6.6.0 makenucseq: amount sequences of length lower case nucleotides, each residue picked at random from ACGT (or from the codons of the codon usage file with the frequencies of the file - the formats emboss cut gcg cutg cutgaa spsum cherry transterm codehop staden numstaden and the 249 files of the data directory CODONS -, the end cut to the length), with the insert put at start; the names are EMBOSS_001, EMBOSS_002 .... Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 480 more with the codon usage readers of every format (-codonfile with -codonformat emboss, gcg, cutg, cutgaa, spsum, codehop, staden, cherry, transterm). B09 WP62, F281; WP112d, F451.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -28,7 +28,7 @@
       },
       "codonFile": {
         "type": "string",
-        "description": "The text of a codon usage file in the EMBOSS (cusp) format (-codonfile)."
+        "description": "The text of a codon usage file (-codonfile): the EMBOSS (cusp) format or any other codon usage format (see codonFormat)."
       },
       "microseconds": {
         "type": "integer",
@@ -38,6 +38,14 @@
         "type": "string",
         "description": "The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.",
         "default": "fasta"
+      },
+      "codonFormat": {
+        "type": "string",
+        "description": "The format of the codon usage file (the qualifier -format of -codonfile): emboss, cut, gcg, cutg, cutgaa, spsum, cherry, transterm, codehop, staden or numstaden (lower case, as typed); default: the program tries emboss, gcg, cutg, spsum, codehop and staden in this order."
+      },
+      "codonDataFile": {
+        "type": "string",
+        "description": "The name of a codon usage file of the data directory of EMBOSS (-codonfile NAME instead of codonFile): Ehum.cut, Eecoli.cut ... the 249 files of the directory CODONS of the installation (also CODONS/Ehum.cut); used when codonFile is empty."
       }
     }
   },

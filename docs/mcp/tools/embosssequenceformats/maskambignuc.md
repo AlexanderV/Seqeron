@@ -14,7 +14,7 @@ EMBOSS 6.6.0 maskambignuc: Masks all ambiguity nucleotide codes with N, as maska
 
 ## Description
 
-EMBOSS 6.6.0 maskambignuc: the input type gapnucleotidesimple turns every nucleotide ambiguity code into N (gaps are kept). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.
+EMBOSS 6.6.0 maskambignuc: the input type gapnucleotidesimple turns every nucleotide ambiguity code into N (gaps are kept). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 360 more with -feature (the feature table of the sequence is written to the feature output file, or into the sequence file in embl, genbank, gff ... formats). B09 WP61, F280; WP112d, F452.
 
 ## Core Documentation Reference
 
@@ -32,6 +32,11 @@ EMBOSS 6.6.0 maskambignuc: the input type gapnucleotidesimple turns every nucleo
 | `outputFormat` | string | No | The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret. |
 | `files` | object | No | More files by name (file name -> text) that the program may read (a file named by a USA, @file). |
 | `sequenceValue` | string | No | The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE. |
+| `feature` | boolean | No | Use the features of the sequences (-feature): they are read with the sequences and written to the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files (default name stdout.gff; featureFormat, featureFile, featureDirectory, featureUfo set the format, name, directory and UFO). B09 WP112d, F452. |
+| `featureFormat` | string | No | The format of the feature file (-offormat; default gff): gff3 gff2 gff embl genbank swiss pir tagseq bed dasgff debug ...; an unknown name is written as gff3 with the library's messages. |
+| `featureFile` | string | No | The name of the feature file (-ofname; default: the name of the sequence output and the feature format as typed). |
+| `featureDirectory` | string | No | The directory of the feature file (-ofdirectory). |
+| `featureUfo` | string | No | The UFO of the feature output (-oufo): [format::]file. |
 
 ## Output Schema
 

@@ -39,10 +39,19 @@ public static class EmbossOutPath
         return dir is "." or "/" or "/dev" || existing.Contains(dir);        // /dev exists where the programs run (-outseq /dev/null)
     }
 
-    /// <summary>The messages the library prints when <c>ajSeqoutOpen</c> cannot open the output file of a non-single output (<c>acdSetSeqout</c> then dies: "Bad value for '-qualifier'").</summary>
-    public static void OpenFailed(EmbossFeatureReadContext context, string name, string directory, string usa)
+    /// <summary>Whether <paramref name="path"/> names a directory of the place the program runs in (a path ending in a slash, <c>.</c>, <c>/</c>, or a directory of <paramref name="existing"/>): <c>fopen</c> of it for writing fails with EISDIR (error 21).</summary>
+    public static bool IsDirectory(IReadOnlyCollection<string>? existing, string path)
     {
-        context.Warn($"Failed to open output file '{name}' in directory '{directory}' error:2 'No such file or directory'");
+        if (existing is null || path.Length == 0)
+            return false;
+        string t = path.Length > 1 ? path.TrimEnd('/') : path;
+        return t is "." or "/" || existing.Contains(t);
+    }
+
+    /// <summary>The messages the library prints when <c>ajSeqoutOpen</c> cannot open the output file of a non-single output (<c>acdSetSeqout</c> then dies: "Bad value for '-qualifier'").</summary>
+    public static void OpenFailed(EmbossFeatureReadContext context, string name, string directory, string usa, bool isDirectory = false)
+    {
+        context.Warn($"Failed to open output file '{name}' in directory '{directory}' {(isDirectory ? "error:21 'Is a directory'" : "error:2 'No such file or directory'")}");
         if (directory.Length > 0)
         {
             context.Error($"failed to open filename '{name}' in directory '{directory}'");

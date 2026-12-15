@@ -496,7 +496,17 @@ public static partial class EmbossSequencePrograms
     internal static EmbossRunResult Skipseq(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
     {
         var ctx = EmbossProgramBase.Context("skipseq");
-        var all = EmbossProgramBase.Open("skipseq", a, files, ctx, "gapany");
+        bool feature;
+        try
+        {
+            feature = a.Bool("feature", false);
+        }
+        catch (EmbossAcdDieException ex)
+        {
+            return EmbossProgramBase.Died(ctx, ex);
+        }
+
+        var all = EmbossProgramBase.Open("skipseq", a, files, ctx, "gapany", features: feature);
         if (all is null)
             return EmbossProgramBase.Died(ctx);
         int skip;
@@ -504,7 +514,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             skip = a.Int("skip", 0);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", feature, files);
         }
         catch (EmbossAcdDieException ex)
         {

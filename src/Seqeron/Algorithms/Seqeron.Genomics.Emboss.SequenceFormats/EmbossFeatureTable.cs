@@ -103,10 +103,10 @@ public sealed class EmbossSeqFeature
     public List<EmbossSeqFeature>? Subfeatures;
 
     /// <summary><c>ajFeatGetStart</c>: the second position of an uncertain start when it is the lower.</summary>
-    public int GetStart() => Flags.HasFlag(EmbossLocationBits.StartTwo) && Start2 < Start ? Start2 : Start;
+    public int GetStart() => Flags.HasFlag(EmbossLocationBits.StartTwo) && unchecked((uint)Start2) < unchecked((uint)Start) ? Start2 : Start;   // the positions are unsigned in the library
 
     /// <summary><c>ajFeatGetEnd</c>: the second position of an uncertain end when it is the lower.</summary>
-    public int GetEnd() => Flags.HasFlag(EmbossLocationBits.EndTwo) && End2 < End ? End2 : End;
+    public int GetEnd() => Flags.HasFlag(EmbossLocationBits.EndTwo) && unchecked((uint)End2) < unchecked((uint)End) ? End2 : End;   // the positions are unsigned in the library
 }
 
 /// <summary>
@@ -1657,7 +1657,7 @@ public sealed partial class EmbossSeqFeatureTable
     // the positions of the library are unsigned: a position before the start of the sequence is a huge number
     private static uint U(int v) => unchecked((uint)v);
 
-    private static bool TrimOffRange(EmbossSeqFeature ft, int offset, int begin, int end, bool doBegin, bool doEnd)
+    internal static bool TrimOffRange(EmbossSeqFeature ft, int offset, int begin, int end, bool doBegin, bool doEnd)
     {
         bool ok = true;
         int joffset = offset;

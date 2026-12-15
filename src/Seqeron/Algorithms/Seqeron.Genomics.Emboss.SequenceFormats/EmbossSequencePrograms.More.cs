@@ -306,9 +306,17 @@ public static partial class EmbossSequencePrograms
     internal static EmbossRunResult Splitter(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
     {
         var ctx = EmbossProgramBase.Context("splitter");
-        if (a.Raw("feature") is not null && a.Bool("feature", false))
-            throw new NotSupportedException("splitter -feature (the features of the pieces) is not ported.");
-        var all = EmbossProgramBase.Open("splitter", a, files, ctx, "any");
+        bool feature;
+        try
+        {
+            feature = a.Bool("feature", false);
+        }
+        catch (EmbossAcdDieException e)
+        {
+            return EmbossProgramBase.Died(ctx, e);
+        }
+
+        var all = EmbossProgramBase.Open("splitter", a, files, ctx, "any", features: feature);
         if (all is null)
             return EmbossProgramBase.Died(ctx);
         int size, overlap;
@@ -319,8 +327,7 @@ public static partial class EmbossSequencePrograms
             size = a.IntLimited("size", 10000, 1, int.MaxValue, ctx);
             overlap = a.IntLimited("overlap", 0, 0, size - 1, ctx);
             addover = a.Bool("addoverlap", false);
-            a.Bool("feature", false);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", feature, files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -339,7 +346,7 @@ public static partial class EmbossSequencePrograms
             {
                 while (pos + size <= len - 1)
                 {
-                    Chunk(stream, seq, text, pos, pos + size - 1);
+                    Chunk(stream, seq, text, pos, pos + size - 1, feature, ctx);
                     pos += size - overlap;
                 }
             }
@@ -347,27 +354,58 @@ public static partial class EmbossSequencePrograms
             {
                 while (pos + size + overlap < len - 1)
                 {
-                    Chunk(stream, seq, text, pos, pos + size + overlap - 1);
+                    Chunk(stream, seq, text, pos, pos + size + overlap - 1, feature, ctx);
                     pos += size;
                 }
             }
 
-            Chunk(stream, seq, text, pos, len - 1);
+            Chunk(stream, seq, text, pos, len - 1, feature, ctx);
         }
 
         return Finish(stream);
     }
 
-    private static void Chunk(EmbossSeqoutStream stream, EmbossSeq seq, string text, int start, int end)
+    // splitter_ProcessChunk
+    private static void Chunk(EmbossSeqoutStream stream, EmbossSeq seq, string text, int start, int end, bool feature, EmbossFeatureReadContext ctx)
     {
         int begin = EmbossSeqRange.GetBegin(seq);
         string name = seq.Name + "_" + ((uint)(begin + start)).ToString(CultureInfo.InvariantCulture) + "-" + ((uint)(begin + end)).ToString(CultureInfo.InvariantCulture);
+        // ajFeattableNew(name) + ajFeattableSetNuc: the table of a piece is a nucleotide table whatever the sequence is
+        var table = new EmbossSeqFeatureTable(ctx) { SeqId = name };
+        table.SetType("N");
         // ajStrAssignSubC(&str, seq, start, end): negative positions count from the end
         long ibegin = start < 0 ? text.Length + start : start, iend = end < 0 ? text.Length + end : end;
         string str = iend >= ibegin && ibegin >= 0 && iend < text.Length ? text.Substring((int)ibegin, (int)(iend - ibegin + 1)) : "";
+        if (feature)
+            AddSubSeqFeat(table, start, end, seq);
         var sub = EmbossProgramBase.NewSeq(name, seq.Desc, str, "");
+        sub.Fttable = table;
         EmbossProgramBase.SeqType(sub);
         stream.Write(sub);
+    }
+
+    // splitter_AddSubSeqFeat: the features of the sequence that overlap the piece, moved to its start and cut to its length (the positions are unsigned in the program)
+    private static void AddSubSeqFeat(EmbossSeqFeatureTable table, int start, int end, EmbossSeq oldseq)
+    {
+        var old = oldseq.Fttable?.NewFtable();                           // ajSeqGetFeatCopy
+        if (old is null)
+            return;
+        uint ustart = unchecked((uint)start), uend = unchecked((uint)end);
+        foreach (var gf in old.Features)
+        {
+            if ((unchecked((uint)gf.GetEnd()) < ustart + 1 && (gf.End2 == 0 || unchecked((uint)gf.End2) < ustart + 1))
+                || (unchecked((uint)gf.GetStart()) > uend + 1 && (gf.Start2 == 0 || unchecked((uint)gf.Start2) > uend + 1)))
+                continue;
+            var copy = old.NewFeat(gf);
+            copy.Start = unchecked(copy.Start - start);
+            copy.End = unchecked(copy.End - start);
+            if (copy.Start2 > 0)
+                copy.Start2 = unchecked(copy.Start2 - start);
+            if (copy.End2 > 0)
+                copy.End2 = unchecked(copy.End2 - start);
+            EmbossSeqFeatureTable.TrimOffRange(copy, 0, 1, unchecked(end - start + 1), true, true);
+            table.Add(copy);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------- maskseq
@@ -444,16 +482,23 @@ public static partial class EmbossSequencePrograms
     internal static EmbossRunResult Maskambig(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string program, string type)
     {
         var ctx = EmbossProgramBase.Context(program);
-        if (a.Raw("feature") is not null && a.Bool("feature", false))
-            throw new NotSupportedException(program + " -feature (the features of the sequences) is not ported.");
-        var all = EmbossProgramBase.Open(program, a, files, ctx, type);
+        bool feature;
+        try
+        {
+            feature = a.Bool("feature", false);
+        }
+        catch (EmbossAcdDieException e)
+        {
+            return EmbossProgramBase.Died(ctx, e);
+        }
+
+        var all = EmbossProgramBase.Open(program, a, files, ctx, type, features: feature);
         if (all is null)
             return EmbossProgramBase.Died(ctx);
         EmbossOutseqOptions outOptions;
         try
         {
-            a.Bool("feature", false);
-            outOptions = a.Seqout("outseq");
+            outOptions = a.Seqout("outseq", feature, files);
         }
         catch (EmbossAcdDieException e)
         {

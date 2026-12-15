@@ -524,6 +524,24 @@ public static partial class EmbossSeqWrite
             Taxcommon = seq.Taxcommon, Taxid = seq.Taxid, Organelle = seq.Organelle, Taxlist = [.. seq.Taxlist], Keylist = [.. seq.Keylist], Cmtlist = [.. seq.Cmtlist], Reflist = [.. seq.Reflist.Select(r => r.Clone())], Xreflist = [.. seq.Xreflist.Select(x => x.Clone())], Date = seq.Date?.Clone(), Genelist = [.. seq.Genelist.Select(g => g.Clone())], Evidence = seq.Evidence, Fulldesc = seq.Fulldesc, FullDescMulti = seq.FullDescMulti is null ? null : [.. seq.FullDescMulti], Seq = residues,
             Fttable = seq.Fttable, Circular = seq.Circular, Rev = seq.Rev, Offset = ibegin - 1,
         };
+        if (run.Carry is { } carry)
+        {
+            // seqClone assigns a string field only when the sequence has it; the output object was not cleared (seqDeclone) after the sequence before
+            s.Name = Or(s.Name, carry.Name);
+            s.Acc = Or(s.Acc, carry.Acc);
+            s.Sv = Or(s.Sv, carry.Sv);
+            s.Gi = Or(s.Gi, carry.Gi);
+            s.Desc = Or(s.Desc, carry.Desc);
+            s.Type = Or(s.Type, carry.Type);
+            s.Db = Or(s.Db, carry.Db);
+            s.Setdb = Or(s.Setdb, carry.Setdb);
+            s.Tax = Or(s.Tax, carry.Tax);
+            s.Taxcommon = Or(s.Taxcommon, carry.Taxcommon);
+            s.Taxid = Or(s.Taxid, carry.Taxid);
+            s.Organelle = Or(s.Organelle, carry.Organelle);
+            run.Carry = null;
+        }
+
         if (seq.Type.Length > 0)
             run.OutType = seq.Type;
         // seqClone sets the molecule, class and division only when the sequence has them and seqDeclone never clears them: they stay from one sequence to the next
@@ -557,6 +575,8 @@ public static partial class EmbossSeqWrite
         s.Accuracy = run.OutAccuracy;
         return s;
     }
+
+    private static string Or(string value, string kept) => value.Length > 0 ? value : kept;
 
     // seqDbName: the name of the database in front of the name
     private static string DbName(string name, string db) => db.Length > 0 ? db + ":" + name : name;

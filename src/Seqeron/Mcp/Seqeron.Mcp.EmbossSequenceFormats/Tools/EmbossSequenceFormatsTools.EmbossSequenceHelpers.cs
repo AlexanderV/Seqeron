@@ -14,6 +14,19 @@ public partial class EmbossSequenceFormatsTools
             args.AddRange(qualifiers.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }
 
+    // B09 WP112d (F452): the feature output qualifiers of a sequence output (-offormat -ofname -ofdirectory -oufo)
+    private static void AddFeatureOutputTokens(List<string> args, string? format, string? file, string? directory, string? ufo)
+    {
+        if (!string.IsNullOrWhiteSpace(format))
+            args.AddRange(["-offormat", format]);
+        if (!string.IsNullOrWhiteSpace(file))
+            args.AddRange(["-ofname", file]);
+        if (!string.IsNullOrWhiteSpace(directory))
+            args.AddRange(["-ofdirectory", directory]);
+        if (!string.IsNullOrWhiteSpace(ufo))
+            args.AddRange(["-oufo", ufo]);
+    }
+
     private static EmbossProgramToolResult RunEmbossSequenceProgram(string program, List<string> args, IReadOnlyDictionary<string, string> files, string outputFormat, string parameter, EmbossRunEnvironment? environment = null)
     {
         args.AddRange(["-outseq", "stdout"]);

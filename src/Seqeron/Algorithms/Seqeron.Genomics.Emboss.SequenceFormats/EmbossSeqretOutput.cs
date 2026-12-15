@@ -20,6 +20,9 @@ public sealed record EmbossSeqretOutput(string SequenceText, string FeatureText,
     /// <summary>The name of the feature output file.</summary>
     public string FeatureFileName { get; init; } = "";
 
+    /// <summary>The feature file was opened by the run (<see cref="FeatureFileName"/> is its path, <see cref="EmbossSeqretOutput.FeatureText"/> its text): programs that write their features through <see cref="EmbossSeqoutStream"/>.</summary>
+    public bool FeatureOpened { get; init; }
+
     /// <summary>The path of the sequence output file (<c>-osdirectory</c> + <c>-outseq</c>).</summary>
     public string SequenceFileName { get; init; } = "";
 

@@ -46,9 +46,11 @@ public sealed partial class EmbossSeqin
 
     private EmbossSeqFeatureTable? ReadFeatureLines(List<string> lines, string format, string seqname)
     {
+        FeaturesFromEntry();
         var table = new EmbossSeqFeatureTable(_context) { SeqId = seqname };
+        FeatureRange(table);
         table.Found = EmbossFeatureFormats.Read(table, EmbossFeatureFormats.Find(format), new EmbossFeatureLines(lines));
-        table.FormatName = format;
+        // the table a sequence reader makes for the features of its entry has no format name (NULL: the debug trace prints <null>; measured with -offormat debug)
         return table.Found ? table : null;
     }
 

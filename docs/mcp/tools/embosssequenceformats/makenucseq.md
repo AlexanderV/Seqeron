@@ -14,7 +14,7 @@ EMBOSS 6.6.0 makenucseq: Creates random nucleotide sequences, as makenucseq of E
 
 ## Description
 
-EMBOSS 6.6.0 makenucseq: amount sequences of length lower case nucleotides, each residue picked at random from ACGT (or from the codons of the codon usage file with the frequencies of the file, the end cut to the length), with the insert put at start; the names are EMBOSS_001, EMBOSS_002 .... Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.
+EMBOSS 6.6.0 makenucseq: amount sequences of length lower case nucleotides, each residue picked at random from ACGT (or from the codons of the codon usage file with the frequencies of the file - the formats emboss cut gcg cutg cutgaa spsum cherry transterm codehop staden numstaden and the 249 files of the data directory CODONS -, the end cut to the length), with the insert put at start; the names are EMBOSS_001, EMBOSS_002 .... Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 480 more with the codon usage readers of every format (-codonfile with -codonformat emboss, gcg, cutg, cutgaa, spsum, codehop, staden, cherry, transterm). B09 WP62, F281; WP112d, F451.
 
 ## Core Documentation Reference
 
@@ -30,9 +30,11 @@ EMBOSS 6.6.0 makenucseq: amount sequences of length lower case nucleotides, each
 | `length` | integer | No | The length of every sequence (-length, default 100). |
 | `insert` | string | No | A string put into every sequence (-insert). |
 | `start` | integer | No | The position of the insert (-start, default 1). |
-| `codonFile` | string | No | The text of a codon usage file in the EMBOSS (cusp) format (-codonfile). |
+| `codonFile` | string | No | The text of a codon usage file (-codonfile): the EMBOSS (cusp) format or any other codon usage format (see codonFormat). |
 | `microseconds` | integer | No | The microseconds of the clock when the random number generator is seeded (the seed is microseconds % 9999 + 1; the program takes them from the clock of the machine): the same value gives the same sequences. Default: the clock. |
 | `outputFormat` | string | No | The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret. |
+| `codonFormat` | string | No | The format of the codon usage file (the qualifier -format of -codonfile): emboss, cut, gcg, cutg, cutgaa, spsum, cherry, transterm, codehop, staden or numstaden (lower case, as typed); default: the program tries emboss, gcg, cutg, spsum, codehop and staden in this order. |
+| `codonDataFile` | string | No | The name of a codon usage file of the data directory of EMBOSS (-codonfile NAME instead of codonFile): Ehum.cut, Eecoli.cut ... the 249 files of the directory CODONS of the installation (also CODONS/Ehum.cut); used when codonFile is empty. |
 
 ## Output Schema
 

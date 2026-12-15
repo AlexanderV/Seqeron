@@ -20,7 +20,7 @@ public static partial class EmbossSequencePrograms
     private static EmbossRandom NewRandom() => new(EmbossRunEnvironment.Current.Seed());
 
     // (ajint) of a double as the compiled code does it: a value that does not fit is INT_MIN (cvttsd2si)
-    private static int CInt(double d) => d is >= -2147483648.0 and < 2147483648.0 ? (int)d : int.MinValue;
+    internal static int CInt(double d) => d is >= -2147483648.0 and < 2147483648.0 ? (int)d : int.MinValue;
 
     // ---------------------------------------------------------------------------------------------------------------- shuffleseq
 
@@ -387,7 +387,15 @@ public static partial class EmbossSequencePrograms
             {
                 if (nuc)
                 {
-                    codon = EmbossCodonUsage.Read(dataName, files);
+                    try
+                    {
+                        codon = EmbossCodonUsage.Read(dataName, a.RawAssoc("codonfile", "format") ?? "", files);
+                    }
+                    catch (EmbossProgramFatalException e)
+                    {
+                        return EmbossProgramBase.Fatal(ctx, e.Message);
+                    }
+
                     if (codon is null)
                         throw a.Die("codonfile", $"Error: Unable to read codon usage '{dataName}'");
                 }

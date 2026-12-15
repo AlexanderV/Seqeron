@@ -790,7 +790,9 @@ public sealed partial class EmbossSeqin
 
         if (dofeat)
         {
+            FeaturesFromEntry();
             var table = new EmbossSeqFeatureTable(_context) { SeqId = t.Name };
+            FeatureRange(table);
             table.Found = table.ReadGff3(new EmbossFeatureLines(ftfile!));          // the feature format of both GFF sequence readers is "gff" / "gff3": the GFF3 feature reader (the static seqFtFmtGff)
             table.FormatName = "gff";
             t.Fttable = table.Found ? table : null;
@@ -884,7 +886,9 @@ public sealed partial class EmbossSeqin
 
         if (dofeat)
         {
+            FeaturesFromEntry();
             var table = new EmbossSeqFeatureTable(_context) { SeqId = t.Name };
+            FeatureRange(table);
             table.Found = table.ReadGff3(new EmbossFeatureLines(ftfile!));
             table.FormatName = "gff3";
             t.Fttable = table.Found ? table : null;

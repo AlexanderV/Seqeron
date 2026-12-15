@@ -65,7 +65,7 @@ public sealed partial class EmbossSeqFeatureTable
     }
 
     // ajFeattableSetDefname
-    private void SetDefname(string name)
+    internal void SetDefname(string name)
     {
         if (SeqId.Length > 0)
             return;

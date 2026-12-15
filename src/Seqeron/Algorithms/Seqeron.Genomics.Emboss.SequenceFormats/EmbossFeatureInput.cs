@@ -262,9 +262,6 @@ public sealed class EmbossFeatureInput
 /// </summary>
 public static class EmbossFeatureUfo
 {
-    private static readonly Regex RegFmt = new("^([A-Za-z0-9][A-Za-z0-9]+):+(.*)$", RegexOptions.CultureInvariant | RegexOptions.Singleline);
-    private static readonly Regex RegFile = new("^(([A-Za-z]:)?[^:]+)$", RegexOptions.CultureInvariant | RegexOptions.Singleline);
-
     /// <summary>The table of the features, or null (no file, no features, a format that reads none).</summary>
     /// <param name="ufo">The UFO (<c>-ufo</c>), may be empty.</param>
     /// <param name="formatOption">The value of <c>-fformat</c>, null / empty = none.</param>
@@ -274,74 +271,13 @@ public static class EmbossFeatureUfo
     /// <param name="context">The state of the feature library of the run.</param>
     public static EmbossSeqFeatureTable? Read(string ufo, string? formatOption, string? fileOption, string seqname, Func<string, string?> files, EmbossFeatureReadContext context)
     {
-        string formatstr = formatOption ?? "";
-        string filename = fileOption ?? "";
-        string test = ufo;
-        int format = 0;
-        if (ufo.Length > 0)
-        {
-            var m = RegFmt.Match(ufo);
-            if (m.Success)
-            {
-                formatstr = m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : "unknown";
-                test = m.Groups[2].Value;
-                int f = EmbossFeatureFormats.Find(formatstr);
-                if (f >= 0)
-                {
-                    format = f;
-                }
-                else
-                {
-                    context.Error($"Unknown input feat format '{formatstr}'");
-                    context.Error($"unknown input feature table format '{formatstr}'\nNO Features will be read in");
-                }
-            }
-        }
-
-        // featFormatSet
-        if (formatstr.Length > 0)
-        {
-            int f = EmbossFeatureFormats.Find(formatstr);
-            if (f >= 0)
-                format = f;
-            else
-                context.Error($"Unknown input feat format '{formatstr}'");
-        }
-
-        var mf = RegFile.Match(test);
-        if (mf.Success)
-        {
-            filename = mf.Groups[1].Value;
-        }
-        else if (seqname.Length > 0 && formatstr.Length > 0)
-        {
-            if (filename.Length == 0)
-                filename = seqname + "." + formatstr;
-        }
-        else
-        {
-            return null;
-        }
-
-        string? text = files(filename);
-        if (text is null)
-            return null;
-        var file = EmbossFeatureLines.FromText(text);
-        if (format != 0)
-            return ReadTable(file, format, seqname, context);
-        for (int i = 1; i < EmbossFeatureFormats.Table.Length; i++)
-        {
-            var ret = ReadTable(file, i, seqname, context);
-            if (ret is not null)
-                return ret;
-            file.Reset();
-        }
-
-        return null;
+        var query = new EmbossFeatureQuery(formatOption, fileOption);
+        query.AssignEmptySeqname(seqname);
+        return query.Read(ufo, files, context);
     }
 
     // ajFeattableNewRead: blank lines are skipped, then the reader of the format reads the table
-    private static EmbossSeqFeatureTable? ReadTable(EmbossFeatureLines file, int format, string seqname, EmbossFeatureReadContext context)
+    internal static EmbossSeqFeatureTable? ReadTable(EmbossFeatureLines file, int format, string seqname, EmbossFeatureReadContext context)
     {
         string? line;
         while ((line = file.Next()) is not null)
@@ -355,5 +291,102 @@ public static class EmbossFeatureUfo
 
         var table = new EmbossSeqFeatureTable(context) { SeqId = seqname };
         return EmbossFeatureFormats.Read(table, format, file) ? table : null;
+    }
+}
+
+/// <summary>
+/// The feature input object of a sequence input (<c>seqin-&gt;Ftquery</c>, an <c>AjPFeattabin</c>) as <c>ajFeattableNewReadUfo</c> uses it: the format name, the format, the file name and the sequence name are KEPT from one read to the next (the library assigns the
+/// file name and the sequence name only when they are empty, and leaves the format of the last format it tried), so that the second sequence of a file is read with what the first one decided (B09 WP112d, F452).
+/// </summary>
+internal sealed class EmbossFeatureQuery(string? formatOption, string? fileOption)
+{
+    private static readonly System.Text.RegularExpressions.Regex RegFmt = new("^([A-Za-z0-9][A-Za-z0-9]+):+(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
+    private static readonly System.Text.RegularExpressions.Regex RegFile = new("^(([A-Za-z]:)?[^:]+)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
+
+    private string _formatstr = formatOption ?? "";
+    private string _filename = fileOption ?? "";
+    private string _seqname = "";
+    private int _format;
+
+    /// <summary><c>ajStrAssignEmptyS(&amp;Ftquery-&gt;Seqname, Entryname)</c>.</summary>
+    public void AssignEmptySeqname(string name)
+    {
+        if (_seqname.Length == 0)
+            _seqname = name;
+    }
+
+    /// <summary>An embedded reader replaced the feature input object (<c>ajFeattabinNewSeqinSS</c>) and cleared it after reading (<c>ajFeattabinClear</c>): the names of the options are gone.</summary>
+    public void ClearAfterEmbedded()
+    {
+        _formatstr = "";
+        _filename = "";
+        _seqname = "";
+    }
+
+    /// <summary><c>ajFeattableNewReadUfo</c>: the table of the features, or null (no file, no features, a format that reads none).</summary>
+    public EmbossSeqFeatureTable? Read(string ufo, Func<string, string?> files, EmbossFeatureReadContext context)
+    {
+        string test = ufo;
+        if (ufo.Length > 0)
+        {
+            var m = RegFmt.Match(ufo);
+            if (m.Success)
+            {
+                _formatstr = m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : "unknown";
+                test = m.Groups[2].Value;
+                int f = EmbossFeatureFormats.Find(_formatstr);
+                if (f >= 0)
+                {
+                    _format = f;
+                }
+                else
+                {
+                    context.Error($"Unknown input feat format '{_formatstr}'");
+                    context.Error($"unknown input feature table format '{_formatstr}'\nNO Features will be read in");
+                }
+            }
+        }
+
+        // featFormatSet
+        if (_formatstr.Length > 0)
+        {
+            int f = EmbossFeatureFormats.Find(_formatstr);
+            if (f >= 0)
+                _format = f;
+            else
+                context.Error($"Unknown input feat format '{_formatstr}'");
+        }
+
+        var mf = RegFile.Match(test);
+        if (mf.Success)
+        {
+            _filename = mf.Groups[1].Value;
+        }
+        else if (_seqname.Length > 0 && _formatstr.Length > 0)
+        {
+            if (_filename.Length == 0)
+                _filename = _seqname + "." + _formatstr;
+        }
+        else
+        {
+            return null;
+        }
+
+        string? text = files(_filename);
+        if (text is null)
+            return null;
+        var file = EmbossFeatureLines.FromText(text);
+        if (_format != 0)
+            return EmbossFeatureUfo.ReadTable(file, _format, _seqname, context);
+        for (int i = 1; i < EmbossFeatureFormats.Table.Length; i++)
+        {
+            _format = i;
+            var ret = EmbossFeatureUfo.ReadTable(file, i, _seqname, context);
+            if (ret is not null)
+                return ret;
+            file.Reset();
+        }
+
+        return null;
     }
 }

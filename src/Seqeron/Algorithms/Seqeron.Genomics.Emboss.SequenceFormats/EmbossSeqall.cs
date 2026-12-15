@@ -122,13 +122,24 @@ public sealed class EmbossSeqall
         o.Begin = q.Begin;
         o.End = q.End;
         o.UfoGiven = !string.IsNullOrEmpty(q.FeaturesUfo);
+        o.Ufo = q.FeaturesUfo ?? "";
+        o.FeatFormat = q.FeaturesFormat ?? "";
+        o.FeatFile = q.FeaturesFile ?? "";
         o.SequenceType = sequenceType;
         o.IsNuc = q.Nucleotide;
         o.IsProt = q.Protein;
         o.Query = all._textin.Query;
         o.StoreText = storeText;
-        if (o.UfoGiven)
+        if (single)
+        {
+            // acdSetSeq: a feature file that no feature attribute asks for is ignored (acdSetSeqall, acdSetSeqset: the UFO turns the features on)
+            if (o.Ufo.Length + o.FeatFormat.Length + o.FeatFile.Length > 0 && !o.Features)
+                context.Warn("Feature table ignored");
+        }
+        else if (o.UfoGiven)
+        {
             o.Features = true;
+        }
 
         EmbossSeq? first;
         try

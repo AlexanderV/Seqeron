@@ -29,6 +29,9 @@ public static class EmbossRunResults
             files[o.SequenceFileName] = o.SequenceText;
         }
 
+        if (o.FeatureOpened)
+            files[o.FeatureFileName] = o.FeatureText;                // the feature file of -feature (a file that stays empty exists, too)
+
         return new EmbossRunResult(stdout, EmbossRunResult.Join(o.Messages), o.Died ? 1 : 0, files);
     }
 }

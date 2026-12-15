@@ -215,7 +215,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossSequenceProgram("trimseq", args, all, outputFormat, nameof(sequence));
     }
     [McpServerTool(Name = "skipseq", Title = "Genome — EMBOSS skipseq (skip the first sequences)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 skipseq: the first 'skip' sequences are left out. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 skipseq: the first 'skip' sequences are left out. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 400 more with -feature (the feature table of every sequence is written in the -offormat of the feature output file, with -ofname, -ofdirectory, -ufo, the unknown-format and failed-open messages). B09 WP61, F280; WP112d, F452.")]
     public static EmbossProgramToolResult Skipseq(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("The number of sequences to skip (-skip, default 0).")] int? skip = null,
@@ -224,7 +224,12 @@ public partial class EmbossSequenceFormatsTools
         [Description("The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.")] string outputFormat = "fasta",
         CancellationToken cancellationToken = default,
         [Description("More files by name (file name -> text) that the program may read (a file named by a USA, @file).")] IReadOnlyDictionary<string, string>? files = null,
-        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null)
+        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null,
+        [Description("Use the features of the sequences (-feature): they are read with the sequences and written to the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files (default name stdout.gff; featureFormat, featureFile, featureDirectory, featureUfo set the format, name, directory and UFO). B09 WP112d, F452.")] bool feature = false,
+        [Description("The format of the feature file (-offormat; default gff): gff3 gff2 gff embl genbank swiss pir tagseq bed dasgff debug ...; an unknown name is written as gff3 with the library's messages.")] string? featureFormat = null,
+        [Description("The name of the feature file (-ofname; default: the name of the sequence output and the feature format as typed).")] string? featureFile = null,
+        [Description("The directory of the feature file (-ofdirectory).")] string? featureDirectory = null,
+        [Description("The UFO of the feature output (-oufo): [format::]file.")] string? featureUfo = null)
     {
         if (string.IsNullOrWhiteSpace(sequence))
             throw new ArgumentException("The sequence cannot be empty", nameof(sequence));
@@ -239,6 +244,9 @@ public partial class EmbossSequenceFormatsTools
         AddQualifierTokens(args, qualifiers);
         if (skip.HasValue)
             args.AddRange(["-skip", skip.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (feature)
+            args.Add("-feature");
+        AddFeatureOutputTokens(args, featureFormat, featureFile, featureDirectory, featureUfo);
         return RunEmbossSequenceProgram("skipseq", args, all, outputFormat, nameof(sequence));
     }
     [McpServerTool(Name = "nthseq", Title = "Genome — EMBOSS nthseq (write one sequence)", ReadOnly = true)]
@@ -432,7 +440,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossOutfileProgram("seqcount", args, all, nameof(sequence));
     }
     [McpServerTool(Name = "splitter", Title = "Genome — EMBOSS splitter (split sequences into pieces)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 splitter: the pieces of size residues (overlapping by overlap; addOverlap puts the overlap on top of the size) are named name_begin-end and keep the description; the features of the pieces (-feature) are not written. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 splitter: the pieces of size residues (overlapping by overlap; addOverlap puts the overlap on top of the size) are named name_begin-end and keep the description; with -feature the features of the sequence that overlap a piece are moved to its start and cut to its length (the positions are unsigned as in the program) and written to the feature output file. Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 440 more with -feature. B09 WP61, F280; WP112d, F452.")]
     public static EmbossProgramToolResult Splitter(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("The size of the pieces (-size, default 10000).")] int? size = null,
@@ -443,7 +451,12 @@ public partial class EmbossSequenceFormatsTools
         [Description("The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.")] string outputFormat = "fasta",
         CancellationToken cancellationToken = default,
         [Description("More files by name (file name -> text) that the program may read (a file named by a USA, @file).")] IReadOnlyDictionary<string, string>? files = null,
-        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null)
+        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null,
+        [Description("Use the features of the sequences (-feature): they are read with the sequences and written to the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files (default name stdout.gff; featureFormat, featureFile, featureDirectory, featureUfo set the format, name, directory and UFO). B09 WP112d, F452.")] bool feature = false,
+        [Description("The format of the feature file (-offormat; default gff): gff3 gff2 gff embl genbank swiss pir tagseq bed dasgff debug ...; an unknown name is written as gff3 with the library's messages.")] string? featureFormat = null,
+        [Description("The name of the feature file (-ofname; default: the name of the sequence output and the feature format as typed).")] string? featureFile = null,
+        [Description("The directory of the feature file (-ofdirectory).")] string? featureDirectory = null,
+        [Description("The UFO of the feature output (-oufo): [format::]file.")] string? featureUfo = null)
     {
         if (string.IsNullOrWhiteSpace(sequence))
             throw new ArgumentException("The sequence cannot be empty", nameof(sequence));
@@ -462,6 +475,9 @@ public partial class EmbossSequenceFormatsTools
             args.AddRange(["-overlap", overlap.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (addOverlap)
             args.Add("-addoverlap");
+        if (feature)
+            args.Add("-feature");
+        AddFeatureOutputTokens(args, featureFormat, featureFile, featureDirectory, featureUfo);
         return RunEmbossSequenceProgram("splitter", args, all, outputFormat, nameof(sequence));
     }
     [McpServerTool(Name = "maskseq", Title = "Genome — EMBOSS maskseq (mask regions of a sequence)", ReadOnly = true)]
@@ -498,7 +514,7 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossSequenceProgram("maskseq", args, all, outputFormat, nameof(sequence));
     }
     [McpServerTool(Name = "maskambignuc", Title = "Genome — EMBOSS maskambignuc (mask ambiguous nucleotides)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 maskambignuc: the input type gapnucleotidesimple turns every nucleotide ambiguity code into N (gaps are kept). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 maskambignuc: the input type gapnucleotidesimple turns every nucleotide ambiguity code into N (gaps are kept). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 360 more with -feature (the feature table of the sequence is written to the feature output file, or into the sequence file in embl, genbank, gff ... formats). B09 WP61, F280; WP112d, F452.")]
     public static EmbossProgramToolResult Maskambignuc(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("The input format (-sformat1); default: the program finds the format.")] string? sequenceFormat = null,
@@ -506,7 +522,12 @@ public partial class EmbossSequenceFormatsTools
         [Description("The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.")] string outputFormat = "fasta",
         CancellationToken cancellationToken = default,
         [Description("More files by name (file name -> text) that the program may read (a file named by a USA, @file).")] IReadOnlyDictionary<string, string>? files = null,
-        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null)
+        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null,
+        [Description("Use the features of the sequences (-feature): they are read with the sequences and written to the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files (default name stdout.gff; featureFormat, featureFile, featureDirectory, featureUfo set the format, name, directory and UFO). B09 WP112d, F452.")] bool feature = false,
+        [Description("The format of the feature file (-offormat; default gff): gff3 gff2 gff embl genbank swiss pir tagseq bed dasgff debug ...; an unknown name is written as gff3 with the library's messages.")] string? featureFormat = null,
+        [Description("The name of the feature file (-ofname; default: the name of the sequence output and the feature format as typed).")] string? featureFile = null,
+        [Description("The directory of the feature file (-ofdirectory).")] string? featureDirectory = null,
+        [Description("The UFO of the feature output (-oufo): [format::]file.")] string? featureUfo = null)
     {
         if (string.IsNullOrWhiteSpace(sequence))
             throw new ArgumentException("The sequence cannot be empty", nameof(sequence));
@@ -519,10 +540,13 @@ public partial class EmbossSequenceFormatsTools
         if (!string.IsNullOrWhiteSpace(sequenceFormat))
             args.AddRange(["-sformat1", sequenceFormat]);
         AddQualifierTokens(args, qualifiers);
+        if (feature)
+            args.Add("-feature");
+        AddFeatureOutputTokens(args, featureFormat, featureFile, featureDirectory, featureUfo);
         return RunEmbossSequenceProgram("maskambignuc", args, all, outputFormat, nameof(sequence));
     }
     [McpServerTool(Name = "maskambigprot", Title = "Genome — EMBOSS maskambigprot (mask ambiguous amino acids)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 maskambigprot: the input type gapproteinsimple turns B, Z, U, J, O and * into X (gaps are kept). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP61, F280.")]
+    [Description("EMBOSS 6.6.0 maskambigprot: the input type gapproteinsimple turns B, Z, U, J, O and * into X (gaps are kept). Equals the installed program on 320 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 360 more with -feature (the feature table of the sequence is written to the feature output file, or into the sequence file in embl, genbank, gff ... formats). B09 WP61, F280; WP112d, F452.")]
     public static EmbossProgramToolResult Maskambigprot(
         [Description("The text of the sequence file (any input format of seqret), or a sequence as letters.")] string sequence,
         [Description("The input format (-sformat1); default: the program finds the format.")] string? sequenceFormat = null,
@@ -530,7 +554,12 @@ public partial class EmbossSequenceFormatsTools
         [Description("The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.")] string outputFormat = "fasta",
         CancellationToken cancellationToken = default,
         [Description("More files by name (file name -> text) that the program may read (a file named by a USA, @file).")] IReadOnlyDictionary<string, string>? files = null,
-        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null)
+        [Description("The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE.")] string? sequenceValue = null,
+        [Description("Use the features of the sequences (-feature): they are read with the sequences and written to the sequence file (a format that has features, no featureUfo) or to a feature file that is returned in files (default name stdout.gff; featureFormat, featureFile, featureDirectory, featureUfo set the format, name, directory and UFO). B09 WP112d, F452.")] bool feature = false,
+        [Description("The format of the feature file (-offormat; default gff): gff3 gff2 gff embl genbank swiss pir tagseq bed dasgff debug ...; an unknown name is written as gff3 with the library's messages.")] string? featureFormat = null,
+        [Description("The name of the feature file (-ofname; default: the name of the sequence output and the feature format as typed).")] string? featureFile = null,
+        [Description("The directory of the feature file (-ofdirectory).")] string? featureDirectory = null,
+        [Description("The UFO of the feature output (-oufo): [format::]file.")] string? featureUfo = null)
     {
         if (string.IsNullOrWhiteSpace(sequence))
             throw new ArgumentException("The sequence cannot be empty", nameof(sequence));
@@ -543,6 +572,9 @@ public partial class EmbossSequenceFormatsTools
         if (!string.IsNullOrWhiteSpace(sequenceFormat))
             args.AddRange(["-sformat1", sequenceFormat]);
         AddQualifierTokens(args, qualifiers);
+        if (feature)
+            args.Add("-feature");
+        AddFeatureOutputTokens(args, featureFormat, featureFile, featureDirectory, featureUfo);
         return RunEmbossSequenceProgram("maskambigprot", args, all, outputFormat, nameof(sequence));
     }
     [McpServerTool(Name = "trimspace", Title = "Genome — EMBOSS trimspace (remove extra whitespace)", ReadOnly = true)]

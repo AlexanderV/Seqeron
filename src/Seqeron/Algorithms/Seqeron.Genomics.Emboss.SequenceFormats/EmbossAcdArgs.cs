@@ -414,8 +414,8 @@ public sealed class EmbossAcdArgs
         return o with { OutSeq = name + "." + ext };
     }
 
-    /// <summary>The output qualifiers of the sequence output <paramref name="master"/> (<c>-osformat -ossingle -osextension -osdirectory -osdbname -osname</c>) and its value.</summary>
-    public EmbossOutseqOptions Seqout(string master)
+    /// <summary>The output qualifiers of the sequence output <paramref name="master"/> (<c>-osformat -ossingle -osextension -osdirectory -osdbname -osname</c>, with <paramref name="features"/> also <c>-oufo -offormat -ofname -ofdirectory</c>) and its value.</summary>
+    public EmbossOutseqOptions Seqout(string master, bool features = false, IReadOnlyDictionary<string, string>? files = null)
     {
         string? format = RawAssoc(master, "osformat");
         string? single = RawAssoc(master, "ossingle");
@@ -423,6 +423,17 @@ public sealed class EmbossAcdArgs
         if (single is not null && !AcdCommandLine.TryToBool(single, out isSingle))
             throw Die("ossingle", $"Error: Invalid Y/N value '{single}'");
 
-        return new EmbossOutseqOptions(Raw(master) ?? "stdout", format, isSingle, RawAssoc(master, "osdirectory"), RawAssoc(master, "osextension"), RawAssoc(master, "osdbname"), RawAssoc(master, "osname")) { CommandLine = CommandLine, RunDate = EmbossRunEnvironment.Current.RunDate, RefToday = EmbossRunEnvironment.Current.Now };
+        return new EmbossOutseqOptions(Raw(master) ?? "stdout", format, isSingle, RawAssoc(master, "osdirectory"), RawAssoc(master, "osextension"), RawAssoc(master, "osdbname"), RawAssoc(master, "osname"))
+        {
+            CommandLine = CommandLine,
+            RunDate = EmbossRunEnvironment.Current.RunDate,
+            RefToday = EmbossRunEnvironment.Current.Now,
+            Features = features,
+            Ufo = RawAssoc(master, "oufo"),
+            FeatFormat = RawAssoc(master, "offormat"),
+            FeatName = RawAssoc(master, "ofname"),
+            FeatDirectory = RawAssoc(master, "ofdirectory"),
+            ExistingDirectories = files is null ? null : EmbossReportArgs.ExistingDirectories(files),
+        };
     }
 }

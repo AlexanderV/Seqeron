@@ -91,16 +91,18 @@ public partial class EmbossSequenceFormatsTools
         return RunEmbossSequenceProgram("msbar", args, all, outputFormat, nameof(sequence), microseconds.HasValue ? new EmbossRunEnvironment(Microseconds: microseconds) : null);
     }
     [McpServerTool(Name = "makenucseq", Title = "Genome — EMBOSS makenucseq (random nucleotide sequences)", ReadOnly = true)]
-    [Description("EMBOSS 6.6.0 makenucseq: amount sequences of length lower case nucleotides, each residue picked at random from ACGT (or from the codons of the codon usage file with the frequencies of the file, the end cut to the length), with the insert put at start; the names are EMBOSS_001, EMBOSS_002 .... Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.")]
+    [Description("EMBOSS 6.6.0 makenucseq: amount sequences of length lower case nucleotides, each residue picked at random from ACGT (or from the codons of the codon usage file with the frequencies of the file - the formats emboss cut gcg cutg cutgaa spsum cherry transterm codehop staden numstaden and the 249 files of the data directory CODONS -, the end cut to the length), with the insert put at start; the names are EMBOSS_001, EMBOSS_002 .... Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte) and on 480 more with the codon usage readers of every format (-codonfile with -codonformat emboss, gcg, cutg, cutgaa, spsum, codehop, staden, cherry, transterm). B09 WP62, F281; WP112d, F451.")]
     public static EmbossProgramToolResult Makenucseq(
         [Description("The number of sequences (-amount, default 100).")] int? amount = null,
         [Description("The length of every sequence (-length, default 100).")] int? length = null,
         [Description("A string put into every sequence (-insert).")] string? insert = null,
         [Description("The position of the insert (-start, default 1).")] int? start = null,
-        [Description("The text of a codon usage file in the EMBOSS (cusp) format (-codonfile).")] string? codonFile = null,
+        [Description("The text of a codon usage file (-codonfile): the EMBOSS (cusp) format or any other codon usage format (see codonFormat).")] string? codonFile = null,
         [Description("The microseconds of the clock when the random number generator is seeded (the seed is microseconds % 9999 + 1; the program takes them from the clock of the machine): the same value gives the same sequences. Default: the clock.")] int? microseconds = null,
         [Description("The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.")] string outputFormat = "fasta",
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [Description("The format of the codon usage file (the qualifier -format of -codonfile): emboss, cut, gcg, cutg, cutgaa, spsum, cherry, transterm, codehop, staden or numstaden (lower case, as typed); default: the program tries emboss, gcg, cutg, spsum, codehop and staden in this order.")] string? codonFormat = null,
+        [Description("The name of a codon usage file of the data directory of EMBOSS (-codonfile NAME instead of codonFile): Ehum.cut, Eecoli.cut ... the 249 files of the directory CODONS of the installation (also CODONS/Ehum.cut); used when codonFile is empty.")] string? codonDataFile = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var all = new Dictionary<string, string>();
@@ -118,6 +120,13 @@ public partial class EmbossSequenceFormatsTools
             all["codon.cut"] = codonFile;
             args.AddRange(["-codonfile", "codon.cut"]);
         }
+        else if (!string.IsNullOrEmpty(codonDataFile))
+        {
+            args.AddRange(["-codonfile", codonDataFile]);
+        }
+
+        if (!string.IsNullOrEmpty(codonFormat) && (!string.IsNullOrEmpty(codonFile) || !string.IsNullOrEmpty(codonDataFile)))
+            args.AddRange(["-format", codonFormat]);
         return RunEmbossSequenceProgram("makenucseq", args, all, outputFormat, nameof(amount), microseconds.HasValue ? new EmbossRunEnvironment(Microseconds: microseconds) : null);
     }
     [McpServerTool(Name = "makeprotseq", Title = "Genome — EMBOSS makeprotseq (random protein sequences)", ReadOnly = true)]

@@ -83,8 +83,9 @@ public sealed partial class EmbossSeqFeatureTable
     {
         if (!feature.Flags.HasFlag(EmbossLocationBits.RemoteId) && !feature.Flags.HasFlag(EmbossLocationBits.Label))
         {
-            Length = Math.Max(Length, feature.Start);
-            Length = Math.Max(Length, feature.End);
+            // AJMAX of ajuint values: the positions of a feature that was moved before its table start are huge unsigned numbers
+            Length = unchecked((int)Math.Max((uint)Length, (uint)feature.Start));
+            Length = unchecked((int)Math.Max((uint)Length, (uint)feature.End));
         }
 
         Features.Add(feature);

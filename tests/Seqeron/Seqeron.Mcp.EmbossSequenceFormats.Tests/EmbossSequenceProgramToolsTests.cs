@@ -61,6 +61,50 @@ public class EmbossSequenceProgramToolsTests
         Assert.That(r.Text, Is.EqualTo(">b\nGT\n"));
     }
 
+    private const string GenBankWithFeatures =
+        "LOCUS       SEQB                      12 bp    DNA     linear   UNC 01-JAN-2000\n" +
+        "DEFINITION  second.\n" +
+        "FEATURES             Location/Qualifiers\n" +
+        "     misc_feature    4..9\n" +
+        "                     /note=\"x\"\n" +
+        "ORIGIN\n" +
+        "        1 aaccggttaa cc\n" +
+        "//\n";
+
+    [Test]
+    public void Skipseq_Feature_ReturnsTheFeatureFile()
+    {
+        var r = EmbossSequenceFormatsTools.Skipseq(GenBankWithFeatures, skip: 0, feature: true);
+        Assert.That(r.Text, Is.EqualTo(">SEQB second.\naaccggttaacc\n"));
+        Assert.That(r.Files.Keys, Is.EquivalentTo(new[] { "stdout.gff" }));
+        Assert.That(r.Files["stdout.gff"], Does.Contain("SEQB\tEMBL\tsequence_feature\t4\t9\t.\t+\t.\tID=SEQB.1;note=x\n"));
+    }
+
+    [Test]
+    public void Splitter_FeatureWithFeatureFormat_ReturnsTheFeaturesOfThePieces()
+    {
+        var r = EmbossSequenceFormatsTools.Splitter(GenBankWithFeatures, size: 10, feature: true, featureFormat: "gff2");
+        Assert.That(r.Files.Keys, Is.EquivalentTo(new[] { "stdout.gff2" }));
+        Assert.That(r.Files["stdout.gff2"], Does.StartWith("##gff-version 2.0\n"));
+        Assert.That(r.Files["stdout.gff2"], Does.Contain("SEQB_1-10\tEMBL\tlocated_sequence_feature\t4\t9\t.\t+\t.\tSequence \"SEQB_1-10.1\" ; note \"x\"\n"));
+    }
+
+    [Test]
+    public void Maskambignuc_FeatureInEmblFormat_KeepsTheFeaturesInTheSequenceText()
+    {
+        var r = EmbossSequenceFormatsTools.Maskambignuc(GenBankWithFeatures, outputFormat: "embl", feature: true);
+        Assert.That(r.Files, Is.Empty);
+        Assert.That(r.Text, Does.Contain("FT   misc_feature    4..9\nFT                   /note=\"x\"\n"));
+    }
+
+    [Test]
+    public void Maskambigprot_Feature_WritesTheFeatureFile()
+    {
+        var r = EmbossSequenceFormatsTools.Maskambigprot(">p\nACDEFBZ\n", feature: true);
+        Assert.That(r.Text, Is.EqualTo(">p\nACDEFXX\n"));
+        Assert.That(r.Files.Keys, Is.EquivalentTo(new[] { "stdout.gff" }));
+    }
+
     [Test]
     public void Nthseq_WritesWhatTheInstalledProgramWrites()
     {

@@ -29,6 +29,21 @@ public sealed record EmbossOutseqOptions(string OutSeq = "stdout", string? Forma
 
     /// <summary>The command line of the run (the SAM writer prints it).</summary>
     public string CommandLine { get; init; } = "";
+
+    /// <summary>The output has features (<c>features:$(feature)</c> of the ACD output: the <c>-feature</c> of the program): they are written into the sequence file or to a feature file (B09 WP112d, F452).</summary>
+    public bool Features { get; init; }
+
+    /// <summary><c>-oufo</c>: the UFO of the feature output (<c>format::file</c>); a value makes the features go to a feature file also for the formats that have features.</summary>
+    public string? Ufo { get; init; }
+
+    /// <summary><c>-offormat</c>: the format of the feature file (default gff).</summary>
+    public string? FeatFormat { get; init; }
+
+    /// <summary><c>-ofname</c>: the name of the feature file.</summary>
+    public string? FeatName { get; init; }
+
+    /// <summary><c>-ofdirectory</c>: the directory of the feature file.</summary>
+    public string? FeatDirectory { get; init; }
 }
 
 /// <summary>
@@ -49,6 +64,7 @@ public sealed class EmbossSeqoutStream
     private readonly string _formatName, _outName, _mainPath, _outDir;
     private string? _lastSingle;
     private int _count, _written;
+    private readonly EmbossSeqoutFeatures? _features;
 
     /// <summary>The output file could not be opened (the program dies).</summary>
     public bool OpenFailed { get; }
@@ -89,11 +105,17 @@ public sealed class EmbossSeqoutStream
         // ajSeqoutOpen (at the start of the run, by acdSetSeqout): -osdirectory is the directory of the output file, too (not only of the files of -ossingle)
         _outDir = EmbossOutPath.FixDirectory(options.Directory);
         _mainPath = options.Single ? _outName : EmbossOutPath.Combine(_outDir, _outName);
-        if (!options.Single && !EmbossOutPath.DirectoryExists(options.ExistingDirectories, _mainPath))
+        bool isDirectory = !options.Single && EmbossOutPath.IsDirectory(options.ExistingDirectories, _mainPath);
+        if (!options.Single && (isDirectory || !EmbossOutPath.DirectoryExists(options.ExistingDirectories, _mainPath)))
         {
-            EmbossOutPath.OpenFailed(context, _outName, _outDir, options.OutSeq);
+            EmbossOutPath.OpenFailed(context, _outName, _outDir, options.OutSeq, isDirectory);
             OpenFailed = true;
+            return;
         }
+
+        // ajSeqoutOpen: the feature output is set up when the sequence output is open
+        if (options.Features)
+            _features = new EmbossSeqoutFeatures(program, context, options, _outName);
     }
 
     private int _taken;
@@ -188,6 +210,7 @@ public sealed class EmbossSeqoutStream
         if (format.Save)
         {
             // seqClone then seqWriteListAppend: the sequence (a copy cut to its range) is kept and the set is written when the output is closed
+            _ = EmbossSeqRange.Cut(seq, out _, out _, out _);                                          // seqClone: the feature table is given the orientation and the range of the sequence
             var copy = EmbossSeqRange.CopyForList(seq);
             EmbossSeqRange.Trim(copy);
             if (outSingle && EmbossSeqWrite.WritesToNullFileDies(format, Math.Max(copy.Seq.Length, _run.Saved.Count == 0 ? 0 : _run.Saved.Max(x => x.Seq.Length))))
@@ -197,6 +220,8 @@ public sealed class EmbossSeqoutStream
             if (seq.Type.Length > 0)
                 _run.OutType = seq.Type;
             EmbossSeqWrite.ListAppend(_run, new EmbossSeqSaved { Name = copy.Name, Desc = copy.Desc, Type = copy.Type, Seq = copy.SeqText, Weight = copy.Weight, Gene = seq.Genelist.Count > 0 ? seq.Genelist[0].Name : null }, seq.Entryname);
+            if (_features?.Write(seq.Fttable, copy.Name, true) == true)                                 // seqWriteListAppend: the features of the sequence; when they are written seqDeclone clears the output object, the type of the set is then taken from its first sequence
+                _run.OutType = "";
             _count++;
             _written++;
             return;
@@ -204,9 +229,10 @@ public sealed class EmbossSeqoutStream
 
         if (!EmbossSeqWrite.IsPorted(format))
             throw new NotSupportedException($"The sequence output format '{format.Name}' is not written by this port.");
-        _run.UfoLocal = false;
+        bool local = _features is not null && _features.IsLocal(format);
+        _run.UfoLocal = local;
         // ajSeqoutSetNameDefaultS: an unnamed sequence is called EMBOSS_001, EMBOSS_002 ... (EMBOSS with -ossingle: the file of every unnamed sequence has the same name)
-        string name = seq.Name;
+        string name = seq.Name.Length > 0 ? seq.Name : _run.Carry?.Name ?? "";                     // the output object kept the name of the sequence before when its feature output failed
         if (name.Length == 0)
             name = _context.NameDefault.NextDefault("", !outSingle);
         string residues = EmbossSeqRange.Cut(seq, out int ibegin, out _, out _);                  // seqClone: the range of the sequence
@@ -214,6 +240,8 @@ public sealed class EmbossSeqoutStream
         var target = outSingle ? new StringBuilder() : _seqOut;
         var item = EmbossSeqWrite.Clone(seq, residues, ibegin, _run);
         item.Name = name;
+        if (local)
+            item.FeatureText = EmbossSeqoutFeatures.LocalText(format, seq, _o.RunDate ?? DateTime.Now, _program, _context);          // seqoutUfoLocal: the features go into the sequence file
         _run.Count = outSingle ? 0 : _count;
         _run.HeaderCount = _count;
         if (format.Writer == "Debug")
@@ -224,7 +252,7 @@ public sealed class EmbossSeqoutStream
                 dirName += "/";
             _run.Debug = new EmbossSeqDebugInfo
             {
-                Usa = _o.OutSeq, InputFormat = seq.Formatstr, OutputFormat = _formatName, Filename = _outName, Directory = dirName, Entryname = seq.Entryname, Single = outSingle, Features = false,
+                Usa = _o.OutSeq, Ufo = _o.Ufo ?? "", InputFormat = seq.Formatstr, OutputFormat = _formatName, Filename = _outName, Directory = dirName, Entryname = seq.Entryname, Single = outSingle, Features = _o.Features,
                 FileNameOpen = outSingle ? (name + "." + ext).ToLowerInvariant() : _outName, Extension = ext, OutputType = _outType.Length > 0 ? _outType : "gapany",
             };
         }
@@ -249,6 +277,9 @@ public sealed class EmbossSeqoutStream
 
         _count++;
         _written++;
+        // ajSeqoutWriteSeq: the features go to the feature file; when that fails the function returns before seqDeclone and the output object keeps the fields of the sequence for the next one
+        if (_features is not null && !local && !_features.Write(seq.Fttable, name, false))
+            _run.Carry = item;
     }
 
     /// <summary><c>ajSeqoutClose</c>: the sets, the BAM blocks and the footer are written, the warning for an empty output is printed.</summary>
@@ -274,10 +305,11 @@ public sealed class EmbossSeqoutStream
         AppendFooter(_format);
 
         if (_context.Fatal)
-            return new EmbossSeqretOutput(_seqOut.ToString(), "", _written, [.. _context.Messages]) { Died = true, SingleFiles = _singles, SequenceFileName = _mainPath };
+            return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { Died = true, SingleFiles = _singles, SequenceFileName = _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false };
         if (_count == 0 && !outSingle)                                 // with -ossingle there is no output file that stays empty: the files are opened for the sequences
             _context.Warn($"No sequences written to output file '{_outName}'");
+        _features?.Close();                                            // ajFeattabOutDel
         // with -ossingle the main output file is never opened: no sequence written, no file
-        return new EmbossSeqretOutput(_seqOut.ToString(), "", _written, [.. _context.Messages]) { SingleFiles = _singles, SequenceFileName = outSingle && _singles.Count == 0 ? "" : _mainPath };
+        return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { SingleFiles = _singles, SequenceFileName = outSingle && _singles.Count == 0 ? "" : _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false };
     }
 }

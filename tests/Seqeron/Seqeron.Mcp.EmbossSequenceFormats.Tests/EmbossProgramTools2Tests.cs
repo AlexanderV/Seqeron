@@ -33,6 +33,21 @@ public class EmbossProgramTools2Tests
     }
 
     [Test]
+    public void Makenucseq_CodonFileInGcgFormat_MakesTheCodonOfTheFile()
+    {
+        const string gcg = "!!CODON_FREQUENCY 1.0\n\nAmAcid  Codon     Number    /1000     Fraction   ..\n\nGln CAG 7.00 1000.00 1.00\n";
+        var r = EmbossSequenceFormatsTools.Makenucseq(amount: 1, length: 9, codonFile: gcg, codonFormat: "gcg", microseconds: 7);
+        Assert.That(r.Text, Is.EqualTo(">EMBOSS_001\ncagcagcag\n"));
+    }
+
+    [Test]
+    public void Makenucseq_CodonFileInAnotherFormat_IsRefused()
+    {
+        const string gcg = "!!CODON_FREQUENCY 1.0\n\nAmAcid  Codon     Number    /1000     Fraction   ..\n\nGln CAG 7.00 1000.00 1.00\n";
+        Assert.Throws<ArgumentException>(() => EmbossSequenceFormatsTools.Makenucseq(amount: 1, length: 9, codonFile: gcg, codonFormat: "spsum"));
+    }
+
+    [Test]
     public void Makeprotseq_WritesWhatTheInstalledProgramWrites()
     {
         var r = EmbossSequenceFormatsTools.Makeprotseq(amount: 2, length: 12, microseconds: 7);

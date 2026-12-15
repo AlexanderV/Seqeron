@@ -50,6 +50,9 @@ public sealed class EmbossSeqOut
 /// <summary>The state of the output object of a program run (<c>AjPSeqout</c>) and of the writers (the <c>static</c> variables of <c>ajseqwrite.c</c>) that lasts from one sequence to the next.</summary>
 public sealed class EmbossSeqWriteRun
 {
+    /// <summary>The output object after a sequence whose feature output failed (<c>ajSeqoutWriteSeq</c> returns before <c>seqDeclone</c>): <c>seqClone</c> of the next sequence only replaces the fields the sequence has.</summary>
+    internal EmbossSeqOut? Carry;
+
     /// <summary>The counters of the names <c>gnl|BL_ORD_ID|N</c> of the ncbi and gifasta writers.</summary>
     public int NcbiOrdinal, GifastaOrdinal;
 

@@ -128,6 +128,11 @@ public sealed class EmbossSeqinOptions
     /// <summary>A feature file was named (<c>seqin-&gt;Ufo</c> is not empty): the features of the sequence file are not read.</summary>
     public bool UfoGiven;
 
+    /// <summary><c>-ufo</c>, <c>-fformat</c> and <c>-fopenfile</c> of the sequence input: the feature file the features are read from when the sequence file has none (<c>seqin-&gt;Ufo</c>, <c>Ftquery-&gt;Formatstr</c>, <c>Ftquery-&gt;Filename</c>).</summary>
+    public string Ufo = "", FeatFormat = "", FeatFile = "";
+
+    internal EmbossFeatureQuery? Ftquery;
+
     /// <summary><c>-sformat</c> found no such format: the program stops ("Unknown input format").</summary>
     public bool Lower, Upper, IsNuc, IsProt, Circular;
 
@@ -209,6 +214,18 @@ public sealed partial class EmbossSeqin
     private readonly EmbossFeatureReadContext _context;
     private readonly EmbossSeqinOptions _opt;
     private readonly Func<string, string?> _files;
+    // the feature input object of the input (seqin->Ftquery) lives with the options: every file and every hit of the input is read through it
+    private EmbossFeatureQuery Ftquery => _opt.Ftquery ??= new EmbossFeatureQuery(_opt.FeatFormat, _opt.FeatFile);
+
+    // an embedded feature reader replaced the feature input object and cleared it again (ajFeattabinNewSeqinSS, ajFeattabinClear)
+    private void FeaturesFromEntry() => Ftquery.ClearAfterEmbedded();
+
+    // ajFeattabinNewSeqinSS / ajFeattabinNewSeqinSSF: the feature input object has the range of the sequence input (-sbegin, -send), and ajFeattableNewRead gives it to the table; ajFeattableTrimOff (ajSeqTrim) uses it
+    private void FeatureRange(EmbossSeqFeatureTable table)
+    {
+        table.Start = unchecked((uint)_opt.Begin);
+        table.End = unchecked((uint)_opt.End);
+    }
     private int _format;
     private int _specified;
     private int _count;
@@ -534,7 +551,9 @@ public sealed partial class EmbossSeqin
                 t.Entryname = t.Name;
             if (_opt.Features && t.Fttable is null)
             {
-                var table = EmbossFeatureUfo.Read("", null, null, t.Entryname, _files, _context);
+                // ajSeqinClear / ajFeattabinClear are not called between the sequences: the feature input object keeps its names from one sequence to the next
+                Ftquery.AssignEmptySeqname(t.Entryname);
+                var table = Ftquery.Read(_opt.Ufo, _files, _context);
                 if (table is not null)
                 {
                     table.Length = t.Seq.Length;
@@ -1547,7 +1566,9 @@ public sealed partial class EmbossSeqin
             _buff.Clear(0);
         if (dofeat && featureLines is not null)
         {
+            FeaturesFromEntry();
             var table = new EmbossSeqFeatureTable(_context) { SeqId = t.Name };
+            FeatureRange(table);
             table.Found = table.ReadPir(new EmbossFeatureLines(featureLines));
             if (table.Found)
             {
