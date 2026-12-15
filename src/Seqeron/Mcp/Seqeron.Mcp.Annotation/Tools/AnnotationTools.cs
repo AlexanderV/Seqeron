@@ -2248,11 +2248,11 @@ public class AnnotationTools
 
     /// <summary>Find candidate 5' (donor) splice sites.</summary>
     [McpServerTool(Name = "find_donor_sites", Title = "Splice — Find Donor Sites", ReadOnly = true)]
-    [Description("Find candidate 5' (donor) splice sites: GU/GT (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over positions -2..+6 (published 0-100 score / 100) or with MaxEntScan score5 (bits); optional U12-type /RTATCCTY donors. Position = index of the G of GT (first intron nt).")]
+    [Description("Find candidate 5' (donor) splice sites: GU/GT (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over positions -2..+6 (published 0-100 score / 100) or with MaxEntScan score5 (bits); optional U12-type donors (AT/GT start scored by the U12-vs-U2 log-likelihood ratio of the first 12 intron nt, IAOD-trained; Score = 2^bits/(1+2^bits)). Position = index of the G of GT (first intron nt).")]
     public static FindDonorSitesResult FindDonorSites(
         [Description("RNA/DNA sequence to scan")] string sequence,
-        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 match fraction), bits for maxent")] double minScore = 0.5,
-        [Description("Also report GC donors and U12-type (/RTATCCTY: AT-AC or GT-AG) donors")] bool includeNonCanonical = false,
+        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 sites: 2^bits/(1+2^bits) of the U12-vs-U2 log-odds), bits for maxent")] double minScore = 0.5,
+        [Description("Also report GC donors and U12-type (AT-AC or GT-AG, U12-vs-U2 log-odds) donors")] bool includeNonCanonical = false,
         [Description("Scoring model for GT/GC donors: 'shapiro-senapathy' (default) or 'maxent' (MaxEntScan score5, 9-nt window -3..+6)")] string model = "shapiro-senapathy",
         [Description("Shapiro & Senapathy (1987) Table 1 subtable: primate (default), total, rodent, othermammal, othervertebrate, invertebrate, plant, viral")] string category = "primate")
     {
@@ -2293,11 +2293,11 @@ public class AnnotationTools
 
     /// <summary>Find candidate 3' (acceptor) splice sites.</summary>
     [McpServerTool(Name = "find_acceptor_sites", Title = "Splice — Find Acceptor Sites", ReadOnly = true)]
-    [Description("Find candidate 3' (acceptor) splice sites: AG scored with the Shapiro & Senapathy (1987) 3' ss score over positions -14..+1 (pyrimidine region best 8 of 10 + CAGG; published 0-100 score / 100) or with MaxEntScan score3 (bits, 23-nt window -20..+3); optional U12-type acceptors (AC or AG terminus scored by the U12 branch site UUCCUUAAC 8-21 nt upstream). Position = index of the G of AG (last intron nt).")]
+    [Description("Find candidate 3' (acceptor) splice sites: AG scored with the Shapiro & Senapathy (1987) 3' ss score over positions -14..+1 (pyrimidine region best 8 of 10 + CAGG; published 0-100 score / 100) or with MaxEntScan score3 (bits, 23-nt window -20..+3); optional U12-type acceptors (AC or AG terminus scored by the U12-vs-U2 branch-site log-likelihood ratio, UUCCUUAAC-type matrix 8-21 nt upstream, IAOD-trained; Score = 2^bits/(1+2^bits)). Position = index of the G of AG (last intron nt).")]
     public static FindAcceptorSitesResult FindAcceptorSites(
         [Description("RNA/DNA sequence to scan")] string sequence,
-        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 branch-site match fraction), bits for maxent")] double minScore = 0.5,
-        [Description("Also report U12-type acceptors (AC or AG terminus with a UUCCUUAAC branch site 8-21 nt upstream)")] bool includeNonCanonical = false,
+        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 sites: 2^bits/(1+2^bits) of the branch-site log-odds), bits for maxent")] double minScore = 0.5,
+        [Description("Also report U12-type acceptors (AC or AG terminus with a U12 branch site 8-21 nt upstream)")] bool includeNonCanonical = false,
         [Description("Scoring model for AG acceptors: 'shapiro-senapathy' (default) or 'maxent' (MaxEntScan score3, 23-nt window -20..+3)")] string model = "shapiro-senapathy",
         [Description("Shapiro & Senapathy (1987) Table 1 subtable: primate (default), total, rodent, othermammal, othervertebrate, invertebrate, plant, viral")] string category = "primate")
     {
@@ -2362,19 +2362,36 @@ public class AnnotationTools
 
     /// <summary>Predict introns by pairing donor/acceptor sites.</summary>
     [McpServerTool(Name = "predict_introns", Title = "Splice — Predict Introns", ReadOnly = true)]
-    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore sets the minimum U12 donor and U12 branch-site score for a U12 call.")]
+    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2; U12 = AT-AC or GT-AG whose U12-vs-U2 donor log-odds exceed 7 bits and branch-site log-odds exceed 0.75 bits, data-derived defaults) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore (0-1, posterior scale 2^b/(1+2^b)) replaces both thresholds; u12MinDonorBits / u12MinBranchBits set them in bits.")]
     public static PredictIntronsResult PredictIntrons(
         [Description("RNA/DNA sequence to analyze")] string sequence,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
         [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
         [Description("Minimum combined score for intron to be reported")] double minScore = 0.5,
-        [Description("Minimum U12 donor and U12 branch-site score (0-1) for a U12 call; library default 0.75")] double u12MinSiteScore = 0.75)
+        [Description("Legacy 0-1 cut-off on the U12 site score 2^b/(1+2^b) (b = log-odds in bits): both the donor and the branch-site log-odds must exceed log2(p/(1-p)); replaces the data-derived thresholds; omitted = data-derived thresholds (donor > 7 bits, branch > 0.75 bits)")] double? u12MinSiteScore = null,
+        [Description("Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the donor part of the thresholds")] double? u12MinDonorBits = null,
+        [Description("Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the branch part of the thresholds")] double? u12MinBranchBits = null,
+        [Description("Only AU-AC and GU-AG introns can be typed U12 (Dietrich et al. 1997); false also accepts AU-AG / GU-AC")] bool u12RequireCompatibleTermini = true)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (u12MinDonorBits is double nd && double.IsNaN(nd))
+            throw new ArgumentException("u12MinDonorBits must be a number", nameof(u12MinDonorBits));
+        if (u12MinBranchBits is double nb && double.IsNaN(nb))
+            throw new ArgumentException("u12MinBranchBits must be a number", nameof(u12MinBranchBits));
+
+        var thresholds = u12MinSiteScore is double p
+            ? SpliceSitePredictor.U12TypingThresholds.FromSiteScore(p)
+            : SpliceSitePredictor.U12TypingThresholds.Default;
+        thresholds = thresholds with
+        {
+            DonorBits = u12MinDonorBits ?? thresholds.DonorBits,
+            BranchBits = u12MinBranchBits ?? thresholds.BranchBits,
+            RequireCompatibleTermini = u12RequireCompatibleTermini,
+        };
 
         var introns = SpliceSitePredictor
-            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, u12MinSiteScore)
+            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, thresholds)
             .Select(ToDto)
             .ToList();
         return new PredictIntronsResult(introns);

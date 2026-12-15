@@ -285,33 +285,41 @@ public class SpliceSitePredictor_DonorSite_Tests
 
     #endregion
 
-    #region C1: U12-type donors — /RTATCCTY (Sharp & Burge 1997; Burge et al. 1999)
+    #region C1: U12-type donors — U12-vs-U2 log-likelihood ratio of the first 12 intron nt (B11 F63)
+
+    // Expected bits come from the independent numpy oracle (docs/Evidence/SPLICE-PREDICT-001/u12_oracle.py);
+    // Score = Confidence = 2^b / (1 + 2^b).
+    private static double U12Score(double bits) => 1.0 / (1.0 + Math.Pow(2.0, -bits));
 
     [Test]
     public void FindDonorSites_U12_AT_Donor_Detected_WhenNonCanonical()
     {
-        // AT-AC U12 intron: /AUAUCCUU matches all 8 positions of /RUAUCCUY ⇒ 1.0.
-        var sites = FindDonorSites("CAGAUAUCCUUA", minScore: 0.0, includeNonCanonical: true).ToList();
+        // AT-AC U12 intron: /AUAUCCUUUUGA, 21.598580603723185 bits (oracle) ⇒ score 0.99999968...
+        // (The AU at position 5 is a second, far weaker U12 candidate and is filtered out here.)
+        var sites = FindDonorSites("CAGATATCCTTTTGACC", minScore: 0.0, includeNonCanonical: true)
+            .Where(s => s.Position == 3).ToList();
 
         Assert.That(sites, Has.Count.EqualTo(1));
         Assert.Multiple(() =>
         {
             Assert.That(sites[0].Type, Is.EqualTo(SpliceSiteType.U12Donor));
             Assert.That(sites[0].Position, Is.EqualTo(3));
-            Assert.That(sites[0].Score, Is.EqualTo(1.0).Within(1e-12));
-            Assert.That(sites[0].Motif, Is.EqualTo("CAGAUAUCCUU"), "U12 motif = -3..+8");
+            Assert.That(sites[0].Score, Is.EqualTo(U12Score(21.598580603723185)).Within(1e-12));
+            Assert.That(sites[0].Confidence, Is.EqualTo(sites[0].Score), "Confidence = Score for U12 sites");
+            Assert.That(sites[0].Motif, Is.EqualTo("CAGAUAUCCUUUUGA"), "U12 motif = -3..+12");
         });
-        Assert.That(FindDonorSites("CAGAUAUCCUUA", minScore: 0.0), Is.Empty,
+        Assert.That(FindDonorSites("CAGATATCCTTTTGACC", minScore: 0.0), Is.Empty,
             "U12 donors are reported only with includeNonCanonical = true");
     }
 
     [Test]
     public void FindDonorSites_U12_GTAG_Donor_ReportedAsBothU2AndU12Candidates()
     {
-        // GT-AG U12 introns (~70 % of U12 introns) start /GUAUCCUY; the terminal dinucleotide
+        // GT-AG U12 introns (~70 % of U12 introns) start /GUAUCCUU; the terminal dinucleotide
         // does not decide the spliceosome (Dietrich et al. 1997), so the GU is scored both as a
-        // U2 donor (S&S: AG|GUAUCC ⇒ t = 58+78+200+57+9+6+15 = 423 ⇒ 376/548) and as a U12 donor (8/8).
-        var sites = FindDonorSites("CAGGUAUCCUUA", minScore: 0.0, includeNonCanonical: true).ToList();
+        // U2 donor (S&S: AG|GUAUCC ⇒ t = 58+78+200+57+9+6+15 = 423 ⇒ 376/548) and as a U12 donor (15.084069960696798 bits).
+        var sites = FindDonorSites("CAGGTATCCTTTTGACC", minScore: 0.0, includeNonCanonical: true)
+            .Where(s => s.Position == 3).ToList();
 
         Assert.That(sites.Select(s => (s.Position, s.Type)),
             Is.EquivalentTo(new[] { (3, SpliceSiteType.Donor), (3, SpliceSiteType.U12Donor) }));
@@ -319,17 +327,26 @@ public class SpliceSitePredictor_DonorSite_Tests
         {
             Assert.That(sites.Single(s => s.Type == SpliceSiteType.Donor).Score,
                 Is.EqualTo(376 / PrimateRange).Within(1e-12));
-            Assert.That(sites.Single(s => s.Type == SpliceSiteType.U12Donor).Score, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(sites.Single(s => s.Type == SpliceSiteType.U12Donor).Score,
+                Is.EqualTo(U12Score(15.084069960696798)).Within(1e-12));
         });
     }
 
     [Test]
-    public void FindDonorSites_U12_PartialMatch_IsFractionOfEightPositions()
+    public void FindDonorSites_U12_OneMismatch_LowersTheLogOdds()
     {
-        // /AUAACCAA: positions +4 (A≠U), +7 (A≠U), +8 (A∉Y) mismatch ⇒ 5/8.
-        var site = FindDonorSites("CCCAUAACCAA", minScore: 0.0, includeNonCanonical: true)
-            .Single(s => s.Type == SpliceSiteType.U12Donor);
-        Assert.That(site.Score, Is.EqualTo(5.0 / 8.0).Within(1e-12));
+        // /AUAUCGUUUUGA: +6 C→G, 10.87116583280065 bits (oracle).
+        var site = FindDonorSites("CCCATATCGTTTTGACC", minScore: 0.0, includeNonCanonical: true)
+            .Single(s => s.Type == SpliceSiteType.U12Donor && s.Position == 3);
+        Assert.That(site.Score, Is.EqualTo(U12Score(10.87116583280065)).Within(1e-12));
+    }
+
+    [Test]
+    public void FindDonorSites_U12_WindowShorterThan12_NotReported()
+    {
+        // The 12-nt window must lie inside the sequence: 11 nt after the AU ⇒ no U12 donor.
+        Assert.That(FindDonorSites("CAGATATCCTTT", minScore: 0.0, includeNonCanonical: true)
+            .Any(s => s.Type == SpliceSiteType.U12Donor), Is.False);
     }
 
     #endregion
