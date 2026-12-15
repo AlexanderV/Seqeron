@@ -20,6 +20,8 @@ public class EmbossEmma_Oracle_Tests
 {
     private const string Resource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_oracle.jsonl.gz";
     private const string EnvResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_env_oracle.jsonl.gz";
+    private const string OutseqResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma.outseq_oracle.jsonl.gz";
+    private const string AcdResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdcmd_emma_oracle.jsonl.gz";
     private const string RcResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_rc_oracle.jsonl.gz";
 
     private sealed record Row(JsonElement Json, int Id, List<string> Args, Dictionary<string, string> Files, int Rc, bool Refusal, EmbossRunEnvironment Environment);
@@ -117,6 +119,31 @@ public class EmbossEmma_Oracle_Tests
         Assert.That(withoutClustalw, Is.GreaterThan(5), "runs without clustalw in the PATH");
         Assert.That(aligned, Is.GreaterThan(20));
         Assert.That(died, Is.GreaterThan(20));
+    }
+
+    /// <summary>
+    /// B09 WP112l (F458, R15-12l): the errors of the command line that the ACD library reports before the program starts (unknown and ambiguous qualifiers with the warnings of the abbreviations, a missing value, the <c>no</c> prefix with a value or on a
+    /// qualifier that has none, too many parameters, bad values of the types, <c>-version</c>, the flags <c>-nowarning -noerror -nodie</c>, <c>-stdout</c> and <c>-filter</c>): the rows of TestData/Alignment/emboss_prog_acdcmd_emma_oracle.jsonl.gz
+    /// (scripts/alignment/generate_emboss_prog_wp112l_oracle.py acdcmd_emma, every run twice and byte-compared) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_CommandLineErrors_EqualTheInstalledProgram()
+    {
+        var (rows, aligned, died, _) = Compare(AcdResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(died, Is.GreaterThan(rows / 3), "runs that stop at the command line");
+        Assert.That(aligned, Is.GreaterThan(20), "runs that align");
+    }
+
+    /// <summary>
+    /// B09 WP112m (F459): the sequence output of <c>emma</c> (<c>-outseq</c>: file names with a directory, <c>-osdirectory</c> that does not exist (error 2), a file in the way (error 20), a directory (error 21), <c>stdout</c> / <c>stderr</c> / <c>/dev/*</c>, <c>-osformat</c>,
+    /// <c>-osextension</c>, <c>-osname</c>, <c>-ossingle</c>): every row is a real run of the installed program (clustalw 2.1 behind it), stdout / stderr / status / written files equal.
+    /// </summary>
+    [Test]
+    public void Emma_OutseqNames_EqualTheInstalledProgram()
+    {
+        var (rows, _, _, _) = Compare(OutseqResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(300), "at least 300 real runs");
     }
 
     private static (int Rows, int Aligned, int Died, int WithoutClustalw) Compare(string resource)
