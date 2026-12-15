@@ -265,6 +265,9 @@ public sealed record EmbossAlignOptions
     /// <summary>The matrix deciding the <c>Similarity</c> count and the similarity marks (null: <see cref="SubstitutionMatrix.EdnaFull"/> for nucleotide rows, <see cref="SubstitutionMatrix.Blosum62"/> otherwise).</summary>
     public SubstitutionMatrix? Matrix { get; init; }
 
+    /// <summary>The matrix as the program holds it (<c>ajMatrixNewFile</c> / <c>ajMatrixfNewFile</c> of a data file: the conversion table of the matrix, not the letters of a comparison matrix): the statistics (<c>alignConsStats</c>) score the residues with it, and the trace prints its size (B09 WP112b, F445). Null: <see cref="Matrix"/> decides. <see cref="Matrix"/> stays the table of the same matrix over characters (<see cref="IEmbossScoring.ToSubstitutionMatrix"/>), for the name.</summary>
+    public IEmbossScoring? Scoring { get; init; }
+
     /// <summary>The matrix name printed (<c>Matrix: EBLOSUM62</c>); null = the EMBOSS file name of <see cref="Matrix"/> (<c>E</c> + name), empty = no line.</summary>
     public string? MatrixName { get; init; }
 

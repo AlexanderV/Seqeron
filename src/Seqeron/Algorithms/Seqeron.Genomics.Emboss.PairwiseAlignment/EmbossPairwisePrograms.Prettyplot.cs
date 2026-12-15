@@ -67,7 +67,7 @@ public static partial class EmbossPairwisePrograms
         var ctx = EmbossProgramBase.Context("prettyplot");
         ctx.InputType ??= "gapany";
         EmbossSeqset? set;
-        SubstitutionMatrix matrix;
+        IEmbossScoring matrix;
         int numres, blocksperline, identity, charlen, alternative;
         bool colourbyconsensus, colourbyresidues, boxit, boxcol, shownames, shownumbers, listoptions, consensus, collision, portrait;
         string shade, sidentity, ssimilarity, sother, sboxcolval;
@@ -87,7 +87,9 @@ public static partial class EmbossPairwisePrograms
                 throw a.Die("matrixfile");
             }
 
-            var read = ReadMatrix(matrixName, files);
+            var read = ReadMatrix(matrixName, files, ctx, real: false, out var fatal);
+            if (fatal is not null)
+                return fatal;
             if (read is null)
             {
                 ctx.Error($"Unable to read matrix '{matrixName}'");
@@ -198,22 +200,13 @@ public static partial class EmbossPairwisePrograms
             fplural = ratio * totweight;
         }
 
-        // the matrix as the library holds it: the codes 1 ... n are the positions of the letters, the code 0 is a letter the matrix does not hold
-        string alphabet = matrix.Alphabet;
-        int matsize = alphabet.Length + 1;
-        var mat = new int[matsize, matsize];
-        for (int i = 1; i < matsize; i++)
-        {
-            for (int j = 1; j < matsize; j++)
-                mat[i, j] = matrix.TryGetScore(alphabet[i - 1], alphabet[j - 1], out int sc) ? sc : 0;
-        }
-
+        // the matrix as the library holds it (ajMatrixGetMatrix, ajMatrixGetCvt, ajMatrixGetSize): the code of a residue by the conversion table, 0 for a character the matrix does not know; matsize = the labels + 1; a row the matrix does not have
+        // is read past the array (InvalidOperationException from the reading of mat)
+        int matsize = matrix.Size;
+        var mat = new PrettyMatrix(matrix);
         var cvt = new int[128];
-        for (int i = 0; i < alphabet.Length; i++)
-        {
-            cvt[char.ToUpperInvariant(alphabet[i]) & 0x7f] = i + 1;
-            cvt[char.ToLowerInvariant(alphabet[i]) & 0x7f] = i + 1;
-        }
+        for (int i = 0; i < 128; i++)
+            cvt[i] = matrix.CodeK((char)i);
 
         var identical = new float[matsize];
         var matching = new float[matsize];
@@ -259,7 +252,7 @@ public static partial class EmbossPairwisePrograms
         {
             // ajSeqsetIsProt
             bool protein = set.Seqs[0].Type == "P" || (!set.IsNuc && EmbossSeqType.IsProt(set.Seqs[0].Type, set.Seqs[0].SeqText));
-            colmat = PrettyBaseColours(alphabet, protein);
+            colmat = PrettyBaseColours(matrix.Codes, protein);
         }
 
         string options = "";
@@ -345,7 +338,7 @@ public static partial class EmbossPairwisePrograms
         if (boxit && boxcol)
             oldfg = graph.SetFgcolour(iboxcolval);
 
-        var state = new PrettyState(graph, seqcharptr, seqcolptr, seqboxptr, seqcount, seqnames, numgaps, charlen, shownames, shownumbers, constr, cvt, mat);
+        var state = new PrettyState(graph, seqcharptr, seqcolptr, seqboxptr, seqcount, seqnames, numgaps, charlen, shownames, shownumbers, constr, cvt);
 
         int kmax = unchecked((int)(setLen - 1));
         int k;
@@ -373,7 +366,7 @@ public static partial class EmbossPairwisePrograms
                 {
                     int m2 = Cv(seqcharptr[j], k);
                     if (m1 != 0 && m2 != 0)
-                        score[i] += (float)mat[m1, m2] * weights[j];
+                        score[i] += mat[m1, m2] * weights[j];
                 }
 
                 if (m1 != 0)
@@ -738,8 +731,14 @@ public static partial class EmbossPairwisePrograms
         return numallowed - 1;
     }
 
+    // matrix[m1][m2] of the library
+    private sealed class PrettyMatrix(IEmbossScoring matrix)
+    {
+        public float this[int m1, int m2] => matrix.Score(m1, m2);
+    }
+
     private sealed record PrettyState(EmbossGraphDraw Graph, string[] Chars, int[][] Colours, int[][]? Boxes, int[] SeqCount, string[] Names, int NumGaps, int CharLen, bool ShowNames, bool ShowNumbers,
-        System.Text.StringBuilder Constr, int[] Cvt, int[,] Matrix);
+        System.Text.StringBuilder Constr, int[] Cvt);
 
     // prettyplot_fillinboxes: plots the page of the sequences seqstart ... seqend, the columns start ... end
     private static void PrettyFillInBoxes(PrettyState st, int numseq, int length, int seqstart, int seqend, int start, int end, int numres, int resbreak, bool boxit, bool boxcol, bool consensus, float ystart, float yincr)

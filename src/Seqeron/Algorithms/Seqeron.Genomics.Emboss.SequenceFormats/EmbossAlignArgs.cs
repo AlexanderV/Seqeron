@@ -59,7 +59,7 @@ public static class EmbossAlignArgs
     /// </summary>
     /// <returns>The output; null when the program dies (the messages are in <paramref name="context"/>).</returns>
     public static Opened? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string defaultFormat, string baseName, DateTime runDate, IReadOnlyDictionary<string, string> files,
-        SubstitutionMatrix? matrix, double? gapOpen, double? gapExtend, AlignAdmission? admission = null)
+        SubstitutionMatrix? matrix, double? gapOpen, double? gapExtend, AlignAdmission? admission = null, IEmbossScoring? scoring = null)
     {
         admission ??= new AlignAdmission { MinSequences = 2, MaxSequences = 2 };      // the other programs state minseqs 2 / maxseqs 2 in their ACD: the limits of the formats hold
         string formatText = a.RawAssoc(master, "aformat") ?? defaultFormat;
@@ -149,6 +149,7 @@ public static class EmbossAlignArgs
             ShowDescription = desshow ?? false,
             ShowUsa = usashow ?? false,
             Matrix = matrix,
+            Scoring = scoring,
             MatrixName = admission.MatrixName,
             MatrixNameOnly = admission.MatrixName is not null,
             GapPenalty = gapOpen,

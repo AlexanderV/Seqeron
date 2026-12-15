@@ -366,7 +366,9 @@ public sealed class EmbossAlignmentWriter
             var matrix = o.Matrix ?? decided ?? SubstitutionMatrix.Get(nucleotide ? "EDNAFULL" : "EBLOSUM62");
             Matrix = matrix;
             DefaultMatrix = o.Matrix is null ? MatrixFileName(matrix) : "";
-            var st = EmbossAlignmentConsensus.Calculate([.. Seq.Select(x => x.Raw ?? x.Row)], [.. Seq.Select(x => (float)x.Weight)], matrix);
+            var st = o.Scoring is { } scoring
+                ? EmbossAlignmentConsensus.Calculate([.. Seq.Select(x => x.Raw ?? x.Row)], [.. Seq.Select(x => (float)x.Weight)], scoring)
+                : EmbossAlignmentConsensus.Calculate([.. Seq.Select(x => x.Raw ?? x.Row)], [.. Seq.Select(x => (float)x.Weight)], matrix);
             LenAli = m.LenAli > 0 ? m.LenAli : Row[0].Length;
             NumId = st.Identical;
             NumSim = st.Similar;
@@ -414,15 +416,23 @@ public sealed class EmbossAlignmentWriter
             NumId = st.Matches;
             NumSim = st.Positives;
             NumGap = st.Gaps;
-            if (a.ConsensusStats)
+            Marks = ColumnMarks(Row[0], Row[1], matrix);
+            if (o.Scoring is { } scoring)
+            {
+                // a matrix read from a data file: alignConsStats with its conversion table (the marks are made from its consensus)
+                var cs = EmbossAlignmentConsensus.Calculate([.. Seq.Select(x => x.Raw ?? x.Row)], [.. Seq.Select(x => (float)x.Weight)], scoring);
+                NumId = cs.Identical;
+                NumSim = cs.Similar;
+                NumGap = cs.Gaps;
+                Marks = EmbossAlignmentConsensus.Markup(cs.Consensus, '|', ':', '.', ' ');
+            }
+            else if (a.ConsensusStats)
             {
                 var cs = EmbossAlignmentConsensus.Calculate([.. Seq.Select(x => x.Raw ?? x.Row)], [.. Seq.Select(x => (float)x.Weight)], matrix);
                 NumId = cs.Identical;
                 NumSim = cs.Similar;
                 NumGap = cs.Gaps;
             }
-
-            Marks = ColumnMarks(Row[0], Row[1], matrix);
         }
 
         public EmbossAlignedSequence[] Rows => Seq;
@@ -686,6 +696,8 @@ public sealed class EmbossAlignmentWriter
         var shown = _o.Matrix ?? _visibleMatrix;
         string matrixFile = shown is { } tm ? MatrixFileName(tm) : "";
         string sizeText = shown is { } sm ? (sm.Alphabet.Length + 1).ToString(CultureInfo.InvariantCulture) : "0";
+        if (_o.Scoring is { } scoring)
+            sizeText = scoring.Size.ToString(CultureInfo.InvariantCulture);
         string noMatrix = "''(0)";
         string matrixText = $"'{matrixFile}'({sizeText})";
         bool integerMatrix = _o.Matrix is null || _o.IntegerMatrix;                                    // the matrix alignConsStats opens is an integer matrix (ajMatrixNewFile)

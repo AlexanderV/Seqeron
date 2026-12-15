@@ -22,17 +22,17 @@ public static class EmbossAlignmentConsensus
     private static bool Zero(float a) => Math.Abs((double)a) <= Epsilon;
 
     /// <summary>Calculates the consensus of the rows (all of equal length).</summary>
-    internal static Stats Calculate(IReadOnlyList<string> rows, IReadOnlyList<float> weights, SubstitutionMatrix matrix)
-    {
-        string alphabet = matrix.Alphabet;
-        int matsize = alphabet.Length + 1;
-        int Code(char c)
-        {
-            int i = alphabet.IndexOf(char.ToUpperInvariant(c));
-            return i < 0 ? 0 : i + 1;
-        }
+    internal static Stats Calculate(IReadOnlyList<string> rows, IReadOnlyList<float> weights, SubstitutionMatrix matrix) => Calculate(rows, weights, new SubstitutionScoring(matrix));
 
-        int Score(int m1, int m2) => matrix.GetScore(alphabet[m1 - 1], alphabet[m2 - 1]);
+    /// <summary>
+    /// Calculates the consensus of the rows (all of equal length) with the matrix as the program holds it (<c>ajMatrixGetMatrix</c> / <c>ajMatrixfGetMatrix</c> and <c>ajMatrixGetCvt</c>: the code of a residue by the conversion table of the matrix, the score
+    /// of two codes as <c>matrix[m1][m2]</c>; a row beyond the matrix is a read past the array: <see cref="InvalidOperationException"/>).
+    /// </summary>
+    internal static Stats Calculate(IReadOnlyList<string> rows, IReadOnlyList<float> weights, IEmbossScoring scoring)
+    {
+        int matsize = scoring.Size;
+        int Code(char c) => scoring.CodeK(c);
+        float Score(int m1, int m2) => scoring.Score(m1, m2);
         int nseqs = rows.Count;
         int mlen = rows[0].Length;
         float totweight = 0f;

@@ -36,7 +36,9 @@ def alignment(rnd, d, kind=None, nseq=None, lens=None, ragged=0.12, fmt=None, en
     text = L.convert(fa, fmt, d)
     if fmt.startswith('nexus'):
         m = re.search(r'ntax=(\d+)', text)
-        if m is None or int(m.group(1)) != len(items):
+        block = re.search(r'\bmatrix\s*\n(.*?);', text, re.S | re.I)
+        rows_in_block = {ln.split()[0] for ln in block.group(1).split('\n') if ln.strip() and not ln.lstrip().startswith('[')} if block else set()
+        if m is None or int(m.group(1)) != len(items) or len(rows_in_block) != len(items):
             # seqret leaves a taxon out of the matrix but counts it: the reference then reads taxa labels it does not have (heap garbage), which has no defined value
             fmt, text = 'fasta', fa
     if rnd.random() < 0.04:

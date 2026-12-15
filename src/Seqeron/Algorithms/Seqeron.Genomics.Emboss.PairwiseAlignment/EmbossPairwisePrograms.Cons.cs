@@ -20,7 +20,7 @@ public static partial class EmbossPairwisePrograms
         var ctx = EmbossProgramBase.Context("cons");
         ctx.InputType ??= "gapany";
         EmbossSeqset? set;
-        SubstitutionMatrix matrix;
+        IEmbossScoring matrix;
         float? plurality, setcase;
         int identity;
         EmbossOutseqOptions outOptions;
@@ -38,7 +38,9 @@ public static partial class EmbossPairwisePrograms
                 throw a.Die("datafile");
             }
 
-            var read = ReadMatrix(matrixName, files);
+            var read = ReadMatrix(matrixName, files, ctx, real: false, out var fatal);
+            if (fatal is not null)
+                return fatal;
             if (read is null)
             {
                 ctx.Error($"Unable to read matrix '{matrixName}'");
@@ -73,8 +75,8 @@ public static partial class EmbossPairwisePrograms
 
         // ajSeqsetFmtUpper, then embConsCalc (the set was filled by the ACD: every member has the length of the set)
         var rows = set.Seqs.Select(s => s.SeqText.ToUpperInvariant()).ToList();
-        string cons = EmbossConsensus.EmbossConsensusCore(rows, set.IsNuc ? ConsensusResidueType.Nucleotide : ConsensusResidueType.Protein, plurality, identity, setcase, set.Seqs.Select(s => s.Weight).ToList(),
-            gaps: false, keepCase: false, writeAsNucleotide: set.IsNuc, matrix, "sequence");
+        string cons = EmbossConsensus.EmbossConsensusScored(rows, SetResidueType(a.Sequence("sequence"), set), plurality, identity, setcase, set.Seqs.Select(s => s.Weight).ToList(),
+            gaps: false, keepCase: false, writeAsNucleotide: set.IsNuc, matrix, "sequence", set.IsNuc);
         var seqo = EmbossProgramBase.NewSeq(name, "", cons, "");
         if (set.IsNuc)
             seqo.SetNuc();

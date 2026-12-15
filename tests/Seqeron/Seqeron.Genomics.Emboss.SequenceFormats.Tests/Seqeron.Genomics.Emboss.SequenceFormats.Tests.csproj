@@ -154,6 +154,15 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_sixpack_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showseq.rebase_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_prettyplot.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_plotcon.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_cons.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_infoalign.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_merger.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_wordfinder.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_prophecy.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_profit.datafiles_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_prophet.datafiles_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_vectorstrip_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_tfscan_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_yank_oracle.jsonl.gz" />

@@ -212,7 +212,8 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
             if hang and rc == -9:
                 print('row', len(rows), 'timed out: dropped', args, file=sys.stderr)       # slow rather than defined (e.g. the 28 s of an NCBI header with two barred tokens): no row
                 continue
-            if (rc, o, e, outfiles) != (rc2, o2, e2, outfiles2):
+            nondet = (rc, o, e, outfiles) != (rc2, o2, e2, outfiles2)
+            if nondet and not (extra.get('vg') and rc >= 0 and rc2 >= 0 and not hang and not hang2):
                 print('row', len(rows), 'not deterministic: dropped', args, file=sys.stderr)
                 continue
             try:
@@ -220,8 +221,11 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
             except TimeoutError as ex:
                 print('row', len(rows), ex, args, file=sys.stderr)
                 continue
+            if nondet and not vgbad:
+                print('row', len(rows), 'not deterministic (valgrind clean): dropped', args, file=sys.stderr)
+                continue                                                            # a run that differs from its twin and reads valid memory only is not an oracle value
             if vgbad:
-                rc, hang, o, e, outfiles = -11, False, '', '', {}                  # invalid memory access in the reference: refused by the port
+                rc, hang, o, e, outfiles = -11, False, '', '', {}                  # invalid memory access in the reference (the result may depend on the heap): refused by the port
             if rc >= 0 and not hang and 'Memory allocation failed' in e:
                 rc, hang, o, e, outfiles = -11, False, '', '', {}              # the allocation of a gigantic array (an unsigned index below 0): the result depends on the memory of the machine: refused by the port
             if rc == -25:

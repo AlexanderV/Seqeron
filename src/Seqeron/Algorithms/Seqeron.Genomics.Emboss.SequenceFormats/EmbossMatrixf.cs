@@ -14,45 +14,25 @@ namespace Seqeron.Genomics.Emboss.SequenceFormats;
 /// its scores; the matrix is indexed by the position of the row (1 ...) and, for a column, by the position of its label (the conversion table <c>ajSeqcvtNewStrAsym</c> maps the first character of a label, in either case, to that position);
 /// a pair that is not in the matrix scores 0 (the padding row and column 0, and the cells the file does not set). The data file is looked up as <c>ajDatafileNewInNameS</c> does: the work directory, <c>.embossdata/</c>, then the data directory of the program.
 /// </summary>
-public sealed partial class EmbossMatrixf
+public sealed partial class EmbossMatrixf : EmbossLabelledMatrix
 {
-    private readonly string[] _columnLabels;
-    private readonly string[] _rowLabels;
-    private readonly int[] _table = new int[256];
-
-    /// <summary>The name the matrix was asked for (the file name).</summary>
-    public string Name { get; }
-
     /// <summary><c>Matrixf</c>: (rows + 1) x (columns + 1) scores; the row of a pair is its row position + 1 and the column the position of its label + 1.</summary>
     public float[][] Matrix { get; }
 
-    /// <summary>The number of row labels (the lines after the first line) the first pass counted: the matrix has this many rows + 1.</summary>
-    public int RowCount => _rowLabels.Length;
-
-    /// <summary>The number of column labels.</summary>
-    public int ColumnCount => _columnLabels.Length;
-
     private EmbossMatrixf(string name, string[] columns, string[] rows)
+        : base(name, columns, rows)
     {
-        Name = name;
-        _columnLabels = columns;
-        _rowLabels = rows;
         Matrix = new float[rows.Length + 1][];
         for (int i = 0; i < Matrix.Length; i++)
             Matrix[i] = new float[columns.Length + 1];
-        for (int i = 0; i < columns.Length; i++)
-        {
-            char c = columns[i].Length > 0 ? columns[i][0] : '\0';
-            if (c < 128)
-            {
-                _table[char.ToUpperInvariant(c)] = i + 1;
-                _table[char.ToLowerInvariant(c)] = i + 1;
-            }
-        }
     }
 
-    /// <summary><c>ajSeqcvtGetCodeK</c>: the position of the column label that starts with the character (1 ...), 0 when there is none.</summary>
-    public int CodeK(char ch) => ch < 256 ? _table[ch] : 0;
+    /// <summary><c>matrix[m1][m2]</c> of <c>ajMatrixfGetMatrix</c>.</summary>
+    /// <exception cref="InvalidOperationException">The row is beyond the rows of the matrix.</exception>
+    public override float Score(int m1, int m2) => m1 >= Matrix.Length ? throw OutOfRows(m1) : Matrix[m1][m2];
+
+    /// <inheritdoc />
+    protected override float CellAt(int row, int column) => Matrix[row][column];
 
     /// <summary>The text of the data file <paramref name="name"/> (the work directory, <c>.embossdata/</c>, the data directory), null when the lookup finds none.</summary>
     /// <exception cref="NotSupportedException">The name is a file of the data directory whose contents this port does not hold.</exception>
@@ -73,11 +53,11 @@ public sealed partial class EmbossMatrixf
         }
 
         if (OtherDataFiles.Contains(name, StringComparer.Ordinal))
-            throw new NotSupportedException($"'{name}' is a data file of the EMBOSS data directory that is not a comparison matrix; the program reads it as one, the port does not hold its contents.");
+            throw new NotSupportedException($"'{name}' is a data file of the EMBOSS data directory that is not a comparison matrix; the program reads it as one, the port does not hold its contents (the 77 files whose messages quote a line of the file: owner decision O-13, B09 WP111 Leftovers L1).");
         return null;
     }
 
-    /// <summary>The text of a comparison matrix of the data directory that <see cref="SubstitutionMatrix"/> does not hold (<c>Epprofile</c>, <c>ENUC.4.2</c>: the labels and the numbers); null for any other name.</summary>
+    /// <summary>The text of a matrix file of the data directory that <see cref="SubstitutionMatrix"/> does not hold (<c>Epprofile</c>, <c>ENUC.4.2</c> and the nine data files that the matrix readers read all the same: the labels and the numbers); null for any other name.</summary>
     public static string? ExtraMatrixText(string name)
     {
         foreach (var (n, t) in ExtraFiles)
@@ -89,11 +69,11 @@ public sealed partial class EmbossMatrixf
         return null;
     }
 
-    /// <summary>The name is a file of the data directory that is no comparison matrix of the table: a program that reads it as a matrix (<c>-matrixfile EGC.0</c>) reads whatever it holds, the port does not hold its contents.</summary>
+    /// <summary>The name is a file of the data directory that is no comparison matrix of the table: a program that reads it as a matrix (<c>-matrixfile EGC.0</c>) reads whatever it holds. The port holds the contents of nine of them (<see cref="ExtraMatrixText"/>: the files whose numbers the matrix readers take); every program that reads such a file in its own format (<c>tfscan -custom</c>, <c>showseq -mfile</c>) still has none.</summary>
     public static bool IsUnheldDataFile(string name) => OtherDataFiles.Contains(name, StringComparer.Ordinal);
 
     // the label line and one line per row, as the data files of the matrices have them
-    private static string FileText(SubstitutionMatrix m)
+    internal static string FileText(SubstitutionMatrix m)
     {
         var sb = new StringBuilder();
         sb.Append(' ').Append(string.Join(' ', m.Alphabet.Select(c => c.ToString()))).Append('\n');
@@ -122,131 +102,15 @@ public sealed partial class EmbossMatrixf
     }
 
     /// <summary><see cref="NewFile"/> for the text of the file.</summary>
-    public static EmbossMatrixf? Parse(string name, string text, Action<string> warn)
-    {
-        var lines = Lines(text);
-        // the first pass: the row labels (the first word of every line but the first that is neither a comment nor empty)
-        var rowLabels = new List<string>();
-        bool first = true;
-        foreach (string line in lines)
+    public static EmbossMatrixf? Parse(string name, string text, Action<string> warn) =>
+        ReadFile(name, text, warn, (n, c, r) => new EmbossMatrixf(n, c, r), (m, k, order, buffer, label) =>
         {
-            if (line[0] == '#' || line[0] == '\n')
-                continue;
-            if (first)
-                first = false;
-            else
-                rowLabels.Add(FirstWord(line));
-        }
-
-        EmbossMatrixf? ret = null;
-        string[] order = [];
-        first = true;
-        foreach (string raw in lines)
-        {
-            string buffer = RemoveWhiteExcess(raw);
-            if (buffer.Length == 0 || buffer[0] == '#')
-                continue;
-            if (first)
-            {
-                order = Tokens(buffer, " :\t\n");
-                ret = new EmbossMatrixf(name, order, [.. rowLabels]);
-                first = false;
-                continue;
-            }
-
-            string label = FirstWord(buffer);
-            int k = Array.IndexOf(ret!._rowLabels, label) + 1;
-            if (k == 0)
-                warn("Sequence character string not found in ajSeqcvtGetCodeS");
+            // the label is cut off: ajArrFloatLine reads the columns 1 ... cols of the rest of the line
             string rest = buffer[Math.Min(label.Length, buffer.Length)..];
             float[] scores = FloatLine(rest, order.Length);
             for (int i = 0; i < order.Length; i++)
-            {
-                int col = Array.IndexOf(order, order[i]) + 1;
-                ret.Matrix[k][col] = scores[i];
-            }
-        }
-
-        return ret is { ColumnCount: > 0 } ? ret : null;
-    }
-
-    // ajReadline: the lines with their newline; a last line without one is a line as well
-    private static List<string> Lines(string text)
-    {
-        var lines = new List<string>();
-        int pos = 0;
-        while (pos < text.Length)
-        {
-            int nl = text.IndexOf('\n', pos);
-            if (nl < 0)
-            {
-                lines.Add(text[pos..]);
-                break;
-            }
-
-            lines.Add(text.Substring(pos, nl - pos + 1));
-            pos = nl + 1;
-        }
-
-        return lines;
-    }
-
-    // ajFmtScanC "%S": the first word (a run of characters that are not white space after leading white space)
-    private static string FirstWord(string line)
-    {
-        int i = 0;
-        while (i < line.Length && IsSpace(line[i]))
-            i++;
-        int start = i;
-        while (i < line.Length && !IsSpace(line[i]))
-            i++;
-        return line[start..i];
-    }
-
-    private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f' or '\v';
-
-    /// <summary><c>ajStrRemoveWhiteExcess</c>: tabs, newlines and carriage returns become blanks; leading and trailing blanks go and every run of blanks becomes one.</summary>
-    public static string RemoveWhiteExcess(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        bool pendingSpace = false;
-        foreach (char ch in s)
-        {
-            char c = ch is '\t' or '\n' or '\r' ? ' ' : ch;
-            if (c == ' ')
-            {
-                pendingSpace = sb.Length > 0;
-                continue;
-            }
-
-            if (pendingSpace)
-                sb.Append(' ');
-            pendingSpace = false;
-            sb.Append(c);
-        }
-
-        return sb.ToString();
-    }
-
-    // ajSysFuncStrtok / ajStrTokenNextParseC: the runs of characters that are not delimiters
-    private static string[] Tokens(string s, string delimiters)
-    {
-        var tokens = new List<string>();
-        int i = 0;
-        while (i < s.Length)
-        {
-            while (i < s.Length && delimiters.Contains(s[i], StringComparison.Ordinal))
-                i++;
-            if (i >= s.Length)
-                break;
-            int start = i;
-            while (i < s.Length && !delimiters.Contains(s[i], StringComparison.Ordinal))
-                i++;
-            tokens.Add(s[start..i]);
-        }
-
-        return [.. tokens];
-    }
+                m.Matrix[k][ColumnCodeOf(order, i)] = scores[i];
+        });
 
     // ajArrFloatLine(line, " :\t\n", 1, cols)
     private static float[] FloatLine(string line, int cols)

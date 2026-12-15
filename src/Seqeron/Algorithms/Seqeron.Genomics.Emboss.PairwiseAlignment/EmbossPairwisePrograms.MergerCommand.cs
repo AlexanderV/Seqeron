@@ -32,7 +32,9 @@ public static partial class EmbossPairwisePrograms
         if (allB is null)
             return EmbossProgramBase.Died(ctx, "bsequence");
         var seqB = allB.Next()!;
-        SubstitutionMatrix matrix;
+        IEmbossScoring matrix;
+        SubstitutionMatrix writerMatrix;
+        IEmbossScoring? writerScoring;
         float gapopen, gapextend;
         EmbossAlignArgs.Opened? align;
         EmbossOutseqOptions outOptions;
@@ -40,7 +42,9 @@ public static partial class EmbossPairwisePrograms
         try
         {
             string matrixName = a.Raw("datafile") ?? (protein ? "EBLOSUM62" : "EDNAFULL");
-            var read = ReadMatrix(matrixName, files);
+            var read = ReadMatrix(matrixName, files, ctx, real: true, out var fatal);
+            if (fatal is not null)
+                return fatal;
             if (read is null)
             {
                 ctx.Error($"Unable to read matrix '{matrixName}'");
@@ -48,9 +52,10 @@ public static partial class EmbossPairwisePrograms
             }
 
             matrix = read;
+            (writerMatrix, writerScoring) = WriterMatrix(read);
             gapopen = a.FloatClamped("gapopen", 50.0f, 0.0f, 100.0f, ctx);
             gapextend = a.FloatClamped("gapextend", 5.0f, 0.0f, 10.0f, ctx);
-            align = EmbossAlignArgs.Open(a, ctx, "outfile", "merger", "simple", EmbossOutPath.DefaultBaseName(seqA.Name, a.Raw("asequence") ?? ""), date, files, matrix, gapopen, gapextend);
+            align = EmbossAlignArgs.Open(a, ctx, "outfile", "merger", "simple", EmbossOutPath.DefaultBaseName(seqA.Name, a.Raw("asequence") ?? ""), date, files, writerMatrix, gapopen, gapextend, scoring: writerScoring);
             if (align is null)
                 return EmbossProgramBase.Died(ctx, "outfile");
             outOptions = a.Seqout("outseq", seqA.Name, a.Raw("asequence") ?? "") with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };

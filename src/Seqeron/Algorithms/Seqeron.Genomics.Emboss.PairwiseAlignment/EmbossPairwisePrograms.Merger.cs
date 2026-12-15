@@ -70,6 +70,10 @@ public static partial class EmbossPairwisePrograms
 
     /// <summary><see cref="Merger"/> with the names of the two sequences (the command-line program prints them in the warnings and the <c>Conflicts:</c> table of the tail, <see cref="MergerResult.Tail"/>).</summary>
     internal static MergerResult MergerCore(string sequenceA, string sequenceB, string nameA, string nameB, SubstitutionMatrix? matrix, double gapOpen, double gapExtend, CancellationToken cancellationToken)
+        => MergerCore(sequenceA, sequenceB, nameA, nameB, new SubstitutionScoring(matrix ?? SubstitutionMatrix.EdnaFull), gapOpen, gapExtend, cancellationToken);
+
+    /// <summary><see cref="MergerCore(string, string, string, string, SubstitutionMatrix?, double, double, CancellationToken)"/> with the matrix as the program reads it from its data file (<c>ajMatrixfNewFile</c>, B09 WP112b, F445).</summary>
+    internal static MergerResult MergerCore(string sequenceA, string sequenceB, string nameA, string nameB, IEmbossScoring scoring, double gapOpen, double gapExtend, CancellationToken cancellationToken)
     {
         using var scope = AlignmentCancellation.Enter(cancellationToken);
         ArgumentNullException.ThrowIfNull(sequenceA);
@@ -82,22 +86,20 @@ public static partial class EmbossPairwisePrograms
             throw new ArgumentException("EMBOSS merger cannot merge an empty sequence.", sequenceA.Length == 0 ? nameof(sequenceA) : nameof(sequenceB));
         string a = sequenceA.ToLowerInvariant();
         string b = sequenceB.ToLowerInvariant();
-        matrix ??= SubstitutionMatrix.EdnaFull;
         RequireCells((long)a.Length * b.Length, NeedleMaxCells, nameof(NeedleMaxCells), "EMBOSS merger", "keeps a float path matrix and an int compass matrix (8 bytes per cell)",
             string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{a.Length:N0} x {b.Length:N0} residues"), "The program dies with \"Sequences too big\" when the allocation fails", "use megamerger-style word matching for sequences of this length");
 
         float go = RoundFloat((float)gapOpen, 8), ge = RoundFloat((float)gapExtend, 8);
-        var (path, compass, score) = MergerPathCalc(a, b, go, ge, matrix);
+        var (path, compass, score) = MergerPathCalc(a, b, go, ge, new EmbossScoreTable(scoring));
         var (m, n, start1, start2) = MergerWalk(path, compass, a, b, go, ge);
         return MergerMerge(a, b, m, n, start1, start2, score, nameA, nameB);
     }
 
     // embAlignPathCalc: path(i, j) = best score of an alignment ending at a[i] / b[j]; maxa[i] / maxb = best open gap along the row / column (double), path (float).
-    private static (float[] Path, int[] Compass, float Score) MergerPathCalc(string a, string b, float gapopen, float gapextend, SubstitutionMatrix matrix)
+    private static (float[] Path, int[] Compass, float Score) MergerPathCalc(string a, string b, float gapopen, float gapextend, EmbossScoreTable table)
     {
         const int Left = 1, Down = 2;
         int lena = a.Length, lenb = b.Length;
-        var table = new EmbossScoreTable(matrix);
         int[] ca = table.Codes(a), cb = table.Codes(b);
         var path = new float[(long)lena * lenb];
         var compass = new int[(long)lena * lenb];

@@ -35,7 +35,7 @@ public static partial class EmbossPairwisePrograms
         if (set is null)
             return EmbossProgramBase.Died(ctx, "sequences");
         bool protein = !set.IsNuc;
-        SubstitutionMatrix matrix;
+        IEmbossScoring matrix;
         int winsizeInt;
         EmbossGraphXy? graph;
         try
@@ -47,7 +47,9 @@ public static partial class EmbossPairwisePrograms
                 throw a.Die("scorefile");
             }
 
-            var read = ReadMatrix(matrixName, files);
+            var read = ReadMatrix(matrixName, files, ctx, real: false, out var fatal);
+            if (fatal is not null)
+                return fatal;
             if (read is null)
             {
                 ctx.Error($"Unable to read matrix '{matrixName}'");
@@ -78,14 +80,9 @@ public static partial class EmbossPairwisePrograms
             texts[i] = texts[i].PadRight(lenseq, '-');
         uint winsize = unchecked((uint)winsizeInt);
         int bin2 = (int)((float)winsize / 2.0);
-        string alphabet = matrix.Alphabet;
-        int Code(char c)
-        {
-            int k = alphabet.IndexOf(char.ToUpperInvariant(c), StringComparison.Ordinal);
-            return k < 0 ? 0 : k + 1;
-        }
+        int Code(char c) => matrix.CodeK(c);
 
-        float Mij(int m1, int m2) => matrix.TryGetScore(alphabet[m1 - 1], alphabet[m2 - 1], out int sc) ? sc : 0;
+        float Mij(int m1, int m2) => matrix.Score(m1, m2);
 
         var score = new float[numseq, lenseq];
         var sumscore = new float[lenseq];

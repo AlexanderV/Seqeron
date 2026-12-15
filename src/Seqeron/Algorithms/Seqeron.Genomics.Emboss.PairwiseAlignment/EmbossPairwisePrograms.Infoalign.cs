@@ -23,7 +23,7 @@ public static partial class EmbossPairwisePrograms
         var ctx = EmbossProgramBase.Context("infoalign");
         ctx.InputType ??= "gapany";
         EmbossSeqset? set;
-        SubstitutionMatrix matrix;
+        IEmbossScoring matrix;
         string refseq, outfile;
         float plurality, identity;
         bool html, only, heading, usa, name, seqlength, alignlength, gaps, gapcount, idcount, simcount, diffcount, change, weight, description;
@@ -40,7 +40,9 @@ public static partial class EmbossPairwisePrograms
                 throw a.Die("matrix");
             }
 
-            var read = ReadMatrix(matrixName, files);
+            var read = ReadMatrix(matrixName, files, ctx, real: false, out var fatal);
+            if (fatal is not null)
+                return fatal;
             if (read is null)
             {
                 ctx.Error($"Unable to read matrix '{matrixName}'");
@@ -102,17 +104,11 @@ public static partial class EmbossPairwisePrograms
             totweight += s.Weight;
         float fplural = totweight * plurality / 100;
         int ident = nseqs * (int)identity / 100;
-        string reference;
-        if (nrefseq == -1)
-        {
-            var rows = seqs.Select(s => s.SeqText).ToList();
-            reference = EmbossConsensus.EmbossConsensusCore(rows, set.IsNuc ? ConsensusResidueType.Nucleotide : ConsensusResidueType.Protein, fplural, ident, 0.0f, seqs.Select(s => s.Weight).ToList(),
-                gaps: false, keepCase: true, writeAsNucleotide: false, matrix, "sequence");
-        }
-        else
-        {
-            reference = seqs[nrefseq].SeqText;
-        }
+        // embConsCalc runs whatever the reference is (a matrix that is read past its rows poisons the run even when a sequence of the set is the reference: B09 WP112b)
+        var rows = seqs.Select(s => s.SeqText).ToList();
+        string consensus = EmbossConsensus.EmbossConsensusScored(rows, SetResidueType(a.Sequence("sequence"), set), fplural, ident, 0.0f, seqs.Select(s => s.Weight).ToList(),
+            gaps: false, keepCase: true, writeAsNucleotide: false, matrix, "sequence", set.IsNuc);
+        string reference = nrefseq == -1 ? consensus : seqs[nrefseq].SeqText;
 
         var o = new StringBuilder();
         if (html)
@@ -194,9 +190,13 @@ public static partial class EmbossPairwisePrograms
 
     private readonly record struct InfoCounts(int SeqLength, int AlignLength, int Gaps, int GapCount, int IdCount, int SimCount, int DifCount, float Change);
 
+    // the type of the members of a set that embConsCalc scores: the members are typed on their own when they are read (a protein-like member of a nucleic set keeps its X), unless -snucleotide / -sprotein give the type of all of them
+    internal static ConsensusResidueType SetResidueType(EmbossSequenceQualifiers q, EmbossSeqset set) =>
+        q.Protein ? ConsensusResidueType.Protein : q.Nucleotide ? ConsensusResidueType.Nucleotide : ConsensusResidueType.Auto;
+
     // infoalign_Compare: the ends of the sequence that are gaps are ignored; inside, a run of gaps is one gap and every gap character a gap position; a residue is identical to the reference residue (any case),
     // else similar when the matrix scores it above 0, else different (also a residue behind the end of the reference). A sequence of gaps only has no residue to stop the scan: the reference reads past the buffer.
-    private static InfoCounts InfoCompare(string r, string s, SubstitutionMatrix matrix)
+    private static InfoCounts InfoCompare(string r, string s, IEmbossScoring matrix)
     {
         int begin = 0;
         while (begin < s.Length && s[begin] == '-')
@@ -227,7 +227,7 @@ public static partial class EmbossPairwisePrograms
                     difcount++;
                 else if (char.ToUpperInvariant(r[i]) == char.ToUpperInvariant(s[i]))
                     idcount++;
-                else if (matrix.IsPositive(r[i], s[i]))
+                else if (matrix.Score(matrix.CodeK(r[i]), matrix.CodeK(s[i])) > 0)
                     simcount++;
                 else
                     difcount++;

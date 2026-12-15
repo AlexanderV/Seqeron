@@ -16,48 +16,35 @@ using static Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms;
 /// <summary><c>wordfinder</c> of EMBOSS 6.6.0 (<c>emboss/wordfinder.c</c>): the local alignment of large sequences found by their word matches (B09 WP63, F282).</summary>
 public static partial class EmbossPairwisePrograms
 {
-    // the matrix of -datafile: an EMBOSS data matrix (E...), or the text of a matrix file of the work directory
-    private static SubstitutionMatrix? ReadMatrix(string name, IReadOnlyDictionary<string, string> files)
+    /// <summary>
+    /// The matrix of the ACD types <c>matrix</c> (<paramref name="real"/> false: <c>ajMatrixNewFile</c>, integer scores) and <c>matrixf</c> (<c>ajMatrixfNewFile</c>, real scores): a file of the work directory, <c>.embossdata/</c> or the data directory
+    /// of the installation (<see cref="EmbossMatrixf.FindText"/>: the 70 comparison matrices of the table, <c>Epprofile</c>, <c>ENUC.4.2</c> and the nine data files that the readers read all the same, B09 WP112b, F445), read the way the library
+    /// reads it (the conversion table of its first line, the row of a label by position: <see cref="EmbossLabelledMatrix"/>); null when the file is not found or has no label line.
+    /// </summary>
+    /// <param name="name">The file name.</param>
+    /// <param name="files">The files of the work directory.</param>
+    /// <param name="ctx">The messages of the run (<c>ajWarn</c>).</param>
+    /// <param name="real">Real scores (<c>matrixf</c>).</param>
+    /// <param name="fatal">The result of the run when the library dies on the file (<c>ajArrIntLine</c> / <c>ajArrFloatLine</c>).</param>
+    private static IEmbossScoring? ReadMatrix(string name, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext ctx, bool real, out EmbossRunResult? fatal)
     {
-        if (files.TryGetValue(name, out string? text))
-            return ParseMatrixFile(name, text);
-        if (name.StartsWith('E') && SubstitutionMatrix.TryGet(name, out var m))
-            return m;
-        if (EmbossMatrixf.ExtraMatrixText(name) is { } extra)
-            return ParseMatrixFile(name, extra);                                  // the matrices of the data directory that the table does not hold
-        if (EmbossMatrixf.IsUnheldDataFile(name))
-            throw new NotSupportedException($"'{name}' is a file of the EMBOSS data directory that is no comparison matrix of the table; the program reads it as a matrix, the port does not hold its contents.");
-        return null;
-    }
-
-    // ajMatrixfRead: '#' lines are comments, the first other line holds the symbols, every following line a symbol and its scores
-    private static SubstitutionMatrix? ParseMatrixFile(string name, string text)
-    {
-        var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0 && l[0] != '#').ToList();
-        if (lines.Count < 2)
-            return null;
-        string[] header = lines[0].Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
-        var scores = new Dictionary<(char, char), int>();
-        foreach (string line in lines.Skip(1))
+        fatal = null;
+        if (name.Length > 0 && !files.ContainsKey(name) && !files.ContainsKey(".embossdata/" + name) && SubstitutionMatrix.BuiltInNames.Contains(name, StringComparer.Ordinal) && SubstitutionMatrix.TryGet(name, out var table))
+            return new SubstitutionScoring(table);
+        try
         {
-            string[] t = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
-            if (t.Length != header.Length + 1 || t[0].Length != 1)
-                return null;
-            for (int i = 0; i < header.Length; i++)
-            {
-                if (!int.TryParse(t[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v))
-                    return null;
-                scores[(char.ToUpperInvariant(t[0][0]), char.ToUpperInvariant(header[i][0]))] = v;
-            }
+            return real ? EmbossMatrixf.NewFile(name, files, ctx.Warn) : EmbossMatrix.NewFile(name, files, ctx.Warn);
         }
-
-        string alphabet = string.Concat(header.Select(h => char.ToUpperInvariant(h[0])));
-        var matrix = new int[alphabet.Length, alphabet.Length];
-        for (int i = 0; i < alphabet.Length; i++)
-            for (int j = 0; j < alphabet.Length; j++)
-                matrix[i, j] = scores.GetValueOrDefault((alphabet[i], alphabet[j]));
-        return new SubstitutionMatrix(name, alphabet, matrix);
+        catch (EmbossProgramFatalException e)
+        {
+            fatal = EmbossProgramBase.Fatal(ctx, e.Message);
+            return null;
+        }
     }
+
+    /// <summary>The matrix the alignment writer needs: the table of a comparison matrix, or the same matrix over characters (the name and the symbols) with the matrix of the library that decides the statistics.</summary>
+    private static (SubstitutionMatrix Matrix, IEmbossScoring? Scoring) WriterMatrix(IEmbossScoring read) =>
+        read is SubstitutionScoring table ? (table.Matrix, null) : (read.ToSubstitutionMatrix(), read);
 
     private sealed class WordGroup
     {
@@ -79,7 +66,9 @@ public static partial class EmbossPairwisePrograms
         var trgAll = EmbossProgramBase.Open("wordfinder", a, files, ctx, protein ? "stopprotein" : "nucleotide", "bsequence");
         if (trgAll is null)
             return EmbossProgramBase.Died(ctx, "bsequence");
-        SubstitutionMatrix matrix;
+        IEmbossScoring matrix;
+        SubstitutionMatrix writerMatrix;
+        IEmbossScoring? writerScoring;
         float gapopen, gapextend;
         int width, wordlen, limitmatch, limitalign, lowmatch, lowalign;
         EmbossAlignArgs.Opened? align;
@@ -88,7 +77,9 @@ public static partial class EmbossPairwisePrograms
         try
         {
             string matrixName = a.Raw("datafile") ?? (protein ? "EBLOSUM62" : "EDNAFULL");
-            var read = ReadMatrix(matrixName, files);
+            var read = ReadMatrix(matrixName, files, ctx, real: true, out var fatal);
+            if (fatal is not null)
+                return fatal;
             if (read is null)
             {
                 ctx.Error($"Unable to read matrix '{matrixName}'");
@@ -96,6 +87,7 @@ public static partial class EmbossPairwisePrograms
             }
 
             matrix = read;
+            (writerMatrix, writerScoring) = WriterMatrix(read);
             gapopen = a.FloatClamped("gapopen", 30.0f, 0.0f, 1000.0f, ctx);
             gapextend = a.FloatClamped("gapextend", 1.5f, 0.0f, 10.0f, ctx);
             width = a.IntClamped("width", 16, 1, int.MaxValue, ctx);
@@ -106,7 +98,7 @@ public static partial class EmbossPairwisePrograms
             lowalign = a.IntClamped("lowalign", 0, 0, int.MaxValue, ctx);
             string fmtName = a.RawAssoc("outfile", "aformat") ?? "simple";
             bool plain = EmbossAlignmentWriter.TryParseFormat(fmtName, out var parsed) && parsed is EmbossAlignFormat.Match or EmbossAlignFormat.Score;       // the match and score writers have no matrix and no gap penalties (ajAlignDefineCC)
-            align = EmbossAlignArgs.Open(a, ctx, "outfile", "wordfinder", "simple", baseName, EmbossRunEnvironment.Current.RunDate ?? DateTime.Now, files, plain ? null : matrix, plain ? null : (double)gapopen, plain ? null : (double)gapextend);
+            align = EmbossAlignArgs.Open(a, ctx, "outfile", "wordfinder", "simple", baseName, EmbossRunEnvironment.Current.RunDate ?? DateTime.Now, files, plain ? null : writerMatrix, plain ? null : (double)gapopen, plain ? null : (double)gapextend, scoring: plain ? null : writerScoring);
             if (align is null)
                 return EmbossProgramBase.Died(ctx, "outfile");
             errfile = a.Raw("errfile") ?? "wordfinder.error";

@@ -498,7 +498,7 @@ public sealed partial class EmbossSeqin
             if (nexus.TaxLabels is { } labels)
             {
                 for (int j = 0; j < st.Nseq; j++)
-                    st.Names[j] = j < labels.Count ? labels[j] : throw new InvalidOperationException("The reference program reads past the end of the taxa labels.");
+                    st.Names[j] = TaxLabelAt(labels, j);
             }
 
             _nexusData = st;
@@ -521,9 +521,9 @@ public sealed partial class EmbossSeqin
             var names = d.Nexus.TaxLabels;
             for (int j = 0; j < d.Nseq; j++)
             {
-                if (names is null || j >= names.Count)
+                if (names is null)
                     throw new InvalidOperationException("The reference program reads past the end of the taxa labels.");
-                d.Names[j] = names[j];
+                d.Names[j] = TaxLabelAt(names, j);
             }
         }
 
@@ -539,4 +539,8 @@ public sealed partial class EmbossSeqin
 
         return true;
     }
+
+    // ajNexusGetTaxa: the array of the labels ends with a NULL entry, so the label after the last one is read as NULL (the name stays empty: valgrind-clean, B09 WP112b); a read further is past the array
+    private static string? TaxLabelAt(List<string> labels, int j) =>
+        j < labels.Count ? labels[j] : j == labels.Count ? null : throw new InvalidOperationException("The reference program reads past the end of the taxa labels.");
 }

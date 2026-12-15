@@ -170,6 +170,27 @@ public static partial class EmbossConsensus
     public static string EmbossConsensusCore(
         List<string> rows, ConsensusResidueType residueType, float? plurality, int identity, float? setcase, IReadOnlyList<float>? weights,
         bool gaps, bool keepCase, bool writeAsNucleotide, SubstitutionMatrix? matrixOverride, string paramName)
+        => EmbossConsensusScored(rows, residueType, plurality, identity, setcase, weights, gaps, keepCase, writeAsNucleotide, matrixOverride is null ? null : new SubstitutionScoring(matrixOverride), paramName);
+
+    /// <summary>
+    /// <see cref="EmbossConsensusCore"/> with the matrix as the program holds it (<c>ajMatrixNewFile</c>: the conversion table of the matrix gives the code of a residue, the score of two codes is <c>matrix[m1][m2]</c>: B09 WP112b, F445);
+    /// a row of the matrix that does not exist is read past the array (<see cref="InvalidOperationException"/>).
+    /// </summary>
+    /// <param name="rows">The materialised, equal-length sequence rows.</param>
+    /// <param name="residueType">Nucleotide or protein scoring of the rows.</param>
+    /// <param name="plurality"><c>-plurality</c>.</param>
+    /// <param name="identity"><c>-identity</c>.</param>
+    /// <param name="setcase"><c>-setcase</c>.</param>
+    /// <param name="weights">One weight per row (null = all 1).</param>
+    /// <param name="gaps">A gap counts as a residue.</param>
+    /// <param name="keepCase">Keep the case of the input letters.</param>
+    /// <param name="writeAsNucleotide">The consensus is written through <c>ajSeqSetNuc</c>.</param>
+    /// <param name="scoringOverride">The matrix of the program; null = EDNAFULL for a nucleotide set, EBLOSUM62 otherwise.</param>
+    /// <param name="paramName">Parameter name reported by the argument exceptions of the calling program.</param>
+    /// <param name="setNucleotide"><c>ajSeqsetIsNuc</c> of the set (the type of the set decides the matrix and the character of no consensus) when <paramref name="residueType"/> is <see cref="ConsensusResidueType.Auto"/>: every member is typed on its own when it is read (B09 WP112b, F446); null = the type of the first row.</param>
+    public static string EmbossConsensusScored(
+        List<string> rows, ConsensusResidueType residueType, float? plurality, int identity, float? setcase, IReadOnlyList<float>? weights,
+        bool gaps, bool keepCase, bool writeAsNucleotide, IEmbossScoring? scoringOverride, string paramName, bool? setNucleotide = null)
     {
         int nseqs = rows.Count;
 
@@ -199,25 +220,11 @@ public static partial class EmbossConsensus
         float fsetcase = setcase ?? totalWeight / 2f;
 
         bool nucleotide = residueType == ConsensusResidueType.Auto
-            ? EmbossSequenceReader.IsNucleotide(rows[0])
+            ? setNucleotide ?? EmbossSequenceReader.IsNucleotide(rows[0])
             : residueType == ConsensusResidueType.Nucleotide;
-        var table = matrixOverride ?? (nucleotide ? SubstitutionMatrix.EdnaFull : SubstitutionMatrix.Blosum62);
-        string labels = table.Alphabet;
-        var matrix = new int[labels.Length, labels.Length];
-        for (int a = 0; a < labels.Length; a++)
-            for (int b = 0; b < labels.Length; b++)
-                matrix[a, b] = table.GetScore(labels[a], labels[b]);
+        var scoring = scoringOverride ?? new SubstitutionScoring(nucleotide ? SubstitutionMatrix.EdnaFull : SubstitutionMatrix.Blosum62);
         char nocon = nucleotide ? 'N' : 'X';
-
-        // ajSeqcvtNewStr: label i → code i + 1 (both cases); every other character → 0.
-        var codeOf = new int[128];
-        for (int i = 0; i < labels.Length; i++)
-        {
-            codeOf[char.ToUpperInvariant(labels[i])] = i + 1;
-            codeOf[char.ToLowerInvariant(labels[i])] = i + 1;
-        }
-
-        int matsize = labels.Length + 1;
+        int matsize = scoring.Size;
 
         var chars = NormalizedAlignmentChars(rows, residueType, nucleotide, paramName, keepCase);
         int mlen = rows[0].Length;
@@ -226,7 +233,7 @@ public static partial class EmbossConsensus
         {
             codes[s] = new int[mlen];
             for (int k = 0; k < mlen; k++)
-                codes[s][k] = codeOf[chars[s][k]];
+                codes[s][k] = scoring.CodeK(chars[s][k]);
         }
 
         var identical = new float[matsize];
@@ -255,7 +262,7 @@ public static partial class EmbossConsensus
                     int m2 = codes[j][k];
                     if (m1 != 0 && m2 != 0)
                     {
-                        float mv = matrix[m1 - 1, m2 - 1];
+                        float mv = scoring.Score(m1, m2);
                         float contri = mv * w[j] + score[i];
                         float contrj = mv * w[i] + score[j];
                         score[i] = contri;
@@ -284,7 +291,7 @@ public static partial class EmbossConsensus
                 for (int j = 0; j < nseqs; j++)
                 {
                     int m2 = codes[j][k];
-                    if (m1 != 0 && m2 != 0 && matrix[m1 - 1, m2 - 1] > 0)
+                    if (m1 != 0 && m2 != 0 && scoring.Score(m1, m2) > 0)
                         matching[m1] += w[j];
                     if (gaps && m1 == 0 && m2 == 0)
                         matching[m1] += w[j];
