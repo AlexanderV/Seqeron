@@ -1,0 +1,81 @@
+R	engine	e_input_length	10000000 bytes in the text file, 10000000 symbols in the container		fasta_dna_10m_lower-n10000000 equal
+R	engine	e_container	n 10000000, POS_WIDTH 4, format minor 1, header node count 16229747, LRS depth 25 at rank 5509525		fasta_dna_10m_lower-n10000000
+R	engine	e_open_s	0.011651306	s	fasta_dna_10m_lower-n10000000 SuffixIndexFactory.OpenIndex at the level Header, access Checked
+R	engine	e_support_Count	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_ExtendRight	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_ExtendLeft	Degraded		fasta_dna_10m_lower-n10000000 O(width of the locus interval): reads SA, the text and ISA over the interval, then one range minimum; needs ISA (4 B/char), so for a container it is available up to 268435456 symbols; builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_LazyLocate	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_TextAccess	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_Parent	Degraded		fasta_dna_10m_lower-n10000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Child	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_SuffixLink	Degraded		fasta_dna_10m_lower-n10000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_StringDepth	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_SuffixArrayAccess	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_InverseSuffixArrayAccess	Degraded		fasta_dna_10m_lower-n10000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_LcpAccess	Native		fasta_dna_10m_lower-n10000000
+R	engine	e_support_Lcp	Degraded		fasta_dna_10m_lower-n10000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Lca	Degraded		fasta_dna_10m_lower-n10000000 builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_total	1500	queries	fasta_dna_10m_lower-n10000000 the S1 set: lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+R	engine	e_set_sha256	17ade9405daa4e3ece2cd31cbe93989a49c8eaf3165aea98c6d9b30ee03a1dd6		fasta_dna_10m_lower-n10000000 SHA-256 of the lengths, origins and bytes of the S1 set: equal to q_set_sha256 of `sesa handoff queries` for the same text and parameters
+R	engine	e_lrs_s	0.001878736	s	fasta_dna_10m_lower-n10000000
+R	engine	e_lrs_length	25	symbols	fasta_dna_10m_lower-n10000000
+R	engine	e_lrs_header_depth	25	symbols	fasta_dna_10m_lower-n10000000
+R	engine	e_oracle_scan_s	0.167860405	s	fasta_dna_10m_lower-n10000000 one pass over 10000000 symbols, 5 lengths, 1541 queries
+R	engine	e_oracle_hits_total	1186	occurrences	fasta_dna_10m_lower-n10000000 of the queries of the S1 set together: equal to q_oracle_hits_total of the S1 step
+R	engine	e_queries_s	0.215605644	s	fasta_dna_10m_lower-n10000000 count, exists, locate with paging and the 32-bit members of every query of the S1 set
+R	engine	e_navigation_s	0.273880633	s	fasta_dna_10m_lower-n10000000 60 descents, 1005 ranks, 200 pairs
+R	engine	e_traverse_nodes	16229747	nodes	fasta_dna_10m_lower-n10000000
+R	engine	e_traverse_leaves	10000001	nodes	fasta_dna_10m_lower-n10000000
+R	engine	e_traverse_depth	25	symbols	fasta_dna_10m_lower-n10000000
+R	engine	e_traverse_status	ok		fasta_dna_10m_lower-n10000000
+R	engine	e_traverse_s	1.12121373	s	fasta_dna_10m_lower-n10000000
+R	engine	e_walk_mode	full		fasta_dna_10m_lower-n10000000 every node of the tree through GetChildren
+R	engine	e_walk_nodes	16229747	nodes	fasta_dna_10m_lower-n10000000
+R	engine	e_walk_leaves	10000001	nodes	fasta_dna_10m_lower-n10000000
+R	engine	e_walk_depth	25	symbols	fasta_dna_10m_lower-n10000000
+R	engine	e_walk_s	1.52378534	s	fasta_dna_10m_lower-n10000000
+R	engine	e_op_count_checks	2481	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_count_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_descent_checks	1440	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_descent_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_enumerate_checks	1500	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_enumerate_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_exists_checks	3000	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_exists_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_int32_checks	3000	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_int32_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lca_checks	200	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lca_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lcp_checks	200	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lcp_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lcpat_checks	1005	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lcpat_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_locate_checks	2686	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_locate_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lrs_checks	5	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_lrs_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_open_checks	3	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_open_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_oracle_checks	1	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_oracle_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_paging_checks	6000	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_paging_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_parent_child_checks	115	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_parent_child_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_rankof_checks	1005	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_rankof_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_suffix_link_checks	23	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_suffix_link_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_suffixat_checks	1005	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_suffixat_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_traverse_checks	3	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_traverse_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_op_walk_checks	28689241	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_op_walk_mismatches	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_int32_refused	0	calls	fasta_dna_10m_lower-n10000000 32-bit members that refused by name above the 32-bit surface (REPORTED; within it a refusal is a mismatch)
+R	engine	e_checks_total	28712913	checks	fasta_dna_10m_lower-n10000000
+R	engine	e_mismatches_total	0	mismatches	fasta_dna_10m_lower-n10000000
+R	engine	e_rssanon_peak_mb	107.97056	MB	fasta_dna_10m_lower-n10000000 this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)
+R	engine	e_seconds	3.367028899	s	fasta_dna_10m_lower-n10000000 the whole step
+R	engine	e_status	ok		fasta_dna_10m_lower-n10000000
+R	engine	e_result	PASS		fasta_dna_10m_lower-n10000000 every answer equals the oracle's or is the documented refusal

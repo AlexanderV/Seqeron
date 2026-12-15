@@ -1,0 +1,7 @@
+format=e8-gen-v1
+generator=genome-like family of ADR-004 (Families.GenomeLike), streamed
+n=540000000
+seed=20240002
+alphabet=ACGNT
+counts=133424905,134127203,133925301,4590000,133932591
+sha256=6493088def945d4029f326cca434a3760fcccd764cb1c87f6c6383879769191b

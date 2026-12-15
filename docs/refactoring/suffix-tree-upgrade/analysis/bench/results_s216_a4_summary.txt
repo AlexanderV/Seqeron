@@ -1,0 +1,33 @@
+# A4: the package-end list at the head 50c87656 (run_package_end_policy.sh python workflow build default checked); no production code changed, so the default and the checked set are the list (as S2.15b)
+## python (analysis/ci unittest discover)
+----------------------------------------------------------------------
+Ran 63 tests in 0.967s
+
+OK
+## workflow (check_deep_workflow.py)
+all checks hold
+## Release build
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:49.21
+## default set
+Passed!  - Failed:     0, Passed: 14901, Skipped:    39, Total: 14940, Duration: 26 m 13 s - SuffixTree.Esa.Tests.dll (net10.0)
+## checked build (-p:EsaBounds=true, ESA_EXPECT_BOUNDS=true)
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:03.66
+Passed!  - Failed:     0, Passed: 14920, Skipped:    20, Total: 14940, Duration: 24 m 59 s - SuffixTree.Esa.Tests.dll (net10.0)
+## skip accounting of the checked set
+### Skip accounting (checked build)
+
+- results in the run: 16193
+- executed: 14920
+- skipped (ignore rows of the list): 20
+- explicit, not selected: 1253
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1253 explicit not selected)

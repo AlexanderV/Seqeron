@@ -1,0 +1,15 @@
+R	handoff	q_input_length	10000000 bytes in the input, 10000000 symbols in the container		dna-n10000000 equal
+R	handoff	q_total	1500		dna-n10000000 lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+R	handoff	q_present	900		dna-n10000000 cut from the text
+R	handoff	q_absent	600		dna-n10000000 random strings over the alphabet
+R	handoff	q_set_sha256	17ade9405daa4e3ece2cd31cbe93989a49c8eaf3165aea98c6d9b30ee03a1dd6		dna-n10000000 SHA-256 of the lengths, origins and bytes of the set: equal on every machine for the same text and parameters
+R	handoff	q_set_s	0.013457868		dna-n10000000 seconds to cut the set
+R	handoff	q_oracle_scan_s	0.077973481		dna-n10000000 one pass over 10000000 symbols, 3 lengths
+R	handoff	q_oracle_hits_total	1186		dna-n10000000 occurrences of all queries together
+R	handoff	q_oracle_present_without_hit	0		dna-n10000000 a query cut from the text that the scan does not find (0 unless the oracle is wrong)
+R	handoff	q_locate_skipped_over_cap	0		dna-n10000000 queries with more than 1000 occurrences: counts compared, positions not
+R	handoff	q_sa_s	0.080676922		dna-n10000000 binary searches over the suffix array of the container and the input text
+R	handoff	q_sa_mismatches	0		dna-n10000000 count, exists and locate answers of the search that differ from the oracle
+R	handoff	q_engine_status	skipped		dna-n10000000 ok: the engine answered; not_applicable: the container is above the 32-bit surface (a text of 2^31 - 1 symbols or more); skipped: switched off
+R	handoff	q_engine_mismatches	0		dna-n10000000 the engine did not answer
+R	handoff	q_result	PASS		dna-n10000000 every answer equals the oracle's

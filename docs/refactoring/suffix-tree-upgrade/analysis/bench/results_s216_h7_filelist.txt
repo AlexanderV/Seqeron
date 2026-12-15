@@ -1,0 +1,9 @@
+# H7: s2_filelist.py at the head 50c87656
+image file list: 9290 tracked files, 908 in the build context, 4 COPY sources, 3 published project(s), 20 files used by the scripts, 2 image target(s)
+RESULT: OK
+exit 0
+# with --closure (analysis/e8/check_docker_context.py --static-only over the Dockerfile)
+image file list: 9290 tracked files, 908 in the build context, 4 COPY sources, 3 published project(s), 20 files used by the scripts, 2 image target(s)
+static closure (analysis/e8/check_docker_context.py --static-only): ok
+RESULT: OK
+exit 0

@@ -1,0 +1,10 @@
+# A5 at the head 50c87656 (the commit before the one that adds these results and the hand-off record)
+# 1. git grep -nw 'Tick\|beforeRemove\|afterOpen\|EsaBuildSeam\|BuildWith' -- src apps  (expect 0 lines)
+lines: 0
+# 2. git diff 9b22dfdc HEAD --stat -- src apps tests  (expect empty: no production code, no test changed)
+files: 0
+# 3. the public API: no file of src/ changed, so no public member was added or changed; the files of the API snapshot that changed:
+count: 0
+# 4. the private text: the lines added by the package since 9b22dfdc (outside PROGRESS-S2.md, which is read by eye) and every file of results_s216_* are searched for these classes; the patterns are not written here (writing them would put them in a repository file). Matches per class:
+the repository owner's login: 0; an e-mail address (a Python decorator is not one): 0; a model identifier: 0; the account directory, a path of the session's scratch area, the brief's path or a session id: 0; a phrase naming the owner's device: 0
+results files (the run directories included): owner login 0, e-mail 0, model identifier 0, account directory or scratch area 0

@@ -1,0 +1,53 @@
+M	start	0.0201
+M	scanned	0.7454
+M	created	0.7500
+M	packed	3.1514
+M	ph1	3.1621
+M	rank-written	11.1105
+M	ph23	11.1240
+M	sa-built	58.2508
+M	b1	58.2568
+M	b2	69.1690
+M	b3	96.4496
+M	lcp-placed	96.4714
+M	lcp-child-built	118.8552
+M	info-written	118.8586
+M	checksummed	120.0638
+M	header-written	120.0718
+M	header-synced	120.0726
+M	magic-written	120.0727
+R	resume	total_s	120.058666004	s	genome-n520000000-core resume False fsync True threads 4
+R	resume	wall_s	120.070243288	s	genome-n520000000-core
+R	resume	scan_s	0.722868702	s	genome-n520000000-core
+R	resume	pack_s	2.400466951	s	genome-n520000000-core
+R	resume	ph1_s	7.960669167	s	genome-n520000000-core
+R	resume	ph23_s	47.119735402	s	genome-n520000000-core
+R	resume	ph45_s	60.59927066	s	genome-n520000000-core
+R	resume	bwt_s	0	s	genome-n520000000-core
+R	resume	psi_s	0	s	genome-n520000000-core
+R	resume	crc_s	1.208154291	s	genome-n520000000-core
+R	resume	seal_s	0.010073958	s	genome-n520000000-core
+R	resume	n	520000000	symbols	genome-n520000000-core sigma 5
+R	resume	sort_partition_thread_s	42.005064860000005	s	genome-n520000000-core PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	98.24730599	s	genome-n520000000-core PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	1090	buckets	genome-n520000000-core 1025 leaves, 65 partitions, depth 2
+R	resume	dcs_levels	1	levels	genome-n520000000-core names unique at level 0: False
+R	resume	file_size	4935487728	bytes	genome-n520000000-core LCP U8
+R	resume	overflow_pairs	7558686	pairs	genome-n520000000-core entries of the LCP overflow list
+R	resume	scratch_peak	6240000000	bytes	genome-n520000000-core the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	150835876	bytes	genome-n520000000-core the largest peak of the native buffers of any stage
+R	resume	grown_bytes	60473071	bytes	genome-n520000000-core the file grew behind its reserved length, growth Filled, creation Preallocated
+R	resume	crc_hardware	yes	bool	genome-n520000000-core the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	12.460032	MB	genome-n520000000-core
+R	resume	rssanon_ph1_mb	313.647104	MB	genome-n520000000-core
+R	resume	rssanon_ph23_mb	259.919872	MB	genome-n520000000-core
+R	resume	rssanon_ph45_mb	317.698048	MB	genome-n520000000-core
+R	resume	rssanon_seal_mb	177.840128	MB	genome-n520000000-core
+R	resume	counted_read	17814124004	bytes	genome-n520000000-core
+R	resume	counted_write	14694062504	bytes	genome-n520000000-core
+R	resume	counted_mapped_write	5002499057	bytes	genome-n520000000-core
+R	resume	counted_flushes	2	calls	genome-n520000000-core fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	38568680	sectors	genome-n520000000-core over the call (512 B)
+R	resume	dev_sectors_written_synced	38568976	sectors	genome-n520000000-core until the end of a sync after the call
+R	resume	dev_sectors_read	80	sectors	genome-n520000000-core
+R	resume	rssanon_peak_mb	317.698048	MB	genome-n520000000-core verdict Within

@@ -1,0 +1,83 @@
+M	start	0.0176
+M	scanned	0.7201
+M	created	1.0734
+M	packed	2.6102
+M	ph1	2.6146
+M	rank-written	4.6646
+M	ph23	4.7251
+M	sa-built	44.3055
+M	b1	44.3118
+M	b2	55.4040
+M	b3	80.7305
+M	lcp-placed	80.7322
+M	lcp-child-built	102.4176
+M	bwt-built	123.1553
+M	psi-built	128.6819
+M	info-written	128.6902
+M	checksummed	130.2529
+M	header-written	130.2580
+M	header-synced	130.2586
+M	magic-written	130.2588
+R	resume	total_s	130.249395709	s	dna-n500000000 resume True fsync True threads 4
+R	resume	wall_s	130.259865989	s	dna-n500000000
+R	resume	scan_s	0.699514723	s	dna-n500000000
+R	resume	pack_s	1.487248202	s	dna-n500000000
+R	resume	ph1_s	2.0642162059999998	s	dna-n500000000
+R	resume	ph23_s	39.028234294	s	dna-n500000000
+R	resume	ph45_s	57.564290189	s	dna-n500000000
+R	resume	bwt_s	20.602645876	s	dna-n500000000
+R	resume	psi_s	4.747465458	s	dna-n500000000
+R	resume	crc_s	1.565696154	s	dna-n500000000
+R	resume	seal_s	0.008774646	s	dna-n500000000
+R	resume	n	500000000	symbols	dna-n500000000 sigma 4
+R	resume	sort_partition_thread_s	37.234583083000004	s	dna-n500000000 PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	73.79457685300001	s	dna-n500000000 PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	1055	buckets	dna-n500000000 990 leaves, 65 partitions, depth 2
+R	resume	dcs_levels	1	levels	dna-n500000000 names unique at level 0: True
+R	resume	file_size	6625019137	bytes	dna-n500000000 LCP U8
+R	resume	overflow_pairs	0	pairs	dna-n500000000 entries of the LCP overflow list
+R	resume	scratch_peak	6000000000	bytes	dna-n500000000 the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	144614520	bytes	dna-n500000000 the largest peak of the native buffers of any stage
+R	resume	grown_bytes	0	bytes	dna-n500000000 the file grew behind its reserved length, growth none, creation Preallocated
+R	resume	crc_hardware	yes	bool	dna-n500000000 the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	12.525568	MB	dna-n500000000
+R	resume	rssanon_ph1_mb	65.990656	MB	dna-n500000000
+R	resume	rssanon_ph23_mb	101.093376	MB	dna-n500000000
+R	resume	rssanon_ph45_mb	165.548032	MB	dna-n500000000
+R	resume	rssanon_ph6_mb	28.798976	MB	dna-n500000000
+R	resume	rssanon_seal_mb	26.877952	MB	dna-n500000000
+R	resume	counted_read	19628965673	bytes	dna-n500000000
+R	resume	counted_write	14128912478	bytes	dna-n500000000
+R	resume	counted_mapped_write	7189451463	bytes	dna-n500000000
+R	resume	counted_flushes	14	calls	dna-n500000000 fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	41605472	sectors	dna-n500000000 over the call (512 B)
+R	resume	dev_sectors_written_synced	41605688	sectors	dna-n500000000 until the end of a sync after the call
+R	resume	dev_sectors_read	183296	sectors	dna-n500000000
+R	resume	rssanon_peak_mb	165.548032	MB	dna-n500000000 verdict Within
+R	resume	skipped		stages	dna-n500000000
+R	resume	state_found	no	bool	dna-n500000000 no state file
+R	resume	verify_s	0.000894953	s	dna-n500000000 state parsed and the outputs of the skipped stages verified (CRC-32C)
+R	resume	clear_scanned_bytes	0	bytes	dna-n500000000 read and compared with zero: the container outside the ranges of the kept stages
+R	resume	clear_bytes	0	bytes	dna-n500000000 of those, written as zeros (units of 4096 bytes that held a non-zero byte)
+R	resume	clear_s	0	s	dna-n500000000 the normalisation of the reopened container
+R	resume	state_writes	6	files	dna-n500000000
+R	resume	state_bytes	6070	bytes	dna-n500000000
+R	resume	ckpt_packed_fsync_s	0.000973725	s	dna-n500000000
+R	resume	ckpt_packed_crc_s	0.034552457	s	dna-n500000000 125000104 bytes
+R	resume	ckpt_packed_state_s	0.010782371	s	dna-n500000000
+R	resume	ckpt_ranks_fsync_s	0.000523499	s	dna-n500000000
+R	resume	ckpt_ranks_crc_s	0.016060531	s	dna-n500000000 64451200 bytes
+R	resume	ckpt_ranks_state_s	0.005536951	s	dna-n500000000
+R	resume	ckpt_sa_fsync_s	0.000158541	s	dna-n500000000
+R	resume	ckpt_sa_crc_s	0.543426328	s	dna-n500000000 2000000004 bytes
+R	resume	ckpt_sa_state_s	0.001294426	s	dna-n500000000
+R	resume	ckpt_lcp_fsync_s	0.000105468	s	dna-n500000000
+R	resume	ckpt_lcp_crc_s	0.54046048	s	dna-n500000000 2500000005 bytes
+R	resume	ckpt_lcp_state_s	0.001507382	s	dna-n500000000
+R	resume	ckpt_bwt_fsync_s	6.3012E-05	s	dna-n500000000
+R	resume	ckpt_bwt_crc_s	0.127802196	s	dna-n500000000 500000001 bytes
+R	resume	ckpt_bwt_state_s	0.004637949	s	dna-n500000000
+R	resume	ckpt_psi_fsync_s	0.000231824	s	dna-n500000000
+R	resume	ckpt_psi_crc_s	0.563824212	s	dna-n500000000 2000000004 bytes
+R	resume	ckpt_psi_state_s	0.001353855	s	dna-n500000000
+R	resume	ckpt_total_s	1.853295207	s	dna-n500000000 recording all stages

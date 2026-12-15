@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	fasta_dna_1m_nrec-n1001000 EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	0.511369849	s	fasta_dna_1m_nrec-n1001000 EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	0.526211413	s	fasta_dna_1m_nrec-n1001000 around the call (the validation and the facade included)
+R	sesa	scan_s	0.027626913	s	fasta_dna_1m_nrec-n1001000
+R	sesa	create_s	0.00107469	s	fasta_dna_1m_nrec-n1001000
+R	sesa	pack_s	0.023842139	s	fasta_dna_1m_nrec-n1001000
+R	sesa	ph1_s	0.04223333	s	fasta_dna_1m_nrec-n1001000
+R	sesa	ph23_s	0.072254475	s	fasta_dna_1m_nrec-n1001000
+R	sesa	ph45_s	0.271122843	s	fasta_dna_1m_nrec-n1001000
+R	sesa	bwt_s	0.021560814	s	fasta_dna_1m_nrec-n1001000
+R	sesa	psi_s	0.012874851	s	fasta_dna_1m_nrec-n1001000
+R	sesa	rmq_s	0	s	fasta_dna_1m_nrec-n1001000
+R	sesa	crc_s	0.007023677	s	fasta_dna_1m_nrec-n1001000
+R	sesa	seal_s	0.005756452	s	fasta_dna_1m_nrec-n1001000
+R	sesa	ph0_fraction	0.10064936777295214	scan + pack / total	fasta_dna_1m_nrec-n1001000 the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	fasta_dna_1m_nrec-n1001000 made to the callback
+R	sesa	docmap_records	4	records	fasta_dna_1m_nrec-n1001000 the record table (DOCMAP)
+R	sesa	n	1001000	symbols	fasta_dna_1m_nrec-n1001000 sigma 5, format minor 1
+R	sesa	file_size	13409672	bytes	fasta_dna_1m_nrec-n1001000 PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	12012000	bytes	fasta_dna_1m_nrec-n1001000
+R	sesa	threads_used	4	threads	fasta_dna_1m_nrec-n1001000 the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	31524888	bytes	fasta_dna_1m_nrec-n1001000 /proc/self/io over the call
+R	sesa	proc_wchar	20288459	bytes	fasta_dna_1m_nrec-n1001000
+R	sesa	proc_read_bytes	0	bytes	fasta_dna_1m_nrec-n1001000 block-layer reads charged to the process
+R	sesa	proc_write_bytes	35921920	bytes	fasta_dna_1m_nrec-n1001000 pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	0	sectors	fasta_dna_1m_nrec-n1001000 /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	31336	sectors	fasta_dna_1m_nrec-n1001000 over the call
+R	sesa	dev_sectors_written_synced	33840	sectors	fasta_dna_1m_nrec-n1001000 until the end of a sync after the call
+R	sesa	rssanon_peak_mb	35.405824	MB	fasta_dna_1m_nrec-n1001000 verdict Within

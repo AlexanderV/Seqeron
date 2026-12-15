@@ -1,0 +1,33 @@
+{
+ "cell": "prot_1m:mem:4",
+ "operation": "locate",
+ "head": "38e2e3b2",
+ "s1_head": "56456a72",
+ "procs_requested": 3,
+ "ab": {
+  "median": 1.0252,
+  "q25": 1.0066,
+  "q75": 1.0466,
+  "min": 1.0066,
+  "max": 1.0466,
+  "n": 3
+ },
+ "null": {
+  "median": 0.9704,
+  "q25": 0.9489,
+  "q75": 1.0491,
+  "min": 0.9489,
+  "max": 1.0491,
+  "n": 3
+ },
+ "host": {
+  "cpu_name": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cpu_model": "173",
+  "stepping": "1",
+  "l3": "504 MiB (1 instance)",
+  "cores": "4",
+  "kernel": "6.18.44-fc-v1782",
+  "runtime": "10.0.14",
+  "arch": "x86_64"
+ }
+}

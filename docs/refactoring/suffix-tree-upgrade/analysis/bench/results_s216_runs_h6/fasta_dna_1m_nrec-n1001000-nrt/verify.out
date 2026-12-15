@@ -1,0 +1,48 @@
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_files	pass		all seven files exist with the lengths of n, bits, lcpwidth and overflow
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_files_s	0.001002	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_meta	pass		n 1001000, sigma 5, 3 bits
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_meta_s	0.013603	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_text	pass		symbol counts equal the metadata, symbols below sigma, padding and the unused bits of the last byte are zero
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_text_s	0.015363	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_input	pass		the packed text equals the input symbol by symbol and its SHA-256 equals the metadata's
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_input_s	0.02249	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_sa_permutation	pass		SA[0] = n and the 1001001 entries are distinct and at most n
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_sa_permutation_s	0.132419	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_sa_order	pass		all 1001000 adjacent pairs of suffixes are in strict order (0 long pairs checked at their ends and by probes)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_sa_order_s	0.132419	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_lcp_values	pass		every stored LCP equals the common prefix of its adjacent pair (0 long pairs above the cap 65536), the overflow list matches the escapes
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_lcp_values_s	0.132419	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_lcp_width	pass		width 1 is the rule's choice (values >= 255: 745, >= 65535: 0)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_lcp_width_s	0	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_stats	pass		NODE_COUNT 1624953, internal 623951, LRS 999 at rank 751725, max LCP 999: recomputed from the LCP, the file is byte-identical to it
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_stats_s	0.031349	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_child	pass		all 1001000 written cells equal the lcp-interval definition (next links, up and down fields) and no other cell is set; stack peak 1000
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_child_s	0.031349	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_sha256	pass		SHA-256 of all seven files recorded
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_sha256_s	0.005428	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_n	1001000		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_bits	3		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_sigma	5		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_lcpwidth	1		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_overflow	745		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_lce_cap	65536		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_stack_cap	67108864		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_probes	16		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_long_pairs	0		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_lce_steps	1006389		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_escapes8	745		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_escapes16	0		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_stack_peak	1000		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_internal	623951		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_maxlcp	999		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_lrsdepth	999		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_fact_lrsrank	751725		number found by the verifier
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	sha256_pk	92b319351e25da70c017b7808bf69edc597bbd7f8c4c4949c3609f11247db256		SHA-256 of the payload of the section of out.sesa that plays '.pk'
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	sha256_pk_meta	96e887c55f2d1cc085973afdc030ace2d644ef711753260a1182dbe6f2f7d027		SHA-256 of the pk.meta text derived from the header of out.sesa
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	sha256_sa	8dcdc5a50f659ef6e3848aad3b0f07287b446a7cdd9a6abed640f60150c76caa		SHA-256 of the payload of the section of out.sesa that plays '.sa'
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	sha256_lcp	07087465054cd3902f3b7a30b18475aa48c094a17ba69e6566c084eb7abc36ec		SHA-256 of the payload of the section of out.sesa that plays '.lcp'
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	sha256_ovf	df73db40e2aa89bd231e5608af54f62bd00f1b1469c3b457292a8e1df8679429		SHA-256 of the payload of the section of out.sesa that plays '.ovf'
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	sha256_cld	785806d80911262d3610226ee3502f00186b064336dfac15d6d84bffa1cc6470		SHA-256 of the payload of the section of out.sesa that plays '.cld'
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	sha256_stats	9cdcfff3ab6a1c71404b4afe057e5c34d91c1a50662b4ac0b19a433638ac8214		SHA-256 of the stats text derived from the header of out.sesa
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_wall_s	0.249734	s	whole verification, 4 threads, LCE cap 65536
+R	E8	fasta_dna_1m_nrec-n1001000-nrt	verify_all	pass		11 of 11 checks passed; --no-child / --no-hash omit checks (a run for the gate G1 uses neither)

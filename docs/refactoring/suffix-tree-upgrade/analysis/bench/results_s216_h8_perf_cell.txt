@@ -1,0 +1,23 @@
+
+==== perf-cell: prot_1m in memory, 4 threads, locate; this head against the S1 head 56456a72; 3 process(es) and a null (05:10:46Z)
+tar: The following options were used after non-option arguments.  These options are positional and affect only arguments that follow them.  Please, rearrange them properly.
+tar: --exclude 'bin' has no effect
+tar: --exclude 'obj' has no effect
+tar: Exiting with failure status due to previous errors
+  building the Esa library of the S1 head, of this head, and the probe (offline: no package)
+  built in 34 s
+  host: Intel(R) Xeon(R) Processor @ 2.30GHz model 173 stepping 1 L3 504 MiB (1 instance) cores 4 kernel 6.18.44-fc-v1782 runtime 10.0.14
+perf-cell prot_1m:mem:4 locate, B / A against the S1 head: 1.0252 [q25 - q75 1.0066 - 1.0466, min - max 1.0066 - 1.0466] over 3 process(es); null 0.9704 over 3; host Intel(R) Xeon(R) Processor @ 2.30GHz model 173 stepping 1 L3 504 MiB (1 instance)
+
+==== form and checker (05:13:01Z)
+form: /tmp/stbench/s216/data_pf/form.json (0 run(s), 0 test set(s))
+S2 result check of /tmp/stbench/s216/data_pf/form.json (generated 2026-12-15T05:13:01Z, package commit unknown)
+environment
+  PASS    P1 native: kernel x86_64, image unknown, .NET process X64
+  PASS    X1 CRC-32C on the CPU instruction (Sse42.X64.Crc32), equal to the table path
+  info    4 cores, 16868556800 bytes of memory, cgroup 1, ext2/ext3/ext4, .NET 10.0.14, RssAnon source: proc
+  NOT RUN B1 the form has no run
+  PASS    PC1 REPORTED: prot_1m:mem:4 locate: 1.0252 [q25 - q75 1.0066 - 1.0466, min - max 1.0066 - 1.0466] over 3 process(es), null 0.9704, host Intel(R) Xeon(R) Processor @ 2.30GHz model 173 stepping 1 L3 504 MiB (1 instance) (fewer than 30 processes: only evidence that the step runs)
+tests
+SUMMARY: 3 PASS, 0 FAIL, 0 WARN, 0 N/A, 1 NOT RUN
+RESULT: INCOMPLETE (nothing failed; a required gate has no data)

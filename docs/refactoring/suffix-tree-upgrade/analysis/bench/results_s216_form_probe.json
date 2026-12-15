@@ -1,0 +1,4589 @@
+{
+ "form": "s2-handoff",
+ "form_version": 2,
+ "generated_utc": "2026-12-15T05:17:39Z",
+ "package_commit": "unknown",
+ "environment": {
+  "arch": "x86_64",
+  "image_arch": "unknown",
+  "process_arch": "X64",
+  "os_arch": "X64",
+  "emulation": "no",
+  "kernel": "6.18.44-fc-v1782",
+  "cores": 4,
+  "cpu_limit": "max",
+  "mem_total_bytes": 16868556800,
+  "cgroup_version": "1",
+  "cgroup_memory_limit": "14338273280",
+  "swap_total_bytes": 0,
+  "fs_type": "ext2/ext3/ext4",
+  "disk_free_bytes": 37571313664,
+  "disk_size_bytes": 270553174016,
+  "dotnet": "10.0.14",
+  "rssanon_source": "proc",
+  "preflight_result": "OK",
+  "in_container": "no",
+  "crc32c_hardware": true,
+  "crc32c_instruction": "Sse42.X64.Crc32",
+  "crc32c_check_value": "ok",
+  "crc32c_table_equals_hardware": true,
+  "vector128": true,
+  "vector256": true,
+  "os": "Ubuntu 24.04.5 LTS",
+  "plan": {
+   "n": 521900000,
+   "profile": "core",
+   "peak_bytes": 13977605000,
+   "text_bytes": 521900000,
+   "container_bytes": 4958050000,
+   "build_scratch_bytes": 6262800000,
+   "structure_scratch_bytes": 6262800000
+  }
+ },
+ "runs": {
+  "genome-n1000000000-core": {
+   "kind": "genome",
+   "n": 1000000000,
+   "threads": 4,
+   "psi": false,
+   "resume": true,
+   "fsync": true,
+   "input": {
+    "sha256": "e07a03323349279331393be478b1e176837b61660ca8c873625de0afa05db14e",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 1000000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 231.717599962,
+      "wall_s": 231.726947961,
+      "skipped": "",
+      "state_found": "no",
+      "rssanon_in_process_mb": 158.650368,
+      "rssanon_external_mb": 158.601216,
+      "samples": 2305,
+      "rssanon_phase_mb": {
+       "ph0": 12.750848,
+       "ph1": 106.479616,
+       "ph23": 134.074368,
+       "ph45": 158.650368,
+       "seal": 14.573568
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 1.431374466,
+     "create": 0.0,
+     "pack": 3.365828307,
+     "ph1": 11.063767357,
+     "ph23": 90.85812423600001,
+     "ph45": 120.272012007,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 2.253953914,
+     "seal": 0.009488196
+    },
+    "total_s_sum": 231.718,
+    "wall_s_sum": 231.727,
+    "container_bytes": 9504753888,
+    "lcp_kind": "U8",
+    "overflow_pairs": 16217372,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 34861722064,
+    "counted_write_bytes": 28861605305,
+    "scratch_peak_bytes": 12000000000,
+    "arena_peak_bytes": 148743288
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 158.650368,
+    "external_peak_mb": 158.601216,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 12000768000,
+    "total_peak_bytes_sampled": 21375787008,
+    "free_min_bytes": 15699279872,
+    "free_start_bytes": 37075136512
+   },
+   "container": {
+    "bytes": 9504753888,
+    "sha256": "2298da46f0005927fb4ecb3b0dc3315afa970b5616dd3d92498ac313c7bb0a1c",
+    "reference_key": "genome:1000000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 86.292132,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "1000000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "16217372",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "8106796",
+     "lce_steps": "7458154628",
+     "escapes8": "16217372",
+     "escapes16": "8106803",
+     "stack_peak": "5000000",
+     "internal": "661452320",
+     "maxlcp": "4999999",
+     "lrsdepth": "4999999",
+     "lrsrank": "752067055"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 375000064,
+      "sha256": "b38dd2bc63a0f3e07ddf65d8629e2a2775df47c670b9842ee102dc83c1917f5b",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 375004160,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 375004224,
+      "length": 40,
+      "sha256": "79ed26a428a3eebec4eb35ea0018a723ac10affd92da956a962fa0f54a71a9f3",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 375005184,
+      "length": 4000000004,
+      "sha256": "979fde9cf565a492e630deb509870793702a5fa10ddc1691a15f8e14b5f55b55",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 4375007232,
+      "length": 4000000004,
+      "sha256": "bba2e24835d7e8b6c238799aece33409c677dc7b310c29cfec2761e80dff6c5e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 8375007296,
+      "length": 204,
+      "sha256": "fd2e9a67a76a9811beabe54d48c3bc8905186e7ef6b081efc06641d9e8d64b4f",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 8375013376,
+      "length": 1000000001,
+      "sha256": "80f7bf405f3a92d3a3acf0755ce3633f889c161bdb574eaed2ed06d08d1a607d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 9375014912,
+      "length": 129738976,
+      "sha256": "610571a09aec78607fcb8394fc55ff6d4cd38497b158c358187fc4ae375434b1",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 1661452322,
+    "lrs_depth": 4999999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 1000000000,
+     "profile": "core",
+     "peak_bytes": 24950000000,
+     "text_bytes": 1000000000,
+     "container_bytes": 9500000000,
+     "build_scratch_bytes": 12000000000,
+     "structure_scratch_bytes": 12000000000
+    },
+    "step_peaks_bytes": {
+     "build": 21375787008,
+     "verify.run": 9629761536
+    },
+    "text_bytes": 1000000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 22375787008
+   }
+  },
+  "genome-n1000000000-core-o": {
+   "kind": "genome",
+   "n": 1000000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "e07a03323349279331393be478b1e176837b61660ca8c873625de0afa05db14e",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 1000000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 238.530637019,
+      "wall_s": 238.540839241,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 164.257792,
+      "rssanon_external_mb": 164.2496,
+      "samples": 2373,
+      "rssanon_phase_mb": {
+       "ph0": 12.51328,
+       "ph1": 109.039616,
+       "ph23": 132.68992,
+       "ph45": 164.257792,
+       "seal": 19.685376
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 1.546212842,
+     "create": 0.0,
+     "pack": 4.041713481,
+     "ph1": 11.813560339,
+     "ph23": 93.345770891,
+     "ph45": 124.882817112,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 2.243636958,
+     "seal": 0.007484086
+    },
+    "total_s_sum": 238.531,
+    "wall_s_sum": 238.541,
+    "container_bytes": 9504753888,
+    "lcp_kind": "U8",
+    "overflow_pairs": 16217372,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 34861722064,
+    "counted_write_bytes": 28861601680,
+    "scratch_peak_bytes": 12000000000,
+    "arena_peak_bytes": 148743288
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 164.257792,
+    "external_peak_mb": 164.2496,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 11994972160,
+    "total_peak_bytes_sampled": 21369991168,
+    "free_min_bytes": 15204515840,
+    "free_start_bytes": 36574609408
+   },
+   "container": {
+    "bytes": 9504753888,
+    "sha256": "2298da46f0005927fb4ecb3b0dc3315afa970b5616dd3d92498ac313c7bb0a1c",
+    "reference_key": "genome:1000000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 82.315603,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "1000000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "16217372",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "8106796",
+     "lce_steps": "7458154628",
+     "escapes8": "16217372",
+     "escapes16": "8106803",
+     "stack_peak": "5000000",
+     "internal": "661452320",
+     "maxlcp": "4999999",
+     "lrsdepth": "4999999",
+     "lrsrank": "752067055"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 375000064,
+      "sha256": "b38dd2bc63a0f3e07ddf65d8629e2a2775df47c670b9842ee102dc83c1917f5b",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 375004160,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 375004224,
+      "length": 40,
+      "sha256": "79ed26a428a3eebec4eb35ea0018a723ac10affd92da956a962fa0f54a71a9f3",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 375005184,
+      "length": 4000000004,
+      "sha256": "979fde9cf565a492e630deb509870793702a5fa10ddc1691a15f8e14b5f55b55",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 4375007232,
+      "length": 4000000004,
+      "sha256": "bba2e24835d7e8b6c238799aece33409c677dc7b310c29cfec2761e80dff6c5e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 8375007296,
+      "length": 204,
+      "sha256": "fd2e9a67a76a9811beabe54d48c3bc8905186e7ef6b081efc06641d9e8d64b4f",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 8375013376,
+      "length": 1000000001,
+      "sha256": "80f7bf405f3a92d3a3acf0755ce3633f889c161bdb574eaed2ed06d08d1a607d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 9375014912,
+      "length": 129738976,
+      "sha256": "610571a09aec78607fcb8394fc55ff6d4cd38497b158c358187fc4ae375434b1",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 1661452322,
+    "lrs_depth": 4999999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 1000000000,
+     "profile": "core",
+     "peak_bytes": 24950000000,
+     "text_bytes": 1000000000,
+     "container_bytes": 9500000000,
+     "build_scratch_bytes": 12000000000,
+     "structure_scratch_bytes": 12000000000
+    },
+    "step_peaks_bytes": {
+     "build": 21369991168,
+     "verify.run": 9629724672
+    },
+    "text_bytes": 1000000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 22369991168
+   }
+  },
+  "genome-n250000000-core": {
+   "kind": "genome",
+   "n": 250000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "9481fce191431121ff331fdaf3cf2b8926b49e10c8134b8db0a64c8c6843eb77",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 250000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 56.652259332,
+      "wall_s": 56.666931624,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 225.263616,
+      "rssanon_external_mb": 225.263616,
+      "samples": 564,
+      "rssanon_phase_mb": {
+       "ph0": 11.89888,
+       "ph1": 164.49536,
+       "ph23": 168.81664,
+       "ph45": 225.263616,
+       "seal": 88.977408
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.432588878,
+     "create": 0.0,
+     "pack": 1.03177732,
+     "ph1": 2.800212841,
+     "ph23": 21.485968706,
+     "ph45": 30.28302298,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 0.563467555,
+     "seal": 0.011648403
+    },
+    "total_s_sum": 56.652,
+    "wall_s_sum": 56.667,
+    "container_bytes": 2370656256,
+    "lcp_kind": "U8",
+    "overflow_pairs": 3361024,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 8577066668,
+    "counted_write_bytes": 7077038192,
+    "scratch_peak_bytes": 3000000000,
+    "arena_peak_bytes": 142582904
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 225.263616,
+    "external_peak_mb": 225.263616,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 3000074240,
+    "total_peak_bytes_sampled": 5343846400,
+    "free_min_bytes": 31980023808,
+    "free_start_bytes": 37323898880
+   },
+   "container": {
+    "bytes": 2370656256,
+    "sha256": "21477e41d87d2f97ea418f0efe07beaac5cd2fde3a775013bb2a6bc8ee0dbc55",
+    "reference_key": "genome:250000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 18.918402,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "250000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "3361024",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "1731795",
+     "lce_steps": "1746142674",
+     "escapes8": "3361024",
+     "escapes16": "1731802",
+     "stack_peak": "1250000",
+     "internal": "164888723",
+     "maxlcp": "1249999",
+     "lrsdepth": "1249999",
+     "lrsrank": "187627998"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 93750064,
+      "sha256": "9e6c8bae70db11c9ce74a500f18ad7d062acde2d9cc83840474f42f8fc883d5c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 93754176,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 93754240,
+      "length": 40,
+      "sha256": "d0fedef0283396f9147c48c19cdc364aad2cda9cda134e9188c326e9a014bd55",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 93757440,
+      "length": 1000000004,
+      "sha256": "f3efdf76e7e26272506291125e958cfaddc4b07ac86c75b6c8e9200198596749",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 1093758976,
+      "length": 1000000004,
+      "sha256": "f8ece54517273f3f63a11b6a6452e4a315282f613043e52dee5bd3c11a6c40b2",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 2093759040,
+      "length": 202,
+      "sha256": "53194bd4970fdd22f52ea41ab93816cb0163dfdfda95b60663a7cde0aa28fc1d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 2093764608,
+      "length": 250000001,
+      "sha256": "e25a6f13a234c3a3afc316236129ae1d99ef6833f484b7c24cd07e0a5fd2ab40",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 2343768064,
+      "length": 26888192,
+      "sha256": "6d7d8df8e21cceadb476fc7885ae9c72ade8838b4de0932177634f3ea10a035e",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 414888725,
+    "lrs_depth": 1249999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 250000000,
+     "profile": "core",
+     "peak_bytes": 7737500000,
+     "text_bytes": 250000000,
+     "container_bytes": 2375000000,
+     "build_scratch_bytes": 3000000000,
+     "structure_scratch_bytes": 3000000000
+    },
+    "step_peaks_bytes": {
+     "build": 5343846400,
+     "verify.run": 2401914880
+    },
+    "text_bytes": 250000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 5593846400
+   }
+  },
+  "genome-n500000000-core-r": {
+   "kind": "genome",
+   "n": 500000000,
+   "threads": 4,
+   "psi": false,
+   "resume": true,
+   "fsync": true,
+   "input": {
+    "sha256": "a61a428f2c34255cdae41fb89077be7528550b4efb745dd4031370359caeb2f7",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 500000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 113.227613539,
+      "wall_s": 113.238178049,
+      "skipped": "",
+      "state_found": "no",
+      "rssanon_in_process_mb": 304.484352,
+      "rssanon_external_mb": 304.484352,
+      "samples": 1127,
+      "rssanon_phase_mb": {
+       "ph0": 12.664832,
+       "ph1": 300.896256,
+       "ph23": 253.730816,
+       "ph45": 304.484352,
+       "seal": 166.293504
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.73929477,
+     "create": 0.0,
+     "pack": 1.827091444,
+     "ph1": 6.481780093999999,
+     "ph23": 42.123110935999996,
+     "ph45": 59.557851191,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.167156967,
+     "seal": 0.014532222
+    },
+    "total_s_sum": 113.228,
+    "wall_s_sum": 113.238,
+    "container_bytes": 4749367488,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7730968,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 17162519716,
+    "counted_write_bytes": 14162464456,
+    "scratch_peak_bytes": 6000000000,
+    "arena_peak_bytes": 145679780
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 304.484352,
+    "external_peak_mb": 304.484352,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6000144384,
+    "total_peak_bytes_sampled": 10687668224,
+    "free_min_bytes": 25887084544,
+    "free_start_bytes": 36574797824
+   },
+   "container": {
+    "bytes": 4749367488,
+    "sha256": "3b7d7be134d13fe1124e3217a584eb76cd001223ac75ec3e84cc80c9130ad0a6",
+    "reference_key": "genome:500000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 38.767121,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "500000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7730968",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "3856797",
+     "lce_steps": "3651272394",
+     "escapes8": "7730968",
+     "escapes16": "3856804",
+     "stack_peak": "2500000",
+     "internal": "329508907",
+     "maxlcp": "2499999",
+     "lrsdepth": "2499999",
+     "lrsrank": "375001684"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 187500064,
+      "sha256": "1dcd266d319ef41060989d640f491d4685f1c0ad0546fad516aee758d9cc9371",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 187504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 187504256,
+      "length": 40,
+      "sha256": "6937b17de687e10a6f599264e2c0f15ea6b5597e9bfa7c9e3b83c7f580e07964",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 187506688,
+      "length": 2000000004,
+      "sha256": "7f52e39d86a7db403b149f1b7ab2aceac355cd73c4f83f1abbcdca9b61b9dd4c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2187509760,
+      "length": 2000000004,
+      "sha256": "cce879143eba30f43c40049ff6ff377882d3382521189c64988be53d838fb289",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4187509824,
+      "length": 202,
+      "sha256": "6b045b5ef2c1cfbd3ff4a7c0be7c5b68c215f1cb7c70b305dfce86cd55372ddb",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4187516928,
+      "length": 500000001,
+      "sha256": "da77ecfdfc08b534db3b0f03789f65e7abf0cb9bdfc9e5f1fa2fdc8d7128630d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4687519744,
+      "length": 61847744,
+      "sha256": "4ce8bf5e35232dbad660f1ac77b994686ebf47d49b9d36c9cdb4f96afc563be8",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 829508909,
+    "lrs_depth": 2499999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 500000000,
+     "profile": "core",
+     "peak_bytes": 13475000000,
+     "text_bytes": 500000000,
+     "container_bytes": 4750000000,
+     "build_scratch_bytes": 6000000000,
+     "structure_scratch_bytes": 6000000000
+    },
+    "step_peaks_bytes": {
+     "build": 10687668224,
+     "verify.run": 4811874304
+    },
+    "text_bytes": 500000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11187668224
+   }
+  },
+  "genome-n510000000-core": {
+   "kind": "genome",
+   "n": 510000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "9dfab49da56f7d6b6046ad832f7012482e1235162b1709ee0d9459773c39deb7",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 510000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 120.972811656,
+      "wall_s": 120.98240619,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 312.541184,
+      "rssanon_external_mb": 312.541184,
+      "samples": 1204,
+      "rssanon_phase_mb": {
+       "ph0": 12.488704,
+       "ph1": 308.051968,
+       "ph23": 255.987712,
+       "ph45": 312.541184,
+       "seal": 172.924928
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.746581898,
+     "create": 0.0,
+     "pack": 1.719195048,
+     "ph1": 7.053031095,
+     "ph23": 46.639206256,
+     "ph45": 63.455958695,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.30769403,
+     "seal": 0.011552295
+    },
+    "total_s_sum": 120.973,
+    "wall_s_sum": 120.982,
+    "container_bytes": 4843927632,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7833354,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 17505099060,
+    "counted_write_bytes": 14445038904,
+    "scratch_peak_bytes": 6120000000,
+    "arena_peak_bytes": 148257844
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 312.541184,
+    "external_peak_mb": 312.541184,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6120165376,
+    "total_peak_bytes_sampled": 10901430272,
+    "free_min_bytes": 26162798592,
+    "free_start_bytes": 37064278016
+   },
+   "container": {
+    "bytes": 4843927632,
+    "sha256": "d6b352d58ef4e47000c5da4e0aef31f7157a2c78dec14c092da195bf45d0f212",
+    "reference_key": "genome:510000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 43.086074,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "510000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7833354",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "3941795",
+     "lce_steps": "3726887054",
+     "escapes8": "7833354",
+     "escapes16": "3941802",
+     "stack_peak": "2550000",
+     "internal": "335787826",
+     "maxlcp": "2549999",
+     "lrsdepth": "2549999",
+     "lrsrank": "383515085"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 191250064,
+      "sha256": "dc78f503b1a29998b7cd186ff05140bf787bea9c81692f43172418e766f58e3c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 191254208,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 191254272,
+      "length": 40,
+      "sha256": "6057b529eb4f93759f88686b3066e14d0e5827ed3f40a5203b145a7ce0458377",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 191254528,
+      "length": 2040000004,
+      "sha256": "a687916991d873b18aee866ad2e3a461b1e18257557a5812112ed03e78f7cac8",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2231255040,
+      "length": 2040000004,
+      "sha256": "94f782d3c57b38c63eb5c93d4dcad0a7e6b965bd981b48846224953c3ee46f8f",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4271255104,
+      "length": 202,
+      "sha256": "72de1d66deeedb46d27e020275fa108d589109a5bdc14085f4ab02a76ab69ac0",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4271259648,
+      "length": 510000001,
+      "sha256": "b7fe40425a18d4f3284a00d86608938d7eab8053a914c54ab658eeabf654636e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4781260800,
+      "length": 62666832,
+      "sha256": "778922239fffa84021f06a4bcc60b20e078d2bd0ff7a1ca6ef278219081f07f0",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 845787828,
+    "lrs_depth": 2549999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 510000000,
+     "profile": "core",
+     "peak_bytes": 13704500000,
+     "text_bytes": 510000000,
+     "container_bytes": 4845000000,
+     "build_scratch_bytes": 6120000000,
+     "structure_scratch_bytes": 6120000000
+    },
+    "step_peaks_bytes": {
+     "build": 10901430272,
+     "verify.run": 4907683840
+    },
+    "text_bytes": 510000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11411430272
+   }
+  },
+  "genome-n520000000-core": {
+   "kind": "genome",
+   "n": 520000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "f2217c85954ba7ce5984152d68d827fd318cc6b3b2148fabbd1954bb23f7daed",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 520000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 120.058666004,
+      "wall_s": 120.070243288,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 317.698048,
+      "rssanon_external_mb": 317.698048,
+      "samples": 1195,
+      "rssanon_phase_mb": {
+       "ph0": 12.460032,
+       "ph1": 313.647104,
+       "ph23": 259.919872,
+       "ph45": 317.698048,
+       "seal": 177.840128
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.722868702,
+     "create": 0.0,
+     "pack": 2.400466951,
+     "ph1": 7.960669167,
+     "ph23": 47.119735402,
+     "ph45": 60.59927066,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.208154291,
+     "seal": 0.010073958
+    },
+    "total_s_sum": 120.059,
+    "wall_s_sum": 120.07,
+    "container_bytes": 4935487728,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7558686,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 17814124004,
+    "counted_write_bytes": 14694062504,
+    "scratch_peak_bytes": 6240000000,
+    "arena_peak_bytes": 150835876
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 317.698048,
+    "external_peak_mb": 317.698048,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6240182272,
+    "total_peak_bytes_sampled": 11115204608,
+    "free_min_bytes": 25938829312,
+    "free_start_bytes": 37054078976
+   },
+   "container": {
+    "bytes": 4935487728,
+    "sha256": "59b007370316bf718776f39ba277100f4471336fe1743882a3e5ccc391a918f0",
+    "reference_key": "genome:520000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 41.752483,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "520000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7558686",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4026795",
+     "lce_steps": "3799820584",
+     "escapes8": "7558686",
+     "escapes16": "4026802",
+     "stack_peak": "520002",
+     "internal": "341932107",
+     "maxlcp": "2599999",
+     "lrsdepth": "2599999",
+     "lrsrank": "388422011"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 195000064,
+      "sha256": "2b693ce1a84253d12fa795e9d0ea3fb0c40d3361ab53ea143366fd99b2ee20de",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 195004160,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 195004224,
+      "length": 40,
+      "sha256": "e99b892c799dc052c87f6e9dd216e2daca905990cb5d678a72b02343a989ef59",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 195006464,
+      "length": 2080000004,
+      "sha256": "bd80f58df29cc29d51c592ae705434fa05a199173b8ddcf8b7ff925d57f473c5",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2275008512,
+      "length": 2080000004,
+      "sha256": "e19f66b0309d69f6bd61c67b4ecd46f49de2128a26f94f54a04e1bd43f8227c5",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4355008576,
+      "length": 202,
+      "sha256": "6a866df275fc0a198e3431247635e9274d0bab1c8f571b56703151b901d4f734",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4355014656,
+      "length": 520000001,
+      "sha256": "72607d6153d7bc6297d2a5e2eb51c288649caf1b6b14359e778a2ae35b87386e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4875018240,
+      "length": 60469488,
+      "sha256": "f32da314217643e107936044e4b5e2e938d6368b599f696662cc5d254f50c1c8",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 861932109,
+    "lrs_depth": 2599999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 520000000,
+     "profile": "core",
+     "peak_bytes": 13934000000,
+     "text_bytes": 520000000,
+     "container_bytes": 4940000000,
+     "build_scratch_bytes": 6240000000,
+     "structure_scratch_bytes": 6240000000
+    },
+    "step_peaks_bytes": {
+     "build": 11115204608,
+     "verify.run": 5000482816
+    },
+    "text_bytes": 520000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11635204608
+   }
+  },
+  "genome-n521000000-core": {
+   "kind": "genome",
+   "n": 521000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "f8f4c3ac3628d918cc8a2bff71c049056ca18266042826244ed6333831bda3db",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 521000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 120.859412339,
+      "wall_s": 120.868739997,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 154.112,
+      "rssanon_external_mb": 154.112,
+      "samples": 1203,
+      "rssanon_phase_mb": {
+       "ph0": 12.439552,
+       "ph1": 84.619264,
+       "ph23": 118.423552,
+       "ph45": 154.112,
+       "seal": 18.456576
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.752966288,
+     "create": 0.0,
+     "pack": 1.842205352,
+     "ph1": 4.705580361,
+     "ph23": 45.938025679,
+     "ph45": 66.445065529,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.133727229,
+     "seal": 0.008880129
+    },
+    "total_s_sum": 120.859,
+    "wall_s_sum": 120.869,
+    "container_bytes": 4947977480,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7947425,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18154864256,
+    "counted_write_bytes": 15028802752,
+    "scratch_peak_bytes": 6252000000,
+    "arena_peak_bytes": 144811128
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 154.112,
+    "external_peak_mb": 154.112,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6252208128,
+    "total_peak_bytes_sampled": 11136610304,
+    "free_min_bytes": 25913815040,
+    "free_start_bytes": 37050462208
+   },
+   "container": {
+    "bytes": 4947977480,
+    "sha256": "66d38ba771a5c5b209aece815749caea083d2ce1ba9bcefebd6344959bb3fe3d",
+    "reference_key": "genome:521000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 40.156771,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "521000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7947425",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4035295",
+     "lce_steps": "3810215659",
+     "escapes8": "7947425",
+     "escapes16": "4035302",
+     "stack_peak": "2605000",
+     "internal": "343058837",
+     "maxlcp": "2604999",
+     "lrsdepth": "2604999",
+     "lrsrank": "391526573"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 195375064,
+      "sha256": "94a27107d8dd2472c21e3cb27415e192f59680f5b5a694befbb8a18d2310f7af",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 195379200,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 195379264,
+      "length": 40,
+      "sha256": "090063bec8d70ae4908f95b764f134418f87479ceb2cebf4c2355d59267f1c56",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 195383296,
+      "length": 2084000004,
+      "sha256": "5b122dec3e279a8512040e73d866c96c6f84c9105a533fa9e74cc7c4c1b70fad",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2279387136,
+      "length": 2084000004,
+      "sha256": "2a8ffe1e6e38227c7276813181294a5be161819c51eda1e020effd826f01cb27",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4363387200,
+      "length": 202,
+      "sha256": "c4a3a7f7f534eab92a0b05c2eb5ec0c63ad4a21c6e673b343d4a1ffce716ce61",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4363395072,
+      "length": 521000001,
+      "sha256": "548d2973dfc8b742ea89417a4aff0e6e12831983eb2355734dba98039b298222",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4884398080,
+      "length": 63579400,
+      "sha256": "f5ed9669761fcafd4eb2d82e0e7732613b9da5af7d55895b535b93c208f4ffa1",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 864058839,
+    "lrs_depth": 2604999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 521000000,
+     "profile": "core",
+     "peak_bytes": 13956950000,
+     "text_bytes": 521000000,
+     "container_bytes": 4949500000,
+     "build_scratch_bytes": 6252000000,
+     "structure_scratch_bytes": 6252000000
+    },
+    "step_peaks_bytes": {
+     "build": 11136610304,
+     "verify.run": 5013094400
+    },
+    "text_bytes": 521000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11657610304
+   }
+  },
+  "genome-n521900000-core": {
+   "kind": "genome",
+   "n": 521900000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "45439c353b80d4c08644d6de2e20535f6e228b379fc0d50a2774869c6ee3f2af",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 521900000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 118.259264496,
+      "wall_s": 118.267997691,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 160.751616,
+      "rssanon_external_mb": 160.751616,
+      "samples": 1177,
+      "rssanon_phase_mb": {
+       "ph0": 12.521472,
+       "ph1": 88.776704,
+       "ph23": 122.568704,
+       "ph45": 160.751616,
+       "seal": 21.336064
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.789639992,
+     "create": 0.0,
+     "pack": 1.914295847,
+     "ph1": 5.060137038,
+     "ph23": 46.277668732,
+     "ph45": 62.974776816,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.200728271,
+     "seal": 0.008788564
+    },
+    "total_s_sum": 118.259,
+    "wall_s_sum": 118.268,
+    "container_bytes": 4956579752,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7969525,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18152643960,
+    "counted_write_bytes": 15021182072,
+    "scratch_peak_bytes": 6262800000,
+    "arena_peak_bytes": 144811128
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 160.751616,
+    "external_peak_mb": 160.751616,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6233489408,
+    "total_peak_bytes_sampled": 11126317056,
+    "free_min_bytes": 25922981888,
+    "free_start_bytes": 37049380864
+   },
+   "container": {
+    "bytes": 4956579752,
+    "sha256": "5f8ed0eba5ea63a6aef7f7dc24f9eca0c66fe1927c339fa233c1265b13f06b17",
+    "reference_key": "genome:521900000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 38.88236,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "521900000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7969525",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4042943",
+     "lce_steps": "3817109724",
+     "escapes8": "7969525",
+     "escapes16": "4042950",
+     "stack_peak": "521902",
+     "internal": "343387576",
+     "maxlcp": "2609499",
+     "lrsdepth": "2609499",
+     "lrsrank": "389585502"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 195712564,
+      "sha256": "4ba29e88f3a8a98d47959795c6e67c65a3710e785d1575101bd12a63e00642bc",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 195716672,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 195716736,
+      "length": 40,
+      "sha256": "4b4318ce85c1d6a63f779d670b459df33777e055ef40d1060a748ec5fb06e775",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 195719168,
+      "length": 2087600004,
+      "sha256": "4808eed116ef60ad1398bb49c273f7493824f35befe3f77ac4a618814227b93d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2283319296,
+      "length": 2087600004,
+      "sha256": "12250b7a0e5c0a8fbf5af08139b7c32a51de772a20eb530f89986359a46fdb35",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4370919360,
+      "length": 202,
+      "sha256": "92d0695cd7a5421702d0686fcb1c8259f6e199d1ec6e9cae1efac9e77da487e7",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4370923520,
+      "length": 521900001,
+      "sha256": "f5982d7b59de04bfda932f99fd17ebb77b314b889a4ba297dc8663f2b8e075ae",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4892823552,
+      "length": 63756200,
+      "sha256": "a4a70e2b70c664510c4eb0d26fe1611fc8ca7b4b82ec295a5384a3cb06650c4e",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 865287578,
+    "lrs_depth": 2609499
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 521900000,
+     "profile": "core",
+     "peak_bytes": 13977605000,
+     "text_bytes": 521900000,
+     "container_bytes": 4958050000,
+     "build_scratch_bytes": 6262800000,
+     "structure_scratch_bytes": 6262800000
+    },
+    "step_peaks_bytes": {
+     "build": 11126317056,
+     "verify.run": 5021782016
+    },
+    "text_bytes": 521900000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11648217056
+   }
+  },
+  "genome-n522000000-core": {
+   "kind": "genome",
+   "n": 522000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "79fac0bc475f2f36fdd55260ecfc6ee7a9f312d32009d9e51be3a25cdc055fcd",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 522000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 118.040990729,
+      "wall_s": 118.051840343,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 160.002048,
+      "rssanon_external_mb": 159.993856,
+      "samples": 1175,
+      "rssanon_phase_mb": {
+       "ph0": 12.455936,
+       "ph1": 86.695936,
+       "ph23": 115.65056,
+       "ph45": 160.002048,
+       "seal": 20.893696
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.822705932,
+     "create": 0.0,
+     "pack": 1.998445994,
+     "ph1": 4.771564284,
+     "ph23": 45.364094741,
+     "ph45": 63.857533741,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.177995183,
+     "seal": 0.007633439
+    },
+    "total_s_sum": 118.041,
+    "wall_s_sum": 118.052,
+    "container_bytes": 4958251488,
+    "lcp_kind": "U8",
+    "overflow_pairs": 8060732,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18189650712,
+    "counted_write_bytes": 15057588824,
+    "scratch_peak_bytes": 6264000000,
+    "arena_peak_bytes": 144811128
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 160.002048,
+    "external_peak_mb": 159.993856,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6072209408,
+    "total_peak_bytes_sampled": 10965979136,
+    "free_min_bytes": 25980051456,
+    "free_start_bytes": 37049864192
+   },
+   "container": {
+    "bytes": 4958251488,
+    "sha256": "6bee6ea552d981fa3395dea256c1f1d6064bc0a2075855bbe15cad4f5d3cc40d",
+    "reference_key": "genome:522000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 38.708929,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "522000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "8060732",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4043794",
+     "lce_steps": "3818550443",
+     "escapes8": "8060732",
+     "escapes16": "4043801",
+     "stack_peak": "2610000",
+     "internal": "343483780",
+     "maxlcp": "2609999",
+     "lrsdepth": "2609999",
+     "lrsrank": "392015982"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 195750064,
+      "sha256": "bfbadcfe5b5424a699e6fea3f0b56400b4d6b99b97b0b20d86978af9d56923cb",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 195754176,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 195754240,
+      "length": 40,
+      "sha256": "ce54c8486932625d0a3ac1b6533d8694002bec656339b3484e12663537a41994",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 195756032,
+      "length": 2088000004,
+      "sha256": "d8a224e2342618ba5539a641eb8ea1b3fea6c7c9255275fd28f47523a3004a21",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2283757568,
+      "length": 2088000004,
+      "sha256": "0e10024fe06a83be3b42146ca28a42949ad4846ad81f8b121b99841b0a63968d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4371757632,
+      "length": 202,
+      "sha256": "24c054213955efe7fb8acf71896b9b8e9c1257fbc50dae532b4d89f5db357726",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4371763200,
+      "length": 522000001,
+      "sha256": "87b28983690b1d9989ac3204d56e30f3a8706593937b912afc6b4c5afa7e50fb",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4893765632,
+      "length": 64485856,
+      "sha256": "050ca6a7080fa9977efa111f4129ad94771028acbfc1fe79478022c4c5038646",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 865483782,
+    "lrs_depth": 2609999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 522000000,
+     "profile": "core",
+     "peak_bytes": 13979900000,
+     "text_bytes": 522000000,
+     "container_bytes": 4959000000,
+     "build_scratch_bytes": 6264000000,
+     "structure_scratch_bytes": 6264000000
+    },
+    "step_peaks_bytes": {
+     "build": 10965979136,
+     "verify.run": 5023510528
+    },
+    "text_bytes": 522000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11487979136
+   }
+  },
+  "genome-n524000000-core": {
+   "kind": "genome",
+   "n": 524000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "33bebd5e84a052b413f9ec9c184370861829b7f7d8c6ee6e3d01a072321cfc16",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 524000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 120.60622329,
+      "wall_s": 120.615139091,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 153.387008,
+      "rssanon_external_mb": 153.387008,
+      "samples": 1199,
+      "rssanon_phase_mb": {
+       "ph0": 12.423168,
+       "ph1": 85.651456,
+       "ph23": 117.428224,
+       "ph45": 153.387008,
+       "seal": 17.481728
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.748410421,
+     "create": 0.0,
+     "pack": 2.218508905,
+     "ph1": 5.367373285,
+     "ph23": 45.107043324,
+     "ph45": 65.862901265,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.25169375,
+     "seal": 0.011837872
+    },
+    "total_s_sum": 120.606,
+    "wall_s_sum": 120.615,
+    "container_bytes": 4978531048,
+    "lcp_kind": "U8",
+    "overflow_pairs": 8252253,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18263630888,
+    "counted_write_bytes": 15119569000,
+    "scratch_peak_bytes": 6288000000,
+    "arena_peak_bytes": 144811128
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 153.387008,
+    "external_peak_mb": 153.387008,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6158163968,
+    "total_peak_bytes_sampled": 11070681088,
+    "free_min_bytes": 25977507840,
+    "free_start_bytes": 37048238080
+   },
+   "container": {
+    "bytes": 4978531048,
+    "sha256": "3b4b7a29e8783d6b816c4b36932a16e5eaed7f043ea2726f2df85d0bee2a3276",
+    "reference_key": "genome:524000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 43.454601,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "524000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "8252253",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4060794",
+     "lce_steps": "3834873366",
+     "escapes8": "8252253",
+     "escapes16": "4060801",
+     "stack_peak": "2620000",
+     "internal": "344567628",
+     "maxlcp": "2619999",
+     "lrsdepth": "2619999",
+     "lrsrank": "393257060"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 196500064,
+      "sha256": "721a457afc7a4d7353db879004dd5e09c5a2b8542799e4096a4fda52ffc5c78a",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 196504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 196504256,
+      "length": 40,
+      "sha256": "e5c2b22bab6ca3867d220cc93d81a2b9971664ef635caf72fe652432477e3c17",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 196505600,
+      "length": 2096000004,
+      "sha256": "93adf4f7373b53f121a3de9153bc7de9622dbfa838005eaeb9e2384568cc9877",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2292506624,
+      "length": 2096000004,
+      "sha256": "9404fb7e41ee5bd7ce7c52580237e0e075963cee612980e1610c91b4f4b39751",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4388506688,
+      "length": 202,
+      "sha256": "2c4241cfb54f079d56eec2a72005e3e1350a01d499472409998468b0dac78bb8",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4388511744,
+      "length": 524000001,
+      "sha256": "987ca243379653f211e624717654ec9c0d4bd9c65ce023d9369a26ff832cf902",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4912513024,
+      "length": 66018024,
+      "sha256": "a4c9fc3d76e59d474a2ab638efc135bb8c5500b76fad38961a8ba6bc46645620",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 868567630,
+    "lrs_depth": 2619999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 524000000,
+     "profile": "core",
+     "peak_bytes": 14025800000,
+     "text_bytes": 524000000,
+     "container_bytes": 4978000000,
+     "build_scratch_bytes": 6288000000,
+     "structure_scratch_bytes": 6288000000
+    },
+    "step_peaks_bytes": {
+     "build": 11070681088,
+     "verify.run": 5044023296
+    },
+    "text_bytes": 524000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11594681088
+   }
+  },
+  "genome-n525500000-core": {
+   "kind": "genome",
+   "n": 525500000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "ebcb34090b64fefd6ecc249af08c1cec08b6fea8507f44275b0be0eb2a8c52c1",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 525500000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 116.473862509,
+      "wall_s": 116.48435487,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 153.403392,
+      "rssanon_external_mb": 153.403392,
+      "samples": 1159,
+      "rssanon_phase_mb": {
+       "ph0": 12.427264,
+       "ph1": 87.482368,
+       "ph23": 122.621952,
+       "ph45": 153.403392,
+       "seal": 17.436672
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.928391921,
+     "create": 0.0,
+     "pack": 2.106704741,
+     "ph1": 5.247128706,
+     "ph23": 45.794212715,
+     "ph45": 61.233767007,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.120247871,
+     "seal": 0.00769053
+    },
+    "total_s_sum": 116.474,
+    "wall_s_sum": 116.484,
+    "container_bytes": 4990493320,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7989329,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18320039364,
+    "counted_write_bytes": 15166976964,
+    "scratch_peak_bytes": 6306000000,
+    "arena_peak_bytes": 144811128
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 153.403392,
+    "external_peak_mb": 153.403392,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6279045120,
+    "total_peak_bytes_sampled": 11205627904,
+    "free_min_bytes": 25832108032,
+    "free_start_bytes": 37046185984
+   },
+   "container": {
+    "bytes": 4990493320,
+    "sha256": "79aaa389c54bde29ad7d972a48095becb5825bd58bd4a50d091d31ae073af394",
+    "reference_key": "genome:525500000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 41.221015,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "525500000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7989329",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4073546",
+     "lce_steps": "3844206462",
+     "escapes8": "7989329",
+     "escapes16": "4073553",
+     "stack_peak": "2627500",
+     "internal": "346237216",
+     "maxlcp": "2627499",
+     "lrsdepth": "2627499",
+     "lrsrank": "395168840"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 197062564,
+      "sha256": "6a4faf9a2807f83fff891a9cf7a3d9c1b0b26527aa3886240314b5b25e9a5f21",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 197066688,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 197066752,
+      "length": 40,
+      "sha256": "530d8563dcf08e6b43a69e99b8d2bf899768109bd384c88221e659c96aecac33",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 197070848,
+      "length": 2102000004,
+      "sha256": "444bb911632c6db1630de3e5da9235cecc9f74ab45e40a18b09362bca90ff15b",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2299072512,
+      "length": 2102000004,
+      "sha256": "70365d74174ac66c733895d5ce6d2bb0a3e2498076f9f8d799a5d62a89dfdab3",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4401072576,
+      "length": 202,
+      "sha256": "2e39448cc7e23f012d03a5fc4c541e252b97ebf22847f875a4c9d1bbdc99425e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4401078272,
+      "length": 525500001,
+      "sha256": "3cda52a0a4aeff751c9e061600a2b2928548f888bc0e0e2e80bb1adc7811ad4d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4926578688,
+      "length": 63914632,
+      "sha256": "a71e7ec1be1a690085fa162a665935ba1ef875c6b430e03f792b903d350c0a89",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 871737218,
+    "lrs_depth": 2627499
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 525500000,
+     "profile": "core",
+     "peak_bytes": 14060225000,
+     "text_bytes": 525500000,
+     "container_bytes": 4992250000,
+     "build_scratch_bytes": 6306000000,
+     "structure_scratch_bytes": 6306000000
+    },
+    "step_peaks_bytes": {
+     "build": 11205627904,
+     "verify.run": 5056180224
+    },
+    "text_bytes": 525500000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11731127904
+   }
+  },
+  "genome-n527000000-core": {
+   "kind": "genome",
+   "n": 527000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "5c19c5a22016cb4628273bb244bdd1c94395484590aa470da884abdf3d95031b",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 527000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 115.542378575,
+      "wall_s": 115.551473459,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 160.845824,
+      "rssanon_external_mb": 160.845824,
+      "samples": 1150,
+      "rssanon_phase_mb": {
+       "ph0": 12.455936,
+       "ph1": 87.932928,
+       "ph23": 119.287808,
+       "ph45": 160.845824,
+       "seal": 21.291008
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.758461465,
+     "create": 0.0,
+     "pack": 1.971764805,
+     "ph1": 5.101991805,
+     "ph23": 44.50093845,
+     "ph45": 61.985938079,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.175000358,
+     "seal": 0.010102984
+    },
+    "total_s_sum": 115.542,
+    "wall_s_sum": 115.551,
+    "container_bytes": 5002569224,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7740609,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18367775808,
+    "counted_write_bytes": 15205713472,
+    "scratch_peak_bytes": 6324000000,
+    "arena_peak_bytes": 144811128
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 160.845824,
+    "external_peak_mb": 160.845824,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6254931968,
+    "total_peak_bytes_sampled": 11195580416,
+    "free_min_bytes": 25849323520,
+    "free_start_bytes": 37045039104
+   },
+   "container": {
+    "bytes": 5002569224,
+    "sha256": "f53176c9075aa277cdbfea8b93ee432c8212e285c7d346bb97b9d1f7fa130089",
+    "reference_key": "genome:527000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 39.330895,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "527000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7740609",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4086294",
+     "lce_steps": "3853553761",
+     "escapes8": "7740609",
+     "escapes16": "4086301",
+     "stack_peak": "2635000",
+     "internal": "346817300",
+     "maxlcp": "2634999",
+     "lrsdepth": "2634999",
+     "lrsrank": "396302677"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 197625064,
+      "sha256": "053c64af738449265a33e5156dbdd08e9c80b168a61de0fd4a2bc27047a6e26f",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 197629184,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 197629248,
+      "length": 40,
+      "sha256": "8325ab28c431cb0360936216c71b987b2fbad8de2891b09a22f915cef61ecc93",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 197632000,
+      "length": 2108000004,
+      "sha256": "c09f0c9d2965332c0e024b4d2e90227a6e6aa350eeaaaba0cce8f8f6ca7f1488",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2305634304,
+      "length": 2108000004,
+      "sha256": "d8603d84b7bebb66bd5e01e18ff03dc8b4aaffa3682a99716c6afafef8b0f78f",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4413634368,
+      "length": 202,
+      "sha256": "cb600b3999894b8e4cbacb7d1dbd3a3da52ee427b98ddc183947af8f85a1a58d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4413640704,
+      "length": 527000001,
+      "sha256": "cf4bf39c2290a3bcf9fe1488e1b1a4c226c5ac68332d9ccb7002d439329fb291",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4940644352,
+      "length": 61924872,
+      "sha256": "3d10b29128fa19700eb20009a60a798f6328f6aff30148a642415341468d1447",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 873817302,
+    "lrs_depth": 2634999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 527000000,
+     "profile": "core",
+     "peak_bytes": 14094650000,
+     "text_bytes": 527000000,
+     "container_bytes": 5006500000,
+     "build_scratch_bytes": 6324000000,
+     "structure_scratch_bytes": 6324000000
+    },
+    "step_peaks_bytes": {
+     "build": 11195580416,
+     "verify.run": 5068451840
+    },
+    "text_bytes": 527000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11722580416
+   }
+  },
+  "genome-n530000000-core": {
+   "kind": "genome",
+   "n": 530000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "e822767a79e88e6ab0f276f3eaa948554143d29a9c943330ee3c2af3c3c5d2db",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 530000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 120.665218432,
+      "wall_s": 120.673669671,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 154.697728,
+      "rssanon_external_mb": 154.697728,
+      "samples": 1201,
+      "rssanon_phase_mb": {
+       "ph0": 12.406784,
+       "ph1": 89.37472,
+       "ph23": 117.837824,
+       "ph45": 154.697728,
+       "seal": 14.835712
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.730323955,
+     "create": 0.0,
+     "pack": 1.772734946,
+     "ph1": 4.729587559,
+     "ph23": 43.732149713,
+     "ph45": 68.495649847,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.162555366,
+     "seal": 0.010249332
+    },
+    "total_s_sum": 120.665,
+    "wall_s_sum": 120.674,
+    "container_bytes": 5033094760,
+    "lcp_kind": "U8",
+    "overflow_pairs": 8040909,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18472068896,
+    "counted_write_bytes": 15292006112,
+    "scratch_peak_bytes": 6360000000,
+    "arena_peak_bytes": 144876664
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 154.697728,
+    "external_peak_mb": 154.697728,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6360248320,
+    "total_peak_bytes_sampled": 11329019904,
+    "free_min_bytes": 25713766400,
+    "free_start_bytes": 37042835456
+   },
+   "container": {
+    "bytes": 5033094760,
+    "sha256": "e2e17f23c5883521c4131bd436bbe542e6f8aff7184a2a1af3d743377e6688dd",
+    "reference_key": "genome:530000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 44.156268,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "530000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "8040909",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4111797",
+     "lce_steps": "3878238142",
+     "escapes8": "8040909",
+     "escapes16": "4111804",
+     "stack_peak": "2650000",
+     "internal": "348384136",
+     "maxlcp": "2649999",
+     "lrsdepth": "2649999",
+     "lrsrank": "398557857"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 198750064,
+      "sha256": "4126fdd4dee764afb3c252cad82a7aea607f1ea8501da238169b5f5cbc30881a",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 198754176,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 198754240,
+      "length": 40,
+      "sha256": "fde3c20401ea928b48c06681ca45427bd48768027f7e1c0e5a2e35a56eca869f",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 198754304,
+      "length": 2120000004,
+      "sha256": "262bed1b422b6ad739b3d4c0fa73486a23500d62d321e7d1b1f6e6d890d7e677",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2318757888,
+      "length": 2120000004,
+      "sha256": "5ab2d93293c1253ca79322de7133b215f7df79996919f30103b9db035fbf9350",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4438757952,
+      "length": 202,
+      "sha256": "be8b897adf2fe4453dee5a3ce71c3f68745dbcbee955a1b05063b4a7e8f7a548",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4438765568,
+      "length": 530000001,
+      "sha256": "191ebe931556c7e45496f6e5a880bca75c7d9d19c0448d77cc9e4b563d8ef2f5",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4968767488,
+      "length": 64327272,
+      "sha256": "804023e34870ade7de5a499a3fab2c69be0d95489730443b1514194b1a13e04a",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 878384138,
+    "lrs_depth": 2649999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 530000000,
+     "profile": "core",
+     "peak_bytes": 14163500000,
+     "text_bytes": 530000000,
+     "container_bytes": 5035000000,
+     "build_scratch_bytes": 6360000000,
+     "structure_scratch_bytes": 6360000000
+    },
+    "step_peaks_bytes": {
+     "build": 11329019904,
+     "verify.run": 5099335680
+    },
+    "text_bytes": 530000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11859019904
+   }
+  },
+  "genome-n540000000-core": {
+   "kind": "genome",
+   "n": 540000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "6493088def945d4029f326cca434a3760fcccd764cb1c87f6c6383879769191b",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 540000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 123.835080691,
+      "wall_s": 123.844792252,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 155.230208,
+      "rssanon_external_mb": 155.230208,
+      "samples": 1233,
+      "rssanon_phase_mb": {
+       "ph0": 12.517376,
+       "ph1": 90.984448,
+       "ph23": 118.706176,
+       "ph45": 155.230208,
+       "seal": 17.104896
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.798792894,
+     "create": 0.0,
+     "pack": 1.822282423,
+     "ph1": 5.761985601,
+     "ph23": 48.85067482,
+     "ph45": 65.271124816,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.28586299,
+     "seal": 0.008500158
+    },
+    "total_s_sum": 123.835,
+    "wall_s_sum": 123.845,
+    "container_bytes": 5123089712,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7572134,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 18819930704,
+    "counted_write_bytes": 15579866704,
+    "scratch_peak_bytes": 6480000000,
+    "arena_peak_bytes": 144942200
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 155.230208,
+    "external_peak_mb": 155.230208,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6459662336,
+    "total_peak_bytes_sampled": 11522179072,
+    "free_min_bytes": 25502019584,
+    "free_start_bytes": 37032640512
+   },
+   "container": {
+    "bytes": 5123089712,
+    "sha256": "ba3486d31f6d4f17f2825eb7cfe96a9a2920c38584535b362d1796e8329b024e",
+    "reference_key": "genome:540000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 42.254516,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "540000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7572134",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4196793",
+     "lce_steps": "3949648776",
+     "escapes8": "7572134",
+     "escapes16": "4196800",
+     "stack_peak": "2700000",
+     "internal": "354952218",
+     "maxlcp": "2699999",
+     "lrsdepth": "2699999",
+     "lrsrank": "406067408"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 202500064,
+      "sha256": "f623117318c6e1aceec456a097311fae873a318d3da697660cc1e4acdac51a7e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 202504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 202504256,
+      "length": 40,
+      "sha256": "86e1ec57b9cf3eda9fe08e2021ac035260b0db253fe726dc9c3a6743e99d6b68",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 202506240,
+      "length": 2160000004,
+      "sha256": "7b4b871d21c43c26a80433ed3d303e47b3cafcb3c10a32ad3bfc187f4da71d59",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2362507264,
+      "length": 2160000004,
+      "sha256": "77dd26924d8ba3e0878f487fa93460b3dd5b4ad01c57cb2291278acd82221bef",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4522507328,
+      "length": 202,
+      "sha256": "b84c2597b18d35dbc62730b74344c7820cc4bf54a626ac4db7dec2a7e6146b48",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4522512384,
+      "length": 540000001,
+      "sha256": "0f92d0ab3b937c06bca7ea5e72b7a539e86a7750e3df75c282986fafcd19f681",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 5062512640,
+      "length": 60577072,
+      "sha256": "28b7bd92150c77a1fda2876425bea4d72579fddb151c79d1d3389afaf81f1c15",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 894952220,
+    "lrs_depth": 2699999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 540000000,
+     "profile": "core",
+     "peak_bytes": 14393000000,
+     "text_bytes": 540000000,
+     "container_bytes": 5130000000,
+     "build_scratch_bytes": 6480000000,
+     "structure_scratch_bytes": 6480000000
+    },
+    "step_peaks_bytes": {
+     "build": 11522179072,
+     "verify.run": 5190598656
+    },
+    "text_bytes": 540000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 12062179072
+   }
+  },
+  "genome-n560000000-core": {
+   "kind": "genome",
+   "n": 560000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "6b86fd90b6683e8a31c677febb0e34a0b6ef8f0b443908874940c59500db2cfa",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 560000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 127.548034793,
+      "wall_s": 127.558176385,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 153.853952,
+      "rssanon_external_mb": 153.833472,
+      "samples": 1269,
+      "rssanon_phase_mb": {
+       "ph0": 12.439552,
+       "ph1": 91.025408,
+       "ph23": 112.738304,
+       "ph45": 153.853952,
+       "seal": 14.311424
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 1.040049752,
+     "create": 0.0,
+     "pack": 2.098477456,
+     "ph1": 5.959177119,
+     "ph23": 49.924945008,
+     "ph45": 67.274692251,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.206189229,
+     "seal": 0.009357735
+    },
+    "total_s_sum": 127.548,
+    "wall_s_sum": 127.558,
+    "container_bytes": 5307618568,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7199905,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 19519966896,
+    "counted_write_bytes": 16159900272,
+    "scratch_peak_bytes": 6720000000,
+    "arena_peak_bytes": 145138808
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 153.853952,
+    "external_peak_mb": 153.833472,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 6589988864,
+    "total_peak_bytes_sampled": 11840012288,
+    "free_min_bytes": 25172393984,
+    "free_start_bytes": 37012455424
+   },
+   "container": {
+    "bytes": 5307618568,
+    "sha256": "3e44cb676203f630cf962cea01c349892ecae38ae4f196a8e711c4d5df734381",
+    "reference_key": "genome:560000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 46.280404,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "560000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7199905",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4366794",
+     "lce_steps": "4096625690",
+     "escapes8": "7199905",
+     "escapes16": "4366801",
+     "stack_peak": "2800000",
+     "internal": "368000937",
+     "maxlcp": "2799999",
+     "lrsdepth": "2799999",
+     "lrsrank": "421068066"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 210000064,
+      "sha256": "cb1368386e35137b77e4b7ab73bf4e6b58b9f38c79bfabda42bd15f0ffd14016",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 210004160,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 210004224,
+      "length": 40,
+      "sha256": "48337a919bb43b84f0ae3dd7b1830069169b2413ed6abb23de079e3def6fadf0",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 210006016,
+      "length": 2240000004,
+      "sha256": "8141a84d11f4d86b43ff9aa7e0b7c6dabf2615342e1772dfa8ffcc4b5a80b5bf",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2450010112,
+      "length": 2240000004,
+      "sha256": "59185aa4845e224d0e65922cf7af97b5932e7ae21795121ab8a2c3e6835d0654",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4690010176,
+      "length": 202,
+      "sha256": "74f0040dd2c2e20cfe1baa540ab8b938677652df9085b83e9aba5efbea79f088",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4690018304,
+      "length": 560000001,
+      "sha256": "b4a9c423d735da34570dc6a6bfb050a31f5de88243c3c5067b3821a7ec14f232",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 5250019328,
+      "length": 57599240,
+      "sha256": "4382d1e20bf089a2f68b434558fdc1ed21d69c2e96401236e2f88d80fe0f6fbd",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 928000939,
+    "lrs_depth": 2799999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 560000000,
+     "profile": "core",
+     "peak_bytes": 14852000000,
+     "text_bytes": 560000000,
+     "container_bytes": 5320000000,
+     "build_scratch_bytes": 6720000000,
+     "structure_scratch_bytes": 6720000000
+    },
+    "step_peaks_bytes": {
+     "build": 11840012288,
+     "verify.run": 5377626112
+    },
+    "text_bytes": 560000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 12400012288
+   }
+  },
+  "genome-n600000000-core": {
+   "kind": "genome",
+   "n": 600000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "d0a97a1544f36bb70e62ec4a9a4817942537b239b01e270abdd558f2d7b8e084",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 600000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 130.71150246,
+      "wall_s": 130.720864891,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 161.09568,
+      "rssanon_external_mb": 161.087488,
+      "samples": 1301,
+      "rssanon_phase_mb": {
+       "ph0": 12.45184,
+       "ph1": 90.60352,
+       "ph23": 125.784064,
+       "ph45": 161.09568,
+       "seal": 22.319104
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.831578009,
+     "create": 0.0,
+     "pack": 2.098503032,
+     "ph1": 6.511066008,
+     "ph23": 51.409225762,
+     "ph45": 68.502379303,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.313023425,
+     "seal": 0.009992303
+    },
+    "total_s_sum": 130.712,
+    "wall_s_sum": 130.721,
+    "container_bytes": 5689609416,
+    "lcp_kind": "U8",
+    "overflow_pairs": 8074137,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 20911033624,
+    "counted_write_bytes": 17310962520,
+    "scratch_peak_bytes": 7200000000,
+    "arena_peak_bytes": 145466488
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 161.09568,
+    "external_peak_mb": 161.087488,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 7200194560,
+    "total_peak_bytes_sampled": 12825214976,
+    "free_min_bytes": 24148455424,
+    "free_start_bytes": 36973723648
+   },
+   "container": {
+    "bytes": 5689609416,
+    "sha256": "983e9a697c85f95550bcb1c406e8cda295c6973d68273556525dcdadaee12108",
+    "reference_key": "genome:600000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 49.867084,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "600000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "8074137",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "4706796",
+     "lce_steps": "4402702152",
+     "escapes8": "8074137",
+     "escapes16": "4706803",
+     "stack_peak": "3000000",
+     "internal": "394537012",
+     "maxlcp": "2999999",
+     "lrsdepth": "2999999",
+     "lrsrank": "450842741"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 225000064,
+      "sha256": "5c023776226fbda109b6eb0f87f537fc3572367862943625bd3d716aac7f3006",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 225004160,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 225004224,
+      "length": 40,
+      "sha256": "f8d4b2ac1dfedf571560bfa4a66da129cf685b1f186251b36a45ef97d90393c2",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 225005568,
+      "length": 2400000004,
+      "sha256": "cc6821e69a2ef2a2e12c93423b8a6e970ae7531f52fe889137bedc12cef4fccb",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2625007616,
+      "length": 2400000004,
+      "sha256": "d8d1c2f22285dfb2ec768e602922485bfa50775c89b82b2f103b6dd17dbe429c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 5025007680,
+      "length": 202,
+      "sha256": "7abfcafae0a46771cd78b4f9db3d9f10e0ff677199df3a05b01644e77ba515ac",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 5025013760,
+      "length": 600000001,
+      "sha256": "40defb97ba46e607c8611fed0212f968bf29d0cd4b9aa535d3e4fc264f0d28e0",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 5625016320,
+      "length": 64593096,
+      "sha256": "0fd7ddcdff0c788b3e8bb2a53a4c2e9d9351d552c212c258a2942f04a79c5edf",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 994537014,
+    "lrs_depth": 2999999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 600000000,
+     "profile": "core",
+     "peak_bytes": 15770000000,
+     "text_bytes": 600000000,
+     "container_bytes": 5700000000,
+     "build_scratch_bytes": 7200000000,
+     "structure_scratch_bytes": 7200000000
+    },
+    "step_peaks_bytes": {
+     "build": 12825214976,
+     "verify.run": 5764595712
+    },
+    "text_bytes": 600000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 13425214976
+   }
+  },
+  "genome-n700000000-core": {
+   "kind": "genome",
+   "n": 700000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "87020501a94dccb981a1e3c79883f8f31ab46a00cff419ee7b09775398c68a30",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 700000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 157.285208662,
+      "wall_s": 157.293475816,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 163.385344,
+      "rssanon_external_mb": 163.377152,
+      "samples": 1565,
+      "rssanon_phase_mb": {
+       "ph0": 12.455936,
+       "ph1": 90.963968,
+       "ph23": 127.537152,
+       "ph45": 163.385344,
+       "seal": 20.3776
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.986869429,
+     "create": 0.0,
+     "pack": 2.464148924,
+     "ph1": 7.051658712,
+     "ph23": 59.6495522,
+     "ph45": 85.67850472,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.410951646,
+     "seal": 0.00727451
+    },
+    "total_s_sum": 157.285,
+    "wall_s_sum": 157.293,
+    "container_bytes": 6647939496,
+    "lcp_kind": "U8",
+    "overflow_pairs": 10678325,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 24355874916,
+    "counted_write_bytes": 20155791332,
+    "scratch_peak_bytes": 8400000000,
+    "arena_peak_bytes": 146252920
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 163.385344,
+    "external_peak_mb": 163.377152,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 8301535232,
+    "total_peak_bytes_sampled": 14864052224,
+    "free_min_bytes": 22009409536,
+    "free_start_bytes": 36873531392
+   },
+   "container": {
+    "bytes": 6647939496,
+    "sha256": "ed7553f25d2ee6f1deb0a853c8f5d56ba876254669a557295a375b2f415b193a",
+    "reference_key": "genome:700000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 56.897721,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "700000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "10678325",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "5556795",
+     "lce_steps": "5170981875",
+     "escapes8": "10678325",
+     "escapes16": "5556802",
+     "stack_peak": "700002",
+     "internal": "460921978",
+     "maxlcp": "3499999",
+     "lrsdepth": "3499999",
+     "lrsrank": "522231422"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 262500064,
+      "sha256": "b19411c688b3f4426fa41d554806e330202a02aa547cd179fde5a3a3b8cbfd7b",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 262504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 262504256,
+      "length": 40,
+      "sha256": "be10b5ea547c080b52da11beeed490d2bc5d4bc442e45f8d30b7f7cbc3b27437",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 262504448,
+      "length": 2800000004,
+      "sha256": "5cfa137bb29fd5f8286d2f270bb5f43baf092364d34f5105927f49b645cac2b9",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 3062505472,
+      "length": 2800000004,
+      "sha256": "c05fd146e01c7b212ced922d88ab76c22480ac1d59d02ff7eb9375e640614bd0",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 5862505536,
+      "length": 203,
+      "sha256": "172ec1b275a317c9039fcdac27b18e46a6751f084d8c36d8244c812b8c4d065c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 5862510592,
+      "length": 700000001,
+      "sha256": "073c32a3d24efbb8ce7f599aa1cd214229d924b6734fa958eff0900b8b1ad6c1",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 6562512896,
+      "length": 85426600,
+      "sha256": "86f436d194bb9f19c6c65f1a7514a7a5d9d3cf7154c7ebb1bc7315b337a02b77",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 1160921980,
+    "lrs_depth": 3499999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 700000000,
+     "profile": "core",
+     "peak_bytes": 18065000000,
+     "text_bytes": 700000000,
+     "container_bytes": 6650000000,
+     "build_scratch_bytes": 8400000000,
+     "structure_scratch_bytes": 8400000000
+    },
+    "step_peaks_bytes": {
+     "build": 14864052224,
+     "verify.run": 6735417344
+    },
+    "text_bytes": 700000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 15564052224
+   }
+  },
+  "genome-n800000000-core": {
+   "kind": "genome",
+   "n": 800000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "3672b325a5b804165ac54626a213ca71d25820df0e152bfece0ec93f482657db",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 800000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 172.086739496,
+      "wall_s": 172.095942631,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 164.80256,
+      "rssanon_external_mb": 164.769792,
+      "samples": 1713,
+      "rssanon_phase_mb": {
+       "ph0": 12.476416,
+       "ph1": 106.651648,
+       "ph23": 130.002944,
+       "ph45": 164.794368,
+       "seal": 22.09792
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 1.131742731,
+     "create": 0.0,
+     "pack": 2.595163925,
+     "ph1": 8.132871625,
+     "ph23": 66.770437163,
+     "ph45": 91.744406219,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.66563459,
+     "seal": 0.007285977
+    },
+    "total_s_sum": 172.087,
+    "wall_s_sum": 172.096,
+    "container_bytes": 7607625176,
+    "lcp_kind": "U8",
+    "overflow_pairs": 13450427,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 27833864200,
+    "counted_write_bytes": 23033768392,
+    "scratch_peak_bytes": 9600000000,
+    "arena_peak_bytes": 147104888
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 164.80256,
+    "external_peak_mb": 164.769792,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 9532407808,
+    "total_peak_bytes_sampled": 17032433664,
+    "free_min_bytes": 19740827648,
+    "free_start_bytes": 36773322752
+   },
+   "container": {
+    "bytes": 7607625176,
+    "sha256": "e006f8eefee2843fa9df9d5ca0ab8befda444da1e6f4ede989ae7da959c08d6a",
+    "reference_key": "genome:800000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 59.610564,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "800000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "13450427",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "6406795",
+     "lce_steps": "5940339604",
+     "escapes8": "13450427",
+     "escapes16": "6406802",
+     "stack_peak": "800002",
+     "internal": "528327637",
+     "maxlcp": "3999999",
+     "lrsdepth": "3999999",
+     "lrsrank": "596831906"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 300000064,
+      "sha256": "d9bcfa390120781dd4d80cc2925617a449b836970393f6b235c54ecaf0d2809a",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 300004160,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 300004224,
+      "length": 40,
+      "sha256": "b1ad440ec8ae8c3b05c2ccabf614b22617930358a491f9c3e36c4866e13ce90c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 300007424,
+      "length": 3200000004,
+      "sha256": "ed5ad304ebb51e346f1da1b2b639e44ff08a9729970e686228929ee7ba779291",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 3500011520,
+      "length": 3200000004,
+      "sha256": "7aa341337a75856243908987f32a3e40733bc084db15be029dd2cd94a3725e56",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 6700011584,
+      "length": 203,
+      "sha256": "8513228a5344fb6f9c4c2680243775ee5d2934a72fcada086d646e3dbaa167c9",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 6700019712,
+      "length": 800000001,
+      "sha256": "a33579dc4cde8b5e1aefea8d09b77d3afd0246c6c89461e150acf877311ec8bb",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 7500021760,
+      "length": 107603416,
+      "sha256": "a0271332ada197d66b6678a05d6251e9d4ebd1c1bdb344c95bf925fc7a365fab",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 1328327639,
+    "lrs_depth": 3999999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 800000000,
+     "profile": "core",
+     "peak_bytes": 20360000000,
+     "text_bytes": 800000000,
+     "container_bytes": 7600000000,
+     "build_scratch_bytes": 9600000000,
+     "structure_scratch_bytes": 9600000000
+    },
+    "step_peaks_bytes": {
+     "build": 17032433664,
+     "verify.run": 7707631616
+    },
+    "text_bytes": 800000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 17832433664
+   }
+  },
+  "genome-n900000000-core": {
+   "kind": "genome",
+   "n": 900000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "e3dc9a26bbedafb8883a3260804a344dbe0f94d4e0743261f771dfa038aee17c",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 900000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 187.926943677,
+      "wall_s": 187.934971051,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 164.134912,
+      "rssanon_external_mb": 164.12672,
+      "samples": 1870,
+      "rssanon_phase_mb": {
+       "ph0": 12.4928,
+       "ph1": 98.18112,
+       "ph23": 135.237632,
+       "ph45": 164.134912,
+       "seal": 19.976192
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 1.220085661,
+     "create": 0.0,
+     "pack": 3.162626091,
+     "ph1": 9.148973499,
+     "ph23": 77.373729561,
+     "ph45": 95.213399488,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.765931978,
+     "seal": 0.006945515
+    },
+    "total_s_sum": 187.927,
+    "wall_s_sum": 187.935,
+    "container_bytes": 8578365024,
+    "lcp_kind": "U8",
+    "overflow_pairs": 17605836,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 31370743856,
+    "counted_write_bytes": 25970636016,
+    "scratch_peak_bytes": 10800000000,
+    "arena_peak_bytes": 147891320
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 164.134912,
+    "external_peak_mb": 164.12672,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 10800635904,
+    "total_peak_bytes_sampled": 19238158336,
+    "free_min_bytes": 17434865664,
+    "free_start_bytes": 36673081344
+   },
+   "container": {
+    "bytes": 8578365024,
+    "sha256": "7af2a7c8051242ae88b423425d7300a2ab7ae59aa6e7e793e975117f8155188e",
+    "reference_key": "genome:900000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 69.25989,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "900000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "17605836",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "7256794",
+     "lce_steps": "6719234188",
+     "escapes8": "17605836",
+     "escapes16": "7256801",
+     "stack_peak": "4500000",
+     "internal": "595338698",
+     "maxlcp": "4499999",
+     "lrsdepth": "4499999",
+     "lrsrank": "676092719"
+    }
+   },
+   "structure": {
+    "status": "not_run",
+    "scratch_peak_bytes": null,
+    "scratch_in_work": false,
+    "bitmap_bytes": null,
+    "independent": {
+     "rssanon_peak_mb": null,
+     "source": null,
+     "total_peak_bytes": null,
+     "scratch_peak_bytes": null,
+     "free_min_bytes": null,
+     "free_start_bytes": null,
+     "wall_s": null
+    },
+    "exit_code": null
+   },
+   "queries": {
+    "status": "not_run"
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "no",
+   "queries_requested": false,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 337500064,
+      "sha256": "2fe59160182922f14101c10cc63374ba9ebbbd8a5d49e267239ae59b8ce54a19",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 337504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 337504256,
+      "length": 40,
+      "sha256": "25c01aef6f997c294f3bcd481a8423d7b96c474100730ededbd6fadc66c9b29a",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 337506304,
+      "length": 3600000004,
+      "sha256": "fe6314d60b4f09bb31b33af238e6bbc9bd6fef1e3171cb4e66b39730ac91ec6a",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 3937509376,
+      "length": 3600000004,
+      "sha256": "d96872593fc5b493541e60aea47db4ad4818f4b47933be5dbfa1ad63bf459970",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 7537509440,
+      "length": 203,
+      "sha256": "84096cc2ab0914b2e201f43ca2eecfcd477d913ad24dcc6e304d4706d1e5d4aa",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 7537516544,
+      "length": 900000001,
+      "sha256": "b71a9b08df7b7e998e9dbca12ce8ecc0c87290592491054137444a30905e660e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 8437518336,
+      "length": 140846688,
+      "sha256": "c4f70810401efc1bd4576229cda1ef546002ccbf3b6b7c51881ff46784df117b",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 1495338700,
+    "lrs_depth": 4499999
+   },
+   "engine": {
+    "status": "not_run"
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 900000000,
+     "profile": "core",
+     "peak_bytes": 22655000000,
+     "text_bytes": 900000000,
+     "container_bytes": 8550000000,
+     "build_scratch_bytes": 10800000000,
+     "structure_scratch_bytes": 10800000000
+    },
+    "step_peaks_bytes": {
+     "build": 19238158336,
+     "verify.run": 8690864128
+    },
+    "text_bytes": 900000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 20138158336
+   }
+  }
+ },
+ "tests": {},
+ "notes": [],
+ "perf_cell": null
+}

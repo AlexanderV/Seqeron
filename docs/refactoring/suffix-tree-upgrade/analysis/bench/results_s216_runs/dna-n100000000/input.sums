@@ -1,0 +1,7 @@
+format=s1b-gen-v1
+kind=dna
+generator=s1b_gen.py (gen_inputs.py stream dna50)
+n=100000000
+alphabet=ACGT
+counts=24999929,24997168,24997532,25005371
+sha256=32bca5fd93e3b8a6bcb456338261c012fc291eacb4321041a0215e1a973fffac

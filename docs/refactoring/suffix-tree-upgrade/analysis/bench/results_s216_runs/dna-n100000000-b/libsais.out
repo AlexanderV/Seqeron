@@ -1,0 +1,15 @@
+text_bytes 100000000 container_bytes 1325019393 header_n 100000000 sections 8
+sa_offset 25006080 lcp_offset 1225019392 lcp_length 100000001 lcp_elem 1 lcp_codec 1 overflow_section_bytes 0
+libsais_sa n 100000000 seconds 4.926
+container_SA[0] 100000000 (expected n 100000000)
+G2.4 sa_entries 100000000 differing 0 first_difference_index -1 container 0 libsais 0
+G2.4 container_sa_sha256 e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9
+G2.4 libsais_sa_sha256   e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9
+G2.4 sa_hashes_equal 1
+libsais_lcp seconds 4.158 (libsais LCP[0] = 0)
+G2.5 lcp_entries 100000000 differing 0 first_difference_index -1 container 0 libsais 0 max_lcp 26 (a value of 255 or more would need the overflow section)
+G2.5 container_lcp_sha256 7c159c37be008449262b795cebd76b0f084562857dad13f4c202983704dc3bcb
+G2.5 libsais_lcp_sha256   7c159c37be008449262b795cebd76b0f084562857dad13f4c202983704dc3bcb
+G2.5 lcp_hashes_equal 1
+container_LCP[0] 0
+RESULT NO DIFFERENCE

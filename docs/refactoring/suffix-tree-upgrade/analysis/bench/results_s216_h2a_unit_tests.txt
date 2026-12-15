@@ -1,0 +1,12 @@
+# the unit tests of the package on the head 50c87656 (python3 -I <test>.py; the standard library only)
+test_s1b_check: Ran 35 tests in 2.405s  OK 
+test_s1b_sampler: Ran 6 tests in 5.641s  OK 
+test_s1b_gen: Ran 8 tests in 0.825s  OK 
+test_s2_check: Ran 75 tests in 4.478s  OK 
+test_s2_form: Ran 28 tests in 0.866s  OK 
+test_s2_fasta: Ran 24 tests in 2.910s  OK 
+test_s2_preflight: Ran 17 tests in 3.073s  OK 
+test_s2_filelist: Ran 26 tests in 20.420s  OK 
+test_s2_perfcell: Ran 12 tests in 0.175s  OK 
+test_s2_pins: Ran 8 tests in 0.349s  OK 
+# git diff of test_s1b_check.py against the S1 head 9b22dfdc: empty (the file is unchanged)

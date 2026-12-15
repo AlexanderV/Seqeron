@@ -1,0 +1,81 @@
+R	engine	e_input_length	1000000 bytes in the text file, 1000000 symbols in the container		fasta_multi_1m-n1000000-nrt equal
+R	engine	e_container	n 1000000, POS_WIDTH 4, format minor 0, header node count 1622961, LRS depth 18 at rank 216576		fasta_multi_1m-n1000000-nrt
+R	engine	e_open_s	0.010547675	s	fasta_multi_1m-n1000000-nrt SuffixIndexFactory.OpenIndex at the level Header, access Checked
+R	engine	e_support_Count	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_ExtendRight	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_ExtendLeft	Degraded		fasta_multi_1m-n1000000-nrt O(width of the locus interval): reads SA, the text and ISA over the interval, then one range minimum; needs ISA (4 B/char), so for a container it is available up to 268435456 symbols; builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_LazyLocate	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_TextAccess	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_Parent	Degraded		fasta_multi_1m-n1000000-nrt builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Child	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_SuffixLink	Degraded		fasta_multi_1m-n1000000-nrt builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_StringDepth	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_SuffixArrayAccess	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_InverseSuffixArrayAccess	Degraded		fasta_multi_1m-n1000000-nrt builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_LcpAccess	Native		fasta_multi_1m-n1000000-nrt
+R	engine	e_support_Lcp	Degraded		fasta_multi_1m-n1000000-nrt builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Lca	Degraded		fasta_multi_1m-n1000000-nrt builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_total	1500	queries	fasta_multi_1m-n1000000-nrt the S1 set: lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+R	engine	e_set_sha256	9f75c6fe00edd390e7e050379c7696452784f31501cd5b93fcb899445f0b6e69		fasta_multi_1m-n1000000-nrt SHA-256 of the lengths, origins and bytes of the S1 set: equal to q_set_sha256 of `sesa handoff queries` for the same text and parameters
+R	engine	e_lrs_s	0.001677289	s	fasta_multi_1m-n1000000-nrt
+R	engine	e_lrs_length	18	symbols	fasta_multi_1m-n1000000-nrt
+R	engine	e_lrs_header_depth	18	symbols	fasta_multi_1m-n1000000-nrt
+R	engine	e_oracle_scan_s	0.023382325	s	fasta_multi_1m-n1000000-nrt one pass over 1000000 symbols, 5 lengths, 1541 queries
+R	engine	e_oracle_hits_total	933	occurrences	fasta_multi_1m-n1000000-nrt of the queries of the S1 set together: equal to q_oracle_hits_total of the S1 step
+R	engine	e_queries_s	0.16385429	s	fasta_multi_1m-n1000000-nrt count, exists, locate with paging and the 32-bit members of every query of the S1 set
+R	engine	e_navigation_s	0.05926992	s	fasta_multi_1m-n1000000-nrt 60 descents, 1005 ranks, 200 pairs
+R	engine	e_traverse_nodes	1622961	nodes	fasta_multi_1m-n1000000-nrt
+R	engine	e_traverse_leaves	1000001	nodes	fasta_multi_1m-n1000000-nrt
+R	engine	e_traverse_depth	18	symbols	fasta_multi_1m-n1000000-nrt
+R	engine	e_traverse_status	ok		fasta_multi_1m-n1000000-nrt
+R	engine	e_traverse_s	0.146328336	s	fasta_multi_1m-n1000000-nrt
+R	engine	e_walk_mode	full		fasta_multi_1m-n1000000-nrt every node of the tree through GetChildren
+R	engine	e_walk_nodes	1622961	nodes	fasta_multi_1m-n1000000-nrt
+R	engine	e_walk_leaves	1000001	nodes	fasta_multi_1m-n1000000-nrt
+R	engine	e_walk_depth	18	symbols	fasta_multi_1m-n1000000-nrt
+R	engine	e_walk_s	0.274439688	s	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_count_checks	2414	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_count_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_descent_checks	1440	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_descent_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_enumerate_checks	1500	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_enumerate_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_exists_checks	3000	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_exists_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_int32_checks	3000	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_int32_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lca_checks	200	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lca_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lcp_checks	200	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lcp_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lcpat_checks	1005	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lcpat_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_locate_checks	2433	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_locate_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lrs_checks	5	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_lrs_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_open_checks	3	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_open_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_oracle_checks	1	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_oracle_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_paging_checks	6000	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_paging_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_parent_child_checks	25	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_parent_child_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_rankof_checks	1005	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_rankof_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_suffix_link_checks	5	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_suffix_link_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_suffixat_checks	1005	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_suffixat_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_traverse_checks	3	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_traverse_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_walk_checks	2868883	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_op_walk_mismatches	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_int32_refused	0	calls	fasta_multi_1m-n1000000-nrt 32-bit members that refused by name above the 32-bit surface (REPORTED; within it a refusal is a mismatch)
+R	engine	e_checks_total	2892127	checks	fasta_multi_1m-n1000000-nrt
+R	engine	e_mismatches_total	0	mismatches	fasta_multi_1m-n1000000-nrt
+R	engine	e_rssanon_peak_mb	33.755136	MB	fasta_multi_1m-n1000000-nrt this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)
+R	engine	e_seconds	0.727894145	s	fasta_multi_1m-n1000000-nrt the whole step
+R	engine	e_status	ok		fasta_multi_1m-n1000000-nrt
+R	engine	e_result	PASS		fasta_multi_1m-n1000000-nrt every answer equals the oracle's or is the documented refusal

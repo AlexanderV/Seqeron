@@ -1,0 +1,13 @@
+# H5 attempt 1: cmp and diff of the first table against the second table of attempt 1 (the driver left the libsais step out of the second set)
+/tmp/stbench/s216/attempt1_second/reference_hashes_s2.first.tsv /tmp/stbench/s216/attempt1_second/reference_hashes_s2.second.tsv differ: char 1192, line 13
+13d12
+< dna	100000000	core	sa_libsais	e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9	400000000	
+24d22
+< dna	100000000	full	sa_libsais	e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9	400000000	
+44d41
+< dna	500000000	full	sa_libsais	6edf12d4c1a17c249303b7fefd49d3b8592f0c3b6d7a76576c0f9a7997047a39	2000000000	
+# H5 attempt 2 (fresh texts, fresh builds, the libsais step of the three dna runs): cmp of the first table against the second table, then against the committed reference_hashes_s2.tsv
+equal byte for byte
+equal byte for byte to reference_hashes_s2.tsv
+# the pins of the S2.15 gate against the table
+pins of the S2.15 gate: 35 equal, 0 differ, 0 not measured by this table

@@ -1,0 +1,1 @@
+{"stage": "s2", "profile": "full", "reader": "yes", "queries": "yes", "walk": "auto", "input_kind": "fasta", "fasta": {"name": "dna_1m.nrec.fa", "bytes": 1017783, "record_table": true}}

@@ -1,0 +1,56 @@
+M	start	0.0236
+M	scanned	0.2274
+M	created	0.2319
+M	packed	0.7091
+M	ph1	0.7190
+M	rank-written	1.0235
+M	ph23	1.0336
+M	sa-built	7.5141
+M	b1	7.5187
+M	b2	8.4691
+M	b3	13.0063
+M	lcp-placed	13.0077
+M	lcp-child-built	16.8071
+M	bwt-built	19.1954
+M	psi-built	20.1012
+M	info-written	20.1075
+M	checksummed	20.4313
+M	header-written	20.4373
+M	header-synced	20.4379
+M	magic-written	20.4380
+R	resume	total_s	20.421618611	s	dna-n100000000-b resume False fsync True threads 4
+R	resume	wall_s	20.433733257	s	dna-n100000000-b
+R	resume	scan_s	0.200640629	s	dna-n100000000-b
+R	resume	pack_s	0.476430772	s	dna-n100000000-b
+R	resume	ph1_s	0.313679945	s	dna-n100000000-b
+R	resume	ph23_s	6.475115194	s	dna-n100000000-b
+R	resume	ph45_s	9.28923083	s	dna-n100000000-b
+R	resume	bwt_s	2.38650504	s	dna-n100000000-b
+R	resume	psi_s	0.827496544	s	dna-n100000000-b
+R	resume	crc_s	0.326171586	s	dna-n100000000-b
+R	resume	seal_s	0.007487022	s	dna-n100000000-b
+R	resume	n	100000000	symbols	dna-n100000000-b sigma 4
+R	resume	sort_partition_thread_s	5.928381579	s	dna-n100000000-b PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	10.473796168	s	dna-n100000000-b PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	284	buckets	dna-n100000000-b 222 leaves, 62 partitions, depth 2
+R	resume	dcs_levels	1	levels	dna-n100000000-b names unique at level 0: True
+R	resume	file_size	1325019393	bytes	dna-n100000000-b LCP U8
+R	resume	overflow_pairs	0	pairs	dna-n100000000-b entries of the LCP overflow list
+R	resume	scratch_peak	1200000000	bytes	dna-n100000000-b the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	141337720	bytes	dna-n100000000-b the largest peak of the native buffers of any stage
+R	resume	grown_bytes	0	bytes	dna-n100000000-b the file grew behind its reserved length, growth none, creation Preallocated
+R	resume	crc_hardware	yes	bool	dna-n100000000-b the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	11.931648	MB	dna-n100000000-b
+R	resume	rssanon_ph1_mb	56.905728	MB	dna-n100000000-b
+R	resume	rssanon_ph23_mb	100.327424	MB	dna-n100000000-b
+R	resume	rssanon_ph45_mb	152.645632	MB	dna-n100000000-b
+R	resume	rssanon_ph6_mb	21.200896	MB	dna-n100000000-b
+R	resume	rssanon_seal_mb	20.033536	MB	dna-n100000000-b
+R	resume	counted_read	3914729401	bytes	dna-n100000000-b
+R	resume	counted_write	2814719480	bytes	dna-n100000000-b
+R	resume	counted_mapped_write	1437890539	bytes	dna-n100000000-b
+R	resume	counted_flushes	2	calls	dna-n100000000-b fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	4563560	sectors	dna-n100000000-b over the call (512 B)
+R	resume	dev_sectors_written_synced	4564496	sectors	dna-n100000000-b until the end of a sync after the call
+R	resume	dev_sectors_read	32	sectors	dna-n100000000-b
+R	resume	rssanon_peak_mb	152.645632	MB	dna-n100000000-b verdict Within

@@ -1,0 +1,48 @@
+R	E8	genome-n700000000-core	verify_files	pass		all seven files exist with the lengths of n, bits, lcpwidth and overflow
+R	E8	genome-n700000000-core	verify_files_s	0.000874	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_meta	pass		n 700000000, sigma 5, 3 bits
+R	E8	genome-n700000000-core	verify_meta_s	0.011402	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_text	pass		symbol counts equal the metadata, symbols below sigma, padding and the unused bits of the last byte are zero
+R	E8	genome-n700000000-core	verify_text_s	0.309791	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_input	pass		the packed text equals the input symbol by symbol and its SHA-256 equals the metadata's
+R	E8	genome-n700000000-core	verify_input_s	2.09131	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_sa_permutation	pass		SA[0] = n and the 700000001 entries are distinct and at most n
+R	E8	genome-n700000000-core	verify_sa_permutation_s	39.626599	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_sa_order	pass		all 700000000 adjacent pairs of suffixes are in strict order (5556795 long pairs checked at their ends and by probes)
+R	E8	genome-n700000000-core	verify_sa_order_s	39.626599	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_lcp_values	pass		every stored LCP equals the common prefix of its adjacent pair (5556795 long pairs above the cap 65536), the overflow list matches the escapes
+R	E8	genome-n700000000-core	verify_lcp_values_s	39.626599	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_lcp_width	pass		width 1 is the rule's choice (values >= 255: 10678325, >= 65535: 5556802)
+R	E8	genome-n700000000-core	verify_lcp_width_s	0	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_stats	pass		NODE_COUNT 1160921980, internal 460921978, LRS 3499999 at rank 522231422, max LCP 3499999: recomputed from the LCP, the file is byte-identical to it
+R	E8	genome-n700000000-core	verify_stats_s	12.503669	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_child	pass		all 700000000 written cells equal the lcp-interval definition (next links, up and down fields) and no other cell is set; stack peak 700002
+R	E8	genome-n700000000-core	verify_child_s	12.503669	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_sha256	pass		SHA-256 of all seven files recorded
+R	E8	genome-n700000000-core	verify_sha256_s	2.326629	s	wall time of the check (the checks of the rank pass share one pass and show its time)
+R	E8	genome-n700000000-core	verify_fact_n	700000000		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_bits	3		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_sigma	5		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_lcpwidth	1		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_overflow	10678325		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_lce_cap	65536		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_stack_cap	67108864		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_probes	16		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_long_pairs	5556795		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_lce_steps	5170981875		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_escapes8	10678325		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_escapes16	5556802		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_stack_peak	700002		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_internal	460921978		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_maxlcp	3499999		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_lrsdepth	3499999		number found by the verifier
+R	E8	genome-n700000000-core	verify_fact_lrsrank	522231422		number found by the verifier
+R	E8	genome-n700000000-core	sha256_pk	b19411c688b3f4426fa41d554806e330202a02aa547cd179fde5a3a3b8cbfd7b		SHA-256 of the payload of the section of out.sesa that plays '.pk'
+R	E8	genome-n700000000-core	sha256_pk_meta	d18bd894ac852d5987651ed01e0f690d1ba559e97db3343cebc41b661cbfc8d3		SHA-256 of the pk.meta text derived from the header of out.sesa
+R	E8	genome-n700000000-core	sha256_sa	5cfa137bb29fd5f8286d2f270bb5f43baf092364d34f5105927f49b645cac2b9		SHA-256 of the payload of the section of out.sesa that plays '.sa'
+R	E8	genome-n700000000-core	sha256_lcp	073c32a3d24efbb8ce7f599aa1cd214229d924b6734fa958eff0900b8b1ad6c1		SHA-256 of the payload of the section of out.sesa that plays '.lcp'
+R	E8	genome-n700000000-core	sha256_ovf	86f436d194bb9f19c6c65f1a7514a7a5d9d3cf7154c7ebb1bc7315b337a02b77		SHA-256 of the payload of the section of out.sesa that plays '.ovf'
+R	E8	genome-n700000000-core	sha256_cld	c05fd146e01c7b212ced922d88ab76c22480ac1d59d02ff7eb9375e640614bd0		SHA-256 of the payload of the section of out.sesa that plays '.cld'
+R	E8	genome-n700000000-core	sha256_stats	f422abd74f8095e3bfa2eecfa007cf6789e10f5ce2e01fc198e785428f85e965		SHA-256 of the stats text derived from the header of out.sesa
+R	E8	genome-n700000000-core	verify_wall_s	56.897721	s	whole verification, 4 threads, LCE cap 65536
+R	E8	genome-n700000000-core	verify_all	pass		11 of 11 checks passed; --no-child / --no-hash omit checks (a run for the gate G1 uses neither)

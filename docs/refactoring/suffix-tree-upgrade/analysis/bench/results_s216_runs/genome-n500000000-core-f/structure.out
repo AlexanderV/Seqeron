@@ -1,0 +1,11 @@
+R	handoff	open_n	500000000	symbols	genome-n500000000-core-f
+R	handoff	open_level	Structure		genome-n500000000-core-f access Checked, text SHA-256 compared
+R	handoff	open_header_s	0.000101818	s	genome-n500000000-core-f
+R	handoff	open_sections_s	0.935346951	s	genome-n500000000-core-f 4749348069 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	151.740300333	s	genome-n500000000-core-f bitmap 62500008 bytes, buffers 139834364 bytes
+R	handoff	open_structure_scratch_peak_bytes	5998519800	bytes	genome-n500000000-core-f 2 scans of the suffix array; scratch in /tmp/stbench/s216/data_s500/work/genome-n500000000-core-f/structure.tmp.d
+R	handoff	open_seconds	152.707741728	s	genome-n500000000-core-f wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.964928	MB	genome-n500000000-core-f
+R	handoff	open_rssanon_peak_mb	205.14816	MB	genome-n500000000-core-f 7637 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	205.123584	MB	genome-n500000000-core-f
+R	handoff	open_result	ok		genome-n500000000-core-f

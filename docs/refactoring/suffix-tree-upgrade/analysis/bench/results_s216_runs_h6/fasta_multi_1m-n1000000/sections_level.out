@@ -1,0 +1,10 @@
+R	handoff	open_n	1000000	symbols	fasta_multi_1m-n1000000
+R	handoff	open_level	Sections		fasta_multi_1m-n1000000 access Checked, text SHA-256 compared
+R	handoff	open_header_s	9.213E-05	s	fasta_multi_1m-n1000000
+R	handoff	open_sections_s	0.007911192	s	fasta_multi_1m-n1000000 13250520 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	0	s	fasta_multi_1m-n1000000 bitmap 0 bytes, buffers 0 bytes
+R	handoff	open_seconds	0.009326727	s	fasta_multi_1m-n1000000 wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.964928	MB	fasta_multi_1m-n1000000
+R	handoff	open_rssanon_peak_mb	4.096	MB	fasta_multi_1m-n1000000 2 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	4.096	MB	fasta_multi_1m-n1000000
+R	handoff	open_result	ok		fasta_multi_1m-n1000000

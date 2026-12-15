@@ -1,0 +1,1 @@
+{"kind": "fasta_dna_10m_crlf", "n": 10000000, "threads": 4, "psi": true, "resume": false, "fsync": true, "tag": ""}

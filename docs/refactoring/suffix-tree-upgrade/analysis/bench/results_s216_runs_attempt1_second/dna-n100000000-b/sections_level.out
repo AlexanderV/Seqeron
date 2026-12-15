@@ -1,0 +1,10 @@
+R	handoff	open_n	100000000	symbols	dna-n100000000-b
+R	handoff	open_level	Sections		dna-n100000000-b access Checked, text SHA-256 compared
+R	handoff	open_header_s	0.000148715	s	dna-n100000000-b
+R	handoff	open_sections_s	0.323256584	s	dna-n100000000-b 1325000314 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	0	s	dna-n100000000-b bitmap 0 bytes, buffers 0 bytes
+R	handoff	open_seconds	0.340230366	s	dna-n100000000-b wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.95264	MB	dna-n100000000-b
+R	handoff	open_rssanon_peak_mb	4.407296	MB	dna-n100000000-b 19 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	4.38272	MB	dna-n100000000-b
+R	handoff	open_result	ok		dna-n100000000-b
