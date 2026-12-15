@@ -131,6 +131,11 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqcount_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqmatchall_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqxref_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqxref.embl_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqxref.genbank_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqxref.gff_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqxref.other_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqxref.swiss_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showdb_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showorf_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_shuffleseq_oracle.jsonl.gz" />

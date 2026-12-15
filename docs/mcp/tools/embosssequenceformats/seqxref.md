@@ -14,7 +14,7 @@ EMBOSS 6.6.0 seqxref: Reports the database cross-references of sequence entries,
 
 ## Description
 
-EMBOSS 6.6.0 seqxref: for every entry '#USA: count' and the cross-references db:id (the DR lines of EMBL and Swiss-Prot entries ...) sorted by database name and identifier, equal ones once. Equals the installed program on 300 runs (every input format of seqret, ranges, the output formats, the messages of the library; byte for byte). B09 WP62, F281.
+EMBOSS 6.6.0 seqxref: for every entry '#USA: count' and the cross-references db:id, sorted by database name and identifier (case-blind), equal ones once. Only the readers of embl (DR, OX taxon, RX lines, db_xref qualifiers of the features), swiss / uniprot (DR, ENZYME / Allergen / CD_Antigen of the DE lines, taxon of OX / OH, RX lines) and genbank / refseq (db_xref qualifiers of the features) fill the list; every other input format (fasta, gff, pir, nbrf, gcg, ... and the protein entries of genbank) gives 0 cross-references. Equals the installed program on 2 340 runs (every input format of seqret, ranges, feature input, the output names -outfile / -odirectory, the messages of the library; byte for byte). B09 WP62, F281; WP112f, F454.
 
 ## Core Documentation Reference
 
@@ -28,7 +28,7 @@ EMBOSS 6.6.0 seqxref: for every entry '#USA: count' and the cross-references db:
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | The text of the sequence file (any input format of seqret), or a sequence as letters. |
 | `sequenceFormat` | string | No | The input format (-sformat1); default: the program finds the format. |
-| `qualifiers` | string | No | Sequence input qualifiers as typed after the sequence on the command line: -sbegin1 -send1 -sreverse1, -slower1 -supper1 -snucleotide1 -sprotein1 -scircular1, -sid1 name, -sdbname1 db, -squick1, -iquery1 query, -ioffset1 bytes. |
+| `qualifiers` | string | No | Sequence input qualifiers as typed after the sequence on the command line: -sbegin1 -send1 -sreverse1, -slower1 -supper1 -snucleotide1 -sprotein1 -scircular1, -sid1 name, -sdbname1 db, -squick1, -iquery1 query, -ioffset1 bytes, and the feature input -ufo1 [format::]file, -fformat1 format, -fopenfile1 file (the file is one of files). |
 | `files` | object | No | More files by name (file name -> text) that the program may read (a file named by a USA, @file). |
 | `sequenceValue` | string | No | The USA of the sequence input (-sequence) as the program reads it, instead of the text: [format::]file[begin:end:r], file:id, @list, asis::SEQUENCE. |
 

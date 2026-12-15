@@ -282,9 +282,7 @@ public static partial class EmbossSequencePrograms
         string outfile;
         try
         {
-            outfile = a.Raw("outfile") ?? DefaultOutfile(a, files, "seqxref", "sequence", all.Peek().Name);
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", a.Raw("outfile") is null ? DefaultOutfile(a, files, "seqxref", "sequence", all.Peek().Name) : "", files);
         }
         catch (EmbossAcdDieException e)
         {

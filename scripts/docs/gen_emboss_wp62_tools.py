@@ -77,7 +77,7 @@ TOOLS = [
          example=(">a\nACGTACGTACGTTTTT\n", {'wordSize': 3})),
     dict(name='seqxref', title='Genome — EMBOSS seqxref (database cross-references of sequence entries)', program='seqxref', after='wordcount', kind='outfile',
          summary="Reports the database cross-references of sequence entries, as seqxref of EMBOSS 6.6.0.",
-         desc="for every entry '#USA: count' and the cross-references db:id (the DR lines of EMBL and Swiss-Prot entries ...) sorted by database name and identifier, equal ones once",
+         desc="for every entry '#USA: count' and the cross-references db:id, sorted by database name and identifier (case-blind), equal ones once. Only the readers of embl (DR, OX taxon, RX lines, db_xref qualifiers of the features), swiss / uniprot (DR, ENZYME / Allergen / CD_Antigen of the DE lines, taxon of OX / OH, RX lines) and genbank / refseq (db_xref qualifiers of the features) fill the list; every other input format (fasta, gff, pir, nbrf, gcg, ... and the protein entries of genbank) gives 0 cross-references",
          inputs=[('sequence', 'sequence', SEQ_IN)], opts=[],
          example=("ID   TEST_HUMAN    Reviewed;    10 AA.\nAC   P12345;\nDR   PDB; 1ABC; X-ray; 1.9 A; A=1-10.\nDR   EMBL; X1234; -.\nSQ   SEQUENCE   10 AA;  1000 MW;  ABCD CRC64;\n     MKVLAAGIVG\n//\n", {})),
     dict(name='showorf', title='Genome — EMBOSS showorf (nucleotide sequence and its translations)', program='showorf', after='seqxref', kind='outfile', single=True,

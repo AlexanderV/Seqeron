@@ -316,6 +316,8 @@ public sealed partial class EmbossSeqin
         Desc? desctop = null;
         Desc descmaster = full;
         SubDesc? subdesc = null;
+        // a DE field of a sub-name (Allergen, Biotech, CD_antigen, INN, ...) before the first AltName / SubName writes through the null pointer of the reference (a signal, valgrind: invalid write)
+        SubDesc Sub() => subdesc ?? throw new InvalidOperationException("The reference program writes through a null pointer (seqReadSwiss: a sub-name field of a DE line before any AltName: or SubName: line).");
         bool descistop = true;
         bool isdescflag = false;
         StringBuilder pdesc = desc;
@@ -406,35 +408,35 @@ public sealed partial class EmbossSeqin
                                 switch (DessubSwiss(ref token))
                                 {
                                     case 1:
-                                        pdesc = descistop ? descmaster.Name : subdesc!.Name;
+                                        pdesc = descistop ? descmaster.Name : Sub().Name;
                                         pdesc.Clear().Append(token);
                                         break;
                                     case 2:
                                         pdesc = new StringBuilder(token);
-                                        (descistop ? descmaster.Short : subdesc!.Short).Add(pdesc);
+                                        (descistop ? descmaster.Short : Sub().Short).Add(pdesc);
                                         break;
                                     case 3:
                                         pdesc = new StringBuilder(token);
-                                        (descistop ? descmaster.Ec : subdesc!.Ec).Add(pdesc);
+                                        (descistop ? descmaster.Ec : Sub().Ec).Add(pdesc);
                                         t.Xreflist.Add(new EmbossSeqXref { Type = 3, Db = "ENZYME", Id = token });
                                         break;
                                     case 4:
                                         pdesc = new StringBuilder(token);
-                                        subdesc!.Allergen.Add(pdesc);
+                                        Sub().Allergen.Add(pdesc);
                                         t.Xreflist.Add(new EmbossSeqXref { Type = 4, Db = "Allergen", Id = token });
                                         break;
                                     case 5:
                                         pdesc = new StringBuilder(token);
-                                        subdesc!.Biotech.Add(pdesc);
+                                        Sub().Biotech.Add(pdesc);
                                         break;
                                     case 6:
                                         pdesc = new StringBuilder(token);
-                                        subdesc!.Cdantigen.Add(pdesc);
+                                        Sub().Cdantigen.Add(pdesc);
                                         t.Xreflist.Add(new EmbossSeqXref { Type = 4, Db = "CD_Antigen", Id = token });
                                         break;
                                     case 7:
                                         pdesc = new StringBuilder(token.Length > 4 ? token[4..] : "");
-                                        subdesc!.Inn.Add(pdesc);
+                                        Sub().Inn.Add(pdesc);
                                         break;
                                     default:
                                         if (pdesc.Length > 0)

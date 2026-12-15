@@ -274,17 +274,18 @@ public sealed partial class EmbossSeqFeatureTable
         line = RemoveWhiteExcess(line);
         if (newFeature)
         {
-            int p = 0;
-            saveFeature = NextToken(line, ref p, " ");
-            string loc = NextToken(line, ref p, " /");
-            if (loc.Length > 0 || p < line.Length)
+            // ajStrTokenAssignC(" ") skips the leading blanks; the feature key is the next token; the location is the next token of the delimiters " /" (a text that starts with "/" has an EMPTY location token,
+            // and the feature is dropped when the next one starts: ajStrGetLen(saveloc) is 0); the rest is the qualifier text (without the delimiters that follow the location)
+            int p = SkipDelimiters(line, " ");
+            NextToken(line, ref p, " ", out saveFeature);
+            if (NextToken(line, ref p, " /", out string loc))
             {
                 saveLoc = loc;
-                saveLine = p < line.Length ? line[p..] : "";
+                saveLine = p < line.Length ? line[p..] : "";               // ajStrTokenRestParse
             }
             else
             {
-                saveLoc = loc;
+                saveLoc = "";                                             // ajStrTokenNextParseC clears the string when nothing is left
                 saveLine = "";
             }
 
@@ -293,8 +294,8 @@ public sealed partial class EmbossSeqFeatureTable
 
         if (saveLine.Length == 0 && (line.Length == 0 || line[0] != '/'))
         {
-            int p = 0;
-            string temp = NextToken(line, ref p, " ");
+            int p = SkipDelimiters(line, " ");
+            NextToken(line, ref p, " ", out string temp);
             if (temp.Length > 0)
                 saveLoc += temp;
             string rest = p < line.Length ? line[p..] : "";
@@ -307,18 +308,31 @@ public sealed partial class EmbossSeqFeatureTable
         return gf is not null;
     }
 
-    // ajStrTokenNextParseC: skips the leading delimiters, takes the characters up to the next delimiter, and steps over ONE delimiter
-    private static string NextToken(string s, ref int p, string delimiters)
+    // ajStrTokenAssignC: the position of the first character that is not a delimiter
+    private static int SkipDelimiters(string s, string delimiters)
     {
+        int p = 0;
         while (p < s.Length && delimiters.Contains(s[p], StringComparison.Ordinal))
             p++;
+        return p;
+    }
+
+    // ajStrTokenNextParse (C): false when nothing is left; the token is the text up to the next delimiter (empty when the text starts with one: the leading delimiters are NOT skipped here), and ALL the delimiters after it are stepped over (strspn)
+    private static bool NextToken(string s, ref int p, string delimiters, out string token)
+    {
+        if (p >= s.Length)
+        {
+            token = "";
+            return false;
+        }
+
         int start = p;
         while (p < s.Length && !delimiters.Contains(s[p], StringComparison.Ordinal))
             p++;
-        string token = s[start..p];
-        if (p < s.Length)
+        token = s[start..p];
+        while (p < s.Length && delimiters.Contains(s[p], StringComparison.Ordinal))
             p++;
-        return token;
+        return true;
     }
 
     // ajStrRemoveWhiteExcess

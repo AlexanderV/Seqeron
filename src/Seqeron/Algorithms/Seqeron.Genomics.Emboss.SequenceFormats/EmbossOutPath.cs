@@ -140,7 +140,10 @@ public static class EmbossOutPath
         string odir = FixDirectory(a.RawAssoc(item, "odirectory"));
         if (odir.Length > 0 && !outfile.Contains('/', StringComparison.Ordinal))
             outfile = odir + outfile;
-        if (!DirectoryExists(EmbossReportArgs.ExistingDirectories(files), outfile))
+        var existing = EmbossReportArgs.ExistingDirectories(files);
+        if (outfile is not ("stdout" or "stderr") && IsDirectory(existing, outfile))
+            throw a.Die(item, $"Warning: Failed to open output file '{outfile}' error:21 'Is a directory'", $"Error: Unable to open file '{outfile}' for output");
+        if (!DirectoryExists(existing, outfile))
             throw a.Die(item, $"Warning: Failed to open output file '{outfile}' error:2 'No such file or directory'", $"Error: Unable to open file '{outfile}' for output");
         return outfile;
     }

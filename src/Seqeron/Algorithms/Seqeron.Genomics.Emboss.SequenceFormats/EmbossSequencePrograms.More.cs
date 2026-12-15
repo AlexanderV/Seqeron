@@ -203,7 +203,9 @@ public static partial class EmbossSequencePrograms
     {
         if (outfile == "stdout" && !append)
             return new EmbossRunResult(text, EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>());
-        var filesOut = new Dictionary<string, string> { [outfile] = text };
+        // the file the run wrote, as a listing of the work directory names it: no empty and no "." segments ("./out.txt" is out.txt)
+        string name = (outfile.StartsWith('/') ? "/" : "") + string.Join('/', outfile.Split('/').Where(p => p.Length > 0 && p != "."));
+        var filesOut = new Dictionary<string, string> { [name] = text };
         return new EmbossRunResult("", EmbossRunResult.Join(ctx.Messages), 0, filesOut);
     }
 
