@@ -14,6 +14,13 @@ The gates are fixed HERE, not read from the form: a form that carries a differen
   X1  the CRC-32C path: the check value, the table path equal to the hardware path (a CPU without the instruction is a warning)
   T1  the test sets: no failed test; a count that differs from the reference head's is a warning
 usage: s1b_check.py <form.json> [--reference reference_hashes.tsv] [--require-tests] [--run LABEL]...      s1b_check.py --gates
+  A form of the S2 package (`form` = s2-handoff, version 2; work package S2.16) is judged by the same gates and by these (the table of what is GATED and what is REPORTED is printed by --gates):
+  C1  the sections of the container: all of them hashed, the CRC-32C of every one checked by the Sections level, POS_WIDTH 4, PSI exactly in a Full container
+  S2  the Structure level of the reader at any n up to 2^36 symbols: pass, its scratch in --work on the data volume and at most 12 bytes a symbol (14 above 2^32 - 4); R3 its RssAnon is REPORTED (WARN above n / 8 + 0.3 n + 100 MB)
+  E1  the production engine (OpenIndex) over the long surface: at least 1,500 queries and every operation checked against the oracle with 0 mismatches; Traverse refused by name above 2^31 symbols; the walk; the LRS; the same query set and oracle as the S1 step
+  L1  the suffix array and the LCP of the container against libsais in every entry (only when the maintainer step ran)
+  F1  a FASTA run: the record table (format 1.1) equal to the FASTA's, the twin's sections equal; I3 the container, the input and every section equal the entry of reference_hashes_s2.tsv (--reference-s2 FILE); I4 the two tables agree
+  W1  the disk: what was measured at the peak is within what the pre-flight planned (W2: a plan more than 25 % above is REPORTED); PC1 the figure of perf-cell (--require-perf-cell makes its absence INCOMPLETE)
   --run   judge only the named runs of the form (the others still serve as references of the identity gate); the environment and the test sets are judged always
 exit code: 0 PASS, 1 FAIL, 2 the file is not a readable form, 3 INCOMPLETE (nothing failed, a required gate has no data)"""
 import json
@@ -261,8 +268,8 @@ STRUCTURE_SCRATCH_BPS_WIDE = 14
 STRUCTURE_SCRATCH_SLACK = 64_000_000
 STRUCTURE_RSS_BASE = 100_000_000           # the model of the S2.8 note: n / 8 + 0.3 n + 100 MB
 STRUCTURE_RSS_GARBAGE_BPS = 0.3
-PLAN_SLACK = 1.25                          # the plan may be at most this much above what was measured (a WARN beyond, from 10^8 symbols)
-PLAN_SLACK_MIN_N = 100_000_000
+PLAN_SLACK = 1.25                          # the plan may be at most this much above what was measured (a WARN beyond, from 5x10^8 symbols: below it the 2 GB of margin of the plan dominates)
+PLAN_SLACK_MIN_N = 500_000_000
 PERF_CELL_MIN = 0.97
 PERF_CELL_MIN_PROCS = 30
 PERF_NULL_BAND = (0.97, 1.03)
@@ -650,6 +657,10 @@ def main(argv):
         args = [a for a in args if a != ref_path]
     only = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--run']
     args = [a for a in args if a not in only]
+    ref2_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference_hashes_s2.tsv')
+    if '--reference-s2' in argv:
+        ref2_path = argv[argv.index('--reference-s2') + 1]
+        args = [a for a in args if a != ref2_path]
     if len(args) != 1:
         print(__doc__)
         return 2
@@ -670,8 +681,6 @@ def main(argv):
     table = load_reference(ref_path)
     s2ctx = None
     if stage2:
-        ref2_path = argv[argv.index('--reference-s2') + 1] if '--reference-s2' in argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference_hashes_s2.tsv')
-        args = [a for a in args if a != ref2_path]
         s2ctx = {'table': load_reference_s2(ref2_path)}
     rep = Report()
     print(f"{'S2' if stage2 else 'S1B'} result check of {args[0]} (generated {form.get('generated_utc')}, package commit {form.get('package_commit')})")
