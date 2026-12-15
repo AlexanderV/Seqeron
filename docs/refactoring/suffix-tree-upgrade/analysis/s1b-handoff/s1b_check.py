@@ -403,7 +403,10 @@ def check_queries_s2(run, n, rep):
     if not isinstance(q, dict):
         return
     if q.get('status') == 'not_run':
-        rep.need('Q1', 'the query set was not run')
+        if run.get('queries_requested') is False:
+            rep.line('N/A', 'Q1', 'the query set was switched off (--queries no)')
+        else:
+            rep.need('Q1', 'the query set was not run')
         return
     problems = []
     if not num(q.get('total')) or q['total'] < QUERY_MIN_TOTAL:

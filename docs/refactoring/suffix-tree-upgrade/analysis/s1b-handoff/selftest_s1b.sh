@@ -26,11 +26,11 @@ for f in "$HERE"/*.sh; do bash -n "$f"; expect "bash -n $(basename "$f")" $?; do
 for f in "$HERE"/*.py; do python3 -I -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$f"; expect "python syntax $(basename "$f")" $?; done
 for t in test_s1b_check.py test_s1b_sampler.py test_s1b_gen.py; do
   if [ "$t" = test_s1b_gen.py ] && [ ! -f "$HERE/../em/make_1b9e_inputs.py" ]; then echo "  SKIP  $t needs the in-memory generators of the repository (analysis/em, analysis/bench): not in the image"; continue; fi
-  python3 -I "$HERE/$t" > "$W/$t.log" 2>&1; expect "unit tests $t ($(grep -E '^Ran ' "$W/$t.log"))" $?
+  python3 -I "$HERE/$t" > "$W/$t.log" 2>&1; trc=$?; expect "unit tests $t ($(grep -E '^Ran ' "$W/$t.log"))" $trc   # the status is taken before the message is built: a failing test run is a FAIL
 done
 
 if [ -f "$HERE/../e8/test_docker_context.py" ] && git -C "$HERE" rev-parse --is-inside-work-tree > /dev/null 2>&1; then   # the allow-lists of both images against what their builds need (work package 1b.9h); in an image there is no checkout
-  python3 -I "$HERE/../e8/test_docker_context.py" > "$W/test_docker_context.py.log" 2>&1; expect "unit tests test_docker_context.py, the static closure of the image contexts ($(grep -E '^Ran ' "$W/test_docker_context.py.log"))" $?
+  python3 -I "$HERE/../e8/test_docker_context.py" > "$W/test_docker_context.py.log" 2>&1; trc=$?; expect "unit tests test_docker_context.py, the static closure of the image contexts ($(grep -E '^Ran ' "$W/test_docker_context.py.log"))" $trc
   python3 -I "$HERE/../e8/check_docker_context.py" "$(git -C "$HERE" rev-parse --show-toplevel)" --static-only --package-dir docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff --allow-tests --allow-tsv \
     --publish apps/SuffixTree.Esa.Bench/SuffixTree.Esa.Bench.csproj --publish apps/SuffixTree.EmProto/SuffixTree.EmProto.csproj > "$W/ctx.out" 2>&1; expect "the allow-list of this package holds everything its image build needs (static closure)" $?
 else

@@ -205,6 +205,23 @@ class StructureTests(Base):
         self.passing(doctored(lambda r: r['structure'].__setitem__('scratch_peak_bytes', 12 * N + 60_000_000)), 'S2')
         self.failing(doctored(lambda r: r['structure'].__setitem__('scratch_peak_bytes', 12 * N + 70_000_000)), 'S2')
 
+    def test_the_scratch_bound_is_inclusive(self):
+        # 12 bytes a symbol and 64 MB of slack: a peak exactly at the bound passes
+        self.passing(doctored(lambda r: r['structure'].__setitem__('scratch_peak_bytes', 12 * N + 64_000_000)), 'S2')
+        self.failing(doctored(lambda r: r['structure'].__setitem__('scratch_peak_bytes', 12 * N + 64_000_001)), 'S2')
+
+    def test_a_form_that_does_not_say_where_the_scratch_was_fails(self):
+        self.failing(doctored(lambda r: r['structure'].pop('scratch_in_work')), 'S2', '--work')
+        self.failing(doctored(lambda r: r['structure'].__setitem__('scratch_in_work', None)), 'S2', '--work')
+        self.failing(doctored(lambda r: r['structure'].__setitem__('scratch_in_work', 'yes')), 'S2', '--work')
+
+    def test_the_limit_of_the_structure_level_is_inclusive(self):
+        code, out = check(form(n=1 << 36))
+        self.assertTrue([x for x in lines(out, 'PASS') if ' S2 ' in x], out)
+        self.assertFalse([x for x in lines(out, 'N/A') if ' S2 ' in x], out)
+        code, out = check(form(n=(1 << 36) + 1))
+        self.assertTrue([x for x in lines(out, 'N/A') if ' S2 ' in x], out)
+
     def test_the_scratch_peak_must_be_there(self):
         self.failing(doctored(lambda r: r['structure'].pop('scratch_peak_bytes')), 'S2', 'scratch_peak_bytes')
 
@@ -225,6 +242,12 @@ class StructureTests(Base):
         self.assertIn('REPORTED', out)
         out = self.passing(doctored(lambda r: r['structure'].__setitem__('independent', {'rssanon_peak_mb': 142.0})), 'R3')
         self.assertIn('not the gate', out)
+
+    def test_a_memory_exactly_at_the_model_is_no_warning(self):
+        # n / 8 + 0.3 n + 100 MB = 142.5 MB at 10^8 symbols
+        out = self.passing(doctored(lambda r: r['structure'].__setitem__('independent', {'rssanon_peak_mb': 142.5})), 'R3')
+        self.assertEqual([x for x in lines(out, 'WARN') if ' R3 ' in x], [], out)
+        out = self.passing(doctored(lambda r: r['structure'].__setitem__('independent', {'rssanon_peak_mb': 142.51})), 'R3', tag='WARN')
 
     def test_the_own_figure_of_the_structure_level_is_used_when_the_independent_one_is_missing(self):
         self.passing(doctored(lambda r: r['structure'].update({'independent': {}, 'rssanon_peak_mb': 9000.0})), 'R3', tag='WARN')
@@ -247,6 +270,15 @@ class QueryTests(Base):
 
     def test_queries_not_run_is_incomplete(self):
         self.incomplete(doctored(lambda r: r['queries'].__setitem__('status', 'not_run')), 'Q1')
+
+    def test_queries_that_were_switched_off_on_purpose_are_not_applicable(self):
+        def off(r):
+            r['queries'] = {'status': 'not_run'}
+            r['queries_requested'] = False
+        out = self.passing(doctored(off), 'Q1', tag='N/A')
+        self.assertIn('--queries no', out)
+        # a run that did not say so, or said yes, and did not run them is still incomplete
+        self.incomplete(doctored(lambda r: r.update({'queries': {'status': 'not_run'}, 'queries_requested': True})), 'Q1')
 
 
 class EngineTests(Base):
@@ -280,6 +312,13 @@ class EngineTests(Base):
         self.failing(doctored(lambda r: r['engine']['traverse'].__setitem__('status', 'fail')), 'E1', 'within the 32-bit surface')
         out = self.passing(doctored(lambda r: r['engine']['traverse'].__setitem__('status', 'skipped')), 'E1')
         self.assertIn('Traverse skipped', out)
+
+    def test_traverse_is_refused_exactly_when_n_plus_one_does_not_fit_an_int(self):
+        # n + 1 = 2^31 - 1 fits: Traverse must run; n + 1 = 2^31 does not: it must be refused
+        self.passing(form(n=2_147_483_646), 'E1')
+        self.failing(doctored(lambda r: r['engine']['traverse'].update({'status': 'refused'}), n=2_147_483_646), 'E1', 'within the 32-bit surface')
+        self.passing(form(n=2_147_483_647), 'E1')
+        self.failing(doctored(lambda r: r['engine']['traverse'].update({'status': 'ok'}), n=2_147_483_647), 'E1', 'must be refused by name')
 
     def test_traverse_statistics_are_compared_with_the_header(self):
         self.failing(doctored(lambda r: r['engine']['traverse'].__setitem__('leaves', N)), 'E1', 'leaves')
@@ -504,10 +543,17 @@ class PerfCellTests(Base):
         self.assertIn('fewer than 30', out)
         self.passing(self.with_pc(median=0.97), 'PC1')
 
+    def test_thirty_processes_are_enough_for_the_warning_and_twenty_nine_are_not(self):
+        out = self.passing(self.with_pc(median=0.95, n=30), 'PC1', tag='WARN')
+        self.assertIn('below 0.97', out)
+        out = self.passing(self.with_pc(median=0.95, n=29), 'PC1')
+        self.assertIn('fewer than 30', out)
+
     def test_a_null_off_its_band_or_missing_is_a_warn(self):
         self.passing(self.with_pc(null=1.04), 'PC1', tag='WARN')
         self.passing(self.with_pc(null=0.96), 'PC1', tag='WARN')
         self.passing(self.with_pc(null=1.03), 'PC1')
+        self.passing(self.with_pc(null=0.97), 'PC1')
         self.passing(self.with_pc(null=None), 'PC1', tag='WARN')
 
 
@@ -594,6 +640,9 @@ class FunctionTests(unittest.TestCase):
             with open(path, 'w') as fh:
                 fh.write(HEAD2 + 'dna\t1\n\n')
             self.assertEqual(self.m.load_reference_s2(path), {})
+            with open(path, 'w') as fh:
+                fh.write(HEAD2 + f'dna\t{N}\tfull\tcontainer\t{CONT_SHA}\t77\n')
+            self.assertEqual(self.m.load_reference_s2(path)[('dna', str(N), 'full')]['container'], (CONT_SHA, '77'), 'a row without the note column is read')
 
     def test_conflicts_between_the_tables_are_found_by_key(self):
         m = self.m

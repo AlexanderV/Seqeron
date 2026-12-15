@@ -190,6 +190,14 @@ class FormTests(unittest.TestCase):
         self.assertEqual(sorted(fa['twin']['sections']), ['ALPHABET', 'COUNTS', 'TEXT'])
         self.assertEqual(self.run_of()['input_kind'], 'fasta')
 
+    def test_the_switches_of_the_run_are_in_the_form(self):
+        r = make_run(self.data)
+        self.assertIs(self.run_of()['queries_requested'], True)
+        put(os.path.join(r, 'run.s2.json'), json.dumps({'stage': 's2', 'profile': 'full', 'reader': 'no', 'queries': 'no', 'input_kind': 'text', 'fasta': None}))
+        run = self.run_of()
+        self.assertIs(run['queries_requested'], False)
+        self.assertEqual(run['reader'], 'no')
+
     def test_a_text_run_has_no_fasta_section(self):
         make_run(self.data)
         r = self.run_of()

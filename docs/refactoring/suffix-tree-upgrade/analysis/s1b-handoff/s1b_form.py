@@ -329,6 +329,7 @@ def s2_extend(run, runroot, meta):
     run['stage'] = 's2'
     run['profile'] = s2.get('profile') or ('full' if meta.get('psi', True) else 'core')
     run['reader'] = s2.get('reader', 'yes')
+    run['queries_requested'] = s2.get('queries', 'yes') != 'no'
     run['input_kind'] = s2.get('input_kind', 'text')
     run['sections'] = sections_section(runroot)
     run['structure'] = structure_s2(runroot, run.get('structure') or {'status': 'not_run'})

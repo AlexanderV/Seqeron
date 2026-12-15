@@ -34,7 +34,7 @@ EMPROTO=${S1B_EMPROTO:-/opt/s1b/bin/emproto/SuffixTree.EmProto.dll}
 ENGINE=${S2_ENGINE:-/opt/s1b/bin/enginegate/EngineGate.dll}
 SRC=${S1B_SRC:-/src}
 KIND=genome; N=; TAG=; PROFILE=full; RESUME=auto; THREADS=4; FSYNC=true; READER=yes; QUERIES=yes; WALK=auto; WALK_LIMIT=1000000000; REBUILD=0; KILL_AFTER=; DRY=0; FORCE_DISK=0; KEEP_TEXT=0
-INTERVAL=${S1B_INTERVAL_MS:-100}; HEARTBEAT=${S1B_HEARTBEAT:-30}; FASTA=; RECORD_TABLE=true; TWIN=auto; PROCS=60; KINDS=dna,genome; PROFILES=full,core; OUT=; SOURCE=; FILTER=; POS=(); ALL=0; MERGE=0
+INTERVAL=${S1B_INTERVAL_MS:-100}; HEARTBEAT=${S1B_HEARTBEAT:-30}; FASTA=; RECORD_TABLE=true; TWIN=auto; PROCS=60; KINDS=dna,genome; PROFILES=full,core; OUT=; SOURCE=; FILTER=; POS=(); ALL=0; MERGE=0; CHECK_RUNS=()
 CMD=${1:-help}; [ $# -gt 0 ] && shift
 while [ $# -gt 0 ]; do
   case $1 in
@@ -61,6 +61,7 @@ while [ $# -gt 0 ]; do
     --out) OUT=$2; shift 2 ;;
     --source) SOURCE=$2; shift 2 ;;
     --filter) FILTER=$2; shift 2 ;;
+    --run) CHECK_RUNS+=(--run "$2"); shift 2 ;;
     --rebuild) REBUILD=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --force-disk) FORCE_DISK=1; shift ;;
@@ -100,7 +101,7 @@ write_s2_json() { # the S2 part of the run's description: the form reads it with
   mkdir -p "$RUN"
   local fa="null"
   [ -n "$FASTA" ] && fa=$(printf '{"name": "%s", "bytes": %s, "record_table": %s}' "$(json_escape "$(basename "$FASTA")")" "$(fsize "$FASTA")" "$RECORD_TABLE")
-  printf '{"stage": "s2", "profile": "%s", "reader": "%s", "walk": "%s", "input_kind": "%s", "fasta": %s}\n' "$PROFILE" "$READER" "$WALK" "$([ -n "$FASTA" ] && echo fasta || echo text)" "$fa" > "$RUN/run.s2.json"
+  printf '{"stage": "s2", "profile": "%s", "reader": "%s", "queries": "%s", "walk": "%s", "input_kind": "%s", "fasta": %s}\n' "$PROFILE" "$READER" "$QUERIES" "$WALK" "$([ -n "$FASTA" ] && echo fasta || echo text)" "$fa" > "$RUN/run.s2.json"
 }
 
 # run_sampled NAME -- COMMAND...   runs a command under the independent sampler (RssAnon of the process and the disk of the work directory: the container and the scratch); the files are $RUN/NAME.{out,err,rc,series.tsv,sampler.json}
@@ -269,7 +270,6 @@ cmd_libsais() {
 # ------------------------------------------------------------------------------------------------- form, check, tests, status, clean
 cmd_form() { python3 -I "$HERE/s1b_form.py" "$DATA" --stage s2 --commit "${S1B_COMMIT:-unknown}"; }
 cmd_check() { python3 -I "$HERE/s1b_check.py" "$DATA/form.json" ${CHECK_RUNS[@]+"${CHECK_RUNS[@]}"} "$@"; }
-CHECK_RUNS=()
 
 cmd_status() {
   echo "data directory: $DATA"
