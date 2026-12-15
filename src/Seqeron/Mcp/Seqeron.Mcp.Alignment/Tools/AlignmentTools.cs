@@ -1332,7 +1332,9 @@ public class AlignmentTools
         [Description("Second library reads are same-strand (circularisation), see sameStrand (default false).")] bool sameStrand2 = false,
         [Description("Run Velvet's graph cleaning first (tip clipping, correctGraph = Tour Bus, clipTipsHard; default false = raw unitig graph).")] bool cleanGraph = false,
         [Description("Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed before Pebble.")] double coverageCutoff = 0,
-        [Description("Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour).")] bool localCorrection = true)
+        [Description("Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour).")] bool localCorrection = true,
+        [Description("Run Pebble on Velvet's node graph (R9-WP1): the read-order graph with per-node read starts, the connection list built once per round and kept up to date while nodes are absorbed (recenterNode, absorbExtensionInScaffold), gap markers, renumbered nodes, dubious reads; false = the earlier sequence model (default false).")] bool velvetNodeGraph = false,
+        [Description("Velvet '-cov_cutoff auto' (cut-off = estimated coverage / 2) when coverageCutoff is 0 (default false).")] bool autoCoverageCutoff = false)
     {
         if (pairs is null)
             throw new ArgumentException("Pairs cannot be null", nameof(pairs));
@@ -1365,7 +1367,8 @@ public class AlignmentTools
         if (extraReads is not null)
             reads.AddRange(extraReads);
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
-            reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection);
+            reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection,
+            velvetNodeGraph, autoCoverageCutoff);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
     }

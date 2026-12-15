@@ -880,7 +880,43 @@ def annotation(reads, k):
     return sorted([n, r, v[0], v[1]] for (n, r), v in markers.items())
 
 
+def faithful_rows(n, seed):
+    """R9-WP1 (F760-F769): the faithful Pebble on Velvet's node graph (velvet_pebble_oracle.py) against the earlier sequence-model Pebble (`pebble` above) on the
+    same cases; flags beyond the earlier model (`clean`, `cutoff`, `auto`) apply to the faithful run only, `old` is then absent."""
+    import velvet_pebble_oracle as VP
+    rng = random.Random(seed)
+    gens = [case_base, case_single, case_jumps, case_libs, case_est, case_local]
+    emitted = 0
+    while emitted < n:
+        c = gens[emitted % len(gens)](rng)
+        c["minPair"] = 5
+        c["frac"] = 0.1
+        c["clean"] = rng.random() < 0.25
+        c["cutoff"] = rng.choice([0, 0, 0, 0, 0, 1, 2])
+        c["auto"] = rng.random() < 0.1
+        c["local"] = rng.random() < 0.85
+        try:
+            c["exp"] = VP.velvet_pebble(c["reads"], c["libs"], c["k"], c["expCov"], 5, 0.1, 0, c["single"], c["jumps"], c["local"], c["clean"], c["cutoff"], c["auto"])
+        except (Degenerate, RuntimeError, ImportError):
+            continue
+        except Exception as e:   # IsolatedCycle of the Tour Bus transcription (a self-complementary cycle), skipped
+            if type(e).__name__ != "IsolatedCycle":
+                raise
+            continue
+        c["old"] = None
+        if not c["clean"] and c["cutoff"] == 0 and not c["auto"]:
+            try:
+                c["old"] = pebble(c["reads"], c["libs"], c["k"], c["expCov"], 5, 0.1, 0, c["single"], c["jumps"], c["local"])
+            except Degenerate:
+                c["old"] = None
+        emitted += 1
+        print(json.dumps(c))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "faithful":
+        faithful_rows(int(sys.argv[2]), int(sys.argv[3]))
+        sys.exit(0)
     if sys.argv[1] == "regen":
         for line in open(sys.argv[2]):
             c = json.loads(line)
