@@ -1,0 +1,54 @@
+M	start	0.0103
+M	scanned	0.8603
+M	created	0.8687
+M	packed	2.8272
+M	ph1	2.8346
+M	rank-written	5.6922
+M	rank-written	8.3428
+M	ph23	8.3436
+M	sa-built	61.4760
+M	b1	61.4807
+M	b2	72.6266
+M	b3	103.6350
+M	lcp-placed	103.6649
+M	lcp-child-built	130.9434
+M	info-written	130.9477
+M	checksummed	132.1244
+M	header-written	132.1314
+M	header-synced	132.1320
+M	magic-written	132.1321
+R	resume	total_s	132.126559214	s	headA_g521m_ticks resume False fsync True threads 4
+R	resume	wall_s	132.135166711	s	headA_g521m_ticks
+R	resume	scan_s	0.847504881	s	headA_g521m_ticks
+R	resume	pack_s	1.957748313	s	headA_g521m_ticks
+R	resume	ph1_s	5.508237188	s	headA_g521m_ticks
+R	resume	ph23_s	53.126016054	s	headA_g521m_ticks
+R	resume	ph45_s	69.461970777	s	headA_g521m_ticks
+R	resume	bwt_s	0	s	headA_g521m_ticks
+R	resume	psi_s	0	s	headA_g521m_ticks
+R	resume	crc_s	1.180051102	s	headA_g521m_ticks
+R	resume	seal_s	0.009025772	s	headA_g521m_ticks
+R	resume	n	521000000	symbols	headA_g521m_ticks sigma 5
+R	resume	sort_partition_thread_s	42.992256629	s	headA_g521m_ticks PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	120.843737658	s	headA_g521m_ticks PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	1088	buckets	headA_g521m_ticks 1023 leaves, 65 partitions, depth 2
+R	resume	dcs_levels	2	levels	headA_g521m_ticks names unique at level 0: False
+R	resume	file_size	4947977480	bytes	headA_g521m_ticks LCP U8
+R	resume	overflow_pairs	7947425	pairs	headA_g521m_ticks entries of the LCP overflow list
+R	resume	scratch_peak	6252000000	bytes	headA_g521m_ticks the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	144811128	bytes	headA_g521m_ticks the largest peak of the native buffers of any stage
+R	resume	grown_bytes	63582407	bytes	headA_g521m_ticks the file grew behind its reserved length, growth Filled, creation Preallocated
+R	resume	crc_hardware	yes	bool	headA_g521m_ticks the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	13.729792	MB	headA_g521m_ticks
+R	resume	rssanon_ph1_mb	84.566016	MB	headA_g521m_ticks
+R	resume	rssanon_ph23_mb	116.150272	MB	headA_g521m_ticks
+R	resume	rssanon_ph45_mb	159.637504	MB	headA_g521m_ticks
+R	resume	rssanon_seal_mb	18.767872	MB	headA_g521m_ticks
+R	resume	counted_read	18154864256	bytes	headA_g521m_ticks
+R	resume	counted_write	15028802752	bytes	headA_g521m_ticks
+R	resume	counted_mapped_write	5084435321	bytes	headA_g521m_ticks
+R	resume	counted_flushes	4	calls	headA_g521m_ticks fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	38817720	sectors	headA_g521m_ticks over the call (512 B)
+R	resume	dev_sectors_written_synced	38818432	sectors	headA_g521m_ticks until the end of a sync after the call
+R	resume	dev_sectors_read	80	sectors	headA_g521m_ticks
+R	resume	rssanon_peak_mb	159.637504	MB	headA_g521m_ticks verdict Within
