@@ -455,7 +455,7 @@ internal static class NtthalDimer
         double dg = dH - tempKelvin * (dS + n * saltCorrection); // calcDimer: G = H − t37·(S + N·salt)
         double dsOut = dS + n * saltCorrection;
         string[]? structure = withStructure
-            ? DrawDimer(oligo1.ToUpperInvariant(), ReverseString(oligo2.ToUpperInvariant()), ps1, ps2)
+            ? DrawDimer(oligo1.ToUpperInvariant(), SequenceExtensions.ReverseSequence(oligo2.ToUpperInvariant()), ps1, ps2)
             : null;
         int firstPaired1 = 1;
         while (firstPaired1 < len1 && ps1[firstPaired1 - 1] == 0) firstPaired1++;
@@ -529,13 +529,6 @@ internal static class NtthalDimer
             h2 += T3(Dangle5H, a[i], b[j], b[j + 1]);
         }
         return TerminalPair(s1, h1, unpaired && (d3 || d5), s2, h2, a[i], b[j], dplxInitH, dplxInitS, rc);
-    }
-
-    internal static string ReverseString(string s)
-    {
-        var c = s.ToCharArray();
-        Array.Reverse(c);
-        return new string(c);
     }
 
     /// <summary>
