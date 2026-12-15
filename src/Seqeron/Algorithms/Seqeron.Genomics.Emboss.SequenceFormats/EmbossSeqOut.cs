@@ -95,8 +95,8 @@ public sealed class EmbossSeqWriteRun
     /// <summary><c>outseq-&gt;Type</c>: the type of the last sequence cloned (<c>seqClone</c> sets it when the sequence has one).</summary>
     public string OutType = "";
 
-    /// <summary>The counter of <c>ajSeqSetNameMulti</c> (a <c>static</c>).</summary>
-    public int NameMultiCount;
+    /// <summary>The counter of <c>ajSeqSetNameMulti</c> (a <c>static</c> of the library: the one of the run, see <see cref="EmbossFeatureReadContext.NameMulti"/>).</summary>
+    public EmbossNameCount NameMulti = new();
 
     /// <summary>The name of the database for the names of the sequences (<c>-osdbname</c>, <c>outseq-&gt;Setoutdb</c>).</summary>
     public string Setoutdb = "";

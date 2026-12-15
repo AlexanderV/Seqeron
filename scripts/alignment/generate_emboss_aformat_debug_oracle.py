@@ -6,6 +6,8 @@ The clock is fixed (faketime.c), every row is run twice and a row whose two runs
 B09 WP110d (R15-9d, F430): `merger`, `wordmatch`, `seqmatchall` have their own generators (`gen_merger` ...: -aformat debug in 85 % of the rows, the other formats, the -a* qualifiers, the sequence qualifiers, the feature outputs and the
 refusals in the rest) and every row is also run under valgrind (a row on which the program reads or writes invalid memory is stored with status -11 and refused by the port).
 B09 WP110e (R15-9e, F435): `wordmatch_formats` = the rows of `wordmatch` with the input formats of the multi-format reader (n = 400 by default; the oracle file emboss_prog_wordmatch.formats_oracle.jsonl.gz).
+B09 WP111 (R15-9f, F438): `<program>_names` = the rows of the program with NAMELESS input sequences (`>` alone, raw files) and a sequence-style alignment format, so that the readers number the sequences (EMBOSS_001 ...)
+and the alignment writer names its nameless rows with the SAME count (the static of ajSeqSetNameMulti); >= 200 rows, every row also under valgrind (the oracle files emboss_prog_<program>.names_oracle.jsonl.gz).
 Usage: python3 scripts/alignment/generate_emboss_aformat_debug_oracle.py PROGRAM OUT.jsonl.gz [n=240] [seed]      (needs EMBOSS 6.6.0)"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -365,8 +367,40 @@ def gen_merger(rnd, i, d):
     return args, {'a.fa': fa, 'b.fa': fb}, {'vg': True}
 
 
+# B09 WP111 (R15-9f, F438): the nameless inputs. The rows of the ordinary generator of the program, with the header lines of the FASTA inputs cut to `>` (the reader gives the sequence the next EMBOSS_00N), a part of the one-sequence
+# inputs turned into raw files (`raw::a.fa`), and -aformat one of the formats that write the names of the rows (fasta, msf, clustal, ... and debug).
+SEQ_STYLE_FORMATS = ['fasta', 'msf', 'clustal', 'a2m', 'phylip', 'mega', 'nexus', 'selex', 'treecon', 'multiple', 'tcoffee', 'srs', 'simple', 'pair', 'srspair', 'markx0', 'markx3', 'markx10', 'score', 'match', 'sam', 'debug', 'unknown']
+
+
+def nameless_variant(gen):
+    def g(rnd, i, d):
+        got = gen(rnd, i, d)
+        args, files, extra = list(got[0]), dict(got[1]), (got[2] if len(got) > 2 else {})
+        p_none = rnd.choice([0.3, 0.6, 0.9, 1.0])
+        for k in list(files):
+            text = files[k]
+            heads = [ln for ln in text.split('\n') if ln.startswith('>')]
+            if len(heads) == 1 and rnd.random() < 0.15:
+                body = ''.join(ln for ln in text.split('\n') if not ln.startswith('>'))
+                files[k] = body + '\n'
+                args = [('raw::' + a if a == k else a) for a in args]
+                continue
+            files[k] = '\n'.join(('>' if ln.startswith('>') and rnd.random() < p_none else ln) for ln in text.split('\n'))
+        fmt = rnd.choice(SEQ_STYLE_FORMATS)
+        if '-aformat' in args:
+            args[args.index('-aformat') + 1] = fmt
+        else:
+            args += ['-aformat', fmt]
+        extra = dict(extra, vg=True)
+        return args, files, extra
+    return g
+
+
 GENS = {p: globals()['gen_' + p] for p in ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleall', 'wordfinder', 'wordmatch', 'wordmatch_formats', 'seqmatchall', 'merger']}
+
+for _p in ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleall', 'wordfinder', 'wordmatch', 'seqmatchall', 'merger']:
+    GENS[_p + '_names'] = nameless_variant(GENS[_p])
 
 if __name__ == '__main__':
     prog = sys.argv.pop(1)
-    L.main(prog.split('_')[0], GENS[prog], 400 if prog == 'wordmatch_formats' else 240)
+    L.main(prog.split('_')[0], GENS[prog], 400 if prog == 'wordmatch_formats' else (300 if prog.endswith('_names') else 240))

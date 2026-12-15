@@ -63,13 +63,13 @@ internal static partial class EmbossRepeatCommandPrograms
             return EmbossProgramBase.Died(ctx, e);
         }
 
-        // the USA of every sequence (shown by -ausashow; the stream is read here)
+        // the USA of every sequence (shown by -ausashow; the stream is read while the program runs)
         var setUsas = set.Seqs.Select(UsaAfterTrim).ToList();
         var streamUsas = new List<string>();
-        var streamMembers = new List<EmbossSeq>();
         // the program reads the stream member by member between the searches (ajSeqallNext): what the reader says while it reads a member after the first (the first is read by the ACD item) comes before the output of the
-        // search of that member, so the messages of each read are kept with the member (and those of the last read, which finds no more, after the last search)
-        var streamMessages = new List<IReadOnlyList<string>>();
+        // search of that member, so the messages of each read are kept with the member (and those of the last read, which finds no more, after the last search). The reads are lazy: the alignments of a member are written before
+        // the next one is read, and the readers and the writers of the set formats number the sequences without a name from one count (ajSeqSetNameMulti: B09 WP111, F438)
+        IReadOnlyList<string> trailingMessages = [];
         int mark = ctx.Messages.Count;
         List<string> TakeMessages()
         {
@@ -78,20 +78,25 @@ internal static partial class EmbossRepeatCommandPrograms
             return taken;
         }
 
-        while (EmbossSeqretPrograms.TryNext(all, ctx, out var member))
+        IEnumerable<EmbossWordmatchPrograms.WordmatchSequence> Stream()
         {
-            streamUsas.Add(EmbossSequencePrograms.UsaOf(member));
-            streamMembers.Add(member);
-            if (streamMembers.Count == 1)
+            int read = 0;
+            while (EmbossSeqretPrograms.TryNext(all, ctx, out var member))
             {
-                mark = ctx.Messages.Count;                                   // the first member: read by the ACD item, its messages stay where they are
-                streamMessages.Add([]);
+                streamUsas.Add(EmbossSequencePrograms.UsaOf(member));
+                IReadOnlyList<string> said;
+                if (read++ == 0)
+                {
+                    mark = ctx.Messages.Count;                               // the first member: read by the ACD item, its messages stay where they are
+                    said = [];
+                }
+                else
+                    said = TakeMessages();
+                yield return Member(member) with { ReadMessages = said };
             }
-            else
-                streamMessages.Add(TakeMessages());
-        }
 
-        var trailingMessages = TakeMessages();
+            trailingMessages = TakeMessages();
+        }
 
         // ajSeqsetTrim: every member of the set is cut to its range (-sbegin / -send of the set); the stream is scanned whole (its range is not used)
         foreach (var m in set.Seqs)
@@ -105,7 +110,7 @@ internal static partial class EmbossRepeatCommandPrograms
         EmbossWordmatchOutput result;
         try
         {
-            result = EmbossWordmatchPrograms.Run(request, [.. set.Seqs.Select(Member)], [.. streamMembers.Select((m, i) => Member(m) with { ReadMessages = streamMessages[i] })], Member(set.Seqs[0]).Nucleotide, report, trailingMessages);
+            result = EmbossWordmatchPrograms.Run(request, [.. set.Seqs.Select(Member)], Stream(), Member(set.Seqs[0]).Nucleotide, report, () => trailingMessages);
         }
         catch (ArgumentException e)
         {

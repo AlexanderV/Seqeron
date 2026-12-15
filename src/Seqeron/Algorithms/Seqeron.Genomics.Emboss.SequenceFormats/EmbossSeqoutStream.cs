@@ -48,7 +48,7 @@ public sealed class EmbossSeqoutStream
     private readonly EmbossSeqOutFormat? _format;
     private readonly string _formatName, _outName, _mainPath, _outDir;
     private string? _lastSingle;
-    private int _unnamed, _count, _written;
+    private int _count, _written;
 
     /// <summary>The output file could not be opened (the program dies).</summary>
     public bool OpenFailed { get; }
@@ -85,7 +85,7 @@ public sealed class EmbossSeqoutStream
             return;
         }
 
-        _run = new EmbossSeqWriteRun { RunDate = options.RunDate ?? DateTime.Now, RefToday = options.RefToday, Program = program, CommandLine = options.CommandLine, Setoutdb = options.DbName ?? "", FileName = _outName, StdoutPipe = !options.Single && _outName == "stdout" };
+        _run = new EmbossSeqWriteRun { NameMulti = context.NameMulti, RunDate = options.RunDate ?? DateTime.Now, RefToday = options.RefToday, Program = program, CommandLine = options.CommandLine, Setoutdb = options.DbName ?? "", FileName = _outName, StdoutPipe = !options.Single && _outName == "stdout" };
         // ajSeqoutOpen (at the start of the run, by acdSetSeqout): -osdirectory is the directory of the output file, too (not only of the files of -ossingle)
         _outDir = EmbossOutPath.FixDirectory(options.Directory);
         _mainPath = options.Single ? _outName : EmbossOutPath.Combine(_outDir, _outName);
@@ -208,7 +208,7 @@ public sealed class EmbossSeqoutStream
         // ajSeqoutSetNameDefaultS: an unnamed sequence is called EMBOSS_001, EMBOSS_002 ... (EMBOSS with -ossingle: the file of every unnamed sequence has the same name)
         string name = seq.Name;
         if (name.Length == 0)
-            name = outSingle ? "EMBOSS" : "EMBOSS_" + (++_unnamed).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+            name = _context.NameDefault.NextDefault("", !outSingle);
         string residues = EmbossSeqRange.Cut(seq, out int ibegin, out _, out _);                  // seqClone: the range of the sequence
         residues = EmbossSeqType.CheckS(residues, _outType);                                       // seqClone: ajSeqTypeCheckS of the output type
         var target = outSingle ? new StringBuilder() : _seqOut;

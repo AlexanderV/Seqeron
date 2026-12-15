@@ -248,7 +248,12 @@ public sealed class EmbossAlignmentWriter
         return this;
     }
 
-    private int _taken, _unnamed;
+    private int _taken;
+
+    // ajSeqSetNameMulti: the count of the run when the program hands it over (the readers and the sequence output use the same), a count of its own for a writer used on its own
+    private EmbossNameCount NameMulti => _o.NameMulti ??= new EmbossNameCount();
+
+    private EmbossNameCount NameDefault => _o.NameDefault ??= new EmbossNameCount();
 
     // alignConsStats: the matrix it chose for an alignment the program gave none (thys->IMatrix / thys->Matrix, kept for the alignments of the later writes), and the one the trace shows at the start of the current write
     private SubstitutionMatrix? _decided, _visibleMatrix;
@@ -1228,7 +1233,7 @@ public sealed class EmbossAlignmentWriter
             return;
         // the sequence output the alignment is written through: seqWriteListAppend gives a row without a name ajSeqSetNameMulti(row, outseq->Entryname), and seqClone has set the Entryname of the output to that of the last
         // row before it that had one (the name the reader gave it): the row takes THAT name the first time (count 0) and NAME_002, NAME_003 ... after, a row with no such predecessor is called EMBOSS_001, EMBOSS_002 ...
-        // (the count is the static of ajSeqSetNameMulti: one for the run). Every alignment is written through a new sequence output, whose Entryname starts empty. Only the programs whose alignment points to the sequences they read
+        // (the count is the static of ajSeqSetNameMulti, one for the run and shared with the readers, for the set formats; fasta and a2m go through ajSeqoutSetNameDefaultS and its count). Every alignment is written through a new sequence output, whose Entryname starts empty. Only the programs whose alignment points to the sequences they read
         // (ajAlignSetExternal: wordmatch, seqmatchall) show it: the copy of a sequence an ordinary alignment keeps has lost its Entryname (measured: needle, water and wordfinder write EMBOSS_001 there).
         if (rows.Any(r => r.Name.Length == 0))
         {
@@ -1241,15 +1246,12 @@ public sealed class EmbossAlignmentWriter
                     entry = r.Name;
                     named.Add(r);
                 }
-                else if (entry.Length > 0 && _o.SeqExternal)
-                {
-                    string nm = _unnamed > 0 ? entry + "_" + (++_unnamed).ToString("000", CultureInfo.InvariantCulture) : entry;
-                    if (nm == entry)
-                        _unnamed++;
-                    named.Add(r with { Name = nm });
-                }
                 else
-                    named.Add(r with { Name = "EMBOSS_" + (++_unnamed).ToString("000", CultureInfo.InvariantCulture) });
+                {
+                    // the formats written one sequence at a time (fasta, a2m) name a row through ajSeqoutSetNameDefaultS, the set formats through ajSeqSetNameMulti (the count of the readers)
+                    string setname = entry.Length > 0 && _o.SeqExternal ? entry : "";
+                    named.Add(r with { Name = _format is EmbossAlignFormat.Fasta or EmbossAlignFormat.A2m ? NameDefault.NextDefault(setname, true) : NameMulti.Next(setname) });
+                }
             }
 
             rows = named;

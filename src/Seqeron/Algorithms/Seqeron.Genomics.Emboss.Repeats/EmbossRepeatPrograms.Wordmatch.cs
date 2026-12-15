@@ -89,7 +89,11 @@ public static partial class EmbossRepeatPrograms
     /// <see cref="Wordmatch"/> for the pattern sequences as the command-line runner holds them (read by the multi-format reader, <c>-sreverse</c> and the range of the set already applied): the unknown symbol of the word table of every pattern sequence
     /// is decided by that sequence's own type (<paramref name="nucleotide"/>: <c>embWordGetTable</c> asks <c>ajSeqIsNuc</c> of each).
     /// </summary>
-    internal static WordmatchResult WordmatchMembers(IReadOnlyList<(string Name, string Text)> patterns, IReadOnlyList<bool> nucleotide, IReadOnlyList<string> queries, int wordSize, CancellationToken cancellationToken)
+    /// <param name="queries">The query texts, read lazily one by one (the program reads a member of the stream just before its search: <paramref name="onQuery"/> runs between two reads).</param>
+    /// <param name="onTable">Called once the table of the words is built, with the number of its words (before the first query is read).</param>
+    /// <param name="onQuery">Called after the search of each query (its index, the matches of every pattern sequence): the program writes the alignments of the member before it reads the next one.</param>
+    internal static WordmatchResult WordmatchMembers(IReadOnlyList<(string Name, string Text)> patterns, IReadOnlyList<bool> nucleotide, IEnumerable<string> queries, int wordSize, CancellationToken cancellationToken,
+        Action<int>? onTable = null, Action<int, IReadOnlyList<WordmatchHit>[]>? onQuery = null)
     {
         ArgumentNullException.ThrowIfNull(patterns);
         ArgumentNullException.ThrowIfNull(queries);
@@ -136,8 +140,10 @@ public static partial class EmbossRepeatPrograms
 
         var perQuery = new List<IReadOnlyList<IReadOnlyList<WordmatchHit>>>();
         long all = 0;
+        onTable?.Invoke(table.Count);
         if (table.Count > 0)
         {
+            int qi = 0;
             foreach (string query in queries)
             {
                 AlignmentCancellation.Poll(cancellationToken);
@@ -147,6 +153,7 @@ public static partial class EmbossRepeatPrograms
                 var lastLocation = new int[patterns.Count];
                 all += SearchRabinKarp(query, patterns, byHash, wordSize, rm, lastLocation, lists);
                 perQuery.Add(lists);
+                onQuery?.Invoke(qi++, lists);
             }
         }
 
@@ -346,19 +353,28 @@ public static class EmbossWordmatchPrograms
     /// </summary>
     /// <param name="r">The request (its FASTA texts are not read).</param>
     /// <param name="set">The pattern sequences.</param>
-    /// <param name="queries">The sequences to scan.</param>
+    /// <param name="queries">The sequences to scan, read lazily: the program reads each member just before its search and writes its alignments before it reads the next (the reader and the alignment writer share the count of the names they give, B09 WP111, F438).</param>
     /// <param name="nuc">The type of the pattern set (<c>ajSeqsetIsNuc</c>: its first member): decides the feature type and the sequence type of the alignment.</param>
     /// <param name="rq">The feature output qualifiers.</param>
     /// <exception cref="ArgumentException">The alignment format is unknown.</exception>
-    /// <param name="trailingMessages">What the reader of the stream said when it found no further sequence (after the last search).</param>
-    internal static EmbossWordmatchOutput Run(EmbossWordmatchRequest r, IReadOnlyList<WordmatchSequence> set, IReadOnlyList<WordmatchSequence> queries, bool nuc, EmbossReportQualifiers rq, IReadOnlyList<string>? trailingMessages = null)
+    /// <param name="trailingMessages">What the reader of the stream said when it found no further sequence (after the last search); asked once the stream is read to its end.</param>
+    internal static EmbossWordmatchOutput Run(EmbossWordmatchRequest r, IReadOnlyList<WordmatchSequence> set, IEnumerable<WordmatchSequence> queries, bool nuc, EmbossReportQualifiers rq, Func<IReadOnlyList<string>>? trailingMessages = null)
     {
         if (!EmbossAlignmentWriter.TryParseFormat(r.AlignFormat, out var format))
             throw new ArgumentException($"Unknown alignment format '{r.AlignFormat}'.", nameof(r));
         // the files are created (empty) whether or not -dumpfeat is on
         var out1 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile1 ?? "unknown.gff", rq.FeatureOutputs?[0], "gff");
         var out2 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile2 ?? "unknown.gff", rq.FeatureOutputs?[1], "gff");
-        var result = EmbossRepeatPrograms.WordmatchMembers([.. set.Select(x => (x.Name, x.Text))], [.. set.Select(x => x.Nucleotide)], [.. queries.Select(q => q.Text)], r.WordSize, r.CancellationToken);
+        var seen = new List<WordmatchSequence>();
+        IEnumerable<string> QueryTexts()
+        {
+            foreach (var q in queries)
+            {
+                seen.Add(q);
+                yield return q.Text;
+            }
+        }
+
         DateTime date = r.RunDate ?? DateTime.Now;
 
         var log = new StringBuilder();
@@ -381,7 +397,7 @@ public static class EmbossWordmatchPrograms
         var q = r.AlignQualifiers;
         var alignOptions = new EmbossAlignOptions
         {
-            Program = "wordmatch", CommandLine = r.CommandLine ?? [], RunDate = date, ReportFile = r.AlignFile, IntegerScores = true, SeqExternal = true, UnsetStrings = true, TemporaryUsa = true, MinSequences = 2,
+            Program = "wordmatch", NameMulti = q?.NameMulti, NameDefault = q?.NameDefault, CommandLine = r.CommandLine ?? [], RunDate = date, ReportFile = r.AlignFile, IntegerScores = true, SeqExternal = true, UnsetStrings = true, TemporaryUsa = true, MinSequences = 2,
             Width = q?.Width ?? 0, Global = q?.Global ?? false, ShowAccession = q?.ShowAccession ?? false, ShowDescription = q?.ShowDescription ?? false, ShowUsa = q?.ShowUsa ?? false, FormatString = q?.FormatString ?? "",
         };
         var writer = new EmbossAlignmentWriter(format, alignOptions);
@@ -394,51 +410,59 @@ public static class EmbossWordmatchPrograms
         string featureType = nuc ? "SO:0000110" : "polypeptide_region";            // ajFeatNew("misc_feature") on a protein table is a polypeptide_region without strand
         char featureStrand = nuc ? '+' : '\0';
         string typeLetter = nuc ? "N" : "P";
-        if (result.PatternCount > 0)
+        void OnTable(int count)
         {
-            log.Append("Number of patterns/words found: ").Append(Int(result.PatternCount)).Append('\n');
-            for (int qi = 0; qi < queries.Count; qi++)
+            if (count > 0)
+                log.Append("Number of patterns/words found: ").Append(Int(count)).Append('\n');
+        }
+
+        // ajSeqallNext reads the member just before its search, and the alignments of the member are written before the next one is read (the names the reader and the set formats give share one count)
+        void OnQuery(int qi, IReadOnlyList<WordmatchHit>[] matches)
+        {
+            var query = seen[qi];
+            if (query.ReadMessages is { Count: > 0 } said)
+                messages.AddRange(said);
+            if (!r.DumpAlign && !r.DumpFeature)
+                return;                                                 // check mode: statistics only (the stream is still read to its end)
+            for (int i = 0; i < set.Count; i++)
             {
-                if (queries[qi].ReadMessages is { Count: > 0 } said)
-                    messages.AddRange(said);                            // ajSeqallNext reads the member just before its search
-                if (!r.DumpAlign && !r.DumpFeature)
-                    continue;                                           // check mode: statistics only (the stream is still read to its end)
-                for (int i = 0; i < set.Count; i++)
+                var hits = matches[i];
+                if (hits.Count == 0)
+                    continue;
+                if (r.DumpAlign)
                 {
-                    var hits = result.Matches[qi][i];
-                    if (hits.Count == 0)
-                        continue;
-                    if (r.DumpAlign)
+                    var pairs = hits.Select(h =>
                     {
-                        var pairs = hits.Select(h =>
-                        {
-                            var a = new EmbossAlignedSequence(set[i].Name, set[i].Text.Substring(h.PatternStart, h.Length), h.PatternStart, set[i].Text.Length - h.PatternStart - h.Length, Accession: set[i].Accession, Sv: set[i].Sv, Description: set[i].Description, Usa: r.SetUsas?[i] ?? "", Type: typeLetter, SubOffset: h.PatternStart, Full: set[i].Text);
-                            var b = new EmbossAlignedSequence(queries[qi].Name, queries[qi].Text.Substring(h.QueryStart, h.Length), h.QueryStart, queries[qi].Text.Length - h.QueryStart - h.Length, Accession: queries[qi].Accession, Sv: queries[qi].Sv, Description: queries[qi].Description, Usa: r.StreamUsas?[qi] ?? "", Type: typeLetter, SubOffset: h.QueryStart, Full: queries[qi].Text);
-                            return new EmbossPairAlignment(a with { Reversed = set[i].Reversed }, b with { Reversed = queries[qi].Reversed }, h.Length);
-                        }).ToList();
-                        FlushLog();
-                        writer.Write(pairs);
-                        segments.Add((false, writer.Take()));
+                        var a = new EmbossAlignedSequence(set[i].Name, set[i].Text.Substring(h.PatternStart, h.Length), h.PatternStart, set[i].Text.Length - h.PatternStart - h.Length, Accession: set[i].Accession, Sv: set[i].Sv, Description: set[i].Description, Usa: r.SetUsas?[i] ?? "", Type: typeLetter, SubOffset: h.PatternStart, Full: set[i].Text);
+                        var b = new EmbossAlignedSequence(query.Name, query.Text.Substring(h.QueryStart, h.Length), h.QueryStart, query.Text.Length - h.QueryStart - h.Length, Accession: query.Accession, Sv: query.Sv, Description: query.Description, Usa: r.StreamUsas?[qi] ?? "", Type: typeLetter, SubOffset: h.QueryStart, Full: query.Text);
+                        return new EmbossPairAlignment(a with { Reversed = set[i].Reversed }, b with { Reversed = query.Reversed }, h.Length);
+                    }).ToList();
+                    FlushLog();
+                    writer.Write(pairs);
+                    segments.Add((false, writer.Take()));
+                }
+
+                if (r.DumpFeature)
+                {
+                    var list1 = tables1[i] ??= [];
+                    var list2 = new List<EmbossFeature>();
+                    foreach (var h in hits)
+                    {
+                        list1.Add(new EmbossFeature(featureType, "wordmatch", h.PatternStart + 1, h.PatternStart + h.Length, 1.0, featureStrand, 0, [new("note", query.Name)]));
+                        list2.Add(new EmbossFeature(featureType, "wordmatch", h.QueryStart + 1, h.QueryStart + h.Length, 1.0, featureStrand, 0, [new("note", set[i].Name)]));
                     }
 
-                    if (r.DumpFeature)
-                    {
-                        var list1 = tables1[i] ??= [];
-                        var list2 = new List<EmbossFeature>();
-                        foreach (var h in hits)
-                        {
-                            list1.Add(new EmbossFeature(featureType, "wordmatch", h.PatternStart + 1, h.PatternStart + h.Length, 1.0, featureStrand, 0, [new("note", queries[qi].Name)]));
-                            list2.Add(new EmbossFeature(featureType, "wordmatch", h.QueryStart + 1, h.QueryStart + h.Length, 1.0, featureStrand, 0, [new("note", set[i].Name)]));
-                        }
-
-                        features2.Append(FeatureText(queries[qi].Name, queries[qi].Text, nuc, list2, date, out2.Format, featureState, ref written2, messages, out2.FormatName, nuc));
-                    }
+                    features2.Append(FeatureText(query.Name, query.Text, nuc, list2, date, out2.Format, featureState, ref written2, messages, out2.FormatName, nuc));
                 }
             }
+        }
 
-            if (trailingMessages is { Count: > 0 })
-                messages.AddRange(trailingMessages);
-            log.Append("Number of sequences in the file scanned for patterns: ").Append(Int(queries.Count)).Append('\n');
+        var result = EmbossRepeatPrograms.WordmatchMembers([.. set.Select(x => (x.Name, x.Text))], [.. set.Select(x => x.Nucleotide)], QueryTexts(), r.WordSize, r.CancellationToken, OnTable, OnQuery);
+        if (result.PatternCount > 0)
+        {
+            if (trailingMessages?.Invoke() is { Count: > 0 } trailing)
+                messages.AddRange(trailing);
+            log.Append("Number of sequences in the file scanned for patterns: ").Append(Int(seen.Count)).Append('\n');
             log.Append("Number of all matches: ").Append(Int(result.AllMatches)).Append(" (wordmatch finds exact matches only)\n");
             var features1 = new StringBuilder();
             if (result.AllMatches > 0)

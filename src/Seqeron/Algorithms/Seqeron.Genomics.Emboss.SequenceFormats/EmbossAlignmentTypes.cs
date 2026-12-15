@@ -200,6 +200,12 @@ public sealed record EmbossAlignOptions
     /// <summary>The program name (<c>needle</c>, <c>water</c>, <c>stretcher</c>, ...), printed in the header and the SAM <c>@PG</c> line.</summary>
     public string Program { get; init; } = "needle";
 
+    /// <summary>The count of <c>ajSeqSetNameMulti</c> of the run (the readers and the sequence output of a program use the same one: <see cref="EmbossFeatureReadContext.NameMulti"/>); null = the writer has a count of its own.</summary>
+    public EmbossNameCount? NameMulti { get; set; }
+
+    /// <summary>The count of <c>ajSeqoutSetNameDefaultS</c> of the run (the alignment formats fasta and a2m name a nameless row through it: <see cref="EmbossFeatureReadContext.NameDefault"/>); null = the writer has a count of its own.</summary>
+    public EmbossNameCount? NameDefault { get; set; }
+
     /// <summary>The EMBOSS version (the 6.6.0 binaries print <c>6.6.0.0</c>).</summary>
     public string ProgramVersion { get; init; } = string.Join('.', 6, 6, 0, 0);
 

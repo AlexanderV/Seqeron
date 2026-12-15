@@ -224,7 +224,7 @@ public static class EmbossUnionProgram
                 if (!EmbossSeqWrite.IsPorted(outFormat))
                     throw new NotSupportedException($"The sequence output format '{outFormat.Name}' is not written by this port.");
                 string name = u.Name.Length > 0 ? u.Name : "EMBOSS_001";
-                var unionRun = new EmbossSeqWriteRun { RunDate = r.RunDate ?? DateTime.Now, Program = "union", FileName = outName, CommandLine = r.CommandLine ?? "", Setoutdb = r.OutDbName ?? "" };
+                var unionRun = new EmbossSeqWriteRun { NameMulti = context.NameMulti, RunDate = r.RunDate ?? DateTime.Now, Program = "union", FileName = outName, CommandLine = r.CommandLine ?? "", Setoutdb = r.OutDbName ?? "" };
                 if (r.Feature && outFormat.Features)
                 {
                     // seqoutUfoLocal: the features go into the sequence file in the feature format of the sequence format

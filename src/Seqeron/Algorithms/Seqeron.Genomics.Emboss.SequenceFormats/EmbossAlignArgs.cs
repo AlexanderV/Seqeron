@@ -135,6 +135,8 @@ public static class EmbossAlignArgs
         var options = new EmbossAlignOptions
         {
             Program = program,
+            NameMulti = context.NameMulti,
+            NameDefault = context.NameDefault,
             CommandLine = a.CommandLineEntries,
             RunDate = runDate,
             ReportFile = file,

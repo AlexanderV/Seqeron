@@ -85,9 +85,9 @@ public static class EmbossSeqretPrograms
         var singles = new Dictionary<string, string>();
         var state = new EmbossFeatureWriteState();
         var runDate = r.RunDate ?? DateTime.Now;
-        var writeRun = new EmbossSeqWriteRun { RunDate = runDate, Program = program, CommandLine = r.CommandLine ?? "", Setoutdb = r.OutDbName ?? "" };
+        var writeRun = new EmbossSeqWriteRun { NameMulti = context.NameMulti, RunDate = runDate, Program = program, CommandLine = r.CommandLine ?? "", Setoutdb = r.OutDbName ?? "" };
         string? lastSingle = null;
-        int tables = 0, unnamed = 0, written = 0, count = 0;
+        int tables = 0, written = 0, count = 0;
         // ajSeqoutUsaProcess: "format::file" names the output format (an empty format is "unknown")
         string outName = r.OutSeq;
         string formatName = r.OutSeqFormat ?? "fasta";
@@ -162,7 +162,7 @@ public static class EmbossSeqretPrograms
             // ajSeqoutSetNameDefaultS: an unnamed sequence is called EMBOSS_001, EMBOSS_002 ... (EMBOSS with -ossingle: the file of every unnamed sequence has the same name)
             string name = seq.Name;
             if (name.Length == 0)
-                name = outSingle ? "EMBOSS" : "EMBOSS_" + (++unnamed).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+                name = context.NameDefault.NextDefault("", !outSingle);
             string residues = EmbossSeqRange.Cut(seq, out int ibegin, out _, out _);                  // seqClone: the range of the sequence
             var target = outSingle ? new StringBuilder() : seqOut;
             var item = EmbossSeqWrite.Clone(seq, residues, ibegin, writeRun);

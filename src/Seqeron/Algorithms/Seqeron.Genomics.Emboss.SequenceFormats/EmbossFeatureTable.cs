@@ -54,8 +54,11 @@ public sealed class EmbossFeatureReadContext
     /// <summary><c>seqToken</c> of <c>ajseqread.c</c> (a static string the sequence readers parse into; it survives from one reader and from one input to the next of the run).</summary>
     public string SeqToken = "";
 
-    /// <summary>The count of <c>ajSeqSetNameMulti</c> (a static of <c>ajseq.c</c>): the sequences of the run that were given a name of the form EMBOSS_001.</summary>
-    public int SeqNameCount;
+    /// <summary>The count of <c>ajSeqSetNameMulti</c> (a static of <c>ajseq.c</c>) of the run: one for the readers and for the writers of the set formats (B09 WP111, F438); see <see cref="EmbossNameCount"/>.</summary>
+    public EmbossNameCount NameMulti = new();
+
+    /// <summary>The count of <c>ajSeqoutSetNameDefaultS</c> (a static of <c>ajseqwrite.c</c>) of the run: the names of the outputs of the one-sequence formats (not shared with the readers).</summary>
+    public EmbossNameCount NameDefault = new();
 
     /// <summary><c>ajUtilGetProgram</c>: the source of a feature without one.</summary>
     public string Program = "featcopy";

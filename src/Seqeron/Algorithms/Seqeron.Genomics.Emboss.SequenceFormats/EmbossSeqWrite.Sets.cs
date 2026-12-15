@@ -189,22 +189,7 @@ public static partial class EmbossSeqWrite
     internal static void ListAppend(EmbossSeqWriteRun run, EmbossSeqSaved item, string entryname)
     {
         if (item.Name.Length == 0)
-        {
-            if (entryname.Length > 0)
-            {
-                if (run.NameMultiCount != 0)
-                    item.Name = entryname + "_" + (++run.NameMultiCount).ToString("000", CultureInfo.InvariantCulture);
-                else
-                {
-                    item.Name = entryname;
-                    ++run.NameMultiCount;
-                }
-            }
-            else
-            {
-                item.Name = "EMBOSS_" + (++run.NameMultiCount).ToString("000", CultureInfo.InvariantCulture);
-            }
-        }
+            item.Name = run.NameMulti.Next(entryname);
 
         run.Saved.Add(item);
     }

@@ -956,7 +956,7 @@ public sealed partial class EmbossSeqin
         {
             // ajSeqSetNameMulti(thys, NULL): a sequence with no name is called EMBOSS_001, EMBOSS_002, ... in the order of the unnamed sequences of the run
             if (t.Name.Length == 0)
-                t.Name = "EMBOSS_" + (++_context.SeqNameCount).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+                t.Name = _context.NameMulti.Next("");
             return;
         }
 
