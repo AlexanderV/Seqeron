@@ -17,7 +17,7 @@
 #   s2.sh refs [--out FILE] [--source TEXT] [--tag T] [--merge]   writes reference_hashes_s2.tsv from the verified runs of this data directory with the tag T (default: no tag) (container, every section, the libsais row when the maintainer step ran); --merge keeps the rows of other keys
 #   s2.sh libsais --n N [--kind dna]                 maintainer, not in the image: the suffix array and the LCP of the container against libsais (S2_SA_CHECK = the program of analysis/s2/gate_s215/g2_sa_check.c)
 #   s2.sh perf-cell [--procs 60]                     the 60-process locate-only probe of the cell prot_1m in memory, 4 threads, this head against the S1 head 56456a72 (needs a checkout with the git history and the SDK image), with its null and the host line
-#   s2.sh filelist                                   the offline check of the image's file list (needs the repository checkout)
+#   s2.sh filelist                                   the offline check of the image's file list with the static closure of the published projects, as the wrapper's filelist does (needs the repository checkout)
 #   s2.sh tests <set>... | form | check | status | clean   as s1b.sh (form and check read the S2 runs)
 # options (anywhere): --data DIR  --kind K (genome)  --n N (decimal suffixes k m g)  --profile full|core (full)  --tag T  --resume auto|on|off (auto: on from 10^9)  --threads T (4)  --fsync true|false (true)  --reader yes|no (yes)
 #   --queries yes|no (yes)  --walk auto|full|sample|none (auto)  --walk-limit NODES (10^9)  --rebuild  --kill-after SECONDS  --dry-run  --force-disk  --interval-ms MS (sampler, 100)  --keep-text  --input-fasta FILE  --twin auto|yes|no  --procs N
@@ -345,7 +345,7 @@ cmd_refs() {
   python3 -I "$HERE/s1b_refs.py" "$DATA" --stage s2 --table "${OUT:-$HERE/reference_hashes_s2.tsv}" --source "${SOURCE:-the reference machine}" --tag-filter "$TAG" --fresh "$([ "$MERGE" = 1 ] && echo false || echo true)"
 }
 
-cmd_filelist() { python3 -I "$HERE/s2_filelist.py" ${S2_REPO:+--root "$S2_REPO"}; }
+cmd_filelist() { python3 -I "$HERE/s2_filelist.py" --closure ${S2_REPO:+--root "$S2_REPO"}; }
 
 case $CMD in
   preflight) cmd_preflight ;;

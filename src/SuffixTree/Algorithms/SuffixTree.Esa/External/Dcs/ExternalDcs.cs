@@ -342,7 +342,9 @@ internal static class ExternalDcs
         ExtDcsOptions o = c.O;
         int n = checked((int)g.RedLength);
         Buf<int> sa = arena.Allocate<int>(n + 1, zero: false, "base.sa");
+        long managed = GC.GetAllocatedBytesForCurrentThread();
         SaisReference.Build(new IntSymbols(red.AsSpan(n)), checked((int)sigma), sa.AsSpan(n + 1));
+        GarbageBound.Shared.Abandon(GC.GetAllocatedBytesForCurrentThread() - managed); // S2.16b: the kernel's arrays (1 + 4 + 4 bytes a symbol: 145 MB at 5 x 10^8 symbols) are dead and nothing else of the build makes the runtime collect them
         Span<int> rank = red.AsSpan(n); // the reduced string is dead now: it receives the inverse permutation
         ReadOnlySpan<int> saSpan = sa.AsSpan(n + 1);
         for (int k = 1; k <= n; k++) rank[saSpan[k]] = k;

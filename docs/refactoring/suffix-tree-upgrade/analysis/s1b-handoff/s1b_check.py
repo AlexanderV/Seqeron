@@ -469,10 +469,25 @@ def check_engine_s2(run, n, rep):
         notes.append('walk switched off')
     else:
         problems.append(f"walk mode {walk.get('mode')}")
+    # S2.16b: a comparison needs its field. A field that is missing is a FAIL, not a comparison that is not made (the four silent skips of S2.16: a form without lrs, header_node_count, queries.set_sha256, queries.oracle_hits_total)
+    if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):
+        problems.append('the engine step recorded no node count of the header (header_node_count): Traverse and the walk cannot be compared with it')
     lrs = eng.get('lrs') if isinstance(eng.get('lrs'), dict) else {}
+    if lrs.get('length') is None or lrs.get('header_depth') is None:
+        problems.append('the engine step recorded no longest repeated substring with the depth of the header (lrs.length and lrs.header_depth)')
     if str(lrs.get('length')) != str(lrs.get('header_depth')) and not (lrs.get('length') == 'refused' and num(lrs.get('header_depth')) and lrs['header_depth'] > MAX_STRING):
         problems.append(f"the longest repeated substring has {lrs.get('length')} symbols, the header says {lrs.get('header_depth')}")
     q = run.get('queries') if isinstance(run.get('queries'), dict) else {}
+    if q.get('status') not in (None, 'not_run'):
+        # the S1 query step ran: the set that it asked and the occurrences that its oracle counted are what the engine is compared with, so the step must have recorded both
+        if not q.get('set_sha256'):
+            problems.append('the S1 query step recorded no SHA-256 of its query set (queries.set_sha256): the two oracles cannot be compared')
+        if not num(q.get('oracle_hits_total')):
+            problems.append('the S1 query step recorded no occurrence total of its oracle (queries.oracle_hits_total): the two oracles cannot be compared')
+    elif run.get('queries_requested') is False:
+        notes.append('the engine is not compared with the S1 oracle: the query set was switched off (--queries no)')
+    else:
+        notes.append('the engine is not compared with the S1 oracle: the S1 query step did not run (Q1)')
     if q.get('set_sha256') and eng.get('set_sha256') != q.get('set_sha256'):
         problems.append('the engine step and the S1 oracle ran different query sets (SHA-256 of the set differs)')
     if num(q.get('oracle_hits_total')) and eng.get('oracle_hits_total') != q.get('oracle_hits_total'):
