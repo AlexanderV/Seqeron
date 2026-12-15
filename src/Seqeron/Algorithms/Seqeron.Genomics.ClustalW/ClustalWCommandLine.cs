@@ -484,13 +484,7 @@ public static class ClustalWCommandLine
             else
             {
                 dna = dna with { PairwiseUserDnaMatrix = ParseMatrixFile(files, pwd, messages), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
-
-                // the defect of CommandLineParser: the file name is registered as the PROTEIN pairwise matrix (setCurrentNameAndNum(file, 3, Protein, Pairwise)); a protein run then uses
-                // the built-in matrix of that name if the name is exactly blosum / pam / gonnet / id, else the user matrix as it is: the one -PWMATRIX=file read, or the never-read zero matrix
-                if (TryProteinPairwiseMatrix(pwd, out var named))
-                    protein = protein with { Pairwise = protein.Pairwise with { Matrix = named, UserMatrix = null } };
-                else if (protein.Pairwise.UserMatrix is null)
-                    protein = protein with { Pairwise = protein.Pairwise with { UserMatrix = ClustalWUserMatrix.Unread(pwd) } };
+                protein = RegisterPairwiseDnaMatrixFileAsProteinMatrix(protein, pwd);
             }
         }
 
@@ -502,12 +496,7 @@ public static class ClustalWCommandLine
             else
             {
                 dna = dna with { UserDnaMatrix = ParseMatrixFile(files, dm, messages), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
-
-                // the same defect for the profile stage (setCurrentNameAndNum(file, 3, Protein, MultipleAlign)); a series file read by -MATRIX=file is still used after the built-in names
-                if (TryProfileMatrix(dm, out var named))
-                    protein = protein with { Matrix = named, UserMatrix = null, UserMatrixSeries = null };
-                else if (protein.UserMatrix is null && protein.UserMatrixSeries is null)
-                    protein = protein with { UserMatrix = ClustalWUserMatrix.Unread(dm) };
+                protein = RegisterDnaMatrixFileAsProteinMatrix(protein, dm);
             }
         }
 
@@ -861,6 +850,40 @@ public static class ClustalWCommandLine
             return new ArgumentException(e.Message, nameof(files), e);
         messages.AddRange(stderr.Take(firstError));
         return new ArgumentException(MatrixRefusalMark + string.Concat(stderr.Skip(firstError)), nameof(files), e);
+    }
+
+    /// <summary>
+    /// The defect of <c>CommandLineParser</c> for <c>-PWDNAMATRIX=file</c> (a name that is not <c>iub</c> / <c>clustalw</c>; B09 WP110d F433, shared with the typed MCP tool by WP110e F436): besides the nucleotide matrix the file NAME is registered as the PROTEIN pairwise matrix
+    /// (<c>setCurrentNameAndNum(file, 3, Protein, Pairwise)</c>), so a protein run uses the built-in matrix of that name if the name is exactly <c>blosum</c> / <c>pam</c> / <c>gonnet</c> / <c>id</c>, else the user matrix as it is: the one
+    /// <c>-PWMATRIX=file</c> read, or the never-read all-zero matrix.
+    /// </summary>
+    /// <param name="protein">The protein options as far as the command line has set them (<c>-PWMATRIX</c> is processed before).</param>
+    /// <param name="fileName">The name of the file given to <c>-PWDNAMATRIX=</c> (case as typed).</param>
+    public static ClustalWProteinOptions RegisterPairwiseDnaMatrixFileAsProteinMatrix(ClustalWProteinOptions protein, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(protein);
+        ArgumentNullException.ThrowIfNull(fileName);
+        if (TryProteinPairwiseMatrix(fileName, out var named))
+            return protein with { Pairwise = protein.Pairwise with { Matrix = named, UserMatrix = null } };
+        if (protein.Pairwise.UserMatrix is null)
+            return protein with { Pairwise = protein.Pairwise with { UserMatrix = ClustalWUserMatrix.Unread(fileName) } };
+        return protein;
+    }
+
+    /// <summary>
+    /// The same defect for <c>-DNAMATRIX=file</c> (the profile stage: <c>setCurrentNameAndNum(file, 3, Protein, MultipleAlign)</c>); a series file read by <c>-MATRIX=file</c> is still used after the built-in names.
+    /// </summary>
+    /// <param name="protein">The protein options as far as the command line has set them (<c>-MATRIX</c> is processed before).</param>
+    /// <param name="fileName">The name of the file given to <c>-DNAMATRIX=</c> (case as typed).</param>
+    public static ClustalWProteinOptions RegisterDnaMatrixFileAsProteinMatrix(ClustalWProteinOptions protein, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(protein);
+        ArgumentNullException.ThrowIfNull(fileName);
+        if (TryProfileMatrix(fileName, out var named))
+            return protein with { Matrix = named, UserMatrix = null, UserMatrixSeries = null };
+        if (protein.UserMatrix is null && protein.UserMatrixSeries is null)
+            return protein with { UserMatrix = ClustalWUserMatrix.Unread(fileName) };
+        return protein;
     }
 
     private static bool TryProteinPairwiseMatrix(string name, out ClustalWPairwiseMatrix matrix)

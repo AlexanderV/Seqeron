@@ -30,7 +30,7 @@ sys.path.insert(0, HERE)
 import generate_clustalw_tree_oracle as T  # noqa: E402
 
 TMP_RE = re.compile(r'/tmp/file[A-Za-z0-9]{6}\.dnd')
-GROUPS = ['warn', 'error', 'series', 'crossed']
+GROUPS = ['warn', 'error', 'series', 'crossed', 'typed']
 AA = 'ARNDCQEGHILKMFPSTWYVBZX'
 NT = 'ACGTUNRYKMSWBDHV'
 UNKNOWN = 'JOUjouacgtxb'          # letters the program's amino-acid code list does not hold (U is in it only for some builds: the oracle decides), and lower case
@@ -318,9 +318,11 @@ def dna_option_file(rnd, fname, kind_of_letters):
     return join(lines)
 
 
-def g_crossed(rnd, i):
-    """protein sets (mostly) with DNA-matrix files and every protein matrix option; DNA sets with all of them"""
-    kind, names, seqs = sequences(rnd, rnd.choice(['protein'] * 8 + ['dna'] * 2))
+def g_crossed(rnd, i, typed=False):
+    """protein sets (mostly) with DNA-matrix files and every protein matrix option; DNA sets with all of them.
+    typed (group `typed`, B09 WP110e F436): only the protein alignments `-ALIGN` whose options the typed MCP tool multiple_align_clustalw can be given (the matrix options, -GAPOPEN / -PWGAPOPEN, -NEGATIVE, -NOWEIGHTS, -MAXDIV, -OUTPUT=CLUSTAL|FASTA),
+    each with at least one nucleotide-matrix option"""
+    kind, names, seqs = sequences(rnd, 'protein' if typed else rnd.choice(['protein'] * 8 + ['dna'] * 2))
     files, opts = {}, []
     # protein matrix options: built-in, one file, a series, none
     pw = rnd.choice(['none', 'none', 'builtin', 'file'])
@@ -358,18 +360,24 @@ def g_crossed(rnd, i):
             files[f'{tag}.mat'] = dna_option_file(rnd, f'{tag}.mat', rnd.choice(['dna', 'dna', 'protein']))
             opts.append(f'{opt}={tag}.mat')
     rnd.shuffle(opts)
-    verb = rnd.choice(['-ALIGN'] * 12 + ['-QUICKTREE'] * 2 + ['-TREE', '-BOOTSTRAP=5', '-CONVERT', '-ALIGN -NEGATIVE', '-ALIGN -NOWEIGHTS', '-ALIGN -MAXDIV=40', '-ALIGN -GAPOPEN=5 -PWGAPOPEN=5'])
+    if typed:
+        if not any(o.upper().startswith(('-DNAMATRIX=', '-PWDNAMATRIX=')) for o in opts):
+            files['d.mat'] = dna_option_file(rnd, 'd.mat', rnd.choice(['dna', 'protein']))
+            opts.append('-DNAMATRIX=d.mat')
+        verb = rnd.choice(['-ALIGN'] * 10 + ['-ALIGN -NEGATIVE', '-ALIGN -NOWEIGHTS', '-ALIGN -MAXDIV=40', '-ALIGN -GAPOPEN=5 -PWGAPOPEN=5'])
+    else:
+        verb = rnd.choice(['-ALIGN'] * 12 + ['-QUICKTREE'] * 2 + ['-TREE', '-BOOTSTRAP=5', '-CONVERT', '-ALIGN -NEGATIVE', '-ALIGN -NOWEIGHTS', '-ALIGN -MAXDIV=40', '-ALIGN -GAPOPEN=5 -PWGAPOPEN=5'])
     args, f2 = command(rnd, kind, names, seqs, opts, '')
     args[2:2] = verb.split()                                                              # command() adds the options after the verb: the verb goes right after -TYPE
     if verb == '-CONVERT':
         args.append('-OUTPUT=FASTA')
     elif rnd.random() < 0.4:
-        args.append('-OUTPUT=' + rnd.choice(['FASTA', 'CLUSTAL', 'GCG', 'PHYLIP']))
+        args.append('-OUTPUT=' + rnd.choice(['FASTA', 'CLUSTAL'] if typed else ['FASTA', 'CLUSTAL', 'GCG', 'PHYLIP']))
     files.update(f2)
     return args, files
 
 
-GEN = {'warn': g_warn, 'error': g_error, 'series': g_series, 'crossed': g_crossed}
+GEN = {'warn': g_warn, 'error': g_error, 'series': g_series, 'crossed': g_crossed, 'typed': lambda rnd, i: g_crossed(rnd, i, True)}
 
 
 def make_cases(group, count, seed):

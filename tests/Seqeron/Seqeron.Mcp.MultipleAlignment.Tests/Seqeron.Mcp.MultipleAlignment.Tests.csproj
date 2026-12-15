@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- B09 WP110e (F436, R15-6e): the protein runs with -DNAMATRIX / -PWDNAMATRIX of the installed clustalw 2.1 (group "crossed" of the matrix-file oracle of Seqeron.Genomics.ClustalW.Tests; scripts/alignment/generate_clustalw_matrix_files_oracle.py), run through the typed tool -->
+    <EmbeddedResource Include="..\Seqeron.Genomics.ClustalW.Tests\TestData\Alignment\clustalw_matrix_files_oracle.jsonl.gz" LogicalName="clustalw_matrix_files_oracle.jsonl.gz" Link="TestData\clustalw_matrix_files_oracle.jsonl.gz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.EmbossPairwiseAlignment\Seqeron.Mcp.EmbossPairwiseAlignment.csproj" />
     <Using Include="Seqeron.Mcp.EmbossPairwiseAlignment.Tools" />
   </ItemGroup>

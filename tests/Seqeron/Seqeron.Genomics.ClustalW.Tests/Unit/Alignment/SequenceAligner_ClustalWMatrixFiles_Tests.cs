@@ -12,6 +12,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 /// the errors of a series file and of its member files, compared with the installed <c>clustalw</c> 2.1 byte for byte (standard output, standard error, exit status, files).
 /// Group <c>crossed</c> (B09 WP110d, F433, R15-6c): an alignment of a PROTEIN set with <c>-DNAMATRIX=file</c> / <c>-PWDNAMATRIX=file</c> - the defect of <c>CommandLineParser</c> that registers the file name as the PROTEIN matrix, so the run uses the
 /// never-read zero matrix (scores 0, <c>Delayed</c> groups), the protein matrix file / series that was read, or a built-in matrix when the file is called exactly blosum / pam / gonnet / id - together with every protein matrix option.
+/// Group <c>typed</c> (B09 WP110e, F436, R15-6e): the protein alignments of that kind whose options the typed MCP tool <c>multiple_align_clustalw</c> can be given (run through the tool by Seqeron.Mcp.MultipleAlignment.Tests, ClustalWProteinDnaMatrixTests).
 /// Oracle: TestData/Alignment/clustalw_matrix_files_oracle.jsonl.gz, 300 runs per group, every run done twice by the program with identical results (scripts/alignment/generate_clustalw_matrix_files_oracle.py).
 /// </summary>
 [TestFixture]
@@ -25,6 +26,7 @@ public class SequenceAligner_ClustalWMatrixFiles_Tests
     [TestCase("error")]
     [TestCase("series")]
     [TestCase("crossed")]
+    [TestCase("typed")]
     public void MatrixFile_ReproducesTheProcess_ByteForByte(string group)
     {
         var rows = Oracle.Value.Where(r => r.Group == group).ToList();
