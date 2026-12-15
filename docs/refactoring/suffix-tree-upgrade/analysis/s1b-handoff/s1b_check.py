@@ -576,8 +576,6 @@ def check_fasta_s2(run, n, rep):
         for name, sha in sorted((twin.get('sections') or {}).items()):
             if name == 'DOCMAP':
                 continue
-            if name == 'BUILD_INFO' and requested:
-                continue
             if mine.get(name) != sha:
                 problems.append(f'section {name} of the FASTA container differs from the container of the cleaned text')
         if not requested and (run.get('container') or {}).get('sha256') != twin.get('container_sha256'):
@@ -599,6 +597,12 @@ def check_run_s2(label, run, n, rep, s2, others):
     check_refs_s2(run, n, rep, s2['table'])
     check_fasta_s2(run, n, rep)
     check_work_s2(run, n, rep)
+
+
+def record_table_key(run):
+    """the containers of one FASTA built with and without a record table differ by the DOCMAP section: they are not each other's reference in the identity gate I1"""
+    fa = run.get('fasta')
+    return f":record_table={fa.get('record_table_requested')}" if isinstance(fa, dict) else ''
 
 
 def check_perf_cell(form, rep, require):
@@ -691,7 +695,7 @@ def main(argv):
     keys = {}
     for label, run in runs.items():
         if isinstance(run, dict):
-            keys[label] = f"{run.get('kind')}:{run.get('n')}:{'psi' if run.get('psi', True) else 'nopsi'}"
+            keys[label] = f"{run.get('kind')}:{run.get('n')}:{'psi' if run.get('psi', True) else 'nopsi'}" + record_table_key(run)
     if only and [x for x in only if x not in runs]:
         print('the form has no run ' + ', '.join(x for x in only if x not in runs))
         return 2

@@ -429,15 +429,15 @@ class FastaTests(Base):
         self.failing(doctored(lambda r: nrt(r, present=True)), 'F1', 'although --no-record-table')
         self.failing(doctored(lambda r: nrt(r, minor=1)), 'F1', 'format 1.1 without')
 
-    def test_the_twin_every_section_but_docmap_and_build_info_must_equal(self):
+    def test_the_twin_every_section_but_docmap_must_equal(self):
         def with_twin(r, **kw):
             same = {i['name']: i['sha256'] for i in r['sections']['items']}
             same.update(kw)
             as_fasta(r, twin={'container_sha256': CONT_SHA, 'bytes': 1, 'sections': {**same, 'DOCMAP': 'x' * 64}})
         self.passing(doctored(with_twin), 'F1')
         self.failing(doctored(lambda r: with_twin(r, SA='7' * 64)), 'F1', 'section SA')
-        # BUILD_INFO may differ when a record table was written (the record table is in the build information)
-        self.passing(doctored(lambda r: with_twin(r, BUILD_INFO='7' * 64)), 'F1')
+        # BUILD_INFO is the same bytes with and without a record table (S2.11, ruling 8)
+        self.failing(doctored(lambda r: with_twin(r, BUILD_INFO='7' * 64)), 'F1', 'section BUILD_INFO')
 
     def test_without_a_record_table_the_container_must_equal_the_twin_byte_for_byte(self):
         def nrt(r, twin_sha):
@@ -450,6 +450,29 @@ class FastaTests(Base):
         def with_table(r):
             as_fasta(r, twin={'container_sha256': 'd' * 64, 'bytes': 1, 'sections': {i['name']: i['sha256'] for i in r['sections']['items']}})
         self.passing(doctored(with_table), 'F1')
+
+
+class FastaIdentityTests(Base):
+    def two_runs(self, requested_b, sha_b):
+        f = form()
+        a = f['runs']['dna-n100000000']
+        as_fasta(a)
+        b = copy.deepcopy(a)
+        b['fasta']['record_table_requested'] = requested_b
+        b['container']['sha256'] = sha_b
+        f['runs']['dna-n100000000-b'] = b
+        return f
+
+    def test_a_container_with_and_one_without_a_record_table_are_not_each_others_reference(self):
+        code, out = check(self.two_runs(False, 'd' * 64), '--run', 'dna-n100000000')
+        self.assertEqual([x for x in lines(out, 'FAIL') if ' I1 ' in x], [], out)
+
+    def test_two_containers_of_the_same_fasta_and_the_same_options_must_be_equal(self):
+        code, out = check(self.two_runs(True, 'd' * 64), '--run', 'dna-n100000000')
+        self.assertEqual(code, 1, out)
+        self.assertTrue([x for x in lines(out, 'FAIL') if ' I1 ' in x], out)
+        code, out = check(self.two_runs(True, CONT_SHA), '--run', 'dna-n100000000')
+        self.assertEqual([x for x in lines(out, 'FAIL') if ' I1 ' in x], [], out)
 
 
 class PerfCellTests(Base):
