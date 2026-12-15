@@ -65,7 +65,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<(int Read1, int Read2)> pairs, int k, double insertLength,
         double insertStdDev, double? expectedCoverage, int minPairCount = 5, double pairedExpFraction = 0.1,
         int minContigLength = 0, bool singleReadConnections = true, bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0,
-        bool localCorrection = true)
+        bool localCorrection = true, bool velvetGraph = false, bool autoCoverageCutoff = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(pairs);
@@ -73,7 +73,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertStdDev);
         return ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(pairs, insertLength, insertStdDev)], k, expectedCoverage,
-            minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection);
+            minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection, velvetGraph, autoCoverageCutoff);
     }
 
     /// <summary>
@@ -83,7 +83,8 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<string> ResolveRepeatsWithLibraries(
         IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage,
         int minPairCount = 5, double pairedExpFraction = 0.1, int minContigLength = 0, bool singleReadConnections = true,
-        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true)
+        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true, bool velvetGraph = false,
+        bool autoCoverageCutoff = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
@@ -119,6 +120,9 @@ public static partial class SequenceAssembler
             if (lib.Orientation == ReadPairOrientation.SameStrand)
                 foreach (var (a, _) in lib.Pairs)
                     folded[a] = ReverseComplement(folded[a]);
+        if (velvetGraph)
+            return RunVelvetPebble(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
+                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection);
         double cov;
         if (expectedCoverage is { } given)
             cov = given;
