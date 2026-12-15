@@ -151,6 +151,9 @@ public sealed record SpadesSimplificationOptions
 
     /// <summary><c>complex_tc.condition</c> (default <c>"{ tc_lb 3.5 }"</c>): only its largest length bound (longest allowed path of the tip) is used.</summary>
     public string ComplexTipCondition { get; init; } = "{ tc_lb 3.5 }";
+
+    /// <summary>The <c>gap_closer</c> block / <c>gap_closer_enable</c> (defaults of <c>config.info</c>); acts only when a <see cref="SpadesPairedLibrary"/> is passed to the assembly.</summary>
+    public SpadesGapCloserOptions GapCloser { get; init; } = new();
 }
 
 public static partial class SequenceAssembler
@@ -203,11 +206,14 @@ public static partial class SequenceAssembler
     /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; mismatch correction is not modelled).</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped from the result (0 = keep all edges, SPAdes' simplified contigs).</param>
     /// <param name="options">Further <c>simplification.info</c> options (parallel bulge remover, self-conjugate disruptor, coverage threshold); <c>null</c> = SPAdes defaults.</param>
+    /// <param name="pairedLibrary">A paired-end library over <paramref name="reads"/> (consecutive mates, or explicit pairs): activates the SPAdes <c>GapClosing</c> stage
+    /// (<see cref="SpadesSimplificationOptions.GapCloser"/>: <c>early_gapcloser</c> before the initial cleaning and <c>late_gapcloser</c> after the simplification of every k); <c>null</c> = no
+    /// paired library, the stage skips itself ("No paired-end libraries exist, skipping gap closer"). With a paired library and an enabled gap closer the early tip clipper stays off (<c>construction.cpp</c>: <c>!gap_closer_enable</c>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     public static AssemblyResult AssembleDeBruijnSpades(
         IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, double? coverageBound = null, double? meanCoverage = null,
-        bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null)
+        bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null)
     {
         ArgumentNullException.ThrowIfNull(kSizes);
         if (kSizes.Count == 0)
@@ -224,6 +230,27 @@ public static partial class SequenceAssembler
         if (meanCoverage.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(meanCoverage.Value);
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
         options ??= new SpadesSimplificationOptions();
+        ArgumentNullException.ThrowIfNull(options.GapCloser);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.GapCloser.MinimalIntersection);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.GapCloser.MaxDistToTip);
+        if (double.IsNaN(options.GapCloser.WeightThreshold))
+            throw new ArgumentOutOfRangeException(nameof(options), "gap_closer.weight_threshold must not be NaN.");
+        if (options.GapCloser.BeforeRawSimplify && options.GapCloser.BeforeSimplify)
+            throw new ArgumentOutOfRangeException(nameof(options), "gap_closer.before_raw_simplify and gap_closer.before_simplify are mutually exclusive (pipeline.cpp VERIFY).");
+        if (pairedLibrary != null)
+        {
+            if (!(pairedLibrary.InsertSize > 0) || double.IsInfinity(pairedLibrary.InsertSize))
+                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), pairedLibrary.InsertSize, "The insert size must be positive.");
+            if (!(pairedLibrary.InsertSizeDeviation >= 0) || double.IsInfinity(pairedLibrary.InsertSizeDeviation))
+                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), pairedLibrary.InsertSizeDeviation, "The insert size deviation must not be negative.");
+            if (!Enum.IsDefined(pairedLibrary.Orientation))
+                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), pairedLibrary.Orientation, "Unknown library orientation.");
+            if (pairedLibrary.Pairs != null)
+                foreach (var (a, b) in pairedLibrary.Pairs)
+                    if (a < 0 || b < 0 || a >= (reads?.Count ?? 0) || b >= (reads?.Count ?? 0))
+                        throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A pair refers to a read that does not exist.");
+        }
+
         ArgumentOutOfRangeException.ThrowIfLessThan(options.BulgeBufferSize, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(options.BulgeBufferCoverageDifference);
         ArgumentOutOfRangeException.ThrowIfNegative(options.BulgeBufferRelativeCoverageDifference);
@@ -306,6 +333,8 @@ public static partial class SequenceAssembler
             folded.Add(read == null ? string.Empty : FoldToAcgt(read));
 
         var cfg = SpadesConfig.Create(careful, options);
+        var readPairs = BuildSpadesReadPairs(folded, pairedLibrary);
+        var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, SpadesReadPairs)?)null;
         int readLength = folded.Max(r => r.Length);
         int nonEmpty = folded.Count(r => r.Length > 0);
         double averageReadLength = nonEmpty == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
@@ -323,9 +352,9 @@ public static partial class SequenceAssembler
                 trusted = fit.TrustedBound;
             }
 
-            int? earlyBound = options.EarlyTipClipper ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
+            int? earlyBound = options.EarlyTipClipper && gapCloser == null ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
             var graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound);
-            graph.Simplify(readLength, i == kSizes.Count - 1, ecBound, mean, trusted, cfg);
+            graph.Simplify(readLength, i == kSizes.Count - 1, ecBound, mean, trusted, cfg, gapCloser);
             if (options.CorrectMismatches)
                 graph.CorrectMismatches(folded);
             contigs = graph.CanonicalEdgeSequences();
@@ -1619,7 +1648,8 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ pipeline
-        public void Simplify(int readLength, bool mainIteration, double ecBound, double meanCoverage, double trustedBound, SpadesConfig cfg)
+        public void Simplify(int readLength, bool mainIteration, double ecBound, double meanCoverage, double trustedBound, SpadesConfig cfg,
+            (SpadesGapCloserOptions Options, SpadesReadPairs Library)? gapCloser = null)
         {
             int k = _k, rl = readLength;
             T Track<T>(T a) where T : PersistentAlgo
@@ -1629,6 +1659,8 @@ public static partial class SequenceAssembler
             }
 
             bool initial = !(cfg.InitEarlyOnly && mainIteration) && (cfg.InitActivation < 0 || meanCoverage >= cfg.InitActivation);
+            if (gapCloser is { } early && early.Options.BeforeRawSimplify)
+                CloseGaps(early.Options, early.Library);        // early_gapcloser (before RawSimplification)
             Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && SpadesLe(Cov(e), 1.0))).Run(true);
             if (initial)
             {
@@ -1642,6 +1674,8 @@ public static partial class SequenceAssembler
             }
 
             DetachAll();
+            if (gapCloser is { } mid && mid.Options.BeforeSimplify)
+                CloseGaps(mid.Options, mid.Library);            // early_gapcloser (between RawSimplification and Simplification)
             var tc = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
             var deadEnd = NewDeadEndClipper(cfg.Options.DeadEndCondition, rl, ecBound);
             var br = Track(NewBulgeRemover(cfg));
@@ -1655,6 +1689,8 @@ public static partial class SequenceAssembler
             foreach (string v in _out.Keys.Concat(_in.Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
                 Compress(v);
             DetachAll();
+            if (gapCloser is { } late && late.Options.AfterSimplify)
+                CloseGaps(late.Options, late.Library);          // late_gapcloser (after Simplification, before SimplificationCleanup)
 
             // PostSimplification (cfg.simp): fresh instances of the tip clipper and bulge remover, looped with two primary openings
             var rcec = cfg.Options.RelativeCoverageEcRemover
