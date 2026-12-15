@@ -4776,5 +4776,194 @@ public static partial class EmbossAcdProfiles
             G die boolean
             G version boolean
             """),
+        ("profit", """
+            P infile 1 infile
+            P sequence 2 seqall
+            P outfile 3 outfile
+            A sequence sbegin 2 integer
+            A sequence send 2 integer
+            A sequence sreverse 2 boolean
+            A sequence sask 2 boolean
+            A sequence snucleotide 2 boolean
+            A sequence sprotein 2 boolean
+            A sequence slower 2 boolean
+            A sequence supper 2 boolean
+            A sequence scircular 2 boolean
+            A sequence squick 2 boolean
+            A sequence sformat 2 string
+            A sequence iquery 2 string
+            A sequence ioffset 2 integer
+            A sequence sdbname 2 string
+            A sequence sid 2 string
+            A sequence ufo 2 string
+            A sequence fformat 2 string
+            A sequence fopenfile 2 string
+            A outfile odirectory 3 string
+            G auto boolean
+            G stdout boolean
+            G filter boolean
+            G options boolean
+            G debug boolean
+            G verbose boolean
+            G help boolean
+            G warning boolean
+            G error boolean
+            G fatal boolean
+            G die boolean
+            G version boolean
+            """),
+        ("prophecy", """
+            P sequence 1 seqset
+            Q type menu
+            Q datafile matrixf
+            Q name string
+            Q threshold integer
+            Q open float
+            Q extension float
+            P outfile 2 outfile
+            A sequence sbegin 1 integer
+            A sequence send 1 integer
+            A sequence sreverse 1 boolean
+            A sequence sask 1 boolean
+            A sequence snucleotide 1 boolean
+            A sequence sprotein 1 boolean
+            A sequence slower 1 boolean
+            A sequence supper 1 boolean
+            A sequence scircular 1 boolean
+            A sequence squick 1 boolean
+            A sequence sformat 1 string
+            A sequence iquery 1 string
+            A sequence ioffset 1 integer
+            A sequence sdbname 1 string
+            A sequence sid 1 string
+            A sequence ufo 1 string
+            A sequence fformat 1 string
+            A sequence fopenfile 1 string
+            A outfile odirectory 2 string
+            G auto boolean
+            G stdout boolean
+            G filter boolean
+            G options boolean
+            G debug boolean
+            G verbose boolean
+            G help boolean
+            G warning boolean
+            G error boolean
+            G fatal boolean
+            G die boolean
+            G version boolean
+            """),
+        ("prophet", """
+            P sequence 1 seqall
+            P infile 2 infile
+            Q gapopen float
+            Q gapextend float
+            P outfile 3 align
+            A sequence sbegin 1 integer
+            A sequence send 1 integer
+            A sequence sreverse 1 boolean
+            A sequence sask 1 boolean
+            A sequence snucleotide 1 boolean
+            A sequence sprotein 1 boolean
+            A sequence slower 1 boolean
+            A sequence supper 1 boolean
+            A sequence scircular 1 boolean
+            A sequence squick 1 boolean
+            A sequence sformat 1 string
+            A sequence iquery 1 string
+            A sequence ioffset 1 integer
+            A sequence sdbname 1 string
+            A sequence sid 1 string
+            A sequence ufo 1 string
+            A sequence fformat 1 string
+            A sequence fopenfile 1 string
+            A outfile aformat 3 string
+            A outfile aextension 3 string
+            A outfile adirectory 3 string
+            A outfile aname 3 string
+            A outfile awidth 3 integer
+            A outfile aaccshow 3 boolean
+            A outfile adesshow 3 boolean
+            A outfile ausashow 3 boolean
+            A outfile aglobal 3 boolean
+            G auto boolean
+            G stdout boolean
+            G filter boolean
+            G options boolean
+            G debug boolean
+            G verbose boolean
+            G help boolean
+            G warning boolean
+            G error boolean
+            G fatal boolean
+            G die boolean
+            G version boolean
+            """),
+        ("prettyplot", """
+            P sequences 1 seqset
+            Q graph graph
+            Q matrixfile matrix
+            Q residuesperline integer
+            Q blocksperline integer
+            Q ccolours boolean
+            Q cidentity string
+            Q csimilarity string
+            Q cother string
+            Q docolour boolean
+            Q shade string
+            Q pair array
+            Q identity integer
+            Q doboxes boolean
+            Q boxcol boolean
+            Q boxuse string
+            Q name boolean
+            Q maxnamelen integer
+            Q number boolean
+            Q listoptions boolean
+            Q ratio float
+            Q consensus boolean
+            Q collision boolean
+            Q alternative menu
+            Q showscore integer
+            Q portrait boolean
+            A sequences sbegin 1 integer
+            A sequences send 1 integer
+            A sequences sreverse 1 boolean
+            A sequences sask 1 boolean
+            A sequences snucleotide 1 boolean
+            A sequences sprotein 1 boolean
+            A sequences slower 1 boolean
+            A sequences supper 1 boolean
+            A sequences scircular 1 boolean
+            A sequences squick 1 boolean
+            A sequences sformat 1 string
+            A sequences iquery 1 string
+            A sequences ioffset 1 integer
+            A sequences sdbname 1 string
+            A sequences sid 1 string
+            A sequences ufo 1 string
+            A sequences fformat 1 string
+            A sequences fopenfile 1 string
+            A graph gprompt 0 boolean
+            A graph gdesc 0 string
+            A graph gtitle 0 string
+            A graph gsubtitle 0 string
+            A graph gxtitle 0 string
+            A graph gytitle 0 string
+            A graph goutfile 0 string
+            A graph gdirectory 0 string
+            G auto boolean
+            G stdout boolean
+            G filter boolean
+            G options boolean
+            G debug boolean
+            G verbose boolean
+            G help boolean
+            G warning boolean
+            G error boolean
+            G fatal boolean
+            G die boolean
+            G version boolean
+            """),
     ];
 }

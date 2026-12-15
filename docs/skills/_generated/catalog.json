@@ -3675,6 +3675,27 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Plotcon.cs"
   },
   {
+    "tool": "profit",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run(\"profit\")",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/profit.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs"
+  },
+  {
+    "tool": "prophecy",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run(\"prophecy\")",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/prophecy.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs"
+  },
+  {
+    "tool": "prophet",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run(\"prophet\")",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/prophet.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs"
+  },
+  {
     "tool": "showalign",
     "server": "Analysis",
     "methodId": "MultipleAlignmentDisplay.ShowAlign",

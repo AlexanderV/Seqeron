@@ -154,7 +154,7 @@ public sealed class EmbossAcdArgs
         string? raw = Raw(name);
         if (raw is null)
             return dflt;
-        if (!float.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v))
+        if (!CStr.ToFloat(raw, out float v))
             throw Die(name, $"Error: Invalid decimal value '{raw}', please try again");
         return v;
     }

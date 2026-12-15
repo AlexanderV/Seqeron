@@ -33,6 +33,9 @@ public static class EmbossAlignArgs
 
         /// <summary>The program sets no score, matrix or gap penalties.</summary>
         public bool UnsetStrings { get; init; }
+
+        /// <summary>The program names a matrix without giving the alignment one (<c>ajAlignSetMatrixName</c>: <c>prophet</c>); null = it does not.</summary>
+        public string? MatrixName { get; init; }
     }
 
     // the minimum and maximum number of sequences of the format table of ajalign.c (0 = no limit)
@@ -146,6 +149,8 @@ public static class EmbossAlignArgs
             ShowDescription = desshow ?? false,
             ShowUsa = usashow ?? false,
             Matrix = matrix,
+            MatrixName = admission.MatrixName,
+            MatrixNameOnly = admission.MatrixName is not null,
             GapPenalty = gapOpen,
             ExtendPenalty = gapExtend,
             Header = admission.Header ?? "",

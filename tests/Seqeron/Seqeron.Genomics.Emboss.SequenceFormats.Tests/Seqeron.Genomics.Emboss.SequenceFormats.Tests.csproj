@@ -147,6 +147,9 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqmatchall.names_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_merger.names_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_wordfinder.names_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_prophecy_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_profit_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_prophet_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_yank_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\seqmerge_oracle_seqretsplit.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\seqmerge_oracle_union.jsonl.gz" />

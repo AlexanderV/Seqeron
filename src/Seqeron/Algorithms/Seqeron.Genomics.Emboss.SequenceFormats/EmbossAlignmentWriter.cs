@@ -130,6 +130,7 @@ public sealed class EmbossAlignmentWriter
 
         _decided = decided;
         WriteData(data);
+        _statsDone = true;
         return this;
     }
 
@@ -349,8 +350,8 @@ public sealed class EmbossAlignmentWriter
                 Row[i] = Seq[i].Row;
                 Text[i] = Seq[i].Full ?? Row[i];
                 SubOffset[i] = Seq[i].SubOffset;
-                Start[i] = Seq[i].Start > 0 ? Seq[i].Start : 1;
-                End[i] = Seq[i].End > 0 ? Seq[i].End : Row[i].Length;
+                Start[i] = Seq[i].RangeSet || Seq[i].Start > 0 ? Seq[i].Start : 1;
+                End[i] = Seq[i].RangeSet || Seq[i].End > 0 ? Seq[i].End : Row[i].Length;
                 Offset[i] = Seq[i].Offset;
                 Offend[i] = Seq[i].Offend;
                 Rev[i] = Seq[i].Reversed;
@@ -390,8 +391,8 @@ public sealed class EmbossAlignmentWriter
                 Row[i] = Seq[i].Row;
                 Text[i] = Seq[i].Full ?? Row[i];
                 SubOffset[i] = Seq[i].SubOffset;
-                Start[i] = Seq[i].Start > 0 ? Seq[i].Start : 1;
-                End[i] = Seq[i].End > 0 ? Seq[i].End : Row[i].Length;
+                Start[i] = Seq[i].RangeSet || Seq[i].Start > 0 ? Seq[i].Start : 1;
+                End[i] = Seq[i].RangeSet || Seq[i].End > 0 ? Seq[i].End : Row[i].Length;
                 Offset[i] = Seq[i].Offset;
                 Offend[i] = Seq[i].Offend;
                 Rev[i] = Seq[i].Reversed;
@@ -403,7 +404,7 @@ public sealed class EmbossAlignmentWriter
             ScoreText = ScoreString(a.Score, o.IntegerScores);
             ExtraSubHeader = a.ExtraSubHeader;
             // alignConsStats: the matrix of an alignment the program gave none is EDNAFULL or EBLOSUM62 by the type of its first sequence, and it stays for the alignments that follow
-            bool nucleotideType = Seq[0].Type.Length > 0 ? Seq[0].Type[0] == 'N' : IsNuc(Row[0]) && IsNuc(Row[1]);
+            bool nucleotideType = Seq[0].Type.Length > 0 ? Seq[0].Type[0] == 'N' : IsNuc(Row[0]);
             var matrix = o.Matrix ?? decided ?? (nucleotideType ? SubstitutionMatrix.EdnaFull : SubstitutionMatrix.Blosum62);
             Matrix = matrix;
             DefaultMatrix = o.Matrix is null ? MatrixFileName(matrix) : "";
@@ -413,6 +414,14 @@ public sealed class EmbossAlignmentWriter
             NumId = st.Matches;
             NumSim = st.Positives;
             NumGap = st.Gaps;
+            if (a.ConsensusStats)
+            {
+                var cs = EmbossAlignmentConsensus.Calculate([.. Seq.Select(x => x.Raw ?? x.Row)], [.. Seq.Select(x => (float)x.Weight)], matrix);
+                NumId = cs.Identical;
+                NumSim = cs.Similar;
+                NumGap = cs.Gaps;
+            }
+
             Marks = ColumnMarks(Row[0], Row[1], matrix);
         }
 
@@ -617,10 +626,18 @@ public sealed class EmbossAlignmentWriter
         return Float(pct, 1);
     }
 
+    // a program that named a matrix without giving one (prophet) sees the name replaced by the default matrix when alignConsStats opens it: the formats that compute statistics before they print, and the trace from its second alignment on
+    private bool _statsDone;
+
     private string PrintedMatrixName()
     {
         if (_o.MatrixName is { } name)
+        {
+            if (_o.MatrixNameOnly && _format != EmbossAlignFormat.TCoffee && (_format != EmbossAlignFormat.Debug || _statsDone) && _decided is { } decided)
+                return MatrixFileName(decided);
             return name;
+        }
+
         return _o.Matrix is { } m ? MatrixFileName(m) : "";
     }
 

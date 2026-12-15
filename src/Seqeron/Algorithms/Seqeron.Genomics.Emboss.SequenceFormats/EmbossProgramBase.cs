@@ -21,6 +21,39 @@ public static class EmbossProgramBase
         return EmbossSeqall.Open(program, a.Raw(parameter) ?? "", files, a.Sequence(parameter), features, context, type, single);
     }
 
+    /// <summary>
+    /// <c>acdSetInfile</c> of the item <paramref name="item"/> (a text input file): an empty name is refused ("Input file is required"), a name that is no file of the work directory cannot be opened; a name that is a directory opens, and reading it stops
+    /// the program (<paramref name="directory"/>: the name <c>ajfileio.c</c> reports for it).
+    /// </summary>
+    /// <returns>The result of the program that dies on the item; null when the file is open.</returns>
+    public static EmbossRunResult? OpenInfile(EmbossFeatureReadContext context, EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string program, string item, out string text, out string? directory)
+    {
+        text = "";
+        directory = null;
+        string name = a.Raw(item) ?? "";
+        if (name.Length == 0)
+        {
+            context.Error("Input file is required");
+            return Died(context, a.Die(item));
+        }
+
+        if (files.TryGetValue(name, out string? t))
+        {
+            text = t;
+            return null;
+        }
+
+        string trimmed = name.TrimEnd('/');
+        if (trimmed.Length > 0 && (name == "." || EmbossReportArgs.ExistingDirectories(files).Contains(trimmed) || files.Keys.Any(k => k.StartsWith(trimmed + "/", StringComparison.Ordinal))))
+        {
+            directory = name.Contains('/', StringComparison.Ordinal) ? name : "./" + name;
+            return null;
+        }
+
+        context.Error($"Unable to open file '{name}' for input");
+        return Died(context, a.Die(item));
+    }
+
     /// <summary>The program dies on the input <paramref name="parameter"/>.</summary>
     public static EmbossRunResult Died(EmbossFeatureReadContext context, string parameter = "sequence") => EmbossRunResults.From(EmbossSeqretPrograms.Died(context, parameter));
 

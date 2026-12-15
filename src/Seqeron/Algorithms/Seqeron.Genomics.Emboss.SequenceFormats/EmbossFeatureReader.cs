@@ -102,12 +102,29 @@ public static class CStr
 
         if (body is "inf" or "infinity")
             return false;                                      // beyond FLT_MAX
+        double d;
         if (body.StartsWith("0x", StringComparison.Ordinal))
-            return false;
-        if (!Regex.IsMatch(t, @"^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$", RegexOptions.CultureInvariant))
-            return false;
-        if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
-            return false;
+        {
+            // strtod reads a hexadecimal floating point number: 0x h[.h] [p[+-]d]
+            var hex = Regex.Match(t, @"^([+-]?)0[xX]([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?(?:[pP]([+-]?[0-9]+))?\z", RegexOptions.CultureInvariant);
+            if (!hex.Success || hex.Groups[2].Length + hex.Groups[3].Length == 0)
+                return false;
+            double mantissa = 0;
+            foreach (char c in hex.Groups[2].Value + hex.Groups[3].Value)
+                mantissa = (mantissa * 16) + Convert.ToInt32(c.ToString(), 16);
+            int exponent = hex.Groups[4].Success ? (int)Math.Clamp(long.Parse(hex.Groups[4].Value, CultureInfo.InvariantCulture), -100000, 100000) : 0;
+            d = Math.ScaleB(mantissa, exponent - (4 * hex.Groups[3].Length));
+            if (hex.Groups[1].Value == "-")
+                d = -d;
+        }
+        else
+        {
+            if (!Regex.IsMatch(t, @"^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\z", RegexOptions.CultureInvariant))
+                return false;
+            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
+                return false;
+        }
+
         if (double.IsInfinity(d))
             return false;                                      // ERANGE
         if (d > float.MaxValue || d < -float.MaxValue)

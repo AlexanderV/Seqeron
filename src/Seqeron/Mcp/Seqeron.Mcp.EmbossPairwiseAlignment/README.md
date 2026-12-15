@@ -5,7 +5,7 @@ MCP server — **EMBOSS pairwise alignment programs (needle, water, stretcher, m
 **Licence: see [LICENSE](LICENSE) (copyleft; NOT the MIT licence of the other Seqeron MCP servers).** The tool names and behaviour are the ones the tools had on the MIT `Seqeron.Mcp.Alignment` / `Seqeron.Mcp.Analysis` servers before the ports of GPL / LGPL programs were separated into their own assemblies
 (inventory: [docs/Validation/review-2026-09/LICENSES.md](../../../../docs/Validation/review-2026-09/LICENSES.md)).
 
-Exposes **22 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
+Exposes **25 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/embosspairwisealignment/`](../../../../docs/mcp/tools/embosspairwisealignment).
 
 ## Run
@@ -36,6 +36,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `needle_align` | EMBOSS 6.6 needle: global alignment with the program's single-precision arithmetic and end-gap options. |
 | `needleall_align` | EMBOSS 6.6 needleall: global alignment of every sequence of one set against every sequence of another. |
 | `plotcon` | EMBOSS 6.6.0 plotcon: the similarity of a multiple alignment along its length (the data of the plot, -graph data). |
+| `profit` | EMBOSS 6.6.0 profit: scans sequences with a profile made by prophecy and reports the best scoring window of every sequence. |
+| `prophecy` | EMBOSS 6.6.0 prophecy: the profile (Frequency, Gribskov or Henikoff) of a multiple alignment, as the file profit and prophet read. |
+| `prophet` | EMBOSS 6.6.0 prophet: aligns sequences to a Gribskov or Henikoff profile made by prophecy. |
 | `showalign` | EMBOSS showalign: pretty display of a multiple alignment. |
 | `stretcher_align` | EMBOSS 6.6 stretcher: Myers-Miller linear-space global alignment with integer scores. |
 | `supermatcher_align` | EMBOSS 6.6 supermatcher: Rabin-Karp word seeds and a banded Smith-Waterman of large sequences. |

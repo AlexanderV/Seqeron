@@ -422,6 +422,9 @@
 | find_repeat_pairs | Analysis | GenomicAnalyzer.FindRepeatPairs | AnalysisTools.cs | 0/0 | – | – | Build-Ready |
 | plotorf | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
 | wordfinder | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
+| prophecy | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Prophecy | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs | 0/0 | – | – | Build-Ready |
+| profit | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Profit | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs | 0/0 | – | – | Build-Ready |
+| prophet | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Prophet | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs | 0/0 | – | – | Build-Ready |
 | palindrome | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("palindrome") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Palindrome.cs | 0/0 | – | – | Build-Ready |
 | einverted | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("einverted") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Einverted.cs | 0/0 | – | – | Build-Ready |
 | dottup | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Dottup.cs | 0/0 | – | – | Build-Ready |

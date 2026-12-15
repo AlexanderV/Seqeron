@@ -1089,3 +1089,10 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 ## Audit R15-9f (B09 WP111, F438): the name counts of the readers and of the alignment writers
 
 - `EmbossPrograms_Oracle_Tests` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`), rows `wordmatch.names` (300 rows), `seqmatchall.names` (300), `merger.names` (340), `wordfinder.names` (360): inputs whose headers are cut to `>`, one-sequence files read as `raw::`, a sequence-style `-aformat` (fasta, a2m, msf, clustal, phylip, nexus, mega, selex, treecon ...), valgrind on every row; stdout, stderr, exit status and every written file equal the installed EMBOSS 6.6.0 program. The set formats number nameless rows from the count of the readers (`ajSeqSetNameMulti`), the fasta and a2m formats from their own count (`ajSeqoutSetNameDefaultS`); `wordmatch` reads its stream lazily between the alignments it writes.
+
+## Audit R15-11a (B09 WP111, F439): `prophecy`, `profit`, `prophet`
+
+- `EmbossPrograms_Oracle_Tests` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`), rows `prophecy` (320), `profit` (320), `prophet` (320): stdout, stderr, status and every output file equal to the installed EMBOSS 6.6.0; rows with status -11 (invalid memory access of the original) are refused with `InvalidOperationException`.
+- `EmbossProfilePrograms_Tests` (`Seqeron.Genomics.Emboss.PairwiseAlignment.Tests`): six hand-checkable cases (profile of a small alignment, profit score, prophet alignment, refusals).
+- `ProfileProgramToolsTests` (`Seqeron.Mcp.EmbossPairwiseAlignment.Tests`): the tools `prophecy`, `profit`, `prophet`; dates masked.
+- Not covered: the 157 data-directory files other than `Epprofile` / `ENUC.4.2` as `-datafile` (refused with `NotSupportedException`).

@@ -15,7 +15,7 @@ PROGRAMS = ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleal
             'nthseq', 'nthseqset', 'notseq', 'pasteseq', 'listor', 'msbar', 'shuffleseq', 'maskseq', 'maskambignuc', 'maskambigprot', 'nospace', 'notab', 'noreturn', 'makenucseq', 'makeprotseq', 'newseq', 'infoseq',
             'seqcount', 'wordcount', 'wordfinder', 'splitter', 'yank', 'seqxref', 'patmatmotifs', 'patmatdb', 'preg', 'dreg', 'tfscan', 'marscan', 'prosextract', 'plotcon', 'drfinddata', 'dbtell', 'showdb',
             'aligncopy', 'aligncopypair', 'extractalign', 'infoalign', 'cons', 'consambig', 'tranalign', 'emma',
-            'palindrome', 'einverted', 'dottup', 'dotpath', 'polydot']
+            'palindrome', 'einverted', 'dottup', 'dotpath', 'polydot', 'profit', 'prophecy', 'prophet', 'prettyplot']
 BINARIES = {'cons': 'em_cons'}          # Debian installs cons as em_cons
 
 

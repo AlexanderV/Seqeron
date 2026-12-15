@@ -1,7 +1,7 @@
-# bio-alignment tool map (96 tools)
+# bio-alignment tool map (99 tools)
 
 Grouped by sub-task. Each row: **[MCP] tool** · `Method ID` · one-line purpose. Open the linked
-per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (76), **Core** (18), **Analysis** (2).
+per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (79), **Core** (18), **Analysis** (2).
 
 ## Pairwise alignment (Alignment server)
 
@@ -43,6 +43,9 @@ per-tool doc for the full I/O schema — do not guess parameters. Servers: **Ali
 | [`parse_coordinate_alignment`](../../../../docs/mcp/tools/alignment/parse_coordinate_alignment.md) | `AlignmentCoordinateFormats.Parse` | Reads BED / PSL / PSLX / chain text as Biopython 1.88 `Bio.Align.parse` does and returns the alignments as JSON (sequences, block coordinates, score / matches / thick / chain id attributes). |
 | [`dual_affine_align`](../../../../docs/mcp/tools/alignment/dual_affine_align.md) | `SequenceAligner.GlobalAlignDualAffine` / `LocalAlignDualAffine` | ksw2 / minimap2-style two-piece affine gaps, global or local, optional band. |
 | [`matcher_program`](../../../../docs/mcp/tools/embosspairwisealignment/matcher_program.md) | `EmbossPairwisePrograms.MatcherProgram` | EMBOSS 6.6.0 matcher as the program runs it: top-N local alignments, integer penalties, sequence qualifiers, formatted report. |
+| [`prophecy`](../../../../docs/mcp/tools/embosspairwisealignment/prophecy.md) | `EmbossPairwisePrograms.Prophecy` | EMBOSS 6.6.0 prophecy: the profile (Frequency, Gribskov or Henikoff) of a multiple alignment, as the file profit and prophet read. |
+| [`profit`](../../../../docs/mcp/tools/embosspairwisealignment/profit.md) | `EmbossPairwisePrograms.Profit` | EMBOSS 6.6.0 profit: scans sequences with a profile made by prophecy and reports the best scoring window of every sequence. |
+| [`prophet`](../../../../docs/mcp/tools/embosspairwisealignment/prophet.md) | `EmbossPairwisePrograms.Prophet` | EMBOSS 6.6.0 prophet: aligns sequences to a Gribskov or Henikoff profile made by prophecy. |
 | [`aligncopy`](../../../../docs/mcp/tools/embosspairwisealignment/aligncopy.md) | `EmbossPairwisePrograms.Aligncopy` | EMBOSS 6.6.0 aligncopy: reads an alignment (any input format of seqret) and writes it in an alignment format. |
 | [`aligncopypair`](../../../../docs/mcp/tools/embosspairwisealignment/aligncopypair.md) | `EmbossPairwisePrograms.Aligncopypair` | EMBOSS 6.6.0 aligncopypair: reads an alignment of two sequences and writes it as a pairwise alignment. |
 | [`cons`](../../../../docs/mcp/tools/embosspairwisealignment/cons.md) | `EmbossPairwisePrograms.Cons` | EMBOSS 6.6.0 cons: the consensus sequence of a multiple alignment (plurality, identity, case, matrix). |

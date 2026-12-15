@@ -59,6 +59,7 @@ public class ReachabilityTests
 
         ["EmbossProgramBase.Context"] = new(Kind.Plumbing, "Creates the read context of an EMBOSS program (the program name for the error texts); used inside every program."),
         ["EmbossProgramBase.Open"] = new(Kind.Plumbing, "Opens the sequence input of an EMBOSS program (ACD sequence parameter); used inside every program."),
+        ["EmbossProgramBase.OpenInfile"] = new(Kind.Plumbing, "Opens the text input file of an EMBOSS program (ACD infile item: empty name, missing file, directory); used inside the programs that read a data file (profit, prophet)."),
         ["EmbossProgramBase.Died"] = new(Kind.Plumbing, "Builds the 'died' result (the EMBOSS fatal message and exit code) of a program; used inside every program."),
         ["EmbossProgramBase.Fatal"] = new(Kind.Plumbing, "Builds the fatal-error result of a program; used inside every program."),
         ["EmbossProgramBase.SubS"] = new(Kind.Plumbing, "The substring helper with the EMBOSS (1-based, inclusive) rule; used inside the programs."),

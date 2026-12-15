@@ -95,6 +95,7 @@ public enum EmbossAlignFormat
 /// <param name="Type">The type the reader gave the sequence (<c>N</c> / <c>P</c>; <c>ajSeqIsNuc</c> trusts it before the residues); empty = decided by the residues.</param>
 /// <param name="SubOffset">Where the aligned part starts in the sequence the alignment points to (<c>data-&gt;SubOffset</c> of <c>ajAlignSetSubRange</c>: the programs that set <see cref="EmbossAlignOptions.SeqExternal"/>); only the <c>debug</c> trace prints it.</param>
 /// <param name="Full">The whole sequence the alignment points to when it is external (<c>ajAlignSetExternal</c>: <c>wordmatch</c>, <c>seqmatchall</c> keep one pointer to the original instead of a copy of the aligned part); <see cref="Row"/> is then the aligned part. Only the <c>debug</c> trace prints the whole sequence; null = the row is the sequence.</param>
+/// <param name="RangeSet"><see cref="Start"/> and <see cref="End"/> are exactly what <c>ajAlignSetRange</c> stored (<c>prophet</c> states a start of 0 for a profile that is aligned from its first position); otherwise a start of 0 means 1 and an end of 0 the length of the row.</param>
 public sealed record EmbossAlignedSequence(
     string Name,
     string Row,
@@ -112,7 +113,8 @@ public sealed record EmbossAlignedSequence(
     int Len = -1,
     string? Raw = null,
     int SubOffset = 0,
-    string? Full = null)
+    string? Full = null,
+    bool RangeSet = false)
 {
     /// <summary>
     /// The residues of a sequence of <paramref name="length"/> residues before and after the residues of its aligned <paramref name="row"/> (R14-1). A row that carries every residue of the sequence (global, fitting and ends-free
@@ -166,6 +168,9 @@ public sealed record EmbossPairAlignment(
     double Score,
     string ExtraSubHeader = "")
 {
+    /// <summary>The program did not give the counts of identical, similar and gap columns (<c>ajAlignSetStats</c> was not called): <c>alignConsStats</c> counts them from the matrix (a residue the matrix does not hold is never identical; prophet, B09 WP111).</summary>
+    public bool ConsensusStats { get; init; }
+
     /// <summary>
     /// The EMBOSS view of an <see cref="AlignmentResult"/> of two named sequences: the rows, the residues before and after the residues of each row
     /// (<see cref="EmbossAlignedSequence.Flanks"/>: derived from the rows, so independent of the convention of the end coordinates) and <see cref="AlignmentResult.ExactScore"/>.
@@ -262,6 +267,9 @@ public sealed record EmbossAlignOptions
 
     /// <summary>The matrix name printed (<c>Matrix: EBLOSUM62</c>); null = the EMBOSS file name of <see cref="Matrix"/> (<c>E</c> + name), empty = no line.</summary>
     public string? MatrixName { get; init; }
+
+    /// <summary>The program called <c>ajAlignSetMatrixName</c> and gave the alignment no matrix object (<c>prophet</c>): <c>alignConsStats</c> replaces the name by that of the default matrix when it opens one, so only what is written before the first statistics (the <c>debug</c> trace of the first alignment, <c>tcoffee</c>, which has no statistics) shows <see cref="MatrixName"/>.</summary>
+    public bool MatrixNameOnly { get; init; }
 
     /// <summary>The program called <c>ajAlignSetExternal</c> (<c>wordmatch</c>, <c>seqmatchall</c>): the alignment keeps pointers to the original sequences (<c>SeqExternal:Yes</c> of the <c>debug</c> trace).</summary>
     public bool SeqExternal { get; init; }
