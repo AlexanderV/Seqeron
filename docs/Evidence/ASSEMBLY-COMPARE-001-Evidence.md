@@ -185,3 +185,8 @@ Tests: `GenomeAssemblyAnalyzer_ShowCoords_Tests` (12: two oracle tests of 206 + 
 ## R10-WP1 addendum (F802)
 
 QUAST/show-aligns/promer folds on sequence characters use `SequenceCase` (ASCII-only); evidence and numbers in ASSEMBLY-DBG-001-Evidence.md "R10-WP1 addendum".
+
+
+## R10-WP11 (2026-12-15): real nucmer 3.23 (F903)
+
+Distro package mummer 3.23+dfsg-8 (nucmer 3.23; the port is MUMmer 4.0.1, so only the shared core is comparable). `nucmer --prefix=out ref.fa qry.fa` (default: `-l 20 -c 65 -g 90 -b 200 -d 0.12`, unique-in-reference anchors) on generated reference / query pairs (3-15 kb, a repeat family, 0.1-3 % SNPs, 1-6 indels of 1-12 bases, an inversion, a translocation with 400 novel bases): the delta file body (alignment headers, coordinates, errors, similarity errors, delta lists) equals `FormatDelta(NucmerAlign(...))` byte for byte on 21/22 generated cases (14 of 14 and 7 of 8; the frozen corpus has the 8). **Version difference (F903):** in one translocation case (ref 6000 bases, query = second half + 400 novel bases + first half) the port prints the alignment `1 2990 3411 6419` twice (the second copy with a different delta list); nucmer 3.23 prints it once. Cause: the port is MUMmer 4.0.1 `postnuc` and `isShadowedCluster` there scans `Ap ... 1` and never alignment index 0 (the comment in `GenomeAssemblyAnalyzer.AnchorExtension.cs`), so a cluster contained in the first alignment is extended again; with the loop visiting index 0 (private copy) the port equals 3.23 on all 22 cases. No 4.0.1 binary exists here, so which behaviour 4.0.1 has is unverified; the port is NOT changed (documented 4.0.1 reading) and the case is pinned as a duplicate-block difference. Oracle `tools/review/oracles/B10/assemblers_real_oracle.py`.

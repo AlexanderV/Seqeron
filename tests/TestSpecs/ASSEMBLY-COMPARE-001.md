@@ -191,3 +191,8 @@ QUAST counts and modes (A21-27b, A21-28): `GenomeAssemblyAnalyzer_QuastEdits_Tes
 ## R10-WP1 addendum (F802)
 
 `GenomeAssemblyAnalyzer_NonAsciiFold_R10WP1_Tests` locks the ASCII-only fold in `ShowAligns` (promer `Mark`), `PromerSymbol`, the promer text and the QUAST cs-mismatch count; see ASSEMBLY-DBG-001 R10-WP1 addendum.
+
+
+## R10-WP11 tests (2026-12-15): real nucmer 3.23 (F903)
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_EqualsRealNucmer` (8 cases of `assemblers_real_oracle.jsonl`: 7 byte-identical, 1 differing by one duplicated alignment block = the MUMmer 4.0.1 `isShadowedCluster` index-0 quirk of the port vs 3.23). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP11).

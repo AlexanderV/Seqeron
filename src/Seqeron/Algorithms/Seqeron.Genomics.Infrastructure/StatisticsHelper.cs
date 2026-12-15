@@ -137,6 +137,103 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// P(X = k), X ~ NegativeBinomial(size, mu) in the mean parametrisation: a literal transcription of R's <c>dnbinom(k, size = size, mu = mu)</c>
+        /// (nmath <c>dnbinom_mu</c>, R 4.3.3), which GenomeScope's model uses (<c>dnbinom(x, size = kmercov·j/bias, mu = kmercov·j)</c>).
+        /// Unlike <see cref="NegativeBinomialLogPmf"/> (lnΓ differences) it stays accurate for a huge <paramref name="size"/> (mu ≪ size, the
+        /// near-Poisson regime reached when GenomeScope's optimiser drives <c>bias</c> to 0): <c>size = ∞</c> is the Poisson(mu) limit,
+        /// k = 0 uses the exact log form, k &lt; 1e-10·size the Ihaka expansion, otherwise the Loader saddle-point <c>dbinom_raw</c>
+        /// (Stirling-error and bd0 terms) times size/(size + k). NaN for size &lt; 0 or mu &lt; 0; 0 for k &lt; 0 or non-integer k
+        /// (R warns and returns 0).
+        /// </summary>
+        public static double NegativeBinomialMuPmf(double k, double size, double mu)
+        {
+            if (double.IsNaN(k) || double.IsNaN(size) || double.IsNaN(mu)) return double.NaN;
+            if (mu < 0 || size < 0) return double.NaN;
+            if (Math.Abs(k - Math.Round(k)) > 1e-7 * Math.Max(1.0, Math.Abs(k))) return 0.0; // R_D_nonint_check
+            if (k < 0 || double.IsInfinity(k)) return 0.0;
+            if (k == 0 && size == 0) return 1.0;
+            k = Math.Round(k);
+            if (double.IsPositiveInfinity(size))
+                return PoissonRaw(k, mu); // limit case: Poisson
+            if (k == 0)
+                return Math.Exp(size * (size < mu ? Math.Log(size / (size + mu)) : Log1P(-mu / (size + mu))));
+            if (k < 1e-10 * size)
+            {
+                double lp = size < mu ? Math.Log(size / (1 + size / mu)) : Math.Log(mu / (1 + mu / size));
+                return Math.Exp(k * lp - mu - LogGamma(k + 1) + Log1P(k * (k - 1) / (2 * size)));
+            }
+
+            double pk = size / (size + k);
+            return pk * RealBinomialRaw(size, k + size, size / (size + mu), mu / (size + mu));
+        }
+
+        // R nmath dpois_raw(x, lambda), non-log: exp(−stirlerr(x) − bd0(x, λ)) / √(2π·x).
+        private static double PoissonRaw(double x, double lambda)
+        {
+            if (lambda == 0) return x == 0 ? 1.0 : 0.0;
+            if (double.IsInfinity(lambda)) return 0.0;
+            if (x < 0) return 0.0;
+            if (x <= lambda * 2.2250738585072014e-308)
+                return Math.Exp(-lambda);
+            if (lambda < x * 2.2250738585072014e-308)
+            {
+                if (double.IsInfinity(x)) return 0.0;
+                return Math.Exp(-lambda + x * Math.Log(lambda) - LogGamma(x + 1));
+            }
+
+            return Math.Exp(-StirlingErrorReal(x) - BinomialDeviance(x, lambda)) / Math.Sqrt(6.283185307179586 * x);
+        }
+
+        // R nmath dbinom_raw for real x, n (p + q = 1), non-log result.
+        private static double RealBinomialRaw(double x, double n, double p, double q)
+        {
+            if (p == 0) return x == 0 ? 1.0 : 0.0;
+            if (q == 0) return x == n ? 1.0 : 0.0;
+            if (x == 0)
+            {
+                if (n == 0) return 1.0;
+                return Math.Exp(p < 0.1 ? -BinomialDeviance(n, n * q) - n * p : n * Math.Log(q));
+            }
+
+            if (x == n)
+                return Math.Exp(q < 0.1 ? -BinomialDeviance(n, n * p) - n * q : n * Math.Log(p));
+            if (x < 0 || x > n) return 0.0;
+            double lc = StirlingErrorReal(n) - StirlingErrorReal(x) - StirlingErrorReal(n - x)
+                        - BinomialDeviance(x, n * p) - BinomialDeviance(n - x, n * q);
+            double lf = Log2Pi + Math.Log(x) + Log1P(-x / n);
+            return Math.Exp(lc - 0.5 * lf);
+        }
+
+        // R nmath stirlerr(n) for real n > 0: table for multiples of ½ up to 15, lnΓ otherwise below 15, asymptotic series above (the
+        // 4.3.3 thresholds 500 / 80 / 35).
+        private static readonly double[] StirlingErrorHalves =
+        {
+            0.0, 0.15342640972002736, 0.08106146679532726, 0.05481412105191765, 0.0413406959554093, 0.03316287351993629,
+            0.02767792568499834, 0.023746163656297496, 0.020790672103765093, 0.018488450532673187, 0.016644691189821193,
+            0.015134973221917378, 0.013876128823070748, 0.012810465242920227, 0.01189670994589177, 0.011104559758206917,
+            0.010411265261972096, 0.009799416126158804, 0.009255462182712733, 0.008768700134139386, 0.00833056343336287,
+            0.00793411456431402, 0.007573675487951841, 0.007244554301320383, 0.00694284010720953, 0.006665247032707682,
+            0.006408994188004207, 0.006171712263039458, 0.0059513701127588475, 0.0057462165130101155, 0.005554733551962801,
+        };
+
+        private static double StirlingErrorReal(double n)
+        {
+            const double S0 = 1.0 / 12, S1 = 1.0 / 360, S2 = 1.0 / 1260, S3 = 1.0 / 1680, S4 = 1.0 / 1188;
+            if (n <= 15.0)
+            {
+                double nn2 = n + n;
+                if (nn2 == Math.Floor(nn2)) return StirlingErrorHalves[(int)nn2];
+                return LogGamma(n + 1.0) - (n + 0.5) * Math.Log(n) + n - LogSqrt2Pi;
+            }
+
+            double nn = n * n;
+            if (n > 500) return (S0 - S1 / nn) / n;
+            if (n > 80) return (S0 - (S1 - S2 / nn) / nn) / n;
+            if (n > 35) return (S0 - (S1 - (S2 - S3 / nn) / nn) / nn) / n;
+            return (S0 - (S1 - (S2 - (S3 - S4 / nn) / nn) / nn) / nn) / n;
+        }
+
+        /// <summary>
         /// Regularised lower incomplete gamma P(a, x) = γ(a, x)/Γ(a), a &gt; 0 (R <c>pgamma(x, a)</c>,
         /// <c>scipy.special.gammainc</c>): power series for x &lt; a + 1, modified-Lentz continued fraction for Q otherwise
         /// (Numerical Recipes <c>gser</c>/<c>gcf</c>, tolerance 1e-16). Returns 0 for x ≤ 0.

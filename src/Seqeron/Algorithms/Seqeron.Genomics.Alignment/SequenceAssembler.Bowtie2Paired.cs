@@ -631,7 +631,7 @@ public static partial class SequenceAssembler
             }
         }
 
-        return FinishPair(pair, rnd, options, pe);
+        return FinishPair(pair, rnd, options, pe, ctx.Upper);
     }
 
     private static int IntervalFor(Bowtie2SearchOptions h, int len, bool local, bool boost)
@@ -640,10 +640,13 @@ public static partial class SequenceAssembler
         return Math.Max(boost ? (int)(v * 1.2 + 0.5) : v, 1);
     }
 
-    private static MateAlignment ToMate(GappedHit a, int? xs, int mapq, int tlen, int flag) =>
-        new(a.RefStart, a.RefEnd, a.Reverse, a.Cigar, a.Score, xs, mapq, tlen, flag);
+    private static MateAlignment ToMate(GappedHit a, HeuristicRead st, string reference, int? xs, int mapq, int tlen, int flag)
+    {
+        NormalizeGapsLeft(a, a.Reverse ? st.Rc : st.Read, reference); // reported gaps are left-normalised (F860)
+        return new(a.RefStart, a.RefEnd, a.Reverse, a.Cigar, a.Score, xs, mapq, tlen, flag);
+    }
 
-    private static PairAlignment? FinishPair(HeuristicPair pair, Bowtie2RandomSource rnd, ReadPlacementOptions o, Bowtie2PairedEndPolicy pe)
+    private static PairAlignment? FinishPair(HeuristicPair pair, Bowtie2RandomSource rnd, ReadPlacementOptions o, Bowtie2PairedEndPolicy pe, string reference)
     {
         var sts = pair.Sts;
         int scMin = (int)(o.EffectiveScoreMin.Truncate(sts[0].L) + o.EffectiveScoreMin.Truncate(sts[1].L));
@@ -676,7 +679,7 @@ public static partial class SequenceAssembler
             int t1 = up1 ? frag : -frag, t2 = up2 ? frag : -frag;
             int f1 = 0x1 | 0x40 | (kind == PairAlignmentKind.Concordant ? 0x2 : 0) | (a1.Reverse ? 0x10 : 0) | (a2.Reverse ? 0x20 : 0);
             int f2 = 0x1 | 0x80 | (kind == PairAlignmentKind.Concordant ? 0x2 : 0) | (a2.Reverse ? 0x10 : 0) | (a1.Reverse ? 0x20 : 0);
-            return new PairAlignment(kind, ToMate(a1, Xs(pair.Unp[0], a1), mq, t1, f1), ToMate(a2, Xs(pair.Unp[1], a2), mq, t2, f2), best, second);
+            return new PairAlignment(kind, ToMate(a1, sts[0], reference, Xs(pair.Unp[0], a1), mq, t1, f1), ToMate(a2, sts[1], reference, Xs(pair.Unp[1], a2), mq, t2, f2), best, second);
         }
 
         if (pair.Pairs.Count > 0)
@@ -704,7 +707,7 @@ public static partial class SequenceAssembler
             int mq = BowtieMapq2(b.Score, sec, sts[m].L, o);
             int other = pair.Unp[1 - m].Count > 0 ? 0 : 0x8;
             int flag = 0x1 | (m == 0 ? 0x40 : 0x80) | (b.Reverse ? 0x10 : 0) | other;
-            res[m] = ToMate(b, sec, mq, 0, flag);
+            res[m] = ToMate(b, sts[m], reference, sec, mq, 0, flag);
         }
 
         if (res[0] is null && res[1] is null) return null;

@@ -482,3 +482,10 @@ The "Not modelled" lines above that name features with later F-entries carry a "
 
 ### R10-WP2 (A22-3c): `velvetNodeContigs` default true (F812)
 `SequenceAssembler_VelvetNodeContigs_Tests`: `AssembleDeBruijn_VelvetNodeContigs_ReportsTheNodesOfTheCasesThatMerged_ByDefault_AndTheOptionOffKeepsTheKmerRoute` (150 oracle cases through the default; `false` differs on >= 20), `AssembleDeBruijn_VelvetNodeContigs_IsTheDefault_AndWithoutAMergeBothRoutesAgree` (replaces `..._IsOptIn_...`; a lone read still assembles), `NodeContigs_AfterTourBusTipsAndCoverageCutoff_MatchTheCTranscription_500FurtherCases_R10` (`velvet_nodes_oracle_r10.jsonl`, seed 20261215, 500 rows / 400 merged; direct `RunVelvetReadGraphNodeContigs` and the default pipeline). Re-based: `AssemblyDeBruijnFuzzTests.AssembleDeBruijn_RandomBubbleRemoval_OnlyRemovesKmers_AndIsDeterministic` and `..._ExplicitTourBus_NeverThrows_AndKeepsInputKmers` now pin `velvetNodeContigs: false` (their invariant "never invents k-mers" is the k-mer route's). MCP: `AssembleDeBruijnTests.AssembleDeBruijn_VelvetNodeContigs_DefaultIsVelvetsNodeGraph_OracleCase`. Evidence: `ASSEMBLY-DBG-001-Evidence.md` (R10-WP2).
+
+
+## R10-WP8..WP10 tests (2026-12-15): real velvet / spades / idba_ud (F870-F899)
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests` (oracle `tools/review/oracles/B10/assemblers_real_oracle.py`, frozen `assemblers_real_oracle.jsonl`): `Velvet_Contigs_EqualRealVelvetg` (16 assemblies, F880), `Velvet_UniqueReadEndStretch_IsNotAContig` (196-base contig of the 200-base genome, F880/F711), `IdbaUd_Contigs_EqualRealIdbaUd` (4, F890), `Spades_AssemblyGraphContigs_EqualRealBeforeRr` (4; the corpus also holds the real final contigs, which differ where PathExtend merges repeats - open A22-4, F870).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP8..WP10).
+**Open (DOABLE):** SPAdes repeat resolution / PathExtend (F870, A22-4); `velvetNodeContigs = false` keeps its documented k-mer route (stretches seen once at a read end).

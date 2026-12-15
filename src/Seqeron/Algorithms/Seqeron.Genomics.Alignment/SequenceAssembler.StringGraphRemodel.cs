@@ -65,9 +65,11 @@ public sealed record SgaVertexRecord(string Id, bool Contained, IReadOnlyList<Sg
 /// <param name="DuplicateEdgesRemoved">Edges removed by <c>SGDuplicateVisitor</c> at load (twin edges counted separately, as SGA's <c>sweepEdges</c>).</param>
 /// <param name="SimpleBubblesRemoved"><c>SGSmoothingVisitor</c>: bubbles of two walks removed over all rounds (0 when smoothing is off).</param>
 /// <param name="ComplexBubblesRemoved"><c>SGSmoothingVisitor</c>: bubbles of 3-10 walks removed.</param>
+/// <param name="VariantsFasta">Text of the <c>-variants.fa</c> file <c>sga assemble --bubble</c> writes: per removed bubble the kept walk as <c>variant-N/0</c> and every removed walk as
+/// <c>variant-N/i IGD:.. ITD:.. MID: .. InternalCigar:..</c> (empty when smoothing is off or nothing was removed).</param>
 public sealed record SgaGraphResult(
     IReadOnlyList<SgaVertexRecord> Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved,
-    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0);
+    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0, string VariantsFasta = "");
 
 public static partial class SequenceAssembler
 {
@@ -1189,6 +1191,9 @@ public static partial class SequenceAssembler
 
         public int SimpleBubbles, ComplexBubbles;
 
+        /// <summary>The <c>-variants.fa</c> of the <c>SGSmoothingVisitor</c> object (shared by all rounds).</summary>
+        public readonly SgaVariantLog Variants = new();
+
         /// <summary>
         /// <c>SGSmoothingVisitor</c> (previsit: all white; <c>visit</c> per vertex in id order; postvisit: <c>sweepVertices(GC_RED)</c>). The walk search, the variant checks and the choice of the kept walk are
         /// <see cref="SmoothVertex"/> / <see cref="FindVariantWalks"/> of the compact graph, run on this graph's vertices as oriented nodes (sense edges leave the forward node, antisense edges the reverse node; adjacency order kept), so
@@ -1226,7 +1231,7 @@ public static partial class SequenceAssembler
             var red = new bool[vs.Count];
             int simple = 0, complex = 0;
             for (int u = 0; u < vs.Count; u++)
-                SmoothVertex(graph, u, opt, red, ref simple, ref complex);
+                SmoothVertex(graph, u, opt, red, ref simple, ref complex, Variants);
             for (int u = 0; u < vs.Count; u++)
             {
                 if (!red[u])
@@ -1244,7 +1249,7 @@ public static partial class SequenceAssembler
         public SgaGraphResult ToResult(int rounds, int identical, int contained, int dups) =>
             new(_vertices.Values.Select(v => new SgaVertexRecord(v.Id, v.Contained,
                 v.Edges.Select(e => new SgaEdgeRecord(e.End.Id, e.Antisense, e.Reverse, e.MatchCoord.Start, e.MatchCoord.End, e.MatchCoord.SeqLen)).ToList(), v.Seq, v.Coverage)).ToList(),
-                HasContainment, rounds, identical, contained, dups, SimpleBubbles, ComplexBubbles);
+                HasContainment, rounds, identical, contained, dups, SimpleBubbles, ComplexBubbles, Variants.Text);
     }
 
     #endregion

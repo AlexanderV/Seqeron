@@ -137,7 +137,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.CleanStringGraph",
     "docPath": "docs/mcp/tools/alignment/clean_string_graph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L41"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L84"
   },
   {
     "tool": "compute_consensus",
@@ -417,7 +417,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ProcessSgaStringGraph",
     "docPath": "docs/mcp/tools/alignment/process_sga_string_graph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L99"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L101"
   },
   {
     "tool": "protein_local_align",
@@ -474,6 +474,13 @@
     "methodId": "SequenceAssembler.CalculateIdentity",
     "docPath": "docs/mcp/tools/alignment/sequence_identity.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L709"
+  },
+  {
+    "tool": "sga_filter_reads",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.SgaFilterReads",
+    "docPath": "docs/mcp/tools/alignment/sga_filter_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs#L68"
   },
   {
     "tool": "string_graph_stats",
