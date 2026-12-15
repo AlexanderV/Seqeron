@@ -839,6 +839,20 @@ public class GarbageBoundTests
         Assert.That(allocated, Is.InRange(9L * N, (9L * N) + 65_536), $"{allocated:N0} bytes for {N:N0} symbols = {allocated / (double)N:F2} bytes a symbol");
     }
 
+    [Test]
+    public void TheCliffOfH12_IsTheLargestTextWhoseReducedStringHasSixteenMiSymbols_AtThePeriod993()
+    {
+        // where the builder's RssAnon on repeat-rich text fell from 318 to 160 MB: up to n = 520,616,991 symbols the reduced string of PH1 (one symbol for each of the 32 residues of a sample position, one separator for each class) has at most N_base = 16 Mi
+        // symbols and is sorted in RAM (with the managed arrays that this commit collects); a symbol more and it goes through the external levels (85 - 109 MB in PH1). The text of the grid at 5.2 x 10^8 is below it, the one at 5.21 x 10^8 above.
+        DifferenceCover cover = DifferenceCover.Create(993);
+        long baseCase = new ExtDcsOptions { ScratchDir = "x" }.BaseCase;
+        Assert.That(baseCase, Is.EqualTo(16L << 20), "N_base of the production options");
+        Assert.That(new SampleGeometry(520_616_991, cover).RedLength, Is.EqualTo(baseCase), "the last text whose reduced string is sorted in RAM");
+        Assert.That(new SampleGeometry(520_616_992, cover).RedLength, Is.EqualTo(baseCase + 1), "one symbol more: the external levels");
+        Assert.That(new SampleGeometry(520_000_000, cover).RedLength, Is.LessThan(baseCase), "5.2 x 10^8: in RAM");
+        Assert.That(new SampleGeometry(521_000_000, cover).RedLength, Is.GreaterThan(baseCase), "5.21 x 10^8: external");
+    }
+
     /// <summary>A random text of 2-bit symbols with a segment that is repeated (so that the names of its sample positions are shared and PH1 does not stop at unique names), written as a packed file.</summary>
     private static string RepeatedRandomText(TempDir dir, int n)
     {

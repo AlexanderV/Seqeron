@@ -47,4 +47,17 @@ M = [
     ('M41', 'Q1: a switched-off query set is not applicable', "        if run.get('queries_requested') is False:\n            rep.line('N/A', 'Q1'", "        if run.get('queries_requested') is True:\n            rep.line('N/A', 'Q1'"),
     ('M42', 'Q1: a query set that was asked for and did not run is incomplete', "        else:\n            rep.need('Q1', 'the query set was not run')\n        return\n    problems = []", "        else:\n            rep.line('N/A', 'Q1', 'the query set was not run')\n        return\n    problems = []"),
     ('M43', 'Q1: not_run without a form of queries is the only switch', "    if q.get('status') == 'not_run':\n        if run.get('queries_requested') is False:", "    if q.get('status') != 'not_run':\n        if run.get('queries_requested') is False:"),
+    # added in S2.16b (the four silent skips of the checker became a FAIL; the table above is the final table of S2.16, 43 of 43 killed, and is unchanged)
+    ('M44', 'E1: Traverse or a full walk need the header node count (a form without it fails)', "    if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):", "    if (tstatus == 'ok' or walk.get('mode') == 'full') and num(eng.get('header_node_count')):"),
+    ('M45', 'E1: Traverse that ran needs the header node count', "    if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(", "    if (tstatus == 'skipped' or walk.get('mode') == 'full') and not num("),
+    ('M46', 'E1: a full walk needs the header node count', "or walk.get('mode') == 'full') and not num(", "or walk.get('mode') == 'sample') and not num("),
+    ('M47', 'E1: a header node count that is not a number is missing', "and not num(eng.get('header_node_count')):", "and eng.get('header_node_count') is None:"),
+    ('M48', 'E1: an lrs object needs its length and its header depth', "    if lrs.get('length') is None or lrs.get('header_depth') is None:", "    if lrs.get('length') is None and lrs.get('header_depth') is None:"),
+    ('M49', 'E1: an lrs object with a length is not missing', "    if lrs.get('length') is None or lrs.get('header_depth') is None:", "    if lrs.get('length') is not None or lrs.get('header_depth') is None:"),
+    ('M50', 'E1: the S1 query step that ran is compared with the engine', "    if q.get('status') not in (None, 'not_run'):", "    if q.get('status') in (None, 'not_run'):"),
+    ('M51', 'E1: the S1 query step must have recorded the hash of its set', "        if not q.get('set_sha256'):", "        if q.get('set_sha256'):"),
+    ('M52', 'E1: the S1 query step must have recorded the occurrences of its oracle', "        if not num(q.get('oracle_hits_total')):", "        if num(q.get('oracle_hits_total')):"),
+    ('M53', 'E1: the occurrence total must be a number', "        if not num(q.get('oracle_hits_total')):", "        if q.get('oracle_hits_total') is None:"),
+    ('M54', 'E1: a switched-off query set is said so on the engine line', "    elif run.get('queries_requested') is False:\n        notes.append('the engine is not compared with the S1 oracle: the query set was switched off", "    elif run.get('queries_requested') is True:\n        notes.append('the engine is not compared with the S1 oracle: the query set was switched off"),
+    ('M55', 'E1: a query step that did not run is said so on the engine line', "    else:\n        notes.append('the engine is not compared with the S1 oracle: the S1 query step did not run (Q1)')", "    else:\n        pass"),
 ]
