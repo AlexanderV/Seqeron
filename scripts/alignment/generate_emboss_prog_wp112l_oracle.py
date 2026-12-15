@@ -244,7 +244,7 @@ def description(prog):
 
 
 def mentions_squick(args):
-    """a token that names -squick (read the id and the sequence only) or an abbreviation of it: the readers of the port do not have the minimal mode (the row R15-12p of the worklist)"""
+    """a token that names -squick (read the id and the sequence only) or an abbreviation of it: this generator still skips such rows; the minimal mode is done in B09 WP112n (F460, sets acdsquick_*, generate_emboss_prog_wp112n_oracle.py)"""
     for a in args:
         m = re.match(r'^[-/]-?(no)?([a-z]+)(_[a-z]+)?[0-9]*(=.*)?$', a, re.I)
         if m:
@@ -255,7 +255,7 @@ def mentions_squick(args):
 
 
 def classify_unported(err, outfiles, prog=''):
-    """the classes of runs that the port does not reproduce yet (the rows R15-12n help text, R15-12o prompts, R15-12q variables of the worklist; the debug trace is BLOCKED, R15-12s): the help text (-help), the prompts of the interactive mode (-noauto, a missing parameter), the debug trace (<program>.dbg) and the
+    """the classes of runs that the port does not reproduce yet (the rows R15-12n help text and R15-12o prompts of the worklist; the variable errors are done in B09 WP112n, F461, sets acdvar_*; the debug trace is BLOCKED, R15-12s): the help text (-help), the prompts of the interactive mode (-noauto, a missing parameter), the debug trace (<program>.dbg) and the
     expansion of an ACD variable in a value (`$(x)`: the library names the line of the ACD file)"""
     if err.startswith('Version: EMBOSS:'):
         return 'help'

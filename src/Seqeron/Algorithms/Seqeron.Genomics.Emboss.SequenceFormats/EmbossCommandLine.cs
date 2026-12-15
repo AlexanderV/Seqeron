@@ -58,7 +58,19 @@ public sealed class AcdCommandLine
     }
 
     /// <summary>The value the command line gave to an item (the last assignment), or null.</summary>
-    public string? Value(AcdItem item) => _values.TryGetValue(item, out var v) ? v : null;
+    public string? Value(AcdItem item)
+    {
+        if (!_values.TryGetValue(item, out var v))
+            return null;
+        // acdSetXxx -> acdReplyInit -> acdVarResolve: a value with a variable reference is resolved when the ACD processes the item (B09 WP112n, F460)
+        return Resolver is not null && EmbossAcdVariables.HasReference(v) ? Resolver(item, v) : v;
+    }
+
+    /// <summary>The value the command line gave to an item as typed (no variable resolution), or null.</summary>
+    internal string? Given(AcdItem item) => _values.TryGetValue(item, out var v) ? v : null;
+
+    /// <summary>The resolution of the variable references (<c>$(name)</c>) in the value of an item (<c>acdVarResolve</c>); null = the values are used as they are.</summary>
+    public Func<AcdItem, string, string>? Resolver { get; set; }
 
     /// <summary>Every item the command line set, with its value (the last assignment of each).</summary>
     public IEnumerable<KeyValuePair<AcdItem, string>> Assignments => _values;

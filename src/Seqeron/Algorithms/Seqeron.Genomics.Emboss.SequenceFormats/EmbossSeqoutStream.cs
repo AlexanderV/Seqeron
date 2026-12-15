@@ -65,6 +65,9 @@ public sealed class EmbossSeqoutStream
     private readonly EmbossSeqWriteRun _run;
     private readonly EmbossSeqOutFormat? _format;
     private readonly string _formatName, _outName, _mainPath, _outDir;
+
+    /// <summary>The file the stream wrote or will write (a non-single output exists once the stream is open).</summary>
+    internal string MainPath => _mainPath;
     private string? _lastSingle;
     private int _count, _written;
     private readonly EmbossSeqoutFeatures? _features;

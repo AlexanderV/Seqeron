@@ -121,6 +121,10 @@ public static class EmbossProgramRunner
         EmbossApplicationQualifiers app;
         try
         {
+            // acdSetAll sets the general qualifiers first, in the order of the list (auto stdout filter options debug verbose help warning error fatal die version): a variable reference in the value is resolved and the value must be a Y/N (B09 WP112n, F460)
+            foreach (var general in EmbossAcdProfiles.Get(program).List.Where(i => i.General))
+                parsed.Bool(general.Name, false);
+            parsed.ResolveReferences();
             app = scan.Resolve(parsed);
             if (parsed.Bool("help", false) || !parsed.Bool("auto", true) || app.Debug)
                 throw new NotSupportedException("-help, -noauto and -debug (the help text, the prompts of the ACD library and the debug trace) are not ported (B09 WP112l, F458: the help text is row R15-12n, the prompts are row R15-12o, the debug trace is BLOCKED, row R15-12s).");
@@ -135,6 +139,8 @@ public static class EmbossProgramRunner
         try
         {
             result = run(parsed, files);
+            if (parsed.Pending is { } pending)
+                throw pending;                  // the program read no item at or after the one whose variable fails: acdSetAll still died there
         }
         catch (EmbossAcdDieException e)
         {

@@ -40,6 +40,9 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_oracle.jsonl.gz" />
     <!-- B09 WP112l (F458): the command-line (ACD) errors of emma -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_emma_oracle.jsonl.gz" />
+    <!-- B09 WP112n (F460, F461): -squick and the variable references of emma -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdsquick_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_emma_oracle.jsonl.gz" />
     <!-- B09 WP112m (F459): the sequence output file of emma -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.outseq_oracle.jsonl.gz" />
     <!-- B09 WP110b (F423): the same program with the environment variable EMBOSS_CLUSTALW set (EMMA_CLUSTALW_ENV=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->

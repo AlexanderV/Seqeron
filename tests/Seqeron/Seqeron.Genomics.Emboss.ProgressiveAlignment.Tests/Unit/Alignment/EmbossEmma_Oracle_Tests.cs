@@ -22,6 +22,8 @@ public class EmbossEmma_Oracle_Tests
     private const string EnvResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_env_oracle.jsonl.gz";
     private const string OutseqResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma.outseq_oracle.jsonl.gz";
     private const string AcdResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdcmd_emma_oracle.jsonl.gz";
+    private const string SquickResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdsquick_emma_oracle.jsonl.gz";
+    private const string VarResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdvar_emma_oracle.jsonl.gz";
     private const string RcResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_rc_oracle.jsonl.gz";
 
     private sealed record Row(JsonElement Json, int Id, List<string> Args, Dictionary<string, string> Files, int Rc, bool Refusal, EmbossRunEnvironment Environment);
@@ -133,6 +135,30 @@ public class EmbossEmma_Oracle_Tests
         Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
         Assert.That(died, Is.GreaterThan(rows / 3), "runs that stop at the command line");
         Assert.That(aligned, Is.GreaterThan(20), "runs that align");
+    }
+
+    /// <summary>
+    /// B09 WP112n (F460, R15-12p): <c>-squick</c> (the minimal reading of the input, <c>seqin->Minimal</c>: spelled <c>-squick</c>, <c>-sq</c>, <c>-squick2</c> ...) on the Swiss-Prot, EMBL, GenBank and FASTA inputs of <c>emma</c>:
+    /// the rows of TestData/Alignment/emboss_prog_acdsquick_emma_oracle.jsonl.gz (scripts/alignment/generate_emboss_prog_wp112n_oracle.py acdsquick_emma, every run twice and byte-compared) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_MinimalReading_EqualsTheInstalledProgram()
+    {
+        var (rows, aligned, _, _) = Compare(SquickResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(30), "the rows of the family (the group has at least 200 over all families: EmbossPrograms_Oracle_Tests.Group_HasAtLeast200Rows)");
+        Assert.That(aligned, Is.GreaterThan(rows / 2), "runs that align");
+    }
+
+    /// <summary>
+    /// B09 WP112n (F461, R15-12q): the variable references <c>$(name)</c> in the values of the command line (the library resolves them when it processes the item: an unknown name, an item that is not yet defined,
+    /// an ambiguous abbreviation with its warning): the rows of TestData/Alignment/emboss_prog_acdvar_emma_oracle.jsonl.gz (scripts/alignment/generate_emboss_prog_wp112n_oracle.py acdvar_emma) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_VariableReferences_EqualTheInstalledProgram()
+    {
+        var (rows, _, died, _) = Compare(VarResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(30), "the rows of the family (the group has at least 200 over all families: EmbossPrograms_Oracle_Tests.Group_HasAtLeast200Rows)");
+        Assert.That(died, Is.GreaterThan(rows / 2), "runs that stop at the variable");
     }
 
     /// <summary>

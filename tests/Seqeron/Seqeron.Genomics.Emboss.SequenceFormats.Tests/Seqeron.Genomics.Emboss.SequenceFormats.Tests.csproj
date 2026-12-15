@@ -88,6 +88,17 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_orf_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_motifs_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_pairwise_oracle.jsonl.gz" />
+    <!-- B09 WP112n (F460, F461): -squick (the minimal reading) and the variable references $(name) in the values of the command line, one set per assembly -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdsquick_sequenceformats_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdsquick_repeats_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdsquick_orf_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdsquick_motifs_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdsquick_pairwise_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_sequenceformats_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_repeats_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_orf_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_motifs_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_pairwise_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_aligncopy_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_aligncopypair_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_checktrans_oracle.jsonl.gz" />

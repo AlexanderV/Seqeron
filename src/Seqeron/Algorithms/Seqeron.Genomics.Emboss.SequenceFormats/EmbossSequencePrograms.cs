@@ -565,10 +565,17 @@ public static partial class EmbossSequencePrograms
             return EmbossProgramBase.Died(ctx);
         string exclude;
         EmbossOutseqOptions outOptions, junkOptions;
+        EmbossSeqoutStream stream;
         try
         {
             exclude = a.Raw("exclude") ?? "";
             outOptions = a.Seqout("outseq", false, files);
+            // acdSetAll opens the file of -outseq when it processes the item, before -junkoutseq is looked at
+            stream = new EmbossSeqoutStream("notseq", ctx, outOptions, null);
+            if (stream.OpenFailed)
+                return EmbossRunResults.From(stream.DiedOutput());
+            if (!outOptions.Single)
+                a.NoteOpened(stream.MainPath);
             junkOptions = a.Seqout("junkoutseq") with { OutSeq = a.Raw("junkoutseq") ?? "/dev/null" };
         }
         catch (EmbossAcdDieException ex)
@@ -576,9 +583,6 @@ public static partial class EmbossSequencePrograms
             return EmbossProgramBase.Died(ctx, ex);
         }
 
-        var stream = new EmbossSeqoutStream("notseq", ctx, outOptions, null);
-        if (stream.OpenFailed)
-            return EmbossRunResults.From(stream.DiedOutput());
         var junk = new EmbossSeqoutStream("notseq", ctx, junkOptions, null);
         if (junk.OpenFailed)
             return EmbossRunResults.From(junk.DiedOutput("junkoutseq"));

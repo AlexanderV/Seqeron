@@ -47,7 +47,9 @@ public sealed class EmbossAcdArgs
         var profile = EmbossAcdProfiles.Get(program);
         var line = new AcdCommandLine(profile, tied: false);
         line.Run(args);
-        return new EmbossAcdArgs(program, profile, line);
+        var args2 = new EmbossAcdArgs(program, profile, line);
+        line.Resolver = args2.ResolveValue;
+        return args2;
     }
 
     public AcdItem? Find(string name) => _profile.List.FirstOrDefault(i => i.Master is null && i.Name == name);
@@ -66,6 +68,68 @@ public sealed class EmbossAcdArgs
     {
         _savedName ??= firstSequenceName;
         _savedSpec ??= inputSpec;
+    }
+
+    private EmbossAcdDieException? _pending;
+    private int _pendingIndex = int.MaxValue;
+
+    /// <summary>The variable error of the command line that ends the run (null = none): see <see cref="ResolveReferences"/>.</summary>
+    internal EmbossAcdDieException? Pending => _hit ? null : _pending;
+    private bool _hit;
+
+    /// <summary>
+    /// <c>acdSetAll</c> processes every item of the ACD file in the order of the list, so a variable reference in a value that the command line gave fails whether or not the program reads the item (B09 WP112n, F460).
+    /// The failure is kept: the program runs as usual until it reads the item that fails or one that follows it in the list (<see cref="Raw(string)"/> throws it then; what the earlier items did, their warnings and opened output
+    /// files, happened before), and <see cref="Pending"/> is raised at the end of a run that read none.
+    /// </summary>
+    internal void ResolveReferences()
+    {
+        for (int i = 0; i < _profile.Order.Count; i++)
+        {
+            if (_profile.Order[i].Item is not { } item || _line.Given(item) is not { } given || !EmbossAcdVariables.HasReference(given))
+                continue;
+            try
+            {
+                EmbossAcdVariables.Resolve(_program, _profile, item, given);
+            }
+            catch (EmbossAcdDieException e)
+            {
+                _pending = e;
+                _pendingIndex = i;
+                return;
+            }
+        }
+    }
+
+    // an item that comes after the first failing one is not looked at by acdSetAll: its reference is no error of the run
+    private string ResolveValue(AcdItem item, string value)
+    {
+        if (_pending is not null)
+        {
+            for (int i = 0; i < _pendingIndex; i++)
+            {
+                if (ReferenceEquals(_profile.Order[i].Item, item))
+                    return EmbossAcdVariables.Resolve(_program, _profile, item, value);
+            }
+
+            return value;
+        }
+
+        return EmbossAcdVariables.Resolve(_program, _profile, item, value);
+    }
+
+    private void Barrier(AcdItem item)
+    {
+        // the associated qualifiers of an item come in front of it in the list, but the program reads them right after the item itself: the failure of one of them is raised by that read
+        if (_pending is null || _profile.Order[_pendingIndex].Item is { Master: { } owner } && ReferenceEquals(owner, item))
+            return;
+        for (int i = _pendingIndex; i < _profile.Order.Count; i++)
+        {
+            if (!ReferenceEquals(_profile.Order[i].Item, item))
+                continue;
+            _hit = true;
+            throw _pending;
+        }
     }
 
     /// <summary>The output files an item opened (the library creates a file when it opens the item, so it exists although a later item stops the program).</summary>
@@ -101,6 +165,7 @@ public sealed class EmbossAcdArgs
     {
         if (Find(name) is not { } item)
             return null;
+        Barrier(item);
         string? given = _line.Value(item);
         if (given is null && ReferenceEquals(item, _stdoutItem))
             return "stdout";
@@ -110,7 +175,13 @@ public sealed class EmbossAcdArgs
     }
 
     /// <summary>The text of an associated qualifier (<c>-osformat</c> of the output <c>outseq</c>, number 0: unnumbered); null = not given.</summary>
-    public string? RawAssoc(string master, string name, int pnum = 0) => FindAssoc(master, name, pnum) is { } item ? _line.Value(item) : null;
+    public string? RawAssoc(string master, string name, int pnum = 0)
+    {
+        if (FindAssoc(master, name, pnum) is not { } item)
+            return null;
+        Barrier(item);
+        return _line.Value(item);
+    }
 
     /// <summary>Dies as the library does when the value of <paramref name="name"/> is bad: the messages, then the death message.</summary>
     public EmbossAcdDieException Die(string name, params string[] messages) => new([.. messages, $"Died: {_program} terminated: Bad value for '-{name}' with -auto defined"]);
@@ -435,7 +506,7 @@ public sealed class EmbossAcdArgs
         var item = Find(master) ?? throw new ArgumentException($"{_program} has no input '{master}'.");
         try
         {
-            return EmbossSequenceQualifiers.FromAssociated(item, _line.Value, fileInput: true);
+            return EmbossSequenceQualifiers.FromAssociated(item, i => { Barrier(i); return _line.Value(i); }, fileInput: true);
         }
         catch (EmbossQualifierValueException e)
         {

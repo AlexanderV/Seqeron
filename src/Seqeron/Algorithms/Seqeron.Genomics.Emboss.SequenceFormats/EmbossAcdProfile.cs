@@ -24,6 +24,9 @@ public sealed class AcdItem(string name, int pnum, bool isParam, string type, Ac
     public List<AcdItem> Assoc { get; } = [];
 
     public bool IsBoolean => Type is "boolean" or "toggle";
+
+    /// <summary>A general qualifier (<c>-auto -stdout ... -version</c>: associated qualifiers of the application).</summary>
+    public bool General { get; init; }
 }
 
 /// <summary>
@@ -49,6 +52,22 @@ public sealed class AcdProfile
     }
 
     public string Program { get; }
+
+    /// <summary>One entry of <c>acdList</c> as <c>acdFindItem</c> and the variable resolution see it (B09 WP112n, F460): the application, the general qualifiers, <c>today</c>, the items of the ACD file in file order (the associated qualifiers of an item BEFORE it, <c>acdprotein</c> after the first sequence or features input) and the variables.</summary>
+    internal sealed record AcdEntry(string Name, int PNum, AcdItem? Item);
+
+    /// <summary>The items of <c>acdList</c> in processing order (<c>acdSetAll</c>).</summary>
+    internal IReadOnlyList<AcdEntry> Order { get; init; } = [];
+
+    /// <summary>The line of the ACD file of the application, the variables and the items (<c>acdError</c>: <c>File &lt;acd file&gt; line N: ...</c>; the line of the master for an associated qualifier, of the application for a general qualifier).</summary>
+    internal IReadOnlyDictionary<string, int> Lines { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>The line of the ACD file that <c>acdError</c> names while <paramref name="item"/> is processed.</summary>
+    internal int LineOf(AcdItem item)
+    {
+        string name = item.General ? Program : (item.Master ?? item).Name;
+        return Lines.GetValueOrDefault(name);
+    }
 
     /// <summary>The items of <c>acdList</c> that are no qualifiers (the application, the variables <c>today</c> and <c>acdprotein</c> and those of the ACD file): <c>acdTestQualC</c> counts them when it decides whether the next token names a qualifier.</summary>
     internal IReadOnlyList<string> Hidden { get; init; } = [];
@@ -93,8 +112,10 @@ public sealed class AcdProfile
         var main = new List<AcdItem>();
         var byName = new Dictionary<string, AcdItem>(StringComparer.Ordinal);
         var hidden = new List<string>();
-        var lines = table.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var line in lines)
+        var lines = new Dictionary<string, int>(StringComparer.Ordinal);
+        var nameOrder = new List<string>();
+        var tableLines = table.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var line in tableLines)
         {
             var f = line.Split(' ');
             switch (f[0])
@@ -110,15 +131,19 @@ public sealed class AcdProfile
                     byName[q.Name] = q;
                     break;
                 case "G":
-                    general.Add(new AcdItem(f[1], 0, false, f[2], null));
+                    general.Add(new AcdItem(f[1], 0, false, f[2], null) { General = true });
                     break;
                 case "H":
                     hidden.Add(f[1]);
                     break;
+                case "N":
+                    lines[f[1]] = int.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture);
+                    nameOrder.Add(f[1]);
+                    break;
             }
         }
 
-        foreach (var line in lines)
+        foreach (var line in tableLines)
         {
             var f = line.Split(' ');
             if (f[0] == "A")
@@ -136,7 +161,31 @@ public sealed class AcdProfile
             list.Add(item);
         }
 
-        return new AcdProfile(program, list) { Hidden = hidden };
+        // acdList in processing order (acdNewAppl creates the general qualifiers before the application item): the general qualifiers, the application, today, then the items and variables of the ACD file (the associated qualifiers before their item; acdprotein behind the first sequence or features input)
+        var order = new List<AcdEntry>();
+        order.AddRange(general.Select(g => new AcdEntry(g.Name, 0, g)));
+        order.Add(new AcdEntry(program, 0, null));
+        order.Add(new AcdEntry("today", 0, null));
+        bool proteinAdded = !hidden.Contains("acdprotein");
+        foreach (string name in nameOrder.Skip(1))
+        {
+            if (byName.TryGetValue(name, out var owner))
+            {
+                order.AddRange(owner.Assoc.Select(a => new AcdEntry(a.Name, a.PNum, a)));
+                order.Add(new AcdEntry(owner.Name, owner.PNum, owner));
+                if (!proteinAdded && owner.Type is "sequence" or "seqall" or "seqset" or "seqsetall" or "features" or "featuresall")
+                {
+                    order.Add(new AcdEntry("acdprotein", 0, null));
+                    proteinAdded = true;
+                }
+            }
+            else
+            {
+                order.Add(new AcdEntry(name, 0, null));
+            }
+        }
+
+        return new AcdProfile(program, list) { Hidden = hidden, Lines = lines, Order = order };
     }
 }
 

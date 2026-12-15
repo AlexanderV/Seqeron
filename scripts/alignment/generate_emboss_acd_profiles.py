@@ -25,7 +25,7 @@ def acd_order(prog):
     names = {}
     path = '/usr/share/EMBOSS/acd/%s.acd' % prog
     for line in open(path, encoding='latin-1'):
-        m = re.match(r'^\s*([a-z0-9]+):\s+([A-Za-z0-9_]+)\s*\[', line)
+        m = re.match(r'^\s*([a-z0-9]+):\s+([A-Za-z0-9_]+)\s*(\[|$)', line)
         if m and m.group(1) not in ('application', 'section', 'variable', 'endsection') and m.group(2) not in names:
             names[m.group(2)] = len(names)
     return names
@@ -82,6 +82,11 @@ def profile(prog):
     if seqish:
         hidden.append('acdprotein')
     lines.extend('H ' + h for h in hidden)
+    # the line of the ACD file of every item (acdError: `File <acd file> line N: ...`; B09 WP112n, F460): `N name line` for the application, the variables and the items (an associated qualifier is reported with the line of its master)
+    for number, line in enumerate(open('/usr/share/EMBOSS/acd/%s.acd' % prog, encoding='latin-1'), 1):
+        m = re.match(r'^\s*([a-z0-9]+):\s+([A-Za-z0-9_]+)\s*(\[|$)', line)
+        if m and m.group(1) not in ('section', 'endsection'):
+            lines.append('N %s %d' % (m.group(2), number))
     return lines
 
 

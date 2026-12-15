@@ -82,6 +82,17 @@ public static partial class EmbossAcdProfiles
             H needle
             H today
             H acdprotein
+            N needle 1
+            N asequence 17
+            N bsequence 23
+            N datafile 29
+            N gapopen 47
+            N gapextend 63
+            N endweight 89
+            N endopen 96
+            N endextend 112
+            N brief 133
+            N outfile 140
             """),
         ("water", """
             P asequence 1 sequence
@@ -151,6 +162,14 @@ public static partial class EmbossAcdProfiles
             H water
             H today
             H acdprotein
+            N water 1
+            N asequence 17
+            N bsequence 23
+            N datafile 29
+            N gapopen 47
+            N gapextend 62
+            N brief 88
+            N outfile 95
             """),
         ("stretcher", """
             P asequence 1 sequence
@@ -219,6 +238,13 @@ public static partial class EmbossAcdProfiles
             H stretcher
             H today
             H acdprotein
+            N stretcher 1
+            N asequence 14
+            N bsequence 20
+            N datafile 26
+            N gapopen 44
+            N gapextend 54
+            N outfile 71
             """),
         ("matcher", """
             P asequence 1 sequence
@@ -288,6 +314,14 @@ public static partial class EmbossAcdProfiles
             H matcher
             H today
             H acdprotein
+            N matcher 1
+            N asequence 14
+            N bsequence 20
+            N datafile 26
+            N alternatives 44
+            N gapopen 57
+            N gapextend 72
+            N outfile 98
             """),
         ("supermatcher", """
             P asequence 1 seqall
@@ -361,6 +395,17 @@ public static partial class EmbossAcdProfiles
             H supermatcher
             H today
             H acdprotein
+            N supermatcher 1
+            N asequence 18
+            N bsequence 24
+            N datafile 31
+            N minscore 42
+            N gapopen 58
+            N gapextend 68
+            N width 85
+            N wordlen 93
+            N outfile 108
+            N errfile 116
             """),
         ("needleall", """
             P asequence 1 seqset
@@ -436,6 +481,19 @@ public static partial class EmbossAcdProfiles
             H needleall
             H today
             H acdprotein
+            N needleall 1
+            N asequence 17
+            N bsequence 24
+            N datafile 30
+            N gapopen 48
+            N gapextend 64
+            N endweight 91
+            N endopen 98
+            N endextend 114
+            N minscore 127
+            N brief 146
+            N outfile 153
+            N errfile 162
             """),
         ("merger", """
             P asequence 1 sequence
@@ -515,6 +573,14 @@ public static partial class EmbossAcdProfiles
             H merger
             H today
             H acdprotein
+            N merger 1
+            N asequence 15
+            N bsequence 21
+            N datafile 27
+            N gapopen 45
+            N gapextend 54
+            N outfile 70
+            N outseq 79
             """),
         ("megamerger", """
             P asequence 1 sequence
@@ -585,6 +651,13 @@ public static partial class EmbossAcdProfiles
             H megamerger
             H today
             H acdprotein
+            N megamerger 1
+            N asequence 17
+            N bsequence 23
+            N wordsize 36
+            N prefer 51
+            N outseq 73
+            N outfile 79
             """),
         ("seqmatchall", """
             P sequence 1 seqset
@@ -632,6 +705,10 @@ public static partial class EmbossAcdProfiles
             H seqmatchall
             H today
             H acdprotein
+            N seqmatchall 1
+            N sequence 13
+            N wordsize 27
+            N outfile 42
             """),
         ("fuzznuc", """
             P sequence 1 seqall
@@ -685,6 +762,11 @@ public static partial class EmbossAcdProfiles
             H fuzznuc
             H today
             H acdprotein
+            N fuzznuc 1
+            N sequence 18
+            N pattern 24
+            N complement 61
+            N outfile 74
             """),
         ("fuzzpro", """
             P sequence 1 seqall
@@ -737,6 +819,10 @@ public static partial class EmbossAcdProfiles
             H fuzzpro
             H today
             H acdprotein
+            N fuzzpro 1
+            N sequence 18
+            N pattern 24
+            N outfile 61
             """),
         ("fuzztran", """
             P sequence 1 seqall
@@ -791,6 +877,12 @@ public static partial class EmbossAcdProfiles
             H fuzztran
             H today
             H acdprotein
+            N fuzztran 1
+            N sequence 19
+            N pattern 25
+            N frame 62
+            N table 76
+            N outfile 105
             """),
         ("etandem", """
             P sequence 1 sequence
@@ -846,6 +938,15 @@ public static partial class EmbossAcdProfiles
             H etandem
             H today
             H acdprotein
+            N etandem 1
+            N sequence 13
+            N minrepeat 26
+            N maxrepeat 35
+            N threshold 52
+            N mismatch 58
+            N uniform 63
+            N outfile 75
+            N origfile 85
             """),
         ("equicktandem", """
             P sequence 1 sequence
@@ -898,6 +999,12 @@ public static partial class EmbossAcdProfiles
             H equicktandem
             H today
             H acdprotein
+            N equicktandem 1
+            N sequence 13
+            N maxrepeat 26
+            N threshold 33
+            N outfile 47
+            N origfile 56
             """),
         ("dotmatcher", """
             P asequence 1 sequence
@@ -975,6 +1082,15 @@ public static partial class EmbossAcdProfiles
             H dotmatcher
             H today
             H acdprotein
+            N dotmatcher 1
+            N asequence 13
+            N bsequence 19
+            N matrixfile 25
+            N windowsize 43
+            N threshold 51
+            N stretch 66
+            N graph 73
+            N xygraph 82
             """),
         ("distmat", """
             P sequence 1 seqset
@@ -1020,6 +1136,16 @@ public static partial class EmbossAcdProfiles
             H distmat
             H today
             H acdprotein
+            N distmat 1
+            N sequence 14
+            N nucmethod 30
+            N protmethod 46
+            N ambiguous 67
+            N gapweight 77
+            N position 87
+            N calculatea 97
+            N parametera 108
+            N outfile 125
             """),
         ("diffseq", """
             P asequence 1 sequence
@@ -1103,6 +1229,14 @@ public static partial class EmbossAcdProfiles
             H diffseq
             H today
             H acdprotein
+            N diffseq 1
+            N asequence 17
+            N bsequence 24
+            N wordsize 38
+            N globaldifferences 61
+            N outfile 86
+            N aoutfeat 94
+            N boutfeat 102
             """),
         ("wordmatch", """
             P asequence 1 seqset
@@ -1187,6 +1321,16 @@ public static partial class EmbossAcdProfiles
             H wordmatch
             H today
             H acdprotein
+            N wordmatch 1
+            N asequence 13
+            N bsequence 20
+            N wordsize 33
+            N dumpalign 48
+            N outfile 55
+            N logfile 63
+            N dumpfeat 72
+            N aoutfeat 79
+            N boutfeat 87
             """),
         ("est2genome", """
             P estsequence 1 seqall
@@ -1259,6 +1403,25 @@ public static partial class EmbossAcdProfiles
             H est2genome
             H today
             H acdprotein
+            N est2genome 1
+            N estsequence 16
+            N genomesequence 24
+            N match 39
+            N mismatch 46
+            N gappenalty 53
+            N intronpenalty 62
+            N splicepenalty 70
+            N minscore 79
+            N reverse 94
+            N usesplice 100
+            N mode 108
+            N best 123
+            N space 131
+            N shuffle 143
+            N seed 148
+            N outfile 161
+            N align 167
+            N width 176
             """),
         ("seqret", """
             Q feature boolean
@@ -1308,6 +1471,11 @@ public static partial class EmbossAcdProfiles
             H seqret
             H today
             H acdprotein
+            N seqret 1
+            N feature 14
+            N sequence 19
+            N firstonly 33
+            N outseq 46
             """),
         ("extractfeat", """
             P sequence 1 seqall
@@ -1367,6 +1535,21 @@ public static partial class EmbossAcdProfiles
             H extractfeat
             H today
             H acdprotein
+            N extractfeat 1
+            N sequence 14
+            N before 28
+            N after 46
+            N source 63
+            N type 81
+            N sense 99
+            N minscore 111
+            N maxscore 119
+            N tag 129
+            N value 152
+            N join 182
+            N featinname 196
+            N describe 211
+            N outseq 240
             """),
         ("showfeat", """
             P sequence 1 seqall
@@ -1428,6 +1611,32 @@ public static partial class EmbossAcdProfiles
             H showfeat
             H today
             H acdprotein
+            N showfeat 1
+            N sequence 14
+            N sourcematch 28
+            N typematch 46
+            N tagmatch 64
+            N valuematch 87
+            N sort 110
+            N joinfeatures 127
+            N annotation 134
+            N html 163
+            N id 170
+            N description 178
+            N scale 186
+            N width 194
+            N collapse 208
+            N forward 224
+            N reverse 232
+            N unknown 240
+            N strand 250
+            N sourceshow 259
+            N position 270
+            N typeshow 280
+            N tagshow 288
+            N valueshow 296
+            N stricttags 307
+            N outfile 325
             """),
         ("featreport", """
             P sequence 1 sequence
@@ -1486,6 +1695,10 @@ public static partial class EmbossAcdProfiles
             H featreport
             H today
             H acdprotein
+            N featreport 1
+            N sequence 14
+            N features 20
+            N outfile 33
             """),
         ("twofeat", """
             P sequence 1 seqall
@@ -1556,6 +1769,31 @@ public static partial class EmbossAcdProfiles
             H twofeat
             H today
             H acdprotein
+            N twofeat 1
+            N sequence 13
+            N asource 25
+            N atype 43
+            N asense 61
+            N aminscore 76
+            N amaxscore 85
+            N atag 94
+            N avalue 117
+            N bsource 148
+            N btype 166
+            N bsense 184
+            N bminscore 199
+            N bmaxscore 208
+            N btag 217
+            N bvalue 240
+            N overlap 271
+            N minrange 291
+            N maxrange 300
+            N rangetype 309
+            N sense 326
+            N order 342
+            N twoout 369
+            N typeout 381
+            N outfile 398
             """),
         ("maskfeat", """
             P sequence 1 seqall
@@ -1606,6 +1844,12 @@ public static partial class EmbossAcdProfiles
             H maskfeat
             H today
             H acdprotein
+            N maskfeat 1
+            N sequence 14
+            N type 28
+            N tolower 47
+            N maskchar 60
+            N outseq 82
             """),
         ("coderet", """
             P seqall 1 seqall
@@ -1688,6 +1932,13 @@ public static partial class EmbossAcdProfiles
             H coderet
             H today
             H acdprotein
+            N coderet 1
+            N seqall 17
+            N outfile 31
+            N cdsoutseq 38
+            N mrnaoutseq 50
+            N translationoutseq 61
+            N restoutseq 72
             """),
         ("union", """
             Q feature boolean
@@ -1740,6 +1991,13 @@ public static partial class EmbossAcdProfiles
             H union
             H today
             H acdprotein
+            N union 1
+            N feature 13
+            N sequence 19
+            N source 33
+            N findoverlap 39
+            N outseq 52
+            N overlapfile 58
             """),
         ("descseq", """
             P sequence 1 sequence
@@ -1790,6 +2048,12 @@ public static partial class EmbossAcdProfiles
             H descseq
             H today
             H acdprotein
+            N descseq 1
+            N sequence 14
+            N name 27
+            N description 35
+            N append 50
+            N outseq 66
             """),
         ("seqretsplit", """
             Q feature boolean
@@ -1839,6 +2103,11 @@ public static partial class EmbossAcdProfiles
             H seqretsplit
             H today
             H acdprotein
+            N seqretsplit 1
+            N feature 15
+            N sequence 20
+            N firstonly 34
+            N outseq 46
             """),
         ("entret", """
             P sequence 1 seqall
@@ -1878,6 +2147,10 @@ public static partial class EmbossAcdProfiles
             H entret
             H today
             H acdprotein
+            N entret 1
+            N sequence 13
+            N firstonly 27
+            N outfile 39
             """),
         ("getorf", """
             P sequence 1 seqall
@@ -1933,6 +2206,17 @@ public static partial class EmbossAcdProfiles
             H getorf
             H today
             H acdprotein
+            N getorf 1
+            N sequence 15
+            N table 28
+            N minsize 50
+            N maxsize 57
+            N find 64
+            N methionine 99
+            N circular 109
+            N reverse 115
+            N flanking 123
+            N outseq 142
             """),
         ("sixpack", """
             P sequence 1 sequence
@@ -1998,6 +2282,26 @@ public static partial class EmbossAcdProfiles
             H sixpack
             H today
             H acdprotein
+            N sixpack 1
+            N sequence 18
+            N table 31
+            N firstorf 54
+            N lastorf 63
+            N mstart 72
+            N outfile 87
+            N outseq 93
+            N reverse 100
+            N orfminsize 108
+            N uppercase 117
+            N highlight 134
+            N number 151
+            N width 159
+            N length 167
+            N margin 174
+            N name 181
+            N description 189
+            N offset 197
+            N html 205
             """),
         ("showorf", """
             P sequence 1 sequence
@@ -2042,6 +2346,15 @@ public static partial class EmbossAcdProfiles
             H showorf
             H today
             H acdprotein
+            N showorf 1
+            N sequence 17
+            N frames 30
+            N table 51
+            N outfile 80
+            N ruler 86
+            N plabel 93
+            N nlabel 100
+            N width 107
             """),
         ("checktrans", """
             P sequence 1 seqall
@@ -2100,6 +2413,13 @@ public static partial class EmbossAcdProfiles
             H checktrans
             H today
             H acdprotein
+            N checktrans 1
+            N sequence 15
+            N orfml 28
+            N addlast 43
+            N outfile 63
+            N outseq 69
+            N outfeat 75
             """),
         ("tcode", """
             P sequence 1 seqall
@@ -2161,6 +2481,14 @@ public static partial class EmbossAcdProfiles
             H tcode
             H today
             H acdprotein
+            N tcode 1
+            N sequence 14
+            N datafile 20
+            N window 37
+            N step 59
+            N plot 80
+            N outfile 90
+            N graph 101
             """),
         ("plotorf", """
             P sequence 1 sequence
@@ -2208,6 +2536,11 @@ public static partial class EmbossAcdProfiles
             H plotorf
             H today
             H acdprotein
+            N plotorf 1
+            N sequence 15
+            N start 28
+            N stop 35
+            N graph 49
             """),
         ("showseq", """
             P sequence 1 seqall
@@ -2286,6 +2619,49 @@ public static partial class EmbossAcdProfiles
             H showseq
             H today
             H acdprotein
+            N showseq 1
+            N sequence 17
+            N mfile 24
+            N format 38
+            N things 54
+            N translate 85
+            N revtranslate 102
+            N uppercase 119
+            N highlight 137
+            N annotation 155
+            N enzymes 177
+            N table 203
+            N sourcematch 230
+            N typematch 248
+            N sensematch 267
+            N minscore 281
+            N maxscore 289
+            N tagmatch 299
+            N valuematch 322
+            N stricttags 346
+            N flatreformat 372
+            N mincuts 382
+            N maxcuts 393
+            N sitelen 403
+            N single 414
+            N blunt 423
+            N sticky 431
+            N ambiguity 440
+            N plasmid 448
+            N methylation 457
+            N commercial 465
+            N limit 481
+            N orfminsize 499
+            N threeletter 509
+            N number 516
+            N width 522
+            N length 529
+            N margin 536
+            N name 543
+            N description 551
+            N offset 559
+            N html 565
+            N outfile 579
             """),
         ("prettyseq", """
             P sequence 1 sequence
@@ -2330,6 +2706,15 @@ public static partial class EmbossAcdProfiles
             H prettyseq
             H today
             H acdprotein
+            N prettyseq 1
+            N sequence 15
+            N range 28
+            N table 43
+            N ruler 65
+            N plabel 72
+            N nlabel 79
+            N width 93
+            N outfile 107
             """),
         ("revseq", """
             P sequence 1 seqall
@@ -2380,6 +2765,12 @@ public static partial class EmbossAcdProfiles
             H revseq
             H today
             H acdprotein
+            N revseq 1
+            N sequence 14
+            N reverse 28
+            N complement 36
+            N tag 44
+            N outseq 59
             """),
         ("transeq", """
             P sequence 1 seqall
@@ -2434,6 +2825,16 @@ public static partial class EmbossAcdProfiles
             H transeq
             H today
             H acdprotein
+            N transeq 1
+            N sequence 13
+            N frame 27
+            N table 41
+            N regions 64
+            N trim 83
+            N clean 93
+            N alternative 111
+            N methionine 125
+            N outseq 142
             """),
         ("extractseq", """
             P sequence 1 sequence
@@ -2483,6 +2884,11 @@ public static partial class EmbossAcdProfiles
             H extractseq
             H today
             H acdprotein
+            N extractseq 1
+            N sequence 13
+            N regions 26
+            N separate 49
+            N outseq 68
             """),
         ("cutseq", """
             P sequence 1 sequence
@@ -2532,6 +2938,11 @@ public static partial class EmbossAcdProfiles
             H cutseq
             H today
             H acdprotein
+            N cutseq 1
+            N sequence 13
+            N from 26
+            N to 40
+            N outseq 61
             """),
         ("degapseq", """
             P sequence 1 seqall
@@ -2579,6 +2990,9 @@ public static partial class EmbossAcdProfiles
             H degapseq
             H today
             H acdprotein
+            N degapseq 1
+            N sequence 13
+            N outseq 26
             """),
         ("trimseq", """
             P sequence 1 seqall
@@ -2632,6 +3046,15 @@ public static partial class EmbossAcdProfiles
             H trimseq
             H today
             H acdprotein
+            N trimseq 1
+            N sequence 14
+            N window 27
+            N percent 44
+            N strict 53
+            N star 65
+            N left 81
+            N right 87
+            N outseq 100
             """),
         ("trimspace", """
             P infile 1 infile
@@ -2651,6 +3074,9 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H trimspace
             H today
+            N trimspace 1
+            N infile 22
+            N outfile 75
             """),
         ("trimest", """
             P sequence 1 seqall
@@ -2703,6 +3129,14 @@ public static partial class EmbossAcdProfiles
             H trimest
             H today
             H acdprotein
+            N trimest 1
+            N sequence 17
+            N minlength 30
+            N mismatches 42
+            N reverse 60
+            N tolower 73
+            N fiveprime 94
+            N outseq 112
             """),
         ("vectorstrip", """
             P sequence 1 seqall
@@ -2759,6 +3193,17 @@ public static partial class EmbossAcdProfiles
             H vectorstrip
             H today
             H acdprotein
+            N vectorstrip 1
+            N sequence 14
+            N readfile 25
+            N vectorsfile 32
+            N mismatch 50
+            N besthits 57
+            N alinker 65
+            N blinker 72
+            N allsequences 86
+            N outfile 94
+            N outseq 100
             """),
         ("skipseq", """
             Q feature boolean
@@ -2808,6 +3253,11 @@ public static partial class EmbossAcdProfiles
             H skipseq
             H today
             H acdprotein
+            N skipseq 1
+            N feature 16
+            N sequence 21
+            N skip 28
+            N outseq 42
             """),
         ("nthseq", """
             P sequence 1 seqall
@@ -2856,6 +3306,10 @@ public static partial class EmbossAcdProfiles
             H nthseq
             H today
             H acdprotein
+            N nthseq 1
+            N sequence 14
+            N number 27
+            N outseq 42
             """),
         ("nthseqset", """
             Q feature boolean
@@ -2905,6 +3359,11 @@ public static partial class EmbossAcdProfiles
             H nthseqset
             H today
             H acdprotein
+            N nthseqset 1
+            N feature 14
+            N sequence 19
+            N number 34
+            N outseq 49
             """),
         ("notseq", """
             P sequence 1 seqall
@@ -2964,6 +3423,11 @@ public static partial class EmbossAcdProfiles
             H notseq
             H today
             H acdprotein
+            N notseq 1
+            N sequence 13
+            N exclude 26
+            N outseq 53
+            N junkoutseq 58
             """),
         ("pasteseq", """
             P asequence 1 sequence
@@ -3031,6 +3495,11 @@ public static partial class EmbossAcdProfiles
             H pasteseq
             H today
             H acdprotein
+            N pasteseq 1
+            N asequence 13
+            N bsequence 19
+            N pos 33
+            N outseq 53
             """),
         ("listor", """
             P firstsequences 1 seqset
@@ -3089,6 +3558,11 @@ public static partial class EmbossAcdProfiles
             H listor
             H today
             H acdprotein
+            N listor 1
+            N firstsequences 14
+            N secondsequences 21
+            N operator 35
+            N outfile 66
             """),
         ("msbar", """
             P sequence 1 seqall
@@ -3162,6 +3636,17 @@ public static partial class EmbossAcdProfiles
             H msbar
             H today
             H acdprotein
+            N msbar 1
+            N sequence 14
+            N othersequence 20
+            N count 48
+            N point 57
+            N block 71
+            N codon 85
+            N inframe 108
+            N minimum 122
+            N maximum 129
+            N outseq 143
             """),
         ("shuffleseq", """
             P sequence 1 seqall
@@ -3210,6 +3695,10 @@ public static partial class EmbossAcdProfiles
             H shuffleseq
             H today
             H acdprotein
+            N shuffleseq 1
+            N sequence 15
+            N shuffle 28
+            N outseq 41
             """),
         ("maskseq", """
             P sequence 1 sequence
@@ -3260,6 +3749,12 @@ public static partial class EmbossAcdProfiles
             H maskseq
             H today
             H acdprotein
+            N maskseq 1
+            N sequence 13
+            N regions 26
+            N tolower 49
+            N maskchar 62
+            N outseq 85
             """),
         ("maskambignuc", """
             Q feature boolean
@@ -3308,6 +3803,10 @@ public static partial class EmbossAcdProfiles
             H maskambignuc
             H today
             H acdprotein
+            N maskambignuc 2
+            N feature 14
+            N sequence 19
+            N outseq 40
             """),
         ("maskambigprot", """
             Q feature boolean
@@ -3356,10 +3855,14 @@ public static partial class EmbossAcdProfiles
             H maskambigprot
             H today
             H acdprotein
+            N maskambigprot 2
+            N feature 14
+            N sequence 19
+            N outseq 40
             """),
         ("nospace", """
-            Q menu menu
             P infile 1 infile
+            Q menu menu
             P outfile 2 outfile
             A outfile odirectory 2 string
             G auto boolean
@@ -3376,6 +3879,10 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H nospace
             H today
+            N nospace 1
+            N infile 22
+            N menu 53
+            N outfile 88
             """),
         ("notab", """
             P infile 1 infile
@@ -3395,6 +3902,9 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H notab
             H today
+            N notab 1
+            N infile 22
+            N outfile 75
             """),
         ("noreturn", """
             P infile 1 infile
@@ -3415,6 +3925,10 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H noreturn
             H today
+            N noreturn 1
+            N infile 13
+            N system 27
+            N outfile 45
             """),
         ("makenucseq", """
             Q codonfile codon
@@ -3449,6 +3963,14 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H makenucseq
             H today
+            N makenucseq 1
+            N codonfile 13
+            N amount 31
+            N length 39
+            N useinsert 47
+            N insert 54
+            N start 62
+            N outseq 77
             """),
         ("makeprotseq", """
             Q pepstatsfile infile
@@ -3482,6 +4004,14 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H makeprotseq
             H today
+            N makeprotseq 1
+            N pepstatsfile 13
+            N amount 31
+            N length 39
+            N useinsert 47
+            N insert 54
+            N start 62
+            N outseq 77
             """),
         ("newseq", """
             P name 1 string
@@ -3513,6 +4043,12 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H newseq
             H today
+            N newseq 1
+            N name 13
+            N description 23
+            N type 31
+            N sequence 44
+            N outseq 65
             """),
         ("infoseq", """
             P sequence 1 seqall
@@ -3567,6 +4103,25 @@ public static partial class EmbossAcdProfiles
             H infoseq
             H today
             H acdprotein
+            N infoseq 1
+            N sequence 13
+            N columns 26
+            N delimiter 38
+            N outfile 56
+            N html 65
+            N only 73
+            N heading 84
+            N usa 90
+            N database 96
+            N name 102
+            N accession 108
+            N gi 114
+            N seqversion 120
+            N type 126
+            N length 132
+            N pgc 138
+            N organism 144
+            N description 150
             """),
         ("seqcount", """
             P sequence 1 seqall
@@ -3605,6 +4160,9 @@ public static partial class EmbossAcdProfiles
             H seqcount
             H today
             H acdprotein
+            N seqcount 1
+            N sequence 15
+            N outfile 28
             """),
         ("wordcount", """
             P sequence 1 seqall
@@ -3645,6 +4203,11 @@ public static partial class EmbossAcdProfiles
             H wordcount
             H today
             H acdprotein
+            N wordcount 1
+            N sequence 13
+            N wordsize 26
+            N mincount 41
+            N outfile 56
             """),
         ("wordfinder", """
             P asequence 1 seqset
@@ -3721,6 +4284,20 @@ public static partial class EmbossAcdProfiles
             H wordfinder
             H today
             H acdprotein
+            N wordfinder 1
+            N asequence 19
+            N bsequence 26
+            N datafile 32
+            N gapopen 50
+            N gapextend 60
+            N width 77
+            N wordlen 85
+            N limitmatch 93
+            N limitalign 101
+            N lowmatch 109
+            N lowalign 117
+            N outfile 132
+            N errfile 140
             """),
         ("splitter", """
             Q feature boolean
@@ -3772,6 +4349,13 @@ public static partial class EmbossAcdProfiles
             H splitter
             H today
             H acdprotein
+            N splitter 1
+            N feature 13
+            N sequence 19
+            N size 33
+            N overlap 41
+            N addoverlap 59
+            N outseq 72
             """),
         ("yank", """
             P sequence 1 sequence
@@ -3811,6 +4395,10 @@ public static partial class EmbossAcdProfiles
             H yank
             H today
             H acdprotein
+            N yank 1
+            N sequence 13
+            N newfile 27
+            N outfile 33
             """),
         ("seqxref", """
             P sequence 1 seqall
@@ -3849,6 +4437,9 @@ public static partial class EmbossAcdProfiles
             H seqxref
             H today
             H acdprotein
+            N seqxref 1
+            N sequence 22
+            N outfile 75
             """),
         ("patmatmotifs", """
             P sequence 1 sequence
@@ -3899,6 +4490,11 @@ public static partial class EmbossAcdProfiles
             H patmatmotifs
             H today
             H acdprotein
+            N patmatmotifs 1
+            N sequence 14
+            N full 27
+            N prune 35
+            N outfile 53
             """),
         ("patmatdb", """
             P sequence 1 seqall
@@ -3948,6 +4544,10 @@ public static partial class EmbossAcdProfiles
             H patmatdb
             H today
             H acdprotein
+            N patmatdb 1
+            N sequence 15
+            N motif 28
+            N outfile 50
             """),
         ("preg", """
             P sequence 1 seqall
@@ -3999,6 +4599,10 @@ public static partial class EmbossAcdProfiles
             H preg
             H today
             H acdprotein
+            N preg 1
+            N sequence 15
+            N pattern 21
+            N outfile 35
             """),
         ("dreg", """
             P sequence 1 seqall
@@ -4050,6 +4654,10 @@ public static partial class EmbossAcdProfiles
             H dreg
             H today
             H acdprotein
+            N dreg 1
+            N sequence 15
+            N pattern 21
+            N outfile 35
             """),
         ("tfscan", """
             P sequence 1 seqall
@@ -4102,6 +4710,13 @@ public static partial class EmbossAcdProfiles
             H tfscan
             H today
             H acdprotein
+            N tfscan 1
+            N sequence 13
+            N menu 19
+            N custom 33
+            N mismatch 49
+            N minlength 64
+            N outfile 80
             """),
         ("marscan", """
             P sequence 1 seqall
@@ -4150,6 +4765,9 @@ public static partial class EmbossAcdProfiles
             H marscan
             H today
             H acdprotein
+            N marscan 1
+            N sequence 16
+            N outfile 29
             """),
         ("prosextract", """
             P prositedir 1 directory
@@ -4168,6 +4786,8 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H prosextract
             H today
+            N prosextract 1
+            N prositedir 17
             """),
         ("plotcon", """
             P sequences 1 seqset
@@ -4215,11 +4835,16 @@ public static partial class EmbossAcdProfiles
             H plotcon
             H today
             H acdprotein
+            N plotcon 1
+            N sequences 14
+            N scorefile 22
+            N winsize 40
+            N graph 56
             """),
         ("drfinddata", """
+            P query 1 string
             Q sensitive boolean
             Q subclasses boolean
-            P query 1 string
             P outfile 2 outresource
             A outfile odirectory 2 string
             A outfile oformat 2 string
@@ -4237,12 +4862,17 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H drfinddata
             H today
+            N drfinddata 1
+            N query 16
+            N sensitive 49
+            N subclasses 59
+            N outfile 80
             """),
         ("dbtell", """
             P database 1 string
             Q full boolean
-            Q outfile outfile
             Q server string
+            Q outfile outfile
             A outfile odirectory 0 string
             G auto boolean
             G stdout boolean
@@ -4258,6 +4888,11 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H dbtell
             H today
+            N dbtell 1
+            N database 15
+            N full 37
+            N server 60
+            N outfile 82
             """),
         ("showdb", """
             Q database string
@@ -4310,13 +4945,49 @@ public static partial class EmbossAcdProfiles
             G version boolean
             H showdb
             H today
+            N showdb 1
+            N database 13
+            N html 29
+            N protein 37
+            N nucleic 44
+            N sequence 51
+            N feature 58
+            N text 65
+            N taxonomy 72
+            N resource 79
+            N assembly 86
+            N obo 93
+            N xml 100
+            N standard 107
+            N user 114
+            N include 121
+            N full 128
+            N access 135
+            N methods 144
+            N taxscope 153
+            N fields 161
+            N numfields 170
+            N aliases 179
+            N numaliases 188
+            N examples 197
+            N numexamples 206
+            N defined 215
+            N release 224
+            N only 238
+            N heading 250
+            N type 256
+            N id 262
+            N query 268
+            N all 274
+            N comment 280
+            N outfile 293
             """),
         ("aligncopy", """
             P sequences 1 seqset
-            P outfile 2 align
             Q name string
             Q comment string
             Q append boolean
+            P outfile 2 align
             A sequences sbegin 1 integer
             A sequences send 1 integer
             A sequences sreverse 1 boolean
@@ -4359,13 +5030,19 @@ public static partial class EmbossAcdProfiles
             H aligncopy
             H today
             H acdprotein
+            N aligncopy 1
+            N sequences 22
+            N name 53
+            N comment 62
+            N append 71
+            N outfile 104
             """),
         ("aligncopypair", """
             P sequences 1 seqset
-            P outfile 2 align
             Q name string
             Q comment string
             Q append boolean
+            P outfile 2 align
             A sequences sbegin 1 integer
             A sequences send 1 integer
             A sequences sreverse 1 boolean
@@ -4408,6 +5085,12 @@ public static partial class EmbossAcdProfiles
             H aligncopypair
             H today
             H acdprotein
+            N aligncopypair 1
+            N sequences 22
+            N name 53
+            N comment 62
+            N append 71
+            N outfile 104
             """),
         ("extractalign", """
             P sequence 1 seqset
@@ -4456,6 +5139,10 @@ public static partial class EmbossAcdProfiles
             H extractalign
             H today
             H acdprotein
+            N extractalign 1
+            N sequence 14
+            N regions 28
+            N outseq 51
             """),
         ("infoalign", """
             P sequence 1 seqset
@@ -4513,6 +5200,28 @@ public static partial class EmbossAcdProfiles
             H infoalign
             H today
             H acdprotein
+            N infoalign 1
+            N sequence 15
+            N matrix 23
+            N refseq 34
+            N plurality 56
+            N identity 67
+            N outfile 87
+            N html 96
+            N only 104
+            N heading 116
+            N usa 122
+            N name 128
+            N seqlength 134
+            N alignlength 140
+            N gaps 146
+            N gapcount 152
+            N idcount 158
+            N simcount 164
+            N diffcount 170
+            N change 176
+            N weight 182
+            N description 188
             """),
         ("cons", """
             P sequence 1 seqset
@@ -4565,6 +5274,14 @@ public static partial class EmbossAcdProfiles
             H cons
             H today
             H acdprotein
+            N cons 1
+            N sequence 14
+            N datafile 23
+            N plurality 41
+            N identity 52
+            N setcase 64
+            N outseq 82
+            N name 88
             """),
         ("consambig", """
             P sequence 1 seqset
@@ -4613,6 +5330,10 @@ public static partial class EmbossAcdProfiles
             H consambig
             H today
             H acdprotein
+            N consambig 1
+            N sequence 15
+            N outseq 37
+            N name 42
             """),
         ("tranalign", """
             P asequence 1 seqall
@@ -4680,6 +5401,11 @@ public static partial class EmbossAcdProfiles
             H tranalign
             H today
             H acdprotein
+            N tranalign 1
+            N asequence 15
+            N bsequence 22
+            N table 36
+            N outseq 65
             """),
         ("emma", """
             P sequence 1 seqall
@@ -4757,6 +5483,35 @@ public static partial class EmbossAcdProfiles
             H usermamatrix
             H umamatrix
             H acdprotein
+            N emma 1
+            N sequence 18
+            N onlydend 24
+            N dendreuse 31
+            N dendfile 38
+            N slowalign 48
+            N pwmatrix 70
+            N pwdnamatrix 110
+            N pairwisedatafile 128
+            N matrix 144
+            N dnamatrix 190
+            N mamatrixfile 208
+            N pwgapopen 231
+            N pwgapextend 242
+            N ktup 260
+            N gapw 276
+            N topdiags 290
+            N window 306
+            N nopercent 320
+            N gapopen 335
+            N gapextend 347
+            N endgaps 359
+            N gapdist 372
+            N norgap 386
+            N hgapres 398
+            N nohgap 409
+            N maxdiv 423
+            N outseq 447
+            N dendoutfile 454
             """),
         ("palindrome", """
             P sequence 1 seqall
@@ -4800,6 +5555,14 @@ public static partial class EmbossAcdProfiles
             H palindrome
             H today
             H acdprotein
+            N palindrome 1
+            N sequence 14
+            N minpallen 27
+            N maxpallen 38
+            N gaplimit 49
+            N nummismatches 60
+            N outfile 76
+            N overlap 83
             """),
         ("einverted", """
             P sequence 1 seqall
@@ -4854,6 +5617,15 @@ public static partial class EmbossAcdProfiles
             H einverted
             H today
             H acdprotein
+            N einverted 1
+            N sequence 18
+            N gap 31
+            N threshold 39
+            N match 47
+            N mismatch 55
+            N maxrepeat 70
+            N outfile 87
+            N outseq 95
             """),
         ("dottup", """
             P asequence 1 sequence
@@ -4930,6 +5702,14 @@ public static partial class EmbossAcdProfiles
             H dottup
             H today
             H acdprotein
+            N dottup 1
+            N asequence 15
+            N bsequence 21
+            N wordsize 34
+            N stretch 49
+            N graph 56
+            N xygraph 65
+            N boxit 74
             """),
         ("dotpath", """
             P asequence 1 sequence
@@ -4997,6 +5777,13 @@ public static partial class EmbossAcdProfiles
             H dotpath
             H today
             H acdprotein
+            N dotpath 1
+            N asequence 17
+            N bsequence 23
+            N wordsize 36
+            N overlaps 51
+            N boxit 60
+            N graph 67
             """),
         ("polydot", """
             P sequences 1 seqset
@@ -5053,6 +5840,14 @@ public static partial class EmbossAcdProfiles
             H polydot
             H today
             H acdprotein
+            N polydot 1
+            N sequences 14
+            N wordsize 29
+            N gap 44
+            N boxit 54
+            N dumpfeat 61
+            N outfeat 68
+            N graph 75
             """),
         ("profit", """
             P infile 1 infile
@@ -5092,6 +5887,10 @@ public static partial class EmbossAcdProfiles
             H profit
             H today
             H acdprotein
+            N profit 1
+            N infile 13
+            N sequence 20
+            N outfile 33
             """),
         ("prophecy", """
             P sequence 1 seqset
@@ -5136,6 +5935,15 @@ public static partial class EmbossAcdProfiles
             H prophecy
             H today
             H acdprotein
+            N prophecy 1
+            N sequence 13
+            N type 21
+            N datafile 35
+            N name 51
+            N threshold 64
+            N open 80
+            N extension 87
+            N outfile 103
             """),
         ("prophet", """
             P sequence 1 seqall
@@ -5185,6 +5993,12 @@ public static partial class EmbossAcdProfiles
             H prophet
             H today
             H acdprotein
+            N prophet 1
+            N sequence 17
+            N infile 23
+            N gapopen 37
+            N gapextend 46
+            N outfile 62
             """),
         ("prettyplot", """
             P sequences 1 seqset
@@ -5254,6 +6068,33 @@ public static partial class EmbossAcdProfiles
             H prettyplot
             H today
             H acdprotein
+            N prettyplot 1
+            N sequences 15
+            N matrixfile 22
+            N residuesperline 40
+            N blocksperline 49
+            N ccolours 60
+            N cidentity 67
+            N csimilarity 75
+            N cother 83
+            N docolour 91
+            N shade 98
+            N pair 118
+            N identity 130
+            N doboxes 139
+            N boxcol 146
+            N boxuse 153
+            N name 161
+            N maxnamelen 168
+            N number 175
+            N listoptions 182
+            N ratio 189
+            N consensus 203
+            N collision 210
+            N alternative 217
+            N showscore 245
+            N portrait 252
+            N graph 266
             """),
         ("seqretsetall", """
             Q feature boolean
@@ -5302,12 +6143,16 @@ public static partial class EmbossAcdProfiles
             H seqretsetall
             H today
             H acdprotein
+            N seqretsetall 1
+            N feature 16
+            N sequence 21
+            N outseq 36
             """),
         ("sizeseq", """
+            Q feature boolean
             P sequences 1 seqset
             Q descending boolean
             P outseq 2 seqoutall
-            Q feature boolean
             A sequences sbegin 1 integer
             A sequences send 1 integer
             A sequences sreverse 1 boolean
@@ -5351,6 +6196,11 @@ public static partial class EmbossAcdProfiles
             H sizeseq
             H today
             H acdprotein
+            N sizeseq 1
+            N feature 22
+            N sequences 29
+            N descending 50
+            N outseq 93
             """),
         ("splitsource", """
             Q feature boolean
@@ -5399,6 +6249,10 @@ public static partial class EmbossAcdProfiles
             H splitsource
             H today
             H acdprotein
+            N splitsource 1
+            N feature 13
+            N sequence 19
+            N outseq 47
             """),
     ];
 }
