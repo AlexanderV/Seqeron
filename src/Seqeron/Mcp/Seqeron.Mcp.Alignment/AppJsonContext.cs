@@ -86,6 +86,9 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(SgaOverlapInputDto))]
 [JsonSerializable(typeof(SgaOverlapInputDto[]))]
 [JsonSerializable(typeof(SgaGraphResultDto))]
+[JsonSerializable(typeof(SgaFilterReadInputDto))]
+[JsonSerializable(typeof(SgaFilterReadInputDto[]))]
+[JsonSerializable(typeof(SgaFilterResultDto))]
 [JsonSerializable(typeof(GapObservationStdDevResult))]
 public partial class AppJsonContext : JsonSerializerContext
 {

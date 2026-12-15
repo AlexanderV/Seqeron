@@ -197,3 +197,8 @@ Test class `GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests` (`Unit/Chromosome/G
 - `GenerateWindowMaskerCounts_TinyGenome_AsciiMatchesBinaryOutput` (hand case AACGTTAACGTTGGCC, unit 3: units 1 (AAC) and 6 (ACG) count 4), `GenerateWindowMaskerCounts_BadInput_Throws`, `ParseWindowMaskerCounts_Malformed_Throws`, `FindRepetitiveRegions_WithCountsTable_RejectsPercentilesAndMismatchedPattern`, `FindRepetitiveRegions_WithCountsTable_AllOnesPatternEqualsContiguous`, `FindRepetitiveRegions_WithCountsTable_UsesTheTableNotTheQuery`.
 - MCP (`Seqeron.Mcp.Chromosome.Tests/WindowMaskerCountsToolsTests.cs`): `WindowMaskerCounts_Ascii_IsWindowMaskerFile`, `WindowMaskerCounts_BinaryFormats_AreBase64_AndConvertRoundTrips`, `WindowMaskerCounts_Schema_ValidatesCorrectly`, `FindRepetitiveRegions_CountsText_MasksWithTheGenomeTable`; `ToolRegistrationContractTests` lists `windowmasker_counts` and `convert_windowmasker_counts`.
 Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R4-WP4 addendum).
+
+
+## R10-WP11 tests (2026-12-15): real trf 4.09.1 (F900)
+
+`GenomeAssemblyAnalyzer_TrfRealBinary_R10WP11_Tests.DatRows_AreIdenticalToRealTrf` (240 sequences, 263 real rows; oracle `tools/review/oracles/B10/trf_real_oracle.py`, frozen `trf_real_oracle.jsonl`). Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R10-WP11).

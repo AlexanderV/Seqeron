@@ -74,6 +74,7 @@
 | `scaffold_contigs` | Alignment | `SequenceAssembler.Scaffold` | [doc](../../../../docs/mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | Alignment | `SequenceAligner.SemiGlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
+| `sga_filter_reads` | Alignment | `SequenceAssembler.SgaFilterReads` | [doc](../../../../docs/mcp/tools/alignment/sga_filter_reads.md) |
 | `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |
 | `transitive_reduce_links` | Alignment | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | Alignment | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_string_graph.md) |

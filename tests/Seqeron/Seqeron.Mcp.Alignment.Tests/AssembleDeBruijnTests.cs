@@ -60,28 +60,30 @@ public class AssembleDeBruijnTests
     }
 
     [Test]
-    public void AssembleDeBruijn_ReadOrderNodeNumbering_DelegatesAndAReadEndStretchIsKept()
+    public void AssembleDeBruijn_ReadOrderNodeNumbering_DelegatesAndAReadEndStretchIsDropped()
     {
-        // R7-WP2 (F710-F712): readOrderNodeNumbering (default true) runs the Tour Bus on Velvet's read-order graph; the k-mers seen once at the end of a
-        // read have no pre-node there but stay in the result (a lone read still assembles to itself); false = the unitig numbering.
+        // R7-WP2 (F710-F712) / R10-WP8 (F880): readOrderNodeNumbering (default true) runs the Tour Bus on Velvet's read-order graph and, with the node contigs (default),
+        // the k-mers seen once at the end of a read have no node: a lone read gives no contig, as real velvetg 1.2.10 ("Final graph has 0 nodes"); false = the unitig
+        // numbering and the k-mer route keep it (a lone read assembles to itself).
         const string read = "CCGTAATGCCTTTCCCTAACAGAG";
         string reverse = new(read.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
-        foreach (bool readOrder in new[] { true, false })
-        {
-            var r = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: readOrder);
-            Assert.That(r.Contigs, Has.Length.EqualTo(1));
-            Assert.That(r.Contigs[0], Is.AnyOf(read, reverse));
-        }
+        var velvet = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: true);
+        Assert.That(velvet.Contigs, Is.Empty);
+        var unitig = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: false);
+        Assert.That(unitig.Contigs, Has.Length.EqualTo(1));
+        Assert.That(unitig.Contigs[0], Is.AnyOf(read, reverse));
     }
 
     [Test]
-    public void AssembleDeBruijn_VelvetNodeContigs_DelegatesAndWithoutAMergeChangesNothing()
+    public void AssembleDeBruijn_VelvetNodeContigs_DelegatesAndALoneReadHasNoNodeContig()
     {
-        // R8-WP1 (F732) / R10-WP2 (F812): velvetNodeContigs (default true since R10-WP2) keeps the assembly on Velvet's node graph after a merging Tour Bus; a lone read has no merge.
+        // R8-WP1 (F732) / R10-WP2 (F812) / R10-WP8 (F880): velvetNodeContigs (default true) keeps the assembly on Velvet's node graph for every odd-k read-order assembly,
+        // so the stretch of k-mers seen once at the end of a read (a lone read) is not a contig; false = the k-mer route keeps it.
         const string read = "CCGTAATGCCTTTCCCTAACAGAG";
         var off = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, velvetNodeContigs: false);
         var on = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false);
-        Assert.That(on.Contigs, Is.EqualTo(off.Contigs));
+        Assert.That(on.Contigs, Is.Empty);
+        Assert.That(off.Contigs, Has.Length.EqualTo(1));
     }
 
     [Test]
@@ -188,8 +190,9 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_MinTipLength_IsInKmers_AndZeroMeansTwoK()
     {
         // The erroneous tail is a single k-mer: minTipLength 1 keeps it (1 < 1 is false), 2 clips it (Velvet: length < cutoff).
-        var keep = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 1);
-        var clip = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 2);
+        // velvetNodeContigs: false = the k-mer route (the node route of F880 drops a stretch seen once at a read end by itself, which this tip test is about).
+        var keep = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 1, velvetNodeContigs: false);
+        var clip = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 2, velvetNodeContigs: false);
         Assert.Multiple(() =>
         {
             Assert.That(keep.Contigs.Count, Is.EqualTo(3));

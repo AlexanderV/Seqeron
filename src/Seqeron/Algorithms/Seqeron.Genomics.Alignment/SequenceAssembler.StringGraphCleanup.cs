@@ -1,8 +1,51 @@
+using System.Globalization;
+
 namespace Seqeron.Genomics.Alignment;
 
 public static partial class SequenceAssembler
 {
     #region String graph cleanup (SGA assemble: edge cap, trim, small repeats, smoothing)
+
+    /// <summary>The <c>-variants.fa</c> text of <c>SGSmoothingVisitor</c> (one visitor object over all smoothing rounds: <c>m_numRemovedTotal</c> numbers the removed bubbles).</summary>
+    internal sealed class SgaVariantLog
+    {
+        private readonly System.Text.StringBuilder _fasta = new();
+
+        /// <summary><c>m_numRemovedTotal</c>.</summary>
+        public int Total;
+
+        public string Text => _fasta.ToString();
+
+        /// <summary><c>writeFastaRecord(&amp;m_outFile, id, seq)</c> with the default 80-column line length.</summary>
+        public void Write(string id, string seq)
+        {
+            _fasta.Append('>').Append(id).Append(' ').Append(seq.Length.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            for (int i = 0; i < seq.Length; i += 80)
+                _fasta.Append(seq, i, Math.Min(80, seq.Length - i)).Append('\n');
+        }
+    }
+
+    /// <summary>C++ <c>ostream &lt;&lt; double</c> with the default precision 6 (<c>%g</c>): shortest of fixed / scientific, trailing zeros removed, two-digit exponent; NaN prints as <c>-nan</c> (the x86-64 result of 0.0 / 0.0).</summary>
+    internal static string CppDouble(double v)
+    {
+        if (double.IsNaN(v)) return "-nan";
+        if (double.IsPositiveInfinity(v)) return "inf";
+        if (double.IsNegativeInfinity(v)) return "-inf";
+        if (v == 0) return BitConverter.DoubleToInt64Bits(v) < 0 ? "-0" : "0";
+        string e5 = v.ToString("E5", CultureInfo.InvariantCulture); // d.dddddE+xxx, correctly rounded to 6 significant digits
+        int ePos = e5.IndexOf('E');
+        int exp = int.Parse(e5.AsSpan(ePos + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        if (exp < -4 || exp >= 6)
+        {
+            string mant = e5[..ePos];
+            if (mant.Contains('.')) mant = mant.TrimEnd('0').TrimEnd('.');
+            return mant + "e" + (exp < 0 ? "-" : "+") + Math.Abs(exp).ToString("00", CultureInfo.InvariantCulture);
+        }
+
+        string fixedText = v.ToString("F" + (5 - exp).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        if (fixedText.Contains('.')) fixedText = fixedText.TrimEnd('0').TrimEnd('.');
+        return fixedText;
+    }
 
     /// <summary>Outcome of <see cref="CleanStringGraph"/>.</summary>
     /// <param name="RemovedReads">Per read: removed by tip trimming or bubble smoothing.</param>
@@ -502,7 +545,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>SGA <c>SGSmoothingVisitor::visit</c> for one vertex (both directions).</summary>
-    private static void SmoothVertex(CompactGraph g, int u, StringGraphOptions opt, bool[] red, ref int simple, ref int complex)
+    private static void SmoothVertex(CompactGraph g, int u, StringGraphOptions opt, bool[] red, ref int simple, ref int complex, SgaVariantLog? log = null)
     {
         if (g.Dead[u] || red[u]) return;
         for (int d = 0; d < g.Strands; d++)
@@ -529,6 +572,10 @@ public static partial class SequenceAssembler
                 minOverlapY = Math.Min(minOverlapY, walks[i][^1].OverlapTo);
             }
 
+            // SGA builds the walk strings in the orientation of the start vertex: an antisense walk (a reverse-strand start node here) is spelled right to left, i.e. the reverse complement of the string
+            // spelled from the oriented node (SGWalk::getString reverseAll; the interior offsets mirror exactly). The alignment tie-breaks and the logged variant sequences depend on that orientation.
+            bool flip = d == 1 && g.Strands == 2;
+            var fullStrings = new List<string>();
             var interior = new List<string>();
             foreach (var w in walks)
             {
@@ -537,17 +584,41 @@ public static partial class SequenceAssembler
                 string full = sb.ToString();
                 int posStart = g.Seq[x].Length - minOverlapX;
                 int posEnd = full.Length - (g.Seq[w[^1].To].Length - minOverlapY);
-                interior.Add(posEnd > posStart ? full.Substring(posStart, posEnd - posStart) : string.Empty);
+                string inside = posEnd > posStart ? full.Substring(posStart, posEnd - posStart) : string.Empty;
+                fullStrings.Add(flip ? ReverseComplement(full) : full);
+                interior.Add(flip ? ReverseComplement(inside) : inside);
             }
 
             bool fail = degenerate;
+            var stats = new BubbleBranchStats[walks.Count];
             for (int i = 0; i < walks.Count; i++)
             {
                 if (i == selected) continue;
-                if (!BubbleBranchWithinLimits(interior[selected], interior[i], opt)) fail = true;
+                stats[i] = CompareBubbleInteriors(interior[selected], interior[i]);
+                var st = stats[i];
+                if (st.Columns > 0
+                    && !((double)st.Differences / st.Columns <= opt.MaxBubbleDivergence
+                        && (double)st.GapLength / st.Columns <= opt.MaxBubbleGapDivergence
+                        && (opt.CumulativeIndelLength ? st.MaxGapLength : st.MaxGapRun) <= opt.MaxBubbleIndelLength))
+                    fail = true;
             }
 
             if (fail) continue;
+
+            if (log is not null)
+            {
+                // SGSmoothingVisitor writes the kept walk as variant-N/0 and every other walk as variant-N/i with its alignment figures (writeFastaRecord: '>' id ' ' length, 80 columns).
+                int variantIdx = 0;
+                log.Write("variant-" + log.Total.ToString(CultureInfo.InvariantCulture) + "/" + (variantIdx++).ToString(CultureInfo.InvariantCulture), fullStrings[selected]);
+                for (int i = 0; i < walks.Count; i++)
+                {
+                    if (i == selected) continue;
+                    var st = stats[i];
+                    log.Write("variant-" + log.Total.ToString(CultureInfo.InvariantCulture) + "/" + (variantIdx++).ToString(CultureInfo.InvariantCulture)
+                        + " IGD:" + CppDouble((double)st.GapLength / st.Columns) + " ITD:" + CppDouble((double)st.Differences / st.Columns)
+                        + " MID: " + st.MaxGapLength.ToString(CultureInfo.InvariantCulture) + " InternalCigar:" + st.Cigar, fullStrings[i]);
+                }
+            }
 
             var onSelected = new HashSet<int>(walks[selected].Select(e => e.To / g.Strands));
             for (int i = 0; i < walks.Count; i++)
@@ -561,6 +632,7 @@ public static partial class SequenceAssembler
             }
 
             if (walks.Count == 2) simple++; else complex++;
+            if (log is not null) log.Total++;
         }
     }
 

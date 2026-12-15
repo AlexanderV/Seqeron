@@ -811,6 +811,61 @@ public static partial class SequenceAssembler
         return windows;
     }
 
+    /// <summary>
+    /// Left-normalises the gaps of a reported alignment the way the real Bowtie 2 binary does (observed with bowtie2 2.5.2, F860): every
+    /// <c>I</c>/<c>D</c> run is moved left through aligned columns that are matches on both sides of the swap (a read base equal to the reference
+    /// base before the gap and to the base the gap would give up), for as long as one aligned column stays in front of the first gap.
+    /// The move keeps the score and the reference/read span, and it is applied after the search (the <c>--gbar</c> barrier only restricts where a
+    /// gap may open during the DP, not where the reported run ends up): 300/300 gapped end-to-end reads of the real-binary corpus move to the
+    /// leftmost equivalent placement, 0 moves where the real CIGAR stays right of it.
+    /// </summary>
+    private static void NormalizeGapsLeft(GappedHit hit, string orientedRead, string reference)
+    {
+        if (!hit.Ops.Exists(o => o.Op is 'I' or 'D')) return;
+        var ops = new List<char>();
+        foreach (var (op, len) in hit.Ops)
+            for (int i = 0; i < len; i++) ops.Add(op);
+        var rr = new int[ops.Count];
+        var ff = new int[ops.Count];
+        bool moved = true;
+        while (moved)
+        {
+            moved = false;
+            int ri = 0, fi = hit.RefStart;
+            for (int k = 0; k < ops.Count; k++)
+            {
+                rr[k] = ri; ff[k] = fi;
+                switch (ops[k])
+                {
+                    case 'M': ri++; fi++; break;
+                    case 'I': case 'S': ri++; break;
+                    case 'D': fi++; break;
+                }
+            }
+
+            for (int idx = 2; idx < ops.Count && !moved; idx++)
+            {
+                char op = ops[idx];
+                if (op is not ('I' or 'D') || ops[idx - 1] != 'M' || ops[idx - 2] != 'M') continue; // keep one aligned column before the gap
+                int end = idx;
+                while (end < ops.Count && ops[end] == op) end++;
+                int g = end - idx, rp = rr[idx - 1], fp = ff[idx - 1];
+                char b = orientedRead[rp];
+                if (!IsUnambiguousBase(b) || b != reference[fp]) continue;
+                char swapped = op == 'D' ? reference[ff[idx] + g - 1] : orientedRead[rr[idx] + g - 1];
+                if (swapped != b) continue;
+                ops[idx - 1] = op; ops[end - 1] = 'M'; moved = true;
+            }
+        }
+
+        hit.Ops.Clear();
+        foreach (char c in ops)
+        {
+            if (hit.Ops.Count > 0 && hit.Ops[^1].Op == c) hit.Ops[^1] = (c, hit.Ops[^1].Length + 1);
+            else hit.Ops.Add((c, 1));
+        }
+    }
+
     private static int[] OrientedPenalties(int[] penalties, bool reverse) => reverse ? penalties.Reverse().ToArray() : penalties;
 
     private static GappedHit? PlaceReadGapped(
@@ -887,6 +942,7 @@ public static partial class SequenceAssembler
         mapq = BowtieMapq2(best.Score, secondBest, length, o);
         if (excludeMultiMapped && secondBest == best.Score) return null;
         if (mapq < minMapq) return null;
+        NormalizeGapsLeft(best, best.Reverse ? strands[1].Bases : fwd, ctx.Upper);
         return best;
     }
 
