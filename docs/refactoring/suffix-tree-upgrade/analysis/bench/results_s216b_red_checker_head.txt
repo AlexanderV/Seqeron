@@ -1,0 +1,9 @@
+# S2.16b tests first: the new tests of the checker (test_s2_check.py) run against the checker of the head 5649a929 (s1b_check.py unchanged): 6 of the 9 new tests are red, 3 are guards
+FAIL: test_a_form_without_the_header_node_count_fails_where_traverse_or_the_walk_compare_with_it
+FAIL: test_a_form_without_the_lrs_object_fails
+FAIL: test_a_query_step_that_ran_without_the_hash_of_its_set_or_its_hit_total_fails
+FAIL: test_an_lrs_object_without_its_length_or_its_header_depth_fails
+FAIL: test_the_two_oracles_are_not_compared_where_the_query_set_was_switched_off_and_the_line_says_so
+FAIL: test_where_the_query_set_was_asked_for_and_did_not_run_the_run_is_incomplete_and_the_engine_line_says_what_was_not_compared
+Ran 84 tests in 5.763s
+FAILED (failures=6)

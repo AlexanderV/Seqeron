@@ -14,6 +14,9 @@ internal sealed class GarbageBound
     /// <summary>The managed allocation after which the next miss collects: 2 MB, about 32,000 handles (the garbage that is in the resident pages when the collection runs).</summary>
     internal const long CollectEveryBytes = 2L << 20;
 
+    /// <summary>The managed memory that callers have abandoned (<see cref="Abandon"/>) after which the heap is collected: 8 MB.</summary>
+    internal const long CollectAfterAbandonedBytes = 8L << 20;
+
     /// <summary>The bound of the builder and of the Structure level: counts the allocation and the collections of the process.</summary>
     internal static GarbageBound Shared { get; } = new(() => GC.GetTotalAllocatedBytes(false), () => GC.CollectionCount(0), CollectAndDecommit);
 
@@ -41,6 +44,12 @@ internal sealed class GarbageBound
         _allocated = allocated;
         _collections = collections;
         _collect = collect;
+    }
+
+    /// <summary>Called by a caller that has just dropped managed arrays of about <paramref name="bytes"/> (S2.16b: the arrays of the in-RAM suffix sort of PH1). Work package S2.16b: the accounting only; the effect follows in the next commit.</summary>
+    internal void Abandon(long bytes)
+    {
+        lock (_gate) { _ = bytes; } // the accounting commit: the call exists and does nothing yet
     }
 
     /// <summary>Collections that this instance forced.</summary>

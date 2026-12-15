@@ -195,6 +195,7 @@ run form; run check --run dna-n1000000 --run genome-n1000000 --run genome-n10000
 echo "11. the offline file list"
 if git -C "$HERE" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
   python3 -I "$HERE/s2_filelist.py" --closure > "$W/filelist.out" 2>&1; expect "the file list of the image is complete at this checkout ($(grep -E '^image file list' "$W/filelist.out" | cut -c1-90))" $?
+  run filelist; expect "s2.sh filelist runs the static closure as the wrapper's filelist does (S2.16b)" "$([ "$LAST_RC" = 0 ] && has 'static closure (analysis/e8/check_docker_context.py --static-only): ok' && has 'RESULT: OK' && echo 0 || echo 1)"
 else
   skip "the offline file list needs the repository checkout (git): not in the image"
 fi

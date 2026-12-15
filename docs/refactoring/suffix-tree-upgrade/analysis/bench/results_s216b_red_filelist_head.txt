@@ -1,0 +1,5 @@
+# S2.16b tests first: the new tests of the file list (test_s2_filelist.py) run against s2.sh of the head 5649a929 (cmd_filelist without --closure): both new tests are red
+FAIL: test_the_step_and_the_wrapper_make_the_same_call_to_the_file_list_check
+FAIL: test_the_step_filelist_of_s2_sh_runs_the_closure_as_the_wrapper_does
+Ran 28 tests in 41.654s
+FAILED (failures=2)

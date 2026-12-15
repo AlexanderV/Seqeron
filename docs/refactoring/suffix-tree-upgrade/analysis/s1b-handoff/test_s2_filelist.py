@@ -312,6 +312,24 @@ class TheRealRepository(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertIn('static closure', p.stdout)
 
+    # S2.16b: `s2.sh filelist` ran s2_filelist.py without --closure, while the wrapper's `filelist` (s1b-docker.sh) runs it with it: a source file of a published project that the ignore list removes was seen by the wrapper and not by the step
+
+    def test_the_step_filelist_of_s2_sh_runs_the_closure_as_the_wrapper_does(self):
+        p = subprocess.run(['bash', os.path.join(HERE, 's2.sh'), 'filelist'], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn('static closure (analysis/e8/check_docker_context.py --static-only): ok', p.stdout)
+        self.assertIn('RESULT: OK', p.stdout)
+
+    def test_the_step_and_the_wrapper_make_the_same_call_to_the_file_list_check(self):
+        with open(os.path.join(HERE, 's2.sh')) as fh:
+            step = [x for x in fh.read().splitlines() if x.startswith('cmd_filelist()')]
+        with open(os.path.join(HERE, 's1b-docker.sh')) as fh:
+            wrapper = [x for x in fh.read().splitlines() if x.lstrip().startswith('filelist)')]
+        self.assertEqual(len(step), 1)
+        self.assertEqual(len(wrapper), 1)
+        self.assertIn('--closure', step[0], step[0])
+        self.assertIn('--closure', wrapper[0], wrapper[0])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=1)

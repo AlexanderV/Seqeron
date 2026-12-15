@@ -666,4 +666,220 @@ public class GarbageBoundTests
         TestContext.Out.WriteLine($"after the forced collection: committed {info.TotalCommittedBytes / 1e6:F1} MB, heap {info.HeapSizeBytes / 1e6:F1} MB, index {info.Index}");
         Assert.That(info.TotalCommittedBytes - info.HeapSizeBytes, Is.LessThan(16_000_000), "the regions that the garbage left are decommitted, not kept");
     }
+
+    // ------------------------------------------------------------------------------------------------ the arrays that a kernel abandons (S2.16b)
+
+    /// <summary>
+    /// Work package S2.16b (row H12 of S2.16): the builder's RssAnon on genome-like text rose to 313 - 318 MB between 4 x 10^8 and 5.2 x 10^8 symbols and fell to 160 MB from 5.21 x 10^8. The cause (measured, not the handles of PH4): the base case of PH1 sorts the reduced
+    /// string in RAM when it has at most N_base = 16 Mi symbols (n up to 5.206 x 10^8 at the period 993), by the reference SA-IS, whose arrays are managed and live in the large object heap: the types (1 byte a symbol), the counts and the bucket heads (4 bytes each
+    /// per symbol of the alphabet, which is as large as the string where the names are almost all distinct): 9 bytes a symbol, 145 MB at 16 M symbols. They are dead when the call returns, but no allocation of the rest of the build pushes the collector to a collection of generation 2,
+    /// so they stay resident to the end of the build: through the allocation of the next buffers of PH1 (the peak of PH1: 303 - 314 MB against a plateau of 279 - 290 MB) and through PH2 / PH3, PH4 / PH5 (the peak of the build: 305 - 318 MB) and the seal (168 MB). A text whose names are unique
+    /// (random dna) never runs the base case: 152 - 168 MB throughout. What these tests pin: the bound counts what a caller abandons and collects at the limit whatever the runtime did meanwhile, and the base case abandons what its kernel allocated.
+    /// </summary>
+    private sealed class Counted
+    {
+        internal int Collected;
+
+        internal GarbageBound Bound(Func<long>? allocated = null, Func<int>? collections = null) => new(allocated ?? (() => 0L), collections ?? (() => 0), () => Interlocked.Increment(ref Collected));
+    }
+
+    [Test]
+    public void TheAbandonedBytes_CollectOnceTheLimitIsReached_AndAtExactlyTheLimit()
+    {
+        var f = new Counted();
+        GarbageBound bound = f.Bound();
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes - 1);
+        Assert.That((f.Collected, bound.Forced), Is.EqualTo((0, 0L)), "one byte below the limit");
+        bound.Abandon(1);
+        Assert.That((f.Collected, bound.Forced), Is.EqualTo((1, 1L)), "exactly the limit");
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes - 1);
+        Assert.That(f.Collected, Is.EqualTo(1), "the count went back to zero with the collection: one byte below the limit again");
+        bound.Abandon(1);
+        Assert.That((f.Collected, bound.Forced), Is.EqualTo((2, 2L)), "exactly the limit again");
+    }
+
+    [Test]
+    public void TheAbandonedBytes_OfSeveralCalls_AreAddedUp()
+    {
+        var f = new Counted();
+        GarbageBound bound = f.Bound();
+        long step = GarbageBound.CollectAfterAbandonedBytes / 4;
+        for (int i = 1; i <= 3; i++)
+        {
+            bound.Abandon(step);
+            Assert.That(f.Collected, Is.Zero, $"{i} quarters of the limit");
+        }
+        bound.Abandon(step);
+        Assert.That(f.Collected, Is.EqualTo(1), "the fourth quarter reaches the limit");
+        bound.Abandon(5 * GarbageBound.CollectAfterAbandonedBytes);
+        Assert.That(f.Collected, Is.EqualTo(2), "one collection for any size of what is abandoned in one call (the garbage is gone after it)");
+    }
+
+    [TestCase(0L)]
+    [TestCase(-1L)]
+    [TestCase(long.MinValue)]
+    public void TheAbandonedBytes_OfNothingOrLess_AreIgnored(long bytes)
+    {
+        var f = new Counted();
+        GarbageBound bound = f.Bound();
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes - 1);
+        bound.Abandon(bytes);
+        bound.Abandon(0);
+        Assert.That(f.Collected, Is.Zero, "no number of bytes that is not positive adds to the count or takes from it");
+        bound.Abandon(1);
+        Assert.That(f.Collected, Is.EqualTo(1), "the count that was there is still there");
+    }
+
+    [Test]
+    public void TheAbandonedBytes_AreCountedWhateverTheRuntimeDid_ItsCollectionsAreNotAnAnswer()
+    {
+        // what Poll does with a collection of the runtime (the baseline moves, nothing is forced) is wrong for the arrays of a kernel: the runtime collects generation 2 while the arrays are alive (the large object heap budget) and not after they are dead
+        long allocated = 0;
+        int collections = 0;
+        var f = new Counted();
+        GarbageBound bound = f.Bound(() => Volatile.Read(ref allocated), () => Volatile.Read(ref collections));
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes - 1);
+        allocated += 10 * GarbageBound.CollectAfterAbandonedBytes;
+        collections += 3; // the runtime collected in between
+        bound.Abandon(1);
+        Assert.That(f.Collected, Is.EqualTo(1), "the collections of the runtime do not take bytes off the count");
+        allocated += 1;
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes);
+        Assert.That(f.Collected, Is.EqualTo(2), "and the allocation of the process is not what is counted: the call says what was dropped");
+    }
+
+    [Test]
+    public void ACollectionThatThePollForces_TakesTheAbandonedBytesOffTheCount_BecauseTheHeapWasCollected()
+    {
+        long allocated = 0;
+        int collections = 0;
+        GarbageBound bound = new(() => Volatile.Read(ref allocated), () => Volatile.Read(ref collections), () => Interlocked.Increment(ref collections));
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes - 1);
+        bound.Poll(); // the first poll sets the baseline
+        allocated += GarbageBound.CollectEveryBytes;
+        bound.Poll();
+        Assert.That(bound.Forced, Is.EqualTo(1), "the poll collected");
+        bound.Abandon(1);
+        Assert.That(bound.Forced, Is.EqualTo(1), "what was abandoned before the collection is gone with it: one byte is not the limit");
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes - 1);
+        Assert.That(bound.Forced, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void ACollectionThatAbandonForces_MovesTheBaselineOfThePoll_SoThatThePollDoesNotCollectAgainAtOnce()
+    {
+        long allocated = 5;
+        int collections = 0;
+        var f = new Counted();
+        GarbageBound bound = f.Bound(() => Volatile.Read(ref allocated), () => Volatile.Read(ref collections));
+        bound.Poll();
+        allocated += GarbageBound.CollectEveryBytes - 1;
+        bound.Abandon(GarbageBound.CollectAfterAbandonedBytes);
+        Assert.That(f.Collected, Is.EqualTo(1));
+        allocated += 1; // the poll's limit is reached from its old baseline, not from the collection that abandon made
+        bound.Poll();
+        Assert.That(f.Collected, Is.EqualTo(1), "the heap was just collected");
+        allocated += GarbageBound.CollectEveryBytes;
+        bound.Poll();
+        Assert.That(f.Collected, Is.EqualTo(2), "and a poll that is a limit away from that collection collects");
+    }
+
+    [Test]
+    public void TheAbandonedBytes_OfAnyNumberOfThreads_CollectOncePerLimit_NoneLostNoneCountedTwice()
+    {
+        var f = new Counted();
+        GarbageBound bound = f.Bound();
+        const int Threads = 4, Calls = 1_000;
+        long each = GarbageBound.CollectAfterAbandonedBytes / 8;
+        using var barrier = new Barrier(Threads);
+        Task[] tasks = [.. Enumerable.Range(0, Threads).Select(_ => Task.Run(() => { barrier.SignalAndWait(); for (int i = 0; i < Calls; i++) bound.Abandon(each); }))];
+        Task.WaitAll(tasks);
+        Assert.That(f.Collected, Is.EqualTo(Threads * Calls / 8), "4,000 eighths of the limit make 500 collections, whatever the order of the threads");
+        Assert.That(bound.Forced, Is.EqualTo(f.Collected));
+    }
+
+    [Test]
+    public void TheLimitOfTheAbandonedBytes_IsEightMegabytes()
+    {
+        Assert.That(GarbageBound.CollectAfterAbandonedBytes, Is.EqualTo(8L << 20), "8 MB: far below the 25 MB of margin that the gate wants, far above what a small text abandons (no collection for a text of the tests)");
+    }
+
+    [Test]
+    public void TheSharedBound_ForcesTheCollectionThatDecommits_WhenEightMegabytesAreAbandoned()
+    {
+        // the instance that the builder uses is wired to the collection of the whole heap (the counts are those of the process: a collection by the runtime can only add to them)
+        GarbageBound shared = GarbageBound.Shared;
+        long before = shared.Forced;
+        int gen2 = GC.CollectionCount(2);
+        shared.Abandon(GarbageBound.CollectAfterAbandonedBytes);
+        Assert.That(shared.Forced, Is.EqualTo(before + 1));
+        Assert.That(GC.CollectionCount(2), Is.GreaterThan(gen2), "the collection that the shared bound forced is of the whole heap");
+    }
+
+    /// <summary>The managed bytes that this thread allocates in a call of the kernel that PH1 uses for the reduced string, for a string of n distinct names (the case of a text whose sample names are almost all distinct).</summary>
+    private static long KernelAllocation(int n)
+    {
+        var text = new int[n];
+        for (int i = 0; i < n; i++) text[i] = (int)((i * 7919L % n) + 1); // a permutation of 1..n: every name unique, the alphabet as large as the string
+        var sa = new int[n + 1];
+        var warm = new int[1_000];
+        for (int i = 0; i < warm.Length; i++) warm[i] = (i * 7 % 1_000) + 1;
+        SaisReference.Build(new IntSymbols(warm), 1_001, new int[1_001]); // warm: the first call compiles
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        SaisReference.Build(new IntSymbols(text), n + 1, sa);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    [Test]
+    public void TheKernelOfTheBaseCase_AllocatesNineBytesASymbol_WhenTheAlphabetIsAsLargeAsTheString()
+    {
+        // the cause of H12, as a number: 1 byte of types + 4 + 4 bytes of counts and bucket heads per symbol of the alphabet; 145 MB for the 16.1 M symbols of a text of 5 x 10^8 symbols. If a later version of the kernel allocates less (or the base case calls another), this test says so and the call that abandons them is reviewed
+        const int N = 1_000_000;
+        long allocated = KernelAllocation(N);
+        Assert.That(allocated, Is.InRange(9L * N, (9L * N) + 65_536), $"{allocated:N0} bytes for {N:N0} symbols = {allocated / (double)N:F2} bytes a symbol");
+    }
+
+    /// <summary>A random text of 2-bit symbols with a segment that is repeated (so that the names of its sample positions are shared and PH1 does not stop at unique names), written as a packed file.</summary>
+    private static string RepeatedRandomText(TempDir dir, int n)
+    {
+        var symbols = new byte[n];
+        var rng = new Random(20_261_215);
+        rng.NextBytes(symbols);
+        for (int i = 0; i < n; i++) symbols[i] &= 3;
+        Array.Copy(symbols, n / 5, symbols, (3 * n) / 5, 20_000); // 20,000 symbols twice: about 4,000 sample positions with a shared name
+        return TextOracle.WriteFile(dir, "t.pk", symbols, 2);
+    }
+
+    private static ExtDcsStats RunPh1(TempDir dir, string textPath, int n, int period)
+    {
+        using MappedTextReader reader = MappedTextReader.Open(textPath, n, 2);
+        var options = new ExtDcsOptions { ScratchDir = dir.Sub("scratch"), Threads = 1 };
+        return ExternalDcs.BuildRankFile(reader, DifferenceCover.Create(period), dir.File("rank.bin"), options);
+    }
+
+    [Test]
+    public void TheBaseCaseOfPh1_AbandonsTheArraysOfItsKernel_AndTheSharedBoundCollectsThem()
+    {
+        // 5 x 10^6 symbols at the period 21 (a Singer period: 5 residues): a sample of 1.19 M positions, a reduced string of that length in RAM (N_base is 16 Mi), 9 bytes a symbol of managed arrays = 10.7 MB, above the 8 MB
+        using var dir = new TempDir();
+        const int N = 5_000_000;
+        string text = RepeatedRandomText(dir, N);
+        long before = GarbageBound.Shared.Forced;
+        ExtDcsStats stats = RunPh1(dir, text, N, 21);
+        Assert.That(stats.Levels[0].BaseCase, Is.True, "the names are shared and the reduced string is below N_base: the base case ran");
+        Assert.That(stats.Levels[0].DistinctNames * 9L, Is.GreaterThan(GarbageBound.CollectAfterAbandonedBytes), $"{stats.Levels[0].DistinctNames:N0} names: the arrays of the kernel are above the limit");
+        Assert.That(GarbageBound.Shared.Forced - before, Is.EqualTo(1), "one collection, made right after the kernel returned (its arrays are dead there)");
+    }
+
+    [Test]
+    public void TheBaseCaseOfPh1_OfASmallText_CollectsNothing_ItsArraysAreBelowTheLimit()
+    {
+        using var dir = new TempDir();
+        const int N = 400_000; // 9 bytes a symbol of 95,000 sample positions: 0.9 MB
+        string text = RepeatedRandomText(dir, N);
+        long before = GarbageBound.Shared.Forced;
+        ExtDcsStats stats = RunPh1(dir, text, N, 21);
+        Assert.That(stats.Levels[0].BaseCase, Is.True);
+        Assert.That(GarbageBound.Shared.Forced, Is.EqualTo(before), "a text of the tests abandons less than 8 MB: no forced collection");
+    }
 }

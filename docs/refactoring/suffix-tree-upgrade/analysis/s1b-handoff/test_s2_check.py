@@ -346,6 +346,73 @@ class EngineTests(Base):
         self.failing(doctored(lambda r: r['engine'].__setitem__('set_sha256', 'd' * 64)), 'E1', 'different query sets')
         self.failing(doctored(lambda r: r['engine'].__setitem__('oracle_hits_total', 934)), 'E1', 'the two oracles disagree')
 
+    # ---- S2.16b: the four silent skips. A comparison needs its field; a form that lacks the field is a FAIL (or says in a field of its own that the step was not asked for), never a comparison that is not made
+
+    def test_a_form_without_the_lrs_object_fails(self):
+        self.failing(doctored(lambda r: r['engine'].pop('lrs')), 'E1', 'no longest repeated substring')
+
+    def test_an_lrs_object_without_its_length_or_its_header_depth_fails(self):
+        self.failing(doctored(lambda r: r['engine']['lrs'].pop('length')), 'E1', 'no longest repeated substring')
+        self.failing(doctored(lambda r: r['engine']['lrs'].pop('header_depth')), 'E1', 'no longest repeated substring')
+        self.failing(doctored(lambda r: r['engine'].__setitem__('lrs', 'missing')), 'E1', 'no longest repeated substring')
+        self.failing(doctored(lambda r: r['engine'].__setitem__('lrs', None)), 'E1', 'no longest repeated substring')
+
+    def test_a_form_without_the_header_node_count_fails_where_traverse_or_the_walk_compare_with_it(self):
+        self.failing(doctored(lambda r: r['engine'].pop('header_node_count')), 'E1', 'header_node_count')
+        self.failing(doctored(lambda r: r['engine'].__setitem__('header_node_count', None)), 'E1', 'header_node_count')
+        self.failing(doctored(lambda r: r['engine'].__setitem__('header_node_count', 'many')), 'E1', 'header_node_count')
+        # either of the two comparisons needs it: Traverse skipped and the walk full, or the walk sampled and Traverse run
+        self.failing(doctored(lambda r: (r['engine'].pop('header_node_count'), r['engine']['traverse'].__setitem__('status', 'skipped'))), 'E1', 'header_node_count')
+        self.failing(doctored(lambda r: (r['engine'].pop('header_node_count'), r['engine']['walk'].update({'mode': 'sample', 'nodes': 7}))), 'E1', 'header_node_count')
+
+    def test_the_header_node_count_is_optional_where_no_comparison_uses_it(self):
+        # above 2^31 Traverse is refused by name and a walk over a sampled subtree has no total to compare: nothing needs the count
+        def none_needs_it(r):
+            r['engine'].pop('header_node_count')
+            r['engine']['walk'].update({'mode': 'sample', 'nodes': 7})
+        self.passing(doctored(none_needs_it, n=3_000_000_000), 'E1')
+        def skipped_and_sampled(r):
+            r['engine'].pop('header_node_count')
+            r['engine']['traverse'].__setitem__('status', 'skipped')
+            r['engine']['walk'].update({'mode': 'none'})
+        self.passing(doctored(skipped_and_sampled), 'E1')
+
+    def test_a_query_step_that_ran_without_the_hash_of_its_set_or_its_hit_total_fails(self):
+        self.failing(doctored(lambda r: r['queries'].pop('set_sha256')), 'E1', 'set_sha256')
+        self.failing(doctored(lambda r: r['queries'].__setitem__('set_sha256', '')), 'E1', 'set_sha256')
+        self.failing(doctored(lambda r: r['queries'].__setitem__('set_sha256', None)), 'E1', 'set_sha256')
+        self.failing(doctored(lambda r: r['queries'].pop('oracle_hits_total')), 'E1', 'oracle_hits_total')
+        self.failing(doctored(lambda r: r['queries'].__setitem__('oracle_hits_total', None)), 'E1', 'oracle_hits_total')
+        self.failing(doctored(lambda r: r['queries'].__setitem__('oracle_hits_total', 'many')), 'E1', 'oracle_hits_total')
+
+    def test_an_engine_step_without_the_hash_of_its_set_or_its_hit_total_fails_against_the_s1_step(self):
+        self.failing(doctored(lambda r: r['engine'].pop('set_sha256')), 'E1', 'different query sets')
+        self.failing(doctored(lambda r: r['engine'].pop('oracle_hits_total')), 'E1', 'the two oracles disagree')
+
+    def test_the_two_oracles_are_not_compared_where_the_query_set_was_switched_off_and_the_line_says_so(self):
+        def off(r):
+            r['queries'] = {'status': 'not_run'}
+            r['queries_requested'] = False
+            r['engine'].pop('set_sha256')
+            r['engine'].pop('oracle_hits_total')
+        out = self.passing(doctored(off), 'E1')
+        self.assertIn('not compared with the S1 oracle', [x for x in lines(out, 'PASS') if ' E1 ' in x][0])
+        self.assertIn('--queries no', [x for x in lines(out, 'PASS') if ' E1 ' in x][0])
+
+    def test_where_the_query_set_was_asked_for_and_did_not_run_the_run_is_incomplete_and_the_engine_line_says_what_was_not_compared(self):
+        def not_run(r):
+            r['queries'] = {'status': 'not_run'}
+            r['queries_requested'] = True
+        code, out = check(doctored(not_run))
+        self.assertEqual(code, 3, out)
+        self.assertIn('not compared with the S1 oracle', [x for x in lines(out, 'PASS') if ' E1 ' in x][0])
+
+    def test_a_form_without_the_queries_object_is_a_missing_section_and_fails_whatever_the_form_says_about_the_step(self):
+        # the object itself is a required section (the gate of the sections, not Q1): a form that drops it fails there, also where it says that the query set was switched off
+        self.failing(doctored(lambda r: r.pop('queries')), 'Q', "missing section 'queries'")
+        self.failing(doctored(lambda r: (r.pop('queries'), r.__setitem__('queries_requested', False))), 'Q', "missing section 'queries'")
+        self.failing(doctored(lambda r: r.__setitem__('queries', None)), 'Q', "missing section 'queries'")
+
     def test_the_memory_of_the_engine_step_is_reported_and_never_a_fail(self):
         out = self.passing(doctored(lambda r: r['engine'].__setitem__('independent', {'rssanon_peak_mb': 99_999.0})), 'E2')
         self.assertIn('REPORTED', out)
