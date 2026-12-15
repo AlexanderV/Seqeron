@@ -67,14 +67,11 @@ def run_rows(run_dir, tag_filter):
         f = line.split()
         if len(f) >= 5 and f[0] != 'header':
             rows.append([kind, n, profile, f'section:{f[1]}', f[4], f[3], ''])
-    try:
-        lib = read_first(os.path.join(run_dir, 'libsais.out'))
-        if read_first(os.path.join(run_dir, 'libsais.rc')) == '0' and 'sa_hashes_equal 1' in lib and 'lcp_hashes_equal 1' in lib:
-            m = re.search(r'^G2\.4 libsais_sa_sha256\s+(\w+)', lib, re.M)
-            if m:
-                rows.append([kind, n, profile, 'sa_libsais', m.group(1), str(int(n) * 4), ''])
-    except OSError:
-        pass
+    lib = read_first(os.path.join(run_dir, 'libsais.out'))
+    if read_first(os.path.join(run_dir, 'libsais.rc')) == '0' and 'sa_hashes_equal 1' in lib and 'lcp_hashes_equal 1' in lib:
+        m = re.search(r'^G2\.4 libsais_sa_sha256\s+(\w+)', lib, re.M)
+        if m:
+            rows.append([kind, n, profile, 'sa_libsais', m.group(1), str(int(n) * 4), ''])
     return rows
 
 
@@ -89,9 +86,6 @@ def write_s2_table(table_path, runs_rows, source, fresh):
     for rows in runs_rows:
         keep[(rows[0][0], rows[0][1], rows[0][2])] = rows
 
-    def order(row):
-        item = row[3]
-        return (S2_ITEM_ORDER.get(item, 2), 0 if item.startswith('section:') else 1)
     lines = ['# reference_hashes_s2.tsv: written by s2.sh refs (s1b_refs.py --stage s2) from verified runs; never edited by hand. Deterministic: sorted, no time, no path.', f'# source: {source}', '\t'.join(S2_HEAD)]
     for key in sorted(keep, key=lambda k: (k[0], int(k[1]), k[2])):
         rows = keep[key]

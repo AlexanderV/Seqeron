@@ -159,6 +159,9 @@ class FormTests(Base):
         self.assertIn('sections', out)
         self.failing(doctored(lambda r: r.pop('engine')), 'E', "missing section 'engine'")
 
+    def test_a_missing_queries_section_is_a_fail_and_no_crash(self):
+        self.failing(doctored(lambda r: r.pop('queries')), 'Q', "missing section 'queries'")
+
     def test_without_the_reader_the_engine_is_not_required_and_the_structure_level_is_not_applicable(self):
         def off(r):
             r.pop('engine')

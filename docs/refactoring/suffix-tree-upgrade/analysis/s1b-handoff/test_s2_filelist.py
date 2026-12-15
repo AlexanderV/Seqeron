@@ -205,6 +205,34 @@ class OfflineCheck(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertNotIn('not_in_the_image', ' '.join(problems))
 
+    def test_a_package_file_that_the_allow_list_drops_is_named_even_if_no_script_uses_it(self):
+        make_repo(self.root)
+        self.edit(f'{PKG}/helper.py', lambda t: t) if os.path.exists(os.path.join(self.root, PKG, 'helper.py')) else None
+        with open(os.path.join(self.root, PKG, 'helper.py'), 'w') as fh:
+            fh.write('x = 1\n')
+        subprocess.run(['git', '-C', self.root, 'add', '-A'], check=True)
+        self.edit(f'{PKG}/Dockerfile.dockerignore', lambda t: t + f'{PKG}/helper.py\n')
+        problems, _ = run(self.root)
+        self.named(problems, "the package file 'helper.py'")
+
+    def test_a_dockerfile_that_ends_in_a_continuation_line_is_read(self):
+        stages = FL.parse_dockerfile('FROM x AS a\nCOPY a b \\')
+        self.assertEqual(stages[0]['copies'], [(['a'], '/b', None)])
+
+    def test_without_git_the_checker_says_so(self):
+        from unittest import mock
+        import io
+        import contextlib
+        out = io.StringIO()
+        with mock.patch.object(FL.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a[0], 128, '', 'not a git repository')), contextlib.redirect_stdout(out):
+            self.assertEqual(FL.main([]), 2)
+        self.assertIn('needs the repository checkout', out.getvalue())
+        with tempfile.TemporaryDirectory() as d:
+            import shutil
+            shutil.copy(os.path.join(HERE, 's2_filelist.py'), d)
+            p = subprocess.run([sys.executable, '-I', os.path.join(d, 's2_filelist.py')], capture_output=True, text=True)
+            self.assertEqual(p.returncode, 2)
+
     def test_no_dockerfile_is_a_refusal(self):
         make_repo(self.root)
         problems, _ = FL.check(self.root, PKG, f'{PKG}/NoDockerfile', f'{PKG}/Dockerfile.dockerignore')
@@ -247,6 +275,13 @@ class Pieces(unittest.TestCase):
         self.assertIn(('/src/analysis/s1b-handoff', '/opt/s1b/analysis/s1b-handoff'), stages[2]['cps'])
         self.assertEqual(stages[1]['entrypoint'], '/opt/s1b/analysis/s1b-handoff/s2.sh')
         self.assertTrue(any('*.sh' in c for c in stages[1]['chmod']))
+
+    def test_a_double_star_at_the_end_of_a_pattern_crosses_directories(self):
+        rx = FL.glob_re('a/**')
+        self.assertTrue(rx.match('a/b/c/d.txt'))
+        self.assertFalse(rx.match('b/a/c'))
+        self.assertTrue(FL.glob_re('**/obj').match('x/y/obj'))
+        self.assertTrue(FL.glob_re('**/obj').match('obj'))
 
     def test_matching_of_copy_sources(self):
         tracked = ['a/b.txt', 'a/c/d.txt', 'e.txt', 'ab/f.txt']

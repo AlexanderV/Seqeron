@@ -337,6 +337,13 @@ class RefsTests(unittest.TestCase):
         self.assertNotIn('prot\t5', fresh)
         self.assertIn('dna\t', fresh)
 
+    def test_a_directory_without_a_readable_run_json_is_skipped(self):
+        make_run(self.data, label='dna-n1000000')
+        os.makedirs(os.path.join(self.data, 'runs', 'empty'))
+        put(os.path.join(self.data, 'runs', 'broken', 'run.json'), '{not json')
+        code, out, text = refs(self.data)
+        self.assertIn('1 verified run', out)
+
     def test_no_run_is_a_failure_exit_code(self):
         code, out, text = refs(self.data)
         self.assertEqual(code, 1)

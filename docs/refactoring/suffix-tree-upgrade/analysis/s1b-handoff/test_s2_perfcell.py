@@ -69,6 +69,28 @@ class Figures(unittest.TestCase):
         open(self.path('null'), 'w').close()
         self.assertIsNone(PC.summarize(self.path('ab'), self.path('null'), 'h', 's', 1, {})['null'])
 
+    def test_the_host_line_is_read_from_lscpu_and_dotnet(self):
+        from unittest import mock
+
+        def fake(cmd, **kw):
+            if cmd[0] == 'lscpu':
+                return subprocess.CompletedProcess(cmd, 0, 'Architecture:  aarch64\nModel name:    Apple M\nModel:         5\nStepping:      r1p1\nL3 cache:      16 MiB\nCPU(s):        8\n', '')
+            if cmd[0] == 'uname':
+                return subprocess.CompletedProcess(cmd, 0, '6.1.0\n', '')
+            return subprocess.CompletedProcess(cmd, 0, 'Microsoft.AspNetCore.App 10.0.1 [x]\nMicrosoft.NETCore.App 10.0.3 [/usr/share/dotnet]\n', '')
+        with mock.patch.object(PC.subprocess, 'run', fake):
+            h = PC.host()
+        self.assertEqual(h, {'cpu_name': 'Apple M', 'cpu_model': '5', 'stepping': 'r1p1', 'l3': '16 MiB', 'cores': '8', 'kernel': '6.1.0', 'runtime': '10.0.3', 'arch': 'aarch64'})
+
+    def test_a_machine_without_lscpu_or_dotnet_gives_unknown(self):
+        from unittest import mock
+
+        def fake(cmd, **kw):
+            raise OSError('not found')
+        with mock.patch.object(PC.subprocess, 'run', fake):
+            h = PC.host()
+        self.assertEqual({v for k, v in h.items()}, {'unknown'})
+
     def test_the_host_has_every_key_even_without_lscpu(self):
         h = PC.host()
         for key in ('cpu_name', 'cpu_model', 'stepping', 'l3', 'cores', 'kernel', 'runtime', 'arch'):

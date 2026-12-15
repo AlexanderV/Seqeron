@@ -217,6 +217,9 @@ class Generator(unittest.TestCase):
         with self.assertRaises(ValueError):
             FA.make(self.text, os.path.join(self.d, 'y.fa'), records=0)
 
+    def test_make_without_its_options_is_a_usage_error(self):
+        self.assertEqual(subprocess.run([sys.executable, '-I', os.path.join(HERE, 's2_fasta.py'), 'make', '--records', '3'], capture_output=True, text=True).returncode, 2)
+
     def test_the_command_line_makes_and_prints(self):
         out = os.path.join(self.d, 'cli.fa')
         p = subprocess.run([sys.executable, '-I', os.path.join(HERE, 's2_fasta.py'), 'make', '--text', self.text, '--out', out, '--records', '4'], capture_output=True, text=True)
@@ -334,6 +337,42 @@ class SectionReader(unittest.TestCase):
         rows = run('tsv', path, 'dna', '10', 'full').stdout.splitlines()
         self.assertEqual(rows[0].split('\t')[:5], ['dna', '10', 'full', 'section:TEXT', hashlib.sha256(b'T' * 5).hexdigest()])
         self.assertEqual(run('tsv', path).returncode, 2)
+
+    def test_the_compare_command(self):
+        path = self.write(container(minor=1, docmap=[('a', 0), ('bb', 4)]))
+        tsv = os.path.join(os.path.dirname(path), 'r.tsv')
+        run = lambda *a: subprocess.run([sys.executable, '-I', os.path.join(HERE, 's2_sections.py'), *a], capture_output=True, text=True)  # noqa: E731
+        with open(tsv, 'w') as fh:
+            fh.write(f'0\t{"a".encode().hex()}\t0\t4\n1\t{"bb".encode().hex()}\t4\t6\n')
+        p = run('compare-docmap', path, tsv)
+        self.assertEqual((p.returncode, json.loads(p.stdout)['equal']), (0, True))
+        with open(tsv, 'w') as fh:
+            fh.write(f'0\t{"a".encode().hex()}\t0\t5\n')
+        p = run('compare-docmap', path, tsv)
+        self.assertEqual((p.returncode, json.loads(p.stdout)['equal']), (3, False))
+        self.assertEqual(run('compare-docmap', path).returncode, 2)
+
+    def test_a_header_that_cannot_be_read_and_a_section_that_runs_past_the_end(self):
+        bad = bytearray(container())
+        struct.pack_into('<q', bad, 40, 256)          # the table offset is not 128
+        with self.assertRaises(SE.FormatError) as e:
+            SE.section_hashes(self.write(bytes(bad)))
+        self.assertIn('unreadable header', str(e.exception))
+        long_section = bytearray(container())
+        struct.pack_into('<q', long_section, 128 + 16, 10_000_000)       # the first section is far longer than the file
+        with self.assertRaises(SE.FormatError) as e:
+            SE.section_hashes(self.write(bytes(long_section)))
+        self.assertIn('short read', str(e.exception))
+
+    def test_name_offsets_that_do_not_ascend_are_refused(self):
+        data = bytearray(container(docmap=[('a', 0), ('bb', 4)]))
+        # the DOCMAP payload starts at 8192 + 4096 (the TEXT section is first): START[2], NAME[3]; make NAME[1] smaller than NAME[0]
+        header = struct.unpack_from('<iiqq', data, 128 + 64)
+        off = header[2]
+        struct.pack_into('<I', data, off + 4 * 2 + 4, 0xFFFFFFF0)
+        with self.assertRaises(SE.FormatError) as e:
+            SE.decode_docmap(self.write(bytes(data)))
+        self.assertIn('not ascending', str(e.exception))
 
     def test_a_crc_binary_that_disagrees_is_reported_and_exit_code_3(self):
         path = self.write(container())

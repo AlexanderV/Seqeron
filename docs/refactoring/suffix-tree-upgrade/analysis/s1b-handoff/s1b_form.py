@@ -212,11 +212,6 @@ FORM_VERSION_S2 = 2
 ENGINE_OPS = ['open', 'oracle', 'count', 'exists', 'locate', 'paging', 'enumerate', 'int32', 'lrs', 'descent', 'parent_child', 'suffix_link', 'suffixat', 'lcpat', 'rankof', 'lcp', 'lca', 'traverse', 'walk']
 
 
-def read_tsv_rows(path):
-    """the lines of a TSV file as lists of fields (a missing file: an empty list)"""
-    return [line.split('\t') for line in read_text(path).splitlines() if line.strip()]
-
-
 def sections_section(runroot):
     """sections.tsv of s2_sections.py hash: `kind NAME offset length sha256 [crc ...]` and the header line; sections_level.out is the Sections level of the product (the CRC-32C of every section)"""
     path = os.path.join(runroot, 'sections.tsv')

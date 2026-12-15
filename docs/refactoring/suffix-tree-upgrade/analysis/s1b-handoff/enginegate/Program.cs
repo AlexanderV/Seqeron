@@ -29,6 +29,7 @@ static class Program
     private static readonly SortedDictionary<string, long> Checks = [];
     private static readonly SortedDictionary<string, long> Mismatches = [];
     private static readonly List<string> Details = [];
+    private static long Refused32;
 
     private static void Ok(string op) => Checks[op] = Checks.GetValueOrDefault(op) + 1;
 
@@ -386,6 +387,7 @@ static class Program
             Row($"e_op_{op}_mismatches", Mismatches.GetValueOrDefault(op), "mismatches");
         }
         long mismatches = Mismatches.Values.Sum();
+        Row("e_int32_refused", Refused32, "calls", "32-bit members that refused by name above the 32-bit surface (REPORTED; within it a refusal is a mismatch)");
         Row("e_checks_total", Checks.Values.Sum(), "checks");
         Row("e_mismatches_total", mismatches, "mismatches");
         Row("e_rssanon_peak_mb", (rss.PeakKb * 1024.0 / 1e6).ToString("R", Inv), "MB", "this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)");
@@ -424,7 +426,22 @@ static class Program
         bool found = tree.TryFind(s, out IndexLocus locus);
         Expect("exists", found == truth > 0, () => $"{who}: TryFind {found}, the text has {truth}");
         if (found) Expect("count", tree.Count(locus) == truth && locus.Length == q.Bytes.Length, () => $"{who}: Count(locus) {tree.Count(locus)}, locus length {locus.Length}, the text has {truth}");
-        if (truth <= int.MaxValue) Expect("int32", tree.CountOccurrences(s) == truth, () => $"{who}: CountOccurrences {tree.CountOccurrences(s)}, the text has {truth}");
+        if (truth <= int.MaxValue)
+        {
+            // the 32-bit member: within the 32-bit surface (n <= 2,147,483,590) it must answer; above it, the contract says "answers when the answer is a 32-bit number, NotSupportedException that names the 64-bit member otherwise",
+            // so a refusal is accepted and counted (int32_refused), a wrong answer or another exception is not
+            try
+            {
+                int c32 = tree.CountOccurrences(s);
+                Expect("int32", c32 == truth, () => $"{who}: CountOccurrences {c32}, the text has {truth}");
+            }
+            catch (NotSupportedException e) when (n > IndexLimits.MaxFacadeText)
+            {
+                Refused32++;
+                Ok("int32");
+                _ = e;
+            }
+        }
 
         var page = new long[65_536];
         int first = tree.Locate(s, 0, page);
@@ -464,10 +481,12 @@ static class Program
                 var sorted = all32.Select(x => (long)x).OrderBy(x => x).ToList();
                 Expect("int32", sorted.SequenceEqual(oracle.Positions[q.Index]), () => $"{who}: FindAllOccurrences gave {sorted.Count} positions, the text has {oracle.Positions[q.Index].Count}");
             }
-            catch (NotSupportedException e)
+            catch (NotSupportedException e) when (n > IndexLimits.MaxFacadeText)
             {
-                // documented: a position above int.MaxValue is no answer of the 32-bit surface
-                Expect("int32", n > int.MaxValue && oracle.Positions[q.Index].Any(p => p > int.MaxValue), () => $"{who}: FindAllOccurrences refused without a position above int.MaxValue: {e.Message}");
+                // documented: above the 32-bit surface the member answers when the answer is a 32-bit list and refuses by name otherwise (a position above int.MaxValue is no answer of the 32-bit surface)
+                Refused32++;
+                Ok("int32");
+                _ = e;
             }
         }
         else

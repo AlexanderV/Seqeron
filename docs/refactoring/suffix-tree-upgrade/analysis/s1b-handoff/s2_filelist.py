@@ -232,8 +232,6 @@ def check(root, package_dir, dockerfile_rel, ignore_rel, tracked=None):
                 kept = [f for f in hits if not excluded(f, pats)]
                 if not kept:
                     problems.append(f"COPY of '{src}' in stage {st['name']}: all {len(hits)} file(s) are removed by {os.path.basename(ignore_rel)}")
-                elif len(hits) == 1 and len(kept) == 0:
-                    problems.append(f"COPY of '{src}': removed by the allow-list")
     facts['copy_sources'] = copies
 
     # 2: the published projects
