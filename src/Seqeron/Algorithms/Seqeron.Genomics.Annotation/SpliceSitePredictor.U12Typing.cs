@@ -45,6 +45,15 @@ public static partial class SpliceSitePredictor
         /// <summary>Data-derived default thresholds (embedded model).</summary>
         public static U12TypingThresholds Default => U12ModelHolder.Model.DefaultThresholds;
 
+        /// <summary>Thresholds of a named operating point (<see cref="U12TypingPreset"/>).</summary>
+        /// <exception cref="ArgumentOutOfRangeException">Undefined preset value.</exception>
+        public static U12TypingThresholds FromPreset(U12TypingPreset preset) => preset switch
+        {
+            U12TypingPreset.Balanced => Default,
+            U12TypingPreset.Strict => new U12TypingThresholds(9.0, 6.0),
+            _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown U12 typing preset."),
+        };
+
         /// <summary>
         /// Legacy-compatible thresholds from a 0-1 site score: both log-odds must exceed
         /// <c>log2(p / (1 - p))</c> (the bits whose <see cref="U12SiteScore"/> is <paramref name="minSiteScore"/>);
@@ -66,18 +75,18 @@ public static partial class SpliceSitePredictor
 
         /// <summary>
         /// Thresholds from optional overrides: the legacy 0-1 site score (<see cref="FromSiteScore"/>) when given,
-        /// else <see cref="Default"/>; then the explicit bit thresholds (when given) replace the donor / branch part.
+        /// else the <paramref name="preset"/> (default <see cref="Default"/>); then the explicit bit thresholds (when given) replace the donor / branch part.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">A site score or a bit threshold is NaN.</exception>
         public static U12TypingThresholds Resolve(
             double? minSiteScore = null, double? donorBits = null, double? branchBits = null,
-            bool requireCompatibleTermini = true)
+            bool requireCompatibleTermini = true, U12TypingPreset? preset = null)
         {
             if (donorBits is double nd && double.IsNaN(nd))
                 throw new ArgumentOutOfRangeException(nameof(donorBits), donorBits, "Donor bits must be a number.");
             if (branchBits is double nb && double.IsNaN(nb))
                 throw new ArgumentOutOfRangeException(nameof(branchBits), branchBits, "Branch bits must be a number.");
-            var t = minSiteScore is double p ? FromSiteScore(p) : Default;
+            var t = minSiteScore is double p ? FromSiteScore(p) : FromPreset(preset ?? U12TypingPreset.Balanced);
             return t with
             {
                 DonorBits = donorBits ?? t.DonorBits,
@@ -85,6 +94,18 @@ public static partial class SpliceSitePredictor
                 RequireCompatibleTermini = requireCompatibleTermini,
             };
         }
+    }
+
+    /// <summary>Named U12 typing operating points (<see cref="U12TypingThresholds.FromPreset"/>).</summary>
+    public enum U12TypingPreset
+    {
+        /// <summary>Cross-validation operating point (<see cref="U12TypingThresholds.Default"/>: donor &gt; 7.0, branch &gt; 0.75 bits;
+        /// out-of-fold sensitivity 94.0%, 2 false positives in 30,000 U2 introns).</summary>
+        Balanced = 0,
+
+        /// <summary>Fewer U12-like decoys in raw donor x acceptor scans: donor &gt; 9, branch &gt; 6 bits
+        /// (measured out-of-fold sensitivity 78.9%).</summary>
+        Strict = 1,
     }
 
     /// <summary>
