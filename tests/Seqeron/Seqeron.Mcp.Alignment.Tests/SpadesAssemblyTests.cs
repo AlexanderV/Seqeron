@@ -200,14 +200,14 @@ public class SpadesAssemblyTests
             new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false }, lib);
         var tool = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, pairedInsertSizeDeviation: 15);
         Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
-        Assert.That(tool.Contigs, Has.Count.EqualTo(1));
+        Assert.That(tool.Contigs, Has.Length.EqualTo(1));
         Assert.That(tool.Contigs[0].Length, Is.EqualTo(500));
         // without a library: two contigs; gap_closer_enable false: the same
-        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false).Contigs, Has.Count.EqualTo(2));
-        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserEnabled: false).Contigs, Has.Count.EqualTo(2));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false).Contigs, Has.Length.EqualTo(2));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserEnabled: false).Contigs, Has.Length.EqualTo(2));
         // weight_threshold, minimal_intersection and positions are bound one to one
-        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserWeightThreshold: 3.0).Contigs, Has.Count.EqualTo(2));
-        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserMinimalIntersection: 13).Contigs, Has.Count.EqualTo(2));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserWeightThreshold: 3.0).Contigs, Has.Length.EqualTo(2));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserMinimalIntersection: 13).Contigs, Has.Length.EqualTo(2));
         var late = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserBeforeRawSimplify: false, gapCloserBeforeSimplify: true, gapCloserAfterSimplify: false);
         Assert.That(late.Contigs, Is.EqualTo(core.Contigs));
         // explicit mate indices and orientation
