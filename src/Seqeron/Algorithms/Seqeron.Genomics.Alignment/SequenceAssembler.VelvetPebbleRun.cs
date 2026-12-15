@@ -1,0 +1,148 @@
+namespace Seqeron.Genomics.Alignment;
+
+public static partial class SequenceAssembler
+{
+    /// <summary>The Velvet node graph after the cleaning and cut-off stages of <c>run2.c</c> and its unique-node flags, what the Pebble rounds start from (test hook of the oracle).</summary>
+    internal sealed record VelvetPebbleInput(VelvetGraph Graph, double ExpectedCoverage, double CoverageCutoff, bool[] Dubious);
+
+    /// <summary>
+    /// <c>run2.c</c> up to <c>readCoherentGraph</c> on a read set, with read tracking: the read-order graph (<see cref="VelvetReadGraphBuilder"/>), with <paramref name="cleanGraph"/> the Tour Bus
+    /// (<c>correctGraph</c>: Tour Bus, <c>concatenateGraph</c>, <c>clipTipsHard</c>), <c>estimated_cov</c> for <c>-exp_cov auto</c> / <c>-cov_cutoff auto</c>, the cut-off removal that denounces dubious
+    /// reads, <c>clipTipsHard</c>, <c>readCoherentGraph</c> (<c>isUniqueSolexa</c>, <c>renumberNodes</c>). Every <c>concatenateGraph</c> renumbers the nodes as Velvet's does.
+    /// </summary>
+    internal static VelvetPebbleInput PrepareVelvetPebbleGraph(
+        IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff)
+    {
+        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph, 2L * k, out _, out _, readTracking: true);
+        if (cleanGraph)
+        {
+            var tourBus = new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true };
+            tourBus.RunTourBus();
+            graph.ConcatenateGraph(true);
+            new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true }.ClipTipsHard(2L * k);
+        }
+
+        double cov = expectedCoverage ?? graph.EstimatedCoverage();
+        double cutoff = coverageCutoff;
+        if (cutoff <= 0 && autoCoverageCutoff)
+            cutoff = graph.EstimatedCoverage() / 2;   // run2.c: estimated_cov / 2 either way, taken on this graph before the cut-off removal
+        var dubious = new bool[folded.Count];
+        graph.RemoveLowCoverageNodes(cutoff, true, dubious);
+        if (cleanGraph)
+            new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true }.ClipTipsHard(2L * k);
+        if (cov > 0)
+        {
+            // readCoherentGraph: identifyUniqueNodes (isUniqueSolexa), renumberNodes
+            foreach (var node in graph.LiveNodes())
+            {
+                bool unique = false;
+                long length = node.Length;
+                if (length > 50)
+                {
+                    double density = node.Coverage / (double)length;
+                    double probability = 0.693147 / 2 + length / (2 * cov) * (cov * cov - density * density / 2);
+                    unique = probability > 5;
+                }
+
+                node.Unique = node.Twin.Unique = unique;
+            }
+
+            graph.RenumberNodes();
+        }
+
+        return new VelvetPebbleInput(graph, cov, cutoff, dubious);
+    }
+
+    /// <summary>
+    /// Velvet's Pebble on the node graph (<see cref="VelvetPebble"/>), the whole <c>velvetg</c> run on the read set: <see cref="PrepareVelvetPebbleGraph"/>, <c>createReadPairingArray</c>,
+    /// <c>detachDubiousReads</c>, <c>activateGapMarkers</c>, 1 + (paired libraries) rounds of <c>exploitShortReadPairs</c>, <c>concatenateGraph</c>, then the contigs as
+    /// <c>exportLongNodeSequences</c> writes them: nodes of at least <c>minContigKmerLength</c> k-mers (<c>run2.c</c>: k when the minimum contig length is below 2k, else length − k + 1),
+    /// <c>expandNode</c> with N over the gap markers.
+    /// </summary>
+    internal static IReadOnlyList<string> RunVelvetPebble(
+        IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage, int minPairCount, double pairedExpFraction,
+        int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection)
+    {
+        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff);
+        var graph = input.Graph;
+        if (input.ExpectedCoverage > 0)
+        {
+            var setup = new VelvetPebble.Setup
+            {
+                Categories = new int[folded.Count],
+                Mates = Enumerable.Repeat(-1, folded.Count).ToArray(),
+                Dubious = input.Dubious,
+                MinPairCount = minPairCount,
+                PairedExpFraction = pairedExpFraction,
+                SingleReads = singleReadConnections,
+                ForceJumps = scaffolding,
+                LocalCorrection = localCorrection,
+            };
+            for (int lib = 0; lib < libraries.Count; lib++)
+            {
+                var l = libraries[lib];
+                setup.Auto[lib] = l.InsertLength is null;
+                // run2.c: an unset insert length stays -1; a given one without deviation gets insert / 10 (Coordinate division)
+                setup.InsertLength[lib] = l.InsertLength is { } v ? (long)v : -1;
+                if (l.InsertLength is null)
+                    setup.InsertDeviation[lib] = -1;
+                else
+                    setup.InsertDeviation[lib] = l.InsertStdDev is { } sd ? (long)sd : (long)l.InsertLength.Value / 10;
+                setup.Shadow[lib] = l.MatePair;
+                foreach (var (a, b) in l.Pairs)
+                {
+                    setup.Mates[a] = b;
+                    setup.Mates[b] = a;
+                    setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;
+                }
+            }
+
+            // detachDubiousReads
+            for (int index = 0; index < folded.Count; index++)
+            {
+                if (!setup.Dubious[index] || setup.Categories[index] % 2 == 0)
+                    continue;
+                int pair = setup.Mates[index];
+                setup.Categories[index] = setup.Categories[index] / 2 * 2;
+                if (pair >= 0)
+                    setup.Categories[pair] = setup.Categories[pair] / 2 * 2;
+            }
+
+            graph.ActivateGapMarkers();
+            int rounds = 1 + libraries.Count(l => l.Pairs.Count > 0);
+            var pebble = new VelvetPebble(graph, setup);
+            for (; rounds > 0; rounds--)
+                pebble.ExploitShortReadPairs();
+        }
+
+        graph.ConcatenateGraph(true);
+        int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
+        return ExportVelvetContigs(graph, minKmers);
+    }
+
+    /// <summary><c>exportLongNodeSequences</c>: the node texts (first k characters from the twin descriptor, the rest from the descriptor), N over the gap markers, strand-canonical, longest first.</summary>
+    internal static List<string> ExportVelvetContigs(VelvetGraph graph, int minKmers)
+    {
+        int k = graph.WordLength;
+        var contigs = new List<string>();
+        foreach (var node in graph.LiveNodes())
+        {
+            if (node.Length < minKmers || node.Length < k)
+                continue;
+            var chars = graph.ExpandNode(node).ToCharArray();
+            var gap = graph.GetGap(node);
+            for (int position = k; position < chars.Length; position++)
+            {
+                long index = position - k + 1;
+                while (gap != null && index >= gap.Position + gap.Length)
+                    gap = gap.Next;
+                if (gap != null && index >= gap.Position)
+                    chars[position] = 'N';
+            }
+
+            contigs.Add(CanonicalKmer(new string(chars)));
+        }
+
+        return contigs.OrderByDescending(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).ToList();
+    }
+}

@@ -154,13 +154,16 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>buildQueryProfileLocalSseU8</c>: bias = −(the most negative score of the profile over the reference characters A C G T N).</summary>
-        private int ComputeBias()
+        private int ComputeBias() => LocalBias(_read, _pen, _o);
+
+        /// <summary><c>buildQueryProfileLocalSseU8</c> bias of a read (shared with the checkpointed gather fill).</summary>
+        internal static int LocalBias(string read, int[] penalties, ReadPlacementOptions options)
         {
             int most = 0;
-            for (int i = 0; i < _l; i++)
+            for (int i = 0; i < read.Length; i++)
             {
-                bool acgt = IsUnambiguousBase(_read[i]);
-                int worst = acgt ? Math.Max(_pen[i], _o.NPenalty) : _o.NPenalty;
+                bool acgt = IsUnambiguousBase(read[i]);
+                int worst = acgt ? Math.Max(penalties[i], options.NPenalty) : options.NPenalty;
                 if (worst > most) most = worst;
             }
 

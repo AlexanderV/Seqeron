@@ -72,6 +72,18 @@ public static partial class SequenceAssembler
         /// <summary><c>--seed</c>: global random seed mixed into every read's seed (default 0).</summary>
         public uint GlobalSeed { get; init; }
 
+        /// <summary>
+        /// <c>--cp-min</c> (<c>cminlen</c>, default 2000): reads of at least this many bases use the checkpointed fill and the mini-fill tracer
+        /// (<c>aligner_bt.cpp</c>) instead of the full-matrix backtrace. Set to <see cref="int.MaxValue"/> to disable.
+        /// </summary>
+        public int CheckpointMinLength { get; init; } = 2000;
+
+        /// <summary><c>--cp-ival</c> (<c>cpow2</c>, default 4): a checkpoint every 1 &lt;&lt; this many diagonals / rows / columns (1..16).</summary>
+        public int CheckpointPow2 { get; init; } = 4;
+
+        /// <summary><c>--tri</c> (<c>doTri</c>, default false): triangular mini-fills instead of squares.</summary>
+        public bool CheckpointTriangles { get; init; }
+
         internal void Validate()
         {
             if (SeedLength is < 1 or > 32) throw new ArgumentException("SeedLength: -L must be within [1, 32].");
@@ -84,6 +96,8 @@ public static partial class SequenceAssembler
             if (MaxHalf < 0) throw new ArgumentException("MaxHalf: --dpad must be >= 0.");
             if (Tighten is < 0 or > 3) throw new ArgumentException("Tighten: must be within [0, 3].");
             if (SeedBoostThreshold < 0) throw new ArgumentException("SeedBoostThreshold: must be >= 0.");
+            if (CheckpointMinLength < 1) throw new ArgumentException("CheckpointMinLength: cminlen must be >= 1.");
+            if (CheckpointPow2 is < 1 or > 16) throw new ArgumentException("CheckpointPow2: cpow2 must be within [1, 16].");
         }
 
         /// <summary><c>-L</c> in effect: the explicit value or the preset of the mode (<c>--sensitive-local</c> 20, <c>--sensitive</c> 22).</summary>
@@ -1023,7 +1037,7 @@ public static partial class SequenceAssembler
                         int[] pens = fw ? st.PenFw : st.PenRc;
                         st.ExDps++;
                         if (st.Pair is not null) dpFail++;
-                        results = NextAlignments(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, minsc, fw,
+                        results = NextAlignments(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, h, minsc, fw,
                             o.NCeilFor(L), 8 * L + 8, (int)triml, maxgap, 3 * maxgap, () => st.MinSc, rnd).GetEnumerator();
                         any = results.MoveNext();
                         if (st.Pair is null)
@@ -1087,9 +1101,18 @@ public static partial class SequenceAssembler
     /// <c>minsc &gt;= -254</c>) or <c>rnd.init(reseed)</c> (16-bit), so the read's random stream afterwards depends on the number of attempts only.
     /// </summary>
     private static IEnumerable<GappedHit> NextAlignments(
-        string oriented, int[] pens, string reference, int ws, int we, ReadPlacementOptions o, int minsc, bool fw, int nCeil, int cap,
+        string oriented, int[] pens, string reference, int ws, int we, ReadPlacementOptions o, Bowtie2SearchOptions h, int minsc, bool fw, int nCeil, int cap,
         int triml, int corel, int corer, Func<int> minscNow, Bowtie2RandomSource rnd)
     {
+        if (oriented.Length >= h.CheckpointMinLength)
+        {
+            // SwAligner::align / nextAlignment `checkpointed = rdlen >= cperMinlen_`: gather fill + mini-fill tracer (aligner_bt.cpp)
+            var ck = new BowtieCheckpointDp(oriented, pens, reference, ws, we, o, h, nCeil, triml, corel, corer);
+            foreach (var hit in ck.Alignments(!fw, minsc, minscNow, cap, rnd))
+                yield return hit;
+            yield break;
+        }
+
         if (o.IsLocal)
         {
             var local = new BowtieLocalDp(oriented, pens, reference, ws, we, o);

@@ -41,7 +41,7 @@ public class SequenceAssembler_PebbleExtensions_Tests
     private static IReadOnlyList<string> Run(JsonElement row, bool? single = null, bool? jumps = null) =>
         ResolveRepeatsWithLibraries(Reads(row), Libraries(row), row.GetProperty("k").GetInt32(), row.GetProperty("expCov").GetDouble(),
             row.GetProperty("minPair").GetInt32(), row.GetProperty("frac").GetDouble(), 0,
-            single ?? row.GetProperty("single").GetBoolean(), jumps ?? row.GetProperty("jumps").GetBoolean());
+            single ?? row.GetProperty("single").GetBoolean(), jumps ?? row.GetProperty("jumps").GetBoolean(), velvetGraph: false);
 
     private static List<string> Want(JsonElement row) => row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).ToList();
 
@@ -129,9 +129,9 @@ public class SequenceAssembler_PebbleExtensions_Tests
             var libs = Libraries(row);
             if (libs.Count != 1) continue;
             var viaPairs = ResolveRepeatsWithReadPairs(Reads(row), libs[0].Pairs, row.GetProperty("k").GetInt32(), libs[0].InsertLength!.Value, libs[0].InsertStdDev!.Value,
-                row.GetProperty("expCov").GetDouble(), singleReadConnections: false, scaffolding: false);
+                row.GetProperty("expCov").GetDouble(), singleReadConnections: false, scaffolding: false, velvetGraph: false);
             var viaLibs = ResolveRepeatsWithLibraries(Reads(row), libs, row.GetProperty("k").GetInt32(), row.GetProperty("expCov").GetDouble(),
-                singleReadConnections: false, scaffolding: false);
+                singleReadConnections: false, scaffolding: false, velvetGraph: false);
             Assert.That(viaPairs, Is.EqualTo(viaLibs));
         }
     }
@@ -151,7 +151,7 @@ public class SequenceAssembler_PebbleExtensions_Tests
                     flipped[a] = Rc(flipped[a]);
             int k = row.GetProperty("k").GetInt32();
             double e = row.GetProperty("expCov").GetDouble();
-            Assert.That(ResolveRepeatsWithLibraries(reads, libs, k, e), Is.EqualTo(ResolveRepeatsWithLibraries(flipped, libsSs, k, e)));
+            Assert.That(ResolveRepeatsWithLibraries(reads, libs, k, e, velvetGraph: false), Is.EqualTo(ResolveRepeatsWithLibraries(flipped, libsSs, k, e, velvetGraph: false)));
         }
     }
 

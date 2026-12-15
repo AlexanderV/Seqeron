@@ -389,7 +389,7 @@ public static partial class SequenceAssembler
                 {
                     string oread = ofw ? ost.Read : ost.Rc;
                     int[] opens = ofw ? ost.PenFw : ost.PenRc;
-                    results = NextAlignments(oread, opens, ctx.Upper, (int)rl, (int)rr + 1, o, ominscCur, ofw,
+                    results = NextAlignments(oread, opens, ctx.Upper, (int)rl, (int)rr + 1, o, h, ominscCur, ofw,
                         o.NCeilFor((int)ordlen), (int)(8 * ordlen + 8), (int)triml, (int)maxgap, (int)(refr - refl + 1 - maxgap - 1), () => ominscCur, ost.Rnd);
                 }
             }

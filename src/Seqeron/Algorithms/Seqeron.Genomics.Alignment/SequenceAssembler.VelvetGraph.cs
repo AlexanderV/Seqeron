@@ -12,7 +12,7 @@ public static partial class SequenceAssembler
     /// (<see cref="UnitigGraph.ToVelvetGraph"/>) gives a graph without read markers and without read starts, which is the graph
     /// <c>velvetg</c> has when read tracking is off; the only markers that ever exist are the two path markers of <c>comparePaths</c>.
     /// </summary>
-    internal sealed class VelvetGraph
+    internal sealed partial class VelvetGraph
     {
         internal sealed class Arc
         {
@@ -49,9 +49,9 @@ public static partial class SequenceAssembler
             public bool Status;
         }
 
-        private readonly Node?[] _nodes;
+        private Node?[] _nodes;
 
-        public int NodeCount { get; }
+        public int NodeCount { get; private set; }
         public int WordLength { get; }
 
         public VelvetGraph(int nodeCount, int wordLength)
@@ -515,6 +515,8 @@ public static partial class SequenceAssembler
             {
                 currentNode = currentNode.FirstArc!.Destination;
                 ConcatenateReadStarts(nodeA, currentNode);
+                AppendNodeGaps(nodeA, currentNode);
+                nodeA.Unique = nodeA.Twin.Unique = nodeA.Unique || currentNode.Unique;
                 IncrementCoverage(nodeA, currentNode.Coverage);
                 AppendDescriptors(nodeA, currentNode);
             }
@@ -537,7 +539,7 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>concatenateGraph</c>: merges every chain of simple nodes (note Velvet's loop bound <c>nodeIndex &lt; nodeCount</c>).</summary>
-        public void ConcatenateGraph()
+        public void ConcatenateGraph(bool renumber = false)
         {
             for (int index = 1; index < NodeCount; index++)
             {
@@ -559,10 +561,15 @@ public static partial class SequenceAssembler
                     ConcatenateStringOfNodes(twin);
                 }
             }
+
+            if (renumber)
+            {
+                RenumberNodes();
+                SortGapMarkers();
+            }
         }
 
-
-        // ------------------------------------------------------------------------------------------------ read starts (graph.c)
+// ------------------------------------------------------------------------------------------------ read starts (graph.c)
 
         /// <summary>Velvet's <c>ShortReadMarker</c>: the read, the coordinate of its first k-mer on the node (−1 = blurred) and the index of that k-mer in the read (−1 = blurred).</summary>
         internal readonly record struct ShortReadMarker(int ReadId, long Position, int Offset);
@@ -1024,7 +1031,7 @@ public static partial class SequenceAssembler
         /// <c>removeLowCoverageNodesAndDenounceDubiousReads</c> (the part that shapes the graph): every node (positive id order) whose <i>integer</i> quotient
         /// total coverage / length is below <paramref name="cutoff"/> is destroyed, <c>concatenateGraph</c>, the same pass again, <c>concatenateGraph</c>.
         /// </summary>
-        public void RemoveLowCoverageNodes(double cutoff)
+        public void RemoveLowCoverageNodes(double cutoff, bool renumber = false, bool[]? dubiousReads = null)
         {
             for (int pass = 0; pass < 2; pass++)
             {
@@ -1034,10 +1041,18 @@ public static partial class SequenceAssembler
                     if (node == null || node.Length == 0)
                         continue;
                     if (node.Coverage / node.Length < cutoff)
+                    {
+                        // removeNodeAndDenounceDubiousReads: every read that starts on the node or its twin is dubious
+                        if (dubiousReads != null && _nodeReads != null)
+                            foreach (var n in new[] { node, node.Twin })
+                                if (GetNodeReads(n) is { } array)
+                                    foreach (var marker in array)
+                                        dubiousReads[marker.ReadId - 1] = true;
                         DestroyNode(node);
+                    }
                 }
 
-                ConcatenateGraph();
+                ConcatenateGraph(renumber);
             }
         }
 

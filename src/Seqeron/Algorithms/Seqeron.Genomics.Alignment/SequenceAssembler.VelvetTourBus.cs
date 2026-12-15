@@ -93,7 +93,7 @@ public static partial class SequenceAssembler
         public void CorrectGraph(bool clipTips = true)
         {
             RunTourBus();
-            _graph.ConcatenateGraph();
+            _graph.ConcatenateGraph(RenumberOnConcatenate);
             if (clipTips)
                 ClipTipsHard();
         }
@@ -1945,7 +1945,7 @@ public static partial class SequenceAssembler
             while (modified)
             {
                 modified = false;
-                for (int index = 1; index <= _n; index++)
+                for (int index = 1; index <= _graph.NodeCount; index++)
                 {
                     var current = _graph.GetNode(index);
                     if (current == null)
@@ -1964,7 +1964,10 @@ public static partial class SequenceAssembler
                 }
             }
 
-            _graph.ConcatenateGraph();
+            _graph.ConcatenateGraph(RenumberOnConcatenate);
         }
+
+        /// <summary>Velvet's <c>concatenateGraph</c> ends with <c>renumberNodes</c> (ids shrink, <c>nodeCount</c> with them); the Pebble pipeline of <see cref="VelvetPebble"/> asks for it.</summary>
+        public bool RenumberOnConcatenate { get; set; }
     }
 }
