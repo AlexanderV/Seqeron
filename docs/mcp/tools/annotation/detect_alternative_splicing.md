@@ -21,7 +21,7 @@ a representative position, and a human-readable description.
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L1490](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1490)
+- Source: [SpliceSitePredictor.cs#L1467](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1467)
 
 ## Input Schema
 

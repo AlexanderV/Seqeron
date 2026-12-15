@@ -47,9 +47,13 @@ loses the full +2 range (`CAG|GCAAGU` → 448/548 = 0.818 vs 1.0 for `CAG|GUAAGU
 **MaxEntScan (opt-in, `DonorScoringModel.MaxEntScan`).** `ScoreDonorMaxEnt` (score5, bits) of the 9-nt window
 −3..+6; see [SPLICE-MAXENT5-001]. Confidence = 2^s/(1+2^s) (posterior at prior odds 1 of the log2 likelihood ratio).
 
-**U12-type donors.** Scored as the fraction of the 8 intron positions +1..+8 matching the U12 consensus
-`/RTATCCTY` (Sharp & Burge 1997; Burge et al. 1999; Hall & Padgett 1994 `ATATCCTT`). Both AT-AC and GT-AG
-U12 introns exist (Dietrich et al. 1997), so AT and GT starts are candidates.
+**U12-type donors.** Scored by the U12-vs-U2 log-likelihood ratio of the first 12 intron nucleotides
+(`U12DonorLogOdds`, bits): `sum_k log2(f_U12[k][b_k] / f_U2[k][b_k])` over add-0.5 smoothed position frequencies counted from
+the IAOD human introns (681 U12, 30,000 U2; Moyer et al. 2020, CC-BY; B11 F63, model and provenance in
+`Data/u12_typing_model.LICENSE.md`). The consensus `/RTATCCTY` (Sharp & Burge 1997; Burge et al. 1999; Hall & Padgett 1994
+`ATATCCTT`) emerges from the counts. Both AT-AC and GT-AG U12 introns exist (Dietrich et al. 1997), so AT and GT starts are
+candidates; one shared matrix serves both (separate subtype matrices were not better in cross-validation: AUC 0.99980 vs 0.99980).
+Reported `Score` = `Confidence` = `2^b/(1+2^b)` (posterior of U12 at equal prior), so `minScore` is on the 0-1 scale.
 
 ### 2.3 Modeling Assumptions
 
@@ -62,7 +66,7 @@ U12 introns exist (Dietrich et al. 1997), so AT and GT starts are candidates.
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | Shapiro-Senapathy and U12 `Score` values are in `[0, 1]` (MaxEntScan scores are bits). | (t − mint)/(maxt − mint) and matches/8. |
+| INV-01 | Shapiro-Senapathy and U12 `Score` values are in `[0, 1]` (MaxEntScan scores are bits). | (t − mint)/(maxt − mint) and the logistic `2^b/(1+2^b)` of the U12 log-odds. |
 | INV-02 | Returned `Confidence` values are in `[0, 1]`. | `CalculateConfidence` clamps the result. |
 | INV-03 | Canonical and `GC` donors are returned with `Type = Donor`; U12 `AU` donors use `Type = U12Donor`. | The public method assigns those enum values explicitly. |
 | INV-04 | Higher `minScore` produces a subset of lower-threshold results. | Filtering is applied as `if (score >= minScore)`. |
@@ -73,9 +77,9 @@ U12 introns exist (Dietrich et al. 1997), so AT and GT starts are candidates.
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `sequence` | `string` | required | DNA or RNA sequence to scan. | Empty or `null` yields no results; a candidate whose window (S&S −2..+6, MaxEnt −3..+6, U12 +1..+8) runs off the sequence or holds a non-ACGTU character is not scored. |
+| `sequence` | `string` | required | DNA or RNA sequence to scan. | Empty or `null` yields no results; a candidate whose window (S&S −2..+6, MaxEnt −3..+6, U12 +1..+12) runs off the sequence or holds a non-ACGTU character is not scored. |
 | `minScore` | `double` | `0.5` | Minimum donor score required to emit a site. | Model units: [0,1] (S&S, U12) or bits (MaxEnt). |
-| `includeNonCanonical` | `bool` | `false` | Whether to include `GC` donors and U12-type (`AU`/`GU` + /RUAUCCUY) donors. | Canonical `GU` scanning is always active. |
+| `includeNonCanonical` | `bool` | `false` | Whether to include `GC` donors and U12-type (`AU`/`GU`, scored by the U12-vs-U2 log-odds) donors. | Canonical `GU` scanning is always active. |
 | `model` | `DonorScoringModel` | `ShapiroSenapathy` | Overload only: `ShapiroSenapathy` or `MaxEntScan`. | Unknown value → `ArgumentOutOfRangeException`. |
 | `category` | `ShapiroSenapathyCategory` | `Primate` | Overload only: Table 1 subtable. | Unknown value → `ArgumentOutOfRangeException`. |
 
@@ -85,8 +89,8 @@ U12 introns exist (Dietrich et al. 1997), so AT and GT starts are candidates.
 |-------|------|-------------|
 | `Position` | `int` | 0-based index of the G of the donor dinucleotide = first intron nucleotide (+1). |
 | `Type` | `SpliceSiteType` | `Donor` for U2-type `GU`/`GC`, `U12Donor` for U12-type `AU`/`GU` candidates. |
-| `Motif` | `string` | RNA-alphabet context −3..+6 (U12: −3..+8), truncated at the sequence ends. |
-| `Score` | `double` | S&S score/100, MaxEntScan bits, or U12 match fraction. |
+| `Motif` | `string` | RNA-alphabet context −3..+6 (U12: −3..+12), truncated at the sequence ends. |
+| `Score` | `double` | S&S score/100, MaxEntScan bits, or the U12 logistic `2^b/(1+2^b)` of the log-odds. |
 | `Confidence` | `double` | clamp((score − 0.5)/0.5) (S&S, U12) or 2^s/(1+2^s) (MaxEnt). |
 
 ### 3.3 Preconditions and Validation
@@ -104,8 +108,8 @@ window lies inside the sequence and contains only A/C/G/T/U (no partial-window s
 2. Normalize the sequence to uppercase RNA notation.
 3. For every dinucleotide `(i, i+1)`: if `GU` (or `GC` with `includeNonCanonical`), score the U2-type donor with the
    selected model; emit it as `Donor` if the window is scorable and `score ≥ minScore`.
-4. With `includeNonCanonical` and the S&S model, if the dinucleotide is `AU` or `GU`, score the U12 consensus
-   over +1..+8 and emit `U12Donor` when `score ≥ minScore`.
+4. With `includeNonCanonical` and the S&S model, if the dinucleotide is `AU` or `GU`, compute the U12 log-odds over
+   +1..+12 and emit `U12Donor` (`Score = 2^b/(1+2^b)`) when `Score ≥ minScore`.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -113,7 +117,7 @@ window lies inside the sequence and contains only A/C/G/T/U (no partial-window s
 |-----------------|------------------|--------------|
 | Canonical donor | `GU` at `i`, `i+1` | S&S (1987) score over −2..+6 (or MaxEntScan score5 over −3..+6) |
 | `GC` donor | `GC` at `i`, `i+1` (non-canonical) | Same scorer as canonical sites |
-| U12 donor | `AU` or `GU` at `i`, `i+1` (non-canonical, S&S model) | Fraction of +1..+8 matching `/RUAUCCUY` |
+| U12 donor | `AU` or `GU` at `i`, `i+1` (non-canonical, S&S model) | `U12DonorLogOdds` (bits) over +1..+12, reported as `2^b/(1+2^b)` |
 
 ### 4.3 Complexity
 
@@ -129,7 +133,7 @@ window lies inside the sequence and contains only A/C/G/T/U (no partial-window s
 
 - `SpliceSitePredictor.FindDonorSites(string, double, bool)` (S&S primate)
 - `SpliceSitePredictor.FindDonorSites(string, double, bool, DonorScoringModel, ShapiroSenapathyCategory)`
-- `SpliceSitePredictor.ScoreDonorSiteShapiroSenapathy` / `ScoreDonorSiteMaxEnt` / `ScoreU12DonorSite` (private helpers)
+- `SpliceSitePredictor.ScoreDonorSiteShapiroSenapathy` / `ScoreDonorSiteMaxEnt` / `U12DonorBitsAt` (private helpers); public `U12DonorLogOdds(string)`, `U12SiteScore(double)`, `U12TypingThresholds`
 - `SpliceSitePredictor.ScoreDonorMaxEnt(string)` (opt-in Yeo & Burge 2004 MaxEntScan `score5ss` maximum-entropy 5' donor score, in bits; embedded probability table)
 - `SpliceSitePredictor.CalculateMaxEntScore(string, SpliceSiteType.Donor)` (MCP `maxent_score`) delegates to `ScoreDonorMaxEnt` (9-nt window required)
 
@@ -154,8 +158,8 @@ U12 introns). Real human donors (Ensembl canonical transcripts of HBB, HBA1, TP5
 
 **Intentionally simplified / not implemented:**
 
-- U12-type donors are scored by consensus match fraction (/RTATCCTY); a trained U12 PWM classifier
-  (SpliceRack, Sheth et al. 2006; intronIC, Moyer et al. 2020 — GPL-3, not bundleable) is not implemented.
+- U12-type donors use a position matrix trained clean-room on the IAOD human introns (B11 F63); the SpliceRack / intronIC
+  matrices (GPL) are not used. Human-only training data; the typing thresholds come from 5-fold cross-validation.
 - Each donor site is scored independently from local motif context only; exon structure and longer-range
   splicing signals are not considered at this stage.
 - A distinct `SpliceSiteType` for `GC` donors: `GC` donors are reported as `Donor`; intron typing (U2 incl. GC-AG vs U12) is done inside `PredictIntrons(...)` (the former `DetermineIntronType` was removed, F32), which pairs donors/acceptors and types each intron from the 5'ss and branch-site scores.

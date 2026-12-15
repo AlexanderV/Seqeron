@@ -14,6 +14,7 @@ updated: 2026-07-10
 # Evidence: SPLICE-ACCEPTOR-001
 
 > **Superseded in part by B11 (2026-11-25), F21–F22, F27–F31: Shapiro & Senapathy 1987 3' score, U12 branch site, yUnAy branch points, MaxEntScan score3 mode.** See `docs/Validation/review-2026-09/B11.md`.
+> **Update 2026-12-15 (B11 F63, A9):** U12 acceptors are now scored by an IAOD-trained U12-vs-U2 branch-site log-likelihood ratio (EM-learned matrix); see [[splice-predict-001-evidence]] and `docs/Evidence/SPLICE-PREDICT-001/`.
 
 
 The validation-evidence artifact for test unit **SPLICE-ACCEPTOR-001** — **Acceptor Site

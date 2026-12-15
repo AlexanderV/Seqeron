@@ -178,8 +178,9 @@ None — all behaviors confirmed by evidence. No residual assumptions.
 
 ## 6. B11 review additions (2026-11)
 
-- U12 typing needs U12 donor AND U12 branch-site acceptor (>= 0.75, AU-AC / GU-AG); otherwise U2 / GC-AG.
-- Score: U2/GC-AG = (donor + acceptor + Gao branch term)/3 (0 if none); U12 = (donor + acceptor)/2.
+- U12 typing (B11 F63, A9) needs the U12-vs-U2 donor log-odds > 7.0 bits AND branch-site log-odds > 0.75 bits (strict; `U12TypingThresholds.Default`, 5-fold CV on IAOD human introns: sensitivity 94.0%, 2 false positives of 30,000 held-out U2 introns), with AU-AC / GU-AG termini (`RequireCompatibleTermini`); otherwise U2 / GC-AG. The former unpublished 0.75 match-fraction cut-off is gone; the legacy `u12MinSiteScore` is a 0-1 cut-off on `2^b/(1+2^b)` (both log-odds > log2(p/(1-p)) bits).
+- Score: U2/GC-AG = (donor + acceptor + Gao branch term)/3 (0 if none); U12 = (donor + acceptor)/2 of the logistic site scores.
+- Tests (F63): SpliceSitePredictor_U12Typing_Tests — exact bits for consensus and one-mismatch windows (numpy oracle, |diff| < 1e-9), planted AT-AC and GT-AG introns typed U12, annotated HBB introns typed U2, threshold equality is not U12, legacy overload, terminus rule; MCP `predict_introns` u12MinSiteScore / u12MinDonorBits / u12MinBranchBits / u12RequireCompatibleTermini.
 - DetectAlternativeSplicing: SE / A5SS / A3SS / MXE relative to the reference introns (SUPPA/rMATS).
 - IsWithinCodingRegion: upstream in-frame AUG with no stop before the codon (stop included); frame in 0..2.
 - Tests: SpliceSitePredictor_PredictionReview_Tests (HBB Ensembl fixture, U12 typing, branch point, coding region).

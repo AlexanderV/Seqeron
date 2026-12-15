@@ -28,7 +28,7 @@ yeast); confidence = clamp((score − 0.5)/0.5, 0, 1).
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L768](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L768)
+- Source: [SpliceSitePredictor.cs#L761](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L761)
 
 ## Input Schema
 

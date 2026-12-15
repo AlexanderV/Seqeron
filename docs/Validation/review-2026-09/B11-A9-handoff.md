@@ -1,6 +1,6 @@
 # B11 A9 hand-off: U12 log-odds typing (owner run required)
 
-Status: BLOCKED on obtaining the published numeric U12 matrices; nothing was reclassified (README Definition of Done).
+Status: **CLOSED 2026-12-15 by B11 F63** (owner-approved IAOD-based design, see the update at the end and `B11.md` F63). Original status: BLOCKED on obtaining the published numeric U12 matrices; nothing was reclassified (README Definition of Done).
 Date of attempt: 2026-11-25. Audit item: B11.md "Audit worklist (round 1)" A9.
 
 ## Current behaviour (to be replaced)
@@ -47,3 +47,6 @@ The published Levine & Durbin / Sharp & Burge matrices are still unreachable, bu
   Fetched with a neutral User-Agent (`Seqeron-review/1.0`); the default curl User-Agent gets 403. Nothing was committed yet (data kept out of the repo until the design below is approved).
 - The GitHub repositories contain code only: IAOD (MIT) has no data files and no matrices; the intronIC scoring matrices and reference intron sets live in `glarue/intronIC` (GPL-3) and `guigolab/geneid` ships IAOD-derived profiles (`training/src/geneid_train/data/u12_profiles.param`, CC-BY notice, geneid geometry, not usable as plain matrices): do not bundle either.
 - Design decision needed from the owner: the planned typing thresholds (donor > 9 bits, branch > 6 bits) belong to the Levine & Durbin matrices. With matrices computed from IAOD counts the rule must be our own: log-likelihood ratio U12 vs U2 (U2 from the existing S&S/MaxEnt model or from `GRCh38_U2.fasta` frequencies) with a threshold derived on held-out data (U12 vs U2 introns), reported with sensitivity/specificity; branch-site window by the same method. Oracle: independent Python recount of the same FASTA + held-out evaluation.
+
+## Closure 2026-12-15 (B11 F63)
+Implemented as the approved clean-room U12-vs-U2 log-likelihood model from the IAOD counts (5-fold CV on held-out data, thresholds donor > 7.0 / branch > 0.75 bits, numpy oracle |diff| 7e-15, real-gene check HBB/TP53/CFTR 0 false U12): `SpliceSitePredictor.U12Typing.cs`, `Data/u12_typing_model.txt` (+ LICENSE/NOTICE), `docs/Evidence/SPLICE-PREDICT-001/`, `docs/Evidence/SPLICE-PREDICT-001-Evidence.md`.

@@ -37,7 +37,7 @@ graph:
 # Gene structure prediction (intron/exon)
 
 > **Updated 2026-11-25 (B11 F32–F38, F45) — where the text below differs, this note wins.**
-> - Introns are typed U12 only when **both** a U12 donor (/RTATCCTY) and a UUCCUUAAC branch-site acceptor score ≥ 0.75; GT-AG → U2, GC-AG → GcAg; one intron per (start, end) (F32).
+> - Introns are typed U12 only when **both** the U12-vs-U2 donor log-odds (> 7.0 bits) and the branch-site log-odds (> 0.75 bits) pass — thresholds from 5-fold cross-validation on the IAOD human introns (sensitivity 94.0%, 2 FP / 30,000 U2 introns), replacing the former unpublished 0.75 match-fraction cut-off (F63, A9); GT-AG → U2, GC-AG → GcAg; one intron per (start, end) (F32). A raw donor × acceptor scan still has a decoy rate (U12-like pairs inside U2 introns; see F63).
 > - Branch point = canonical `FindAcceptorBranchPoint` (Gao 2008 yUnAy, 18–40 nt); intron score = (donor + acceptor + branch)/3, branch 0 when absent (U12: mean of two) (F33). Donor/acceptor scores are the sourced Shapiro & Senapathy 1987 scores (or MaxEntScan) (F23, F27).
 > - Greedy selection rejects an intron that would leave an exon shorter than `max(1, minExonLength)`, so exons + introns **tile** the sequence and the spliced sequence is exactly the input minus the selected introns — the "dropped from `Exons` yet present in `SplicedSequence`" caveat is gone (F34).
 > - `DetectAlternativeSplicing` reports SE / A5SS / A3SS / MXE relative to the reference introns (F35); `IsWithinCodingRegion` has ORF semantics (AUG → first in-frame stop) (F36); gene-scale input is handled (lazy `PredictIntrons`, F37); `FindRetainedIntronCandidates` = reading-frame-preserving introns (Jacob & Smith 2017), optional Braunschweig 2014 filters (F38, F43).

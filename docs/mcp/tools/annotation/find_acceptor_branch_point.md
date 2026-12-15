@@ -25,7 +25,7 @@ reaches `minScore`, or `acceptorAgPosition` is <= 0 or outside the sequence, `fo
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L679](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L679)
+- Source: [SpliceSitePredictor.cs#L672](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L672)
 
 ## Input Schema
 

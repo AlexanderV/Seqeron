@@ -2223,7 +2223,7 @@
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.PredictIntrons",
     "docPath": "docs/mcp/tools/annotation/predict_introns.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1162"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1124"
   },
   {
     "tool": "predict_pathogenicity",

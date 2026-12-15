@@ -14,6 +14,7 @@ updated: 2026-07-10
 # Evidence: SPLICE-PREDICT-001
 
 > **Superseded in part by B11 (2026-11-25), F32–F38, F45: U12 typing, fixed-term score, exon tiling, SE/A5SS/A3SS/MXE, ORF semantics, retained introns, opt-in splice DP.** See `docs/Validation/review-2026-09/B11.md`.
+> **Update 2026-12-15 (B11 F63, A9):** U12 typing = U12-vs-U2 log-likelihood rule (donor > 7.0 bits AND branch > 0.75 bits) from the open IAOD human introns (Moyer et al. 2020, CC-BY); 5-fold CV sensitivity 94.0%, specificity 99.993% (30,000 U2 introns), numpy oracle |diff| 7e-15, HBB/TP53/CFTR 0 false U12. Matrices and generator: `Data/u12_typing_model.txt`, `docs/Evidence/SPLICE-PREDICT-001/`.
 
 
 The validation-evidence artifact for test unit **SPLICE-PREDICT-001** — **Gene Structure
