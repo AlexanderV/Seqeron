@@ -65,7 +65,7 @@ public class EmbossProgramToolsTests
         Assert.That(r.Report, Does.Contain("# Compare: seqb     from: 1   to: 60\n"));
         Assert.That(r.Report, Does.Contain("     21      21       +   0.000     21     21      1 seqb   C        .             .             \n"));
         Assert.That(r.FeatureFile1, Does.Contain("seqa\tdiffseq\tsequence_conflict\t21\t21\t1\t+\t.\tID=seqa.1;note=SNP in seqb;replace=C"));
-        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Diffseq(a, b, 5, false, "seqa", "seqb", "-sbegin3 4"));
+        Assert.Catch<ArgumentException>(() => EmbossPairwiseAlignmentTools.Diffseq(a, b, 5, false, "seqa", "seqb", "-sbegin3 4"));
     }
 
     [Test]

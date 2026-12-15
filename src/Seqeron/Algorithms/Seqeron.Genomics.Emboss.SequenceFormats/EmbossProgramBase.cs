@@ -18,7 +18,20 @@ public static class EmbossProgramBase
     public static EmbossSeqall? Open(string program, EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context, string type, string parameter = "sequence", bool single = false, bool features = false)
     {
         context.InputType ??= type.ToLowerInvariant();                         // acdInTypeSeqSave: the first input wins
-        return EmbossSeqall.Open(program, a.Raw(parameter) ?? "", files, a.Sequence(parameter), features, context, type, single);
+        var all = EmbossSeqall.Open(program, a.Raw(parameter) ?? "", files, a.Sequence(parameter), features, context, type, single);
+        if (all is not null && a.SavedInputName is null)
+        {
+            try
+            {
+                a.SaveInput(all.Peek().Name, a.Raw(parameter) ?? "");        // acdInFileSave: the name of the first input names the output files (the first one wins)
+            }
+            catch (InvalidOperationException)
+            {
+                // the input holds no sequence: no name is saved
+            }
+        }
+
+        return all;
     }
 
     /// <summary>
@@ -135,26 +148,16 @@ public static class EmbossProgramBase
     /// <summary><c>ajStrFmtWrap</c>: a text broken at white space so that its lines are not longer than <paramref name="width"/> (a line that has no white space is broken at the width).</summary>
     public static string FmtWrap(string text, int width) => EmbossText.FmtWrap(text, width);
 
-    /// <summary>The ACD <c>outfile</c> of a report program: the name (default <paramref name="baseName"/>.<paramref name="program"/>), put into the <c>-odirectory</c>; the error when the directory does not exist.</summary>
-    public static string ReportOutfile(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName, string program)
-    {
-        string outfile = a.Raw("outfile") ?? baseName + "." + program;
-        if (outfile.Length == 0)
-            throw a.Die("outfile", "Error: Output file is required");
-        string odir = EmbossOutPath.FixDirectory(a.RawAssoc("outfile", "odirectory"));
-        if (odir.Length > 0 && !outfile.Contains('/', StringComparison.Ordinal))
-            outfile = odir + outfile;                                               // ajFilenameReplacePathS: the directory is put in front of a name that has none (also of stdout)
-        if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), outfile))
-            throw a.Die("outfile", $"Warning: Failed to open output file '{outfile}' error:2 'No such file or directory'", $"Error: Unable to open file '{outfile}' for output");
-        return outfile;
-    }
+    /// <summary>The ACD <c>outfile</c> of a report program: the name (default <paramref name="baseName"/>.<paramref name="program"/>), put into the <c>-odirectory</c>; the file is opened as <c>fopen</c> does (<see cref="EmbossOutPath.OpenOutfile"/>: the errors 2, 20 and 21; B09 WP112l, F459).</summary>
+    public static string ReportOutfile(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName, string program) =>
+        EmbossOutPath.OpenOutfile(a, "outfile", baseName + "." + program, files);
 
     /// <summary>The item <c>-outseq</c> (a set of sequences) and its qualifiers; no value: the file <paramref name="baseName"/> (or <c>-osname</c>) with the extension of the format (<c>-osextension</c>, <c>-osformat</c>, else <c>fasta</c>).</summary>
     public static EmbossOutseqOptions OutseqOptions(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName)
     {
         var outOptions = a.Seqout("outseq", false, files);
         if (a.Raw("outseq") is null)
-            outOptions = outOptions with { OutSeq = (a.RawAssoc("outseq", "osname") is { Length: > 0 } on ? EmbossOutPath.FmtWord(on) : baseName) + "." + (a.RawAssoc("outseq", "osextension") is { Length: > 0 } oe ? oe : a.RawAssoc("outseq", "osformat") ?? "fasta") };
+            outOptions = outOptions with { OutSeq = (a.RawAssoc("outseq", "osname") is { Length: > 0 } on && EmbossOutPath.FmtWord(on) is { Length: > 0 } word ? word : baseName) + "." + (a.RawAssoc("outseq", "osextension") is { Length: > 0 } oe ? oe : a.RawAssoc("outseq", "osformat") ?? "fasta") };
         return outOptions with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
     }
 
@@ -171,28 +174,116 @@ public static class EmbossProgramBase
 
     /// <summary>
     /// The result of a program that writes several outputs: the text of the <paramref name="log"/> goes to the file of its output (<paramref name="dest"/>, by the number of the output); what goes to the standard output keeps the order it was written in;
-    /// the files of <c>-ossingle</c> are those of <paramref name="closed"/>; every file the program opened exists (empty) even when nothing was written to it.
+    /// the files of <c>-ossingle</c> are those of <paramref name="closed"/>; <paramref name="deviceClosedAt"/> is the number of messages printed when the program closes the report file (<c>/dev/stderr</c>) before the other outputs (<c>checktrans</c>); every file the program opened exists (empty) even when nothing was written to it.
     /// </summary>
-    public static EmbossRunResult LogResult(EmbossFeatureReadContext ctx, IReadOnlyList<string> dest, EmbossSequencePrograms.OutLog log, EmbossSeqretOutput closed)
+    public static EmbossRunResult LogResult(EmbossFeatureReadContext ctx, IReadOnlyList<string> dest, EmbossSequencePrograms.OutLog log, EmbossSeqretOutput closed, int? deviceClosedAt = null)
     {
         var outFiles = new Dictionary<string, string>();
         foreach (var (path, text) in closed.SingleFiles)
             outFiles[path] = text;
         var stdout = new System.Text.StringBuilder();
-        foreach (var (target, text) in log.Segments)
+        var stderr = new System.Text.StringBuilder();
+        var deviceErr = new System.Text.StringBuilder();
+        // "stdout" is the FILE of the process, "/dev/stdout" another FILE opened by the item: each has its own buffer of 4096 bytes (a pipe), written when it is full, the second one when it is closed, the process stdout at exit
+        var device = new System.Text.StringBuilder();
+        var process = new System.Text.StringBuilder();
+        bool both = dest.Contains("stdout") && dest.Contains("/dev/stdout");
+        int printed = 0;                                                         // the messages that are in stderr already
+        for (int i = 0; i < log.Segments.Count; i++)
         {
+            var (target, text) = log.Segments[i];
             string d = dest[target];
             if (text.Length == 0)
                 continue;
-            if (d == "stdout")
-                stdout.Append(text);
-            else
-                outFiles[d] = outFiles.GetValueOrDefault(d, "") + text;
+            if (d == "stderr")
+            {
+                // an unbuffered stream: the text is written when the program writes it, behind the messages printed so far
+                int upTo = Math.Min(log.Marks[i], ctx.Messages.Count);
+                if (upTo > printed)
+                {
+                    stderr.Append(EmbossRunResult.Join(ctx.Messages.Skip(printed).Take(upTo - printed)));
+                    printed = upTo;
+                }
+
+                stderr.Append(text);
+            }
+            else if (d is "stdout" or "/dev/stdout")
+            {
+                if (!both)
+                {
+                    stdout.Append(text);
+                    continue;
+                }
+
+                var buffer = d == "stdout" ? process : device;
+                buffer.Append(text);
+                const int block = 4096;
+                if (buffer.Length > block)
+                {
+                    int flush = (buffer.Length - 1) / block * block;
+                    stdout.Append(buffer.ToString(0, flush));
+                    buffer.Remove(0, flush);
+                }
+            }
+            else if (d == "/dev/stderr")
+                deviceErr.Append(text);
+            else if (FileKey(d) is { } key)
+                outFiles[key] = outFiles.GetValueOrDefault(key, "") + text;
         }
 
+        stdout.Append(device).Append(process);
         foreach (string d in dest)
-            if (d.Length > 0 && d != "stdout" && !outFiles.ContainsKey(d))
-                outFiles[d] = "";
-        return new EmbossRunResult(stdout.ToString(), EmbossRunResult.Join(ctx.Messages), 0, outFiles);
+            if (FileKey(d) is { } key && !outFiles.ContainsKey(key))
+                outFiles[key] = "";
+        return new EmbossRunResult(stdout.ToString(), stderr + StderrTail(ctx, printed, deviceErr.ToString(), deviceClosedAt), 0, outFiles);
+    }
+
+    // the messages not yet printed and the text of the FILE /dev/stderr, which is written when the program closes it: after the first <paramref name="closedAt"/> messages of the run (all of them when the program closes it last)
+    private static string StderrTail(EmbossFeatureReadContext ctx, int printed, string device, int? closedAt)
+    {
+        int at = Math.Clamp(closedAt ?? ctx.Messages.Count, printed, ctx.Messages.Count);
+        return EmbossRunResult.Join(ctx.Messages.Skip(printed).Take(at - printed)) + device + EmbossRunResult.Join(ctx.Messages.Skip(at));
+    }
+
+    /// <summary>The name in the work directory of the file an output item opened (no empty or "." component), null when the item is no file of it: nothing, <c>stdout</c>, <c>stderr</c>, <c>/dev/null</c> and the other devices.</summary>
+    /// <param name="dest">The name of the output as the program holds it.</param>
+    public static string? FileKey(string dest) =>
+        dest.Length == 0 || dest is "stdout" or "stderr" || dest.StartsWith('/') ? null : EmbossSequencePrograms.OutfileKey(dest);
+
+    /// <summary>
+    /// The result of a program that wrote one text to the output file <paramref name="path"/>: <c>stdout</c> and <c>/dev/stdout</c> are the standard output, <c>stderr</c> and <c>/dev/stderr</c> the error stream (after <paramref name="messages"/>),
+    /// <c>/dev/null</c> keeps nothing, any other name is a file of the work directory (<see cref="FileKey"/>).
+    /// </summary>
+    /// <param name="path">The name of the output as the program holds it.</param>
+    /// <param name="text">The text written.</param>
+    /// <param name="messages">What the program printed to the error stream.</param>
+    public static EmbossRunResult TextOutcome(string path, string text, string messages = "")
+    {
+        if (path is "stdout" or "/dev/stdout")
+            return new EmbossRunResult(text, messages, 0, new Dictionary<string, string>());
+        if (path is "stderr" or "/dev/stderr")
+            return new EmbossRunResult("", messages + text, 0, new Dictionary<string, string>());
+        var files = new Dictionary<string, string>();
+        if (FileKey(path) is { } key)
+            files[key] = text;
+        return new EmbossRunResult("", messages, 0, files);
+    }
+
+    /// <summary>
+    /// The files of the run after the ACD opened (truncated) the output file <paramref name="outfile"/>: when the output is a file the run has (a data file named as the output), the program that reads it afterwards reads an empty file.
+    /// </summary>
+    /// <param name="files">The files of the work directory.</param>
+    /// <param name="outfile">The output as the program holds it.</param>
+    public static IReadOnlyDictionary<string, string> Truncated(IReadOnlyDictionary<string, string> files, string outfile) =>
+        FileKey(outfile) is { } key && files.ContainsKey(key) ? new Dictionary<string, string>(files) { [key] = "" } : files;
+
+    /// <summary>The files that exist (empty) after a run died: those of the outputs (<paramref name="dests"/>) that the ACD had opened.</summary>
+    public static Dictionary<string, string> OpenedFiles(params string[] dests)
+    {
+        var opened = new Dictionary<string, string>();
+        foreach (string d in dests)
+            if (FileKey(d) is { } key)
+                opened[key] = "";
+        return opened;
     }
 }

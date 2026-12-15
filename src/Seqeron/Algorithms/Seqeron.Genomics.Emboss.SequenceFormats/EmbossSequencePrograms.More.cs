@@ -211,8 +211,9 @@ public static partial class EmbossSequencePrograms
         return new EmbossRunResult("", EmbossRunResult.Join(ctx.Messages), 0, filesOut);
     }
 
-    // the name of the file the run wrote, as a listing of the work directory names it: no empty and no "." segments ("./out.txt" is out.txt), ".." goes up ("sub/../o.txt" is o.txt)
-    internal static string OutfileKey(string outfile)
+    /// <summary>The name of the file a run wrote, as a listing of the work directory names it: no empty and no "." segments (<c>./out.txt</c> is <c>out.txt</c>), ".." goes up (<c>sub/../o.txt</c> is <c>o.txt</c>).</summary>
+    /// <param name="outfile">The path as the program was given it.</param>
+    public static string OutfileKey(string outfile)
     {
         var parts = new List<string>();
         foreach (string p in outfile.Split('/').Where(p => p.Length > 0 && p != "."))
@@ -619,7 +620,7 @@ public static partial class EmbossSequencePrograms
         string infile = a.Raw("infile") ?? "";
         if (!files.TryGetValue(infile, out string? t))
         {
-            ctx.Error($"Unable to open file '{infile}' for input");
+            ctx.Error(infile.Length == 0 ? "Input file is required" : $"Unable to open file '{infile}' for input");
             return EmbossProgramBase.Died(ctx, new EmbossAcdDieException([$"Died: {program} terminated: Bad value for '-infile' with -auto defined"]));
         }
 
@@ -732,9 +733,12 @@ public static partial class EmbossSequencePrograms
         });
 
     // what a program wrote to its outputs, in the order it wrote it: (output number, text)
-    public sealed class OutLog
+    public sealed class OutLog(EmbossFeatureReadContext? context = null)
     {
         public readonly List<(int Target, string Text)> Segments = [];
+
+        /// <summary>For every segment the number of messages of the run that were printed before it was written (only when the log has the context of the run): the messages and the text of an unbuffered stream (<c>stderr</c>) keep their order.</summary>
+        public readonly List<int> Marks = [];
 
         private readonly Dictionary<int, long> _bytes = [];
 
@@ -744,6 +748,7 @@ public static partial class EmbossSequencePrograms
         public void Add(int target, string text)
         {
             Segments.Add((target, text));
+            Marks.Add(context?.Messages.Count ?? 0);
             _bytes[target] = _bytes.GetValueOrDefault(target) + text.Length;
             Check?.Invoke(target, _bytes[target]);
         }

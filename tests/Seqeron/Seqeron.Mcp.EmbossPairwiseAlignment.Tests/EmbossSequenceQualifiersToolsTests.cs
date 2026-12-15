@@ -22,5 +22,5 @@ public class EmbossSequenceQualifiersToolsTests
         Assert.That(r.MergedSequence, Is.EqualTo("agaccgatgcgcgccgtcttcgccgcttagcttgacgacagtacccggcgggaatgctggctggctacaccagtcggtctacaacttgctgcgaa"));
         Assert.That(r.Report, Does.Contain("Using b 1-35 as the initial sequence"));
         Assert.That(r.Report, Does.Contain("Matching region a 1-31 : b 36-66"));
-        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Megamerger(a, b, wordSize: 6, sequenceQualifiers: "-sprotein1"));
+        Assert.Catch<ArgumentException>(() => EmbossPairwiseAlignmentTools.Megamerger(a, b, wordSize: 6, sequenceQualifiers: "-sprotein1"));
     }}

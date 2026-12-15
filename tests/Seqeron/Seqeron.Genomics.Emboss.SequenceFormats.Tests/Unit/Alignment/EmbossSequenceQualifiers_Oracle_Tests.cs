@@ -141,9 +141,9 @@ public class EmbossSequenceQualifiers_Oracle_Tests
         Assert.That((q2.Begin, q2.End, q2.Reverse, q2.Protein), Is.EqualTo((7, 0, false, true)));
         Assert.That(EmbossSequenceQualifiers.Parse("-sbegin 4 -scircular -snucleotide").IsDefault, Is.False);
         Assert.That(EmbossSequenceQualifiers.Parse(null).IsDefault, Is.True);
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.Parse("-sbegin1"));
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.Parse("-gapopen 10"));
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.Parse("sbegin1 3"));
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.Parse("-sbegin1"));   // the library call throws (the command-line runner returns the message of the program: EmbossProgramCommandLine_Tests)
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.Parse("-gapopen 10"));
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.Parse("sbegin1 3"));
     }
 
     [Test]

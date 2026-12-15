@@ -161,6 +161,8 @@ public static partial class EmbossSequencePrograms
                 if (!frames[i])
                     continue;
                 int frame = i < 3 ? i + 1 : alternative ? -i - 1 : 2 - i;
+                if (methionine && !whole && !alternative && i >= 3 && residues.Length < i)
+                    throw new InvalidOperationException("ajTrnSeqRevinitC reads before the start of a region shorter than three bases (valgrind: invalid read; the reference program has no defined result).");
                 string pep = trn.SeqOrig(residues, frame, methionine && !whole);
                 if (trim)
                 {
@@ -181,29 +183,9 @@ public static partial class EmbossSequencePrograms
         return Finish(stream);
     }
 
-    // the values of the multiple list -frame (acdSetListI: the delimiter is a comma, a value is one of the short codes)
+    // the values of the multiple list -frame (acdSetListI: the delimiter is a comma, a value is one of the short codes or its description; one to six values)
     private static IEnumerable<string> FrameList(EmbossAcdArgs a)
-    {
-        string? raw = a.Raw("frame");
-        if (raw is null)
-            return ["1"];
-        string[] codes = ["1", "2", "3", "F", "-1", "-2", "-3", "R", "6"];
-        var result = new List<string>();
-        foreach (string part in raw.Split(','))
-        {
-            string t = part.Trim();
-            string? code = codes.FirstOrDefault(c => string.Equals(c, t, StringComparison.OrdinalIgnoreCase));
-            if (code is null)
-            {
-                string first = raw.Contains(',', StringComparison.Ordinal) ? raw : t;
-                throw a.Die("frame", $"Error: '{t}' is not a valid menu option", "Accepted short codes are: " + string.Join(",", codes), $"Error: Bad menu option '{first}'");
-            }
-
-            result.Add(code);
-        }
-
-        return result;
-    }
+        => a.List("frame", "1", "1:1, 2:2, 3:3, F:Forward three frames, -1:-1, -2:-2, -3:-3, R:Reverse three frames, 6:All six frames", 1, 6, ",");
 
     // ajRangeSeqExtract: the residues of the ranges in the order of the elements (ajStrAppendSubS clips), the sequence is assigned (range and offsets reset)
     internal static void RangeExtract(EmbossSeq seq, IReadOnlyList<EmbossRangeElement> regions)
@@ -634,12 +616,14 @@ public static partial class EmbossSequencePrograms
 
         var main = stream.Close();
         var junked = junk.Close();
-        var result = EmbossRunResults.From(main with { Messages = junked.Messages });
+        var result = EmbossRunResults.From(main);
         var filesOut = new Dictionary<string, string>(result.Files);
         if (junkOptions.OutSeq != "/dev/null" && junkOptions.OutSeq != "stdout")
-            filesOut[junked.SequenceFileName] = junked.SequenceText;
+            filesOut[OutfileKey(junked.SequenceFileName)] = junked.SequenceText;
         string stdout = result.Stdout + (junkOptions.OutSeq == "stdout" ? junked.SequenceText : "");
-        return new EmbossRunResult(stdout, result.Stderr, result.ExitCode, filesOut);
+        // the messages of the close of the junk output come after the text that the main output wrote to the error stream
+        string stderr = result.Stderr + EmbossRunResult.Join(junked.Messages.Skip(main.Messages.Count));
+        return new EmbossRunResult(stdout, stderr, result.ExitCode, filesOut);
     }
 
     // ---------------------------------------------------------------------------------------------------------------- pasteseq

@@ -11,6 +11,19 @@ namespace Seqeron.Genomics.Emboss.SequenceFormats;
 using Seqeron.Genomics.Infrastructure;
 
 /// <summary>
+/// The command line of a program is refused by the ACD library (<c>acdArgsParse</c>: unknown or ambiguous qualifier, missing value, <c>no</c> prefix, too many parameters): the program prints the warnings of the resolution and
+/// ends with <c>Died: &lt;message&gt;</c> (status 1; the program name is not yet known to the library at this point, so the line has no <c>terminated:</c> part). It is an <see cref="ArgumentException"/> for the callers of the qualifier
+/// parser of the library API; the runner of the programs (<see cref="EmbossProgramRunner"/>) turns it into the result of the program (<see cref="Messages"/> on the error stream, status 1; B09 WP112l, F458).
+/// </summary>
+/// <param name="message">The text of the refusal (the warnings of the resolution first, in one line).</param>
+/// <param name="messages">The lines the program prints: the warnings (<c>Warning: ambiguous qualifier ...</c>), then the <c>Died:</c> line.</param>
+public sealed class EmbossAcdCommandLineException(string message, IReadOnlyList<string> messages) : ArgumentException(message)
+{
+    /// <summary>The lines the program prints on its error stream.</summary>
+    public IReadOnlyList<string> Messages { get; } = messages;
+}
+
+/// <summary>
 /// The command-line qualifier resolution of the EMBOSS 6.6.0 ACD library (<c>ajacd.c</c>: <c>acdArgsParse</c>, <c>acdIsQual</c>, <c>acdQualParse</c>, <c>acdFindQual</c>, <c>acdFindQualDetail</c>, <c>acdFindQualAssoc</c>,
 /// <c>acdFindQualMaster</c>, <c>acdTestQualC</c>; EMBOSS-6.6.0 at emboss.open-bio.org via raw.githubusercontent.com mirrors, read for audit A6-2, B09 F177) for the qualifiers of the sequence inputs of a program, run on the qualifier text
 /// that follows the sequence arguments of the command line: <c>needle a.fa b.fa -sbegin 3 ...</c> (the text is what comes after <c>a.fa b.fa</c>). The rules the program applies, all reproduced:
@@ -36,10 +49,12 @@ public sealed class AcdCommandLine
     private readonly HashSet<int> _paramSet = [];     // acdParamSet: the parameters (1-based) a qualifier or a positional token set
 
     /// <summary>Starts a resolution after the sequence parameters of <paramref name="profile"/> were given positionally (the last one is the master of the qualifiers that follow).</summary>
-    public AcdCommandLine(AcdProfile profile)
+    /// <param name="profile">The items of the program.</param>
+    /// <param name="tied">True (the qualifier text of the library API, which follows the sequence arguments): the last sequence input is the master of the qualifiers; false (the command line of a program, <c>acdArgsParse</c>): there is no master until a qualifier or parameter that has associated qualifiers sets one.</param>
+    public AcdCommandLine(AcdProfile profile, bool tied = true)
     {
         _profile = profile;
-        _masterQual = profile.Inputs.Count > 0 ? profile.Inputs[^1] : null;
+        _masterQual = tied && profile.Inputs.Count > 0 ? profile.Inputs[^1] : null;
     }
 
     /// <summary>The value the command line gave to an item (the last assignment), or null.</summary>
@@ -48,8 +63,9 @@ public sealed class AcdCommandLine
     /// <summary>Every item the command line set, with its value (the last assignment of each).</summary>
     public IEnumerable<KeyValuePair<AcdItem, string>> Assignments => _values;
 
-    private ArgumentException Die(string message)
-        => new(_warnings.Count == 0 ? message : string.Join(" ", _warnings.Select(w => "Warning: " + w)) + " " + message);
+    // ajDie ("Died: message"; the usual end of acdIsQual) or, for "Too many parameters", ajErr + ajExitBad ("Error: message"); the ArgumentException message keeps the older form (warnings and the text in one line)
+    private EmbossAcdCommandLineException Die(string message, string prefix = "Died: ")
+        => new(_warnings.Count == 0 ? message : string.Join(" ", _warnings.Select(w => "Warning: " + w)) + " " + message, [.. _warnings.Select(w => "Warning: " + w), prefix + message]);
 
     private void Warn(string message) => _warnings.Add(message);
 
@@ -152,7 +168,7 @@ public sealed class AcdCommandLine
         while (iparam < _profile.ParamCount && _paramSet.Contains(iparam + 1))
             iparam++;
         if (iparam >= _profile.ParamCount)
-            throw Die($"Argument '{cp}' : Too many parameters {iparam + 1}/{_profile.ParamCount}");
+            throw Die($"Argument '{cp}' : Too many parameters {iparam + 1}/{_profile.ParamCount}", "Error: ");
         iparam++;
         var acd = _profile.List.First(x => x.IsParam && x.PNum == iparam);
         if (cp.Length > 0)
@@ -202,7 +218,12 @@ public sealed class AcdCommandLine
         qual = m.Groups[1].Value;
         master = m.Groups[3].Value;
         string num = m.Groups[4].Value;
-        noqual = qual.StartsWith("no", StringComparison.Ordinal) ? qual[2..] : "";
+        // ajStrAssignSubS(pnoqual, *pqual, 2, -1): the name without the prefix "no"; for the name "no" itself the library keeps its last character (measured: -no is as ambiguous as -o)
+        noqual = "";
+        if (qual == "no")
+            noqual = "o";
+        else if (qual.StartsWith("no", StringComparison.Ordinal))
+            noqual = qual[2..];
         number = 0;
         if (num.Length > 0 && long.TryParse(num, NumberStyles.None, CultureInfo.InvariantCulture, out long n))
             number = (int)Math.Min(n, int.MaxValue);
@@ -458,6 +479,15 @@ public sealed class AcdCommandLine
                 ifound++;
         }
 
+        // acdTestQualC walks acdList without looking at the level of the item: the application and the variables count too
+        foreach (string hidden in _profile.Hidden)
+        {
+            if (hidden == qstr)
+                return true;
+            if (Prefix(hidden, qstr))
+                ifound++;
+        }
+
         return ifound == 1;
     }
 
@@ -555,6 +585,12 @@ public sealed class AcdCommandLine
                 return 1;
             }
 
+            if (NullOk(acd))
+            {
+                pvalue = "";                                    // -noname: the empty value (nullok: "no file")
+                return 1;
+            }
+
             throw Die($"'no' prefix invalid for '{arg}'");
         }
 
@@ -581,6 +617,17 @@ public sealed class AcdCommandLine
         pvalue = arg2;
         return 2;
     }
+
+    /// <summary>The ACD types that have the attribute <c>nullok</c> (<c>acdAttr...</c> tables of <c>ajacd.c</c>): files, directories, sequences, reports, alignments, graphs ...; <c>-no&lt;name&gt;</c> then means "no value" unless the ACD file says <c>nullok: N</c>.</summary>
+    private static readonly HashSet<string> NullOkTypes =
+    [
+        "align", "assembly", "codon", "cpdb", "datafile", "directory", "dirlist", "discretestates", "distances", "featout", "features", "filelist", "frequencies", "graph", "infile", "obo", "outassembly", "outcodon", "outcpdb", "outdata",
+        "outdir", "outdiscrete", "outdistance", "outfile", "outfreq", "outmatrix", "outmatrixf", "outobo", "outproperties", "outrefseq", "outresource", "outscop", "outtaxon", "outtext", "outtree", "outurl", "outvariation", "outxml",
+        "properties", "refseq", "report", "resource", "scop", "sequence", "seqall", "seqout", "seqoutall", "seqoutset", "seqset", "seqsetall", "taxon", "text", "tree", "url", "variation", "xml", "xygraph",
+    ];
+
+    // acdIsQual: acdAttrTest(acd, "nullok") (the type has the attribute) and, when the ACD file sets it, its value
+    private bool NullOk(AcdItem item) => NullOkTypes.Contains(item.Type) && _profile.NullOk(item, this);
 
     // ---- values ----------------------------------------------------------------------------------------------------------------
 

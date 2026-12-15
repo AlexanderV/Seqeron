@@ -128,9 +128,10 @@ public static class EmbossAlignArgs
         string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "adirectory"));
         if (dir.Length > 0 && !file.Contains('/', StringComparison.Ordinal))
             file = dir + file;
-        if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), file))
+        int openError = EmbossOutPath.OpenError(files, file);
+        if (openError != 0)
         {
-            context.Warn($"Failed to open output file '{file}' error:2 'No such file or directory'");
+            context.Warn($"Failed to open output file '{file}' error:{openError} '{EmbossOutPath.ErrorText(openError)}'");
             context.Error($"Unable to open alignment file '{file}'");
             return null;
         }
@@ -162,6 +163,7 @@ public static class EmbossAlignArgs
             MinSequences = admission.MinSequences,
             MaxSequences = admission.MaxSequences,
         };
+        a.NoteOpened(file);
         return new Opened(new EmbossAlignmentWriter(format, options), file, format, options);
     }
 }

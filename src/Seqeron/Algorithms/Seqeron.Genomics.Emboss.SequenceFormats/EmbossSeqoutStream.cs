@@ -72,6 +72,9 @@ public sealed class EmbossSeqoutStream
     /// <summary>The output file could not be opened (the program dies).</summary>
     public bool OpenFailed { get; }
 
+    /// <summary>The format of the output is the BAM writer.</summary>
+    public bool IsBam => _format is { Writer: "Bam" };
+
     /// <param name="program">The program name.</param>
     /// <param name="context">The messages of the run.</param>
     /// <param name="options">The qualifiers.</param>
@@ -149,6 +152,9 @@ public sealed class EmbossSeqoutStream
 
     private int _taken;
 
+    // for each write: how many messages had been printed when its text came out (the output on the error stream is interleaved with the messages in the order of the run)
+    private readonly List<(int Messages, int Offset)> _marks = [];
+
     /// <summary>The text the writers appended to the main output since the last call (a program that writes several outputs to one stream needs the order in which they were written).</summary>
     public string Take()
     {
@@ -187,7 +193,9 @@ public sealed class EmbossSeqoutStream
             return;
         }
 
+        int offset = _seqOut.Length;
         WriteMember(seq, _format);
+        _marks.Add((_context.Messages.Count, offset));
     }
 
     /// <summary>
@@ -205,7 +213,10 @@ public sealed class EmbossSeqoutStream
 
         foreach (var seq in members)
         {
-            if (!WriteMember(seq, format, true))
+            int offset = _seqOut.Length;
+            bool ok = WriteMember(seq, format, true);
+            _marks.Add((_context.Messages.Count, offset));
+            if (!ok)
                 return;                                                // ajSeqoutWriteSet returns before seqDeclone and ajSeqoutFlush when the feature output fails
         }
 
@@ -338,6 +349,7 @@ public sealed class EmbossSeqoutStream
     public EmbossSeqretOutput Close()
     {
         bool outSingle = _o.Single;
+        _marks.Add((_context.Messages.Count, _seqOut.Length));
         if (_format is { Save: true } && _run.Saved.Count > 0 && !outSingle)
         {
             _run.Count = _count;                                       // ajSeqoutClose writes the saved list
@@ -357,11 +369,11 @@ public sealed class EmbossSeqoutStream
         AppendFooter(_format);
 
         if (_context.Fatal)
-            return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { Died = true, SingleFiles = _singles, SequenceFileName = _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false };
+            return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { Died = true, SingleFiles = _singles, SequenceFileName = _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false, StderrMarks = [.. _marks] };
         if (_count == 0 && !outSingle)                                 // with -ossingle there is no output file that stays empty: the files are opened for the sequences
             _context.Warn($"No sequences written to output file '{_outName.Replace("//", "/", StringComparison.Ordinal)}'");        // %F: the print name of the file ("//" once as "/")
         _features?.Close();                                            // ajFeattabOutDel
         // with -ossingle the main output file is never opened: no sequence written, no file
-        return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { SingleFiles = _singles, SequenceFileName = outSingle && _singles.Count == 0 ? "" : _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false };
+        return new EmbossSeqretOutput(_seqOut.ToString(), _features?.Text ?? "", _written, [.. _context.Messages]) { SingleFiles = _singles, SequenceFileName = outSingle && _singles.Count == 0 ? "" : _mainPath, FeatureFileName = _features?.Path ?? "", FeatureOpened = _features?.Opened ?? false, StderrMarks = [.. _marks] };
     }
 }

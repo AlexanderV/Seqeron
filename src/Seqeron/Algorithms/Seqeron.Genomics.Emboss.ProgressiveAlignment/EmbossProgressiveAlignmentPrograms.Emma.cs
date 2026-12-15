@@ -42,9 +42,9 @@ public static partial class EmbossProgressiveAlignmentPrograms
             return null;
         }
 
-        if (!files.ContainsKey(given))
+        if (given != "/dev/null" && !files.ContainsKey(given))
             throw a.Die(name, $"Error: Unable to open file '{given}' for input");
-        return given;
+        return given.Contains('/', StringComparison.Ordinal) ? given : "./" + given;      // ajFileGetPrintnameS of a file of the working directory
     }
 
     // the values of the list items (values: "b:blosum, p:pam, ..." delimiter ",")
@@ -130,13 +130,8 @@ public static partial class EmbossProgressiveAlignmentPrograms
             hgapres = a.String("hgapres", "GPSNDQEKR");
             noHGap = a.Bool("nohgap", false);
             maxDiv = a.IntClamped("maxdiv", 30, 0, 100, ctx);
-            // extension: "aln" (the attribute of the ACD item; -osextension replaces it, the format does not): the file of a run without -outseq and the files of -ossingle
+            // the default file is NAME.EXTENSION (the name of the first sequence; the extension: -osextension, the ACD attribute "aln", an empty -osextension: the format) and the files of -ossingle have that extension (EmbossAcdArgs.Seqout)
             outOptions = a.Seqout("outseq", false, files);
-            string extension = outOptions.Extension is { Length: > 0 } e ? e : "aln";
-            outOptions = outOptions with { Extension = extension };
-            if (a.Raw("outseq") is null)
-                outOptions = outOptions with { OutSeq = (outOptions.Name is { Length: > 0 } n ? EmbossOutPath.FmtWord(n) : baseName) + "." + extension };
-
             outOptions = outOptions with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
         }
         catch (EmbossAcdDieException e)
@@ -150,14 +145,7 @@ public static partial class EmbossProgressiveAlignmentPrograms
         string? seqFile = outOptions.Single || outOptions.OutSeq.Length == 0 ? null : SeqoutPath(outOptions);
         try
         {
-            dendOut = a.Raw("dendoutfile") ?? baseName + ".dnd";
-            if (dendOut.Length == 0)
-                throw a.Die("dendoutfile", "Error: Output file is required");
-            string odir = EmbossOutPath.FixDirectory(a.RawAssoc("dendoutfile", "odirectory"));
-            if (odir.Length > 0 && !dendOut.Contains('/', StringComparison.Ordinal))
-                dendOut = odir + dendOut;
-            if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), dendOut))
-                throw a.Die("dendoutfile", $"Warning: Failed to open output file '{dendOut}' error:2 'No such file or directory'", $"Error: Unable to open file '{dendOut}' for output");
+            dendOut = EmbossOutPath.OpenOutfile(a, "dendoutfile", baseName + ".dnd", files);            // the errors 2, 20 and 21 of fopen
         }
         catch (EmbossAcdDieException e)
         {
@@ -245,17 +233,34 @@ public static partial class EmbossProgressiveAlignmentPrograms
         ClustalWExecution run;
         try
         {
-            run = ClustalWProgram.Execute(SplitCommandLine(cmd.ToString()), work, env.RunDate);
+            // the files the command line names: the name of the working directory is "./name", /dev/null is an empty file
+            var visible = new Dictionary<string, string>(work, StringComparer.Ordinal);
+            foreach (string? named in new[] { pairwiseFile, matrixFile, dendFile })
+            {
+                if (named is null)
+                    continue;
+                if (named == "/dev/null")
+                    visible[named] = "";
+                else if (named.StartsWith("./", StringComparison.Ordinal) && work.TryGetValue(named[2..], out string? text))
+                    visible[named] = text;
+            }
+
+            run = ClustalWProgram.Execute(SplitCommandLine(cmd.ToString()), visible, env.RunDate);
         }
         catch (NotSupportedException e)
         {
             throw new InvalidOperationException("clustalw has no defined result on this input: " + e.Message, e);
+        }
+        catch (ArgumentException e) when (e.ParamName == "files" && e.Message.Contains("ClustalW reads past the row", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("clustalw dies while it reads the matrix file (a row with too few values): " + e.Message, e);
         }
 
         foreach (var (k, v) in run.Files)
             work[k] = v;
         int preMessages = ctx.Messages.Count;
         string seqStdout = "";
+        EmbossSeqretOutput? seqToStderr = null;
         var outFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         bool alignmentRead = false;
         if (!onlyDend)
@@ -270,6 +275,8 @@ public static partial class EmbossProgressiveAlignmentPrograms
                 alignmentRead = true;
                 stream.WriteSet(set.Seqs);
                 var closed = stream.Close();
+                if (closed.SequenceFileName is "stderr" or "/dev/stderr")
+                    seqToStderr = closed;                                        // the alignment goes to the error stream, in the order of the messages
                 var res = EmbossRunResults.From(closed);
                 seqStdout = res.Stdout;
                 foreach (var (k, v) in res.Files)
@@ -297,18 +304,22 @@ public static partial class EmbossProgressiveAlignmentPrograms
         if (dendOut == "stdout")
             stdout += tree.ToString();
         else
-            outFiles[dendOut] = tree.ToString();
+            outFiles[EmbossSequencePrograms.OutfileKey(dendOut)] = tree.ToString();
         foreach (var (k, v) in work)
         {
             if (!files.TryGetValue(k, out string? original) || original != v)
                 outFiles.TryAdd(k, v);
         }
 
-        if (seqFile is not null && seqFile != "stdout")
-            outFiles.TryAdd(seqFile, "");
-        string stderr = EmbossRunResult.Join(ctx.Messages.Take(preMessages)) + run.Stderr + EmbossRunResult.Join(ctx.Messages.Skip(preMessages));
+        if (IsFile(seqFile))
+            outFiles.TryAdd(EmbossSequencePrograms.OutfileKey(seqFile!), "");
+        string tail = seqToStderr is null ? EmbossRunResult.Join(ctx.Messages.Skip(preMessages)) : EmbossRunResults.InterleaveStderr(seqToStderr, preMessages);
+        string stderr = EmbossRunResult.Join(ctx.Messages.Take(preMessages)) + run.Stderr + tail;
         return new EmbossRunResult(stdout, stderr, 0, outFiles);
     }
+
+    // a sequence output file of the work directory (not the standard streams or the null device)
+    private static bool IsFile(string? path) => path is not (null or "stdout" or "stderr" or "/dev/null" or "/dev/stdout" or "/dev/stderr");
 
     // the path of the main output of a sequence output
     private static string SeqoutPath(EmbossOutseqOptions o)
@@ -343,10 +354,10 @@ public static partial class EmbossProgressiveAlignmentPrograms
                 outFiles[k] = v;
         }
 
-        if (seqFile is not null && seqFile != "stdout")
-            outFiles.TryAdd(seqFile, "");
+        if (IsFile(seqFile))
+            outFiles.TryAdd(EmbossSequencePrograms.OutfileKey(seqFile!), "");
         if (dendOut != "stdout")
-            outFiles.TryAdd(dendOut, "");
+            outFiles.TryAdd(EmbossSequencePrograms.OutfileKey(dendOut), "");
         return died with { Files = outFiles };
     }
 }

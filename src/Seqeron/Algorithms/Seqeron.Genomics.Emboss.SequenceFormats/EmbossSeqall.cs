@@ -58,11 +58,19 @@ public sealed class EmbossSeqall
         _files = files;
         _env = new EmbossQueryEnv
         {
-            Files = name => files.TryGetValue(name, out string? t) ? t : null,
+            Files = name => StandardInput(files, name),
             Names = names,
             IsServer = name => names?.IsServerName(name) ?? false,
             Directory = dir => ListDirectory(files, dir),
         };
+    }
+
+    // the standard input of a run is empty (-filter, a USA of stdin); a name is otherwise a file of the run
+    private static string? StandardInput(IReadOnlyDictionary<string, string> files, string name)
+    {
+        if (name == "stdin")
+            return "";
+        return files.TryGetValue(name, out string? t) ? t : null;
     }
 
     // the names of the files of a directory (the keys of the files that have the directory as their path); null when no file lies in it

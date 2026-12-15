@@ -92,10 +92,11 @@ public static class EmbossReportArgs
             return null;
         }
 
-        string? file = EmbossOutPath.OpenReport(context, program, given, rq, baseName, ExistingDirectories(files));
+        string? file = EmbossOutPath.OpenReport(context, program, given, rq, baseName, ExistingDirectories(files), files);
         if (file is null)
             return null;
-        return new Opened(options with { ReportFile = file }, file);
+        a.NoteOpened(file);
+        return new Opened(options with { ReportFile = file.Replace("//", "/", StringComparison.Ordinal) }, file);      // the header names the print name of the file ("//" once as "/")
     }
 
     // the ACD refuses the report: "Died: Report option -outfile: Validation failed" (no further death message)
@@ -131,22 +132,44 @@ public static class EmbossReportArgs
         }
 
         if (reported == 0 || failed)
-            context.Warn($"No hits in output report file '{report.File}'");
+            context.Warn($"No hits in output report file '{report.File.Replace("//", "/", StringComparison.Ordinal)}'");        // %F: the print name of the file ("//" once as "/")
         return text;
     }
 
-    /// <summary>The result of a run that wrote a report file (<c>stdout</c> goes to the standard output) and perhaps more files.</summary>
+    /// <summary>
+    /// The result of a run that wrote a report file and perhaps more files: <c>stdout</c> and <c>/dev/stdout</c> are the standard output, <c>stderr</c> and <c>/dev/stderr</c> the error stream (the report text after the messages that were printed before the
+    /// report was written, the warning "No hits in output report file" of the close after it), <c>/dev/null</c> no file; any other name is a file of the work directory (<see cref="EmbossProgramBase.FileKey"/>).
+    /// </summary>
     public static EmbossRunResult Result(EmbossFeatureReadContext context, string file, string text, IReadOnlyDictionary<string, string>? more = null)
     {
         var files = new Dictionary<string, string>();
         if (more is not null)
             foreach (var (k, v) in more)
                 files[k] = v;
-        string stdout = "";
-        if (file == "stdout")
+        string stdout = "", stderr;
+        var messages = context.Messages;
+        int at = messages.Count > 0 && messages[^1].StartsWith("Warning: No hits in output report file", StringComparison.Ordinal) ? messages.Count - 1 : messages.Count;
+        string before = EmbossRunResult.Join(messages.Take(at)), after = EmbossRunResult.Join(messages.Skip(at));
+        if (file is "stdout" or "/dev/stdout")
+        {
             stdout = text;
+            stderr = before + after;
+        }
+        else if (file == "stderr")
+        {
+            stderr = before + text + after;                                      // unbuffered: the text is written before the close warns
+        }
+        else if (file == "/dev/stderr")
+        {
+            stderr = before + after + text;                                      // a FILE of its own: its buffer is written when the report is closed, behind the warning of the close
+        }
         else
-            files[file] = text;
-        return new EmbossRunResult(stdout, EmbossRunResult.Join(context.Messages), 0, files);
+        {
+            stderr = before + after;
+            if (EmbossProgramBase.FileKey(file) is { } key)
+                files[key] = text;
+        }
+
+        return new EmbossRunResult(stdout, stderr, 0, files);
     }
 }

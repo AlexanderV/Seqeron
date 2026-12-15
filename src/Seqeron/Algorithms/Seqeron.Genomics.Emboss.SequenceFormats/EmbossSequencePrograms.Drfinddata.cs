@@ -62,22 +62,32 @@ public static partial class EmbossSequencePrograms
             bool subclasses = a.Bool("subclasses", true);
             _ = a.Bool("sensitive", false);
             string? oformat = a.RawAssoc("outfile", "oformat");
-            string format = (oformat ?? "drcat").ToLowerInvariant();
-            if (a.RawAssoc("outfile", "odirectory") is { Length: > 0 })
-                throw new InvalidOperationException("drfinddata with an output directory: the reference program dies by a segmentation fault when the directory does not exist and the result is not defined for the port (the directory of the files is not known).");
             name = outfile ?? "drfinddata." + (oformat is null ? "drcat" : oformat.Length > 0 ? oformat : "drfinddata");
             if (outfile is { Length: 0 })
                 throw a.Die("outfile", "Error: Output file is required");
-            if (name != "stdout" && !EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), name))
-                throw new InvalidOperationException("drfinddata with an output file in a directory that does not exist: the reference program dies by a segmentation fault.");
+            string odir = EmbossOutPath.FixDirectory(a.RawAssoc("outfile", "odirectory"));
+            if (odir.Length > 0 && !name.Contains('/', StringComparison.Ordinal))
+                name = odir + name;                                                         // ajFilenameReplacePathS: the directory is put in front of a name that has none
+            // ajOutfileNewNameS: "format::file" (the "::" at a position above 0) gives the format and the file; the file of a name that ends in "::" is its last character
+            string formatText = oformat ?? "drcat";
+            int split = name.IndexOf("::", StringComparison.Ordinal);
+            if (split > 0)
+            {
+                formatText = name[..split];
+                name = split + 2 < name.Length ? name[(split + 2)..] : name[^1..];
+            }
+
+            string format = formatText.ToLowerInvariant();
+            if (name != "stdout" && EmbossOutPath.OpenError(files, name) is var openError and not 0)
+                throw new InvalidOperationException($"drfinddata with an output file that cannot be opened (error {openError}: {EmbossOutPath.ErrorText(openError)}): the reference program dies by a segmentation fault.");
             if (format is not ("drcat" or "basic" or "list"))
             {
                 var errors = new List<string>();
                 if (format.Length > 0)
-                    errors.Add($"Error: Unknown output format '{oformat}'");
+                    errors.Add($"Error: Unknown output format '{formatText}'");
                 errors.Add("Died: Output option -outfile: Format validation failed for type 'outresource'");
                 var died = EmbossProgramBase.Died(ctx, new EmbossAcdDieException([.. errors]));
-                return died with { Files = name == "stdout" ? new Dictionary<string, string>() : new Dictionary<string, string> { [name] = "" } };
+                return died with { Files = EmbossProgramBase.OpenedFiles(name) };
             }
 
             var obotable = new HashSet<string>(StringComparer.Ordinal);
@@ -88,6 +98,8 @@ public static partial class EmbossSequencePrograms
             {
                 if (query.Length == 0)
                     break;
+                if (q.Contains('*') && q.Replace("*", "").Length < 3)
+                    throw new InvalidOperationException($"drfinddata -query '{q}': a wildcard keyword with fewer than three other characters matches most of the ontology; the reference program runs for minutes (hang), the result is not defined for the port.");
                 foreach (string field in new[] { "id", "acc", "nam" })
                 {
                     foreach (string entry in EmbossObo.Query($"edam-{field}:{q}", "obo", messages))
@@ -113,14 +125,11 @@ public static partial class EmbossSequencePrograms
                 }
             }
 
-            string stderr = EmbossRunResult.Join(messages);
-            if (name == "stdout")
-                return new EmbossRunResult(sb.ToString(), stderr, 0, new Dictionary<string, string>());
-            return new EmbossRunResult("", stderr, 0, new Dictionary<string, string> { [name] = sb.ToString() });
+            return EmbossProgramBase.TextOutcome(name, sb.ToString(), EmbossRunResult.Join(messages));
         }
         catch (EmbossAcdDieException e)
         {
-            return EmbossProgramBase.Died(ctx, e) with { Files = name.Length > 0 && name != "stdout" ? new Dictionary<string, string> { [name] = "" } : new Dictionary<string, string>() };
+            return EmbossProgramBase.Died(ctx, e) with { Files = EmbossProgramBase.OpenedFiles(name) };
         }
     }
 

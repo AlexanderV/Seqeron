@@ -95,8 +95,10 @@ internal static partial class EmbossRepeatCommandPrograms
             return WithOpenedFile(EmbossProgramBase.Died(ctx, e), outfile);
         }
 
-        var stream = new EmbossSeqoutStream("einverted", ctx, outOptions, null);
-        if (stream.OpenFailed)
+        // -outseq has nullok: an empty value is no sequence output at all (the program tests `if(seqout)`)
+        bool noSeqout = a.Raw("outseq") is { Length: 0 };
+        var stream = noSeqout ? null : new EmbossSeqoutStream("einverted", ctx, outOptions, null);
+        if (stream is { OpenFailed: true })
             return WithOpenedFile(EmbossRunResults.From(stream.DiedOutput()), outfile);
 
         int maxsave = st.MaxSave;
@@ -104,7 +106,7 @@ internal static partial class EmbossRepeatCommandPrograms
             throw new InvalidOperationException(maxsave == 0
                 ? "einverted divides by -maxrepeat (i % maxsave): the reference program dies by a floating point exception (SIGFPE) with -maxrepeat 0."
                 : "einverted writes the last two elements of a row of maxrepeat - 1 integers (t1[maxsave-2], t1[maxsave-1]): the reference program corrupts its heap with -maxrepeat 1.");
-        bool seqToStdout = StripUsaFormat(outOptions.OutSeq) == "stdout" && !outOptions.Single;
+        bool seqToStdout = !noSeqout && StripUsaFormat(outOptions.OutSeq) == "stdout" && !outOptions.Single;
         var ordered = new StringBuilder();
         int reportTaken = 0, takenLen = 0;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var sequence))
@@ -258,20 +260,20 @@ internal static partial class EmbossRepeatCommandPrograms
                 string name = rev
                     ? $"{sequence.Name}_{Int(ioffset + seqlength + 1 - ListGet(st.ListEnd, temppos))}_{Int(ioffset + seqlength + 1 - ListGet(st.ListStart, temppos))}_rev"
                     : $"{sequence.Name}_{Int(ioffset + ListGet(st.ListStart, temppos))}_{Int(ioffset + ListGet(st.ListEnd, temppos))}";
-                stream.Write(EmbossProgramBase.NewSeq(name, "", region, ""));
+                stream?.Write(EmbossProgramBase.NewSeq(name, "", region, ""));
                 temppos++;
             }
 
             // the report of this sequence, then the sequences written for it (one stream when both outputs are the standard output)
             ordered.Append(st.Out.ToString(reportTaken, st.Out.Length - reportTaken));
             reportTaken = st.Out.Length;
-            string taken = stream.Take();
+            string taken = stream?.Take() ?? "";
             takenLen += taken.Length;
             if (seqToStdout)
                 ordered.Append(taken);
         }
 
-        var seqOut = stream.Close();
+        var seqOut = stream?.Close() ?? new EmbossSeqretOutput("", "", 0, [.. ctx.Messages]);
         if (ctx.Fatal)
             return WithOpenedFile(EmbossRunResults.From(seqOut), outfile);
         var seqRun = EmbossRunResults.From(seqOut);

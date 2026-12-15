@@ -42,6 +42,8 @@ public sealed partial class EmbossMatrixf : EmbossLabelledMatrix
             return null;
         if (files.TryGetValue(name, out string? text))
             return text;
+        if (IsWorkDirectory(name, files))
+            throw new EmbossProgramFatalException($"\n   EMBOSS An error in ajfileio.c at line 289:\nError reading from file '{name}' ferror:1 21: Is a directory\n");      // fopen opens a directory, the first read fails
         if (files.TryGetValue(".embossdata/" + name, out text))
             return text;
         if (SubstitutionMatrix.BuiltInNames.Contains(name, StringComparer.Ordinal) && SubstitutionMatrix.TryGet(name, out var m))
@@ -55,6 +57,18 @@ public sealed partial class EmbossMatrixf : EmbossLabelledMatrix
         if (OtherDataFiles.Contains(name, StringComparer.Ordinal))
             throw new NotSupportedException($"'{name}' is a data file of the EMBOSS data directory that is not a comparison matrix; the program reads it as one, the port does not hold its contents (the 77 files whose messages quote a line of the file: owner decision O-13, B09 WP111 Leftovers L1).");
         return null;
+    }
+
+    // the name is the work directory or a directory of it (./ and a trailing / are as typed)
+    private static bool IsWorkDirectory(string name, IReadOnlyDictionary<string, string> files)
+    {
+        string trimmed = name;
+        while (trimmed.StartsWith("./", StringComparison.Ordinal))
+            trimmed = trimmed[2..];
+        trimmed = trimmed.TrimEnd('/');
+        if (trimmed.Length == 0 || trimmed == ".")
+            return true;
+        return EmbossReportArgs.ExistingDirectories(files).Contains(trimmed) || files.Keys.Any(k => k.StartsWith(trimmed + "/", StringComparison.Ordinal));
     }
 
     /// <summary>The text of a matrix file of the data directory that <see cref="SubstitutionMatrix"/> does not hold (<c>Epprofile</c>, <c>ENUC.4.2</c> and the nine data files that the matrix readers read all the same: the labels and the numbers); null for any other name.</summary>

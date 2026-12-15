@@ -54,23 +54,21 @@ public static partial class EmbossMotifPrograms
             threeprime = a.String("blinker", "");
             allsequences = a.Bool("allsequences", false);
             outfile = EmbossProgramBase.ReportOutfile(a, files, baseName, "vectorstrip");
-            if (outfile != "stdout")
-                opened.Add(outfile);
+            opened.Add(outfile);
             outOptions = EmbossProgramBase.OutseqOptions(a, files, baseName);
-            if (EmbossProgramBase.OutseqFile(outOptions) is { Length: > 0 } and not "stdout" and var seqFile)
-                opened.Add(seqFile);
+            opened.Add(EmbossProgramBase.OutseqFile(outOptions));
         }
         catch (EmbossAcdDieException e)
         {
-            return EmbossProgramBase.Died(ctx, e) with { Files = opened.ToDictionary(f => f, _ => "") };
+            return EmbossProgramBase.Died(ctx, e) with { Files = EmbossProgramBase.OpenedFiles([.. opened]) };
         }
 
         var stream = new EmbossSeqoutStream("vectorstrip", ctx, outOptions, null);
         if (stream.OpenFailed)
-            return EmbossRunResults.From(stream.DiedOutput()) with { Files = outfile == "stdout" ? new Dictionary<string, string>() : new Dictionary<string, string> { [outfile] = "" } };
+            return EmbossRunResults.From(stream.DiedOutput()) with { Files = EmbossProgramBase.OpenedFiles(outfile) };
 
         string seqOut = EmbossProgramBase.OutseqFile(outOptions);
-        var openedFiles = opened.ToDictionary(f => f, _ => "");
+        var openedFiles = EmbossProgramBase.OpenedFiles([.. opened]);
         var vectors = new List<VectorEntry>();
         if (readfile)
         {
@@ -89,13 +87,13 @@ public static partial class EmbossMotifPrograms
             return EmbossRunResults.From(new EmbossSeqretOutput("", "", 0, [.. ctx.Messages]) { Died = true }) with { Files = openedFiles };
         }
 
-        var log = new OutLog
+        var log = new OutLog(ctx)
         {
             // every combination of a 5-prime and a 3-prime match is one more sequence (mismatch 100 or more with -nobesthits): the file grows without a bound
             // (the original ends by SIGXFSZ at the 8 MiB file size limit of the oracle runs, or fills the disk) and has no defined result
             Check = (target, size) =>
             {
-                if (size > OutputLimit && (target == 1 ? seqOut != "stdout" : outfile != "stdout"))
+                if (size > OutputLimit && EmbossProgramBase.FileKey(target == 1 ? seqOut : outfile) is not null)
                     throw new InvalidOperationException("vectorstrip writes an output file of more than 8 MiB (every 5-prime match combined with every 3-prime match): the reference program has no defined result (it is killed by the file size limit).");
             },
         };

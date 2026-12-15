@@ -34,6 +34,14 @@ public static partial class EmbossMotifPrograms
             string menu = a.List("menu", "V", "F:fungi,I:insect,P:plant,V:vertebrate,O:other,C:Custom", 1, 1, ",")[0];
             cp = menu.Length > 0 ? menu[0] : '\0';
             string? custom = a.Raw("custom");
+            if (custom is { Length: 0 })
+            {
+                // acdSetDatafile: an empty value is accepted when the item may be empty (nullok: "@($(menu) != C)"), else "Input file is required"
+                if (cp == 'C')
+                    throw a.Die("custom", "Error: Input file is required");
+                custom = null;
+            }
+
             if (cp == 'C' || custom is not null)
             {
                 string name = custom ?? "tfscan.dat";
@@ -65,12 +73,14 @@ public static partial class EmbossMotifPrograms
         string pname = "";
         if (cp != 'C')
         {
+            // the ACD opened (truncated) the report file before the program reads the data file of the class: a report that is that file reads empty
+            files = EmbossProgramBase.Truncated(files, report.File);
             pname = cp switch { 'F' => "tffungi", 'I' => "tfinsect", 'O' => "tfother", 'P' => "tfplant", 'V' => "tfvertebrate", _ => "" };
             string? text = DataFileText(files, pname);
             if (text is null)
             {
                 var fatal = EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in tfscan.c at line 109:\nEither EMBOSS_DATA undefined or TFEXTRACT needs running");
-                return report.File == "stdout" ? fatal : fatal with { Files = new Dictionary<string, string> { [report.File] = "" } };
+                return fatal with { Files = EmbossProgramBase.OpenedFiles(report.File) };
             }
 
             dataText = text;
@@ -167,7 +177,7 @@ public static partial class EmbossMotifPrograms
         catch (EmbossProgramFatalException e)
         {
             var fatal = EmbossProgramBase.Fatal(ctx, e.Message);
-            return report.File == "stdout" ? fatal : fatal with { Files = new Dictionary<string, string> { [report.File] = "" } };
+            return fatal with { Files = EmbossProgramBase.OpenedFiles(report.File) };
         }
 
         string textOut = EmbossReportArgs.Write(report, tables, ctx, 0, 0);

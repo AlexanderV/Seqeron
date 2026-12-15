@@ -79,7 +79,7 @@ public static class EmbossProgramRunner
     public static IReadOnlyCollection<string> ProgramNames => Programs.Keys;
 
     /// <summary>Runs <paramref name="program"/> with the arguments of its command line (<c>-sequence in.dat -outseq stdout -minsize 30</c>); <paramref name="files"/> are the files the program may read, by name.</summary>
-    /// <exception cref="ArgumentException">An unknown program, or a qualifier the library would refuse.</exception>
+    /// <exception cref="ArgumentException">An unknown program (a qualifier the library refuses is the result of the program: error stream and status 1).</exception>
     /// <exception cref="InvalidOperationException">The input is one on which the reference program never stops or dies by a fault.</exception>
     public static EmbossRunResult Run(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files) => Run(program, args, files, new EmbossRunEnvironment());
 
@@ -101,6 +101,56 @@ public static class EmbossProgramRunner
         if (!programs.TryGetValue(program, out var run))
             throw new ArgumentException($"The EMBOSS program '{program}' is not ported.", nameof(program));
         using var scope = EmbossRunEnvironment.Enter(environment);
-        return run(EmbossAcdArgs.Parse(program, args), files);
+        // ajAcdInitPV: acdArgsScan (the application qualifiers by their exact spelling), then the ACD file; -version ends the program before the command line is resolved
+        var scan = EmbossApplicationQualifiers.Scan(args);
+        if (scan.Version)
+            return new EmbossRunResult("", EmbossApplicationQualifiers.VersionText + "\n", 0, new Dictionary<string, string>());
+        if (scan.Debug)
+            throw new NotSupportedException("-debug: the program writes the debug trace <program>.dbg of the library, which holds heap addresses of the reference program (two runs of the same command differ in them) and is not reproducible (B09 WP112l, F458: BLOCKED with proof, row R15-12s).");
+        EmbossAcdArgs parsed;
+        try
+        {
+            parsed = EmbossAcdArgs.Parse(program, args);
+        }
+        catch (EmbossAcdCommandLineException e)
+        {
+            // acdArgsParse dies before anything else happens: the warnings of the resolution and "Died: <message>" on the error stream, status 1, nothing written (the flags of the scan decide which lines the library prints)
+            return new EmbossRunResult("", scan.FilterText(EmbossRunResult.Join(e.Messages)), 1, new Dictionary<string, string>());
+        }
+
+        EmbossApplicationQualifiers app;
+        try
+        {
+            app = scan.Resolve(parsed);
+            if (parsed.Bool("help", false) || !parsed.Bool("auto", true) || app.Debug)
+                throw new NotSupportedException("-help, -noauto and -debug (the help text, the prompts of the ACD library and the debug trace) are not ported (B09 WP112l, F458: the help text is row R15-12n, the prompts are row R15-12o, the debug trace is BLOCKED, row R15-12s).");
+            parsed.SetApplicationDefaults(parsed.Bool("stdout", false), parsed.Bool("filter", false));
+        }
+        catch (EmbossAcdDieException e)
+        {
+            return new EmbossRunResult("", scan.FilterText(EmbossRunResult.Join(e.Messages)), 1, new Dictionary<string, string>());
+        }
+
+        EmbossRunResult result;
+        try
+        {
+            result = run(parsed, files);
+        }
+        catch (EmbossAcdDieException e)
+        {
+            // a value that the program did not catch itself: the messages of the library, then the death message
+            result = new EmbossRunResult("", EmbossRunResult.Join(e.Messages), 1, new Dictionary<string, string>());
+        }
+
+        if (result.ExitCode != 0 && parsed.OpenedOutputs.Count > 0 && parsed.OpenedOutputs.Any(f => !result.Files.ContainsKey(f)))
+        {
+            // the outputs that the items opened before the program stopped exist (empty)
+            var files2 = new Dictionary<string, string>(result.Files);
+            foreach (string f in parsed.OpenedOutputs)
+                files2.TryAdd(f, "");
+            result = result with { Files = files2 };
+        }
+
+        return app.Warning && app.Error && app.Die ? result : result with { Stderr = app.FilterText(result.Stderr) };
     }
 }

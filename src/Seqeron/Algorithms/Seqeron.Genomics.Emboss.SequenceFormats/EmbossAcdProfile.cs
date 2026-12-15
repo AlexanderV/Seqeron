@@ -50,12 +50,49 @@ public sealed class AcdProfile
 
     public string Program { get; }
 
+    /// <summary>The items of <c>acdList</c> that are no qualifiers (the application, the variables <c>today</c> and <c>acdprotein</c> and those of the ACD file): <c>acdTestQualC</c> counts them when it decides whether the next token names a qualifier.</summary>
+    internal IReadOnlyList<string> Hidden { get; init; } = [];
+
+    /// <summary>
+    /// The attribute <c>nullok</c> of an item of a type that has it (<c>acdIsQual</c>: <c>-no&lt;name&gt;</c> gives the empty value instead of dying): true unless the ACD file of the program sets an expression that is false. The expressions
+    /// of the ported programs (<c>nullok: "$(plot)"</c> ...) read other items: the value the command line gave them so far, else their default in the ACD file (B09 WP112l, F458).
+    /// </summary>
+    internal bool NullOk(AcdItem item, AcdCommandLine line)
+    {
+        bool B(string name, bool dflt)
+        {
+            var other = List.FirstOrDefault(i => i.Master is null && i.Name == name);
+            return other is not null && line.Value(other) is { } v ? AcdCommandLine.TryToBool(v, out bool b) && b : dflt;
+        }
+
+        string V(string name, string dflt)
+        {
+            var other = List.FirstOrDefault(i => i.Master is null && i.Name == name);
+            return other is not null && line.Value(other) is { } v ? v : dflt;
+        }
+
+        switch (Program + ":" + item.Name)
+        {
+            case "emma:dendfile": return !B("dendreuse", false);
+            case "emma:pairwisedatafile": return V("pwmatrix", "b") != "o";
+            case "emma:mamatrixfile": return V("matrix", "b") != "o" || V("dnamatrix", "i") != "own";
+            case "polydot:outfeat": return !B("dumpfeat", false);
+            case "tcode:outfile": return B("plot", false);
+            case "tfscan:custom": return V("menu", "V") != "C";
+            case "wordmatch:outfile": return !B("dumpalign", true);
+            case "wordmatch:aoutfeat":
+            case "wordmatch:boutfeat": return !B("dumpfeat", true);
+            default: return true;
+        }
+    }
+
     /// <summary>Parses the table lines (<c>P name pnum type</c> | <c>Q name type</c> | <c>G name type</c> | <c>A master name pnum type</c>) of <see cref="EmbossAcdProfiles"/>.</summary>
     internal static AcdProfile Parse(string program, string table)
     {
         var general = new List<AcdItem>();
         var main = new List<AcdItem>();
         var byName = new Dictionary<string, AcdItem>(StringComparer.Ordinal);
+        var hidden = new List<string>();
         var lines = table.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var line in lines)
         {
@@ -74,6 +111,9 @@ public sealed class AcdProfile
                     break;
                 case "G":
                     general.Add(new AcdItem(f[1], 0, false, f[2], null));
+                    break;
+                case "H":
+                    hidden.Add(f[1]);
                     break;
             }
         }
@@ -96,7 +136,7 @@ public sealed class AcdProfile
             list.Add(item);
         }
 
-        return new AcdProfile(program, list);
+        return new AcdProfile(program, list) { Hidden = hidden };
     }
 }
 

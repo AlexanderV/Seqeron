@@ -77,8 +77,8 @@ public class EmbossSequenceQualifiers_CommandLine_Tests
         Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", "-nosre1")[0].Reverse, Is.False);
 
         // -s is ambiguous everywhere; -se is send in needle but ambiguous with -sequence in a program whose sequence parameter is named 'sequence'
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-s 3"))!.Message, Does.Contain("ambiguous qualifier").And.Contain("Unknown qualifier -s"));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("fuzznuc", "-se 5"))!.Message, Does.Contain("ambiguous qualifier 'se' (send,sequence)"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-s 3"))!.Message, Does.Contain("ambiguous qualifier").And.Contain("Unknown qualifier -s"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("fuzznuc", "-se 5"))!.Message, Does.Contain("ambiguous qualifier 'se' (send,sequence)"));
         Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", "-se 5").Select(x => x.End), Is.EqualTo(new[] { 5, 5 }));
         Assert.That(EmbossSequenceQualifiers.ParseInputs("fuzznuc", "-sen 5")[0].End, Is.EqualTo(5));
     }
@@ -87,19 +87,19 @@ public class EmbossSequenceQualifiers_CommandLine_Tests
     public void Refusals_LikeTheProgram()
     {
         // "Value required for '-sbegin' before ..." / unknown / "'no' prefix used with value" / "Invalid integer value" / "Invalid Y/N value"
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin"))!.Message, Does.StartWith("Value required for '-sbegin'"));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin -send 5"))!.Message, Does.Contain("before '-send'"));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sxyz 5"))!.Message, Does.Contain("Unknown qualifier -sxyz"));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-nosreverse1=Y"))!.Message, Does.Contain("'no' prefix used with value"));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-nosbegin1"))!.Message, Does.Contain("'no' prefix invalid"));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin1 abc"))!.Message, Does.Contain("Invalid integer value 'abc'"));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sreverse1=maybe"))!.Message, Does.Contain("Invalid Y/N value 'maybe'"));
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin3 5"));              // there is no third sequence
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("fuzznuc", "-sbegin2 5"));            // nor a second one
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "stray"));                   // a word is a parameter of the program
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-gapopen 5"));              // a qualifier of the program, not of a sequence
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-st"));                     // unique prefix of -stdout
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("nosuchprogram", "-sbegin 3"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin"))!.Message, Does.StartWith("Value required for '-sbegin'"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin -send 5"))!.Message, Does.Contain("before '-send'"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sxyz 5"))!.Message, Does.Contain("Unknown qualifier -sxyz"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-nosreverse1=Y"))!.Message, Does.Contain("'no' prefix used with value"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-nosbegin1"))!.Message, Does.Contain("'no' prefix invalid"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin1 abc"))!.Message, Does.Contain("Invalid integer value 'abc'"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sreverse1=maybe"))!.Message, Does.Contain("Invalid Y/N value 'maybe'"));
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin3 5"));              // there is no third sequence
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("fuzznuc", "-sbegin2 5"));            // nor a second one
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "stray"));                   // a word is a parameter of the program
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-gapopen 5"));              // a qualifier of the program, not of a sequence
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-st"));                     // unique prefix of -stdout
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("nosuchprogram", "-sbegin 3"));
     }
 
     [Test]
@@ -111,16 +111,16 @@ public class EmbossSequenceQualifiers_CommandLine_Tests
         Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin1 2147483648")[0].Begin, Is.EqualTo(int.MaxValue));
         Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", "-sbegin1 -9223372036854775808")[0].Begin, Is.EqualTo(int.MinValue));
         foreach (string bad in new[] { "9223372036854775808", "1e3", "0x10", "1.5", "5-", "--5", "" })
-            Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", $"-sbegin1={bad}"), bad);
+            Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", $"-sbegin1={bad}"), bad);
         // ajStrToBool: y yes t true 1 / n no f false / a number (true unless zero), nothing else; a separate value token only when it is y yes n no t true f false 0 1
         foreach (string yes in new[] { "y", "YES", "t", "True", "1", "2", "0.5", "0x1" })
             Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", $"-slower1={yes}")[0].Lower, Is.True, yes);
         foreach (string no in new[] { "n", "No", "f", "FALSE", "0", "00", "+0", "-0.0", "+nan" })
             Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", $"-slower1={no}")[0].Lower, Is.False, no);
         foreach (string bad in new[] { "ye", "tru", "fals", "yes1", "maybe", "1e999", "1e2", "inf", "nan" })
-            Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", $"-slower1={bad}"), bad);
+            Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", $"-slower1={bad}"), bad);
         Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", "-sreverse1 N -slower1 F")[0].IsDefault, Is.True);
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sreverse1 tru"));           // 'tru' is a stray word
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-sreverse1 tru"));           // 'tru' is a stray word
     }
 
     [Test]
@@ -130,8 +130,8 @@ public class EmbossSequenceQualifiers_CommandLine_Tests
         Assert.That(B(q[0]), Is.EqualTo((3, 0, false)));
         Assert.That(q[1].IsDefault, Is.True);
         Assert.That(EmbossSequenceQualifiers.ParseInputs("needle", "-ioffset1 0")[0].IsDefault, Is.True);
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-ioffset1 3"));
-        Assert.Throws<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-ioffset1 x"));
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-ioffset1 3"));
+        Assert.Catch<ArgumentException>(() => EmbossSequenceQualifiers.ParseInputs("needle", "-ioffset1 x"));
     }
 
     [Test]

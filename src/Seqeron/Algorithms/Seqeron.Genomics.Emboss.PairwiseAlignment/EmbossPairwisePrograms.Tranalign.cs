@@ -16,6 +16,7 @@ public static partial class EmbossPairwisePrograms
     /// before the match is a start codon of the table. The coding region is written with <c>---</c> for a gap of the guide and three bases for a residue. A guide that is not found gives the error "Guide protein sequence
     /// ... not found in nucleic sequence ..." and the sequence is left out; all gapped regions are written as one alignment set.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The output format is bam (the reference program crashes or hangs).</exception>
     /// <exception cref="InvalidOperationException">There are more nucleotide sequences than guide proteins: the reference program reports the error and then dies by a segmentation fault (a null guide sequence).</exception>
     internal static EmbossRunResult Tranalign(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
     {
@@ -42,6 +43,8 @@ public static partial class EmbossPairwisePrograms
         var stream = new EmbossSeqoutStream("tranalign", ctx, outOptions, "gapnucleotide");
         if (stream.OpenFailed)
             return EmbossRunResults.From(stream.DiedOutput());
+        if (stream.IsBam)
+            throw new InvalidOperationException("tranalign with the output format bam: the reference program dies by a segmentation fault or an invalid stdio handle (valgrind-confirmed) once the output is open.");
         var trn = EmbossTrn.New(table);
         var output = new List<EmbossSeq>();
         int count = 0;

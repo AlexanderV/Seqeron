@@ -45,20 +45,16 @@ public static partial class EmbossOrfPrograms
 
         var stream = new EmbossSeqoutStream("checktrans", ctx, outOptions, null);
         if (stream.OpenFailed)
-            return EmbossRunResults.From(stream.DiedOutput()) with { Files = outfile == "stdout" ? new Dictionary<string, string>() : new Dictionary<string, string> { [outfile] = "" } };
+            return EmbossRunResults.From(stream.DiedOutput()) with { Files = EmbossProgramBase.OpenedFiles(outfile) };
         var fo = EmbossFeatout.Open(a, ctx, "outfeat", "checktrans", baseName, files, EmbossRunEnvironment.Current.RunDate ?? DateTime.Now);
         if (fo is null)
         {
             // the files the items before it opened exist (empty)
             var died = EmbossProgramBase.Died(ctx, "outfeat");
-            var opened = new Dictionary<string, string>();
-            foreach (string f in new[] { outfile, outOptions.Single ? "" : EmbossOutPath.Combine(EmbossOutPath.FixDirectory(outOptions.Directory), ChecktransSeqName(outOptions.OutSeq)) })
-                if (f.Length > 0 && f != "stdout")
-                    opened[f] = "";
-            return died with { Files = opened };
+            return died with { Files = EmbossProgramBase.OpenedFiles(outfile, outOptions.Single ? "" : EmbossOutPath.Combine(EmbossOutPath.FixDirectory(outOptions.Directory), ChecktransSeqName(outOptions.OutSeq))) };
         }
 
-        var log = new OutLog();
+        var log = new OutLog(ctx);
         bool addedAsterisk = false;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {
@@ -81,10 +77,11 @@ public static partial class EmbossOrfPrograms
             ChecktransFeatures(fo, log, sub, seq.Name, orfml);
         }
 
+        int reportClosedAt = ctx.Messages.Count;                                  // ajFileClose(&outf) comes before the close of the sequence output and of the feature output
         var closed = stream.Close();
         log.Add(1, stream.Take());
         fo.Close();
-        return EmbossProgramBase.LogResult(ctx, [outfile, OutseqFile(outOptions), fo.File], log, closed);
+        return EmbossProgramBase.LogResult(ctx, [outfile, OutseqFile(outOptions), fo.File], log, closed, reportClosedAt);
     }
 
     /// <summary>

@@ -24,4 +24,15 @@ internal static class EmbossAnyProgramRunner
             return EmbossRepeatProgramRunner.Run(program, args, files, environment);
         return EmbossProgramRunner.Run(program, args, files, environment);
     }
+
+    /// <summary>The programs of a family of the port: sequenceformats (the base assembly), repeats, orf, motifs, pairwise (B09 WP112l, F458).</summary>
+    public static IReadOnlyCollection<string> ProgramNames(string family) => family switch
+    {
+        "sequenceformats" => EmbossProgramRunner.ProgramNames,
+        "repeats" => EmbossRepeatProgramRunner.ProgramNames,
+        "orf" => EmbossOrfProgramRunner.ProgramNames,
+        "motifs" => EmbossMotifProgramRunner.ProgramNames,
+        "pairwise" => EmbossPairwiseProgramRunner.ProgramNames,
+        _ => throw new ArgumentOutOfRangeException(nameof(family), family, "unknown family of programs"),
+    };
 }

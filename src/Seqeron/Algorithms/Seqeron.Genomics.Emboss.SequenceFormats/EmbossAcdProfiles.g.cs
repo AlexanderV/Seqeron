@@ -14,14 +14,14 @@ public static partial class EmbossAcdProfiles
         ("needle", """
             P asequence 1 sequence
             P bsequence 2 seqall
+            Q datafile matrixf
             Q gapopen float
             Q gapextend float
-            P outfile 3 align
-            Q datafile matrixf
             Q endweight boolean
             Q endopen float
             Q endextend float
             Q brief boolean
+            P outfile 3 align
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -79,15 +79,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H needle
+            H today
+            H acdprotein
             """),
         ("water", """
             P asequence 1 sequence
             P bsequence 2 seqall
+            Q datafile matrixf
             Q gapopen float
             Q gapextend float
-            P outfile 3 align
-            Q datafile matrixf
             Q brief boolean
+            P outfile 3 align
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -145,14 +148,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H water
+            H today
+            H acdprotein
             """),
         ("stretcher", """
             P asequence 1 sequence
             P bsequence 2 sequence
-            P outfile 3 align
             Q datafile matrix
             Q gapopen integer
             Q gapextend integer
+            P outfile 3 align
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -210,15 +216,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H stretcher
+            H today
+            H acdprotein
             """),
         ("matcher", """
             P asequence 1 sequence
             P bsequence 2 sequence
-            P outfile 3 align
             Q datafile matrix
             Q alternatives integer
             Q gapopen integer
             Q gapextend integer
+            P outfile 3 align
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -276,17 +285,20 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H matcher
+            H today
+            H acdprotein
             """),
         ("supermatcher", """
             P asequence 1 seqall
             P bsequence 2 seqset
-            Q gapopen float
-            Q gapextend float
-            P outfile 3 align
             Q datafile matrixf
             Q minscore float
+            Q gapopen float
+            Q gapextend float
             Q width integer
             Q wordlen integer
+            P outfile 3 align
             Q errfile outfile
             A asequence sbegin 1 integer
             A asequence send 1 integer
@@ -346,20 +358,23 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H supermatcher
+            H today
+            H acdprotein
             """),
         ("needleall", """
             P asequence 1 seqset
             P bsequence 2 seqall
+            Q datafile matrixf
             Q gapopen float
             Q gapextend float
-            P outfile 3 align
-            Q datafile matrixf
             Q endweight boolean
             Q endopen float
             Q endextend float
             Q minscore float
-            Q errfile outfile
             Q brief boolean
+            P outfile 3 align
+            Q errfile outfile
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -418,15 +433,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H needleall
+            H today
+            H acdprotein
             """),
         ("merger", """
             P asequence 1 sequence
             P bsequence 2 sequence
-            P outfile 3 align
-            P outseq 4 seqout
             Q datafile matrixf
             Q gapopen float
             Q gapextend float
+            P outfile 3 align
+            P outseq 4 seqout
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -494,14 +512,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H merger
+            H today
+            H acdprotein
             """),
         ("megamerger", """
             P asequence 1 sequence
             P bsequence 2 sequence
             Q wordsize integer
+            Q prefer boolean
             P outseq 3 seqout
             P outfile 4 outfile
-            Q prefer boolean
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -561,6 +582,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H megamerger
+            H today
+            H acdprotein
             """),
         ("seqmatchall", """
             P sequence 1 seqset
@@ -605,12 +629,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H seqmatchall
+            H today
+            H acdprotein
             """),
         ("fuzznuc", """
             P sequence 1 seqall
             Q pattern pattern
-            P outfile 2 report
             Q complement boolean
+            P outfile 2 report
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -655,6 +682,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H fuzznuc
+            H today
+            H acdprotein
             """),
         ("fuzzpro", """
             P sequence 1 seqall
@@ -704,13 +734,16 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H fuzzpro
+            H today
+            H acdprotein
             """),
         ("fuzztran", """
             P sequence 1 seqall
             Q pattern pattern
-            P outfile 2 report
             Q frame menu
             Q table menu
+            P outfile 2 report
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -755,15 +788,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H fuzztran
+            H today
+            H acdprotein
             """),
         ("etandem", """
             P sequence 1 sequence
             Q minrepeat integer
             Q maxrepeat integer
-            P outfile 2 report
             Q threshold integer
             Q mismatch boolean
             Q uniform boolean
+            P outfile 2 report
             Q origfile outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
@@ -807,6 +843,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H etandem
+            H today
+            H acdprotein
             """),
         ("equicktandem", """
             P sequence 1 sequence
@@ -856,16 +895,19 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H equicktandem
+            H today
+            H acdprotein
             """),
         ("dotmatcher", """
             P asequence 1 sequence
             P bsequence 2 sequence
-            Q graph graph
-            Q xygraph xygraph
             Q matrixfile matrix
             Q windowsize integer
             Q threshold integer
             Q stretch toggle
+            Q graph graph
+            Q xygraph xygraph
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -930,17 +972,20 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H dotmatcher
+            H today
+            H acdprotein
             """),
         ("distmat", """
             P sequence 1 seqset
             Q nucmethod menu
             Q protmethod menu
-            P outfile 2 outfile
             Q ambiguous boolean
             Q gapweight float
             Q position integer
             Q calculatea boolean
             Q parametera float
+            P outfile 2 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -972,15 +1017,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H distmat
+            H today
+            H acdprotein
             """),
         ("diffseq", """
             P asequence 1 sequence
             P bsequence 2 sequence
             Q wordsize integer
+            Q globaldifferences boolean
             P outfile 3 report
             P aoutfeat 4 featout
             P boutfeat 5 featout
-            Q globaldifferences boolean
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -1052,17 +1100,20 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H diffseq
+            H today
+            H acdprotein
             """),
         ("wordmatch", """
             P asequence 1 seqset
             P bsequence 2 seqall
             Q wordsize integer
-            P outfile 3 align
-            P aoutfeat 4 featout
-            P boutfeat 5 featout
             Q dumpalign toggle
+            P outfile 3 align
             Q logfile outfile
             Q dumpfeat toggle
+            P aoutfeat 4 featout
+            P boutfeat 5 featout
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -1133,11 +1184,13 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H wordmatch
+            H today
+            H acdprotein
             """),
         ("est2genome", """
             P estsequence 1 seqall
             P genomesequence 2 sequence
-            P outfile 3 outfile
             Q match integer
             Q mismatch integer
             Q gappenalty integer
@@ -1151,6 +1204,7 @@ public static partial class EmbossAcdProfiles
             Q space float
             Q shuffle integer
             Q seed integer
+            P outfile 3 outfile
             Q align boolean
             Q width integer
             A estsequence sbegin 1 integer
@@ -1202,12 +1256,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H est2genome
+            H today
+            H acdprotein
             """),
         ("seqret", """
-            P sequence 1 seqall
-            P outseq 2 seqoutall
             Q feature boolean
+            P sequence 1 seqall
             Q firstonly boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1248,10 +1305,12 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H seqret
+            H today
+            H acdprotein
             """),
         ("extractfeat", """
             P sequence 1 seqall
-            P outseq 2 seqout
             Q before integer
             Q after integer
             Q source string
@@ -1264,6 +1323,7 @@ public static partial class EmbossAcdProfiles
             Q join boolean
             Q featinname boolean
             Q describe string
+            P outseq 2 seqout
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1304,10 +1364,12 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H extractfeat
+            H today
+            H acdprotein
             """),
         ("showfeat", """
             P sequence 1 seqall
-            P outfile 2 outfile
             Q sourcematch string
             Q typematch string
             Q tagmatch string
@@ -1331,6 +1393,7 @@ public static partial class EmbossAcdProfiles
             Q tagshow boolean
             Q valueshow boolean
             Q stricttags boolean
+            P outfile 2 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1362,6 +1425,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H showfeat
+            H today
+            H acdprotein
             """),
         ("featreport", """
             P sequence 1 sequence
@@ -1417,32 +1483,35 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H featreport
+            H today
+            H acdprotein
             """),
         ("twofeat", """
             P sequence 1 seqall
-            Q atype string
-            Q btype string
-            Q minrange integer
-            Q maxrange integer
-            P outfile 2 report
             Q asource string
+            Q atype string
             Q asense menu
             Q aminscore float
             Q amaxscore float
             Q atag string
             Q avalue string
             Q bsource string
+            Q btype string
             Q bsense menu
             Q bminscore float
             Q bmaxscore float
             Q btag string
             Q bvalue string
             Q overlap menu
+            Q minrange integer
+            Q maxrange integer
             Q rangetype menu
             Q sense menu
             Q order menu
             Q twoout toggle
             Q typeout string
+            P outfile 2 report
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1484,13 +1553,16 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H twofeat
+            H today
+            H acdprotein
             """),
         ("maskfeat", """
             P sequence 1 seqall
-            P outseq 2 seqout
             Q type string
             Q tolower toggle
             Q maskchar string
+            P outseq 2 seqout
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1531,6 +1603,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H maskfeat
+            H today
+            H acdprotein
             """),
         ("coderet", """
             P seqall 1 seqall
@@ -1610,14 +1685,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H coderet
+            H today
+            H acdprotein
             """),
         ("union", """
-            P sequence 1 seqall
-            P outseq 2 seqout
-            Q overlapfile outfile
             Q feature boolean
+            P sequence 1 seqall
             Q source boolean
             Q findoverlap boolean
+            P outseq 2 seqout
+            Q overlapfile outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1659,13 +1737,16 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H union
+            H today
+            H acdprotein
             """),
         ("descseq", """
             P sequence 1 sequence
-            P outseq 2 seqout
             Q name string
             Q description string
             Q append boolean
+            P outseq 2 seqout
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1706,12 +1787,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H descseq
+            H today
+            H acdprotein
             """),
         ("seqretsplit", """
-            P sequence 1 seqall
-            P outseq 2 seqoutall
             Q feature boolean
+            P sequence 1 seqall
             Q firstonly boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1752,11 +1836,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H seqretsplit
+            H today
+            H acdprotein
             """),
         ("entret", """
             P sequence 1 seqall
-            P outfile 2 outfile
             Q firstonly boolean
+            P outfile 2 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1788,10 +1875,12 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H entret
+            H today
+            H acdprotein
             """),
         ("getorf", """
             P sequence 1 seqall
-            P outseq 2 seqoutall
             Q table menu
             Q minsize integer
             Q maxsize integer
@@ -1800,6 +1889,7 @@ public static partial class EmbossAcdProfiles
             Q circular boolean
             Q reverse boolean
             Q flanking integer
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1840,15 +1930,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H getorf
+            H today
+            H acdprotein
             """),
         ("sixpack", """
             P sequence 1 sequence
-            P outfile 2 outfile
-            Q outseq seqoutall
             Q table menu
             Q firstorf boolean
             Q lastorf boolean
             Q mstart boolean
+            P outfile 2 outfile
+            Q outseq seqoutall
             Q reverse boolean
             Q orfminsize integer
             Q uppercase range
@@ -1902,12 +1995,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H sixpack
+            H today
+            H acdprotein
             """),
         ("showorf", """
             P sequence 1 sequence
             Q frames menu
-            P outfile 2 outfile
             Q table menu
+            P outfile 2 outfile
             Q ruler boolean
             Q plabel boolean
             Q nlabel boolean
@@ -1943,14 +2039,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H showorf
+            H today
+            H acdprotein
             """),
         ("checktrans", """
             P sequence 1 seqall
             Q orfml integer
+            Q addlast boolean
             P outfile 2 outfile
             P outseq 3 seqoutall
             P outfeat 4 featout
-            Q addlast boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -1998,15 +2097,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H checktrans
+            H today
+            H acdprotein
             """),
         ("tcode", """
             P sequence 1 seqall
-            Q window integer
-            Q outfile report
-            Q graph xygraph
             Q datafile datafile
+            Q window integer
             Q step integer
             Q plot toggle
+            Q outfile report
+            Q graph xygraph
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2056,12 +2158,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H tcode
+            H today
+            H acdprotein
             """),
         ("plotorf", """
             P sequence 1 sequence
-            Q graph xygraph
             Q start string
             Q stop string
+            Q graph xygraph
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2100,12 +2205,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H plotorf
+            H today
+            H acdprotein
             """),
         ("showseq", """
             P sequence 1 seqall
+            Q mfile datafile
             Q format menu
             Q things menu
-            P outfile 2 outfile
             Q translate range
             Q revtranslate range
             Q uppercase range
@@ -2121,7 +2229,6 @@ public static partial class EmbossAcdProfiles
             Q tagmatch string
             Q valuematch string
             Q stricttags boolean
-            Q mfile datafile
             Q flatreformat boolean
             Q mincuts integer
             Q maxcuts integer
@@ -2144,6 +2251,7 @@ public static partial class EmbossAcdProfiles
             Q description boolean
             Q offset integer
             Q html boolean
+            P outfile 2 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2175,16 +2283,19 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H showseq
+            H today
+            H acdprotein
             """),
         ("prettyseq", """
             P sequence 1 sequence
             Q range range
-            P outfile 2 outfile
             Q table menu
             Q ruler boolean
             Q plabel boolean
             Q nlabel boolean
             Q width integer
+            P outfile 2 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2216,13 +2327,16 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H prettyseq
+            H today
+            H acdprotein
             """),
         ("revseq", """
             P sequence 1 seqall
-            P outseq 2 seqoutall
             Q reverse boolean
             Q complement boolean
             Q tag boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2263,10 +2377,12 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H revseq
+            H today
+            H acdprotein
             """),
         ("transeq", """
             P sequence 1 seqall
-            P outseq 2 seqoutall
             Q frame menu
             Q table menu
             Q regions range
@@ -2274,6 +2390,7 @@ public static partial class EmbossAcdProfiles
             Q clean boolean
             Q alternative boolean
             Q methionine boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2314,12 +2431,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H transeq
+            H today
+            H acdprotein
             """),
         ("extractseq", """
             P sequence 1 sequence
             Q regions range
-            P outseq 2 seqoutall
             Q separate boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2360,6 +2480,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H extractseq
+            H today
+            H acdprotein
             """),
         ("cutseq", """
             P sequence 1 sequence
@@ -2406,6 +2529,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H cutseq
+            H today
+            H acdprotein
             """),
         ("degapseq", """
             P sequence 1 seqall
@@ -2450,16 +2576,19 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H degapseq
+            H today
+            H acdprotein
             """),
         ("trimseq", """
             P sequence 1 seqall
-            P outseq 2 seqoutall
             Q window integer
             Q percent float
             Q strict boolean
             Q star boolean
             Q left boolean
             Q right boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2500,6 +2629,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H trimseq
+            H today
+            H acdprotein
             """),
         ("trimspace", """
             P infile 1 infile
@@ -2517,15 +2649,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H trimspace
+            H today
             """),
         ("trimest", """
             P sequence 1 seqall
-            P outseq 2 seqoutall
             Q minlength integer
             Q mismatches integer
             Q reverse boolean
             Q tolower toggle
             Q fiveprime boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2566,6 +2700,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H trimest
+            H today
+            H acdprotein
             """),
         ("vectorstrip", """
             P sequence 1 seqall
@@ -2575,9 +2712,9 @@ public static partial class EmbossAcdProfiles
             Q besthits boolean
             Q alinker string
             Q blinker string
+            Q allsequences boolean
             P outfile 3 outfile
             P outseq 4 seqoutall
-            Q allsequences boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2619,12 +2756,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H vectorstrip
+            H today
+            H acdprotein
             """),
         ("skipseq", """
+            Q feature boolean
             P sequence 1 seqall
             Q skip integer
             P outseq 2 seqoutall
-            Q feature boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2665,6 +2805,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H skipseq
+            H today
+            H acdprotein
             """),
         ("nthseq", """
             P sequence 1 seqall
@@ -2710,12 +2853,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H nthseq
+            H today
+            H acdprotein
             """),
         ("nthseqset", """
+            Q feature boolean
             P sequence 1 seqsetall
             Q number integer
             P outseq 2 seqoutall
-            Q feature boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -2756,6 +2902,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H nthseqset
+            H today
+            H acdprotein
             """),
         ("notseq", """
             P sequence 1 seqall
@@ -2812,6 +2961,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H notseq
+            H today
+            H acdprotein
             """),
         ("pasteseq", """
             P asequence 1 sequence
@@ -2876,12 +3028,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H pasteseq
+            H today
+            H acdprotein
             """),
         ("listor", """
             P firstsequences 1 seqset
             P secondsequences 2 seqset
-            P outfile 3 outfile
             Q operator menu
+            P outfile 3 outfile
             A firstsequences sbegin 1 integer
             A firstsequences send 1 integer
             A firstsequences sreverse 1 boolean
@@ -2931,18 +3086,21 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H listor
+            H today
+            H acdprotein
             """),
         ("msbar", """
             P sequence 1 seqall
+            Q othersequence seqall
             Q count integer
             Q point menu
             Q block menu
             Q codon menu
-            P outseq 2 seqoutall
             Q inframe boolean
-            Q othersequence seqall
             Q minimum integer
             Q maximum integer
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3001,11 +3159,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H msbar
+            H today
+            H acdprotein
             """),
         ("shuffleseq", """
             P sequence 1 seqall
-            P outseq 2 seqoutall
             Q shuffle integer
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3046,13 +3207,16 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H shuffleseq
+            H today
+            H acdprotein
             """),
         ("maskseq", """
             P sequence 1 sequence
             Q regions range
-            P outseq 2 seqout
             Q tolower toggle
             Q maskchar string
+            P outseq 2 seqout
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3093,11 +3257,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H maskseq
+            H today
+            H acdprotein
             """),
         ("maskambignuc", """
+            Q feature boolean
             P sequence 1 seqall
             P outseq 2 seqoutall
-            Q feature boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3138,11 +3305,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H maskambignuc
+            H today
+            H acdprotein
             """),
         ("maskambigprot", """
+            Q feature boolean
             P sequence 1 seqall
             P outseq 2 seqoutall
-            Q feature boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3183,11 +3353,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H maskambigprot
+            H today
+            H acdprotein
             """),
         ("nospace", """
+            Q menu menu
             P infile 1 infile
             P outfile 2 outfile
-            Q menu menu
             A outfile odirectory 2 string
             G auto boolean
             G stdout boolean
@@ -3201,6 +3374,8 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H nospace
+            H today
             """),
         ("notab", """
             P infile 1 infile
@@ -3218,11 +3393,13 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H notab
+            H today
             """),
         ("noreturn", """
             P infile 1 infile
-            P outfile 2 outfile
             Q system menu
+            P outfile 2 outfile
             A outfile odirectory 2 string
             G auto boolean
             G stdout boolean
@@ -3236,15 +3413,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H noreturn
+            H today
             """),
         ("makenucseq", """
             Q codonfile codon
             Q amount integer
             Q length integer
+            Q useinsert toggle
             Q insert string
             Q start integer
             P outseq 1 seqoutall
-            Q useinsert toggle
             A codonfile format 0 string
             A outseq osformat 1 string
             A outseq osextension 1 string
@@ -3268,15 +3447,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H makenucseq
+            H today
             """),
         ("makeprotseq", """
             Q pepstatsfile infile
             Q amount integer
             Q length integer
+            Q useinsert toggle
             Q insert string
             Q start integer
             P outseq 1 seqoutall
-            Q useinsert toggle
             A outseq osformat 1 string
             A outseq osextension 1 string
             A outseq osname 1 string
@@ -3299,6 +3480,8 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H makeprotseq
+            H today
             """),
         ("newseq", """
             P name 1 string
@@ -3328,13 +3511,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H newseq
+            H today
             """),
         ("infoseq", """
             P sequence 1 seqall
-            Q outfile outfile
-            Q html boolean
             Q columns boolean
             Q delimiter string
+            Q outfile outfile
+            Q html boolean
             Q only boolean
             Q heading boolean
             Q usa boolean
@@ -3379,6 +3564,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H infoseq
+            H today
+            H acdprotein
             """),
         ("seqcount", """
             P sequence 1 seqall
@@ -3414,12 +3602,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H seqcount
+            H today
+            H acdprotein
             """),
         ("wordcount", """
             P sequence 1 seqall
             Q wordsize integer
-            P outfile 2 outfile
             Q mincount integer
+            P outfile 2 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3451,20 +3642,23 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H wordcount
+            H today
+            H acdprotein
             """),
         ("wordfinder", """
             P asequence 1 seqset
             P bsequence 2 seqall
+            Q datafile matrixf
             Q gapopen float
             Q gapextend float
-            P outfile 3 align
-            Q datafile matrixf
             Q width integer
             Q wordlen integer
             Q limitmatch integer
             Q limitalign integer
             Q lowmatch integer
             Q lowalign integer
+            P outfile 3 align
             Q errfile outfile
             A asequence sbegin 1 integer
             A asequence send 1 integer
@@ -3524,14 +3718,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H wordfinder
+            H today
+            H acdprotein
             """),
         ("splitter", """
+            Q feature boolean
             P sequence 1 seqall
-            P outseq 2 seqoutall
             Q size integer
             Q overlap integer
-            Q feature boolean
             Q addoverlap boolean
+            P outseq 2 seqoutall
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3572,11 +3769,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H splitter
+            H today
+            H acdprotein
             """),
         ("yank", """
             P sequence 1 sequence
-            P outfile 2 outfile
             Q newfile boolean
+            P outfile 2 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3608,6 +3808,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H yank
+            H today
+            H acdprotein
             """),
         ("seqxref", """
             P sequence 1 seqall
@@ -3643,12 +3846,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H seqxref
+            H today
+            H acdprotein
             """),
         ("patmatmotifs", """
             P sequence 1 sequence
-            P outfile 2 report
             Q full boolean
             Q prune boolean
+            P outfile 2 report
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3690,6 +3896,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H patmatmotifs
+            H today
+            H acdprotein
             """),
         ("patmatdb", """
             P sequence 1 seqall
@@ -3736,6 +3945,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H patmatdb
+            H today
+            H acdprotein
             """),
         ("preg", """
             P sequence 1 seqall
@@ -3784,6 +3996,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H preg
+            H today
+            H acdprotein
             """),
         ("dreg", """
             P sequence 1 seqall
@@ -3832,14 +4047,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H dreg
+            H today
+            H acdprotein
             """),
         ("tfscan", """
             P sequence 1 seqall
             Q menu menu
             Q custom datafile
             Q mismatch integer
-            P outfile 2 report
             Q minlength integer
+            P outfile 2 report
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -3881,6 +4099,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H tfscan
+            H today
+            H acdprotein
             """),
         ("marscan", """
             P sequence 1 seqall
@@ -3926,6 +4147,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H marscan
+            H today
+            H acdprotein
             """),
         ("prosextract", """
             P prositedir 1 directory
@@ -3942,12 +4166,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H prosextract
+            H today
             """),
         ("plotcon", """
             P sequences 1 seqset
+            Q scorefile matrix
             Q winsize integer
             Q graph xygraph
-            Q scorefile matrix
             A sequences sbegin 1 integer
             A sequences send 1 integer
             A sequences sreverse 1 boolean
@@ -3986,12 +4212,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H plotcon
+            H today
+            H acdprotein
             """),
         ("drfinddata", """
-            P query 1 string
-            P outfile 2 outresource
             Q sensitive boolean
             Q subclasses boolean
+            P query 1 string
+            P outfile 2 outresource
             A outfile odirectory 2 string
             A outfile oformat 2 string
             G auto boolean
@@ -4006,6 +4235,8 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H drfinddata
+            H today
             """),
         ("dbtell", """
             P database 1 string
@@ -4025,6 +4256,8 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H dbtell
+            H today
             """),
         ("showdb", """
             Q database string
@@ -4054,7 +4287,6 @@ public static partial class EmbossAcdProfiles
             Q numexamples boolean
             Q defined boolean
             Q release boolean
-            Q outfile outfile
             Q only toggle
             Q heading boolean
             Q type boolean
@@ -4062,6 +4294,7 @@ public static partial class EmbossAcdProfiles
             Q query boolean
             Q all boolean
             Q comment boolean
+            Q outfile outfile
             A outfile odirectory 0 string
             G auto boolean
             G stdout boolean
@@ -4075,6 +4308,8 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H showdb
+            H today
             """),
         ("aligncopy", """
             P sequences 1 seqset
@@ -4121,6 +4356,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H aligncopy
+            H today
+            H acdprotein
             """),
         ("aligncopypair", """
             P sequences 1 seqset
@@ -4167,6 +4405,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H aligncopypair
+            H today
+            H acdprotein
             """),
         ("extractalign", """
             P sequence 1 seqset
@@ -4212,15 +4453,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H extractalign
+            H today
+            H acdprotein
             """),
         ("infoalign", """
             P sequence 1 seqset
-            P outfile 2 outfile
             Q matrix matrix
             Q refseq string
-            Q html boolean
             Q plurality float
             Q identity float
+            P outfile 2 outfile
+            Q html boolean
             Q only boolean
             Q heading boolean
             Q usa boolean
@@ -4266,14 +4510,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H infoalign
+            H today
+            H acdprotein
             """),
         ("cons", """
             P sequence 1 seqset
-            P outseq 2 seqout
             Q datafile matrix
             Q plurality float
             Q identity integer
             Q setcase float
+            P outseq 2 seqout
             Q name string
             A sequence sbegin 1 integer
             A sequence send 1 integer
@@ -4315,6 +4562,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H cons
+            H today
+            H acdprotein
             """),
         ("consambig", """
             P sequence 1 seqset
@@ -4360,12 +4610,15 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H consambig
+            H today
+            H acdprotein
             """),
         ("tranalign", """
             P asequence 1 seqall
             P bsequence 2 seqset
-            P outseq 3 seqoutset
             Q table menu
+            P outseq 3 seqoutset
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -4424,11 +4677,12 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H tranalign
+            H today
+            H acdprotein
             """),
         ("emma", """
             P sequence 1 seqall
-            P outseq 2 seqoutset
-            P dendoutfile 3 outfile
             Q onlydend toggle
             Q dendreuse toggle
             Q dendfile infile
@@ -4454,6 +4708,8 @@ public static partial class EmbossAcdProfiles
             Q hgapres string
             Q nohgap boolean
             Q maxdiv integer
+            P outseq 2 seqoutset
+            P dendoutfile 3 outfile
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -4495,6 +4751,12 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H emma
+            H today
+            H usermatrix
+            H usermamatrix
+            H umamatrix
+            H acdprotein
             """),
         ("palindrome", """
             P sequence 1 seqall
@@ -4535,6 +4797,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H palindrome
+            H today
+            H acdprotein
             """),
         ("einverted", """
             P sequence 1 seqall
@@ -4542,9 +4807,9 @@ public static partial class EmbossAcdProfiles
             Q threshold integer
             Q match integer
             Q mismatch integer
+            Q maxrepeat integer
             P outfile 2 outfile
             P outseq 3 seqout
-            Q maxrepeat integer
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -4586,15 +4851,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H einverted
+            H today
+            H acdprotein
             """),
         ("dottup", """
             P asequence 1 sequence
             P bsequence 2 sequence
             Q wordsize integer
+            Q stretch toggle
             Q graph graph
             Q xygraph xygraph
             Q boxit boolean
-            Q stretch toggle
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -4659,14 +4927,17 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H dottup
+            H today
+            H acdprotein
             """),
         ("dotpath", """
             P asequence 1 sequence
             P bsequence 2 sequence
             Q wordsize integer
-            Q graph graph
             Q overlaps boolean
             Q boxit boolean
+            Q graph graph
             A asequence sbegin 1 integer
             A asequence send 1 integer
             A asequence sreverse 1 boolean
@@ -4723,15 +4994,18 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H dotpath
+            H today
+            H acdprotein
             """),
         ("polydot", """
             P sequences 1 seqset
             Q wordsize integer
-            Q outfeat featout
-            Q graph graph
+            Q gap integer
             Q boxit boolean
             Q dumpfeat toggle
-            Q gap integer
+            Q outfeat featout
+            Q graph graph
             A sequences sbegin 1 integer
             A sequences send 1 integer
             A sequences sreverse 1 boolean
@@ -4776,6 +5050,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H polydot
+            H today
+            H acdprotein
             """),
         ("profit", """
             P infile 1 infile
@@ -4812,6 +5089,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H profit
+            H today
+            H acdprotein
             """),
         ("prophecy", """
             P sequence 1 seqset
@@ -4853,6 +5133,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H prophecy
+            H today
+            H acdprotein
             """),
         ("prophet", """
             P sequence 1 seqall
@@ -4899,10 +5182,12 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H prophet
+            H today
+            H acdprotein
             """),
         ("prettyplot", """
             P sequences 1 seqset
-            Q graph graph
             Q matrixfile matrix
             Q residuesperline integer
             Q blocksperline integer
@@ -4927,6 +5212,7 @@ public static partial class EmbossAcdProfiles
             Q alternative menu
             Q showscore integer
             Q portrait boolean
+            Q graph graph
             A sequences sbegin 1 integer
             A sequences send 1 integer
             A sequences sreverse 1 boolean
@@ -4965,11 +5251,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H prettyplot
+            H today
+            H acdprotein
             """),
         ("seqretsetall", """
+            Q feature boolean
             P sequence 1 seqsetall
             P outseq 2 seqoutall
-            Q feature boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -5010,6 +5299,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H seqretsetall
+            H today
+            H acdprotein
             """),
         ("sizeseq", """
             P sequences 1 seqset
@@ -5056,11 +5348,14 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H sizeseq
+            H today
+            H acdprotein
             """),
         ("splitsource", """
+            Q feature boolean
             P sequence 1 seqall
             P outseq 2 seqoutall
-            Q feature boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer
             A sequence sreverse 1 boolean
@@ -5101,6 +5396,9 @@ public static partial class EmbossAcdProfiles
             G fatal boolean
             G die boolean
             G version boolean
+            H splitsource
+            H today
+            H acdprotein
             """),
     ];
 }

@@ -37,7 +37,7 @@ public class EmbossPairSequenceQualifiersToolsTests
             Assert.That(EmbossPairwiseAlignmentTools.NeedleAlign(A, B, sequenceQualifiers: text).Formatted, Is.EqualTo(r.Formatted), text);
         var both = EmbossPairwiseAlignmentTools.NeedleAlign(A, B, sequenceQualifiers: "-sbe 3");
         Assert.That(both.Formatted, Does.Contain("a                  3 ").And.Contain("b                  3 "));
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.NeedleAlign(A, B, sequenceQualifiers: "-s 3"))!.Message, Does.Contain("ambiguous qualifier"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossPairwiseAlignmentTools.NeedleAlign(A, B, sequenceQualifiers: "-s 3"))!.Message, Does.Contain("ambiguous qualifier"));
     }
 
     [Test]
@@ -53,8 +53,8 @@ public class EmbossPairSequenceQualifiersToolsTests
     public void ForcedTypeContradictingTheInput_IsRefused()
     {
         // needle: the second sequence of a nucleotide first sequence must be nucleotide ("Sequence is not nucleic")
-        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.NeedleAlign("ACGTACGT", "ACDEFGAIK", sequenceQualifiers: "-sbegin1 1"));
-        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.WaterAlign(A, B, sequenceQualifiers: "-gapopen 3"));
+        Assert.Catch<ArgumentException>(() => EmbossPairwiseAlignmentTools.NeedleAlign("ACGTACGT", "ACDEFGAIK", sequenceQualifiers: "-sbegin1 1"));
+        Assert.Catch<ArgumentException>(() => EmbossPairwiseAlignmentTools.WaterAlign(A, B, sequenceQualifiers: "-gapopen 3"));
     }
 
     [Test]
@@ -87,6 +87,6 @@ public class EmbossPairSequenceQualifiersToolsTests
         var r = EmbossPairwiseAlignmentTools.Merger("TCCTTTCCAAACCCCCGCGCTCTTGTTAAGGTCAAATG", "GCGCTCTTGTTAAGGTCAAATGCTACTGATTGACAG", sequenceQualifiers: "-sreverse1 -slower1 -sbegin2 52 -send2 24");
         Assert.That(r.MergedSequence, Is.EqualTo("catttgaccttaacaagagcgcgGgGGTttgTTaaggTcaaatgctactgattgacag"));
         Assert.That(r.Conflicts[0], Is.EqualTo(new MergerConflictDto(24, "G", 2, "c", "G")));
-        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Merger("ACGT", "ACGT", sequenceQualifiers: "-sbegin1"));
+        Assert.Catch<ArgumentException>(() => EmbossPairwiseAlignmentTools.Merger("ACGT", "ACGT", sequenceQualifiers: "-sbegin1"));
     }
 }

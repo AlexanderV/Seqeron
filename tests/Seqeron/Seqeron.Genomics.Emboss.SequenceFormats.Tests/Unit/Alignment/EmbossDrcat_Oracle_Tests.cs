@@ -102,12 +102,13 @@ public class EmbossDrcat_Oracle_Tests
         });
     }
 
-    /// <summary>The user's run of <c>showdb -only -name</c> (handoff/WP62-drcat-lookup/returned, row 015): "Died: Unknown qualifier -name", status 1. The port refuses a qualifier the library does not know with an <see cref="ArgumentException"/> of the same text.</summary>
+    /// <summary>The user's run of <c>showdb -only -name</c> (handoff/WP62-drcat-lookup/returned, row 015): "Died: Unknown qualifier -name", status 1. Since WP112l the port returns the same message and status.</summary>
     [Test]
-    public void Showdb_UnknownQualifier_IsRefusedWithTheMessageOfTheLibrary()
+    public void Showdb_UnknownQualifier_EndsLikeTheProgram()
     {
-        var e = Assert.Throws<ArgumentException>(() => EmbossProgramRunner.Run("showdb", ["-only", "-name"], new Dictionary<string, string>(), new EmbossRunEnvironment(null, null, null)));
-        Assert.That(e!.Message, Does.Contain("Unknown qualifier -name"));
+        // B09 WP112l (F458): the command-line layer returns the message and the status of the installed program (it printed "Died: Unknown qualifier -name", status 1)
+        var r = EmbossProgramRunner.Run("showdb", ["-only", "-name"], new Dictionary<string, string>(), new EmbossRunEnvironment(null, null, null));
+        Assert.That((r.ExitCode, r.Stderr), Is.EqualTo((1, "Died: Unknown qualifier -name\n")));
     }
 
     /// <summary>

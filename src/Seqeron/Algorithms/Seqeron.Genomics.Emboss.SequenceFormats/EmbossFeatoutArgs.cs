@@ -55,11 +55,11 @@ public sealed class EmbossFeatout
 
     /// <summary>The program stops: the messages are in <paramref name="context"/>, the death line is the caller's.</summary>
     /// <returns>The output; null when the program dies.</returns>
-    public static EmbossFeatout? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string baseName, IReadOnlyDictionary<string, string> files, DateTime date, bool emptyMeansDefault = false)
+    public static EmbossFeatout? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string baseName, IReadOnlyDictionary<string, string> files, DateTime date, bool emptyMeansDefault = false, string defaultFormat = "")
     {
-        string fmt = a.RawAssoc(master, "offormat") ?? "";
+        string fmt = a.RawAssoc(master, "offormat") ?? defaultFormat;                    // defaultFormat: the ACD attribute offormat of the output (wordmatch: gff)
         string? openFile = a.RawAssoc(master, "ofopenfile");
-        string name = a.RawAssoc(master, "ofname") is { } ofname ? EmbossOutPath.FmtWord(ofname) : baseName;
+        string name = a.RawAssoc(master, "ofname") is { } ofname && EmbossOutPath.FmtWord(ofname) is { Length: > 0 } word ? word : baseName;       // acdOutFilename: an empty name is the saved name of the first input
         string ext = fmt.Length > 0 ? fmt : "gff";                                        // ajFeatOutFormatDefault
         string ufo = a.Raw(master) is { } given && !(emptyMeansDefault && given.Length == 0) ? given : name + "." + ext;
         string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "ofdirectory"));
@@ -71,6 +71,7 @@ public sealed class EmbossFeatout
 
         // featoutUfoProcess
         string formatstr, file;
+        bool viaOpenFile = !string.IsNullOrEmpty(openFile);
         if (!string.IsNullOrEmpty(openFile))
         {
             formatstr = fmt;
@@ -97,17 +98,21 @@ public sealed class EmbossFeatout
         if (index < 0)
         {
             index = formatstr.Length == 0 ? 0 : 1;               // featFindOutFormatC: a name that is not a format is written as gff3, an empty one stays "unknown"
-            context.Error($"unknown output feature format '{formatstr}' will write as {(index == 0 ? "unknown" : "gff3")} instead\n");
+            // ajFeattabOutOpen with a file name says gff (the format index 1), featoutUfoProcess says gff3
+            string written = viaOpenFile ? "gff" : "gff3";
+            context.Error($"unknown output feature format '{formatstr}' will write as {(index == 0 ? "unknown" : written)} instead\n");
         }
 
         string path = EmbossOutPath.Combine(dir, file);
-        if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), path))
+        int openError = EmbossOutPath.OpenError(files, path);
+        if (openError != 0)
         {
-            context.Warn($"Failed to open output file '{file}' in directory '{dir}' error:2 'No such file or directory'");
+            context.Warn($"Failed to open output file '{file}' in directory '{dir}' error:{openError} '{EmbossOutPath.ErrorText(openError)}'");
             context.Error($"Unable to open features output '{dir}{ufo}'");
             return null;
         }
 
+        a.NoteOpened(path);
         return new EmbossFeatout(context, program, index, formatstr, path, date, file) { Ufo = ufo };
     }
 

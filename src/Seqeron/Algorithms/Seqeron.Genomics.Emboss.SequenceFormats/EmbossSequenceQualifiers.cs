@@ -283,7 +283,7 @@ public sealed record EmbossSequenceQualifiers
         if (item.Type == "integer")
         {
             if (!AcdCommandLine.TryToInt(raw, out int number))
-                throw new ArgumentException($"Invalid integer value '{raw}' for -{item.Name}{(item.PNum > 0 ? item.PNum.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}.", nameof(commandLine));
+                throw new EmbossQualifierValueException(item.Name, $"Invalid integer value '{raw}'", $"Invalid integer value '{raw}' for -{item.Name}{(item.PNum > 0 ? item.PNum.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}.", nameof(commandLine));
             switch (item.Name)
             {
                 case "sbegin":
@@ -302,7 +302,7 @@ public sealed record EmbossSequenceQualifiers
         if (item.Type == "boolean")
         {
             if (!AcdCommandLine.TryToBool(raw, out bool flag))
-                throw new ArgumentException($"Invalid Y/N value '{raw}' for -{item.Name}{(item.PNum > 0 ? item.PNum.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}.", nameof(commandLine));
+                throw new EmbossQualifierValueException(item.Name, $"Invalid Y/N value '{raw}'", $"Invalid Y/N value '{raw}' for -{item.Name}{(item.PNum > 0 ? item.PNum.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}.", nameof(commandLine));
             return item.Name switch
             {
                 "sreverse" => q with { Reverse = flag },
@@ -430,3 +430,20 @@ public sealed record EmbossFeatureInQualifiers(string? Format = null, string? Op
 /// <param name="Format"><c>-offormat</c> as typed (null = not given).</param>
 /// <param name="OpenFile"><c>-ofopenfile</c> (the file the program opens instead of the one named on the command line; null = not given).</param>
 public sealed record EmbossFeatureOutQualifiers(string? Format = null, string? OpenFile = null);
+
+/// <summary>
+/// A value of a sequence qualifier (<c>-sbegin</c>, <c>-scircular</c> ...) is not valid: the library says <c>Error: <see cref="Detail"/></c> and ends the program on the qualifier (<c>Bad value for '-<see cref="Item"/>'</c>, B09 WP112l, F458).
+/// An <see cref="ArgumentException"/> for the callers of the qualifier parser of the library API.
+/// </summary>
+/// <param name="item">The name of the qualifier without its number.</param>
+/// <param name="detail">The text after <c>Error:</c> that the library prints.</param>
+/// <param name="message">The text for the API caller.</param>
+/// <param name="paramName">The parameter name.</param>
+public sealed class EmbossQualifierValueException(string item, string detail, string message, string? paramName) : ArgumentException(message, paramName)
+{
+    /// <summary>The name of the qualifier without its number.</summary>
+    public string Item { get; } = item;
+
+    /// <summary>The text the library prints after <c>Error:</c>.</summary>
+    public string Detail { get; } = detail;
+}

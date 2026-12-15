@@ -113,9 +113,18 @@ public static class CStr
             foreach (char c in hex.Groups[2].Value + hex.Groups[3].Value)
                 mantissa = (mantissa * 16) + Convert.ToInt32(c.ToString(), 16);
             int exponent = hex.Groups[4].Success ? (int)Math.Clamp(long.Parse(hex.Groups[4].Value, CultureInfo.InvariantCulture), -100000, 100000) : 0;
-            d = Math.ScaleB(mantissa, exponent - (4 * hex.Groups[3].Length));
+            int shift = exponent - (4 * hex.Groups[3].Length);
+            d = Math.ScaleB(mantissa, shift);
             if (hex.Groups[1].Value == "-")
                 d = -d;
+            if (mantissa != 0 && Math.Abs(d) < 2.2250738585072014e-308)
+            {
+                // ERANGE of strtod: the result is below the smallest normal number and not exact
+                var m = new BigInteger(mantissa);
+                int low = shift + 1074;
+                if (low < 0 && !(m % (BigInteger.One << -low)).IsZero)
+                    return false;
+            }
         }
         else
         {
@@ -123,6 +132,8 @@ public static class CStr
                 return false;
             if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
                 return false;
+            if (UnderflowsInexactly(t, d))
+                return false;                                  // ERANGE of strtod (the result is zero or a subnormal number that is not exact)
         }
 
         if (double.IsInfinity(d))
@@ -131,6 +142,24 @@ public static class CStr
             return false;
         value = (float)d;
         return true;
+    }
+
+    // strtod sets ERANGE when a decimal number below the smallest normal double is not exactly the double it reads
+    private static bool UnderflowsInexactly(string t, double d)
+    {
+        if (Math.Abs(d) >= 2.2250738585072014e-308)
+            return false;
+        var m = Regex.Match(t, @"^[+-]?([0-9]*)\.?([0-9]*)(?:[eE]([+-]?[0-9]+))?\z", RegexOptions.CultureInvariant);
+        string digits = (m.Groups[1].Value + m.Groups[2].Value).TrimStart('0');
+        if (digits.Length == 0)
+            return false;                                      // zero
+        BigInteger mant = BigInteger.Parse(digits, CultureInfo.InvariantCulture);
+        long exp10 = (m.Groups[3].Success ? Math.Clamp(long.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), -100000, 100000) : 0) - m.Groups[2].Length;
+        if (d == 0 || exp10 > 0)
+            return true;
+        // exact iff mant * 10^exp10 * 2^1074 == k (k = d * 2^1074, an integer)
+        BigInteger k = new BigInteger(Math.Abs(Math.ScaleB(d, 1074)));
+        return mant * (BigInteger.One << 1074) != k * BigInteger.Pow(10, (int)-exp10);
     }
 }
 

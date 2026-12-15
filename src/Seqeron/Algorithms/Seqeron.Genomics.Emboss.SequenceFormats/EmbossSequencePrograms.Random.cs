@@ -48,6 +48,8 @@ public static partial class EmbossSequencePrograms
         var stream = new EmbossSeqoutStream("shuffleseq", ctx, outOptions, null);
         if (stream.OpenFailed)
             return EmbossRunResults.From(stream.DiedOutput());
+        if (shuffles <= 0)
+            throw new InvalidOperationException("shuffleseq with -shuffle <= 0 never assigns seq_str and deletes it at the end (valgrind: invalid free of an uninitialised pointer): the reference program has no defined result.");
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {
             for (int n = 0; n < shuffles; ++n)

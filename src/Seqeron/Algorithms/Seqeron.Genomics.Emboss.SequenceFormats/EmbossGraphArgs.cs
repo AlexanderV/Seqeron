@@ -18,6 +18,7 @@ public static class EmbossGraphArgs
     public static EmbossGraphXy? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string program, string item, string defaultDescription, int multi, string firstName, IReadOnlyDictionary<string, string> files,
         string? defaultTitle = null, string? defaultYtitle = null)
     {
+        _ = a.BoolAssoc(item, "gprompt"); // the value is checked first (a bad Y/N value dies before the device is looked at)
         string value = a.Raw(item) ?? "x11";
         if (value.Length == 0)
         {
@@ -58,6 +59,7 @@ public static class EmbossGraphArgs
     public static EmbossGraphDraw? OpenDraw(EmbossAcdArgs a, EmbossFeatureReadContext context, string program, string item, string defaultDescription, string? defaultTitle, string? defaultXtitle, string? defaultYtitle,
         IReadOnlyDictionary<string, string> files)
     {
+        _ = a.BoolAssoc(item, "gprompt"); // the value is checked first (a bad Y/N value dies before the device is looked at)
         string value = a.Raw(item) ?? "x11";
         if (value.Length == 0)
         {

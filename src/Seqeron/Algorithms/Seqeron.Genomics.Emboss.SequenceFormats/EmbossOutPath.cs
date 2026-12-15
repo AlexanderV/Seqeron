@@ -84,7 +84,7 @@ public static class EmbossOutPath
     /// in a directory that does not exist cannot be opened and the program dies.
     /// </summary>
     /// <returns>The path of the report file; null when the program dies (the messages are in <paramref name="context"/>).</returns>
-    public static string? OpenReport(EmbossFeatureReadContext context, string program, string? given, EmbossReportQualifiers? rq, string saved, IReadOnlyCollection<string>? existingDirectories)
+    public static string? OpenReport(EmbossFeatureReadContext context, string program, string? given, EmbossReportQualifiers? rq, string saved, IReadOnlyCollection<string>? existingDirectories, IReadOnlyDictionary<string, string>? files = null)
     {
         string file;
         if (given is null)
@@ -109,9 +109,14 @@ public static class EmbossOutPath
         string dir = FixDirectory(rq?.Directory);
         if (dir.Length > 0 && !file.Contains('/', StringComparison.Ordinal))
             file = dir + file;
-        if (!DirectoryExists(existingDirectories, file))
+        int error;                                                                                                          // fopen: 2, 20 or 21
+        if (files is not null)
+            error = OpenError(files, file);
+        else
+            error = DirectoryExists(existingDirectories, file) ? 0 : 2;
+        if (error != 0)
         {
-            context.Warn($"Failed to open output file '{file}' error:2 'No such file or directory'");
+            context.Warn($"Failed to open output file '{file}' error:{error} '{ErrorText(error)}'");
             context.Error($"Unable to open report file '{file}'");
             return null;
         }
@@ -154,6 +159,7 @@ public static class EmbossOutPath
                     : a.Die(item, $"Warning: Failed to open output file '{outfile}' error:{error} '{ErrorText(error)}'", $"Error: Unable to open file '{outfile}' for output");
         }
 
+        a.NoteOpened(outfile);
         return outfile;
     }
 
@@ -219,7 +225,8 @@ public static class EmbossOutPath
     {
         string name = TrimAll(seqName.Length > 0 ? seqName : usa).ToLowerInvariant();
         int blank = name.IndexOfAny([' ', '\t', '\n', '\r']);
-        return blank >= 0 ? name[..blank] : name;
+        name = blank >= 0 ? name[..blank] : name;
+        return name.Length > 0 ? name : "outfile";               // acdOutFilename: no name and no saved input name: "outfile"
     }
 
     // ajFilenameTrimAll

@@ -57,6 +57,8 @@ public static partial class EmbossMotifPrograms
         {
             // the items in the order of the ACD file
             mfileName = a.Raw("mfile") ?? "Emethylsites.dat";
+            if (mfileName.Length == 0)
+                throw a.Die("mfile", "Error: Input file is required");
             methylText = DataFileText(files, mfileName) ?? EmbossRebaseData.MethylFileText(mfileName);
             if (methylText is null && !EmbossMatrixf.IsUnheldDataFile(mfileName))                // a file of the installation is found whatever the data directory is
                 throw a.Die("mfile", $"Error: Unable to open data file '{mfileName}' for input");

@@ -41,9 +41,9 @@ public class EmbossSequenceQualifiersToolsTests
             Assert.That(EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: text).Hits.Select(h => (h.Position, h.Length, h.Strand)).ToArray(), Is.EqualTo(expected), text);
         // a range that starts after the hit finds nothing; -se is ambiguous between -send and -sequence in fuzznuc, -sbegin2 names a sequence it does not have
         Assert.That(EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: "-sbeg1 30").Hits, Is.Empty);
-        Assert.That(Assert.Throws<ArgumentException>(() => EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: "-se 40"))!.Message, Does.Contain("ambiguous qualifier 'se' (send,sequence)"));
-        Assert.Throws<ArgumentException>(() => EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: "-sbegin2 5"));
-        Assert.Throws<ArgumentException>(() => EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: "-pattern ACG"));
+        Assert.That(Assert.Catch<ArgumentException>(() => EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: "-se 40"))!.Message, Does.Contain("ambiguous qualifier 'se' (send,sequence)"));
+        Assert.Catch<ArgumentException>(() => EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: "-sbegin2 5"));
+        Assert.Catch<ArgumentException>(() => EmbossMotifsTools.FindPatternHits(S, "CGATC", sequenceQualifiers: "-pattern ACG"));
     }
 
     [Test]
@@ -52,7 +52,7 @@ public class EmbossSequenceQualifiersToolsTests
         var plain = EmbossMotifsTools.Fuzzpro("MKVLAAGIVGLLLAQ", "K-V");
         var ranged = EmbossMotifsTools.Fuzzpro("MKVLAAGIVGLLLAQ", "K-V", sequenceQualifiers: "-sbegin 2");
         Assert.That(ranged.Hits.Single().Position, Is.EqualTo(plain.Hits.Single().Position));
-        Assert.Throws<ArgumentException>(() => EmbossMotifsTools.Fuzzpro("MKVLAAGIVGLLLAQ", "K-V", sequenceQualifiers: "-snucleotide"));
+        Assert.Catch<ArgumentException>(() => EmbossMotifsTools.Fuzzpro("MKVLAAGIVGLLLAQ", "K-V", sequenceQualifiers: "-snucleotide"));
     }
 
     [Test]

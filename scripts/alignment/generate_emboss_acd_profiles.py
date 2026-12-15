@@ -20,6 +20,17 @@ PROGRAMS = ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleal
 BINARIES = {'cons': 'em_cons'}          # Debian installs cons as em_cons
 
 
+def acd_order(prog):
+    """the names of the items of the ACD file of the program in file order (`type: name [`; the sections and variables are no items)"""
+    names = {}
+    path = '/usr/share/EMBOSS/acd/%s.acd' % prog
+    for line in open(path, encoding='latin-1'):
+        m = re.match(r'^\s*([a-z0-9]+):\s+([A-Za-z0-9_]+)\s*\[', line)
+        if m and m.group(1) not in ('application', 'section', 'variable', 'endsection') and m.group(2) not in names:
+            names[m.group(2)] = len(names)
+    return names
+
+
 def profile(prog):
     text = subprocess.run([BINARIES.get(prog, prog), '-help', '-verbose'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
     out = []
@@ -43,6 +54,11 @@ def profile(prog):
         elif section == 'G':
             m = re.match(r'^   -(?:\[no\])?(\w+)\s+(\w+)', line)
             if m: out.append(('G', m.group(1), m.group(2)))
+    # the items in the order of the ACD file (acdList: the order in which an abbreviation lists the items it matches), not of the help (standard, additional, advanced)
+    order = acd_order(prog)
+    main_items = sorted((it for it in out if it[0] in ('P', 'Q')), key=lambda it: order.get(it[1], len(order)))
+    it_main = iter(main_items)
+    out = [next(it_main) if it[0] in ('P', 'Q') else it for it in out]
     # the parameter number is the order of the parameters
     lines, n = [], 0
     for item in out:
@@ -53,6 +69,19 @@ def profile(prog):
             lines.append('A %s %s %d %s' % item[1:])
         else:
             lines.append('%s %s %s' % item)
+    # the items of acdList that are no qualifiers: acdTestQualC (does the next token name a qualifier?) counts every item but the sections
+    # (B09 WP112l, F458): the application, the automatic variable today, the variables of the ACD file, acdprotein (the first sequence or features input)
+    hidden = [prog, 'today']
+    seqish = False
+    for line in open('/usr/share/EMBOSS/acd/%s.acd' % prog, encoding='latin-1'):
+        m = re.match(r'^\s*variable:\s+([A-Za-z0-9_]+)', line)
+        if m:
+            hidden.append(m.group(1))
+        if re.match(r'^\s*(sequence|seqall|seqset|seqsetall|features):\s+[A-Za-z0-9_]+', line):
+            seqish = True
+    if seqish:
+        hidden.append('acdprotein')
+    lines.extend('H ' + h for h in hidden)
     return lines
 
 

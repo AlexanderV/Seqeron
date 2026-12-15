@@ -84,10 +84,47 @@ def launcher(prog, edata):
     return NO_PROSITE + [prog] if edata else [prog]
 
 
+SAFE_DEVICES = ('/dev/null', '/dev/stdout', '/dev/stderr')
+
+
+def _tilde_home(v):
+    """`~` and `~user` (a user of this machine) are expanded by the library (ajFilenameExpand: getpwnam) to a home directory outside the work directory; `~text` that is no user stays a name"""
+    if not v.startswith('~'):
+        return False
+    import pwd
+    user = v[1:].split('/', 1)[0]
+    if user == '':
+        return True
+    try:
+        pwd.getpwnam(user)
+        return True
+    except KeyError:
+        return False
+
+
+def refuse_unsafe(args):
+    """B09 WP112l: a generator must never let a program write outside its work directory (the first generator of WP112k left files in `/` and next to the work directory): an argument (or the value after `=`) that is an absolute
+    path (but /dev/null, /dev/stdout, /dev/stderr and a `/qualifier` token) or has a `..` component is REFUSED with SystemExit before the program runs"""
+    for t in args:
+        v = t.split('=', 1)[1] if '=' in t and t.lstrip('-/').split('=', 1)[0].replace('_', '').isalnum() else t
+        v = v.split('::', 1)[-1] if '::' in v else v
+        if re.fullmatch(r'/[A-Za-z_][A-Za-z0-9_]*(=.*)?', t) or v in SAFE_DEVICES:
+            continue
+        if v.startswith('/') or _tilde_home(v) or '..' in v.replace('\\', '/').split('/'):
+            raise SystemExit('refused: the argument %r names a path outside the work directory (absolute or with ..)' % t)
+
+
+def _outside(work):
+    """what is in the root directory and next to the work directory: a program that writes outside its directory changes it"""
+    return sorted(os.listdir('/')), sorted(os.listdir(os.path.dirname(work)))
+
+
 def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=False, maskwork=False):
     """runs the program; returns (rc, stdout, stderr, outfiles, hang). timetoday: the value of the EMBOSS variable of that name (HOME = the work directory with a .embossrc that holds `SET timetoday "VALUE"`): the date of the run and seed 0.
     maskwork: the work directory is replaced by <WORK> in the output (a configuration file the program names in a message: HOME = the work directory and, with EMBOSSRC, one of its subdirectories)
     edata: the run has the data directory WORK/edata/ (EMBOSS_DATA; its subdirectory PROSITE exists) and no PROSITE data of the installation; the work directory is cut from the paths of the output"""
+    refuse_unsafe(args)
+    outside = _outside(work)
     for nme in os.listdir(work):
         path = os.path.join(work, nme)
         shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
@@ -119,6 +156,8 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
         outb, errb = proc.communicate()
         rc, hang = -9, True
         outb = errb = b''
+    if _outside(work) != outside:
+        raise SystemExit('refused: the program wrote outside its work directory: ' + ' '.join(args))
     outfiles = {}
     for root, _, names in os.walk(work):
         for nme in names:
@@ -142,6 +181,7 @@ def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False):
     valgrind = shutil.which('valgrind')
     if not valgrind:
         return False
+    refuse_unsafe(args)
     for nme in os.listdir(work):
         path = os.path.join(work, nme)
         shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
@@ -182,6 +222,21 @@ def enable_unbounded():
     run = run_unbounded
 
 
+def undefined_shuffle_count(prog, rc, args, err):
+    """shuffleseq -shuffle <= 0: the loop of main() never runs, `seq_str` is never assigned and `ajStrDel(&seq_str)` after it reads the uninitialised pointer (emboss/shuffleseq.c): the result is whatever the stack held. valgrind sees it
+    on some inputs only (a stale pointer that happens to be NULL or valid is not an error), so the rule is the source's: a run that ends without an error after such a count is undefined and refused by the port."""
+    if prog != 'shuffleseq' or rc != 0 or 'No sequences written' not in err:
+        return False
+    vals = [args[i + 1] for i, a in enumerate(args[:-1]) if a == '-shuffle']
+    return bool(vals) and vals[-1].lstrip('-').isdigit() and int(vals[-1]) <= 0
+
+
+def undefined_clustalw_matrix(prog, rc, hang, err):
+    """emma: clustalw is a child process that valgrind does not follow. A matrix file (-mamatrixfile / -pairwisedatafile) with a row that has fewer values than the header has letters is read beyond the vector: the child dies without a word,
+    emma then reports the alignment file it cannot open. The matrix warnings are printed, no ERROR line of clustalw is (a refusal of the matrix prints one)."""
+    return prog == 'emma' and rc >= 0 and not hang and 'Problem writing out EMBOSS alignment file' in err and 'WARNING: residue' in err and 'ERROR' not in err
+
+
 def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
     """gen(rnd, i, dir) -> (args, files) or (args, files, extra): extra = {'usec': N} (the microseconds gettimeofday returns when the random number generator is seeded) or {'timetoday': 'yyyy-mm-dd hh:mm:ss'} (the value of the variable).
     binary: the name of the installed executable when it differs from the program (Debian installs `cons` as `em_cons`).
@@ -200,7 +255,9 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
         while len(rows) < n:
             got = gen(rnd, len(rows), gdir)
             args, files = got[0], got[1]
-            extra = got[2] if len(got) > 2 else {}
+            extra = dict(got[2]) if len(got) > 2 else {}
+            rprog = extra.pop('prog', prog)                            # a set of several programs: the generator names the program of the row
+            rbin = binary if (binary and rprog == prog) else {'cons': 'em_cons'}.get(rprog, rprog)
             epoch = random.Random(seed * 1000003 + len(rows)).randint(978307200, 2051222400)
             env = dict(os.environ, LD_PRELOAD=shim, FAKE_EPOCH=str(epoch), TZ='UTC')
             if 'usec' in extra:
@@ -210,8 +267,8 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
             if extra.get('without'):                                   # the program that `without` names is not in the PATH (a directory that holds only the program under test)
                 nobin = os.path.join(d, 'nobin')
                 os.makedirs(nobin, exist_ok=True)
-                if not os.path.exists(os.path.join(nobin, binary or prog)):
-                    os.symlink(shutil.which(binary or prog), os.path.join(nobin, binary or prog))
+                if not os.path.exists(os.path.join(nobin, rbin)):
+                    os.symlink(shutil.which(rbin), os.path.join(nobin, rbin))
                 env['PATH'] = nobin
             if 'emboss_clustalw' in extra:                             # EMBOSS_CLUSTALW: the command emma runs instead of `clustalw` (a name found in the PATH, a path, or something that does not exist)
                 env['EMBOSS_CLUSTALW'] = extra['emboss_clustalw']
@@ -228,8 +285,8 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                     env['EMBOSSRC'] = os.path.join(work, extra['rc_dir'])
                 if 'rchome_env' in extra:
                     env['EMBOSS_RCHOME'] = extra['rchome_env']
-            rc, o, e, outfiles, hang = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
-            rc2, o2, e2, outfiles2, hang2 = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+            rc, o, e, outfiles, hang = run(rbin, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+            rc2, o2, e2, outfiles2, hang2 = run(rbin, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
             if hang and rc == -9:
                 print('row', len(rows), 'timed out: dropped', args, file=sys.stderr)       # slow rather than defined (e.g. the 28 s of an NCBI header with two barred tokens): no row
                 continue
@@ -238,7 +295,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 print('row', len(rows), 'not deterministic: dropped', args, file=sys.stderr)
                 continue
             try:
-                vgbad = extra.get('vg') and rc >= 0 and not hang and valgrind_bad(binary or prog, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                vgbad = extra.get('vg') and rc >= 0 and not hang and valgrind_bad(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
             except TimeoutError as ex:
                 print('row', len(rows), ex, args, file=sys.stderr)
                 continue
@@ -247,7 +304,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 continue                                                            # a run that differs from its twin and reads valid memory only is not an oracle value
             if rc == -11 and not hang and extra.get('vg') and os.environ.get('VG_CONFIRM_SIGNAL', '1') == '1':
                 try:
-                    confirmed = valgrind_bad(binary or prog, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                    confirmed = valgrind_bad(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
                 except TimeoutError as ex:
                     print('row', len(rows), ex, args, file=sys.stderr)
                     continue
@@ -260,16 +317,20 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 logfile = os.path.join(d, 'beyond.log')
                 if os.path.exists(logfile):
                     os.remove(logfile)
-                run(binary or prog, args, files, work, env=dict(env, STRBEYOND_LOG=logfile), timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+                run(rbin, args, files, work, env=dict(env, STRBEYOND_LOG=logfile), timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
                 if os.path.exists(logfile):
                     vgbad = True
             if vgbad:
                 rc, hang, o, e, outfiles = -11, False, '', '', {}                  # invalid memory access in the reference (the result may depend on the heap): refused by the port
+            if undefined_shuffle_count(rprog, rc, args, e):
+                rc, hang, o, e, outfiles = -11, False, '', '', {}
+            if undefined_clustalw_matrix(rprog, rc, hang, e):
+                rc, hang, o, e, outfiles = -11, False, '', '', {}              # the child clustalw died while it read a matrix file (a row with fewer values than the header has letters: it reads beyond the vector): no defined result
             if rc >= 0 and not hang and 'Memory allocation failed' in e:
                 rc, hang, o, e, outfiles = -11, False, '', '', {}              # the allocation of a gigantic array (an unsigned index below 0): the result depends on the memory of the machine: refused by the port
             if rc == -25:
                 o, e, outfiles = '', '', {}                                         # killed by the file size limit (an endless or gigantic output): the partial output is not an oracle value, the port refuses the run
-            row = {'id': len(rows), 'prog': prog, 'args': args, 'files': {k: v for k, v in files.items()}, 'rc': rc, 'out': o, 'err': e, 'outfiles': outfiles, 'hang': hang, 'epoch': epoch}
+            row = {'id': len(rows), 'prog': rprog, 'args': args, 'files': {k: v for k, v in files.items()}, 'rc': rc, 'out': o, 'err': e, 'outfiles': outfiles, 'hang': hang, 'epoch': epoch}
             row.update({k: v for k, v in extra.items()})
             rows.append(row)
     with gzip.open(out, 'wt', encoding='utf-8', newline='\n', compresslevel=9) as fh:

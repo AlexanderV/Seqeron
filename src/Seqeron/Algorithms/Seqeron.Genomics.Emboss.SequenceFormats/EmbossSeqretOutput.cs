@@ -26,6 +26,9 @@ public sealed record EmbossSeqretOutput(string SequenceText, string FeatureText,
     /// <summary>The path of the sequence output file (<c>-osdirectory</c> + <c>-outseq</c>).</summary>
     public string SequenceFileName { get; init; } = "";
 
+    /// <summary>For each write to the sequence output: the number of messages printed when its text came out, and the offset of its text (the order of a sequence output on the error stream).</summary>
+    public IReadOnlyList<(int Messages, int Offset)> StderrMarks { get; init; } = [];
+
     /// <summary>The program died ("Died: ...").</summary>
     public bool Died { get; init; }
 }

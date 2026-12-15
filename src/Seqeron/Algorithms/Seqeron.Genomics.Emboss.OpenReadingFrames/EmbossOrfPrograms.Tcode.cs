@@ -356,7 +356,7 @@ public static partial class EmbossOrfPrograms
             if (graph is null)
             {
                 var died = EmbossProgramBase.Died(ctx, "graph");
-                return report is null || report.File == "stdout" ? died : died with { Files = new Dictionary<string, string> { [report.File] = "" } };
+                return report is null ? died : died with { Files = EmbossProgramBase.OpenedFiles(report.File) };
             }
         }
         catch (EmbossAcdDieException e)

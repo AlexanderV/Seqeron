@@ -42,11 +42,9 @@ public static partial class EmbossOrfPrograms
             lastorf = a.Bool("lastorf", true);
             mstart = a.Bool("mstart", false);
             outfile = ReportOutfile(a, files, baseName, "sixpack");
-            if (outfile != "stdout")
-                opened.Add(outfile);
+            opened.Add(outfile);
             outOptions = OutseqOptions(a, files, baseName);
-            if (OutseqFile(outOptions) is { Length: > 0 } and not "stdout" and var seqFile)
-                opened.Add(seqFile);
+            opened.Add(OutseqFile(outOptions));
             reverse = a.Bool("reverse", true);
             orfminsize = a.IntLimited("orfminsize", 1, 1, int.MaxValue, ctx);
             uppercase = EmbossProgramBase.Ranges(a, "uppercase", files);
@@ -62,12 +60,12 @@ public static partial class EmbossOrfPrograms
         }
         catch (EmbossAcdDieException e)
         {
-            return EmbossProgramBase.Died(ctx, e) with { Files = opened.ToDictionary(f => f, _ => "") };
+            return EmbossProgramBase.Died(ctx, e) with { Files = EmbossProgramBase.OpenedFiles([.. opened]) };
         }
 
         var stream = new EmbossSeqoutStream("sixpack", ctx, outOptions, "stopprotein");
         if (stream.OpenFailed)
-            return EmbossRunResults.From(stream.DiedOutput()) with { Files = outfile == "stdout" ? new Dictionary<string, string>() : new Dictionary<string, string> { [outfile] = "" } };
+            return EmbossRunResults.From(stream.DiedOutput()) with { Files = EmbossProgramBase.OpenedFiles(outfile) };
 
         var trn = EmbossTrn.New(int.Parse(tablename, CultureInfo.InvariantCulture));
         int begin = EmbossSeqRange.GetBegin(seq) - 1, end = EmbossSeqRange.GetEnd(seq) - 1;
@@ -112,7 +110,7 @@ public static partial class EmbossOrfPrograms
         report.Append("##############################\n");
         report.Append("Minimum size of ORFs : ").Append(orfminsize.ToString(CultureInfo.InvariantCulture)).Append("\n\n");
 
-        var log = new OutLog();
+        var log = new OutLog(ctx);
         log.Add(0, report.ToString());
         bool addedAsterisk = false;
         int totalorf = 0;

@@ -45,7 +45,7 @@ public sealed class EmbossAcdArgs
     public static EmbossAcdArgs Parse(string program, IReadOnlyList<string> args)
     {
         var profile = EmbossAcdProfiles.Get(program);
-        var line = new AcdCommandLine(profile);
+        var line = new AcdCommandLine(profile, tied: false);
         line.Run(args);
         return new EmbossAcdArgs(program, profile, line);
     }
@@ -54,8 +54,60 @@ public sealed class EmbossAcdArgs
 
     private AcdItem? FindAssoc(string master, string name, int pnum) => _profile.List.FirstOrDefault(i => i.Master?.Name == master && i.Name == name && (pnum == 0 || i.PNum == pnum));
 
+    private AcdItem? _stdoutItem, _stdinItem;
+    private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
+    private string? _savedName, _savedSpec;
+
+    /// <summary>The name of the first sequence input (<c>acdInFileSave</c>): null until an input has been opened.</summary>
+    internal string? SavedInputName => _savedName;
+
+    /// <summary>The first input names the output files of the program (<c>acdOutFilename</c>): the name of its first sequence, else its USA.</summary>
+    internal void SaveInput(string firstSequenceName, string inputSpec)
+    {
+        _savedName ??= firstSequenceName;
+        _savedSpec ??= inputSpec;
+    }
+
+    /// <summary>The output files an item opened (the library creates a file when it opens the item, so it exists although a later item stops the program).</summary>
+    internal IReadOnlyCollection<string> OpenedOutputs => _opened;
+
+    /// <summary>An output item opened <paramref name="path"/> (a name of the work directory; the standard streams and absolute names are no files of it).</summary>
+    internal void NoteOpened(string path)
+    {
+        if (path.Length == 0 || path is "stdout" or "stderr" || path.StartsWith('/'))
+            return;
+        string name = string.Join('/', path.Split('/').Where(p => p.Length > 0 && p != "."));   // the name in the work directory: no empty or "." component
+        if (name.Length > 0)
+            _opened.Add(name);
+    }
+
+    private static readonly HashSet<string> OutputTypes = ["outfile", "align", "report", "seqout", "seqoutall", "seqoutset", "featout"];
+    private static readonly HashSet<string> InputTypes = ["sequence", "seqall", "seqset", "seqsetall"];
+
+    /// <summary>
+    /// <c>-stdout</c> / <c>-filter</c> (<c>acdOutFilename</c>, <c>acdSetAll</c>): the FIRST output of the program (in ACD order) is <c>stdout</c> unless the command line named it, and with <c>-filter</c> the first sequence input is
+    /// <c>stdin</c> (empty in a run). The programs read the items through <see cref="Raw(string)"/>, so the defaults are given there (the saved command line, <see cref="CommandLine"/>, keeps only what was typed).
+    /// </summary>
+    internal void SetApplicationDefaults(bool stdout, bool filter)
+    {
+        if (stdout || filter)
+            _stdoutItem = _profile.List.Where(i => i.Master is null && OutputTypes.Contains(i.Type)).OrderBy(i => i.IsParam ? i.PNum : int.MaxValue).FirstOrDefault();      // the parameters come first in the ACD files
+        if (filter)
+            _stdinItem = _profile.List.FirstOrDefault(i => i.Master is null && i.IsParam && InputTypes.Contains(i.Type));
+    }
+
     /// <summary>The text of an item (a parameter or a qualifier) as the command line gave it; null = not given.</summary>
-    public string? Raw(string name) => Find(name) is { } item ? _line.Value(item) : null;
+    public string? Raw(string name)
+    {
+        if (Find(name) is not { } item)
+            return null;
+        string? given = _line.Value(item);
+        if (given is null && ReferenceEquals(item, _stdoutItem))
+            return "stdout";
+        if (given is null && ReferenceEquals(item, _stdinItem))
+            return "stdin";
+        return given;
+    }
 
     /// <summary>The text of an associated qualifier (<c>-osformat</c> of the output <c>outseq</c>, number 0: unnumbered); null = not given.</summary>
     public string? RawAssoc(string master, string name, int pnum = 0) => FindAssoc(master, name, pnum) is { } item ? _line.Value(item) : null;
@@ -385,6 +437,10 @@ public sealed class EmbossAcdArgs
         {
             return EmbossSequenceQualifiers.FromAssociated(item, _line.Value, fileInput: true);
         }
+        catch (EmbossQualifierValueException e)
+        {
+            throw Die(e.Item, "Error: " + e.Detail);
+        }
         catch (ArgumentException e)
         {
             throw Die(master, "Error: " + e.Message);
@@ -398,14 +454,17 @@ public sealed class EmbossAcdArgs
     public EmbossOutseqOptions Seqout(string master, string firstSequenceName, string inputSpec)
     {
         var o = Seqout(master);
+        return DefaultSeqoutName(o, master, firstSequenceName, inputSpec);
+    }
+
+    private EmbossOutseqOptions DefaultSeqoutName(EmbossOutseqOptions o, string master, string firstSequenceName, string inputSpec)
+    {
         if (Raw(master) is not null)
             return o;
-        string name = o.Name is { Length: > 0 } n ? n : EmbossOutPath.DefaultBaseName(firstSequenceName, inputSpec);
-        int blank = name.IndexOfAny([' ', '\t', '\n', '\r']);
-        if (blank >= 0)
-            name = name[..blank];
+        // acdOutFilename: the name given (-osname, else the attribute of the ACD item) as a word (ajStrFmtWord), else the name of the first input
+        string name = (o.Name ?? SeqoutAttribute(master, "name")) is { Length: > 0 } n ? EmbossOutPath.FmtWord(n) : "";
         if (name.Length == 0)
-            name = "outfile";
+            name = EmbossOutPath.DefaultBaseName(firstSequenceName, inputSpec);
         string ext = "fasta";
         if (o.Extension is { Length: > 0 } e)
             ext = e;
@@ -414,16 +473,29 @@ public sealed class EmbossAcdArgs
         return o with { OutSeq = name + "." + ext };
     }
 
+    // the attributes name: and extension: of the sequence outputs of the ACD files (acdSetSeqout: acdAttrResolve; the other ported outputs have none)
+    private static readonly Dictionary<(string Program, string Attribute), string> SeqoutAttributes = new()
+    {
+        [("revseq", "extension")] = "rev",
+        [("transeq", "extension")] = "pep",
+        [("emma", "extension")] = "aln",
+        [("getorf", "extension")] = "orf",
+        [("makenucseq", "name")] = "makeseq",
+        [("makeprotseq", "name")] = "makeseq",
+    };
+
+    private string? SeqoutAttribute(string master, string attribute) => master == "outseq" && SeqoutAttributes.TryGetValue((_program, attribute), out string? value) ? value : null;
+
     /// <summary>The output qualifiers of the sequence output <paramref name="master"/> (<c>-osformat -ossingle -osextension -osdirectory -osdbname -osname</c>, with <paramref name="features"/> also <c>-oufo -offormat -ofname -ofdirectory</c>) and its value.</summary>
     public EmbossOutseqOptions Seqout(string master, bool features = false, IReadOnlyDictionary<string, string>? files = null)
     {
-        string? format = RawAssoc(master, "osformat");
+        string? format = RawAssoc(master, "osformat") is { Length: > 0 } fmt ? fmt : null;                // an empty format is the default one (ajStrAssignEmptyS in acdSetSeqout), no message
         string? single = RawAssoc(master, "ossingle");
         bool isSingle = false;
         if (single is not null && !AcdCommandLine.TryToBool(single, out isSingle))
             throw Die("ossingle", $"Error: Invalid Y/N value '{single}'");
 
-        return new EmbossOutseqOptions(Raw(master) ?? "stdout", format, isSingle, RawAssoc(master, "osdirectory"), RawAssoc(master, "osextension"), RawAssoc(master, "osdbname"), RawAssoc(master, "osname"))
+        var result = new EmbossOutseqOptions(Raw(master) ?? "stdout", format, isSingle, RawAssoc(master, "osdirectory"), RawAssoc(master, "osextension") ?? SeqoutAttribute(master, "extension"), RawAssoc(master, "osdbname"), RawAssoc(master, "osname"))
         {
             CommandLine = CommandLine,
             RunDate = EmbossRunEnvironment.Current.RunDate,
@@ -436,5 +508,11 @@ public sealed class EmbossAcdArgs
             ExistingDirectories = files is null ? null : EmbossReportArgs.ExistingDirectories(files),
             Files = files,
         };
+        // no value: the file is named after the first input (acdOutFilename); a program that read no input names it by the attribute name: or "outfile"
+        if (files is not null && _savedName is not null)
+            return DefaultSeqoutName(result, master, _savedName, _savedSpec ?? "");
+        if (files is not null && !_profile.List.Any(i => i.Master is null && InputTypes.Contains(i.Type)))
+            return DefaultSeqoutName(result, master, "", "");                                    // a program without a sequence input (makenucseq, makeprotseq ...): the attribute name:, else "outfile"
+        return result;
     }
 }

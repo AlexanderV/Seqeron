@@ -34,9 +34,21 @@ internal static partial class EmbossRepeatCommandPrograms
         DateTime date = EmbossRunEnvironment.Current.RunDate ?? DateTime.Now;
         int wordsize;
         bool dumpAlign, dumpFeat;
-        EmbossAlignArgs.Opened? align;
-        string logfile;
-        EmbossFeatout? out1, out2;
+        EmbossAlignArgs.Opened? align = null;
+        string logfile = "stdout";
+        EmbossFeatout? out1 = null, out2;
+        // an output that an earlier item opened exists although a later item stops the program (the log file, the alignment file, the first feature file)
+        Dictionary<string, string> OpenedFiles()
+        {
+            var opened = new Dictionary<string, string>();
+            foreach (string file in new[] { align?.File ?? "stdout", logfile, out1?.File ?? "stdout" })
+                if (file != "stdout")
+                    opened[file] = "";
+            return opened;
+        }
+
+        EmbossRunResult DiedAfterOpening(string item) => EmbossProgramBase.Died(ctx, item) with { Files = OpenedFiles() };
+
         try
         {
             wordsize = a.IntClamped("wordsize", 4, 2, int.MaxValue, ctx);
@@ -51,16 +63,16 @@ internal static partial class EmbossRepeatCommandPrograms
             // the feature outputs are named by their ACD default -ofname "$(asequence.name)" / "$(bsequence.name)" (acdOutFilename: ajStrFmtWord of the NAME OF THE FIRST SEQUENCE as the reader gave it: no ajFilenameTrimAll, no lower case,
             // so "b.dat" gives b.dat.gff and "1ABC_A1" gives 1ABC_A1.gff); an empty name falls back to the name saved by the first input (acdInFileSave of -asequence). They are opened (and created) whether or not the matches are dumped
             string saved = EmbossOutPath.DefaultBaseName("", usa1);
-            out1 = EmbossFeatout.Open(a, ctx, "aoutfeat", "wordmatch", EmbossOutPath.FmtWord(set.Seqs[0].Name) is { Length: > 0 } n1 ? n1 : saved, files, date);
+            out1 = EmbossFeatout.Open(a, ctx, "aoutfeat", "wordmatch", EmbossOutPath.FmtWord(set.Seqs[0].Name) is { Length: > 0 } n1 ? n1 : saved, files, date, defaultFormat: "gff");
             if (out1 is null)
-                return EmbossProgramBase.Died(ctx, "aoutfeat");
-            out2 = EmbossFeatout.Open(a, ctx, "boutfeat", "wordmatch", EmbossOutPath.FmtWord(all.Peek().Name) is { Length: > 0 } n2 ? n2 : saved, files, date);
+                return DiedAfterOpening("aoutfeat");
+            out2 = EmbossFeatout.Open(a, ctx, "boutfeat", "wordmatch", EmbossOutPath.FmtWord(all.Peek().Name) is { Length: > 0 } n2 ? n2 : saved, files, date, defaultFormat: "gff");
             if (out2 is null)
-                return EmbossProgramBase.Died(ctx, "boutfeat");
+                return DiedAfterOpening("boutfeat");
         }
         catch (EmbossAcdDieException e)
         {
-            return EmbossProgramBase.Died(ctx, e);
+            return EmbossProgramBase.Died(ctx, e) with { Files = OpenedFiles() };
         }
 
         // the USA of every sequence (shown by -ausashow; the stream is read while the program runs)
@@ -103,7 +115,7 @@ internal static partial class EmbossRepeatCommandPrograms
             EmbossSeqRange.Trim(m);
         var report = new EmbossReportQualifiers
         {
-            FeatureOutputs = [new EmbossFeatureOutQualifiers(a.RawAssoc("aoutfeat", "offormat") ?? "", a.RawAssoc("aoutfeat", "ofopenfile") ?? ""), new EmbossFeatureOutQualifiers(a.RawAssoc("boutfeat", "offormat") ?? "", a.RawAssoc("boutfeat", "ofopenfile") ?? "")],
+            FeatureOutputs = [new EmbossFeatureOutQualifiers(a.RawAssoc("aoutfeat", "offormat") ?? "gff", a.RawAssoc("aoutfeat", "ofopenfile") ?? ""), new EmbossFeatureOutQualifiers(a.RawAssoc("boutfeat", "offormat") ?? "gff", a.RawAssoc("boutfeat", "ofopenfile") ?? "")],
         };
         var request = new EmbossWordmatchRequest("", "", wordsize, dumpAlign, dumpFeat, a.CommandLineEntries, date, usa1, usa2, align.File, EmbossAlignmentWriter.FormatName(align.Format), default, null,
             out1.Ufo, out2.Ufo, align.Options, setUsas, streamUsas);

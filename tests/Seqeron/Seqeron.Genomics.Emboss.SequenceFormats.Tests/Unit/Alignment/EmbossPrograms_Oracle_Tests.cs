@@ -59,8 +59,10 @@ public class EmbossPrograms_Oracle_Tests
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource) ?? throw new InvalidOperationException($"Embedded oracle '{resource}' not found.");
         using var gz = new GZipStream(stream, CompressionMode.Decompress);
         using var reader = new StreamReader(gz);
+        bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal);
         var failures = new List<string>();
         int rows = 0, nonEmpty = 0, died = 0, refused = 0;
+        var programs = new Dictionary<string, int>(StringComparer.Ordinal);
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
@@ -84,7 +86,10 @@ public class EmbossPrograms_Oracle_Tests
             };
             try
             {
-                var r = EmbossAnyProgramRunner.Run(program.Split('.')[0], args, files, clock);
+                // the sets acdcmd_<family> (B09 WP112l, F458) hold the command-line errors of several programs: the program is named by the row
+                string name = program.StartsWith("acdcmd_", StringComparison.Ordinal) ? j.GetProperty("prog").GetString()! : program.Split('.')[0];
+                programs[name] = programs.GetValueOrDefault(name) + 1;
+                var r = EmbossAnyProgramRunner.Run(name, args, files, clock);
                 if (refusal)
                 {
                     failures.Add($"{id}: the reference dies by a signal or never ends (status {rc}), the port returned");
@@ -107,7 +112,7 @@ public class EmbossPrograms_Oracle_Tests
                     failures.Add($"{id}: {why}");
                 else
                 {
-                    if (r.Stdout.Length > 0 || r.Files.Count > 0)
+                    if (r.Stdout.Length > 0 || r.Files.Count > 0 || (acdcmd && r.Stderr.Length > 0))
                         nonEmpty++;
                     if (rc != 0)
                         died++;
@@ -126,7 +131,15 @@ public class EmbossPrograms_Oracle_Tests
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(40)));
         Assert.That(rows, Is.GreaterThanOrEqualTo(program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
         Assert.That(nonEmpty, Is.GreaterThan(rows / 4), "runs that wrote output");
-        _ = died;
+        if (acdcmd)
+        {
+            Assert.That(died, Is.GreaterThan(rows / 2), "runs that stop at the command line");
+            // every ported program of the family has at least three rows (the runners of the assemblies: EmbossProgramRunner.Programs)
+            var expected = EmbossAnyProgramRunner.ProgramNames(program["acdcmd_".Length..]);
+            Assert.That(programs.Keys.OrderBy(n => n, StringComparer.Ordinal), Is.EqualTo(expected.OrderBy(n => n, StringComparer.Ordinal)), "the programs of the family");
+            Assert.That(programs.Values.Min(), Is.GreaterThanOrEqualTo(3), "at least three rows of every program: " + string.Join(", ", programs.Where(p => p.Value < 3).Select(p => p.Key)));
+        }
+
         _ = refused;
     }
 }

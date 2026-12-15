@@ -379,7 +379,7 @@ public static partial class EmbossMotifPrograms
             return EmbossProgramBase.Died(ctx, "outfile");
         string upper = seq.SeqText.ToUpperInvariant();                          // ajSeqFmtUpper: the sequence object itself is in upper case
         AssignUpper(seq, upper);
-        var data = DatafileOpen(files, "PROSITE/prosite.lines");
+        var data = DatafileOpen(EmbossProgramBase.Truncated(files, report.File), "PROSITE/prosite.lines");          // the report is opened (truncated) before the data file is read
         if (data is null)
             return Fatal(ctx, report, FatalText("patmatmotifs.c", 101, "Either EMBOSS_DATA undefined or PROSEXTRACT needs running"));
         var features = new List<EmbossFeature>();
@@ -457,7 +457,7 @@ public static partial class EmbossMotifPrograms
     private static EmbossRunResult Fatal(EmbossFeatureReadContext ctx, EmbossReportArgs.Opened report, string message)
     {
         var died = EmbossProgramBase.Fatal(ctx, message);
-        return report.File == "stdout" ? died : died with { Files = new Dictionary<string, string> { [report.File] = "" } };
+        return died with { Files = EmbossProgramBase.OpenedFiles(report.File) };
     }
 
     // ---------------------------------------------------------------------------------------------------------------- patmatdb

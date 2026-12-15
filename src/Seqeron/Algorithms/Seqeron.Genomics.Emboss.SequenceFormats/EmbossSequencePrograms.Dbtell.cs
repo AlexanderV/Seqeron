@@ -93,26 +93,17 @@ public static partial class EmbossSequencePrograms
         return new DbDetails(type, id, qry, all, comment, release, methods.ToString(), db.Defined);
     }
 
+    // the SERVER definitions of emboss.standard
+    private static readonly string[] ServerNames = ["srs", "dkfz", "ensembl", "ensemblgenomes", "das", "biomart", "mrs", "mrs4", "mrs3", "entrez", "ebeye", "wsdbfetch", "dbfetch"];
+
     private static void RequireStandardConfiguration(IReadOnlyDictionary<string, string> files)
     {
         if (files.ContainsKey(".embossrc") || files.ContainsKey("emboss.default"))
             throw new NotSupportedException("The databases of a user configuration file (.embossrc) are not read by dbtell / showdb of this port: it reports the standard definitions of the installation (the validation and the access method tables of the user-defined types are not ported).");
     }
 
-    // an output file: stdout, or a named file; the directory qualifier is put in front of a name without one
-    private static EmbossRunResult WriteOutfile(EmbossAcdArgs a, string name, string text)
-    {
-        if (name.Length == 0)
-            throw a.Die("outfile", "Error: Output file is required");
-        string odir = EmbossOutPath.FixDirectory(a.RawAssoc("outfile", "odirectory"));
-        if (odir.Length > 0)
-            throw new NotSupportedException("The output directory qualifier of dbtell / showdb is not written by this port.");
-        if (name == "stdout")
-            return new EmbossRunResult(text, "", 0, new Dictionary<string, string>());
-        if (name.Contains('/', StringComparison.Ordinal))
-            throw new NotSupportedException("An output file in another directory is not written by this port.");
-        return new EmbossRunResult("", "", 0, new Dictionary<string, string> { [name] = text });
-    }
+    // the output file the item opened (EmbossOutPath.OpenOutfile: the directory qualifier is in front of a name without one): stdout, or a named file
+    private static EmbossRunResult WriteOutfile(string path, string text, string messages = "") => EmbossProgramBase.TextOutcome(path, text, messages);
 
     /// <summary>
     /// <c>dbtell</c> of EMBOSS 6.6.0 (<c>emboss/dbtell.c</c>): the definition of a database as the configuration holds it (a database defined in <c>emboss.standard</c>: header with the file and the access levels, the attributes; with <c>-full</c> the aliases), or, when
@@ -127,9 +118,7 @@ public static partial class EmbossSequencePrograms
             string dbname = a.String("database", "");
             string svrname = a.String("server", "");
             bool verbose = a.Bool("full", false);
-            string outfile = a.Raw("outfile") ?? "stdout";
-            if (svrname.Length > 0)
-                throw new NotSupportedException("The databases of a server (-server) are not read by this port (the server definitions list their databases from the network).");
+            string outfile = EmbossOutPath.OpenOutfile(a, "outfile", "stdout", files);            // acdSetOutfile: the file is opened with the item (errors 2, 20, 21 of fopen)
             var names = EmbossNames.ParseWithStandard(null, null);
             string truedb = dbname;
             names.AliasDatabase(ref truedb);
@@ -137,7 +126,12 @@ public static partial class EmbossSequencePrograms
             bool isalias = dbname != truedb;
             var sb = new StringBuilder();
             string stderr = "";
-            var details = DatabaseDetails(names, truedb);
+            // ajNamDbDetailsSvr: a server the configuration does not define is an error, and the database is then looked for in the catalogue; the databases of a defined server come from the network
+            if (svrname.Length > 0 && ServerNames.Contains(svrname, StringComparer.OrdinalIgnoreCase))
+                throw new NotSupportedException("The databases of a server (-server) are not read by this port (the server definitions list their databases from the network).");
+            var details = svrname.Length > 0 ? null : DatabaseDetails(names, truedb);
+            if (svrname.Length > 0)
+                stderr = $"Error: Server '{svrname}' not found, unable to search for database '{truedb}'\n";
             if (details is not null)
             {
                 var db = names.Database(truedb)!;
@@ -158,11 +152,11 @@ public static partial class EmbossSequencePrograms
                 var messages = new List<string>();
                 if (EmbossObo.Query($"drcat:{dbname}", "resource", messages).Count > 0)
                     sb.Append($"DBNAME {dbname} [\n   comment: \"defined in DRCAT\"\n]\n");
-                stderr = EmbossRunResult.Join(messages);
+                stderr += EmbossRunResult.Join(messages);
             }
 
             _ = verbose;
-            return WriteOutfile(a, outfile, sb.ToString()) with { Stderr = stderr };
+            return WriteOutfile(outfile, sb.ToString(), stderr);
         }
         catch (EmbossAcdDieException e)
         {
@@ -262,7 +256,7 @@ public static partial class EmbossSequencePrograms
         {
             RequireStandardConfiguration(files);
             string onedb = a.String("database", "");
-            string outfile = a.Raw("outfile") ?? "stdout";
+            string outfile = EmbossOutPath.OpenOutfile(a, "outfile", "stdout", files);            // acdSetOutfile: the file is opened with the item (errors 2, 20, 21 of fopen)
             bool html = a.Bool("html", false);
             bool showprotein = a.Bool("protein", true), shownucleic = a.Bool("nucleic", true), showobo = a.Bool("obo", true), showfeature = a.Bool("feature", true), showtext = a.Bool("text", true), showxml = a.Bool("xml", true);
             bool showtax = a.Bool("taxonomy", true), showstandard = a.Bool("standard", true), showuser = a.Bool("user", true), showinclude = a.Bool("include", true), showresource = a.Bool("resource", true), showsequence = a.Bool("sequence", true);
@@ -435,7 +429,8 @@ public static partial class EmbossSequencePrograms
                 if (d is null)
                 {
                     var fatal = EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in showdb.c at line 244:\nThe database '" + onedb + "' does not exist");
-                    return outfile == "stdout" ? fatal with { Stdout = sb.ToString() } : fatal with { Files = new Dictionary<string, string> { [outfile] = sb.ToString() } };
+                    var written = WriteOutfile(outfile, sb.ToString(), fatal.Stderr);
+                    return fatal with { Stdout = written.Stdout, Stderr = written.Stderr, Files = written.Files };
                 }
 
                 Width(onedb, d);
@@ -484,7 +479,7 @@ public static partial class EmbossSequencePrograms
 
             if (html)
                 sb.Append("</table>\n");
-            return WriteOutfile(a, outfile, sb.ToString());
+            return WriteOutfile(outfile, sb.ToString());
         }
         catch (EmbossAcdDieException e)
         {

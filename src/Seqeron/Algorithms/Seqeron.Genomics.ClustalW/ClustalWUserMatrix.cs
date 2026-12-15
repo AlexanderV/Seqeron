@@ -221,6 +221,8 @@ public sealed class ClustalWUserMatrix
                 throw Refused($"wrong format in matrix {name}", $"Wrong format in matrix {name}.");
 
             int farg = args[0].Length > 0 && IsAsciiAlpha(args[0][0]) ? 1 : 0;
+            if (farg >= args.Count)
+                throw new FormatException($"Wrong format in matrix {name}: row {ix + 1} has no value (ClustalW reads past the row).");
             double scale = args[farg].Contains('.') ? 10.0 : 1.0;
             for (int i = 0; i <= ix; i++)
             {
