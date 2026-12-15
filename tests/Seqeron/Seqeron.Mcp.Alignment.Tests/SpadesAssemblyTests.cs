@@ -180,4 +180,44 @@ public class SpadesAssemblyTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.FitSpadesCoverageModel());
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.FitSpadesCoverageModel(reads: reads, k: 20));
     }
+    [Test]
+    public void AssembleDeBruijnSpades_Binding_PairedLibrary_RunsTheGapCloser()
+    {
+        // R9-WP3 (F780-F789): two coverage-hole segments of a 500 base genome overlapping by 12 bases (k = 15, gap 3), paired-end reads, two spanning pairs
+        var rng = new Random(790);
+        string g = Rand(rng, 500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        void Add(int s, int t) { reads.Add(g.Substring(s, 50)); reads.Add(Rc(g.Substring(t - 50, 50))); }
+        for (int s = 0; s + 100 <= 250; s += 5) Add(s, s + 100);
+        for (int s = 238; s + 100 <= 500; s += 5) Add(s, s + 100);
+        Add(400, 500);
+        Add(188, 338);
+        Add(189, 340);
+        var arr = reads.ToArray();
+        var lib = new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(150, 15);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false }, lib);
+        var tool = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, pairedInsertSizeDeviation: 15);
+        Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
+        Assert.That(tool.Contigs, Has.Count.EqualTo(1));
+        Assert.That(tool.Contigs[0].Length, Is.EqualTo(500));
+        // without a library: two contigs; gap_closer_enable false: the same
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false).Contigs, Has.Count.EqualTo(2));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserEnabled: false).Contigs, Has.Count.EqualTo(2));
+        // weight_threshold, minimal_intersection and positions are bound one to one
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserWeightThreshold: 3.0).Contigs, Has.Count.EqualTo(2));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserMinimalIntersection: 13).Contigs, Has.Count.EqualTo(2));
+        var late = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserBeforeRawSimplify: false, gapCloserBeforeSimplify: true, gapCloserAfterSimplify: false);
+        Assert.That(late.Contigs, Is.EqualTo(core.Contigs));
+        // explicit mate indices and orientation
+        var indices = Enumerable.Range(0, arr.Length).ToArray();
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, pairedReadIndices: indices).Contigs, Is.EqualTo(core.Contigs));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, pairedOrientation: "FR").Contigs, Is.EqualTo(core.Contigs));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, pairedOrientation: "xx"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, pairedReadIndices: [0, 1, 2]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, bayesHammer: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, gapCloserBeforeSimplify: true));
+    }
 }
