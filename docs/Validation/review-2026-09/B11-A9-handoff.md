@@ -39,3 +39,11 @@ dotnet build Seqeron.sln -c Debug 2>&1 | grep -E " error |Error\(s\)" | sort -u 
 dotnet test tests/Seqeron/Seqeron.Genomics.Tests -c Debug --no-build --filter "FullyQualifiedName~Splic|FullyQualifiedName~SpliceSite|FullyQualifiedName~Transcriptome"
 dotnet test tests/Seqeron/Seqeron.Mcp.Annotation.Tests -c Debug --no-build
 ```
+
+## Update 2026-12-15: an open data route exists (IAOD, CC-BY)
+The published Levine & Durbin / Sharp & Burge matrices are still unreachable, but the raw material for a data-driven U12 model is open:
+- IAOD (Moyer, Larue, Hershberger, Roy, Padgett 2020, NAR 48:7066, doi:10.1093/nar/gkaa464; CC-BY). The web pages `/sitepages/downloads/` and `/results/*` answer HTTP 500, but the static files written by `make_static_files.py` of the MIT-licensed code repository `github.com/Devlin-Moyer/IAOD` are served directly:
+  `https://introndb.lerner.ccf.org/static/fasta/GRCh38_U12.fasta` (681 human U12-dependent introns, 3.2 MB; 462 GT-AG, 169 AT-AC; 382 start GTATCCTT, 174 ATATCCTT) and `.../static/bed/GRCh38_U12.bed`; the same pattern `static/fasta/<genome>_U2.fasta` holds the U2 introns (`<genome>` e.g. GRCh38; other assemblies by the same naming). Header: `>Homo sapiens|chrom|strand|start|end|length|rank|...`.
+  Fetched with a neutral User-Agent (`Seqeron-review/1.0`); the default curl User-Agent gets 403. Nothing was committed yet (data kept out of the repo until the design below is approved).
+- The GitHub repositories contain code only: IAOD (MIT) has no data files and no matrices; the intronIC scoring matrices and reference intron sets live in `glarue/intronIC` (GPL-3) and `guigolab/geneid` ships IAOD-derived profiles (`training/src/geneid_train/data/u12_profiles.param`, CC-BY notice, geneid geometry, not usable as plain matrices): do not bundle either.
+- Design decision needed from the owner: the planned typing thresholds (donor > 9 bits, branch > 6 bits) belong to the Levine & Durbin matrices. With matrices computed from IAOD counts the rule must be our own: log-likelihood ratio U12 vs U2 (U2 from the existing S&S/MaxEnt model or from `GRCh38_U2.fasta` frequencies) with a threshold derived on held-out data (U12 vs U2 introns), reported with sensitivity/specificity; branch-site window by the same method. Oracle: independent Python recount of the same FASTA + held-out evaluation.
