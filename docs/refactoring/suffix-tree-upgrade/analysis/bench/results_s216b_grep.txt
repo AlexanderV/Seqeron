@@ -1,7 +1,7 @@
-# S2.16b row B10 (at the code head adb43c04 and every later commit: only tests, scripts, records and results changed after it)
+# S2.16b row B10 (at the code head adb43c04 and every later commit: only tests, scripts, records and results changed after it; repeated on the merged head 56d68822, which also carries 14 files of another session under src/Seqeron, the lines of B10 R9: they are not this package's and are not in the second diff below)
 ## git grep -nw 'Tick\|beforeRemove\|afterOpen\|EsaBuildSeam\|BuildWith' -- src apps   (lines printed)
 0
-## git diff 5649a929 HEAD --stat -- src apps
+## git diff 5649a929 HEAD --stat -- src/SuffixTree apps   (the package's own lines; the whole of src also lists 14 files under src/Seqeron of the other session)
  .../SuffixTree.Esa/External/Dcs/ExternalDcs.cs     |  2 ++
  .../SuffixTree.Esa/External/GarbageBound.cs        | 39 +++++++++++++++++++---
  2 files changed, 37 insertions(+), 4 deletions(-)
