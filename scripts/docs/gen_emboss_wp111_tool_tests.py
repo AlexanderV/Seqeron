@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""B09 WP111 (F439): generates the tests of the MCP tools prophecy profit prophet (Seqeron.Mcp.EmbossPairwiseAlignment): the expected text is what the installed EMBOSS 6.6.0 program writes for the same command line
+"""B09 WP111 (F439, F440): generates the tests of the MCP tools prophecy profit prophet prettyplot (Seqeron.Mcp.EmbossPairwiseAlignment): the expected text is what the installed EMBOSS 6.6.0 program writes for the same command line
 (the date lines are compared as a placeholder, so the tests never depend on the day they run). The profiles that profit and prophet read are written by the installed prophecy for the alignment of the tests.
 Usage (repository root): python3 scripts/docs/gen_emboss_wp111_tool_tests.py"""
 import os, re, shutil, subprocess, tempfile
 
 ALN = ('>seq1 first\nMKTAYIAKQRQISFVKSHFSRQ\n>seq2 second\nMKTAYLAKQRQISFVRSHFSRQ\n>seq3 third\nMKSAYIAKQRQVSFVKSHFSRK\n>seq4 fourth\nMKTAFIAKQRHISFVKSHFTRQ\n')
+NUC = '>n1 first\nACGTACGTACGTAC\n>n2 second\nACGTTCGTACGAAC\n>n3 third\nACCTACGAACGTAA\n>n4 fourth\nACGTACGTTCGTAC\n'
 QUERY = '>query\nGGMKTAYIAKQRQISFVKSHFSRQLL\n>other\nAAMKSAYLAKQRQISFVRSHFSRKAA\n'
 
 
@@ -45,6 +46,9 @@ CASES = [
     ('Profit_ScansWithASimpleProfile', 'Profit({0}, {1})', 'profit', ['-infile', 'profile.dat', '-sequence', 'sequences.dat', '-outfile', 'out.txt'], {'profile.dat': PF, 'sequences.dat': QUERY}, 'out.txt', [PF, QUERY]),
     ('Prophet_AlignsToAHenikoffProfile', 'Prophet({0}, {1})', 'prophet', ['-infile', 'profile.dat', '-sequence', 'sequences.dat', '-outfile', 'out.txt'], {'profile.dat': PH, 'sequences.dat': QUERY}, 'out.txt', [PH, QUERY]),
     ('Prophet_GapPenaltiesAndFastaFormat', 'Prophet({0}, {1}, gapOpen: 5f, gapExtend: 2f, alignFormat: "fasta")', 'prophet', ['-infile', 'profile.dat', '-sequence', 'sequences.dat', '-gapopen', '5', '-gapextend', '2', '-aformat', 'fasta', '-outfile', 'out.txt'], {'profile.dat': PG, 'sequences.dat': QUERY}, 'out.txt', [PG, QUERY]),
+    ('Prettyplot_ProteinConsensusBoxesAndColours', 'Prettyplot({0}, residuesPerLine: 11, listOptions: false, numbers: false, maxNameLength: 5, consensus: true, graphQualifiers: "-gsubtitle SUB")', 'prettyplot', ['-sequences', 'sequences.dat', '-residuesperline', '11', '-nolistoptions', '-nonumber', '-maxnamelen', '5', '-consensus', '-graph', 'data', '-gsubtitle', 'SUB'], {'sequences.dat': ALN}, 'prettyplot1.dat', [ALN]),
+    ('Prettyplot_ColourByResidueWithBoxBackground', 'Prettyplot({0}, residuesPerLine: 22, colourByConsensus: false, colourByResidue: true, boxColour: true, boxUse: "BLUE", graphQualifiers: "-gsubtitle SUB")', 'prettyplot', ['-sequences', 'sequences.dat', '-residuesperline', '22', '-noccolours', '-docolour', '-boxcol', '-boxuse', 'BLUE', '-graph', 'data', '-gsubtitle', 'SUB'], {'sequences.dat': ALN}, 'prettyplot1.dat', [ALN]),
+    ('Prettyplot_NucleotideShadeWithoutCollisions', 'Prettyplot({0}, residuesPerLine: 7, blocksPerLine: 2, shade: "BPLW", collision: false, alternative: "2", consensus: true, graphQualifiers: "-gsubtitle SUB")', 'prettyplot', ['-sequences', 'sequences.dat', '-residuesperline', '7', '-blocksperline', '2', '-shade', 'BPLW', '-nocollision', '-alternative', '2', '-consensus', '-graph', 'data', '-gsubtitle', 'SUB'], {'sequences.dat': NUC}, 'prettyplot1.dat', [NUC]),
 ]
 
 
@@ -95,11 +99,19 @@ def main():
         Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Prophecy(">a\\nMKTAYIAK\\n", profileType: "F"));
 
     [Test]
+    public void Prettyplot_ZeroResiduesPerLine_Refused() =>
+        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Prettyplot(">a\\nACDE\\n>b\\nACDF\\n", residuesPerLine: 0));
+
+    [Test]
+    public void Prettyplot_PlplotDevice_Refused() =>
+        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Prettyplot(">a\\nACDE\\n>b\\nACDF\\n", graph: "png"));
+
+    [Test]
     public void Prophet_SimpleProfile_ThrowsWithTheMessageOfTheProgram() =>
         Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Prophet("Simple\\n", ">a\\nMKTAYIAK\\n"));
 
     // the programs print the date of the run: the tools take it from the clock, so the date lines are compared as a placeholder
-    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(s, "# Rundate: .*", "# Rundate: X");
+    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "# Rundate: .*", "# Rundate: X"), "##Subtitle .*", "##Subtitle X");
 }
 '''
     path = 'tests/Seqeron/Seqeron.Mcp.EmbossPairwiseAlignment.Tests/ProfileProgramToolsTests.cs'

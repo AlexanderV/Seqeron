@@ -422,6 +422,7 @@
 | find_repeat_pairs | Analysis | GenomicAnalyzer.FindRepeatPairs | AnalysisTools.cs | 0/0 | – | – | Build-Ready |
 | plotorf | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
 | wordfinder | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
+| prettyplot | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Prettyplot | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Prettyplot.cs | 0/0 | – | – | Build-Ready |
 | prophecy | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Prophecy | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs | 0/0 | – | – | Build-Ready |
 | profit | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Profit | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs | 0/0 | – | – | Build-Ready |
 | prophet | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Prophet | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Profiles.cs | 0/0 | – | – | Build-Ready |

@@ -77,6 +77,21 @@ public sealed partial class EmbossMatrixf
         return null;
     }
 
+    /// <summary>The text of a comparison matrix of the data directory that <see cref="SubstitutionMatrix"/> does not hold (<c>Epprofile</c>, <c>ENUC.4.2</c>: the labels and the numbers); null for any other name.</summary>
+    public static string? ExtraMatrixText(string name)
+    {
+        foreach (var (n, t) in ExtraFiles)
+        {
+            if (n == name)
+                return t;
+        }
+
+        return null;
+    }
+
+    /// <summary>The name is a file of the data directory that is no comparison matrix of the table: a program that reads it as a matrix (<c>-matrixfile EGC.0</c>) reads whatever it holds, the port does not hold its contents.</summary>
+    public static bool IsUnheldDataFile(string name) => OtherDataFiles.Contains(name, StringComparer.Ordinal);
+
     // the label line and one line per row, as the data files of the matrices have them
     private static string FileText(SubstitutionMatrix m)
     {

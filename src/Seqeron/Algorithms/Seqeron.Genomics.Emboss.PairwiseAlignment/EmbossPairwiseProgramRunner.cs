@@ -20,6 +20,7 @@ public static class EmbossPairwiseProgramRunner
         ["prophecy"] = EmbossPairwisePrograms.Prophecy,
         ["profit"] = EmbossPairwisePrograms.Profit,
         ["prophet"] = EmbossPairwisePrograms.Prophet,
+        ["prettyplot"] = EmbossPairwisePrograms.Prettyplot,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>

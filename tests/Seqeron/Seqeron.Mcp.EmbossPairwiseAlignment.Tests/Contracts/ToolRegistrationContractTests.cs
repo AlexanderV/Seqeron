@@ -32,6 +32,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "needle_align",
         "needleall_align",
         "plotcon",
+        "prettyplot",
         "profit",
         "prophecy",
         "prophet",

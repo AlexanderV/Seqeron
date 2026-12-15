@@ -194,6 +194,49 @@ public sealed class EmbossAcdArgs
     /// <summary>The string of an item.</summary>
     public string String(string name, string dflt) => Raw(name) ?? dflt;
 
+    /// <summary>
+    /// <c>acdSetString</c> with the attributes <c>minlength</c>, <c>maxlength</c> and <c>pattern</c> (a regular expression the whole value must match): the first failing check dies with its message ("Too short (name) - minimum length is N
+    /// characters", "Too long (name) - maximum length is N characters", "String does not match pattern 'P'"; the checks run in that order and <c>-auto</c> stops at the first). B09 WP111, F440.
+    /// </summary>
+    public string StringChecked(string name, string dflt, int minLength, int maxLength, string? pattern)
+    {
+        string v = Raw(name) ?? dflt;
+        if (v.Length < minLength)
+            throw Die(name, $"Error: Too short ({name}) - minimum length is {minLength} characters");
+        if (v.Length > maxLength)
+            throw Die(name, $"Error: Too long ({name}) - maximum length is {maxLength} characters");
+        if (pattern is not null && !System.Text.RegularExpressions.Regex.IsMatch(v, pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            throw Die(name, $"Error: String does not match pattern '{pattern}'");
+        return v;
+    }
+
+    /// <summary>
+    /// <c>acdSetArray</c> with <c>size</c>, <c>minimum</c> and <c>sumtest: N</c>: the reply is read as <c>ajFloatParse</c> does (every run of <c>[+-]?[0-9.]+</c> is a value, one that is no number is 0, a reply without any value is invalid) and must hold
+    /// <paramref name="size"/> values ("Bad array value, expected N values, found M"); a value below <paramref name="min"/> is reset to it with the warning "floating point value [i] out of range V less than (reset to) L" (precision
+    /// <paramref name="precision"/>). B09 WP111, F440.
+    /// </summary>
+    public float[] FloatArray(string name, string dflt, int size, float min, int precision, EmbossFeatureReadContext context)
+    {
+        string reply = Raw(name) ?? dflt;
+        var values = new List<float>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(reply, "[+-]?[0-9.]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            values.Add(CStr.ToFloat(m.Value, out float t) ? t : 0f);
+        if (values.Count == 0)
+            throw Die(name, $"Error: Invalid array value '{reply}', please try again");
+        if (values.Count != size)
+            throw Die(name, $"Error: Bad array value, expected {size} values, found {values.Count}", $"Error: Invalid array value '{reply}', please try again");
+        for (int i = 0; i < size; i++)
+        {
+            if (values[i] < min)
+            {
+                context.Warn($"floating point value [{i + 1}] out of range {CFormat.Fixed(values[i], precision)} less than (reset to) {CFormat.Fixed(min, precision)}");
+                values[i] = min;
+            }
+        }
+
+        return [.. values];
+    }
+
     /// <summary><c>acdSetListSingle</c> with short codes: the value must be one of <paramref name="codes"/> (case-insensitive).</summary>
     public string Menu(string name, string dflt, params string[] codes)
     {

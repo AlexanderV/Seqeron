@@ -3675,6 +3675,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Plotcon.cs"
   },
   {
+    "tool": "prettyplot",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run(\"prettyplot\")",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/prettyplot.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Prettyplot.cs"
+  },
+  {
     "tool": "profit",
     "server": "EmbossPairwiseAlignment",
     "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run(\"profit\")",

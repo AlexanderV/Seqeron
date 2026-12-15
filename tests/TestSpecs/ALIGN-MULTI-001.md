@@ -1096,3 +1096,10 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `EmbossProfilePrograms_Tests` (`Seqeron.Genomics.Emboss.PairwiseAlignment.Tests`): six hand-checkable cases (profile of a small alignment, profit score, prophet alignment, refusals).
 - `ProfileProgramToolsTests` (`Seqeron.Mcp.EmbossPairwiseAlignment.Tests`): the tools `prophecy`, `profit`, `prophet`; dates masked.
 - Not covered: the 157 data-directory files other than `Epprofile` / `ENUC.4.2` as `-datafile` (refused with `NotSupportedException`).
+
+## Audit R15-11b (B09 WP111, F440): `prettyplot`
+
+- `EmbossPrograms_Oracle_Tests` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`), rows `prettyplot` (800): stdout, stderr, status and every `prettyplot<N>.dat` file equal to the installed EMBOSS 6.6.0; rows with status -8 / -11 (the original divides by zero or reads invalid memory) are refused with `InvalidOperationException`.
+- `EmbossPrettyplot_Tests` (`Seqeron.Genomics.Emboss.PairwiseAlignment.Tests`): nine hand-checkable cases (data files per page, title and window, consensus colours, consensus row, boxes, null-device fill warning, bad values, refusals).
+- `ProfileProgramToolsTests` (`Seqeron.Mcp.EmbossPairwiseAlignment.Tests`): the tool `prettyplot` (3 runs, 2 refusals); dates and `##Subtitle` masked.
+- Not covered: the plplot devices (`-graph ps|png|svg|...`, R15-12) and the data-directory files other than `Epprofile` / `ENUC.4.2` as `-matrixfile` (refused with `NotSupportedException`).

@@ -286,8 +286,13 @@ def pretty_msa(rnd, d, files):
 def gen_prettyplot(rnd, i, d):
     files = {}
     args, kind = pretty_msa(rnd, d, files)
+    bad = rnd.random() < 0.3                                                    # most rows hold valid values only; one row in three may hold invalid ones
+
+    def pick(good, wrong=()):
+        return rnd.choice(list(good) + (list(wrong) if bad and rnd.random() < 0.5 else []))
+
     if rnd.random() < 0.55:
-        args += ['-residuesperline', str(rnd.choice([50, 50, 10, 20, 5, 7, 12, 30, 100, 1, 2, 0, -3, 'x']))]
+        args += ['-residuesperline', str(pick([50, 50, 10, 20, 5, 7, 12, 30, 100, 1, 2, 0, -3], ['x']))]
     if rnd.random() < 0.35:
         args += ['-blocksperline', str(rnd.choice([1, 2, 3, 5, 10, 50, 0, -1, 100]))]
     if rnd.random() < 0.3:
@@ -298,9 +303,9 @@ def gen_prettyplot(rnd, i, d):
     if rnd.random() < 0.25:
         args += [rnd.choice(['-docolour', '-nodocolour'])]
     if rnd.random() < 0.2:
-        args += ['-shade', rnd.choice(['BPLW', 'WLPB', 'bplw', 'BBBB', 'LPWB', 'BPL', 'BPLWX', '', 'XXXX', 'PBWL'])]
+        args += ['-shade', pick(['BPLW', 'WLPB', 'BBBB', 'LPWB', 'PBWL', ''], ['bplw', 'BPL', 'BPLWX', 'XXXX'])]
     if rnd.random() < 0.25:
-        args += ['-pair', rnd.choice(['1.5,1.0,0.5', '2,1,0', '3 2 1', '1.5,1.0', '1,2,3,4', '-1,0,1', 'x', '1.5,,0.5', '0.1,0.2,0.3', ''])]
+        args += ['-pair', pick(['1.5,1.0,0.5', '2,1,0', '3 2 1', '-1,0,1', '0.1,0.2,0.3', '+1;2;3'], ['1.5,1.0', '1,2,3,4', 'x', '1.5,,0.5', ''])]
     if rnd.random() < 0.25:
         args += ['-identity', str(rnd.choice([0, 1, 2, 3, 5, 10, -1, 100]))]
     if rnd.random() < 0.3:
@@ -318,22 +323,22 @@ def gen_prettyplot(rnd, i, d):
     if rnd.random() < 0.3:
         args += [rnd.choice(['-listoptions', '-nolistoptions'])]
     if rnd.random() < 0.3:
-        args += ['-ratio', rnd.choice(['0.5', '0', '1', '0.1', '0.9', '0.75', '1.5', '-1', '0.33', 'x'])]
+        args += ['-ratio', pick(['0.5', '0', '1', '0.1', '0.9', '0.75', '1.5', '-1', '0.33'], ['x'])]
     if rnd.random() < 0.4:
         args += [rnd.choice(['-consensus', '-noconsensus'])]
     if rnd.random() < 0.3:
         args += [rnd.choice(['-collision', '-nocollision'])]
     if rnd.random() < 0.4:
-        args += ['-alternative', rnd.choice(['0', '1', '2', '3', '3', '2', '1', '4', 'x', ''])]
+        args += ['-alternative', pick(['0', '1', '2', '3', '3', '2', '1'], ['4', 'x', ''])]
     if rnd.random() < 0.1:
         args += ['-showscore', str(rnd.choice([-1, 0, 3]))]
     if rnd.random() < 0.15:
         args += [rnd.choice(['-portrait', '-noportrait'])]
     if rnd.random() < 0.15:
         args += ['-matrixfile', rnd.choice(MATRICES_P if kind == 'p' else MATRICES_N)]
-    elif rnd.random() < 0.05:
+    elif bad and rnd.random() < 0.1:
         args += ['-matrixfile', rnd.choice(['nonexist', '', 'EDNAFULL', 'EBLOSUM62'])]
-    args += ['-graph', rnd.choice(['data'] * 9 + ['none', 'null', 'text', 'DATA', 'da', 'n', 'bog', 'x', 'p'])]
+    args += ['-graph', pick(['data'] * 12 + ['none', 'null', 'text', 'DATA', 'da'], ['n', 'bog', 'x', 'p'])]
     args += W.graph_quals(rnd, p_dev=0.0)
     if 'sub' in ' '.join(args):
         files['sub/keep'] = 'x'

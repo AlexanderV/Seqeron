@@ -23,6 +23,10 @@ public sealed class EmbossGraphDraw
     private readonly Dictionary<string, string> _files = [];
     private float _charscale = 1.0f;
     private int _colour;
+    private int _num;
+    private float _xmin, _xmax, _ymin, _ymax;
+    private EmbossFeatureReadContext? _context;
+    private bool _warnedFill;
 
     private EmbossGraphDraw(string program, bool data)
     {
@@ -91,8 +95,14 @@ public sealed class EmbossGraphDraw
         Title = Desc.Length > 0 ? $"{Desc} of {what}" : $"{_program} of {what}";
     }
 
-    // ajFmtPrintF("%f") of a float or a double: 6 decimals
-    private static string F(double v) => CFormat.Fixed(v, 6);
+    // ajFmtPrintF("%f") of a float or a double: 6 decimals (cvt_f: sprintf, then ajFmtPutd pads the digits after the sign with zeros to the precision: a nan / inf of the glibc text becomes "000nan" / "-000inf")
+    private static string F(double v)
+    {
+        if (!double.IsNaN(v) && !double.IsInfinity(v))
+            return CFormat.Fixed(v, 6);
+        string sign = double.IsNegative(v) ? "-" : "";
+        return sign + "000" + (double.IsNaN(v) ? "nan" : "inf");
+    }
 
     /// <summary>
     /// <c>ajGraphOpenWin</c>: opens the output (the file <c>NAME1.dat</c> of the data device; a directory that does not exist is an error of the library and the drawing goes nowhere), gives an untitled graph the name of the program and an
@@ -103,8 +113,14 @@ public sealed class EmbossGraphDraw
     {
         if (NeedsPlplot)
             throw new InvalidOperationException($"The graph device '{_kind}' draws with plplot (the graph is not ported: use -graph data or none).");
+        _context = context;
+        _xmin = xmin;
+        _xmax = xmax;
+        _ymin = ymin;
+        _ymax = ymax;
         if (_data)
         {
+            _num = 1;
             _fileName = OutputFile + "1.dat";
             if (EmbossGraphXy.OpenOutput(_fileName, ExistingDirectories, context))
             {
@@ -124,19 +140,70 @@ public sealed class EmbossGraphDraw
         _file.Append("##Graphic\n##Screen x1 ").Append(F(xmin)).Append(" y1 ").Append(F(ymin)).Append(" x2 ").Append(F(xmax)).Append(" y2 ").Append(F(ymax)).Append('\n');
     }
 
-    /// <summary><c>ajGraphicsSetCharscale</c>.</summary>
-    public void SetCharscale(float scale)
+    /// <summary><c>ajGraphicsSetCharscale</c>: a scale of 0 changes nothing.</summary>
+    /// <returns>The scale before.</returns>
+    public float SetCharscale(float scale)
     {
+        float old = _charscale;
         if (scale != 0)
             _charscale = scale;
+        return old;
+    }
+
+    /// <summary><c>ajGraphicsGetCharsize</c>: the default height of a character and the current scale (the data device keeps both in the library: 4.0 and the scale set so far).</summary>
+    public (float Height, float Scale) GetCharsize() => (4.0f, _charscale);
+
+    /// <summary><c>ajGraphGetParamsPage</c>: the width and the height of the page of the device (<c>data</c>: 960 x 768; the null devices have none: 0 x 0).</summary>
+    public (int Width, int Height) GetParamsPage() => _data ? (960, 768) : (0, 0);
+
+    /// <summary>
+    /// <c>ajGraphNewpage</c> (<c>GraphDatafileNext</c> of the data device): the file is closed and the next one, <c>NAME</c> + the number + <c>.dat</c>, is opened; it starts with the window of the graph. A directory that does not exist is an error of the
+    /// library and what is drawn next goes nowhere. The null devices draw nothing.
+    /// </summary>
+    public void NewPage()
+    {
+        if (!_data || _context is null)
+            return;
+        if (_file is not null)
+            _files[_fileName] = _file.ToString();
+        _file = null;
+        _num++;
+        _fileName = OutputFile + _num.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".dat";
+        if (!EmbossGraphXy.OpenOutput(_fileName, ExistingDirectories, _context))
+            return;
+        _created.Add(_fileName);
+        _file = new StringBuilder();
+        _file.Append("##Graphic\n##Screen x1 ").Append(F(_xmin)).Append(" y1 ").Append(F(_ymin)).Append(" x2 ").Append(F(_xmax)).Append(" y2 ").Append(F(_ymax)).Append('\n');
+    }
+
+    /// <summary>
+    /// <c>ajGraphicsDrawposRectFill</c>: the data device writes <c>Shaded Rectangle</c>; the first fill on a null device makes plplot warn that the driver has no hardware fills (the warning is on the standard error).
+    /// </summary>
+    public void RectFill(double x, double y, double x2, double y2)
+    {
+        if (_data)
+        {
+            _file?.Append("Shaded Rectangle x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append('\n');
+            return;
+        }
+
+        if (!_warnedFill && _context is not null)
+        {
+            _warnedFill = true;
+            _context.Messages.Add("\n*** PLPLOT WARNING ***\nDriver does not support hardware solid fills, switching to software fill.\n");
+        }
     }
 
     /// <summary><c>ajGraphicsSetFgcolour</c>: the colour the next objects are drawn in; the colour before.</summary>
     public int SetFgcolour(int colour)
     {
         int old = _colour;
-        if (colour is >= 0 and <= 15)
-            _colour = colour;
+        int col = colour;
+        while (col > 15)
+            col -= 16;                                  // a colour past the last starts again at the first
+        if (col < 0)
+            return old;
+        _colour = col;
         return old;
     }
 

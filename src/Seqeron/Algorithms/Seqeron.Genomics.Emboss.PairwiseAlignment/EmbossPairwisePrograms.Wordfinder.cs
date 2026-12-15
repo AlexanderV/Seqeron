@@ -21,7 +21,13 @@ public static partial class EmbossPairwisePrograms
     {
         if (files.TryGetValue(name, out string? text))
             return ParseMatrixFile(name, text);
-        return name.StartsWith('E') && SubstitutionMatrix.TryGet(name, out var m) ? m : null;
+        if (name.StartsWith('E') && SubstitutionMatrix.TryGet(name, out var m))
+            return m;
+        if (EmbossMatrixf.ExtraMatrixText(name) is { } extra)
+            return ParseMatrixFile(name, extra);                                  // the matrices of the data directory that the table does not hold
+        if (EmbossMatrixf.IsUnheldDataFile(name))
+            throw new NotSupportedException($"'{name}' is a file of the EMBOSS data directory that is no comparison matrix of the table; the program reads it as a matrix, the port does not hold its contents.");
+        return null;
     }
 
     // ajMatrixfRead: '#' lines are comments, the first other line holds the symbols, every following line a symbol and its scores

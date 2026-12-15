@@ -145,6 +145,7 @@
 | `needle_align` | Alignment | `SequenceAligner.NeedleAlign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/needle_align.md) |
 | `needleall_align` | Alignment | `SequenceAligner.NeedleAll` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/needleall_align.md) |
 | `plotcon` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/plotcon.md) |
+| `prettyplot` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("prettyplot")` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/prettyplot.md) |
 | `profit` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("profit")` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/profit.md) |
 | `prophecy` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("prophecy")` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/prophecy.md) |
 | `prophet` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("prophet")` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/prophet.md) |

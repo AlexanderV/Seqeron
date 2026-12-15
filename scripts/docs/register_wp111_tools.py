@@ -11,6 +11,7 @@ SRC = 'Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.%s.cs'
 TOOLS = [
     ('prophecy', 'embosspairwisealignment', 'EmbossPairwiseAlignment', RUN % 'Prophecy', SRC % 'Profiles', 'EMBOSS 6.6.0 prophecy: the profile (Frequency, Gribskov or Henikoff) of a multiple alignment, as the file profit and prophet read.'),
     ('profit', 'embosspairwisealignment', 'EmbossPairwiseAlignment', RUN % 'Profit', SRC % 'Profiles', 'EMBOSS 6.6.0 profit: scans sequences with a profile made by prophecy and reports the best scoring window of every sequence.'),
+    ('prettyplot', 'embosspairwisealignment', 'EmbossPairwiseAlignment', RUN % 'Prettyplot', SRC % 'Prettyplot', 'EMBOSS 6.6.0 prettyplot: a multiple alignment drawn with boxes, colours and a consensus (the data of the drawing, one file per page).'),
     ('prophet', 'embosspairwisealignment', 'EmbossPairwiseAlignment', RUN % 'Prophet', SRC % 'Profiles', 'EMBOSS 6.6.0 prophet: aligns sequences to a Gribskov or Henikoff profile made by prophecy.'),
 ]
 
