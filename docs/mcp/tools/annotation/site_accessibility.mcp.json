@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.CalculateSiteAccessibility",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2630",
-  "description": "Estimate miRNA target site accessibility from local secondary-structure density (lower structure ⇒ higher accessibility).",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs",
+  "description": "miRNA target site accessibility: probability that the whole site is unpaired by RNAplfold -W 80 -L 40 -u (site length) semantics (windowed Turner-2004 McCaskill; sites longer than 80 nt use the whole-sequence McCaskill region probability). Range 0-1; higher = more accessible.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,7 +19,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "accessibility": { "type": "number", "description": "max(0, 1 - structure_density*10); higher = more accessible" }
+      "accessibility": { "type": "number", "description": "probability in [0, 1] that every site nucleotide is unpaired; higher = more accessible" }
     },
     "required": ["accessibility"]
   },
@@ -29,14 +29,14 @@
   ],
   "examples": [
     {
-      "name": "Windowed structure density",
-      "input": { "mRnaSequence": "GAAAAUAAAC", "siteStart": 2, "siteEnd": 7 },
-      "output": { "accessibility": 0.33333333333333337 }
+      "name": "Unstructured site",
+      "input": { "mRnaSequence": "AUGCUACCUCAAAAAAAAAAAAAAAAA", "siteStart": 3, "siteEnd": 10 },
+      "output": { "accessibility": 0.967373 }
     },
     {
-      "name": "Site starting at position 0",
-      "input": { "mRnaSequence": "GAAAAUAAAC", "siteStart": 0, "siteEnd": 7 },
-      "output": { "accessibility": 0.33333333333333337 }
+      "name": "Site locked in a helix",
+      "input": { "mRnaSequence": "GGGGGCUACCUCAGGGGG", "siteStart": 5, "siteEnd": 12 },
+      "output": { "accessibility": 0.000128 }
     }
   ]
 }

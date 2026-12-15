@@ -196,12 +196,15 @@ public sealed class BuildProgressTests
     public void TheElapsedTimeOfAReport_IsTheTimeSinceTheCallOfBuild()
     {
         using var c = new ResumeCase(s_text);
-        var progress = new RecordingProgress();
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        // the build is held for a quarter of a second after its text is packed: the reports after that point carry at least that much, none carries more than the call took
-        EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), progress, new EsaBuildSeam { Experiment = o => o with { Hook = name => { if (name == SesaHooks.Packed) BuilderSupport.Pause(250); } } }, CancellationToken.None);
+        // the callback holds the build for a quarter of a second at the end of the packing of the text (it runs on the builder's thread): the reports after that point carry at least that much, none carries more than the call took
+        var held = new RecordingProgress(r =>
+        {
+            if (r is { Phase: EsaBuildPhase.Pack, Fraction: 1 }) BuilderSupport.Pause(250);
+        });
+        EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), held);
         TimeSpan call = System.Diagnostics.Stopwatch.GetElapsedTime(t0);
-        IReadOnlyList<EsaBuildProgress> reports = progress.Reports;
+        IReadOnlyList<EsaBuildProgress> reports = held.Reports;
         Assert.That(reports[0].Elapsed, Is.LessThan(TimeSpan.FromMilliseconds(250)), "the first report is made soon after the call");
         Assert.That(reports[^1].Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(250)), "the last report carries the time that the build was held");
         Assert.That(reports.Max(r => r.Elapsed), Is.LessThanOrEqualTo(call), "no report carries more than the call took");
@@ -210,15 +213,51 @@ public sealed class BuildProgressTests
     [Test]
     public void ANullCallback_PassesNothingDown_ANonNullOne_PassesAReporter()
     {
-        using var c = new ResumeCase(s_text);
-        SesaBuildOptions? seenNull = null, seenSet = null;
-        EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), null, new EsaBuildSeam { Experiment = o => seenNull = o }, CancellationToken.None);
-        File.Delete(c.Target);
-        EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), new RecordingProgress(), new EsaBuildSeam { Experiment = o => seenSet = o }, CancellationToken.None);
-        Assert.That(seenNull, Is.Not.Null);
-        Assert.That(seenNull!.Progress, Is.Null, "no callback: the builder is not given a reporter, so nothing is computed or allocated for one");
-        Assert.That(seenSet!.Progress, Is.Not.Null);
+        // the mapping of the options is a pure function that EsaIndexBuilder.Build itself calls: the builder is given no reporter for a null callback
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        SesaBuildOptions seenNull = EsaIndexBuilder.ToInternal(BuilderSupport.Quick(), null, start, CancellationToken.None);
+        SesaBuildOptions seenSet = EsaIndexBuilder.ToInternal(BuilderSupport.Quick(), new RecordingProgress(), start, CancellationToken.None);
+        Assert.That(seenNull.Progress, Is.Null, "no callback: the builder is not given a reporter, so nothing is computed or allocated for one");
+        Assert.That(seenSet.Progress, Is.Not.Null);
         Assert.That(seenNull.Cancellation.CanBeCanceled, Is.False, "a token that cannot be cancelled costs nothing: it is not threaded as a live one");
+        using var cts = new CancellationTokenSource();
+        Assert.That(EsaIndexBuilder.ToInternal(BuilderSupport.Quick(), null, start, cts.Token).Cancellation, Is.EqualTo(cts.Token), "the caller's token is the builder's");
+    }
+
+    [Test]
+    public void TheSink_WithTheIntervalOfTheContract_PassesTheBoundariesAlways_AndTheReportsInsideAPhaseAtMostFourTimesASecond()
+    {
+        Assert.That(EsaIndexBuilder.ReportInterval, Is.EqualTo(TimeSpan.FromMilliseconds(250)), "four a second");
+        var got = new RecordingProgress();
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var sink = new EsaIndexBuilder.ProgressSink(got, start, EsaIndexBuilder.ReportInterval);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        sink.Report(EsaBuildPhase.Scan, 0);
+        for (int i = 1; i < 2000; i++) sink.Report(EsaBuildPhase.Scan, i / 2000.0); // a burst: the first report inside the phase has to wait for the interval after the boundary
+        sink.Report(EsaBuildPhase.Scan, 1);
+        double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds;
+        int inside = got.Reports.Count(r => r.Fraction is > 0 and < 1);
+        Assert.That(got.Reports[0], Is.EqualTo(new EsaBuildProgress(EsaBuildPhase.Scan, 0, got.Reports[0].Elapsed)), "the beginning of the phase is passed");
+        Assert.That(got.Reports[^1].Fraction, Is.EqualTo(1), "the end of the phase is passed");
+        Assert.That(inside, Is.LessThanOrEqualTo((int)(seconds * 4) + 1), $"at most four reports a second inside a phase ({inside} in {seconds:F3} s)");
+    }
+
+    [Test]
+    public void TheSink_WithAnIntervalOfZero_PassesEveryReport_ButNeverOneThatGoesBack()
+    {
+        var got = new RecordingProgress();
+        var sink = new EsaIndexBuilder.ProgressSink(got, System.Diagnostics.Stopwatch.GetTimestamp(), TimeSpan.Zero);
+        sink.Report(EsaBuildPhase.Pack, 0);
+        sink.Report(EsaBuildPhase.Pack, 0.25);
+        sink.Report(EsaBuildPhase.Pack, 0.5);
+        sink.Report(EsaBuildPhase.Pack, 0.4); // goes back: dropped
+        sink.Report(EsaBuildPhase.Pack, 0.75);
+        sink.Report(EsaBuildPhase.Pack, 1);
+        sink.Report(EsaBuildPhase.SampleRanks, 0); // a new phase begins at 0: not a step back
+        Assert.That(got.Reports.Select(r => (r.Phase, r.Fraction)), Is.EqualTo(new[]
+        {
+            (EsaBuildPhase.Pack, 0.0), (EsaBuildPhase.Pack, 0.25), (EsaBuildPhase.Pack, 0.5), (EsaBuildPhase.Pack, 0.75), (EsaBuildPhase.Pack, 1.0), (EsaBuildPhase.SampleRanks, 0.0),
+        }));
     }
 
     [Test]
@@ -228,7 +267,7 @@ public sealed class BuildProgressTests
         using var c = new ResumeCase(text);
         Func<SesaBuildOptions, SesaBuildOptions> small = o => o with { TextBlockSymbols = 64 };
         var every = new RecordingProgress();
-        EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), every, new EsaBuildSeam { Experiment = small, ProgressInterval = TimeSpan.Zero }, CancellationToken.None);
+        MappedBuild.Run(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), every, CancellationToken.None, small, progressInterval: TimeSpan.Zero);
         foreach (EsaBuildPhase pass in new[] { EsaBuildPhase.Scan, EsaBuildPhase.Pack })
         {
             EsaBuildProgress[] inside = [.. every.Reports.Where(r => r.Phase == pass && r.Fraction is > 0 and < 1)];
@@ -238,7 +277,7 @@ public sealed class BuildProgressTests
         File.Delete(c.Target);
         var throttled = new RecordingProgress();
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), throttled, new EsaBuildSeam { Experiment = small }, CancellationToken.None);
+        MappedBuild.Run(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), throttled, CancellationToken.None, small);
         double seconds = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) / (double)System.Diagnostics.Stopwatch.Frequency;
         foreach (EsaBuildPhase pass in new[] { EsaBuildPhase.Scan, EsaBuildPhase.Pack })
         {

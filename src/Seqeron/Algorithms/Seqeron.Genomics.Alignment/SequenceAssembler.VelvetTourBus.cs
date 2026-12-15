@@ -1058,7 +1058,55 @@ public static partial class SequenceAssembler
                 }
             }
 
+            // Short read markers (graph.c ShortReadMarker arrays): the coordinates of the source's reads are mapped onto the target, then the arrays merge
+            if (_graph.ReadStartsActivated)
+            {
+                RemapReadPositions(source, target, alignedSourceLength, alignedTargetLength, realSourceLength, realTargetLength, sourceStart, targetStart, twin: false);
+                _graph.MergeNodeReads(target, source);
+                RemapReadPositions(source.Twin, target.Twin, alignedSourceLength, alignedTargetLength, realSourceLength, realTargetLength, sourceStart, targetStart, twin: true);
+                _graph.MergeNodeReads(target.Twin, source.Twin);
+            }
+
             IncrementCoverage(target, source.Coverage);
+        }
+
+        /// <summary>The position update of <c>remapNodeMarkersOntoNeighbour</c> for the reads of <paramref name="source"/> (<paramref name="twin"/>: the symmetrical loop, positions measured from the other end).</summary>
+        private void RemapReadPositions(
+            Node source, Node target, long alignedSourceLength, long alignedTargetLength, long realSourceLength, long realTargetLength,
+            long sourceStart, long targetStart, bool twin)
+        {
+            var array = _graph.GetNodeReads(source);
+            if (array == null)
+                return;
+            for (int index = 0; index < array.Count; index++)
+            {
+                long position = array[index].Position;
+                if (position > -1)
+                {
+                    if (realSourceLength > 0 && alignedTargetLength > 0)
+                    {
+                        if (twin)
+                            position = realSourceLength - position;
+                        position *= alignedSourceLength;
+                        position /= realSourceLength;
+                        position += sourceStart;
+                        position = At(_slowToFast, position);
+                        position -= targetStart;
+                        position *= realTargetLength;
+                        position /= alignedTargetLength;
+                        if (twin)
+                            position = realTargetLength - position;
+                        if (position < 0)
+                            position = 0;
+                        if (position > realTargetLength)
+                            position = realTargetLength;
+                    }
+                    else
+                        position = 0;
+                }
+
+                array[index] = array[index] with { Position = position };
+            }
         }
 
         private void RemapNodeInwardReferencesOntoNode(Node source, Node target)
@@ -1163,6 +1211,7 @@ public static partial class SequenceAssembler
             long realTargetLength = target.Length;
             long realSourceLength = source.Length;
             long[] targetToSourceMapping = slowToFast ? _fastToSlow : _slowToFast;
+            long[] sourceToTargetMapping = slowToFast ? _slowToFast : _fastToSlow;
 
             long halfwayPoint;
             if (alignedSourceLength > 0 && targetFinish > 0)
@@ -1277,6 +1326,22 @@ public static partial class SequenceAssembler
                 SetNextInSequence(newMarker, marker);
             }
 
+            // Read starts
+            if (_graph.ReadStartsActivated)
+            {
+                var selected = _graph.ExtractBackOfNodeReads(source, halfwayPoint, out int selectedCount, sourceMarker);
+                MapSelectedReads(selected, selectedCount, slowToFast, twin: false, sourceToTargetMapping, sourceStart, targetStart,
+                    alignedSourceLength, alignedTargetLength, realSourceLength, realTargetLength);
+                if (selected != null)
+                    _graph.InjectShortReads(selected, selectedCount, target);
+
+                selected = _graph.ExtractFrontOfNodeReads(source.Twin, halfwayPoint, out selectedCount, sourceMarker);
+                MapSelectedReads(selected, selectedCount, slowToFast, twin: true, sourceToTargetMapping, sourceStart, targetStart,
+                    alignedSourceLength, alignedTargetLength, realSourceLength, realTargetLength);
+                if (selected != null)
+                    _graph.InjectShortReads(selected, selectedCount, target.Twin);
+            }
+
             if (alignedSourceLength != 0)
             {
                 long coverage = source.Coverage;
@@ -1287,6 +1352,44 @@ public static partial class SequenceAssembler
             }
 
             return halfwayPointOffset;
+        }
+
+        /// <summary>The coordinate mapping of the selected read starts in <c>remapBackOfNodeMarkersOntoNeighbour</c> (only slow-to-fast moves coordinates; fast-to-slow keeps them).</summary>
+        private void MapSelectedReads(
+            List<VelvetGraph.ShortReadMarker>? selected, int count, bool slowToFast, bool twin, long[] sourceToTargetMapping, long sourceStart, long targetStart,
+            long alignedSourceLength, long alignedTargetLength, long realSourceLength, long realTargetLength)
+        {
+            if (!slowToFast || selected == null)
+                return;
+            for (int i = 0; i < count; i++)
+            {
+                long position = selected[i].Position;
+                if (position > -1)
+                {
+                    if (realSourceLength > 0 && alignedTargetLength > 0)
+                    {
+                        if (twin)
+                            position = realSourceLength - position;
+                        position *= alignedSourceLength;
+                        position /= realSourceLength;
+                        position += sourceStart;
+                        position = At(sourceToTargetMapping, position);
+                        position -= targetStart;
+                        position *= realTargetLength;
+                        position /= alignedTargetLength;
+                        if (twin)
+                            position = realTargetLength - position;
+                        if (position < 0)
+                            position = 0;
+                        if (position > realTargetLength)
+                            position = realTargetLength;
+                    }
+                    else
+                        position = 0;
+                }
+
+                selected[i] = selected[i] with { Position = position };
+            }
         }
 
         /// <summary><c>remapBackOfNodeTimesOntoNeighbour</c>: the source's previous becomes the target (the Dijkstra identity swap).</summary>
@@ -1386,6 +1489,9 @@ public static partial class SequenceAssembler
 
                 TransposePassageMarker(currentMarker, node);
             }
+
+            // Read start info
+            _graph.FoldSymmetricalNodeReads(node);
 
             // References (the order of the tests is Velvet's; the first and the last branch coincide in effect)
 #pragma warning disable S1871
@@ -1514,11 +1620,13 @@ public static partial class SequenceAssembler
             DestroyArc(originalArc);
         }
 
-        private static void RemapEmptyPathMarkersOntoMiddlePathSimple(Marker emptyPath, Marker targetPath)
+        private void RemapEmptyPathMarkersOntoMiddlePathSimple(Marker emptyPath, Marker targetPath)
         {
             var start = GetPreviousInSequence(emptyPath)!.Node!;
             var finish = emptyPath.Node!;
             var oldMarker = finish.Marker;
+            var intersectionReads = _graph.CommonNodeReads(start, finish);
+            var twinIntersectionReads = _graph.CommonNodeReads(start.Twin, finish.Twin);
 
             SetMarker(finish, null);
             while (oldMarker != null)
@@ -1550,6 +1658,15 @@ public static partial class SequenceAssembler
                 SetNextInSequence(newMarker, marker);
                 SetPreviousInSequence(newMarker, marker);
                 TransposePassageMarker(marker, finish);
+            }
+
+            if (_graph.ReadStartsActivated)
+            {
+                for (var pathMarker = targetPath; pathMarker.Node != finish; pathMarker = GetNextInSequence(pathMarker)!)
+                {
+                    _graph.SpreadReadIDs(intersectionReads, intersectionReads?.Count ?? 0, pathMarker.Node);
+                    _graph.SpreadReadIDs(twinIntersectionReads, twinIntersectionReads?.Count ?? 0, pathMarker.Node!.Twin);
+                }
             }
         }
 
@@ -1768,6 +1885,7 @@ public static partial class SequenceAssembler
                     DisconnectNextPassageMarker(GetPreviousInSequence(marker)!);
             }
 
+            _graph.ConcatenateReadStarts(nodeA, nodeB);
             AppendDescriptors(nodeA, nodeB);
             IncrementCoverage(nodeA, nodeB.Coverage);
             _graph.DestroyNode(nodeB);
@@ -1820,8 +1938,9 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>clipTipsHard</c> (the graph carries no read markers, so <c>conserveLong</c> is moot).</summary>
-        public void ClipTipsHard()
+        public void ClipTipsHard(long cutoff = 0)
         {
+            long limit = cutoff > 0 ? cutoff : 2L * _wordLength;
             bool modified = true;
             while (modified)
             {
@@ -1832,12 +1951,12 @@ public static partial class SequenceAssembler
                     if (current == null)
                         continue;
                     var twin = current.Twin;
-                    if (current.FirstArc == null && GetTipLength(current) < 2 * _wordLength)
+                    if (current.FirstArc == null && GetTipLength(current) < limit)
                     {
                         _graph.DestroyNode(current);
                         modified = true;
                     }
-                    else if (twin.FirstArc == null && GetTipLength(twin) < 2 * _wordLength)
+                    else if (twin.FirstArc == null && GetTipLength(twin) < limit)
                     {
                         _graph.DestroyNode(twin);
                         modified = true;

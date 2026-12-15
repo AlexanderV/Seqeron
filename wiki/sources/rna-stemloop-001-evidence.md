@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-STEMLOOP-001-Evidence.md
 sources:
   - docs/Evidence/RNA-STEMLOOP-001-Evidence.md
-source_commit: 05292f4bc746f5b7f5f6637a2953864d096833cc
+source_commit: 34cb07b19
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-09
 ---
 
 # Evidence: RNA-STEMLOOP-001
@@ -28,23 +28,22 @@ and emits [[rna-dot-bracket-notation|dot-bracket]] structures.
 
 ## What this file records
 
-- **Methods under test:** `FindStemLoops(sequence, minStem, minLoop, maxLoop, allowWobble)` (canonical,
-  Must), `FindHairpins(sequence, params)` (variant, Should), `FindPseudoknots(sequence)` (structural,
-  Should).
+- **Methods under test:** `FindStemLoops(sequence, minStem, minLoop, maxLoop, allowWobble, maxInternalLoopSize = 0)` (canonical, Must). The Evidence's `FindHairpins(sequence, params)` and
+  `FindPseudoknots(sequence)` rows **do not exist in code** (corrected 2026-11); crossing pairs are detected by `DetectPseudoknots` on a given pair set.
 - **Definition.** A stem-loop = a **stem** (antiparallel Watson-Crick/wobble double-stranded helix) +
   a single-stranded **loop** at its apex. Loop must be **≥ 3 nt** (loops < 3 are sterically
   impossible), optimal **4-8 nt** (Wikipedia). Valid pairs: A-U, U-A, G-C, C-G, G-U, U-G.
 - **Enumeration algorithm.** Scan candidate loop positions; for each loop size in
   `[minLoopSize, maxLoopSize]`, extend the stem outward on both sides while base pairs remain valid
   (WC or, if `allowWobble`, wobble); collect stems meeting `minStemLength`. **Complexity O(n² · L)**
-  (n = sequence length, L = max loop size).
+  (n = sequence length, L = max loop size) — revised 2026-11: one candidate per hairpin loop; perfect stems O(n·L·s), opt-in unbranched stems (bulges / internal loops, `maxInternalLoopSize` M) O(n²·M²).
 - **Tetraloops (special 4-nt loops).** `GNRA` (N=any, R=purine — GAAA/GCAA/GGAA/GUAA), `UNCG`
   (UACG/UCCG/UGCG/UUCG), `CUUG`. **~70 %** of 16S-rRNA tetraloops are UUCG/GNRA (Woese 1990);
-  **UUCG is the most stable** tetraloop (Antao 1991); a **~3.0 kcal/mol** stability bonus applies to
-  GNRA/UNCG. GA first-mismatch bonus (−0.9 kcal/mol) via the Turner 2004 model.
+  **UUCG is the most stable** tetraloop (Antao 1991). **Corrected 2026-11:** the earlier "~3.0 kcal/mol stability bonus for GNRA/UNCG" had no source — NNDB gives *measured total loop energies* for 18
+  tetraloops (with closing pair, e.g. CUUCGG +3.7, CCUCGG +2.5), 2 triloops, 4 hexaloops; GNRA has no special entry and only the generic GA first-mismatch bonus (−0.9 kcal/mol).
 - **Pseudoknot detection.** `FindPseudoknots` flags crossing base pairs — pairs (i,j),(k,l) cross when
-  `i < k < j < l` — the same crossing primitive as [[rna-pseudoknot-detection]]. Prediction of
-  pseudoknots from *sequence* is NP-complete for the general case and out of scope here.
+  `i < k < j < l` — the same crossing primitive as [[rna-pseudoknot-detection]] (`DetectPseudoknots`, not a sequence-level `FindPseudoknots`). Prediction of
+  pseudoknots from *sequence* is out of scope here (see [[rna-pseudoknot-prediction]]).
 
 ### Authoritative sources
 
@@ -73,15 +72,23 @@ against NNDB Turner 2004 hairpin-special-parameters.
 
 ## Invariants
 
-1. Stem-loops must **not overlap** (simple structure). 2. Each base participates in **≤ 1** base pair.
-3. Loop is **contiguous**. 4. Stem regions are **antiparallel** (5'→3' pairs with 3'→5').
+1. Within one stem-loop pairs are properly nested; **candidates may overlap each other** (the method returns all of them; the old "stem-loops must not overlap" claim had no source). 2. Each base participates in **≤ 1**
+base pair of a given candidate. 3. Loop is **contiguous**. 4. Stem regions are **antiparallel** (5'→3' pairs with 3'→5').
 
-## Known limitations (from the artifact)
+## Known limitations (revised 2026-11, B12 RNA-STEMLOOP-001)
 
-1. **No pseudoknot prediction from sequence** — only detection from known base pairs.
-2. **Simplified energy model** — less accurate than ViennaRNA.
-3. **No internal loops / bulges** — hairpin loops only.
-4. **Single structure** — does not enumerate suboptimal structures.
+1. **No pseudoknot prediction from sequence** in this method (see `PredictStructurePseudoknot`, a separate unit).
+2. **Energy model:** identical to ViennaRNA 2.7.2 `eval_structure` of the isolated motif plus sourced NNDB-only terms (the former "simplified energy model" claim is withdrawn); hairpin loops > 30 nt differ by ≤ 0.01.
+3. **Bulges / internal loops:** opt-in (`maxInternalLoopSize`, MFE unbranched stem = Zuker–Stiegler `V` without multiloops); multiloops are out of scope. Example `GGGACAGGAAACUGCCC`: perfect `(((....)))` −1.09; M = 1 →
+   `(((.(((....))))))` −7.23 = `RNA.fold` MFE (NNDB-precision file).
+4. **Isolated-motif energy:** no exterior dangles.
+
+## Validation 2026-11 (B12, Evidence §11)
+
+NNDB hairpin pages and ViennaRNA 2.7.2 (`eval_hairpin.c`, `default.c`: every 'N' row / column = max over A/C/G/U, verified 54/54 + 54/54 + 54/54 + 12/12; `alphabet.c` T ≡ U) opened. Findings: **SL-F1** A-U-closed hexaloops
+got +0.45 on top of the measured total; **SL-F2** N-containing mismatches (ViennaRNA N convention); **SL-F3** `CalculateHairpinLoopEnergy` ignored DNA T (`("TTCG",'C','G')` 5.6 → 3.7 = `eval_hp_loop("CUUCGG")`);
+**SL-F4** `CalculateStemEnergy` (MCP `stem_energy`) read case-sensitive U-only keys and trusted `BasePair.Type` (lower-case g·c 0 → −3.26; A·T,A·T 0 → −0.03); **SL-F5** perfect-stem-only simplification → opt-in unbranched stems.
+Numbers: 156 286 perfect-stem candidates (random ACGU 15–60 nt, ACGUN) and 35 155 unbranched optima equal ViennaRNA `eval_structure` (NNDB-precision file) plus NNDB-only terms, 0 mismatches after the fixes.
 
 **Defaults:** wobble allowed, `minLoopSize = 3` (steric), `minStemLength = 3` (stability). No source
 contradictions — Wikipedia, Woese 1990, Antao 1991, Heus & Pardi 1991, and NNDB Turner 2004 are

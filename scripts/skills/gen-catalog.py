@@ -71,7 +71,7 @@ EXPECTED_COUNTS = {
     "core": 18,
     "sequence": 35,
     "parsers": 41,
-    "alignment": 104,
+    "alignment": 106,
     "multiplealignment": 26,
     "alignmentconsensus": 1,
     "last": 3,
@@ -85,13 +85,13 @@ EXPECTED_COUNTS = {
     "oligothermodynamics": 11,
     "analysis": 164,
     "annotation": 130,
-    "chromosome": 66,
+    "chromosome": 68,
     "metagenomics": 19,
     "moltools": 48,
     "phylogenetics": 13,
     "population": 18,
 }
-EXPECTED_TOTAL = 807
+EXPECTED_TOTAL = 811
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

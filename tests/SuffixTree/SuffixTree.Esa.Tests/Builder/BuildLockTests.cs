@@ -513,66 +513,21 @@ public sealed class BuildLockTests
     }
 
     [Test]
-    public void TheHolder_RemovesTheName_WhileItStillHoldsTheLock_AndGivesTheLockUpAfterwards()
+    public void TheHolder_RemovesTheName_WhenItGivesTheLockUp_AndTheNextBuildTakesTheLockAtOnce()
     {
+        // that the name goes while the lock is still held, and that a builder that opened the file in that instant takes the lock again on the file that it creates, are the properties that the two seams of the first version of this class pinned:
+        // production code has no seam for them any more, and BuildLockProtocolTests pins them by the property that they serve (no two holders at once, with threads and with a second process; the mutants of the question after the open and of the removal after the release are killed by it)
         using var dir = new TempDir();
         string lockPath = dir.File("x.sesa.lock");
-        bool heldAtRemoval = false, nameThereAtRemoval = false;
-        SesaBuildLock held = SesaBuildLock.Acquire(lockPath, beforeRemove: () =>
-        {
-            nameThereAtRemoval = File.Exists(lockPath);
-            try
-            {
-                using var other = new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
-            }
-            catch (IOException)
-            {
-                heldAtRemoval = true; // nobody else can take it yet: a file that is removed after the lock is given up could be the one that the next holder has just made
-            }
-        });
+        SesaBuildLock held = SesaBuildLock.Acquire(lockPath);
+        Assert.That(File.Exists(lockPath), Is.True, "the lock file is the lock");
         held.Dispose();
-        Assert.That((nameThereAtRemoval, heldAtRemoval), Is.EqualTo((true, true)), "at the moment of the removal the file is there and the lock is held");
         Assert.That(File.Exists(lockPath), Is.False, "the name is gone");
         using SesaBuildLock next = SesaBuildLock.Acquire(lockPath);
         Assert.That(File.Exists(lockPath), Is.True, "and the lock is free for the next build");
-    }
-
-    [Test]
-    public void ALockTakenOnAFileThatTheHolderBeforeRemoved_IsTakenAgainOnTheFileThatIsMadeNow()
-    {
-        // the holder before us deletes the name after we opened it and before we asked whether the name is still there: what we hold is a file that no other build can find
-        using var dir = new TempDir();
-        string lockPath = dir.File("x.sesa.lock");
-        int calls = 0;
-        using (SesaBuildLock taken = SesaBuildLock.Acquire(lockPath, dir.File("x.sesa"), afterOpen: () =>
-        {
-            if (calls++ == 0) File.Delete(lockPath);
-        }))
-        {
-            Assert.That(calls, Is.EqualTo(2), "the lock was taken again");
-            Assert.That(File.Exists(lockPath), Is.True, "the lock that is held is the file that has the name");
-            IOException? e = Assert.Throws<IOException>(() => SesaBuildLock.Acquire(lockPath, dir.File("x.sesa")));
-            Assert.That(e!.Message, Does.Contain(lockPath), "and a third build is refused by it");
-            Assert.That(taken.Path, Is.EqualTo(lockPath));
-        }
-        Assert.That(File.Exists(lockPath), Is.False);
-    }
-
-    [Test]
-    [HangLimit(30)]
-    public void ALockWhoseNameKeepsGoingAway_IsTakenAgainAFewTimes_ThenKept()
-    {
-        using var dir = new TempDir();
-        string lockPath = dir.File("x.sesa.lock");
-        int calls = 0;
-        using (SesaBuildLock.Acquire(lockPath, afterOpen: () =>
-        {
-            calls++;
-            File.Delete(lockPath);
-        }))
-        {
-            Assert.That(calls, Is.EqualTo(4), "four attempts, then the lock is kept as it is (a name that keeps going away is not a reason to wait for ever)");
-        }
+        held.Dispose(); // a second disposal of the first holder is harmless: it neither removes the name of the next holder's file nor gives its lock up
+        Assert.That(File.Exists(lockPath), Is.True);
+        Assert.Throws<IOException>(() => SesaBuildLock.Acquire(lockPath), "the next holder still holds it");
     }
 
     // ------------------------------------------------------------------ helpers

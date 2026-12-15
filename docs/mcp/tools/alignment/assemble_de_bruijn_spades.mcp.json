@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L178",
-  "description": "SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5, init cleaning only in the non-final iterations). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). MismatchCorrection (correct_mismatches true in config.info, default on, switch off with correctMismatches = false): the KmerMapper (literal (k+1)-mers of every glued bulge edge -> (k+1)-mers of the edge it was glued onto, written by the bulge-remover glue events only) is normalised, the potential mismatch positions are the differing positions of the mapped k-mers inside edges, every read and its reverse complement is mapped by the BasicSequenceMapper (k-mer lookup in the edge index, substitution through the k-mer map, threading along the edge) and a position is substituted when the best other nucleotide count > 2 * (count of the edge nucleotide) + 1 (MismatchShallNotPass(gp, 2), one iteration), after every k iteration. Opt-in (all off by default in simplification.info): topologySimplification (topology_simplif_enabled: tec, trec, thorn remover isec and the multiplicity-counting remover at the head of the post-simplification cycle of the last k, and the topology tip clipper ttc), finalTipClipperCondition (final_tc condition string, e.g. '{ tc_lb 3.5, cb auto }') and deadEndCondition (dead_end condition string), relativeEdgeDisconnector (red: DisconnectionAlgorithm over RelativeCovDisconnectionCondition + HighCoverageComponentFinder) and complexTipClipper (ComplexTipFinder + DominatedSetFinder + ComponentRemover). Not modelled: GapClosing, paired-end repeat resolution, the max-flow EC remover mfec, the relative-coverage component remover rcc and the complex bulge remover.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L208",
+  "description": "SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5, init cleaning only in the non-final iterations). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). MismatchCorrection (correct_mismatches true in config.info, default on, switch off with correctMismatches = false): the KmerMapper (literal (k+1)-mers of every glued bulge edge -> (k+1)-mers of the edge it was glued onto, written by the bulge-remover glue events only) is normalised, the potential mismatch positions are the differing positions of the mapped k-mers inside edges, every read and its reverse complement is mapped by the BasicSequenceMapper (k-mer lookup in the edge index, substitution through the k-mer map, threading along the edge) and a position is substituted when the best other nucleotide count > 2 * (count of the edge nucleotide) + 1 (MismatchShallNotPass(gp, 2), one iteration), after every k iteration. Opt-in (all off by default in simplification.info): topologySimplification (topology_simplif_enabled: tec, trec, thorn remover isec and the multiplicity-counting remover at the head of the post-simplification cycle of the last k, and the topology tip clipper ttc), finalTipClipperCondition (final_tc condition string, e.g. '{ tc_lb 3.5, cb auto }') and deadEndCondition (dead_end condition string), relativeEdgeDisconnector (red: DisconnectionAlgorithm over RelativeCovDisconnectionCondition + HighCoverageComponentFinder), complexTipClipper (ComplexTipFinder + DominatedSetFinder + ComponentRemover), relativeCoverageComponentRemover (rcc: RelativeCoverageComponentRemover over the flanking coverage, after rcec and before red), complexBulgeRemover (cbr: LocalizedComponentFinder + ComponentColoring + SkeletonTreeFinder + ComponentProjector, after the complex tip clipper) and maxFlowEcRemover (mfec: MaxFlowECRemover, the last member of the topology block, needs topologySimplification). Not modelled: GapClosing, paired-end repeat resolution.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -264,6 +264,89 @@
         "type": "string",
         "description": "complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used.",
         "default": "{ tc_lb 3.5 }"
+      },
+      "maxFlowEcRemover": {
+        "type": "boolean",
+        "description": "mfec.enabled (default false; needs topologySimplification): MaxFlowECRemover in the topology block of the last k.",
+        "default": false
+      },
+      "mfecMaxEcLengthCoefficient": {
+        "type": "integer",
+        "description": "mfec.max_ec_length_coefficient (default 30; max EC length = k + value).",
+        "default": 30
+      },
+      "mfecUniquenessLength": {
+        "type": "integer",
+        "description": "mfec.uniqueness_length (default 1500; must be >= plausibility length).",
+        "default": 1500
+      },
+      "mfecPlausibilityLength": {
+        "type": "integer",
+        "description": "mfec.plausibility_length (default 200; must exceed k + max_ec_length_coefficient of the last k).",
+        "default": 200
+      },
+      "relativeCoverageComponentRemover": {
+        "type": "boolean",
+        "description": "rcc.enabled (default false): RelativeCoverageComponentRemover in the post simplification (after rcec, before red).",
+        "default": false
+      },
+      "rccCoverageGap": {
+        "type": "number",
+        "description": "rcc.coverage_gap (default 5; must be > 1).",
+        "default": 5.0
+      },
+      "rccMaxLengthCoefficient": {
+        "type": "number",
+        "description": "rcc.max_length_coeff (default 2.0): component length bound = read length * value.",
+        "default": 2.0
+      },
+      "rccMaxLengthWithTipsCoefficient": {
+        "type": "number",
+        "description": "rcc.max_length_with_tips_coeff (default 3.0; not below max_length_coeff).",
+        "default": 3.0
+      },
+      "rccMaxVertexCount": {
+        "type": "integer",
+        "description": "rcc.max_vertex_cnt (default 30).",
+        "default": 30
+      },
+      "rccMaxEcLengthCoefficient": {
+        "type": "integer",
+        "description": "rcc.max_ec_length_coefficient (default 30): the longest connecting path must be shorter than k + value.",
+        "default": 30
+      },
+      "rccMaxCoverageCoefficient": {
+        "type": "number",
+        "description": "rcc.max_coverage_coeff (default 2.0; negative = unbounded): no edge may be covered more than the coverage bound times this.",
+        "default": 2.0
+      },
+      "complexBulgeRemover": {
+        "type": "boolean",
+        "description": "cbr.enabled (default false): ComplexBulgeRemover in the post simplification (after the complex tip clipper, before the tip clipper).",
+        "default": false
+      },
+      "cbrMaxRelativeLength": {
+        "type": "number",
+        "description": "cbr.max_relative_length (default 5): the component is searched up to k * value.",
+        "default": 5.0
+      },
+      "cbrMaxLengthDifference": {
+        "type": "integer",
+        "description": "cbr.max_length_difference (default 5): maximal spread of the path lengths to an exit.",
+        "default": 5
+      },
+      "bayesHammer": {
+        "type": "boolean",
+        "description": "Run BayesHammer read error correction (SPAdes spades-hammer, correct_reads_bayes_hammer) before the assembly (default false = the spades-core assembler stage, spades.py --only-assembler; spades.py itself runs BayesHammer by default). Reads without a solid k-mer or shorter than 21 are dropped.",
+        "default": false
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Phred quality strings, one per read (bayesHammer only; omitted = constant quality 40)."
+      },
+      "qualityOffset": {
+        "type": "integer",
+        "description": "Phred offset of the quality strings (bayesHammer only; 33 or 64; omitted = determined from the first reads as hammer does)."
       }
     },
     "required": [

@@ -123,39 +123,10 @@ public static partial class RnaSecondaryStructure
     // The shared tables live in the authoritative single source Seqeron.Genomics.Core.
     // Turner2004Parameters (+ Turner2004InteriorLoopTables / Turner2004Enthalpies) so this folder and
     // MiRnaAnalyzer can never drift apart. Every loop term is evaluated by the one array-backed
-    // TurnerModel (at 37 °C or rescaled to another temperature); the dictionaries below are only
-    // used by the closed-form NNDB helpers (stem, coaxial stacking) that work on characters.
-    private static readonly IReadOnlyDictionary<string, double> StackingEnergies =
-        Turner2004Parameters.StackingEnergies;
-
-    private static readonly IReadOnlyDictionary<string, double> TerminalMismatchEnergies =
-        Turner2004Parameters.TerminalMismatchEnergies;
-
-    // Special GGUC/CUGG 3-stack context (kcal/mol at 37°C)
-    // Source: NNDB — rna.urmc.rochester.edu/NNDB/turner04/gu-parameters.html (note b)
-    // GU followed by UG is generally unfavorable (+1.29), but when preceded by GC and
-    // followed by CG (5'GGUC/3'CUGG), the total for 3 stacks = -4.12 replaces individual sum.
-    private const double SpecialGGUC_CUGG_3Stack = TurnerModel.SpecialGgucCugg3Stack;
-
-    // Multibranch loop initiation, NNDB Turner 2004 (efn2) model (kcal/mol at 37°C).
-    // Source: NNDB rna_2004_multibranch_loops.html §9.1 + parameter table turner_2004_multi_branch:
-    // ΔG°init = a + b×[average asymmetry] + c×[number of branching helices] + ΔG°strain,
-    // average asymmetry = min[2.0, mean |unpaired 5' side − unpaired 3' side| over the helices];
-    // strain only for three-way loops with fewer than two unpaired nucleotides.
-    private const double MultibranchLoop_Offset = 9.25;     // a
-    private const double MultibranchLoop_Asymmetry = 0.91;  // b
-    private const double MultibranchLoop_Helix = -0.63;     // c
-    private const double MultibranchLoop_Strain = 3.14;     // 3-way with <2 unpaired
-    private const double MultibranchLoop_MaxAsymmetry = 2.0;
-
-    // Coaxial stacking parameters (kcal/mol at 37°C)
-    // Source: NNDB rna_2004_coaxial_stacking.html §8.2–8.3 + table turner_2004_coax:
-    // flush: the helical stack as if there were no backbone break; mismatch-mediated: terminal mismatch
-    // (continuous backbone) + −2.1 (discontinuous backbone) + −0.4 / −0.2 when the "mismatch" could form a
-    // Watson–Crick / G·U pair.
-    private const double CoaxialMismatch_Base = -2.1;
-    private const double CoaxialMismatch_WC_Bonus = -0.4;
-    private const double CoaxialMismatch_GU_Bonus = -0.2;
+    // TurnerModel (at 37 °C or rescaled to another temperature).
+    // The NNDB-only terms (special GGUC/CUGG three-stack, NNDB efn2 multibranch a/b/c/strain, mismatch-mediated coaxial
+    // stack) are TurnerModel members (ΔG37 and the NNDB enthalpy, rescaled like every other table), so the single
+    // rescaling code path serves them too.
 
     // Fast pair-type lookup: 0 = no pair, 1 = Watson-Crick, 2 = Wobble.
     // Indexed by [base1 * 128 + base2] over UPPERCASE ASCII. 16 KB — fits L1 cache.
@@ -389,7 +360,7 @@ public static partial class RnaSecondaryStructure
                     TurnerModel.IsSpecialGgucCuggStack(sc, k - 3, l + 3))
                 {
                     int o = (k - 3) * n + l + 3;
-                    double e = g[o] + SpecialGGUC_CUGG_3Stack;
+                    double e = g[o] + model.GgucCugg3Stack;
                     if (e < best - tieEps) { best = e; arg = -2 - o; }
                 }
 
@@ -513,7 +484,7 @@ public static partial class RnaSecondaryStructure
     /// <param name="temperature">
     /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>.
     /// Every tabulated Turner 2004 term is rescaled with its enthalpy as in ViennaRNA (<c>md.temperature</c>); see
-    /// <see cref="TurnerModel"/>; the special three-stack −4.12 has no published enthalpy and is held at its 37 °C value.
+    /// <see cref="TurnerModel"/>; the special 5'GGUC/3'CUGG three-stack −4.12 is rescaled with its NNDB enthalpy −30.80 kcal/mol.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
     public static double CalculateStemEnergy(
@@ -551,7 +522,7 @@ public static partial class RnaSecondaryStructure
                 b5[i + 2] == 'U' && b3[i + 2] == 'G' &&
                 b5[i + 3] == 'C' && b3[i + 3] == 'G')
             {
-                energy += SpecialGGUC_CUGG_3Stack;
+                energy += model.GgucCugg3Stack;
                 i += 2; // Skip next 2 iterations (3 stacks consumed)
                 continue;
             }
@@ -658,7 +629,8 @@ public static partial class RnaSecondaryStructure
     /// are both G (NNDB / Mathews et al. 2004); ignored for other closing pairs and for 3-nt loops.</param>
     /// <param name="temperature">
     /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>.
-    /// Every tabulated Turner 2004 term is rescaled with its enthalpy as in ViennaRNA (<c>md.temperature</c>); see
+    /// Every tabulated Turner 2004 term is rescaled with its enthalpy as in ViennaRNA (<c>md.temperature</c>); the NNDB-only
+    /// special G·U closure (ΔH −14.8) and all-C penalties (A 3.4, B 7.6, C3 18.6 kcal/mol) with their NNDB enthalpies; see
     /// <see cref="TurnerModel"/>.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
@@ -766,8 +738,8 @@ public static partial class RnaSecondaryStructure
     /// </param>
     /// <param name="temperature">
     /// Absolute temperature in Kelvin (default 310.15 K = 37 °C); the initiation and stacking terms are rescaled with
-    /// their ViennaRNA enthalpies, the degeneracy term is −RT·ln(states), the special-C bonus −0.9 (no published
-    /// enthalpy) is held at 37 °C (<see cref="TurnerModel"/>).
+    /// their ViennaRNA enthalpies, the degeneracy term is −RT·ln(states), the special-C bonus −0.9 is rescaled with its
+    /// NNDB enthalpy 0 kcal/mol (<see cref="TurnerModel"/>).
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="bulgeSize"/> is less than 1, or
     /// <paramref name="temperature"/> is not a positive finite number.</exception>
@@ -806,8 +778,8 @@ public static partial class RnaSecondaryStructure
     /// <param name="temperature">
     /// Absolute temperature in Kelvin (default 310.15 K = 37 °C): a, b and c are rescaled with their ViennaRNA
     /// enthalpies (<c>ML_closingdH</c>, <c>ML_BASEdH</c>, <c>ML_interndH</c>; <see cref="TurnerModel"/>).
-    /// <paramref name="stackingEnergy"/> is added as given. (The NNDB efn2 overload has no published enthalpies for
-    /// its 9.25 / 0.91 / −0.63 / 3.14 terms and therefore stays at 37 °C.)
+    /// <paramref name="stackingEnergy"/> is added as given. (The NNDB efn2 overload rescales its own 9.25 / 0.91 /
+    /// −0.63 / 3.14 terms with the NNDB enthalpies 38.9 / 12.9 / −11.9 / 27.1.)
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="numHelices"/> &lt; 3, <paramref name="numUnpaired"/> &lt; 0,
     /// or <paramref name="temperature"/> is not a positive finite number.</exception>
@@ -848,10 +820,18 @@ public static partial class RnaSecondaryStructure
     /// (see <see cref="GetDanglingEndEnergy"/>, <see cref="GetTerminalMismatchEnergy"/>,
     /// <see cref="CalculateFlushCoaxialStacking"/>, <see cref="CalculateMismatchCoaxialStacking"/>).
     /// </param>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C): a, b, c and the strain are rescaled with their NNDB
+    /// enthalpies (a 38.9, b 12.9, c −11.9, strain 27.1 kcal/mol; Lu, Turner &amp; Mathews 2006) through
+    /// <see cref="TurnerModel"/>; <paramref name="stackingEnergy"/> is added as given.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="unpairedBetweenHelices"/> is null.</exception>
     /// <exception cref="ArgumentException">Fewer than 3 helices, or a negative count.</exception>
-    public static double CalculateMultibranchLoopEnergy(IReadOnlyList<int> unpairedBetweenHelices, double stackingEnergy = 0.0)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    public static double CalculateMultibranchLoopEnergy(
+        IReadOnlyList<int> unpairedBetweenHelices, double stackingEnergy = 0.0, double temperature = DefaultTemperatureKelvin)
     {
+        var model = ModelFor(temperature);
         ArgumentNullException.ThrowIfNull(unpairedBetweenHelices);
         int h = unpairedBetweenHelices.Count;
         if (h < 3)
@@ -870,15 +850,15 @@ public static partial class RnaSecondaryStructure
             total += after;
         }
 
-        double averageAsymmetry = Math.Min(MultibranchLoop_MaxAsymmetry, asymmetrySum / h);
-        double energy = MultibranchLoop_Offset
-                      + MultibranchLoop_Asymmetry * averageAsymmetry
-                      + MultibranchLoop_Helix * h
+        double averageAsymmetry = Math.Min(Efn2MaxAsymmetry, asymmetrySum / h);
+        double energy = model.Efn2MultibranchA
+                      + model.Efn2MultibranchB * averageAsymmetry
+                      + model.Efn2MultibranchC * h
                       + stackingEnergy;
         if (h == 3 && total < 2)
-            energy += MultibranchLoop_Strain;
+            energy += model.Efn2MultibranchStrain;
 
-        return Math.Round(energy, 2);
+        return RoundEnergy(model, energy);
     }
 
     /// <summary>
@@ -889,12 +869,15 @@ public static partial class RnaSecondaryStructure
     /// <paramref name="base3_2"/>) are the two terminal pairs — e.g. an A·U pair followed by a C·G pair is
     /// <c>('A','U','C','G')</c> = −2.24 (NNDB example). Case-insensitive, T read as U; a non-canonical pair
     /// returns 0 (outside the model). The terminal AU/GU penalties of the helices are not included (NNDB note).
+    /// At <paramref name="temperature"/> ≠ 310.15 K the stack is rescaled with its helical-stack enthalpy
+    /// (NNDB: flush coaxial stacks use the helical stack parameter for ΔG and ΔH).
     /// </summary>
     public static double CalculateFlushCoaxialStacking(
-        char base5_1, char base3_1, char base5_2, char base3_2)
+        char base5_1, char base3_1, char base5_2, char base3_2, double temperature = DefaultTemperatureKelvin)
     {
-        string stack = $"{NormalizeBase(base5_1)}{NormalizeBase(base5_2)}/{NormalizeBase(base3_1)}{NormalizeBase(base3_2)}";
-        return StackingEnergies.TryGetValue(stack, out double e) ? Math.Round(e, 2) : 0.0;
+        var model = ModelFor(temperature);
+        return RoundEnergy(model, model.FlushCoaxialStack(
+            NormalizeBase(base5_1), NormalizeBase(base3_1), NormalizeBase(base5_2), NormalizeBase(base3_2)));
     }
 
     /// <summary>
@@ -905,23 +888,21 @@ public static partial class RnaSecondaryStructure
     /// Watson–Crick pair, or − 0.2 when it could form a G·U pair; no bonus otherwise. NNDB example: A·U followed
     /// by a GG mismatch = −0.8 − 2.1 = −2.9 kcal/mol. Case-insensitive, T read as U; an unknown mismatch base takes
     /// the maximum over A/C/G/U (ViennaRNA 'N' convention); a non-canonical closing pair returns 0.
+    /// At <paramref name="temperature"/> ≠ 310.15 K the terminal mismatch is rescaled with its NNDB enthalpy, the
+    /// discontinuous-backbone stack with −8.46 kcal/mol, and the −0.4 / −0.2 bonuses (ΔH = ΔG) stay.
     /// </summary>
     public static double CalculateMismatchCoaxialStacking(
-        char closingBase5, char closingBase3, char mismatch5, char mismatch3)
+        char closingBase5, char closingBase3, char mismatch5, char mismatch3, double temperature = DefaultTemperatureKelvin)
     {
+        var model = ModelFor(temperature);
         char c5 = NormalizeBase(closingBase5);
         char c3 = NormalizeBase(closingBase3);
         if (!CanPair(c5, c3))
             return 0.0;
 
-        double energy = MaxOverUnknownBases(NormalizeBase(mismatch5), NormalizeBase(mismatch3), (x, y) =>
-            TerminalMismatchEnergies[$"{c5}{x}{y}{c3}"] + CoaxialMismatch_Base + GetBasePairType(x, y) switch
-            {
-                BasePairType.WatsonCrick => CoaxialMismatch_WC_Bonus,
-                BasePairType.Wobble => CoaxialMismatch_GU_Bonus,
-                _ => 0.0,
-            });
-        return Math.Round(energy, 2);
+        double energy = MaxOverUnknownBases(NormalizeBase(mismatch5), NormalizeBase(mismatch3),
+            (x, y) => model.MismatchCoaxialStack(c5, c3, x, y));
+        return RoundEnergy(model, energy);
     }
 
     /// <summary>
@@ -1001,6 +982,9 @@ public static partial class RnaSecondaryStructure
     private const double Dp_INF = TurnerModel.Inf;
     private const int Dp_MAXLOOP = 30;
 
+    // NNDB efn2 multibranch: average asymmetry is capped at 2.0 (NNDB "Multibranch Loops" §9.1).
+    private const double Efn2MaxAsymmetry = 2.0;
+
     // Multibranch loop, linear DP model ΔG = a + b·[unpaired] + c·[branching helices incl. the closing one]
     // (the NNDB efn2 asymmetry/strain form of CalculateMultibranchLoopEnergy cannot be decomposed by an
     // O(n³) recursion). Source: ViennaRNA 2.7.2 params/default.c ML_closing37 = 930, ML_intern37 = −90,
@@ -1061,8 +1045,8 @@ public static partial class RnaSecondaryStructure
                     if (TurnerModel.IsSpecialGgucCuggStack(s, i, j))
                     {
                         double vInner3 = vBuf[(i + 3) * n + (j - 3)];
-                        if (vInner3 < INF && SpecialGGUC_CUGG_3Stack + vInner3 < vBest)
-                            vBest = SpecialGGUC_CUGG_3Stack + vInner3;
+                        if (vInner3 < INF && m.GgucCugg3Stack + vInner3 < vBest)
+                            vBest = m.GgucCugg3Stack + vInner3;
                     }
 
                     // Multiloop closed by (i,j): at least two branches inside.
@@ -1322,7 +1306,7 @@ public static partial class RnaSecondaryStructure
                 if (TurnerModel.IsSpecialGgucCuggStack(s, i, j))
                 {
                     double vInner3 = vBuf[(i + 3) * n + (j - 3)];
-                    if (vInner3 < INF && Math.Abs(target - (SpecialGGUC_CUGG_3Stack + vInner3)) <= EPS)
+                    if (vInner3 < INF && Math.Abs(target - (m.GgucCugg3Stack + vInner3)) <= EPS)
                     {
                         // The 3-stack records the two intermediate pairs too (i+1,j-1),(i+2,j-2).
                         pairs.Add((i + 1, j - 1));
@@ -1466,7 +1450,7 @@ public static partial class RnaSecondaryStructure
     {
         if (TurnerModel.IsSpecialGgucCuggStack(s, i, j) &&
             partner[i + 1] == j - 1 && partner[i + 2] == j - 2 && partner[i + 3] == j - 3)
-            return SpecialGGUC_CUGG_3Stack + LoopEnergyClosedBy(m, s, partner, i + 3, j - 3);
+            return m.GgucCugg3Stack + LoopEnergyClosedBy(m, s, partner, i + 3, j - 3);
 
         var branches = new List<(int P, int Q)>();
         int k = i + 1;

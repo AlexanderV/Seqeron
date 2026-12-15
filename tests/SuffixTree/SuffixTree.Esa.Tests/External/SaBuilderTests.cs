@@ -667,7 +667,7 @@ public class SaBuildRulesTests
         foreach (long scale in new long[] { 0, 3_000_000_000 })
         {
             SaBuildParameters p = SaBuildRules.Resolve(100_000, Options(scale, tuning: t));
-            Assert.That(p, Is.EqualTo(new SaBuildParameters { N = 100_000, Factor = p.Factor, Scaled = scale > 0, DcsBucketCapacity = 11, DcsBaseCase = 12, DcsChunkSlots = 13, DcsSortCapacity = 14, DcsRunSpillBytes = 15, DcsFanOut = 16, DcsReservoir = 17, DcsIoBytes = 18, DcsMergeBudget = 19, BucketCapacity = 20, FanOut = 21, Oversample = 22, SpillBytes = 23, WindowBytes = 24 }));
+            Assert.That(p, Is.EqualTo(new SaBuildParameters { N = 100_000, Factor = p.Factor, Scaled = scale > 0, DcsBucketCapacity = 11, DcsBaseCase = 12, DcsChunkSlots = 13, DcsSortCapacity = 14, DcsRunSpillBytes = 15, DcsFanOut = 16, DcsReservoir = 17, DcsIoBytes = 18, DcsMergeBudget = 19, BucketCapacity = 20, FanOut = 21, Oversample = 22, SpillBytes = 23, WindowBytes = 24, DcsWorkers = 4, SortWorkers = 4 }), "the buckets are tiny, so the memory allows every thread asked for (4)");
         }
     }
 

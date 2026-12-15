@@ -7,13 +7,33 @@ namespace SuffixTree.Esa.Tests.Builder;
 
 /// <summary>
 /// The families of tests of the internal builder, run again through the public builder (work package S2.12, test (h), gate 5): the identity of the container for tiny geometries of every stage, the failure at every hook point, the resume after a kill at every hook point,
-/// the stream spool and the FASTA input, the scratch directory and its ledger. The facade cannot name a hook or a tuning, so these tests use the internal seam <c>EsaIndexBuilder.BuildWith</c> that hands the options that the facade made to a function of the test: everything
-/// else, the validation, the mapping of the options, the lock, the cancellation and the progress plumbing, the cleanup and the result, is the code of the public call. The original tests of the internal builder are unchanged.
+/// the stream spool and the FASTA input, the scratch directory and its ledger. The public call cannot name a hook or a tuning, and production code has no seam for them (work package S2.12b, item 1c: the seam of the first version is gone), so these tests run the internal builder
+/// with the options that <c>EsaIndexBuilder.ToInternal</c> makes of the options of the caller (the function that <c>Build</c> itself calls: the mapping of every option, the token, the progress sink) and the tuning and the hooks of the test, and make the result with
+/// <c>EsaIndexBuilder.ToResult</c> (<see cref="MappedBuild"/>). What these runs do not go through is the validation of the public call and its order, the lock aside (the internal builder takes it): the tests of the validation and the end-to-end tests of <c>Build</c> at the default
+/// tunings (the options, the result, the progress, the cancellation, the lock, the five containers of the vectors) pin those. The original tests of the internal builder are unchanged.
 /// </summary>
-[TestFixture]
-public sealed class FacadeFamiliesTests
+[TestFixture(false)]
+[TestFixture(true)]
+public sealed class FacadeFamiliesTests(bool inAScratchDirectory)
 {
     private static readonly string s_text = BuilderSupport.Text;
+
+    /// <summary>
+    /// Work package S2.12b, item 3: the families run twice, as they were (the scratch beside the target) and with a scratch directory named (all the scratch of the build in it): the same containers, the same failures, the same files left, the same resume, and nothing left in the scratch directory.
+    /// </summary>
+    private string? _scratchDirectory;
+
+    [SetUp]
+    public void MakeTheScratchDirectory() => _scratchDirectory = inAScratchDirectory ? Directory.CreateTempSubdirectory("esa-families-scratch-").FullName : null;
+
+    [TearDown]
+    public void RemoveTheScratchDirectory()
+    {
+        if (_scratchDirectory is not null && Directory.Exists(_scratchDirectory)) Directory.Delete(_scratchDirectory, true);
+    }
+
+    /// <summary>The options of the test, with the scratch directory of the fixture when it has one (an option of the test that names its own wins).</summary>
+    private EsaBuildOptions Scratched(EsaBuildOptions options) => options.ScratchDirectory is null && _scratchDirectory is not null ? options with { ScratchDirectory = _scratchDirectory } : options;
 
     /// <summary>The tiny geometry of <see cref="SesaRun.Tiny"/> with what the facade put in the options kept (the lock does not depend on it: the token, the reporter, Resume, the fsync, the work directory).</summary>
     private static Func<SesaBuildOptions, SesaBuildOptions> Tiny(int v, int threads, Action<string>? hook = null, IoCounters? counters = null) => o => SesaRun.Tiny(v, threads, o.IncludePsi) with
@@ -29,8 +49,8 @@ public sealed class FacadeFamiliesTests
         Counters = counters,
     };
 
-    private static EsaBuildResult Build(ResumeCase c, EsaBuildOptions options, Func<SesaBuildOptions, SesaBuildOptions> experiment, IIndexInput? input = null, IProgress<EsaBuildProgress>? progress = null)
-        => EsaIndexBuilder.BuildWith(input ?? IIndexInput.FromTextFile(c.Input), c.Target, options, progress, new EsaBuildSeam { Experiment = experiment }, CancellationToken.None);
+    private EsaBuildResult Build(ResumeCase c, EsaBuildOptions options, Func<SesaBuildOptions, SesaBuildOptions> experiment, IIndexInput? input = null, IProgress<EsaBuildProgress>? progress = null)
+        => MappedBuild.Run(input ?? IIndexInput.FromTextFile(c.Input), c.Target, Scratched(options), progress, CancellationToken.None, experiment);
 
     // ------------------------------------------------------------------ the identity of the container
 
@@ -51,7 +71,7 @@ public sealed class FacadeFamiliesTests
         using var c = new ResumeCase(s_text);
         Build(c, BuilderSupport.Quick(o => o with { IncludePsi = psi, Threads = 1 + (v % 3) }), Tiny(v, 1 + (v % 3)));
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text, psi)), $"geometry {v}, psi {psi}");
-        BuilderSupport.AssertNothingLeft($"geometry {v}", c, targetMayExist: true);
+        BuilderSupport.AssertNothingLeft($"geometry {v}", c, targetMayExist: true, scratchDirectory: _scratchDirectory);
     }
 
     [TestCase("text file")]
@@ -97,7 +117,7 @@ public sealed class FacadeFamiliesTests
                 var counters = new IoCounters();
                 Exception? e = BuilderSupport.Run(() => Build(c, BuilderSupport.Quick(o => o with { Threads = threads }), Tiny(threads, threads, name => { if (name == point) throw new InjectedFailureException(point); }, counters)));
                 Assert.That(e, Is.InstanceOf<InjectedFailureException>(), $"{point}, {threads} threads: {BuilderSupport.Describe(e)}");
-                BuilderSupport.AssertNothingLeft($"hook {point}, {threads} threads", c);
+                BuilderSupport.AssertNothingLeft($"hook {point}, {threads} threads", c, scratchDirectory: _scratchDirectory);
                 Assert.That(counters.ScratchLiveBytes, Is.Zero, $"{point}: scratch bytes are still on the account");
             }
         }
@@ -119,7 +139,7 @@ public sealed class FacadeFamiliesTests
                 Exception? e = BuilderSupport.Run(() => Build(c, BuilderSupport.Quick(), o => Tiny(3, 2)(o) with { SaTrace = inLcp ? null : hook, LcpTrace = inLcp ? hook : null }));
                 if (e is null) continue; // the point belongs to the other stage
                 Assert.That(e, Is.InstanceOf<InjectedFailureException>(), $"{point}: {BuilderSupport.Describe(e)}");
-                BuilderSupport.AssertNothingLeft($"trace {point}", c);
+                BuilderSupport.AssertNothingLeft($"trace {point}", c, scratchDirectory: _scratchDirectory);
             }
         }
     }
@@ -131,10 +151,10 @@ public sealed class FacadeFamiliesTests
         File.WriteAllText(c.Target, "OLD CONTENT");
         Assert.Throws<InjectedFailureException>(() => Build(c, BuilderSupport.Quick(), Tiny(2, 2, name => { if (name == SesaHooks.PsiBuilt) throw new InjectedFailureException(name); })));
         Assert.That(File.ReadAllText(c.Target), Is.EqualTo("OLD CONTENT"));
-        BuilderSupport.AssertNothingLeft("old target", c, targetMayExist: true);
+        BuilderSupport.AssertNothingLeft("old target", c, targetMayExist: true, scratchDirectory: _scratchDirectory);
         EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick());
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)));
-        BuilderSupport.AssertNothingLeft("replaced", c, targetMayExist: true);
+        BuilderSupport.AssertNothingLeft("replaced", c, targetMayExist: true, scratchDirectory: _scratchDirectory);
     }
 
     // ------------------------------------------------------------------ resume after a kill at every hook point
@@ -147,16 +167,25 @@ public sealed class FacadeFamiliesTests
         {
             using var c = new ResumeCase(s_text);
             using var twin = new ResumeCase(s_text);
-            Assert.Throws<InjectedFailureException>(() => Build(c, BuilderSupport.Quick(o => o with { Resume = true }), Tiny(3, 2, name => { if (name == point) throw new InjectedFailureException(point); })), point);
-            Assert.That(File.Exists(c.Lock), Is.False, $"{point}: the lock is gone");
-            Assert.Throws<InjectedFailureException>(() => SesaBuilder.Build(twin.Input, twin.Target, SesaRun.Tiny(3, 2) with { Resume = true, Hook = name => { if (name == point) throw new InjectedFailureException(point); } }));
-            Assert.That(BuilderSupport.Names(c.OutDir), Is.EqualTo(BuilderSupport.Names(twin.OutDir)), $"{point}: the facade keeps what the internal builder keeps");
-            EsaBuildResult r = Build(c, BuilderSupport.Quick(o => o with { Resume = true }), Tiny(3, 2));
-            SesaBuildResult direct = SesaBuilder.Build(twin.Input, twin.Target, SesaRun.Tiny(3, 2) with { Resume = true });
-            Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)), $"{point}: the resumed container");
-            Assert.That(r.ResumedStages, Is.EqualTo(direct.Resume!.Skipped), $"{point}: the same stages were found done");
-            Assert.That(r.Resumed, Is.EqualTo(direct.Resume.Accepted), point);
-            BuilderSupport.AssertNothingLeft($"{point} resumed", c, targetMayExist: true);
+            string? twinScratch = inAScratchDirectory ? Directory.CreateTempSubdirectory("esa-families-twin-").FullName : null;
+            try
+            {
+                Assert.Throws<InjectedFailureException>(() => Build(c, BuilderSupport.Quick(o => o with { Resume = true }), Tiny(3, 2, name => { if (name == point) throw new InjectedFailureException(point); })), point);
+                Assert.That(File.Exists(c.Lock), Is.False, $"{point}: the lock is gone");
+                Assert.Throws<InjectedFailureException>(() => SesaBuilder.Build(twin.Input, twin.Target, SesaRun.Tiny(3, 2) with { Resume = true, WorkDirectory = twinScratch, Hook = name => { if (name == point) throw new InjectedFailureException(point); } }));
+                Assert.That(BuilderSupport.Names(c.OutDir), Is.EqualTo(BuilderSupport.Names(twin.OutDir)), $"{point}: the facade keeps what the internal builder keeps");
+                if (twinScratch is not null) Assert.That(BuilderSupport.Names(_scratchDirectory!), Is.EqualTo(BuilderSupport.Names(twinScratch)), $"{point}: and in the scratch directory too");
+                EsaBuildResult r = Build(c, BuilderSupport.Quick(o => o with { Resume = true }), Tiny(3, 2));
+                SesaBuildResult direct = SesaBuilder.Build(twin.Input, twin.Target, SesaRun.Tiny(3, 2) with { Resume = true, WorkDirectory = twinScratch });
+                Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)), $"{point}: the resumed container");
+                Assert.That(r.ResumedStages, Is.EqualTo(direct.Resume!.Skipped), $"{point}: the same stages were found done");
+                Assert.That(r.Resumed, Is.EqualTo(direct.Resume.Accepted), point);
+                BuilderSupport.AssertNothingLeft($"{point} resumed", c, targetMayExist: true, scratchDirectory: _scratchDirectory);
+            }
+            finally
+            {
+                if (twinScratch is not null) Directory.Delete(twinScratch, true);
+            }
         }
     }
 
@@ -168,7 +197,7 @@ public sealed class FacadeFamiliesTests
         Assert.Throws<InjectedFailureException>(() => Build(c, BuilderSupport.Quick(o => o with { Resume = true }), Tiny(3, 2, name => { if (name == point) throw new InjectedFailureException(point); })));
         string other = s_text[..2000] + "G" + s_text[2001..];
         File.WriteAllBytes(c.Input, Encoding.Latin1.GetBytes(other));
-        EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = true }));
+        EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, Scratched(BuilderSupport.Quick(o => o with { Resume = true })));
         Assert.That(r.Resumed, Is.False, "nothing of a build of another text is used");
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(other)));
     }
@@ -228,7 +257,7 @@ public sealed class FacadeFamiliesTests
         {
             File.WriteAllText(fa, ">a\nACGT\n;a comment is refused\nACGT\n");
             Assert.Throws<InvalidDataException>(() => EsaIndexBuilder.Build(IIndexInput.FromFasta(fa), c.Target, BuilderSupport.Quick()));
-            BuilderSupport.AssertNothingLeft("grammar error", c);
+            BuilderSupport.AssertNothingLeft("grammar error", c, scratchDirectory: _scratchDirectory);
         }
         finally
         {
@@ -237,20 +266,31 @@ public sealed class FacadeFamiliesTests
     }
 
     [Test]
-    public void TheBuilderOptionsThatTheFacadeSets_ReachTheInternalBuilder()
+    public void EveryOptionOfTheFacade_ReachesTheInternalOptions_ThroughTheMapping_AndTheDefaultsAreTheDefaultsOfTheBuilder()
     {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var options = new EsaBuildOptions { Threads = 3, Resume = false, Fsync = false, ScratchDirectory = "/some/scratch", IncludePsi = false, IncludeRmq = true, ChildCodec = EsaChildCodec.Packed };
+        SesaBuildOptions seen = EsaIndexBuilder.ToInternal(options, null, start, CancellationToken.None);
+        Assert.That((seen.Threads, seen.Resume, seen.Fsync, seen.WorkDirectory, seen.IncludePsi, seen.IncludeRmq, seen.ChildCodec), Is.EqualTo((3, false, false, "/some/scratch", false, true, (ChildCodec?)ChildCodec.Packed)));
+        SesaBuildOptions again = EsaIndexBuilder.ToInternal(new EsaBuildOptions { Resume = true, ChildCodec = EsaChildCodec.Tagged }, null, start, CancellationToken.None);
+        Assert.That((again.Threads, again.Resume, again.Fsync, again.WorkDirectory, again.IncludePsi, again.IncludeRmq, again.ChildCodec), Is.EqualTo((4, true, true, (string?)null, true, false, (ChildCodec?)ChildCodec.Tagged)), "the defaults of the options, and the other values");
+        // one value at a time: a mapping that swapped two of the flags, or dropped one, shows
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { Threads = 9 }, null, start, CancellationToken.None).Threads, Is.EqualTo(9));
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { Resume = true }, null, start, CancellationToken.None), Has.Property(nameof(SesaBuildOptions.Resume)).True.And.Property(nameof(SesaBuildOptions.IncludeRmq)).False);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { Fsync = false }, null, start, CancellationToken.None).Fsync, Is.False);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { IncludePsi = false }, null, start, CancellationToken.None), Has.Property(nameof(SesaBuildOptions.IncludePsi)).False.And.Property(nameof(SesaBuildOptions.IncludeRmq)).False);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { IncludeRmq = true }, null, start, CancellationToken.None), Has.Property(nameof(SesaBuildOptions.IncludeRmq)).True.And.Property(nameof(SesaBuildOptions.IncludePsi)).True);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { ChildCodec = EsaChildCodec.Tagged }, null, start, CancellationToken.None).ChildCodec, Is.EqualTo(ChildCodec.Tagged));
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { ChildCodec = EsaChildCodec.Packed }, null, start, CancellationToken.None).ChildCodec, Is.EqualTo(ChildCodec.Packed));
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions(), null, start, CancellationToken.None).ChildCodec, Is.Null, "no codec asked for: the builder chooses by the length");
+        // and end to end: the options that change what the container holds reach the build (the container of the public call at the default tunings)
         using var c = new ResumeCase(s_text);
         string work = Directory.CreateTempSubdirectory("esa-work-").FullName;
         try
         {
-            SesaBuildOptions? seen = null;
-            var options = new EsaBuildOptions { Threads = 3, Resume = false, Fsync = false, ScratchDirectory = work, IncludePsi = false, IncludeRmq = true, ChildCodec = EsaChildCodec.Packed };
-            EsaIndexBuilder.BuildWith(IIndexInput.FromMemory(Encoding.Latin1.GetBytes(s_text)), c.Target, options, null, new EsaBuildSeam { Experiment = o => { seen = o; return o; } }, CancellationToken.None);
-            Assert.That(seen, Is.Not.Null);
-            Assert.That((seen!.Threads, seen.Resume, seen.Fsync, seen.WorkDirectory, seen.IncludePsi, seen.IncludeRmq, seen.ChildCodec), Is.EqualTo((3, false, false, work, false, true, (ChildCodec?)ChildCodec.Packed)));
-            File.Delete(c.Target);
-            EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Resume = true, ChildCodec = EsaChildCodec.Tagged }, null, new EsaBuildSeam { Experiment = o => { seen = o; return o; } }, CancellationToken.None);
-            Assert.That((seen.Threads, seen.Resume, seen.Fsync, seen.WorkDirectory, seen.IncludePsi, seen.IncludeRmq, seen.ChildCodec), Is.EqualTo((4, true, true, (string?)null, true, false, (ChildCodec?)ChildCodec.Tagged)), "the defaults of the options, and the other values");
+            EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromMemory(Encoding.Latin1.GetBytes(s_text)), c.Target, new EsaBuildOptions { Threads = 3, Fsync = false, ScratchDirectory = work, IncludePsi = false, IncludeRmq = true, ChildCodec = EsaChildCodec.Packed });
+            Assert.That((r.IncludesPsi, r.IncludesRmq), Is.EqualTo((false, true)));
+            Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text, psi: false, rmq: true, ChildCodec.Packed)), "the container has what the options asked for, built as the internal builder builds it");
         }
         finally
         {

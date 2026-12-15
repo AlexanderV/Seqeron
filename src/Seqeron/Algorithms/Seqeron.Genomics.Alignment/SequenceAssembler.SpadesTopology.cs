@@ -33,6 +33,15 @@ public sealed record SpadesTopologyOptions
     public int TtcPlausibilityLength { get; init; } = 250;
     /// <summary><c>ttc.uniqueness_length</c>.</summary>
     public int TtcUniquenessLength { get; init; } = 1500;
+
+    /// <summary><c>mfec.enabled</c> (default <c>false</c>): the max-flow erroneous-connection remover (<c>MaxFlowECRemover</c>, <c>mf_ec_remover.hpp</c>), the last member of <c>FinalRemoveErroneousEdges</c>.</summary>
+    public bool MaxFlowEcRemover { get; init; }
+    /// <summary><c>mfec.max_ec_length_coefficient</c> (30): max EC length = k + value.</summary>
+    public int MfecMaxEcLengthCoefficient { get; init; } = 30;
+    /// <summary><c>mfec.uniqueness_length</c> (1500): also the bound of the edges that connect the vertices of one component.</summary>
+    public int MfecUniquenessLength { get; init; } = 1500;
+    /// <summary><c>mfec.plausibility_length</c> (200); must exceed <c>k + max_ec_length_coefficient</c> and not exceed <c>uniqueness_length</c> (<c>VERIFY</c>s of the constructor).</summary>
+    public int MfecPlausibilityLength { get; init; } = 200;
 }
 
 public static partial class SequenceAssembler
@@ -254,6 +263,10 @@ public static partial class SequenceAssembler
                         (x, forward) => MultiplicityCount(x, forward ? En(x) : St(x), o.TecUniquenessLength) is long m && m <= 1,
                         x => PlausiblePathLengthLowerBound(x, PlausibleBound(o.TecPlausibilityLength), o.TecPlausibilityLength)),
                 e => Length(e), e => Length(e) <= tecMax);
+
+            // MaxFlowRemoveErroneousEdges (mfec): its Process() always returns false, so it never adds to the result
+            if (o.MaxFlowEcRemover)
+                MaxFlowRemoveErroneousEdges(_k + o.MfecMaxEcLengthCoefficient, o.MfecUniquenessLength, o.MfecPlausibilityLength);
             return changed;
         }
 
@@ -436,23 +449,8 @@ public static partial class SequenceAssembler
             }
         }
 
-        /// <summary><c>ComponentRemover::DeleteComponent</c>: one edge of every conjugate pair (the first in id order) is deleted, then the end vertices (one of every conjugate pair) are made isolated-free or compressed.</summary>
-        private void DeleteComponent(List<int> componentEdges)
-        {
-            var edges = new SortedSet<int>();
-            var vertices = new List<string>();
-            foreach (int e in componentEdges.OrderBy(x => x))
-            {
-                if (!edges.Contains(Conj(e))) edges.Add(e);
-                foreach (string v in new[] { St(e), En(e) })
-                    if (!vertices.Contains(ReverseComplement(v))) vertices.Add(v);
-            }
-
-            foreach (int e in edges)
-                if (_edges.ContainsKey(e)) DeleteNow(e);
-            foreach (string v in vertices.Distinct().OrderBy(x => x, StringComparer.Ordinal))
-                RemoveIsolatedOrCompress(v);
-        }
+        /// <summary><c>ComponentRemover::DeleteComponent</c> (alter_vertices true): see the overload in <c>SequenceAssembler.SpadesComplex.cs</c>.</summary>
+        private void DeleteComponent(List<int> componentEdges) => DeleteComponent(componentEdges, true);
 
         // ------------------------------------------------------------ ConditionParser (graph_simplification.hpp)
         /// <summary>

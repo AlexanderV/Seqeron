@@ -62,7 +62,7 @@ public sealed class EsaBuildSeconds
 /// <summary>What a finished <see cref="EsaIndexBuilder.Build"/> reports: the container that it published and what the build cost. Read-only data; it holds nothing that needs to be disposed.</summary>
 public sealed class EsaBuildResult
 {
-    internal EsaBuildResult(string targetPath, long textLength, int alphabetSize, long containerBytes, int formatMinor, bool resumed, IReadOnlyList<string> resumedStages, long recordCount, long nodeCount, long longestRepeatLength, bool includesPsi, bool includesRmq, EsaBuildSeconds seconds, double? rssAnonPeakMb, long scratchPeakBytes)
+    internal EsaBuildResult(string targetPath, long textLength, int alphabetSize, long containerBytes, int formatMinor, bool resumed, IReadOnlyList<string> resumedStages, long recordCount, long nodeCount, long longestRepeatLength, bool includesPsi, bool includesRmq, EsaBuildSeconds seconds, double? rssAnonPeakMb, long scratchPeakBytes, int threadsUsed)
     {
         TargetPath = targetPath;
         TextLength = textLength;
@@ -79,6 +79,7 @@ public sealed class EsaBuildResult
         Seconds = seconds;
         RssAnonPeakMb = rssAnonPeakMb;
         ScratchPeakBytes = scratchPeakBytes;
+        ThreadsUsed = threadsUsed;
     }
 
     /// <summary>The full path of the container that was published.</summary>
@@ -125,4 +126,10 @@ public sealed class EsaBuildResult
 
     /// <summary>The peak of the scratch files that the build had on the disk at one time, in bytes (about 12 per letter for the phases that sort; the spool of a stream input is part of it).</summary>
     public long ScratchPeakBytes { get; }
+
+    /// <summary>
+    /// The largest number of workers that ran in parallel in any phase of THIS build (the calling thread is one of them): what the stages started, not what the rule allowed and not the value that <see cref="EsaBuildOptions.Threads"/> asked for (the builder uses the smaller of that value
+    /// and what the memory bound of a phase allows, and a phase with few buckets starts fewer still). A stage that a resumed build finds done starts none, so a build whose parallel phases were all found done reports 1, the calling thread.
+    /// </summary>
+    public int ThreadsUsed { get; }
 }

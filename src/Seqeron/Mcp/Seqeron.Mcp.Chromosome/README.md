@@ -2,7 +2,7 @@
 
 MCP server — **Chromosome-level analysis: karyotype, telomeres, centromere, assembly stats, synteny.**
 
-Exposes **66 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **68 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/chromosome/`](../../../../docs/mcp/tools/chromosome). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).

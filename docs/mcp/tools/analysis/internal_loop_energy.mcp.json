@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateInternalLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L759",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L717",
   "description": "Turner 2004 internal-loop free energy (kcal/mol). Uses the 1x1 (int11) lookup table when n1 = n2 = 1; otherwise size initiation + asymmetry + terminal mismatches.",
   "inputSchema": {
     "type": "object",

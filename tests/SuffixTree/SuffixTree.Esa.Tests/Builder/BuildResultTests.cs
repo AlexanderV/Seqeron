@@ -64,8 +64,8 @@ public sealed class BuildResultTests
     {
         using var c = new ResumeCase(s_text);
         SesaBuildResult? seen = null;
-        var seam = new EsaBuildSeam { Observe = x => seen = x };
-        EsaBuildResult r = EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 2, IncludePsi = psi, IncludeRmq = rmq, Fsync = false }, null, seam, CancellationToken.None);
+        // the mapping of the result is a pure function that EsaIndexBuilder.Build itself calls: the internal result of the very same build is looked at on its way
+        EsaBuildResult r = MappedBuild.Run(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 2, IncludePsi = psi, IncludeRmq = rmq, Fsync = false }, null, CancellationToken.None, observe: x => seen = x);
         SesaBuildResult i = seen!;
         Assert.That(i, Is.Not.Null);
         Assert.That((r.TargetPath, r.TextLength, r.AlphabetSize, r.ContainerBytes, r.NodeCount, r.LongestRepeatLength, r.RecordCount, r.IncludesPsi, r.IncludesRmq, r.FormatMinor, r.Resumed, r.ScratchPeakBytes),

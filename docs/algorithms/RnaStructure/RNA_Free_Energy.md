@@ -119,12 +119,13 @@ Details and numbers: [RNA-ENERGY-001 Evidence](../../Evidence/RNA-ENERGY-001-Evi
 `CalculateBulgeLoopEnergy`, the linear-model `CalculateMultibranchLoopEnergy`, `GetTerminalMismatchEnergy`,
 `GetDanglingEndEnergy`) and `FindStemLoops` / `PredictStructure` take an optional `temperature` in Kelvin (default 310.15 K,
 validated like `CalculateMinimumFreeEnergy`). They all evaluate through `TurnerModel`, which rescales each tabulated term with its
-ViennaRNA 2.7.2 enthalpy, ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15 K; terms without a published enthalpy (special G·U closure,
-all-C hairpins, special-C bulge, GGUC/CUGG three-stack) stay at 37 °C. Checked against ViennaRNA `eval_hp_loop` /
+ViennaRNA 2.7.2 enthalpy, ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15 K; the NNDB-only terms ViennaRNA lacks use the NNDB-published enthalpies
+(special G·U closure −14.8, all-C hairpins A 3.4 / B 7.6 / C3 18.6, special-C bulge 0, GGUC/CUGG three-stack −30.80, efn2 multibranch
+38.9 / 12.9 / −11.9 / 27.1, discontinuous coaxial stack −8.46 kcal/mol; Lu, Turner & Mathews 2006). Checked against ViennaRNA `eval_hp_loop` /
 `eval_int_loop` / `eval_structure` and the rescaled parameter set at 273.15–363.15 K (agreement within the 0.01 kcal/mol
-integer truncation of ViennaRNA per term; `RnaSecondaryStructure_Temperature_Tests`). Not temperature-aware (no published
-enthalpies for the NNDB-only efn2 constants, audit A5): the efn2 `CalculateMultibranchLoopEnergy` overload and the two
-coaxial-stacking functions, which stay at 37 °C. Pseudoknot energies are not part of this unit.
+integer truncation of ViennaRNA per term; `RnaSecondaryStructure_Temperature_Tests`). The efn2 `CalculateMultibranchLoopEnergy` overload and
+`CalculateFlushCoaxialStacking` / `CalculateMismatchCoaxialStacking` also take `temperature`; the NNDB-only terms are locked against the
+NNDB (ΔG₃₇, ΔH) pairs in `RnaSecondaryStructure_NnndbTermsTemperature_Tests` (audit A5). Pseudoknot energies are not part of this unit.
 
 ## 7. References
 

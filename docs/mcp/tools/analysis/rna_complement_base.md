@@ -25,7 +25,7 @@ Cross-check: `complement_rna("ACGTURYSWKMBDHVN")` = `UGCAAYRSWMKVHDBN`.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L455](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L455)
+- Source: [RnaSecondaryStructure.cs#L217](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L217)
 
 ## Input Schema
 

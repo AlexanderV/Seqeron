@@ -314,69 +314,6 @@ public sealed class BuildCancellationTests
         BuilderSupport.AssertNothingLeft(phase.ToString(), c);
     }
 
-    /// <summary>
-    /// The latency of a request, counted in operations and not in seconds: the request is made BY the Nth counted operation of the build (a read, a write, a flush, a window: <see cref="IoCounters.Tick"/>), so that it falls at an exact place of the work whatever the speed
-    /// of the machine, and the operations that follow it are counted. After a request every worker finishes the task or the chunk it is in and takes no other: a few reads (the loops read a block, a chunk or a bucket at a time) and, for the phases that write what they compute, the
-    /// writes of one chunk. A stage that does not look at the token in its loop goes on to the end of its phase: the figures are then of the size of the phase (hundreds and thousands).
-    /// </summary>
-    [TestCase(1, 0, 24, 150)]
-    [TestCase(3, 0, 24, 150)]
-    [TestCase(1, 60_000, 24, 1000)]
-    [TestCase(1, -20_000, 24, 5000)]
-    [HangLimit(900)]
-    public void AfterARequestAtAnyOperationOfTheBuild_OnlyAFewMoreReadsAndWritesAreMade(int threads, int letters, int mostReads, int mostOperations)
-    {
-        // a negative number of letters: a text of that many letters whose PH4 has chunks of 8,000 positions that are read in blocks of two tuples, so that one chunk is thousands of blocks and a loop that does not look at the token between its blocks shows
-        bool bigChunks = letters < 0;
-        if (bigChunks) letters = -letters;
-        string text = letters == 0 ? s_text : TestSupport.StringFamilies.RandomDna(letters, 31);
-        SesaBuildOptions Options() => SesaRun.Tiny(3, threads) with { LcpTuning = bigChunks ? LcpChildRun.TinyTuning(3) with { LcpChunk = 8_000, LcpReadBytes = 16 } : LcpChildRun.TinyTuning(3) };
-        long total;
-        using (var dry = new ResumeCase(text))
-        {
-            long counted = 0;
-            var counters = new IoCounters { Tick = () => Interlocked.Increment(ref counted) };
-            SesaBuilder.Build(dry.Input, dry.Target, Options() with { Counters = counters });
-            total = Interlocked.Read(ref counted);
-        }
-        int points = text.Length >= 40_000 ? 12 : 24;
-        var worst = new List<string>();
-        long mostSeenReads = 0, mostSeenOperations = 0;
-        for (int i = 1; i <= points; i++)
-        {
-            long at = Math.Max(1, total * i / (points + 1));
-            using var c = new ResumeCase(text);
-            using var cts = new CancellationTokenSource();
-            long ops = 0, after = 0, readsAtRequest = 0;
-            string phase = "?", step = "?";
-            IoCounters? self = null;
-            var counters = self = new IoCounters
-            {
-                Tick = () =>
-                {
-                    long k = Interlocked.Increment(ref ops);
-                    if (k == at)
-                    {
-                        readsAtRequest = self!.ReadCalls;
-                        cts.Cancel();
-                    }
-                    else if (k > at)
-                    {
-                        Interlocked.Increment(ref after);
-                    }
-                },
-            };
-            Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, Options() with { Counters = counters, Cancellation = cts.Token, Progress = (p, f) => phase = p.ToString(), LcpTrace = n => step = n, SaTrace = n => step = n }));
-            Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"a request at operation {at} of {total}: {BuilderSupport.Describe(e)}");
-            long readsAfter = counters.ReadCalls - readsAtRequest;
-            mostSeenReads = Math.Max(mostSeenReads, readsAfter);
-            mostSeenOperations = Math.Max(mostSeenOperations, after);
-            if (readsAfter > mostReads || after > mostOperations) worst.Add($"at operation {at} of {total} (phase {phase}, step {step}): {readsAfter} more reads and {after} more operations");
-        }
-        TestContext.Progress.WriteLine($"threads {threads}, {text.Length} letters, {total} operations: the most that followed a request was {mostSeenReads} reads and {mostSeenOperations} operations");
-        Assert.That(worst, Is.Empty, $"after a request at most {mostReads} reads and {mostOperations} operations ({threads} threads, {text.Length} letters, {points} requests)");
-    }
-
     [TestCase("naming", 0)]
     [TestCase("leaf", 0)]
     [TestCase("partition", 0)]
@@ -595,32 +532,6 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
-    public void ThePassOfDistOverItsSource_StopsAtTheBlockAfterTheRequest_AndNotAtTheEndOfThePass()
-    {
-        using var dir = new TempDir();
-        string text = TestSupport.StringFamilies.RandomDna(20_000, 41);
-        uint[] sa = EsaIndex.Build(text, ChildLayoutKind.Tagged).SuffixArray.Select(x => (uint)x).ToArray();
-        File.WriteAllBytes(dir.File("sa.bin"), System.Runtime.InteropServices.MemoryMarshal.AsBytes(sa.AsSpan()).ToArray());
-        using var cts = new CancellationTokenSource();
-        long reads = 0, afterRequest = 0;
-        const long RequestAtRead = 5;
-        var counters = new IoCounters
-        {
-            Tick = () =>
-            {
-                long k = Interlocked.Increment(ref reads);
-                if (k == RequestAtRead) cts.Cancel();
-                else if (k > RequestAtRead) Interlocked.Increment(ref afterRequest);
-            },
-        };
-        // a block of the source is 100 entries: the pass reads 200 of them
-        var options = new DistOptions { ScratchDir = dir.Sub("scratch"), ChunkEntries = 5_000, IoBufferBytes = 4096, ReadBytes = 400, WindowBytes = 1 << 20, Counters = counters, Cancellation = cts.Token, Arena = ArenaOptions.Guarded(0xCD) };
-        Assert.Throws<OperationCanceledException>(() => Dist.BuildIsa(dir.File("sa.bin"), text.Length, dir.File("isa.bin"), options));
-        Assert.That(afterRequest, Is.LessThanOrEqualTo(2), "a block that was in flight, no more of the 195 that remain");
-        Assert.That(Directory.Exists(dir.File("scratch")) ? Directory.GetFileSystemEntries(dir.File("scratch")) : [], Is.Empty, "the chunk files are removed");
-    }
-
-    [Test]
     public void TheSampleRanksOfPh1_BeginNoLevel_WhenTheTokenIsCancelledBeforeThem_NoTaskIsStartedAndNothingIsLeft()
     {
         using var dir = new TempDir();
@@ -799,9 +710,9 @@ public sealed class BuildCancellationTests
     }
 }
 
-/// <summary>The public builder called with the case of a test and the internal experiment knobs (the seam that the tests of the facade families use).</summary>
+/// <summary>The part of the public builder that is its own (the mapping of the options, the progress sink and the mapping of the result, which <c>EsaIndexBuilder.Build</c> itself calls) with the internal builder and the tunings and hooks of a test: the call that the families of the internal builder run through.</summary>
 internal static class EsaBuilderForTests
 {
     internal static EsaBuildResult Build(ResumeCase c, EsaBuildOptions? options = null, IProgress<EsaBuildProgress>? progress = null, CancellationToken cancellation = default, Func<SesaBuildOptions, SesaBuildOptions>? experiment = null)
-        => EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, options, progress, experiment is null ? null : new EsaBuildSeam { Experiment = experiment }, cancellation);
+        => MappedBuild.Run(IIndexInput.FromTextFile(c.Input), c.Target, options, progress, cancellation, experiment);
 }

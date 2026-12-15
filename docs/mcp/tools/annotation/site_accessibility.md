@@ -14,14 +14,17 @@ Estimate miRNA target-site accessibility from local secondary structure.
 
 ## Description
 
-Estimates how accessible a target site is to a miRNA by measuring local secondary-structure density in a
-window spanning ±50 nt around the site. The structure score counts Watson-Crick (non-wobble) pairs at
-least 4 nt apart; accessibility is `max(0, 1 − density·10)` where `density = structureScore / maxPairs`
-and `maxPairs = W·(W−4)/2` for window width `W`. Higher values indicate a more open, targetable site.
+Probability that the whole target site is unpaired, with the semantics of `RNAplfold -W 80 -L 40 -u <site length>`
+(Bernhart, Hofacker & Stadler 2006; the settings TargetScan uses): the Turner-2004 McCaskill partition function is
+averaged over every 80-nt window that contains the site, with base pairs limited to a 40-nt span
+(`RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities`; ViennaRNA oracle `RNA.pfl_fold_up(seq, u, 80, 40)`).
+Higher values indicate a more open, targetable site. RNAplfold cannot report a region longer than its window, so a
+site longer than 80 nt uses the canonical whole-sequence McCaskill region probability (no window average, no span limit).
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2630](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2630)
+- Source: `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs` (`CalculateSiteAccessibility`)
+- Algorithm doc: [Target_Site_Prediction.md](../../../algorithms/MiRNA/Target_Site_Prediction.md)
 
 ## Input Schema
 
@@ -35,7 +38,7 @@ and `maxPairs = W·(W−4)/2` for window width `W`. Higher values indicate a mor
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `accessibility` | number | `max(0, 1 − density·10)`; higher = more accessible |
+| `accessibility` | number | probability in [0, 1] that every site nucleotide is unpaired; higher = more accessible |
 
 ## Errors
 
@@ -46,29 +49,28 @@ and `maxPairs = W·(W−4)/2` for window width `W`. Higher values indicate a mor
 
 ## Examples
 
-### Example 1: Windowed structure density
+### Example 1: Unstructured site
 
-For `GAAAAUAAAC` and site (2, 7), the window covers the whole sequence: two non-wobble pairs (G0-C9,
-A1-U5), `maxPairs = 30`, so accessibility = `1 − (2/30)·10`:
+`AUGCUACCUCAAAAAAAAAAAAAAAAA`, site (3, 10): ViennaRNA 2.8 `pfl_fold_up(seq, 8, 80, 40)` = 0.970119.
 
 **Response:**
 ```json
-{ "accessibility": 0.33333333333333337 }
+{ "accessibility": 0.967373 }
 ```
 
-### Example 2: Site starting at position 0
+### Example 2: Site locked in a helix
 
-`siteStart = 0` is valid and yields the same window/value:
+`GGGGGCUACCUCAGGGGG`, site (5, 12): ViennaRNA 1.283974e-4.
 
 **Response:**
 ```json
-{ "accessibility": 0.33333333333333337 }
+{ "accessibility": 0.000128 }
 ```
 
 ## Performance
 
-- **Time Complexity:** O(W²) for window width W (≤ ~100 nt)
-- **Space Complexity:** O(1)
+- **Time Complexity:** O(W² · L) for the 80-nt window / 40-nt span fold, independent of the mRNA length (only the windows holding the site, plus 2 nt per side, are folded); sites longer than 80 nt: O(n³) in the mRNA length
+- **Space Complexity:** O(W · L)
 
 ## See Also
 

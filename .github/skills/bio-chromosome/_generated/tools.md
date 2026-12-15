@@ -68,6 +68,8 @@
 | `promer_clusters_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.FindPromerClusters` | [doc](../../../../docs/mcp/tools/chromosome/promer_clusters_assemblies.md) |
 | `promer_prepro` | Chromosome | `GenomeAssemblyAnalyzer.FormatPromerPrepro` | [doc](../../../../docs/mcp/tools/chromosome/promer_prepro.md) |
 | `repeat_content` | Chromosome | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../../../docs/mcp/tools/chromosome/repeat_content.md) |
+| `show_aligns` | Chromosome | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../../../docs/mcp/tools/chromosome/show_aligns.md) |
+| `show_coords` | Chromosome | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../../../docs/mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../../../docs/mcp/tools/chromosome/show_snps_assemblies.md) |
 | `sort_by_length` | Chromosome | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../../../docs/mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | Chromosome | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../../../docs/mcp/tools/chromosome/window_masker_thresholds.md) |

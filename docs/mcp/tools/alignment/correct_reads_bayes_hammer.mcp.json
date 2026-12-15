@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "correct_reads_bayes_hammer",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113",
+  "description": "BayesHammer (Nikolenko et al. 2013; ablab/spades v3.15.5 projects/hammer main.cpp, kmer_data.cpp, hamcluster.cpp, kmer_cluster.cpp, expander.cpp, read_corrector.cpp, hammer_tools.cpp, configs/hammer/config.info): k = 21 k-mer statistics from the Phred qualities (reads trimmed of N and Phred <= 4 ends), components of the Hamming-distance-1 graph, Bayesian subclustering (l-means with consensus centres, BIC, centre quality > 0.995 and cluster quality > 0.9, or > 0.98), solid k-mer expansion over fully covered reads (<= 25 rounds), best-first correction of the longest solid stretch to the right and left (substitution penalties 5/1, extension 1/2, size cap 100 log2(len)). Reads without a solid k-mer or shorter than 21 are dropped; of a pair a surviving mate whose partner is dropped becomes a single read. Give reads (+ qualities) for single reads, or leftReads/rightReads (+ singleReads) for a paired library. spades.py runs this stage by default before the assembler. Single thread; k-mer index order = ascending 2-bit order (reference: perfect-hash order, only ties of equal-count k-mers); tau > 1 not ported (never set by SPAdes).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Single reads (library of unpaired reads); may be combined with leftReads/rightReads (then they are the single reads of the library)."
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Phred quality strings of reads (one per read, omitted or a null element = constant quality 40)."
+      },
+      "leftReads": {
+        "type": "array",
+        "description": "Left mates of a paired library (same order as rightReads)."
+      },
+      "leftQualities": {
+        "type": "array",
+        "description": "Quality strings of leftReads."
+      },
+      "rightReads": {
+        "type": "array",
+        "description": "Right mates of a paired library."
+      },
+      "rightQualities": {
+        "type": "array",
+        "description": "Quality strings of rightReads."
+      },
+      "qualityOffset": {
+        "type": "integer",
+        "description": "input_qvoffset: 33 or 64; omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error)."
+      },
+      "trimQuality": {
+        "type": "integer",
+        "description": "input_trim_quality (default 4).",
+        "default": 4
+      },
+      "filterSingletons": {
+        "type": "boolean",
+        "description": "count_filter_singletons (default false; spades.py sets it for --meta/--large-genome).",
+        "default": false
+      },
+      "singletonThreshold": {
+        "type": "number",
+        "description": "bayes_singleton_threshold (default 0.995).",
+        "default": 0.995
+      },
+      "nonSingletonThreshold": {
+        "type": "number",
+        "description": "bayes_nonsingleton_threshold (default 0.9).",
+        "default": 0.9
+      },
+      "useHammingDistance": {
+        "type": "boolean",
+        "description": "bayes_use_hamming_dist (default false).",
+        "default": false
+      },
+      "hammerMode": {
+        "type": "boolean",
+        "description": "bayes_hammer_mode (default false): one cluster per Hamming component, every centre solid.",
+        "default": false
+      },
+      "initialRefine": {
+        "type": "boolean",
+        "description": "bayes_initial_refine (default true).",
+        "default": true
+      },
+      "useCorrectThreshold": {
+        "type": "boolean",
+        "description": "correct_use_threshold (default true).",
+        "default": true
+      },
+      "correctThreshold": {
+        "type": "number",
+        "description": "correct_threshold (default 0.98).",
+        "default": 0.98
+      },
+      "expandMaxIterations": {
+        "type": "integer",
+        "description": "expand_max_iterations (default 25).",
+        "default": 25
+      },
+      "maxIterations": {
+        "type": "integer",
+        "description": "general_max_iterations (default 1, as spades.py).",
+        "default": 1
+      },
+      "defaultQuality": {
+        "type": "integer",
+        "description": "Phred value for reads given without quality (default 40; extension, hammer requires FASTQ).",
+        "default": 40
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "leftReads": {
+        "type": "array"
+      },
+      "rightReads": {
+        "type": "array"
+      },
+      "singleReads": {
+        "type": "array"
+      },
+      "pairIndices": {
+        "type": "array"
+      },
+      "indexedKmers": {
+        "type": "integer"
+      },
+      "solidKmers": {
+        "type": "integer"
+      },
+      "nonReadCenters": {
+        "type": "integer"
+      },
+      "expansionIterations": {
+        "type": "integer"
+      },
+      "changedReads": {
+        "type": "integer"
+      },
+      "changedNucleotides": {
+        "type": "integer"
+      },
+      "uncorrectedNucleotides": {
+        "type": "integer"
+      },
+      "totalNucleotides": {
+        "type": "integer"
+      },
+      "iterations": {
+        "type": "integer"
+      }
+    }
+  }
+}

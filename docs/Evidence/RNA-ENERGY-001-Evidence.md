@@ -394,5 +394,28 @@ Sanity: `GGGAAAACCC (((....)))` = −5.00 / −2.99 / −2.02 / −0.14 / +2.30 
 (engine agrees within 0.05); multibranch a + 3c = 11.76−3.15 = 8.61 at 273.15 K, 6.6 at 37 °C. Per-term agreement ≤ 0.03 (ViennaRNA
 truncates each rescaled term to integer dcal). Known limit: ViennaRNA truncates the per-nt asymmetry ninio(T) before multiplying by
 |n1−n2|, so very asymmetric interior loops differ by up to 0.075 at 363 K. Hairpin/bulge/interior loops > 30 nt keep the documented
-NNDB extrapolation (≈0.05 from ViennaRNA's X(30)+lxc·ln(n/30), larger at T≠37 °C). The efn2 multibranch overload and the coaxial stacking
-terms have no published enthalpies (A5) and remain 37 °C-only (the MCP tool rejects another temperature for the efn2 model).
+NNDB extrapolation (≈0.05 from ViennaRNA's X(30)+lxc·ln(n/30), larger at T≠37 °C). 
+
+**NNDB-only terms: enthalpies (audit A5, 2026-12).** ViennaRNA has none of these terms, so each is rescaled with the enthalpy the NNDB
+publishes (Lu, Turner & Mathews 2006, NAR 34:4912). Sources opened (all fetched 2026-12 through the proxy, neutral User-Agent):
+`https://rna.urmc.rochester.edu/NNDB/parameter_tables/turner_2004_rnastructure/` — `turner_2004_hairpin_mismatch.htm` (special GU
+closure −2.2 / ΔH −14.8; C3 loop +1.5 / +18.6; all-C A +0.3 / +3.4, B +1.6 / +7.6; GG first mismatch −0.8 / 0.0), `turner_2004_bulge_loop.html`
+(special C bulge −0.9 / 0), `turner_2004_gu_pair.htm` (5'GGUC/3'CUGG −4.12 / −30.80, note b; the NNDB GU example sums
+−61.87 kcal/mol with this ΔH), `turner_2004_multi_branch.htm` (a +9.25 / +38.9, b +0.91 / +12.9, c −0.63 / −11.9, strain +3.14 / +27.1),
+`turner_2004_coax.html` (flush coaxial = helical stack ΔG and ΔH; mismatch-mediated = terminal mismatch ΔG and ΔH + discontinuous
+stack −2.1 / −8.46 + WC −0.4 / −0.4 or GU −0.2 / −0.2) and `turner_2004_terminal_mismatch_dg/dh.txt`; NNDB pages `rna_2004/rna_2004_hairpin_loops.html`
+(§5.2 ΔH hairpin formula: initiation + terminal mismatch + UU/GA + special GU closure + all-C), `rna_2004_multibranch_loops.html`
+(§9.2/9.3: ΔH initiation = 38.9 + 12.9·[asymmetry] − 11.9·[helices] + strain; worked example 17.1 kcal/mol), `rna_2004_coaxial_stacking.html`
+(§8.4: flush AU/CG ΔH −11.40; AU/GG mismatch −3.5 − 8.46 = −12.0), `rna_2004_bulge_loops.html` (§6.2 ΔH bulge n = 1 has no degeneracy term:
+−RT·ln(states) is entropic and scales with T). Cross-check: the RNAstructure 6.5 source archive
+`https://rna.urmc.rochester.edu/Releases/current/RNAstructureSource.tgz` (`data_tables/rna.miscloop.dh`: GGG/special-GU hairpin −14.8,
+c-hairpin slope 3.4, intercept 7.6, C3 18.6, special-C bulge 0; `rna.coaxstack.dh` −8.5 base, −8.8 WC, −8.6 GU = −8.46 / −0.4 / −0.2 rounded to
+0.1; `rna.coaxial.dh` ≡ `rna.stack.dh`; `rna.tstackcoax.dh` ≡ NNDB terminal-mismatch ΔH; RNAstructure `dG_T`/`Tscale` in `src/rna_library.cpp`
+applies the same ΔH − (ΔH − ΔG37)·T/310.15 to `gubonus`, `cint`, `cslope`, `c3`, `singlecbulge`, `efn2a/b/c`, `mlasym`, `strain`, `coax`, `coaxstack`,
+`tstackcoax`). All 96 ViennaRNA 2.7.2 `mismatch_ext` / `mismatch_multi` enthalpies equal the NNDB terminal-mismatch ΔH table entry for entry
+(so the coaxial terminal mismatch uses the same enthalpy as the exterior/multibranch one, without the clamp at 0 of those). RNAstructure's own
+miscloop.dh lists the *linear* multibranch model (30.0 / 0 / −2.2) of ViennaRNA's a/b/c, which this class already uses; the efn2 overload follows the NNDB
+table values (38.9 / 12.9 / −11.9 / 27.1). `efn2` could not be executed as an independent oracle (the sandbox refused to run the freshly compiled
+binary), so the expected numbers in `RnaSecondaryStructure_NnndbTermsTemperature_Tests` are the NNDB (ΔG37, ΔH) pairs through the rescaling formula,
+evaluated outside C#, plus the NNDB worked examples as the T → 0 limit (ΔG → ΔH: 17.1, −11.40, −11.96, −30.80, −14.8). At 310.15 K every value is
+bit-identical to before.

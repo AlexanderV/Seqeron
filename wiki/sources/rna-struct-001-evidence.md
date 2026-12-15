@@ -1,23 +1,23 @@
 ---
 type: source
-title: "Evidence: RNA-STRUCT-001 (Secondary Structure Prediction — Nussinov base-pair maximization + constraints)"
+title: "Evidence: RNA-STRUCT-001 (Secondary Structure Prediction — Zuker MFE traceback + stem-loop candidates)"
 tags: [validation, rna]
 doc_path: docs/Evidence/RNA-STRUCT-001-Evidence.md
 sources:
   - docs/Evidence/RNA-STRUCT-001-Evidence.md
-source_commit: bb82b7ec80bbbf5750e53616ccc60df7b45c010c
+source_commit: 34cb07b19
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-09
 ---
 
 # Evidence: RNA-STRUCT-001
 
 The validation-evidence artifact for test unit **RNA-STRUCT-001** — **Secondary Structure Prediction**
 (area `RnaStructure`): the **top-level structure-prediction umbrella** on `RnaSecondaryStructure` whose
-canonical method is `Predict(sequence)` (a **Nussinov** base-pair-maximizing dynamic program), plus
-**constraint folding** (`PredictWithConstraints`) and **dot-bracket I/O conversion** (`ToDotBracket` /
-`FromDotBracket`). It is one instance of the templated per-algorithm
+canonical methods are `CalculateMfeStructure` / `PredictStructureMfe` (the **Zuker–Stiegler V/WM/W recursion over the Turner 2004
+loop decomposition, kcal/mol, with traceback**) and `PredictStructure` (stem-loop-candidate prediction), plus **dot-bracket I/O conversion**
+(`ToDotBracket(length, pairs)` / `ParseDotBracket`). The earlier `Predict` / `PredictWithConstraints` / `FromDotBracket` Nussinov surface is superseded. It is one instance of the templated per-algorithm
 [[algorithm-validation-evidence|evidence artifact]] pattern; the synthesizing concept is
 [[rna-secondary-structure-prediction]]. [[test-unit-registry]] tracks the unit.
 
@@ -26,35 +26,30 @@ canonical method is `Predict(sequence)` (a **Nussinov** base-pair-maximizing dyn
 This is a **distinct sibling** of [[rna-minimum-free-energy-folding|RNA-MFE-001]], **not** an alias.
 Prior RNA ingests, before this artifact was ingested, assumed the generic id *RNA-STRUCT-001* denoted
 the same folder as RNA-MFE-001. The now-ingested artifact shows otherwise: RNA-STRUCT-001's headline
-algorithm is **Nussinov base-pair maximization** (`Predict`) — plus constraints and notation
-conversion — whereas RNA-MFE-001 is the physical **Turner-2004 kcal/mol Zuker–Stiegler MFE folder**
-(`CalculateMinimumFreeEnergy` / `PredictStructure`). Both units exercise the same `RnaSecondaryStructure`
+algorithm was once described as **Nussinov base-pair maximization** (`Predict`); the current artifact documents the **Turner-2004
+kcal/mol Zuker–Stiegler recursion** with traceback, while RNA-MFE-001 owns the scalar optimum
+(`CalculateMinimumFreeEnergy`). Both units exercise the same `RnaSecondaryStructure`
 class and share its Zuker MFE machinery: **deviation D5** of *this* artifact added
 `CalculateMfeStructure` / `PredictStructureMfe` (a Zuker–Stiegler traceback over the same V/W/WM
-matrices as the scalar MFE), and the greedy `Predict` / `PredictStructure` is retained as a fast path.
+matrices as the scalar MFE), and `PredictStructure` is now the exact exterior-loop recursion over stem-loop candidates.
 So the two ids are **two test units in one area**, exercising overlapping code, with different headline
 algorithms — not two names for one unit.
 
 ## What this file records
 
 - **Algorithm(s):**
-  - **Nussinov & Jacobson (1980)** DP — the O(n³) time / O(n²) space dynamic program that **maximizes
-    the number of base pairs**; cannot detect pseudoknots (correct by design).
-  - **MFE DP (weighted-pair Nussinov variant):** Nussinov-style DP with **weighted pair scores** —
-    Watson-Crick **−2.0**, wobble **−1.0** — maximizing weighted pair count, **not** thermodynamic MFE.
-    Results indicate **relative stability, not physical energy units** (contrast RNA-MFE-001's kcal/mol).
+  - **Zuker–Stiegler V/WM/W recursion** over the Turner 2004 loop decomposition (kcal/mol), ViennaRNA 2.7.2 d2 dangle model and interior-loop rules
+    (Evidence §12); O(n³) time (MAXLOOP = 30), O(n²) space. *(Replaces the earlier Nussinov & Jacobson 1980 weighted-pair model — WC −2.0 / wobble −1.0,
+    "relative stability, not physical energy" — which survives only as background.)*
   - **Stem-loop energy model:** Turner 2004 nearest-neighbor stacking (NNDB), terminal AU/GU penalty
-    (+0.45 per helix end), hairpin-loop initiation (sizes 3–30, Jacobson–Stockmayer beyond 30), special
+    (+0.45 per helix end), hairpin-loop initiation (3–30 from NNDB, Jacobson–Stockmayer beyond 30), special
     tri/tetra/hexaloop total-energy overrides, first-mismatch bonuses (UU/GA −0.9, GG −0.8), all-C loop
     penalty (+1.5 for 3 nt, 0.3n+1.6 for n>3).
-  - **Zuker-style DP traceback** (`CalculateMfeStructure` / `PredictStructureMfe`, deviation D5, added
-    2026-06-23) — the reconstructed structure's energy equals `CalculateMinimumFreeEnergy` for the same
-    input (asserted across hairpin, multi-stem, multiloop cases). Pseudoknotted optima remain excluded
-    (the O(n³) recurrences are pseudoknot-free by construction).
+  - **Zuker traceback** (`CalculateMfeStructure` / `PredictStructureMfe`, deviation D5) — the reconstructed structure's energy equals
+    `CalculateMinimumFreeEnergy` for the same input. Pseudoknotted optima remain excluded (pseudoknot-free by construction).
 
-- **Method coverage:** `Predict(sequence)` (canonical, complete prediction), `PredictWithConstraints(seq,
-  constraints)` (forced base pairs — Mathews et al. 2004 constrained-DP class), `ToDotBracket(structure)`
-  (structure → notation), `FromDotBracket(notation)` (notation → structure).
+- **Method coverage:** `CalculateMfeStructure` / `PredictStructureMfe` (canonical, Zuker MFE structure), `PredictStructure(sequence)` (stem-loop-candidate
+  prediction, exterior-loop DP), `ToDotBracket(length, pairs)` (notation output), `ParseDotBracket(notation)` (notation input).
 
 - **Authoritative sources:** Nussinov & Jacobson 1980 (*PNAS* 77(11):6309, original O(n³) base-pair-max
   DP); Zuker & Stiegler 1981 (*NAR* 9(1):133, MFE + W/V matrices + traceback); MIT 6.047 Lecture 08
@@ -78,9 +73,8 @@ algorithms — not two names for one unit.
 - **Base-pairing invariants (shared [[rna-base-pairing]] rule):** Watson-Crick {A-U, U-A, G-C, C-G} +
   wobble {G-U, U-G} pair; A-A/A-G/A-C/U-U/U-C/C-C/G-G do not.
 
-- **Structural invariants:** dot-bracket balance (openers = closers); MFE sign ≤ 0 (Nussinov weighted
-  pair score); WC stacking always negative; loop initiation always positive (destabilizing); selected
-  stem-loops non-overlapping; each base in ≤ 1 pair. Probability invariants: structure P ∈ [0,1], MFE
+- **Structural invariants:** dot-bracket balance (openers = closers); MFE sign ≤ 0; WC stacking always negative; loop initiation always positive (destabilizing); stem-loops chosen by `PredictStructure`
+  occupy disjoint spans; each base in ≤ 1 pair. Probability invariants: structure P ∈ [0,1], MFE
   structure highest probability, Boltzmann `exp(−E/RT)/Z`.
 
 - **Pseudoknot detection oracles:** non-crossing (0,5)+(1,4) → none; crossing (0,6)+(3,9) → detected;
@@ -93,18 +87,23 @@ algorithms — not two names for one unit.
 
 ## Deviations and assumptions
 
-- **Resolved:** D1 single-nucleotide-bulge degeneracy `−RT·ln(states)` added (verified NNDB Example 1:
-  3 C's → −0.68 kcal/mol); D2 dangling ends (model d2) added to the multiloop WM recurrence; D5 Zuker
-  traceback `CalculateMfeStructure`/`PredictStructureMfe` (above).
-- **Open (blocked):** D3 1×2 internal-loop `int21` lookup (2,304 entries) and D4 2×2 `int22` lookup
-  (36,864 entries) — too large for inline static tables; a generic initiation + asymmetry + mismatch
-  model is used instead. Would require an external data file.
-- **Design decisions (not deviations):** no pseudoknot prediction (O(n³) DP cannot; correct by design);
-  single sequence only (no comparative/covariance); minimum loop size 3 (NNDB steric constraint).
+- **Resolved:** D1 single-nucleotide-bulge degeneracy `−RT·ln(states)` added (verified NNDB Example 1: 3 C's → −0.68 kcal/mol); D2 dangling ends
+  (now the d2 exterior / multiloop stem model); D5 Zuker traceback `CalculateMfeStructure`/`PredictStructureMfe`; **D3 / D4** the 1×2 `int21` and 2×2 `int22`
+  internal-loop tables — **fixed 2026-11** (generated `Turner2004InteriorLoopTables.cs` from ViennaRNA 2.7.2 `intl21.h` / `intl22.h`; 2304/2304 and 9216/9216
+  canonical entries identical to NNDB; the earlier "BLOCKED — too large" status was not a valid reason). The open-deviation list is now **empty**.
+- **Design decisions (not deviations):** no pseudoknot prediction in these paths (O(n³) DP cannot; see [[rna-pseudoknot-prediction]]); single sequence only; minimum loop size 3.
+
+## Validation 2026-11 (B12, Evidence §12)
+
+Oracle ViennaRNA 2.7.2 (`md.dangles = 2`), default file and an NNDB-precision file (b) that isolates algorithm from parameter rounding. Findings: **F-A** int21/int22 missing
+and generic-loop rules wrong (`CalculateInternalLoopEnergy(2,2,'G','C','G','C','G','G','G','G')` −1.30 → **+0.80** = `eval_int_loop` 80; function = ViennaRNA on 39 116 loops, 0
+mismatches vs file b); **F-B** exterior / multiloop dangles reversed and wrong model (`GGGAAACCCA` −2.22 → **−2.82** = `RNA.eval_structure`; fix = d2 stems, ≥ 2-branch multiloop, a/b/c =
+9.3/0/−0.9); **F-C** A-U-closed special hexaloops got +0.45 on top of the measured total (`AGACUGAGUGACAGCAGCAUAUAGUCGUACAGUACUACGAC` −8.58 → **−9.03** = `RNA.fold`); **F-D** special-C
+bulge accepted a C on the opposite strand (new `bulgeOn5PrimeStrand`); **F-E** partition-function grammar summed overlapping WM options (rewritten to the unambiguous McCaskill/ViennaRNA
+decomposition; max |ΔG_ens| 0.0028 vs `fc.pf()`). Numbers (400 random 20–200-nt RNAs): max/mean |ΔMFE vs RNA.fold| 4.42/0.966 → 3.33/0.350 (default file); file b 400/400 exact.
 
 **No source contradictions** — Nussinov & Jacobson 1980, Zuker & Stiegler 1981, MIT 6.047, Turner 2004 /
-NNDB, and Mathews 2004 agree on the DP decompositions, the base-pair-max vs weighted-pair objectives,
-and the worked energies. The one **wiki reconciliation** is the RNA-STRUCT-001 ≠ RNA-MFE-001 distinction
+NNDB, and Mathews 2004 agree on the DP decompositions and the worked energies (the Evidence records the 27 places where ViennaRNA's default file departs from NNDB). The one **wiki reconciliation** is the RNA-STRUCT-001 ≠ RNA-MFE-001 distinction
 noted above (the earlier alias assumption is superseded now that this artifact is ingested).
 </content>
 </invoke>

@@ -1,13 +1,13 @@
 ---
 type: concept
-title: "RNA secondary-structure prediction (Nussinov base-pair maximization + constraints)"
+title: "RNA secondary-structure prediction (Zuker MFE traceback + stem-loop-candidate prediction)"
 tags: [rna, algorithm]
 sources:
   - docs/algorithms/RnaStructure/RNA_Secondary_Structure.md
   - docs/Evidence/RNA-STRUCT-001-Evidence.md
-source_commit: 2b24a61c3662673c9571cc841469c9df3de7d30f
+source_commit: 34cb07b19
 created: 2026-07-10
-updated: 2026-07-17
+updated: 2026-12-09
 graph:
   relationships:
     - predicate: relates_to
@@ -19,19 +19,19 @@ graph:
     - predicate: alternative_to
       object: concept:rna-minimum-free-energy-folding
       source: rna-struct-001-evidence
-      evidence: "Both fold a sequence to a structure but with different objectives: RNA-STRUCT-001 is a Nussinov base-pair-maximizing DP with weighted pair scores (WC −2.0, Wobble −1.0) that 'Maximizes weighted pair count (not thermodynamic MFE)' and whose 'Results indicate relative stability, not physical energy units', whereas RNA-MFE-001 is the physical Turner-2004 kcal/mol Zuker–Stiegler MFE folder; D5 added CalculateMfeStructure/PredictStructureMfe so both units share the same V/W/WM matrices"
+      evidence: "RNA-STRUCT-001 now documents the Zuker–Stiegler V/WM/W recursion over the Turner 2004 loop decomposition (kcal/mol, ViennaRNA 2.7.2 d2) with a traceback (CalculateMfeStructure/PredictStructureMfe) sharing the same V/W/WM matrices as RNA-MFE-001 (D5); the earlier Nussinov weighted-pair framing is superseded"
       confidence: high
       status: current
     - predicate: depends_on
       object: concept:rna-base-pairing
       source: rna-struct-001-evidence
-      evidence: "Must Test 1 'Base pairing correctness (Watson-Crick, Wobble)'; Base Pairing Invariants: Watson-Crick pairs A-U/U-A/G-C/C-G, Wobble G-U/U-G — the Nussinov DP maximizes over exactly these pairs"
+      evidence: "Must Test 1 'Base pairing correctness (Watson-Crick, Wobble)'; Base Pairing Invariants: Watson-Crick pairs A-U/U-A/G-C/C-G, Wobble G-U/U-G — the folding recursions pair over exactly these"
       confidence: high
       status: current
     - predicate: relates_to
       object: concept:rna-dot-bracket-notation
       source: rna-struct-001-evidence
-      evidence: "Method coverage ToDotBracket(structure) (Notation — Output format) and FromDotBracket(notation) (Parse — Input format parsing); Must Test 4 'Dot-bracket notation correctness'; Simple Hairpin expected dot-bracket ((((....))))"
+      evidence: "Method coverage ToDotBracket(length, pairs) (Notation — Output format) and ParseDotBracket(notation) (Parse — Input format parsing); Must Test 4 'Dot-bracket notation correctness'"
       confidence: high
       status: current
     - predicate: relates_to
@@ -48,150 +48,115 @@ graph:
       status: current
 ---
 
-# RNA secondary-structure prediction (Nussinov base-pair maximization + constraints)
+# RNA secondary-structure prediction (Zuker MFE traceback + stem-loop-candidate prediction)
 
 The **top-level structure-prediction umbrella** of the RNA secondary-structure family (test unit
-**RNA-STRUCT-001**, area `RnaStructure`): given an RNA sequence, predict its secondary structure by a
-**Nussinov base-pair-maximizing** dynamic program, optionally under **forced-pair constraints**, and
-convert between the structure and its [[rna-dot-bracket-notation|dot-bracket]] string. The canonical
-surface on `RnaSecondaryStructure` is `Predict(sequence)`; the record is [[rna-struct-001-evidence]],
-[[test-unit-registry]] tracks the unit, and [[algorithm-validation-evidence]] describes the artifact
-pattern.
+**RNA-STRUCT-001**, area `RnaStructure`, status **Production**): given an RNA sequence, return a secondary
+structure as base pairs and a [[rna-dot-bracket-notation|dot-bracket]] string. Two prediction paths share one
+Turner 2004 energy model (ViennaRNA 2.7.2 d2 parity): the **MFE-optimal Zuker–Stiegler traceback**
+(`CalculateMfeStructure` / `PredictStructureMfe`, MCP `rna_mfe_structure`) and the restricted **stem-loop-candidate**
+predictor `PredictStructure` (§7). The record is [[rna-struct-001-evidence]], [[test-unit-registry]] tracks the unit,
+and [[algorithm-validation-evidence]] describes the artifact pattern.
 
-## 1. What distinguishes this unit — and its relationship to RNA-MFE-001
+## 1. Relationship to RNA-MFE-001
 
-This is **not** the physical minimum-free-energy folder. It is a distinct sibling that solves the
-"predict a structure from a sequence" problem with a **different objective**:
+The two test units share one engine (the same V/W/WM matrices): [[rna-minimum-free-energy-folding|RNA-MFE-001]] is the
+**scalar** optimum ΔG° (`CalculateMinimumFreeEnergy`) and the physical-energy contract, while this unit adds the
+**structure** — the traceback whose energy equals that scalar (INV-05, deviation D5) — and the stem-loop-candidate
+predictor. They are separate units on overlapping code, not two names for one unit.
 
-| Unit | Objective | Score | Units |
-|------|-----------|-------|-------|
-| **RNA-STRUCT-001** (this) | maximize **(weighted) base-pair count** — Nussinov | WC −2.0 / wobble −1.0 | *relative stability, not physical energy* |
-| [[rna-minimum-free-energy-folding\|RNA-MFE-001]] | minimize **total free energy** — Zuker–Stiegler | Turner 2004 NN | kcal/mol (physical ΔG°) |
-
-Both live on the same `RnaSecondaryStructure` class and **share the Zuker MFE machinery**: this unit's
-**deviation D5** (2026-06-23) added `CalculateMfeStructure` / `PredictStructureMfe` (a Zuker–Stiegler
-DP traceback over the *same* V/W/WM matrices as the scalar MFE), while the greedy `Predict` /
-`PredictStructure` is kept as a fast path. So RNA-STRUCT-001 and RNA-MFE-001 are **two test units in one
-area exercising overlapping code**, not two names for one unit — correcting an earlier assumption (made
-before this artifact was ingested) that treated *RNA-STRUCT-001* as a generic alias of the MFE folder.
+The earlier framing of this unit — a **Nussinov base-pair-maximising** DP with weighted pair scores (WC −2.0 /
+wobble −1.0), `Predict` / `PredictWithConstraints` / `FromDotBracket` — is **superseded**: the Evidence now lists
+`CalculateMfeStructure` / `PredictStructureMfe`, `PredictStructure`, `ToDotBracket(length, pairs)` and `ParseDotBracket`
+as the surface, and the Zuker–Stiegler V/WM/W recursion over the Turner 2004 loop decomposition (kcal/mol) as the model.
+Nussinov & Jacobson (1980) remains a cited background reference only (the algorithm doc contrasts it with the
+repository's folding).
 
 ## 2. The algorithms
 
-- **Nussinov & Jacobson (1980)** — the O(n³) time / O(n²) space DP that **maximizes the number of base
-  pairs** over the [[rna-base-pairing|Watson-Crick + G-U wobble]] pairing set. Cannot represent
-  pseudoknots (the recurrences are pseudoknot-free by construction — a correct-by-design boundary, not
-  a bug).
-- **Weighted-pair MFE DP** — the same Nussinov recursion with **weighted** pair scores (WC **−2.0**,
-  wobble **−1.0**), maximizing weighted pair count. Its output signals **relative stability**, not
-  kcal/mol; contrast the physical Turner ΔG° of RNA-MFE-001.
-- **Stem-loop energy model** — Turner 2004 / NNDB nearest-neighbor terms (stacking, terminal AU/GU
-  +0.45 per helix end, hairpin-loop initiation for sizes 3–30 with Jacobson–Stockmayer beyond, special
-  tri/tetra/hexaloop total-energy overrides, first-mismatch bonuses UU/GA −0.9 & GG −0.8, all-C loop
-  penalty). This is the [[rna-free-energy-turner-model]] term set, shared across the family.
-- **Zuker traceback** (D5) — reconstructs the optimal structure whose energy equals
-  `CalculateMinimumFreeEnergy` for the same input (asserted across hairpin / multi-stem / multiloop).
+- **Zuker–Stiegler recursion** — `V(i,j)` (pair `i·j` closes a hairpin, stack, interior/bulge loop or multiloop),
+  `WM(i,j)` (multiloop region with ≥ 1 branch; a multiloop closed by `(i,j)` needs ≥ 2 branches: `Mclose + min_k WM(i+1,k) +
+  WM(k+1,j−1)`), `W(j)` (exterior prefix). Interior loops use the Turner 2004 int11 / int21 / int22 tables and the 1×n, 2×3 and
+  generic mismatch rules exactly as ViennaRNA `vrna_E_internal`; exterior and multiloop stems use d2 dangles / terminal mismatch;
+  multiloop `a/b/c = 9.3 / 0 / −0.9`. With NNDB-precision parameters MFE and structure equal `RNA.fold` (Evidence §12).
+- **Traceback** (D5) — re-derives at each cell which option attained the stored optimum and records a pair whenever a `V(i,j)`
+  cell is entered, so the structure's energy equals the scalar MFE (INV-05) and is pseudoknot-free (INV-06).
+- **Stem-loop-candidate assembly** — `FindStemLoops` candidates (perfect stems ≥ `minStemLength`, loops `minLoopSize..maxLoopSize`,
+  wobble allowed) combined by the exact exterior recursion `W(j) = min{W(j−1), min_c W(c.Start−1) + E(c)}` (§7).
+- **Energy terms** — [[rna-free-energy-turner-model]] (stacking, +0.45 per AU/GU end, hairpin initiation, special loops,
+  first-mismatch bonuses UU/GA −0.9, GG −0.8, all-C penalty), shared across the family.
 
 ## 3. Method surface
 
-`Predict(sequence)` (complete prediction), `PredictWithConstraints(seq, constraints)` (**forced base
-pairs** — the Mathews et al. 2004 constrained-DP class), `ToDotBracket(structure)` (structure →
-notation), `FromDotBracket(notation)` (notation → structure). The last two are the round-trip bridge to
-[[rna-dot-bracket-notation]]; structural motifs classified are stem / hairpin loop / internal loop /
-bulge / multi-loop / pseudoknot (the last **detected**, never predicted).
+`CalculateMfeStructure(seq)` / `PredictStructureMfe(seq)` (optimal fold), `PredictStructure(seq, …)` (stem-loop candidates),
+`FindStemLoops`, `ToDotBracket(length, pairs)` (notation; ViennaRNA family rendering, see [[rna-pseudoknot-detection]]),
+`ParseDotBracket(notation)` (notation → pairs) — the round-trip bridge to [[rna-dot-bracket-notation]]. Structural motifs are
+stem / hairpin loop / internal loop / bulge / multi-loop / pseudoknot (the last **detected**, never predicted here).
 
 ## 4. Worked oracles
 
 | Sequence | Expected | Note |
 |----------|----------|------|
-| `GGGGAAAACCCC` | `((((....))))`, 4-bp stem + 4-nt loop, MFE < 0 | simple hairpin |
+| `GGGGAAAACCCC` | `((((....))))`, 4-bp stem + 4-nt loop, MFE −5.28 | simple hairpin |
+| `GGGAAACCC` | MFE −1.12 | manual Turner 2004 calculation |
 | `GCGCGAAACGCGC` | GNRA (GAAA) with G-C closing → standard model + GA first-mismatch bonus −0.9 | no NNDB special entry for GNRA/C-G |
 | `GCGGAUUUAGCUCAGUUGG…GAAUUCGCA` (72 nt) | multiple stem-loops, cloverleaf, valid dot-bracket | tRNA-like |
 | `AAAAAAAAAAAA` | no pairs, MFE = 0, all-dots | A cannot pair with A |
+| `GGGAAACCCA` | −2.82 (before the d2 fix −2.22) | 3′ dangle orientation; = `RNA.eval_structure` (NNDB-precision file) |
+| `CalculateInternalLoopEnergy(2,2,'G','C','G','C','G','G','G','G')` | **+0.80** (before −1.30) | NNDB int22 = ViennaRNA 80 |
 
-Pseudoknot **detection** oracles: crossing (0,6)+(3,9) → detected; non-crossing (0,5)+(1,4) → none;
-nested (0,10)+(2,8)+(4,6) → none — the `i<k<j<l` crossing test shared with [[rna-pseudoknot-detection]].
+Pseudoknot **detection** oracles: crossing (0,6)+(3,9) → detected; non-crossing (0,5)+(1,4) → none; nested (0,10)+(2,8)+(4,6) → none —
+the `i<k<j<l` crossing test shared with [[rna-pseudoknot-detection]].
+
+Parity numbers (Evidence §12.4, 400 random 20–200-nt RNAs): against ViennaRNA's NNDB-precision parameter file the MFE equals `RNA.fold`
+on 400/400 sequences without repeated neighbours (399/400 identical structures; 1 degenerate tie); with ViennaRNA's default file the
+difference is rounding only (max 0.53, mean 0.136 kcal/mol; 343/400 identical structures).
 
 ## 5. Invariants and edge cases
 
-- **Dot-bracket balance:** openers = closers; each base in ≤ 1 pair; selected stem-loops non-overlapping.
-- **MFE sign ≤ 0** (Nussinov weighted-pair score); WC stacking always negative; loop initiation always
-  positive (destabilizing).
-- **Base pairing:** WC {A-U, U-A, G-C, C-G} + wobble {G-U, U-G} pair; all seven other combinations do
-  not (shared [[rna-base-pairing]] rule).
-- **No structure ⇒ 0:** empty `""` / null → empty structure, MFE = 0; too-short `"GC"` → no stem-loop;
-  poly-A / poly-U → no structure. **Minimum hairpin** = 3-bp stem + 3-nt loop (steric floor). Case
-  insensitive; wobble-only stems fold iff wobble enabled; invalid characters handled or rejected.
+- **Dot-bracket balance:** openers = closers; each base in ≤ 1 pair; stem-loops chosen by `PredictStructure` occupy disjoint spans.
+- **MFE sign ≤ 0**; WC stacking always negative; loop initiation always positive (destabilizing).
+- **Base pairing:** WC {A-U, U-A, G-C, C-G} + wobble {G-U, U-G} pair; all other combinations do not (shared [[rna-base-pairing]] rule).
+- **No structure ⇒ 0:** empty `""` / null → empty structure, MFE = 0; too-short `"GC"` → no stem-loop; poly-A / poly-U → no structure.
+  **Minimum hairpin** = 3 nt loop (steric floor). Case-insensitive, T read as U; N / IUPAC never pair.
 
 ## 6. Scope, limitations, relationships
 
-A [[scientific-rigor|research-grade]] predictor. Documented scope boundaries (all accepted, not bugs):
-**no pseudoknot prediction** (the O(n³) DP cannot represent crossings — detection only, via the
-[[rna-pseudoknot-detection]] primitive; the family's energy-based crossing predictor is
-[[rna-pseudoknot-prediction]]); **single sequence only** (no comparative/covariance folding); **minimum
-loop size 3** (NNDB steric constraint). Two open items are the **int21 (2,304-entry)** and **int22
-(36,864-entry)** internal-loop lookup tables — too large for inline static data, so a generic
-initiation + asymmetry + mismatch model is used instead (deviations D3/D4, BLOCKED pending an external
-data file).
+A [[scientific-rigor|research-grade]] predictor. Accepted scope boundaries (not bugs): **no pseudoknot prediction in the nested
+paths** (the O(n³) recurrences cannot represent crossings — detection via [[rna-pseudoknot-detection]]; the energy-based crossing
+predictor is [[rna-pseudoknot-prediction]]); **single sequence only** (no comparative/covariance folding); **minimum loop size 3**.
+The earlier open items D3/D4 (int21 / int22 tables "too large", BLOCKED) were **fixed** in the 2026-11 review — both tables are
+implemented from ViennaRNA 2.7.2 `intl21.h` / `intl22.h`, identical to NNDB on all canonical entries (2304/2304, 9216/9216) —
+and the deviation list is now empty. Where ViennaRNA's default file departs from NNDB (27 entries), the NNDB values are used.
 
-Within the family it is the **alternative_to** the physical [[rna-minimum-free-energy-folding|MFE
-folder]] (same problem, base-pair-max vs energy-min objective), builds on [[rna-base-pairing]], converts
-to/from [[rna-dot-bracket-notation]], consumes the [[rna-free-energy-turner-model]] stem-loop terms, and
-shares its crossing-detection test with [[rna-pseudoknot-detection]]. **No source contradictions** —
-Nussinov & Jacobson 1980, Zuker & Stiegler 1981, MIT 6.047, Turner 2004 / NNDB, and Mathews 2004 are
-mutually consistent; the only reconciliation is the RNA-STRUCT-001 ≠ RNA-MFE-001 distinction (§1),
-superseding the earlier alias assumption now that this artifact is ingested.
+Within the family it builds on [[rna-base-pairing]], converts to/from [[rna-dot-bracket-notation]], consumes the
+[[rna-free-energy-turner-model]] terms, shares its engine with [[rna-minimum-free-energy-folding|the MFE folder]] and its
+crossing test with [[rna-pseudoknot-detection]]. **No source contradictions** — Zuker & Stiegler 1981, MIT 6.047, Turner 2004 / NNDB,
+Mathews 2004 and ViennaRNA 2.7.2 are mutually consistent; the Evidence records where the ViennaRNA default file differs from NNDB.
 
 ## 7. Implementation surface (RNA-STRUCT-001 primary spec)
 
-The canonical algorithm spec is `docs/algorithms/RnaStructure/RNA_Secondary_Structure.md`; the code lives
-in `RnaSecondaryStructure` in `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs`
-(Implementation Status **Production**). The spec pins the concrete method surface behind the Evidence-level
-`Predict` / `PredictWithConstraints` / `ToDotBracket` / `FromDotBracket` naming as **two prediction paths
-over the same Turner 2004 model** plus the greedy candidate generator:
+The canonical algorithm spec is `docs/algorithms/RnaStructure/RNA_Secondary_Structure.md`; the code lives in
+`RnaSecondaryStructure` in `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs` (status **Production**):
 
-- **`CalculateMfeStructure(string rnaSequence, int minLoopSize = 3)` → `MfeStructure`** — the
-  **MFE-optimal** fold. Fills the V/W/WM matrices via the shared `FillDp` routine (identical to
-  [[rna-minimum-free-energy-folding|`CalculateMinimumFreeEnergy`]], but into non-pooled arrays that
-  survive the fill) then runs the **Zuker–Stiegler (1981) traceback**, recording a base pair whenever a
-  `V(i,j)` cell is entered. Returns `sequence`, dot-bracket, base-pair tuples, and energy `W(0,n−1)`.
-- **`PredictStructureMfe(string, int minLoopSize = 3)` → `SecondaryStructure`** — the same MFE-optimal
-  fold wrapped in the `SecondaryStructure` record shape (the optimal counterpart of `PredictStructure`);
-  because the optimum is pseudoknot-free (INV-06), its `Pseudoknots` field is empty.
-- **`PredictStructure(string, int minLoopSize = 3, int minStemLength = 3, int maxLoopSize = 10)` →
-  `SecondaryStructure`** — the **greedy** fast path (unchanged by the D5 traceback): enumerate candidate
-  stem-loops with `FindStemLoops`, sort by `TotalFreeEnergy`, greedily select non-overlapping candidates
-  (a chosen stem-loop marks every position in its `Start..End` span as used → **position-based** overlap
-  rejection), emit dot-bracket, sum energies, and run a residual `DetectPseudoknots` over the surviving
-  set. Its reported energy is a **stem-loop sum, not the DP optimum** (INV-03), so it can be above the true
-  MFE — use the MFE path when optimality matters.
-- **`FindStemLoops(string, int, int, int, bool allowWobble)`** — the greedy candidate generator;
-  `PredictStructure` does not override `allowWobble`, which **defaults `true`**, so the default predictor
-  admits G-U wobble stems (ASM-02).
+- **`CalculateMfeStructure(string rnaSequence, int minLoopSize = 3)` → `MfeStructure`** — the **MFE-optimal** fold: fills V/W/WM via the
+  shared `FillDp` (identical to [[rna-minimum-free-energy-folding|`CalculateMinimumFreeEnergy`]], into non-pooled arrays that survive the
+  fill) then runs the Zuker–Stiegler traceback. Returns sequence, dot-bracket, base pairs and energy `W(0,n−1)`.
+- **`PredictStructureMfe(string, int minLoopSize = 3)` → `SecondaryStructure`** — the same fold in the `SecondaryStructure` record shape;
+  its `Pseudoknots` field is empty (INV-06).
+- **`PredictStructure(string, int minLoopSize = 3, int minStemLength = 3, int maxLoopSize = 10)` → `SecondaryStructure`** — the
+  **stem-loop-candidate** predictor: `FindStemLoops` candidates, each scored in context, combined by the exact exterior recursion; the
+  former greedy energy-sorted overlap-marking pass (which could select destabilising stem-loops) is **gone**. Chosen spans are disjoint, so
+  `Pseudoknots` is always empty; the reported `MinimumFreeEnergy` is `CalculateFreeEnergy` of the returned structure (≤ 0, ≥ the global
+  MFE; the search space has no multiloops / bulges / interior loops). A candidate with ΔG ≥ 0 in context is never selected.
+- **`FindStemLoops(string, int, int, int, bool allowWobble)`** — candidate generator (`allowWobble` defaults `true`, ASM-02).
 
-**Parameters** (greedy path): `minStemLength = 3` (min paired positions retained), `minLoopSize = 3`
-(min hairpin loop, **clamped up to 3** if smaller), `maxLoopSize = 10` (max scanned hairpin loop).
-Empty input short-circuits to an empty `SecondaryStructure` (empty strings/collections, energy 0) with no
-separate alphabet validation.
+**`SecondaryStructure` record contract** — `Sequence` (uppercased, INV-01), `DotBracket` (`(`/`)`/`.` only, length = `Sequence.Length`,
+INV-02), `BasePairs` ordered by ascending 5′ position (INV-04), `StemLoops`, `Pseudoknots`, `MinimumFreeEnergy`. **INV-05**
+`CalculateMfeStructure(s).FreeEnergy == CalculateMinimumFreeEnergy(s)`; **INV-06** the traceback structure is pseudoknot-free.
 
-**`SecondaryStructure` record contract** — `Sequence` (uppercased input, INV-01), `DotBracket`
-(`(`/`)`/`.` only, **length == `Sequence.Length`**, INV-02), `BasePairs` (`IReadOnlyList<BasePair>`
-ordered by **ascending 5′ position**, INV-04), `StemLoops` (selected non-overlapping), `Pseudoknots`
-(crossing groups detected *after* selection — residual only, since greedy overlap-marking usually
-eliminates crossings first), `MinimumFreeEnergy` (`Σ selected StemLoop.TotalFreeEnergy`, INV-03).
+**Complexity** — `PredictStructure` is `O(C + h·n)` (each of `h` candidates scored in context in O(n)), `O(n + h + b)` space; the MFE
+traceback is the `O(n³)` fill plus an `O(n²)`-order traceback in `O(n²)` space (baseline in `RnaSecondaryStructure_MFE_Benchmark`).
 
-**Invariants** the spec asserts: **INV-05** — `CalculateMfeStructure(s).FreeEnergy ==
-CalculateMinimumFreeEnergy(s)` (the traceback mirrors the fill exactly, so the reconstructed structure's
-energy equals the scalar MFE); **INV-06** — the traceback structure is **pseudoknot-free** (the Zuker
-recurrences only nest or juxtapose helices).
-
-**Complexity** — greedy `PredictStructure` is `O(C + h log h)` plus the `FindStemLoops` candidate search
-(`h` candidates, `b` selected pairs) in `O(h + b)` space; the MFE `CalculateMfeStructure` /
-`PredictStructureMfe` is the `O(n³)` fill + an `O(n²)`-order traceback pass over the already-filled
-matrices in `O(n²)` space (same asymptotic class as `CalculateMinimumFreeEnergy`; baseline in
-`RnaSecondaryStructure_MFE_Benchmark`).
-
-**Not implemented** (accepted scope, not bugs): pseudoknotted optima (the `O(n³)` recurrences are
-pseudoknot-free by construction → dedicated pseudoknot folders [[rna-pseudoknot-prediction]]); comparative
-/ consensus secondary-structure prediction (no in-class alternative). These refine — they do not
-contradict — the Evidence material; the spec and Evidence agree on the base-pairing rule, the Zuker
-traceback (D5), the dot-bracket output, and the pseudoknot-detection-only boundary.
+**Not implemented** (accepted scope): pseudoknotted optima in these paths (→ [[rna-pseudoknot-prediction]]); comparative / consensus
+prediction; modified bases.

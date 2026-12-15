@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateCoverage",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3124",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3145",
   "description": "Aligns each read to the reference and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read, both strands by default as Bowtie 2/BWA; includeReverseComplement=false = forward only). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive DP within pigeonhole seed windows): read gaps = deletions and reference gaps = insertions with affine cost open + n·extend (--rdg 5,3 / --rfg 5,3), quality-aware mismatch (--mp 6,2), --np 1, N ceiling 0.15·L, no gap within gapBarrier (--gbar 4) positions of a read end, valid iff score ≥ scoreMin (--score-min, default L,-0.6,-0.6 end-to-end, G,20,8 local); local mode soft-clips (--ma 2). placementMode 'ungapped' (explicit opt-out): end-to-end without gaps at the minimum-Hamming position (placed when ≥ minOverlap bases match). Only aligned (M) columns count towards depth; deletion columns only with includeDeletions (samtools depth -J). Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best scores; constant Q40 when no qualities); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).",
   "inputSchema": {
     "type": "object",

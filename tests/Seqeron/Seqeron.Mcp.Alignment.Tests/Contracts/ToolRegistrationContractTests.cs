@@ -24,6 +24,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "assemble_de_bruijn_multik",
         "assemble_de_bruijn_spades",
         "fit_spades_coverage_model",
+        "correct_reads_bayes_hammer",
         "assemble_olc",
         "assemble_string_graph",
         "assembly_stats",
@@ -120,5 +121,6 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "string_graph_stats",
         "assemble_idba_ud",
         "process_sga_string_graph",
+        "process_sga_asqg",
     };
 }

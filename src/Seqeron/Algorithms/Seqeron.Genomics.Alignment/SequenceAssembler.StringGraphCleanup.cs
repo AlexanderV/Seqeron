@@ -248,6 +248,19 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary>A graph given directly as oriented unit nodes (node 2u / 2u+1 = unit forward / reverse complement) with their edges: the <c>ProcessSgaStringGraph</c> model after <c>Bigraph::simplify</c>.</summary>
+        private CompactGraph(string[] seq, long[] coverage, List<CEdge>[] outs)
+        {
+            Strands = 2;
+            Units = coverage.Length;
+            Seq = seq;
+            Coverage = coverage;
+            Out = outs;
+            Dead = new bool[Units];
+        }
+
+        public static CompactGraph FromUnits(string[] seq, long[] coverage, List<CEdge>[] outs) => new(seq, coverage, outs);
+
         public int InDegree(int unitNode)
         {
             int n = 0;

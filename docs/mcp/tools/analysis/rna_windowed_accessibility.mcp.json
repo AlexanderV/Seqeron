@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateWindowedPartition",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs#L75",
   "description": "RNAplfold local partition function (Turner 2004): window-averaged probability that the u-nucleotide region ending at each position is unpaired (-W, -L, -u) and window-averaged base-pair probabilities.",
   "inputSchema": {
     "type": "object",

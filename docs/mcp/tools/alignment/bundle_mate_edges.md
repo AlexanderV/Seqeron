@@ -18,7 +18,7 @@ Edge bundling of Huson, Reinert & Myers 2002 (section 2.2) for the mate-edges be
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2156](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2156)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2177](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2177)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

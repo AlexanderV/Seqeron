@@ -29,7 +29,7 @@ regions are averaged over different numbers of windows). `W` larger than the seq
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.WindowedPartition.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs)
+- Source: [RnaSecondaryStructure.WindowedPartition.cs#L75](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs#L75)
 - Algorithm: [Turner_McCaskill_Partition_Function.md](../../../algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md)
 - Evidence: [RNA-ACCESS-001-Evidence.md](../../../Evidence/RNA-ACCESS-001-Evidence.md)
 

@@ -43,10 +43,13 @@
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_heuristic_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_nceil_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_chain_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_index_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_nasw_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_align_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\miniprot_aflt_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\miniprot_nosplice_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ties_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_onemm_oracle.jsonl" />
@@ -58,6 +61,8 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ungapped_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_ee_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_local_oracle.jsonl" />
+    <!-- ASSEMBLY-COVER-001 (B10 R8-WP2, F740): Bowtie 2 pair with one mate rejected by the N / score / length filter (bowtie2_heuristic_oracle.py genpairs_filt). -->
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_filtered_oracle.jsonl" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R4-WP11a, A21-38): Quake int and gc oracle rows (tools/review/oracles/B10/quake_gc_int_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_int_counts.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_model.jsonl" />
@@ -76,6 +81,9 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r6_topology_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\spades_r6_red_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r6_ctc_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r7_cbr_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r7_rcc_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r7_mfec_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />
@@ -97,6 +105,11 @@
     <EmbeddedResource Include="TestData\Assembly\idba_scaffold_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\idba_pipeline_ud_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sga_remodel_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R8-WP2, F744): SGA Bigraph::simplify / merge on the ProcessSgaStringGraph model (tools/review/oracles/B10/sga_simplify_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\sga_simplify_oracle.jsonl" />
+    <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R8-WP2, F745): SGA SGSmoothingVisitor on the graph model (tools/review/oracles/B10/sga_smooth_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\sga_smooth_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\sga_asqg_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_single_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\pebble_jumps_oracle.jsonl.gz" />
@@ -113,6 +126,9 @@
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson_biconnected_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_explicit_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_readorder_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_readstarts_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_nodes_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
@@ -134,6 +150,7 @@
     <EmbeddedResource Include="TestData\Assembly\nucmer_sam_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\promer_prepro_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\promer_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\show_coords_oracle.jsonl" />
     <!-- ASSEMBLY-COMPARE-001 (B10 R4-WP11a, A21-40): dnadiff .report text oracle rows (tools/review/oracles/B10/dnadiff_report_format_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\dnadiff_report_format_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_stddev_oracle.jsonl" />
@@ -153,6 +170,8 @@
     <EmbeddedResource Include="TestData\Assembly\show_snps_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quast_wp6_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\minhash_assembly_oracle.jsonl" />
+    <!-- ASSEMBLY-DBG-001 (B10 R8-WP3, F750-F754): SPAdes BayesHammer rows (tools/review/oracles/B10/bayeshammer_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\bayeshammer_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_genome_oracle.jsonl" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_cleanup_oracle.jsonl.gz" />

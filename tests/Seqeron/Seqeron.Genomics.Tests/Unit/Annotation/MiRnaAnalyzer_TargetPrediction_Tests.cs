@@ -1003,7 +1003,8 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     // window unpaired probability from the Turner-2004 McCaskill partition function. The expected
     // value is recomputed INDEPENDENTLY from CalculateRegionUnpairedProbability + the verbatim
     // Agarwal_2015_parameters.txt SA row (8mer: coeff -0.115, min -4.356, max -0.661), so it would
-    // fail a wrong coefficient, a wrong window, or an MFE-as-accessibility implementation.
+    // fail a wrong coefficient, a wrong window, or an MFE-as-accessibility implementation. Since WP-R5-1 the
+    // value is the real RNAplfold -L 40 -W 80 -u 20 column 14 (CalculateWindowedUnpairedProbabilities).
     [Test]
     public void ScoreTargetSiteContextPlusPlus_SA_8mer_MatchesHandDerivedAccessibility()
     {
@@ -1011,20 +1012,14 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         string mrna = "GGGGCCCCGGGGCCCCGGGG" + "CUACCUCA" + "GGGGCCCCGGGGCCCCGGGG";
         var site = FindTargetSites(mrna, Let7a, minScore: 0.0).First(s => s.Type == TargetSiteType.Seed8mer);
 
-        // Independently reproduce the SA local-context computation (getSA_contribution semantics):
-        // 8mer ⇒ no utrStart decrement; row read = utrStart+7 ⇒ windowEnd0 = Start+7; window L=14.
+        // Independently reproduce the SA value (getSA_contribution semantics): 8mer ⇒ no utrStart decrement; row read =
+        // utrStart+7 ⇒ 0-based y = Start+7; column l = 14 of RNAplfold -L 40 -W 80 -u 20 on the WHOLE UTR.
         string seq = mrna.ToUpperInvariant().Replace('T', 'U');
-        const int W = 80, U = 14, RowOff = 7;
-        int windowEnd0 = (site.Start + 1) + RowOff - 1;     // 1-based utrStart+7, back to 0-based
-        int windowStart0 = windowEnd0 - U + 1;
-        int contextStart = Math.Max(0, windowEnd0 - (W - U) / 2 - U + 1);
-        contextStart = Math.Min(contextStart, windowStart0);
-        int contextEnd = Math.Min(seq.Length - 1, contextStart + W - 1);
-        contextStart = Math.Max(0, contextEnd - W + 1);
-        string context = seq.Substring(contextStart, contextEnd - contextStart + 1);
-        int localWindowEnd = windowEnd0 - contextStart;
+        int windowEnd0 = site.Start + 7;
         double plfold = Seqeron.Genomics.Analysis.RnaSecondaryStructure
-            .CalculateRegionUnpairedProbability(context, localWindowEnd, U);
+            .CalculateWindowedUnpairedProbabilities(seq, 80, 40, 20)[windowEnd0][13];
+        // ViennaRNA 2.8 RNA.pfl_fold_up(seq, 20, 80, 40)[28][14] = 1.8195e-10 (library 2.175e-10; old single-window estimate 8.2e-10).
+        Assert.That(plfold, Is.EqualTo(1.8195e-10).Within(1.8195e-10 * 0.25));
         double log10 = Math.Log10(plfold);
         // Verbatim SA row for 8mer (Agarwal_2015_parameters.txt): coeff -0.115, min -4.356, max -0.661.
         double expectedSa = -0.115 * ((log10 - (-4.356)) / ((-0.661) - (-4.356)));

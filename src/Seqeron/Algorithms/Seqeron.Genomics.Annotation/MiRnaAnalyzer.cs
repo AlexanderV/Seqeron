@@ -847,7 +847,7 @@ public static partial class MiRnaAnalyzer
     /// <param name="SRna1Contribution">Sum of sRNA1A/C/G indicator contributions (0 if miRNA nt1 = U).</param>
     /// <param name="SRna8Contribution">Sum of sRNA8A/C/G indicator contributions (0 if miRNA nt8 = U).</param>
     /// <param name="Site8Contribution">Sum of Site8A/C/G contributions (only 7mer-A1 / 6mer; else 0).</param>
-    /// <param name="SaContribution">coeff(SA) × scaled(log10 of the unpaired probability of the 14-nt window centred on the match to miRNA nt 7–8). The probability is <see cref="ContextPlusPlusInputs.PlfoldUnpairedProbability"/> when supplied (exactly TargetScan's value), otherwise an estimate from the Turner-2004 McCaskill partition function on one 80-nt window (not RNAplfold's 40-nt-span window average — it can differ from TargetScan by several log10 units). 0 (and listed as omitted) when the window does not fit the 3'UTR or the probability is 0.</param>
+    /// <param name="SaContribution">coeff(SA) × scaled(log10 of the unpaired probability of the 14-nt window centred on the match to miRNA nt 7–8). The probability is <see cref="ContextPlusPlusInputs.PlfoldUnpairedProbability"/> when supplied (exactly TargetScan's value), otherwise computed by the library's RNAplfold <c>-W 80 -L 40 -u</c> (windowed Turner-2004 McCaskill, <see cref="RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities"/>), which reproduces TargetScan's value up to the Turner parameter-file precision. 0 (and listed as omitted) when the window does not fit the 3'UTR or the probability is 0.</param>
     /// <param name="ThreePrimePairingContribution">coeff(3P_score) × scaled(3' supplementary-pairing raw score). Computed from miRNA + 3'UTR.</param>
     /// <param name="MinDistContribution">coeff(Min_dist) × scaled(log10 distance to nearest 3'UTR end). Computed from the 3'UTR.</param>
     /// <param name="Len3UtrContribution">coeff(Len_3UTR) × scaled(log10 3'UTR length). Computed from the 3'UTR.</param>
@@ -917,7 +917,7 @@ public static partial class MiRnaAnalyzer
     /// <param name="Ta">Target-site abundance (log10 site count; min-max scaled). Overrides the bundled TargetScan 7.0 value (see <see cref="TryGetTargetScanTaSps"/>; <see cref="ComputeTa3Utr"/> computes it from your own 3'UTR set). <c>null</c> ⇒ the bundled value for the seed region.</param>
     /// <param name="OrfLength">ORF (CDS) length in nucleotides (log10-transformed, then min-max scaled). Overrides the length derived from <paramref name="OrfSequence"/>.</param>
     /// <param name="Orf8mCount">Count of cognate 8mer sites in the ORF (used raw, no scaling). Overrides the count derived from <paramref name="OrfSequence"/>.</param>
-    /// <param name="PlfoldUnpairedProbability">Optional exact RNAplfold accessibility value for the site — the number TargetScan reads in <c>getSA_contribution</c>: row <c>utrStart + 7</c> (7mer-A1: <c>utrStart + 6</c>; 1-based seed-match start), column <c>l=14</c> of the <c>_lunp</c> file written by <c>RNAplfold -L 40 -W 80 -u 20</c> on the whole 3'UTR. When supplied (&gt; 0) it replaces the library's own SA estimate, so SA equals TargetScan's. <c>null</c> ⇒ the library estimates it (one 80-nt McCaskill window, no 40-nt span limit, no window averaging — an approximation of RNAplfold, see the algorithm doc).</param>
+    /// <param name="PlfoldUnpairedProbability">Optional exact RNAplfold accessibility value for the site — the number TargetScan reads in <c>getSA_contribution</c>: row <c>utrStart + 7</c> (7mer-A1: <c>utrStart + 6</c>; 1-based seed-match start), column <c>l=14</c> of the <c>_lunp</c> file written by <c>RNAplfold -L 40 -W 80 -u 20</c> on the whole 3'UTR. When supplied (&gt; 0) it replaces the library's own RNAplfold computation, so SA equals TargetScan's bit for bit. <c>null</c> ⇒ the library computes it with its windowed RNAplfold engine (<c>-W 80 -L 40 -u 14</c>).</param>
     /// <param name="Conservation">Multi-species conservation input (a phylogenetic tree + the set of species in which the site is conserved; the per-site-type PCT sigmoid parameters default to the bundled TargetScan 7.0 tables). When supplied, the library computes the Friedman et al. (2009) branch-length score (Bls) and the resulting PCT value, then applies the bundled Agarwal et al. (2015) PCT coefficient. <c>null</c> ⇒ PCT stays an honest residual.</param>
     /// <param name="OrfSequence">The transcript's ORF (CDS) sequence (RNA or DNA, any case; aligned rows with <c>-</c>/<c>.</c> gaps are accepted). Len_ORF and ORF8m are then derived as TargetScan's <c>targetscan_count_8mers.pl</c> does: gaps removed, length = remaining characters; ORF8m = number of non-overlapping, case-insensitive occurrences of reverse_complement(seed region nt 2–8) + "A" (the 8mer site) on the given strand (see <see cref="CountTargetScanOrf8merSites"/>). <see cref="OrfLength"/> / <see cref="Orf8mCount"/>, when supplied, take precedence. <c>null</c> ⇒ both features stay residual unless supplied directly.</param>
     public readonly record struct ContextPlusPlusInputs(
@@ -1100,6 +1100,8 @@ public static partial class MiRnaAnalyzer
     private const int SaRowOffsetDownstream = 7;      // grep -A7 → the row 7 nt 3' of utrStart
     // RNAplfold local-fold parameters used by runRNAplfold_all_UTRs: "RNAplfold -L 40 -W 80 -u 20".
     private const int SaPlfoldWindowSize = 80;        // -W (sliding-window averaging size)
+    private const int SaPlfoldMaxSpan = 40;           // -L (maximum base-pair span)
+    private const int SaPlfoldMargin = 2;             // flanking nt that make the sub-sequence cut exact (dangles / mismatch / special-GU closure read 2 nt outside a pair)
 
     // Number of flanking nucleotides used for the local-AU feature (getLocalAU_contribution
     // extracts 30 nt up- and downstream of the site).
@@ -1121,9 +1123,9 @@ public static partial class MiRnaAnalyzer
     /// Site8 identity (7mer-A1 / 6mer), 3' supplementary pairing (3P_score), Min_dist, Len_3UTR and
     /// Off6m. Structural accessibility (SA) uses a caller-supplied RNAplfold value
     /// (<see cref="ContextPlusPlusInputs.PlfoldUnpairedProbability"/>) when given; otherwise it is
-    /// estimated with the Turner-2004 McCaskill partition function on one 80-nt window
-    /// (<see cref="RnaSecondaryStructure.CalculateRegionUnpairedProbability"/>), which approximates
-    /// RNAplfold (no 40-nt span limit, no averaging over windows).
+    /// computed by the library's RNAplfold <c>-W 80 -L 40 -u 14</c>
+    /// (<see cref="RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities"/>: window-averaged Turner-2004
+    /// McCaskill with the 40-nt span limit), TargetScan's own algorithm.
     /// </para>
     /// <para>
     /// SPS and TA_3UTR come from the bundled TargetScan 7.0 table for the miRNA's seed region
@@ -1618,11 +1620,11 @@ public static partial class MiRnaAnalyzer
     // last row. A missing / zero / NA value ("! $plfold") gives contribution 0. Otherwise
     // log10(plfold) is min-max scaled by the site-type SA coefficient.
     // The value itself is either caller-supplied (an RNAplfold _lunp value → identical to TargetScan)
-    // or estimated here by the Turner-2004 McCaskill partition function on ONE 80-nt window centred
-    // on the 14-nt region (RnaSecondaryStructure.CalculateRegionUnpairedProbability). The estimate is
-    // NOT RNAplfold: RNAplfold averages the window partition functions of every 80-nt window that
-    // holds the region and limits base pairs to a 40-nt span; the canonical partition function has
-    // no span limit, so that average cannot be computed here (request to RNA-STRUCT, see report).
+    // or computed here by the real RNAplfold algorithm on the shared McCaskill engine
+    // (RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(utr, W = 80, L = 40, u = 14),
+    // see WindowedRegionUnpairedProbability): window-averaged over every 80-nt window holding the
+    // region, base pairs limited to a 40-nt span. It equals RNAplfold -L 40 -W 80 -u 20 up to the
+    // parameter-file precision of the Turner tables.
     // Sources: targetscan_70_context_scores.pl getSA_contribution / runRNAplfold_all_UTRs;
     // RNAplfold man page + Bernhart et al. (2006) Bioinformatics 22:614; Agarwal et al. (2015)
     // eLife 4:e05005 Fig 4A ("log10 value of the unpaired probability for a 14-nt region centered
@@ -1654,7 +1656,7 @@ public static partial class MiRnaAnalyzer
             if (utrStart1 < 1 || windowStart0 < 0)
                 return 0.0; // the l = 14 column is NA on rows < 14 → plfold "NA" → 0 (SA omitted)
 
-            plfold = LocalRegionUnpairedProbability(mrna, windowStart0, windowEnd0);
+            plfold = WindowedRegionUnpairedProbability(mrna, windowEnd0, SaUnpairedWindowLength);
         }
 
         // perl: if (! $plfold || $plfold eq "NA") { return 0; }
@@ -1674,29 +1676,28 @@ public static partial class MiRnaAnalyzer
     }
 
     /// <summary>
-    /// Probability that the region [<paramref name="windowStart0"/>..<paramref name="windowEnd0"/>]
-    /// (0-based, inclusive) is entirely unpaired, from the Turner-2004 McCaskill partition function
-    /// (canonical <see cref="RnaSecondaryStructure.CalculateRegionUnpairedProbability"/>, Z_open/Z),
-    /// folded over a local context of W = max(80, region length) nt centred on the region and clamped
-    /// to the sequence — the RNAplfold <c>-W 80</c> local-folding window used by TargetScan
-    /// (<c>runRNAplfold_all_UTRs</c>; Bernhart et al. 2006). Caller guarantees the region is in range.
+    /// RNAplfold <c>-W 80 -L 40 -u</c> unpaired probability of the <paramref name="regionLength"/>-nt region ENDING at
+    /// 0-based <paramref name="regionEnd0"/> (<c>_lunp</c> row regionEnd0 + 1, column regionLength), i.e.
+    /// <c>RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(mrna, 80, 40, u)[regionEnd0][u − 1]</c>.
     /// </summary>
-    private static double LocalRegionUnpairedProbability(string mrna, int windowStart0, int windowEnd0)
+    /// <remarks>
+    /// Exactness of the sub-sequence cut: that value is the mean, over the windows of size W that contain the region
+    /// [e − u + 1, e], of the window's unpaired probability; those windows start in [e − W + 1, e − u + 1], so they lie
+    /// inside [e − W + 1, e − u + W] (clamped to the UTR). Each window's partition function reads, besides its own
+    /// nucleotides, only the 2 neighbours outside each pair (dangles, terminal mismatch, special-GU-closure hairpin
+    /// bonus), so folding that span plus 2 flanking nt per side reproduces every one of these windows and no other
+    /// window containing the region. Verified numerically against the whole-UTR result (1228 (site, UTR) cases, UTRs 20-1500 nt,
+    /// positions at both ends): max |Δ| 2e-14 with the 2-nt margin (0 nt: 3e-2, 1 nt: 1e-5). The cost is independent of the UTR
+    /// length (≈ 10 ms per site) instead of ≈ 0.5 s for folding a 3-kb UTR whole.
+    /// </remarks>
+    internal static double WindowedRegionUnpairedProbability(string mrna, int regionEnd0, int regionLength)
     {
-        int regionLength = windowEnd0 - windowStart0 + 1;
-        int foldWindow = Math.Max(SaPlfoldWindowSize, regionLength);
-
-        // Local fold context: up to W nt centred on the region, clamped to the sequence. RNAplfold
-        // averages over length-W windows; folding this local context captures the local
-        // accessibility of the region (a base can only pair within the local window).
-        int contextStart = Math.Max(0, windowEnd0 - (foldWindow - regionLength) / 2 - regionLength + 1);
-        contextStart = Math.Min(contextStart, windowStart0);
-        int contextEnd = Math.Min(mrna.Length - 1, contextStart + foldWindow - 1);
-        contextStart = Math.Max(0, contextEnd - foldWindow + 1);
-        string context = mrna.Substring(contextStart, contextEnd - contextStart + 1);
-        int localWindowEnd = windowEnd0 - contextStart;
-
-        return RnaSecondaryStructure.CalculateRegionUnpairedProbability(context, localWindowEnd, regionLength);
+        int first = Math.Max(0, regionEnd0 - SaPlfoldWindowSize + 1 - SaPlfoldMargin);
+        int last = Math.Min(mrna.Length - 1, regionEnd0 + SaPlfoldWindowSize - regionLength + SaPlfoldMargin);
+        double[][] up = RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(
+            mrna.Substring(first, last - first + 1), SaPlfoldWindowSize, SaPlfoldMaxSpan, regionLength);
+        double p = up[regionEnd0 - first][regionLength - 1];
+        return double.IsNaN(p) ? 0.0 : p;
     }
 
     // ── Generic min-max scaling (getAgarwalContribution) ──────────────────────────────────
@@ -3905,19 +3906,19 @@ public static partial class MiRnaAnalyzer
     }
 
     /// <summary>
-    /// Structural accessibility of a target site: the equilibrium probability that every
-    /// nucleotide of [<paramref name="siteStart"/>..<paramref name="siteEnd"/>] (0-based, inclusive)
-    /// is unpaired, P = Z_open/Z from the Turner-2004 McCaskill partition function (canonical
-    /// <see cref="RnaSecondaryStructure.CalculateRegionUnpairedProbability"/>), folded over a local
-    /// RNAplfold-style context of W = max(80, site length) nt centred on the site (TargetScan runs
-    /// <c>RNAplfold -W 80</c>; Bernhart et al. 2006).
+    /// Structural accessibility of a target site: the probability that every nucleotide of
+    /// [<paramref name="siteStart"/>..<paramref name="siteEnd"/>] (0-based, inclusive) is unpaired,
+    /// computed with the RNAplfold local-folding semantics TargetScan uses (<c>RNAplfold -W 80 -L 40 -u</c> = site length;
+    /// Bernhart, Hofacker, Stadler 2006, Bioinformatics 22:614): the Turner-2004 McCaskill probability is averaged over
+    /// every 80-nt window that holds the site, with base pairs limited to a 40-nt span
+    /// (<see cref="RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities"/>; ViennaRNA <c>RNA.pfl_fold_up(seq, u, 80, 40)</c>).
     /// 1 = fully accessible, 0 = always paired.
     /// </summary>
     /// <remarks>
     /// Returns 0 for empty input or an out-of-range site (start &lt; 0, end ≥ length, start &gt; end).
-    /// DNA input (T) and lower case are accepted. RNAplfold additionally limits base-pair span to
-    /// L = 40 and averages over all W-windows covering the site; here the single centred window is
-    /// folded without a span limit (same approach as the context++ SA feature).
+    /// DNA input (T) and lower case are accepted. RNAplfold cannot report a region longer than its window
+    /// (<c>-u</c> ≤ W = 80), so a site longer than 80 nt falls back to the canonical whole-sequence
+    /// <see cref="RnaSecondaryStructure.CalculateRegionUnpairedProbability"/> (no window average, no span limit).
     /// </remarks>
     public static double CalculateSiteAccessibility(string mRnaSequence, int siteStart, int siteEnd)
     {
@@ -3925,7 +3926,10 @@ public static partial class MiRnaAnalyzer
             return 0;
 
         string mrna = SequenceCase.ToUpperRna(mRnaSequence);
-        return LocalRegionUnpairedProbability(mrna, siteStart, siteEnd);
+        int length = siteEnd - siteStart + 1;
+        return length <= SaPlfoldWindowSize
+            ? WindowedRegionUnpairedProbability(mrna, siteEnd, length)
+            : RnaSecondaryStructure.CalculateRegionUnpairedProbability(mrna, siteEnd, length);
     }
 
     #endregion

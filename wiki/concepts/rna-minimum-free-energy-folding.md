@@ -4,14 +4,15 @@ title: "RNA minimum-free-energy folding (Zuker–Stiegler dynamic programming)"
 tags: [rna, algorithm]
 mcp_tools:
   - minimum_free_energy
+  - rna_mfe_structure
 sources:
   - docs/Evidence/RNA-MFE-001-Evidence.md
   - docs/Evidence/RNA-PARTITION-001-Evidence.md
   - docs/Evidence/RNA-STRUCT-001-Evidence.md
   - docs/algorithms/RnaStructure/Minimum_Free_Energy.md
-source_commit: 2a42d224e78fd25e3f3a57b67a817e628ba2e33c
+source_commit: 34cb07b19
 created: 2026-07-10
-updated: 2026-07-16
+updated: 2026-12-09
 graph:
   relationships:
     - predicate: relates_to
@@ -61,10 +62,12 @@ MFE folding is solved by **dynamic programming** — the **Zuker & Stiegler (198
 same scheme ViennaRNA's MFE fold is derived from. Exposed on `RnaSecondaryStructure`:
 
 - `CalculateMinimumFreeEnergy(seq)` — the **exact DP optimum** ΔG°37 (kcal/mol) of the implemented
-  energy model.
-- `PredictStructure(seq)` — a concrete fold as a dot-bracket structure + its base pairs, produced by a
-  **greedy stem-loop assembly** (NOT the DP traceback), so its reported energy can be **above** the true
-  MFE; for the optimal score use `CalculateMinimumFreeEnergy` (see §6).
+  energy model (Turner 2004 with ViennaRNA `RNAfold` d2 parity).
+- `CalculateMfeStructure(seq)` / `PredictStructureMfe(seq)` — the optimal fold itself by **DP traceback**
+  (dot-bracket + base pairs + `FreeEnergy` = the scalar MFE; MCP `rna_mfe_structure`).
+- `PredictStructure(seq)` — a *different, restricted* contract: the exact optimum over combinations of
+  isolated **exterior-loop stem-loop candidates** (no multiloops / interior loops), so its energy is
+  **≥ the true MFE**; for the optimal fold use the traceback entry points (see §6).
 
 The structure is **decomposed into distinct loop types**, and the total free energy is the *sum* of
 their local contributions:
@@ -110,8 +113,8 @@ hairpin initiation(6) +5.4. (Helix −6.01 + loop +4.6 = −1.41.)
   optimum is never positive.
 - **INV-02 (suffix monotonicity):** `MFE(s) ≤ MFE(prefix of s)` — extending a sequence only adds
   folding options (monotonic non-increase under suffix extension).
-- **INV-03 (engine agreement):** the optimized DP and the classic O(n³) baseline return identical
-  scores under the comparable simplified pair-energy model (benchmark equality across all lengths).
+- **INV-03 (determinism):** repeated evaluation of the same sequence yields the identical value (the DP
+  has no randomness; the former classic fixed-per-pair baseline it was once compared with is removed).
 - **No structure ⇒ 0:** empty / null input, an unfoldable homopolymer (`AAAAAAAA` — no complementary
   bases), and any sequence **shorter than `minLoopSize + 2`** (e.g. `GCGC`, length < 5) all return
   **MFE = 0**. A hairpin must enclose **≥ 3** unpaired nt; pairs `(i, j)` with `j − i − 1 < 3` cannot
@@ -127,23 +130,26 @@ Boltzmann-weighted **ensemble** counterpart (a probability distribution over all
 probabilities rather than one optimum). By contrast [[rna-free-energy-turner-model]] only **scores** a
 *given* structure with the Turner terms this folder consumes, and [[rna-dot-bracket-notation]] only
 **parses/validates** the notation this folder emits. Both this folder and the McCaskill ensemble
-search only **nested (pseudoknot-free)** structure space; the crossing-helix extension —
+([[turner-mccaskill-partition-function]], the same Turner model with temperature rescaling) search only
+**nested (pseudoknot-free)** structure space; the crossing-helix extension —
 **pseudoknots** — is [[rna-pseudoknot-prediction]] (RNA-PKPREDICT-001), which **depends on** this
 folder both as its fallback baseline (`FreeEnergy ≤ CalculateMfeStructure().FreeEnergy`) and to fold
-its internal loops.
+its internal loops. An optional `temperature` (K) rescales every Turner parameter with its enthalpy
+(ViennaRNA `md.temperature`; NNDB enthalpies for the NNDB-only terms) — see the algorithm doc ASM-02.
 It builds on the [[rna-base-pairing]] Watson-Crick + G-U wobble pairing rule. The
 [[pre-mirna-hairpin-detection|pre-miRNA hairpin detector]]'s opt-in `AssessHairpinByMfe` /
 `FindPreMiRnaHairpinsByMfe` paths fold with this engine and read the hairpin from the real MFE
 structure.
 
-Two documented items (neither invents a source parameter):
+Documented items (neither invents a source parameter):
 
-1. **Multiloop per-unpaired cost `c = 0`** — the affine multiloop model `a + c·helices` uses
-   `a = 9.25`, helix term `c = −0.63` (NNDB Turner 2004 multibranch) with the per-unpaired-base
-   coefficient set to 0 (`ML_unpaired = 0`); a documented simplification of the same affine family. Does
-   not affect the single-hairpin oracles (no multiloop) but can shift the optimum for multiloop folds.
-2. **Rounding** — implementation rounds to two decimals; tests assert the exact two-decimal arithmetic
-   sum `.Within(1e-9)` and that `Math.Round(mfe, 1)` equals the one-decimal NNDB total.
+1. **Multiloop = ViennaRNA 2.7.2 linear model** — `a = 9.3`, per-unpaired `b = 0`, per-branch
+   `c = −0.9` (`default.c` ML_closing37 / ML_BASE37 / ML_intern37). The earlier "per-unpaired cost 0"
+   deviation was **withdrawn** as sourced; multiloop folds are verified against `RNA.fold` (2026-11-25).
+   The NNDB efn2 form (asymmetry term, coaxial stacking) is kept only for `CalculateMultibranchLoopEnergy`.
+2. **Rounding** — implementation rounds to two decimals at 37 °C (not at `T ≠ 37 °C`); tests assert the
+   exact two-decimal arithmetic sum `.Within(1e-9)` and that `Math.Round(mfe, 1)` equals the one-decimal
+   NNDB total.
 
 **No source contradictions** — Zuker & Stiegler 1981, Lorenz 2011 (ViennaRNA), Ward 2017, and NNDB
 Turner 2004 / Mathews 2004 agree on the DP decomposition, the O(n³)/O(n²) affine complexity, and the
@@ -153,25 +159,28 @@ worked-example energies.
 
 The canonical algorithm spec is `docs/algorithms/RnaStructure/Minimum_Free_Energy.md`; the code lives in
 `RnaSecondaryStructure` in `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs`
-(Implementation Status **Simplified**). Three entry points — two public, one internal comparator:
+(Implementation Status **Complete**, ViennaRNA 2.7.2 d2 parity, `RNA.fold`-verified). Entry points:
 
-- **`CalculateMinimumFreeEnergy(string rnaSequence, int minLoopSize = 3)` → `double`** — the Zuker-style
+- **`CalculateMinimumFreeEnergy(string rnaSequence, int minLoopSize = 3)` → `double`** (plus an optional
+  `temperature`) — the Zuker-style
   O(n³) DP score (ΔG°37, kcal/mol, **rounded to 2 decimals**, ≤ 0). `minLoopSize` is **clamped up to 3**
   if smaller. It fills `C(i,j)` / `WM(i,j)` by increasing span (hairpin, stacking, interior/bulge,
   multibranch), accumulates the exterior optimum `W(j)` with AU/GU end penalties and dangling ends, and
   returns `W(n−1)`. This is the **exact global optimum of the affine-multiloop / no-coaxial-stacking
   energy model** — not a heuristic.
+- **`CalculateMfeStructure` / `PredictStructureMfe`** → `MfeStructure` — the optimal structure by traceback
+  over the same matrices (deterministic tie order; may differ from RNAfold's tie choice at equal energy).
 - **`PredictStructure(string, int minLoopSize = 3, int minStemLength = 3, int maxLoopSize = 10)` →
-  `SecondaryStructure`** — a **greedy** heuristic that selects non-overlapping stem-loops by energy;
-  O(n²) per stem-loop scan, O(n) space. It may return a structure whose energy is **above** the true
-  MFE. The returned record carries `Sequence`, `DotBracket`, `BasePairs`, `StemLoops`, `Pseudoknots`,
-  and `MinimumFreeEnergy`.
+  `SecondaryStructure`** — the exterior recursion `W(j) = min{W(j−1), W(c.Start−1) + E(c)}` over the
+  `FindStemLoops` candidates (exact over candidates, not greedy; it formerly could select ΔG > 0
+  stem-loops). Its `MinimumFreeEnergy` is the energy of the returned structure (≥ MFE); `Pseudoknots`
+  is empty.
 - The former internal `CalculateMinimumFreeEnergyClassic` (unsourced fixed-per-pair Nussinov baseline) was **removed** (audit A7); there is a single Turner energy model.
 
 Complexity / memory details the algorithm spec pins down:
 
-- The interior/bulge search is bounded by **`MAXLOOP = 30`** (sliding lower bounds) → a constant window,
-  so it is **O(1) per `(i,j)`**; the **multiloop split is the O(n³) term** (§4.3).
+- The interior/bulge search is bounded by **`MAXLOOP = 30`** (sliding lower bounds) → at most 465 inner
+  pairs per `(i,j)`, i.e. an O(n²·MAXLOOP²) term next to the O(n³) multiloop split (§4.3).
 - The `n×n` DP matrices are a **flat `double[]` buffer indexed `i*n + j`, rented from
   `ArrayPool<double>`** → O(n²) space.
 - The **GGUC/CUGG special 3-stack context** (NNDB note b) is detected from the sequence and scored as a
@@ -184,14 +193,10 @@ Complexity / memory details the algorithm spec pins down:
 `minLoopSize + 2` → 0 (cannot enclose a 3-nt hairpin); input is upper-cased and 0-based; only A/C/G/U
 pair (WC + G-U wobble) and unrecognized characters simply never pair.
 
-**Performance baseline** (full Turner model, `RnaSecondaryStructure_MFE_Benchmark`, median of 3, Release,
-Apple-silicon, 2026-06-14) — confirms the §2 cubic growth:
+**Performance baseline:** re-measured 2026-11-25 for the full d2 model (n = 1000 ≈ 3.6 s, about 3–4× `RNA.fold`;
+growth ×4.4–4.9 per doubling) — table in the algorithm doc §7.2; the 2026-06-14 figures were for the
+pre-RNA-STRUCT-001 model.
 
-| Length n | 100 | 200 | 300 | 500 | 1000 |
-|----------|-----|-----|-----|-----|------|
-| Time (ms) | ~25 | ~83 | ~214 | ~639 | ~3155 |
-
-**Deviations** the spec records (neither invents a source parameter): (1) multiloop per-unpaired cost
-`= 0` (ASM-04) — shifts only multiloop optima, single-hairpin/stack/interior optima unaffected; (2)
-**2-decimal rounding vs NNDB 1-decimal** — display precision only (tests assert `.Within(1e-2)` vs the
-NNDB total and `.Within(1e-9)` vs the exact two-decimal sum).
+**Deviations** the spec records: only **2-decimal rounding vs NNDB 1-decimal** (display precision; tests
+assert `.Within(1e-2)` vs the NNDB total and `.Within(1e-9)` vs the exact two-decimal sum). Intentionally not
+modelled: coaxial stacking (as RNAfold `-d2`), pseudoknots, the logarithmic multiloop model.

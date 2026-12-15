@@ -1,11 +1,11 @@
-# seqeron-rna-structure — tool map (all 17)
+# seqeron-rna-structure — tool map (all 26)
 
 Server: **analysis**. One backing class: `RnaSecondaryStructure.*`.
 This skill is **not** in `domain-map.json`, so it has **no** generated `_generated/tools.md` —
 **this curated map is the index.** Verify schemas in `docs/mcp/tools/analysis/<tool>.md`.
 
 > Coordinates: base-pair indices are **0-based** positions into the sequence; dot-bracket indices
-> are `(openingIndex, closingIndex)`. Energies are **kcal/mol at 37 °C**, Turner 2004
+> are `(openingIndex, closingIndex)`. Energies are **kcal/mol** (37 °C by default; most tools accept `temperature` in Kelvin), Turner 2004
 > nearest-neighbour parameters. `minimum_free_energy` returns **0** when no structure forms.
 > Always confirm exact I/O in the tool doc.
 
@@ -13,8 +13,19 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `predict_rna_structure` | `RnaSecondaryStructure.PredictStructure` | Greedy non-overlapping stem-loops (most stable first) → sequence, dot-bracket, base pairs, stem-loops, pseudoknots, total MFE. Nested pairs only. | `predict_rna_structure.md` |
+| `predict_rna_structure` | `RnaSecondaryStructure.PredictStructure` | Stem-loop-candidate prediction (exterior loop of selected hairpin stem-loops; no multiloops/interior loops, so not the global optimum) → sequence, dot-bracket, base pairs, stem-loops, pseudoknots, total MFE. | `predict_rna_structure.md` |
 | `minimum_free_energy` | `RnaSecondaryStructure.CalculateMinimumFreeEnergy` | Zuker-style O(n³) DP MFE (Turner 2004), kcal/mol; 0 if no structure. `minLoopSize` default 3 (values < 3 clamped). | `minimum_free_energy.md` |
+| `rna_mfe_structure` | `RnaSecondaryStructure.CalculateMfeStructure` | Minimum-free-energy structure (Zuker DP, Turner 2004, ViennaRNA RNAfold d2 counterpart) → dot-bracket, base pairs, MFE; `temperature` supported. | `rna_mfe_structure.md` |
+| `rna_pseudoknot_structure` | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | pknotsRG csr-PK fold (single or nested knots, `allowNestedKnots`; relaxed helices by default) → dot-bracket with knot families, energy. | `rna_pseudoknot_structure.md` |
+| `rna_structure_energy` | `RnaSecondaryStructure.CalculateFreeEnergy` | Free energy of a given sequence + dot-bracket structure (Turner 2004 d2 evaluator); `temperature` supported. | `rna_structure_energy.md` |
+
+## Ensemble / accessibility (McCaskill)
+
+| Tool | Method ID | Purpose | Doc |
+|---|---|---|---|
+| `rna_partition_function` | `RnaSecondaryStructure.CalculatePartitionFunction` | Ensemble free energy, base-pair and unpaired probabilities, centroid, MFE probability, diversity; `temperature`. | `rna_partition_function.md` |
+| `rna_region_accessibility` | `RnaSecondaryStructure.CalculateRegionUnpairedProbability` | P(region entirely unpaired) in the whole-sequence ensemble and the opening energy −RT ln P. | `rna_region_accessibility.md` |
+| `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities` | RNAplfold-style local accessibility for every position and u = 1..maxU (window W, span L). | `rna_windowed_accessibility.md` |
 
 ## Stem-loops / complementary arms
 
@@ -27,6 +38,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
+| `pseudoknot_orders` | `RnaSecondaryStructure.AssignPseudoknotOrders` | Nesting order (layer) of each pair; additive `minimumLayers` / `minimumLayerAssignment` = exact minimum layer count. | `pseudoknot_orders.md` |
 | `detect_pseudoknots` | `RnaSecondaryStructure.DetectPseudoknots` | Crossing base pairs: for ordered pairs `(i,j)`/`(k,l)`, a pseudoknot iff `i<k<j<l`; nested/disjoint excluded. Each crossing pair-of-pairs reported once. Input pairs carry `type` WatsonCrick/Wobble/NonCanonical. | `detect_pseudoknots.md` |
 
 ## Base pairing
@@ -55,6 +67,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `multibranch_loop_energy` | `RnaSecondaryStructure.CalculateMultibranchLoopEnergy` | Affine `a + b·unpaired + c·helices` (a=9.25, b=0.91, c=−0.63) + optional stacking + strain +3.14. | `multibranch_loop_energy.md` |
 | `dangling_end_energy` | `RnaSecondaryStructure.GetDanglingEndEnergy` | 5'/3' dangling-end stacking (NNDB) keyed `closing5+dangling+closing3`; `is3Prime` selects table; 0 if absent. | `dangling_end_energy.md` |
 | `terminal_mismatch_energy` | `RnaSecondaryStructure.GetTerminalMismatchEnergy` | Terminal-mismatch stacking for closing pair + first mismatch (NNDB). Used by hairpin/internal/coaxial. | `terminal_mismatch_energy.md` |
+| `flush_coaxial_stacking` | `RnaSecondaryStructure.CalculateFlushCoaxialStacking` | Coaxial stacking energy for two flush RNA helices (NNDB Turner 2004). | `flush_coaxial_stacking.md` |
+| `mismatch_coaxial_stacking` | `RnaSecondaryStructure.CalculateMismatchCoaxialStacking` | Mismatch-mediated coaxial stacking energy (NNDB Turner 2004). | `mismatch_coaxial_stacking.md` |
 
 ## Envelope
 
@@ -66,8 +80,4 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 ## Not a tool here (route elsewhere)
 
-- **Base-pair probabilities / partition function (McCaskill):** documented C#-only algorithm
-  (`docs/algorithms/RnaStructure/RNA_Partition_Function.md`,
-  `Turner_McCaskill_Partition_Function.md`) — **no MCP tool**. Use `predict_rna_structure` /
-  `can_pair` / `base_pair_type` for pairing questions.
 - **Pre-miRNA hairpins, miRNA seed/target pairing, RNA-seq, splicing:** → [`bio-annotation`](../../bio-annotation/SKILL.md).

@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-INVERT-001-Evidence.md
 sources:
   - docs/Evidence/RNA-INVERT-001-Evidence.md
-source_commit: b36d042573850cc6e5d5f099aa7f01a4be79cdb7
+source_commit: 34cb07b19
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-09
 ---
 
 # Evidence: RNA-INVERT-001
@@ -24,7 +24,7 @@ tracks the unit.
 `W G W̄ᴿ` model already synthesized on the repeats-family anchor
 [[repetitive-element-detection]] (its *Inverted repeats* section, from the same IUPACpal
 source); the RNA twist is only that the arm complement is the RNA base-pairing rule
-{A-U, G-C} of [[rna-base-pairing]] and that a non-zero loop makes the object a **stem-loop**
+(ViennaRNA `CanPair`: A·U, G·C, G·U wobble; T read as U) of [[rna-base-pairing]] and that a non-zero loop makes the object a **stem-loop**
 — the same object detected structurally by [[pre-mirna-hairpin-detection]] and written in
 [[rna-dot-bracket-notation]]. This page records what the artifact adds; the model lives on
 those concept pages.
@@ -59,29 +59,27 @@ those concept pages.
     whose arms match in parallel (complement-only, not reversed) is not an IR.
   - Zero-gap palindrome (`|G| = 0`) is out of scope of the RNA default (a loop is required —
     biologically a hairpin loop needs ≥ 3 unpaired nt).
-  - Arm shorter than the minimum length is not reported; a perfect arm is extended to its
-    maximal complementary run.
+  - Arm shorter than the minimum length is not reported; every **maximal** stem is reported (a stem is dropped only when contained in both arms of another stem —
+    EMBOSS `palindrome` nesting filter), so alternative pairings sharing bases are all kept.
+  - N / R / Y / other ambiguity codes never pair (the former strict IUPAC complement made N·N, S·S, W·W and any non-IUPAC character self-pair).
   - Loop length below `minSpacing` / above `maxSpacing` excludes the IR; no `W G W̄ᴿ`
     decomposition ⇒ empty result.
 
-## Deviations and assumptions
+## Deviations and assumptions (revised 2026-09, B12 F22)
 
-**Deviations from the reference tools: a documented scope restriction, not invented
-behaviour.** The repository reports **perfect (zero-mismatch), ungapped arms only** — the
-`k = 0` special case of the IUPACpal model (`W G W̄ᴿ` with `δ_H = 0`), via strict
-Watson-Crick + IUPAC `GetComplement`/`GetRnaComplementBase`. EMBOSS `einverted`'s
-scored mismatch/gap DP variant is **Not Implemented** (out of scope). Three assumptions:
+The 2026-06 assumptions are **superseded**: the unit is now the RNA entry point of the one stem engine of the repository (`RepeatFinder.FindInvertedRepeats`, REP-INV-001, EMBOSS
+`palindrome` model) instead of a private perfect-arms-only search.
 
-1. **Perfect ungapped arms (`k = 0`).** A documented special case of the source model, so a
-   scope restriction rather than a new rule.
-2. **Loop bounds via `minSpacing`/`maxSpacing`.** These public parameters bound `|G|`,
-   matching IUPACpal's "maximum gap size" / einverted loop concept; defaults
-   (minSpacing 3, maxSpacing 100) are repository API conventions (3-nt minimal hairpin
-   loop) and do not affect formal correctness of a reported IR.
-3. **Maximal-arm + non-overlapping greedy reporting.** For each accepted left start the
-   longest perfect antiparallel arm is reported and reported repeats do not overlap —
-   mirrors einverted's maximal-local-alignment reporting; does not change which positions
-   are valid complementary pairs.
+1. **Pairing rule = ViennaRNA `CanPair`** (A·U, G·C, G·U wobble; T read as U; N / IUPAC never pair — Varani & McClain 2000 / Crick 1966 for G·U; RNA-PAIR-001); `allowWobble: false`
+   restricts to A·U, G·C. Replaces the strict Watson-Crick + IUPAC complement.
+2. **Maximal stems with the EMBOSS `palindrome` nesting filter** — a stem is dropped only when contained in both arms of another stem; the greedy longest-first non-overlap reporting is
+   removed (`GGGGAAACCCCAAAGGGG`: `{(0,3,7,10,4)}` → `{(0,3,7,10,4),(7,10,14,17,4)}`; `GGGGAAAAUUUU`: `{}` → wobble `{(0,3,8,11,4),(1,4,8,11,4)}`; `NNNNAAANNNN`: N·N pair `{(0,3,7,10,4)}` → `{}`).
+3. **Mismatches optional** (`maxMismatches`, IUPACpal *k* with `palindrome -nummismatches` end trimming; interior mismatches only): `GGAGGAAACCACC`, minLength 5: k = 0 → `{}`, k = 1 → `{(0,4,8,12,5)}`.
+4. **Gapped / scored (einverted, match +3 / mismatch −4 / gap −12, threshold 50)** is not re-implemented here: `RepeatFinder.FindInvertedRepeatsScored` is the single implementation.
+5. **Loop bounds** `minSpacing/maxSpacing` = IUPACpal gap bounds; defaults 3/100 are repository conventions.
+
+Numerical confirmation: an independent Python brute force (every exact stem whose pairs all pair, filtered by arm / loop window, minus nested ones) vs `FindInvertedRepeats` — 8 seeds × 1 500 =
+**12 000 cases, 0 mismatches**; wrapper == `RepeatFinder.FindInvertedRepeats` on 600 random ACGT strings × (k 0/1) × (wobble on/off), 0 differences.
 
 Recommended coverage (MUST): a known IR (`UUACGAAAAAACGUAA`) returns arms at the exact
 positions with right arm = reverse complement of left (antiparallel); a palindromic IR

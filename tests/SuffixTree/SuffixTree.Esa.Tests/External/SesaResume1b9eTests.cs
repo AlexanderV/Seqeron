@@ -1087,7 +1087,9 @@ public sealed class SesaResume1b9eTests
             Assert.That(b.Header.NodeCount, Is.EqualTo(a.Header.NodeCount));
             Assert.That(b.Sections.Select(s => (s.Kind, s.Offset, s.Length, s.Crc)), Is.EqualTo(a.Sections.Select(s => (s.Kind, s.Offset, s.Length, s.Crc))));
             Assert.That(b.CrcRows.Count, Is.EqualTo(a.CrcRows.Count));
-            Assert.That(b.Sa.Parameters, Is.EqualTo(a.Sa.Parameters), "the sizes that a skipped stage reports are those of this run's options");
+            // S2.12b: the parameters of PH1 to PH3 carry the workers too (the smaller of the threads and the memory bound), which depend on the thread count of the run (2 and 3 here): the sizes are the same, and the workers are those of this run's options
+            Assert.That(b.Sa.Parameters with { DcsWorkers = a.Sa.Parameters.DcsWorkers, SortWorkers = a.Sa.Parameters.SortWorkers }, Is.EqualTo(a.Sa.Parameters), "the sizes that a skipped stage reports are those of this run's options");
+            Assert.That((a.Sa.Parameters.DcsWorkers, a.Sa.Parameters.SortWorkers, b.Sa.Parameters.DcsWorkers, b.Sa.Parameters.SortWorkers), Is.EqualTo((2, 2, 3, 3)));
             Assert.That(b.Lcp.Parameters, Is.EqualTo(a.Lcp.Parameters));
             Assert.That(b.Resume.Checkpoints, Is.Empty, "nothing was run, so nothing was recorded");
             Assert.That(b.Sa.Ph1Seconds + b.Sa.Ph23Seconds, Is.Zero, "the suffix array was not built by this run");

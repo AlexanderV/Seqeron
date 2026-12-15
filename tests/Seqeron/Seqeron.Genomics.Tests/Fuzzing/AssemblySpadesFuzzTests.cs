@@ -42,6 +42,8 @@ public class AssemblySpadesFuzzTests
             bool careful = rng.Next(5) == 0;
             int minLen = rng.Next(0, 40);
             SequenceAssembler.AssemblyResult got = default;
+            int mfecPlausibility = ks[^1] + 31 + rng.Next(0, 30);          // plausibility_length > k + max_ec_length_coefficient, uniqueness_length >= plausibility_length
+            int mfecUniqueness = mfecPlausibility + rng.Next(0, 60);
             var options = new SpadesSimplificationOptions
             {
                 ParallelBulgeRemover = rng.Next(4) != 0,
@@ -80,6 +82,10 @@ public class AssemblySpadesFuzzTests
                     TtcLengthCoefficient = rng.Next(0, 4) * 3.5,
                     TtcPlausibilityLength = rng.Next(0, 4) * 20,
                     TtcUniquenessLength = rng.Next(0, 4) * 15,
+                    MaxFlowEcRemover = rng.Next(2) == 0,
+                    MfecMaxEcLengthCoefficient = rng.Next(0, 31),
+                    MfecPlausibilityLength = mfecPlausibility,
+                    MfecUniquenessLength = mfecUniqueness,
                 },
                 FinalTipClipperCondition = new[] { "", "{ tc_lb 3.5 }", "{ tc_lb 10, cb auto }", "loop 2 { rl 1.0 rctc 2.0 }", "{ lb 25 icb 3 } { disabled }" }[rng.Next(5)],
                 DeadEndCondition = new[] { "", "", "{ tc_lb 3.5 }", "{ lb 30 cb auto }" }[rng.Next(4)],
@@ -91,6 +97,16 @@ public class AssemblySpadesFuzzTests
                 ComplexTipMaxRelativeCoverage = rng.Next(3) == 0 ? -1.0 : rng.Next(1, 4) * 0.5,
                 ComplexTipMaxEdgeLength = rng.Next(0, 4) * 40,
                 ComplexTipCondition = new[] { "{ tc_lb 3.5 }", "{ lb 60 }", "{ rl 2.0 cb 50 } { tc_lb 3.5 }" }[rng.Next(3)],
+                RelativeCoverageComponentRemover = rng.Next(3) == 0,
+                RelativeCoverageComponentGap = 1.5 + rng.Next(0, 4),
+                RelativeCoverageComponentLengthCoefficient = rng.Next(0, 3) * 1.0,
+                RelativeCoverageComponentLengthWithTipsCoefficient = 3.0 + rng.Next(0, 3),
+                RelativeCoverageComponentMaxVertexCount = rng.Next(0, 4) * 10,
+                RelativeCoverageComponentMaxEcLengthCoefficient = rng.Next(0, 4) * 15,
+                RelativeCoverageComponentMaxCoverageCoefficient = rng.Next(0, 3) == 0 ? -1.0 : rng.Next(0, 3) * 2.0,
+                ComplexBulgeRemover = rng.Next(3) == 0,
+                ComplexBulgeMaxRelativeLength = rng.Next(0, 4) * 2.5,
+                ComplexBulgeMaxLengthDifference = rng.Next(0, 4) * 3,
             };
             Assert.DoesNotThrow(() => got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options), $"iteration {it}");
             var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options);

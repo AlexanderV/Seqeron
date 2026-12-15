@@ -120,6 +120,7 @@ internal sealed class SampleNamer
         var root = new RangeNode();
         _pool.Push(new NamingTask(null, null, root, _g.Samples > _o.BucketCapacity, 1));
         int threads = Math.Max(1, _o.Threads);
+        _stats.Workers = threads;
         var extra = new List<Thread>();
         for (int t = 1; t < threads; t++)
         {

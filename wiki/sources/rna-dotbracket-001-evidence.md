@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-DOTBRACKET-001-Evidence.md
 sources:
   - docs/Evidence/RNA-DOTBRACKET-001-Evidence.md
-source_commit: 4c6115f113e0ef75414b050883a31e2594d48d35
+source_commit: 34cb07b19
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-09
 ---
 
 # Evidence: RNA-DOTBRACKET-001
@@ -72,6 +72,14 @@ invents a numeric value):
 2. **Empty/null string** — treated as a valid, pair-free structure (`ValidateDotBracket("") == true`,
    `ParseDotBracket("")` empty); the empty string is unambiguously balanced under the balanced-bracket
    definition, which ViennaRNA does not itself define.
+
+## ViennaRNA 2.7.2 reference check (B12, 2026-09-28)
+
+`structure_pairtable.c` (`vrna_ptable_from_string`) runs `extract_pairs` once per enabled bracket type (`()`, `<>`, `{}`, `[]`), one independent stack per family; a closer with an
+empty stack, or a non-empty stack at the end, is invalid. `VRNA_BRACKETS_ALPHA` loops over ASCII codes 65–90 and pairs `(char)i` with `(char)(i+32)` — **only `A`–`Z` / `a`–`z` are
+letter families**; every other character is unpaired. Cross-check (`RNA.ptable(s, RNA.BRACKETS_ANY)`): 6 713 strings (random bracket / letter / WUSS mixtures, well-formed multi-family
+structures, `RNA.fold` MFE structures, non-ASCII mixtures) — validity and pair sets 100 % identical to `ValidateDotBracket` / `ParseDotBracket` after the fix (before: 46 non-ASCII
+mismatches, e.g. `É.é` paired (0,2)).
 
 **No source contradictions** — ViennaRNA, WUSS/Infernal, and the Rfam glossary agree on the four
 bracket families, letter-pair pseudoknots, independent per-family matching, and the single-stranded

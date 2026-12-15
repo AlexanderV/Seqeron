@@ -59,6 +59,9 @@ internal sealed class SortStats
 
     internal long Buckets { get; set; }
 
+    /// <summary>Worker threads that the sort started (the calling thread is one of them).</summary>
+    internal int Workers { get; set; }
+
     internal long Leaves { get; set; }
 
     internal long Partitions { get; set; }
@@ -151,6 +154,7 @@ internal sealed class BucketSorter
         if (n == 0) return _stats;
         _pool.Push(new BuildTask(new RangePositions(n), 1, 1UL, 0));
         int threads = Math.Max(1, _o.Threads);
+        _stats.Workers = threads;
         var extra = new List<Thread>();
         for (int t = 1; t < threads; t++)
         {

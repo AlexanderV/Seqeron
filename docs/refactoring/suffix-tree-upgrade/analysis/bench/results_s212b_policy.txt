@@ -1,0 +1,17 @@
+The package-end policy of work package S2.12b (run_package_end_policy.sh, one stage per call on an idle machine, the whole chain from its first stage at the head e80482ce, 2026-12-08; the commits after it are records and documents only). A first attempt at 0f89924b stopped after the default set: it had one red test and one unlisted skip (two debts of the tests, below) and was run again from its start, the python stage included, after the fix; a second start at 106e4cb3 stopped at its first stage (the guard test of skips.tsv counted 56 explicit classes, now 57) and was run again from its start at e80482ce. The figures are those of the run that is whole.
+python  (analysis/ci, unittest discover): Ran 63 tests, OK
+workflow (check_deep_workflow.py): all checks hold
+build   (Release build of the Esa tests and the projects they reference): 0 Warning(s), 0 Error(s)
+default (SuffixTree.Esa.Tests): Passed!  Failed: 0, Passed: 14868, Skipped: 39, Total: 14907, Duration 33 m 27 s; skip accounting: 39 skipped = the 39 listed, 1252 explicit not selected, 0 unlisted (the default set grew by 95 tests since S2.12: 14773 before; the explicit rows grew by one, BuildLockStressChildTests)
+persistent (SuffixTree.Persistent.Tests): Passed 672 of 672 (13 s)
+emproto (SuffixTree.EmProto.Tests): Passed 533, Skipped 3, Total 536 (14 m 45 s)
+exhaustive (Category=Exhaustive): Passed 82 of 82 (20 m 20 s)
+fuzz (Category=Fuzz): Passed 41 of 41 (17 m 52 s)
+harness (FullDifferentialFuzzTests, ESA_FUZZ_SEED=20261208 ESA_FUZZ_BUDGET_S=600 ESA_FUZZ_HANG_S=900): master seed 20261208, 680.6 s, 179,916 cases, 0 failure(s) (lanes: tiny 2199, small 925, large 72, xl 7, corruption 176671, concurrency 42); Passed 1 of 1 (11 m 20 s)
+large (Category=Large, once, zero red before): Passed 434 of 434 (16 m 00 s); no unexpected failure, none expected red
+checked (build -p:EsaBounds=true, ESA_EXPECT_BOUNDS=true): 0 Warning(s), 0 Error(s); Passed 14887, Skipped 20, Total 14907 (33 m 26 s); skip accounting: 20 skipped = the 20 listed, 1252 explicit not selected, 0 unlisted
+SuffixTree.Tests: Passed 494 of 494
+SuffixTree.Mcp.Core.Tests: Passed 137 of 137
+apps/SuffixTree.Esa.Bench and apps/SuffixTree.EmProto: Release build (no incremental), 0 Warning(s), 0 Error(s)
+FacadeDisposeRaceTests: the slowest test of the default run was ReadsRacingDispose_OfAFileBackedTree_... (171 s); nothing came near the bound of 20 minutes, so no second run.
+The first attempt (0f89924b, default set only): Failed 1, Passed 14867, Skipped 39: SaBuildRulesTests.AnExplicitValue_WinsOverTheRule (the expected parameters had no worker counts, which the rule now resolves; the audit's filter for the stage that holds the rules did not name this class) and one unlisted skip, the explicit fixture BuildLockStressChildTests (the other party of the lock stress); both are test-side debts, fixed in 106e4cb3 and e80482ce, not defects of the product.

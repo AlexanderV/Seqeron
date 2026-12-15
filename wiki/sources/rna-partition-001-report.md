@@ -5,10 +5,10 @@ tags: [validation, rna, governance]
 doc_path: docs/Validation/reports/RNA-PARTITION-001.md
 sources:
   - docs/Validation/reports/RNA-PARTITION-001.md
-source_commit: 1848b38435fea02da3a3b741832a07b43dedbb42
+source_commit: 34cb07b19
 ingested: 2026-07-11
 created: 2026-07-11
-updated: 2026-07-11
+updated: 2026-12-09
 ---
 
 # Validation report: RNA-PARTITION-001
@@ -21,6 +21,10 @@ description and the shipped code. The algorithm itself is summarized in
 [[rna-partition-function-mccaskill]]; the two-stage methodology is the
 [[validation-protocol]]. Distinct from the pre-implementation [[rna-partition-001-evidence]]
 artifact.
+
+> **Superseded (B12 review 2026-12):** the report describes the former **fixed-energy-per-pair** model (`CalculatePartitionFunction(string, double, double)` with a `basePairEnergy`
+> argument), replaced by McCaskill on the Turner 2004 d2 model with temperature rescaling (B12 F23–F27). Current behaviour: [[rna-partition-001-evidence]] (re-validation 2026-11-25) and
+> [[rna-partition-function-mccaskill]]. The verdicts, `GGGAAACCC` / `GGGGCCCC` oracles and the outside-recursion fix below remain correct for the flat model they were derived on.
 
 ## Verdict
 

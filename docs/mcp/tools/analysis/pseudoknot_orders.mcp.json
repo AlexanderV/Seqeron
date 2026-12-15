@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.AssignPseudoknotOrders",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2199",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1808",
   "description": "Pseudoknot order of every base pair (biotite structure.pseudoknots / Smit et al. 2008: iterated maximum nested subset; Antczak et al. 2018 orders), the dot-bracket-letter string by order, and the ViennaRNA vrna_db_from_ptable rendering of the same pairs.",
   "inputSchema": {
     "type": "object",

@@ -89,6 +89,25 @@ internal static class BuilderSupport
     }
 }
 
+/// <summary>
+/// The public builder's own part with the internal builder (work package S2.12b, item 1c): <c>EsaIndexBuilder.ToInternal</c> makes the options of the internal builder of the options of the caller, the internal builder builds, <c>EsaIndexBuilder.ToResult</c> makes the
+/// result: the two pure functions that <c>EsaIndexBuilder.Build</c> itself calls, with a tuning and the hooks of the internal builder in between (the first version of the package reached them through a seam in the public builder). What this does not run is the validation of
+/// the public call and its order; the tests of the public call (<c>Build</c> at the default tunings) pin those.
+/// </summary>
+internal static class MappedBuild
+{
+    internal static EsaBuildResult Run(IIndexInput input, string target, EsaBuildOptions? options = null, IProgress<EsaBuildProgress>? progress = null, CancellationToken cancellation = default, Func<SesaBuildOptions, SesaBuildOptions>? tune = null, Action<SesaBuildResult>? observe = null, TimeSpan? progressInterval = null)
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        SesaBuildOptions mapped = EsaIndexBuilder.ToInternal(options ?? new EsaBuildOptions(), progress, start, cancellation);
+        if (progress is not null && progressInterval is { } interval) mapped = mapped with { Progress = new EsaIndexBuilder.ProgressSink(progress, start, interval).Report };
+        if (tune is not null) mapped = tune(mapped);
+        SesaBuildResult built = SesaBuilder.Build(input, target, mapped);
+        observe?.Invoke(built);
+        return EsaIndexBuilder.ToResult(built);
+    }
+}
+
 /// <summary>A progress callback that records what it is given and runs a function at every report (the way a test holds a build at a phase boundary, fails it there, or cancels it there).</summary>
 internal sealed class RecordingProgress(Action<EsaBuildProgress>? onReport = null) : IProgress<EsaBuildProgress>
 {

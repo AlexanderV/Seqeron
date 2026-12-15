@@ -27,8 +27,17 @@ public sealed record SgaOverlapInput(
 /// <param name="ExactMode"><c>sga assemble --exact</c> (<c>setExactMode(true)</c>): no remodelling.</param>
 /// <param name="LoadMinOverlap">The <c>-m</c> argument of <c>loadASQG</c> (default 0): overlaps whose smaller match is shorter are not loaded.</param>
 /// <param name="MaxEdges"><c>--max-edges</c> (default 128): a vertex with more edges is marked a super repeat and has all edges deleted after loading.</param>
+/// <param name="ResolveSmallRepeatLength"><c>sga assemble --resolve-small</c> (<c>opt::resolveSmallRepeatLen</c>, default off = 0): when positive, <c>SGSmallRepeatResolveVisitor(minDiff)</c> runs repeatedly (<c>while (visit)</c>) after the containment rounds, on adjacency lists sorted by length as the preceding transitive-reduction visitor leaves them.</param>
+/// <param name="HasContainmentHeader">ASQG header <c>CN</c> (<c>setContainmentFlag</c>): null = no tag, SGA conservatively assumes containments are present; the flag is raised again by every contained vertex or containment edge.</param>
+/// <param name="SmoothingRounds"><c>sga assemble --bubble</c> (default off = 0 here; SGA default 3): rounds of <c>SGSmoothingVisitor</c> after the first <c>simplify()</c>, followed by a second <c>simplify()</c> (implies <paramref name="Simplify"/>).</param>
+/// <param name="MaxBubbleDivergence"><c>-d</c> (<c>maxBubbleDivergence = 0.05f</c>, the double of the float literal).</param>
+/// <param name="MaxBubbleGapDivergence"><c>-g</c> (<c>maxBubbleGapDivergence = 0.01f</c>).</param>
+/// <param name="MaxBubbleIndelLength"><c>--max-indel</c> (default 20; compared with the cumulative gap length as <c>SGSmoothingVisitor::visit</c> does).</param>
+/// <param name="Simplify"><c>sga assemble</c> step <c>pGraph-&gt;simplify()</c> (<c>Bigraph::simplify</c>, after the small-repeat resolution): every chain of vertices joined by single edges is merged into one vertex (<c>Bigraph::merge</c>, <c>Vertex::merge</c>, <c>Edge::join/extend</c>); the sequences and coverages of the result are then the contigs (default off).</param>
 public sealed record SgaGraphOptions(
-    double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = false, int LoadMinOverlap = 0, int MaxEdges = 128);
+    double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = false, int LoadMinOverlap = 0, int MaxEdges = 128,
+    bool? HasContainmentHeader = null, int ResolveSmallRepeatLength = 0, bool Simplify = false,
+    int SmoothingRounds = 0, double MaxBubbleDivergence = 0.05f, double MaxBubbleGapDivergence = 0.01f, int MaxBubbleIndelLength = 20);
 
 /// <summary>An edge as seen from its start vertex (<c>Edge</c> in SGA's <c>Bigraph</c>).</summary>
 /// <param name="To">End vertex id.</param>
@@ -40,7 +49,12 @@ public sealed record SgaGraphOptions(
 public sealed record SgaEdgeRecord(string To, bool Antisense, bool ReverseComplement, int MatchStart, int MatchEnd, int SeqLength);
 
 /// <summary>A vertex with its adjacency list in SGA's order.</summary>
-public sealed record SgaVertexRecord(string Id, bool Contained, IReadOnlyList<SgaEdgeRecord> Edges);
+/// <param name="Id">Vertex id.</param>
+/// <param name="Contained">The vertex is marked contained.</param>
+/// <param name="Edges">Edges in adjacency order.</param>
+/// <param name="Sequence">Vertex sequence (the merged contig after <see cref="SgaGraphOptions.Simplify"/>).</param>
+/// <param name="Coverage">Vertex coverage (SGA <c>uint16_t</c>, 1 per read, summed by <c>Vertex::merge</c>).</param>
+public sealed record SgaVertexRecord(string Id, bool Contained, IReadOnlyList<SgaEdgeRecord> Edges, string Sequence = "", int Coverage = 1);
 
 /// <summary>Result of <see cref="SequenceAssembler.ProcessSgaStringGraph"/>.</summary>
 /// <param name="Vertices">Remaining vertices in ascending id order, each with its edges in adjacency order.</param>
@@ -49,8 +63,11 @@ public sealed record SgaVertexRecord(string Id, bool Contained, IReadOnlyList<Sg
 /// <param name="IdenticalRemoved">Vertices removed by <c>SGIdenticalRemoveVisitor</c>.</param>
 /// <param name="ContainedRemoved">Vertices removed by <c>SGContainRemoveVisitor</c>.</param>
 /// <param name="DuplicateEdgesRemoved">Edges removed by <c>SGDuplicateVisitor</c> at load (twin edges counted separately, as SGA's <c>sweepEdges</c>).</param>
+/// <param name="SimpleBubblesRemoved"><c>SGSmoothingVisitor</c>: bubbles of two walks removed over all rounds (0 when smoothing is off).</param>
+/// <param name="ComplexBubblesRemoved"><c>SGSmoothingVisitor</c>: bubbles of 3-10 walks removed.</param>
 public sealed record SgaGraphResult(
-    IReadOnlyList<SgaVertexRecord> Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved);
+    IReadOnlyList<SgaVertexRecord> Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved,
+    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0);
 
 public static partial class SequenceAssembler
 {
@@ -83,6 +100,13 @@ public static partial class SequenceAssembler
         IReadOnlyList<SgaVertexInput> vertices, IReadOnlyList<SgaOverlapInput> overlaps, SgaGraphOptions? options = null,
         bool removeIdentical = false, bool removeContained = true)
     {
+        var run = RunSgaGraph(vertices, overlaps, options, removeIdentical, removeContained);
+        return run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups);
+    }
+
+    private static (SgaGraph G, int Rounds, int Identical, int Contained, int Dups) RunSgaGraph(
+        IReadOnlyList<SgaVertexInput> vertices, IReadOnlyList<SgaOverlapInput> overlaps, SgaGraphOptions? options, bool removeIdentical, bool removeContained)
+    {
         ArgumentNullException.ThrowIfNull(vertices);
         ArgumentNullException.ThrowIfNull(overlaps);
         options ??= new SgaGraphOptions();
@@ -110,7 +134,25 @@ public static partial class SequenceAssembler
             }
         }
 
-        return g.ToResult(rounds, identical, contained, dups);
+        if (options.ResolveSmallRepeatLength > 0)
+        {
+            g.SortAllByLength(); // SGTransitiveReductionVisitor::previsit: sortVertexAdjListsByLen
+            int resolveRounds = 0;
+            while (g.SmallRepeatResolveVisitor(options.ResolveSmallRepeatLength))
+                resolveRounds++; // assemble.cpp: while (pGraph->visit(smallRepeatVisit)) ++totalSmallRepeatRounds
+        }
+
+        if (options.Simplify || options.SmoothingRounds > 0)
+            g.Simplify(); // assemble.cpp: pGraph->simplify()
+        if (options.SmoothingRounds > 0)
+        {
+            var smoothing = new StringGraphOptions { MaxBubbleDivergence = options.MaxBubbleDivergence, MaxBubbleGapDivergence = options.MaxBubbleGapDivergence, MaxBubbleIndelLength = options.MaxBubbleIndelLength };
+            for (int round = 0; round < options.SmoothingRounds; round++)
+                g.SmoothingVisitor(smoothing); // assemble.cpp: while (numSmooth-- > 0) pGraph->visit(smoothingVisit)
+            g.Simplify();
+        }
+
+        return (g, rounds, identical, contained, dups);
     }
 
     /// <summary><c>SeqCoord</c> (<c>Util/SeqCoord.h</c>): an inclusive interval and the sequence length.</summary>
@@ -236,6 +278,25 @@ public static partial class SequenceAssembler
             return o;
         }
 
+        /// <summary><c>Match::inverseTranslate(SeqCoord)</c>: from the frame of coord[1] to coord[0].</summary>
+        public SgaCoord InverseTranslate(SgaCoord c)
+        {
+            int t;
+            if (!IsRc)
+                t = C0.Start - C1.Start;
+            else
+            {
+                var f = C0.Clone();
+                f.Flip();
+                t = f.Start - C1.Start;
+            }
+
+            var o = new SgaCoord { SeqLen = C0.SeqLen, Start = c.Start + t, End = c.End + t };
+            if (IsRc)
+                o.Flip();
+            return o;
+        }
+
         /// <summary><c>Match::infer</c>: the match between y and z given matches x-y and x-z (coord[0] of both is x).</summary>
         public static SgaMatch Infer(SgaMatch xy, SgaMatch xz)
         {
@@ -338,6 +399,7 @@ public static partial class SequenceAssembler
         public string Seq = "";
         public bool Contained;
         public bool SuperRepeat;
+        public ushort Coverage = 1; // Vertex::m_coverage (uint16_t, initialised to 1)
         public SgColor Color = SgColor.White;
         public List<SgaEdge> Edges = new();
 
@@ -356,6 +418,48 @@ public static partial class SequenceAssembler
         public SgaVertex Start => Twin.End;
         public int SeqLen => Twin.MatchCoord.Complement().Length;
         public SgaDesc Desc => new(End, Antisense, Reverse);
+
+        /// <summary><c>Edge::getLabel</c>: the sequence the end vertex adds (its unmatched part, reverse-complemented for an EC_REVERSE edge).</summary>
+        public string Label
+        {
+            get
+            {
+                string label = Twin.MatchCoord.Complement().Substring(End.Seq);
+                return Reverse ? ReverseComplement(label) : label;
+            }
+        }
+
+        /// <summary><c>Edge::join</c>: this edge (V2 to X) takes over the start of <paramref name="edge"/> (V1 to V2).</summary>
+        public void Join(SgaEdge edge)
+        {
+            var m12 = edge.GetMatch();
+            var m23 = GetMatch();
+            MatchCoord = m12.InverseTranslate(m23.C0);
+            if (edge.Reverse)
+            {
+                Antisense = !Antisense; // Edge::flip: flipComp + flipDir
+                Reverse = !Reverse;
+            }
+
+            Twin.Extend(edge.Twin);
+        }
+
+        /// <summary><c>Edge::extend</c>: this edge ends where <paramref name="edge"/> ends.</summary>
+        public void Extend(SgaEdge edge)
+        {
+            if (edge.Reverse)
+                Reverse = !Reverse;
+            End = edge.End;
+        }
+
+        /// <summary><c>Edge::extendMatchFullLength</c>.</summary>
+        public void ExtendMatchFullLength()
+        {
+            if (MatchCoord.IsLeftExtreme)
+                MatchCoord.End = MatchCoord.SeqLen - 1;
+            else
+                MatchCoord.Start = 0;
+        }
 
         /// <summary><c>Edge::getMatch</c>.</summary>
         public SgaMatch GetMatch() => new(MatchCoord.Clone(), Twin.MatchCoord.Clone(), Reverse, -1);
@@ -475,7 +579,7 @@ public static partial class SequenceAssembler
         {
             _o = o;
             _errorRate = (double)(float)o.ErrorRate;
-            HasContainment = true; // header without CT tag: "conservatively assume containments are present"
+            HasContainment = o.HasContainmentHeader ?? true; // header without CN tag: "conservatively assume containments are present"
         }
 
         private static bool ErrorRateAcceptable(double er, double threshold) => er - Tolerance <= threshold;
@@ -908,10 +1012,239 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary>
+        /// <c>Bigraph::writeASQG</c>: header <c>HT VN:i:1 ER:f: OL:i: CN:i: TE:i:</c> (the tags SGA sets), one <c>VT id seq</c> per vertex in id order, then per vertex in id order the
+        /// <c>ED</c> records of its edges in adjacency order: only the canonical direction (<c>id[0] &lt;= id[1]</c>), a containment once (the sense edge). Fields are tab separated, the
+        /// overlap is <c>id1 id2 s1 e1 l1 s2 e2 l2 isReverse -1</c> (<c>Edge::getMatch</c> carries no difference count).
+        /// </summary>
+        public string WriteAsqg()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("HT\tVN:i:1\tER:f:").Append(FormatCFloat((float)_o.ErrorRate)).Append("\tOL:i:").Append(_o.MinOverlap)
+              .Append("\tCN:i:").Append(HasContainment ? 1 : 0).Append("\tTE:i:").Append(_o.HasTransitive ? 1 : 0).Append('\n');
+            foreach (var v in _vertices.Values)
+                sb.Append("VT\t").Append(v.Id).Append('\t').Append(v.Seq).Append('\n');
+            foreach (var v in _vertices.Values)
+            {
+                foreach (var e in v.Edges)
+                {
+                    var ovr = e.GetOverlap();
+                    if (string.CompareOrdinal(ovr.Id0, ovr.Id1) > 0)
+                        continue;
+                    if (ovr.IsContainment && e.Antisense)
+                        continue;
+                    var m = ovr.Match;
+                    sb.Append("ED\t").Append(ovr.Id0).Append(' ').Append(ovr.Id1).Append(' ')
+                      .Append(m.C0.Start).Append(' ').Append(m.C0.End).Append(' ').Append(m.C0.SeqLen).Append(' ')
+                      .Append(m.C1.Start).Append(' ').Append(m.C1.End).Append(' ').Append(m.C1.SeqLen).Append(' ')
+                      .Append(m.IsRc ? 1 : 0).Append(' ').Append(-1).Append('\n');
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        public void SortAllByLength()
+        {
+            foreach (var v in _vertices.Values)
+                SortByLength(v);
+        }
+
+        /// <summary>
+        /// <c>SGSmallRepeatResolveVisitor</c> (SGVisitors.cpp): per vertex and direction with 2-10 edges, the shortest edge X-&gt;Y is deleted together with its twin when Y has a longer
+        /// edge in the twin's direction than Y-&gt;X (Y with at most 10 edges there) and both length gaps (X's longest minus X-&gt;Y, Y's longest other minus Y-&gt;X) exceed <paramref name="minDiff"/>.
+        /// Edge lists are taken as they stand ("already sorted": longest overlap first). <c>postvisit</c> sweeps red edges.
+        /// </summary>
+        public bool SmallRepeatResolveVisitor(int minDiff)
+        {
+            const int MaxEdges = 10;
+            bool modified = false;
+            foreach (var x in _vertices.Values.ToList())
+            {
+                bool changed = false;
+                foreach (bool dir in new[] { false, true })
+                {
+                    var xEdges = x.GetEdges(dir);
+                    if (xEdges.Count < 2 || xEdges.Count > MaxEdges)
+                        continue;
+                    var xy = xEdges[^1];
+                    int xyLen = xy.MatchCoord.Length;
+                    int xLongest = xEdges[0].MatchCoord.Length;
+                    if (xyLen == xLongest)
+                        continue;
+                    var yx = xy.Twin;
+                    var y = xy.End;
+                    var yEdges = y.GetEdges(yx.Antisense);
+                    if (yEdges.Count > MaxEdges)
+                        continue;
+                    int yxLen = yx.MatchCoord.Length;
+                    int yLongest = 0;
+                    foreach (var yz in yEdges)
+                    {
+                        if (ReferenceEquals(yz, yx))
+                            continue;
+                        int len = yz.MatchCoord.Length;
+                        if (len > yLongest)
+                            yLongest = len;
+                    }
+
+                    if (yLongest > yxLen && xLongest - xyLen > minDiff && yLongest - yxLen > minDiff)
+                    {
+                        RemoveEdge(x, xy);
+                        RemoveEdge(y, yx);
+                        changed = true;
+                    }
+                }
+
+                modified = changed || modified;
+            }
+
+            foreach (var v in _vertices.Values)
+                v.Edges.RemoveAll(e => e.Color == SgColor.Red);
+            return modified;
+        }
+
+        /// <summary><c>Vertex::merge(Edge*)</c>: append (sense) or prepend (antisense) the label of the end vertex, add its coverage and move the match coordinates.</summary>
+        private static void MergeVertexData(SgaVertex v, SgaEdge edge)
+        {
+            var twin = edge.Twin;
+            string label = edge.Label;
+            int labelLen = label.Length;
+            edge.MatchCoord.SeqLen = v.Seq.Length + labelLen; // updateSeqLen
+            bool prepend = false;
+            if (!edge.Antisense)
+                v.Seq += label;
+            else
+            {
+                v.Seq = label + v.Seq;
+                prepend = true;
+            }
+
+            v.Coverage = unchecked((ushort)(v.Coverage + edge.End.Coverage));
+            edge.MatchCoord.End += labelLen; // extendMatch
+            twin.ExtendMatchFullLength();
+            int newLen = v.Seq.Length;
+            foreach (var e in v.Edges)
+            {
+                e.MatchCoord.SeqLen = newLen;
+                if (prepend && !e.Antisense && !ReferenceEquals(e, edge))
+                {
+                    e.MatchCoord.Start += labelLen; // offsetMatch
+                    e.MatchCoord.End += labelLen;
+                }
+            }
+        }
+
+        /// <summary><c>Bigraph::merge(Vertex*, Edge*)</c>: merge the end vertex of <paramref name="edge"/> into <paramref name="v1"/>.</summary>
+        private void Merge(SgaVertex v1, SgaEdge edge)
+        {
+            var v2 = edge.End;
+            MergeVertexData(v1, edge);
+            var twin = edge.Twin;
+            foreach (var t in v2.GetEdges(!twin.Antisense))
+            {
+                v2.Edges.Remove(t);
+                t.Join(edge);
+                v1.Edges.Add(t);
+            }
+
+            v1.Edges.Remove(edge);
+            v2.Edges.Remove(twin);
+            _vertices.Remove(v2.Id);
+        }
+
+        /// <summary><c>Bigraph::simplify()</c>: sense direction, then antisense; the containment flag must be clear.</summary>
+        public void Simplify()
+        {
+            if (HasContainment)
+                throw new InvalidOperationException("SGA assertion !hasContainment() failed in Bigraph::simplify: remove the contained reads first.");
+            Simplify(false);
+            Simplify(true);
+        }
+
+        /// <summary><c>Bigraph::simplify(EdgeDir)</c>: repeat while a vertex with a single non-self edge in the direction whose end vertex has a single edge back can be merged (vertices in id order).</summary>
+        private void Simplify(bool antisense)
+        {
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (string id in _vertices.Keys.ToList())
+                {
+                    if (!_vertices.TryGetValue(id, out var v))
+                        continue; // erased by an earlier merge (std::map iteration skips it)
+                    var edges = v.GetEdges(antisense);
+                    if (edges.Count == 1 && !ReferenceEquals(edges[0].Start, edges[0].End))
+                    {
+                        var single = edges[0];
+                        if (single.End.GetEdges(single.Twin.Antisense).Count == 1)
+                        {
+                            Merge(v, single);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        public int SimpleBubbles, ComplexBubbles;
+
+        /// <summary>
+        /// <c>SGSmoothingVisitor</c> (previsit: all white; <c>visit</c> per vertex in id order; postvisit: <c>sweepVertices(GC_RED)</c>). The walk search, the variant checks and the choice of the kept walk are
+        /// <see cref="SmoothVertex"/> / <see cref="FindVariantWalks"/> of the compact graph, run on this graph's vertices as oriented nodes (sense edges leave the forward node, antisense edges the reverse node; adjacency order kept), so
+        /// there is one implementation of the search; the red vertices and their edges are then deleted here (<c>removeConnectedVertex</c>).
+        /// </summary>
+        public void SmoothingVisitor(StringGraphOptions opt)
+        {
+            var vs = _vertices.Values.ToList();
+            var index = new Dictionary<SgaVertex, int>();
+            for (int i = 0; i < vs.Count; i++)
+                index[vs[i]] = i;
+            var seq = new string[2 * vs.Count];
+            var cov = new long[vs.Count];
+            var outs = new List<CEdge>[2 * vs.Count];
+            for (int i = 0; i < vs.Count; i++)
+            {
+                seq[2 * i] = vs[i].Seq;
+                seq[2 * i + 1] = ReverseComplement(vs[i].Seq);
+                cov[i] = vs[i].Coverage;
+                outs[2 * i] = new List<CEdge>();
+                outs[2 * i + 1] = new List<CEdge>();
+            }
+
+            for (int i = 0; i < vs.Count; i++)
+            {
+                foreach (var e in vs[i].Edges)
+                {
+                    int from = 2 * i + (e.Antisense ? 1 : 0);
+                    int to = 2 * index[e.End] + (e.Antisense ^ e.Reverse ? 1 : 0);
+                    outs[from].Add(new CEdge(from, to, e.SeqLen, e.MatchCoord.Length, e.Twin.MatchCoord.Length, from, to));
+                }
+            }
+
+            var graph = CompactGraph.FromUnits(seq, cov, outs);
+            var red = new bool[vs.Count];
+            int simple = 0, complex = 0;
+            for (int u = 0; u < vs.Count; u++)
+                SmoothVertex(graph, u, opt, red, ref simple, ref complex);
+            for (int u = 0; u < vs.Count; u++)
+            {
+                if (!red[u])
+                    continue;
+                foreach (var e in vs[u].Edges.ToList())
+                    e.End.Edges.Remove(e.Twin);
+                vs[u].Edges.Clear();
+                _vertices.Remove(vs[u].Id);
+            }
+
+            SimpleBubbles += simple;
+            ComplexBubbles += complex;
+        }
+
         public SgaGraphResult ToResult(int rounds, int identical, int contained, int dups) =>
             new(_vertices.Values.Select(v => new SgaVertexRecord(v.Id, v.Contained,
-                v.Edges.Select(e => new SgaEdgeRecord(e.End.Id, e.Antisense, e.Reverse, e.MatchCoord.Start, e.MatchCoord.End, e.MatchCoord.SeqLen)).ToList())).ToList(),
-                HasContainment, rounds, identical, contained, dups);
+                v.Edges.Select(e => new SgaEdgeRecord(e.End.Id, e.Antisense, e.Reverse, e.MatchCoord.Start, e.MatchCoord.End, e.MatchCoord.SeqLen)).ToList(), v.Seq, v.Coverage)).ToList(),
+                HasContainment, rounds, identical, contained, dups, SimpleBubbles, ComplexBubbles);
     }
 
     #endregion

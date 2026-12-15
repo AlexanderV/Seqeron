@@ -255,3 +255,14 @@ public record BuscoLengthCutoff(string Id, double MeanLength, double Sigma);
 public record BuscoLengthCutoffsResult(IReadOnlyList<BuscoLengthCutoff> Items);
 
 public record AgpComponentTypeResult(string ComponentType, bool UnknownSize);
+
+// ===== R7-WP3: show-coords / show-aligns =====
+public record ShowCoordsRowItem(long ReferenceStart, long ReferenceEnd, long QueryStart, long QueryEnd, long ReferenceSpan, long QuerySpan,
+    float Identity, float Similarity, float Stop, long ReferenceLength, long QueryLength, float ReferenceCoverage, float QueryCoverage,
+    int ReferenceFrame, int QueryFrame, string Reference, string Query, string Tags);
+
+/// <summary>Result of <c>show_coords</c>: the stdout text, the printed rows in order and the stderr warnings.</summary>
+public record ShowCoordsToolResult(string Text, IReadOnlyList<ShowCoordsRowItem> Rows, IReadOnlyList<string> Warnings);
+
+/// <summary>Result of <c>show_aligns</c>: the stdout text and the stderr warnings.</summary>
+public record ShowAlignsToolResult(string Text, IReadOnlyList<string> Warnings);

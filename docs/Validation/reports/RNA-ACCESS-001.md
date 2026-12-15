@@ -1,5 +1,7 @@
 # Validation Report: RNA-ACCESS-001 — McCaskill Unpaired (Accessibility) Probabilities
 
+> **Superseded (B12 review 2026-12):** this report was written for the former fixed-energy-per-pair engine. Region accessibility is now the whole-sequence ensemble on the Turner 2004 model (verified against ViennaRNA constrained ensembles and `pfl_fold_up`), with an opening-energy API and windowed RNAplfold semantics (B12 F28-F29). Current behaviour: `docs/Evidence/RNA-ACCESS-001-Evidence.md`, `docs/Validation/review-2026-09/B12.md`.
+
 - **Validated:** 2026-06-25   **Area:** RnaStructure
 - **Canonical method(s):** `RnaSecondaryStructure.CalculateUnpairedProbabilities`, `RnaSecondaryStructure.CalculateRegionUnpairedProbability`
 - **Stage A verdict:** ✅ PASS

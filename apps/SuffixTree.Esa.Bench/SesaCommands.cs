@@ -94,6 +94,12 @@ internal static class SesaCommands
         /// place in it and keep the internal path (<see cref="SesaBuilder"/>): <c>--scale-n</c>, <c>--lean</c>, <c>--lcp-tuple-bytes</c>, <c>--fill-at</c> (hooks), <c>--sparse</c> (an injected reservation source), <c>--rss false</c>; and so does <c>--internal true</c>. <c>sesa ab</c> compares two
         /// injected reservation sources: it is the internal path always.
         /// </summary>
+        /// <summary>Work package S2.12b: the scratch directory of the build (null: the work directory, as before).</summary>
+        internal string? Scratch { get; init; }
+
+        /// <summary>The scratch directory that the build is given: <c>--scratch &lt;dir&gt;</c>, nothing for <c>--scratch none</c> (the scratch is beside the target, as for a caller that names no directory), the work directory by default (as before).</summary>
+        internal string? ScratchOrWork => Scratch == "none" ? null : Scratch ?? Work;
+
         internal bool UsesFacade => !Internal && ScaleN == 0 && !Lean && LcpTupleBytes is null && FillAt is null && !Sparse && MeasureRss;
     }
 
@@ -117,9 +123,9 @@ internal static class SesaCommands
             HandoffCommands.Run(args[1..]);
             return;
         }
-        if (args.Length == 0 || args[0] is not ("build" or "ab")) throw new ArgumentException("usage: sesa build|ab --input <text file or FASTA> --work <directory> [--format text|fasta] [--no-record-table] [--n-policy keep|reject] [--no-case-fold] [--records concatenate|first] [--stream true [--chunk <bytes>]] [--internal true] [--progress-rows true] [--cancel-phase <phase> --cancel-after-ms <ms>] [options] | sesa tail --work <directory> --mb <n> [options] | sesa resume ... | sesa handoff env|open|queries ...");
+        if (args.Length == 0 || args[0] is not ("build" or "ab")) throw new ArgumentException("usage: sesa build|ab --input <text file or FASTA> --work <directory> [--scratch <directory>] [--format text|fasta] [--no-record-table] [--n-policy keep|reject] [--no-case-fold] [--records concatenate|first] [--stream true [--chunk <bytes>]] [--internal true] [--progress-rows true] [--cancel-phase <phase> --cancel-after-ms <ms>] [options] | sesa tail --work <directory> --mb <n> [options] | sesa resume ... | sesa handoff env|open|queries ...");
         string mode = args[0];
-        string? input = null, work = null, label = null, rows = null, fillAt = null;
+        string? input = null, work = null, label = null, rows = null, fillAt = null, scratch = null;
         string device = "vda";
         int threads = 4, pairs = 3;
         long scaleN = 0;
@@ -147,6 +153,7 @@ internal static class SesaCommands
             {
                 case "--input": input = value; break;
                 case "--work": work = value; break;
+                case "--scratch": scratch = value; break; // S2.12b: ALL the scratch of the build (the ingest, the scratch of PH1 to PH6, the state of a resume) goes to this directory; the container is made in --work. `none`: no scratch directory is named (the scratch is beside the target). Default: the work directory, as before
                 case "--label": label = value; break;
                 case "--threads": threads = int.Parse(value, Inv); break;
                 case "--scale-n": scaleN = long.Parse(value, Inv); break;
@@ -180,6 +187,11 @@ internal static class SesaCommands
         Directory.CreateDirectory(work);
         var ingest = new IngestConfig(format, new FastaOptions { CaseFold = caseFold, NPolicy = nPolicy, Records = records, RecordTable = recordTable }, stream, chunk);
         var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes, ingest, internalPath, cancelPhase, cancelAfterMs, progressRows);
+        if (scratch is not null)
+        {
+            if (scratch != "none") Directory.CreateDirectory(scratch);
+            c = c with { Scratch = scratch == "none" ? scratch : Path.GetFullPath(scratch) };
+        }
         if (mode == "build") Build(c);
         else Ab(c);
     }
@@ -347,7 +359,7 @@ internal static class SesaCommands
     private static Measured BuildOnce(Config c, IReservationSource? source)
     {
         string target = Path.Combine(c.Work, "out.sesa");
-        Cleanup(target);
+        Cleanup(target, c.ScratchOrWork ?? c.Work);
         if (c.Cold)
         {
             Sync();
@@ -368,7 +380,7 @@ internal static class SesaCommands
             ChildArenaCapBytes = c.Lean ? 24L << 20 : new SesaBuildOptions().ChildArenaCapBytes,
             SaTuning = c.Lean ? new SaBuildTuning { SpillBytes = 16 << 10 } : new SaBuildTuning(),
             LcpTuning = c.Lean ? new LcpChildTuning { LcpTupleBytes = 8 << 10, LcpWorkers = 2 } : new LcpChildTuning { LcpTupleBytes = c.LcpTupleBytes },
-            WorkDirectory = c.Work,
+            WorkDirectory = c.ScratchOrWork,
             Counters = counters,
             Files = source is null ? null : new MappedFileOptions { Source = source },
             Hook = c.FillAt is null ? null : point =>
@@ -427,7 +439,7 @@ internal static class SesaCommands
                         }, null, c.CancelAfterMs, Timeout.Infinite);
                     }
                 });
-                var build = new EsaBuildOptions { Threads = c.Threads, IncludePsi = c.Psi, IncludeRmq = c.Rmq, Fsync = c.Fsync, ScratchDirectory = c.Work };
+                var build = new EsaBuildOptions { Threads = c.Threads, IncludePsi = c.Psi, IncludeRmq = c.Rmq, Fsync = c.Fsync, ScratchDirectory = c.ScratchOrWork };
                 try
                 {
                     pub = EsaIndexBuilder.Build(input!, target, build, progress, cts.Token);
@@ -451,7 +463,7 @@ internal static class SesaCommands
         (long r1, long w1) = Sectors(c.Device);
         Sync();
         (_, long w2) = Sectors(c.Device);
-        if (!c.Keep) Cleanup(target);
+        if (!c.Keep) Cleanup(target, c.ScratchOrWork ?? c.Work);
         return new Measured(r, p0 is { } a && p1 is { } b ? b.Since(a) : null, r1 - r0, w1 - w0, w2 - w0, wall, counters.ReservedWriteBytes, pub, reports, cancel);
     }
 
@@ -505,6 +517,7 @@ internal static class SesaCommands
         RowL("counted_mapped_write", r.Io.MappedWriteBytes, "bytes", "writes through mapped windows (IoCounters)");
         RowL("counted_reserved_write", m.Reserved, "bytes", "zeros written to reserve the growth");
         RowL("scratch_peak", r.ScratchPeakBytes, "bytes");
+        RowL("threads_used", r.ThreadsUsed, "threads", $"the largest number of workers that a phase started (asked for {c.Threads}; S2.12b)");
         RowL("arena_peak", r.ArenaPeakBytes, "bytes");
         if (m.Proc is { } p)
         {
@@ -557,6 +570,7 @@ internal static class SesaCommands
         RowL("n", r.TextLength, "symbols", $"sigma {r.AlphabetSize}, format minor {r.FormatMinor}");
         RowL("file_size", r.ContainerBytes, "bytes", $"PSI {r.IncludesPsi}, RMQ {r.IncludesRmq}, resumed {r.Resumed}");
         RowL("scratch_peak", r.ScratchPeakBytes, "bytes");
+        RowL("threads_used", r.ThreadsUsed, "threads", $"the largest number of workers that a phase ran (asked for {c.Threads}; S2.12b)");
         if (m.Proc is { } p)
         {
             RowL("proc_rchar", p.RChar, "bytes", "/proc/self/io over the call");
@@ -636,12 +650,16 @@ internal static class SesaCommands
 
     internal static void DropCaches() => File.WriteAllText("/proc/sys/vm/drop_caches", "3");
 
-    private static void Cleanup(string target)
+    private static void Cleanup(string target, string scratchDirectory)
     {
         File.Delete(target);
         File.Delete(target + ".tmp");
-        if (Directory.Exists(target + ".tmp.d")) Directory.Delete(target + ".tmp.d", true);
-        if (Directory.Exists(target + ".tmp.in")) Directory.Delete(target + ".tmp.in", true);
+        string name = Path.GetFileName(target);
+        foreach (string root in new[] { Path.GetDirectoryName(target)!, scratchDirectory }.Distinct())
+        {
+            if (Directory.Exists(Path.Combine(root, name + ".tmp.d"))) Directory.Delete(Path.Combine(root, name + ".tmp.d"), true);
+            if (Directory.Exists(Path.Combine(root, name + ".tmp.in"))) Directory.Delete(Path.Combine(root, name + ".tmp.in"), true);
+        }
     }
 
     /// <summary>A stream that gives at most <c>chunk</c> bytes in a read (<c>sesa build --stream true --chunk n</c>: a pipe, a socket, a decompressor give what they have).</summary>

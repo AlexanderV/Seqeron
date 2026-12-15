@@ -33,6 +33,7 @@
 | `codon_aligner` | Alignment | `CodonAligner.Align` | [doc](../../../../docs/mcp/tools/alignment/codon_aligner.md) |
 | `compute_consensus` | Alignment | `SequenceAssembler.ComputeConsensus` | [doc](../../../../docs/mcp/tools/alignment/compute_consensus.md) |
 | `contrafold_predict` | Alignment | `Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure / PredictPosteriors` | [doc](../../../../docs/mcp/tools/alignment/contrafold_predict.md) |
+| `correct_reads_bayes_hammer` | Alignment | `SequenceAssembler.CorrectReadsBayesHammer` | [doc](../../../../docs/mcp/tools/alignment/correct_reads_bayes_hammer.md) |
 | `count_qmers` | Alignment | `SequenceAssembler.CountQmers` | [doc](../../../../docs/mcp/tools/alignment/count_qmers.md) |
 | `damerau_alignment` | Alignment | `ApproximateMatcher.GetDamerauLevenshteinAlignment` | [doc](../../../../docs/mcp/tools/alignment/damerau_alignment.md) |
 | `damerau_levenshtein_distance` | Alignment | `ApproximateMatcher.DamerauLevenshteinDistance` | [doc](../../../../docs/mcp/tools/alignment/damerau_levenshtein_distance.md) |
@@ -92,6 +93,7 @@
 | `parse_coordinate_alignment` | Alignment | `AlignmentCoordinateFormats.Parse` | [doc](../../../../docs/mcp/tools/alignment/parse_coordinate_alignment.md) |
 | `place_read_pairs` | Alignment | `SequenceAssembler.PlaceReadPairs` | [doc](../../../../docs/mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | Alignment | `SequenceAssembler.PolyATrimIndex` | [doc](../../../../docs/mcp/tools/alignment/poly_a_trim_index.md) |
+| `process_sga_asqg` | Alignment | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../../../docs/mcp/tools/alignment/process_sga_asqg.md) |
 | `process_sga_string_graph` | Alignment | `SequenceAssembler.ProcessSgaStringGraph` | [doc](../../../../docs/mcp/tools/alignment/process_sga_string_graph.md) |
 | `protein_local_align` | Alignment | `ProteinAligner.LocalAlignAffine` | [doc](../../../../docs/mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | Alignment | `SequenceAssembler.QualityTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_index.md) |

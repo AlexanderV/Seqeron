@@ -20,7 +20,7 @@ G-U wobble pair (Crick 1966), and `false` otherwise. Comparison is case-insensit
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L423](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L423)
+- Source: [RnaSecondaryStructure.cs#L189](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L189)
 - Evidence: `docs/Evidence/RNA-PAIR-001-Evidence.md`
 
 ## Input Schema

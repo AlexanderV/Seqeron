@@ -88,7 +88,7 @@ public sealed record SpadesSimplificationOptions
     /// <summary>
     /// <c>topology_simplif_enabled</c> (default <c>false</c> = <c>null</c>): the topology-based erroneous-connection removers (<c>tec</c>, <c>trec</c>, thorn remover <c>isec</c>,
     /// multiplicity-counting remover) and the topology tip clipper <c>ttc</c> at the head of the post-simplification cycle of the last k iteration; the values are the block parameters.
-    /// The max-flow remover (<c>mfec.enabled false</c>) is not ported.
+    /// The max-flow remover <c>mfec</c> is the last member of the same block (<see cref="SpadesTopologyOptions.MaxFlowEcRemover"/>).
     /// </summary>
     public SpadesTopologyOptions? Topology { get; init; }
 
@@ -109,6 +109,36 @@ public sealed record SpadesSimplificationOptions
 
     /// <summary><c>red.unconditional_diff_mult</c> (default 0 = off; otherwise &gt; 1): the same test without the neighbourhood size condition.</summary>
     public double RelativeEdgeDisconnectorUnconditionalMultiplier { get; init; }
+
+    /// <summary><c>rcc.enabled</c> (default <c>false</c>): <c>RelativeCoverageComponentRemover</c> - removes whole components (a connection region between two highly covered flanks) whose edges are relatively low covered (flanking coverage), in the post simplification after <c>rcec</c> and before <c>red</c>.</summary>
+    public bool RelativeCoverageComponentRemover { get; init; }
+
+    /// <summary><c>rcc.coverage_gap</c> (5; &gt; 1): the flank must be covered more than this multiple of the local coverage.</summary>
+    public double RelativeCoverageComponentGap { get; init; } = 5.0;
+
+    /// <summary><c>rcc.max_length_coeff</c> (2.0): component length bound = (size_t)(read length · value).</summary>
+    public double RelativeCoverageComponentLengthCoefficient { get; init; } = 2.0;
+
+    /// <summary><c>rcc.max_length_with_tips_coeff</c> (3.0): the length bound of a component that contains a dead end (never below the previous one).</summary>
+    public double RelativeCoverageComponentLengthWithTipsCoefficient { get; init; } = 3.0;
+
+    /// <summary><c>rcc.max_vertex_cnt</c> (30): bound on the number of inner vertices.</summary>
+    public int RelativeCoverageComponentMaxVertexCount { get; init; } = 30;
+
+    /// <summary><c>rcc.max_ec_length_coefficient</c> (30): the longest connecting path must be shorter than k + value.</summary>
+    public int RelativeCoverageComponentMaxEcLengthCoefficient { get; init; } = 30;
+
+    /// <summary><c>rcc.max_coverage_coeff</c> (2.0; negative = no bound): no edge of the component may be covered more than the detected coverage bound times this value.</summary>
+    public double RelativeCoverageComponentMaxCoverageCoefficient { get; init; } = 2.0;
+
+    /// <summary><c>cbr.enabled</c> (default <c>false</c>): <c>ComplexBulgeRemover</c> - projects a localized component (several paths between a start vertex and a set of exits) onto its skeleton tree, in the post simplification after the complex tip clipper and before the tip clipper.</summary>
+    public bool ComplexBulgeRemover { get; init; }
+
+    /// <summary><c>cbr.max_relative_length</c> (5): the component is searched up to (size_t)(k · value).</summary>
+    public double ComplexBulgeMaxRelativeLength { get; init; } = 5.0;
+
+    /// <summary><c>cbr.max_length_difference</c> (5): maximal spread of the path lengths to an exit.</summary>
+    public int ComplexBulgeMaxLengthDifference { get; init; } = 5;
 
     /// <summary><c>complex_tc.enabled</c> (default <c>false</c>): <c>ComplexTipClipper</c> (components dominated by a source vertex) in the post simplification.</summary>
     public bool ComplexTipClipper { get; init; }
@@ -163,7 +193,7 @@ public static partial class SequenceAssembler
     /// </list>
     /// <para><b>Not modelled</b> (exact reference pieces): <c>GapClosing</c>, <c>MismatchCorrection</c> (need read mapping), paired-end
     /// <c>PairInfoCount</c>/<c>DistanceEstimation</c>/<c>RepeatResolution</c> (the result is the simplified graph's edges, SPAdes' <c>simplified_contigs</c>/<c>before_rr</c>),
-    /// relative-coverage component remover (<c>rcc</c>, off by default), topology/hidden-EC removers (off by default) and read filtering.
+    /// read filtering; the relative-coverage component remover (<c>rcc</c>), the complex bulge remover (<c>cbr</c>), the max-flow EC remover (<c>mfec</c>), the topology and hidden-EC removers are opt-in options.
     /// Implementation-defined orders of the reference (<c>std::sort</c> ties, hash order, edge ids) are fixed to (key, edge id).</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>
@@ -222,6 +252,26 @@ public static partial class SequenceAssembler
             if (options.RelativeEdgeDisconnectorUnconditionalMultiplier > 0 && !(options.RelativeEdgeDisconnectorUnconditionalMultiplier > 1.0))
                 throw new ArgumentOutOfRangeException(nameof(options), options.RelativeEdgeDisconnectorUnconditionalMultiplier, "red.unconditional_diff_mult must be 0 or greater than 1.");
         }
+        if (options.RelativeCoverageComponentRemover)
+        {
+            // RelativeCovComponentFinder: VERIFY(math::gr(min_coverage_gap, 1.)), VERIFY(tip_allowing_length_bound >= length_bound)
+            if (!(options.RelativeCoverageComponentGap > 1.0))
+                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeCoverageComponentGap, "rcc.coverage_gap must be greater than 1.");
+            ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentLengthWithTipsCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentMaxVertexCount);
+            ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentMaxEcLengthCoefficient);
+            int maxRl = reads == null || reads.Count == 0 ? 0 : reads.Max(r => r?.Length ?? 0);
+            if ((long)((double)maxRl * options.RelativeCoverageComponentLengthWithTipsCoefficient) < (long)((double)maxRl * options.RelativeCoverageComponentLengthCoefficient))
+                throw new ArgumentOutOfRangeException(nameof(options), "rcc.max_length_with_tips_coeff must not be smaller than rcc.max_length_coeff.");
+        }
+
+        if (options.ComplexBulgeRemover)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(options.ComplexBulgeMaxRelativeLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(options.ComplexBulgeMaxLengthDifference);
+        }
+
         if (options.Topology is { } t)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(t.TecMaxEcLengthCoefficient);
@@ -236,6 +286,17 @@ public static partial class SequenceAssembler
             ArgumentOutOfRangeException.ThrowIfNegative(t.TtcLengthCoefficient);
             ArgumentOutOfRangeException.ThrowIfNegative(t.TtcPlausibilityLength);
             ArgumentOutOfRangeException.ThrowIfNegative(t.TtcUniquenessLength);
+            if (t.MaxFlowEcRemover)
+            {
+                // MaxFlowECRemover constructor: VERIFY(uniqueness_length >= plausibility_length), VERIFY(plausibility_length > max_ec_length)
+                ArgumentOutOfRangeException.ThrowIfNegative(t.MfecMaxEcLengthCoefficient);
+                ArgumentOutOfRangeException.ThrowIfNegative(t.MfecUniquenessLength);
+                ArgumentOutOfRangeException.ThrowIfNegative(t.MfecPlausibilityLength);
+                if (t.MfecUniquenessLength < t.MfecPlausibilityLength)
+                    throw new ArgumentOutOfRangeException(nameof(options), "mfec.uniqueness_length must not be smaller than mfec.plausibility_length.");
+                if (t.MfecPlausibilityLength <= kSizes[^1] + t.MfecMaxEcLengthCoefficient)
+                    throw new ArgumentOutOfRangeException(nameof(options), "mfec.plausibility_length must be greater than k + mfec.max_ec_length_coefficient.");
+            }
         }
         if (reads == null || reads.Count == 0)
             return new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
@@ -1601,6 +1662,7 @@ public static partial class SequenceAssembler
                 : null;
             var topology = mainIteration ? cfg.Options.Topology : null;
             var ttc = topology == null ? null : Track(NewTopologyTipClipper(topology, rl));
+            var rcc = cfg.Options.RelativeCoverageComponentRemover ? Track(NewRelativeCoverageComponentRemover(cfg.Options, rl, ecBound)) : null;
             var red = cfg.Options.RelativeEdgeDisconnector ? Track(NewRelativeDisconnector(cfg.Options)) : null;
             ComplexTipClipperAlgo? ctc = null;
             if (cfg.Options.ComplexTipClipper)
@@ -1609,6 +1671,7 @@ public static partial class SequenceAssembler
                 ctc = new ComplexTipClipperAlgo(this, cfg.Options.ComplexTipMaxRelativeCoverage, cfg.Options.ComplexTipMaxEdgeLength, maxLengthBound);
             }
 
+            var cbr = cfg.Options.ComplexBulgeRemover ? NewComplexBulgeRemover(cfg.Options) : null;
             var tc2 = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
             var finalTc = NewStringTipClipper(cfg.Options.FinalTipClipperCondition, rl, ecBound);
             var br2 = Track(NewBulgeRemover(cfg));
@@ -1628,7 +1691,7 @@ public static partial class SequenceAssembler
                     topologyTriggered += ttc!.Run(primary, progress);
                 }
 
-                return topologyTriggered + (rcec?.Run(primary, progress) ?? 0) + (red?.Run(primary, progress) ?? 0) + (ctc?.Run(primary, progress) ?? 0) + tc2.Run(primary, progress) + (finalTc?.Invoke(primary, progress) ?? 0) + br2.Run(primary, progress)
+                return topologyTriggered + (rcec?.Run(primary, progress) ?? 0) + (rcc?.Run(primary, progress) ?? 0) + (red?.Run(primary, progress) ?? 0) + (ctc?.Run(primary, progress) ?? 0) + (cbr?.Run(primary, progress) ?? 0) + tc2.Run(primary, progress) + (finalTc?.Invoke(primary, progress) ?? 0) + br2.Run(primary, progress)
                 + (finalBr?.Run(primary, progress) ?? 0) + (subspeciesBr?.Run(primary, progress) ?? 0) + (lcer?.Run(primary, progress) ?? 0);
             }
 

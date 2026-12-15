@@ -20,7 +20,7 @@ is case-insensitive. This underpins RNA secondary-structure prediction.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L433](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L433)
+- Source: [RnaSecondaryStructure.cs#L201](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L201)
 
 ## Input Schema
 

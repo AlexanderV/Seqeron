@@ -1,0 +1,19 @@
+== /tmp/stbench/s212b/gates/results_s212b_arms_build_1e8.tsv: 7 rounds, arms ['H', 'Hn', 'N']
+-- total_s
+   H      median     24.218  [21.556 - 25.227]  n=7
+   Hn     median     23.451  [22.220 - 25.694]  n=7
+   N      median     23.388  [22.190 - 24.955]  n=7
+   Hn     / H: ratio of the medians 0.9683   median of the per-round ratios 1.0185  [0.9185 - 1.1079]
+   N      / H: ratio of the medians 0.9657   median of the per-round ratios 0.9860  [0.9301 - 1.1577]
+-- wall_s
+   H      median     24.233  [21.574 - 25.240]  n=7
+   Hn     median     23.466  [22.235 - 25.709]  n=7
+   N      median     23.403  [22.205 - 24.978]  n=7
+   Hn     / H: ratio of the medians 0.9684   median of the per-round ratios 1.0186  [0.9187 - 1.1074]
+   N      / H: ratio of the medians 0.9658   median of the per-round ratios 0.9861  [0.9302 - 1.1578]
+-- rssanon_peak_mb
+   H      median    154.391  [153.027 - 154.935]  n=7
+   Hn     median    154.837  [154.194 - 155.349]  n=7
+   N      median    153.805  [152.433 - 155.468]  n=7
+   Hn     / H: ratio of the medians 1.0029   median of the per-round ratios 1.0018  [1.0005 - 1.0106]
+   N      / H: ratio of the medians 0.9962   median of the per-round ratios 0.9951  [0.9838 - 1.0160]

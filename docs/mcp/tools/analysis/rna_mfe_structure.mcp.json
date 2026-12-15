@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.PredictStructureMfe",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1199",
   "description": "Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy).",
   "inputSchema": {
     "type": "object",

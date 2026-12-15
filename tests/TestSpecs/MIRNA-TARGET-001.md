@@ -122,7 +122,7 @@
 - **CTX-010 (MUST):** UTR with two 'CUACCU' offset-6mers → `Off6mContribution == -0.040` (raw count 2 × -0.020).
 - **CTX-011 (MUST):** caller-supplied `ContextPlusPlusInputs(Sps=-8.0, Ta=3.5, OrfLength=1000, Orf8mCount=2)` on 8mer (UTR `AAAAAACAACCUAACUACCUCAGGG`, where the 14-nt SA window FITS: `windowStart0 = 8`) → SPS=+0.11716577540106952, TA=+0.11424734042553189, Len_ORF=+0.04503626943005184, ORF8m=-0.236; those four drop from `OmittedFeatures`; SA is now **computed** (`SaContribution != 0`, not in `OmittedFeatures`); only `PCT` remains residual.
 
-### MCC-001..MCC-006 + CTX-SA-001: Turner-2004 McCaskill partition function + SA accessibility (new capability)
+### MCC-001..MCC-006 + CTX-SA-001: Turner-2004 McCaskill partition function + SA accessibility (new capability; SA is RNAplfold since WP-R5-1)
 
 **Source (retrieved verbatim this session):** McCaskill JS (1990) Biopolymers 29:1105 (PMID 1695107); Lorenz et al. (2011) Algorithms Mol Biol 6:26 + ViennaRNA pf_fold refman; RNAplfold man page + Bernhart et al. (2006) Bioinformatics 22:614; `targetscan_70_context_scores.pl` `getSA_contribution`/`runRNAplfold_all_UTRs` (`RNAplfold -L 40 -W 80 -u 20`; row `utrStart+7`, column `L=14`, `log10`, min-max scaled by the SA row); Agarwal et al. (2015) eLife 4:e05005 Fig 4A ("log10 value of the unpaired probability for a 14-nt region centered on the match to miRNA nucleotides 7 and 8").
 
@@ -171,7 +171,7 @@
 | REG-003 | `FindTargetSites_6merFlushWithMrnaEnd_Nt1PaddedUnpaired` | same |
 | REG-004 | `FindTargetSites_OffsetSixmer_Nt3To8Paired` | same |
 | CTXA-001..007 | `MiRnaAnalyzerMutationTests.AnalyzeTargetContext_*` — weighted local AU `(H10−1)/H10`, 15-nt stop-codon boundary (0-based 13 vs 14), end > middle, invalid coords | Grimson 2007; `getLocalAU_contribution`; `$MIN_DIST_TO_CDS` |
-| ACC-001..007 | `MiRnaAnalyzerMutationTests.CalculateSiteAccessibility_*` — ViennaRNA within 0.01 (0.976954, 0.970119), helix-locked < 0.002, exact delegation to `RnaSecondaryStructure.CalculateRegionUnpairedProbability` incl. 80-nt local context | McCaskill 1990; RNAplfold -W 80 (Bernhart 2006); ViennaRNA 2.x |
+| ACC-001..007 | `MiRnaAnalyzerMutationTests.CalculateSiteAccessibility_*` — RNAplfold `-W 80 -L 40 -u` semantics (WP-R5-1): ViennaRNA 2.8 `pfl_fold_up` within 0.005 (0.976954, 0.970119; locked 0.975749, 0.967373), helix-locked 1.28e-4, 200-nt site 0.3707 (Vienna 0.4193; old single-window 0.0989) equal to the whole-sequence windowed result (1e-9), site > 80 nt = canonical `CalculateRegionUnpairedProbability`, exactly-80-nt site windowed, MCP `SiteAccessibilityTests` | McCaskill 1990; RNAplfold -W 80 -L 40 -u (Bernhart 2006); ViennaRNA 2.8 `pfl_fold_up` |
 
 Property/metamorphic oracles (`MiRnaProperties.ExtendedWindow`, `BuildClean8mer`, `MiRnaMetamorphicTests.Pairing_PrependFlank_ShiftsSites`) were corrected to the upstream duplex window; they previously encoded the downstream-window bug.
 
@@ -229,7 +229,7 @@ Property/metamorphic oracles (`MiRnaProperties.ExtendedWindow`, `BuildClean8mer`
 | MCC-004 | CalculateUnpairedProbabilities_EnsembleFreeEnergy_AtMostMfe | ✅ Covered | -RT·ln Z ≤ MFE |
 | MCC-005 | CalculateRegionUnpairedProbability_GAAAC_WholeWindow_EqualsInverseZ | ✅ Covered | accessibility = 1/Z |
 | MCC-006 | CalculateRegionUnpairedProbability_Bounds / _WindowOutOfRange_Throws / edge tests | ✅ Covered | bounds, no-pair=1.0, OOR throws, null/empty/short, temp≤0 |
-| CTX-SA-001 | ScoreTargetSiteContextPlusPlus_SA_8mer_MatchesHandDerivedAccessibility | ✅ Covered | SA = coeff×scaled(log10 plfold); SA in partial sum; not residual |
+| CTX-SA-001 | ScoreTargetSiteContextPlusPlus_SA_8mer_MatchesHandDerivedAccessibility | ✅ Covered | SA = coeff×scaled(log10 plfold) with plfold = RNAplfold -L 40 -W 80 -u 20 col 14 (whole-UTR windowed result; Vienna 1.82e-10, library 2.18e-10); SA in partial sum; not residual |
 | CTX-PCT-001 | ComputeBranchLengthScore_WorkedTree_MatchesHandDerivedBls | ✅ Covered | Bls {A,B}=3.0, {A,C}=7.0, all=12.0, {A}=0.0 |
 | CTX-PCT-002 | ComputeBranchLengthScore_NoSpecies_IsZero | ✅ Covered | empty→0; null tree/species→ArgumentNullException |
 | CTX-PCT-003 | PctFromBranchLength_SimpleSigmoid_MatchesHandDerivedValue | ✅ Covered | PCT(3.0)=1/(1+e^-3) |

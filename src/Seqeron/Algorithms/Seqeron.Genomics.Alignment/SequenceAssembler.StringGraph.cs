@@ -33,11 +33,11 @@ public static partial class SequenceAssembler
         /// <summary>Bubble-removal rounds (SGA <c>-b</c>, default 3); 0 disables bubble removal.</summary>
         public int BubbleRounds { get; init; } = 3;
 
-        /// <summary>Remove a bubble only if every branch differs from the kept one by at most this fraction of columns (SGA <c>-d</c>, 0.05).</summary>
-        public double MaxBubbleDivergence { get; init; } = 0.05;
+        /// <summary>Remove a bubble only if every branch differs from the kept one by at most this fraction of columns (SGA <c>-d</c>; <c>assemble.cpp</c> <c>maxBubbleDivergence = 0.05f</c>: the double of the float literal, 0.0500000007).</summary>
+        public double MaxBubbleDivergence { get; init; } = 0.05f;
 
-        /// <summary>... and by at most this fraction of gap columns (SGA <c>-g</c>, 0.01).</summary>
-        public double MaxBubbleGapDivergence { get; init; } = 0.01;
+        /// <summary>... and by at most this fraction of gap columns (SGA <c>-g</c>; <c>maxBubbleGapDivergence = 0.01f</c>: the double of the float literal, 0.00999999978, so a branch with exactly 1 % gap columns is rejected).</summary>
+        public double MaxBubbleGapDivergence { get; init; } = 0.01f;
 
         /// <summary>... and with no indel longer than this (SGA <c>--max-indel</c>, 20); see <see cref="CumulativeIndelLength"/>.</summary>
         public int MaxBubbleIndelLength { get; init; } = 20;

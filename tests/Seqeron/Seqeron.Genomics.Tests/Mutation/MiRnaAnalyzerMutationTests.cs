@@ -156,26 +156,52 @@ public class MiRnaAnalyzerMutationTests
     }
 
     [Test]
-    public void CalculateSiteAccessibility_DelegatesToCanonicalRegionUnpairedProbability()
+    public void CalculateSiteAccessibility_EqualsWindowedRnaplfold_NotTheSingleWindowEstimate()
     {
-        const string seq = "GGGAAACCCAAAGGGUUUCCCAAGCUACCUCAAA"; // 34 nt ⇒ context = whole sequence
-        double canonical = Seqeron.Genomics.Analysis.RnaSecondaryStructure
-            .CalculateRegionUnpairedProbability(seq, windowEnd: 30, windowLength: 8);
-        Assert.That(CalculateSiteAccessibility(seq, 23, 30), Is.EqualTo(canonical));
+        // 34-nt sequence (< W = 80): RNAplfold -W 80 -L 40 -u 8 value at the site end.
+        const string seq = "GGGAAACCCAAAGGGUUUCCCAAGCUACCUCAAA";
+        double windowed = Seqeron.Genomics.Analysis.RnaSecondaryStructure
+            .CalculateWindowedUnpairedProbabilities(seq, 80, 40, 8)[30][7];
+        Assert.That(CalculateSiteAccessibility(seq, 23, 30), Is.EqualTo(windowed).Within(1e-9));
+        // ViennaRNA 2.8 RNA.pfl_fold_up(seq, 8, 80, 40)[31][8] = 0.976954 (library 0.975749; Vienna's rounded parameters).
+        Assert.That(windowed, Is.EqualTo(0.976954).Within(0.005));
         // DNA / lower-case input is the same molecule.
-        Assert.That(CalculateSiteAccessibility(seq.ToLowerInvariant().Replace('u', 't'), 23, 30), Is.EqualTo(canonical));
+        Assert.That(CalculateSiteAccessibility(seq.ToLowerInvariant().Replace('u', 't'), 23, 30), Is.EqualTo(windowed).Within(1e-9));
+    }
+
+    // 200-nt random sequence (seed 5101); site [100..107] ends 100 nt from both ends.
+    private const string Long200 =
+        "GGCUGGAUCUGCCUGUGACACCUACUUGGUUGUUAUAACGUAGUCCUCGUGGCGCCUGGGUAGAAGUGUUGGCCGUUGUGACGCGAGGGUUUAUGCUCCCACAAUCUGCAUCUUUCUAAGGUCGACCCUCUUCGGAAUCAAUGGUAAAGCUCAGACACAGGGAAUGUACGGACGACCGUAUCAACAACGGGCUUGCGUAU";
+
+    [Test]
+    public void CalculateSiteAccessibility_LongSequence_IsWindowAveragedWithSpanLimit()
+    {
+        // Old value (one 80-nt centred window, no span limit, canonical region probability on seq[64..143]): 0.098888; ViennaRNA 2.8 RNA.pfl_fold_up(seq, 8, 80, 40)[108][8] = 0.419271; library RNAplfold 0.370703
+        // (difference = Vienna's 0.1-rounded Turner parameters vs the NNDB precision of the library).
+        double acc = CalculateSiteAccessibility(Long200, 100, 107);
+        double whole = Seqeron.Genomics.Analysis.RnaSecondaryStructure
+            .CalculateWindowedUnpairedProbabilities(Long200, 80, 40, 8)[107][7];
+        Assert.Multiple(() =>
+        {
+            Assert.That(acc, Is.EqualTo(whole).Within(1e-9), "sub-sequence fold == whole-sequence RNAplfold");
+            Assert.That(acc, Is.EqualTo(0.370703).Within(1e-6));
+            Assert.That(acc, Is.EqualTo(0.419271).Within(0.06), "ViennaRNA 2.8 pfl_fold_up(8, 80, 40)");
+            Assert.That(acc, Is.Not.EqualTo(0.098888).Within(0.1), "not the single-window, span-unlimited estimate");
+        });
     }
 
     [Test]
-    public void CalculateSiteAccessibility_LongSequence_UsesLocal80ntContext()
+    public void CalculateSiteAccessibility_SiteLongerThanWindow_FallsBackToCanonicalWholeSequence()
     {
-        // 200-nt sequence: the site [100..107] is folded within the 80-nt window centred on it
-        // (RNAplfold -W 80), i.e. context [64..143], local site end = 107 − 64 = 43.
-        var rnd = new Random(7);
-        string seq = new string(Enumerable.Range(0, 200).Select(_ => "ACGU"[rnd.Next(4)]).ToArray());
-        double expected = Seqeron.Genomics.Analysis.RnaSecondaryStructure
-            .CalculateRegionUnpairedProbability(seq.Substring(64, 80), windowEnd: 43, windowLength: 8);
-        Assert.That(CalculateSiteAccessibility(seq, 100, 107), Is.EqualTo(expected));
+        // RNAplfold -u cannot exceed W = 80: a 91-nt site uses the canonical whole-sequence region probability.
+        string seq = Long200[..160];
+        double canonical = Seqeron.Genomics.Analysis.RnaSecondaryStructure
+            .CalculateRegionUnpairedProbability(seq, windowEnd: 110, windowLength: 91);
+        Assert.That(CalculateSiteAccessibility(seq, 20, 110), Is.EqualTo(canonical));
+        // a site of exactly W nt is still windowed RNAplfold
+        double w80 = Seqeron.Genomics.Analysis.RnaSecondaryStructure
+            .CalculateWindowedUnpairedProbabilities(seq, 80, 40, 80)[99][79];
+        Assert.That(CalculateSiteAccessibility(seq, 20, 99), Is.EqualTo(w80).Within(1e-9));
     }
 
     [Test]

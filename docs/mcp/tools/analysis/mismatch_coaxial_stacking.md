@@ -23,7 +23,7 @@ unknown mismatch base takes the maximum over A/C/G/U, and a non-canonical closin
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L992](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L992)
+- Source: [RnaSecondaryStructure.cs#L909](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L909)
 
 ## Input Schema
 
@@ -33,6 +33,7 @@ unknown mismatch base takes the maximum over A/C/G/U, and a non-canonical closin
 | `closingBase3` | string | Yes | Closing pair 3' base (length-1) |
 | `mismatch5` | string | Yes | 5' mismatch base (length-1) |
 | `mismatch3` | string | Yes | 3' mismatch base (length-1) |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); the terminal mismatch (NNDB ΔH) and the −2.1 discontinuous-backbone stack (ΔH −8.46 kcal/mol) are rescaled, the −0.4 / −0.2 bonuses (ΔH = ΔG) are not (NNDB: A·U followed by GG, ΔH −3.5 − 8.46) |
 
 ## Output Schema
 

@@ -1520,37 +1520,6 @@ public static partial class GenomeAssemblyAnalyzer
         return g.Output();
     }
 
-    /// <summary>glibc <c>srand(seed)</c>/<c>rand()</c> (TYPE_3 additive feedback generator).</summary>
-    private sealed class GlibcRandom
-    {
-        private readonly List<uint> _r = new(344);
-
-        public GlibcRandom(uint seed)
-        {
-            int s = seed == 0 ? 1 : (int)seed;
-            _r.Add((uint)s);
-            for (int i = 1; i < 31; i++)
-            {
-                long hi = (int)_r[i - 1] / 127773, lo = (int)_r[i - 1] % 127773;
-                long word = 16807 * lo - 2836 * hi;
-                if (word < 0)
-                    word += 2147483647;
-                _r.Add((uint)word);
-            }
-            for (int i = 31; i < 34; i++)
-                _r.Add(_r[i - 31]);
-            for (int i = 34; i < 344; i++)
-                _r.Add(unchecked(_r[i - 31] + _r[i - 3]));
-        }
-
-        public int Next()
-        {
-            int i = _r.Count;
-            _r.Add(unchecked(_r[i - 31] + _r[i - 3]));
-            return (int)(_r[i] >> 1);
-        }
-    }
-
     private sealed class DeltaEdgelet
     {
         public NucmerAlignment Source = null!;

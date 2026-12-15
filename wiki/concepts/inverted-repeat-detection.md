@@ -6,7 +6,7 @@ sources:
   - docs/algorithms/Repeat_Analysis/Inverted_Repeat_Detection.md
 source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-16
-updated: 2026-07-16
+updated: 2026-12-09
 ---
 
 # Inverted repeat detection (reverse-complement arms with a loop)
@@ -37,7 +37,10 @@ not re-derived:
   which permits imperfect arms up to `k` mismatches) and the **RNA** `W·G·W̄ᴿ` stem-region
   model (RNA-INVERT-001, RNA base-pairing). `RepeatFinder.FindInvertedRepeats` is a *third,
   distinct* implementation: DNA-only, **exact** reverse-complement arms, no mismatch/gap
-  tolerance, with an explicit `CanFormHairpin` viability flag.
+  tolerance, with an explicit `CanFormHairpin` viability flag. (Note — the spec now also lists optional `maxMismatches`, `maxArmLength`, `allowWobble` and the scored
+  `FindInvertedRepeatsScored`; this page still describes the default exact model. Correction: this engine is also the one stem engine behind the
+  RNA entry point `RnaSecondaryStructure.FindInvertedRepeats` — RNA pairing incl. G·U wobble, optional mismatches — since the 2026-09 B12 review;
+  see [[repetitive-element-detection]].)
 
 See [[test-unit-registry]] for how the unit is tracked and [[algorithm-validation-evidence]]
 for the artifact pattern.
@@ -120,4 +123,5 @@ dynamic-programming tool would score are not reported; for that richer model use
 on **EMBOSS `einverted`** (DP alignment, mismatch/gap penalties, score threshold). A documented
 Framework/Simplified [[research-grade-limitations|limitation]], not an invented constraint. The
 algorithm is DNA-specific (DNA complement rules); RNA-specific inverted-repeat / stem discovery
-lives in `RnaSecondaryStructure.cs` (RNA-INVERT-001, see [[repetitive-element-detection]]).
+is an RNA-pairing wrapper in `RnaSecondaryStructure.cs` (RNA-INVERT-001) that normalises `U`→`T` and delegates to `RepeatFinder`'s stem engine
+(`docs/algorithms/RnaStructure/Inverted_Repeats.md`; see [[repetitive-element-detection]]); the gapped einverted-style scored model is `RepeatFinder.FindInvertedRepeatsScored`.

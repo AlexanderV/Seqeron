@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "show_coords",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.ShowCoords",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L197",
+  "description": "MUMmer 4.0.1 show-coords of a delta file text (the output of nucmer_align_assemblies / promer_align_assemblies through format_delta / the delta field): the human-readable coordinate list with [S1] [E1] | [S2] [E2] | [LEN 1] [LEN 2] | [% IDY] (promer: [% SIM] [% STP]) columns and, per switch, -b brief (merges overlapping alignments regardless of strand, no identity columns), -B btab, -c coverage, -d frame columns (always for promer), -H no header, -I minimum identity, -k knock out PROmer alignments overlapping another frame by > 50 % (promer only), -l sequence lengths, -L minimum alignment length, -o overlap tags [IDENTITY] [CONTAINED] [CONTAINS] [BEGIN] [END], -q / -r sort by query / reference, -g / -G longest ascending subset (deprecated; ties use the glibc rand() with randomSeed), -T tab-delimited, -w overlap warnings. Identity is capped at 99.99 unless exactly 100, printed with %.2f. Promer rows show the delta (nucleotide) coordinates exactly as 4.0.1 does, because its translation to amino-acid positions is computed in locals only; aminoAcidCoordinates = true prints the amino-acid positions (extension). Returns the stdout text, the printed rows (frames +1..+3 / -1..-3, tags) and the stderr warnings of conflicting switches.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "deltaText": {
+        "type": "string",
+        "description": "Delta file text: 'refPath queryPath', 'NUCMER' or 'PROMER', then '>ref query lenR lenQ' records with alignments (sR eR sQ eQ errors simErrors nonAlphas, delta values, closing 0). (default: )"
+      },
+      "brief": {
+        "type": "boolean",
+        "description": "-b: merge overlapping alignments regardless of match direction or frame; no identity information. (default: false)"
+      },
+      "btab": {
+        "type": "boolean",
+        "description": "-B: btab output (other display switches ignored). (default: false)"
+      },
+      "coverage": {
+        "type": "boolean",
+        "description": "-c: coverage columns. (default: false)"
+      },
+      "direction": {
+        "type": "boolean",
+        "description": "-d: frame columns (promer always). (default: false)"
+      },
+      "noHeader": {
+        "type": "boolean",
+        "description": "-H: omit the header. (default: false)"
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "-I: minimum percent identity to display, 0..100. (default: 0)"
+      },
+      "knockout": {
+        "type": "boolean",
+        "description": "-k: knock out overlapping alignments of another frame (promer only). (default: false)"
+      },
+      "sequenceLengths": {
+        "type": "boolean",
+        "description": "-l: sequence length columns. (default: false)"
+      },
+      "minLength": {
+        "type": "integer",
+        "description": "-L: minimum alignment length on both sequences. (default: 0)"
+      },
+      "annotateOverlaps": {
+        "type": "boolean",
+        "description": "-o: annotate maximal alignments (overlaps of reference and query ends). (default: false)"
+      },
+      "sortByQuery": {
+        "type": "boolean",
+        "description": "-q: sort by query id and coordinates. (default: false)"
+      },
+      "sortByReference": {
+        "type": "boolean",
+        "description": "-r: sort by reference id and coordinates. (default: false)"
+      },
+      "las": {
+        "type": "boolean",
+        "description": "-g: longest-ascending-subset filter (requires -r or -q, else -r is used). (default: false)"
+      },
+      "weightedLas": {
+        "type": "boolean",
+        "description": "-G: weighted longest-ascending-subset filter (implies -g). (default: false)"
+      },
+      "tabular": {
+        "type": "boolean",
+        "description": "-T: tab-delimited output. (default: false)"
+      },
+      "showWarnings": {
+        "type": "boolean",
+        "description": "-w: overlap warnings (hidden option; ignored when annotateOverlaps). (default: false)"
+      },
+      "btabDate": {
+        "type": "string",
+        "description": "Date text of the btab lines (MUMmer prints today as '%b %d %Y'); default today."
+      },
+      "randomSeed": {
+        "type": "integer",
+        "description": "Seed of the C rand() that breaks ties of -g / -G (default 1). (default: 1)"
+      },
+      "aminoAcidCoordinates": {
+        "type": "boolean",
+        "description": "Print promer coordinates in amino acids ((s+2)/3, e/3 of the forward-strand coordinates); not what 4.0.1 prints. (default: false)"
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      },
+      "rows": {
+        "type": "array"
+      },
+      "warnings": {
+        "type": "array"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (empty or malformed delta text, option out of range, unknown reference / query id, a sequence shorter than the delta walks)"
+    }
+  ],
+  "examples": []
+}

@@ -20,10 +20,10 @@ Testing RNA secondary structure prediction algorithms including the Nussinov/Zuk
 |--------|-------|------|----------|
 | `CalculateMfeStructure(sequence, ...)` | RnaSecondaryStructure | Canonical | Must |
 | `PredictStructureMfe(sequence, ...)` | RnaSecondaryStructure | Canonical | Must |
-| `PredictStructure(sequence, ...)` | RnaSecondaryStructure | Canonical (greedy fast path) | Must |
+| `PredictStructure(sequence, ...)` | RnaSecondaryStructure | Canonical (stem-loop-candidate prediction: exterior-loop DP over hairpin stem-loops, not the global optimum) | Must |
 | `FindStemLoops(sequence, ...)` | RnaSecondaryStructure | Canonical | Must |
 | `CalculateMinimumFreeEnergy(sequence)` | RnaSecondaryStructure | Canonical | Must |
-| `ToDotBracket` / `FromDotBracket` | RnaSecondaryStructure | Notation | Must |
+| `ToDotBracket` / `ParseDotBracket` | RnaSecondaryStructure | Notation | Must |
 | `CanPair(base1, base2)` | RnaSecondaryStructure | Helper | Must |
 | `GetBasePairType(base1, base2)` | RnaSecondaryStructure | Helper | Must |
 | `CalculateStemEnergy(...)` | RnaSecondaryStructure | Energy | Should |
@@ -89,7 +89,7 @@ Testing RNA secondary structure prediction algorithms including the Nussinov/Zuk
 | DB-005 | Validate unbalanced | Returns false |
 | DB-006 | Validate extra closing | Returns false |
 
-#### Structure Prediction — greedy (Evidence: Nussinov 1980, Zuker 1981)
+#### Structure Prediction — stem-loop candidates, exterior-loop DP (Evidence: Zuker & Stiegler 1981 exterior loop; Turner 2004)
 
 | Test ID | Description | Expected |
 |---------|-------------|----------|
@@ -107,7 +107,7 @@ Testing RNA secondary structure prediction algorithms including the Nussinov/Zuk
 | MS-002 | Simple hairpin GGGAAACCC | `(((...)))`, ΔG = −1.12 |
 | MS-003 | Four-pair hairpin GGGGAAAACCCC | `((((....))))`, ΔG = −5.28 |
 | MS-004 | Nestable GGGAAACCCAAAGGGAAACCC | `(((...(((...)))...)))` (nested fold) |
-| MS-005 | Outperforms greedy on nested-optimum sequence | optimal ΔG < greedy ΔG; `((((....((((....))))....))))` |
+| MS-005 | Outperforms the stem-loop-candidate prediction on a nested-optimum sequence | optimal ΔG < `PredictStructure` ΔG; `((((....((((....))))....))))` |
 | MS-006 | tRNA-like branched structure | valid, full-length, energy-consistent |
 | MS-007 | Base pairs match dot-bracket pairs | set equality |
 | MS-008 | All pairs WC/wobble | true |
@@ -285,7 +285,7 @@ All coverage actions completed:
 | Turner 2004 (NNDB) parameters for stacking and hairpin energies | Standard reference, exact NNDB values validated by tests |
 | Minimum loop size = 3 | Biological steric constraint (Wikipedia, NNDB) |
 | Allow wobble by default | G-U pairs valid in RNA; 20 GU stacking entries from NNDB |
-| Greedy non-overlapping stem-loop selection | Standard approach for simple prediction |
+| `PredictStructure`: non-overlapping stem-loop selection by an exterior-loop DP (`SelectStemLoopsByExteriorDp`) | Optimal choice among hairpin stem-loop candidates under the Turner 2004 evaluator; the global optimum is `CalculateMfeStructure` |
 | Zuker DP with Turner 2004 loop decomposition and ViennaRNA d2 dangles | Matches the reference implementation RNAfold 2.7.2 (default `-d2`); NNDB-precision parameter values kept (2-decimal stacks, AU 0.45) and the NNDB-only terms (special GU closure, all-C loops, GGUC/CUGG 3-stack, n=1 bulge degeneracy / special C) retained |
 | Special hairpin loops as total replacements | Matches NNDB approach: experimental data supersedes model calculation |
 

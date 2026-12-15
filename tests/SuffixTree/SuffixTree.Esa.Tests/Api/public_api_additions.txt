@@ -8,7 +8,6 @@
 [SuffixTree.Esa] C SuffixTree.Esa.EsaBuildOptions()
 [SuffixTree.Esa] C SuffixTree.Esa.EsaBuildProgress(SuffixTree.Esa.EsaBuildPhase Phase, System.Double Fraction, System.TimeSpan Elapsed)
 [SuffixTree.Esa] C SuffixTree.Esa.FastaOptions()
-[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildOptions.MaxThreads : System.Int32 = 256 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Bwt : SuffixTree.Esa.EsaBuildPhase = 6 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Checksums : SuffixTree.Esa.EsaBuildPhase = 9 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Create : SuffixTree.Esa.EsaBuildPhase = 1 const
@@ -120,6 +119,7 @@
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.Seconds : SuffixTree.Esa.EsaBuildSeconds { get }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.TargetPath : System.String { get }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.TextLength : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.ThreadsUsed : System.Int32 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Bwt : System.Double { get }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Checksums : System.Double { get }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Create : System.Double { get }

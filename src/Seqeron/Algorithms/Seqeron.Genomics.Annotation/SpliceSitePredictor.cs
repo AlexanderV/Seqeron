@@ -1664,7 +1664,7 @@ public static partial class SpliceSitePredictor
 
     private static double CalculateConfidence(double score, double minExpected, double maxExpected)
     {
-        return Math.Max(0, Math.Min(1, (score - minExpected) / (maxExpected - minExpected)));
+        return Math.Clamp((score - minExpected) / (maxExpected - minExpected), 0.0, 1.0);
     }
 
     /// <summary>
@@ -1956,10 +1956,12 @@ public static partial class SpliceSitePredictor
             restScore /= tables[matrixIndex][hash];
         }
 
-        // score3.pl / maxentpy compute log2 as ln(x)/ln(2); use the same expression so the
-        // result is the reference double (Math.Log2 differs by up to ~1e-14 on some inputs).
-        return Math.Log(consScore * restScore) / Math.Log(2.0);
+        return MaxEntLog2(consScore * restScore);
     }
+
+    // score3.pl / score5.pl / maxentpy compute log2 as ln(x)/ln(2); the same expression keeps the reference double
+    // (Math.Log2 differs by up to ~1e-14 on some inputs). Shared by both MaxEntScan models.
+    private static double MaxEntLog2(double x) => Math.Log(x) / Math.Log(2.0);
 
     private static char NormalizeNucleotide(char c, string model = "score3") => c switch
     {
@@ -2118,9 +2120,7 @@ public static partial class SpliceSitePredictor
 
         double restScore = MaxEntScore5Table[new string(rest)];
 
-        // score5.pl / maxentpy compute log2 as ln(x)/ln(2); use the same expression so the
-        // result is the reference double (Math.Log2 differs by up to ~1e-14 on some inputs).
-        return Math.Log(consScore * restScore) / Math.Log(2.0);
+        return MaxEntLog2(consScore * restScore);
     }
 
     #endregion

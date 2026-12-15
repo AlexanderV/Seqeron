@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 807 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 811 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 807 | 807 |
-| Schema+Binding tests | 807 | 807 |
-| Docs (.md + .mcp.json) | 807 | 807 |
+| Gold-standard binding | 811 | 811 |
+| Schema+Binding tests | 811 | 811 |
+| Docs (.md + .mcp.json) | 811 | 811 |
 
 ## Per-server summary
 
@@ -20,10 +20,10 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 104 | 104/104 | 104/104 | 104/104 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 106 | 106/106 | 106/106 | 106/106 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 164 | 164/164 | 164/164 | 164/164 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 66 | 66/66 | 66/66 | 66/66 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 68 | 68/68 | 68/68 | 68/68 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 48 | 48/48 | 48/48 | 48/48 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -151,7 +151,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 104 tools
+### Alignment (Seqeron.Mcp.Alignment) — 106 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -258,6 +258,8 @@
 | 101 | `write_big_alignment` | ☑ | ☑ | ☑ |
 | 102 | `write_coordinate_alignment` | ☑ | ☑ | ☑ |
 | 103 | `contrafold_predict` | ☑ | ☑ | ☑ |
+| 104 | `process_sga_asqg` | ☑ | ☑ | ☑ |
+| 105 | `correct_reads_bayes_hammer` | ☑ | ☑ | ☑ |
 
 ### OligoThermodynamics (Seqeron.Mcp.OligoThermodynamics) — 11 tools
 
@@ -770,7 +772,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 66 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 68 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -840,6 +842,8 @@
 | 64 | `sort_by_length` | ☑ | ☑ | ☑ |
 | 65 | `window_masker_thresholds` | ☑ | ☑ | ☑ |
 | 66 | `windowmasker_counts` | ☑ | ☑ | ☑ |
+| 67 | `show_coords` | ☑ | ☑ | ☑ |
+| 68 | `show_aligns` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

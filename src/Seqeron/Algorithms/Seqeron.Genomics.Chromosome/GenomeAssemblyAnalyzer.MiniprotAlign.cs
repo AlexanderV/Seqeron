@@ -14,6 +14,7 @@ public static partial class GenomeAssemblyAnalyzer
     internal sealed class MiniprotAlignSettings
     {
         public int Go, Ge, Io, IoEnd, Fs, XDrop, EndBonus, Kmer2, MaxExt, MaxIntron;
+        public bool MoreDp;
         public NsOptions Ns = new();
         public sbyte[] Mat = [];
         public SpliceTrack? Splice;
@@ -23,7 +24,7 @@ public static partial class GenomeAssemblyAnalyzer
             var s = new MiniprotAlignSettings
             {
                 Go = o.GapOpen, Ge = o.GapExtend, Io = o.IntronOpen, IoEnd = o.IntronOpenEnd, Fs = o.FrameShift,
-                XDrop = o.XDrop, EndBonus = o.EndBonus, Kmer2 = o.Kmer2, MaxExt = o.MaxExtension, MaxIntron = o.MaxIntron,
+                XDrop = o.XDrop, EndBonus = o.EndBonus, Kmer2 = o.Kmer2, MaxExt = o.MaxExtension, MaxIntron = o.MaxIntron, MoreDp = o.DebugAlignFilterOff,
             };
             int spMaxBonus = o.SpliceMaxBonus;
             if (o.SpliceScores is not null)
@@ -199,9 +200,14 @@ public static partial class GenomeAssemblyAnalyzer
         IReadOnlyList<MiniprotAnchor> anchors, int extl0, int extr0)
     {
         int len = protein.Length, cnt = anchors.Count;
-        var flags = MiniprotFilterSeedFlags(anchors, 6, 3, s.Kmer2, s.Kmer2 + 1);
-        int i0 = Array.IndexOf(flags, true);
-        if (i0 < 0) return null;
+        bool[] flags = [];
+        int i0 = 0;
+        if (!s.MoreDp)
+        {
+            flags = MiniprotFilterSeedFlags(anchors, 6, 3, s.Kmer2, s.Kmer2 + 1);
+            i0 = Array.IndexOf(flags, true);
+            if (i0 < 0) return null;
+        }
 
         int extl = s.MaxExt, extr = s.MaxExt;
         if (qs >= 10) extl = s.MaxIntron / 2;
@@ -242,15 +248,23 @@ public static partial class GenomeAssemblyAnalyzer
             ae0 = qs;
         }
 
-        for (int i = i0; i < cnt; i++)
-        {
-            if (!flags[i]) continue;
-            int ne1 = (int)anchors[i].Target + 1, ae1 = anchors[i].Query + 1;
-            int off = (int)(ne0 + vs0 - asN);
-            score += MiniprotAlignSeq(s, ne1 - ne0, nt.AsSpan(off), ae1 - ae0, protein.AsSpan(ae0), ss, off, cigar);
-            ne0 = ne1; ae0 = ae1;
+        if (s.MoreDp)
+        { // --dbg-aflt: one global DP over the whole region (ve and qe keep the region's values)
+            int off = (int)(vs - asN);
+            score += MiniprotAlignSeq(s, (int)(ve - vs), nt.AsSpan(off), qe - ae0, protein.AsSpan(ae0), ss, off, cigar);
         }
-        ve = ne0 + vs0; qe = ae0;
+        else
+        {
+            for (int i = i0; i < cnt; i++)
+            {
+                if (!flags[i]) continue;
+                int ne1 = (int)anchors[i].Target + 1, ae1 = anchors[i].Query + 1;
+                int off = (int)(ne0 + vs0 - asN);
+                score += MiniprotAlignSeq(s, ne1 - ne0, nt.AsSpan(off), ae1 - ae0, protein.AsSpan(ae0), ss, off, cigar);
+                ne0 = ne1; ae0 = ae1;
+            }
+            ve = ne0 + vs0; qe = ae0;
+        }
 
         if (qe < len && ve < ae)
         { // 3' extension

@@ -25,7 +25,7 @@ thousands of nucleotides neither overflow nor underflow; `partitionFunction` is 
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L135)
 - Algorithm: [RNA_Partition_Function.md](../../../algorithms/RnaStructure/RNA_Partition_Function.md)
 
 ## Input Schema

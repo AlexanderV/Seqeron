@@ -216,7 +216,8 @@ class P:
         self.rdg = (5, 3); self.rfg = (5, 3)
         self.mmp = (6, 2); self.np = 1; self.gbar = 4
         self.min_c, self.min_l = f32(-0.6), f32(-0.6)
-        self.n_c, self.n_l = 2.0, f32(0.1)
+        self.n_c, self.n_l = 0.0, f32(0.15)          # aligner_seed_policy.cpp parseString: nCeil.init(LINEAR, 0, DMAX, DEFAULT_N_CEIL_CONST 0.0f, DEFAULT_N_CEIL_LINEAR 0.15f) (R7-WP3: was the stale bt2_search.cpp static 2.0 / 0.1)
+        self.n_type = 'L'; self.ignore_quals = False
         self.global_seed = 0
         self.nsm = 5
         self.local = bool(kw.get("local", False))
@@ -252,10 +253,16 @@ class P:
         return self.ma * L
 
     def pen(self, q):
+        if self.ignore_quals:                        # --ignore-quals: penMmcType = COST_MODEL_CONSTANT, pens[i] = penMmcMax (scoring.h initPens)
+            return self.mmp[0]
         return self.mmp[1] + int(f32(f32(min(q, 40)) / f32(40.0)) * (self.mmp[0] - self.mmp[1]))
 
     def n_ceil(self, L):
-        return min(int(max(0.0, min(1e300, self.n_c + self.n_l * L))), L)
+        """nCeil.f<int>(rdlen) (simple_func.h: max(I, min(X, C + L * g(x))), I = 0, X = DMAX; (int) truncation), then min(nceil, rdlen) (bt2_search.cpp)."""
+        gx = {'C': 0.0, 'L': float(L), 'S': math.sqrt(L), 'G': math.log(L)}[self.n_type]
+        ret = max(0.0, min(1.7976931348623157e308, self.n_c + self.n_l * gx))
+        v = 2147483647 if ret >= 2147483647 else int(ret)
+        return min(v, L)
 
     def interval(self, L, paired=False):
         v = int(max(1.0, self.ival_c + self.ival_l * math.sqrt(L)))   # SimpleFunc SQRT, I = 1
@@ -1557,6 +1564,60 @@ def gen(out, n_cases, seed=20260705):
     return cases
 
 
+def parse_nceil(arg):
+    """bt2_search.cpp ARG_N_CEIL + aligner_seed_policy.cpp PARSE_FUNC(nCeil) + SimpleFunc::parseType; returns (type, const, coeff)."""
+    args = arg.split(",")
+    if len(args) > 3 or len(args) == 0 or not arg:
+        raise ValueError(arg)
+    if len(args) == 3:
+        pol = args
+    else:
+        pol = (["L"] if not args[0][0].isalpha() else []) + args
+    typ = {"C": "C", "Constant": "C", "L": "L", "Linear": "L", "S": "S", "Sqrt": "S", "G": "G", "Log": "G"}[pol[0]]
+    c, k = 0.0, 0.15          # DEFAULT_N_CEIL_CONST (0.0f), DEFAULT_N_CEIL_LINEAR (0.15f) widened as the defaults of nCeil.init
+    k = float(f32(0.15))
+    if len(pol) >= 2: c = float(pol[1])
+    if len(pol) >= 3: k = float(pol[2])
+    return typ, c, k
+
+
+def gen_nceil(out, n_cases, seed=20261205):
+    """R7-WP3: --n-ceil function forms (C/L/S/G, 1-3 tokens) and --ignore-quals on single reads with 0-9 N columns."""
+    rng = random.Random(seed)
+    forms = ["L,0,0.15", "0,0.15", "L,0,0.05", "C,3", "C,0", "3", "G,0,2", "S,1,0.5", "S,0,1", "Linear,1,0.1", "Sqrt,2", "Log,1,1", "0.5", "L,2,0.2", "C,100", "G,2"]
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([600, 900, 1400])
+        g = make_genome(rng, gl, rng.choice([0, 2, 5]))
+        form = rng.choice(forms)
+        iq = rng.random() < 0.5
+        typ, c, k = parse_nceil(form)
+        search = Search(g, P(n_type=typ, n_c=c, n_l=k, ignore_quals=iq))
+        for _ in range(6):
+            if len(cases) >= n_cases: break
+            L = rng.choice([20, 30, 36, 50, 75, 100])
+            st = rng.randrange(0, gl - L - 10)
+            nmm = rng.choice([0, 0, 1, 2, 3])
+            read = mutate_read(rng, g, st, L, rng.random() < 0.5, nmm, 0, 0)
+            for _i in range(rng.choice([0, 1, 2, 3, 4, 6, 9])):
+                i = rng.randrange(len(read)); read = read[:i] + "N" + read[i + 1:]
+            name = f"nc{gi}_{len(cases)}"
+            qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read) if rng.random() < 0.7 else None
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, nceil=form, ignore_quals=iq, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] == "gen_nceil":
+    cs = gen_nceil(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 150)
+    print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned;", sum(1 for c in cs if c["ignore_quals"]), "ignore-quals;", sum(1 for c in cs if c["read"].count("N") > 0), "with N")
+
+
 def selftest():
     r = RandomSource(); r.init(0)
     a = [r.u32() for _ in range(3)]
@@ -1662,10 +1723,49 @@ class PE:
         return oleft, ofw, oll, olr, orl, orr
 
 
+class Rep:
+    """ReportingState (aln_sink.cpp/.h, -M mode, paired read): doneConcord/doneDiscord/doneUnpair1,2 and done_ (updateDone is only called where the C++ calls it)."""
+    def __init__(self, mixed, discord, mhits):
+        self.mhits = mhits
+        self.done_concord = False
+        self.done_discord = not discord
+        self.done_unp = [not mixed, not mixed]
+        self.n_conc = 0; self.n_unp = [0, 0]
+        self.done = False
+        self.update_done()
+
+    def update_done(self):
+        self.done = self.done_unp[0] and self.done_unp[1] and self.done_discord and self.done_concord
+
+    def found_concordant(self):
+        self.n_conc += 1
+        if self.n_conc > self.mhits: self.done_concord = True      # areDone: mhitsSet, cnt > mhits (exit = SHORT_CIRCUIT_M: unpaired not trumped)
+        self.done_discord = True
+        self.update_done()
+        return self.done
+
+    def found_unpaired(self, m):
+        self.n_unp[m] += 1
+        if not self.done_unp[m]:
+            if self.n_unp[m] > self.mhits:
+                self.done_unp[m] = True
+                self.update_done()
+        if self.n_unp[m] > 1:
+            self.done_discord = True                                # no updateDone here (as in the C++)
+        return self.done
+
+    def done_with_mate(self, m):
+        if not self.done_unp[m] or not self.done_concord: return False
+        if not self.done_discord and self.n_unp[m] == 0: return False
+        return True
+
+
 class PairCtx:
     """AlnSinkWrap state of a pair + extendSeedsPaired's anchor handling (one object per pair; .m = current anchor mate)."""
-    def __init__(self, search, pe, reads, sts):
+    def __init__(self, search, pe, reads, sts, filt=(True, True)):
         self.s, self.pe, self.reads, self.sts = search, pe, reads, sts
+        self.filt = list(filt)
+        self.rep = Rep(pe.mixed, pe.discord, search.p.mhits)
         self.m = 0
         self.pairs = []                    # (aln1, aln2)
         self.unp = [[], []]
@@ -1675,16 +1775,17 @@ class PairCtx:
         self.best_unp = [None, None]; self.best2_unp = [None, None]
 
     def done_concordant(self):
-        return len(self.pairs) > self.s.p.mhits
+        return self.rep.done_concord
 
     def report_unp(self, m, aln):
         self.unp[m].append(aln)
+        self.rep.found_unpaired(m)
         sc = aln.score
         if self.best_unp[m] is None or sc > self.best_unp[m]:
             self.best2_unp[m] = self.best_unp[m]; self.best_unp[m] = sc
         elif self.best2_unp[m] is None or sc > self.best2_unp[m]:
             self.best2_unp[m] = sc
-        return len(self.unp[m]) > self.s.p.mhits
+        return self.rep.done
 
     def tighten_ps(self, anchor_score_unused, perfect_pair):
         p = self.s.p
@@ -1705,6 +1806,9 @@ class PairCtx:
         sts, st = self.sts, self.sts[m]
         ost = sts[o]
         self.last_concordant = False
+        # swMateImmediately is cleared when the opposite mate is done but the anchor is not; foundMate = !oppFilt (extendSeedsPaired).
+        if not self.filt[o] or (self.rep.done_with_mate(o) and not self.rep.done_with_mate(m)):
+            return self.anchor_only(m, aln, False)
         L1, L2 = sts[0]["L"], sts[1]["L"]
         ordlen = ost["L"]
         fw = aln.fw
@@ -1754,19 +1858,14 @@ class PairCtx:
         stop = False
         minsc_break = False
         if first_mate is None:
-            # no mate alignment: report the anchor unpaired once
-            if not self.red_mate_overlap(m, aln):
-                self.red_mate[m].update(aln.rcells)
-                if self.report_unp(m, aln): return True
-            return False
+            # no mate alignment (foundMate = false): report the anchor unpaired once
+            return self.anchor_only(m, aln, False)
         for oa in mates:
             if self.done_concordant():
                 # foundMate = false
                 if not did_anchor:
                     did_anchor = True
-                    if not self.red_mate_overlap(m, aln):
-                        self.red_mate[m].update(aln.rcells)
-                        if self.report_unp(m, aln): return True
+                    if self.anchor_only(m, aln, True): return True
                 continue
             a1 = aln if m == 0 else oa
             a2 = oa if m == 0 else aln
@@ -1793,10 +1892,22 @@ class PairCtx:
                         if nc > st["minsc"]:
                             st["minsc"] = nc
                             if st["minsc"] > aln.score:
-                                return "break" if not (done_pair or done_unp) else True
+                                return "break"                  # C++ `break` leaves the mate loop before the donePaired/doneUnpaired check
             if done_pair or done_unp:
                 return True
+            if self.rep.done_with_mate(m):
+                return True
         return False
+
+    def anchor_only(self, m, aln, in_loop):
+        """The `else if((mixed || discord) && !didAnchor)` / `else if(found)` branches: report the anchor as an unpaired alignment (unless doneUnpaired), then
+        EXTEND_POLICY_FULFILLED when the sink is done with the anchor mate."""
+        if not (self.pe.mixed or self.pe.discord): return False
+        if not self.rep.done_unp[m]:
+            if not self.red_mate_overlap(m, aln):
+                self.red_mate[m].update(aln.rcells)
+                if self.report_unp(m, aln): return True
+        return self.rep.done_with_mate(m)
 
     def red_mate_overlap(self, m, aln):
         return any(c in self.red_mate[m] for c in aln.rcells)
@@ -1808,7 +1919,8 @@ class PairCtx:
             self.best2_pair = self.best_pair; self.best_pair = sc
         elif self.best2_pair is None or sc > self.best2_pair:
             self.best2_pair = sc
-        return len(self.pairs) > self.s.p.mhits
+        self.rep.found_concordant()
+        return self.rep.done
 
 
 def _red_overlap_for(self, st, aln):
@@ -1833,27 +1945,39 @@ def init_state(search, read, name, qual, seed_override=None):
 
 
 def align_pair(search, r1, r2, n1, n2, q1, q2, pe):
-    """Bowtie 2 paired-end search of one pair (both mates pass the N/length filters)."""
+    """Bowtie 2 paired-end search of one pair (multiseedSearchWorker, paired branch). A mate that fails the N / score / length filter is `done` from the start
+    (R8-WP2): the pair is then searched with the single-read parameters (no 1.2 interval boost, no -D / -R halving, RNG seeded by read_a only), the filtered
+    mate is the `oppFilt` of extendSeedsPaired (foundMate = !oppFilt: the anchor is reported unpaired) and the mate order / exact-hit passes need both mates."""
     p = search.p
     sts = [init_state(search, r1, n1, q1), init_state(search, r2, n2, q2)]
+    filt = []
     for st in sts:
-        if st["L"] < 2 or sum(1 for c in st["read"] if c not in "ACGT") > p.n_ceil(st["L"]) or st["perfect"] < st["minsc"]:
-            return None
-    rnd = RandomSource(); rnd.init(sts[0]["seed"] ^ sts[1]["seed"])
+        bad = st["L"] < 2 or sum(1 for c in st["read"] if c not in "ACGT") > p.n_ceil(st["L"]) or st["perfect"] < st["minsc"]
+        filt.append(not bad)
+    if not filt[0] and not filt[1]:
+        return None
+    both = filt[0] and filt[1]
+    rnd = RandomSource(); rnd.init(sts[0]["seed"] ^ sts[1]["seed"] if both else sts[0]["seed"])
     for st in sts: st["rnd"] = rnd
-    ctx = PairCtx(search, pe, [r1, r2], sts)
+    ctx = PairCtx(search, pe, [r1, r2], sts, filt)
     search.pair = ctx
     p_save = (p.fail_streak,)
-    p.fail_streak = (p.fail_streak + 1) // 2          # streak[mate] = ceil(streak / 2)
-    nr = (p.rounds + 1) // 2
-    intervals = [p.interval(st["L"], paired=True) for st in sts]
+    if both: p.fail_streak = (p.fail_streak + 1) // 2          # streak[mate] = ceil(streak / 2)
+    nr = (p.rounds + 1) // 2 if both else p.rounds
+    intervals = [p.interval(st["L"], paired=both) for st in sts]
     nrounds = [min(nr, iv) for iv in intervals]
-    done = [False, False]
+    done = [not filt[0], not filt[1]]
     matemap = [0, 1]
     nelt = [0, 0]
     exact = [None, None]
+
+    def policy(m):
+        if ctx.rep.done_with_mate(m): done[m] = True
+        if ctx.rep.done_with_mate(1 - m): done[1 - m] = True
+
     try:
         for m in (0, 1):
+            if not filt[m] or done[m] or ctx.rep.done_with_mate(m): continue
             st = sts[m]
             acgt_ = acgt(st["read"])
             fwr = search.idx.range(st["read"]) if acgt_ else (0, 0)
@@ -1863,15 +1987,17 @@ def align_pair(search, r1, r2, n1, n2, q1, q2, pe):
         if nelt[0] > 0 and nelt[1] > 0 and nelt[0] > nelt[1]: matemap = [1, 0]
         for m in matemap:
             if nelt[m] == 0: continue
+            if ctx.rep.done_with_mate(m): done[m] = True; continue
             ctx.m = m; search.st = sts[m]
             ret = search.extend_ee(exact=exact[m], mm1=[])
-            if ret in ("perfect", "hard") or (ret == "policy" and ctx.done_concordant()): done[m] = True
+            if ret in ("perfect", "hard"): done[m] = True
+            elif ret == "policy": policy(m)
             if not done[m] and sts[m]["minsc"] == sts[m]["perfect"]: done[m] = True
         nelt = [0, 0]
         mm1s = [None, None]
         for m in (0, 1):
             st = sts[m]
-            if done[m]: continue
+            if not filt[m] or done[m]: continue
             search.st = st
             mm1s[m] = search.one_mm_hits()
             nelt[m] = sum(h["hi"] - h["lo"] for h in mm1s[m])
@@ -1881,12 +2007,13 @@ def align_pair(search, r1, r2, n1, n2, q1, q2, pe):
             if nelt[m] == 0 or done[m]: continue
             ctx.m = m; search.st = sts[m]
             ret = search.extend_ee(exact=[], mm1=mm1s[m])
-            if ret in ("perfect", "hard") or (ret == "policy" and ctx.done_concordant()): done[m] = True
+            if ret in ("perfect", "hard"): done[m] = True
+            elif ret == "policy": policy(m)
             if not done[m] and sts[m]["minsc"] == sts[m]["perfect"]: done[m] = True
         for roundi in range(p.rounds):
             shs = [None, None]
             for m in matemap:
-                if done[m]: continue
+                if done[m] or ctx.rep.done_with_mate(m): done[m] = True; continue
                 if roundi >= nrounds[m]: continue
                 if intervals[m] <= roundi: continue
                 offset = (intervals[m] * roundi) // nrounds[m]
@@ -1900,7 +2027,6 @@ def align_pair(search, r1, r2, n1, n2, q1, q2, pe):
             uniq = [0.0, 0.0]
             for m in (0, 1):
                 if shs[m]:
-                    nsd = sts[m]["nseeds_total"]
                     u = 0.0
                     for h in shs[m]:
                         n = h["hi"] - h["lo"]
@@ -1915,7 +2041,7 @@ def align_pair(search, r1, r2, n1, n2, q1, q2, pe):
                 search.rank(shs[m], rnd)
                 ret = search.extend_seeds(shs[m])
                 if ret in ("perfect", "hard"): done[m] = True
-                elif ret == "policy" and ctx.done_concordant(): done[m] = True
+                elif ret == "policy": policy(m)
             for m in (0, 1):
                 hs = shs[m]
                 if not done[m]:
@@ -2433,3 +2559,77 @@ if __name__ == "__main__" and sys.argv[1] == "genpairs_local":
     from collections import Counter
     print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "soft-clipped mates:",
           sum(1 for c in cs if c["expected"] and c["expected"]["kind"] != "UP" and ("S" in c["expected"]["mate1"]["cigar"] or "S" in c["expected"]["mate2"]["cigar"])))
+
+
+def gen_pairs_filt(out, n_cases, seed=20261301):
+    """R8-WP2: one mate fails the N / score / length filter (`filt[mate] == false`): end-to-end mates with N > nCeil (and N == nCeil, which passes), one-base mates;
+    --local mates too short for the minimum score (20 + 8 ln L > 2 L for L <= 11). The anchor is searched with the single-read parameters (no 1.2 interval boost,
+    no -D / -R halving, RNG seeded by read_a only, so the filtered mate 1 seeds the generator) and reported unpaired (`foundMate = !oppFilt`). Repeat copies of the
+    anchor (2-6) make the RNG-ordered extension and the unpaired tie shuffle matter. Cases where both mates pass are kept as a control (~10%)."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        local = (gi % 3 == 2)
+        gl = rng.choice([1500, 2500, 4000])
+        g = list(make_genome(rng, gl, rng.choice([0, 3, 6, 10])))
+        L1 = rng.choice([36, 50, 75, 100]); L2 = rng.choice([36, 50, 75, 100])
+        # extra copies of one anchor stretch (repeat) so that several unpaired alignments exist
+        anchor_len = max(L1, L2)
+        ncopy = rng.choice([0, 0, 2, 3, 5])
+        src = rng.randrange(100, gl - 600)
+        piece = g[src:src + anchor_len]
+        for _ in range(ncopy):
+            at = rng.randrange(0, gl - anchor_len)
+            g[at:at + anchor_len] = piece
+        g = "".join(g)
+        search = Search(g, P(local=local))
+        pe = PE(PE_FR, 0, 500)
+        for _ in range(6):
+            if len(cases) >= n_cases: break
+            ins = rng.randrange(max(L1, L2) + 10, 480)
+            st = src if rng.random() < 0.5 else rng.randrange(0, gl - ins - 5)
+            ins = min(ins, gl - st - 1)
+            frag = g[st:st + ins]
+            f1 = mutate_read(rng, frag, 0, min(L1, len(frag)), False, rng.choice([0, 0, 1, 2]), 0, 0)
+            f2 = mutate_read(rng, frag, max(0, len(frag) - L2), min(L2, len(frag)), True, rng.choice([0, 0, 1, 2]), 0, 0)
+            which = rng.randrange(2)                       # the mate that gets filtered
+            mode = rng.random()
+            tgt = f2 if which == 1 else f1
+            if local:
+                tgt = tgt[:rng.choice([6, 9, 10, 11])]    # score filter: minsc > perfect
+            elif mode < 0.55:
+                k = int(0.15 * len(tgt)) + rng.randrange(1, 6)       # N > nCeil
+                pos = rng.sample(range(len(tgt)), min(k, len(tgt)))
+                tgt = "".join("N" if i in pos else c for i, c in enumerate(tgt))
+            elif mode < 0.70:
+                tgt = tgt[:1]                              # length filter
+            elif mode < 0.80:
+                k = int(0.15 * len(tgt))                    # N == nCeil: still passes (control)
+                pos = rng.sample(range(len(tgt)), k)
+                tgt = "".join("N" if i in pos else c for i, c in enumerate(tgt))
+            elif mode < 0.90:
+                pass                                       # control: both mates pass
+            else:
+                tgt = "N" * len(tgt)                        # both mates may be filtered if the other one is too
+            if which == 1: f2 = tgt
+            else: f1 = tgt
+            if rng.random() < 0.1:
+                other = f1 if which == 1 else f2
+                other = other[:1]
+                if which == 1: f1 = other
+                else: f2 = other
+            name = f"fpair{gi}_{len(cases)}"
+            res = align_pair(search, f1, f2, name + "/1", name + "/2", None, None, pe)
+            cases.append(dict(ref=g, read1=f1, read2=f2, name=name, minins=0, maxins=500, local=local, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] == "genpairs_filt":
+    cs = gen_pairs_filt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 140)
+    from collections import Counter
+    print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "local:", sum(1 for c in cs if c["local"]))

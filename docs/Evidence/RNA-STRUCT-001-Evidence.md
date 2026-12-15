@@ -159,10 +159,10 @@ Extrapolation for n>9: ΔG°(n) = 6.4 + 1.75·R·T·ln(n/9) where R=1.987 cal/(m
 
 | Method | Type | Test Focus |
 |--------|------|------------|
-| `Predict(sequence)` | Canonical | Complete structure prediction |
-| `PredictWithConstraints(seq, constraints)` | Constrained | Forced base pairs |
-| `ToDotBracket(structure)` | Notation | Output format |
-| `FromDotBracket(notation)` | Parse | Input format parsing |
+| `CalculateMfeStructure(sequence)` / `PredictStructureMfe` | Canonical | Zuker MFE structure |
+| `PredictStructure(sequence)` | Canonical | Stem-loop-candidate prediction (exterior-loop DP) |
+| `ToDotBracket(length, pairs)` | Notation | Output format |
+| `ParseDotBracket(notation)` | Parse | Input format parsing |
 
 ### 4.2 Test Categories
 

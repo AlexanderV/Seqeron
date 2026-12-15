@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.PredictStructurePseudoknotRecursive | RnaSecondaryStructure.PredictStructurePseudoknot",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.Pseudoknot.cs",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.Pseudoknot.cs#L91",
   "description": "MFE structure that may contain canonical H-type pseudoknots (pknotsRG-mfe class csr-PK over the Turner 2004 d2 model, minimum-energy knot helices, optional 1-nt bulge per helix): dot-bracket, base pairs, free energy and HasPseudoknot. allowNestedKnots=false limits it to one knot in the exterior loop.",
   "inputSchema": {
     "type": "object",

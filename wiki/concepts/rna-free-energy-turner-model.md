@@ -4,12 +4,19 @@ title: "RNA free-energy model (Turner 2004 nearest-neighbor terms)"
 tags: [rna, algorithm]
 mcp_tools:
   - terminal_mismatch_energy
+  - rna_structure_energy
+  - stem_energy
+  - hairpin_loop_energy
+  - internal_loop_energy
+  - bulge_loop_energy
+  - multibranch_loop_energy
+  - dangling_end_energy
 sources:
   - docs/algorithms/RnaStructure/RNA_Free_Energy.md
   - docs/algorithms/RnaStructure/Hairpin_Energy_Calculation.md
   - docs/Evidence/RNA-ENERGY-001-Evidence.md
   - docs/Evidence/RNA-HAIRPIN-001-Evidence.md
-source_commit: b309203c6e496a1b1993645604441c45488bb0bf
+source_commit: 34cb07b19
 created: 2026-07-10
 updated: 2026-07-16
 graph:
@@ -46,7 +53,9 @@ of [[rna-base-pairing]], and these terms are what the folding units consume: the
 [[pre-mirna-hairpin-detection|pre-miRNA hairpin]] `FreeEnergy` and the RNA-STRUCT-001 MFE folder both
 sum them over a dot-bracket structure. Exposed methods on `RnaSecondaryStructure`:
 `CalculateStackingEnergy` (one stack), `CalculateStemEnergy` (a stem's stacks), `CalculateHairpinLoopEnergy`
-(loop destabilization), `CalculateMinimumFreeEnergy` (total MFE).
+(loop destabilization), `CalculateMinimumFreeEnergy` (total MFE) — plus one public evaluator per remaining NNDB term (interior, bulge,
+multibranch, dangling end, terminal mismatch, flush / mismatch-mediated coaxial stacking) and `CalculateFreeEnergy` (energy of a given
+dot-bracket structure, MCP `rna_structure_energy`).
 
 ## 1. The nearest-neighbor model
 
@@ -88,8 +97,9 @@ destabilizing (positive)**: `UG/GU` **+0.30** and `GU/UG` **+1.29**. Two NNDB ex
 
 - **Hairpin-loop initiation is positive and NOT monotonic in loop size** — an important invariant
   correction: 3→+5.4, 4→+5.6, 5→+5.7, **6→+5.4** (more stable than size 4), 7→+6.0, **8→+5.5**, 9→+6.4.
-  For loop size **n > 9**: `ΔG°37(n) = ΔG°37(9) + 1.75·R·T·ln(n/9)` (Jacobson-Stockmayer extrapolation;
-  R = 1.987 cal/mol·K, T = 310.15 K).
+  n = 3..30 is read from the NNDB `loop.txt` table (measured ≤ 9, NNDB extrapolation 10..30 = ViennaRNA `hairpin37`; not always the
+  rounded formula, e.g. n = 15: 6.9 vs 6.95); for **n > 30**: `ΔG°37(n) = ΔG°37(9) + 1.75·R·T·ln(n/9)` (Jacobson-Stockmayer;
+  R = 1.987 cal/mol·K, T = 310.15 K), within 0.01 kcal/mol of ViennaRNA's `hairpin[30] + ⌊lxc·ln(n/30)⌋`.
 - **Special hairpins** (tri/tetra/hexaloops — e.g. **UNCG** and **GNRA** tetraloops) are poorly fit by
   the model, so NNDB supplies **total experimental energies keyed by closing pair + loop** (e.g.
   `CCUCGG` 2.5, the most stable UNCG) that **replace** the model calculation. GNRA tetraloops are more
@@ -120,12 +130,14 @@ The hairpin-loop + stem terms are `RnaSecondaryStructure.CalculateHairpinLoopEne
 `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs` (status **Production**);
 their canonical algorithm spec is `docs/algorithms/RnaStructure/Hairpin_Energy_Calculation.md`.
 
-- **`CalculateHairpinLoopEnergy(string loopSequence, char closingBase5, char closingBase3, bool specialGUClosure = false)` → `double`** (ΔG°37, kcal/mol, 2-dp): uppercases the loop, builds the
+- **`CalculateHairpinLoopEnergy(string loopSequence, char closingBase5, char closingBase3, bool specialGUClosure = false)` → `double`** (ΔG°37, kcal/mol, 2-dp; optional `temperature`): uppercases the loop, builds the
   special-loop key `closing5' + loop + closing3'` and, if the tri/tetra/hexaloop table has it,
   **returns its tabulated total** (overriding the additive model). Otherwise it sums
   `initiation(n)` + (for **n ≥ 4** only) `terminal mismatch` + the first-mismatch bonuses
-  (**UU or GA −0.9**, **GG −0.8**) + the **special-GU closure −2.2** + the all-C penalty. **T is
-  not auto-converted to U** (RNA expected); unknown terminal-mismatch keys contribute **0**.
+  (**UU or GA −0.9**, **GG −0.8**) + the **special-GU closure −2.2** + the all-C penalty. Case-insensitive and
+  **T is read as U**; an unknown base (N / IUPAC / gap) as first-mismatch base takes the **maximum over A/C/G/U** (ViennaRNA 'N'
+  rows). The closing-pair +0.45 AU/GU penalty is **not** included (NNDB counts it in the helix); the folding engines add it for every
+  hairpin except a special loop. The −2.2 context is a 5′ closing G preceded by two Gs (engines read it from the sequence).
   Cost **O(n)**, O(1) space.
 - **`CalculateStemEnergy(string sequence, IReadOnlyList<BasePair> basePairs)` → `double`** (2-dp):
   sums nearest-neighbor stacking over the `P−1` consecutive-pair steps (`BasePair` = Base1 5' /
@@ -140,37 +152,38 @@ their canonical algorithm spec is `docs/algorithms/RnaStructure/Hairpin_Energy_C
 - **Stem energy is the *unimolecular* helix contribution only** — the intermolecular initiation and
   the self-complementary symmetry correction of the full duplex equation are excluded (correct
   component inside a folded structure). Coaxial stacking, stem dangling ends, and
-  multibranch/exterior-loop terms are **not** included here; whole-structure energies come from the
-  [[rna-minimum-free-energy-folding|RNA-MFE-001 MFE folder]] (`CalculateMinimumFreeEnergy`).
+  multibranch/exterior-loop terms are **not** part of the stem term; they have their own evaluators (§6) and whole-structure energies
+  come from `CalculateFreeEnergy` / the [[rna-minimum-free-energy-folding|RNA-MFE-001 MFE folder]].
 
 ## 6. Energy layer as a whole (RNA-ENERGY-001 aggregate spec)
 
 The canonical algorithm spec for the aggregate energy layer is
-`docs/algorithms/RnaStructure/RNA_Free_Energy.md` (test unit **RNA-ENERGY-001**) — the **top-level
-free-energy entry point** that presents all four methods as one layer whose total decomposes as
-`ΔG°total = Σ ΔG°stacking + Σ ΔG°loops + Σ ΔG°special`, and where the whole-sequence summation
-`CalculateMinimumFreeEnergy(string rnaSequence, int minLoopSize = 3)` is declared (its own DP contract —
-`minLoopSize` clamped up to 3, empty/too-short → 0 — is documented on the
-[[rna-minimum-free-energy-folding|RNA-MFE-001 MFE folder]]; **not duplicated here**).
+`docs/algorithms/RnaStructure/RNA_Free_Energy.md` (test unit **RNA-ENERGY-001**), status **Complete** (Turner 2004 NNDB values,
+ViennaRNA 2.7.2 conventions; reviewed 2026-11-25). The folding engines call the **same** public evaluators (one energy path), so a
+term's public value is the value MFE, traceback and partition function use. The whole-sequence summation
+`CalculateMinimumFreeEnergy(string rnaSequence, int minLoopSize = 3)` has its DP contract on the
+[[rna-minimum-free-energy-folding|RNA-MFE-001 MFE folder]] (**not duplicated here**).
 
-Unlike the hairpin/stem terms (`CalculateHairpinLoopEnergy` / `CalculateStemEnergy`, status
-**Production** — §5), the aggregate energy layer is status **Simplified**, because its Turner-table
-coverage is deliberately partial:
+One evaluator per NNDB term: helix (`CalculateStemEnergy`), hairpin, interior (int11/int21/int22 tables + 1×n, 2×3, generic rules, Ninio
+min(3.0, 0.6·|n1−n2|); the earlier "exact for 1×1 only, int21/int22 not implemented" gap is **closed**), bulge (n = 1: init 3.8 + stack across the
+bulge, special-C −0.9; n > 1: init + AU/GU closure penalties), terminal mismatch and dangling ends (= ViennaRNA `mismatchExt37` / `mismatchM37`,
+`dangle3_37` / `dangle5_37`), flush and mismatch-mediated coaxial stacking (NNDB §8.2–8.3), and **two sourced multibranch models**: the linear DP
+model **9.3 + 0·unpaired − 0.9·helices** (ViennaRNA `default.c` — what the engines use; the earlier "free-base cost fixed at 0.0" note is the
+sourced `ML_BASE37 = 0`, not a reduction) and the NNDB **efn2** overload (9.25 + 0.91·asymmetry − 0.63·helices + 3.14 strain + stacking). Conventions:
+case-insensitive, T read as U; unknown bases take the maximum over A/C/G/U; a non-canonical closing pair makes mismatch / dangle / coaxial terms 0; hairpins < 3 nt
+are rejected by `CalculateFreeEnergy` (`ArgumentException`) and return the sentinel 100.0 from the loop evaluator.
 
-- **Tables embedded** (NNDB Turner 2004): stacking, hairpin-loop initiation, terminal mismatch,
-  dangling ends, bulges, multibranch parameters, and *selected* internal-loop classes.
-- **Internal loops are exact only for 1×1**; 2×3 and all wider classes fall back to a **generic
-  mismatch-based model** — the dedicated **int21 and int22 tables are NOT implemented**, so those
-  energies do not fully reproduce NNDB.
-- **Multibranch free-base cost is fixed at `0.0`** in the current MFE routine (reduced multibranch
-  treatment vs a full Turner implementation).
-- Internal/bulge-loop enumeration is bounded by the constant **`MAXLOOP = 30`**.
-- The former internal `CalculateMinimumFreeEnergyClassic` baseline was removed (audit A7); the public MFE is the only energy path.
-- **Pseudoknot thermodynamics are out of scope** for the MFE path.
+**Temperature.** Every scalar evaluator, `FindStemLoops` and `PredictStructure` take an optional `temperature` (K, default 310.15) and evaluate through
+`TurnerModel`, rescaling each term with its ViennaRNA 2.7.2 enthalpy, ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15; NNDB-only terms ViennaRNA lacks use NNDB enthalpies
+(special G·U closure −14.8, all-C hairpins 3.4 / 7.6 / 18.6, GGUC/CUGG three-stack −30.80, efn2 multibranch, discontinuous coaxial stack −8.46).
 
-Complexity of the three public helpers (RNA-ENERGY-001 §4.3): `CalculateStemEnergy` **O(b)/O(1)**
-(`b` = base pairs), `CalculateHairpinLoopEnergy` **O(l)/O(1)** (`l` = loop length),
-`CalculateMinimumFreeEnergy` **O(n³)/O(n²)** (internal/bulge enumeration bounded by `MAXLOOP = 30`).
+**Cross-verification (algorithm doc §4, Evidence §8):** terminal mismatch / dangles vs ViennaRNA default tables 1 950 checks, 0 mismatches (mismatch table vs NNDB 96/96);
+bulge loops vs `eval_int_loop` 19 008 checks, 0 mismatches; coaxial 256 checks; 404 random RNAs (13 % N): structure energy = `RNA.eval_structure` + NNDB-only
+terms, MFE = `RNA.fold` where no NNDB-only motif occurs; linear multibranch vs `eval_structure_verbose` on 1 480 loops; 160 500 hairpins vs an independent NNDB model and
+ViennaRNA `eval_hp_loop`. ViennaRNA's default file differs from NNDB in documented places (no special-GU / all-C terms, AU/GU penalty 0.5, one `mismatchH` entry) —
+the NNDB values are implemented. Pseudoknot thermodynamics are out of scope for this unit.
+
+Complexity: `CalculateStemEnergy` **O(b)/O(1)**, `CalculateHairpinLoopEnergy` **O(l)/O(1)**, `CalculateMinimumFreeEnergy` **O(n³)/O(n²)** (MAXLOOP = 30).
 
 ## Invariants and edge cases
 
@@ -178,7 +191,7 @@ Complexity of the three public helpers (RNA-ENERGY-001 §4.3): `CalculateStemEne
   loop initiation is non-monotonic in size; GNRA tetraloops beat random tetraloops; poly-C < poly-A.
 - **Empty sequence, single base pair, and poly-A (no structure) all give ΔG° = 0** — stacking needs ≥2
   adjacent pairs, so one pair (or none) contributes nothing.
-- Null / empty input → 0 (graceful); invalid bases are an implementation choice (undefined); very long
+- Null / empty input → 0 (graceful); unknown bases (N / IUPAC / gap) take the maximum over A/C/G/U in mismatch / dangle positions; very long
   loops (>30) use the Jacobson-Stockmayer extrapolation.
 
 ## Scope and limitations
