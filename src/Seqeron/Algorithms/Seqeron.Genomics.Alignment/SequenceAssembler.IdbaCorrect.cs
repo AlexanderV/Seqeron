@@ -252,5 +252,6 @@ public static partial class SequenceAssembler
         return found;
     }
 
-    private static char Complement(char c) => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' };
+    /// <summary>IDBA <c>3 - c</c> on the 2-bit code: A,C,G,T complement via the canonical <see cref="SequenceExtensions.GetComplementBase(char)"/>; any other symbol is code 0 (A) (the complement of code 0 is read back as <c>A</c>, as before).</summary>
+    private static char Complement(char c) => c is 'A' or 'C' or 'G' or 'T' ? SequenceExtensions.GetComplementBase(c) : 'A';
 }

@@ -34,7 +34,7 @@ public static partial class SequenceAssembler
     /// <c>CorrectReads</c> between iterations); both need the double-stranded model (IDBA is always double-stranded), with
     /// <c>includeReverseComplement: false</c> the earlier single-strand k-mer-set rule is used.</para>
     /// <para>The contig-graph cleaning of every iteration (<c>RemoveDeadEnd</c>, <c>RemoveBubble</c>, <c>MergeSimilarPath</c>, <c>RemoveLocalLowCoverage</c>, <c>IterateLocalCoverage</c>) and the
-    /// paired-read <c>LocalAssembler</c> are available with <paramref name="contigGraph"/>. <b>Not modelled</b>: the <c>--pre_correction</c> pass and the scaffolding of <c>idba_ud</c> (<c>ScaffoldGraph</c>).
+    /// paired-read <c>LocalAssembler</c> are available with <paramref name="contigGraph"/>. The <c>--pre_correction</c> pass (<see cref="IdbaContigGraphOptions.PreCorrection"/>, F690) and the scaffolding of <c>idba_ud</c> (<see cref="ScaffoldIdba"/>) are separate entry points.
     /// SPAdes' iteration differs in detail (long-edge reads instead of end-restricted k-mers) and is not what is computed here.</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>

@@ -904,7 +904,7 @@ public static partial class SequenceAssembler
             var sb = new char[raw.Length];
             for (int j = 0; j < raw.Length; j++)
             {
-                char c = char.ToUpperInvariant(raw[j]);
+                char c = SequenceCase.ToUpperAscii(raw[j]);
                 sb[j] = c is 'A' or 'C' or 'G' or 'T' ? c : 'N';
             }
 

@@ -18,7 +18,7 @@ The cut interval of the BWA/cutadapt running-sum quality trim (cutadapt qualtrim
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3848](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3848)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3849](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3849)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema

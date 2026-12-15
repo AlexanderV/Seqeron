@@ -18,7 +18,7 @@ Musket's default trusted k-mer cut-off (-minmulti -1): the multiplicity at the v
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4414](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4414)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4415](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4415)
 - Algorithm: [Error Correction](../../../algorithms/Assembly/Error_Correction.md)
 
 ## Input Schema

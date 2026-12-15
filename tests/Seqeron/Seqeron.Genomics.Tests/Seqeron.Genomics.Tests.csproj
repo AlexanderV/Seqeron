@@ -50,6 +50,8 @@
     <EmbeddedResource Include="TestData\Assembly\miniprot_align_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_aflt_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_nosplice_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\busco_genome_classify_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\busco_miniprot_format_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ties_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_onemm_oracle.jsonl" />
@@ -136,6 +138,7 @@
     <EmbeddedResource Include="TestData\Assembly\velvet_readorder_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\velvet_readstarts_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\velvet_nodes_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_nodes_oracle_r10.jsonl" />
     <!-- ASSEMBLY-DBG-001 (B10 R9-WP1, F760-F769): faithful Pebble on the Velvet node graph vs the earlier sequence model (tools/review/oracles/B10/pebble_ext_oracle.py faithful). -->
     <EmbeddedResource Include="TestData\Assembly\velvet_pebble_faithful_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl" />
@@ -168,6 +171,8 @@
     <EmbeddedResource Include="TestData\Assembly\minpack_unbounded_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\minpack_bounded_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_minpack_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\minpack_nlslm_R_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\genomescope_optimizer_diff_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\scaffold_chomp_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\spliced_protein_oracle.jsonl" />
     <!-- ASSEMBLY-COMPLETE-001 (B10 R3-WP6b): miniprot stop accounting oracle rows (tools/review/oracles/B10/spliced_protein_oracle.py, stops mode). -->

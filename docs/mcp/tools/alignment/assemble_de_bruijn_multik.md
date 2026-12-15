@@ -38,7 +38,7 @@ The first k is the ordinary `assemble_de_bruijn` assembly (its cleaning options 
 | `similar` | number | No | IDBA `--similar` (default 0.95, in (0, 1]). |
 | `maxMismatch` | integer | No | IDBA `--max_mismatch` (default 3). |
 | `seedKmerSize` | integer | No | IDBA `--seed_kmer` (default 30; shorter reads never align). |
-| `firstIterationHashGraph` | boolean | No | First iteration by IDBA `BuildHashGraph` instead of `assemble_de_bruijn` (default false: IDBA's contig-graph cleaning that follows is not modelled). |
+| `firstIterationHashGraph` | boolean | No | First iteration by IDBA `BuildHashGraph` instead of `assemble_de_bruijn` (default false; IDBA's contig-graph cleaning that follows is the separate `idbaContigGraph` stage below). |
 | `minCount` | integer | No | IDBA `--min_count` of the first-iteration hash graph (default 2, >= 1). |
 | `idbaContigGraph` | boolean | No | Run the IDBA-UD contig-graph stages and `LocalAssembler` (default false; reads = consecutive mates; needs `includeReverseComplement`). |
 | `idbaBubble` | boolean | No | Contig-graph bubble removal + `MergeSimilarPath` (false = `--no_bubble`; default true). |

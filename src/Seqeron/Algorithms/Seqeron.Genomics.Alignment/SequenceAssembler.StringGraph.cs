@@ -331,7 +331,7 @@ public static partial class SequenceAssembler
     /// <paramref name="allowIndels"/>) as dovetail edges with their overhang lengths — with <paramref name="includeReverseComplement"/> over
     /// both orientations of every read (bidirected graph, an edge and its twin are always removed together); (3) transitive edges are
     /// removed with Myers' Algorithm 1 (<see cref="TransitiveReduceStringGraph"/>, fuzz = <see cref="StringGraphOptions.Fuzz"/>);
-    /// (4) short dead-end unitigs (tips, opt-in) and simple bubbles (SGA smoothing: converging unbranched branches, the best-covered branch is
+    /// (4) short dead-end unitigs (tips, <see cref="StringGraphOptions.MinTipLength"/> default 300 = SGA <c>assemble -l</c>; 0 = off) and simple bubbles (SGA smoothing: converging unbranched branches, the best-covered branch is
     /// kept if the others are within the divergence limits) are removed; (5) the unbranched paths (unitigs) of what is left are laid out
     /// and each is spelled by the same majority-vote consensus as <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?, bool)"/>.
     /// A branching node (a repeat longer than the reads) ends unitigs, so unlike the greedy layout of OLC no read is placed by guessing.

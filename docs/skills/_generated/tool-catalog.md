@@ -355,7 +355,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (68 tools)
+## Chromosome (69 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -368,6 +368,7 @@
 | `analyze_telomeres` | `ChromosomeAnalyzer.AnalyzeTelomeres` | [doc](../../mcp/tools/chromosome/analyze_telomeres.md) |
 | `arm_ratio` | `ChromosomeAnalyzer.CalculateArmRatio` | [doc](../../mcp/tools/chromosome/arm_ratio.md) |
 | `assembly_statistics` | `GenomeAssemblyAnalyzer.CalculateStatistics` | [doc](../../mcp/tools/chromosome/assembly_statistics.md) |
+| `assess_busco_genome_completeness` | `GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness` | [doc](../../mcp/tools/chromosome/assess_busco_genome_completeness.md) |
 | `assess_completeness` | `GenomeAssemblyAnalyzer.AssessCompleteness` | [doc](../../mcp/tools/chromosome/assess_completeness.md) |
 | `assess_profile_completeness` | `GenomeAssemblyAnalyzer.AssessProfileCompleteness` | [doc](../../mcp/tools/chromosome/assess_profile_completeness.md) |
 | `assess_protein_completeness` | `GenomeAssemblyAnalyzer.AssessProteinCompleteness` | [doc](../../mcp/tools/chromosome/assess_protein_completeness.md) |

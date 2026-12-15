@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ClassifyProfileDomainRows",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L297",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L304",
   "description": "BUSCO hmmer.py classification (length rule of datasetVersion: odb10 default, odb12, odb12.2) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.",
   "inputSchema": {
     "type": "object",

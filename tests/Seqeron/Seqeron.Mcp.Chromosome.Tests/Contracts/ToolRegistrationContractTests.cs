@@ -74,6 +74,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "promer_clusters_assemblies",
         "promer_anchors_assemblies",
         "promer_prepro",
+        "assess_busco_genome_completeness",
         "show_coords",
         "show_aligns",
         "find_orf_segments",

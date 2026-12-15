@@ -355,7 +355,7 @@ public static partial class GenomeAssemblyAnalyzer
             foreach (string seq in RefNorm)
                 for (int f = 1; f <= 6; f++)
                     sb.Append(PromerMaskFrame(PromerTranslate(seq, f), true, o.MaskLength));
-            _refText = sb.ToString().ToLowerInvariant();
+            _refText = SequenceCase.ToLowerAscii(sb.ToString());
         }
 
         private static void Load(IEnumerable<(string Id, string Sequence)> records, List<string> ids, List<string> norm, List<int> lens, string what)
@@ -386,7 +386,7 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 for (int frame = 1; frame <= 6; frame++)
                 {
-                    string text = PromerMaskFrame(PromerTranslate(QueryNorm[q], frame), false, _o.MaskLength).ToLowerInvariant();
+                    string text = SequenceCase.ToLowerAscii(PromerMaskFrame(PromerTranslate(QueryNorm[q], frame), false, _o.MaskLength));
                     IReadOnlyList<(int PositionInText, int PositionInQuery, int Length)> ms = [];
                     if (_refText.Length >= _o.MinMatch && text.Length >= _o.MinMatch)
                         ms = _o.MaxMatch ? tree.FindMaximalExactMatches(text, _o.MinMatch) : tree.FindMaximalUniqueMatches(text, _o.MinMatch, uniqueness);

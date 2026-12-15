@@ -17,7 +17,7 @@ public static partial class SequenceAssembler
     /// <item><description><b>Coherent paths</b> (<c>uniqueNodesConnect</c>): from a unique node, every long read leaving it (finish offset ≤ 2k) is followed to the first unique node it reaches (start offset ≤ 2k); the reached node must be supported by ≥ <paramref name="longMultCutoff"/> reads (<c>-long_mult_cutoff</c>), be the only such node, differ from the node and its twin, and the reverse direction from it must be reciprocal; otherwise the node (or the destination) is demoted to non-unique.</description></item>
     /// <item><description><b>Expansion</b> (<c>bypass</c>, <c>updateMembers</c>, <c>admitGroupies</c>): the path of the first supporting read is absorbed into the start node (non-unique nodes contribute the read's own bases, the unique destination its sequence and coverage), the markers of other reads are merged, advanced or offset, the destination's markers move to the new node and the destination is destroyed; repeated to convergence over all unique nodes and their twins; then 1-1 chains are concatenated (<c>concatenateGraph</c>).</description></item>
     /// </list>
-    /// <para><b>Not modelled</b>: the cleaning steps that run before Rock Band in <c>run2.c</c> (<c>removeLowLongCoverageNodesAndDenounceDubiousReads</c> / <c>-long_cov_cutoff</c>, <c>clipTipsHard</c>, <c>correctGraph</c>), the reference category, short-read start annotations (<c>adjustShortReads</c>, <c>concatenateReadStarts</c>), the explicit arc objects (arcs are the (k−1)-overlaps of the node sequences), the marker order produced by Velvet's roadmap annotation (here: reads in input order, newest marker first, as <c>insertPassageMarker</c> prepends) and the unimplemented consensus (marked as to-do in the source) of the aligned long reads (the first supporting read's bases are used). The destination markers' start offset is shifted by the full length of the extended node exactly as <c>admitGroupies</c> does (<c>incrementFinishOffset(getTwinMarker(marker), getNodeLength(bypass))</c>).</para>
+    /// <para>The pre-Rock-Band cleaning of <c>run2.c</c> (<c>removeLowLongCoverageNodesAndDenounceDubiousReads</c> / <c>-long_cov_cutoff</c>, <c>clipTipsHard</c>, <c>correctGraph</c>) and the short-read start annotations (<c>adjustShortReads</c>, <c>concatenateReadStarts</c>) have landed (F563, F730, F731; see <c>VelvetGraph</c> read starts). <b>Not modelled</b> by this older unitig-string model: the reference category, the explicit arc objects (arcs are the (k−1)-overlaps of the node sequences), the marker order produced by Velvet's roadmap annotation (here: reads in input order, newest marker first, as <c>insertPassageMarker</c> prepends) and the unimplemented consensus (marked as to-do in the source) of the aligned long reads (the first supporting read's bases are used). The destination markers' start offset is shifted by the full length of the extended node exactly as <c>admitGroupies</c> does (<c>incrementFinishOffset(getTwinMarker(marker), getNodeLength(bypass))</c>).</para>
     /// </summary>
     /// <param name="reads">Short reads (non-ACGT folded to A).</param>
     /// <param name="longReads">Long reads that are tracked along the graph.</param>
@@ -106,7 +106,9 @@ public static partial class SequenceAssembler
             long LongCoverage(string seq)
             {
                 long c = 0;
-                for (int p = 0; p + k <= seq.Length; p++) c += longCounts.GetValueOrDefault(seq.Substring(p, k));
+                var lookup = longCounts.GetAlternateLookup<ReadOnlySpan<char>>(); // span key: no per-position Substring
+                var span = seq.AsSpan();
+                for (int p = 0; p + k <= span.Length; p++) c += lookup.TryGetValue(span.Slice(p, k), out int n) ? n : 0;
                 return c;
             }
 

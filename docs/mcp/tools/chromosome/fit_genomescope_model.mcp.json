@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FitGenomeScopeModel",
   "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L94",
-  "description": "Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any model of -t (1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = fit all and keep the best), optimizer 'boundedLm' (default) or 'minpack' (port of nlsLM = MINPACK lmdif with clamped bounds)) ; transformExp = GenomeScope --transform_exp t (fit target x^t * y, default 1) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.",
+  "description": "Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any model of -t (1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = fit all and keep the best), optimizer 'minpack' (default; port of nlsLM = MINPACK lmdif with clamped bounds) or 'boundedLm' (the former default, bounded Levenberg-Marquardt)) ; transformExp = GenomeScope --transform_exp t (fit target x^t * y, default 1) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -55,7 +55,7 @@
       },
       "optimizer": {
         "type": "string",
-        "description": "Optimiser: 'boundedLm' (default; the library's bounded Levenberg-Marquardt) or 'minpack' (MINPACK lmdif as nlsLM: clamped bounds, forward-difference Jacobian)."
+        "description": "Optimiser: 'minpack' (default; MINPACK lmdif as R's nlsLM: clamped bounds, forward-difference Jacobian, factor 0.1, maxiter 200) or 'boundedLm' (the library's bounded Levenberg-Marquardt, the default before R10-WP2)."
       },
       "transformExp": {
         "type": "integer",

@@ -640,6 +640,18 @@ public static partial class GenomeAssemblyAnalyzer
         if (io.GeneticCode is null && geneticCode is not null) io = io with { GeneticCode = geneticCode };
         var mo = mapOptions ?? new MiniprotMapOptions();
         var mi = BuildMiniprotIndex(assembly, io);
+        return MiniprotAlignedHits(mi, marker, mo).Select(h => h.Hit).ToList();
+    }
+
+    /// <summary>One output hit of the miniprot search layer together with the raw alignment (CIGAR, features, window) the GFF/PAF writers need.</summary>
+    internal sealed record MiniprotAlignedHit(SplicedProteinHit Hit, MiniprotAlignResult Result, int Vid);
+
+    /// <summary>
+    /// <c>mp_map</c> + <c>mp_align</c> + the output selection of one protein against a built index (the body of <c>FindMiniprotSplicedHits</c>
+    /// without the index build, so that one index serves many proteins as the <c>miniprot</c> command line does).
+    /// </summary>
+    internal static List<MiniprotAlignedHit> MiniprotAlignedHits(MiniprotIndex mi, string marker, MiniprotMapOptions mo)
+    {
         var mapping = MapMiniprotProtein(mi, marker, mo);
         int m = marker.Length;
         var settings = MiniprotAlignSettings.Create(mi, mo);
@@ -668,7 +680,7 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 Vid = region.Vid, Count = region.Count, ChainScore = region.ChainScore, UngappedChainScore = region.UngappedChainScore,
                 QueryStart = res.Qs, QueryEnd = res.Qe, TargetStart = res.Vs, TargetEnd = res.Ve,
-                AlignmentScore = res.DpMax, ExonCount = res.NExon, Tag = hit,
+                AlignmentScore = res.DpMax, ExonCount = res.NExon, Tag = new MiniprotAlignedHit(hit, res, region.Vid),
             });
         }
 
@@ -676,7 +688,7 @@ public static partial class GenomeAssemblyAnalyzer
         SetMiniprotParents(reg, mo.MaskLevel, mo.MaskLength, mi.Options.Kmer);
         SelectMiniprotSecondary(reg, mo.PrimaryRatio, mi.Options.Kmer * 2, mo.BestN);
         PreferMiniprotMultiExon(reg, settings.Io);
-        var result = new List<SplicedProteinHit>();
+        var result = new List<MiniprotAlignedHit>();
         if (reg.Count == 0) return result;
         int best = reg[0].Score;
         for (int j = 0; j < reg.Count && j < mo.OutCount; j++)
@@ -684,7 +696,7 @@ public static partial class GenomeAssemblyAnalyzer
             var r = reg[j];
             if (r.Score <= 0 || r.Score < (double)best * mo.OutSimilarity) continue;
             if (r.QueryEnd - r.QueryStart < (double)m * mo.OutCoverage) continue;
-            result.Add((SplicedProteinHit)r.Tag!);
+            result.Add((MiniprotAlignedHit)r.Tag!);
         }
         return result;
     }

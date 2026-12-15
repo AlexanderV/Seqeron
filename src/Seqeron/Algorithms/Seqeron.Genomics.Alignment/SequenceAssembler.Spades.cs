@@ -194,16 +194,16 @@ public static partial class SequenceAssembler
     /// (<c>PostSimplification</c>): the looped tip clipper + bulge remover (2 primary openings, ≤ 10 passes), <c>SelfConjugateDisruptor</c> (<c>max_repeat_length</c> 8000), the
     /// isolated edge remover (<c>max_coverage</c> 2, <c>max_length_any_cov</c> max(RL, 150)) and, with <c>use_coverage_threshold</c>, the removal of all edges of coverage ≤ <c>trusted_bound</c>.</description></item>
     /// </list>
-    /// <para><b>Not modelled</b> (exact reference pieces): <c>GapClosing</c>, <c>MismatchCorrection</c> (need read mapping), paired-end
+    /// <para>Landed after the first version of this text (R4-R7): <c>GapClosing</c> (<see cref="SpadesSimplificationOptions.GapCloser"/>), <c>MismatchCorrection</c> (<c>correct_mismatches</c>), the <c>rcc</c>, <c>cbr</c> and <c>mfec</c> removers and the topology family. <b>Not modelled</b> (exact reference pieces): paired-end
     /// <c>PairInfoCount</c>/<c>DistanceEstimation</c>/<c>RepeatResolution</c> (the result is the simplified graph's edges, SPAdes' <c>simplified_contigs</c>/<c>before_rr</c>),
-    /// read filtering; the relative-coverage component remover (<c>rcc</c>), the complex bulge remover (<c>cbr</c>), the max-flow EC remover (<c>mfec</c>), the topology and hidden-EC removers are opt-in options.
+    /// read filtering; <c>rcc</c>, <c>cbr</c>, <c>mfec</c>, the topology and hidden-EC removers are opt-in options (off by default as in SPAdes' simplification.info).
     /// Implementation-defined orders of the reference (<c>std::sort</c> ties, hash order, edge ids) are fixed to (key, edge id).</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>
     /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>).</param>
     /// <param name="coverageBound">Detected erroneous-connection coverage bound (<c>cb auto</c>/<c>icb auto</c>); <c>null</c> (default) = fitted by the k-mer coverage model per k, 0 = "model did not converge".</param>
     /// <param name="meanCoverage">Detected mean coverage; init cleaning runs only when ≥ 10 (<c>init_clean.activation_cov</c>); <c>null</c> (default) = the model's mean when it converged, otherwise 0.</param>
-    /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; mismatch correction is not modelled).</param>
+    /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; <c>correct_mismatches</c> is the separate <c>MismatchCorrection</c> stage).</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped from the result (0 = keep all edges, SPAdes' simplified contigs).</param>
     /// <param name="options">Further <c>simplification.info</c> options (parallel bulge remover, self-conjugate disruptor, coverage threshold); <c>null</c> = SPAdes defaults.</param>
     /// <param name="pairedLibrary">A paired-end library over <paramref name="reads"/> (consecutive mates, or explicit pairs): activates the SPAdes <c>GapClosing</c> stage

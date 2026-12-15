@@ -368,6 +368,7 @@ public sealed partial class Plan7ProfileHmm
     // Emission log-odds in nats: ln P(a | state) - ln q_a. '*' (prob 0) → -inf.
     private double EmissionLogOdds(double[] emissionLn, int residueIndex)
     {
+        if (residueIndex == NonResidue) return double.NegativeInfinity; // HMMER modelconfig.c: sc[Kp-2] (nonresidue '*') = -eslINFINITY
         if (residueIndex < 0) return 0.0; // ambiguous/unknown residue: treat as background (odds 1).
         double e = emissionLn[residueIndex];
         if (double.IsNegativeInfinity(e)) return double.NegativeInfinity;
@@ -439,6 +440,7 @@ public sealed partial class Plan7ProfileHmm
     // ln P(a | M_k) - ln bg->f[a]. Used only by the hmmsearch-parity local/null2 path.
     private static double EmissionLogOddsHmmer(double[] emissionLn, int residueIndex)
     {
+        if (residueIndex == NonResidue) return double.NegativeInfinity; // HMMER modelconfig.c: nonresidue '*' scores -eslINFINITY in every match state
         if (residueIndex < 0) return 0.0;
         double e = emissionLn[residueIndex];
         if (double.IsNegativeInfinity(e)) return double.NegativeInfinity;
@@ -1743,8 +1745,13 @@ public sealed partial class Plan7ProfileHmm
 
     #region Residue / number helpers
 
+    // Digital code of the amino-acid nonresidue symbol '*' (a stop in a translated sequence): HMMER scores it -infinity in every match
+    // state (modelconfig.c "sc[abc->Kp-2] = -eslINFINITY"), so no alignment can cross it; the sequence length still counts it.
+    private const int NonResidue = -2;
+
     private static int ResidueOf(char c)
     {
+        if (c == '*') return NonResidue;
         char u = SequenceCase.ToUpperAscii(c);
         if (u is < 'A' or > 'Z') return -1;
         return ResidueIndex[u - 'A'];

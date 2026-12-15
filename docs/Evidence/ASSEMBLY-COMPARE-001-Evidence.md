@@ -181,3 +181,7 @@ Sources opened (raw.githubusercontent.com, tag v4.0.1, neutral User-Agent, read 
 
 Tests: `GenomeAssemblyAnalyzer_ShowCoords_Tests` (12: two oracle tests of 206 + 160 documents, delta parsing, default header and rows, `-b`, `-I`/`-L`/`-T`/`-c`/`-l`, btab, the source warnings, invalid input, promer frames and the amino-acid option, `CFixed` ties, nucmer alignment marks, error paths), fuzz `AssemblyShowCoordsFuzzTests` (3), MCP `ShowCoordsToolsTests` (3).
 
+
+## R10-WP1 addendum (F802)
+
+QUAST/show-aligns/promer folds on sequence characters use `SequenceCase` (ASCII-only); evidence and numbers in ASSEMBLY-DBG-001-Evidence.md "R10-WP1 addendum".

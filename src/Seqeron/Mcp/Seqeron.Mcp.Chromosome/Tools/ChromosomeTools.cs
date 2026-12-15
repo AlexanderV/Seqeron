@@ -1140,7 +1140,7 @@ public class ChromosomeTools
 
     // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----
     [McpServerTool(Name = "assess_profile_completeness", Title = "Assembly — BUSCO-style completeness with profile HMMs", ReadOnly = true)]
-    [Description("Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (the hmmsearch filter cascade MSV / bias filter / Viterbi / Forward with the F1 0.02, F2 1e-3, F3 1e-5 defaults, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO genome mode runs hmmsearch on Augustus proteins instead), and classified by a port of BUSCO 6.1.0 hmmer.py with the length rule of datasetVersion (odb10 default: score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment; odb12: matched length >= 0.8 x profile length; odb12.2: target length window from the median and scaled MAD; then duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.")]
+    [Description("Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (the hmmsearch filter cascade MSV / bias filter / Viterbi / Forward with the F1 0.02, F2 1e-3, F3 1e-5 defaults, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO's default genome mode instead maps the lineage proteins to the genome with miniprot and searches the translated hits: assess_busco_genome_completeness), and classified by a port of BUSCO 6.1.0 hmmer.py with the length rule of datasetVersion (odb10 default: score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment; odb12: matched length >= 0.8 x profile length; odb12.2: target length window from the median and scaled MAD; then duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.")]
     public static SourceGa.CompletenessResult AssessProfileCompleteness(
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
@@ -1176,6 +1176,50 @@ public class ChromosomeTools
             new Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions(hmmerFilters, f1, f2, f3, biasFilter));
     }
 
+    // ---- BUSCO genome mode, default eukaryote (Miniprot) pipeline (B10 R10-WP5, A22-1) ----
+    [McpServerTool(Name = "assess_busco_genome_completeness", Title = "Assembly — BUSCO genome mode (Miniprot pipeline)", ReadOnly = true)]
+    [Description("BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: Miniprot; no species training): the lineage reference proteins (refseq_db.faa; ids '<busco id>_<n>...') are mapped to the assembly with the miniprot port (sketch index, chaining, region refinement, nasw alignment; command line 'miniprot --trans -u -I --outs 0.95 --gff': maximum intron from the genome size, hits scoring >= 0.95 x the best kept), the hits are grouped by BUSCO id and a hit overlapping a better hit of its group by > 80 % is dropped (MiniprotAlignRunner.parse_output), the translated protein of every hit (##STA) is searched with that BUSCO's profile HMM (hmmsearch parity: filter cascade, null2, E-value over the BUSCO's proteins), and the domain tables go through BUSCO's hmmer.py (length rule of datasetVersion, duplicate removal, 0.85 x best-score filter), GenomeAnalysis.validate_output (exon-level overlap resolution between different BUSCOs with trimming) and the miniprot branch of consolidate_busco_lists (copies without internal stop preferred). Returns the counts (single-copy, duplicated, fragmented, missing, C:S:D:F:M percentages), per-BUSCO calls with gene ids contig:start-end, the genes, the percentage of Complete BUSCOs with internal stops and the average identity. stopCodonSource 'busco' (default) reproduces BUSCO's stop_codon_count, which reads PAF column 17 (da:i:, distance to the start codon) instead of st:i:; 'miniprot' uses the in-frame stop count.")]
+    public static SourceGa.BuscoGenomeReport AssessBuscoGenomeCompleteness(
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Lineage reference proteins (refseq_db.faa): id '<busco id>_<n>[:...]' (the BUSCO id is the text before the first '_'), sequence = amino acids.")] IReadOnlyList<NamedSequence> refseqProteins,
+        [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
+        [Description("BUSCO scores_cutoff file content: one 'id score' per line.")] string scoresCutoff,
+        [Description("BUSCO lengths_cutoff file content: odb10 'id ? sd length', odb12.2 'id median scaled_MAD' per line; ignored (may be empty) for datasetVersion odb12.")] string lengthsCutoff,
+        [Description("BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (legacy, matched HMM length >= 0.8 x profile length) or 'odb12.2' (target length window from median and scaled MAD).")] string datasetVersion = "odb10",
+        [Description("Source of the per-hit stop-codon count: 'busco' (default, verbatim BUSCO: PAF column 17) or 'miniprot' (in-frame stops, st:i:).")] string stopCodonSource = "busco",
+        [Description("Apply the hmmsearch filter cascade (default true; false = --max).")] bool hmmerFilters = true,
+        [Description("miniprot -k: k-mer size of the index (default 6).")] int miniprotKmer = 6,
+        [Description("miniprot -L: minimum ORF length to index, in codons (default 30).")] int miniprotMinOrfLength = 30)
+    {
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (refseqProteins is null)
+            throw new ArgumentException("Reference proteins cannot be null", nameof(refseqProteins));
+        if (profiles is null)
+            throw new ArgumentException("Profiles cannot be null", nameof(profiles));
+        if (scoresCutoff is null)
+            throw new ArgumentException("Scores cutoff cannot be null", nameof(scoresCutoff));
+        var version = ResolveBuscoVersion(datasetVersion);
+        if (lengthsCutoff is null && version != SourceGa.BuscoDatasetVersion.Odb12)
+            throw new ArgumentException("Lengths cutoff cannot be null", nameof(lengthsCutoff));
+        var source = (stopCodonSource ?? "busco").Trim().ToLowerInvariant() switch
+        {
+            "busco" => SourceGa.BuscoStopCodonSource.BuscoColumn17,
+            "miniprot" => SourceGa.BuscoStopCodonSource.InFrameStops,
+            _ => throw new ArgumentException("stopCodonSource must be 'busco' or 'miniprot'", nameof(stopCodonSource)),
+        };
+        var options = new SourceGa.BuscoGenomeOptions
+        {
+            DatasetVersion = version,
+            StopCodonSource = source,
+            MiniprotIndex = new SourceGa.MiniprotIndexOptions { Kmer = miniprotKmer, MinAaLength = miniprotMinOrfLength },
+            Filters = hmmerFilters ? null : Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions.Max,
+        };
+        return SourceGa.AssessBuscoGenomeCompleteness(
+            assembly.Select(s => (s.Id, s.Sequence)), refseqProteins.Select(s => (s.Id, s.Sequence)), profiles.Select(s => (s.Id, s.Sequence)),
+            scoresCutoff, lengthsCutoff, options);
+    }
+
     private static SourceGa.BuscoDatasetVersion ResolveBuscoVersion(string? name) => (name ?? "odb10").Trim().ToLowerInvariant() switch
     {
         "odb10" => SourceGa.BuscoDatasetVersion.Odb10,
@@ -1186,7 +1230,7 @@ public class ChromosomeTools
 
     // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
     [McpServerTool(Name = "fit_genomescope_model", Title = "Assembly — GenomeScope 2.0 k-mer spectrum model fit", ReadOnly = true)]
-    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; optimizer 'boundedLm' (default: bounded Levenberg-Marquardt) or 'minpack' (port of MINPACK lmdif with the clamped bounds of minpack.lm nlsLM, factor 0.1, maxiter 200, as GenomeScope runs it); transformExp = GenomeScope --transform_exp t: the fit target is the transformed histogram x^t*y, default 1) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
+    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; optimizer 'minpack' (default: port of MINPACK lmdif with the clamped bounds of minpack.lm nlsLM, factor 0.1, maxiter 200, as GenomeScope runs it) or 'boundedLm' (the former default: the library's bounded Levenberg-Marquardt); transformExp = GenomeScope --transform_exp t: the fit target is the transformed histogram x^t*y, default 1) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
     public static GenomeScopeFitResult FitGenomeScopeModel(
         [Description("k-mer histogram (coverage, frequency), ascending coverage from 1 (jellyfish histo / kmc_tools histogram).")] IReadOnlyList<KmerHistogramBin> histogram,
         [Description("k-mer length (>= 1).")] int k,
@@ -1195,7 +1239,7 @@ public class ChromosomeTools
         [Description("Initial k-mer coverage; -1 = detect (GenomeScope --kmercov).")] double initialKmerCoverage = -1,
         [Description("Drop the last histogram row (overflow bin), as genomescope.R (default true).")] bool dropOverflowBin = true,
         [Description("GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best.")] int topology = 0,
-        [Description("Optimiser: 'boundedLm' (default; the library's bounded Levenberg-Marquardt) or 'minpack' (MINPACK lmdif as nlsLM: clamped bounds, forward-difference Jacobian).")] string optimizer = "boundedLm",
+        [Description("Optimiser: 'minpack' (default; MINPACK lmdif as R's nlsLM: clamped bounds, forward-difference Jacobian, factor 0.1, maxiter 200) or 'boundedLm' (the library's bounded Levenberg-Marquardt, the default before R10-WP2).")] string optimizer = "minpack",
         [Description("GenomeScope --transform_exp: the model is fitted to x^transformExp * y vs x (default 1; integer in [-10, 10]).")] int transformExp = 1)
     {
         if (histogram is null)
@@ -1211,8 +1255,8 @@ public class ChromosomeTools
             histogram.Select(b => (b.Coverage, b.Frequency)), k, ploidy, maxKmerCoverage, initialKmerCoverage, dropOverflowBin, topology,
             optimizer?.Trim().ToLowerInvariant() switch
             {
-                "boundedlm" or "bounded-lm" or "default" or null => SourceGa.GenomeScopeOptimizer.BoundedLevenbergMarquardt,
-                "minpack" or "nlslm" => SourceGa.GenomeScopeOptimizer.Minpack,
+                "boundedlm" or "bounded-lm" => SourceGa.GenomeScopeOptimizer.BoundedLevenbergMarquardt,
+                "minpack" or "nlslm" or "default" or null => SourceGa.GenomeScopeOptimizer.Minpack,
                 _ => throw new ArgumentException("optimizer must be 'boundedLm' or 'minpack'", nameof(optimizer)),
             },
             transformExp)

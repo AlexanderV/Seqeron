@@ -10,10 +10,12 @@ namespace Seqeron.Genomics.Chromosome;
 // (parse_hmmer_output, sum_hmm_len, _sort_matches [odb10 / odb12 / odb12.2, BUSCO 6.1.0], _remove_duplicates, _remove_low_scoring_matches,
 // consolidate_busco_lists).
 //
-// Route difference (documented): BUSCO genome mode runs hmmsearch on Augustus-predicted proteins and compleasm uses
-// miniprot protein-to-genome alignments; here the "genes" are the stop-delimited ORF segments of the six-frame translation
-// (gene id contig:start-end, 1-based inclusive nucleotide coordinates of the segment, strand-agnostic overlap rule as in
-// BUSCO). Introns are not modelled: a multi-exon gene is a set of ORF segments, hence typically Fragmented.
+// Route difference (documented): this route searches the stop-delimited ORF segments of the six-frame translation (gene id
+// contig:start-end, 1-based inclusive nucleotide coordinates of the segment, strand-agnostic overlap rule as in BUSCO); introns are
+// not modelled: a multi-exon gene is a set of ORF segments, hence typically Fragmented. BUSCO's default genome mode for eukaryotes
+// (Miniprot: protein-to-genome mapping of the lineage reference proteins, hmmsearch on the translated hits, exon-level
+// validate_output) is the separate pipeline of GenomeAssemblyAnalyzer.BuscoGenome.cs (AssessBuscoGenomeCompleteness), which reuses
+// the search (SearchProfileTargets) and the classification state of this file.
 public static partial class GenomeAssemblyAnalyzer
 {
     /// <summary>hmmsearch default sequence E-value reporting threshold (<c>-E 10</c>).</summary>
@@ -261,25 +263,30 @@ public static partial class GenomeAssemblyAnalyzer
     // hmmsearch of one profile against the ORF segments → domtblout-like rows (reported sequences, reported domains).
     private static IReadOnlyList<HmmerDomainRow> SearchProfileSegments(
         Plan7ProfileHmm profile, IReadOnlyList<OrfSegment> segments, Plan7ProfileHmm.Plan7SearchOptions? filters)
+        => SearchProfileTargets(profile, segments.Select(s => (s.TargetName, s.Protein)).ToList(), filters);
+
+    // hmmsearch of one profile against a target file (name, protein): Z = number of target sequences of the file.
+    internal static IReadOnlyList<HmmerDomainRow> SearchProfileTargets(
+        Plan7ProfileHmm profile, IReadOnlyList<(string Name, string Protein)> targets, Plan7ProfileHmm.Plan7SearchOptions? filters)
     {
-        double z = segments.Count;
-        var hits = new List<(OrfSegment Seg, Plan7ProfileHmm.SequenceHit Hit)>();
-        foreach (var seg in segments)
+        double z = targets.Count;
+        var hits = new List<(string Name, string Protein, Plan7ProfileHmm.SequenceHit Hit)>();
+        foreach (var (name, protein) in targets)
         {
-            if (!profile.RunHmmerFilters(seg.Protein, filters).Passed) continue;
-            var hit = profile.SearchSequence(seg.Protein);
+            if (!profile.RunHmmerFilters(protein, filters).Passed) continue;
+            var hit = profile.SearchSequence(protein);
             if (hit is null) continue;
             if (profile.Statistics is not null && hit.PValue * z > ProfileReportEValue) continue;
-            hits.Add((seg, hit));
+            hits.Add((name, protein, hit));
         }
         double domZ = hits.Count;
         var rows = new List<HmmerDomainRow>();
-        foreach (var (seg, hit) in hits)
+        foreach (var (name, protein, hit) in hits)
         {
             foreach (var d in hit.Domains)
             {
                 if (profile.Statistics is not null && d.Envelope.IndependentEValue * domZ > ProfileReportEValue) continue;
-                rows.Add(new HmmerDomainRow(seg.TargetName, seg.Protein.Length, profile.Length, hit.BitScore,
+                rows.Add(new HmmerDomainRow(name, protein.Length, profile.Length, hit.BitScore,
                     d.HmmFrom, d.HmmTo, d.Envelope.EnvelopeStart, d.Envelope.EnvelopeEnd));
             }
         }
@@ -352,6 +359,9 @@ public static partial class GenomeAssemblyAnalyzer
         public int ProfileLength;
         public double Score;
         public int TargetLength;
+        // genome-mode (miniprot) bookkeeping of hmmer.py: "ref gene ID" and the envelope coordinates of all domain rows of the target
+        public string RefGeneId = "";
+        public List<(int From, int To)> EnvCoords = [];
     }
 
     // parse_hmmer_output (domtblout rows of ONE profile) → gene id → records (insertion ordered).
@@ -391,7 +401,8 @@ public static partial class GenomeAssemblyAnalyzer
             list.Add(new BuscoMatch
             {
                 MatchedLength = lengths[target], ProfileLength = hits[0].QueryLength, Score = score,
-                TargetLength = hits[0].TargetLength, OrigGeneId = target,
+                TargetLength = hits[0].TargetLength, OrigGeneId = target, RefGeneId = target,
+                EnvCoords = hits.Select(h => (h.EnvFrom, h.EnvTo)).ToList(),
             });
             if (!matchedGenes.Contains(geneId)) { matchedGenes.Add(geneId); processed.Add(target); }
         }
@@ -500,7 +511,11 @@ public static partial class GenomeAssemblyAnalyzer
                 else if (veryLarge) { type = s.VeryLarge; mtype = s.MatchedVeryLarge; }
                 else { type = s.Fragment; mtype = s.MatchedFragment; }
                 if (!type.TryGetValue(geneId, out var l)) type[geneId] = l = [];
-                l.Add(new BuscoMatch { BitScore = sub.Score, Length = size, OrigGeneId = orig });
+                l.Add(new BuscoMatch
+                {
+                    BitScore = sub.Score, Length = size, OrigGeneId = orig, Score = sub.Score, RefGeneId = sub.RefGeneId, EnvCoords = sub.EnvCoords,
+                    MatchedLength = sub.MatchedLength, ProfileLength = sub.ProfileLength, TargetLength = sub.TargetLength,
+                });
                 if (!mtype.TryGetValue(geneId, out var ml)) mtype[geneId] = ml = [];
                 ml.Add("\0");
             }

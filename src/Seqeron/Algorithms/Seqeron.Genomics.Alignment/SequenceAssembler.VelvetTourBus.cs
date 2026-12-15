@@ -11,8 +11,8 @@ public static partial class SequenceAssembler
     /// two mappings, <c>ticketLists</c> / <c>ticketHead</c> / <c>done</c> / <c>progressStatus</c>). The sorted ticket lists of
     /// <c>initializeTodoLists</c> are real linked lists, merged by <c>concatenateTodoLists</c> exactly as in C. The two path markers
     /// of <c>comparePaths</c> are real two-orientation passage markers, so the marker moves of <c>remapBackOfNodeMarkersOntoNeighbour</c>,
-    /// <c>foldSymmetricalNode</c> and <c>concatenateNodesAndVaccinate</c> act on the same structures as in Velvet. Not modelled: read markers
-    /// and read starts (the graph has none), reference sequences (<c>pathContainsReference</c> is false).
+    /// <c>foldSymmetricalNode</c> and <c>concatenateNodesAndVaccinate</c> act on the same structures as in Velvet. Read markers
+    /// and read starts are modelled when the graph tracks them (<c>ReadStartsActivated</c>, F730-F731); not modelled: reference sequences (<c>pathContainsReference</c> is false).
     /// </summary>
     internal sealed class VelvetCorrectedGraph
     {

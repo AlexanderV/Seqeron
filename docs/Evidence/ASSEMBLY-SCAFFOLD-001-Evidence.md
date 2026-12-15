@@ -355,7 +355,7 @@ Not modelled: reversed contigs in the oracle scenarios (forward-forward links on
 
 **(c) chomp-`n` retry** (`Scaffold(…, chompTrailingN = true)`): ABySS `mergeContigs` loop `do { ao = tail(seq, overlap); o = createConsensus(ao, bo); if (!o.empty()) { merge; return } } while (chomp(seq, 'n'))`, then the alignment fallback on the last `ao` (the chomped characters stay removed) and the `n` + contig else-branch (here `unknownGapLength` gap characters). Only lower-case `n` is chomped (`chomp(seq, 'n')`). Oracle `scaffold_chomp_oracle.py` (imports the earlier line-by-line ABySS ports): 240 two-contig joins (trailing 1-4 `n`, upper-case `N`, unrelated, mutated overlap, no trailing n); exact-collapse / unknown-gap rows identical in all, alignment-path rows (16 + 14) agree except the known ABySS heuristic gap-extension differences (≥ 80 % asserted). Hand: AAAACCCCGGGGnn + CCCCGGGGTTTT, overlap 8 -> AAAACCCCGGGGTTTT (without the retry: 100 N gap).
 
-**Remaining (DOABLE, not done here):** BESST's log-normal *gap* estimator `log_normal_param_est.GapEstimator` (consumer of the log-normal parameters of (b)).
+**Remaining (DOABLE, not done here):** BESST's log-normal *gap* estimator `log_normal_param_est.GapEstimator` (consumer of the log-normal parameters of (b)). **[superseded by later entries: `EstimateGapSizeLogNormal` landed in F330]**
 
 
 ## R2-WP8 addendum (2026-12-04): BESST log-normal gap estimator (A19-16 remainder, F330)

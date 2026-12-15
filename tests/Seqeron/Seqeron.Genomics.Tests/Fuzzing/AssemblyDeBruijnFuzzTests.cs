@@ -784,8 +784,10 @@ public class AssemblyDeBruijnFuzzTests
             int length = rng.Next(0, 4) == 0 ? rng.Next(0, 30) : 100;
 
             var raw = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false, removeBubbles: false);
-            var bubbles = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps);
-            var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps);
+            // R10-WP2 (F812): the default is now Velvet's node graph (velvetNodeContigs), whose contigs may span a re-pointed arc and so contain k-mers no read has;
+            // this property is the k-mer route's (explicit false), the node route has its own oracle (SequenceAssembler_VelvetNodeContigs_Tests).
+            var bubbles = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps, velvetNodeContigs: false);
+            var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps, velvetNodeContigs: false);
             var allowed = new HashSet<string>(KmersOf(raw.Contigs, k), StringComparer.Ordinal);
             if (both)
                 allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
@@ -890,7 +892,7 @@ public class AssemblyDeBruijnFuzzTests
             var prm = new SequenceAssembler.AssemblyParameters(KmerSize: k, MinContigLength: 1);
             var raw = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: arcs);
             double divergence = rng.Next(2) == 0 ? 0.2 : 0.5;
-            var run = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true);
+            var run = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true, velvetNodeContigs: false);   // k-mer route (F812: the node route may span re-pointed arcs)
             var shuffled = reads.OrderBy(_ => rng.Next()).ToList();
             var allowed = new HashSet<string>(KmersOf(raw.Contigs, k), StringComparer.Ordinal);
             allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
@@ -901,7 +903,7 @@ public class AssemblyDeBruijnFuzzTests
             var unitig = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true, false);
             var unitigAgain = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true, false);
             unitigAgain.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(unitig.Contigs.OrderBy(c => c, StringComparer.Ordinal), "nodes are numbered by spelling, not by read order");
-            var shuffledRun = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true);
+            var shuffledRun = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true, velvetNodeContigs: false);
             KmersOf(shuffledRun.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "the explicit Tour Bus never invents k-mers (shuffled read order)");
         }
     }

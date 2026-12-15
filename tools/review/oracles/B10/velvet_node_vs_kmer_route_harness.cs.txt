@@ -1,0 +1,120 @@
+// TEMPORARY exploration for R10-WP2 (F732 default): node route vs k-mer route. Not part of the suite once the decision is made.
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using static Seqeron.Genomics.Alignment.SequenceAssembler;
+
+namespace Seqeron.Genomics.Tests.Unit.Alignment;
+
+[TestFixture, Explicit]
+public class SequenceAssembler_VelvetNodeContigsExplore_Tests
+{
+    private static string Rc(string s) => string.Concat(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }));
+
+    private static HashSet<string> Kmers(IEnumerable<string> contigs, int k)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var c in contigs)
+            for (int i = 0; i + k <= c.Length; i++)
+            {
+                string m = c.Substring(i, k), r = Rc(m);
+                set.Add(string.CompareOrdinal(m, r) <= 0 ? m : r);
+            }
+        return set;
+    }
+
+    [Test]
+    public void Explore()
+    {
+        var path = Environment.GetEnvironmentVariable("VELVET_EXPLORE")!;
+        var sb = new StringBuilder();
+        int dump = 0, cfgRuns = 0, noClipLostInGraph = 0, noClipDiff = 0, n = 0, merged = 0, same = 0, onlyEnd = 0, other = 0, gains = 0, skipped = 0, nodeEmpty = 0;
+        long lostKmers = 0, lostNonEnd = 0, gainedKmers = 0;
+        var builder = typeof(SequenceAssembler).GetNestedType("VelvetReadGraphBuilder", BindingFlags.NonPublic)!;
+        var build = builder.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+        foreach (var line in File.ReadLines(path))
+        {
+            var row = JsonDocument.Parse(line).RootElement;
+            var reads = row.GetProperty("reads").EnumerateArray().Select(v => v.GetString()!).ToList();
+            int k = row.GetProperty("k").GetInt32();
+            bool clip0 = row.GetProperty("clip").GetBoolean();
+            foreach (var (cutoff, auto, clipOn) in new[] { (0.0, false, clip0), (2.0, false, clip0), (0.0, true, clip0), (0.0, false, false) })
+            {
+                bool clip = clipOn;
+                n++;
+                var p = new AssemblyParameters(KmerSize: k, MinContigLength: 0);
+                AssemblyResult on, off;
+                try
+                {
+                    on = AssembleDeBruijn(reads, p, true, clip, 0, cutoff, auto, true, row.GetProperty("maxLen").GetInt32(), row.GetProperty("div").GetDouble(), row.GetProperty("gaps").GetInt32(), velvetNodeContigs: true);
+                    off = AssembleDeBruijn(reads, p, true, clip, 0, cutoff, auto, true, row.GetProperty("maxLen").GetInt32(), row.GetProperty("div").GetDouble(), row.GetProperty("gaps").GetInt32(), velvetNodeContigs: false);
+                }
+                catch (Exception) { skipped++; continue; }
+                if (!clip) { cfgRuns++; }
+                var kon = Kmers(on.Contigs, k); var koff = Kmers(off.Contigs, k);
+                if (kon.SetEquals(koff) && on.Contigs.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(off.Contigs.OrderBy(x => x, StringComparer.Ordinal))) { same++; continue; }
+                merged++;
+                // Velvet's graph k-mers (canonical) via reflection
+                var args = new object?[] { reads.Select(r => r.ToUpperInvariant()).ToList(), k, clip, (long)(2 * k), null, null, false };
+                build.Invoke(null, args);
+                var vk = (HashSet<string>)args[4]!;
+                var vkc = new HashSet<string>(vk.Select(x => string.CompareOrdinal(x, Rc(x)) <= 0 ? x : Rc(x)));
+                // all read k-mers canonical
+                var all = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var r in reads) for (int i = 0; i + k <= r.Length; i++) { var m = r.Substring(i, k); all.Add(string.CompareOrdinal(m, Rc(m)) <= 0 ? m : Rc(m)); }
+                var lost = koff.Where(x => !kon.Contains(x)).ToList();
+                var gained = kon.Where(x => !koff.Contains(x)).ToList();
+                var lostNon = lost.Where(x => vkc.Contains(x)).ToList();   // in Velvet's graph yet missing from the node route
+                if (!clip) { noClipDiff++; if (lostNon.Count > 0) { noClipLostInGraph++; if (dump < 3 && reads.Count < 40) { dump++; sb.AppendLine("DUMP k=" + k + " reads=" + string.Join(",", reads) + "\n on=" + string.Join(",", on.Contigs) + "\n off=" + string.Join(",", off.Contigs) + "\n lostInGraph=" + string.Join(",", lostNon)); } } }
+                lostKmers += lost.Count; lostNonEnd += lostNon.Count; gainedKmers += gained.Count;
+                if (gained.Count > 0) gains++;
+                if (lost.Count > 0 && lostNon.Count == 0) onlyEnd++;
+                else if (lost.Count > 0) other++;
+                if (on.Contigs.Count == 0) nodeEmpty++;
+                if (lostNon.Count > 0 && sb.Length < 3000) sb.AppendLine($"case {n}: k={k} clip={clip} cutoff={cutoff} auto={auto} lost={lost.Count} lostInVelvetGraph={lostNon.Count} gained={gained.Count} reads={reads.Count}");
+            }
+        }
+        sb.AppendLine($"noClipRuns(clip=false,cutoff0)={cfgRuns} noClipDifferent={noClipDiff} noClipLostInGraph={noClipLostInGraph} runs={n} skipped={skipped} identical={same} different={merged} differ-only-by-end-kmers(lost subset of non-graph)={onlyEnd} differ-with-lost-in-graph={other} runsWithGains={gains} nodeEmpty={nodeEmpty} lost={lostKmers} lostInVelvetGraph={lostNonEnd} gained={gainedKmers}");
+        File.WriteAllText(path + ".out", sb.ToString());
+        Assert.That(n, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void BigOracle()
+    {
+        var path = Environment.GetEnvironmentVariable("VELVET_NODES")!;
+        int n = 0, merged = 0, bad = 0;
+        var sb = new StringBuilder();
+        foreach (var line in File.ReadLines(path))
+        {
+            var row = JsonDocument.Parse(line).RootElement;
+            var exp = row.GetProperty("exp");
+            var reads = row.GetProperty("reads").EnumerateArray().Select(v => v.GetString()!).ToList();
+            var got = RunVelvetReadGraphNodeContigs(reads, row.GetProperty("k").GetInt32(), row.GetProperty("clip").GetBoolean(), row.GetProperty("cutoff").GetDouble(),
+                row.GetProperty("auto").GetBoolean(), out int merges, row.GetProperty("maxLen").GetInt32(), row.GetProperty("div").GetDouble(), row.GetProperty("gaps").GetInt32());
+            var want = exp.GetProperty("contigs").EnumerateArray().Select(v => v.GetString()!).ToList();
+            n++;
+            if (merges > 0) merged++;
+            if (merges != exp.GetProperty("merges").GetInt32() || !got.SequenceEqual(want)) bad++;
+        }
+        sb.AppendLine($"oracle rows={n} merged={merged} mismatches={bad}");
+        File.WriteAllText(path + ".out", sb.ToString());
+        Assert.That(n, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void Probe()
+    {
+        var reads = "TGGCCCCGAAACC,CGCTGCCGTGATG,GGTTTCGGGGCCA,CGCTGCCGTGATG,TGTCCCAGATATA,CGCACACATAAAG,TATATATGGGACA,TCACATATATATG,ATGTCCCATATAT,TCGGGGCCAGCCT,ATGTGTGAGTTCG,ACGCTGCCGTGAT,GATGTCCCATATA,AAAGGGTGGCCCC,ATAAAGGGTGGCC,CCATATATATGTG,CGAAACCACGCTG,GTCCCATATATAT,CTGCCGTGATGTC,GAACTCACACATA,ATATATATGTGAC,CCCGAAACCACGC,TGGCCCCGAAACC,ATATATCGGACAT,ATATATGTGACCC,CTCCGAAACCACG,GGCCCCGAAACCT".Split(',').ToList();
+        var sb = new StringBuilder();
+        foreach (var cutoff in new[] { 0.0, 2.0 })
+        {
+            var direct = RunVelvetReadGraphNodeContigs(reads, 5, false, cutoff, false, out int merges);
+            var p = new AssemblyParameters(KmerSize: 5, MinContigLength: 0);
+            var on = AssembleDeBruijn(reads, p, true, false, 0, cutoff, false, true, 100, 0.2, 3, velvetNodeContigs: true);
+            sb.AppendLine($"cutoff={cutoff} merges={merges} direct=[{string.Join(",", direct)}] pipeline=[{string.Join(",", on.Contigs)}]");
+        }
+        File.WriteAllText(Environment.GetEnvironmentVariable("VELVET_PROBE")!, sb.ToString());
+        Assert.That(sb.Length, Is.GreaterThan(0));
+    }
+}

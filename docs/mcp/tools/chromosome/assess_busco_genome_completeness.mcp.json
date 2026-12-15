@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assess_busco_genome_completeness",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.BuscoGenome.cs#L343",
+  "description": "BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: Miniprot; no species training): the lineage reference proteins (refseq_db.faa; ids '<busco id>_<n>...') are mapped to the assembly with the miniprot port (sketch index, chaining, region refinement, nasw alignment; command line 'miniprot --trans -u -I --outs 0.95 --gff': maximum intron from the genome size, hits scoring >= 0.95 x the best kept), the hits are grouped by BUSCO id and a hit overlapping a better hit of its group by > 80 % is dropped (MiniprotAlignRunner.parse_output), the translated protein of every hit (##STA) is searched with that BUSCO's profile HMM (hmmsearch parity: filter cascade, null2, E-value over the BUSCO's proteins), and the domain tables go through BUSCO's hmmer.py (length rule of datasetVersion, duplicate removal, 0.85 x best-score filter), GenomeAnalysis.validate_output (exon-level overlap resolution between different BUSCOs with trimming) and the miniprot branch of consolidate_busco_lists (copies without internal stop preferred). Returns the counts (single-copy, duplicated, fragmented, missing, C:S:D:F:M percentages), per-BUSCO calls with gene ids contig:start-end, the genes, the percentage of Complete BUSCOs with internal stops and the average identity. stopCodonSource 'busco' (default) reproduces BUSCO's stop_codon_count, which reads PAF column 17 (da:i:, distance to the start codon) instead of st:i:; 'miniprot' uses the in-frame stop count.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sequence"
+            ]
+          }
+        },
+        "description": "Assembled nucleotide sequences (id, sequence)."
+      },
+      "refseqProteins": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sequence"
+            ]
+          }
+        },
+        "description": "Lineage reference proteins (refseq_db.faa): id '<busco id>_<n>[:...]' (the BUSCO id is the text before the first '_'), sequence = amino acids."
+      },
+      "profiles": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sequence"
+            ]
+          }
+        },
+        "description": "Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model."
+      },
+      "scoresCutoff": {
+        "type": "string",
+        "description": "BUSCO scores_cutoff file content: one 'id score' per line."
+      },
+      "lengthsCutoff": {
+        "type": "string",
+        "description": "BUSCO lengths_cutoff file content: odb10 'id ? sd length', odb12.2 'id median scaled_MAD' per line; ignored (may be empty) for datasetVersion odb12."
+      },
+      "datasetVersion": {
+        "type": "string",
+        "description": "BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (legacy, matched HMM length >= 0.8 x profile length) or 'odb12.2' (target length window from median and scaled MAD). (default: odb10)"
+      },
+      "stopCodonSource": {
+        "type": "string",
+        "description": "Source of the per-hit stop-codon count: 'busco' (default, verbatim BUSCO: PAF column 17) or 'miniprot' (in-frame stops, st:i:). (default: busco)"
+      },
+      "hmmerFilters": {
+        "type": "boolean",
+        "description": "Apply the hmmsearch filter cascade (default true; false = --max). (default: true)"
+      },
+      "miniprotKmer": {
+        "type": "integer",
+        "description": "miniprot -k: k-mer size of the index (default 6). (default: 6)"
+      },
+      "miniprotMinOrfLength": {
+        "type": "integer",
+        "description": "miniprot -L: minimum ORF length to index, in codons (default 30). (default: 30)"
+      }
+    },
+    "required": [
+      "assembly",
+      "refseqProteins",
+      "profiles",
+      "scoresCutoff",
+      "lengthsCutoff"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "summary": {
+        "type": "object",
+        "properties": {
+          "totalGenes": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "integer"
+          },
+          "completeSingleCopy": {
+            "type": "integer"
+          },
+          "completeDuplicated": {
+            "type": "integer"
+          },
+          "fragmented": {
+            "type": "integer"
+          },
+          "missing": {
+            "type": "integer"
+          },
+          "completenessPercent": {
+            "type": "number"
+          },
+          "duplicationPercent": {
+            "type": "number"
+          },
+          "buscoNotation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "totalGenes",
+          "complete",
+          "completeSingleCopy",
+          "completeDuplicated",
+          "fragmented",
+          "missing",
+          "completenessPercent",
+          "duplicationPercent"
+        ]
+      },
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "profileId": {
+              "type": "string"
+            },
+            "class": {
+              "type": "string"
+            },
+            "geneIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "bestScore": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "buscoId": {
+              "type": "string"
+            },
+            "targetId": {
+              "type": "string"
+            },
+            "contigId": {
+              "type": "string"
+            },
+            "contigStart": {
+              "type": "integer"
+            },
+            "contigEnd": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string"
+            },
+            "exons": {
+              "type": "array"
+            },
+            "protein": {
+              "type": "string"
+            },
+            "proteinStart": {
+              "type": "integer"
+            },
+            "proteinEnd": {
+              "type": "integer"
+            },
+            "proteinLength": {
+              "type": "integer"
+            },
+            "stopCodonCount": {
+              "type": "integer"
+            },
+            "identity": {
+              "type": "number"
+            },
+            "score": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "stopCodonPercent": {
+        "type": "number"
+      },
+      "averageIdentity": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "summary",
+      "calls",
+      "genes",
+      "stopCodonPercent"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Assembly cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Reference proteins cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "Profiles cannot be null"
+    },
+    {
+      "code": 1004,
+      "message": "Scores cutoff cannot be null"
+    },
+    {
+      "code": 1005,
+      "message": "Lengths cutoff cannot be null"
+    }
+  ],
+  "examples": []
+}

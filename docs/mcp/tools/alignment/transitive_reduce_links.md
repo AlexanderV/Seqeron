@@ -18,7 +18,7 @@ Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, sec
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2723](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2723)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2724](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2724)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

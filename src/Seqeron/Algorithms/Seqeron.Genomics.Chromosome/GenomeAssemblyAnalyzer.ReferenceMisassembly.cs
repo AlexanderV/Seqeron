@@ -281,10 +281,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <c>BSS_critical_number_of_aligns</c> = 100 alignments are ported as the source defines them: solid alignments (PSA) prune
     /// redundant alignments and the DP, and the ambiguity search is skipped unless usage is <c>all</c>; at or below 100 alignments
     /// the search is exact.</para>
-    /// <para>Not ported (QUAST options off by default): structural-variation
-    /// BED, <c>--large</c> mobile-element rule, fragmented-reference and combined-reference (metaQUAST) modes, and per-base
-    /// mismatch/indel counting (needs the alignment CIGAR; overlap trimming therefore assumes no indels, as QUAST does
-    /// when no CIGAR is present).</para>
+    /// <para>Structural-variation BED (<see cref="QuastOptions.StructuralVariations"/>), the <c>--large</c> mode (<see cref="QuastOptions.Large"/>), <c>--fragmented</c> and per-base
+    /// mismatch/indel counting from the delta of <see cref="ReferenceAlignment"/> (F520-F523) are ported. Not ported: the combined-reference (metaQUAST)
+    /// mode; without a delta (<see cref="ReferenceAlignment.Delta"/> null) the edit counts are unavailable and overlap trimming assumes no indels, as QUAST does
+    /// when no CIGAR is present.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">Duplicate ids, an alignment naming an unknown reference/contig or
@@ -535,7 +535,7 @@ public static partial class GenomeAssemblyAnalyzer
                     int n = op[0] == ':' ? 0 : op.Length - 1;
                     if (op[0] == '*')
                     {
-                        if (char.ToUpperInvariant(op[1]) != 'N' && char.ToUpperInvariant(op[2]) != 'N') mismatches++;
+                        if (SequenceCase.ToUpperAscii(op[1]) != 'N' && SequenceCase.ToUpperAscii(op[2]) != 'N') mismatches++;
                     }
                     else if (op[0] == '+') { indels.Add(n); insertions += n; }
                     else if (op[0] == '-') { indels.Add(n); deletions += n; }

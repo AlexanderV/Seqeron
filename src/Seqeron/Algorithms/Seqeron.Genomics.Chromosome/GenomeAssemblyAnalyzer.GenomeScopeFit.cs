@@ -83,7 +83,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="initialKmerCoverage">Start value of the k-mer coverage; −1 = detect (GenomeScope <c>-l</c>).</param>
     /// <param name="dropOverflowBin">GenomeScope drops the last histogram row (the overflow bin of <c>jellyfish histo</c>); default true.</param>
     /// <param name="topology">GenomeScope <c>-t</c>: 0 (default), 1..max of the ploidy (see remarks), or -1 to try all topologies 1..max.</param>
-    /// <param name="optimizer"><see cref="GenomeScopeOptimizer.BoundedLevenbergMarquardt"/> (default, keeps the oracle-locked results) or <see cref="GenomeScopeOptimizer.Minpack"/> (port of what GenomeScope runs: <c>nlsLM</c> = MINPACK <c>lmdif</c> with clamped bounds, <c>factor = 0.1</c>, <c>maxiter = 200</c>, forward-difference Jacobian; standard errors from R's <c>numericDeriv</c> gradient).</param>
+    /// <param name="optimizer"><see cref="GenomeScopeOptimizer.Minpack"/> (default since R10-WP2; port of what GenomeScope runs: <c>nlsLM</c> = MINPACK <c>lmdif</c> with clamped bounds, <c>factor = 0.1</c>, <c>maxiter = 200</c>, forward-difference Jacobian; standard errors from R's <c>numericDeriv</c> gradient) or <see cref="GenomeScopeOptimizer.BoundedLevenbergMarquardt"/> (the former default: active-set bounds, central differences; same objective, results agree to the optimiser tolerance).</param>
     /// <param name="transformExp">GenomeScope <c>--transform_exp</c> (default 1): the model is fitted to the transformed histogram x<sup>t</sup>·y
     /// (<c>y_transform ~ x**transform_exp*length*predict</c> in <c>nls_peak.R</c>); the valley search (<c>genomescope.R</c>), the start coverage
     /// (<c>estimate_genome_peak.R</c>), the error k-mers (<c>x**(-t)*(y_transform - pred)</c>) and the model score (<c>score_model.R</c>,
@@ -99,7 +99,7 @@ public static partial class GenomeAssemblyAnalyzer
         double initialKmerCoverage = -1,
         bool dropOverflowBin = true,
         int topology = 0,
-        GenomeScopeOptimizer optimizer = GenomeScopeOptimizer.BoundedLevenbergMarquardt,
+        GenomeScopeOptimizer optimizer = GenomeScopeOptimizer.Minpack,
         int transformExp = 1)
     {
         ArgumentNullException.ThrowIfNull(histogram);

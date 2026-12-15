@@ -77,11 +77,26 @@ public class AssembleDeBruijnTests
     [Test]
     public void AssembleDeBruijn_VelvetNodeContigs_DelegatesAndWithoutAMergeChangesNothing()
     {
-        // R8-WP1 (F732): velvetNodeContigs (default false) keeps the assembly on Velvet's node graph after a merging Tour Bus; a lone read has no merge.
+        // R8-WP1 (F732) / R10-WP2 (F812): velvetNodeContigs (default true since R10-WP2) keeps the assembly on Velvet's node graph after a merging Tour Bus; a lone read has no merge.
         const string read = "CCGTAATGCCTTTCCCTAACAGAG";
-        var off = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false);
-        var on = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, velvetNodeContigs: true);
+        var off = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, velvetNodeContigs: false);
+        var on = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false);
         Assert.That(on.Contigs, Is.EqualTo(off.Contigs));
+    }
+
+    [Test]
+    public void AssembleDeBruijn_VelvetNodeContigs_DefaultIsVelvetsNodeGraph_OracleCase()
+    {
+        // velvet_numbering_oracle.py expected_nodes (independent transcription of run2.c): 27 reads, k = 5, one merged bubble. Default = the oracle's node contigs;
+        // false = the earlier k-mer route (a documented deviation, different contigs).
+        var reads = "TGGCCCCGAAACC,CGCTGCCGTGATG,GGTTTCGGGGCCA,CGCTGCCGTGATG,TGTCCCAGATATA,CGCACACATAAAG,TATATATGGGACA,TCACATATATATG,ATGTCCCATATAT,TCGGGGCCAGCCT,ATGTGTGAGTTCG,ACGCTGCCGTGAT,GATGTCCCATATA,AAAGGGTGGCCCC,ATAAAGGGTGGCC,CCATATATATGTG,CGAAACCACGCTG,GTCCCATATATAT,CTGCCGTGATGTC,GAACTCACACATA,ATATATATGTGAC,CCCGAAACCACGC,TGGCCCCGAAACC,ATATATCGGACAT,ATATATGTGACCC,CTCCGAAACCACG,GGCCCCGAAACCT".Split(',');
+        var expected = new[] { "ATATA", "ATATG", "CATAAAGGGTGGCCCCGA", "CCCAGATA", "CCCATA", "CCGAAACCACGCTGCCGTGATGTCCC", "GAACTCAC", "GTCAC", "TCCGA" };
+        var def = AlignmentTools.AssembleDeBruijn(reads, 5, 1, clipTips: false);
+        var on = AlignmentTools.AssembleDeBruijn(reads, 5, 1, clipTips: false, velvetNodeContigs: true);
+        var off = AlignmentTools.AssembleDeBruijn(reads, 5, 1, clipTips: false, velvetNodeContigs: false);
+        Assert.That(def.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(expected));
+        Assert.That(on.Contigs, Is.EqualTo(def.Contigs));
+        Assert.That(off.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.Not.EqualTo(expected));
     }
 
     [Test]

@@ -11,7 +11,7 @@
 | # | Source | Rank | Reference |
 |---|--------|------|-----------|
 | 1 | Myers EW (2005), The fragment assembly string graph, Bioinformatics 21 Suppl 2:ii79 (not opened; via SGA source) | 1 | https://doi.org/10.1093/bioinformatics/bti1114 |
-| 2 | Simpson & Durbin (2012), Genome Res 22:549 | 1 | https://doi.org/10.1101/gr.126953.111 |
+| 2 | Simpson & Durbin (2012), Genome Res 22:549 (opened in full R10-WP2, PMC3290790; claims table in the Evidence R10-WP2 addendum; the numeric `assemble` defaults are not in the article) | 1 | https://doi.org/10.1101/gr.126953.111 |
 | 3 | SGA `SGVisitors.cpp` (`SGTransitiveReductionVisitor`, `SGTrimVisitor`, `SGSmoothingVisitor`), `SGSearch.cpp`, `assemble.cpp` | 2 | https://github.com/jts/sga (read 2026-12-03) |
 
 Evidence file: docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md. Algorithm doc: docs/algorithms/Assembly/String_Graph_Assembly.md.

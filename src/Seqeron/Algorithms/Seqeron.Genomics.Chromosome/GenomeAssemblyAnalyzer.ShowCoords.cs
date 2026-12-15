@@ -1143,7 +1143,7 @@ public static partial class GenomeAssemblyAnalyzer
                     return x == y ? ' ' : '^';
                 if (x == y)
                     return x;
-                int ia = char.ToUpperInvariant(x) - 'A', ib = char.ToUpperInvariant(y) - 'A';
+                int ia = SequenceCase.ToUpperAscii(x) - 'A', ib = SequenceCase.ToUpperAscii(y) - 'A';
                 long flat = (long)matrix * 676 + (long)ia * 26 + ib;
                 if (flat < 0 || flat >= SaMatrixFlat.Length)
                     throw new InvalidDataException("Amino-acid symbol outside the scoring matrix.");

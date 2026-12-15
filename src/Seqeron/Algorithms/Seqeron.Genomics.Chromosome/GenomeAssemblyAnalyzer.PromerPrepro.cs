@@ -80,9 +80,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary><c>transdna[]</c> of translate.hh for a lower-case letter; a letter without an IUPAC meaning (the <c>BAD_PEP_CHAR</c> entries) is forced to N as <c>Translate_DNA</c> does.</summary>
     private static int PromerSymbol(char c)
     {
-        int i = "acgtmrwsykvhdbn".IndexOf(char.ToLowerInvariant(c));
+        int i = "acgtmrwsykvhdbn".IndexOf(SequenceCase.ToLowerAscii(c));
         if (i >= 0) return i;
-        return char.ToLowerInvariant(c) == 'u' ? 3 : 14;
+        return SequenceCase.ToLowerAscii(c) == 'u' ? 3 : 14;
     }
 
     /// <summary>
@@ -177,9 +177,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// <c>&gt;id.frame</c> per frame; sequence lines hold 60 characters (the reference's 60-column counter runs across frames and records).
     /// </summary>
     /// <remarks>
-    /// Only this stage of <c>promer</c> is ported. Not ported (sources not opened): the protein <c>mummer</c> match finder run on the translations
-    /// (<c>-mumreference -l 6</c>), the <c>mgaps</c> run with <c>-l 20 -s 30 -f .11</c>, <c>postpro</c> (amino-acid extension with BLOSUM 45/62/80, break
-    /// length 60, delta in DNA coordinates) and the <c>PROMER</c> delta type of the show-* tools.
+    /// This is stage 1 (<c>prepro</c>) of <c>promer</c>. The later stages are separate entry points (F630-F635): the protein <c>mummer</c> match finder
+    /// (<see cref="FindPromerAnchors"/>), the <c>mgaps</c> run (<see cref="FindPromerClusters"/>), <c>postpro</c> and the delta (<see cref="PromerAlign"/>, <see cref="FormatPromerDelta"/>)
+    /// and the <c>PROMER</c> delta type of the show-* tools.
     /// </remarks>
     /// <param name="records">Records (id, DNA sequence).</param>
     /// <param name="isReference"><c>-r</c> (true) or <c>-q</c>.</param>
