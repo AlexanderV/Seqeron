@@ -3,7 +3,7 @@
 // renumberNodes, dubious reads, -cov_cutoff / -exp_cov auto, the run2.c order of stages, exportLongNodeSequences.
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R9-WP1 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Oracle: tools/review/oracles/B10/velvet_pebble_oracle.py + pebble_ext_oracle.py `faithful` (independent Python transcription of the C text), embedded as
-//         TestData/Assembly/velvet_pebble_oracle.jsonl (240 cases, seed 20261301; the earlier sequence-model result is stored beside the faithful one).
+//         TestData/Assembly/velvet_pebble_faithful_oracle.jsonl (240 cases, seed 20261301; the earlier sequence-model result is stored beside the faithful one).
 
 using System.Reflection;
 using System.Text.Json;
@@ -18,7 +18,7 @@ public class SequenceAssembler_VelvetPebble_Tests
     {
         var asm = Assembly.GetExecutingAssembly();
         using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("velvet_pebble_oracle.jsonl", StringComparison.Ordinal)))!;
+            asm.GetManifestResourceNames().Single(n => n.EndsWith("velvet_pebble_faithful_oracle.jsonl", StringComparison.Ordinal)))!;
         using var reader = new StreamReader(stream);
         var rows = new List<JsonElement>();
         string? line;
@@ -187,7 +187,7 @@ public class SequenceAssembler_VelvetPebbleGraph_Tests
         Assert.That(g.GetNodeReads(moved), Is.EqualTo(new[] { new VelvetGraph.ShortReadMarker(2, 3, 1) }));
         Assert.That(g.GetNodeReads(moved.Twin), Is.EqualTo(new[] { new VelvetGraph.ShortReadMarker(1, 0, 2) }));
         Assert.That(g.GetGap(moved)!.Position, Is.EqualTo(4));
-        Assert.That(g.GetNode(3), Is.Null);
+        Assert.That(g.LiveNodes().Select(n => n.Id), Is.EqualTo(new[] { 1, 2 }));
     }
 
     [Test]

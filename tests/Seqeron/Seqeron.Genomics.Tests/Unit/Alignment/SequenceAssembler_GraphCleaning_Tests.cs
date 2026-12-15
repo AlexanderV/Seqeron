@@ -71,13 +71,13 @@ public class SequenceAssembler_GraphCleaning_Tests
             double cov = row.GetProperty("expCov").GetDouble();
             foreach (double cutoff in new[] { 0.0, 2.0 })
             {
-                var got = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: true, coverageCutoff: cutoff);
+                var got = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: true, coverageCutoff: cutoff, velvetGraph: false);
                 var want = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, true, 0, cutoff, false, true,
                         arcsFromReadAdjacencyOnly: false).Contigs
                     .Select(c => string.CompareOrdinal(c, RevComp(c)) <= 0 ? c : RevComp(c)).Distinct(StringComparer.Ordinal)
                     .OrderByDescending(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).ToList();
                 Assert.That(got, Is.EqualTo(want));
-                var raw = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false);
+                var raw = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, velvetGraph: false);
                 if (!raw.SequenceEqual(got)) differs++;
             }
         }
@@ -93,7 +93,7 @@ public class SequenceAssembler_GraphCleaning_Tests
             int k = row.GetProperty("k").GetInt32();
             double cov = row.GetProperty("expCov").GetDouble();
             var got = ResolveRepeatsWithLongReads(reads, [], k, cov, 2, 0, -1, 2.0, true);
-            var want = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: true, coverageCutoff: 2.0);
+            var want = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: true, coverageCutoff: 2.0, velvetGraph: false);
             Assert.That(got, Is.EqualTo(want));
         }
     }
