@@ -20,8 +20,10 @@
 !Directory.Packages.props
 !Seqeron.sln
 !.editorconfig
-# the scripts of this package, the shared helpers of the E8 package, the generators of the benchmark
+# the scripts of this package (with enginegate/, the engine step of S2.16, and the mutation tables), the shared helpers of the E8 package, the generators of the benchmark
 !docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff
+# the probe of the step perf-cell (S2.16): built inside the full image from the sources, next to the Esa library of this head and the one of the S1 head (out of the git history that the wrapper mounts)
+!docs/refactoring/suffix-tree-upgrade/analysis/s2/gate_s215b/LocateProbe
 !docs/refactoring/suffix-tree-upgrade/analysis/e8
 !docs/refactoring/suffix-tree-upgrade/analysis/bench/gen/gen_inputs.py
 # whatever sits inside the allowed directories and must not enter: build output, the owner's returned data, the mutation work

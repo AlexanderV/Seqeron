@@ -63,7 +63,7 @@ def pieces(fh, size_limit=BLOCK):
                 first = False
 
 
-def clean(path, text_out, table_out, fold=True, reject=False, first_only=False):
+def clean(path, text_out, table_out, fold=True, reject=False, first_only=False, block=BLOCK):
     """returns (letters, records, sha256 hex); raises Refused"""
     sha = hashlib.sha256()
     letters = 0
@@ -72,7 +72,7 @@ def clean(path, text_out, table_out, fold=True, reject=False, first_only=False):
     kind = None         # 'header', 'seq' or 'blank' for the line in progress
     name = bytearray()
     with open(path, 'rb') as fh, open(text_out, 'wb') as out:
-        for chunk, ends, line, start, first in pieces(fh):
+        for chunk, ends, line, start, first in pieces(fh, block):
             if first:
                 if chunk[:1] == b'>':
                     if first_only and records:
@@ -97,7 +97,7 @@ def clean(path, text_out, table_out, fold=True, reject=False, first_only=False):
                     try:
                         bytes(name).decode('utf-8')
                     except UnicodeDecodeError as e:
-                        raise Refused('bad-utf8', line, start + 1 + e.start)
+                        raise Refused('name-not-utf8', line, start + 1 + e.start)
                     records.append((bytes(name), letters))
                 continue
             if kind == 'seq' and chunk:
