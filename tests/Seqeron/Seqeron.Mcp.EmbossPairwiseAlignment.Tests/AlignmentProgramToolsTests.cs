@@ -22,7 +22,7 @@ public class AlignmentProgramToolsTests
     public void Aligncopy_MsfWithNameAndComment_WritesWhatTheInstalledProgramWrites()
     {
         var r = EmbossPairwiseAlignmentTools.Aligncopy(">a first\nMKV-LAAGIV\n>b second\nMKVALAAGIV\n>c third\nMRV-LSAGIL\n", name: "grp", comment: "from a test", alignFormat: "msf");
-        Assert.That(Norm(r.Text), Is.EqualTo("!!AA_MULTIPLE_ALIGNMENT 1.0\n\n  out.txt MSF:  10 Type: P 10/12/26 CompCheck: 2035 ..\n\n  Name: a          Len: 10  Check: 3979 Weight: 1.00\n  Name: b          Len: 10  Check: 4055 Weight: 1.00\n  Name: c          Len: 10  Check: 4001 Weight: 1.00\n\n//\n\n           1       10\na          MKV.LAAGIV\nb          MKVALAAGIV\nc          MRV.LSAGIL\n\n"));
+        Assert.That(Norm(r.Text), Is.EqualTo("!!AA_MULTIPLE_ALIGNMENT 1.0\n\n  out.txt MSF:  10 Type: P <D> CompCheck: 2035 ..\n\n  Name: a          Len: 10  Check: 3979 Weight: 1.00\n  Name: b          Len: 10  Check: 4055 Weight: 1.00\n  Name: c          Len: 10  Check: 4001 Weight: 1.00\n\n//\n\n           1       10\na          MKV.LAAGIV\nb          MKVALAAGIV\nc          MRV.LSAGIL\n\n"));
     }
 
     [Test]
@@ -64,7 +64,7 @@ public class AlignmentProgramToolsTests
     public void Cons_PluralityAndName_WritesWhatTheInstalledProgramWrites()
     {
         var r = EmbossPairwiseAlignmentTools.Cons(">x\nACGT-ACGTAGG\n>y\nACGTTACGTAGG\n>z\nACCT-ACGTAGC\n", plurality: 3, name: "cns", outputFormat: "genbank");
-        Assert.That(Norm(r.Text), Is.EqualTo("LOCUS       cns                       12 bp    DNA     linear   UNC 10-DEC-2026\nORIGIN\n        1 ACNTnACGTA GN\n//\n"));
+        Assert.That(Norm(r.Text), Is.EqualTo("LOCUS       cns                       12 bp    DNA     linear   UNC <D>\nORIGIN\n        1 ACNTnACGTA GN\n//\n"));
     }
 
     [Test]
@@ -78,9 +78,9 @@ public class AlignmentProgramToolsTests
     public void Tranalign_TableAndMsf_WritesWhatTheInstalledProgramWrites()
     {
         var r = EmbossPairwiseAlignmentTools.Tranalign(">n1\nATGAAAGTTCTG\n>n2\nATGAGAGTTTTG\n", ">p1\nMK-VL\n>p2\nMR-VL\n", table: "2", outputFormat: "msf");
-        Assert.That(Norm(r.Text), Is.EqualTo("!!NA_MULTIPLE_ALIGNMENT 1.0\n\n  stdout MSF: 15 Type: N 10/12/26 CompCheck: 8279 ..\n\n  Name: n1         Len: 15  Check: 8279 Weight: 1.00\n\n//\n\n           1            15\nn1         ATGAAA...GTTCTG\n\n"));
+        Assert.That(Norm(r.Text), Is.EqualTo("!!NA_MULTIPLE_ALIGNMENT 1.0\n\n  stdout MSF: 15 Type: N <D> CompCheck: 8279 ..\n\n  Name: n1         Len: 15  Check: 8279 Weight: 1.00\n\n//\n\n           1            15\nn1         ATGAAA...GTTCTG\n\n"));
     }
 
     // the programs print the date of the run: the tools take it from the clock, so the date lines are compared as a placeholder
-    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "# Rundate: .*", "# Rundate: X"), "(#!Date |##date )\\d{4}-\\d{2}-\\d{2}", "$1X");
+    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "# Rundate: .*", "# Rundate: X"), "(#!Date |##date )\\d{4}-\\d{2}-\\d{2}", "$1X"), "\\d{2}-[A-Z]{3}-\\d{4}", "<D>"), "(Type: [NP] )\\d{2}/\\d{2}/\\d{2}", "$1<D>");
 }

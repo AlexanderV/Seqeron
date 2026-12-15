@@ -82,6 +82,16 @@ public static partial class EmbossRepeatPrograms
     public static WordmatchResult Wordmatch(IReadOnlyList<(string Name, string Text)> patterns, IReadOnlyList<string> queries, int wordSize = 4, CancellationToken cancellationToken = default, bool? nucleotide = null)
     {
         ArgumentNullException.ThrowIfNull(patterns);
+        return WordmatchMembers(patterns, [.. patterns.Select(p => nucleotide ?? EmbossSequenceReader.IsNucleotide(p.Text))], queries, wordSize, cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="Wordmatch"/> for the pattern sequences as the command-line runner holds them (read by the multi-format reader, <c>-sreverse</c> and the range of the set already applied): the unknown symbol of the word table of every pattern sequence
+    /// is decided by that sequence's own type (<paramref name="nucleotide"/>: <c>embWordGetTable</c> asks <c>ajSeqIsNuc</c> of each).
+    /// </summary>
+    internal static WordmatchResult WordmatchMembers(IReadOnlyList<(string Name, string Text)> patterns, IReadOnlyList<bool> nucleotide, IReadOnlyList<string> queries, int wordSize, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(patterns);
         ArgumentNullException.ThrowIfNull(queries);
         ArgumentOutOfRangeException.ThrowIfLessThan(wordSize, 2);
         var table = new Dictionary<string, WordRecord>(StringComparer.Ordinal);
@@ -92,7 +102,7 @@ public static partial class EmbossRepeatPrograms
             if (text.Length < wordSize)
                 continue;
             string upper = text.ToUpperInvariant();
-            char skip = nucleotide ?? EmbossSequenceReader.IsNucleotide(text) ? 'N' : 'X';
+            char skip = nucleotide[s] ? 'N' : 'X';
             var allowed = WordTableStarts(upper, wordSize, skip);
             for (int p = 0; p + wordSize <= text.Length; p++)
             {
@@ -293,36 +303,62 @@ public static class EmbossWordmatchPrograms
         var records2 = EmbossFastaReader.Read(r.Fasta2);
         if (records1.Count == 0 || records2.Count == 0)
             throw new ArgumentException("An input has no FASTA record.", nameof(r));
-        if (!EmbossAlignmentWriter.TryParseFormat(r.AlignFormat, out var format))
-            throw new ArgumentException($"Unknown alignment format '{r.AlignFormat}'.", nameof(r));
         bool qualified = inputs.Any(i => i != EmbossSequenceQualifiers.None);
-        // the files are created (empty) whether or not -dumpfeat is on
-        var out1 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile1 ?? "unknown.gff", rq.FeatureOutputs?[0], "gff");
-        var out2 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile2 ?? "unknown.gff", rq.FeatureOutputs?[1], "gff");
-
         bool nuc = EmbossSequenceReader.IsNucleotide(EmbossSequenceReader.Clean(records1[0].Text));
-        IReadOnlyList<EmbossSequenceView>? views1 = null, views2 = null;
-        List<(string Name, string Text)> set, queries;
+        List<WordmatchSequence> set, queries;
         if (qualified)
         {
             // acdSetSeqset / acdSetSeqall (A5-8c3e, F239): the qualifiers of the first input apply to every member of the set, those of the second to every member of the stream; wordmatch reads the stream
             // member by member without its -sbegin2 / -send2 (measured on 6.6.0: the whole sequence is scanned), and the set's ranges only cut the residues (the positions of the report start at 1 in the cut sequence)
             var (_, v1) = EmbossSetInput.ReadAll([.. records1.Select(x => new EmbossSequence(x.Name, x.Text, x.Description, inputs[0]))], EmbossSequenceType.Any, EmbossInputKind.Set);
-            views1 = v1;
             nuc = v1[0].IsNucleotide;
             var (_, v2) = EmbossSetInput.ReadAll([.. records2.Select(x => new EmbossSequence(x.Name, x.Text, x.Description, inputs[1] with { Begin = 0, End = 0 }))], nuc ? EmbossSequenceType.Nucleotide : EmbossSequenceType.StopProtein, EmbossInputKind.Stream);
-            views2 = v2;
-            set = [.. records1.Select((x, i) => (x.Name, views1[i].Residues))];
-            queries = [.. records2.Select((x, i) => (x.Name, views2[i].Residues))];
+            set = [.. records1.Select((x, i) => new WordmatchSequence(x.Name, v1[i].Residues, x.Description, v1[i].Reversed, nuc))];
+            queries = [.. records2.Select((x, i) => new WordmatchSequence(x.Name, v2[i].Residues, x.Description, v2[i].Reversed, nuc))];
         }
         else
         {
             var type2 = nuc ? EmbossSequenceType.Nucleotide : EmbossSequenceType.StopProtein;
-            set = [.. records1.Select(x => (x.Name, Text: EmbossInputSequence.Read(x.Text, null, EmbossSequenceType.Any).Residues))];
-            queries = [.. records2.Select(x => (x.Name, Text: EmbossInputSequence.Read(x.Text, null, type2).Residues))];
+            set = [.. records1.Select(x => new WordmatchSequence(x.Name, EmbossInputSequence.Read(x.Text, null, EmbossSequenceType.Any).Residues, x.Description, false, false))];
+            set = [.. set.Select(x => x with { Nucleotide = EmbossSequenceReader.IsNucleotide(x.Text) })];                    // the unknown symbol of each sequence's words is decided by its own letters
+            queries = [.. records2.Select(x => new WordmatchSequence(x.Name, EmbossInputSequence.Read(x.Text, null, type2).Residues, x.Description, false, nuc))];
         }
 
-        var result = EmbossRepeatPrograms.Wordmatch(set, [.. queries.Select(q => q.Text)], r.WordSize, r.CancellationToken, qualified ? nuc : null);
+        return Run(r, set, queries, nuc, rq);
+    }
+
+    /// <summary>
+    /// One sequence of <c>wordmatch</c> as the program holds it: a member of the pattern set (after <c>ajSeqsetTrim</c>) or of the stream (whole).
+    /// </summary>
+    /// <param name="Name">The name.</param>
+    /// <param name="Text">The residues.</param>
+    /// <param name="Description">The description.</param>
+    /// <param name="Reversed">The sequence is reverse-complemented (<c>-sreverse</c>).</param>
+    /// <param name="Nucleotide">The sequence is nucleotide (<c>ajSeqIsNuc</c>: decides the unknown symbol of its words).</param>
+    /// <param name="Accession">The accession (<c>-aaccshow</c>).</param>
+    /// <param name="Sv">The sequence version.</param>
+    /// <param name="ReadMessages">What the reader of the stream said while it read this member (a warning of the format): the program reads between the searches, so these lines come before the messages of the search of the member.</param>
+    internal sealed record WordmatchSequence(string Name, string Text, string Description, bool Reversed, bool Nucleotide, string Accession = "", string Sv = "", IReadOnlyList<string>? ReadMessages = null);
+
+    /// <summary>
+    /// <c>wordmatch</c> for the sequences as the program holds them (the command-line runner reads them with the multi-format reader of every input format; the text API of <see cref="Run(EmbossWordmatchRequest)"/> reads FASTA records):
+    /// the table of the words of <paramref name="set"/>, the search of every member of <paramref name="queries"/>, the alignments, the log and the feature files.
+    /// </summary>
+    /// <param name="r">The request (its FASTA texts are not read).</param>
+    /// <param name="set">The pattern sequences.</param>
+    /// <param name="queries">The sequences to scan.</param>
+    /// <param name="nuc">The type of the pattern set (<c>ajSeqsetIsNuc</c>: its first member): decides the feature type and the sequence type of the alignment.</param>
+    /// <param name="rq">The feature output qualifiers.</param>
+    /// <exception cref="ArgumentException">The alignment format is unknown.</exception>
+    /// <param name="trailingMessages">What the reader of the stream said when it found no further sequence (after the last search).</param>
+    internal static EmbossWordmatchOutput Run(EmbossWordmatchRequest r, IReadOnlyList<WordmatchSequence> set, IReadOnlyList<WordmatchSequence> queries, bool nuc, EmbossReportQualifiers rq, IReadOnlyList<string>? trailingMessages = null)
+    {
+        if (!EmbossAlignmentWriter.TryParseFormat(r.AlignFormat, out var format))
+            throw new ArgumentException($"Unknown alignment format '{r.AlignFormat}'.", nameof(r));
+        // the files are created (empty) whether or not -dumpfeat is on
+        var out1 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile1 ?? "unknown.gff", rq.FeatureOutputs?[0], "gff");
+        var out2 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile2 ?? "unknown.gff", rq.FeatureOutputs?[1], "gff");
+        var result = EmbossRepeatPrograms.WordmatchMembers([.. set.Select(x => (x.Name, x.Text))], [.. set.Select(x => x.Nucleotide)], [.. queries.Select(q => q.Text)], r.WordSize, r.CancellationToken);
         DateTime date = r.RunDate ?? DateTime.Now;
 
         var log = new StringBuilder();
@@ -363,8 +399,10 @@ public static class EmbossWordmatchPrograms
             log.Append("Number of patterns/words found: ").Append(Int(result.PatternCount)).Append('\n');
             for (int qi = 0; qi < queries.Count; qi++)
             {
+                if (queries[qi].ReadMessages is { Count: > 0 } said)
+                    messages.AddRange(said);                            // ajSeqallNext reads the member just before its search
                 if (!r.DumpAlign && !r.DumpFeature)
-                    break;                                              // check mode: statistics only
+                    continue;                                           // check mode: statistics only (the stream is still read to its end)
                 for (int i = 0; i < set.Count; i++)
                 {
                     var hits = result.Matches[qi][i];
@@ -374,9 +412,9 @@ public static class EmbossWordmatchPrograms
                     {
                         var pairs = hits.Select(h =>
                         {
-                            var a = new EmbossAlignedSequence(set[i].Name, set[i].Text.Substring(h.PatternStart, h.Length), h.PatternStart, set[i].Text.Length - h.PatternStart - h.Length, Description: records1[i].Description, Usa: r.SetUsas?[i] ?? "", Type: typeLetter, SubOffset: h.PatternStart, Full: set[i].Text);
-                            var b = new EmbossAlignedSequence(queries[qi].Name, queries[qi].Text.Substring(h.QueryStart, h.Length), h.QueryStart, queries[qi].Text.Length - h.QueryStart - h.Length, Description: records2[qi].Description, Usa: r.StreamUsas?[qi] ?? "", Type: typeLetter, SubOffset: h.QueryStart, Full: queries[qi].Text);
-                            return new EmbossPairAlignment(views1 is null ? a : a with { Reversed = views1[i].Reversed }, views2 is null ? b : b with { Reversed = views2[qi].Reversed }, h.Length);
+                            var a = new EmbossAlignedSequence(set[i].Name, set[i].Text.Substring(h.PatternStart, h.Length), h.PatternStart, set[i].Text.Length - h.PatternStart - h.Length, Accession: set[i].Accession, Sv: set[i].Sv, Description: set[i].Description, Usa: r.SetUsas?[i] ?? "", Type: typeLetter, SubOffset: h.PatternStart, Full: set[i].Text);
+                            var b = new EmbossAlignedSequence(queries[qi].Name, queries[qi].Text.Substring(h.QueryStart, h.Length), h.QueryStart, queries[qi].Text.Length - h.QueryStart - h.Length, Accession: queries[qi].Accession, Sv: queries[qi].Sv, Description: queries[qi].Description, Usa: r.StreamUsas?[qi] ?? "", Type: typeLetter, SubOffset: h.QueryStart, Full: queries[qi].Text);
+                            return new EmbossPairAlignment(a with { Reversed = set[i].Reversed }, b with { Reversed = queries[qi].Reversed }, h.Length);
                         }).ToList();
                         FlushLog();
                         writer.Write(pairs);
@@ -398,6 +436,8 @@ public static class EmbossWordmatchPrograms
                 }
             }
 
+            if (trailingMessages is { Count: > 0 })
+                messages.AddRange(trailingMessages);
             log.Append("Number of sequences in the file scanned for patterns: ").Append(Int(queries.Count)).Append('\n');
             log.Append("Number of all matches: ").Append(Int(result.AllMatches)).Append(" (wordmatch finds exact matches only)\n");
             var features1 = new StringBuilder();

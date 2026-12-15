@@ -16,7 +16,7 @@ internal static partial class EmbossRepeatCommandPrograms
     /// <c>-outfile</c> with every <c>-a*</c> qualifier, <c>-logfile</c>, <c>-dumpfeat</c>, the feature outputs <c>-aoutfeat</c> and <c>-boutfeat</c>), then the program itself (<see cref="EmbossWordmatchPrograms.Run(EmbossWordmatchRequest, IReadOnlyList{EmbossSequenceQualifiers}, EmbossReportQualifiers)"/>).
     /// The log and the alignments go to the streams and files the command line names, in the order the program writes them (they can be one stream: <c>-logfile stdout -outfile stdout</c>).
     /// </summary>
-    /// <exception cref="InvalidOperationException">An input is not a FASTA file of the work directory (this runner reads FASTA files; the library function reads the text).</exception>
+    /// <remarks>The inputs are read by the multi-format reader (every input format of the program: the sequences, the set's range cut as <c>ajSeqsetTrim</c> does), not as FASTA text (B09 WP110e, R15-9e, F435).</remarks>
     internal static EmbossRunResult Wordmatch(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
     {
         var ctx = EmbossProgramBase.Context("wordmatch");
@@ -25,7 +25,10 @@ internal static partial class EmbossRepeatCommandPrograms
         var set = EmbossSeqset.Read("wordmatch", usa1, files, a.Sequence("asequence"), ctx, "any");
         if (set is null)
             return EmbossProgramBase.Died(ctx, "asequence");
-        var all = EmbossProgramBase.Open("wordmatch", a, files, ctx, set.IsNuc ? "nucleotide" : "stopprotein", "bsequence");
+        // ACD type of -bsequence: "@($(acdprotein) ? stopprotein : nucleotide)" with acdprotein = $(asequence.protein) = ajSeqsetIsProt: the type of the set (that of its first member) is P, else not nucleic and protein
+        // residues; a set whose reader says P (Stockholm) is protein although its residues are nucleic
+        bool acdProtein = set.Seqs.Count > 0 && (set.Seqs[0].Type == "P" || (!set.IsNuc && EmbossSeqType.IsProt(set.Seqs[0].Type, set.Seqs[0].SeqText)));
+        var all = EmbossProgramBase.Open("wordmatch", a, files, ctx, acdProtein ? "stopprotein" : "nucleotide", "bsequence");
         if (all is null)
             return EmbossProgramBase.Died(ctx, "bsequence");
         DateTime date = EmbossRunEnvironment.Current.RunDate ?? DateTime.Now;
@@ -45,11 +48,13 @@ internal static partial class EmbossRepeatCommandPrograms
                 return EmbossProgramBase.Died(ctx, "outfile");
             logfile = EmbossOutPath.OpenOutfile(a, "logfile", "wordmatch.log", files);
             dumpFeat = a.Bool("dumpfeat", true);
-            // the feature outputs are named after the first sequence of the set and of the stream; they are opened (and created) whether or not the matches are dumped
-            out1 = EmbossFeatout.Open(a, ctx, "aoutfeat", "wordmatch", EmbossOutPath.DefaultBaseName(set.Seqs[0].Name, usa1), files, date);
+            // the feature outputs are named by their ACD default -ofname "$(asequence.name)" / "$(bsequence.name)" (acdOutFilename: ajStrFmtWord of the NAME OF THE FIRST SEQUENCE as the reader gave it: no ajFilenameTrimAll, no lower case,
+            // so "b.dat" gives b.dat.gff and "1ABC_A1" gives 1ABC_A1.gff); an empty name falls back to the name saved by the first input (acdInFileSave of -asequence). They are opened (and created) whether or not the matches are dumped
+            string saved = EmbossOutPath.DefaultBaseName("", usa1);
+            out1 = EmbossFeatout.Open(a, ctx, "aoutfeat", "wordmatch", EmbossOutPath.FmtWord(set.Seqs[0].Name) is { Length: > 0 } n1 ? n1 : saved, files, date);
             if (out1 is null)
                 return EmbossProgramBase.Died(ctx, "aoutfeat");
-            out2 = EmbossFeatout.Open(a, ctx, "boutfeat", "wordmatch", EmbossOutPath.DefaultBaseName(all.Peek().Name, usa2), files, date);
+            out2 = EmbossFeatout.Open(a, ctx, "boutfeat", "wordmatch", EmbossOutPath.FmtWord(all.Peek().Name) is { Length: > 0 } n2 ? n2 : saved, files, date);
             if (out2 is null)
                 return EmbossProgramBase.Died(ctx, "boutfeat");
         }
@@ -58,22 +63,49 @@ internal static partial class EmbossRepeatCommandPrograms
             return EmbossProgramBase.Died(ctx, e);
         }
 
-        // the USA of every sequence (shown by -ausashow; the stream is read here, the library function parses the text)
+        // the USA of every sequence (shown by -ausashow; the stream is read here)
         var setUsas = set.Seqs.Select(UsaAfterTrim).ToList();
         var streamUsas = new List<string>();
+        var streamMembers = new List<EmbossSeq>();
+        // the program reads the stream member by member between the searches (ajSeqallNext): what the reader says while it reads a member after the first (the first is read by the ACD item) comes before the output of the
+        // search of that member, so the messages of each read are kept with the member (and those of the last read, which finds no more, after the last search)
+        var streamMessages = new List<IReadOnlyList<string>>();
+        int mark = ctx.Messages.Count;
+        List<string> TakeMessages()
+        {
+            var taken = ctx.Messages.GetRange(mark, ctx.Messages.Count - mark);
+            ctx.Messages.RemoveRange(mark, ctx.Messages.Count - mark);
+            return taken;
+        }
+
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var member))
+        {
             streamUsas.Add(EmbossSequencePrograms.UsaOf(member));
-        var inputs = new[] { a.Sequence("asequence"), a.Sequence("bsequence") };
+            streamMembers.Add(member);
+            if (streamMembers.Count == 1)
+            {
+                mark = ctx.Messages.Count;                                   // the first member: read by the ACD item, its messages stay where they are
+                streamMessages.Add([]);
+            }
+            else
+                streamMessages.Add(TakeMessages());
+        }
+
+        var trailingMessages = TakeMessages();
+
+        // ajSeqsetTrim: every member of the set is cut to its range (-sbegin / -send of the set); the stream is scanned whole (its range is not used)
+        foreach (var m in set.Seqs)
+            EmbossSeqRange.Trim(m);
         var report = new EmbossReportQualifiers
         {
             FeatureOutputs = [new EmbossFeatureOutQualifiers(a.RawAssoc("aoutfeat", "offormat") ?? "", a.RawAssoc("aoutfeat", "ofopenfile") ?? ""), new EmbossFeatureOutQualifiers(a.RawAssoc("boutfeat", "offormat") ?? "", a.RawAssoc("boutfeat", "ofopenfile") ?? "")],
         };
-        var request = new EmbossWordmatchRequest(Fasta(files, usa1, "wordmatch"), Fasta(files, usa2, "wordmatch"), wordsize, dumpAlign, dumpFeat, a.CommandLineEntries, date, usa1, usa2, align.File, EmbossAlignmentWriter.FormatName(align.Format), default, null,
+        var request = new EmbossWordmatchRequest("", "", wordsize, dumpAlign, dumpFeat, a.CommandLineEntries, date, usa1, usa2, align.File, EmbossAlignmentWriter.FormatName(align.Format), default, null,
             out1.Ufo, out2.Ufo, align.Options, setUsas, streamUsas);
         EmbossWordmatchOutput result;
         try
         {
-            result = EmbossWordmatchPrograms.Run(request, inputs, report);
+            result = EmbossWordmatchPrograms.Run(request, [.. set.Seqs.Select(Member)], [.. streamMembers.Select((m, i) => Member(m) with { ReadMessages = streamMessages[i] })], Member(set.Seqs[0]).Nucleotide, report, trailingMessages);
         }
         catch (ArgumentException e)
         {
@@ -98,8 +130,18 @@ internal static partial class EmbossRepeatCommandPrograms
                 outFiles.TryAdd(file, "");                                                       // an output that was opened exists even when nothing was written to it
         foreach (var (isLog, text) in result.Segments)
             Put(isLog ? logfile : align.File, text);
-        Put(out1.File, dumpFeat ? result.FeatureFile1 : "");
-        Put(out2.File, dumpFeat ? result.FeatureFile2 : "");
+        string features1 = dumpFeat ? result.FeatureFile1 : "", features2 = dumpFeat ? result.FeatureFile2 : "";
+        if (out1.File == out2.File && out1.File != "stdout")
+        {
+            // both feature outputs are the SAME file (both default names are empty or equal, e.g. an unnamed pattern and an unnamed query): the program opens it twice with its own file offset each (ajFileNewOutNamePathS "w"); aoutfeat is
+            // closed (flushed) first, boutfeat second, so the bytes of the stream's features cover the first bytes of the set's features and only the longer tail of the set's text stays
+            Put(out1.File, features2 + (features1.Length > features2.Length ? features1[features2.Length..] : ""));
+        }
+        else
+        {
+            Put(out1.File, features1);
+            Put(out2.File, features2);
+        }
         return new EmbossRunResult(stdout.ToString(), EmbossRunResult.Join(ctx.Messages), 0, outFiles);
     }
 
@@ -128,11 +170,7 @@ internal static partial class EmbossRepeatCommandPrograms
         }
     }
 
-    // the FASTA text of an input the command line names (a file of the work directory)
-    private static string Fasta(IReadOnlyDictionary<string, string> files, string usa, string program)
-    {
-        if (files.TryGetValue(usa, out string? text) && text.TrimStart().StartsWith('>'))
-            return text;
-        throw new InvalidOperationException($"{program}: the input '{usa}' is not a FASTA file of the work directory; the command-line runner reads FASTA files (the library function takes the text).");
-    }
+    // a sequence as wordmatch holds it: the residues, the type that decides the unknown symbol of its words (ajSeqIsNuc), the reversal of -sreverse
+    private static EmbossWordmatchPrograms.WordmatchSequence Member(EmbossSeq m)
+        => new(m.Name, m.SeqText, m.Desc, m.Reversed, EmbossSeqType.IsNuc(m.Type, m.SeqText), m.Acc, m.Sv);
 }

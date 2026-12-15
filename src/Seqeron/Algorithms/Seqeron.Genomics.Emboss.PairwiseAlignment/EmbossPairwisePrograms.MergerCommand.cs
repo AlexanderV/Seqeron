@@ -104,7 +104,9 @@ public static partial class EmbossPairwisePrograms
 
     // embAlignReportGlobal: the full rows of the two sequences (the unaligned heads, the walk, the unaligned tails; spaces for what the other sequence lacks), cut at the first NUL byte
     // (ajSeqNewRangeC reads a C string) and with the gap characters made '-' (ajSeqGapStandard). The head of the shorter-leading sequence is copied with an index that starts one
-    // below the sequence (b[i - nc] after ++nc: the byte before the string, a NUL).
+    // below the sequence (b[i - nc] after ++nc: the byte before the string, a NUL). That read needs start1 > start2 > 0 (or the mirror image), which embAlignWalkNWMatrix never returns: a step that leaves
+    // the matrix by a gap stops at index 0 and only a diagonal step reaches -1, so at least one start is 0 (proof from the C source and 31 694 reports of the installed program: scripts/alignment/probe_merger_starts.py,
+    // EmbossMerger_WalkStarts_Tests; B09 WP110e, F435). The emulation is kept as the defensive form of the same code; the refusal below can not be reached either.
     private static (string RowA, string RowB) MergerReportRows(string a, string b, string m, string n, int start1, int start2)
     {
         static int Gaps(string s) => s.Count(c => c is '-' or '~' or '.' or '?' or ' ');

@@ -64,7 +64,7 @@ public class RepeatProgramToolsTests
         {
             Assert.That(Norm(r.Text), Is.EqualTo("\nhp1: Score 56: 14/14 (100%) matches, 0 gaps\n       6 atgcgctagctagg 19      \n         ||||||||||||||\n      39 tacgcgatcgatcc 26      \n\nhp2: Score 56: 14/14 (100%) matches, 0 gaps\n      10 atgcgctagctagg 23      \n         ||||||||||||||\n      41 tacgcgatcgatcc 28      \n"));
             Assert.That(r.Files.Keys.OrderBy(k => k, StringComparer.Ordinal), Is.EqualTo(new[] { "out.seq" }));
-            Assert.That(Norm(r.Files["out.seq"]), Is.EqualTo("LOCUS       hp1_6_19                  14 bp    DNA     linear   UNC 10-DEC-2026\nORIGIN\n        1 atgcgctagc tagg\n//\nLOCUS       hp1_26_39                 14 bp    DNA     linear   UNC 10-DEC-2026\nORIGIN\n        1 cctagctagc gcat\n//\nLOCUS       hp2_0_0                   14 bp    DNA     linear   UNC 10-DEC-2026\nORIGIN\n        1 atgcgctagc tagg\n//\nLOCUS       hp2_0_0                   14 bp    DNA     linear   UNC 10-DEC-2026\nORIGIN\n        1 cctagctagc gcat\n//\n"));
+            Assert.That(Norm(r.Files["out.seq"]), Is.EqualTo("LOCUS       hp1_6_19                  14 bp    DNA     linear   UNC <D>\nORIGIN\n        1 atgcgctagc tagg\n//\nLOCUS       hp1_26_39                 14 bp    DNA     linear   UNC <D>\nORIGIN\n        1 cctagctagc gcat\n//\nLOCUS       hp2_0_0                   14 bp    DNA     linear   UNC <D>\nORIGIN\n        1 atgcgctagc tagg\n//\nLOCUS       hp2_0_0                   14 bp    DNA     linear   UNC <D>\nORIGIN\n        1 cctagctagc gcat\n//\n"));
         });
     }
 
@@ -154,5 +154,5 @@ public class RepeatProgramToolsTests
         Assert.Throws<ArgumentException>(() => EmbossRepeatsTools.Palindrome(">a\nACGT\n", qualifiers: "-nosuchoption"));
 
     // the programs print the date of the run: the tools take it from the clock, so the date lines are compared as a placeholder
-    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "##Subtitle .*", "##Subtitle X"), "(#!Date |##date )\\d{4}-\\d{2}-\\d{2}", "$1X");
+    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "##Subtitle .*", "##Subtitle X"), "(#!Date |##date )\\d{4}-\\d{2}-\\d{2}", "$1X"), "\\d{2}-[A-Z]{3}-\\d{4}", "<D>"), "(Type: [NP] )\\d{2}/\\d{2}/\\d{2}", "$1<D>");
 }

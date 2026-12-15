@@ -23,6 +23,7 @@ public class EmbossPrograms_Oracle_Tests
     private const string Prefix = "emboss_prog_";
     private const string Suffix = "_oracle.jsonl.gz";
 
+    // a name "<program>.<set>" (emboss_prog_wordmatch.formats_oracle.jsonl.gz) is a further set of rows of the program <program> (the input formats of wordmatch: B09 WP110e, F435)
     public static IEnumerable<string> Programs()
     {
         foreach (string name in Assembly.GetExecutingAssembly().GetManifestResourceNames().OrderBy(n => n, StringComparer.Ordinal))
@@ -83,7 +84,7 @@ public class EmbossPrograms_Oracle_Tests
             };
             try
             {
-                var r = EmbossAnyProgramRunner.Run(program, args, files, clock);
+                var r = EmbossAnyProgramRunner.Run(program.Split('.')[0], args, files, clock);
                 if (refusal)
                 {
                     failures.Add($"{id}: the reference dies by a signal or never ends (status {rc}), the port returned");
@@ -123,7 +124,7 @@ public class EmbossPrograms_Oracle_Tests
         }
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(12)));
-        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 runs of every program");
+        Assert.That(rows, Is.GreaterThanOrEqualTo(program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
         Assert.That(nonEmpty, Is.GreaterThan(rows / 4), "runs that wrote output");
         _ = died;
         _ = refused;

@@ -1226,9 +1226,34 @@ public sealed class EmbossAlignmentWriter
     {
         if (rows.Count == 0)
             return;
-        // the sequence output the alignment is written through (ajSeqoutSetNameDefaultS): a row without a name is called EMBOSS_001, EMBOSS_002 ... in the order of the unnamed rows
+        // the sequence output the alignment is written through: seqWriteListAppend gives a row without a name ajSeqSetNameMulti(row, outseq->Entryname), and seqClone has set the Entryname of the output to that of the last
+        // row before it that had one (the name the reader gave it): the row takes THAT name the first time (count 0) and NAME_002, NAME_003 ... after, a row with no such predecessor is called EMBOSS_001, EMBOSS_002 ...
+        // (the count is the static of ajSeqSetNameMulti: one for the run). Every alignment is written through a new sequence output, whose Entryname starts empty. Only the programs whose alignment points to the sequences they read
+        // (ajAlignSetExternal: wordmatch, seqmatchall) show it: the copy of a sequence an ordinary alignment keeps has lost its Entryname (measured: needle, water and wordfinder write EMBOSS_001 there).
         if (rows.Any(r => r.Name.Length == 0))
-            rows = [.. rows.Select(r => r.Name.Length == 0 ? r with { Name = "EMBOSS_" + (++_unnamed).ToString("000", CultureInfo.InvariantCulture) } : r)];
+        {
+            string entry = "";
+            var named = new List<EmbossAlignedSequence>(rows.Count);
+            foreach (var r in rows)
+            {
+                if (r.Name.Length > 0)
+                {
+                    entry = r.Name;
+                    named.Add(r);
+                }
+                else if (entry.Length > 0 && _o.SeqExternal)
+                {
+                    string nm = _unnamed > 0 ? entry + "_" + (++_unnamed).ToString("000", CultureInfo.InvariantCulture) : entry;
+                    if (nm == entry)
+                        _unnamed++;
+                    named.Add(r with { Name = nm });
+                }
+                else
+                    named.Add(r with { Name = "EMBOSS_" + (++_unnamed).ToString("000", CultureInfo.InvariantCulture) });
+            }
+
+            rows = named;
+        }
 
         switch (_format)
         {

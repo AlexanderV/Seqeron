@@ -216,8 +216,13 @@ public sealed partial class EmbossSeqin
     private int _totRecords;
     private string _line = "";
 
-    // seqToken of the library: a static string the readers parse into and that survives from one reader to the next (the reader of strider takes a token the reader of sam left)
-    private string _seqToken = "";
+    // seqToken of the library: a static string the readers parse into and that survives from one reader to the next, also from one INPUT to the next of the same program run (the reader of strider takes a token the reader
+    // of sam, or of nbrf on the pattern file, left: B09 WP110e, F435); it is kept in the state of the run
+    private string _seqToken
+    {
+        get => _context.SeqToken;
+        set => _context.SeqToken = value;
+    }
 
     /// <param name="text">The text of the file.</param>
     /// <param name="options">The options of the sequence input.</param>
@@ -1552,6 +1557,7 @@ public sealed partial class EmbossSeqin
             }
         }
 
+        _seqToken = "";                                          // ajStrDelStatic(&seqToken) at the end of a successful read
         return true;
     }
 }

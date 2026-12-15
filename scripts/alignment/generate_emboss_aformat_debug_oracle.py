@@ -5,6 +5,7 @@
 The clock is fixed (faketime.c), every row is run twice and a row whose two runs differ is dropped.
 B09 WP110d (R15-9d, F430): `merger`, `wordmatch`, `seqmatchall` have their own generators (`gen_merger` ...: -aformat debug in 85 % of the rows, the other formats, the -a* qualifiers, the sequence qualifiers, the feature outputs and the
 refusals in the rest) and every row is also run under valgrind (a row on which the program reads or writes invalid memory is stored with status -11 and refused by the port).
+B09 WP110e (R15-9e, F435): `wordmatch_formats` = the rows of `wordmatch` with the input formats of the multi-format reader (n = 400 by default; the oracle file emboss_prog_wordmatch.formats_oracle.jsonl.gz).
 Usage: python3 scripts/alignment/generate_emboss_aformat_debug_oracle.py PROGRAM OUT.jsonl.gz [n=240] [seed]      (needs EMBOSS 6.6.0)"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -246,10 +247,8 @@ def feat_opts(rnd, args):
         args += [rnd.choice(['-offormat4', '-offormat5']), rnd.choice(['gff', 'embl', 'genbank', 'pir', 'swiss', 'bogus', 'bed', 'refseq', 'dasgff', 'debug'])]
 
 
-def gen_wordmatch(rnd, i, d):
-    kind = rnd.choice('nnpp')
-    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 2, 3]), rnd.choice([1, 1, 2]))
-    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa', '-wordsize', str(rnd.choice([1, 2, 2, 3, 3, 4, 5, 6, 8] if rnd.random() < 0.97 else [0, 1]))]
+def wordmatch_options(rnd, args):
+    """the options after the sequences of wordmatch (-sbegin1 ..., -logfile, -nodumpalign, -nodumpfeat, the feature outputs, the alignment qualifiers)"""
     args += seq_quals(rnd, '1', 0.1)
     if rnd.random() < 0.08:
         args += ['-sbegin2', str(rnd.randint(-5, 10))]
@@ -260,7 +259,65 @@ def gen_wordmatch(rnd, i, d):
         args.append('-nodumpfeat')
     feat_opts(rnd, args)
     aln_out3(rnd, args, '-outfile')
+
+
+def gen_wordmatch(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 2, 3]), rnd.choice([1, 1, 2]))
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa', '-wordsize', str(rnd.choice([1, 2, 2, 3, 3, 4, 5, 6, 8] if rnd.random() < 0.97 else [0, 1]))]
+    wordmatch_options(rnd, args)
     return args, {'a.fa': fa, 'b.fa': fb}, {'vg': True}
+
+
+# B09 WP110e (R15-9e, F435): the input formats of `wordmatch` (the pattern set -asequence and the scanned sequences -bsequence are read by the multi-format reader: every format of seqret's reader,
+# written by the installed seqret from the FASTA records of `related`, or hand-made: stockholm, pdb, ace, experiment ...), named by `-sformat1 / -sformat2`, by the `format::file` form of the USA or not at all (the program detects it);
+# a part of the inputs is damaged (a line deleted / duplicated / cut ...) so that the recovery paths of the readers are compared too.
+import generate_seqret_oracle as S  # noqa: E402
+import subprocess, tempfile  # noqa: E402,F401
+
+
+def write_format(rnd, fasta_text, fmt, d):
+    """the FASTA text in the format `fmt` by the installed seqret (None when seqret cannot write it) or a hand-made text of a format seqret cannot write"""
+    writer = S.WRITER.get(fmt)
+    if writer is None:
+        return S.hand_made(rnd, fmt)
+    if writer == 'fasta' and fmt in ('fasta', 'pearson', 'gifasta', 'dbid'):
+        return fasta_text
+    p = os.path.join(d, 'conv.fa')
+    open(p, 'w', newline='\n', encoding='latin-1').write(fasta_text)
+    r = subprocess.run(['seqret', '-auto', '-sequence', 'conv.fa', '-osformat', writer, '-outseq', 'stdout'], cwd=d, capture_output=True, timeout=10)
+    return r.stdout.decode('latin-1') if r.returncode == 0 and r.stdout else None
+
+
+def formatted_input(rnd, kind, fasta_text, d):
+    """(text, format name given to the program or '', how it is named): the usable formats of the kind, the format of the text chosen at random"""
+    for _ in range(12):
+        fmt = rnd.choice([f for f, k in S.FORMATS.items() if k in ('b', kind) and f != 'unknown'] + ['fasta'] * 10)
+        text = write_format(rnd, fasta_text, fmt, d)
+        if text:
+            break
+    else:
+        fmt, text = 'fasta', fasta_text
+    if rnd.random() < 0.06:
+        text = S.damaged(rnd, text)
+    how = rnd.choice(['sformat', 'sformat', 'usa', 'none', 'none'])
+    return text, fmt, how
+
+
+def gen_wordmatch_formats(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 2, 3]), rnd.choice([1, 1, 2]))
+    ta, fmt_a, how_a = formatted_input(rnd, kind, fa, d)
+    tb, fmt_b, how_b = formatted_input(rnd, kind, fb, d)
+    args, files = [], {'a.dat': ta, 'b.dat': tb}
+    args += ['-asequence', ('%s::a.dat' % fmt_a) if how_a == 'usa' else 'a.dat', '-bsequence', ('%s::b.dat' % fmt_b) if how_b == 'usa' else 'b.dat']
+    args += ['-wordsize', str(rnd.choice([1, 2, 2, 3, 3, 4, 5, 6, 8] if rnd.random() < 0.97 else [0, 1]))]
+    if how_a == 'sformat':
+        args += ['-sformat1', fmt_a]
+    if how_b == 'sformat':
+        args += ['-sformat2', fmt_b]
+    wordmatch_options(rnd, args)
+    return args, files, {'vg': True}
 
 
 def gen_seqmatchall(rnd, i, d):
@@ -308,8 +365,8 @@ def gen_merger(rnd, i, d):
     return args, {'a.fa': fa, 'b.fa': fb}, {'vg': True}
 
 
-GENS = {p: globals()['gen_' + p] for p in ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleall', 'wordfinder', 'wordmatch', 'seqmatchall', 'merger']}
+GENS = {p: globals()['gen_' + p] for p in ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleall', 'wordfinder', 'wordmatch', 'wordmatch_formats', 'seqmatchall', 'merger']}
 
 if __name__ == '__main__':
     prog = sys.argv.pop(1)
-    L.main(prog, GENS[prog], 240)
+    L.main(prog.split('_')[0], GENS[prog], 400 if prog == 'wordmatch_formats' else 240)
