@@ -96,10 +96,10 @@ def check_environment(env, rep):
     print(f"  info    {env.get('cores')} cores, {env.get('mem_total_bytes')} bytes of memory, cgroup {env.get('cgroup_version')}, {env.get('fs_type')}, .NET {env.get('dotnet')}, RssAnon source: {env.get('rssanon_source')}")
 
 
-def check_run(label, run, rep, table, others):
+def check_run(label, run, rep, table, others, s2=None):
     n = run.get('n') if num(run.get('n')) else None
     print(f"run {label} ({run.get('kind')}, n = {n:,}, resume {'on' if run.get('resume') else 'off'})" if n else f'run {label}')
-    for section in ('input', 'build', 'rss', 'container', 'verify', 'structure', 'queries'):
+    for section in required_sections(run, s2):
         if not isinstance(run.get(section), dict) or not run.get(section):
             # an emptied section ({}) is as good as a missing one: the gates below skip a falsy section, so without this line "rss": {} passed
             rep.line('FAIL', section[:1].upper(), f"missing section '{section}' in run {label}" + (' (it is empty)' if isinstance(run.get(section), dict) else ''))
@@ -178,58 +178,59 @@ def check_run(label, run, rep, table, others):
                 rep.line('FAIL', 'V1', f"e8-verify --container: exit code {ver.get('exit_code')}, all = {ver.get('all')}, not a pass: {', '.join(notpass) or '-'}")
             else:
                 rep.line('PASS', 'V1', f"e8-verify --container: 11 of 11 checks pass in {ver.get('seconds')} s")
-    # S1
-    st = run.get('structure')
-    if isinstance(st, dict):
-        status = st.get('status')
-        if status == 'pass':
-            if n > READER_LIMIT_N:
-                rep.line('WARN', 'S1', 'the Structure level passed above the reader\'s documented limit: the limit in this checker is out of date')
+    if s2 is None:
+        # S1
+        st = run.get('structure')
+        if isinstance(st, dict):
+            status = st.get('status')
+            if status == 'pass':
+                if n > READER_LIMIT_N:
+                    rep.line('WARN', 'S1', 'the Structure level passed above the reader\'s documented limit: the limit in this checker is out of date')
+                else:
+                    rep.line('PASS', 'S1', f"Structure level of the reader: pass in {st.get('seconds')} s, RssAnon peak {st.get('rssanon_peak_mb')} MB")
+            elif status == 'fail':
+                rep.line('FAIL', 'S1', f"Structure level of the reader: {st.get('message') or 'refused the container'}")
+            elif status == 'not_applicable':
+                if n > READER_LIMIT_N:
+                    rep.line('N/A', 'S1', f'the reader takes at most {READER_LIMIT_N:,} symbols (a 32-bit surface, stage S2): not applicable at n = {n:,}; e8-verify --container is the check at this size')
+                else:
+                    rep.line('FAIL', 'S1', f'the reader refused the Structure level at n = {n:,}, which is within its limit of {READER_LIMIT_N:,}: {st.get("message")}')
+            elif status == 'error':
+                if n > READER_LIMIT_N:
+                    rep.line('WARN', 'S1', f'above the reader\'s limit ({READER_LIMIT_N:,} symbols) the reader raised an exception that it does not document instead of refusing: {st.get("message")}')
+                else:
+                    rep.line('FAIL', 'S1', f'the reader raised an exception that it does not document: {st.get("message")}')
+            elif status == 'not_run':
+                rep.line('NOT RUN', 'S1', 'Structure level not run (an optional step)')
             else:
-                rep.line('PASS', 'S1', f"Structure level of the reader: pass in {st.get('seconds')} s, RssAnon peak {st.get('rssanon_peak_mb')} MB")
-        elif status == 'fail':
-            rep.line('FAIL', 'S1', f"Structure level of the reader: {st.get('message') or 'refused the container'}")
-        elif status == 'not_applicable':
-            if n > READER_LIMIT_N:
-                rep.line('N/A', 'S1', f'the reader takes at most {READER_LIMIT_N:,} symbols (a 32-bit surface, stage S2): not applicable at n = {n:,}; e8-verify --container is the check at this size')
+                rep.line('FAIL', 'S1', f"unknown status '{status}'")
+        # Q1
+        q = run.get('queries')
+        if isinstance(q, dict):
+            if q.get('status') == 'not_run':
+                rep.need('Q1', 'the query set was not run')
             else:
-                rep.line('FAIL', 'S1', f'the reader refused the Structure level at n = {n:,}, which is within its limit of {READER_LIMIT_N:,}: {st.get("message")}')
-        elif status == 'error':
-            if n > READER_LIMIT_N:
-                rep.line('WARN', 'S1', f'above the reader\'s limit ({READER_LIMIT_N:,} symbols) the reader raised an exception that it does not document instead of refusing: {st.get("message")}')
-            else:
-                rep.line('FAIL', 'S1', f'the reader raised an exception that it does not document: {st.get("message")}')
-        elif status == 'not_run':
-            rep.line('NOT RUN', 'S1', 'Structure level not run (an optional step)')
-        else:
-            rep.line('FAIL', 'S1', f"unknown status '{status}'")
-    # Q1
-    q = run.get('queries')
-    if isinstance(q, dict):
-        if q.get('status') == 'not_run':
-            rep.need('Q1', 'the query set was not run')
-        else:
-            problems = []
-            if not num(q.get('total')) or q['total'] < QUERY_MIN_TOTAL:
-                problems.append(f"only {q.get('total')} queries (at least {QUERY_MIN_TOTAL})")
-            if q.get('sa_mismatches') != 0:
-                problems.append(f"{q.get('sa_mismatches')} answers of the suffix-array search differ from the oracle")
-            engine = q.get('engine_status')
-            if engine == 'ok' and q.get('engine_mismatches') != 0:
-                problems.append(f"{q.get('engine_mismatches')} answers of the engine differ from the oracle")
-            if engine == 'not_applicable' and n <= READER_LIMIT_N:
-                problems.append(f'the engine refused the container at n = {n:,}, within its limit')
-            if engine not in ('ok', 'not_applicable', 'skipped'):
-                problems.append(f"engine status '{engine}'")
-            if q.get('oracle_present_without_hit') != 0:
-                problems.append(f"{q.get('oracle_present_without_hit')} queries cut from the text were not found by the oracle")
-            if problems:
-                rep.line('FAIL', 'Q1', '; '.join(problems))
-            elif engine == 'skipped':
-                rep.line('WARN', 'Q1', f"{q.get('total')} queries equal the oracle through the suffix-array search; the engine was switched off")
-            else:
-                via = 'the suffix-array search and the engine' if engine == 'ok' else 'the suffix-array search (the engine cannot open a container above its 32-bit surface)'
-                rep.line('PASS', 'Q1', f"{q.get('total')} queries (count, exists, locate) answered by {via} equal the oracle")
+                problems = []
+                if not num(q.get('total')) or q['total'] < QUERY_MIN_TOTAL:
+                    problems.append(f"only {q.get('total')} queries (at least {QUERY_MIN_TOTAL})")
+                if q.get('sa_mismatches') != 0:
+                    problems.append(f"{q.get('sa_mismatches')} answers of the suffix-array search differ from the oracle")
+                engine = q.get('engine_status')
+                if engine == 'ok' and q.get('engine_mismatches') != 0:
+                    problems.append(f"{q.get('engine_mismatches')} answers of the engine differ from the oracle")
+                if engine == 'not_applicable' and n <= READER_LIMIT_N:
+                    problems.append(f'the engine refused the container at n = {n:,}, within its limit')
+                if engine not in ('ok', 'not_applicable', 'skipped'):
+                    problems.append(f"engine status '{engine}'")
+                if q.get('oracle_present_without_hit') != 0:
+                    problems.append(f"{q.get('oracle_present_without_hit')} queries cut from the text were not found by the oracle")
+                if problems:
+                    rep.line('FAIL', 'Q1', '; '.join(problems))
+                elif engine == 'skipped':
+                    rep.line('WARN', 'Q1', f"{q.get('total')} queries equal the oracle through the suffix-array search; the engine was switched off")
+                else:
+                    via = 'the suffix-array search and the engine' if engine == 'ok' else 'the suffix-array search (the engine cannot open a container above its 32-bit surface)'
+                    rep.line('PASS', 'Q1', f"{q.get('total')} queries (count, exists, locate) answered by {via} equal the oracle")
     # D1
     disk = run.get('disk')
     if isinstance(disk, dict) and isinstance(build, dict) and num(build.get('scratch_peak_bytes')):
@@ -238,6 +239,379 @@ def check_run(label, run, rep, table, others):
             rep.line('WARN', 'D1', f'peak scratch {per:.2f} bytes per symbol is above the {SCRATCH_BYTES_PER_SYMBOL:.0f} that the pre-flight plans for')
         else:
             rep.line('PASS', 'D1', f"peak scratch {per:.2f} bytes per symbol (<= {SCRATCH_BYTES_PER_SYMBOL:.0f}); sampled peak of everything on the volume {disk.get('total_peak_bytes_sampled'):,} bytes")
+    if s2 is not None:
+        check_run_s2(label, run, n, rep, s2, others)
+
+
+# ---- S2.16 begin: the gates of the S2 hand-off (form `s2-handoff`, version 2) -----------------------------------------------------------------------------------------------------------------------------------
+# What is GATED and what is only REPORTED (ADR-005 section 0, O11: the RssAnon gate A1 is the BUILDER's, 320 MB at every n, default parameters, four threads; the bitmap of the Structure level, n / 8 bytes, is the READER's cost):
+#   GATED     R1 R2 (RssAnon of the build, both samplers) B1 I1 I2 I3 V1 C1 S2 E1 L1 F1 W1 Q1 (a FAIL of any of them is RESULT: FAIL), P1 X1, T1
+#   REPORTED  the RssAnon of the Structure level (WARN above its model, never FAIL), of the engine step and of e8-verify, the walk's seconds, the disk plan against what was measured above 25 % (WARN), D1, the figure of perf-cell (PC1)
+STRUCTURE_LIMIT_N = 1 << 36                # IndexLimits.MaxStructureLevel: the longest text of the Structure level
+CONTAINER4_LIMIT_N = (1 << 32) - 4         # IndexLimits.MaxContainer4: the longest text of a container with 4-byte positions (what the builder writes)
+FACADE_LIMIT_N = 2_147_483_590             # IndexLimits.MaxFacadeText: the 32-bit surface; above it only OpenIndex
+INT_MAX = 2_147_483_647
+MAX_STRING = 1_073_741_791                 # IndexLimits.MaxString: the longest string of a text
+FORM_VERSION_S2 = 2
+ENGINE_MIN_TOTAL = 1500                    # queries of the S1 set (300 present + 200 absent for each of three lengths)
+ENGINE_REQUIRED_OPS = ('count', 'exists', 'locate', 'paging', 'lrs', 'descent', 'suffixat', 'lcpat')
+SECTIONS_REQUIRED = ('TEXT', 'ALPHABET', 'COUNTS', 'SA', 'CHILD', 'LCP', 'BUILD_INFO')
+STRUCTURE_SCRATCH_BPS = 12                 # bytes of scratch a symbol of the Structure level (14 above 2^32 - 4 symbols)
+STRUCTURE_SCRATCH_BPS_WIDE = 14
+STRUCTURE_SCRATCH_SLACK = 64_000_000
+STRUCTURE_RSS_BASE = 100_000_000           # the model of the S2.8 note: n / 8 + 0.3 n + 100 MB
+STRUCTURE_RSS_GARBAGE_BPS = 0.3
+PLAN_SLACK = 1.25                          # the plan may be at most this much above what was measured (a WARN beyond, from 10^8 symbols)
+PLAN_SLACK_MIN_N = 100_000_000
+PERF_CELL_MIN = 0.97
+PERF_CELL_MIN_PROCS = 30
+PERF_NULL_BAND = (0.97, 1.03)
+GATED_S2 = ('R1', 'R2', 'B1', 'I1', 'I2', 'I3', 'V1', 'C1', 'S2', 'E1', 'L1', 'F1', 'W1', 'Q1', 'P1', 'X1', 'T1')
+REPORTED_S2 = ('R3 RssAnon of the Structure level (WARN above n / 8 + 0.3 n + 100 MB)', 'E2 RssAnon and seconds of the engine step', 'D1 scratch above 13 bytes a symbol', 'W2 the plan above the measured peak by more than 25 %', 'PC1 the figure of perf-cell')
+
+
+def is_s2(form):
+    return isinstance(form, dict) and form.get('form') == 's2-handoff'
+
+
+def required_sections(run, s2):
+    """the sections of a run that must be in the form: the S1 list; an S2 run also the sections hash and, when the reader ran, the engine"""
+    base = ('input', 'build', 'rss', 'container', 'verify', 'structure', 'queries')
+    if s2 is None:
+        return base
+    return base + ('sections',) + (('engine',) if run.get('reader') == 'yes' else ())
+
+
+def load_reference_s2(path):
+    """reference_hashes_s2.tsv: `kind n profile item sha256 bytes note` after comment lines; -> {(kind, n, profile): {'container': (sha, bytes), 'input': sha, 'sections': {name: sha}, 'sa_libsais': sha}}"""
+    table = {}
+    if not path or not os.path.exists(path):
+        return table
+    with open(path) as fh:
+        for raw in fh:
+            raw = raw.rstrip('\n')
+            if not raw or raw.startswith('#') or raw.startswith('kind\t'):
+                continue
+            f = raw.split('\t')
+            if len(f) < 6:
+                continue
+            row = table.setdefault((f[0], f[1], f[2]), {'sections': {}})
+            item = f[3]
+            if item == 'container':
+                row['container'] = (f[4], f[5])
+            elif item == 'input':
+                row['input'] = f[4]
+            elif item == 'sa_libsais':
+                row['sa_libsais'] = f[4]
+            elif item.startswith('section:'):
+                row['sections'][item[len('section:'):]] = (f[4], f[5])
+    return table
+
+
+def table_conflicts(s1_table, s2_table):
+    """the keys that both tables hold with different container hashes: the S1 table is keyed kind:n:psi|nopsi, the S2 table (kind, n, full|core)"""
+    bad = []
+    for (kind, n, profile), row in s2_table.items():
+        old = s1_table.get(f"{kind}:{n}:{'psi' if profile == 'full' else 'nopsi'}")
+        if old and row.get('container') and old.get('container_sha256') != row['container'][0]:
+            bad.append((kind, n, profile, old.get('container_sha256'), row['container'][0]))
+    return bad
+
+
+def structure_scratch_bound(n):
+    return n * (STRUCTURE_SCRATCH_BPS_WIDE if n > CONTAINER4_LIMIT_N else STRUCTURE_SCRATCH_BPS) + STRUCTURE_SCRATCH_SLACK
+
+
+def structure_rss_model_mb(n):
+    return (n / 8 + n * STRUCTURE_RSS_GARBAGE_BPS + STRUCTURE_RSS_BASE) / 1e6
+
+
+def check_sections_s2(run, rep):
+    sec = run.get('sections')
+    if not isinstance(sec, dict) or sec.get('status') in (None, 'not_run'):
+        rep.need('C1', 'the sections of the container were not hashed (s2.sh sections)')
+        return
+    names = {i.get('name') for i in sec.get('items') or [] if isinstance(i, dict)}
+    wanted = list(SECTIONS_REQUIRED) + (['PSI'] if run.get('profile') == 'full' else [])
+    missing = [x for x in wanted if x not in names]
+    problems = []
+    if sec.get('status') != 'pass':
+        problems.append(f"the Sections level of the reader says {sec.get('level_result')} (exit code {sec.get('level_exit_code')}), the hashing exit code {sec.get('exit_code')}")
+    if missing:
+        problems.append('missing sections ' + ', '.join(missing))
+    if run.get('profile') == 'core' and 'PSI' in names:
+        problems.append('a Core container has a PSI section')
+    if sec.get('pos_width') != 4:
+        problems.append(f"POS_WIDTH {sec.get('pos_width')}: the builder writes 4-byte positions")
+    if problems:
+        rep.line('FAIL', 'C1', '; '.join(problems))
+    else:
+        rep.line('PASS', 'C1', f"{len(sec.get('items') or [])} sections hashed, the CRC-32C of every one checked by the Sections level of the reader ({sec.get('level_result')}), POS_WIDTH 4, format minor {sec.get('minor')}")
+
+
+def check_structure_s2(run, n, rep):
+    if run.get('reader') == 'no':
+        rep.line('N/A', 'S2', 'the reader was switched off (--reader no): the Structure level and the engine did not run')
+        return
+    st = run.get('structure')
+    st = st if isinstance(st, dict) else {}
+    status = st.get('status')
+    if n > STRUCTURE_LIMIT_N:
+        rep.line('N/A', 'S2', f'n = {n:,} is above the limit of the Structure level ({STRUCTURE_LIMIT_N:,} symbols, IndexLimits.MaxStructureLevel)')
+    elif status == 'pass':
+        problems = []
+        if st.get('scratch_in_work') is not True:
+            problems.append('the scratch of the Structure level was not in --work on the data volume')
+        scratch = st.get('scratch_peak_bytes')
+        if not num(scratch):
+            problems.append("missing field 'structure.scratch_peak_bytes'")
+        elif scratch > structure_scratch_bound(n):
+            problems.append(f'scratch peak {scratch:,} bytes is above {structure_scratch_bound(n):,} (12 bytes a symbol, 14 above 2^32 - 4, and 64 MB)')
+        if problems:
+            rep.line('FAIL', 'S2', '; '.join(problems))
+        else:
+            rep.line('PASS', 'S2', f"Structure level of the reader: pass in {st.get('seconds')} s at n = {n:,}, scratch {scratch:,} bytes in --work")
+        rss = (st.get('independent') or {}).get('rssanon_peak_mb')
+        rss = rss if num(rss) else st.get('rssanon_peak_mb')
+        model = structure_rss_model_mb(n)
+        if num(rss) and rss > model:
+            rep.line('WARN', 'R3', f'RssAnon of the Structure level {rss:.1f} MB is above its model {model:.1f} MB (n / 8 + 0.3 n + 100 MB): REPORTED, the gate of 320 MB is the builder\'s')
+        elif num(rss):
+            rep.line('PASS', 'R3', f'RssAnon of the Structure level {rss:.1f} MB (REPORTED, not the gate; its model {model:.1f} MB: bitmap {n / 8 / 1e6:.1f} MB)')
+    elif status == 'not_run' or status is None:
+        rep.need('S2', 'the Structure level was not run (--reader yes)')
+    elif status == 'not_applicable':
+        rep.line('FAIL', 'S2', f"the reader refused the Structure level at n = {n:,}, which is within its limit of {STRUCTURE_LIMIT_N:,}: {st.get('message')}")
+    elif status == 'fail':
+        rep.line('FAIL', 'S2', f"Structure level of the reader: {st.get('message') or 'refused the container'}")
+    elif status == 'error':
+        rep.line('FAIL', 'S2', f"the reader raised an exception that it does not document: {st.get('message')}")
+    else:
+        rep.line('FAIL', 'S2', f"unknown status '{status}'")
+
+
+def check_queries_s2(run, n, rep):
+    """the S1 oracle's side: the binary search over the suffix array of the container against the rolling-hash pass; the engine is the gate E1"""
+    q = run.get('queries')
+    if not isinstance(q, dict):
+        return
+    if q.get('status') == 'not_run':
+        rep.need('Q1', 'the query set was not run')
+        return
+    problems = []
+    if not num(q.get('total')) or q['total'] < QUERY_MIN_TOTAL:
+        problems.append(f"only {q.get('total')} queries (at least {QUERY_MIN_TOTAL})")
+    if q.get('sa_mismatches') != 0:
+        problems.append(f"{q.get('sa_mismatches')} answers of the suffix-array search differ from the oracle")
+    if q.get('oracle_present_without_hit') != 0:
+        problems.append(f"{q.get('oracle_present_without_hit')} queries cut from the text were not found by the oracle")
+    if problems:
+        rep.line('FAIL', 'Q1', '; '.join(problems))
+    else:
+        rep.line('PASS', 'Q1', f"{q.get('total')} queries answered by the suffix-array search equal the oracle (the engine: E1)")
+
+
+def check_engine_s2(run, n, rep):
+    if run.get('reader') == 'no':
+        return
+    eng = run.get('engine')
+    if not isinstance(eng, dict) or eng.get('status') in (None, 'not_run'):
+        rep.need('E1', 'the engine step was not run (s2.sh engine)')
+        return
+    problems, notes = [], []
+    if eng.get('status') != 'ok' or eng.get('result') != 'PASS' or eng.get('exit_code') != 0:
+        problems.append(f"the engine step ended with status {eng.get('status')}, result {eng.get('result')}, exit code {eng.get('exit_code')}: {eng.get('first_mismatch')}")
+    if eng.get('mismatches_total') != 0:
+        problems.append(f"{eng.get('mismatches_total')} answers of the engine differ from the oracle")
+    if not num(eng.get('total')) or eng['total'] < ENGINE_MIN_TOTAL:
+        problems.append(f"only {eng.get('total')} queries (at least {ENGINE_MIN_TOTAL})")
+    ops = eng.get('ops') if isinstance(eng.get('ops'), dict) else {}
+    for op in ENGINE_REQUIRED_OPS:
+        got = ops.get(op) or {}
+        if not num(got.get('checks')) or got['checks'] < 1:
+            problems.append(f'the operation {op} was never checked')
+    bad_ops = sorted(op for op, got in ops.items() if isinstance(got, dict) and got.get('mismatches') != 0)
+    if bad_ops:
+        problems.append('mismatches in ' + ', '.join(bad_ops))
+    tr = eng.get('traverse') if isinstance(eng.get('traverse'), dict) else {}
+    tstatus = tr.get('status')
+    if n + 1 > INT_MAX:
+        if tstatus != 'refused':
+            problems.append(f'Traverse above 2^31 symbols must be refused by name (a 32-bit visitor cannot be told n + 1 leaves), the step says {tstatus}')
+    elif tstatus == 'ok':
+        if tr.get('leaves') != n + 1:
+            problems.append(f"Traverse saw {tr.get('leaves')} leaves, the text has {n + 1} suffixes with the empty one")
+        if eng.get('header_node_count') is not None and tr.get('nodes') != eng.get('header_node_count'):
+            problems.append(f"Traverse saw {tr.get('nodes')} nodes, the header says {eng.get('header_node_count')}")
+    elif tstatus == 'skipped':
+        notes.append('Traverse skipped (memory)')
+    else:
+        problems.append(f'Traverse status {tstatus} within the 32-bit surface')
+    walk = eng.get('walk') if isinstance(eng.get('walk'), dict) else {}
+    if walk.get('mode') == 'full':
+        if eng.get('header_node_count') is not None and walk.get('nodes') != eng.get('header_node_count'):
+            problems.append(f"the walk visited {walk.get('nodes')} nodes, the header says {eng.get('header_node_count')}")
+        if walk.get('leaves') != n + 1:
+            problems.append(f"the walk found {walk.get('leaves')} leaves, the text has {n + 1} suffixes with the empty one")
+    elif walk.get('mode') == 'sample':
+        notes.append('walk over sampled subtrees')
+    elif walk.get('mode') == 'none':
+        notes.append('walk switched off')
+    else:
+        problems.append(f"walk mode {walk.get('mode')}")
+    lrs = eng.get('lrs') if isinstance(eng.get('lrs'), dict) else {}
+    if str(lrs.get('length')) != str(lrs.get('header_depth')) and not (lrs.get('length') == 'refused' and num(lrs.get('header_depth')) and lrs['header_depth'] > MAX_STRING):
+        problems.append(f"the longest repeated substring has {lrs.get('length')} symbols, the header says {lrs.get('header_depth')}")
+    q = run.get('queries') if isinstance(run.get('queries'), dict) else {}
+    if q.get('set_sha256') and eng.get('set_sha256') != q.get('set_sha256'):
+        problems.append('the engine step and the S1 oracle ran different query sets (SHA-256 of the set differs)')
+    if num(q.get('oracle_hits_total')) and eng.get('oracle_hits_total') != q.get('oracle_hits_total'):
+        problems.append(f"the two oracles disagree: {eng.get('oracle_hits_total')} occurrences in the engine step, {q.get('oracle_hits_total')} in the S1 step")
+    if problems:
+        rep.line('FAIL', 'E1', '; '.join(problems))
+    else:
+        checks = sum(got.get('checks') or 0 for got in ops.values() if isinstance(got, dict))
+        rep.line('PASS', 'E1', f"the production engine (OpenIndex) answered {eng.get('total')} queries and {checks:,} checks over {len(ops)} operations equal to the oracle; Traverse {tstatus}, walk {walk.get('mode')} ({walk.get('nodes')} nodes), LRS {lrs.get('length')}" + (f" ({'; '.join(notes)})" if notes else ''))
+    own = eng.get('independent') if isinstance(eng.get('independent'), dict) else {}
+    if num(own.get('rssanon_peak_mb')):
+        rep.line('PASS', 'E2', f"RssAnon of the engine step {own['rssanon_peak_mb']:.1f} MB, {eng.get('seconds')} s (REPORTED)")
+
+
+def check_work_s2(run, n, rep):
+    w = run.get('work')
+    plan = (w.get('plan') if isinstance(w, dict) else None) or {}
+    measured = w.get('measured_peak_bytes') if isinstance(w, dict) else None
+    if not num(plan.get('peak_bytes')):
+        rep.line('N/A', 'W1', 'no disk plan was recorded for this run (the pre-flight of stage s2 writes it)')
+    elif not num(measured):
+        rep.line('N/A', 'W1', 'no disk was sampled for this run')
+    elif measured > plan['peak_bytes']:
+        rep.line('FAIL', 'W1', f"the pre-flight under-counted the disk: {measured:,} bytes were on the volume at the peak, the plan said {plan['peak_bytes']:,}")
+    else:
+        rep.line('PASS', 'W1', f"disk peak {measured:,} bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of {plan['peak_bytes']:,}")
+        if n >= PLAN_SLACK_MIN_N and plan['peak_bytes'] > measured * PLAN_SLACK:
+            rep.line('WARN', 'W2', f"the plan is {plan['peak_bytes'] / measured:.2f} times the measured peak (more than {PLAN_SLACK}): REPORTED, the pre-flight may be correct the plan down")
+
+
+def check_refs_s2(run, n, rep, table):
+    key = (str(run.get('kind')), str(n), run.get('profile') or 'full')
+    ref = table.get(key)
+    if not ref:
+        rep.line('N/A', 'I3', f'no entry for {key[0]} n = {n:,} {key[2]} in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)')
+        return
+    cont = run.get('container') if isinstance(run.get('container'), dict) else {}
+    sec = run.get('sections') if isinstance(run.get('sections'), dict) else {}
+    got = {i.get('name'): i.get('sha256') for i in sec.get('items') or [] if isinstance(i, dict)}
+    bad = []
+    if ref.get('container') and cont.get('sha256') != ref['container'][0]:
+        bad.append(f"container {str(cont.get('sha256'))[:16]}... differs from {ref['container'][0][:16]}...")
+    if ref.get('container') and str(cont.get('bytes')) != ref['container'][1]:
+        bad.append(f"container has {cont.get('bytes')} bytes, the reference {ref['container'][1]}")
+    if ref.get('input') and (run.get('input') or {}).get('sha256') != ref['input']:
+        bad.append('the input text differs from the reference text')
+    for name, (sha, _) in sorted(ref['sections'].items()):
+        if got.get(name) != sha:
+            bad.append(f"section {name} {str(got.get(name))[:16]}... differs from {sha[:16]}...")
+    ls = run.get('libsais') if isinstance(run.get('libsais'), dict) else {}
+    if ref.get('sa_libsais') and ls.get('libsais_sa_sha256') and ls['libsais_sa_sha256'] != ref['sa_libsais']:
+        bad.append('the libsais suffix array of this run differs from the reference')
+    if bad:
+        rep.line('FAIL', 'I3', '; '.join(bad))
+    else:
+        rep.line('PASS', 'I3', f"container, input and {len(ref['sections'])} section hashes equal reference_hashes_s2.tsv")
+
+
+def check_libsais_s2(run, n, rep):
+    ls = run.get('libsais')
+    if not isinstance(ls, dict):
+        return
+    problems = []
+    if ls.get('exit_code') != 0:
+        problems.append(f"g2_sa_check exit code {ls.get('exit_code')}")
+    if ls.get('sa_entries') != n or ls.get('lcp_entries') != n:
+        problems.append(f"the comparison covered {ls.get('sa_entries')} SA and {ls.get('lcp_entries')} LCP entries, the text has {n}")
+    if ls.get('sa_differing') != 0 or ls.get('lcp_differing') != 0:
+        problems.append(f"{ls.get('sa_differing')} SA and {ls.get('lcp_differing')} LCP entries differ from libsais")
+    if not ls.get('sa_hashes_equal') or not ls.get('lcp_hashes_equal'):
+        problems.append('the SHA-256 of the container\'s SA or LCP differs from the libsais one')
+    if problems:
+        rep.line('FAIL', 'L1', '; '.join(problems))
+    else:
+        rep.line('PASS', 'L1', f"the SA and the LCP of the container equal libsais int32 in all {n:,} entries, the SA SHA-256 {str(ls.get('libsais_sa_sha256'))[:16]}...")
+
+
+def check_fasta_s2(run, n, rep):
+    fa = run.get('fasta')
+    if run.get('input_kind') != 'fasta' and not isinstance(fa, dict):
+        return
+    fa = fa if isinstance(fa, dict) else {}
+    sec = run.get('sections') if isinstance(run.get('sections'), dict) else {}
+    d = fa.get('docmap') if isinstance(fa.get('docmap'), dict) else None
+    requested = fa.get('record_table_requested') is not False
+    problems = []
+    if d is None:
+        problems.append('the record table was not compared with the FASTA')
+    elif requested:
+        if not d.get('present'):
+            problems.append('the container has no DOCMAP section although the record table was requested')
+        elif d.get('equal') is not True:
+            problems.append(f"the record table differs from the FASTA's: {d.get('first_difference')}")
+        if sec.get('minor') != 1:
+            problems.append(f"the container is format 1.{sec.get('minor')}, a container with a record table is 1.1")
+    else:
+        if d.get('present'):
+            problems.append('the container has a DOCMAP section although --no-record-table')
+        if sec.get('minor') not in (0, None):
+            problems.append(f"format 1.{sec.get('minor')} without a record table")
+    twin = fa.get('twin') if isinstance(fa.get('twin'), dict) else None
+    if twin:
+        mine = {i.get('name'): i.get('sha256') for i in sec.get('items') or [] if isinstance(i, dict)}
+        for name, sha in sorted((twin.get('sections') or {}).items()):
+            if name == 'DOCMAP':
+                continue
+            if name == 'BUILD_INFO' and requested:
+                continue
+            if mine.get(name) != sha:
+                problems.append(f'section {name} of the FASTA container differs from the container of the cleaned text')
+        if not requested and (run.get('container') or {}).get('sha256') != twin.get('container_sha256'):
+            problems.append('without a record table the FASTA container must equal the container of the cleaned text byte for byte')
+    if problems:
+        rep.line('FAIL', 'F1', '; '.join(problems))
+    else:
+        rep.line('PASS', 'F1', f"FASTA {fa.get('name')}: {d.get('records') if d else '-'} record(s), record table {'equal to the FASTA' if requested else 'not requested'}, format 1.{sec.get('minor')}" + (', every section equal to the twin' if twin else ', no twin'))
+
+
+def check_run_s2(label, run, n, rep, s2, others):
+    if n > CONTAINER4_LIMIT_N:
+        rep.line('FAIL', 'B1', f'n = {n:,} is above the 4-byte container ({CONTAINER4_LIMIT_N:,} symbols): no builder writes a wider one')
+    check_sections_s2(run, rep)
+    check_structure_s2(run, n, rep)
+    check_queries_s2(run, n, rep)
+    check_engine_s2(run, n, rep)
+    check_libsais_s2(run, n, rep)
+    check_refs_s2(run, n, rep, s2['table'])
+    check_fasta_s2(run, n, rep)
+    check_work_s2(run, n, rep)
+
+
+def check_perf_cell(form, rep, require):
+    pc = form.get('perf_cell')
+    if not isinstance(pc, dict) or not isinstance(pc.get('ab'), dict):
+        if require:
+            rep.need('PC1', 'perf-cell was not run')
+        return
+    ab, nu, host = pc['ab'], pc.get('null') if isinstance(pc.get('null'), dict) else None, pc.get('host') if isinstance(pc.get('host'), dict) else {}
+    where = f"host {host.get('cpu_name')} model {host.get('cpu_model')} stepping {host.get('stepping')} L3 {host.get('l3')}"
+    text = f"{pc.get('cell')} {pc.get('operation')}: {ab.get('median')} [q25 - q75 {ab.get('q25')} - {ab.get('q75')}, min - max {ab.get('min')} - {ab.get('max')}] over {ab.get('n')} process(es), null {nu.get('median') if nu else 'missing'}, {where}"
+    if not nu:
+        rep.line('WARN', 'PC1', 'REPORTED without a null: ' + text)
+    elif not (PERF_NULL_BAND[0] <= nu['median'] <= PERF_NULL_BAND[1]):
+        rep.line('WARN', 'PC1', f'REPORTED, the null is outside {PERF_NULL_BAND[0]} - {PERF_NULL_BAND[1]}: ' + text)
+    elif ab.get('n', 0) >= PERF_CELL_MIN_PROCS and ab['median'] < PERF_CELL_MIN:
+        rep.line('WARN', 'PC1', f'REPORTED, below {PERF_CELL_MIN} over {PERF_CELL_MIN_PROCS} or more processes: ' + text)
+    else:
+        rep.line('PASS', 'PC1', 'REPORTED: ' + text + ('' if ab.get('n', 0) >= PERF_CELL_MIN_PROCS else f' (fewer than {PERF_CELL_MIN_PROCS} processes: only evidence that the step runs)'))
+# ---- S2.16 end ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 
 def check_tests(tests, rep, require):
@@ -265,6 +639,9 @@ def check_tests(tests, rep, require):
 def main(argv):
     if '--gates' in argv:
         print(f'RSSANON_GATE_MB = {RSSANON_GATE_MB}\nREADER_LIMIT_N = {READER_LIMIT_N}\nQUERY_MIN_TOTAL = {QUERY_MIN_TOTAL}\nSCRATCH_BYTES_PER_SYMBOL = {SCRATCH_BYTES_PER_SYMBOL}')
+        print(f'STRUCTURE_LIMIT_N = {STRUCTURE_LIMIT_N}\nCONTAINER4_LIMIT_N = {CONTAINER4_LIMIT_N}\nFACADE_LIMIT_N = {FACADE_LIMIT_N}\nENGINE_MIN_TOTAL = {ENGINE_MIN_TOTAL}\nPLAN_SLACK = {PLAN_SLACK}\nPERF_CELL_MIN = {PERF_CELL_MIN}')
+        print('S2 GATED (a FAIL is RESULT: FAIL): ' + ' '.join(GATED_S2))
+        print('S2 REPORTED (never a FAIL): ' + '; '.join(REPORTED_S2))
         return 0
     args = [a for a in argv if not a.startswith('--')]
     ref_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference_hashes.tsv')
@@ -282,15 +659,22 @@ def main(argv):
     except (OSError, ValueError) as e:
         print(f'cannot read the form {args[0]}: {e}')
         return 2
-    if not isinstance(form, dict) or form.get('form') != 's1b-handoff':
-        print('this is not a form of the s1b-handoff package')
+    stage2 = is_s2(form)
+    if not isinstance(form, dict) or form.get('form') not in ('s1b-handoff', 's2-handoff'):
+        print('this is not a form of the s1b-handoff or s2-handoff package')
         return 2
-    if form.get('form_version') != FORM_VERSION:
-        print(f"form version {form.get('form_version')}: this checker reads version {FORM_VERSION}")
+    want_version = FORM_VERSION_S2 if stage2 else FORM_VERSION
+    if form.get('form_version') != want_version:
+        print(f"form version {form.get('form_version')}: this checker reads version {want_version} of the form {form.get('form')}")
         return 2
     table = load_reference(ref_path)
+    s2ctx = None
+    if stage2:
+        ref2_path = argv[argv.index('--reference-s2') + 1] if '--reference-s2' in argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference_hashes_s2.tsv')
+        args = [a for a in args if a != ref2_path]
+        s2ctx = {'table': load_reference_s2(ref2_path)}
     rep = Report()
-    print(f"S1B result check of {args[0]} (generated {form.get('generated_utc')}, package commit {form.get('package_commit')})")
+    print(f"{'S2' if stage2 else 'S1B'} result check of {args[0]} (generated {form.get('generated_utc')}, package commit {form.get('package_commit')})")
     check_environment(form.get('environment'), rep)
     runs = form.get('runs') if isinstance(form.get('runs'), dict) else {}
     if not runs:
@@ -309,7 +693,11 @@ def main(argv):
             rep.line('FAIL', 'B1', f'run {label} is not an object')
             continue
         others = [(other, o) for other, o in runs.items() if other != label and isinstance(o, dict) and keys.get(other) == keys.get(label)]
-        check_run(label, run, rep, table, others)
+        check_run(label, run, rep, table, others, s2ctx)
+    if stage2:
+        for kind, n, profile, old, new in table_conflicts(table, s2ctx['table']):
+            rep.line('FAIL', 'I4', f'reference_hashes.tsv and reference_hashes_s2.tsv disagree for {kind} n = {n} {profile}: {str(old)[:16]}... against {new[:16]}...')
+        check_perf_cell(form, rep, '--require-perf-cell' in argv)
     check_tests(form.get('tests'), rep, '--require-tests' in argv)
     c = rep.counts
     print(f"SUMMARY: {c['PASS']} PASS, {c['FAIL']} FAIL, {c['WARN']} WARN, {c['N/A']} N/A, {c['NOT RUN']} NOT RUN")

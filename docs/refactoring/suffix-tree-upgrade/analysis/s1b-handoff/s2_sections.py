@@ -6,6 +6,7 @@ product is used, nothing is held in memory but one block (1 MiB) and, for the re
                                                               (analysis/em/crc32c_ref.c: BINARY <file> <offset> <length> prints the hex value) and compared with the table; without it the CRC is not checked here
                                                               (the Sections level of the product checks it, `sesa handoff open --level sections`)
   s2_sections.py docmap  <container>                          the record table: the number of records and, for every record, index, start, length and the name as hex, as JSON
+  s2_sections.py compare-docmap <container> <records.tsv>      the record table of the container against the table of the streaming cleaner (index, name hex, start, length): JSON {present, records, equal, first_difference}; exit 0 when equal
   s2_sections.py tsv     <container> <kind> <n> <profile>      the rows of reference_hashes_s2.tsv for this container: kind n profile item sha256 bytes note (item = section:NAME)
 Exit code 0 = read; 2 = usage; 3 = not a SESA container, a table that does not parse, or a CRC that differs."""
 import hashlib
@@ -102,6 +103,26 @@ def decode_docmap(path):
     return {'records': r, 'name_bytes': p, 'pos_width': w, 'table': records}
 
 
+def compare_docmap(path, records_tsv):
+    """the container's record table against the cleaner's table: {present, records, equal, first_difference}"""
+    d = decode_docmap(path)
+    with open(records_tsv) as fh:
+        expected = [line.rstrip('\n').split('\t') for line in fh if line.strip()]
+    if d is None:
+        return {'present': False, 'records': 0, 'expected_records': len(expected), 'equal': not expected, 'first_difference': None if not expected else 'no DOCMAP section, the FASTA has records'}
+    first = None
+    if d['records'] != len(expected):
+        first = f"{d['records']} records in the container, {len(expected)} in the FASTA"
+    else:
+        for rec, exp in zip(d['table'], expected):
+            got = (rec['index'], rec['name_hex'], rec['start'], rec['length'])
+            want = (int(exp[0]), exp[1], int(exp[2]), int(exp[3]))
+            if got != want:
+                first = f'record {rec["index"]}: container {got}, FASTA {want}'
+                break
+    return {'present': True, 'records': d['records'], 'expected_records': len(expected), 'equal': first is None, 'first_difference': first}
+
+
 def tsv_rows(path, kind, n, profile):
     header, hashed = section_hashes(path)
     rows = []
@@ -111,7 +132,7 @@ def tsv_rows(path, kind, n, profile):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ('header', 'hash', 'docmap', 'tsv'):
+    if len(argv) < 2 or argv[0] not in ('header', 'hash', 'docmap', 'tsv', 'compare-docmap'):
         print(__doc__)
         return 2
     cmd, path = argv[0], argv[1]
@@ -133,6 +154,14 @@ def main(argv):
         elif cmd == 'docmap':
             d = decode_docmap(path)
             print(json.dumps(d if d is not None else {'records': 0, 'table': []}, indent=1))
+        elif cmd == 'compare-docmap':
+            if len(argv) != 3:
+                print(__doc__)
+                return 2
+            result = compare_docmap(path, argv[2])
+            print(json.dumps(result))
+            if not result['equal']:
+                return 3
         else:
             if len(argv) != 5:
                 print(__doc__)

@@ -2,7 +2,9 @@
 """Fills the form of the hand-off package (work package 1b.9f): reads what the scripts left in the data directory (the rows of the program, the verifier's rows, the sampler's summaries, the hashes, the
 test results) and writes form.json (what the checker reads) and form.md (the same numbers for a human). It computes nothing that matters: every gate is judged by s1b_check.py. The files are small
 (tens of kilobytes); the owner sends form.json back by hand; nothing in it names a person, a host, a user or a folder (paths are not copied; the kernel release and the .NET version are).
-usage: s1b_form.py <data directory> [--out form.json] [--md form.md] [--commit HASH]"""
+usage: s1b_form.py <data directory> [--out form.json] [--md form.md] [--commit HASH] [--stage s1b|s2]
+  --stage s2 (work package S2.16) writes a form of version 2 (`form` = s2-handoff): every run also carries what the S2 steps leave (the sections with their SHA-256, the Structure level with its scratch and its memory, the engine step, the
+  FASTA record table and its twin, the libsais comparison, the disk plan and what was measured), and the form carries the result of the step perf-cell. The S1 form (the default) is unchanged."""
 import glob
 import json
 import os
@@ -152,7 +154,7 @@ def queries_section(runroot):
             'oracle_scan_s': value(r, 'q_oracle_scan_s'), 'sa_s': value(r, 'q_sa_s'), 'engine_s': value(r, 'q_engine_s'), 'locate_skipped_over_cap': value(r, 'q_locate_skipped_over_cap', int)}
 
 
-def run_section(data, label, ref):
+def run_section(data, label, ref, stage='s1b'):
     runroot = os.path.join(data, 'runs', label)
     meta = read_json(os.path.join(runroot, 'run.json')) or {}
     sums = {}
@@ -172,6 +174,8 @@ def run_section(data, label, ref):
         run['container']['reference_sha256'] = row['container_sha256']
     if not sha_line:
         del run['container']
+    if stage == 's2':
+        s2_extend(run, runroot, meta)
     return run
 
 
@@ -201,6 +205,143 @@ def environment_section(data):
            'crc32c_check_value': (h.get('env_crc32c_check_value') or (None,))[0], 'crc32c_table_equals_hardware': yes('env_crc32c_table_equals_hardware'), 'vector128': yes('env_vector128_hardware'),
            'vector256': yes('env_vector256_hardware'), 'os': (h.get('env_os') or (None,))[0]}
     return env
+
+
+# ---- S2.16 begin: the S2 part of the form -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+FORM_VERSION_S2 = 2
+ENGINE_OPS = ['open', 'oracle', 'count', 'exists', 'locate', 'paging', 'enumerate', 'int32', 'lrs', 'descent', 'parent_child', 'suffix_link', 'suffixat', 'lcpat', 'rankof', 'lcp', 'lca', 'traverse', 'walk']
+
+
+def read_tsv_rows(path):
+    """the lines of a TSV file as lists of fields (a missing file: an empty list)"""
+    return [line.split('\t') for line in read_text(path).splitlines() if line.strip()]
+
+
+def sections_section(runroot):
+    """sections.tsv of s2_sections.py hash: `kind NAME offset length sha256 [crc ...]` and the header line; sections_level.out is the Sections level of the product (the CRC-32C of every section)"""
+    path = os.path.join(runroot, 'sections.tsv')
+    if not os.path.exists(path):
+        return {'status': 'not_run'}
+    items, header = [], {}
+    for line in read_text(path).splitlines():
+        f = line.split()
+        if f and f[0] == 'header':
+            header = dict(kv.split('=', 1) for kv in f[1:] if '=' in kv)
+        elif len(f) >= 5:
+            items.append({'kind': num(f[0], int), 'name': f[1], 'offset': num(f[2], int), 'length': num(f[3], int), 'sha256': f[4], 'crc': ' '.join(f[5:])})
+    rc = num(read_text(os.path.join(runroot, 'sections.rc')).strip(), int)
+    lvl = rows(os.path.join(runroot, 'sections_level.out'))
+    lrc = num(read_text(os.path.join(runroot, 'sections_level.rc')).strip(), int)
+    return {'status': 'pass' if rc == 0 and lrc == 0 and (lvl.get('open_result') or ('',))[0] == 'ok' else 'fail', 'exit_code': rc, 'level_exit_code': lrc, 'level_result': (lvl.get('open_result') or ('missing',))[0],
+            'items': items, 'minor': num(header.get('minor'), int), 'pos_width': num(header.get('width'), int), 'sigma': num(header.get('sigma'), int), 'node_count': num(header.get('nodecount'), int), 'lrs_depth': num(header.get('lrsdepth'), int)}
+
+
+def sampler_numbers(runroot, name):
+    samp = read_json(os.path.join(runroot, f'{name}.sampler.json')) or {}
+    return {'rssanon_peak_mb': samp.get('rssanon_peak_mb'), 'source': samp.get('source'), 'total_peak_bytes': samp.get('total_peak_bytes'), 'scratch_peak_bytes': samp.get('scratch_peak_bytes'),
+            'free_min_bytes': samp.get('free_min_bytes'), 'free_start_bytes': samp.get('free_start_bytes'), 'wall_s': samp.get('wall_s')}
+
+
+def structure_s2(runroot, base):
+    """the S1 shape plus what S2 reports: the scratch and where it lives, the independent sampler"""
+    out = dict(base)
+    r = rows(os.path.join(runroot, 'structure.out'))
+    notes = (r.get('open_structure_scratch_peak_bytes') or ('', '', ''))[2]
+    out['scratch_peak_bytes'] = value(r, 'open_structure_scratch_peak_bytes', int)
+    out['scratch_in_work'] = 'structure.tmp.d' in notes
+    out['bitmap_bytes'] = num(re.search(r'bitmap (\d+) bytes', (r.get('open_structure_s') or ('', '', ''))[2]).group(1), int) if re.search(r'bitmap (\d+) bytes', (r.get('open_structure_s') or ('', '', ''))[2]) else None
+    out['independent'] = sampler_numbers(runroot, 'structure')
+    out['exit_code'] = num(read_text(os.path.join(runroot, 'structure.rc')).strip(), int)
+    return out
+
+
+def engine_section(runroot):
+    path = os.path.join(runroot, 'engine.out')
+    if not os.path.exists(path):
+        return {'status': 'not_run'}
+    r = rows(path)
+    ops = {}
+    for op in ENGINE_OPS:
+        if f'e_op_{op}_checks' in r:
+            ops[op] = {'checks': value(r, f'e_op_{op}_checks', int), 'mismatches': value(r, f'e_op_{op}_mismatches', int)}
+    support = {k[len('e_support_'):]: v[0] for k, v in r.items() if k.startswith('e_support_')}
+    mism = [v for k, v in r.items() if k == 'e_mismatch']
+    note = (r.get('e_container') or ('', '', ''))[0]
+    m = re.search(r'header node count (\d+)', note)
+    rc = num(read_text(os.path.join(runroot, 'engine.rc')).strip(), int)
+    return {'status': (r.get('e_status') or ('missing',))[0], 'result': (r.get('e_result') or ('missing',))[0], 'exit_code': rc if rc is not None else -1, 'total': value(r, 'e_total', int),
+            'set_sha256': (r.get('e_set_sha256') or ('',))[0], 'oracle_hits_total': value(r, 'e_oracle_hits_total', int), 'checks_total': value(r, 'e_checks_total', int), 'mismatches_total': value(r, 'e_mismatches_total', int),
+            'ops': ops, 'support': support, 'header_node_count': num(m.group(1), int) if m else None,
+            'traverse': {'status': (r.get('e_traverse_status') or ('missing',))[0], 'nodes': value(r, 'e_traverse_nodes', int), 'leaves': value(r, 'e_traverse_leaves', int), 'depth': value(r, 'e_traverse_depth', int)},
+            'walk': {'mode': (r.get('e_walk_mode') or ('missing',))[0], 'nodes': value(r, 'e_walk_nodes', int), 'leaves': value(r, 'e_walk_leaves', int), 'depth': value(r, 'e_walk_depth', int), 'seconds': value(r, 'e_walk_s')},
+            'lrs': {'length': (r.get('e_lrs_length') or ('missing',))[0], 'header_depth': value(r, 'e_lrs_header_depth', int)},
+            'seconds': value(r, 'e_seconds'), 'own_rssanon_peak_mb': value(r, 'e_rssanon_peak_mb'), 'independent': sampler_numbers(runroot, 'engine'), 'first_mismatch': mism[0][2] if mism else None}
+
+
+def libsais_section(runroot):
+    path = os.path.join(runroot, 'libsais.out')
+    if not os.path.exists(path):
+        return None
+    text = read_text(path)
+
+    def grab(pattern, cast=str):
+        m = re.search(pattern, text, re.M)
+        return cast(m.group(1)) if m else None
+    return {'exit_code': num(read_text(os.path.join(runroot, 'libsais.rc')).strip(), int), 'sa_entries': grab(r'^G2\.4 sa_entries (\d+)', int), 'sa_differing': grab(r'^G2\.4 sa_entries \d+ differing (\d+)', int),
+            'lcp_entries': grab(r'^G2\.5 lcp_entries (\d+)', int), 'lcp_differing': grab(r'^G2\.5 lcp_entries \d+ differing (\d+)', int), 'container_sa_sha256': grab(r'^G2\.4 container_sa_sha256 (\w+)'),
+            'libsais_sa_sha256': grab(r'^G2\.4 libsais_sa_sha256\s+(\w+)'), 'sa_hashes_equal': grab(r'^G2\.4 sa_hashes_equal (\d)', int) == 1, 'lcp_hashes_equal': grab(r'^G2\.5 lcp_hashes_equal (\d)', int) == 1,
+            'result': grab(r'^RESULT (.+)$')}
+
+
+def fasta_section(runroot, s2meta):
+    fa = s2meta.get('fasta')
+    if not isinstance(fa, dict):
+        return None
+    d = read_json(os.path.join(runroot, 'docmap.json')) or {}
+    twin_sha = read_text(os.path.join(runroot, 'twin.sha256')).split()
+    twin_sections = {}
+    for line in read_text(os.path.join(runroot, 'twin.sections.tsv')).splitlines():
+        f = line.split()
+        if len(f) >= 5 and f[0] != 'header':
+            twin_sections[f[1]] = f[4]
+    return {'name': fa.get('name'), 'bytes': fa.get('bytes'), 'record_table_requested': fa.get('record_table'), 'docmap': {'present': d.get('present'), 'records': d.get('records'), 'expected_records': d.get('expected_records'),
+            'equal': d.get('equal'), 'first_difference': d.get('first_difference')} if d else None, 'twin': {'container_sha256': twin_sha[0], 'bytes': num(twin_sha[1], int), 'sections': twin_sections} if twin_sha else None}
+
+
+def work_section(runroot, run):
+    """the disk: what the pre-flight planned (plan.tsv) and what the samplers saw (the text + the largest total of the work directory over the steps)"""
+    plan = {k[len('plan_'):]: (v if k == 'plan_profile' else num(v, int)) for k, v in read_kv(os.path.join(runroot, 'plan.tsv')).items() if k.startswith('plan_')}
+    totals = {}
+    for name in sorted(glob.glob(os.path.join(runroot, '*.sampler.json'))):
+        step = os.path.basename(name)[:-len('.sampler.json')]
+        step = re.sub(r'^build\.\d+$', 'build', step)
+        got = (read_json(name) or {}).get('total_peak_bytes')
+        if isinstance(got, (int, float)):
+            totals[step] = max(totals.get(step, 0), int(got))
+    text_bytes = (run.get('input') or {}).get('bytes') or 0
+    fa = (run.get('fasta') or {}).get('bytes') or 0
+    measured = (max(totals.values()) if totals else 0) + text_bytes + fa
+    return {'plan': plan, 'step_peaks_bytes': totals, 'text_bytes': text_bytes, 'fasta_bytes': fa, 'measured_peak_bytes': measured if totals else None}
+
+
+def s2_extend(run, runroot, meta):
+    s2 = read_json(os.path.join(runroot, 'run.s2.json')) or {}
+    run['stage'] = 's2'
+    run['profile'] = s2.get('profile') or ('full' if meta.get('psi', True) else 'core')
+    run['reader'] = s2.get('reader', 'yes')
+    run['input_kind'] = s2.get('input_kind', 'text')
+    run['sections'] = sections_section(runroot)
+    run['structure'] = structure_s2(runroot, run.get('structure') or {'status': 'not_run'})
+    run['engine'] = engine_section(runroot)
+    run['libsais'] = libsais_section(runroot)
+    run['fasta'] = fasta_section(runroot, s2)
+    run['work'] = work_section(runroot, run)
+    return run
+
+
+def perf_cell_section(data):
+    return read_json(os.path.join(data, 'perf_cell.json'))
+# ---- S2.16 end ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 
 def md(form):
@@ -237,17 +378,24 @@ def main(argv):
     data = argv[0]
     opt = dict(zip(argv[1::2], argv[2::2]))
     ref = load_reference(os.path.join(HERE, 'reference_hashes.tsv'))
+    stage = opt.get('--stage', 's1b')
+    if stage not in ('s1b', 's2'):
+        print(__doc__)
+        return 2
     runs = {}
     for d in sorted(glob.glob(os.path.join(data, 'runs', '*'))):
         if os.path.isdir(d) and os.path.exists(os.path.join(d, 'run.json')):
-            runs[os.path.basename(d)] = run_section(data, os.path.basename(d), ref)
+            runs[os.path.basename(d)] = run_section(data, os.path.basename(d), ref, stage)
     tests = {}
     for t in sorted(glob.glob(os.path.join(data, 'tests', '*.json'))):
         j = read_json(t)
         if isinstance(j, dict):
             tests[os.path.basename(t)[:-5]] = j
-    form = {'form': 's1b-handoff', 'form_version': FORM_VERSION, 'generated_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+    form = {'form': 's2-handoff' if stage == 's2' else 's1b-handoff', 'form_version': FORM_VERSION_S2 if stage == 's2' else FORM_VERSION, 'generated_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
             'package_commit': opt.get('--commit') or os.environ.get('S1B_COMMIT') or 'unknown', 'environment': environment_section(data), 'runs': runs, 'tests': tests, 'notes': []}
+    if stage == 's2':
+        form['perf_cell'] = perf_cell_section(data)
+        form['environment']['plan'] = {k[len('plan_'):]: (v if k == 'plan_profile' else num(v, int)) for k, v in read_kv(os.path.join(data, 'env', 'env.tsv')).items() if k.startswith('plan_')}
     out = opt.get('--out', os.path.join(data, 'form.json'))
     with open(out, 'w') as fh:
         json.dump(form, fh, indent=1, sort_keys=False)
