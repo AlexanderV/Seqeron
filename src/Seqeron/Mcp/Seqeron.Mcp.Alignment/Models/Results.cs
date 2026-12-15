@@ -181,7 +181,17 @@ public record SgaVertexDto(string Id, bool Contained, SgaEdgeDto[] Edges, string
 /// <summary><c>process_sga_string_graph</c> result.</summary>
 public record SgaGraphResultDto(
     SgaVertexDto[] Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved,
-    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0);
+    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0, string VariantsFasta = "");
+
+/// <summary><c>sga_filter_reads</c> input read.</summary>
+public record SgaFilterReadInputDto(string Id, string Sequence);
+
+/// <summary><c>sga_filter_reads</c> verdict of one read (<c>failure</c>: none, kmer, duplicate, homopolymer or lowComplexity).</summary>
+public record SgaFilterReadDto(string Id, int Rank, bool Passed, string Failure);
+
+/// <summary><c>sga_filter_reads</c> result: the verdicts, the counts of <c>QCPostProcess</c> and the two FASTA outputs of <c>sga filter</c>.</summary>
+public record SgaFilterResultDto(
+    SgaFilterReadDto[] Reads, int Kept, int Discarded, int FailedKmer, int FailedDuplicate, int FailedHomopolymer, int FailedLowComplexity, string PassFasta, string DiscardFasta);
 
 /// <summary><c>process_sga_asqg</c> result: the processed graph, its ASQG text (<c>Bigraph::writeASQG</c>) and the loader warnings.</summary>
 public record SgaAsqgRunDto(SgaGraphResultDto Graph, string Asqg, string[] Warnings);

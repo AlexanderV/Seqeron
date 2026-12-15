@@ -883,9 +883,28 @@ public sealed partial class Plan7ProfileHmm
     public IReadOnlyList<DomainEnvelope> FindDomains(string sequence, bool clusterOverlapping = true)
         => FindDomainsCore(sequence, clusterOverlapping, null);
 
+    /// <summary>
+    /// The per-sequence bit score exactly as <c>hmmsearch</c> reports it (<c>p7_pipeline.c</c> <c>p7_Pipeline</c> after
+    /// <c>p7_domaindef_ByPosteriorHeuristics</c>): <c>seqbias = FLogsum(0, ln omega + Σ n2sc)</c> where <c>n2sc[pos]</c> is the null2 log-odds of the residue
+    /// <c>pos</c> filled by <c>rescore_isolated_domain</c> for the envelopes found by <see cref="FindDomains"/> (residues outside every envelope contribute 0),
+    /// and <c>score = (fwdsc − (nullsc + seqbias)) / ln 2</c> with <c>fwdsc</c> = local multihit Forward over the whole sequence.
+    /// <see cref="HmmSearchBitScore"/> applies one null2 to the whole sequence instead, which equals this value only when a single envelope covers it.
+    /// </summary>
+    public double HmmSearchSequenceBitScore(string sequence)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        if (sequence.Length == 0) return double.NegativeInfinity;
+        var n2sc = new double[sequence.Length + 1];
+        FindDomainsCore(sequence, true, null, n2sc);
+        double sum = 0;
+        for (int i = 1; i <= sequence.Length; i++) sum += n2sc[i];
+        double seqbias = LogSumExp(0.0, Math.Log(Null2Omega) + sum);
+        return (LocalForwardScore(sequence) - (NullOneScore(sequence.Length) + seqbias)) / Ln2;
+    }
+
     // Shared implementation of FindDomains / FindDomainHits (Plan7ProfileHmm.DomainAlignment.cs); <details>, when
     // non-null, receives one optimal-accuracy-alignment record per envelope (additive; FindDomains passes null).
-    private IReadOnlyList<DomainEnvelope> FindDomainsCore(string sequence, bool clusterOverlapping, List<DomainDetail>? details)
+    private IReadOnlyList<DomainEnvelope> FindDomainsCore(string sequence, bool clusterOverlapping, List<DomainDetail>? details, double[]? n2sc = null)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var result = new List<DomainEnvelope>();
@@ -914,7 +933,7 @@ public sealed partial class Plan7ProfileHmm
             }
             else if (mocc[j] - (etot[j] - etot[j - 1]) < Rt2)
             {
-                AddEnvelope(result, dsq, n, regionStart, j, nullsc, etot, btot, clusterOverlapping, details);
+                AddEnvelope(result, dsq, n, regionStart, j, nullsc, etot, btot, clusterOverlapping, details, n2sc);
                 regionStart = -1;
                 triggered = false;
             }
@@ -937,7 +956,7 @@ public sealed partial class Plan7ProfileHmm
 
     private void AddEnvelope(
         List<DomainEnvelope> result, int[] dsq, int n, int i, int j, double nullsc,
-        double[] etot, double[] btot, bool clusterOverlapping, List<DomainDetail>? details = null)
+        double[] etot, double[] btot, bool clusterOverlapping, List<DomainDetail>? details = null, double[]? n2sc = null)
     {
         // p7_domaindef_ByPosteriorHeuristics: if the region is flagged multi-domain by the rt3 test,
         // resolve it into one or more envelopes by stochastic-traceback clustering
@@ -950,20 +969,20 @@ public sealed partial class Plan7ProfileHmm
                 // Each cluster's consensus seq coords (i2..j2) become an envelope, rescored by the
                 // same null2-corrected per-domain path as a single-domain region (rescore_isolated_domain).
                 foreach (var (i2, j2) in clusters)
-                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details));
+                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details, n2sc));
                 return;
             }
             // Degenerate ensemble (no significant cluster): fall back to the whole region as one envelope.
         }
 
-        result.Add(RescoreEnvelope(dsq, n, i, j, nullsc, details));
+        result.Add(RescoreEnvelope(dsq, n, i, j, nullsc, details, n2sc));
     }
 
     // rescore_isolated_domain (single-domain region path) + the per-domain bit score of
     // p7_pipeline.c. Reruns Forward over the sub-sequence dsq[i..j] in UNIHIT mode with the length
     // model still at the FULL sequence length n, computes null2 by expectation, and returns the
     // per-domain envelope record.
-    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc, List<DomainDetail>? details = null)
+    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc, List<DomainDetail>? details = null, double[]? n2sc = null)
     {
         int ld = j - i + 1;
         var sub = new int[ld + 1];
@@ -980,6 +999,7 @@ public sealed partial class Plan7ProfileHmm
         {
             int x = sub[p];
             if (x >= 0) domcorrection += null2OddsLn[x];
+            if (n2sc != null) n2sc[i + p - 1] = x >= 0 ? null2OddsLn[x] : 0.0;
         }
 
         // Per-domain bit score (p7_pipeline.c lines computing hit->dcl[d].bitscore):

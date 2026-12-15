@@ -86,7 +86,9 @@ public static partial class SequenceAssembler
 
         var tourBus = new VelvetCorrectedGraph(velvet, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
         tourBus.RunTourBus();
-        if (tourBus.Merges == 0)
+        // F880: Velvet has no other path than the node graph, also when the Tour Bus merged nothing: with the node export requested the contigs are the nodes
+        // (a stretch of k-mers seen once at the end of a read has no node, F711); real velveth/velvetg 1.2.10: 90/90 generated assemblies identical, 54/90 before.
+        if (tourBus.Merges == 0 && !(export != null && velvetKmers != null))
             return null;
         velvet.ConcatenateGraph();
 

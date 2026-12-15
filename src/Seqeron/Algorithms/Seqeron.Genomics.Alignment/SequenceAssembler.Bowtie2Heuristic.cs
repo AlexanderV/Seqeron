@@ -525,6 +525,7 @@ public static partial class SequenceAssembler
         if (best.Matches < minOverlap) return null;
         if (excludeMultiMapped && secondBest == best.Score) return null;
         if (mapq < minMapq) return null;
+        NormalizeGapsLeft(best, best.Reverse ? st.Rc : st.Read, ctx.Upper);
         return best;
     }
 

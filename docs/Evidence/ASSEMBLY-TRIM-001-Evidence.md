@@ -223,3 +223,13 @@ Environment note (unchanged): the transcription could not be run against the ins
 ## R4-WP3 addendum (2026-12-05): ASCII folds and `find_adapter_match` (A21-19, A21-21; F492, F493)
 
 `SequenceAssembler.AdapterTrimming.cs` used `char.ToUpperInvariant`/`ToLowerInvariant` on read and adapter characters (6 sites): U+017F 'ſ' read as 'S' (an accepted IUPAC adapter symbol) and U+212A Kelvin sign as 'k'. Adapter symbols are IUPAC letters, and the library rejects non-ASCII reads, so a non-ASCII adapter character is an error, not S/K (no cutadapt source was executed or re-opened for this; the decision follows the IUPAC alphabet, not cutadapt's Python `str.upper`). Now `SequenceCase.ToUpperAscii`/`ToLowerAscii` (new additive string overload `ToLowerAscii(string)`). Tests `SequenceAssembler_NonAsciiFold_R4WP3_Tests`: adapter `ACGT` + 'ſ'/Kelvin is rejected (old: accepted as S/K), `--action=lowercase` stays ASCII (`ACGTGattcc`). MCP `find_adapter_match` (thin wrapper of `FindAdapterMatch`, shares the adapter notation of `trim_adapters`): full-occurrence read `ACGTACGTAGATCGGAAGAGC` / `AGATCGGAAGAGC` gives read 8..21, 0 errors.
+
+## R10-WP12 addendum (2026-12-15): `ReadAdaptersFasta` vs the real cutadapt reader (A22-10; F911)
+
+Sources opened: installed cutadapt 5.2 `parser.py read_adapters_fasta` (name = first whitespace word of the header or None) and dnaio 1.2.5 `readers.py FastaReader.__iter__` (text mode: universal newlines, `line.strip()`, blank lines skipped, lines starting with `#` skipped anywhere, `>` header, sequence lines appended, `FastaFormatError` for data before the first header).
+Oracle `tools/review/oracles/B10/adapters_fasta_oracle.py` (300 generated texts, 288 parsed, 12 `FastaFormatError`). Defect found: the library split on `\n` only (a lone `\r` is a dnaio line break), took `StartsWith('>')` on the unstripped line (an indented header line is a header in dnaio) and rejected a leading `# comment` line (dnaio skips it). Fixed in `SequenceAssembler.ReadAdaptersFasta`; all 300 cases now equal.
+
+
+## R10-WP11 (2026-12-15): real bwa 0.7.17 `aln -q` trimming (F902)
+
+Distro package bwa 0.7.17-7. 300 exact-copy reads (50-150 bases) of a 4-kb reference with flat, decaying, dipping and noisy quality profiles: `bwa aln -q Q` then `bwa samse` reports the trimmed read as the aligned part (`<n>M<m>S`); the aligned length (trimmed length) equals `QualityTrimReads(reads, 0, Q, 0, 33, BwaMinReadLength)` on 300/300 reads for each of Q = 10, 20, 30 (900/900), including the 35-base floor. (This also exercises the cutadapt running-sum rule that the C# method shares.)
