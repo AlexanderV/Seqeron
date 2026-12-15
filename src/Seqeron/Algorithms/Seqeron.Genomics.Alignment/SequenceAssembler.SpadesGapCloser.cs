@@ -1,0 +1,232 @@
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>
+/// Orientation of a SPAdes paired library (<c>io::LibraryOrientation</c>, <c>io/reads/orientation.hpp</c> <c>GetRCFlags</c>): which mate is reverse-complemented
+/// when the library is read so that both mates lie on the same strand of the genome.
+/// </summary>
+public enum SpadesLibraryOrientation
+{
+    /// <summary><c>fr</c> (paired-end, the SPAdes default): the second mate is reverse-complemented, the first is used as given.</summary>
+    ForwardReverse,
+    /// <summary><c>rf</c>: the first mate is reverse-complemented.</summary>
+    ReverseForward,
+    /// <summary><c>ff</c>: both mates are used as given.</summary>
+    ForwardForward,
+    /// <summary><c>rr</c>: both mates are reverse-complemented.</summary>
+    ReverseReverse
+}
+
+/// <summary>
+/// A paired-end library for <see cref="SequenceAssembler.AssembleDeBruijnSpades"/> (SPAdes <c>--pe1-1/--pe1-2</c>, library type <c>paired-end</c>). The pairs are
+/// the reads of the assembly input: by default the reads are consecutive mates (read 2i and read 2i + 1, an odd last read is unpaired), otherwise the explicit
+/// index <paramref name="Pairs"/>. Only a paired-end library activates the pair-dependent stages (SPAdes <c>GapClosing::run</c> skips itself without one).
+/// </summary>
+/// <param name="InsertSize">Mean insert size (&gt; 0), SPAdes <c>--pe1-ins</c>/library <c>insert size</c>; read by the later pair-info stages, not by the gap closer.</param>
+/// <param name="InsertSizeDeviation">Insert size standard deviation (≥ 0), SPAdes library <c>insert size deviation</c>.</param>
+/// <param name="Orientation">Library orientation (default <c>fr</c>).</param>
+/// <param name="Pairs">Explicit (mate 1, mate 2) indices into the read list; <c>null</c> = consecutive mates.</param>
+public sealed record SpadesPairedLibrary(
+    double InsertSize, double InsertSizeDeviation = 0, SpadesLibraryOrientation Orientation = SpadesLibraryOrientation.ForwardReverse,
+    IReadOnlyList<(int Read1, int Read2)>? Pairs = null);
+
+/// <summary>
+/// The <c>gap_closer</c> block of <c>config.info</c> (ablab/spades v3.15.5 <c>assembler/configs/debruijn/config.info</c>): the stage
+/// (<c>projects/spades/gap_closer.cpp</c>, <c>GapClosing::run</c>) closes short gaps between dead-end tips with the pairs of the paired-end library.
+/// </summary>
+public sealed record SpadesGapCloserOptions
+{
+    /// <summary><c>gap_closer_enable</c> (true). With a paired library and a true value the stages below run; also gates the early tip clipper (<c>construction.cpp</c>: <c>!gap_closer_enable</c>).</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary><c>gap_closer.minimal_intersection</c> (10): the smallest overlap of two tips that is accepted (<c>VERIFY(min_intersection &lt; k)</c>).</summary>
+    public int MinimalIntersection { get; init; } = 10;
+
+    /// <summary><c>gap_closer.weight_threshold</c> (2.0): minimal number of read pairs between two tips.</summary>
+    public double WeightThreshold { get; init; } = 2.0;
+
+    /// <summary><c>gap_closer.max_dist_to_tip</c> (5000): the depth of the tip neighbourhood searched backwards from a dead-end edge.</summary>
+    public int MaxDistToTip { get; init; } = 5000;
+
+    /// <summary><c>avoid_rc_connections</c> (true): a tip is never joined to its own conjugate or itself.</summary>
+    public bool AvoidRcConnections { get; init; } = true;
+
+    /// <summary><c>gap_closer.before_raw_simplify</c> (true): the <c>early_gapcloser</c> before <c>RawSimplification</c> (initial cleaning). Exclusive with <see cref="BeforeSimplify"/>.</summary>
+    public bool BeforeRawSimplify { get; init; } = true;
+
+    /// <summary><c>gap_closer.before_simplify</c> (false): the <c>early_gapcloser</c> between <c>RawSimplification</c> and <c>Simplification</c>.</summary>
+    public bool BeforeSimplify { get; init; }
+
+    /// <summary><c>gap_closer.after_simplify</c> (true): the <c>late_gapcloser</c> after <c>Simplification</c>, before <c>SimplificationCleanup</c> (post simplification).</summary>
+    public bool AfterSimplify { get; init; } = true;
+}
+
+public static partial class SequenceAssembler
+{
+    #region SPAdes GapCloser (GapCloserPairedIndexFiller + GapCloser)
+
+    /// <summary>The mate pairs of a paired library as sequences on one strand (the reads after the <c>OrientationChanger</c>).</summary>
+    private sealed record SpadesReadPairs(IReadOnlyList<(string First, string Second)> Pairs);
+
+    private static SpadesReadPairs? BuildSpadesReadPairs(IReadOnlyList<string> folded, SpadesPairedLibrary? library)
+    {
+        if (library == null) return null;
+        bool rcLeft = library.Orientation is SpadesLibraryOrientation.ReverseForward or SpadesLibraryOrientation.ReverseReverse;
+        bool rcRight = library.Orientation is SpadesLibraryOrientation.ForwardReverse or SpadesLibraryOrientation.ReverseReverse;
+        var pairs = new List<(string, string)>();
+        void Add(int a, int b)
+            => pairs.Add((rcLeft ? ReverseComplement(folded[a]) : folded[a], rcRight ? ReverseComplement(folded[b]) : folded[b]));
+        if (library.Pairs == null)
+        {
+            for (int i = 0; i + 1 < folded.Count; i += 2) Add(i, i + 1);
+        }
+        else
+        {
+            foreach (var (a, b) in library.Pairs) Add(a, b);
+        }
+
+        return new SpadesReadPairs(pairs);
+    }
+
+    private sealed partial class SpadesGraph
+    {
+        /// <summary>
+        /// One <c>GapClosing::run</c> (<c>projects/spades/gap_closer.cpp</c>, v3.15.5) on the graph for the single paired-end library: the tip neighbourhood map
+        /// (<c>GapCloserPairedIndexFiller::PrepareTipMap</c>), the pairs of reads whose first mate maps into the neighbourhood of a dead-end tip and whose second mate maps (on the
+        /// conjugate strand) into the neighbourhood of a dead-start tip (<c>ProcessPairedRead</c>, mapped by the <c>BasicSequenceMapper</c> over an index of the tip-area edges only),
+        /// and <c>GapCloser::CloseShortGaps</c>.
+        /// </summary>
+        public void CloseGaps(SpadesGapCloserOptions o, SpadesReadPairs library)
+        {
+            int k = _k, k1 = _k + 1;
+            var tipMap = PrepareTipMap(o.MaxDistToTip);
+            if (tipMap.Count == 0) return;      // "No tips in graph, skipping gap closer"
+
+            // index of the k+1-mers of the tip area (EdgeIndex::Refill: canonical k-mers, so the conjugates are reachable too): one dictionary over the edges and their conjugates
+            var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
+            var indexed = new SortedSet<int>();
+            foreach (int e in tipMap.Keys)
+            {
+                indexed.Add(e);
+                indexed.Add(Conj(e));
+            }
+
+            foreach (int e in indexed)
+            {
+                string s = _edges[e].Seq;
+                for (int off = 0; off + k1 <= s.Length; off++)
+                    index.TryAdd(s.Substring(off, k1), (e, off));
+            }
+
+            // GapCloserPairedIndexFiller::ProcessPairedRead: raw points (0, 1.0) of the pair (e1, e2), stored with the conjugate pair (PairedInfoIndex: both directions, self-conjugate pairs twice)
+            var weight = new Dictionary<(int, int), double>();
+            void AddWeight((int, int) key, double w) => weight[key] = weight.GetValueOrDefault(key) + w;
+            foreach (var (r1, r2) in library.Pairs)
+            {
+                var path1 = MapSequence(r1, k1, index);
+                var path2 = MapSequence(r2, k1, index);
+                foreach (var p1 in path1)
+                {
+                    if (!tipMap.TryGetValue(p1.edge, out int e1)) continue;
+                    foreach (var p2 in path2)
+                    {
+                        if (!tipMap.TryGetValue(Conj(p2.edge), out int inTip)) continue;
+                        int e2 = Conj(inTip);
+                        (int, int) sp = (e1, e2), cp = (Conj(e2), Conj(e1));
+                        if (sp == cp)
+                        {
+                            AddWeight(sp, 2);
+                        }
+                        else
+                        {
+                            AddWeight(sp, 1);
+                            AddWeight(cp, 1);
+                        }
+                    }
+                }
+            }
+
+            if (o.MinimalIntersection >= k)
+                throw new InvalidOperationException($"GapCloser: VERIFY(min_intersection_ < g_.k()) failed (minimal_intersection {o.MinimalIntersection}, k {k}).");
+
+            var byFirst = new SortedDictionary<int, SortedDictionary<int, double>>();
+            foreach (var ((a, b), w) in weight)
+            {
+                if (!byFirst.TryGetValue(a, out var inner)) byFirst[a] = inner = new SortedDictionary<int, double>();
+                inner[b] = w;
+            }
+
+            // GapCloser::CloseShortGaps over a SmartEdgeIterator (ascending edge ids; edges added on the way have no paired information)
+            foreach (int first in EdgeIds.ToList())
+            {
+                if (!Exists(first) || !byFirst.TryGetValue(first, out var seconds)) continue;
+                foreach (var (second, w) in seconds)
+                {
+                    if (first == second) continue;
+                    if (!Exists(second) || OutCount(En(first)) != 0 || InCount(St(second)) != 0) continue;
+                    if (SpadesGr(o.WeightThreshold, w)) continue;     // math::ls(point.weight, weight_threshold)
+                    if (ClosePair(first, second, o))
+                        break;
+                }
+            }
+
+            foreach (string v in _out.Keys.Concat(_in.Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
+                Compress(v);
+        }
+
+        /// <summary><c>PrepareTipMap</c>: every edge that leads into a dead end maps to itself; walking backwards over the edges that are the only continuation of their start vertex, up to <paramref name="maxDist"/>.</summary>
+        private Dictionary<int, int> PrepareTipMap(int maxDist)
+        {
+            var map = new Dictionary<int, int>();
+            foreach (int edge in EdgeIds.ToList())
+            {
+                if (OutCount(En(edge)) != 0) continue;
+                map.TryAdd(edge, edge);
+                var stack = new Stack<(int edge, long dist)>();
+                stack.Push((edge, 0));
+                while (stack.Count > 0)
+                {
+                    var (cur, dist) = stack.Pop();
+                    string start = St(cur);
+                    dist += Length(cur);
+                    if (OutCount(start) != 1 || dist > maxDist) continue;
+                    foreach (int e in Ins(start))
+                    {
+                        map.TryAdd(e, edge);
+                        stack.Push((e, dist));
+                    }
+                }
+            }
+
+            return map;
+        }
+
+        /// <summary><c>GapCloser::ProcessPair</c> with <c>hamming_dist_bound</c> 0 (the only value the stage passes), so <c>HandlePositiveHammingDistanceCase</c> is never reached.</summary>
+        private bool ClosePair(int first, int second, SpadesGapCloserOptions o)
+        {
+            int k = _k;
+            if (o.AvoidRcConnections && (first == Conj(second) || first == second)) return false;
+            string seq1 = _edges[first].Seq, seq2 = _edges[second].Seq;
+            for (int gap = 1; gap <= k - o.MinimalIntersection; gap++)
+            {
+                int overlap = k - gap;
+                if (string.CompareOrdinal(seq1, seq1.Length - overlap, seq2, 0, overlap) != 0) continue;
+
+                // complexity check: no perfect poly-nucleotide overlap at the minimal overlap, at most 80 % identical nucleotides at k - 1
+                string oseq = seq1.Substring(seq1.Length - overlap);
+                var counts = new int[4];
+                foreach (char c in oseq) counts[NuclCode(c)]++;
+                double ratio = 0.8 + 0.2 * (gap - 1) / (double)((ulong)(k - o.MinimalIntersection) - 1UL);
+                if (SpadesGr(counts.Max(), ratio * overlap)) return false;
+
+                if (overlap == k) return false;       // "Tried to close zero gap" (unreachable: gap >= 1)
+                string newSeq = string.Concat(seq1.AsSpan(seq1.Length - k), seq2.AsSpan(overlap, k - overlap));
+                FireAdd(AddPair(En(first), St(second), newSeq, 0));
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    #endregion
+}

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L208",
-  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); returns the contigs of the simplified graph of the last k.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L214",
+  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); with a paired-end library (pairedInsertSize) the SPAdes GapClosing stage (early_gapcloser before the initial cleaning, late_gapcloser after the simplification, per k) closes short gaps between dead-end tips; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -347,6 +347,64 @@
       "qualityOffset": {
         "type": "integer",
         "description": "Phred offset of qualities (33 or 64; omitted = determined as hammer does)."
+      },
+      "pairedInsertSize": {
+        "type": "number",
+        "description": "Paired-end library over the reads (SPAdes library insert size, > 0): the reads are consecutive mates (read 2i, read 2i + 1) unless `pairedReadIndices` is given. Omitted = no paired library, the SPAdes GapClosing stage skips itself. Not combinable with `bayesHammer`."
+      },
+      "pairedInsertSizeDeviation": {
+        "type": "number",
+        "description": "Library insert size deviation (>= 0, default 0); not used by the gap closer.",
+        "default": 0.0
+      },
+      "pairedOrientation": {
+        "type": "string",
+        "description": "Library orientation `fr` (default, second mate reverse-complemented), `rf`, `ff` or `rr` (io::LibraryOrientation).",
+        "default": "fr"
+      },
+      "pairedReadIndices": {
+        "type": "array",
+        "description": "Explicit mate indices into `reads`, flat [mate1, mate2, ...] (even length); omitted = consecutive mates."
+      },
+      "gapCloserEnabled": {
+        "type": "boolean",
+        "description": "`gap_closer_enable` (default true): with a paired library the early/late gap closer runs; false also lets `earlyTipClipper` run (construction.cpp).",
+        "default": true
+      },
+      "gapCloserMinimalIntersection": {
+        "type": "integer",
+        "description": "`gap_closer.minimal_intersection` (default 10; must be below every k).",
+        "default": 10
+      },
+      "gapCloserWeightThreshold": {
+        "type": "number",
+        "description": "`gap_closer.weight_threshold` (default 2.0): minimal number of read pairs between two tips.",
+        "default": 2.0
+      },
+      "gapCloserMaxDistToTip": {
+        "type": "integer",
+        "description": "`gap_closer.max_dist_to_tip` (default 5000): depth of the tip neighbourhood.",
+        "default": 5000
+      },
+      "avoidRcConnections": {
+        "type": "boolean",
+        "description": "`avoid_rc_connections` (default true): a tip is not joined to itself or its own conjugate.",
+        "default": true
+      },
+      "gapCloserBeforeRawSimplify": {
+        "type": "boolean",
+        "description": "`gap_closer.before_raw_simplify` (default true): early_gapcloser before the initial cleaning; exclusive with `gapCloserBeforeSimplify`.",
+        "default": true
+      },
+      "gapCloserBeforeSimplify": {
+        "type": "boolean",
+        "description": "`gap_closer.before_simplify` (default false): early_gapcloser between the initial cleaning and the simplification cycle.",
+        "default": false
+      },
+      "gapCloserAfterSimplify": {
+        "type": "boolean",
+        "description": "`gap_closer.after_simplify` (default true): late_gapcloser after the simplification cycle.",
+        "default": true
       }
     },
     "required": [
