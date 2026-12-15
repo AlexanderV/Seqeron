@@ -27,11 +27,11 @@ public static class EmbossRangeSpec
     /// Parses a range specification; an empty text gives no ranges. Throws <see cref="ArgumentException"/> where the program refuses the value ("Odd integer(s) in range specification",
     /// "Bad range value", "From range greater than To range", a position below <paramref name="min"/>, a missing file).
     /// </summary>
-    public static IReadOnlyList<EmbossRangeElement> Parse(string? spec, int min = 1, int max = int.MaxValue)
+    public static IReadOnlyList<EmbossRangeElement> Parse(string? spec, int min = 1, long max = int.MaxValue, Func<string, string?>? readFile = null)
     {
         string s = Trim(spec ?? string.Empty);
         if (s.Length > 0 && s[0] == '@')
-            return ParseFile(s[1..], min, max);
+            return ParseFile(s[1..], min, max, readFile);
 
         var result = new List<EmbossRangeElement>();
         var count = Tokens(s, NonDigit).Count;
@@ -82,47 +82,101 @@ public static class EmbossRangeSpec
         }
 
         for (int i = 0; i < e; i++)
-            result.Add(new EmbossRangeElement((int)starts[i], (int)ends[i], text[i]));
+            result.Add(new EmbossRangeElement(unchecked((int)starts[i]), unchecked((int)ends[i]), text[i]));
         return result;
     }
 
-    private static IReadOnlyList<EmbossRangeElement> ParseFile(string name, int min, int max)
+    // ajRangeNewFilenameLimits: a file that cannot be opened gives no ranges and no warning (an ArgumentException without a message), a line is two numbers (the delimiters of the numbers: '-' and white space) and the text after them;
+    // all the lines are read (and a line of one number refused) before the numbers are converted
+    private static IReadOnlyList<EmbossRangeElement> ParseFile(string name, int min, long max, Func<string, string?>? readFile)
     {
-        name = Trim(name);
-        if (!File.Exists(name))
-            throw new ArgumentException($"Unable to read range file '{name}'", nameof(name));
-        var result = new List<EmbossRangeElement>();
-        foreach (var raw in File.ReadAllLines(name))
+        string[] fileLines;                                   // the name is what follows the '@' (white space before it is part of the name)
+        if (readFile is not null)
         {
-            string line = Trim(raw);
+            // the files of a run (the work directory of the program), one range per line
+            string? text = readFile(name);
+            if (text is null)
+                throw new ArgumentException(string.Empty);
+            fileLines = text.Split('\n');
+        }
+        else
+        {
+            if (!File.Exists(name))
+                throw new ArgumentException(string.Empty);
+            fileLines = File.ReadAllLines(name);
+        }
+
+        const string white = "- \t\n\r";
+        var ones = new List<string>();
+        var twos = new List<string>();
+        var texts = new List<string>();
+        foreach (var raw in fileLines)
+        {
+            string line = Trim(raw.TrimEnd('\r'));
             if (line.StartsWith('#') || line.Length == 0)
                 continue;
-            const string white = "- \t\n\r";
             int i = 0;
-            string one = NextToken(line, white, ref i);
-            string two = NextToken(line, white, ref i);
+            string one = ParseToken(line, white, ref i);
+            string two = i < line.Length ? ParseToken(line, white, ref i) : string.Empty;
             if (two.Length == 0)
-                throw new ArgumentException($"Odd integer(s) in range specification: {line}", nameof(name));
-            string rest = Trim(line[Math.Min(i, line.Length)..].TrimEnd('\n', '\r'));
-            if (!uint.TryParse(one, NumberStyles.None, CultureInfo.InvariantCulture, out uint a))
-                throw new ArgumentException($"Bad range value [{one}]", nameof(name));
-            if (!uint.TryParse(two, NumberStyles.None, CultureInfo.InvariantCulture, out uint b))
-                throw new ArgumentException($"Bad range value [{two}]", nameof(name));
+                throw new ArgumentException($"Odd integer(s) in range specification:\n{line}\n");
+            ones.Add(one);
+            twos.Add(two);
+            texts.Add(i < line.Length ? Trim(line[i..]) : string.Empty);
+        }
+
+        var result = new List<EmbossRangeElement>();
+        for (int k = 0; k < ones.Count; k++)
+        {
+            if (!StrToUint(ones[k], out uint a))
+                throw new ArgumentException($"Bad range value [{ones[k]}]");
+            if (!StrToUint(twos[k], out uint b))
+                throw new ArgumentException($"Bad range value [{twos[k]}]");
             Check(a, b, min, max);
-            result.Add(new EmbossRangeElement((int)a, (int)b, rest));
+            result.Add(new EmbossRangeElement(unchecked((int)a), unchecked((int)b), texts[k]));
         }
 
         return result;
     }
 
-    private static string NextToken(string line, string delimiters, ref int i)
+    // ajStrTokenNextParse: the characters up to the next delimiter (empty when the position is at a delimiter), then the delimiters that follow are skipped
+    private static string ParseToken(string line, string delimiters, ref int i)
     {
-        while (i < line.Length && delimiters.Contains(line[i]))
-            i++;
         int start = i;
         while (i < line.Length && !delimiters.Contains(line[i]))
             i++;
-        return line[start..i];
+        string token = line[start..i];
+        while (i < line.Length && delimiters.Contains(line[i]))
+            i++;
+        return token;
+    }
+
+    // ajStrToUint: strtoul(s, &end, 10) that consumed the whole text without ERANGE, the value cut to 32 bits
+    private static bool StrToUint(string s, out uint value)
+    {
+        value = 0;
+        if (s.Length == 0)
+            return false;
+        int i = 0;
+        while (i < s.Length && s[i] is ' ' or '\t' or '\n' or '\v' or '\f' or '\r')
+            i++;
+        bool negative = false;
+        if (i < s.Length && s[i] is '+' or '-')
+            negative = s[i++] == '-';
+        int digits = i;
+        UInt128 v = 0;
+        while (i < s.Length && char.IsAsciiDigit(s[i]))
+        {
+            v = v * 10 + (uint)(s[i++] - '0');
+            if (v > ulong.MaxValue)
+                return false;
+        }
+
+        if (i == digits || i < s.Length)
+            return false;
+        ulong l = negative ? unchecked(0UL - (ulong)v) : (ulong)v;
+        value = unchecked((uint)l);
+        return true;
     }
 
     private static void Check(long f, long t, long min, long max)

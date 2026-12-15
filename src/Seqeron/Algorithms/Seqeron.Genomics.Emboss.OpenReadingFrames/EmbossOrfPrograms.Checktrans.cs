@@ -36,18 +36,7 @@ public static partial class EmbossOrfPrograms
         {
             orfml = a.IntClamped("orfml", 100, 1, int.MaxValue, ctx);
             addlast = a.Bool("addlast", true);
-            outfile = a.Raw("outfile") ?? baseName + ".checktrans";
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
-            string odir = EmbossOutPath.FixDirectory(a.RawAssoc("outfile", "odirectory"));
-            if (odir.Length > 0 && !outfile.Contains('/', StringComparison.Ordinal))
-                outfile = odir + outfile;                                               // ajFilenameReplacePathS: the directory is put in front of a name that has none (also of stdout)
-            if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), outfile))
-                throw a.Die("outfile", $"Warning: Failed to open output file '{outfile}' error:2 'No such file or directory'", $"Error: Unable to open file '{outfile}' for output");
-            outOptions = a.Seqout("outseq");
-            if (a.Raw("outseq") is null)
-                outOptions = outOptions with { OutSeq = (a.RawAssoc("outseq", "osname") is { Length: > 0 } on ? EmbossOutPath.FmtWord(on) : baseName) + "." + (a.RawAssoc("outseq", "osextension") is { Length: > 0 } oe ? oe : a.RawAssoc("outseq", "osformat") ?? "fasta") };
-            outOptions = outOptions with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            (outfile, outOptions) = OutfileAndOutseq(a, files, baseName, "checktrans");
         }
         catch (EmbossAcdDieException e)
         {
@@ -95,36 +84,28 @@ public static partial class EmbossOrfPrograms
         var closed = stream.Close();
         log.Add(1, stream.Take());
         fo.Close();
-        // the destinations: the report, the sequences and the features go to their files; what goes to the standard output keeps the order it was written in
-        var outFiles = new Dictionary<string, string>();
-        foreach (var (path, text) in closed.SingleFiles)
-            outFiles[path] = text;                                                        // -ossingle: a file for every sequence
-        var stdout = new StringBuilder();
-        string[] dest = [outfile, outOptions.Single ? "" : EmbossOutPath.Combine(EmbossOutPath.FixDirectory(outOptions.Directory), ChecktransSeqName(outOptions.OutSeq)), fo.File];
-        foreach (var (target, text) in log.Segments)
-        {
-            string d = dest[target];
-            if (text.Length == 0)
-                continue;
-            if (d == "stdout")
-                stdout.Append(text);
-            else
-                outFiles[d] = outFiles.GetValueOrDefault(d, "") + text;
-        }
-
-        // the files every output opened exist (empty) even when nothing was written to them
-        foreach (string d in dest)
-            if (d.Length > 0 && d != "stdout" && !outFiles.ContainsKey(d))
-                outFiles[d] = "";
-        return new EmbossRunResult(stdout.ToString(), EmbossRunResult.Join(ctx.Messages), 0, outFiles);
+        return EmbossProgramBase.LogResult(ctx, [outfile, OutseqFile(outOptions), fo.File], log, closed);
     }
 
-    // the name of the file of a sequence output: the value without the format prefix
-    private static string ChecktransSeqName(string outseq)
+    /// <summary>
+    /// The items <c>-outfile</c> (a report file; no value: <c>NAME.PROGRAM</c>, the directory <c>-odirectory</c> put in front of a name that has none) and <c>-outseq</c> (no value: <c>NAME.FORMAT</c>) of the programs that write a report and the sequences they found.
+    /// </summary>
+    internal static (string Outfile, EmbossOutseqOptions Options) OutfileAndOutseq(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName, string program)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(outseq, "^([A-Za-z0-9-]*)::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
-        return m.Success ? m.Groups[2].Value : outseq;
+        string outfile = ReportOutfile(a, files, baseName, program);
+        return (outfile, OutseqOptions(a, files, baseName));
     }
+
+    /// <summary>The item <c>-outfile</c>: the file is opened (created empty) when the ACD item is read.</summary>
+    internal static string ReportOutfile(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName, string program) => EmbossProgramBase.ReportOutfile(a, files, baseName, program);
+
+    /// <summary>The item <c>-outseq</c> (a set of sequences) and its qualifiers.</summary>
+    internal static EmbossOutseqOptions OutseqOptions(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName) => EmbossProgramBase.OutseqOptions(a, files, baseName);
+
+    /// <summary>The file a sequence output is written to ("" for <c>-ossingle</c>: a file for every sequence).</summary>
+    internal static string OutseqFile(EmbossOutseqOptions options) => EmbossProgramBase.OutseqFile(options);
+
+    internal static string ChecktransSeqName(string outseq) => EmbossProgramBase.SeqFileName(outseq);
 
     private static void ChecktransFindOrfs(EmbossSeqoutStream stream, OutLog log, string p, string name, int minOrf, bool addedAsterisk)
     {

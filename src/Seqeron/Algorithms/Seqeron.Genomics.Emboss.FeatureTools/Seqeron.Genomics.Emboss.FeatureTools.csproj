@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Seqeron.Genomics.Emboss.FeatureTools.Tests" />
+    <InternalsVisibleTo Include="Seqeron.Genomics.Emboss.Motifs" />
   </ItemGroup>
 
 </Project>

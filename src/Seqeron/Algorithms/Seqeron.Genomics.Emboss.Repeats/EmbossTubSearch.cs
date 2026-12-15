@@ -15,6 +15,22 @@ public static class EmbossTubSearch
 {
     private const int Alpha = 256;
 
+    /// <summary>
+    /// <c>*p</c> of the pattern string. A pattern whose first element is a class or an exclusion makes the library count too many elements (<c>embPatGetType</c> steps past the first character before it looks
+    /// for a bracket, so every letter of a leading <c>[..]</c> counts), the walk of <c>embPatTUBInit</c> / <c>embPatTUBSearch</c> leaves the string at its start and reads the bytes in front of it: the size field of the
+    /// heap chunk (eight bytes, little endian; <c>ajStr</c> buffers are multiples of 32 bytes, so the size is below 256 up to 200 characters: seven bytes of NUL and one odd byte 0x?1, which is
+    /// never a bracket or the character of a nucleotide text and so acts as one that matches nothing). Valgrind reports only the first of these reads (an error of one kind is shown once). The bytes before the field are
+    /// the tail of the previous block: no defined result.
+    /// </summary>
+    private static char At(string s, int i)
+    {
+        if (i >= 0)
+            return s[i];
+        if (i >= -8 && s.Length < 200)
+            return i == -8 ? '\u0001' : '\0';
+        throw new InvalidOperationException("embPatTUBInit / embPatTUBSearch walk out of the pattern string beyond the size field of its heap chunk: the reference program reads another block and has no defined result.");
+    }
+
     /// <summary><c>embPatTUBInit</c>: the skip table <c>skipm[m][256]</c> for the pattern text (letters, <c>?</c>, <c>[..]</c>, <c>{..}</c>), <paramref name="m"/> real elements, <paramref name="k"/> mismatches.</summary>
     public static uint[][] Init(string pat, int m, int k)
     {
@@ -30,9 +46,9 @@ public static class EmbossTubSearch
         }
 
         int p = pat.Length - 1;
-        if (pat[p] is '}' or ']')
+        if (At(pat, p) is '}' or ']')
         {
-            while (pat[p] != '{' && pat[p] != '[')
+            while (At(pat, p) != '{' && At(pat, p) != '[')
                 p--;
             p--;
         }
@@ -45,7 +61,7 @@ public static class EmbossTubSearch
         {
             int jj = m - k - 1;
             int x = Math.Max(j + 1, jj);
-            if (pat[p] == '?')
+            if (At(pat, p) == '?')
             {
                 for (int z = 'A'; z <= 'Z'; ++z)
                 {
@@ -58,12 +74,12 @@ public static class EmbossTubSearch
                 continue;
             }
 
-            if (pat[p] == ']')
+            if (At(pat, p) == ']')
             {
                 p--;
-                while (pat[p] != '[')
+                while (At(pat, p) != '[')
                 {
-                    int c = pat[p];
+                    int c = At(pat, p);
                     for (int i = (int)ready[c] - 1; i >= x; --i)
                         skipm[i][c] = (uint)(i - j);
                     ready[c] = (uint)x;
@@ -74,16 +90,16 @@ public static class EmbossTubSearch
                 continue;
             }
 
-            if (pat[p] == '}')
+            if (At(pat, p) == '}')
             {
                 int s = --p;
                 for (int z = 'A'; z <= 'Z'; ++z)
                 {
                     int q = s;
                     bool flag = false;
-                    while (pat[q] != '{')
+                    while (At(pat, q) != '{')
                     {
-                        if (pat[q] == z)
+                        if (At(pat, q) == z)
                         {
                             flag = true;
                             break;
@@ -100,13 +116,13 @@ public static class EmbossTubSearch
                     }
                 }
 
-                while (pat[p] != '{')
+                while (At(pat, p) != '{')
                     p--;
                 p--;
                 continue;
             }
 
-            int ch = pat[p];
+            int ch = At(pat, p);
             for (int i = (int)ready[ch] - 1; i >= x; --i)
                 skipm[i][ch] = (uint)(i - j);
             ready[ch] = (uint)x;
@@ -130,21 +146,21 @@ public static class EmbossTubSearch
             int p = plen - 1;
             uint skip = (uint)(m - k);
             int mm = 0;
-            while (j > -1 && mm <= k)
+            while (j > -1 && (uint)mm <= (uint)k)
             {
                 int jj = m - k - 1;
                 int a = text[(int)h];
                 if (j >= jj)
                     skip = Math.Min(skip, skipm[j][a & 0xFF]);
-                if (pat[p] != '?')
+                if (At(pat, p) != '?')
                 {
-                    if (pat[p] == ']')
+                    if (At(pat, p) == ']')
                     {
                         bool flag = false;
                         p--;
-                        while (pat[p] != '[')
+                        while (At(pat, p) != '[')
                         {
-                            if (a == pat[p])
+                            if (a == At(pat, p))
                                 flag = true;
                             p--;
                         }
@@ -152,13 +168,13 @@ public static class EmbossTubSearch
                         if (!flag)
                             mm++;
                     }
-                    else if (pat[p] == '}')
+                    else if (At(pat, p) == '}')
                     {
                         bool flag = false;
                         p--;
-                        while (pat[p] != '{')
+                        while (At(pat, p) != '{')
                         {
-                            if (a == pat[p])
+                            if (a == At(pat, p))
                                 flag = true;
                             p--;
                         }
@@ -166,7 +182,7 @@ public static class EmbossTubSearch
                         if (flag)
                             mm++;
                     }
-                    else if (a != pat[p])
+                    else if (a != At(pat, p))
                     {
                         mm++;
                     }
@@ -177,7 +193,7 @@ public static class EmbossTubSearch
                 j--;
             }
 
-            if (mm <= k)
+            if ((uint)mm <= (uint)k)
             {
                 if (amino && h + 1 != 0)
                     return hits;

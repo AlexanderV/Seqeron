@@ -2569,13 +2569,14 @@ public static partial class EmbossAcdProfiles
             """),
         ("vectorstrip", """
             P sequence 1 seqall
+            P readfile 2 toggle
             Q vectorsfile infile
             Q mismatch integer
             Q besthits boolean
             Q alinker string
             Q blinker string
-            P outfile 2 outfile
-            P outseq 3 seqoutall
+            P outfile 3 outfile
+            P outseq 4 seqoutall
             Q allsequences boolean
             A sequence sbegin 1 integer
             A sequence send 1 integer

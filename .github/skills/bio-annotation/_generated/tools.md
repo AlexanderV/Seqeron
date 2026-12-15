@@ -313,9 +313,13 @@
 | `patmatdb` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/patmatdb.md) |
 | `patmatmotifs` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/patmatmotifs.md) |
 | `prosextract` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/prosextract.md) |
+| `showseq` | EmbossMotifs | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("showseq")` | [doc](../../../../docs/mcp/tools/embossmotifs/showseq.md) |
+| `tfscan` | EmbossMotifs | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("tfscan")` | [doc](../../../../docs/mcp/tools/embossmotifs/tfscan.md) |
+| `vectorstrip` | EmbossMotifs | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("vectorstrip")` | [doc](../../../../docs/mcp/tools/embossmotifs/vectorstrip.md) |
 | `checktrans` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/checktrans.md) |
 | `getorf` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/getorf.md) |
 | `plotorf` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/plotorf.md) |
+| `sixpack` | EmbossOpenReadingFrames | `Seqeron.Genomics.Emboss.OpenReadingFrames.EmbossOrfProgramRunner.Run("sixpack")` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/sixpack.md) |
 | `tcode` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/tcode.md) |
 | `dotpath` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dotpath")` | [doc](../../../../docs/mcp/tools/embossrepeats/dotpath.md) |
 | `dottup` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup")` | [doc](../../../../docs/mcp/tools/embossrepeats/dottup.md) |

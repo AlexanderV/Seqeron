@@ -31,7 +31,7 @@ def profile(prog):
         m = re.match(r'^\s+"-(\w+)" associated qualifiers', line)
         if m: master = m.group(1); continue
         if section == 'Q':
-            m = re.match(r'^[ *]*\[-(\w+)\]\s+(\w+)', line)
+            m = re.match(r'^[ *]*\[-(?:\[no\])?(\w+)\]\s+(\w+)', line)
             if m:
                 out.append(('P', m.group(1), m.group(2))); continue
             m = re.match(r'^[ *]  -(?:\[no\])?(\w+)\s+(\w+)', line)

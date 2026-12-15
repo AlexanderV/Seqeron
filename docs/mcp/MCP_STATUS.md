@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 803 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 807 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 803 | 803 |
-| Schema+Binding tests | 803 | 803 |
-| Docs (.md + .mcp.json) | 803 | 803 |
+| Gold-standard binding | 807 | 807 |
+| Schema+Binding tests | 807 | 807 |
+| Docs (.md + .mcp.json) | 807 | 807 |
 
 ## Per-server summary
 
@@ -30,8 +30,8 @@
 | Population | Seqeron.Mcp.Population | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | OligoThermodynamics | Seqeron.Mcp.OligoThermodynamics | 11 | 11/11 | 11/11 | 11/11 | ✅ done |
 | OverrepresentedWords | Seqeron.Mcp.OverrepresentedWords | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
-| EmbossOpenReadingFrames | Seqeron.Mcp.EmbossOpenReadingFrames | 4 | 4/4 | 4/4 | 4/4 | ✅ done |
-| EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
+| EmbossOpenReadingFrames | Seqeron.Mcp.EmbossOpenReadingFrames | 5 | 5/5 | 5/5 | 5/5 | ✅ done |
+| EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 16 | 16/16 | 16/16 | 16/16 | ✅ done |
 | EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 26 | 26/26 | 26/26 | 26/26 | ✅ done |
 | EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 8 | 8/8 | 8/8 | 8/8 | ✅ done |
 | EmbossFeatureTools | Seqeron.Mcp.EmbossFeatureTools | 9 | 9/9 | 9/9 | 9/9 | ✅ done |
@@ -389,7 +389,7 @@
 | 25 | `water_align` | ☑ | ☑ | ☑ |
 | 26 | `wordfinder` | ☑ | ☑ | ☑ |
 
-### EmbossMotifs (Seqeron.Mcp.EmbossMotifs) — 13 tools
+### EmbossMotifs (Seqeron.Mcp.EmbossMotifs) — 16 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -406,15 +406,19 @@
 | 11 | `patmatdb` | ☑ | ☑ | ☑ |
 | 12 | `patmatmotifs` | ☑ | ☑ | ☑ |
 | 13 | `prosextract` | ☑ | ☑ | ☑ |
+| 14 | `showseq` | ☑ | ☑ | ☑ |
+| 15 | `tfscan` | ☑ | ☑ | ☑ |
+| 16 | `vectorstrip` | ☑ | ☑ | ☑ |
 
-### EmbossOpenReadingFrames (Seqeron.Mcp.EmbossOpenReadingFrames) — 4 tools
+### EmbossOpenReadingFrames (Seqeron.Mcp.EmbossOpenReadingFrames) — 5 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `checktrans` | ☑ | ☑ | ☑ |
 | 2 | `getorf` | ☑ | ☑ | ☑ |
 | 3 | `plotorf` | ☑ | ☑ | ☑ |
-| 4 | `tcode` | ☑ | ☑ | ☑ |
+| 4 | `sixpack` | ☑ | ☑ | ☑ |
+| 5 | `tcode` | ☑ | ☑ | ☑ |
 
 ### AlignmentConsensus (Seqeron.Mcp.AlignmentConsensus) — 1 tools
 

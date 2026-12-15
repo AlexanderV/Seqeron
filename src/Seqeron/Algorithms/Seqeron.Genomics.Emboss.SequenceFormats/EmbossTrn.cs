@@ -395,6 +395,9 @@ public sealed partial class EmbossTrn
         return dangle;
     }
 
+    /// <summary>The values of the ACD list <c>-table</c> of the programs that translate (<c>code:name; ...</c>).</summary>
+    public const string TableValues = "0:Standard; 1:Standard (with alternative initiation codons); 2:Vertebrate Mitochondrial; 3:Yeast Mitochondrial; 4:Mold, Protozoan, Coelenterate Mitochondrial and Mycoplasma/Spiroplasma; 5:Invertebrate Mitochondrial; 6:Ciliate Macronuclear and Dasycladacean; 9:Echinoderm Mitochondrial; 10:Euplotid Nuclear; 11:Bacterial; 12:Alternative Yeast Nuclear; 13:Ascidian Mitochondrial; 14:Flatworm Mitochondrial; 15:Blepharisma Macronuclear; 16:Chlorophycean Mitochondrial; 21:Trematode Mitochondrial; 22:Scenedesmus obliquus; 23:Thraustochytrium Mitochondrial";
+
     /// <summary>The frame number that <c>ajTrnNewPep</c> appends to the name of the translation (<c>name_frame</c>): the frames 4..6 and -4..-6 are numbered 4, 5, 6; 0 appends nothing.</summary>
     public static int PepFrameNumber(int frame)
     {

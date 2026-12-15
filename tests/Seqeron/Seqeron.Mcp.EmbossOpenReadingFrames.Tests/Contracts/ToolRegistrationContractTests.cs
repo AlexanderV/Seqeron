@@ -19,6 +19,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "checktrans",
         "getorf",
         "plotorf",
+        "sixpack",
         "tcode",
     };
 }

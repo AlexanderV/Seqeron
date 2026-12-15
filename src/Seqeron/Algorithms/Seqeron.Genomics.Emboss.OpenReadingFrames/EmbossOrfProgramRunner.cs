@@ -12,6 +12,7 @@ public static class EmbossOrfProgramRunner
         ["checktrans"] = EmbossOrfPrograms.Checktrans,
         ["getorf"] = EmbossGetorfProgram.RunArgs,
         ["plotorf"] = EmbossOrfPrograms.Plotorf,
+        ["sixpack"] = EmbossOrfPrograms.Sixpack,
         ["tcode"] = EmbossOrfPrograms.Tcode,
     };
 

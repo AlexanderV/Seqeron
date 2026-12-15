@@ -173,51 +173,7 @@ public static class EmbossShowfeatProgram
     }
 
     // ajStrFmtWrap
-    private static string FmtWrap(string text, int width)
-    {
-        var s = new StringBuilder(text);
-        if (width > s.Length)
-            return text;
-        int i = 0, imax = s.Length - width;
-        while (i < imax)
-        {
-            int j = i + width + 1;
-            if (j > s.Length)
-                j = s.Length;
-            int k = j;
-            int cq = i;
-            while (i < j)
-            {
-                char c = cq < s.Length ? s[cq] : '\0';
-                if (c == ' ' || (c >= '\t' && c <= '\r'))
-                {
-                    k = i;
-                    if (c == '\n')
-                        break;
-                }
-
-                cq++;
-                i++;
-            }
-
-            if ((cq < s.Length ? s[cq] : '\0') != '\n')
-            {
-                if (k == j)
-                {
-                    s.Insert(k, '\n');
-                    imax++;
-                }
-                else
-                {
-                    s[k] = '\n';
-                }
-            }
-
-            i = k + 1;
-        }
-
-        return s.ToString();
-    }
+    private static string FmtWrap(string text, int width) => EmbossText.FmtWrap(text, width);
 
     private sealed class Line
     {

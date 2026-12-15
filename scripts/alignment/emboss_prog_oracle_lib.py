@@ -224,6 +224,8 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 rc, hang, o, e, outfiles = -11, False, '', '', {}                  # invalid memory access in the reference: refused by the port
             if rc >= 0 and not hang and 'Memory allocation failed' in e:
                 rc, hang, o, e, outfiles = -11, False, '', '', {}              # the allocation of a gigantic array (an unsigned index below 0): the result depends on the memory of the machine: refused by the port
+            if rc == -25:
+                o, e, outfiles = '', '', {}                                         # killed by the file size limit (an endless or gigantic output): the partial output is not an oracle value, the port refuses the run
             row = {'id': len(rows), 'prog': prog, 'args': args, 'files': {k: v for k, v in files.items()}, 'rc': rc, 'out': o, 'err': e, 'outfiles': outfiles, 'hang': hang, 'epoch': epoch}
             row.update({k: v for k, v in extra.items()})
             rows.append(row)

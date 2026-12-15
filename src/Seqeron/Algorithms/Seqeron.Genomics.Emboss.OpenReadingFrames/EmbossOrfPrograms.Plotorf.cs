@@ -14,39 +14,6 @@ using static Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms;
 /// <summary><c>plotorf</c> of EMBOSS 6.6.0 (<c>emboss/plotorf.c</c>): the potential open reading frames of a nucleotide sequence as a plot of six frames (B09 WP63, F282).</summary>
 public static partial class EmbossOrfPrograms
 {
-    // ajArrCommaList: n = ajStrParseCountC(s, ",\n") counts the tokens from the first character that is no delimiter (ajStrTokenAssignC skips the leading delimiters), but the tokens are parsed from the start (ajStrTokenNewC):
-    // a leading delimiter gives an empty first token and the last token(s) beyond n are lost; each token is trimmed of white space
-    internal static List<string> CommaList(string s)
-    {
-        int n = 0;
-        int pos = 0;
-        while (pos < s.Length && s[pos] is ',' or '\n')
-            pos++;
-        while (pos < s.Length)
-        {
-            n++;
-            while (pos < s.Length && s[pos] is not (',' or '\n'))
-                pos++;
-            while (pos < s.Length && s[pos] is ',' or '\n')
-                pos++;
-        }
-
-        var tokens = new List<string>();
-        pos = 0;
-        while (pos < s.Length && tokens.Count < n)
-        {
-            int end = s.IndexOfAny([',', '\n'], pos);
-            if (end < 0)
-                end = s.Length;
-            tokens.Add(s[pos..end].Trim(' ', '\t', '\n', '\v', '\f', '\r'));
-            pos = end;
-            while (pos < s.Length && s[pos] is ',' or '\n')
-                pos++;
-        }
-
-        return tokens;
-    }
-
     // strncmp(p, codon, 3) == 0 for every codon of the list: up to three characters, equal ones and the NUL that ends both strings
     private static bool PlotorfIsIn(string p, int at, List<string> codons)
     {
@@ -155,8 +122,8 @@ public static partial class EmbossOrfPrograms
 
         if (graph is null)
             return EmbossProgramBase.Died(ctx, "graph");
-        var starts = CommaList(start.ToUpperInvariant());
-        var stops = CommaList(stop.ToUpperInvariant());
+        var starts = EmbossText.ArrCommaList(start.ToUpperInvariant());
+        var stops = EmbossText.ArrCommaList(stop.ToUpperInvariant());
         int beg = EmbossSeqRange.GetBegin(seq), end = EmbossSeqRange.GetEnd(seq);
         string upper = seq.SeqText.ToUpperInvariant();
         string str = EmbossProgramBase.SubS(upper, beg - 1, end - 1);

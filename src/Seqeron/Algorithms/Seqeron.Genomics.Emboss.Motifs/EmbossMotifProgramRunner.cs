@@ -14,6 +14,9 @@ public static class EmbossMotifProgramRunner
         ["patmatdb"] = EmbossMotifPrograms.Patmatdb,
         ["patmatmotifs"] = EmbossMotifPrograms.Patmatmotifs,
         ["prosextract"] = EmbossMotifPrograms.Prosextract,
+        ["showseq"] = EmbossMotifPrograms.Showseq,
+        ["vectorstrip"] = EmbossMotifPrograms.Vectorstrip,
+        ["tfscan"] = EmbossMotifPrograms.Tfscan,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>

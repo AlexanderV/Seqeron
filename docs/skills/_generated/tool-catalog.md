@@ -531,7 +531,7 @@
 | `showfeat` | `EmbossShowfeatProgram.Showfeat` | [doc](../../mcp/tools/embossfeaturetools/showfeat.md) |
 | `twofeat` | `EmbossTwofeatProgram.Twofeat` | [doc](../../mcp/tools/embossfeaturetools/twofeat.md) |
 
-## Analysis (13 tools)
+## Analysis (16 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -548,14 +548,18 @@
 | `patmatdb` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/patmatdb.md) |
 | `patmatmotifs` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/patmatmotifs.md) |
 | `prosextract` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/prosextract.md) |
+| `showseq` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("showseq")` | [doc](../../mcp/tools/embossmotifs/showseq.md) |
+| `tfscan` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("tfscan")` | [doc](../../mcp/tools/embossmotifs/tfscan.md) |
+| `vectorstrip` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("vectorstrip")` | [doc](../../mcp/tools/embossmotifs/vectorstrip.md) |
 
-## Analysis (4 tools)
+## Analysis (5 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `checktrans` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/checktrans.md) |
 | `getorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/getorf.md) |
 | `plotorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/plotorf.md) |
+| `sixpack` | `Seqeron.Genomics.Emboss.OpenReadingFrames.EmbossOrfProgramRunner.Run("sixpack")` | [doc](../../mcp/tools/embossopenreadingframes/sixpack.md) |
 | `tcode` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/tcode.md) |
 
 ## EmbossPairwiseAlignment (26 tools)

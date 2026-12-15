@@ -105,4 +105,94 @@ public static class EmbossProgramBase
         seq.Begin = seq.End = seq.Offset = seq.Offend = 0;
         seq.Rev = seq.Reversed = false;
     }
+
+    /// <summary>The ranges of an ACD <c>range</c> item (<c>ajRangeNewString</c>) with the files of the run for <c>@file</c>: the warning and the error of the library when the text is bad (B09 WP112, F441).</summary>
+    public static IReadOnlyList<EmbossRangeElement> Ranges(EmbossAcdArgs a, string name, IReadOnlyDictionary<string, string> files)
+    {
+        string? raw = a.Raw(name);
+        if (raw is null)
+            return [];
+        try
+        {
+            return EmbossRangeSpec.Parse(raw, 1, uint.MaxValue, f => files.TryGetValue(f, out string? t) ? t : null);
+        }
+        catch (ArgumentException e)
+        {
+            string warning = System.Text.RegularExpressions.Regex.Replace(e.Message, @" \(Parameter '[^']*'\)$", "");
+            throw warning.Length == 0
+                ? a.Die(name, $"Error: Bad range specification '{raw}'")
+                : a.Die(name, "Warning: " + warning, $"Error: Bad range specification '{raw}'");
+        }
+    }
+
+    /// <summary>The default name of an output file of the program (<c>acdOutFilename</c>): the name of the first sequence with the extension of the program.</summary>
+    public static string DefaultOutfile(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string program, string inputParameter, string? firstSequenceName = null) =>
+        EmbossSequencePrograms.DefaultOutfile(a, files, program, inputParameter, firstSequenceName);
+
+    /// <summary>An output file of the program (an ACD <c>outfile</c>): the name <c>stdout</c> is the standard output.</summary>
+    public static EmbossRunResult OutfileResult(EmbossFeatureReadContext ctx, string outfile, string text, bool append = false) => EmbossSequencePrograms.OutfileResult(ctx, outfile, text, append);
+
+    /// <summary><c>ajStrFmtWrap</c>: a text broken at white space so that its lines are not longer than <paramref name="width"/> (a line that has no white space is broken at the width).</summary>
+    public static string FmtWrap(string text, int width) => EmbossText.FmtWrap(text, width);
+
+    /// <summary>The ACD <c>outfile</c> of a report program: the name (default <paramref name="baseName"/>.<paramref name="program"/>), put into the <c>-odirectory</c>; the error when the directory does not exist.</summary>
+    public static string ReportOutfile(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName, string program)
+    {
+        string outfile = a.Raw("outfile") ?? baseName + "." + program;
+        if (outfile.Length == 0)
+            throw a.Die("outfile", "Error: Output file is required");
+        string odir = EmbossOutPath.FixDirectory(a.RawAssoc("outfile", "odirectory"));
+        if (odir.Length > 0 && !outfile.Contains('/', StringComparison.Ordinal))
+            outfile = odir + outfile;                                               // ajFilenameReplacePathS: the directory is put in front of a name that has none (also of stdout)
+        if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), outfile))
+            throw a.Die("outfile", $"Warning: Failed to open output file '{outfile}' error:2 'No such file or directory'", $"Error: Unable to open file '{outfile}' for output");
+        return outfile;
+    }
+
+    /// <summary>The item <c>-outseq</c> (a set of sequences) and its qualifiers; no value: the file <paramref name="baseName"/> (or <c>-osname</c>) with the extension of the format (<c>-osextension</c>, <c>-osformat</c>, else <c>fasta</c>).</summary>
+    public static EmbossOutseqOptions OutseqOptions(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string baseName)
+    {
+        var outOptions = a.Seqout("outseq");
+        if (a.Raw("outseq") is null)
+            outOptions = outOptions with { OutSeq = (a.RawAssoc("outseq", "osname") is { Length: > 0 } on ? EmbossOutPath.FmtWord(on) : baseName) + "." + (a.RawAssoc("outseq", "osextension") is { Length: > 0 } oe ? oe : a.RawAssoc("outseq", "osformat") ?? "fasta") };
+        return outOptions with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+    }
+
+    /// <summary>The file a sequence output is written to ("" for <c>-ossingle</c>: a file for every sequence).</summary>
+    public static string OutseqFile(EmbossOutseqOptions options) =>
+        options.Single ? "" : EmbossOutPath.Combine(EmbossOutPath.FixDirectory(options.Directory), SeqFileName(options.OutSeq));
+
+    /// <summary>The name of the file of a sequence output: the value without the format prefix.</summary>
+    public static string SeqFileName(string outseq)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(outseq, "^([A-Za-z0-9-]*)::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
+        return m.Success ? m.Groups[2].Value : outseq;
+    }
+
+    /// <summary>
+    /// The result of a program that writes several outputs: the text of the <paramref name="log"/> goes to the file of its output (<paramref name="dest"/>, by the number of the output); what goes to the standard output keeps the order it was written in;
+    /// the files of <c>-ossingle</c> are those of <paramref name="closed"/>; every file the program opened exists (empty) even when nothing was written to it.
+    /// </summary>
+    public static EmbossRunResult LogResult(EmbossFeatureReadContext ctx, IReadOnlyList<string> dest, EmbossSequencePrograms.OutLog log, EmbossSeqretOutput closed)
+    {
+        var outFiles = new Dictionary<string, string>();
+        foreach (var (path, text) in closed.SingleFiles)
+            outFiles[path] = text;
+        var stdout = new System.Text.StringBuilder();
+        foreach (var (target, text) in log.Segments)
+        {
+            string d = dest[target];
+            if (text.Length == 0)
+                continue;
+            if (d == "stdout")
+                stdout.Append(text);
+            else
+                outFiles[d] = outFiles.GetValueOrDefault(d, "") + text;
+        }
+
+        foreach (string d in dest)
+            if (d.Length > 0 && d != "stdout" && !outFiles.ContainsKey(d))
+                outFiles[d] = "";
+        return new EmbossRunResult(stdout.ToString(), EmbossRunResult.Join(ctx.Messages), 0, outFiles);
+    }
 }

@@ -19,6 +19,12 @@ public static class EmbossNuc
         return k >= 0 ? Complement[k] : c;
     }
 
+    /// <summary><c>ajBaseAlphaToBin</c>: the bits (A 1, C 2, G 4, T and U 8) of the nucleotide code of the table <c>Ebases.iub</c> (any case); 0 for every other character.</summary>
+    public static int AlphaToBin(char c) => char.ToUpperInvariant(c) switch
+    {
+        'A' => 1, 'B' => 14, 'C' => 2, 'D' => 13, 'G' => 4, 'H' => 11, 'K' => 12, 'M' => 3, 'N' => 15, 'R' => 5, 'S' => 6, 'T' => 8, 'U' => 8, 'V' => 7, 'W' => 9, 'X' => 15, 'Y' => 10, _ => 0,
+    };
+
     /// <summary><c>ajSeqstrReverse</c>: the reverse complement.</summary>
     public static string ReverseComplement(string s) => string.Create(s.Length, s, static (dest, src) =>
     {

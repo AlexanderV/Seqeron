@@ -1103,3 +1103,11 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `EmbossPrettyplot_Tests` (`Seqeron.Genomics.Emboss.PairwiseAlignment.Tests`): nine hand-checkable cases (data files per page, title and window, consensus colours, consensus row, boxes, null-device fill warning, bad values, refusals).
 - `ProfileProgramToolsTests` (`Seqeron.Mcp.EmbossPairwiseAlignment.Tests`): the tool `prettyplot` (3 runs, 2 refusals); dates and `##Subtitle` masked.
 - Not covered: the plplot devices (`-graph ps|png|svg|...`, R15-12) and the data-directory files other than `Epprofile` / `ENUC.4.2` as `-matrixfile` (refused with `NotSupportedException`).
+
+## Audit R15-12 (B09 WP112, F441 - F444): `sixpack`, `showseq`, `vectorstrip`, `tfscan`
+
+- `EmbossPrograms_Oracle_Tests` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`), rows `sixpack` (400), `showseq` (420), `vectorstrip` (420), `tfscan` (420): stdout, stderr, status and every written file equal to the installed EMBOSS 6.6.0; rows with status -11 / -25 (invalid memory access, a signal or the file size limit of the original) are refused with `InvalidOperationException`.
+- `EmbossSixpack_Tests` (`Seqeron.Genomics.Emboss.OpenReadingFrames.Tests`): seven hand-checkable cases on `ATGAAATAGCCC` (the six frame lines, the ORF counts and sequences, the first / last ORF rules, reverse, refusals).
+- `EmbossShowseqVectorstripTfscan_Tests` (`Seqeron.Genomics.Emboss.Motifs.Tests`): ten hand-checkable cases (tfscan sites with accessions by position, mismatch and minimum length, the refused custom file; vectorstrip with both ends, `-allsequences`, no usable vector; showseq frame translation, own-enzyme restriction line, the equivalences and the methylation sites of the installation).
+- `DisplayProgramToolsTests` (`Seqeron.Mcp.EmbossOpenReadingFrames.Tests`, `Seqeron.Mcp.EmbossMotifs.Tests`): the tools `sixpack`, `showseq`, `vectorstrip`, `tfscan` against the installed program (dates masked); `ToolRegistrationContractTests` lists the four names; `ReachabilityTests` records the four new `EmbossProgramBase` helpers as plumbing.
+- Not covered: the plplot devices (R15-12c), `makenucseq -codonfile` formats, the `-feature` option of four programs, the `seqxref` readers, the 19 readable data-directory files as `showseq -mfile` (rows R15-12d ... R15-12g).

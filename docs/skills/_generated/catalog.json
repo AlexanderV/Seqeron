@@ -207,7 +207,7 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.DamerauLevenshteinDistance",
     "docPath": "docs/mcp/tools/alignment/damerau_levenshtein_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1069"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1057"
   },
   {
     "tool": "dual_affine_align",
@@ -221,7 +221,7 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.GetEditAlignment",
     "docPath": "docs/mcp/tools/alignment/edit_alignment.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L640"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L628"
   },
   {
     "tool": "error_correct_reads",
@@ -291,14 +291,14 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindBestMatch",
     "docPath": "docs/mcp/tools/alignment/find_best_match.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1173"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1161"
   },
   {
     "tool": "find_edit_end_positions",
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindEditEndPositions",
     "docPath": "docs/mcp/tools/alignment/find_edit_end_positions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L295"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L283"
   },
   {
     "tool": "find_maximal_non_branching_paths",
@@ -333,7 +333,7 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindWithEdits",
     "docPath": "docs/mcp/tools/alignment/find_with_edits.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L221"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209"
   },
   {
     "tool": "find_with_mismatches",
@@ -361,14 +361,14 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindFrequentKmersWithMismatches",
     "docPath": "docs/mcp/tools/alignment/frequent_kmers_with_mismatches.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1252"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1240"
   },
   {
     "tool": "frequent_kmers_with_mismatches_and_revcomp",
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements",
     "docPath": "docs/mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1327"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1315"
   },
   {
     "tool": "gap_observation_std_dev",
@@ -3535,6 +3535,27 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Prosite.cs"
   },
   {
+    "tool": "showseq",
+    "server": "EmbossMotifs",
+    "methodId": "Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run(\"showseq\")",
+    "docPath": "docs/mcp/tools/embossmotifs/showseq.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Showseq.cs"
+  },
+  {
+    "tool": "tfscan",
+    "server": "EmbossMotifs",
+    "methodId": "Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run(\"tfscan\")",
+    "docPath": "docs/mcp/tools/embossmotifs/tfscan.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Tfscan.cs"
+  },
+  {
+    "tool": "vectorstrip",
+    "server": "EmbossMotifs",
+    "methodId": "Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run(\"vectorstrip\")",
+    "docPath": "docs/mcp/tools/embossmotifs/vectorstrip.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Vectorstrip.cs"
+  },
+  {
     "tool": "checktrans",
     "server": "Analysis",
     "methodId": "EmbossProgramRunner.Run",
@@ -3554,6 +3575,13 @@
     "methodId": "EmbossProgramRunner.Run",
     "docPath": "docs/mcp/tools/embossopenreadingframes/plotorf.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.OpenReadingFrames/EmbossOrfPrograms.Plotorf.cs"
+  },
+  {
+    "tool": "sixpack",
+    "server": "EmbossOpenReadingFrames",
+    "methodId": "Seqeron.Genomics.Emboss.OpenReadingFrames.EmbossOrfProgramRunner.Run(\"sixpack\")",
+    "docPath": "docs/mcp/tools/embossopenreadingframes/sixpack.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.OpenReadingFrames/EmbossOrfPrograms.Sixpack.cs"
   },
   {
     "tool": "tcode",

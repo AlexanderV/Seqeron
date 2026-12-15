@@ -29,5 +29,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "patmatdb",
         "patmatmotifs",
         "prosextract",
+        "showseq",
+        "tfscan",
+        "vectorstrip",
     };
 }

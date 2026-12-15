@@ -199,7 +199,7 @@ public static partial class EmbossSequencePrograms
     // ---------------------------------------------------------------------------------------------------------------- yank, seqcount
 
     // an ACD outfile: the name "stdout" is the standard output (a file opened for append is a file of that name)
-    private static EmbossRunResult OutfileResult(EmbossFeatureReadContext ctx, string outfile, string text, bool append = false)
+    internal static EmbossRunResult OutfileResult(EmbossFeatureReadContext ctx, string outfile, string text, bool append = false)
     {
         if (outfile == "stdout" && !append)
             return new EmbossRunResult(text, EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>());
@@ -638,7 +638,17 @@ public static partial class EmbossSequencePrograms
     {
         public readonly List<(int Target, string Text)> Segments = [];
 
-        public void Add(int target, string text) => Segments.Add((target, text));
+        private readonly Dictionary<int, long> _bytes = [];
+
+        /// <summary>Called by <see cref="Add"/> with the target and the characters it holds now: a program refuses a run whose output no file can hold.</summary>
+        public Action<int, long>? Check { get; set; }
+
+        public void Add(int target, string text)
+        {
+            Segments.Add((target, text));
+            _bytes[target] = _bytes.GetValueOrDefault(target) + text.Length;
+            Check?.Invoke(target, _bytes[target]);
+        }
     }
 
     public static void AssignUpper(EmbossSeq seq, string upper)

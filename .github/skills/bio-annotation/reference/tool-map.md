@@ -91,6 +91,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_pattern_hits` | X | EMBOSS fuzznuc pattern language (classes, exclusions, repeats, ranges, anchors; mismatches; both strands) | `GenomicAnalyzer.FindPatternHits` |
 | `fuzztran` | X | EMBOSS fuzztran (protein pattern search after six-frame translation) | `GenomicAnalyzer.FindTranslatedPatternHits` |
 | `seqmatchall` | X | EMBOSS seqmatchall (all-against-all maximal exact word matches) | `GenomicAnalyzer.SeqMatchAll` |
+| `vectorstrip` | X | EMBOSS vectorstrip: strips the sequence of cloning vector at its 5-prime and 3-prime end, given a vectors file or two linker sequences. | `EmbossMotifProgramRunner.Run("vectorstrip")` |
+| `tfscan` | X | EMBOSS tfscan: scans DNA sequences for transcription factor binding sites (the patterns of a factor file) and reports the hits. | `EmbossMotifProgramRunner.Run("tfscan")` |
+| `showseq` | X | EMBOSS showseq: a nucleotide sequence displayed with translations of its frames, ticks, the complement, restriction sites, features and annotation one above the other. | `EmbossMotifProgramRunner.Run("showseq")` |
+| `sixpack` | X | EMBOSS sixpack: a nucleotide sequence displayed with its six frame translations and the open reading frames it contains (the ORFs as protein sequences). | `EmbossOrfProgramRunner.Run("sixpack")` |
 | `palindrome` | X | EMBOSS palindrome: inverted repeats (stems with a gap, mismatches allowed) of nucleotide sequences, listed with the arms and the pairing bars. | `EmbossRepeatProgramRunner.Run("palindrome")` |
 | `einverted` | X | EMBOSS einverted: inverted repeats found by a dynamic-programming score along the diagonal of the sequence and its reverse complement. | `EmbossRepeatProgramRunner.Run("einverted")` |
 | `dottup` | X | EMBOSS dottup: the word-match dot plot of two sequences, as the data file of -graph data. | `EmbossRepeatProgramRunner.Run("dottup")` |
