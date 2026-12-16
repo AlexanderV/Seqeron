@@ -200,7 +200,7 @@ public static partial class SequenceAssembler
                     var node = GetNode(id);
                     if (node == null || node.Length == 0)
                         continue;
-                    if (LongCoverage(node) / node.Length < cutoff)
+                    if (LongCoverage(node) / node.Length < cutoff && !ProtectedByReference(node, pass))
                         RemoveNodeAndDenounceDubiousReads(node, dubiousReads);
                 }
 

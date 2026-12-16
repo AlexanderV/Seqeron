@@ -14,7 +14,7 @@ public static partial class SequenceAssembler
     /// its read gets no pre-node (the k-mers seen once at the end of a read are not in the graph), and a read stops being threaded at its first k-mer
     /// that is not in the graph once it has met a node. Reads must be upper-case ACGT (<see cref="FoldToAcgt"/>), double-stranded, odd k.
     /// </remarks>
-    private sealed class VelvetReadGraphBuilder
+    private sealed partial class VelvetReadGraphBuilder
     {
         private sealed class PreArc
         {
@@ -175,6 +175,7 @@ public static partial class SequenceAssembler
                 length.Add(_length[old]);
             }
 
+            RenumberMarkers(alive, map);
             _lists = lists;
             _seq.Clear();
             _seq.AddRange(seq);
@@ -191,6 +192,22 @@ public static partial class SequenceAssembler
             {
                 b = Dest(arc, b);
                 arc = First(b)!;
+            }
+
+            // Reference marker management (the pre-node lengths are those before the join)
+            if (ReferenceMarkersActive)
+            {
+                long totalOffset = 0;
+                var markerArc = First(aId);
+                int step = Dest(markerArc, aId);
+                for (; step != b; step = Dest(markerArc, step))
+                {
+                    ConcatenateReferenceMarkers(aId, step, totalOffset);
+                    markerArc = First(step);
+                    totalOffset += _length[Math.Abs(step)];
+                }
+
+                ConcatenateReferenceMarkers(aId, step, totalOffset);
             }
 
             var builder = new System.Text.StringBuilder(Oriented(aId));
@@ -259,7 +276,7 @@ public static partial class SequenceAssembler
             PreArc? active = null;
             if (First(index) != null)
                 return false;
-            while (current != 0 && List(-current).Count < 2 && List(current).Count < 2)
+            while (current != 0 && List(-current).Count < 2 && List(current).Count < 2 && (!ReferenceMarkersActive || !HasPreMarkers(current)))
             {
                 total += _length[Math.Abs(current)];
                 active = First(current);
@@ -310,18 +327,27 @@ public static partial class SequenceAssembler
             public int StartId, FinishId;
         }
 
-        /// <summary><c>printAnnotations</c> for every read in order (double strand, no references).</summary>
-        private static List<List<Annotation>> Roadmaps(IReadOnlyList<string> reads, int k)
+        /// <summary>
+        /// <c>printAnnotations</c> for every read in order (double strand). With <paramref name="references"/> (<c>-reference</c>, the first reads) the references only fill the
+        /// reference k-mer table (<see cref="VelvetReferenceKmers"/>, empty roadmap) and every other read is annotated against it first (<c>computeClearHSPs</c>,
+        /// <c>findOrInsertOccurenceInSplayTable</c>), then against the splay table of its own novel k-mers.
+        /// </summary>
+        private static List<List<Annotation>> Roadmaps(IReadOnlyList<string> reads, int k, VelvetReferences? references = null)
         {
             var table = new Dictionary<string, (int Sequence, int Coordinate)>(StringComparer.Ordinal);
             var result = new List<List<Annotation>>(reads.Count);
+            int referenceCount = references?.Count ?? 0;
+            var referenceKmers = references != null && VelvetReferenceKmers.AnyKmer(reads, references, k) ? new VelvetReferenceKmers(reads, references, k) : null;
             for (int sid = 1; sid <= reads.Count; sid++)
             {
                 string read = reads[sid - 1];
                 var annotations = new List<Annotation>();
                 result.Add(annotations);
-                if (read.Length < k)
+                if (read.Length < k || sid <= referenceCount)
                     continue;
+                int[]? ids = null, coords = null;
+                if (referenceKmers != null)
+                    (ids, coords) = referenceKmers.ClearHsps(read);
                 int write = 0;
                 bool closed = true;
                 int reference = 0, position = 0, start = 0, finish = 0;
@@ -329,24 +355,29 @@ public static partial class SequenceAssembler
                 {
                     string word = read.Substring(i - k + 1, k);
                     string anti = ReverseComplement(word);
-                    int s, c;
-                    bool found;
-                    if (string.CompareOrdinal(word, anti) <= 0)
+                    bool direct = string.CompareOrdinal(word, anti) <= 0;
+                    string canonical = direct ? word : anti;
+                    int s = direct ? sid : -sid, c = write;
+                    bool found = referenceKmers != null && referenceKmers.TryResolve(canonical, direct, i, read.Length, ids!, coords!, ref s, ref c);
+                    if (!found)
                     {
-                        found = table.TryGetValue(word, out var hit);
-                        (s, c) = found ? hit : (sid, write);
-                        if (!found)
-                            table[word] = (s, c);
-                    }
-                    else
-                    {
-                        found = table.TryGetValue(anti, out var hit);
-                        (s, c) = found ? hit : (-sid, write);
-                        if (!found)
-                            table[anti] = (s, c);
-                        s = -s;
+                        s = direct ? sid : -sid;
+                        c = write;
+                        if (table.TryGetValue(canonical, out var hit))
+                        {
+                            (s, c) = hit;
+                            found = true;
+                        }
+                        else
+                        {
+                            table[canonical] = (s, c);
+                        }
                     }
 
+                    if (!direct)
+                        s = -s;
+                    if (found && s == 0)
+                        break;   // "Forbidden k-mer": a k-mer that hit a never-recorded slot of the reference table (node id 0) ends the annotation of the read
                     if (!found)
                     {
                         write++;
@@ -384,9 +415,10 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>newPreGraph_pg</c>: insertion markers, pre-node creation in read order, marker conversion, arcs by walking every read.</summary>
-        private static VelvetReadGraphBuilder BuildPreGraph(IReadOnlyList<string> reads, int k)
+        private static VelvetReadGraphBuilder BuildPreGraph(IReadOnlyList<string> reads, int k, VelvetReferences? references = null)
         {
-            var roadmaps = Roadmaps(reads, k);
+            var roadmaps = Roadmaps(reads, k, references);
+            int referenceCount = references?.Count ?? 0;
             int n = reads.Count;
             // Insertion markers: (annotation, isStart) per referenced sequence; a negative annotation's coordinates are shifted by one.
             var markers = new List<(Annotation Annotation, bool IsStart)>[n + 1];
@@ -524,11 +556,12 @@ public static partial class SequenceAssembler
                     return cur + 1 < chains[sid + 1] ? cur + 1 : 0;
                 }
 
+                bool isReference = sid <= referenceCount;
                 void Connect(int next)
                 {
                     if (next == 0)
                         return;
-                    if (current != 0)
+                    if (!isReference && current != 0)
                         pg.CreatePreArc(current, next);
                     current = next;
                 }
@@ -559,7 +592,29 @@ public static partial class SequenceAssembler
                 }
             }
 
+            if (referenceCount > 0)
+                pg.CreatePreMarkers(referenceCount, chains, total, n);
             return pg;
+        }
+
+        /// <summary><c>findReferenceMapping</c>: the mapping of <paramref name="referenceId"/> (sign ignored) that contains the coordinate, null when none does.</summary>
+        private static VelvetReferenceMapping? FindReferenceMapping(VelvetReferenceMapping[] mappings, int referenceId, long coordinate)
+        {
+            int id = Math.Abs(referenceId);
+            int left = 0, right = mappings.Length - 1;
+            while (left <= right)
+            {
+                int middle = (left + right) / 2;
+                var m = mappings[middle];
+                if (m.ReferenceId < id || (m.ReferenceId == id && m.ReferenceStart + m.Length <= coordinate))
+                    left = middle + 1;
+                else if (m.ReferenceId > id || m.ReferenceStart > coordinate)
+                    right = middle - 1;
+                else
+                    return m;
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -568,9 +623,10 @@ public static partial class SequenceAssembler
         /// </summary>
         public static VelvetGraph Build(
             IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, out int[] preNodeCounts, bool readTracking = false,
-            int longReadStart = int.MaxValue)
+            int longReadStart = int.MaxValue, VelvetReferences? references = null)
         {
-            var pg = BuildPreGraph(reads, k);
+            var pg = BuildPreGraph(reads, k, references);
+            int referenceCount = references?.Count ?? 0;
             int c0 = pg.Count;
             pg.Concatenate();
             int c1 = pg.Count;
@@ -579,7 +635,12 @@ public static partial class SequenceAssembler
             preNodeCounts = new[] { c0, c1, pg.Count };
 
             int n = pg.Count;
-            var graph = new VelvetGraph(n, k);
+            var graph = new VelvetGraph(n, k) { ReferenceCount = referenceCount };
+            // computeReferenceMappings / computeNodeMasks: the SEQ blocks of the PreGraph file (null when there are no references or no mapping line)
+            var mappings = pg.ReferenceMappings(referenceCount);
+            VelvetReferenceMapping[]? referenceMappings = mappings.Count > 0 ? mappings.OrderBy(m => m.ReferenceId).ThenBy(m => m.ReferenceStart).ToArray() : null;
+            var masks = referenceMappings?.Select(m => (Node: Math.Abs(m.NodeId), Start: m.NodeStart, Finish: m.NodeStart + m.Length)).OrderBy(m => m.Node).ThenBy(m => m.Start).ToArray();
+            int maskIndex = 0;
             var table = new Dictionary<string, (int Node, int Position)>(StringComparer.Ordinal);
             kmers = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 1; i <= n; i++)
@@ -593,12 +654,24 @@ public static partial class SequenceAssembler
                     string a = ReverseComplement(w);
                     kmers.Add(w);
                     kmers.Add(a);
+                    // referenceGraphKmers: the k-mers a reference maps onto are not hashed (the mask list advances by at most one entry per k-mer, as in C)
+                    if (masks != null && maskIndex < masks.Length)
+                    {
+                        if (masks[maskIndex].Node < i || (masks[maskIndex].Node == i && j >= masks[maskIndex].Finish))
+                            maskIndex++;
+                        if (maskIndex < masks.Length && masks[maskIndex].Node == i && j >= masks[maskIndex].Start && j < masks[maskIndex].Finish)
+                            continue;
+                    }
+
                     if (string.CompareOrdinal(w, a) <= 0)
                         table[w] = (i, j);
                     else
                         table[a] = (-i, length - 1 - j);
                 }
             }
+
+            // Annotations of the reads as velveth wrote them (BuildPreGraph shifted its own copy): used to map reads onto the reference mappings
+            var roadmaps = referenceMappings != null ? Roadmaps(reads, k, references) : null;
 
             // Read tracking (velvetg -read_trkg yes, implied by Pebble / Rock Band): ghost threading counts the nodes of every read, the second pass adds one
             // marker per (read, node) at the coordinate of the read's first k-mer on the node; the arrays are ordered by read id at the end (fillUpGraph).
@@ -610,42 +683,107 @@ public static partial class SequenceAssembler
                 readId++;
                 if (read.Length < k)
                     continue;
+                bool isReference = readId <= referenceCount;
                 bool isLong = readId > longReadStart;
-                var pile = readTracking && !isLong ? new HashSet<VelvetGraph.Node>() : null;
+                bool markers = isReference || isLong;
+                var pile = readTracking && !markers ? new HashSet<VelvetGraph.Node>() : null;
+                var annotations = roadmaps != null && !isReference ? roadmaps[readId - 1] : null;
+                int annotationCount = annotations?.Count ?? 0, annotationIndex = 0, annotatedKmers = 0, uniqueIndex = 0, referenceIndex = 0;
                 VelvetGraph.Node? node = null, previous = null;
                 VelvetGraph.Marker? marker = null, previousMarker = null;
                 int coord = 0, previousCoord = 0;
                 for (int i = k - 1; i < read.Length; i++)
                 {
-                    string w = read.Substring(i - k + 1, k);
-                    string a = ReverseComplement(w);
-                    bool reversed = string.CompareOrdinal(w, a) > 0;
-                    if (table.TryGetValue(reversed ? a : w, out var occurrence))
+                    // threadSequenceThroughGraph: the annotation the k-mer falls in (a finished one is left first)
+                    if (annotationIndex < annotationCount && annotatedKmers == Math.Abs(annotations![annotationIndex].Finish - annotations[annotationIndex].Start))
                     {
-                        if (!reversed)
+                        annotationIndex++;
+                        annotatedKmers = 0;
+                    }
+
+                    var annotation = annotationIndex < annotationCount ? annotations![annotationIndex] : null;
+                    bool inAnnotation = annotation != null && uniqueIndex >= annotation.Position;
+                    if (isReference)
+                    {
+                        var mapping = referenceMappings == null ? null : FindReferenceMapping(referenceMappings, readId, referenceIndex);
+                        if (mapping is { } rm)
                         {
-                            node = graph.GetNode(occurrence.Node);
-                            coord = occurrence.Position;
+                            node = graph.GetNode(rm.NodeId);
+                            coord = rm.NodeId > 0
+                                ? (int)(rm.NodeStart + (referenceIndex - rm.ReferenceStart))
+                                : (int)(node!.Length - rm.NodeStart - rm.Length + (referenceIndex - rm.ReferenceStart));
                         }
                         else
                         {
-                            node = graph.GetNode(-occurrence.Node);
-                            coord = node!.Length - occurrence.Position - 1;
+                            node = null;
+                        }
+                    }
+                    else if (inAnnotation && Math.Abs(annotation!.Reference) <= referenceCount)
+                    {
+                        int refId = annotation.Reference;
+                        long refCoord = refId > 0 ? annotation.Start + annotatedKmers : annotation.Start - annotatedKmers;
+                        var mapping = FindReferenceMapping(referenceMappings!, refId, refCoord);
+                        if (mapping is { } rm)
+                        {
+                            if (refId > 0)
+                            {
+                                node = graph.GetNode(rm.NodeId);
+                                coord = rm.NodeId > 0
+                                    ? (int)(rm.NodeStart + (refCoord - rm.ReferenceStart))
+                                    : (int)(node!.Length - rm.NodeStart - rm.Length + (refCoord - rm.ReferenceStart));
+                            }
+                            else
+                            {
+                                node = graph.GetNode(-rm.NodeId);
+                                coord = rm.NodeId > 0
+                                    ? (int)(node!.Length - rm.NodeStart - (refCoord - rm.ReferenceStart) - 1)
+                                    : (int)(rm.NodeStart + rm.Length - (refCoord - rm.ReferenceStart) - 1);
+                            }
+                        }
+                        else
+                        {
+                            node = null;
+                            if (previous != null)
+                                break;
                         }
                     }
                     else
                     {
-                        node = null;
-                        if (previous != null)
-                            break;
+                        string w = read.Substring(i - k + 1, k);
+                        string a = ReverseComplement(w);
+                        bool reversed = string.CompareOrdinal(w, a) > 0;
+                        if (table.TryGetValue(reversed ? a : w, out var occurrence))
+                        {
+                            if (!reversed)
+                            {
+                                node = graph.GetNode(occurrence.Node);
+                                coord = occurrence.Position;
+                            }
+                            else
+                            {
+                                node = graph.GetNode(-occurrence.Node);
+                                coord = node!.Length - occurrence.Position - 1;
+                            }
+                        }
+                        else
+                        {
+                            node = null;
+                            if (previous != null)
+                                break;
+                        }
                     }
+
+                    if (inAnnotation)
+                        annotatedKmers++;
+                    else
+                        uniqueIndex++;
 
                     if (node != null)
                     {
                         int kmerIndex = i - k + 1;
                         if (previous == node && previousCoord == coord - 1)
                         {
-                            if (isLong)
+                            if (markers)
                             {
                                 // threadSequenceThroughGraph: the stay in the node goes on (setPassageMarkerFinish, setFinishOffset); a long read adds no coverage
                                 marker!.Twin.Start = kmerIndex + 1;
@@ -656,7 +794,7 @@ public static partial class SequenceAssembler
                         }
                         else
                         {
-                            if (isLong)
+                            if (markers)
                             {
                                 marker = VelvetGraph.NewPassageMarker(readId, kmerIndex, kmerIndex + 1, coord, node.Length - coord - 1);
                                 VelvetGraph.TransposePassageMarker(marker, node);
@@ -676,13 +814,15 @@ public static partial class SequenceAssembler
                                 VelvetGraph.IncrementCoverage(node, 1);
                             }
 
-                            if (previous != null)
+                            if (previous != null && !isReference)
                                 graph.CreateArc(previous, node);
                         }
 
                         previous = node;
                         previousCoord = coord;
                     }
+
+                    referenceIndex++;
                 }
             }
 

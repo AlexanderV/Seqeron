@@ -511,7 +511,7 @@ Oracle: `tools/review/oracles/B10/velvet_remainder_real_oracle.py` (real binarie
 | `LongCoverageCutoff_RemovesThinlyCoveredNodes` | `-long_cov_cutoff` removes nodes below it (every kept node >= cut-off), 0 keeps all |
 
 MCP (`Seqeron.Mcp.Alignment.Tests.VelvetRemainderToolsTests`): `AssembleDeBruijn_VelvethHashLength_DecrementsEvenK`, `ResolveRepeatsWithLongReads_NodeGraph_DelegatesToCore_WithExpCovAuto`, `ResolveRepeatsWithReadPairs_LongReadsAndCoverageMask_DelegateToCore`. Fuzz: `AssemblyVelvetRemainderFuzzTests`. Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP16..17).
-**Open (DOABLE):** `-reference` (reference sequences), `-longPaired` / `-ins_length_long`.
+**Open (DOABLE):** `-reference` (reference sequences), `-longPaired` / `-ins_length_long` [done in R13, see below].
 
 ### R10-WP18 (F970-F971): IDBA-UD scaffolder reference quirks
 `SequenceAssembler_ReferenceQuirks_R10WP18_Tests`: `ScaffoldIdba_ZeroInsertSd_DefaultLimit_StrictThrows` (sd = 0: default returns, `ThrowOnReferenceUndefinedNormalCdf` throws), `IdbaNormalCdf_Strict_ThrowsOnNaNInfAndHuge_FiniteValuesUnchanged`, `ScaffoldIdba_TrailingOddRead_IsIgnored`, `AssembleIdbaUd_Scaffolds_EqualRealIdbaUd_JitteredInserts` (real idba_ud 1.1.3 `scaffold.fa`, 3 cases), `AssembleIdbaUd_ZeroSd_RealBinaryCrashes_StrictModeThrows` (real exit -11 on 2 cases, embedded `idba_scaffold_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP18).
@@ -540,3 +540,49 @@ Fuzz (`AssemblySpadesPairInfoFuzzTests`, 2 tests, 80 + 25 random iterations): ra
 MCP (`Seqeron.Mcp.Alignment.Tests.SpadesAssemblyTests`): `AssembleDeBruijnSpades_Binding_AdditionalLibraries_AndDriverSettings_AreBound`, `EstimateSpadesPairInfo_Binding_DelegatesToCore`, the paired-library test now asserts `bayesHammer` + `pairedInsertSize` delegates to `AssembleDeBruijnSpadesCorrectedPaired` (it used to throw) and rejects a repeated mate / out-of-range index; `ToolRegistrationContractTests` lists `estimate_spades_pair_info`.
 
 Older oracle rows (R5-R9, computed by `spades_oracle.py` with every-k gap closing / mismatch correction) pass `DriverIterationSettings = false` where they have more than one k.
+
+
+## R13-WP1 tests (2026-12-16): SPAdes DistanceEstimation (F1000-F1019)
+
+Oracles: `tools/review/oracles/B10/spades_de_oracle.py` (independent Python transcription of the stage; `synth` = 40 random graphs / libraries / raw indices, frozen `spades_r13_de_synth_oracle.jsonl.gz`; `cmprows` / `cmp` compare it with the log counters of the real binary) and the real spades 3.15.5 binary (`spades.py --only-assembler --checkpoints all`: `spades.log` counters + the saved `graph_pack_cl_*.prd` / `graph_pack_scf_*.prd`; 32 assemblies in `spades_r13_de_real.jsonl.gz`: modes rr (repeats), gap (coverage holes), ins (insert size / orientations), long (edges of 8000+ with chimeric pairs); written by `spades_paired_real.py` + `spades_de_oracle.py addsaves / genlong / packreal`).
+
+| Test (`SequenceAssembler_DeBruijnSpadesR13_Tests`) | Asserts |
+|---|---|
+| `DistanceEstimation_SyntheticRows_MatchTranscription` | 40 rows: "library index size" before / after the clustered and the scaffolding filter, both "Paired info stats" passes, the final index size and every point (edges, distance, weight, variance) of the clustered and the scaffolding index equal the transcription (rows with FillMissing additions >= 8, with RemoveContradictional removals >= 2, with scaffolding points >= 20, with edges of 8000+ >= 8) |
+| `DistanceEstimation_RealBinaryRows_MatchLogCountersAndSavedIndices` | 32 real assemblies (>= 28 libraries): the counters of `spades.log` and the saved clustered / scaffolding indices (the set of (gap, weight); weights only where FillMissing added nothing, see the Evidence deviation) equal the real binary's |
+| `RawIndex_DistanceIsMeasuredWithPairedReadDistance_NotInsertSize` | F1000: mates of fragments of exactly the mean insert size on one edge give the raw distance 0 (not the read length) |
+| `Chain_PointsNearThePathLength_ClusterAtTheGraphDistance` | hand-derived chain A -> B -> C (300, 100, 300): eleven points 395..405 of the pair (A, C) cluster at 400 = |A| + |B| with weight 11, plus the conjugate |
+| `Chain_LightClusters_AreRemovedByTheWeightFilterUnlessThresholdIsZero` | weight 1 < 2 removed with the initial (e, e, 0, 0) points; threshold 0 keeps them (size = edges + 2) |
+| `Chain_PointsFartherThanMaxDistanceFromEveryPathLength_AreNotAttached` | no path length within 2 x deviation of the raw points: nothing estimated |
+| `Chain_ImproverAddsTheMissingPointOfTheSplitPath` | (A, C) at 400 implies (A, B) at 300 (common part of the paths); `ImprovePairedInfo = false` does not add it |
+| `GapPairs_FillTheScaffoldingIndex_AndOnlyThem` | two edges without a path: nothing in the clustered index, one smoothed peak in the scaffolding index (and its conjugate); `ScaffoldingIndex = false` empties it |
+| `UnusableLibraries_AreSkipped_AndInvalidOptionsRejected` | unusable library skipped, empty graph, null, negative options, the `VERIFY` of `PairInfoPathLengthUpperBound` as `InvalidOperationException` |
+| `ConjugateSymmetry_AndDeterminism_OnTheSyntheticRows` | every point has its conjugate point (conj b, conj a, d - |a| + |b|) of the same weight; two runs equal |
+
+Fuzz (`AssemblySpadesDistanceEstimationFuzzTests`, 2 tests): 120 random graphs / libraries / raw indices (loops, self-conjugate edges, edges up to 9000 k-mers): deterministic, conjugate-symmetric, `ClusteredIndexSize` = number of points, filter never grows the index, clustered weights >= threshold, the scaffolding / improver switches touch only their own index; 12 random paired read sets through the full pipeline never throw and agree with the pair info stage.
+
+The raw-index oracle corpus `spades_r11_pairinfo_oracle.jsonl.gz` was regenerated for F1000 (`PairInfo_OracleRows_MatchTranscription`: only the `raw` field changed, all 28 libraries).
+
+MCP (`Seqeron.Mcp.Alignment.Tests.SpadesAssemblyTests`): `EstimateSpadesDistances_Binding_DelegatesToCore` (options bound, validation, empty reads), `ToolRegistrationContractTests` (tool `estimate_spades_distances`).
+
+## R13 tests (2026-12-16): Velvet `-reference`, `-longPaired`, `-max_coverage`, `-conserveLong` against real velveth/velvetg 1.2.10 (F1040-F1069)
+
+Oracle: `tools/review/oracles/B10/velvet_reference_real_oracle.py` (real binaries; frozen `velvet_reference_real_oracle.jsonl.gz`: 112 `ref`, 12 `reflong`, 14 `longpaired`, 22 `options` assemblies, each with the real `Roadmaps` and `PreGraph` file). Open defect with a 6-read repro: F1068 (`tools/review/oracles/B10/velvet_polyA_loop_repro.jsonl.gz`).
+
+| Test (`SequenceAssembler_VelvetReference_R13_Tests`) | Asserts |
+|---|---|
+| `Corpus_HasTheDocumentedShape` | 112 / 12 / 14 / 22 rows |
+| `RoadmapsAndPreGraph_EqualRealVelvet_ByteForByte` (4 cases: ref, reflong, longpaired, options) | the `Roadmaps` file (`printAnnotations` with the reference k-mer table, HSP anchoring, N masks) and the `PreGraph` file (reference pre-markers and their concatenation, tip protection, `SEQ` blocks) equal the real files byte for byte (F1040-F1042) |
+| `Contigs_WithReferences_EqualRealVelvetg_LetterCaseIncluded` (ref, reflong) | 112 + 12 assemblies: contigs equal letter for letter (reference mappings and markers, guards of the cut-offs, `removeLowArcs`, `removeLowCoverageReferenceNodes`, `pathContainsReference`; zero-coverage reference regions are lower case) (F1043-F1045) |
+| `Contigs_WithPairedLongReads_EqualRealVelvetg` | 14 `-longPaired` assemblies (`-ins_length_long` given in 11, estimated in 3; 2 with a reference, 5 with paired short reads) (F1060-F1064) |
+| `Contigs_WithMaxCoverageAndConserveLong_EqualRealVelvetg` | 22 assemblies with `-max_coverage` and / or `-conserveLong` (F1065-F1067) |
+| `ReferenceWithNRun_PolyAReadHitsTheNeverRecordedSlots_AsRealVelveth` | real files of a reference with a 10-N run and a read with a poly-A start: the read is cut at "reference 0", the real `PreGraph` has 0 nodes (F1041) |
+| `PalindromicReference_LastGroupOfTheKmerTable_IsAsRealVelveth` | real files of a palindromic reference whose last k-mer pair looks unique (offset quirk) (F1041) |
+| `PartlyCoveredReference_ContigWithMaskedEnd_IsTheRealVelvetgs` | reads over the first half of a 300-bp reference: the contig equals the real velvetg's, its uncovered end lower case (pre-nodes of a reference exist only where reads annotate it) (F1043-F1044) |
+| `References_EmptyList_IsTheSameAsNone`, `References_OnTheOlderStringModel_Throw`, `LongReadLibrary_Validation`, `MaxCoverage_Negative_Throws_AndZeroKeepsOnlyUncoveredNodes` | argument contract (node graph only, odd k; pair indices; insert / 10 >= 1; negative / NaN cut-off) |
+
+Fuzz (`AssemblyVelvetReferenceFuzzTests`): `References_NodeGraph_NeverThrows_IsDeterministic_AndContigsAreWellFormed` (3 x 25 seeds: exact / reverse-complement / diverged / partial / palindromic / N-run / poly-A / shorter-than-k references, poly-A reads, long reads and long pairs, `-max_coverage`, `-conserveLong`, masks), `CoverageMask_NeverChangesTheUpperCaseText_WithReferences`, `EmptyReferenceList_IsNoReference`, `DegenerateInputs_DoNotThrow`.
+MCP (`Seqeron.Mcp.Alignment.Tests.VelvetReferenceToolsTests`): `References_Binding_EqualsRealVelvetg_AndDelegatesToCore`, `References_WithTheOlderModel_ThrowsArgumentException`, `LongPairs_MaxCoverage_ConserveLong_DelegateToCore`.
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R13-WP). Mutation check of the corpus (functions / quirks removed in turn, rows that then differ): see Evidence.
+**Open (DOABLE):** F1068 (poly-A prefixed reads, pre-existing), `-sam` / `-bam`, `-strand_specific`, export files (`-alignments`, `-exportFiltered`, `-unused_reads`, `-amos_file`).
+
