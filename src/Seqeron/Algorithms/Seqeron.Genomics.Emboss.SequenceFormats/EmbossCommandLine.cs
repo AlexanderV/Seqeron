@@ -81,8 +81,9 @@ public sealed class AcdCommandLine
 
     private void Warn(string message) => _warnings.Add(message);
 
-    private readonly System.Text.StringBuilder _saved = new("-auto");
-    private readonly List<string> _entries = ["-auto"];
+    // the oracle runs a program with -auto in front of the arguments unless the run is one of the prompting kind (B09 WP112u: EmbossRunEnvironment.AutoByDefault false)
+    private readonly System.Text.StringBuilder _saved = new(EmbossRunEnvironment.Current.AutoByDefault ? "-auto" : "");
+    private readonly List<string> _entries = EmbossRunEnvironment.Current.AutoByDefault ? ["-auto"] : [];
 
     /// <summary>The same arguments one entry per argument (<c>-auto</c>, <c>-sequence a.fa</c> ...): the lines of the command line a report header prints (<c>ajUtilGetCmdline</c>, entries separated by a new line; B09 WP63, F282).</summary>
     public IReadOnlyList<string> SavedEntries => _entries;
@@ -91,7 +92,7 @@ public sealed class AcdCommandLine
     /// The arguments of the run as the library keeps them (<c>acdArgSave</c>, <c>ajUtilGetCmdline</c>, tokens separated by a blank here): every qualifier under its full resolved name with its number or its master
     /// (<c>-sbegin1</c>, <c>-osformat_outseq</c> ...), a boolean without its value when the value is the one the name says, a value that is no word (or holds one of <c>* ? [ ] { } | ! &amp; ^</c>) in double quotes.
     /// </summary>
-    public string SavedCommandLine => _saved.ToString();
+    public string SavedCommandLine => _saved.ToString().TrimStart();
 
     // acdArgsParse: the part of the loop that appends the token to acdArgSave
     public void Save(AcdItem acd, string qual, string noqual, string value, int number, string master)

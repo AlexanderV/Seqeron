@@ -162,6 +162,17 @@ internal static partial class EmbossAcdHelp
     private static NotSupportedException Expression(AcdNode node, string attribute) =>
         new($"-help: the attribute '{attribute}' of '{node.Name}' is an expression ($(...) or @(...)); its value is the row R15-12t2 of the review (B09 WP112u).");
 
+    /// <summary>The documentation line of the application (<c>acdSetAppl</c>: wrapped at 75, with its line end) that a run without <c>-auto</c> prints first; empty when the application has none.</summary>
+    internal static string DocumentationLine(AcdFile file)
+    {
+        string doc = file.Application.AttrValueStr("documentation", "");
+        if (doc.Length == 0)
+            return "";
+        if (Unresolved(doc))
+            throw new NotSupportedException("The documentation of the application is an expression ($(...) or @(...)); its value is the row R15-12t2 of the review (B09 WP112u).");
+        return EmbossStrFmt.Wrap(doc, 75) + "\n";
+    }
+
     /// <summary>
     /// <c>acdHelp</c>: the text the program writes to the error stream for <c>-help</c>. <paramref name="file"/> holds the defaults as the command line left them (<c>acdDef</c>); <paramref name="codes"/> is the text of
     /// <c>codes.english</c> (null = the run has none: a help text that needs a code is the O-15 case).
@@ -447,6 +458,8 @@ internal static partial class EmbossAcdHelp
             throw Expression(node, "help");
         return msg;
     }
+
+    internal static (string Kind, bool Gaps) SeqTypeInfo(string type) => SeqTypeSummary(type);
 
     private static (string Kind, bool Gaps) SeqTypeSummary(string type)
     {

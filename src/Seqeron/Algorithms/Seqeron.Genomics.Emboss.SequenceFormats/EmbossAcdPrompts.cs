@@ -1,0 +1,532 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Port of the EMBOSS 6.6.0 AJAX / NUCLEUS libraries (library source files carry the GNU Lesser General Public License, version 2.1 or later).
+// Part of Seqeron.Genomics.Emboss.SequenceFormats, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
+// This file is NOT covered by the MIT licence of the other Seqeron assemblies.
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Seqeron.Genomics.Emboss.SequenceFormats;
+
+/// <summary>
+/// The prompts of the ACD library for a run without <c>-auto</c> (B09 WP112u, F479; <c>acdSetAll</c>, <c>acdIsRequired</c>, <c>acdUserGet</c>, <c>acdPrompt*</c> of <c>ajacd.c</c>): the items of the ACD file are set in the order of the
+/// file; an item that is required (not on the command line, <c>standard</c> true or, with <c>-options</c>, <c>additional</c> true) is asked for with the message of its code, prompt, information, standard prompt or help
+/// (<c>"%S [%S]: "</c> with the default of the reply) and answered from the standard input. The prose of the messages is the text of the ACD file of the run and of <c>acd/codes.english</c>, <c>acd/knowntypes.standard</c> (owner decision O-15).
+/// Only the end of the standard input is answered here: <c>Error: Unable to get reply from user - end of standard input</c>, status 1.
+/// </summary>
+internal static partial class EmbossAcdPrompts
+{
+    private static NotSupportedException Unsupported(string what) => new($"The prompts of the ACD library (B09 WP112u): {what}.");
+
+    /// <summary><c>ajStrCutComments</c> and the table of <c>acdReadKnowntype</c>: the description (the fourth column) of a known type, by its name in lower case with blanks for underscores.</summary>
+    internal static Dictionary<string, string> ReadKnownTypes(string text)
+    {
+        var table = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r');
+            int hash = line.IndexOf('#', StringComparison.Ordinal);
+            if (hash >= 0)
+                line = line[..hash];
+            if (line.Trim(' ', '\t').Length == 0)
+                continue;
+            string[] f = line.Split('|', 4);
+            if (f.Length < 4)
+                continue;
+            table[Excess(f[0]).Replace('_', ' ')] = Excess(f[3]);
+        }
+
+        return table;
+    }
+
+    /// <summary><c>ajStrRemoveWhiteExcess</c>.</summary>
+    private static string Excess(string s) => Regex.Replace(s.Trim(' ', '\t', '\n', '\r'), @"[ \t\n\r]+", " ");
+
+    private sealed class State(EmbossAcdArgs parsed, string program, Dictionary<string, string>? codes, Dictionary<string, string>? knownTypes)
+    {
+        public readonly Dictionary<string, int> Counts = [];
+        public int OutFiles;
+        public int OtherInputs;
+        public AcdValues Values { get; set; } = null!;
+
+        public EmbossAcdArgs Parsed => parsed;
+        public string Program => program;
+
+        public Dictionary<string, string> Codes => codes ?? throw Unsupported("the coded texts are third-party prose of the file acd/codes.english, which the files of the run must hold (owner decision O-15)");
+
+        public string? KnownType(AcdNode node)
+        {
+            string known = node.AttrValue("knowntype") ?? "";
+            if (known.Length == 0)
+                return null;
+            if (knownTypes is null)
+                throw Unsupported("the descriptions of the known types are third-party prose of the file acd/knowntypes.standard, which the files of the run must hold (owner decision O-15)");
+            return knownTypes.TryGetValue(known, out string? d) ? d : null;
+        }
+
+        public int Next(string function) => Counts[function] = Counts.GetValueOrDefault(function) + 1;
+    }
+
+    /// <summary>
+    /// The prompts of the run: null when no prompt ends the run (the items are all answered by the command line and the defaults), else the result of the program that stopped at the first prompt (the standard input is empty).
+    /// </summary>
+    internal static EmbossRunResult? Run(AcdFile acd, EmbossAcdArgs parsed, IReadOnlyDictionary<string, string> files, bool options, string? stdin, string doc)
+    {
+        files.TryGetValue("acd/codes.english", out string? codesText);
+        files.TryGetValue("acd/knowntypes.standard", out string? knownText);
+        var state = new State(parsed, acd.Program, codesText is null ? null : EmbossAcdHelp.ReadCodes(codesText), knownText is null ? null : ReadKnownTypes(knownText));
+        state.Values = new AcdValues(acd, parsed, "acd/" + acd.Program + ".acd", name => parsed.NamedValue(name), files);
+        try
+        {
+            return Items(acd, parsed, state, options, stdin, doc);
+        }
+        catch (EmbossAcdDieException e)
+        {
+            return new EmbossRunResult("", doc + EmbossRunResult.Join(e.Messages), 1, new Dictionary<string, string>());
+        }
+    }
+
+    private static EmbossRunResult? Items(AcdFile acd, EmbossAcdArgs parsed, State state, bool options, string? stdin, string doc)
+    {
+        foreach (var node in acd.List)
+        {
+            if (!node.IsQtype || node.Assoc || node.Level == AcdLevel.Appl || IsGeneral(acd, node))
+                continue;
+            string std = StdPrompt(state, node);
+            bool defined = parsed.Raw(node.Name) is not null;
+            bool required = !defined && Required(state, node, options);
+            if (state.Values.Warnings.Count > 0)
+                throw Unsupported("a warning of an expression of the ACD file (row WP112w)");
+            if (required)
+            {
+                string reply = ReplyDefault(state, node);
+                string menu = Menu(state, node);
+                string message = Message(state, node, std);
+                string prompt = reply.Length > 0 ? $"{message} [{reply}]: " : $"{message}: ";
+                if (!string.IsNullOrEmpty(stdin))
+                    throw Unsupported("the replies of the standard input (row WP112w)");
+                return new EmbossRunResult("", doc + menu + prompt + "Error: Unable to get reply from user - end of standard input\n", 1, new Dictionary<string, string>());
+            }
+
+            if (!defined && node.Type!.Name is "sequence" or "seqall" or "seqset" or "seqsetall" && !SequenceNullOk(state, node))
+            {
+                // acdSetSeq without a value that is not required: the empty USA is read (ajSeqRead fails) and acdBadVal dies without a prompt
+                string def = node.DefStr![AcdNode.DefDefault];
+                if (def.Length > 0)
+                    throw Unsupported("a default USA of a sequence item that is not required (row WP112w)");
+                return new EmbossRunResult("", doc + $"Error: Failed to open filename ''\nError: Unable to read sequence ''\nDied: {state.Program} terminated: Bad value for '-{node.Name}' and no prompt\n", 1, new Dictionary<string, string>());
+            }
+
+            if (defined)
+            {
+                var asked = ReadInput(state, node, doc);
+                if (asked is not null)
+                    return asked;
+            }
+
+            if (node.Type!.Name is "outfile" or "seqout" or "seqoutall" or "seqoutset" or "align" or "report" or "featout" && !NullDefault(node))
+                state.OutFiles++;          // acdOutFilename counts every output item it names
+        }
+
+        return null;
+    }
+
+    /// <summary>An item of an input type given on the command line: the sequence is read (the first input names the outputs); <c>-sask</c> asks for begin, end and reverse.</summary>
+    private static EmbossRunResult? ReadInput(State s, AcdNode node, string doc)
+    {
+        string type = node.Type!.Name;
+        if (type is "sequence" or "seqall")
+        {
+            s.Values.ReadSequence(node);
+            return Ask(s, node, doc);
+        }
+
+        if (type is "seqset" or "seqsetall" or "infile" or "features" or "datafile" or "matrix" or "matrixf" or "codon" or "cpdb" or "dirlist" or "filelist" or "regexp" or "scop" or "pattern" or "properties" or "frequencies" or "discretestates" or "distances" or "tree" or "text" or "url" or "xml" or "obo" or "refseq" or "resource" or "taxon" or "variation")
+            s.OtherInputs++;
+        return null;
+    }
+
+    /// <summary><c>sask</c>: after the sequence is read the program asks for the begin, the end and (a nucleotide sequence) the reverse strand, with the replies <c>start</c>, <c>end</c> and <c>N</c>.</summary>
+    private static EmbossRunResult? Ask(State s, AcdNode node, string doc)
+    {
+        string? given = s.Parsed.RawAssoc(node.Name, "sask");
+        bool ask;
+        if (given is not null)
+        {
+            ask = AcdFile.ToBool(given, out bool b) && b;
+        }
+        else
+        {
+            string def = AssocDefault(node, "sask") ?? "";
+            ask = def.Length > 0 && AcdFile.ToBool(def, out bool b) && b;
+        }
+
+        if (!ask)
+            return null;
+        if (node.Type!.Name != "sequence")
+            throw Unsupported("-sask of a sequence stream (row WP112w)");
+        string prompt = null!;
+        if (s.Parsed.RawAssoc(node.Name, "sbegin") is null)
+            prompt = "     Begin at position [start]: ";
+        else if (s.Parsed.RawAssoc(node.Name, "send") is null)
+            prompt = "       End at position [end]: ";
+        else if (s.Values.Calculated(node, "nucleic") == "Y")
+            prompt = "        Reverse strand [N]: ";
+        if (prompt is null)
+            return null;
+        return new EmbossRunResult("", doc + prompt + "Error: Unable to get reply from user - end of standard input\n", 1, new Dictionary<string, string>());
+    }
+
+    private static bool IsGeneral(AcdFile acd, AcdNode node) => acd.List.IndexOf(node) < acd.List.FindIndex(n => n.Level == AcdLevel.Appl);
+
+    /// <summary><c>acdIsRequired</c>: the attributes <c>standard</c> / <c>additional</c> are resolved in place (<c>acdVarResolve</c>).</summary>
+    private static bool Required(State s, AcdNode node, bool options)
+    {
+        var def = node.DefStr;
+        if (def is null)
+            return false;
+        if (def[AcdNode.DefStandard].Length > 0)
+        {
+            def[AcdNode.DefStandard] = s.Values.Resolve(node, def[AcdNode.DefStandard]);
+            if (!AcdFile.ToBool(def[AcdNode.DefStandard], out bool b))
+                throw new EmbossAcdDieException([$"Error: File acd/{s.Program}.acd line {node.LineNum}: Bad standard flag {def[AcdNode.DefStandard]}\n"]);
+            return b;
+        }
+
+        if (options && def[AcdNode.DefAdditional].Length > 0)
+        {
+            def[AcdNode.DefAdditional] = s.Values.Resolve(node, def[AcdNode.DefAdditional]);
+            if (!AcdFile.ToBool(def[AcdNode.DefAdditional], out bool b))
+                throw new EmbossAcdDieException([$"Error: File acd/{s.Program}.acd line {node.LineNum}: Bad additional flag {def[AcdNode.DefAdditional]}\n"]);
+            return b;
+        }
+
+        return false;
+    }
+
+    private static bool SequenceNullOk(State s, AcdNode node)
+    {
+        string v = node.AttrValueStr("nullok", "N");
+        if (AcdValues.HasReference(v))
+            v = s.Values.Resolve(node, v);
+        return AcdFile.ToBool(v, out bool b) && b;
+    }
+
+    /// <summary><c>acdListPrompt</c> / <c>acdSelectPrompt</c>: the header and the menu that precede the prompt of a list item.</summary>
+    private static string Menu(State s, AcdNode node)
+    {
+        string type = node.Type!.Name;
+        if (type is not ("list" or "select"))
+            return "";
+        var sb = new StringBuilder();
+        string header = node.AttrValueStr("header", "");
+        if (header.Length > 0)
+            sb.Append(header).Append('\n');
+        string delim = node.AttrValueStr("delimiter", ";");
+        string values = s.Values.Resolve(node, node.AttrValueStr("value", node.AttrValueStr("values", "")));
+        if (values.Length == 0)
+            throw Unsupported("the known values of a list (row WP112w)");
+        string[] lines = Tokens(values, delim);
+        if (type == "select")
+        {
+            int n = 0;
+            foreach (string line in lines)
+                sb.Append($"  {++n,5} : {line.Trim(' ', '\t', '\n', '\r')}\n");
+            return sb.ToString();
+        }
+
+        string codeDelim = node.AttrValueStr("codedelimiter", ":");
+        int margin = 8;
+        var parts = new List<(string Code, string Desc)>();
+        foreach (string line in lines)
+        {
+            string[] cd = line.Split(codeDelim[0], 2);
+            string code = cd[0].Trim(' ', '\t', '\n', '\r');
+            string desc = cd.Length > 1 ? cd[1].Trim(' ', '\t', '\n', '\r') : "";
+            margin = Math.Max(margin, code.Length);
+            parts.Add((code, desc));
+        }
+
+        foreach (var (code, desc) in parts)
+            sb.Append("  ").Append(code.PadLeft(margin)).Append(" : ").Append(desc).Append('\n');
+        return sb.ToString();
+    }
+
+    /// <summary><c>ajStrTokenNextFind</c>: the pieces between delimiter characters (an empty piece is skipped).</summary>
+    private static string[] Tokens(string text, string delim) => text.Split(delim.ToCharArray(), StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary><c>acdUserGet</c>: the message of the prompt.</summary>
+    private static string Message(State s, AcdNode node, string std)
+    {
+        var def = node.DefStr!;
+        string msg;
+        if (def[AcdNode.DefCode].Length > 0)
+            msg = s.Codes.TryGetValue(def[AcdNode.DefCode], out string? c) ? c : "";
+        else if (def[AcdNode.DefPrompt].Length > 0)
+            msg = def[AcdNode.DefPrompt];
+        else if (def[AcdNode.DefInfo].Length > 0)
+            msg = def[AcdNode.DefInfo];
+        else if (std.Length > 0)
+            msg = std;
+        else if (def[AcdNode.DefHelp].Length > 0)
+            msg = def[AcdNode.DefHelp];
+        else if (s.Codes.TryGetValue("def" + node.Type!.Name, out string? coded))
+            msg = $"-{node.Name} : {coded}";
+        else
+            msg = $"-{node.Name} : enter {node.Type.Name} value";
+        return AcdValues.HasReference(msg) ? s.Values.Resolve(node, msg) : msg;
+    }
+
+    /// <summary><c>acdReplyInit*</c>: the default of the reply (the text in brackets).</summary>
+    private static string ReplyDefault(State s, AcdNode node)
+    {
+        string d = node.DefStr![AcdNode.DefDefault];
+        if (d.Length > 0)
+            return AcdValues.HasReference(d) ? s.Values.Resolve(node, d) : d;
+
+        switch (node.Type!.Name)
+        {
+            case "integer":
+                return "0";
+            case "float":
+                return "0.0";
+            case "boolean" or "toggle":
+                return "N";
+            case "string" or "list" or "range" or "pattern" or "sequence" or "seqall" or "seqset" or "seqsetall" or "infile" or "features":
+                return "";
+            case "outfile" or "seqout" or "seqoutall" or "seqoutset" or "align" or "report" or "featout":
+                return OutputName(s, node);
+            case "directory":
+                return NullDefault(node) ? "" : ".";
+            case "codon":
+                return s.Values.Resolve(node, node.AttrValueStr("name", ""));
+            case "graph" or "xygraph":
+                return NullDefault(node) ? "" : s.Parsed.NamedValue("GRAPHICS") ?? "x11";
+            default:
+                throw Unsupported($"the default of the reply of an item of type '{node.Type.Name}' (row WP112w)");
+        }
+    }
+
+    /// <summary><c>acdOutFilename</c>: the default name of an output item (the name of the item, the name saved from the input, <c>outfile</c>, then the extension).</summary>
+    private static string OutputName(State s, AcdNode node)
+    {
+        if (s.OtherInputs > 0)
+            throw Unsupported("the default name of an output that follows an input that is no sequence (row WP112w)");
+        if (s.Parsed.Raw("odirectory") is not null || s.Parsed.Raw("stdout") is not null)
+            throw Unsupported("the output directory and -stdout change the default name of an output (row WP112w)");
+        string name, ext;
+        string type = node.Type!.Name;
+        if (type == "outfile")
+        {
+            name = node.AttrValueStr("name", "");
+            ext = node.AttrValueStr("extension", "");
+        }
+        else if (type == "report" || type == "align")
+        {
+            string p = type == "report" ? "r" : "a";
+            name = AssocDefault(node, p + "name") ?? "";
+            ext = AssocDefault(node, p + "extension") ?? "";
+        }
+        else if (type == "featout")
+        {
+            name = AssocDefault(node, "ofname") ?? node.AttrValueStr("name", "");
+            ext = AssocDefault(node, "offormat") ?? node.AttrValueStr("extension", "");
+            if (ext.Length == 0)
+                ext = "gff";
+        }
+        else
+        {
+            name = AssocDefault(node, "osname") ?? node.AttrValueStr("name", "");
+            ext = AssocDefault(node, "osextension") ?? node.AttrValueStr("extension", "");
+            if (ext.Length == 0)
+                ext = AssocDefault(node, "osformat") ?? "";
+            if (ext.Length == 0)
+                ext = "fasta";
+        }
+
+        if (NullDefault(node))
+            return "";
+        if (name.Length > 0)
+            name = Word(name);
+        else if (s.Parsed.SavedInputName is not null)
+            name = EmbossOutPath.DefaultBaseName(s.Parsed.SavedInputName, s.Parsed.SavedInputSpec ?? "");
+        else
+            name = "outfile";
+        if (s.OutFiles == 0 && ext.Length == 0)
+            ext = s.Program;
+        if (ext.Length == 0)
+            ext = "out" + (s.OutFiles + 1);
+        return name + "." + ext;
+    }
+
+    private static bool NullDefault(AcdNode node)
+    {
+        bool nullok = AcdFile.ToBool(node.AttrValueStr("nullok", "N"), out bool nb) && nb;
+        bool nulldefault = AcdFile.ToBool(node.AttrValueStr("nulldefault", "N"), out bool db) && db;
+        return nullok && nulldefault;
+    }
+
+    /// <summary><c>ajStrFmtWord</c>: the first word.</summary>
+    private static string Word(string s)
+    {
+        s = s.TrimStart(' ', '\t', '\n', '\r');
+        int i = s.IndexOfAny([' ', '\t', '\n', '\r']);
+        return i < 0 ? s : s[..i];
+    }
+
+    private static string? AssocDefault(AcdNode node, string token)
+    {
+        for (var pa = node.AssocQuals; pa is not null && pa.Assoc; pa = pa.Next)
+        {
+            if (pa.Token == token)
+                return pa.DefStr![AcdNode.DefDefault].Length > 0 ? pa.DefStr[AcdNode.DefDefault] : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>The standard prompt of the type (<c>acdPrompt*</c>; the counter of the function decides "Second", "Third", ...); the functions are called for every item, whether it is prompted or not.</summary>
+    private static string StdPrompt(State s, AcdNode node)
+    {
+        string type = node.Type!.Name;
+        string function = type switch
+        {
+            "sequence" or "seqall" or "seqset" or "seqsetall" => "Seq",
+            "seqout" or "seqoutall" or "seqoutset" => "Seqout",
+            "infile" => "Infile",
+            "outfile" => "Outfile",
+            "align" => "Align",
+            "report" => "Report",
+            "featout" => "Featout",
+            "features" => "Features",
+            "graph" or "xygraph" => "Graph",
+            "codon" => "Codon",
+            "directory" => "Directory",
+            _ => "",
+        };
+        if (function.Length == 0)
+            return "";
+        var def = node.DefStr!;
+        string known = s.KnownType(node) ?? "";
+        bool hasKnown = s.KnownType(node) is not null;
+        int count = s.Next(function);
+        string result;
+        switch (function)
+        {
+            case "Seq":
+                result = SeqPrompt(node, type, known, hasKnown, count, def, false);
+                break;
+            case "Seqout":
+                result = SeqPrompt(node, type, known, hasKnown, count, def, true);
+                break;
+            default:
+                result = Standard(function, known, hasKnown, count, def);
+                break;
+        }
+
+        if (def[AcdNode.DefDefault].Length == 0 && (node.AttrValue("nullok") ?? "").Length > 0)
+            result += " (optional)";
+        return result;
+    }
+
+    private static string SeqPrompt(AcdNode node, string type, string known, bool hasKnown, int count, string[] def, bool output)
+    {
+        var (kind, gaps) = SeqTypeSummary(node.AttrValue("type") ?? "");
+        bool aligned = false;
+        if (type.StartsWith(output ? "seqoutset" : "seqset", StringComparison.Ordinal))
+        {
+            string a = node.AttrValueStr("aligned", "");
+            if (a.Length > 0)
+                aligned = AcdFile.ToBool(a, out bool b) && b;
+        }
+
+        var alt = new StringBuilder();
+        if (known.Length > 0)
+            alt.Append(known).Append(' ');
+        if (kind.Length > 0)
+            alt.Append(kind).Append(' ');
+        alt.Append(output ? "output sequence" : "sequence");
+        string s = alt.ToString();
+        if (type is "seqset" or "seqoutset")
+        {
+            s += " set";
+            if (aligned)
+                s = "(aligned) " + s;
+        }
+        else if (type == "seqsetall")
+        {
+            s += " set(s)";
+            if (aligned)
+                s = "(aligned) " + s;
+        }
+        else if (type is "seqall" or "seqoutall")
+        {
+            s += "(s)";
+            if (gaps)
+                s = "(gapped) " + s;
+        }
+        else if (gaps)
+        {
+            s = "(gapped) " + s;
+        }
+
+        if (hasKnown)
+            return def[AcdNode.DefPrompt].Length > 0 ? "" : s;
+        return Alt(def, count, output ? s : "Input " + s, s);
+    }
+
+    private static string Ordinal(int count, string text) => count switch
+    {
+        2 => "Second " + text,
+        3 => "Third " + text,
+        _ => throw Unsupported("the fourth and later prompt of one kind prints the address of a counter (%d of a pointer in acdPromptStandard): not a defined text"),
+    };
+
+    private static string Alt(string[] def, int count, string first, string alt)
+    {
+        if (def[AcdNode.DefPrompt].Length > 0)
+            return "";
+        return count == 1 ? first : Ordinal(count, alt);
+    }
+
+    private static string Standard(string function, string known, bool hasKnown, int count, string[] def)
+    {
+        (string plain, string suffixCheck, string appendIfMissing, string appendIfPresent) = function switch
+        {
+            "Infile" => ("input file", " file", " file", ""),
+            "Outfile" => ("output file", " output", " output file", " file"),
+            "Align" => ("output alignment", " output", " output alignment", " alignment"),
+            "Report" => ("output report", " output", " output report", " report"),
+            "Featout" => ("features output", " features", " output", " output"),
+            "Features" => ("input feature table", " feature table", " feature table", ""),
+            "Graph" => ("graph type", " graph", " graph", ""),
+            "Codon" => ("Codon usage file", " file", " file", ""),
+            "Directory" => ("Directory of input files", " directory", " directory", ""),
+            _ => throw Unsupported("the standard prompt of '" + function + "'"),
+        };
+        if (hasKnown)
+        {
+            string text = known;
+            if (function is "Outfile" or "Align" or "Report")
+                text += known.EndsWith(suffixCheck, StringComparison.Ordinal) ? appendIfPresent : appendIfMissing;
+            else if (function == "Featout")
+                text += (known.EndsWith(suffixCheck, StringComparison.Ordinal) ? " features" : "") + " output";
+            else if (!known.EndsWith(suffixCheck, StringComparison.Ordinal))
+                text += appendIfMissing;
+            return def[AcdNode.DefPrompt].Length > 0 ? "" : text;
+        }
+
+        if (def[AcdNode.DefPrompt].Length > 0)
+            return "";
+        string withCount = count switch
+        {
+            1 => EmbossAcdHelp.Title(plain),
+            2 or 3 => Ordinal(count, plain),
+            _ => throw Unsupported("the fourth and later prompt of one kind prints the address of a counter (%d of a pointer in acdPromptStandard): not a defined text"),
+        };
+        if (function == "Features")
+            withCount = withCount.Length > 0 ? withCount : plain;
+        return withCount;
+    }
+
+    private static (string Kind, bool Gaps) SeqTypeSummary(string type) => EmbossAcdHelp.SeqTypeInfo(type);
+}
