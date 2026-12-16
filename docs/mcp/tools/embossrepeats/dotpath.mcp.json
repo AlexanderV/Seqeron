@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run(\"dotpath\")",
   "docRef": "Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Dotpath.cs",
-  "description": "EMBOSS 6.6.0 dotpath: the exact word matches of two sequences (wordSize residues or more) reduced to the minimal set of non-overlapping matches (the longest match first, the parts of the others that lie in its dead zone cut away) and drawn as the lines of a dot plot, with the whole set in red first when overlaps is true; a box with ticks and the names of the sequences unless boxit is false. The picture is the data file of -graph data; the text of the tool result is that file dotpath1.dat. The devices that draw with plplot are not ported. The ported program is refused (ArgumentException) with the message the program prints when it dies, and on the 20 recorded inputs on which the installed program ends in a segmentation fault (a first sequence shorter than the word size: the program reduces a list it never built). VERIFICATION: standard output, error stream, exit status and the data file equal to the installed dotpath 6.6.0 on 340 recorded runs (198 with exit status 0, 122 refused by the program itself, 20 refused for the signal) of every option (B09 F428). B09 WP110c, F428.",
+  "description": "EMBOSS 6.6.0 dotpath: the exact word matches of two sequences (wordSize residues or more) reduced to the minimal set of non-overlapping matches (the longest match first, the parts of the others that lie in its dead zone cut away) and drawn as the lines of a dot plot, with the whole set in red first when overlaps is true; a box with ticks and the names of the sequences unless boxit is false. The picture is the data file of -graph data; the text of the tool result is that file dotpath1.dat. The graph parameter names the device (data by default). Devices: data (default), bedgraph, none, and the plplot devices ps (postscript), cps (colourps), hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek (tek4107t), tekt (tektronics), xterm and x11 (xwindows); the file of a plplot device is returned in the files (a binary file as text of its bytes, latin-1), the terminal devices tek, tekt and xterm write their codes to the text of the result and every page prompt is answered with a line feed, x11 stops with \"Can't open display\" as the program does without a display; the Hershey font files plxtnd5.fnt and plstnd5.fnt of the plplot library (third-party data, owner decision O-16) must be among files. The ported program is refused (ArgumentException) with the message the program prints when it dies, and on the 20 recorded inputs on which the installed program ends in a segmentation fault (a first sequence shorter than the word size: the program reduces a list it never built). VERIFICATION: standard output, error stream, exit status and the data file equal to the installed dotpath 6.6.0 on 340 recorded runs (198 with exit status 0, 122 refused by the program itself, 20 refused for the signal) of every option (B09 F428). B09 WP110c, F428.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -47,6 +47,10 @@
       "graphQualifiers": {
         "type": "string",
         "description": "Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -gdirectory DIR (the picture is written as the data file of -graph data; -goutfile NAME names it NAME1.dat)."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The graph device (-graph; -xygraph of dottup with stretch): data (default), none or a plplot device (ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm, x11; the Hershey font files plxtnd5.fnt and plstnd5.fnt must be among files)."
       },
       "files": {
         "type": "object",

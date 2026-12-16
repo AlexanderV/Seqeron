@@ -32,6 +32,7 @@ EMBOSS 6.6.0 plotcon: plots the similarity of a multiple alignment along its len
 | `sequenceFormat` | string | No | The input format (-sformat); default: the program finds the format. |
 | `qualifiers` | string | No | Sequence input qualifiers as typed after the sequence on the command line: -sbegin -send -sreverse, -slower -supper, -snucleotide -sprotein, -sid name, -sdbname db, -squick, -iquery query, -ioffset bytes. |
 | `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -goutfile NAME -gdirectory DIR. |
+| `graph` | string | No | The graph device (-graph): data (default), none or a plplot device (ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm, x11; the Hershey font files plxtnd5.fnt and plstnd5.fnt must be among files). |
 | `files` | object | No | More files by name (file name -> text) that the program may read (a matrix file, a file named by a USA, @file). |
 
 ## Output Schema
