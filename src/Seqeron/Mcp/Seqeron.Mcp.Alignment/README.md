@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **106 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **108 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -60,6 +60,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `local_align_affine` | Local pairwise alignment with affine gap costs (Smith-Waterman 1981 with Gotoh 1982 gaps): a gap of length k scores gapOpen + k·gapExtend; … |
 | `local_align_top_n` | Waterman-Eggert (1987) top-N NON-INTERSECTING local alignments (EMBOSS matcher -alternatives / lalign declumping): best alignment, then the best one sharing no aligned residue pair with it, ... up to `maxAlignments` of score >= `minScore`; linear or `affine` gaps, scalar or `matrix` scoring. |
 | `local_align_zscore` | Shuffle Z-score of the best local score (EMBOSS prss / FASTA idea; seeded). `local_align`, `local_align_affine` and `water_align` also report bit score, E-value and P-value with `significance` (BLAST+ statistics: Spouge E-value for the NCBI protein matrices, length-adjusted Karlin-Altschul for blastn). |
+| `blastp_significance` | Every HSP (score, bit score, E-value) of `blastp -comp_based_stats 0/1/2/3` (BLOSUM62, 11 gap-cost pairs): composition-based statistics through the B10 engine; byte-equal to BLAST+ 2.12.0 on 320 pairs x 4 modes. |
+| `tblastn_sum_statistics` | Sum statistics of several HSPs of one subject as `tblastn -sum_stats true` (BlastSumStatistics linking); blastp has none. |
 | `pairwise_aligner` | Bio.Align.PairwiseAligner of Biopython 1.88: global / local / **fogsaa**, the **wildcard** letter, matrix or scalar scoring, the twelve gap scores by name, strand `-`; score, algorithm, warnings and every optimal alignment. |
 | `alignment_counts` | Bio.Align `alignment.counts(scoring)` of an alignment of any number of sequences: identities, mismatches, positives, gaps by side / direction / opened / extended and the scores. |
 | `alignment_operation` | The operations of Bio.Align's Alignment object on an alignment given by its block coordinates: shape, rows, slices `[rows, cols]`, aligned, indices, inverse_indices, frequencies, substitutions, reverse_complement, sort, add, map, mapall, from_same_reference, parse_printed, text. |

@@ -75,11 +75,12 @@ public static class BlastProteinExtension
     /// <paramref name="minSubjectLength"/> is kept for compatibility and unused: a BLAST database search always uses <see cref="CutoffSubjectLength"/>.
     /// </summary>
     public static Parameters ComputeParameters(int queryLength, long minSubjectLength, long dbLength, double expect, bool sumStatistics,
-        BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0)
+        BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0, long cutoffSubjectLength = CutoffSubjectLength,
+        int gapOpen = ProteinAligner.DefaultGapOpen, int gapExtend = ProteinAligner.DefaultGapExtend)
     {
         var u = ungapped ?? new BlastUngappedKarlin.Block(UngappedLambda, UngappedK, 0.401);
-        var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
-        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        var gapped = BlastStatistics.GetBlosum62GappedParameters(gapOpen, gapExtend);
+        var spouge = BlastStatistics.GetBlosum62SpougeParameters(gapOpen, gapExtend);
         double ln2 = Math.Log(2);
         int gapTrigger = (int)((GapTriggerBits * ln2 + u.LogK) / u.Lambda);
         int xInit = (int)Math.Ceiling(UngappedXDropBits * ln2 / u.Lambda);
@@ -92,7 +93,7 @@ public static class BlastProteinExtension
         // 10 / 3 = 3. It does not depend on the contigs. (-subject FASTA searches use s_MultiSeqGetMinLength = max(real minimum, 10) and the per-
         // subject statistics of BLAST_OneSubjectUpdateParameters; they are not modelled: 7 of the 110 biased cases differ between -db and -subject.)
         // Measured earlier: E_c(S) = Spouge(S + 1; m, n = 3, db = total / 3) reproduces the score at which a weak HSP appears as -evalue is raised.
-        long n = CutoffSubjectLength;
+        long n = cutoffSubjectLength;
         int cutoffMax = SpougeEtoS(cutoffStretch * expect, spouge, gapped.Lambda, queryLength, n, dbLength);
         int cutoff = cutoffMax;
         if (sumStatistics)
@@ -268,7 +269,7 @@ public static class BlastProteinExtension
             }
         }
         // score_compare_match: score desc, s_start asc, length desc, q_start asc
-        result.Sort((a, b) =>
+        StableSort(result, (a, b) =>
         {
             int c = b.Score.CompareTo(a.Score);
             if (c != 0) return c;
@@ -447,7 +448,8 @@ public static class BlastProteinExtension
     /// ungapped HSP that is not contained in an earlier gapped HSP; kept when the score reaches <see cref="Parameters.GappedCutoff"/>.
     /// Word hits must be in subject-scan order (subject offset ascending, then query offset ascending).
     /// </summary>
-    public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window, Parameters p)
+    public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window, Parameters p,
+        int gapOpen = ProteinAligner.DefaultGapOpen, int gapExtend = ProteinAligner.DefaultGapExtend)
     {
         byte[] q = Codes(query), s = Codes(subject);
         var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff);
@@ -460,7 +462,7 @@ public static class BlastProteinExtension
                 continue;
             int qOff = StartForGappedAlignment(q, s, ih.QStart, ih.Length, ih.SStart, ih.Length);
             int sOff = ih.SHit + (qOff - ih.QHit);
-            var h = GappedAlign(q, s, qOff, sOff, p.GappedXDrop, traceback: false);
+            var h = GappedAlign(q, s, qOff, sOff, p.GappedXDrop, traceback: false, null, gapOpen, gapExtend);
             if (h.Score < p.GappedCutoff) continue;
             h.QSeed = qOff; h.SSeed = sOff; h.Frame = frame; h.Subject = s;
             list.Add(h);
@@ -619,10 +621,28 @@ public static class BlastProteinExtension
     /// not; biased-corpus case 41). The master text of <c>blast_hits.c</c> that was opened compares <c>hsp-&gt;subject.frame</c> in this function, so that
     /// comparison was added after 2.12.0; the engine follows the installed binary. The preliminary lists are per frame, so the omission only acts in the traceback.
     /// </summary>
+    /// <summary>
+    /// The sort of the C library <c>qsort</c> the BLAST code calls (glibc's merge sort): elements that compare equal keep their order
+    /// (<see cref="List{T}.Sort(Comparison{T})"/> is an unstable introsort: two HSPs of equal score and extent but different gapped
+    /// starts, which the common-endpoint purge keeps one of, would be exchanged).
+    /// </summary>
+    internal static void StableSort<T>(List<T> list, Comparison<T> comparison)
+    {
+        var items = list.ToArray();
+        var order = new int[items.Length];
+        for (int i = 0; i < order.Length; i++) order[i] = i;
+        Array.Sort(order, (a, b) =>
+        {
+            int c = comparison(items[a], items[b]);
+            return c != 0 ? c : a.CompareTo(b);
+        });
+        for (int i = 0; i < order.Length; i++) list[i] = items[order[i]];
+    }
+
     private static void PurgeCommonEndpoints(List<Hsp> list)
     {
         if (list.Count == 0) return;
-        list.Sort((x, y) =>
+        StableSort(list, (x, y) =>
         {
             int c = x.QStart.CompareTo(y.QStart);
             if (c != 0) return c;
@@ -638,7 +658,7 @@ public static class BlastProteinExtension
         for (int i = 0; i < list.Count; i++)
             while (i + 1 < list.Count && list[i].QStart == list[i + 1].QStart && list[i].SStart == list[i + 1].SStart)
                 list.RemoveAt(i + 1);
-        list.Sort((x, y) =>
+        StableSort(list, (x, y) =>
         {
             int c = x.QEnd.CompareTo(y.QEnd);
             if (c != 0) return c;
@@ -672,18 +692,19 @@ public static class BlastProteinExtension
     /// score; each HSP not contained in an earlier one (by sign of the subject frame only, as in <c>s_HSPIsContained</c>) is realigned
     /// with traceback from its gapped start with the final X-drop; common-endpoint HSPs are purged and contained HSPs removed.
     /// </summary>
-    public static List<Hsp> Traceback(string query, IReadOnlyList<Hsp> preliminary, Parameters p)
+    public static List<Hsp> Traceback(string query, IReadOnlyList<Hsp> preliminary, Parameters p,
+        int gapOpen = ProteinAligner.DefaultGapOpen, int gapExtend = ProteinAligner.DefaultGapExtend)
     {
         byte[] q = Codes(query);
         var ordered = preliminary.ToList();
-        ordered.Sort(CompareByScore);
+        StableSort(ordered, CompareByScore);
         var done = new List<Hsp>();
         var tree = new HspTree();
         foreach (var hsp in ordered)
         {
             if (tree.Contains(hsp.QStart, hsp.QEnd, hsp.SStart, hsp.SEnd, hsp.Score, hsp.Frame))
                 continue;
-            var t = GappedAlign(q, hsp.Subject, hsp.QSeed, hsp.SSeed, p.FinalXDrop, traceback: true);
+            var t = GappedAlign(q, hsp.Subject, hsp.QSeed, hsp.SSeed, p.FinalXDrop, traceback: true, null, gapOpen, gapExtend);
             t.QSeed = hsp.QSeed; t.SSeed = hsp.SSeed; t.Frame = hsp.Frame; t.Subject = hsp.Subject;
             done.Add(t);
             tree.Add(t);
@@ -692,7 +713,7 @@ public static class BlastProteinExtension
         // Blast_HSPReevaluateWithAmbiguitiesGapped runs only for index >= extra_start (the HSPs cut by a non-purging
         // Blast_HSPListPurgeHSPsWithCommonEndpoints); for protein programs purge is forced, extra_start == hspcnt, so no HSP is re-evaluated.
         var kept = new List<Hsp>(done);
-        kept.Sort(CompareByScore);
+        StableSort(kept, CompareByScore);
         var final = new List<Hsp>();
         tree.Reset();
         foreach (var h in kept)

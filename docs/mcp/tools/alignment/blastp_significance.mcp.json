@@ -1,0 +1,108 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "toolName": "blastp_significance",
+ "serverName": "Alignment",
+ "version": "1.0.0",
+ "stability": "stable",
+ "methodId": "AlignmentSignificance.BlastpSignificance",
+ "docRef": "Seqeron.Genomics.Alignment/AlignmentSignificance.Blast.cs",
+ "description": "Every HSP that NCBI BLAST+ 2.12 `blastp -db -seg no -soft_masking false -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3` reports for one protein query against subject proteins (BLOSUM62), with the score, bit score and E-value exactly as blastp prints them (byte for byte over 1 280 pair/mode oracle cases). Mode 0 = no adjustment (the E-value of local_align_affine significance=true), 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix, so the score changes for compositionally biased pairs. The database length is the sum of the subject lengths. Gap costs: BLOSUM62 existence 11/10/9/12/13 with extension 1, or 11/10/9/8/7/6 with extension 2. Subjects are `id:SEQUENCE` strings.",
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "query": {
+    "type": "string",
+    "description": "Query protein sequence."
+   },
+   "subjects": {
+    "type": "array",
+    "description": "Subject proteins as `id:SEQUENCE` strings (the database; its length is the sum of their lengths).",
+    "items": {
+     "type": "string"
+    }
+   },
+   "compBasedStats": {
+    "type": "integer",
+    "description": "-comp_based_stats: 0 none, 1 scale the matrix, 2 conditional adjustment (default), 3 unconditional adjustment.",
+    "default": 2
+   },
+   "eValue": {
+    "type": "number",
+    "description": "-evalue threshold (default 10).",
+    "default": 10
+   },
+   "gapOpen": {
+    "type": "integer",
+    "description": "-gapopen (positive BLAST convention, default 11).",
+    "default": 11
+   },
+   "gapExtend": {
+    "type": "integer",
+    "description": "-gapextend (positive BLAST convention, default 1).",
+    "default": 1
+   }
+  },
+  "required": [
+   "query",
+   "subjects"
+  ]
+ },
+ "outputSchema": {
+  "type": "object",
+  "properties": {
+   "hsps": {
+    "type": "array"
+   },
+   "count": {
+    "type": "integer"
+   },
+   "compositionBasedStatistics": {
+    "type": "integer"
+   },
+   "eValueThreshold": {
+    "type": "number"
+   },
+   "gapOpen": {
+    "type": "integer"
+   },
+   "gapExtend": {
+    "type": "integer"
+   },
+   "databaseLength": {
+    "type": "integer"
+   }
+  },
+  "required": [
+   "hsps",
+   "count",
+   "compositionBasedStatistics",
+   "eValueThreshold",
+   "gapOpen",
+   "gapExtend",
+   "databaseLength"
+  ]
+ },
+ "errors": [
+  {
+   "code": 1001,
+   "message": "Query is required / a subject is not of the form id:SEQUENCE / no subject"
+  },
+  {
+   "code": 1002,
+   "message": "compBasedStats outside 0-3 / gap costs without a BLOSUM62 statistics row"
+  }
+ ],
+ "examples": [
+  {
+   "name": "Composition-biased pair",
+   "input": {
+    "query": "VDIRMMVV...",
+    "subjects": [
+     "s1:DTTEDEDE..."
+    ],
+    "compBasedStats": 2
+   },
+   "output": "one HSP, score 72 (mode 0: 250), E-value 2.6644e-06, as blastp 2.12.0"
+  }
+ ]
+}

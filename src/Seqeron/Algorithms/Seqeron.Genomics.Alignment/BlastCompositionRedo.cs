@@ -23,7 +23,8 @@ public static class BlastCompositionRedo
     /// <param name="GappedLambda">Unscaled gapped λ (BLOSUM62 11/1: 0.267).</param>
     /// <param name="CutoffScoreMin">Hit-saving <c>cutoff_score_min</c> (unscaled), used when <paramref name="SumStatistics"/> is on; otherwise the cut-off is 1.</param>
     /// <param name="SumStatistics"><c>do_sum_stats</c>.</param>
-    public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics);
+    public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics,
+        int GapOpen = ProteinAligner.DefaultGapOpen, int GapExtend = ProteinAligner.DefaultGapExtend, bool TranslatedSubject = true);
 
     /// <summary>One alignment realigned with the adjusted matrix (absolute 0-based coordinates in the translated frame, exclusive ends).</summary>
     public sealed class Aligned
@@ -66,8 +67,8 @@ public static class BlastCompositionRedo
         var workspace = new BlastCompositionAdjustment.Workspace();
         var matrix = new int[BlastCompositionAdjustment.AlphabetSize, BlastCompositionAdjustment.AlphabetSize];
         double lambdaScaled = settings.GappedLambda / ScalingFactor;
-        int open = (int)Math.Round(ProteinAligner.DefaultGapOpen * (double)ScalingFactor, MidpointRounding.AwayFromZero);
-        int ext = (int)Math.Round(ProteinAligner.DefaultGapExtend * (double)ScalingFactor, MidpointRounding.AwayFromZero);
+        int open = (int)Math.Round(settings.GapOpen * (double)ScalingFactor, MidpointRounding.AwayFromZero);
+        int ext = (int)Math.Round(settings.GapExtend * (double)ScalingFactor, MidpointRounding.AwayFromZero);
         int xdrop = (int)Math.Max(BlastProteinExtension.FinalXDropBits * Math.Log(2) / lambdaScaled, 0);
         int cutoffS = settings.SumStatistics ? settings.CutoffScoreMin * ScalingFactor : 1;
         int qLen = query.Length;
@@ -94,6 +95,13 @@ public static class BlastCompositionRedo
         }
         windows = [.. windows.OrderBy(w => w.Frame).ThenBy(w => w.Begin).ThenBy(w => w.End)];
         var joined = new List<Window>();
+        if (!settings.TranslatedSubject)
+        {
+            // s_WindowsFromProteinAligns: one window over the whole subject holds every alignment (in the order of the incoming list)
+            var whole = new Window { Begin = 0, End = frameProteins[prelim[0].Frame].Length, Frame = prelim[0].Frame };
+            foreach (var w in windows) whole.Aligns.AddRange(w.Aligns);
+            windows = [whole];
+        }
         for (int k = 0; k < windows.Count; k++)
         {
             var w = windows[k];
@@ -107,7 +115,7 @@ public static class BlastCompositionRedo
             }
             else joined.Add(w);
         }
-        foreach (var w in joined) w.Aligns.Sort(CompareAlign);
+        foreach (var w in joined) BlastProteinExtension.StableSort(w.Aligns, CompareAlign);
         joined = [.. joined.OrderBy(w => w.Begin).ThenBy(w => w.End).ThenBy(w => w.Frame)];
 
         foreach (var window in joined)
@@ -118,6 +126,7 @@ public static class BlastCompositionRedo
             bool nearIdentical = true, oldNearIdentical = false;
             int numAdjustments = 0;
             int hspIndex = 0;
+            var rule = BlastCompositionAdjustment.Rule.DontAdjust;
             foreach (var inAlign in window.Aligns)
             {
                 if (hspIndex == 0 || subjectMaybeBiased)
@@ -131,15 +140,23 @@ public static class BlastCompositionRedo
                 }
                 if (!IsContained(inAlign, results, lambdaScaled))
                 {
-                    var (left, right) = BlastCompositionAdjustment.GetCompositionRange(subject!, subject!.Length,
-                        inAlign.SStart - window.Begin, inAlign.SEnd - window.Begin);
-                    var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject.AsSpan(left, right - left));
-                    int failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length,
-                        info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out var rule, out _);
-                    numAdjustments++;
+                    int failed = 0;
+                    // redo_alignment.c: a translated subject recomposes for every alignment (the composition range follows the alignment); a
+                    // protein subject adjusts for the first alignment and again only when the near-identical status changes
+                    if (settings.TranslatedSubject || hspIndex == 0 || nearIdentical != oldNearIdentical)
+                    {
+                        int left = 0, right = subject!.Length;
+                        if (settings.TranslatedSubject)
+                            (left, right) = BlastCompositionAdjustment.GetCompositionRange(subject!, subject!.Length,
+                                inAlign.SStart - window.Begin, inAlign.SEnd - window.Begin);
+                        var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject.AsSpan(left, right - left));
+                        failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length,
+                            info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out rule, out _);
+                        numAdjustments++;
+                    }
                     if (failed == 0)
                     {
-                        var h = BlastProteinExtension.GappedAlign(queryData, subject, inAlign.Source!.QSeed, inAlign.Source.SSeed - window.Begin, xdrop,
+                        var h = BlastProteinExtension.GappedAlign(queryData, subject!, inAlign.Source!.QSeed, inAlign.Source.SSeed - window.Begin, xdrop,
                             traceback: true, matrix, open, ext);
                         if (h.Script != null && h.Score >= cutoffS)
                         {

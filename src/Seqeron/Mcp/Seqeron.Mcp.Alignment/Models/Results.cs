@@ -40,6 +40,31 @@ public record AlignmentSignificanceDto(double BitScore, double EValue, double PV
 /// <param name="Seed">Seed of the shuffles.</param>
 public record AlignmentZScoreResult(int Score, double Mean, double StandardDeviation, double ZScore, int Shuffles, int Seed);
 
+/// <summary>One HSP of <c>blastp_significance</c>.</summary>
+/// <param name="SubjectId">Subject identifier.</param>
+/// <param name="QueryStart">1-based first query residue.</param>
+/// <param name="QueryEnd">1-based last query residue.</param>
+/// <param name="SubjectStart">1-based first subject residue.</param>
+/// <param name="SubjectEnd">1-based last subject residue.</param>
+/// <param name="Score">Raw score as blastp prints it.</param>
+/// <param name="BitScore">Bit score.</param>
+/// <param name="EValue">E-value.</param>
+/// <param name="Identities">Identical aligned pairs.</param>
+/// <param name="Positives">Positive-scoring aligned pairs.</param>
+/// <param name="Columns">Alignment length.</param>
+public record BlastpHspDto(string SubjectId, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd, int Score, double BitScore, double EValue, int Identities, int Positives, int Columns);
+
+/// <summary>Result of <c>blastp_significance</c>: the HSPs blastp reports under one -comp_based_stats mode.</summary>
+public record BlastpSignificanceResult(BlastpHspDto[] Hsps, int Count, int CompositionBasedStatistics, double EValueThreshold, int GapOpen, int GapExtend, long DatabaseLength);
+
+/// <summary>One HSP of <c>tblastn_sum_statistics</c>: the E-value of its linked set and the size of that set (0: dropped by the pre-link E-value filter).</summary>
+/// <param name="EValue">E-value (-1 marks an HSP dropped by the pre-link filter).</param>
+/// <param name="SetSize">Number of HSPs of the set.</param>
+public record LinkedHspDto(double EValue, int SetSize);
+
+/// <summary>Result of <c>tblastn_sum_statistics</c>.</summary>
+public record SumStatisticsResult(LinkedHspDto[] Hsps, int LinkedSets, int GapOpen, int GapExtend);
+
 /// <summary>List of alignments (local Waterman–Eggert top-N, local / global co-optimal enumeration), in the order found.</summary>
 public record LocalAlignmentListResult(AlignmentResultDto[] Alignments, int Count);
 
