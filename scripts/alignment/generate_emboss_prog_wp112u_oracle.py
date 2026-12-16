@@ -200,7 +200,7 @@ SUPPLY_FILES = {'n.fa': '>seqa first\nACGTACGTAGCTAGCTAGCATCGATCGATCGATCGACTAGCT
 REPLY_OK = {'integer', 'float', 'boolean', 'toggle', 'string', 'list', 'select', 'range', 'pattern', 'sequence', 'seqall', 'seqset', 'seqsetall', 'infile', 'features', 'outfile', 'seqout', 'seqoutall', 'seqoutset', 'align', 'report', 'featout', 'directory', 'codon', 'graph', 'xygraph'}
 INPUT_SEQ = {'sequence', 'seqall', 'seqset', 'seqsetall'}
 OUTPUT_NAMED = {'outfile', 'seqout', 'seqoutall', 'seqoutset', 'align', 'report', 'featout'}
-NEEDS_DATA = {'patmatmotifs', 'newseq'}              # patmatmotifs reads the PROSITE data of the installation; newseq with an unset -name (row WP112w)
+NEEDS_DATA = {'patmatmotifs', 'newseq', 'shuffleseq'}              # patmatmotifs reads the PROSITE data of the installation; newseq with an unset -name (row WP112w); shuffleseq writes a random order (not repeatable)
 OUTPUT_ALL = OUTPUT_NAMED | {'align', 'report', 'featout', 'graph', 'xygraph'}
 
 
@@ -276,10 +276,13 @@ def supply(rnd, e):
     return None
 
 
-def gen_prompt(rnd, i, gdir, progs):
+def gen_prompt(rnd, i, gdir, progs, real=False):
     prog = progs[i % len(progs)]
     j = i // len(progs)
-    files, entries = A.synth(rnd, prog, p_flip=rnd.choice([0.0, 0.0, 0.1, 0.25]), p_code=0.08, p_prompt=0.35)
+    if real:
+        files, entries = {}, A.structure(prog)           # the installed ACD file of the reference program (owner decision O-15: its prose is not stored)
+    else:
+        files, entries = A.synth(rnd, prog, p_flip=rnd.choice([0.0, 0.0, 0.1, 0.25]), p_code=0.08, p_prompt=0.35)
     items = items_of(entries)
     flags = [[], ['-noauto'], ['-options'], ['-noauto', '-options']][j] if j < 4 else rnd.choice([[], ['-noauto'], ['-options'], ['-noauto', '-options'], ['-options']])
     options = '-options' in flags
@@ -317,7 +320,15 @@ def gen_prompt(rnd, i, gdir, progs):
             args = list(flags)                       # the program reads a data file of the installation (the port does not have it): the first prompt instead
         for f, text in SUPPLY_FILES.items():
             files[f] = text
-    return args, files, {'prog': prog, 'auto': False, 'acdroot': True}
+    return args, files, {'prog': prog, 'auto': False, 'acdroot': not real}
+
+
+def gen_real(rnd, i, gdir, progs):
+    """the installed ACD file of the reference program (owner decision O-15: the rows store the hash and the length of the error stream, not its text): -help and the prompts"""
+    j = i // len(progs)
+    if j < 2:
+        return [['-help'], ['-help', '-verbose']][j], {}, {'prog': progs[i % len(progs)], 'auto': False, 'acdroot': False}
+    return gen_prompt(rnd, i, gdir, progs, real=True)
 
 
 SRC_KINDS = {'boolean', 'toggle', 'integer', 'float', 'string', 'list'}
@@ -400,7 +411,7 @@ def gen_attr(rnd, i, gdir, progs):
     return state['args'], files, {'prog': prog, 'auto': False, 'acdroot': True}
 
 
-GROUPS = {'acdhelp': gen_help, 'acdprompt': gen_prompt, 'acdattr': gen_attr}
+GROUPS = {'acdhelp': gen_help, 'acdprompt': gen_prompt, 'acdattr': gen_attr, 'acdreal': gen_real}
 
 
 def run_group(group, family, out, per_program, seed):
@@ -408,6 +419,26 @@ def run_group(group, family, out, per_program, seed):
     gen = GROUPS[group]
     sys.argv = [sys.argv[0], out, str(per_program * len(progs)), str(seed)]
     L.main(progs[0], lambda rnd, i, gdir: gen(rnd, i, gdir, progs), per_program * len(progs), seed)
+    if group == 'acdreal':
+        hash_streams(out)
+
+
+def hash_streams(out):
+    """owner decision O-15: the error stream of a run with the installed ACD file holds its prose; the row keeps the SHA-256 and the length of the stream, the number of its lines and the text of the lines that the library prints itself"""
+    import gzip, hashlib, json
+    rows = [json.loads(line) for line in gzip.open(out, 'rt')]
+    for r in rows:
+        err = r.pop('err')
+        raw = err.encode('utf-8', 'surrogateescape')
+        r['err_sha256'] = hashlib.sha256(raw).hexdigest()
+        r['err_len'] = len(raw)
+        r['err_lines'] = err.count('\n')
+        r['err_class'] = 'help' if 'Standard (Mandatory) qualifiers' in err or 'General qualifiers' in err else 'prompt-eof' if 'Error: Unable to get reply from user - end of standard input' in err else 'died' if 'Died:' in err else 'text' if err else 'empty'
+        r['err_died'] = [ln for ln in err.split('\n') if ln.startswith('Died: ')]
+        r['real'] = True
+    with gzip.open(out, 'wt', compresslevel=9) as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=True) + '\n')
 
 
 if __name__ == '__main__':

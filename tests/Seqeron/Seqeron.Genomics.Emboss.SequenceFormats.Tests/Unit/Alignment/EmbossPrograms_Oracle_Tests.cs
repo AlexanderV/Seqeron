@@ -56,7 +56,32 @@ public class EmbossPrograms_Oracle_Tests
     private static readonly string[] Groups = ["acdsquick", "acdvar", "acdfun"];
 
     // the groups of B09 WP112u (F478 - F480): -help (acdhelp_<family>.u), the prompts (acdprompt_<family>.u) and the attribute values of the ACD files (acdattr_<family>.u); every row holds a synthetic ACD directory (owner decision O-15)
-    private static readonly string[] Wp112uGroups = ["acdhelp", "acdprompt", "acdattr"];
+    private static readonly string[] Wp112uGroups = ["acdhelp", "acdprompt", "acdattr", "acdreal"];
+
+    // owner decision O-15: the text of the ACD files of the reference programs is third-party prose and is not stored; the sets acdreal_<family>.u hold the hash and the length of the error stream of runs with the INSTALLED ACD files,
+    // and the test reads those files from the installation of the reference programs (skipped, with this message, when the installation is not on the machine)
+    private const string InstalledAcdDirectory = "/usr/share/EMBOSS/acd";
+
+    private static void AddInstalledAcdFiles(Dictionary<string, string> files, string program)
+    {
+        string path = Path.Combine(InstalledAcdDirectory, program + ".acd");
+        if (!File.Exists(path))
+            Assert.Ignore($"The installation of the reference programs ({InstalledAcdDirectory}) is not on this machine: the ACD files of the installed programs are third-party text that is not part of the repository (owner decision O-15), the rows of this set need them.");
+        files["acd/" + program + ".acd"] = File.ReadAllText(path);
+        files["acd/codes.english"] = File.ReadAllText(Path.Combine(InstalledAcdDirectory, "codes.english"));
+        files["acd/knowntypes.standard"] = File.ReadAllText(Path.Combine(InstalledAcdDirectory, "knowntypes.standard"));
+    }
+
+    // the error stream of a run with the installed ACD file equals the recorded one by length, SHA-256, number of lines and class (the text itself holds the prose of the ACD file and is not stored)
+    private static string RealStreamDifference(string stderr, JsonElement row)
+    {
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(stderr);
+        string sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        if (bytes.Length == row.GetProperty("err_len").GetInt32() && sha == row.GetProperty("err_sha256").GetString())
+            return "";
+        string head = stderr.Length > 160 ? stderr[..160] : stderr;
+        return $"the error stream has {bytes.Length} bytes and {stderr.Count(c => c == '\n')} lines (SHA-256 {sha[..12]}), the recorded one {row.GetProperty("err_len").GetInt32()} bytes, {row.GetProperty("err_lines").GetInt32()} lines, class {row.GetProperty("err_class").GetString()}; it begins '{head.Replace("\n", "|")}' (checked against the installed ACD file)";
+    }
 
     private static bool IsGroupSet(string program) => Groups.Concat(["acdrun"]).Concat(Wp112uGroups).Any(g => program.StartsWith(g + "_", StringComparison.Ordinal));
 
@@ -208,6 +233,9 @@ public class EmbossPrograms_Oracle_Tests
             var files = new Dictionary<string, string>();
             foreach (var p in j.GetProperty("files").EnumerateObject())
                 files[p.Name] = p.Value.GetString()!;
+            bool real = j.TryGetProperty("real", out var realFlag) && realFlag.ValueKind == JsonValueKind.True;
+            if (real)
+                AddInstalledAcdFiles(files, program.StartsWith("acdreal_", StringComparison.Ordinal) ? j.GetProperty("prog").GetString()! : program.Split('.')[0]);
             int rc = j.GetProperty("rc").GetInt32();
             bool refusal = j.GetProperty("hang").GetBoolean() || rc < 0;
             string id = $"row {j.GetProperty("id")} [{string.Join(' ', args)}]";
@@ -243,10 +271,12 @@ public class EmbossPrograms_Oracle_Tests
                     why = $"exit status {r.ExitCode} expected {rc}" + (r.ExitCode != 0 ? $" (error stream: {r.Stderr.Replace('\n', '|')})" : "");
                 else if (r.Stdout != j.GetProperty("out").GetString())
                     why = "standard output differs at " + FirstDifference(r.Stdout, j.GetProperty("out").GetString()!);
-                else if (r.Stderr != j.GetProperty("err").GetString())
+                else if (!real && r.Stderr != j.GetProperty("err").GetString())
                     why = $"error stream '{r.Stderr.Replace("\n", "|")}' expected '{j.GetProperty("err").GetString()!.Replace("\n", "|")}'";
                 else if (!expectedFiles.SequenceEqual(new SortedDictionary<string, string>(r.Files.ToDictionary(k => k.Key, k => k.Value), StringComparer.Ordinal)))
                     why = $"files {string.Join(",", r.Files.Keys)} expected {string.Join(",", expectedFiles.Keys)} (or their text differs{FilesDifference(r.Files, expectedFiles)})";
+                if (why.Length == 0 && real)
+                    why = RealStreamDifference(r.Stderr, j);
                 if (why.Length > 0)
                     failures.Add($"{id}: {why}");
                 else
