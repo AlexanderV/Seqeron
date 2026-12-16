@@ -616,7 +616,7 @@ Oracles (real velveth / velvetg 1.2.10): `velvet_polyA_loop_real_oracle.py` (51 
 | `Fuzz_ReadUsage_IsConsistent` (3 seeds x 15 sets) | used + unused = reads; ids ascending, unique, in range |
 
 MCP (`Seqeron.Mcp.Alignment.Tests.VelvetMultiKToolsTests`, 8 tests): `kMax` / `kStep` delegate to the core and report the last hash length, no `HashLengths` for a single k, `kStep` without `kMax` / the older model / `kMax` not above the first hash length throw; `runReport` delegates to the core, is off by default, throws with `kMax` or the older model.
-Updated expectations (F1190): the Python transcription corpora `tourbus_explicit_oracle` (11 of 300 rows), `velvet_readorder_oracle` (2 of 150) and `velvet_readstarts_oracle` (2 of 150) were recomputed by `tools/review/oracles/B10/refresh_tourbus_header_corpora.py` after `tourbus_explicit_oracle.Corrected` took the real binary's `slowToFastMapping[-1]` behaviour; the tests `ExplicitTourBus_NodesArcsMergesAndKmers_MatchTheCTranscription_300Cases`, `ReadOrderGraph_NodesArcOrderCoverageAndTourBus_MatchTheCTranscription_150Cases` and `ReadStarts_ThroughTheTourBus_ConcatenationAndClipping_MatchTheCTranscription_150Cases` keep their assertions.
+F1190 variants: the three Python-transcription corpora keep their guarded rows for the default (published text) and have `*_binary` twins recomputed by `tools/review/oracles/B10/refresh_tourbus_header_corpora.py` (11 of 300, 2 of 150, 2 of 150 rows changed); `ExplicitTourBus_NodesArcsMergesAndKmers_MatchTheCTranscription_300Cases`, `ReadOrderGraph_NodesArcOrderCoverageAndTourBus_MatchTheCTranscription_150Cases` and `ReadStarts_ThroughTheTourBus_ConcatenationAndClipping_MatchTheCTranscription_150Cases` run both (`binary` = opt-in `emulatePackagedVelvetgUnguardedRead`); the real-binary classes of R14c run the opt-in, and `AuditRepro_WithoutTheOptIn_IsThePublishedTextsResult` asserts the default (59 + 64 bp).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14c).
 
 
@@ -644,11 +644,13 @@ Oracles: `tools/review/oracles/B10/spades_pe_oracle.py` (independent Python tran
 | `LaGapAnalyzer_FindsTheOverlap_OfTheLocalAlignment` (4 cases) | exact, one substitution, one insertion, one deletion in a 20-base overlap: -20, -20, -21, -19 with no trimming (hand-derived from the optimal local alignment and the identity / flank rules) |
 | `LaGapAnalyzer_RejectsLowIdentityAndNoOverlap` | every third base changed (identity < 0.9) and an unrelated edge: invalid |
 | `CompositeGapAnalyzer_FarGapsPass_NegativeGapWithoutOverlapIsRejected_NearGapGetsTheArtificialGap` | above the may-overlap threshold the gap is kept, no overlap gives `max(gap, 10)`, below `must_overlap` invalid |
+| `DijkstraGapCloser_UniquePath_ClosesTheGapWithTheGraphEdges` | hand-derived: A -> B -> C with a non-final gap A..C: the unique path B is inserted, gaps 0; a final gap and a polisher bound below the path length leave the path alone |
+| `DijkstraGapCloser_Bubble_KeepsTheGap_CommonPrefixIsInserted_BridgeEdgeIsInserted` | hand-derived: a bubble keeps the gap (no common prefix, no 300+ edge); A -> P -> {B1, B2} -> C inserts P and leaves the gap `max(k + 10, 20)` = 20; A -> {X1, X2} -> D (400) -> {Y1, Y2} -> C inserts the bridge D with gaps 20 and 30 |
 | `ExtendSpadesPaths_Guards_AndEmptyInputs` | null guard, empty reads |
-| `PathExtend_NoScaffolding_HasNoGapsAndNoLoopTraversal` | `Scaffolding = false`: no N, no gaps |
+| `PathExtend_NoScaffolding_HasNoGaps_OnTheCoverageGapRows` | `Scaffolding = false` on the coverage-gap rows: no N, no gaps (they come only from the scaffolding extender there) |
 | `PathExtend_ScaffoldingFindsTheOverlapOfAGappedGenome` | scaffolding joins the contigs of a coverage-gap row; without it they stay apart |
 
-Fuzz (`AssemblySpadesPathExtendFuzzTests`, 2 tests): 24 random genomes (repeats, inverted repeats, holes) with one or two simulated libraries: deterministic, every canonical edge on a scaffold path, every contig a piece of a scaffold (either strand), gap-free paths spell the concatenation of their edges, no N without scaffolding; 400 random SSW pairs: coordinates inside the sequences, score <= matches.
+Fuzz (`AssemblySpadesPathExtendFuzzTests`, 2 tests): 10 random genomes (repeats, inverted repeats, holes) with one or two simulated libraries: deterministic, every canonical edge on a scaffold path, every contig a piece of a scaffold (either strand), gap-free paths spell the concatenation of their edges, no N in the contigs with or without scaffolding; 400 random SSW pairs: coordinates inside the sequences, score <= matches.
 
 MCP (`Seqeron.Mcp.Alignment.Tests.SpadesAssemblyTests`): `EstimateSpadesPaths_Binding_DelegatesToCore` (options bound, validation, empty reads), `ToolRegistrationContractTests` (tool `estimate_spades_paths`).
 

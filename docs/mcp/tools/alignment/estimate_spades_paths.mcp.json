@@ -86,7 +86,7 @@
       },
       "scaffolding": {
         "type": "boolean",
-        "description": "use_scaffolder + scaffolder.enabled (default true): scaffolding extender, loop traversal and N-filled gaps."
+        "description": "use_scaffolder + scaffolder.enabled (default true): scaffolding extender and loop traversal (stretches of N can still come from the loop resolver and the polisher)."
       },
       "singleThreshold": {
         "type": "number",

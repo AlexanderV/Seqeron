@@ -40,7 +40,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default false): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the sorted-sequence numbering. |
 | `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
 | `gapCloserEnabled` | boolean | No | gap_closer_enable (default true). |
-| `scaffolding` | boolean | No | use_scaffolder + scaffolder.enabled (default true): scaffolding extender, loop traversal and N-filled gaps. |
+| `scaffolding` | boolean | No | use_scaffolder + scaffolder.enabled (default true): scaffolding extender and loop traversal (stretches of N can still come from the loop resolver and the polisher). |
 | `singleThreshold` | number | No | extension_options.single_threshold (default 0.1). |
 | `weightThreshold` | number | No | extension_options.weight_threshold (default 0.5). |
 | `priorityCoefficient` | number | No | extension_options.priority_coeff (default 1.5). |

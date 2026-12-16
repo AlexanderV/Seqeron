@@ -10,7 +10,7 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 public sealed record SpadesPathExtendOptions
 {
-    /// <summary><c>use_scaffolder</c> and <c>scaffolder.enabled</c> (true): the scaffolding extender over the scaffolding index (<c>SmoothingDistanceEstimator</c>) joins path ends with gaps or overlaps; false = no scaffolding extender, no loop traversal and gaps are not broken.</summary>
+    /// <summary><c>use_scaffolder</c> and <c>scaffolder.enabled</c> (true): the scaffolding extender over the scaffolding index (<c>SmoothingDistanceEstimator</c>) joins path ends with gaps or overlaps; false = no scaffolding extender and no loop traversal (stretches of N can still come from the loop resolver of tandem repeats and from the polisher).</summary>
     public bool Scaffolding { get; init; } = true;
 
     /// <summary><c>normalize_weight</c> (true).</summary>
@@ -196,7 +196,7 @@ public static partial class SequenceAssembler
         var scaffolds = SortOutput(g, contigPaths, Describe);
 
         int minOverlap = options.BreakGapsOnly ? 0 : g.K;
-        var broken = options.Scaffolding ? BreakScaffolds(g, contigPaths, minOverlap) : contigPaths;
+        var broken = BreakScaffolds(g, contigPaths, minOverlap);
         var brokenMap = new PeCoverMap();
         brokenMap.AddPaths(broken, true);
         Deduplicate(g, broken, brokenMap, 0, 0);

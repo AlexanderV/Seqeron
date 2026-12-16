@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// <summary>
 /// Fuzz tests for ASSEMBLY-DBG-001 R14 (SPAdes RepeatResolution / PathExtend, F1120-F1159): random genomes with repeats, inverted repeats and coverage holes, simulated paired libraries (fr / rf, one or two),
 /// random k: the stage never throws, is deterministic, covers every canonical edge by some path, every contig (a broken scaffold) is a substring of a scaffold (either strand), every gap-free path spells the
-/// concatenation of its edges, scaffolding off leaves no stretch of N, and the SSW aligner reports coordinates inside both sequences with a score equal to matches - 3 * mismatches - gap costs bounds.
+/// concatenation of its edges, the contigs hold no N with or without scaffolding, and the SSW aligner reports coordinates inside both sequences with a score not above the number of matches.
 /// </summary>
 [TestFixture]
 public class AssemblySpadesPathExtendFuzzTests
@@ -116,7 +116,7 @@ public class AssemblySpadesPathExtendFuzzTests
             }
 
             var plain = SequenceAssembler.ExtendSpadesPaths(r.Distances, new SpadesPathExtendOptions { Scaffolding = false });
-            Assert.That(plain.Scaffolds.All(s => !s.Sequence.Contains('N')), Is.True, "no scaffolding: no stretch of N");
+            Assert.That(plain.Contigs.All(c => !c.Sequence.Contains('N')), Is.True, "contigs are broken at every stretch of N");
         }
 
         Assert.That(runs, Is.GreaterThanOrEqualTo(6));

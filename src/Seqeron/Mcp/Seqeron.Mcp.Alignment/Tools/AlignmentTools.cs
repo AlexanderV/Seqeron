@@ -1233,7 +1233,9 @@ public class AlignmentTools
         [Description("gap_closer.before_simplify (default false): early_gapcloser between the initial cleaning and the simplification cycle.")] bool gapCloserBeforeSimplify = false,
         [Description("gap_closer.after_simplify (default true): late_gapcloser after the simplification cycle.")] bool gapCloserAfterSimplify = true,
         [Description("Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. Not combinable with bayesHammer.")] SpadesLibraryInput[]? additionalLibraries = null,
-        [Description("driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike.")] bool driverIterationSettings = true)
+        [Description("driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10)
     {
         if (kSizes is null)
             throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
@@ -1260,6 +1262,8 @@ public class AlignmentTools
                 AfterSimplify = gapCloserAfterSimplify,
             },
             DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             ParallelBulgeRemover = parallelBulgeRemover,
             BulgeBufferSize = bulgeBufferSize,
             BulgeBufferCoverageDifference = bulgeBufferCoverageDifference,
@@ -1387,6 +1391,8 @@ public class AlignmentTools
         [Description("SPAdes --careful configuration (default false).")] bool careful = false,
         [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
         [Description("driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
         [Description("gap_closer_enable (default true): the gap closer stages run with the libraries.")] bool gapCloserEnabled = true,
         [Description("min_edge_length_for_is_count (default 0; 900 for --meta): lower bound of the edge length for the insert size estimation; the stage uses max(this, N50 of the edge lengths).")] int minEdgeLengthForInsertSize = 0,
         [Description("de.raw_filter_threshold (default 2): an edge pair needs more than this many read pairs; 0 = no filtering.")] int rawFilterThreshold = 2,
@@ -1403,6 +1409,8 @@ public class AlignmentTools
         {
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
         };
         var pairOptions = new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions
@@ -1451,6 +1459,8 @@ public class AlignmentTools
         [Description("SPAdes --careful configuration (default false).")] bool careful = false,
         [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
         [Description("driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
         [Description("gap_closer_enable (default true): the gap closer stages run with the libraries.")] bool gapCloserEnabled = true,
         [Description("min_edge_length_for_is_count (default 0; 900 for --meta).")] int minEdgeLengthForInsertSize = 0,
         [Description("de.raw_filter_threshold (default 2).")] int rawFilterThreshold = 2,
@@ -1477,6 +1487,8 @@ public class AlignmentTools
         {
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
         };
         var pairOptions = new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions
@@ -1537,8 +1549,10 @@ public class AlignmentTools
         [Description("SPAdes --careful configuration (default false).")] bool careful = false,
         [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
         [Description("driver_iteration_settings (default true = spades.py).")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
         [Description("gap_closer_enable (default true).")] bool gapCloserEnabled = true,
-        [Description("use_scaffolder + scaffolder.enabled (default true): scaffolding extender, loop traversal and N-filled gaps.")] bool scaffolding = true,
+        [Description("use_scaffolder + scaffolder.enabled (default true): scaffolding extender and loop traversal (stretches of N can still come from the loop resolver and the polisher).")] bool scaffolding = true,
         [Description("extension_options.single_threshold (default 0.1).")] double singleThreshold = 0.1,
         [Description("extension_options.weight_threshold (default 0.5).")] double weightThreshold = 0.5,
         [Description("extension_options.priority_coeff (default 1.5).")] double priorityCoefficient = 1.5,
@@ -1564,6 +1578,8 @@ public class AlignmentTools
         {
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
         };
         var peOptions = new global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions
@@ -1694,7 +1710,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]
-    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. correctGraphLocally (localCorrection, default true) runs before every step. velvetNodeGraph (default: true for odd k) runs the whole stage on Velvet's node graph as shortReadPairs.c / scaffold.c / run2.c do (R9-WP1): read-order graph with per-node read starts, connection splay trees turned into lists once per round and updated in place (recenterNode, recenterLocalScaffold, absorbExtensionInScaffold, adjustShortReads), gap markers (N), renumbered nodes, dubious reads, -cov_cutoff (autoCoverageCutoff = auto), contigs = nodes of at least k k-mers; false = the earlier sequence model. Velvet's -reference sequences (references), -longPaired reads (longPairs, longInsertLength), -max_coverage and -conserveLong are modelled on the node graph (R13); the pair branch of projectFromLongRead and the long-read library count as one more Pebble round. Velvet 1.2.10 has no max_gap parameter.")]
+    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. correctGraphLocally (localCorrection, default true) runs before every step. velvetNodeGraph (default: true for odd k) runs the whole stage on Velvet's node graph as shortReadPairs.c / scaffold.c / run2.c do (R9-WP1): read-order graph with per-node read starts, connection splay trees turned into lists once per round and updated in place (recenterNode, recenterLocalScaffold, absorbExtensionInScaffold, adjustShortReads), gap markers (N), renumbered nodes, dubious reads, -cov_cutoff (autoCoverageCutoff = auto), contigs = nodes of at least k k-mers; false = the earlier sequence model. Velvet's -reference sequences (references), -longPaired reads (longPairs, longInsertLength), -max_coverage and -conserveLong are modelled on the node graph (R13); the pair branch of projectFromLongRead and the long-read library count as one more Pebble round. Velvet 1.2.10 has no max_gap parameter. The multi-k driver velveth DIR m,M,s (kMax, kStep; k = m) assembles every hash length m, m+s, ... < M on its own as velvetg does on DIR_k (F1191). runReport returns velvetg's -exportFiltered contigs and -unused_reads usage (F1192).")]
     public static RepeatResolutionResult ResolveRepeatsWithReadPairs(
         [Description("Read pairs {read1, read2} as sequenced (FR).")] ReadPairDto[] pairs,
         [Description("k-mer size (>= 2, odd recommended).")] int k,
@@ -1729,10 +1745,22 @@ public class AlignmentTools
         [Description("Velvet -ins_length_long (> 0); omitted = estimated from the long pairs that lie on one node.")] double? longInsertLength = null,
         [Description("Velvet -ins_length_long_sd (> 0); omitted = insert/10 or the estimated deviation.")] double? longInsertStdDev = null,
         [Description("Velvet -max_coverage (>= 0; omitted = off): nodes whose coverage per k-mer (integer quotient) is above it are removed after the low-coverage removals (removeHighCoverageNodes).")] double? maxCoverage = null,
-        [Description("Velvet -conserveLong yes (default false): the pre-graph tips are not clipped and clipTipsHard keeps every node that carries a passage marker (long read or reference).")] bool conserveLong = false)
+        [Description("Velvet -conserveLong yes (default false): the pre-graph tips are not clipped and clipTipsHard keeps every node that carries a passage marker (long read or reference).")] bool conserveLong = false,
+        [Description("Multi-k driver `velveth DIR m,M,s` (run.c): with kMax set, k is the first hash length m and every k = m, m + step, ... below kMax (exclusive, at most 32) is assembled on its own as velvetg does on DIR_k; an even m is decremented, m above 31 is reduced to 31; node graph only. Contigs / counts of the result are those of the last hash length, the HashLengths list holds every one. Omitted = the single k (default).")] int? kMax = null,
+        [Description("Step s of the multi-k driver (needs kMax): default 2, a non-positive step is replaced by 2 and an odd one incremented (run.c).")] int? kStep = null,
+        [Description("velvetg -exportFiltered yes and -unused_reads yes (F1192; node graph only, not with kMax): the result carries a report with the sequences of the nodes the low- / high-coverage cut-offs removed (lowCoverageContigs.fa, highCoverageContigs.fa; nodes longer than the minimum contig k-mer length, gaps as N, node orientation) and the read usage (usedReadCount of the 'using u/n reads' line, the 1-based ids of UnusedReads.fa). Default false.")] bool runReport = false,
+        [Description("Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default false = the published guarded text. Node graph only.")] bool emulatePackagedVelvetgUnguardedRead = false)
     {
         if (pairs is null)
             throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        if (kStep is not null && kMax is null)
+            throw new ArgumentException("kStep needs kMax (the multi-k driver velveth m,M,s)", nameof(kStep));
+        if (kMax is not null && !velvetNodeGraph.GetValueOrDefault(true))
+            throw new ArgumentException("The multi-k driver is modelled on Velvet's node graph only (velvetNodeGraph true)", nameof(kMax));
+        if (emulatePackagedVelvetgUnguardedRead && velvetNodeGraph == false)
+            throw new ArgumentException("emulatePackagedVelvetgUnguardedRead is modelled on Velvet's node graph only (velvetNodeGraph true)", nameof(emulatePackagedVelvetgUnguardedRead));
+        if (runReport && (kMax is not null || velvetNodeGraph == false))
+            throw new ArgumentException("runReport is modelled on Velvet's node graph only (velvetNodeGraph true) and is not combined with the multi-k driver", nameof(runReport));
         var reads = new List<string>();
         var idx = new List<(int, int)>();
         foreach (var p in pairs)
@@ -1777,11 +1805,28 @@ public class AlignmentTools
             longLibrary = new(longIdx, longInsertLength, longInsertStdDev);
         }
 
+        if (kMax is not null)
+        {
+            var perK = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(
+                reads, libraries, k, kMax, kStep, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff,
+                localCorrection, autoCoverageCutoff, coverageMask, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, emulatePackagedVelvetgUnguardedRead);
+            var entries = perK.Select(x =>
+            {
+                var st = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(x.Contigs, 0);
+                return new RepeatResolutionHashLength(x.K, x.Contigs.ToArray(), x.Contigs.Count, st.LongestContig, st.TotalLength);
+            }).ToArray();
+            var last = entries[^1];
+            return new RepeatResolutionResult(last.Contigs, last.ContigCount, last.LongestContig, last.TotalLength, entries);
+        }
+
+        var runReportObject = runReport ? new global::Seqeron.Genomics.Alignment.VelvetRunReport() : null;
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
             reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection,
-            velvetNodeGraph, autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong);
+            velvetNodeGraph, autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, runReportObject, emulatePackagedVelvetgUnguardedRead);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
-        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
+        var reportDto = runReportObject is null ? null : new VelvetRunReportDto(runReportObject.ReadCount, runReportObject.UsedReadCount, runReportObject.UnusedReadIds.ToArray(),
+            runReportObject.LowCoverageContigs.ToArray(), runReportObject.HighCoverageContigs.ToArray());
+        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength, null, reportDto);
     }
 
     private static global::Seqeron.Genomics.Alignment.ReadPairOrientation Orientation(bool sameStrand) =>

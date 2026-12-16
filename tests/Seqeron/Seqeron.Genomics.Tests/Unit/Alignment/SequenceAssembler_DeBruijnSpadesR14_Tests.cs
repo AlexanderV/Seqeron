@@ -348,6 +348,71 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
         Assert.That(comp.FixGap(l, r, -100), Is.Null, "estimated overlap below must_overlap_threshold");
     }
 
+    // ------------------------------------------------------------------ PathPolisher / DijkstraGapCloser (no real or random row exercises it: hand-derived)
+    private static string Mid(Random rng, int n) => new(Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+
+    /// <summary>Edges v_s + random middle + v_e of the given k-mer length (k = 5: length = 5 + |middle|); both strands.</summary>
+    private static PeCore.PeGraph Bubbles(out Dictionary<string, int> id, params (string Name, string S, string E, int Len)[] edges)
+    {
+        var rng = new Random(7);
+        var seqs = edges.Select(e => (e.Name, Seq: e.S + Mid(rng, e.Len - 5) + e.E)).ToList();
+        var all = seqs.SelectMany(t => new[] { t.Seq, R11.Rc(t.Seq) }).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var idx = all.Select((x, i) => (x, i)).ToDictionary(t => t.x, t => t.i);
+        var list = all.Select((x, i) => new SpadesGraphEdge(i, idx[R11.Rc(x)], x, x.Length - 5, 10.0)).ToList();
+        id = seqs.ToDictionary(t => t.Name, t => idx[t.Seq]);
+        return new PeCore.PeGraph(new SpadesDeGraph(list));
+    }
+
+    private static PeCore.PePath GappedPath(PeCore.PeGraph g, int first, int second, int gap)
+    {
+        var p = new PeCore.PePath(g);
+        p.PushBack(first);
+        p.PushBack(second, new PeCore.Gap(gap, 0, 0, false));
+        return p;
+    }
+
+    private const string V0 = "ACGTA", V1 = "GATCC", V2 = "TTGCA", V3 = "CAGGT", V4 = "AGCTT", V5 = "GGTAC";
+
+    [Test]
+    public void DijkstraGapCloser_UniquePath_ClosesTheGapWithTheGraphEdges()
+    {
+        var g = Bubbles(out var id, ("A", V0, V1, 50), ("B", V1, V2, 40), ("C", V2, V3, 60));
+        var closed = new PeResolve.DijkstraGapCloser(g, 1000).CloseGaps(GappedPath(g, id["A"], id["C"], 100));
+        Assert.That(closed.Edges, Is.EqualTo(new[] { id["A"], id["B"], id["C"] }));
+        Assert.That(closed.Gaps.Select(x => x.Value), Is.EqualTo(new[] { 0, 0, 0 }));
+        // a final gap is left alone
+        var finalGap = new PeCore.PePath(g);
+        finalGap.PushBack(id["A"]);
+        finalGap.PushBack(id["C"], new PeCore.Gap(100));
+        Assert.That(new PeResolve.DijkstraGapCloser(g, 1000).CloseGaps(finalGap).Edges, Is.EqualTo(new[] { id["A"], id["C"] }));
+        // beyond the bound of the polisher nothing is closed
+        Assert.That(new PeResolve.DijkstraGapCloser(g, 30).CloseGaps(GappedPath(g, id["A"], id["C"], 100)).Edges, Is.EqualTo(new[] { id["A"], id["C"] }));
+    }
+
+    [Test]
+    public void DijkstraGapCloser_Bubble_KeepsTheGap_CommonPrefixIsInserted_BridgeEdgeIsInserted()
+    {
+        // A -> {B1, B2} -> C: two paths, no common prefix, no edge of 300+ in all of them: the gap stays
+        var g = Bubbles(out var id, ("A", V0, V1, 50), ("B1", V1, V2, 20), ("B2", V1, V2, 25), ("C", V2, V3, 60));
+        var kept = new PeResolve.DijkstraGapCloser(g, 1000).CloseGaps(GappedPath(g, id["A"], id["C"], 100));
+        Assert.That(kept.Edges, Is.EqualTo(new[] { id["A"], id["C"] }));
+        Assert.That(kept.Gaps[1].Value, Is.EqualTo(100));
+
+        // A -> P -> {B1, B2} -> C: the common prefix P is inserted, the gap after it is max(k + 10, shortest rest) = max(15, 20)
+        var g2 = Bubbles(out var id2, ("A", V0, V1, 50), ("P", V1, V4, 30), ("B1", V4, V2, 20), ("B2", V4, V2, 25), ("C", V2, V3, 60));
+        var prefix = new PeResolve.DijkstraGapCloser(g2, 1000).CloseGaps(GappedPath(g2, id2["A"], id2["C"], 100));
+        Assert.That(prefix.Edges, Is.EqualTo(new[] { id2["A"], id2["P"], id2["C"] }));
+        Assert.That(prefix.Gaps[1].Value, Is.EqualTo(0));
+        Assert.That(prefix.Gaps[2].Value, Is.EqualTo(20));
+        Assert.That(prefix.Gaps[2].IsFinal, Is.False);
+
+        // A -> {X1, X2} -> D (400) -> {Y1, Y2} -> C: the bridge D is inserted with the shortest flanks (20 and 30), at least k + 10
+        var g3 = Bubbles(out var id3, ("A", V0, V1, 50), ("X1", V1, V4, 20), ("X2", V1, V4, 25), ("D", V4, V5, 400), ("Y1", V5, V2, 30), ("Y2", V5, V2, 35), ("C", V2, V3, 60));
+        var bridged = new PeResolve.DijkstraGapCloser(g3, 1000).CloseGaps(GappedPath(g3, id3["A"], id3["C"], 100));
+        Assert.That(bridged.Edges, Is.EqualTo(new[] { id3["A"], id3["D"], id3["C"] }));
+        Assert.That(bridged.Gaps.Select(x => x.Value), Is.EqualTo(new[] { 0, 20, 30 }));
+    }
+
     // ------------------------------------------------------------------ API
     [Test]
     public void ExtendSpadesPaths_Guards_AndEmptyInputs()
@@ -359,7 +424,7 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
     }
 
     [Test]
-    public void PathExtend_NoScaffolding_HasNoGapsAndNoLoopTraversal()
+    public void PathExtend_NoScaffolding_HasNoGaps_OnTheCoverageGapRows()
     {
         foreach (var row in R11.ResourceRows("spades_r14_pe_real.jsonl").Where(r => r.GetProperty("mode").GetString() == "gap").Take(4))
         {
