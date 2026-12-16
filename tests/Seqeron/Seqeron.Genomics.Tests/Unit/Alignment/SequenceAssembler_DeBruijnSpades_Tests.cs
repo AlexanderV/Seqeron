@@ -4,7 +4,7 @@
 //         graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, path_processor.hpp, simplification.info, construction.cpp,
 //         spades_iteration_stage.py), read as text.
 // Oracle: tools/review/oracles/B10/spades_oracle.py (independent edge-object transcription), 130 simulated genomes (repeats, uneven
-//         coverage, 0-2 % errors) embedded as TestData/Assembly/spades_oracle.jsonl.
+//         coverage, 0-2 % errors) embedded as TestData/Assembly/spades_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -15,18 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_DeBruijnSpades_Tests
 {
-    private static List<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());

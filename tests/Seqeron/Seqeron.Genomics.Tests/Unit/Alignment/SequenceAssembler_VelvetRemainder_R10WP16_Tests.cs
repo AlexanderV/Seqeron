@@ -4,7 +4,6 @@
 //   with -exp_cov auto -read_trkg yes -coverage_mask 0|1|2|3|5 (contigs keep Velvet's letter case), long = 30 assemblies with -long reads (Rock Band, -long_mult_cutoff 1-3,
 //   -long_cov_cutoff, -cov_cutoff 0 | auto), longpair = 30 assemblies with -long reads, optional -shortPaired reads (Pebble after Rock Band) and -coverage_mask 0-2.
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -22,8 +21,7 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
 
     private static List<JsonElement> Rows(string kind)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("velvet_remainder_real_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("velvet_remainder_real_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var rows = new List<JsonElement>();
         string? line;
@@ -127,8 +125,7 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
     [Test]
     public void LowCoverageRegions_EqualPythonTranscription_400Cases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("velvet_mask_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("velvet_mask_oracle.jsonl");
         using var reader = new StreamReader(stream);
         int rows = 0, withRegion = 0;
         string? line;

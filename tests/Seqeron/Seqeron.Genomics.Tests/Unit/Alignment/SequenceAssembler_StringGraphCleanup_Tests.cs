@@ -5,7 +5,6 @@
 // Source: SGA src/StringGraph/SGVisitors.cpp, SGSearch.cpp, GraphSearchTree.h, SGAlgorithms.cpp, src/SGA/assemble.cpp.
 // Oracle: tools/review/oracles/B10/string_graph_oracle.py `cleanup` (independent Python transcription).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -14,16 +13,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_StringGraphCleanup_Tests
 {
-    private static IEnumerable<string> ResourceLines(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) yield return line;
-    }
+    private static IEnumerable<string> ResourceLines(string name) => OracleData.ReadLines(name);
 
     private static StringGraphOptions OptionsFrom(JsonElement o) => new()
     {

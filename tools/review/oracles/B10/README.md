@@ -81,3 +81,18 @@ the STATS oracle is QUAST `quast_libs/N50.py`, imported unchanged; the TRIM orac
 | `idba_scaffold_real_oracle.py OUT.jsonl` | ASSEMBLY-DBG-001 (R10-WP18, F970-F971) | REAL idba_ud 1.1.3 on paired reads with a window no read covers: jittered inserts (scaffold.fa frozen) and one fixed insert size (sd = 0: SIGSEGV after "expected coverage", exit status frozen) |
 
 - `bowtie2_heuristic_oracle.py` (R10-WP18, F862): `extend_seeds` applies the `prioritizeSATups` skip of seed hits covered by the extended boundaries of an earlier-ranked hit (`seedExRangeFw_/Rc_`, state `ex_range_fw/rc` per read). The frozen transcription corpora were refreshed by replacing only the rows whose result changed; rows hand-baselined to the real binary (F860: `tie2_25`, `loc7_61`) and the 2000+ base checkpoint corpora (replayed row by row: 15 rows of `bowtie2_ckpt_local_oracle` changed (ckl3_12, 4_17, 5_21, 5_22, 6_26, 7_28..31, 10_42, 11_44, 11_46, 12_50, 14_58, 26_104), the other four checkpoint corpora not) keep their frozen values - the Python transcription does not apply the F860 left-normalisation of gaps, so a full regeneration would undo those baselines.
+
+## Embedded corpus storage (R10-WP4, F830-F834)
+
+The `TestData/**/*.jsonl` oracle corpora are stored and embedded gzip-compressed (`*.jsonl.gz`, 139.7 MB -> 24.2 MB; test
+assembly 150 MB -> ~35 MB). Rules:
+
+- Every oracle script above keeps writing the plain `x.jsonl` named in its usage line (the "writes `TestData/.../x.jsonl`" rows
+  in the table are unchanged). After regenerating, run `python3 -I gzip_corpora.py <repo>/tests/Seqeron/Seqeron.Genomics.Tests/TestData`
+  from this folder: it gzips each plain `x.jsonl` to `x.jsonl.gz` (level 9, mtime 0, no stored name: byte-reproducible), checks the
+  sha256 of the decompressed bytes against the source and removes the plain file. `--manifest OUT.tsv` records `sha256<TAB>path`
+  of the decompressed bytes; `--check OUT.tsv DIR` re-verifies later.
+- Never leave both `x.jsonl` and `x.jsonl.gz` in the tree: the csproj embeds `*.jsonl.gz` only, and the loader resolves a name to one resource.
+- Test code reads corpora only through `tests/Seqeron/Seqeron.Genomics.Tests/Helpers/OracleData.cs`
+  (`Open` / `ReadAllText` / `ReadLines` / `ReadRows`, name = the plain `x.jsonl`; gzip is transparent).
+- Scripts that read an embedded corpus (`bowtie2_real_vs_frozen.py`) accept either form.

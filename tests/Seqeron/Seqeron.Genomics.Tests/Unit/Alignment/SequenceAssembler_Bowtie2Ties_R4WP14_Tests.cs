@@ -5,7 +5,6 @@
 // R4WP10 pair tests), bowtie2_ties_oracle.jsonl (150 reads across homopolymer / di- / trinucleotide repeats with 1-2 nt gaps), bowtie2_onemm_oracle.jsonl
 // (140 reads whose 1-mismatch neighbours are many; 27 carry one N).
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -17,8 +16,7 @@ public class SequenceAssembler_Bowtie2Ties_R4WP14_Tests
 
     private static IEnumerable<(string Ref, string Read, string Name, string? Qual, JsonElement Expected)> Cases(string file)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(file, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(file);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

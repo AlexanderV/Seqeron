@@ -4,7 +4,6 @@
 // Oracle: cutadapt 5.2 qualtrim.nextseq_trim_index / poly_a_trim_index and the cli.py modifier order
 //         (tools/review/oracles/B10/trim_nextseq_polya_oracle.py; corpus TestData/Trim/cutadapt_trim_pipeline.tsv).
 
-using System.Reflection;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
 
@@ -133,9 +132,7 @@ public class SequenceAssembler_ReadTrim_NextSeqPolyA_Tests
     [Test]
     public void TrimReads_MatchesCutadaptPipelineOracle_600Reads()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("cutadapt_trim_pipeline.tsv", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("cutadapt_trim_pipeline.tsv");
         using var reader = new StreamReader(stream);
         int rows = 0;
         string? line;

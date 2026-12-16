@@ -7,7 +7,6 @@
 //         (read as text).
 // Oracle: tools/review/oracles/B10/bayeshammer_oracle.py (independent transcription: 143 cases, single / paired / mixed libraries, every option, 2 iterations, error rows).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -16,18 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_BayesHammer_Tests
 {
-    private static List<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static (List<string> Reads, List<string?> Quals) Side(JsonElement list)
     {

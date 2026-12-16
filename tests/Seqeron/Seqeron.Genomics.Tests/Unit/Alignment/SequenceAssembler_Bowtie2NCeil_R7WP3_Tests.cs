@@ -2,7 +2,6 @@
 // Oracle: tools/review/oracles/B10/bowtie2_heuristic_oracle.py `gen_nceil` (independent transcription of bt2_search.cpp ARG_N_CEIL, aligner_seed_policy.cpp
 // PARSE_FUNC, simple_func.h and scoring.h initPens, read as TEXT): 150 single reads with 0-9 N columns.
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -10,17 +9,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_Bowtie2NCeil_R7WP3_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("bowtie2_nceil_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("bowtie2_nceil_oracle.jsonl");
 
     [Test]
     public void NCeilForms_AndIgnoreQuals_MatchOracle()

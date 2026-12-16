@@ -1,7 +1,7 @@
 // B10 R4-WP10 (F570-F573): Bowtie 2 heuristic read search (opt-in ReadPlacementOptions.Heuristic).
 // Oracle: tools/review/oracles/B10/bowtie2_heuristic_oracle.py, an independent transcription of random_source.h, pat.cpp genRandSeed,
 // random_util.h, aligner_seed.cpp/.h, aligner_sw_driver.cpp/.h, dp_framer.cpp, aln_sink.cpp, unique.h and bt2_search.cpp read as TEXT
-// (nothing of Bowtie 2 compiled or run). Frozen cases: TestData/Assembly/bowtie2_heuristic_oracle.jsonl (220 simulated genomes with
+// (nothing of Bowtie 2 compiled or run). Frozen cases: TestData/Assembly/bowtie2_heuristic_oracle.jsonl.gz (220 simulated genomes with
 // repeats, both strands, mismatches, indels, N, qualities).
 
 using System.Reflection;
@@ -16,9 +16,7 @@ public class SequenceAssembler_Bowtie2Heuristic_R4WP10_Tests
 
     private static IEnumerable<Case> Cases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("bowtie2_heuristic_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("bowtie2_heuristic_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

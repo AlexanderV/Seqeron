@@ -3,7 +3,6 @@
 // indels, random sequences, flanked and two-domain homologs): real `hmmsearch --max` sequence score / bias / envelopes / domain scores and whether
 // default `hmmsearch` (MSV, bias, Viterbi, Forward filters) lists the target.
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
@@ -15,8 +14,7 @@ public class Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests
 
     private static (Dictionary<int, Plan7ProfileHmm> Hmms, List<Target> Targets) Load()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("hmmer_real_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("hmmer_real_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var hmms = new Dictionary<int, Plan7ProfileHmm>();
         var targets = new List<Target>();

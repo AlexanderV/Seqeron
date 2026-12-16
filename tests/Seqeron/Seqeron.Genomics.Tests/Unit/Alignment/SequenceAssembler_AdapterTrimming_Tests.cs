@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md (R3-WP5 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-TRIM-001.md
 // Source: cutadapt src/cutadapt/_align.pyx, adapters.py, modifiers.py, parser.py, cli.py and doc/guide.rst (read as text).
 // Oracle: tools/review/oracles/B10/adapter_trim_oracle.py (independent transcription of Aligner.locate + adapters.py;
-//         600 generated cases embedded as TestData/Assembly/adapter_trim_oracle.jsonl); the guide examples are locked below.
+//         600 generated cases embedded as TestData/Assembly/adapter_trim_oracle.jsonl.gz); the guide examples are locked below.
 
 using System.Reflection;
 using System.Text.Json;
@@ -13,18 +13,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_AdapterTrimming_Tests
 {
-    private static IEnumerable<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static AdapterType TypeOf(string s) => s switch
     {

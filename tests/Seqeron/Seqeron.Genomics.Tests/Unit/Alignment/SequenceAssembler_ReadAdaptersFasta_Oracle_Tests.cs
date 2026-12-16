@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Alignment;
@@ -16,8 +15,7 @@ public class SequenceAssembler_ReadAdaptersFasta_Oracle_Tests
     [Test]
     public void ReadAdaptersFasta_EqualsCutadaptReadAdaptersFasta_OnGeneratedTexts()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("adapters_fasta_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("adapters_fasta_oracle.jsonl");
         using var reader = new StreamReader(stream);
         int cases = 0, errors = 0, unnamed = 0, multi = 0;
         string? line;

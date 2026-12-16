@@ -70,17 +70,7 @@ public class SequenceAssembler_ReferenceQuirks_R10WP18_Tests
         Assert.That(b.Levels[0].Library, Is.EqualTo(a.Levels[0].Library));
     }
 
-    private static List<System.Text.Json.JsonElement> RealRows()
-    {
-        var asm = System.Reflection.Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("idba_scaffold_real_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<System.Text.Json.JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(System.Text.Json.JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<System.Text.Json.JsonElement> RealRows() => OracleData.ReadRows("idba_scaffold_real_oracle.jsonl");
 
     private static string RcN(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => c }).ToArray());
 

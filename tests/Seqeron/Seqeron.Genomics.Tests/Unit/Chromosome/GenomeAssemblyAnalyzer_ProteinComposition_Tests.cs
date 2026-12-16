@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Alignment;
@@ -17,8 +16,7 @@ public class GenomeAssemblyAnalyzer_ProteinComposition_Tests
 {
     private static IEnumerable<JsonElement> Lines(string resource)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(resource, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(resource);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

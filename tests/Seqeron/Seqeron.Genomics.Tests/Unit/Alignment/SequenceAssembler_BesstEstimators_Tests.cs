@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R2-WP7 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-SCAFFOLD-001.md
 // Sources: mathstats 0.2.6.5 param_est.py (stddev_given_d), BESST 2.2.8 libmetrics.py (get_metrics, getdistr), mathstats normal.py (MaxObsDistr).
 // Oracle: tools/review/oracles/B10/besst_estimators_oracle.py — literal transcription of the sources (+ scipy quad cross-check),
-//         240 + 220 cases embedded as TestData/Assembly/besst_stddev_oracle.jsonl and besst_insert_oracle.jsonl.
+//         240 + 220 cases embedded as TestData/Assembly/besst_stddev_oracle.jsonl.gz and besst_insert_oracle.jsonl.
 
 using System.Reflection;
 using System.Text.Json;
@@ -13,17 +13,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_BesstEstimators_Tests
 {
-    private static List<JsonElement> Rows(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
     [Test]
     public void GapObservationStdDev_MatchesBesstAndQuadrature_240Cases()

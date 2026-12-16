@@ -22,8 +22,7 @@ public class GenomeAssemblyAnalyzer_GeneticCode_Tests
     private static List<JsonElement> Load(string kind)
     {
         var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("protein_gencode_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("protein_gencode_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<JsonElement>();
         string? line;

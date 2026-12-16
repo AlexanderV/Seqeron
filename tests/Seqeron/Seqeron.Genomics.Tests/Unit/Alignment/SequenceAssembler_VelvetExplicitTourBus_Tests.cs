@@ -4,7 +4,7 @@
 //         cleanUpRedundancy, remapNodeOntoNeighbour, remapBackOfNodeOntoNeighbour, remapEmptyPathOntoMiddlePath, foldSymmetricalNode, transferNodeData,
 //         concatenateNodesAndVaccinate, concatenateTodoLists, clipTipsHard), graph.c, passageMarker.c, concatenatedGraph.c.
 // Oracle: tools/review/oracles/B10/tourbus_explicit_oracle.py (independent Python transcription of the C text on node / arc / marker objects), embedded as
-//         TestData/Assembly/tourbus_explicit_oracle.jsonl.
+//         TestData/Assembly/tourbus_explicit_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -15,18 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_VelvetExplicitTourBus_Tests
 {
-    private static List<JsonElement> Rows(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
     private static ExplicitTourBusRun Run(JsonElement row) =>
         RunExplicitTourBus(

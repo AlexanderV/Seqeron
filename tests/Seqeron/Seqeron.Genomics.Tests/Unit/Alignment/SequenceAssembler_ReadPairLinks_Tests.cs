@@ -4,7 +4,7 @@
 //         (readBowtieOneThread: both mates must map, duplicate pair filter; pairContigs ...), read as text.
 // Oracle: tools/review/oracles/B10/readpairs_oracle.py — brute-force Hamming placement (<= 4 substitutions = Bowtie 2
 //         end-to-end default at L = 40), -m 1 uniqueness, then the line-by-line SSPACE transcription sspace_links_oracle.py;
-//         34 random cases embedded as TestData/Assembly/readpairs_links_oracle.jsonl.
+//         34 random cases embedded as TestData/Assembly/readpairs_links_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -15,18 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_ReadPairLinks_Tests
 {
-    private static IEnumerable<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Rc(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
 

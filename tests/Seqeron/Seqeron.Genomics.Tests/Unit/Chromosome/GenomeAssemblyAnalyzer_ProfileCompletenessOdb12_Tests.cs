@@ -15,8 +15,7 @@ public class GenomeAssemblyAnalyzer_ProfileCompletenessOdb12_Tests
 {
     private static IEnumerable<JsonElement> Lines(string suffix)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var s = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
+        using var s = OracleData.Open(suffix);
         foreach (string l in new StreamReader(s).ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
             yield return JsonDocument.Parse(l).RootElement;
     }

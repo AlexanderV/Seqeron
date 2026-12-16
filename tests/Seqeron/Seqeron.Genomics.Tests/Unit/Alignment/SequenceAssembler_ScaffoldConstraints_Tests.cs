@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R2-WP4 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-SCAFFOLD-001.md
 // Source: Huson, Reinert & Myers 2002, Bioinformatics 18 Suppl 1:S182, §6 + Fig. 4 captions (paper text opened).
 // Oracle: tools/review/oracles/B10/scaffold_huson6_oracle.py (independent transcription, brute-force placement), 400 random link graphs
-//         embedded as TestData/Assembly/scaffold_huson6_oracle.jsonl (61 of them change the result relative to the exact-distance placement).
+//         embedded as TestData/Assembly/scaffold_huson6_oracle.jsonl.gz (61 of them change the result relative to the exact-distance placement).
 
 using System.Reflection;
 using System.Text.Json;
@@ -13,18 +13,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_ScaffoldConstraints_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("scaffold_huson6_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("scaffold_huson6_oracle.jsonl");
 
     private static (List<string> Contigs, List<ScaffoldLink> Links) Data(JsonElement row) =>
         (row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).ToList(),

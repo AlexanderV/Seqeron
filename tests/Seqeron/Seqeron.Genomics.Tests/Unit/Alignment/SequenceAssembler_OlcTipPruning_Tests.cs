@@ -3,7 +3,6 @@
 // Sources: Langmead OLC notes p.26 (dead-end branches pruned), Myers 2005, SGA assemble.cpp:73 trimLengthThreshold = 300, SGTrimVisitor.
 // Oracle: tools/review/oracles/B10/olc_tip_oracle.py (string_graph_oracle.py reduction + SGTrimVisitor, own greedy layout + consensus).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -12,16 +11,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_OlcTipPruning_Tests
 {
-    private static IEnumerable<string> ResourceLines(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) yield return line;
-    }
+    private static IEnumerable<string> ResourceLines(string name) => OracleData.ReadLines(name);
 
     private static AssemblyParameters P(int minOverlap) => new(MinOverlap: minOverlap, MinIdentity: 1.0, MinContigLength: 1);
 

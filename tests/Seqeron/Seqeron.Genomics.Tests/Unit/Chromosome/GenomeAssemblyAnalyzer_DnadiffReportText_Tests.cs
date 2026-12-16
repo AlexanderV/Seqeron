@@ -9,7 +9,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <summary>
 /// ASSEMBLY-COMPARE-001 R4-WP11a (A21-40): the dnadiff <c>.report</c> text (<c>FormatDnadiffReport</c>) against the printf layout of
 /// <c>MakeReport</c> in mummer4 scripts/dnadiff.pl. Oracle: tools/review/oracles/B10/dnadiff_report_format_oracle.py (independent
-/// transcription of the printf statements; 30 random reports embedded as TestData/Assembly/dnadiff_report_format_oracle.jsonl) plus
+/// transcription of the printf statements; 30 random reports embedded as TestData/Assembly/dnadiff_report_format_oracle.jsonl.gz) plus
 /// a hand-built golden text derived from the formats <c>%-15s %20d %20d</c>, <c>%10d(%.4f%%)</c>, <c>%20.4f</c>.
 /// </summary>
 [TestFixture]
@@ -39,18 +39,7 @@ public class GenomeAssemblyAnalyzer_DnadiffReportText_Tests
         f.GetProperty("snps").GetInt32(), f.GetProperty("indels").GetInt32(), f.GetProperty("gsnps").GetInt32(), f.GetProperty("gindels").GetInt32(),
         Counts(f.GetProperty("vc")), Counts(f.GetProperty("gvc")), [], [], [], [], [], []);
 
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("dnadiff_report_format_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("dnadiff_report_format_oracle.jsonl");
 
     [Test]
     public void FormatDnadiffReport_MatchesOracle_30Reports()

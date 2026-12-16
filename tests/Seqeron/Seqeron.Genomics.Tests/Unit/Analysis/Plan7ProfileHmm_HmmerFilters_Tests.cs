@@ -3,7 +3,6 @@
 // Sources: HMMER 3.4 generic_msv.c p7_GMSV, generic_viterbi.c p7_GViterbi, p7_bg.c p7_bg_FilterScore, esl_hmm.c, p7_pipeline.c p7_Pipeline.
 // Oracle: tools/review/oracles/B10/plan7_filters_oracle.py (numpy log-space transcription; no C# code shared).
 
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Analysis;
@@ -15,8 +14,7 @@ public class Plan7ProfileHmm_HmmerFilters_Tests
 {
     private static IEnumerable<JsonElement> Cases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var s = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("plan7_filters_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var s = OracleData.Open("plan7_filters_oracle.jsonl");
         foreach (string l in new StreamReader(s).ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
             yield return JsonDocument.Parse(l).RootElement;
     }

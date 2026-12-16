@@ -23,8 +23,7 @@ public class GenomeAssemblyAnalyzer_SplicedProtein_Tests
     private static IReadOnlyList<Case> Load()
     {
         var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("spliced_protein_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("spliced_protein_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<Case>();
         string? line;

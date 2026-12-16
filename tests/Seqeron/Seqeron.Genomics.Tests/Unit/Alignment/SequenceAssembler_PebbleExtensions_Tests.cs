@@ -2,7 +2,7 @@
 // -scaffolding gap jumps (pushNeighbours force_jumps / appendGap), second library, mate-pair (shadow) libraries and pair orientation.
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R4-WP7 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Source: Velvet 1.2.10 scaffold.c, shortReadPairs.c, run2.c, readSet.c, graph.c, graphStats.c and the Velvet manual (3.2.3, 4.1.2, 4.2.1), read as text.
-// Oracle: tools/review/oracles/B10/pebble_ext_oracle.py (independent Python transcription); rows embedded as TestData/Assembly/pebble_*_oracle.jsonl.
+// Oracle: tools/review/oracles/B10/pebble_ext_oracle.py (independent Python transcription); rows embedded as TestData/Assembly/pebble_*_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -16,18 +16,7 @@ public class SequenceAssembler_PebbleExtensions_Tests
     private static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => c }).ToArray());
 
-    private static List<JsonElement> Rows(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
     private static List<PebbleLibrary> Libraries(JsonElement row) =>
         row.GetProperty("libs").EnumerateArray().Select(l => new PebbleLibrary(
