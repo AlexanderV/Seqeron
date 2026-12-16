@@ -46,6 +46,7 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(BayesHammerResultDto))]
 [JsonSerializable(typeof(SpadesPairInfoResultDto))]
 [JsonSerializable(typeof(SpadesDistanceEstimationResultDto))]
+[JsonSerializable(typeof(SpadesPathExtendResultDto))]
 [JsonSerializable(typeof(StringGraphResultDto))]
 [JsonSerializable(typeof(OverlapDto))]
 [JsonSerializable(typeof(OverlapDto[]))]

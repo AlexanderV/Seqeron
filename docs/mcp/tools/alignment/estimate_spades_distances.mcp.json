@@ -44,6 +44,10 @@
               "items": {
                 "type": "integer"
               }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
             }
           },
           "required": [
@@ -77,6 +81,14 @@
       "driverIterationSettings": {
         "type": "boolean",
         "description": "driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k."
+      },
+      "kmerIndexEdgeOrder": {
+        "type": "boolean",
+        "description": "Number the initial edges like spades-core 3.15.5 (default true): id 2*i, i = position in the list built by iterating the k-mer index (segment XXH3_64bits(packed words) * segments >> 64, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence)."
+      },
+      "kmerIndexSegments": {
+        "type": "integer",
+        "description": "Number of k-mer index segments used with kmerIndexEdgeOrder (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads)."
       },
       "gapCloserEnabled": {
         "type": "boolean",

@@ -72,9 +72,10 @@ public sealed record SpadesSimplificationOptions
     /// <summary><c>simp.rcec.rcec_cb</c> (0.5): an edge is removed when <c>cov ≤ ratio · (average competitor coverage + 1)</c>.</summary>
     public double RelativeCoverageEcRatio { get; init; } = 0.5;
 
-    /// <summary><c>con.early_tip_clipper.enable</c> (true in <c>construction.info</c> but only run when <c>gap_closer_enable</c> is false, which it is not by default, so false here):
-    /// the <c>EarlyTipClipperProcessor</c> on the (k+1)-mer extension index before the graph is condensed.</summary>
-    public bool EarlyTipClipper { get; init; }
+    /// <summary><c>con.early_tip_clipper.enable</c> (true in <c>construction.info</c>; default true since F1221). The stage is built only when <c>gap_closer_enable</c> is false
+    /// (<c>construction.cpp</c>: <c>early_tc.enable &amp;&amp; !gap_closer_enable</c>), which <c>spades.py</c> sets for every k except the last one and k &gt;= 55, with or without a paired library
+    /// (<see cref="DriverIterationSettings"/> = false: <see cref="SpadesGapCloserOptions.Enabled"/> decides for every k). The <c>EarlyTipClipperProcessor</c> works on the (k+1)-mer extension index before the graph is condensed.</summary>
+    public bool EarlyTipClipper { get; init; } = true;
 
     /// <summary><c>con.early_tip_clipper.length_bound</c>; <c>null</c> = read length − k (<c>EarlyTipClipper::run</c>).</summary>
     public int? EarlyTipLengthBound { get; init; }
@@ -160,6 +161,16 @@ public sealed record SpadesSimplificationOptions
 
     /// <summary>The <c>gap_closer</c> block / <c>gap_closer_enable</c> (defaults of <c>config.info</c>); acts only when a <see cref="SpadesPairedLibrary"/> is passed to the assembly.</summary>
     public SpadesGapCloserOptions GapCloser { get; init; } = new();
+
+    /// <summary>
+    /// Numbering of the initial edges (F1160, default flipped in F1220): <see cref="SpadesEdgeIdOrder.KmerIndex"/> (default) reproduces
+    /// the ids of <c>spades-core</c> (<c>2*i</c>, <c>i</c> the position in the list built by iterating the k-mer index; the larger strand first), which decide the (coverage, id) tie order of the tip clipper;
+    /// <see cref="SpadesEdgeIdOrder.SortedSequence"/> is the numbering of the earlier port (pairs by sorted sequence), kept as an explicit mode.
+    /// </summary>
+    public SpadesEdgeIdOrder EdgeIdOrder { get; init; } = SpadesEdgeIdOrder.KmerIndex;
+
+    /// <summary>Number of segments (buckets) of the k-mer index, <c>10 * threads</c> in SPAdes (10 for <c>-t 1</c>, 160 for the default 16 threads); used with <see cref="SpadesEdgeIdOrder.KmerIndex"/>.</summary>
+    public int KmerIndexSegments { get; init; } = 10;
 }
 
 public static partial class SequenceAssembler
@@ -246,6 +257,9 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
         options ??= new SpadesSimplificationOptions();
         ArgumentNullException.ThrowIfNull(options.GapCloser);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.KmerIndexSegments, 1);
+        if (options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex && kSizes[^1] > 127)
+            throw new ArgumentOutOfRangeException(nameof(kSizes), "SpadesEdgeIdOrder.KmerIndex supports k up to 127 (SPAdes limit).");
         ArgumentOutOfRangeException.ThrowIfNegative(options.GapCloser.MinimalIntersection);
         ArgumentOutOfRangeException.ThrowIfNegative(options.GapCloser.MaxDistToTip);
         if (double.IsNaN(options.GapCloser.WeightThreshold))
@@ -379,9 +393,13 @@ public static partial class SequenceAssembler
             }
 
             bool driver = options.DriverIterationSettings;
-            var gapCloserK = gapCloser is { } && (!driver || last || kSizes[i] >= SpadesGapCloserEnableMinK) ? gapCloser : null;
-            int? earlyBound = options.EarlyTipClipper && gapCloserK == null ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
-            graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound);
+            // gap_closer_enable of this k (spades.py: the last k, or k >= 55); construction.cpp builds the early tip clipper only with `early_tc.enable && !gap_closer_enable`,
+            // with or without a paired library (the real single-end run of -k 21,33,55 clips early at k = 21 and 33 and not at 55, F1168)
+            bool gapCloserEnabledK = SpadesGapCloserEnabledAt(options, i, kSizes);
+            var gapCloserK = gapCloser is { } && gapCloserEnabledK ? gapCloser : null;
+            int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
+            graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound,
+                options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0);
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK);
             if (options.CorrectMismatches && (!driver || last))
                 graph.CorrectMismatches(folded);
@@ -393,6 +411,14 @@ public static partial class SequenceAssembler
 
     /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>
     private const int SpadesGapCloserEnableMinK = 55;
+
+    /// <summary><c>gap_closer_enable</c> of the iteration <paramref name="i"/>: the config value, which <c>spades.py</c> sets true for the last k and k &gt;= 55 only (every k with <see cref="SpadesSimplificationOptions.DriverIterationSettings"/> false).</summary>
+    internal static bool SpadesGapCloserEnabledAt(SpadesSimplificationOptions options, int i, IReadOnlyList<int> kSizes)
+        => options.GapCloser.Enabled && (!options.DriverIterationSettings || i == kSizes.Count - 1 || kSizes[i] >= SpadesGapCloserEnableMinK);
+
+    /// <summary>The k values whose iteration builds the early tip clipper stage: <c>early_tc.enable &amp;&amp; !gap_closer_enable</c> (<c>construction.cpp</c>), also without a paired library (F1221).</summary>
+    internal static IReadOnlyList<int> SpadesEarlyTipClipperKs(IReadOnlyList<int> kSizes, SpadesSimplificationOptions options)
+        => options.EarlyTipClipper ? kSizes.Where((_, i) => !SpadesGapCloserEnabledAt(options, i, kSizes)).ToList() : Array.Empty<int>();
 
     private static Dictionary<string, long> CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k)
     {
@@ -574,6 +600,10 @@ public static partial class SequenceAssembler
         public IEnumerable<int> EdgeIds => _edges.Keys.OrderBy(x => x);
         private bool Exists(int e) => _edges.ContainsKey(e);
 
+        /// <summary>The first edge of every pair with its id, ascending by id (for tests of the numbering).</summary>
+        public List<(int Id, string Seq)> InitialEdges()
+            => _edges.Values.Where(e => e.Id <= e.Conj).OrderBy(e => e.Id).Select(e => (e.Id, e.Seq)).ToList();
+
         public List<string> CanonicalEdgeSequences()
             => _edges.Values.Where(e => e.Id <= e.Conj).OrderBy(e => e.Id).Select(e => e.Seq).ToList();
 
@@ -581,9 +611,9 @@ public static partial class SequenceAssembler
         /// <summary>
         /// <c>EarlyTipClipperProcessor::ClipTips</c> (<c>early_simplification.hpp</c>) on the extension index of the (k+1)-mers: one in/out mask per canonical k-mer, tips of at most
         /// <paramref name="bound"/> k-mers that hang on a junction whose other branch is longer (or not a tip) are isolated vertex by vertex, then the phantom links of the
-        /// tipped junctions are removed. The traversal order (hash order in SPAdes) is fixed to the sorted canonical k-mers, forward strand first.
+        /// tipped junctions are removed. The traversal order is the k-mer index order of SPAdes with <see cref="SpadesEdgeIdOrder.KmerIndex"/> and otherwise the sorted canonical k-mers; forward strand first.
         /// </summary>
-        private static Dictionary<string, long> EarlyTipClip(Dictionary<string, long> cnt, int k, int bound)
+        private static Dictionary<string, long> EarlyTipClip(Dictionary<string, long> cnt, int k, int bound, int kmerIndexSegments = 0)
         {
             var outm = new Dictionary<string, HashSet<char>>(StringComparer.Ordinal);
             var inm = new Dictionary<string, HashSet<char>>(StringComparer.Ordinal);
@@ -604,8 +634,10 @@ public static partial class SequenceAssembler
 
             HashSet<char> Out(string v) => outm.TryGetValue(v, out var s) ? s : new HashSet<char>();
             HashSet<char> In(string v) => inm.TryGetValue(v, out var s) ? s : new HashSet<char>();
-            var verts = new SortedSet<string>(
+            IEnumerable<string> verts = new SortedSet<string>(
                 outm.Keys.Concat(inm.Keys).Select(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0 ? v : ReverseComplement(v)), StringComparer.Ordinal);
+            if (kmerIndexSegments > 0)
+                verts = verts.OrderBy(v => SpadesKmerIndexOrder.Key(v, kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare)).ToList();
 
             void Isolate(string v)
             {
@@ -677,14 +709,22 @@ public static partial class SequenceAssembler
         private static char Comp(char c) => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' };
 
         // ------------------------------------------------------------ construction
-        public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null)
+        public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null, int kmerIndexSegments = 0)
         {
+            bool faithful = kmerIndexSegments > 0;
+            var keyCache = new Dictionary<string, (int Segment, ulong[] Words)>(StringComparer.Ordinal);
+            (int Segment, ulong[] Words) IndexKey(string v)
+            {
+                if (!keyCache.TryGetValue(v, out var key)) keyCache[v] = key = SpadesKmerIndexOrder.Key(v, kmerIndexSegments);
+                return key;
+            }
+
             var cnt = new Dictionary<string, long>(counts, StringComparer.Ordinal);
             foreach (string c in trusted)
                 for (int i = 0; i + k + 1 <= c.Length; i++)
                     cnt.TryAdd(CanonicalKmer(c.AsSpan(i, k + 1)), 0);
             if (earlyTipBound.HasValue)
-                cnt = EarlyTipClip(cnt, k, earlyTipBound.Value);
+                cnt = EarlyTipClip(cnt, k, earlyTipBound.Value, kmerIndexSegments);
 
             var outs = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
             var ins = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
@@ -708,6 +748,8 @@ public static partial class SequenceAssembler
 
             var rawEdges = new Dictionary<string, (string vs, string ve, long raw, List<long> counts)>(StringComparer.Ordinal);
             var visited = new HashSet<(string, string)>();
+            var startSeq = new Dictionary<(string, char), string>();
+            var loops = new List<((int Segment, ulong[] Words) Key, string Seq)>();
             foreach (string v in verts)
             {
                 if (!IsNode(v)) continue;
@@ -730,6 +772,7 @@ public static partial class SequenceAssembler
                     }
 
                     rawEdges[seq.ToString()] = (v, cur, raw, posCounts);
+                    if (faithful) startSeq[(v, nxt[^1])] = seq.ToString();
                 }
             }
 
@@ -758,7 +801,9 @@ public static partial class SequenceAssembler
                         continue;
                     }
 
-                    string start = ring.Concat(others).Min(StringComparer.Ordinal)!;
+                    string start = faithful
+                        ? ring.Concat(others).Where(x => string.CompareOrdinal(x, ReverseComplement(x)) <= 0).MinBy(IndexKey, Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare))!
+                        : ring.Concat(others).Min(StringComparer.Ordinal)!;
                     string first = ring.Contains(start) ? start : ReverseComplement(start);
                     int idx = ring.IndexOf(first);
                     var rot = ring.Skip(idx).Concat(ring.Take(idx)).ToList();
@@ -777,6 +822,7 @@ public static partial class SequenceAssembler
                     rawEdges[s] = (first, first, raw, posCounts);
                     string rcFirst = ReverseComplement(first);
                     rawEdges[ReverseComplement(s)] = (rcFirst, rcFirst, raw, Enumerable.Reverse(posCounts).ToList());
+                    if (faithful) loops.Add((IndexKey(start), string.CompareOrdinal(s, ReverseComplement(s)) >= 0 ? s : ReverseComplement(s)));
                     for (int i = 0; i < rot.Count; i++)
                     {
                         visited.Add((rot[i], rot[(i + 1) % rot.Count]));
@@ -789,6 +835,46 @@ public static partial class SequenceAssembler
 
             var g = new SpadesGraph(k);
             var done = new HashSet<string>(StringComparer.Ordinal);
+            if (faithful)
+            {
+                // UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order, outgoing edges of the stored k-mer then of its reverse complement, a path is kept when !(s < !s);
+                // then CollectLoops (perfect loops in index order, the larger strand). Edge i has id 2*i.
+                var cmp = Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare);
+                var junctions = verts.Where(v => IsNode(v) && string.CompareOrdinal(v, ReverseComplement(v)) <= 0).OrderBy(IndexKey, cmp).ToList();
+                var list = new List<string>();
+                foreach (string kh in junctions)
+                {
+                    string ki = ReverseComplement(kh);
+                    foreach (string x in kh == ki ? new[] { kh } : new[] { kh, ki })
+                    {
+                        if (!outs.TryGetValue(x, out var nexts)) continue;
+                        foreach (string nxt in nexts)
+                        {
+                            string s = startSeq[(x, nxt[^1])];
+                            if (string.CompareOrdinal(s, ReverseComplement(s)) < 0) continue;
+                            list.Add(s);
+                        }
+                    }
+                }
+
+                foreach (var loop in loops.OrderBy(l => l.Key, cmp))
+                    list.Add(loop.Seq);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    string a = list[i];
+                    if (!done.Add(a)) continue;
+                    done.Add(ReverseComplement(a));
+                    var (vs, ve, raw, edgeCounts) = rawEdges[a];
+                    var rcCounts = rawEdges[ReverseComplement(a)].counts;
+                    g._nextId = 2 * i;
+                    g.AddPair(vs, ve, a, raw, edgeCounts.Take(SpadesFlankRange).Sum(), rcCounts.Take(SpadesFlankRange).Sum());
+                }
+
+                g._nextId = 2 * list.Count;
+                g.InitIdReclaiming(list.Count);
+                return g;
+            }
+
             foreach (string seq in rawEdges.Keys.OrderBy(x => x, StringComparer.Ordinal))
             {
                 if (done.Contains(seq)) continue;
@@ -805,20 +891,55 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ graph edits (ObservableGraph event order)
+        // ReclaimingIdDistributor (id_distributor.cpp) of the edge storage: allocate() = first free slot at or after the last allocated one, else the first free slot, else the map is doubled;
+        // deleted edges release their slot. Only with SpadesEdgeIdOrder.KmerIndex (null = ids count up).
+        private List<bool>? _freeMap;
+        private int _lastAllocated;
+
+        private void InitIdReclaiming(int pairs)
+        {
+            int size = Math.Max(1, (int)(2.01 * pairs));
+            _freeMap = new List<bool>(Enumerable.Repeat(true, size));
+            foreach (int id in _edges.Keys)
+            {
+                while (id >= _freeMap.Count) _freeMap.Add(true);
+                _freeMap[id] = false;
+            }
+
+            _lastAllocated = 0;
+        }
+
+        private int AllocateId()
+        {
+            var map = _freeMap!;
+            int n = map.IndexOf(true, Math.Min(_lastAllocated, map.Count));
+            if (n < 0) n = map.IndexOf(true);
+            if (n < 0)
+            {
+                n = map.Count;
+                int old = map.Count;
+                for (int i = 0; i < old; i++) map.Add(true);
+            }
+
+            _lastAllocated = n;
+            map[n] = false;
+            return n;
+        }
+
         private int AddPair(string vs, string ve, string seq, long raw, long flank = 0, long conjFlank = 0)
         {
-            int a = _nextId;
+            int a = _freeMap == null ? _nextId : AllocateId();
             string rcSeq = ReverseComplement(seq);
             if (seq == rcSeq)
             {
-                _nextId++;
+                if (_freeMap == null) _nextId++;
                 _edges[a] = new SpadesEdge { Id = a, Conj = a, Start = vs, End = ve, Seq = seq, Raw = raw, Flank = flank };
                 Link(a);
             }
             else
             {
-                int b = a + 1;
-                _nextId += 2;
+                int b = _freeMap == null ? a + 1 : AllocateId();
+                if (_freeMap == null) _nextId += 2;
                 _edges[a] = new SpadesEdge { Id = a, Conj = b, Start = vs, End = ve, Seq = seq, Raw = raw, Flank = flank };
                 _edges[b] = new SpadesEdge { Id = b, Conj = a, Start = ReverseComplement(ve), End = ReverseComplement(vs), Seq = rcSeq, Raw = raw, Flank = conjFlank };
                 Link(a);
@@ -841,6 +962,7 @@ public static partial class SequenceAssembler
         {
             var d = _edges[e];
             _edges.Remove(e);
+            if (_freeMap != null) _freeMap[e] = true;
             _out[d.Start].Remove(e);
             _in[d.End].Remove(e);
         }

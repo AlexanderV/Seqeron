@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (76 tools)
+## Alignment (77 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -43,6 +43,7 @@
 | `estimate_quake_cutoff` | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../mcp/tools/alignment/estimate_quake_cutoff.md) |
 | `estimate_spades_distances` | `SequenceAssembler.AssembleDeBruijnSpadesDistances` | [doc](../../mcp/tools/alignment/estimate_spades_distances.md) |
 | `estimate_spades_pair_info` | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` | [doc](../../mcp/tools/alignment/estimate_spades_pair_info.md) |
+| `estimate_spades_paths` | `SequenceAssembler.AssembleDeBruijnSpadesPathExtend` | [doc](../../mcp/tools/alignment/estimate_spades_paths.md) |
 | `find_adapter_match` | `SequenceAssembler.FindAdapterMatch` | [doc](../../mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../mcp/tools/alignment/find_all_overlaps_gapped.md) |
