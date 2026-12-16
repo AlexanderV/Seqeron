@@ -798,6 +798,53 @@ public class GarbageBoundTests
         Assert.That(bound.Forced, Is.EqualTo(f.Collected));
     }
 
+    /// <summary>
+    /// S2.17 (the carried item of S2.16b, row B12): the lock of <see cref="GarbageBound.Abandon"/> shown without a race. The collection that the first thread forces is held open (its delegate waits on an event) while a second thread abandons; with the lock the second
+    /// call cannot enter until the collection is over, so the second thread is still blocked on the lock when the first one is released and its bytes are counted AFTER the collection has put the count back to zero; without the lock the second call runs through the
+    /// collection (it adds its bytes to the count that the first thread is about to reset, and collects again, or is wiped out by the reset). No sleep and no clock: the test waits for events and for the state of the second thread, which is either blocked on the lock
+    /// or has completed, in both worlds, and the assertion reads which one.
+    /// </summary>
+    [Test]
+    public void ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt()
+    {
+        long limit = GarbageBound.CollectAfterAbandonedBytes;
+        long second = limit / 4;
+        int collections = 0;
+        using var inside = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        using var secondStarted = new ManualResetEventSlim(false);
+        var bound = new GarbageBound(() => 0L, () => 0, () =>
+        {
+            // the first collection holds; a collection that a second call forces (the world without the lock) goes through at once
+            if (Interlocked.Increment(ref collections) != 1) return;
+            inside.Set();
+            release.Wait();
+        });
+        bool secondDone = false;
+        var first = new Thread(() => bound.Abandon(limit)) { IsBackground = true };
+        var other = new Thread(() =>
+        {
+            secondStarted.Set();
+            bound.Abandon(second);
+            Volatile.Write(ref secondDone, true);
+        }) { IsBackground = true };
+        first.Start();
+        inside.Wait(); // the first thread is inside the collection, under the lock
+        other.Start();
+        secondStarted.Wait();
+        while (!Volatile.Read(ref secondDone) && (other.ThreadState & ThreadState.WaitSleepJoin) == 0) Thread.Yield(); // blocked on the lock, or through
+        bool ranThroughTheCollection = Volatile.Read(ref secondDone);
+        release.Set();
+        first.Join();
+        other.Join();
+        Assert.That(ranThroughTheCollection, Is.False, "the second abandon must wait on the lock while the first thread is inside its collection");
+        Assert.That((collections, bound.Forced), Is.EqualTo((1, 1L)), "one collection, the first thread's: the second thread's bytes are below the limit");
+        bound.Abandon(limit - second - 1);
+        Assert.That(bound.Forced, Is.EqualTo(1L), "the second thread's bytes are counted, once: the limit minus one byte is not yet reached");
+        bound.Abandon(1);
+        Assert.That(bound.Forced, Is.EqualTo(2L), "and the count is exactly the second thread's bytes (neither lost to the reset of the first collection nor counted twice)");
+    }
+
     [Test]
     public void TheLimitOfTheAbandonedBytes_IsEightMegabytes()
     {

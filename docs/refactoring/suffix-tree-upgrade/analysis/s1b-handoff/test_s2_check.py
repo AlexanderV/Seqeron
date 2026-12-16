@@ -385,6 +385,25 @@ class EngineTests(Base):
         self.failing(doctored(lambda r: r['queries'].__setitem__('oracle_hits_total', None)), 'E1', 'oracle_hits_total')
         self.failing(doctored(lambda r: r['queries'].__setitem__('oracle_hits_total', 'many')), 'E1', 'oracle_hits_total')
 
+    def test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too(self):
+        # S2.17 (carried from S2.16b): the branch of E1 was keyed on queries.status and an absent status read as "the step did not run", so a form that lacked the status AND the hash of the set passed
+        def both(r):
+            r['queries'].pop('status')
+            r['queries'].pop('set_sha256')
+        for gate in ('Q1', 'E1'):
+            self.failing(doctored(both), gate, 'queries.status')
+        self.failing(doctored(lambda r: r['queries'].pop('status')), 'Q1', 'queries.status')
+        self.failing(doctored(lambda r: r['queries'].__setitem__('status', None)), 'Q1', 'queries.status')
+        self.failing(doctored(lambda r: r['queries'].__setitem__('status', '')), 'Q1', 'queries.status')
+        self.failing(doctored(lambda r: (r['queries'].pop('status'), r['queries'].pop('oracle_hits_total'))), 'E1', 'queries.status')
+
+    def test_a_query_step_whose_status_is_there_is_judged_as_before(self):
+        # the guard of the test above: every status that the form builder writes (pass, fail, not_run) is still read as it was
+        self.passing(doctored(lambda r: r['queries'].__setitem__('status', 'pass')), 'Q1')
+        self.incomplete(doctored(lambda r: r['queries'].__setitem__('status', 'not_run')), 'Q1')
+        out = self.passing(doctored(lambda r: r.update({'queries': {'status': 'not_run'}, 'queries_requested': False})), 'Q1', tag='N/A')
+        self.assertNotIn('queries.status', out)
+
     def test_an_engine_step_without_the_hash_of_its_set_or_its_hit_total_fails_against_the_s1_step(self):
         self.failing(doctored(lambda r: r['engine'].pop('set_sha256')), 'E1', 'different query sets')
         self.failing(doctored(lambda r: r['engine'].pop('oracle_hits_total')), 'E1', 'the two oracles disagree')

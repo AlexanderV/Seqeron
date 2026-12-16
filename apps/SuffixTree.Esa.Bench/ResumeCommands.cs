@@ -12,24 +12,36 @@ namespace SuffixTree.Esa.Bench;
 /// temporary file and state for the next call), with <c>M</c> lines on stdout at every boundary and phase that a driver can kill the process at (<c>--stop-at</c> blocks the process at a marker until it is killed), and every
 /// figure of the result as rows. <c>sesa resume ab</c>: the same build with Resume off and on, alternating in one process (the cost of recording the state, where 2 % can be told from noise). <c>sesa resume abhead</c>: the
 /// build of the commit before the package (loaded from its own directory into a second load context) against the build of this commit with Resume off, alternating in one process: the default must not slow down.
-/// The drivers are <c>analysis/em/run_1b9e_kill.py</c> and <c>run_1b9e_cost.sh</c>.
+/// The drivers are <c>analysis/em/run_1b9e_kill.py</c> and <c>run_1b9e_cost.sh</c>. Work package S2.17: <c>sesa resume build --format fasta</c> builds a FASTA file (the S2.11 ingest: <c>--n-policy</c>, <c>--records</c>, <c>--no-case-fold</c>, <c>--no-record-table</c>) with the same resume: the state of an interrupted build
+/// is bound to the file (its size, the SHA-256 of the bytes that pass 1 read) and to those options, a call whose file or options differ is refused (exit code 5, the row <c>resume refused</c>, nothing is touched), a call that matches continues at the stage in flight.
 /// </summary>
 internal static class ResumeCommands
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    private sealed record Config(string Input, string Work, string Label, int Threads, bool Psi, bool Fsync, bool Resume, bool Markers, string? StopAt, bool Hash, bool Cold, string Device, int Pairs, string? Old, bool Keep);
+    private sealed record Config(string Input, string Work, string Label, int Threads, bool Psi, bool Fsync, bool Resume, bool Markers, string? StopAt, bool Hash, bool Cold, string Device, int Pairs, string? Old, bool Keep, string Format, FastaOptions Fasta);
 
     internal static void Run(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "ab" or "abhead")) throw new ArgumentException("usage: sesa resume build|ab|abhead --input <text file> --work <directory> [--threads 4] [--psi true] [--fsync true] [--resume true] [--markers false] [--stop-at <marker>] [--hash false] [--cold false] [--pairs 5] [--old <directory of the old build>] [--label <text>]");
+        if (args.Length == 0 || args[0] is not ("build" or "ab" or "abhead")) throw new ArgumentException("usage: sesa resume build|ab|abhead --input <text file or FASTA> --work <directory> [--format text|fasta (build only)] [--n-policy keep|reject] [--records concatenate|first] [--no-case-fold] [--no-record-table] [--threads 4] [--psi true] [--fsync true] [--resume true] [--markers false] [--stop-at <marker>] [--hash false] [--cold false] [--pairs 5] [--old <directory of the old build>] [--label <text>]");
         string mode = args[0];
         string? input = null, work = null, label = null, stopAt = null, old = null;
         string device = "vda";
         int threads = 4, pairs = 5;
-        bool psi = true, fsync = true, resume = true, markers = false, hash = false, cold = false, keep = false;
-        for (int i = 1; i < args.Length; i += 2)
+        bool psi = true, fsync = true, resume = true, markers = false, hash = false, cold = false, keep = false, recordTable = true, caseFold = true;
+        string format = "text";
+        FastaNPolicy nPolicy = FastaNPolicy.Keep;
+        FastaRecords records = FastaRecords.Concatenate;
+        int i = 1;
+        while (i < args.Length)
         {
+            if (args[i] is "--no-record-table" or "--no-case-fold") // work package S2.17: flags without a value, as `sesa build` has them
+            {
+                if (args[i] == "--no-record-table") recordTable = false;
+                else caseFold = false;
+                i++;
+                continue;
+            }
             string value = i + 1 < args.Length ? args[i + 1] : throw new ArgumentException($"option {args[i]} needs a value");
             switch (args[i])
             {
@@ -48,12 +60,17 @@ internal static class ResumeCommands
                 case "--hash": hash = bool.Parse(value); break;
                 case "--cold": cold = bool.Parse(value); break;
                 case "--keep": keep = bool.Parse(value); break;
+                case "--format": format = value is "text" or "fasta" ? value : throw new ArgumentException($"--format is text or fasta, not '{value}'"); break;
+                case "--n-policy": nPolicy = value switch { "keep" => FastaNPolicy.Keep, "reject" => FastaNPolicy.Reject, _ => throw new ArgumentException($"--n-policy is keep or reject, not '{value}'") }; break;
+                case "--records": records = value switch { "concatenate" => FastaRecords.Concatenate, "first" => FastaRecords.First, _ => throw new ArgumentException($"--records is concatenate or first, not '{value}'") }; break;
                 default: throw new ArgumentException($"unknown option '{args[i]}'");
             }
+            i += 2;
         }
         if (input is null || work is null) throw new ArgumentException("--input and --work are required");
+        if (mode != "build" && (format == "fasta" || !recordTable || !caseFold || nPolicy != FastaNPolicy.Keep || records != FastaRecords.Concatenate)) throw new ArgumentException("--format fasta and the options of the ingest are for `sesa resume build`; `ab` and `abhead` compare text builds");
         Directory.CreateDirectory(work);
-        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, psi, fsync, resume, markers, stopAt, hash, cold, device, pairs, old is null ? null : Path.GetFullPath(old), keep);
+        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, psi, fsync, resume, markers, stopAt, hash, cold, device, pairs, old is null ? null : Path.GetFullPath(old), keep, format, new FastaOptions { CaseFold = caseFold, NPolicy = nPolicy, Records = records, RecordTable = recordTable });
         switch (mode)
         {
             case "build": Build(c); break;
@@ -94,6 +111,7 @@ internal static class ResumeCommands
             IncludePsi = c.Psi,
             Fsync = c.Fsync,
             Resume = c.Resume,
+            RefuseOtherInput = c.Format == "fasta", // S2.17: a resumable FASTA build whose state is of another file or other options is refused, not started again (the state of the interrupted build survives a mistake)
             Counters = counters,
             Hook = Mark,
             SaTrace = p =>
@@ -112,7 +130,16 @@ internal static class ResumeCommands
         SesaBuildResult r;
         try
         {
-            r = SesaBuilder.Build(c.Input, target, options);
+            r = c.Format == "fasta" ? SesaBuilder.Build(IIndexInput.FromFasta(c.Input, c.Fasta), target, options) : SesaBuilder.Build(c.Input, target, options);
+        }
+        catch (SesaResumeRefusedException e)
+        {
+            // S2.17: exit code 5; nothing of the interrupted build was touched
+            string message = e.Message.Replace('\t', ' ').Replace('\n', ' ');
+            Emit.Row("resume", "refused", message, "text", c.Label);
+            Console.Error.WriteLine($"sesa resume build: refused: {message}");
+            Environment.ExitCode = 5;
+            return;
         }
         catch (IOException e)
         {
@@ -138,6 +165,11 @@ internal static class ResumeCommands
         Row("crc_s", r.Seconds.Crc, "s");
         Row("seal_s", r.Seconds.Seal, "s");
         RowL("n", r.N, "symbols", $"sigma {r.Sigma}");
+        if (c.Format == "fasta")
+        {
+            RowL("docmap_records", r.DocMapRecords, "records", $"the record table (DOCMAP): {r.DocMapBytes} bytes");
+            Emit.Row("resume", "ingest", SesaInputBinding.IngestOf(c.Fasta), "text", c.Label);
+        }
         Row("sort_partition_thread_s", r.Sa.Sort.PartitionSeconds, "s", "PH2: seconds of the partition steps, summed over the worker threads");
         Row("sort_leaf_thread_s", r.Sa.Sort.LeafSeconds, "s", "PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads");
         RowL("sort_buckets", r.Sa.Sort.Buckets, "buckets", $"{r.Sa.Sort.Leaves} leaves, {r.Sa.Sort.Partitions} partitions, depth {r.Sa.Sort.MaxDepth}");
