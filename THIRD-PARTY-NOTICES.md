@@ -397,6 +397,18 @@ Mash also distributes kseq.h (MIT, Genome Research Ltd), MurmurHash3 (public dom
 
 ---
 
+## FASTA 36.3.8i (Pearson)
+
+- Used for: FastaShuffleStatistics.cs (the PRSS shuffle statistics of the program `ssearch36`/`prss36`: the generator of mrandom.c, the shuffle and the score reservoir of compacc2.c, the extreme-value fit and the Z-score / bits / E(1) formulas of scaleswn.c, the printed lines of mshowalign2.c) and FastaBuiltInMatrices.cs (the built-in scoring matrices, measured from the program on our own inputs by scripts/alignment/extract_fasta_matrices.py) in Seqeron.Genomics.Alignment. The SSE2 Smith-Waterman kernel of Michael Farrar (separate licence) is NOT used.
+- Copyright: Copyright (c) 1996-2015 William R. Pearson and The Rector & Visitors of the University of Virginia
+- Licence: Apache License 2.0
+
+    Copyright (c) 1996, 1997, 1998, 1999, 2002, 2014, 2015 William R. Pearson and The Rector & Visitors of the University of Virginia
+
+    The full text of the Apache License 2.0 is in docs/Validation/review-2026-09/LICENSES.md (appendix) and at https://www.apache.org/licenses/LICENSE-2.0 . Changes: the code is translated to C# and extended (the file header states the origin).
+
+---
+
 ## MHCflurry 2.0
 
 - Used for: MhcflurryAffinityPredictor.cs and the embedded allele pseudosequence table / network weights (Seqeron.Genomics.Oncology).

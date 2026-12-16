@@ -17,6 +17,10 @@ For a local alignment score S of a scoring system with integer scores:
 
 BLAST+ 2.12.0 (`blastp -comp_based_stats 0 -seg no -subject`, `blastn -task blastn -dust no -subject`, `-outfmt 5`; `scripts/alignment/generate_significance_oracle.py`): the bit score (to 0.0006) and the E-value (relative 2e-5) of **2 283 HSPs** equal over 18 protein matrix / gap-cost combinations (1 285 HSPs) and 15 blastn reward / penalty / gap combinations (998 HSPs); the ungapped lambda / K / H computed from the score distribution equal the first row of each NCBI table (BLOSUM62 0.3176 / 0.134 / 0.4012; BLOSUM45, 50, 90, PAM30, 70, 250); the worked example of the NCBI comment (scores -2 / 0 / 3 with 0.7 / 0.1 / 0.2: lambda 0.330, K 0.154); the +-1 walk (lambda = ln 3, K = 1/3).
 
+## Shuffle statistics of the FASTA package (PRSS)
+
+`FastaShuffleStatistics.Run` is the PRSS procedure of FASTA 36.3.8i as `ssearch36 -T 1 -q query library` runs it (EMBOSS 6.6.0 has no `prss`): the library protein is shuffled k + 1 times with the program's Park-Miller generator (seed `usec % 65535`, made odd), every shuffle is scored by Smith-Waterman (gap of n residues = open + n * extend), the k kept scores are fitted by maximum likelihood to an extreme-value distribution (`mle_cen`, no censoring), and the score of the unshuffled pair gets Z = 50 + 10 z, bits and E(1). Exact (both printed lines as strings) for 372 oracle rows over the 16 built-in matrices of `FastaBuiltInMatrices`; the other statistics branches of the program (unscaled normal statistics, Altschul/Gish table) are refused, not approximated. MCP tool `fasta_shuffle_significance`. See B09.md F493.
+
 ## MCP
 
 `local_align`, `local_align_affine` and `water_align` take `significance` (+ `dbLength`, `dbSequences`) and return `significance` (bitScore, eValue, pValue, method, lambda, k, h, lengthAdjustment, searchSpace); gap costs outside the NCBI tables are refused with the table's reason. `local_align_zscore`.

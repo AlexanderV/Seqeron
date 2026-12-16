@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (108 tools)
+## Alignment (109 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -48,6 +48,7 @@
 | `estimate_insert_size` | `SequenceAssembler.EstimateInsertSize` | [doc](../../mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `fasta_shuffle_significance` | `FastaShuffleStatistics.Run` | [doc](../../mcp/tools/alignment/fasta_shuffle_significance.md) |
 | `find_adapter_match` | `SequenceAssembler.FindAdapterMatch` | [doc](../../mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../mcp/tools/alignment/find_all_overlaps_gapped.md) |

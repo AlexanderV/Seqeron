@@ -46,6 +46,7 @@
 | `estimate_insert_size` | Alignment | `SequenceAssembler.EstimateInsertSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | Alignment | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | Alignment | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `fasta_shuffle_significance` | Alignment | `FastaShuffleStatistics.Run` | [doc](../../../../docs/mcp/tools/alignment/fasta_shuffle_significance.md) |
 | `find_adapter_match` | Alignment | `SequenceAssembler.FindAdapterMatch` | [doc](../../../../docs/mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | Alignment | `SequenceAssembler.FindAllOverlaps` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | Alignment | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps_gapped.md) |

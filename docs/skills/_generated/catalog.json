@@ -280,6 +280,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L218"
   },
   {
+    "tool": "fasta_shuffle_significance",
+    "server": "Alignment",
+    "methodId": "FastaShuffleStatistics.Run",
+    "docPath": "docs/mcp/tools/alignment/fasta_shuffle_significance.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/FastaShuffleStatistics.cs"
+  },
+  {
     "tool": "find_adapter_match",
     "server": "Alignment",
     "methodId": "SequenceAssembler.FindAdapterMatch",
