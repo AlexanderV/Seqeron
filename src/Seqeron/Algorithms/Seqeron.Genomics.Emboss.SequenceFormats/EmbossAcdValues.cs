@@ -114,7 +114,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         {
             int i = EmbossAcdLibrary.FindAttribute(EmbossAcdLibrary.DefaultAttributes, attribute);
             if (i >= 0)
-                return i == AcdNode.DefDefault ? Given(item) ?? item.DefStr[i] : item.DefStr[i];
+                return i == AcdNode.DefDefault ? Given(item) ?? Default(item) : item.DefStr[i];
         }
 
         int t = EmbossAcdLibrary.FindAttribute(item.AttrTable, attribute);
@@ -126,33 +126,77 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         bool calculated = lower is "begin" or "end" or "length" or "protein" or "nucleic" or "name" or "usa" or "weight" or "count";
         if (item.Type?.Name is "sequence" or "seqall" && calculated)
             return Sequence(item, lower);
-        if (item.Type?.Name is "seqset" && lower is "length" or "protein" or "nucleic" or "count")
+        if (item.Type?.Name is "seqset" or "seqsetall" && (calculated || lower is "totweight" or "multicount"))
             return Set(item, lower);
-        if (item.Type?.Name is "seqset" or "seqsetall" or "features" && calculated)
+        if (item.Type?.Name is "features" && (calculated || lower is "totweight" or "multicount" or "fbegin" or "fend" or "flength" or "fprotein" or "fnucleic" or "fname" or "fsize"))
             throw new NotSupportedException($"The calculated attribute '{attribute}' of the item '{item.Name}' of type '{item.Type.Name}' (row WP112w).");
+        if (item.Type?.Name == "string" && lower == "length")
+            return ValStr(item).Length.ToString(CultureInfo.InvariantCulture);
         return "";
     }
 
     private readonly HashSet<AcdNode> _read = [];
 
-    /// <summary>The calculated attributes of a sequence set given on the command line (<c>acdSetSeqset</c>: length, protein, nucleic and count; <c>begin</c>, <c>end</c>, <c>name</c>, <c>usa</c>, <c>totweight</c> are not kept: row WP112w).</summary>
+    private readonly Dictionary<AcdNode, Dictionary<string, string>> _sets = [];
+
+    /// <summary>The calculated attributes of a sequence set given on the command line (<c>acdSetSeqset</c>: begin, end, length, protein, nucleic, name, usa, totweight, count).</summary>
     private string Set(AcdNode item, string attribute)
     {
-        string? usa = Given(item);
-        if (usa is null)
-            throw new NotSupportedException($"The calculated attribute '{attribute}' of the sequence set '{item.Name}' that is not on the command line (row WP112w).");
-        if (_read.Add(item))
+        ReadSet(item);
+        _sets[item].TryGetValue(attribute == "weight" ? "totweight" : attribute, out string? v);
+        return v ?? "";
+    }
+
+    /// <summary><c>acdSetSeqset</c> of a set given on the command line: the set is read, the name of the first input is saved for the output files.</summary>
+    /// <exception cref="EmbossAcdDieException">The set cannot be read.</exception>
+    public void ReadSet(AcdNode item)
+    {
+        if (_sets.ContainsKey(item))
+            return;
+        string usa = Given(item) ?? throw new NotSupportedException($"The sequence set '{item.Name}' that is not on the command line (row WP112w).");
+        string type = Resolve(item, item.AttrValueStr("type", "")).ToLowerInvariant();
+        bool aligned = AcdFile.ToBool(Resolve(item, item.AttrValueStr("aligned", "N")), out bool a) && a;
+        var context = new EmbossFeatureReadContext { Program = acd.Program };
+        int sets = 1;
+        EmbossSeqset? set;
+        if (item.Type!.Name == "seqsetall")
         {
-            string type = Resolve(item, item.AttrValueStr("type", "")).ToLowerInvariant();
-            bool aligned = AcdFile.ToBool(Resolve(item, item.AttrValueStr("aligned", "N")), out bool a) && a;
-            var context = new EmbossFeatureReadContext { Program = acd.Program };
-            var set = EmbossSeqset.Read(acd.Program, usa, files, parsed.Sequence(item.Name), context, type, aligned);
-            if (set is null)
-                throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
-            parsed.RecordSet(item.Name, set);
+            var all = EmbossSeqset.ReadAll(acd.Program, usa, files, parsed.Sequence(item.Name), context, type, false);
+            set = all?.FirstOrDefault();
+            sets = all?.Count ?? 0;
+        }
+        else
+        {
+            set = EmbossSeqset.Read(acd.Program, usa, files, parsed.Sequence(item.Name), context, type, aligned);
         }
 
-        return parsed.CalculatedOf(item.Name, attribute) ?? "";
+        if (set is null)
+            throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
+        if (context.Messages.Count > 0)
+            throw new NotSupportedException($"The messages of the reading of the sequence set '{item.Name}' (row WP112w).");
+        parsed.RecordSet(item.Name, set);
+        int len = set.Length;
+        int begin = 1;
+        if (set.Begin != 0)
+            begin = 1 + EmbossInputSequence.PositionStart(len, 0, set.Begin > 0 ? set.Begin - 1 : set.Begin);
+        int end = len;
+        if (set.End != 0)
+            end = 1 + EmbossInputSequence.PositionStart(len, begin - 1, set.End > 0 ? set.End - 1 : set.End);
+        string first = set.Seqs.Count > 0 ? set.Seqs[0].Name : "";
+        _sets[item] = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["begin"] = begin.ToString(CultureInfo.InvariantCulture),
+            ["end"] = end.ToString(CultureInfo.InvariantCulture),
+            ["length"] = len.ToString(CultureInfo.InvariantCulture),
+            ["protein"] = set.IsProt ? "Y" : "N",
+            ["nucleic"] = set.IsNuc ? "Y" : "N",
+            ["name"] = first,
+            ["usa"] = usa,
+            ["totweight"] = CFormat.Fixed(set.Seqs.Sum(x => x.Weight), 3),
+            ["count"] = set.Seqs.Count.ToString(CultureInfo.InvariantCulture),
+            ["multicount"] = sets.ToString(CultureInfo.InvariantCulture),
+        };
+        parsed.SaveInput("", usa);                  // a set read from a file has no name of its own: the name of the file names the outputs
     }
 
     /// <summary>A calculated attribute of the sequence item that is read (<c>Y</c> / <c>N</c> for <c>nucleic</c>).</summary>
@@ -184,6 +228,27 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
         if (context.Messages.Count > 0)
             throw new NotSupportedException($"The messages of the reading of the sequence of the item '{item.Name}' (row WP112w).");
+    }
+
+    /// <summary>The attribute <c>default</c> of a processed item: the text of the ACD file, else the default the type of the item stored (<c>acdReplyInitC</c> assigns it to the attribute).</summary>
+    private static string Default(AcdNode item)
+    {
+        string d = item.DefStr![AcdNode.DefDefault];
+        if (d.Length > 0)
+            return d;
+        switch (item.Type?.Name)
+        {
+            case "boolean" or "toggle":
+                return "N";
+            case "integer":
+                return "0";
+            case "float":
+                return "0.0";
+            case "string" or "list" or "select" or "range" or "sequence" or "seqall" or "seqset" or "seqsetall" or "features" or "infile":
+                return "";
+            default:
+                throw new NotSupportedException($"The default that the library stores in an item of type '{item.Type?.Name}' (row WP112w).");
+        }
     }
 
     private string? Given(AcdNode item) => item.Assoc ? null : parsed.Raw(item.Name);
@@ -223,7 +288,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
                     result = CFormat.Fixed(f, 3);
                     break;
                 }
-            case "string" or "sequence" or "seqall" or "infile" or "outfile" or "list":
+            case "string" or "sequence" or "seqall" or "seqset" or "seqsetall" or "infile" or "outfile" or "list":
                 result = text;
                 break;
             default:

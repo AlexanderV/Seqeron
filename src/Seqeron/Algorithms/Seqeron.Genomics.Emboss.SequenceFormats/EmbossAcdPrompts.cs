@@ -46,6 +46,8 @@ internal static partial class EmbossAcdPrompts
         public readonly Dictionary<string, int> Counts = [];
         public int OutFiles;
         public int OtherInputs;
+        public string OtherName = "";
+        public readonly List<string> Opened = [];
         public AcdValues Values { get; set; } = null!;
 
         public EmbossAcdArgs Parsed => parsed;
@@ -104,7 +106,7 @@ internal static partial class EmbossAcdPrompts
                 string prompt = reply.Length > 0 ? $"{message} [{reply}]: " : $"{message}: ";
                 if (!string.IsNullOrEmpty(stdin))
                     throw Unsupported("the replies of the standard input (row WP112w)");
-                return new EmbossRunResult("", doc + menu + prompt + "Error: Unable to get reply from user - end of standard input\n", 1, new Dictionary<string, string>());
+                return new EmbossRunResult("", doc + menu + prompt + "Error: Unable to get reply from user - end of standard input\n", 1, OpenedFiles(state));
             }
 
             if (!defined && node.Type!.Name is "sequence" or "seqall" or "seqset" or "seqsetall" && !SequenceNullOk(state, node))
@@ -116,6 +118,8 @@ internal static partial class EmbossAcdPrompts
                 return new EmbossRunResult("", doc + $"Error: Failed to open filename ''\nError: Unable to read sequence ''\nDied: {state.Program} terminated: Bad value for '-{node.Name}' and no prompt\n", 1, new Dictionary<string, string>());
             }
 
+            if (!defined && !required && node.Type!.Name == "infile" && !SequenceNullOk(state, node) && node.DefStr![AcdNode.DefDefault].Length == 0 && node.AttrValueStr("name", "").Length == 0)
+                return new EmbossRunResult("", doc + $"Error: Input file is required\nDied: {state.Program} terminated: Bad value for '-{node.Name}' and no prompt\n", 1, OpenedFiles(state));
             if (defined)
             {
                 var asked = ReadInput(state, node, doc);
@@ -123,8 +127,8 @@ internal static partial class EmbossAcdPrompts
                     return asked;
             }
 
-            if (node.Type!.Name is "outfile" or "seqout" or "seqoutall" or "seqoutset" or "align" or "report" or "featout" && !NullDefault(node))
-                state.OutFiles++;          // acdOutFilename counts every output item it names
+            if (node.Type!.Name is "outfile" or "seqout" or "seqoutall" or "seqoutset" or "align" or "report" or "featout")
+                Opened(state, node, parsed.Raw(node.Name), node.Type.Name is "outfile" or "report" or "align");
         }
 
         return null;
@@ -140,8 +144,18 @@ internal static partial class EmbossAcdPrompts
             return Ask(s, node, doc);
         }
 
-        if (type is "seqset" or "seqsetall" or "infile" or "features" or "datafile" or "matrix" or "matrixf" or "codon" or "cpdb" or "dirlist" or "filelist" or "regexp" or "scop" or "pattern" or "properties" or "frequencies" or "discretestates" or "distances" or "tree" or "text" or "url" or "xml" or "obo" or "refseq" or "resource" or "taxon" or "variation")
+        if (type is "seqset" or "seqsetall")
+        {
+            s.Values.ReadSet(node);
+            return null;
+        }
+
+        if (type is "infile" or "features" or "datafile" or "matrix" or "matrixf" or "codon" or "cpdb" or "dirlist" or "filelist" or "regexp" or "scop" or "pattern" or "properties" or "frequencies" or "discretestates" or "distances" or "tree" or "text" or "url" or "xml" or "obo" or "refseq" or "resource" or "taxon" or "variation")
+        {
             s.OtherInputs++;
+            s.OtherName = node.Name + ":" + type;
+        }
+
         return null;
     }
 
@@ -175,6 +189,28 @@ internal static partial class EmbossAcdPrompts
             return null;
         return new EmbossRunResult("", doc + prompt + "Error: Unable to get reply from user - end of standard input\n", 1, new Dictionary<string, string>());
     }
+
+    /// <summary>An output item that is processed opens its file (empty until the program writes): the files that exist when a later prompt ends the run.</summary>
+    private static void Opened(State s, AcdNode node, string? given, bool creates)
+    {
+        if (given is not null)
+        {
+            if (creates && given != "stdout" && !s.Opened.Contains(given))
+                s.Opened.Add(given);
+            if (!NullDefault(node))
+                s.OutFiles++;
+            return;
+        }
+
+        if (NullDefault(node))
+            return;
+        string name = OutputName(s, node);
+        if (creates && name != "stdout")
+            s.Opened.Add(name);
+        s.OutFiles++;
+    }
+
+    private static Dictionary<string, string> OpenedFiles(State s) => s.Opened.Distinct().ToDictionary(n => n, _ => "");
 
     private static bool IsGeneral(AcdFile acd, AcdNode node) => acd.List.IndexOf(node) < acd.List.FindIndex(n => n.Level == AcdLevel.Appl);
 
@@ -310,7 +346,7 @@ internal static partial class EmbossAcdPrompts
     private static string OutputName(State s, AcdNode node)
     {
         if (s.OtherInputs > 0)
-            throw Unsupported("the default name of an output that follows an input that is no sequence (row WP112w)");
+            throw Unsupported($"the default name of an output that follows an input that is no sequence ({s.OtherName}; row WP112w)");
         if (s.Parsed.Raw("odirectory") is not null || s.Parsed.Raw("stdout") is not null)
             throw Unsupported("the output directory and -stdout change the default name of an output (row WP112w)");
         string name, ext;

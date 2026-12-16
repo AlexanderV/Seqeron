@@ -269,5 +269,7 @@ def structure(program):
 def synth(rnd, program, **opt):
     """the files of a row: the synthetic ACD file of the program and the two files the library reads next to it"""
     entries = synth_entries(rnd, structure(program), opt)
+    if opt.get('mutate'):
+        entries = opt['mutate'](rnd, entries)         # the generator of a group puts its own references into the attributes
     known = {v for e in entries for k, v in e['attrs'] if k == 'knowntype'}
     return {'acd/%s.acd' % program: emit(rnd, entries, program), 'acd/codes.english': codes_file(rnd), 'acd/knowntypes.standard': knowntypes_file(rnd, known, installed_knowntypes())}, entries
