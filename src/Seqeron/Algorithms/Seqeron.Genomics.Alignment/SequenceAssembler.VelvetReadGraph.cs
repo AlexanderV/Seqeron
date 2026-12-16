@@ -845,9 +845,10 @@ public static partial class SequenceAssembler
 
     internal static VelvetReadGraphRun RunVelvetReadGraphTourBus(
         IReadOnlyList<string> reads, int k, bool clipTips, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3,
-        bool readTracking = false)
+        bool readTracking = false, bool emulatePackagedVelvetgUnguardedRead = false)
     {
         var graph = VelvetReadGraphBuilder.Build(reads, k, clipTips, 2L * k, out var inputKmers, out var counts, readTracking);
+        graph.EmulatePackagedUnguardedRead = emulatePackagedVelvetgUnguardedRead;
         var initial = graph.SnapshotOrdered();
         var initialReads = readTracking ? graph.SnapshotReadStarts() : null;
         var tourBus = new VelvetCorrectedGraph(graph, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);

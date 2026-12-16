@@ -835,6 +835,19 @@ public static partial class SequenceAssembler
             _fastToSlow[_fastSequence.Length] = _slowSequence.Length;
         }
 
+        /// <summary>
+        /// What the real velvetg 1.2.10 reads at <c>slowToFastMapping[-1]</c>: the glibc chunk-size field of the <c>calloc(MAXREADLENGTH + 1, sizeof(Coordinate))</c> array (Coordinate is 8 bytes):
+        /// the request rounded up with the 8-byte header to a multiple of 16 (at least 32), plus the PREV_INUSE bit (the array follows a live allocation); 817 for the default 100.
+        /// </summary>
+        internal static long MappingArrayChunkHeader(int maxReadLength)
+        {
+            long request = 8L * (maxReadLength + 1);
+            long chunk = Math.Max(32, (request + 8 + 15) & ~15L);
+            if (chunk >= 128 * 1024)
+                return ((chunk + 8 + 4095) & ~4095L) | 2;   // glibc mmap threshold: a page-rounded mapping with the IS_MMAPPED bit
+            return chunk | 1;
+        }
+
         private static long At(long[] map, long index) => index >= 0 && index < map.Length ? map[index] : 0;
 
         private long MapDistancesOntoPaths()
@@ -893,10 +906,12 @@ public static partial class SequenceAssembler
                     slowLength = finalLength;
                 else
                 {
+                    // Published text: `finish != 0` guard. The packaged velvetg 1.2.10 binary has no guard: a slow node that is empty at the front (finish 0, e.g. beside the A^k
+                    // self-loop node after an earlier merge emptied it) reads the malloc header just before the array. Opt-in emulation (F1190, F1068).
                     if (GetFinish(slowMarker) != 0)
                         slowLength = At(_slowToFast, GetFinish(slowMarker) - 1);
                     else
-                        slowLength = At(_slowToFast, 0);
+                        slowLength = _graph.EmulatePackagedUnguardedRead ? MappingArrayChunkHeader(_maxReadLength) : At(_slowToFast, 0);
                     if (slowLength < slowConstraint)
                         slowLength = slowConstraint;
                 }

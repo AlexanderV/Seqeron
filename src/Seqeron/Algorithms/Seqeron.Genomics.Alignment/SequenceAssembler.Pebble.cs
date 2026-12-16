@@ -103,6 +103,8 @@ public static partial class SequenceAssembler
     /// (<c>pathContainsReference</c>), <c>removeLowArcs</c> and <c>removeLowCoverageReferenceNodes</c> act on <paramref name="coverageCutoff"/>. A character other than A, C, G, T in a reference is an N: the k-mers around an N run are not hashed.
     /// <paramref name="longReadLibrary"/> = <c>-longPaired</c> + <c>-ins_length_long</c> (<see cref="PebbleLongReadLibrary"/>); <paramref name="maxCoverage"/> = <c>-max_coverage</c>; <paramref name="conserveLong"/> = <c>-conserveLong yes</c>.
     /// All of these are opt-in, equal the real <c>velvetg</c> 1.2.10 on the frozen corpus (tools/review/oracles/B10/velvet_reference_real_oracle.py) and need <c>velvetGraph</c> true (odd k).</para>
+    /// <para><b>Export-only outputs</b> (<paramref name="report"/>, node graph only, opt-in, F1192): a <see cref="VelvetRunReport"/> is filled with the contigs of <c>-exportFiltered yes</c> (nodes the cut-offs remove) and the read usage of <c>-unused_reads yes</c> / the "using u/n reads" line; the assembly is not influenced.</para>
+    /// <para><b>Packaged velvetg quirk</b> (<paramref name="emulatePackagedVelvetgUnguardedRead"/>, opt-in, F1190; node graph only): the published <c>cleanUpRedundancy</c> guards <c>slowToFastMapping[finish - 1]</c> with <c>finish != 0</c>; the packaged velvetg 1.2.10 binary does not and reads the malloc header at index -1 for a slow node that is empty at the front (reads that start with an A^k stretch). true reproduces the binary; default false = the published text.</para>
     /// </summary>
     public static IReadOnlyList<string> ResolveRepeatsWithLibraries(
         IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage,
@@ -110,7 +112,8 @@ public static partial class SequenceAssembler
         bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true, bool? velvetGraph = null,
         bool autoCoverageCutoff = false, int coverageMask = 0, bool velvethHashLength = false,
         IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1, IReadOnlyList<string>? references = null,
-        PebbleLongReadLibrary? longReadLibrary = null, double? maxCoverage = null, bool conserveLong = false)
+        PebbleLongReadLibrary? longReadLibrary = null, double? maxCoverage = null, bool conserveLong = false, VelvetRunReport? report = null,
+        bool emulatePackagedVelvetgUnguardedRead = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
@@ -201,7 +204,7 @@ public static partial class SequenceAssembler
             if (k % 2 == 0)
                 throw new ArgumentOutOfRangeException(nameof(k), k, "The Velvet node graph needs an odd k (a palindromic k-mer would be its own reverse complement); velveth itself decrements an even k (run.c) - pass velvethHashLength: true for that.");
             return RunVelvetPebble(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
-                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff, velvetReferences, longReadLibrary, maxCoverage ?? -1, conserveLong);
+                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff, velvetReferences, longReadLibrary, maxCoverage ?? -1, conserveLong, report, emulatePackagedVelvetgUnguardedRead);
         }
 
         double cov;

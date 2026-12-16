@@ -182,7 +182,38 @@ public static partial class SequenceAssembler
                 DestroyPassageMarker(top);
             }
 
+            // velvetg -exportFiltered yes: a node longer than the minimum contig length is printed (exportLongNodeSequence) before it is destroyed
+            if (RemovedNodeSink != null && node.Length > RemovedNodeMinLength)
+                RemovedNodeSink.Add(ExpandNodeWithGaps(node));
             DestroyNode(node);
+        }
+
+        /// <summary>Where <c>-exportFiltered yes</c> collects the nodes the cut-offs remove (null = not exported) and the node length they must exceed (<c>minContigKmerLength</c>).</summary>
+        internal List<string>? RemovedNodeSink { get; set; }
+
+        internal int RemovedNodeMinLength { get; set; }
+
+        /// <summary>
+        /// Opt-in (default false = the published text, <c>if (finish != 0) slowToFast[finish - 1] else slowToFast[0]</c>): reproduce the packaged velvetg 1.2.10 binary, which indexes
+        /// <c>slowToFastMapping[finish - 1]</c> unguarded and reads the malloc header at index -1 (<see cref="VelvetCorrectedGraph.MappingArrayChunkHeader"/>, F1190).
+        /// </summary>
+        internal bool EmulatePackagedUnguardedRead { get; set; }
+
+        /// <summary><c>exportLongNodeSequence</c> without a case mask: <see cref="ExpandNode"/> with N over the gap markers.</summary>
+        internal string ExpandNodeWithGaps(Node node)
+        {
+            var chars = ExpandNode(node).ToCharArray();
+            var gap = GetGap(node);
+            for (int position = WordLength; position < chars.Length; position++)
+            {
+                long index = position - WordLength + 1;
+                while (gap != null && index >= gap.Position + gap.Length)
+                    gap = gap.Next;
+                if (gap != null && index >= gap.Position)
+                    chars[position] = 'N';
+            }
+
+            return new string(chars);
         }
 
         /// <summary>
