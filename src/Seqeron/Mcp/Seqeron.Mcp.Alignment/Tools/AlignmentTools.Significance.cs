@@ -59,4 +59,70 @@ public partial class AlignmentTools
         var (score, mean, sd, z) = AlignmentSignificance.ShuffleZScore(sequence1, sequence2, scoring, shuffles, seed, cancellationToken);
         return new AlignmentZScoreResult(score, mean, sd, z, shuffles, seed);
     }
+
+    [McpServerTool(Name = "blastp_significance", Title = "BLAST+ blastp — Score, Bit Score and E-value of Every HSP (comp_based_stats 0-3)", ReadOnly = true)]
+    [Description("Every HSP that NCBI BLAST+ 2.12 `blastp -db -seg no -soft_masking false -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3` reports for one protein query against subject proteins (BLOSUM62), with the score, bit score and E-value exactly as blastp prints them (byte for byte over 1 280 pair/mode oracle cases). Mode 0 = no adjustment (the E-value of local_align_affine significance=true), 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix, so the score changes for compositionally biased pairs. The database length is the sum of the subject lengths. Gap costs: BLOSUM62 existence 11/10/9/12/13 with extension 1, or 11/10/9/8/7/6 with extension 2. Subjects are `id:SEQUENCE` strings.")]
+    public static BlastpSignificanceResult BlastpSignificance(
+        [Description("Query protein sequence.")] string query,
+        [Description("Subject proteins as `id:SEQUENCE` strings (the database; its length is the sum of their lengths).")] string[] subjects,
+        [Description("-comp_based_stats: 0 none, 1 scale the matrix, 2 conditional adjustment (default), 3 unconditional adjustment.")] int compBasedStats = 2,
+        [Description("-evalue threshold (default 10).")] double eValue = 10,
+        [Description("-gapopen (positive BLAST convention, default 11).")] int gapOpen = 11,
+        [Description("-gapextend (positive BLAST convention, default 1).")] int gapExtend = 1,
+        CancellationToken cancellationToken = default)
+    {
+        using var cancelScope = global::Seqeron.Genomics.Alignment.SequenceAligner.BeginCancellationScope(cancellationToken);
+        RequireSequence(query, nameof(query));
+        ArgumentNullException.ThrowIfNull(subjects);
+        if (subjects.Length == 0)
+            throw new ArgumentException("At least one subject is required.", nameof(subjects));
+        var db = new List<(string Id, string Sequence)>();
+        foreach (string s in subjects)
+        {
+            int i = s?.IndexOf(':', StringComparison.Ordinal) ?? -1;
+            if (i <= 0 || i == s!.Length - 1)
+                throw new ArgumentException($"Subject '{s}' is not of the form id:SEQUENCE.", nameof(subjects));
+            db.Add((s[..i], s[(i + 1)..].ToUpperInvariant()));
+        }
+
+        var hits = AlignmentSignificance.BlastpSignificance(query, db, compBasedStats, eValue, gapOpen, gapExtend);
+        var dto = hits.Select(h => new BlastpHspDto(h.SubjectId, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, h.BitScore, h.EValue, h.Identities, h.Positives, h.Columns)).ToArray();
+        return new BlastpSignificanceResult(dto, dto.Length, compBasedStats, eValue, gapOpen, gapExtend, db.Sum(x => (long)x.Sequence.Length));
+    }
+
+    [McpServerTool(Name = "tblastn_sum_statistics", Title = "BLAST+ tblastn — Sum Statistics of Several HSPs of One Subject", ReadOnly = true)]
+    [Description("The sum statistics of several HSPs of one subject nucleotide sequence as `tblastn -sum_stats true` (the tblastn default) computes them: individual BLOSUM62 Spouge E-values with the subject length divided by 3 a second time and by the gap decay divisor, then the greedy linking of consistent HSPs into sets whose combined E-value is lower (BlastSumStatistics.LinkUnevenGap). blastp has no sum statistics. Each HSP is `queryStart,queryEnd,subjectStart,subjectEnd,score,frame` (0-based, end exclusive, protein coordinates of the translated frame; frame +1..+3 / -1..-3). HSPs whose individual E-value exceeds preLinkEValue come back with setSize 0 and eValue -1.")]
+    public static SumStatisticsResult TblastnSumStatistics(
+        [Description("HSPs as `queryStart,queryEnd,subjectStart,subjectEnd,score,frame` strings (0-based, end exclusive).")] string[] hsps,
+        [Description("Query length in residues.")] int queryLength,
+        [Description("Length of the subject nucleotide sequence.")] long subjectNucleotides,
+        [Description("Total nucleotides of the database (default: the subject length).")] long? databaseNucleotides = null,
+        [Description("Number of subject sequences of the database (default 1).")] long databaseSequences = 1,
+        [Description("-gapopen (positive BLAST convention, default 11).")] int gapOpen = 11,
+        [Description("-gapextend (positive BLAST convention, default 1).")] int gapExtend = 1,
+        [Description("Pre-link E-value filter (default 10).")] double preLinkEValue = 10)
+    {
+        ArgumentNullException.ThrowIfNull(hsps);
+        if (queryLength < 1)
+            throw new ArgumentOutOfRangeException(nameof(queryLength), "queryLength must be at least 1.");
+        if (subjectNucleotides < 1)
+            throw new ArgumentOutOfRangeException(nameof(subjectNucleotides), "subjectNucleotides must be at least 1.");
+        if (databaseSequences < 1)
+            throw new ArgumentOutOfRangeException(nameof(databaseSequences), "databaseSequences must be at least 1.");
+        var list = new List<AlignmentSignificance.TranslatedHsp>();
+        foreach (string h in hsps)
+        {
+            var f = (h ?? string.Empty).Split(',');
+            if (f.Length != 6 || !f.All(x => int.TryParse(x.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _)))
+                throw new ArgumentException($"HSP '{h}' is not queryStart,queryEnd,subjectStart,subjectEnd,score,frame.", nameof(hsps));
+            int[] v = [.. f.Select(x => int.Parse(x.Trim(), System.Globalization.CultureInfo.InvariantCulture))];
+            if (v[5] == 0 || Math.Abs(v[5]) > 3)
+                throw new ArgumentException($"HSP '{h}': frame must be +1..+3 or -1..-3.", nameof(hsps));
+            list.Add(new AlignmentSignificance.TranslatedHsp(v[0], v[1], v[2], v[3], v[4], v[5]));
+        }
+
+        var linked = AlignmentSignificance.SumStatistics(list, queryLength, subjectNucleotides, databaseNucleotides ?? subjectNucleotides, databaseSequences, gapOpen, gapExtend, preLinkEValue);
+        var dto = linked.Select(l => new LinkedHspDto(l.SetSize == 0 ? -1 : l.EValue, l.SetSize)).ToArray();
+        return new SumStatisticsResult(dto, dto.Count(l => l.SetSize > 1), gapOpen, gapExtend);
+    }
 }

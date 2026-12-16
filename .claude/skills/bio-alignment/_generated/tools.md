@@ -22,6 +22,7 @@
 | `banded_align` | Alignment | `SequenceAligner.BandedAlign` | [doc](../../../../docs/mcp/tools/alignment/banded_align.md) |
 | `blast_evalue` | Alignment | `BlastStatistics.SpougeEValue` | [doc](../../../../docs/mcp/tools/alignment/blast_evalue.md) |
 | `blast_karlin_p_to_e` | Alignment | `BlastSumStatistics.KarlinPtoE` | [doc](../../../../docs/mcp/tools/alignment/blast_karlin_p_to_e.md) |
+| `blastp_significance` | Alignment | `AlignmentSignificance.BlastpSignificance` | [doc](../../../../docs/mcp/tools/alignment/blastp_significance.md) |
 | `bowtie_mapq2` | Alignment | `SequenceAssembler.BowtieMapq2` | [doc](../../../../docs/mcp/tools/alignment/bowtie_mapq2.md) |
 | `bowtie_min_score` | Alignment | `SequenceAssembler.BowtieMinScore` | [doc](../../../../docs/mcp/tools/alignment/bowtie_min_score.md) |
 | `build_de_bruijn_graph` | Alignment | `SequenceAssembler.BuildDeBruijnGraph` | [doc](../../../../docs/mcp/tools/alignment/build_de_bruijn_graph.md) |
@@ -107,6 +108,7 @@
 | `spoa_command` | Alignment | `SpoaProgram.Run` | [doc](../../../../docs/mcp/tools/alignment/spoa_command.md) |
 | `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |
 | `sum_of_pairs_score` | Alignment | `SequenceAligner.SumOfPairsScore` | [doc](../../../../docs/mcp/tools/alignment/sum_of_pairs_score.md) |
+| `tblastn_sum_statistics` | Alignment | `AlignmentSignificance.SumStatistics` | [doc](../../../../docs/mcp/tools/alignment/tblastn_sum_statistics.md) |
 | `transitive_reduce_links` | Alignment | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | Alignment | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | Alignment | `SequenceAssembler.TrimAdapters` | [doc](../../../../docs/mcp/tools/alignment/trim_adapters.md) |

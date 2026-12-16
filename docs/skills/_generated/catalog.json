@@ -112,6 +112,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BlastSumStatistics.cs#L41"
   },
   {
+    "tool": "blastp_significance",
+    "server": "Alignment",
+    "methodId": "AlignmentSignificance.BlastpSignificance",
+    "docPath": "docs/mcp/tools/alignment/blastp_significance.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/AlignmentSignificance.Blast.cs"
+  },
+  {
     "tool": "bowtie_mapq2",
     "server": "Alignment",
     "methodId": "SequenceAssembler.BowtieMapq2",
@@ -705,6 +712,13 @@
     "methodId": "SequenceAligner.SumOfPairsScore",
     "docPath": "docs/mcp/tools/alignment/sum_of_pairs_score.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MultipleAffine.cs#L54"
+  },
+  {
+    "tool": "tblastn_sum_statistics",
+    "server": "Alignment",
+    "methodId": "AlignmentSignificance.SumStatistics",
+    "docPath": "docs/mcp/tools/alignment/tblastn_sum_statistics.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/AlignmentSignificance.Blast.cs"
   },
   {
     "tool": "transitive_reduce_links",
