@@ -34,6 +34,10 @@
         "type": "string",
         "description": "Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -goutfile NAME -gdirectory DIR."
       },
+      "graph": {
+        "type": "string",
+        "description": "The graph device (-graph): data (default), none or a plplot device (ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm, x11; the Hershey font files plxtnd5.fnt and plstnd5.fnt must be among files)."
+      },
       "files": {
         "type": "object",
         "description": "More files by name (file name -> text) that the program may read (a matrix file, a file named by a USA, @file)."

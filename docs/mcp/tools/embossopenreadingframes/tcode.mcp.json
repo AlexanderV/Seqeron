@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EmbossProgramRunner.Run",
   "docRef": "EmbossSequencePrograms.Tcode.cs",
-  "description": "EMBOSS 6.6.0 tcode: the Fickett TESTCODE statistic of the windows of window bases (at least 200) every step bases, from the base compositions and the position asymmetries of the three codon positions with the probability tables of the data file Etcode.dat (or the datafile given); every window is reported with its score and the estimation Non-coding (below 0.74), No opinion or Coding (0.95 and above) as the report out.txt in the report format reportFormat (default table: every report format of EMBOSS, the report qualifiers of reportQualifiers); with plot the values are plotted against the window mid positions (graph: data writes the data file tcode1.dat, bedgraph the track file tcode.bedgraph, none draws nothing; the devices that draw with plplot (ps, png, svg ...) are refused). Equals the installed program on 300 runs (every input format of seqret, ranges, the report and graph options, the messages of the library; standard output, error stream, exit status and written files byte for byte). B09 WP63, F282.",
+  "description": "EMBOSS 6.6.0 tcode: the Fickett TESTCODE statistic of the windows of window bases (at least 200) every step bases, from the base compositions and the position asymmetries of the three codon positions with the probability tables of the data file Etcode.dat (or the datafile given); every window is reported with its score and the estimation Non-coding (below 0.74), No opinion or Coding (0.95 and above) as the report out.txt in the report format reportFormat (default table: every report format of EMBOSS, the report qualifiers of reportQualifiers); with plot the values are plotted against the window mid positions (graph: data writes the data file tcode1.dat, bedgraph the track file tcode.bedgraph, none draws nothing; Devices: data (default), bedgraph, none, and the plplot devices ps (postscript), cps (colourps), hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek (tek4107t), tekt (tektronics), xterm and x11 (xwindows); the file of a plplot device is returned in the files (a binary file as text of its bytes, latin-1), the terminal devices tek, tekt and xterm write their codes to the text of the result and every page prompt is answered with a line feed, x11 stops with \"Can't open display\" as the program does without a display; the Hershey font files plxtnd5.fnt and plstnd5.fnt of the plplot library (third-party data, owner decision O-16) must be among files.). Equals the installed program on 300 runs (every input format of seqret, ranges, the report and graph options, the messages of the library; standard output, error stream, exit status and written files byte for byte). B09 WP63, F282.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -33,7 +33,7 @@
       },
       "graph": {
         "type": "string",
-        "description": "The graph device of -plot (-graph): data, bedgraph or none."
+        "description": "The graph device of -plot (-graph): data (default), bedgraph, none or a plplot device (ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm, x11; the Hershey font files plxtnd5.fnt and plstnd5.fnt must be among files)."
       },
       "reportFormat": {
         "type": "string",

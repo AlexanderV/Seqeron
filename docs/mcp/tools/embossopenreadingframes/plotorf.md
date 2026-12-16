@@ -14,7 +14,7 @@ EMBOSS 6.6.0 plotorf: Plots the potential open reading frames of a nucleotide se
 
 ## Description
 
-EMBOSS 6.6.0 plotorf: for each of the six frames the stretches from a start codon (start, default ATG) to the next stop codon of the frame (stop, default TAA,TAG,TGA; a stretch that reaches the end of the sequence ends there) as the filled rectangles of six plots; graph: data writes the six data files plotorf1.dat ... plotorf6.dat (returned in files), bedgraph one track file, none draws nothing (the devices that draw with plplot are refused). Equals the installed program on 300 runs (every input format of seqret, ranges, the report and graph options, the messages of the library; standard output, error stream, exit status and written files byte for byte). B09 WP63, F282.
+EMBOSS 6.6.0 plotorf: for each of the six frames the stretches from a start codon (start, default ATG) to the next stop codon of the frame (stop, default TAA,TAG,TGA; a stretch that reaches the end of the sequence ends there) as the filled rectangles of six plots; graph: data writes the six data files plotorf1.dat ... plotorf6.dat (returned in files), bedgraph one track file, none draws nothing (the plplot devices ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm and x11 draw the six plots (the file of the device is returned in the files; the Hershey font files plxtnd5.fnt and plstnd5.fnt must be among files: owner decision O-16; the terminal devices answer every page prompt with a line feed; x11 stops as the program does without a display)). Equals the installed program on 300 runs (every input format of seqret, ranges, the report and graph options, the messages of the library; standard output, error stream, exit status and written files byte for byte). B09 WP63, F282.
 
 ## Core Documentation Reference
 
@@ -29,7 +29,7 @@ EMBOSS 6.6.0 plotorf: for each of the six frames the stretches from a start codo
 | `sequence` | string | Yes | The text of the sequence file (any input format of seqret), or a sequence as letters. |
 | `start` | string | No | The start codons, a comma list (-start, default ATG). |
 | `stop` | string | No | The stop codons, a comma list (-stop, default TAA,TAG,TGA). |
-| `graph` | string | No | The graph device (-graph): data (default), bedgraph or none. |
+| `graph` | string | No | The graph device (-graph): data (default), bedgraph, none or a plplot device (ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm, x11; the Hershey font files plxtnd5.fnt and plstnd5.fnt must be among files). |
 | `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -goutfile NAME -gdirectory DIR. |
 | `sequenceFormat` | string | No | The input format (-sformat1); default: the program finds the format. |
 | `qualifiers` | string | No | Sequence input qualifiers as typed after the sequence on the command line: -sbegin1 -send1 -sreverse1, -slower1 -supper1 -snucleotide1 -sprotein1 -scircular1, -sid1 name, -sdbname1 db, -squick1, -iquery1 query, -ioffset1 bytes. |
