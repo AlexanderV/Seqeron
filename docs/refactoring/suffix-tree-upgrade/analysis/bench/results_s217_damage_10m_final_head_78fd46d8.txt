@@ -1,0 +1,12 @@
+PASS 10m state.json cut to 0 bytes lcp-child-built 0 yes  True ok
+PASS 10m state.json cut to 1 byte lcp-child-built 0 yes  True ok
+PASS 10m state.json cut to half lcp-child-built 0 yes  True ok
+PASS 10m state.json cut by one byte lcp-child-built 0 yes packed,sa,lcp True ok
+PASS 10m one byte of state.json flipped lcp-child-built 0 yes  True ok
+PASS 10m state.json deleted lcp-child-built 0 no  True ok
+PASS 10m another writer with a valid CRC lcp-child-built 0 yes  True ok
+PASS 10m one byte of the SA section flipped lcp-child-built 0 yes packed True ok
+PASS 10m ranks.bin cut by one byte ph23 0 yes packed True ok
+PASS 10m the temporary container cut in half lcp-child-built 0 yes  True ok
+PASS 10m a half-written state.json.tmp beside a good state lcp-child-built 0 yes packed,sa,lcp True ok
+CELLS run=11 pass=11 fail=0
