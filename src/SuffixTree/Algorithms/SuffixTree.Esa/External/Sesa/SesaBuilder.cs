@@ -116,6 +116,13 @@ internal sealed record SesaBuildOptions
     /// </summary>
     internal bool Resume { get; init; }
 
+    /// <summary>
+    /// Work package S2.17, with <see cref="Resume"/> and a FASTA file: a state that is intact (it parses, its CRC and its writer are right) and is not of THIS file with THESE options of the ingest (its size, the SHA-256 of what pass 1 read, the options) is not discarded: the build is refused with a
+    /// <see cref="SesaResumeRefusedException"/> that names the file and the field, before anything is deleted, created or written, so that the state of the killed build survives a mistake of the caller. A state that is missing, cut, damaged, of another writer or whose stages do not verify is
+    /// handled as ever (the build starts clean or keeps the stages that verify). False (the default): the build starts clean on a state of another input, as it always did, whatever the input.
+    /// </summary>
+    internal bool RefuseOtherInput { get; init; }
+
     /// <summary>Sample RssAnon while the build runs (the figure of the gate); unavailable where there is no <c>/proc</c>.</summary>
     internal bool MeasureRss { get; init; } = true;
 

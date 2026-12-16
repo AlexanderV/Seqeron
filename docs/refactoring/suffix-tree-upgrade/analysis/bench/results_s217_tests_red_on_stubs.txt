@@ -1,0 +1,37 @@
+S2.17, tests first: SesaResumeInputBindingTests and IngestStrictResumeTests run against the STUBS of the package (the members exist and do nothing: SesaBuildOptions.RefuseOtherInput,
+SesaResumeState.Input, SesaInputBinding (IngestOf throws), SesaResumeRefusedException, PackedTextWriterOptions.RecordInput, PackedSource.Identity = null).
+30 test cases: 23 red, 7 green (the green ones are guards of what must stay: the text state golden, the unchanged behaviour without the option, a damaged state).
+
+RED:
+  ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne
+  AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause
+  ARecordAddedAtTheEnd
+  AStateWithoutTheInputMember_IsRefusedByAStrictBuild_AndResumedByAnother
+  AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc
+  AnotherFastaOfTheSameSizeAndRecords
+  CrlfTurnedIntoLf_TheSameLettersAndTable
+  OneHeaderByteChanged_SameSize
+  OneLetterAppended_SizePlusOne
+  OneLetterChangedInPlace_SameSize
+  OneSoftMaskChangeUnderCaseFolding_TheSameCleanedText
+  TheCaseFoldChanged
+  TheFileCutByOneByte
+  TheFileIsNotHashed_WhenTheBuildDoesNotResume
+  TheHash_OfAFirstRecordMode_IsTheHashOfTheBytesThatWereRead_NotOfTheWholeFile
+  TheIngestOfAFastaFile_NamesEveryOptionThatChangesWhatIsBuilt
+  TheLastRecordRemoved
+  TheNPolicyChanged
+  TheRecordModeChanged
+  TheRecordTableChanged
+  TheStateOfAFastaBuild_CarriesItsInput_InFourMembersBeforeTheStages_AndParsesBackToItself
+  TheStateOfAResumableFastaBuild_HoldsTheSizeTheHashAndTheOptions_OfTheFileThatPass1Read
+  TheStateOfATextBuild_IsRefusedByAStrictFastaBuild_OfTheSameLetters
+
+GREEN (guards):
+  AChangedFile_WithoutTheOption_StartsClean_AsItAlwaysDid_AndAnEquivalentFileIsResumed
+  AStateOfTheHead_WithoutTheInputMember_ParsesWithANullInput
+  AStrictBuild_OfTheSameFileAndOptions_ResumesAtEveryHookPoint_AndGivesTheUninterruptedContainer
+  AStrictBuild_WithNoState_OrWithADamagedOne_IsNotRefused_AsTheTextPathHandlesThem
+  ATextBuild_WithTheOption_IsNeverRefused_TheOptionIsForAFastaFile
+  EveryCutAndEverySingleByteFlipOfTheStateOfAFastaBuild_IsRefused
+  TheStateOfATextBuild_HasNoInputMember_AndIsByteForByteTheStateOfTheHead

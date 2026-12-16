@@ -88,6 +88,9 @@ internal sealed record SesaResumeState
     /// <summary>The length at which the container was created (everything up to the end of the narrowest LCP).</summary>
     internal long ReservedLength { get; init; }
 
+    /// <summary>The FASTA file that the build read (work package S2.17); null for a text and for a state that an earlier version wrote.</summary>
+    internal SesaInputBinding? Input { get; init; }
+
     /// <summary>The completed stages in order.</summary>
     internal IReadOnlyList<SesaStageRecord> Stages { get; init; } = [];
 

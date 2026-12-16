@@ -21,6 +21,9 @@ internal abstract class PackedSource : IDisposable
     /// <summary>The record table made by <see cref="Scan"/>, or null (the input has no records, or none were asked for).</summary>
     internal virtual DocMapTable? Table => null;
 
+    /// <summary>Which file pass 1 read (work package S2.17: a FASTA file scanned with <see cref="PackedTextWriterOptions.RecordInput"/>), or null.</summary>
+    internal virtual SesaInputBinding? Identity => null;
+
     /// <summary>The bytes of the spool (a stream input), 0 for an input that is read in place.</summary>
     internal virtual long SpoolBytes => 0;
 

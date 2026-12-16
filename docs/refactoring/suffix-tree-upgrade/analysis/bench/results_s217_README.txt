@@ -10,3 +10,6 @@ F1, the rehearsal written first and RED on the head (binaries of the head de314f
   results_s217_head_today_100m.tsv           F1(b), 10^8, attempt 2: the uninterrupted seconds are the MEDIAN of three builds: ratios 0.994, 1.019, 0.934 (the method changed, the number did not)
 D(1), the checker's hole, red on the head:
   results_s217_checker_red_head.txt          the first failing assertion of the new test on the head's checker (a form without queries.status and queries.set_sha256 ends RESULT: PASS)
+F10(2), the lock of GarbageBound.Abandon: results_s217_g10_new_test.tsv (the mutant G10, Abandon without its lock, against the new test alone: 10 runs, 10 failed) and
+  results_s217_g10_unmutated.tsv (the same ten runs without the mutant: 10 passed); script ../s2/gate_s217/run_g10.py.
+F14 / F3, tests first: results_s217_tests_red_on_stubs.txt (the new test classes against the stubs of the package: which cases are red, which are guards).
