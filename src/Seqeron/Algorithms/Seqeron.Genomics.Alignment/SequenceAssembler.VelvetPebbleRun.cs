@@ -11,9 +11,10 @@ public static partial class SequenceAssembler
     /// reads, <c>clipTipsHard</c>, <c>readCoherentGraph</c> (<c>isUniqueSolexa</c>, <c>renumberNodes</c>). Every <c>concatenateGraph</c> renumbers the nodes as Velvet's does.
     /// </summary>
     internal static VelvetPebbleInput PrepareVelvetPebbleGraph(
-        IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff)
+        IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff,
+        int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1)
     {
-        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph, 2L * k, out _, out _, readTracking: true);
+        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph, 2L * k, out _, out _, readTracking: true, longReadStart: longReadStart);
         if (cleanGraph)
         {
             var tourBus = new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true };
@@ -28,27 +29,11 @@ public static partial class SequenceAssembler
             cutoff = graph.EstimatedCoverage() / 2;   // run2.c: estimated_cov / 2 either way, taken on this graph before the cut-off removal
         var dubious = new bool[folded.Count];
         graph.RemoveLowCoverageNodes(cutoff, true, dubious);
+        graph.RemoveLowLongCoverageNodes(longCoverageCutoff, dubious);
         if (cleanGraph)
             new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true }.ClipTipsHard(2L * k);
         if (cov > 0)
-        {
-            // readCoherentGraph: identifyUniqueNodes (isUniqueSolexa), renumberNodes
-            foreach (var node in graph.LiveNodes())
-            {
-                bool unique = false;
-                long length = node.Length;
-                if (length > 50)
-                {
-                    double density = node.Coverage / (double)length;
-                    double probability = 0.693147 / 2 + length / (2 * cov) * (cov * cov - density * density / 2);
-                    unique = probability > 5;
-                }
-
-                node.Unique = node.Twin.Unique = unique;
-            }
-
-            graph.RenumberNodes();
-        }
+            new VelvetReadCoherent(graph, folded, cov, longMultCutoff).Run();   // readCoherentGraph: identifyUniqueNodes, Rock Band over the long-read markers, renumberNodes
 
         return new VelvetPebbleInput(graph, cov, cutoff, dubious);
     }
@@ -61,9 +46,10 @@ public static partial class SequenceAssembler
     /// </summary>
     internal static IReadOnlyList<string> RunVelvetPebble(
         IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage, int minPairCount, double pairedExpFraction,
-        int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection)
+        int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection,
+        int coverageMask = 0, int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1)
     {
-        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff);
+        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff);
         var graph = input.Graph;
         if (input.ExpectedCoverage > 0)
         {
@@ -117,11 +103,15 @@ public static partial class SequenceAssembler
 
         graph.ConcatenateGraph(true);
         int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
-        return ExportVelvetContigs(graph, minKmers);
+        return ExportVelvetContigs(graph, minKmers, coverageMask);
     }
 
-    /// <summary><c>exportLongNodeSequences</c>: the node texts (first k characters from the twin descriptor, the rest from the descriptor), N over the gap markers, strand-canonical, longest first.</summary>
-    internal static List<string> ExportVelvetContigs(VelvetGraph graph, int minKmers)
+    /// <summary>
+    /// <c>exportLongNodeSequences</c>: the node texts (first k characters from the twin descriptor, the rest from the descriptor), N over the gap markers, strand-canonical, longest first.
+    /// With <paramref name="coverageMask"/> &gt; 0 and read tracking (<c>readStartsAreActivated</c>) the regions covered by fewer than that many reads are lower case (<c>-coverage_mask</c>,
+    /// <see cref="VelvetCoverageMask"/>; Velvet's default is 1, here 0 = off keeps the upper-case contigs of the earlier port); a contig is oriented by its upper-case text and its case mask follows it.
+    /// </summary>
+    internal static List<string> ExportVelvetContigs(VelvetGraph graph, int minKmers, int coverageMask = 0)
     {
         int k = graph.WordLength;
         var contigs = new List<string>();
@@ -131,6 +121,7 @@ public static partial class SequenceAssembler
                 continue;
             var chars = graph.ExpandNode(node).ToCharArray();
             var gap = graph.GetGap(node);
+            var mask = coverageMask > 0 && graph.ReadStartsActivated ? VelvetCoverageMask.CaseMask(FindLowCoverageRegions(graph, node, coverageMask), node.Length) : null;
             for (int position = k; position < chars.Length; position++)
             {
                 long index = position - k + 1;
@@ -138,11 +129,33 @@ public static partial class SequenceAssembler
                     gap = gap.Next;
                 if (gap != null && index >= gap.Position)
                     chars[position] = 'N';
+                else if (mask != null && mask[index - 1])
+                    chars[position] = char.ToLowerInvariant(chars[position]);
             }
 
-            contigs.Add(CanonicalKmer(new string(chars)));
+            contigs.Add(CanonicalMasked(new string(chars)));
         }
 
         return contigs.OrderByDescending(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The strand-canonical form of a text with case: the orientation is chosen on the upper-case letters (<see cref="CanonicalKmer"/>), the reverse complement keeps each position's case.</summary>
+    private static string CanonicalMasked(string text)
+    {
+        if (!text.Any(char.IsLower))
+            return CanonicalKmer(text);
+        string upper = text.ToUpperInvariant();
+        string canonical = CanonicalKmer(upper);
+        if (string.Equals(canonical, upper, StringComparison.Ordinal))
+            return text;
+        var reversed = new char[text.Length];
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[text.Length - 1 - i];
+            char comp = upper[text.Length - 1 - i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', var other => other };
+            reversed[i] = char.IsLower(c) ? char.ToLowerInvariant(comp) : comp;
+        }
+
+        return new string(reversed);
     }
 }

@@ -331,3 +331,6 @@ Tests: `SumGapE_Small_Uneven_Large_EqualTheNcbiTranscription_ForEveryNum`, `SumE
 
 `Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests`: `FilterCascade_MatchesDefaultHmmsearch` (180 targets), `SequenceBitScore_FromEnvelopeNull2_MatchesHmmsearch` (>= 153 of 163 within 0.051 and better than `HmmSearchBitScore`), `DomainEnvelopes_MatchHmmsearchDomtblout` (>= 161 identical envelope sets, >= 154 domain scores); oracle `tools/review/oracles/B10/hmmer_real_oracle.py`, frozen `hmmer_real_oracle.jsonl`. Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R10-WP11).
 **Open (DOABLE):** the 10 sequence scores / 9 domain scores / 2 envelope sets where the real and the ported domain decomposition differ (clustering of multi-domain regions); `HmmSearchBitScore` callers.
+
+### R10-WP18 (F982-F983)
+`Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests.SearchSequence_BitScore_MatchesHmmsearch_ResidueListed` (the score the BUSCO / profile-completeness callers use, `SearchSequence`, within 0.051 bit of real hmmsearch 3.4 on 153/163 sequences; the 10 residual rows are listed in the output and in the Evidence file). Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R10-WP18).

@@ -97,6 +97,29 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
+/// <summary>A paired-end library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr) and explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads).</summary>
+public record SpadesLibraryInput(double InsertSize, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null);
+
+/// <summary>An edge of the final SPAdes graph (both strands are listed, <c>Conjugate</c> is the id of the reverse-complement edge, <c>Length</c> in k-mers).</summary>
+public record SpadesGraphEdgeDto(int Id, int Conjugate, string Sequence, int Length, double Coverage);
+
+/// <summary>Insert size estimate of a library (<c>final.lib_data</c>): the cropped histogram is given as parallel arrays (insert size, number of pairs).</summary>
+public record SpadesInsertSizeDto(
+    double Mean, double Deviation, double Median, double MedianAbsoluteDeviation, double LeftQuantile, double RightQuantile,
+    int[] DistributionInsertSizes, long[] DistributionCounts);
+
+/// <summary>A raw paired-info point between two edges of the final graph.</summary>
+public record SpadesRawPairedPointDto(int First, int Second, int Distance, double Weight);
+
+/// <summary>PairInfoCount result of one library.</summary>
+public record SpadesLibraryPairInfoDto(
+    int Library, bool Usable, SpadesInsertSizeDto? InsertSize, long TotalPairs, long MappedPairs, long NegativePairs, long DistinctEdgePairs,
+    SpadesRawPairedPointDto[] RawIndex);
+
+/// <summary>SPAdes PairInfoCount: the assembly graph's contigs and edges plus the insert size estimate and raw paired index of every library.</summary>
+public record SpadesPairInfoResultDto(
+    AssemblyResultDto Assembly, SpadesGraphEdgeDto[] Edges, int MinEdgeLengthForEstimation, SpadesLibraryPairInfoDto[] Libraries);
+
 /// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
 public record SpadesCoverageFitDto(
     bool Fitted,

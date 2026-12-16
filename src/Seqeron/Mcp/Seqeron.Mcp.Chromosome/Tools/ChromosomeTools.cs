@@ -635,7 +635,8 @@ public class ChromosomeTools
         [Description("Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly.")] bool reverseOnly = false,
         [Description("All maximal exact matches regardless of uniqueness (nucmer --maxmatch); conflicts with uniqueInBoth.")] bool maxMatch = false,
         [Description("SAM output: 'none' (default), 'short' (nucmer --sam-short) or 'long' (--sam-long: SEQ and MD tag); the text is returned in the sam field.")] string samFormat = "none",
-        [Description("Version written in the @PG line of the SAM header (default 4.0.0).")] string samProgramVersion = "4.0.0")
+        [Description("Version written in the @PG line of the SAM header (default 4.0.0).")] string samProgramVersion = "4.0.0",
+        [Description("false (default) = MUMmer 4.0.1 isShadowedCluster (backwards scan never visits the first alignment); true = MUMmer 3.23 behaviour (scan includes it).")] bool shadowScanIncludesFirstAlignment = false)
     {
         ArgumentNullException.ThrowIfNull(assembly1);
         ArgumentNullException.ThrowIfNull(assembly2);
@@ -653,6 +654,7 @@ public class ChromosomeTools
             DiagonalDifference = diagonalDifference, BreakLength = breakLength, Extend = extend, Optimize = optimize,
             Simplify = simplify, MinAlignment = minAlignment, Banded = banded, UniqueInBoth = uniqueInBoth,
             ForwardOnly = forwardOnly, ReverseOnly = reverseOnly, MaxMatch = maxMatch,
+            ShadowScanIncludesFirstAlignment = shadowScanIncludesFirstAlignment,
         };
         var reference = assembly1.Select(s => (s.Id, s.Sequence)).ToList();
         var query = assembly2.Select(s => (s.Id, s.Sequence)).ToList();

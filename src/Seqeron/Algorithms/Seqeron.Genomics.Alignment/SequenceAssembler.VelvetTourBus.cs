@@ -12,7 +12,7 @@ public static partial class SequenceAssembler
     /// <c>initializeTodoLists</c> are real linked lists, merged by <c>concatenateTodoLists</c> exactly as in C. The two path markers
     /// of <c>comparePaths</c> are real two-orientation passage markers, so the marker moves of <c>remapBackOfNodeMarkersOntoNeighbour</c>,
     /// <c>foldSymmetricalNode</c> and <c>concatenateNodesAndVaccinate</c> act on the same structures as in Velvet. Read markers
-    /// and read starts are modelled when the graph tracks them (<c>ReadStartsActivated</c>, F730-F731); not modelled: reference sequences (<c>pathContainsReference</c> is false).
+    /// and read starts are modelled when the graph tracks them (<c>ReadStartsActivated</c>, F730-F731); long-read markers sit on the node lists like the others (R10-WP16, builder <c>longReadStart</c>); not modelled: reference sequences (<c>pathContainsReference</c> is false).
     /// </summary>
     internal sealed class VelvetCorrectedGraph
     {

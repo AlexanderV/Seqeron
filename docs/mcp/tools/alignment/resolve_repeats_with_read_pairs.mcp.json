@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L66",
   "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported; for an odd k the stage runs on Velvet's node graph (persistent connection list, gap markers, dubious reads, -cov_cutoff auto), velvetNodeGraph=false selects the earlier sequence model.",
   "inputSchema": {
     "type": "object",
@@ -101,6 +101,26 @@
       "autoCoverageCutoff": {
         "type": "boolean",
         "description": "Velvet -cov_cutoff auto (estimated_cov / 2) when coverageCutoff is 0 (node-graph Pebble only; default false)."
+      },
+      "coverageMask": {
+        "type": "integer",
+        "description": "Velvet -coverage_mask (node graph; default 0 = off, Velvet's default is 1): regions covered by fewer read positions (short-read and long-read markers) are lower case."
+      },
+      "velvethHashLength": {
+        "type": "boolean",
+        "description": "velveth hash length (k > 31 -> 31, even k -> k-1); default false = k as given."
+      },
+      "longReads": {
+        "type": "array",
+        "description": "Reads declared velveth -long (node graph, odd k): unpaired long reads tracked as passage markers; Rock Band (readCoherentGraph) bridges unique nodes with them, Pebble projects their single-read connections."
+      },
+      "longMultCutoff": {
+        "type": "integer",
+        "description": "Velvet -long_mult_cutoff (default 2)."
+      },
+      "longCoverageCutoff": {
+        "type": "number",
+        "description": "Velvet -long_cov_cutoff (negative = off, default)."
       }
     },
     "required": [

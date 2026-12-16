@@ -1,0 +1,64 @@
+# estimate_spades_pair_info
+
+SPAdes `PairInfoCount` stage: insert size estimation and the raw paired index of the final assembly graph (Bankevich et al. 2012, J Comput Biol 19:455; ablab/spades v3.15.5).
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `estimate_spades_pair_info` |
+| **Method ID** | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Runs the k iteration of `assemble_de_bruijn_spades` (same defaults; the contigs are SPAdes' `before_rr.fasta`) and then the `late_pair_info_count` stage (`projects/spades/pair_info_count.cpp`) for every paired-end library:
+
+1. **Mapping.** Both mates of every pair are mapped on the edges of the final graph (after the mismatch correction) by the `BasicSequenceMapper`: k-mer index of all edges (both strands), substitution through the k-mer map of the glued bulges, threading along the edge. Library orientation (`fr`, `rf`, `ff`, `rr`) is applied first so that both mates lie on one strand.
+2. **Insert size** (`InsertSizeCounter`, `insert_size_refiner.hpp`). Only pairs whose mates lie on one edge of length >= `max(minEdgeLengthForInsertSize, Nx(graph, 50))` (N50 of the edge lengths of both strands) count; the insert size is `start2 - start1 + |read2|` (start = mapped start - read start), positive values enter the histogram, the others are counted as negative. `mean`/`deviation` = two 5-sigma crops (around the median with 1.4826 x MAD, then around the mean), `median`/`mad` of the histogram cropped to median +- 5 x 1.4826 x MAD, `leftQuantile`/`rightQuantile` = the 80 % interval of that cropped histogram, `distribution` = the cropped histogram. A library without a counted pair or with a median below k + 2 is not usable (SPAdes: "Unable to estimate insert size", the later stages skip it).
+3. **Raw paired index** (`LatePairedIndexFiller`, `DEFilter`). For every pair of mapped edges (e1, e2) the point `(read distance + end2 - start1 + mapped1.start - mapped2.end)` with weight 1 when more than `rawFilterThreshold` read pairs link (e1, e2) (counted through the pair and its conjugate (conj e2, conj e1)), `read distance` = the truncated mean insert size, rounding to `min(maxDistanceCoefficient x deviation x roundingCoefficient, roundingThreshold)` (0 by default: none). Every point is stored with its conjugate point `(conj e2, conj e1)` at `d - length(e1) + length(e2)`; a self-conjugate pair gets the weight twice.
+
+Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean, deviation, median, MAD, quantiles, the whole histogram) and the count of "paired reads aligned to long edges" of real spades 3.15.5 (apt) on 14 generated assemblies (15 libraries: fr, rf, ff; one or two libraries; 6 frozen in the test corpus), and an independent Python transcription (`spades_pairinfo_oracle.py`) incl. the raw index on 20 assemblies.
+
+**Deviations:** the 2-bit counting Bloom filter of `DEFilter` is an exact counter (the reference can only over-count on hash collisions); `distinctEdgePairs` is exact ("Edge pairs" in `spades.log` is a HyperLogLog estimate that only sizes that filter); reads shorter than k are mapped by SPAdes with BWA-mem (`ChooseProperMapper`), which is not ported (`ArgumentException`). **Not part of the tool:** `DistanceEstimation` (clustering of the raw points, `PairInfoImprover`), repeat resolution (`PathExtend`).
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
+| `kSizes` | array<integer> | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`. |
+| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}`. |
+| `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
+| `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
+| `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
+| `correctMismatches` | boolean | No | `correct_mismatches` (default true): MismatchCorrection after the last k. |
+| `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): gap closer only for the last k and k >= 55, mismatch correction only for the last k. |
+| `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true). |
+| `minEdgeLengthForInsertSize` | integer | No | `min_edge_length_for_is_count` (default 0; 900 for `--meta`). |
+| `rawFilterThreshold` | integer | No | `de.raw_filter_threshold` (default 2; 0 = no filtering). |
+| `maxDistanceCoefficient` | number | No | `de.max_distance_coeff` (default 2.0). |
+| `roundingCoefficient` | number | No | `de.rounding_coeff` (default 0.5). |
+| `roundingThreshold` | number | No | `de.rounding_threshold` (default 0 = no rounding). |
+
+## Output Schema
+
+| Field | Description |
+|-------|-------------|
+| `assembly` | `contigs`, `totalReads`, `assembledReads`, `n50`, `longestContig`, `totalLength` (the graph's edges, SPAdes `before_rr.fasta`). |
+| `edges` | Both strands of every edge: `id`, `conjugate`, `sequence`, `length` (k-mers), `coverage`. |
+| `minEdgeLengthForEstimation` | The edge length bound of the insert size estimation. |
+| `libraries` | Per library: `library`, `usable`, `insertSize` {`mean`, `deviation`, `median`, `medianAbsoluteDeviation`, `leftQuantile`, `rightQuantile`, `distributionInsertSizes`, `distributionCounts`}, `totalPairs`, `mappedPairs`, `negativePairs`, `distinctEdgePairs`, `rawIndex` [{`first`, `second`, `distance`, `weight`}] (edge ids of `edges`). |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| — | ArgumentException: kSizes / libraries is null; a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported) |
+| — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range, negative options |
+
+## Examples
+
+1500-base random genome, 300-base fragments every 3 bases, 100-base mates (`fr`), `kSizes = [21]`, one library `{insertSize: 300}`: one edge per strand, `minEdgeLengthForEstimation = 1479`, insert size mean 300, deviation 0, median 300, all pairs mapped (test `PairInfo_UniformInsertSize_EstimatesTheInsertSizeExactly`).

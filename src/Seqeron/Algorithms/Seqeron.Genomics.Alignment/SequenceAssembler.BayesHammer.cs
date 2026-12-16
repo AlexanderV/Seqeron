@@ -125,6 +125,7 @@ public static partial class SequenceAssembler
     /// <summary>
     /// <see cref="AssembleDeBruijnSpades"/> after BayesHammer: <c>spades.py</c>'s default order (error correction, then assembly). The corrected reads
     /// (<see cref="BayesHammerResult.GetAllReads"/>) are the assembly input; without any read both stages return their empty result.
+    /// This overload treats every read as a single read; a paired library is forwarded by <see cref="AssembleDeBruijnSpadesCorrectedPaired"/>.
     /// </summary>
     public static AssemblyResult AssembleDeBruijnSpadesCorrected(
         IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities, IReadOnlyList<int> kSizes, BayesHammerOptions? hammerOptions = null,
@@ -132,6 +133,43 @@ public static partial class SequenceAssembler
     {
         var corrected = CorrectReadsBayesHammer(reads, qualities, hammerOptions);
         return AssembleDeBruijnSpades(corrected.GetAllReads(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options);
+    }
+
+    /// <summary>
+    /// <see cref="AssembleDeBruijnSpadesCorrected"/> for a paired-end library: BayesHammer on the left/right mates (+ optional single reads) and the assembly of the corrected dataset with the library forwarded
+    /// to <see cref="AssembleDeBruijnSpades"/> (the pairs whose both mates survived stay a pair, <see cref="BayesHammerResult.LeftReads"/>[i] with <see cref="BayesHammerResult.RightReads"/>[i]; a mate whose partner was dropped is a
+    /// single read), as <c>spades.py</c> hands the corrected <c>*.00.0_0.cor.fastq</c> mate files and the unpaired remainder of the library to <c>spades-core</c> (<c>corrected.yaml</c>), so that the gap closer sees the corrected pairs.
+    /// </summary>
+    /// <param name="leftReads">Left mates.</param>
+    /// <param name="leftQualities">Phred strings of the left mates (<c>null</c> = default quality).</param>
+    /// <param name="rightReads">Right mates (same count as <paramref name="leftReads"/>).</param>
+    /// <param name="rightQualities">Phred strings of the right mates.</param>
+    /// <param name="kSizes">k sizes of the assembly.</param>
+    /// <param name="library">Insert size, deviation and orientation of the library; its <see cref="SpadesPairedLibrary.Pairs"/> must be <c>null</c> (the pairs are the corrected mates).</param>
+    /// <param name="singleReads">Unpaired reads of the library.</param>
+    /// <param name="singleQualities">Their quality strings.</param>
+    /// <param name="hammerOptions">BayesHammer options; <c>null</c> = SPAdes defaults.</param>
+    /// <param name="coverageBound">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="meanCoverage">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="careful">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="minContigLength">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="options">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <exception cref="ArgumentNullException">A mandatory argument is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="library"/> carries explicit pairs, or the mate counts differ.</exception>
+    public static AssemblyResult AssembleDeBruijnSpadesCorrectedPaired(
+        IReadOnlyList<string> leftReads, IReadOnlyList<string?>? leftQualities, IReadOnlyList<string> rightReads, IReadOnlyList<string?>? rightQualities,
+        IReadOnlyList<int> kSizes, SpadesPairedLibrary library, IReadOnlyList<string>? singleReads = null, IReadOnlyList<string?>? singleQualities = null,
+        BayesHammerOptions? hammerOptions = null, double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0,
+        SpadesSimplificationOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        if (library.Pairs != null)
+            throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(library));
+        var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, hammerOptions);
+        int pairCount = corrected.LeftReads.Count;
+        var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
+        return AssembleDeBruijnSpades(corrected.GetAllReads(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+            library with { Pairs = pairs });
     }
 
     private const int HammerK = 21;

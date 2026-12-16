@@ -69,14 +69,11 @@ public static partial class SequenceAssembler
         private static int NuclCode(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, _ => 3 };
 
         /// <summary>
-        /// <c>MismatchCorrection::run</c> (<c>projects/spades/mismatch_correction.cpp</c>): <c>EnsureBasicMapping</c> (edge index of the final graph, normalised k-mer map),
-        /// <c>MismatchStatistics</c> (potential mismatch positions from the k-mer map, reads and their reverse complements mapped by <c>BasicSequenceMapper</c>) and
-        /// <c>MismatchShallNotPass(gp, 2).ParallelStopAllMismatches(1)</c>. 
+        /// <c>EdgeIndex</c> of the final graph (<c>EnsureBasicMapping</c>): every (k+1)-mer of every edge (both strands) with (edge, offset); a k-mer on two edges (palindromic k-mers) resolves to the lowest edge id.
         /// </summary>
-        public void CorrectMismatches(IReadOnlyList<string> reads, double relativeThreshold = 2.0)
+        public Dictionary<string, (int edge, int offset)> BuildEdgeIndex()
         {
             int k1 = _k + 1;
-            // EdgeIndex: every (k+1)-mer of every edge (both strands); a k-mer on two edges (palindromic k-mers) resolves to the lowest edge id
             var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
             foreach (int e in EdgeIds)
             {
@@ -85,10 +82,27 @@ public static partial class SequenceAssembler
                     index.TryAdd(s.Substring(off, k1), (e, off));
             }
 
-            // KmerMapper::Normalize: every key points to its root
+            return index;
+        }
+
+        /// <summary><c>KmerMapper::Normalize</c>: every key points to its root.</summary>
+        public void NormalizeKmerMap()
+        {
             var roots = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string key in _kmerMap.Keys) roots[key] = SubstituteKmer(key);
             foreach (var (key, root) in roots) _kmerMap[key] = root;
+        }
+
+        /// <summary>
+        /// <c>MismatchCorrection::run</c> (<c>projects/spades/mismatch_correction.cpp</c>): <c>EnsureBasicMapping</c> (edge index of the final graph, normalised k-mer map),
+        /// <c>MismatchStatistics</c> (potential mismatch positions from the k-mer map, reads and their reverse complements mapped by <c>BasicSequenceMapper</c>) and
+        /// <c>MismatchShallNotPass(gp, 2).ParallelStopAllMismatches(1)</c>. 
+        /// </summary>
+        public void CorrectMismatches(IReadOnlyList<string> reads, double relativeThreshold = 2.0)
+        {
+            int k1 = _k + 1;
+            var index = BuildEdgeIndex();
+            NormalizeKmerMap();
 
             // MismatchStatistics::CollectPotentialMismatches
             var candidates = new Dictionary<int, HashSet<int>>();
