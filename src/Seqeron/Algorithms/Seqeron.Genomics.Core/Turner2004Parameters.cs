@@ -206,16 +206,6 @@ namespace Seqeron.Genomics.Core
         /// <c>vrna_nucleotide_encode</c>), so A·T and G·T count as A·U and G·U.
         /// </summary>
         public static bool IsTerminalPenaltyPair(char b1, char b2)
-        {
-            char x = Normalize(b1), y = Normalize(b2);
-            return (x == 'A' && y == 'U') || (x == 'U' && y == 'A') ||
-                   (x == 'G' && y == 'U') || (x == 'U' && y == 'G');
-        }
-
-        private static char Normalize(char b)
-        {
-            char u = char.ToUpperInvariant(b);
-            return u == 'T' ? 'U' : u;
-        }
+            => Turner2004InteriorLoopTables.IsAuGu(Turner2004InteriorLoopTables.PairType(b1, b2));
     }
 }

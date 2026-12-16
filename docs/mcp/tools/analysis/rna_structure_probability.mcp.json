@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "rna_structure_probability",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "RnaSecondaryStructure.CalculateStructureProbability",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L257",
+  "description": "Boltzmann probability exp((G_ensemble - E_structure)/RT) of one structure in the McCaskill ensemble (ViennaRNA pr_structure).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "structureEnergy": {
+        "type": "number",
+        "description": "Free energy of the structure (kcal/mol)"
+      },
+      "ensembleEnergy": {
+        "type": "number",
+        "description": "Ensemble free energy -RT ln Z (kcal/mol)"
+      },
+      "temperature": {
+        "type": "number",
+        "description": "Kelvin (default 310.15)",
+        "default": 310.15,
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "structureEnergy",
+      "ensembleEnergy"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "probability": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "probability"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1002,
+      "message": "temperature is not a positive finite number"
+    }
+  ],
+  "examples": [
+    {
+      "name": "MFE structure",
+      "input": {
+        "structureEnergy": -19.5,
+        "ensembleEnergy": -19.637210845947266
+      },
+      "output": {
+        "probability": 0.800411788508953
+      }
+    }
+  ]
+}

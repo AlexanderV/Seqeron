@@ -16,19 +16,20 @@ Parse dot-bracket notation into base-pair coordinates.
 
 Parses **dot-bracket** notation into a list of base-pair coordinate tuples using one
 stack per bracket family (`()`, `[]`, `{}`, `<>`) and one per ASCII letter pair (`Aa` … `Zz`,
-26 further independent pseudoknot systems, 30 families in all). An unmatched closer is ignored.
+26 further independent pseudoknot systems, 30 families in all). By default parsing is best-effort: an unmatched closer is ignored and an unclosed opener yields no pair. With `strict: true` unbalanced input (e.g. `())`, `(]`, `((`) is rejected, like ViennaRNA 2.7.2 `vrna_ptable_from_string` (`RNA.ptable`), which returns no pair table (library: `TryParseDotBracket` / `ParseDotBracketStrict`).
 Unpaired symbols (`.`, `,`, `-`, `:`, `_`, `~`) are skipped. Each pair is
 `(openingIndex, closingIndex)`.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2053](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2053)
+- Source: [RnaSecondaryStructure.cs#L2173](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2173)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `dotBracket` | string | Yes | Dot-bracket secondary-structure string (min length 1) |
+| `strict` | boolean | No | Reject unbalanced input (default false = best-effort) |
 
 ## Output Schema
 
@@ -41,6 +42,7 @@ Unpaired symbols (`.`, `,`, `-`, `:`, `_`, `~`) are skipped. Each pair is
 | Code | Message |
 |------|---------|
 | 1001 | Dot-bracket string cannot be null or empty (MCP layer; the library itself returns an empty pair list for an empty structure) |
+| 1001 | Unbalanced structure when `strict` is true |
 
 ## Examples
 

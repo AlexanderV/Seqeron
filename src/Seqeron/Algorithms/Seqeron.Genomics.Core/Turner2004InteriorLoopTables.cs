@@ -53,6 +53,11 @@ public static class Turner2004InteriorLoopTables
         _ => 7,
     };
 
+    /// <summary>True for the pair types that carry the terminal AU/GU penalty: GU 3, UG 4, AU 5, UA 6 (the one
+    /// canonical AU/GU predicate; <see cref="PairType"/> normalises case and T = U).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsAuGu(int pairType) => pairType is >= 3 and <= 6;
+
     /// <summary>ViennaRNA base code: A 1, C 2, G 3, U/T 4, anything else (N, IUPAC, gap) 0.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int BaseCode(char b) => b switch

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "rna_to_dot_bracket",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "RnaSecondaryStructure.ToDotBracket",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1853",
+  "description": "Dot-bracket(-letter) rendering of a base-pair set, ViennaRNA vrna_db_from_ptable family assignment; inverse of parse_dot_bracket.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "basePairs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position1": {
+              "type": "integer"
+            },
+            "position2": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "position1",
+            "position2"
+          ]
+        }
+      },
+      "length": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "basePairs",
+      "length"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "dotBracket": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "dotBracket"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Self pair, position outside [0, length), position in two pairs, or more than 30 families needed"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Pseudoknot",
+      "input": {
+        "basePairs": [
+          {
+            "position1": 0,
+            "position2": 4
+          },
+          {
+            "position1": 1,
+            "position2": 3
+          },
+          {
+            "position1": 2,
+            "position2": 5
+          }
+        ],
+        "length": 6
+      },
+      "output": {
+        "dotBracket": "(([))]"
+      }
+    }
+  ]
+}

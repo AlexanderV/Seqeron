@@ -22,7 +22,7 @@ mispairing such as `(]` is rejected even though the total count is balanced.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2072](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2072)
+- Source: [RnaSecondaryStructure.cs#L2217](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2217)
 
 ## Input Schema
 

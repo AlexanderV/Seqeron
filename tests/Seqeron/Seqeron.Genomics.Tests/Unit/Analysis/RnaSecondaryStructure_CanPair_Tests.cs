@@ -6,6 +6,8 @@
 //         complement_rna (RNA complement A->U, U->A, G->C, C->G, T->A); ViennaRNA 2.7 default pair
 //         matrix (model.c BP_ENCODING_DEFAULT) with T encoded as U (alphabet.c vrna_nucleotide_encode).
 
+using Seqeron.Genomics.Analysis;
+using Seqeron.Genomics.Core;
 using static Seqeron.Genomics.Analysis.RnaSecondaryStructure;
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
@@ -306,6 +308,60 @@ public class RnaSecondaryStructure_CanPair_Tests
                 }
             }
         });
+    }
+
+    // D1 — one pair rule. The three encodings of the pair set (CanPair/GetBasePairType, TurnerModel.PairType,
+    //      Turner2004InteriorLoopTables.PairType) must equal the hard-coded rule for every 16-bit char against every
+    //      pairing letter (both orders) and for the full 10x10 letter cross-product. Expected rule (ViennaRNA default pair
+    //      set, T = U, case-insensitive): AU/UA/CG/GC = Watson-Crick (types 5/6/1/2), GU/UG = wobble (types 3/4), else none (7).
+    //      The expected values below were recorded from the pre-refactor behaviour (0..65535 sweep).
+    [Test]
+    public void PairRule_ExhaustiveCharSweep_AllEncodingsEqualHardCodedRule()
+    {
+        const string letters = "ACGUTacgut";
+        static int Code(char c) => c switch
+        {
+            'A' or 'a' => 1, 'C' or 'c' => 2, 'G' or 'g' => 3, 'U' or 'u' or 'T' or 't' => 4, _ => 0
+        };
+        static int Expected(char a, char b) => (Code(a), Code(b)) switch
+        {
+            (2, 3) => 1, (3, 2) => 2, (3, 4) => 3, (4, 3) => 4, (1, 4) => 5, (4, 1) => 6, _ => 7
+        };
+
+        int checkedPairs = 0;
+        var failures = new List<string>();
+        void Check(char a, char b)
+        {
+            int type = Expected(a, b);
+            bool pairs = type != 7;
+            BasePairType? kind = type switch
+            {
+                1 or 2 or 5 or 6 => BasePairType.WatsonCrick,
+                3 or 4 => BasePairType.Wobble,
+                _ => null
+            };
+            checkedPairs++;
+            if (CanPair(a, b) != pairs) failures.Add($"CanPair U+{(int)a:X4},U+{(int)b:X4}");
+            if (GetBasePairType(a, b) != kind) failures.Add($"GetBasePairType U+{(int)a:X4},U+{(int)b:X4}");
+            if (Turner2004InteriorLoopTables.PairType(a, b) != type) failures.Add($"Tables.PairType U+{(int)a:X4},U+{(int)b:X4}");
+            if (TurnerModel.PairType(TurnerModel.CodeOf(a), TurnerModel.CodeOf(b)) != type) failures.Add($"TurnerModel.PairType U+{(int)a:X4},U+{(int)b:X4}");
+            if (TurnerModel.CanPair(TurnerModel.CodeOf(a), TurnerModel.CodeOf(b)) != pairs) failures.Add($"TurnerModel.CanPair U+{(int)a:X4},U+{(int)b:X4}");
+        }
+
+        for (int c = 0; c <= 0xFFFF; c++)
+        {
+            foreach (char l in letters)
+            {
+                Check((char)c, l);
+                Check(l, (char)c);
+            }
+        }
+        foreach (char a in letters)
+            foreach (char b in letters)
+                Check(a, b);
+
+        Assert.That(failures, Is.Empty, string.Join("; ", failures.Take(10)));
+        Assert.That(checkedPairs, Is.EqualTo(2 * 65536 * letters.Length + letters.Length * letters.Length));
     }
 
     #endregion

@@ -123,6 +123,11 @@ The 2026-06 tests locked the **fixed-energy-per-pair** model (Z counts 16 / 20, 
 | M1–M20, S1–S5 | ✅ Covered | `Unit/Analysis/RnaSecondaryStructure_PartitionFunction_Tests.cs` |
 | `CalculateUnpairedProbabilities` analytic pins | ✅ Re-locked to GASCONST 1.98717 | `RnaSecondaryStructure_UnpairedProbabilities_Tests.cs` |
 
+
+### 5.x Audit round 2, WP-J (R1 pairless/sparse, R2 cancellation)
+
+`CalculatePartitionFunction`, `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`, `CalculateRegionOpeningEnergy`, `CalculateWindowedPartition` and `CalculateWindowedUnpairedProbabilities` take an optional trailing `CancellationToken` (polled once per DP span / row). Pairless input (no two bases that can pair at a hairpin-admissible distance) returns the open chain (Z = 1, G = 0, every base unpaired, region P = 1) without the n x n tables; the multiloop split loops of the inside and outside recursions visit only splits with a non-zero operand (exact). Tests: `RnaSecondaryStructure_SparseAndCancellation_Tests.cs`, rows SP-001..SP-005 and CX-001..CX-003 of `RNA-MFE-001.md` section 4.6.
+
 ---
 
 ## 6. Test Data

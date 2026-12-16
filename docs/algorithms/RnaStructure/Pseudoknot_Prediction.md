@@ -162,6 +162,11 @@ Tertiary interactions are not modelled (BWYV, the 28-nt frameshift knot, is pred
 pseudoknot-free MFE; the published crystal pairing was not compared). Knot classes outside the relaxed csr-PK (§ASM-PK-03) cannot be returned.
 Sequences ≳ 500 nt are slow (O(n⁴)).
 
+### 5.x Sparse / pairless inputs and cancellation (audit round 2, WP-J)
+
+- **Exact skip.** The knot search iterates only the k with a valid helix a at (i,k) and the l with a valid helix b at (l,j) (sorted per-row / per-column lists, binary-searched; ascending order, so tie-breaking is unchanged), and the loop-segment minimum `C(i,j)` only the columns with a finite V(i,q) / K(i,q). Pairless input returns the plain open-chain structure without the O(n²) knot tables. Results are bit-identical.
+- **Cancellation.** `PredictStructurePseudoknot` / `PredictStructurePseudoknotRecursive` take an optional trailing `CancellationToken cancellationToken = default` (after `relaxedHelices`), observed once per DP span and per knot cell (a knot cell costs O(n²)); `MinimumPseudoknotLayers` / `AssignMinimumPseudoknotLayers` observe it per search node of the exact colouring, so the exponential worst case can be abandoned. A cancelled token throws `OperationCanceledException`.
+
 ## 6. Edge Cases
 
 | Case | Behaviour |

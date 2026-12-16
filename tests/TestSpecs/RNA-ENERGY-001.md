@@ -25,6 +25,7 @@ Testing RNA free energy calculation algorithms including stacking energy, hairpi
 | `GetTerminalMismatchEnergy(c5, c3, x, y)` | RnaSecondaryStructure | Canonical (exterior / multibranch helix ends) | Must |
 | `GetDanglingEndEnergy(c5, c3, d, is3Prime)` | RnaSecondaryStructure | Canonical | Must |
 | `CalculateBulgeLoopEnergy(n, b, …, numStates, bulgeOn5PrimeStrand)` | RnaSecondaryStructure | Canonical | Must |
+| `CalculateLoopEnergy(rnaSequence, i, j, p, q, temperature)` (degree-2 loop by positions: hairpin / stack / bulge / interior; same term as the MFE evaluator) | RnaSecondaryStructure | Canonical | Must |
 | `CalculateMultibranchLoopEnergy(numHelices, numUnpaired, …)` (linear DP model) | RnaSecondaryStructure | Canonical | Must |
 | `CalculateMultibranchLoopEnergy(unpairedBetweenHelices, stacking)` (NNDB efn2) | RnaSecondaryStructure | Canonical | Must |
 | `CalculateFlushCoaxialStacking` / `CalculateMismatchCoaxialStacking` | RnaSecondaryStructure | Canonical (public/MCP only) | Must |
@@ -197,14 +198,24 @@ Note: `CalculateStackingEnergy(bp1, bp2)` does not exist as a public method; sin
 | 23 | `CalculateHairpinLoopEnergy_TerminalMismatch_IsAdditiveWithBonuses` | HL-004 | ✅ |
 | 24 | `CalculateHairpinLoopEnergy_SpecialGUClosure_AppliesBonus` | CT-002 | ✅ |
 
+### 5.3b Loop energy by positions (`CalculateLoopEnergy`, R4) - `RnaSecondaryStructure_LoopEnergy_Tests.cs`
+
+| Test Method | Locks |
+|-------------|-------|
+| `CalculateLoopEnergy_Matches_ViennaRnaOnRandomLoops` | 300 random loops (stack, bulge 1-5, interior up to 7x3, hairpin 3-12) = ViennaRNA 2.7.2 `eval_int_loop` / `eval_hp_loop` (NNDB-precision file, 37 C), 0 mismatches |
+| `CalculateLoopEnergy_EqualsPerLoopApis_OnRandomLoops` (3 temperatures) | 1500 random loops = `CalculateStemEnergy` / `CalculateBulgeLoopEnergy` / `CalculateInternalLoopEnergy` / `CalculateHairpinLoopEnergy` (+ closing AU/GU term) at 310.15 / 298.15 / 333.15 K |
+| `CalculateLoopEnergy_LowercaseAndDna_SameAsRna` | case-insensitive, T = U |
+| `CalculateLoopEnergy_InvalidArguments_Throw` | null, index order/range, only one of p/q, temperature, non-canonical pairs |
+| `CalculateLoopEnergy_HairpinShorterThanThree_ReturnsSentinel` / `CalculateLoopEnergy_Hairpin_DefaultTemperatureIs37C` | sentinel 100.0; default 310.15 K |
+
 ### 5.4 Minimum Free Energy — 10 test methods
 
 | # | Test Method | Spec ID | Status |
 |---|-------------|---------|--------|
-| 25 | `CalculateMinimumFreeEnergy_SimpleHairpin_ReturnsNegative` | MFE-001 | ✅ |
-| 26 | `CalculateMinimumFreeEnergy_NoStructure_ReturnsZero` | MFE-002 | ✅ |
-| 27 | `CalculateMinimumFreeEnergy_EmptySequence_ReturnsZero` | MFE-003 | ✅ |
-| 28 | `CalculateMinimumFreeEnergy_LongerStem_MoreStable` | MFE-004,I-004 | ✅ |
+| 25 | `CalculateMinimumFreeEnergy_NndbHairpinExample1_ReturnsMinus1_41` (`RnaSecondaryStructure_MinimumFreeEnergy_Tests.cs`; exact -1.41, supersedes the removed sign-only simple-hairpin test) | MFE-001 | ✅ |
+| 26 | `CalculateMinimumFreeEnergy_HomopolymerNoPairs_ReturnsZero` (`..._MinimumFreeEnergy_Tests.cs`) | MFE-002 | ✅ |
+| 27 | `CalculateMinimumFreeEnergy_EmptyOrNull_ReturnsZero` (`..._MinimumFreeEnergy_Tests.cs`) | MFE-003 | ✅ |
+| 28 | `CalculateMinimumFreeEnergy_FourPairGC_MatchesTurner` with row 30 (exact -5.28 for the 4-bp stem vs -1.12 for the 3-bp stem, ViennaRNA-confirmed; supersedes the removed longer-stem sign test) | MFE-004,I-004 | ✅ |
 | 29 | `CalculateMinimumFreeEnergy_GCRichHairpin_MoreStable` | MFE-005 | ✅ |
 | 30 | `CalculateMinimumFreeEnergy_SimpleHairpin_MatchesTurnerManualCalc` | MFE-001 | ✅ |
 | 31 | `CalculateMinimumFreeEnergy_FourPairGC_MatchesTurner` | MFE-001 | ✅ |

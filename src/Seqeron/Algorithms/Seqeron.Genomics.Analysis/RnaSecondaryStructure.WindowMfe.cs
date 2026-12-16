@@ -77,27 +77,33 @@ public static partial class RnaSecondaryStructure
     /// <param name="step">Distance between consecutive window starts (≥ 1; default 1 = every start).</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3; smaller is clamped to 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K), as in <see cref="CalculateMfeStructure"/>.</param>
+    /// <param name="cancellationToken">
+    /// Observed once per chunk fill span and per window start while the sequence is enumerated (the token is captured by the lazy
+    /// enumeration); a cancelled token makes the enumeration throw <see cref="OperationCanceledException"/>.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="minWindow"/> or <paramref name="step"/> is &lt; 1, or <paramref name="temperature"/> is not a positive finite number.
     /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled (raised while enumerating).</exception>
     public static IEnumerable<WindowMfe> CalculateWindowMfe(
         string rnaSequence, int minWindow, int maxWindow, int step = 1, int minLoopSize = 3,
-        double temperature = DefaultTemperatureKelvin)
+        double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
     {
         var model = ModelFor(temperature);
         ArgumentOutOfRangeException.ThrowIfLessThan(minWindow, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(step, 1);
         if (minLoopSize < MinHairpinLoop) minLoopSize = MinHairpinLoop;
 
-        return CalculateWindowMfeIterator(model, rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature);
+        return CalculateWindowMfeIterator(model, rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature, cancellationToken);
     }
 
     private static IEnumerable<WindowMfe> CalculateWindowMfeIterator(
-        TurnerModel m, string? rnaSequence, int minWindow, int maxWindow, int step, int minLoopSize, double temperature)
+        TurnerModel m, string? rnaSequence, int minWindow, int maxWindow, int step, int minLoopSize, double temperature,
+        CancellationToken ct)
     {
         if (string.IsNullOrEmpty(rnaSequence)) yield break;
 
-        string seq = rnaSequence.ToUpperInvariant().Replace('T', 'U');
+        string seq = NormalizeRna(rnaSequence);
         int total = seq.Length;
         int maxW = Math.Min(maxWindow, total);
         if (minWindow > maxW) yield break;
@@ -122,11 +128,12 @@ public static partial class RnaSecondaryStructure
 
                 byte[] s = new byte[n];
                 Array.Copy(all, c, s, 0, n);
-                FillPairTables(m, s, n, minLoopSize, vBuf, wmBuf, maxW, null);
+                FillPairTables(m, s, n, minLoopSize, vBuf, wmBuf, maxW, null, ct);
 
                 int start = c;
                 for (; start <= startLimit; start += step)
                 {
+                    ct.ThrowIfCancellationRequested(); // one poll per window start (an O(L²) read-out)
                     int ls = start - c;
                     int maxLen = Math.Min(maxW, n - ls);
                     if (maxLen < minWindow) continue;

@@ -26,7 +26,7 @@ than the true MFE fold — use [rna_mfe_structure](rna_mfe_structure.md) for tha
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1532](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1532) (`PredictStructure`)
+- Source: [RnaSecondaryStructure.cs#L1665](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1665) (`PredictStructure`)
 
 ## Input Schema
 

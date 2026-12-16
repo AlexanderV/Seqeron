@@ -339,7 +339,17 @@ public class RnaSecondaryStructure_PartitionFunction_Tests
         }
         Assert.That(CalculatePartitionFunction("NNNNNNNNNN").PartitionFunction, Is.EqualTo(1.0));
         Assert.That(CalculatePartitionFunction("RYKMSWRYKM").PartitionFunction, Is.EqualTo(1.0), "IUPAC ambiguity codes do not pair");
-        Assert.DoesNotThrow(() => CalculatePartitionFunction("GGGAA-ACCC.R"));
+        // Gap / dot / IUPAC characters are unpairable like N: ensemble = ViennaRNA 2.7.2 pf of GGGAANACCCNN (NNDB-precision file, d2, 37 C):
+        // G = -2.8701 kcal/mol, P(2,7) = 0.9284, P(1,8) = 0.9407. Tolerances 0.005 (G, as VP-007) and 0.002 (P): the engine's pf differs from
+        // ViennaRNA's by a constant-convention residual (GGGAAAACCC: -2.15347 vs -2.15294, P up to 1.1e-3), unrelated to the unknown-base handling.
+        var mixed = CalculatePartitionFunction("GGGAA-ACCC.R");
+        Assert.Multiple(() =>
+        {
+            Assert.That(mixed.EnsembleFreeEnergy, Is.EqualTo(-2.8701).Within(0.005));
+            Assert.That(mixed.BasePairProbabilities[(2, 7)], Is.EqualTo(0.9284).Within(0.002));
+            Assert.That(mixed.BasePairProbabilities[(1, 8)], Is.EqualTo(0.9407).Within(0.002));
+            Assert.That(mixed.BasePairProbabilities.Keys.All(k => k.I <= 2 && k.J >= 7), Is.True, "only the G/C stem positions pair");
+        });
     }
 
     // minLoopSize: values < 3 are clamped to 3 (NNDB); a larger value forbids short hairpins.
@@ -533,6 +543,25 @@ public class RnaSecondaryStructure_PartitionFunction_Tests
             Assert.That(s, Has.Length.EqualTo(20));
             Assert.That(s.All(c => "ACGU".Contains(c)), Is.True);
         });
+    }
+
+    // R3: gcContent outside [0, 1] (or NaN) has no probabilistic meaning (the A/U branch would exceed 1 or go negative).
+    [TestCase(-0.1)]
+    [TestCase(1.0000001)]
+    [TestCase(2.0)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void GenerateRandomRna_GcContentOutsideUnitInterval_Throws(double gc)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => GenerateRandomRna(10, gcContent: gc));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GenerateRandomRna(10, new Random(1), gc));
+    }
+
+    [Test]
+    public void GenerateRandomRna_GcContentBoundaries_AreAccepted()
+    {
+        Assert.That(GenerateRandomRna(200, new Random(1), 1.0).All(c => c is 'G' or 'C'), Is.True);
+        Assert.That(GenerateRandomRna(200, new Random(1), 0.0).All(c => c is 'A' or 'U'), Is.True);
     }
 
     #endregion
