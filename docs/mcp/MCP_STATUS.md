@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 823 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 824 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 823 | 823 |
-| Schema+Binding tests | 823 | 823 |
-| Docs (.md + .mcp.json) | 823 | 823 |
+| Gold-standard binding | 824 | 824 |
+| Schema+Binding tests | 824 | 824 |
+| Docs (.md + .mcp.json) | 824 | 824 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 108 | 108/108 | 108/108 | 108/108 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 109 | 109/109 | 109/109 | 109/109 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 164 | 164/164 | 164/164 | 164/164 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 68 | 68/68 | 68/68 | 68/68 | ✅ done |
@@ -151,7 +151,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 108 tools
+### Alignment (Seqeron.Mcp.Alignment) — 109 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -262,6 +262,7 @@
 | 105 | `correct_reads_bayes_hammer` | ☑ | ☑ | ☑ |
 | 106 | `blastp_significance` | ☑ | ☑ | ☑ |
 | 107 | `tblastn_sum_statistics` | ☑ | ☑ | ☑ |
+| 108 | `fasta_shuffle_significance` | ☑ | ☑ | ☑ |
 
 ### OligoThermodynamics (Seqeron.Mcp.OligoThermodynamics) — 11 tools
 

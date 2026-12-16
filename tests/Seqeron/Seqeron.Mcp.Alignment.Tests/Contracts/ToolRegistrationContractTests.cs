@@ -61,6 +61,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "blast_evalue",
         "blast_karlin_p_to_e",
         "blastp_significance",
+        "fasta_shuffle_significance",
         "protein_local_align",
         "global_align",
         "global_align_affine",

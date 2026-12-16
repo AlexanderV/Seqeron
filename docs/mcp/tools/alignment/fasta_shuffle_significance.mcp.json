@@ -1,0 +1,139 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "toolName": "fasta_shuffle_significance",
+ "serverName": "Alignment",
+ "version": "1.0.0",
+ "stability": "stable",
+ "methodId": "FastaShuffleStatistics.Run",
+ "docRef": "Seqeron.Genomics.Alignment/FastaShuffleStatistics.cs",
+ "description": "The PRSS procedure of the FASTA package as `ssearch36 -T 1 -q -k K -s MATRIX -f -OPEN -g -EXT query library` runs it for two sequences (prss36 is a link to ssearch36; EMBOSS 6.6.0 has no prss): the library protein is shuffled K + 1 times with the program's own Park-Miller generator seeded by the clock microsecond reading (usec % 65535, made odd), every shuffle is aligned to the query by Smith-Waterman (a gap of n residues costs open + n * extend), the K kept scores are fitted by maximum likelihood to an extreme-value distribution (Lambda, K) and the score of the unshuffled pair gets its Z-score (50 + 10 z), bit score and E(1). Returns the lines the program prints (`Statistics: (shuffled [K]) MLE statistics: Lambda= ..;  K=..` and ` s-w opt: .. Z-score: .. bits: .. E(1): ..`), exact for the 16 built-in matrices over 372 oracle rows. Refused (not approximated): fewer than 10 or more than 1000 shuffles, a library below 10 residues, shuffled scores spanning fewer than 10 points (the program then prints unscaled normal-distribution statistics).",
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "query": {
+    "type": "string",
+    "description": "Query protein sequence."
+   },
+   "library": {
+    "type": "string",
+    "description": "Library protein sequence (the one that is shuffled)."
+   },
+   "matrix": {
+    "type": "string",
+    "description": "Built-in FASTA matrix: BL50 (default), BL62, BL80, P250, OPT5, VT200, VT160, P120, VT120, VT80, MD40, VT40, MD20, VT20, MD10, VT10.",
+    "default": "BL50"
+   },
+   "gapOpen": {
+    "type": "integer",
+    "description": "-f as a positive number: the gap open penalty (default 10; a gap of n residues costs open + n * extend).",
+    "default": 10
+   },
+   "gapExtend": {
+    "type": "integer",
+    "description": "-g as a positive number: the gap extension penalty (default 2).",
+    "default": 2
+   },
+   "shuffles": {
+    "type": "integer",
+    "description": "-k: the number of shuffles (10 - 1000, default 500).",
+    "default": 500
+   },
+   "microseconds": {
+    "type": "integer",
+    "description": "The microsecond field (0 - 999999) of the clock reading that seeds the program's generators; the program reads the real clock, so its result varies from run to run, here the seed is given (default 0).",
+    "default": 0
+   }
+  },
+  "required": [
+   "query",
+   "library"
+  ]
+ },
+ "outputSchema": {
+  "type": "object",
+  "properties": {
+   "score": {
+    "type": "integer"
+   },
+   "queryLength": {
+    "type": "integer"
+   },
+   "libraryLength": {
+    "type": "integer"
+   },
+   "shuffles": {
+    "type": "integer"
+   },
+   "lambda": {
+    "type": "number"
+   },
+   "k": {
+    "type": "number"
+   },
+   "zScore": {
+    "type": "number"
+   },
+   "bitScore": {
+    "type": "number"
+   },
+   "eValue": {
+    "type": "number"
+   },
+   "matrix": {
+    "type": "string"
+   },
+   "gapOpen": {
+    "type": "integer"
+   },
+   "gapExtend": {
+    "type": "integer"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "statisticsLine": {
+    "type": "string"
+   },
+   "scoreLine": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "score",
+   "queryLength",
+   "libraryLength",
+   "shuffles",
+   "lambda",
+   "k",
+   "zScore",
+   "bitScore",
+   "eValue",
+   "matrix",
+   "gapOpen",
+   "gapExtend",
+   "seed",
+   "statisticsLine",
+   "scoreLine"
+  ]
+ },
+ "errors": [
+  {
+   "code": 1001,
+   "message": "Query / library is required, a residue is not a symbol of the matrix"
+  },
+  {
+   "code": 1002,
+   "message": "Unknown matrix, shuffles outside 10-1000, library below 10 residues, shuffled scores spanning fewer than 10 points (refused: the program takes another branch)"
+  }
+ ],
+ "examples": [
+  {
+   "name": "A short pair, frozen clock at a whole second",
+   "input": {
+    "query": "MKVLAAGIVGLLLAQPSHAEQ",
+    "library": "MKVLAGGIVGLLLAEPSHSEQKLLTT"
+   },
+   "output": "score 115, Lambda 0.2493, K 0.2892, Z-score 229.6, bits 43.2, E(1) 5.6e-11, as ssearch36 -T 1 -q with the clock frozen at 2026-01-01 00:00:00"
+  }
+ ]
+}
