@@ -262,6 +262,28 @@ internal sealed class EmbossPcre
         return null;
     }
 
+    /// <summary><c>pcre_dfa_exec</c> of the subject <paramref name="s"/> (<c>ajRegExecallC</c>): at the first start position where the expression matches at all, every distinct match, the longest first (the DFA algorithm does not choose one
+    /// path like Perl, it returns all the ends); null when there is none.</summary>
+    internal List<Match>? ExecAll(string s)
+    {
+        var m = new Matcher(s);
+        for (int start = 0; start <= s.Length; start++)
+        {
+            Array.Fill(m.Caps, -1);
+            m.StartOfMatch = start;
+            var ends = new SortedSet<int>();
+            _root.M(m, start, j =>
+            {
+                ends.Add(j);
+                return false;
+            });
+            if (ends.Count > 0)
+                return [.. ends.Reverse().Select(e => new Match(start, e - start))];
+        }
+
+        return null;
+    }
+
     // ---------------------------------------------------------------------------------------------------------------- the compiler
 
     /// <summary><c>pcre_compile</c> with no options.</summary>

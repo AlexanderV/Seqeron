@@ -259,6 +259,61 @@ public static partial class EmbossMotifPrograms
         return found;
     }
 
+    /// <summary>The matches of <c>embPatMatchFindAllC</c> (the DFA search of <c>ajRegExecallC</c>: every match at the first start where there is one, longest first; the search goes on from the next character; an expression anchored at its left end stops after
+    /// the longest match of each start): the start (0-based) and the length of each, in the order of the list. The result vector of the library holds 15 matches (a longer list: the original does not end) and names 10 of them (<c>ajRegOffsetI</c> prints
+    /// <c>Invalid substring number</c>, <c>ajRegLenI</c> gives a length 0 beyond).</summary>
+    internal static List<(uint Start, uint Length)> PatMatchFindAll(string regexp, string text, bool left, bool right, Action<string>? error)
+    {
+        bool nterm = regexp.Length > 0 && regexp[0] == '^';
+        string regstr = regexp;
+        if (left)
+        {
+            if (!nterm)
+                regstr = "^" + regstr;
+            nterm = true;
+        }
+
+        if (right)
+            regstr += "$";
+        EmbossPcre rx;
+        try
+        {
+            rx = EmbossPcre.Compile(regstr);
+        }
+        catch (EmbossPcreException e)
+        {
+            throw new InvalidOperationException($"ajRegComp refuses the expression '{regstr}' at position {e.Position.ToString(CultureInfo.InvariantCulture)}: {e.Message}; the reference program then calls pcre_dfa_exec with a NULL expression and dies by a segmentation fault: it has no defined result.");
+        }
+
+        var found = new List<(uint, uint)>();
+        int off = 0;
+        while (off < text.Length)
+        {
+            var matches = rx.ExecAll(off == 0 ? text : text[off..]);
+            if (matches is null)
+                break;
+            if (matches.Count > 15)
+                throw new InvalidOperationException("ajRegExecallC finds more matches than its result vector holds (matches 0: 'too many substrings'), the loop of embPatMatchFindAllC does not advance and does not end: the reference program has no defined result.");
+            int advance = 0;
+            for (int k = 0; k < matches.Count; k++)
+            {
+                if (k >= 10)
+                    error?.Invoke("Invalid substring number " + k.ToString(CultureInfo.InvariantCulture));
+                uint posi = (uint)matches[k].Offset;
+                found.Add((posi + (uint)off, k >= 10 ? 0u : (uint)matches[k].Length));
+                if (k == 0)
+                    advance = matches[k].Offset + 1;
+                if (nterm)
+                    break;
+            }
+
+            off += advance;
+        }
+
+        found.Reverse();                                                          // the library pushes every match on the front of a list
+        return found;
+    }
+
     // the feature a match makes: start = 1 + start, end = 1 + (len + start - 1) (unsigned arithmetic), score = the length
     private static (int Start, int End, int Length) PatMatchCoordinates((uint Start, uint Length) m)
     {

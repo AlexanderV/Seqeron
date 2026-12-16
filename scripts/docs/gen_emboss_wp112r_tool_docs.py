@@ -35,6 +35,13 @@ TOOLS = {
         summary='EMBOSS 6.6.0 needle, needleall, water, stretcher, matcher and supermatcher by command line, through the ACD qualifier parser of the library.',
         title='needle of two short sequences given as text, FASTA alignment', arguments={'program': 'needle', 'arguments': ['asis::ACGTACGTACGTACGGT', 'asis::ACGTTCGTACGGT', '-aformat', 'fasta', '-outfile', 'stdout']},
         output={'text': '>asis\nACGTACGTACGTACGGT\n>asis\n----ACGTTCGTACGGT\n', 'files': {}, 'messages': []}),
+    # B09 WP112r2 (F468)
+    'emboss_pattern_command': dict(
+        server='EmbossMotifs', folder='embossmotifs', cls='EmbossMotifsTools',
+        src='Seqeron.Genomics.Emboss.Motifs/EmbossMotifProgramRunner.cs', mid='EmbossMotifProgramRunner.Run',
+        summary='EMBOSS 6.6.0 fuzznuc, fuzzpro and fuzztran by command line, through the ACD qualifier parser of the library.',
+        title='fuzznuc of the EcoRI site in a short sequence, report in excel format', arguments={'program': 'fuzznuc', 'arguments': ['a.fa', '-pattern', 'GAATTC', '-rformat', 'excel', '-outfile', 'stdout'], 'files': {'a.fa': '>s1 desc\nACGTGAATTCACGTACGTGAATTCAA\n'}},
+        output={'text': 'SeqName\tStart\tEnd\tScore\tStrand\tPattern\tMismatch\ns1\t5\t10\t6\t+\tpattern:GAATTC\t.\ns1\t19\t24\t6\t+\tpattern:GAATTC\t.\n', 'files': {}, 'messages': []}),
 }
 
 

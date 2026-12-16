@@ -232,6 +232,22 @@ public static partial class EmbossMotifPrograms
         return TranslatedPatternHitsCore(text, 1, text.Length, pattern, frames, table, cancellationToken, maxMismatches);
     }
 
+    /// <summary>The six translations <c>fuzztran</c> searches (<c>ajTrnSeqFrameS</c>): fuzztran translates only complete codons (the dangling-base residue transeq appends is not searched) and searches the translation as it is (a stop '*' stays).</summary>
+    internal static IReadOnlyDictionary<int, string> FuzztranTranslations(string text, int table)
+    {
+        var code = GeneticCode.GetByTableNumberOrThrow(table == 0 ? 1 : table, nameof(table));
+        var translations = EmbossTranslator.TranslateSixFrames(text, code, SixFrameConvention.EmbossTranseq);
+        var result = new Dictionary<int, string>();
+        foreach (int frame in new[] { 1, 2, 3, -1, -2, -3 })
+        {
+            string protein = translations[frame].Sequence;
+            int complete = Math.Max(0, (text.Length - (Math.Abs(frame) - 1)) / 3);
+            result[frame] = protein.Length > complete ? protein[..complete] : protein;
+        }
+
+        return result;
+    }
+
     // fuzztran on the text it translates (the sequence as used, upper case): `begin` / `end` are the 1-based first and last position of that text in the sequence the program numbers (ajSeqallGetseqBegin / End)
     private static IReadOnlyList<TranslatedPatternHit> TranslatedPatternHitsCore(string text, int begin, int end, string pattern, string frames, int table, CancellationToken cancellationToken, int maxMismatches = 0)
     {
@@ -252,18 +268,13 @@ public static partial class EmbossMotifPrograms
             "-3" => [-3],
             _ => throw new ArgumentException("frames must be 1, 2, 3, -1, -2, -3, F, R or 6 (fuzztran -frame).", nameof(frames)),
         };
-        var code = GeneticCode.GetByTableNumberOrThrow(table == 0 ? 1 : table, nameof(table));
-        var translations = EmbossTranslator.TranslateSixFrames(text, code, SixFrameConvention.EmbossTranseq);
+        var translations = FuzztranTranslations(text, table);
         int length = text.Length;
         var result = new List<TranslatedPatternHit>();
         foreach (int frame in selected)
         {
             AlignmentCancellation.Poll(cancellationToken);
-            // fuzztran translates only complete codons (the dangling-base residue transeq appends is not searched) and searches the translation as it is (a stop '*' stays)
-            string protein = translations[frame].Sequence;
-            int complete = Math.Max(0, (length - (Math.Abs(frame) - 1)) / 3);
-            if (protein.Length > complete)
-                protein = protein[..complete];
+            string protein = translations[frame];
             foreach (var hit in ProteinPatternHitsCore(protein, parsed, cancellationToken, maxMismatches))
             {
                 int s = hit.Position + 1, e = hit.Position + hit.Length;

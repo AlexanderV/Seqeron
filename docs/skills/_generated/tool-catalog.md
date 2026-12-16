@@ -536,12 +536,13 @@
 | `showfeat` | `EmbossShowfeatProgram.Showfeat` | [doc](../../mcp/tools/embossfeaturetools/showfeat.md) |
 | `twofeat` | `EmbossTwofeatProgram.Twofeat` | [doc](../../mcp/tools/embossfeaturetools/twofeat.md) |
 
-## Analysis (16 tools)
+## Analysis (17 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `consambig` | `MotifFinder.GenerateEmbossAmbiguousConsensus` | [doc](../../mcp/tools/embossmotifs/consambig.md) |
 | `consambig_program` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig` | [doc](../../mcp/tools/embossmotifs/consambig_program.md) |
+| `emboss_pattern_command` | `EmbossMotifProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/emboss_pattern_command.md) |
 | `emboss_report_file` | `EmbossReportPrograms.Fuzznuc` | [doc](../../mcp/tools/embossmotifs/emboss_report_file.md) |
 | `find_known_motifs` | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../mcp/tools/embossmotifs/find_known_motifs.md) |
 | `find_motif` | `GenomicAnalyzer.FindMotif` | [doc](../../mcp/tools/embossmotifs/find_motif.md) |

@@ -111,9 +111,30 @@ public static class EmbossReportArgs
     /// "No hits in output report file" of <c>ajReportClose</c>.
     /// </summary>
     public static string Write(Opened report, IReadOnlyList<EmbossReport> tables, EmbossFeatureReadContext context, long sequences, long length)
+        => Write(report, tables, context, _ => (sequences, length));
+
+    /// <summary>Whether <c>ajReportWrite</c> writes <paramref name="table"/> in the format of the report (false: "Report format ... not supported ..."; the programs that take the result of <c>ajReportWrite</c> as the condition of their loop stop reading there).</summary>
+    public static bool CanWrite(Opened report, EmbossReport table)
+    {
+        try
+        {
+            EmbossReportWriter.WriteFile(report.Options, [table], null);
+            return true;
+        }
+        catch (EmbossReportException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Write(Opened, IReadOnlyList{EmbossReport}, EmbossFeatureReadContext, long, long)"/> for a program that reads a stream of sequences and writes a table for some of them: <paramref name="seqstats"/> gets the index
+    /// of the table at which the writing stopped (-1 = it did not) and returns the sequences read and their total length (<c>ajReportSetSeqstats</c>).
+    /// </summary>
+    public static string Write(Opened report, IReadOnlyList<EmbossReport> tables, EmbossFeatureReadContext context, Func<int, (long Sequences, long Length)> seqstats)
     {
         var options = report.Options;
-        string text = EmbossFeatureReports.Write(options, tables, context, _ => (sequences, length), out bool failed);
+        string text = EmbossFeatureReports.Write(options, tables, context, seqstats, out bool failed);
         long reported = 0;
         foreach (var table in tables)
         {

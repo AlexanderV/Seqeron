@@ -719,6 +719,32 @@ public static partial class EmbossPat
         return o.ToString();
     }
 
+    // patProteinTranslate
+    private static string ProteinTranslate(string pat)
+    {
+        var o = new StringBuilder();
+        bool escape = false;
+        foreach (char c in pat)
+        {
+            if (escape)
+            {
+                o.Append(c);
+                escape = false;
+                continue;
+            }
+
+            if (c == '\\')
+            {
+                escape = true;
+                continue;
+            }
+
+            o.Append(c switch { 'X' => "?", 'B' => "[DN]", 'Z' => "[EQ]", 'J' => "[IL]", _ => c.ToString() });
+        }
+
+        return o.ToString();
+    }
+
     private static char At(string s, int i) => i >= 0 && i < s.Length ? s[i] : '\0';
 
     // patParenTest: p points at the character before the '('
@@ -836,13 +862,13 @@ public static partial class EmbossPat
     }
 
     // embPatClassify (a nucleotide pattern)
-    private static bool Classify(string pat, out string cleanpat, out bool amino, out bool carboxyl, out bool fclass, out bool compl, out bool dontcare, out bool range, Action<string> warn)
+    private static bool Classify(string pat, out string cleanpat, out bool amino, out bool carboxyl, out bool fclass, out bool compl, out bool dontcare, out bool range, Action<string> warn, bool protein = false)
     {
         bool repeat = false;
         fclass = compl = dontcare = range = false;
         string tmp = string.Join(' ', pat.Split([' ', '\t', '\n', '\r', '\f', '\v'], StringSplitOptions.RemoveEmptyEntries));
         cleanpat = AminoCarboxyl(tmp, out amino, out carboxyl);
-        cleanpat = IubTranslate(EmbossStrOps.Upper(cleanpat));
+        cleanpat = protein ? ProteinTranslate(EmbossStrOps.Upper(cleanpat)) : IubTranslate(EmbossStrOps.Upper(cleanpat));
         string s = cleanpat;
         int p = 0;
         while (At(s, p) != '\0')
@@ -890,7 +916,7 @@ public static partial class EmbossPat
                         return false;
                     }
 
-                    if (d == 'N')
+                    if (d == (protein ? 'X' : 'N'))
                     {
                         warn(c == '[' ? $"Illegal pattern. Dontcare character '{d}' in []" : $"Illegal pattern. Ambiguous character '{d}' in {{}}");
                         return false;
@@ -980,6 +1006,95 @@ public static partial class EmbossPat
         return type;
     }
 
+    /// <summary>A pattern as <c>embPatGetTypeII</c> / <c>embPatCompileII</c> leave it in the <c>AjPPatComp</c> of the pattern list of <c>fuzznuc</c>, <c>fuzzpro</c> and <c>fuzztran</c>.</summary>
+    internal sealed class FuzzCompiled
+    {
+        public string Pattern { get; set; } = "";
+        public int Type { get; set; }
+        public uint M { get; set; }
+        public bool Amino { get; set; }
+        public bool Carboxyl { get; set; }
+    }
+
+    /// <summary><c>embPatGetTypeII</c> (<paramref name="pattern"/> is the upper-case pattern): 1 Boyer-Moore-Horspool, 2 Baeza-Yates-Perleberg, 3 shift-or, 4 shift-or with classes, 5 regular expression, 6 Tarhio-Ukkonen-Bleasby, 7 brute force; null for a
+    /// pattern that is refused (the warnings say why). The real length <c>m</c> counts the elements of the cleaned pattern, a type 5 pattern without mismatches has its <c>N</c> (<c>X</c> of a protein) replaced by <c>?</c> and goes to the brute force when it has one.</summary>
+    internal static FuzzCompiled? GetTypeII(string pattern, uint mismatch, bool protein, Action<string> warn)
+    {
+        if (!Classify(pattern, out string clean, out bool amino, out bool carboxyl, out bool fclass, out bool compl, out bool dontcare, out bool range, warn, protein))
+            return null;
+        uint m = 0;
+        int p = 0;
+        while (At(clean, p) != '\0')
+        {
+            if (clean[p] == '{')
+            {
+                while (At(clean, p) != '}' && At(clean, p) != '\0')
+                    ++p;
+            }
+            else if (clean[p] == '[')
+            {
+                while (At(clean, p) != ']' && At(clean, p) != '\0')
+                    ++p;
+            }
+
+            ++p;
+            ++m;
+        }
+
+        int plen = clean.Length;
+        int type = 0;
+        if (!range && !dontcare && !fclass && !compl && mismatch == 0 && plen > 32)
+            type = 1;
+        else if (mismatch != 0 && !dontcare && !range && !fclass && !compl && plen < 128)
+            type = 2;
+        else if (!range && !dontcare && !fclass && !compl && mismatch == 0 && plen <= 32)
+            type = 3;
+        else if (!range && (fclass || compl || dontcare) && mismatch == 0 && m <= 32)
+            type = 4;
+        else if (mismatch == 0 && (range || m > 32))
+        {
+            char any = protein ? 'X' : 'N';
+            bool isany = clean.Contains(any);
+            if (isany)
+                clean = clean.Replace(any, '?');
+            type = isany ? 7 : 5;
+        }
+        else if (mismatch != 0 && !range && (fclass || compl))
+            type = 6;
+        else if ((mismatch != 0 && range) || type == 0)
+            type = 7;
+        return new FuzzCompiled { Pattern = clean, Type = type, M = m, Amino = amino, Carboxyl = carboxyl };
+    }
+
+    /// <summary><c>embPatCompileII</c>: the only failure that does not depend on the tables is the Tarhio-Ukkonen-Bleasby search with as many mismatches as the pattern has elements (<c>ajFatal</c>).</summary>
+    /// <exception cref="EmbossProgramFatalException">Type 6 with <c>mismatch &gt;= m</c>.</exception>
+    internal static void CompileII(FuzzCompiled c, uint mismatch)
+    {
+        if (c.Type == 6 && c.M != 0 && mismatch >= c.M)
+            throw new EmbossProgramFatalException($"\n   EMBOSS An error in embpat.c at line 5378:\nembPatCompileII: Mismatches ({mismatch}) must be less than the real pattern length ({c.M})");
+    }
+
+    /// <summary><c>embPatFuzzSearchAllII</c> on the text of the sequence (<paramref name="begin"/> is the 1-based position of its first residue): the hits in the order of the list the program pops them from (<c>embPatternSeqSearchAll</c> reverses the list of a forward search).</summary>
+    internal static List<EmbossRestrictMatch> SearchAllII(FuzzCompiled c, string text, uint begin, uint mismatch, bool reverse, Action<string>? error = null)
+    {
+        var list = new AjList<EmbossRestrictMatch>();
+        uint m = c.M;
+        uint hits = FuzzSearch(c.Type, c.Pattern, text, list, c.Amino, c.Carboxyl, ref m, begin, mismatch, true, error);
+        c.M = m;
+        if (!reverse)
+            list.Reverse();
+        var result = new List<EmbossRestrictMatch>();
+        for (uint i = 0; i < hits; ++i)
+        {
+            var hit = list.Pop();
+            if (hit is null)
+                throw new InvalidOperationException("embPatternSeqSearchAll pops more hits than the search pushed (the reference program dereferences a null pointer): it has no defined result.");
+            result.Add(hit);
+        }
+
+        return result;
+    }
+
     // embPatPushHit
     private static void PushHitPattern(AjList<EmbossRestrictMatch> l, uint pos, uint plen, uint begin, uint mm = 0)
     {
@@ -997,7 +1112,7 @@ public static partial class EmbossPat
     }
 
     // embPatCompile + embPatFuzzSearch: the hits are pushed on the list, the result is the number the search reports
-    internal static uint FuzzSearch(int type, string pattern, string text, AjList<EmbossRestrictMatch> l, bool left, bool right, ref uint m, uint begin = 0, uint mismatch = 0)
+    internal static uint FuzzSearch(int type, string pattern, string text, AjList<EmbossRestrictMatch> l, bool left, bool right, ref uint m, uint begin = 0, uint mismatch = 0, bool all = false, Action<string>? error = null)
     {
         uint slen = (uint)text.Length;
         uint count = 0;
@@ -1201,7 +1316,7 @@ public static partial class EmbossPat
 
             case 5:
                 {
-                    var found = RegexFind(pattern, text, left, right);
+                    var found = all ? RegexFindAll(pattern, text, left, right, error) : RegexFind(pattern, text, left, right);
                     count = (uint)found.Count;
                     foreach (var (start, length) in found)
                     {
@@ -1276,6 +1391,9 @@ public static partial class EmbossPat
             regstr += "$";
         return EmbossMotifPrograms.PatMatchFind(regstr, text);
     }
+
+    // embPatMatchFindAll of the regular expression of a PROSITE pattern (the DFA search: all the matches of a start)
+    private static List<(uint Start, uint Length)> RegexFindAll(string pattern, string text, bool left, bool right, Action<string>? error) => EmbossMotifPrograms.PatMatchFindAll(EmbossMotifPrograms.PrositeToRegExp(pattern), text, left, right, error);
 
     // the count of elements of embPatBYGCInit (m)
     private static uint ClassCount(string pattern)

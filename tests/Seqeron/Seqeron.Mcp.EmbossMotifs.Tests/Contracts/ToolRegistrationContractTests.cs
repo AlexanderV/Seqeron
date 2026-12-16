@@ -18,6 +18,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     {
         "consambig",
         "consambig_program",
+        "emboss_pattern_command",
         "emboss_report_file",
         "find_known_motifs",
         "find_motif",

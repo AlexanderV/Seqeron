@@ -82,8 +82,8 @@ public class EmbossPrograms_Oracle_Tests
 
     private static readonly string[] AllGroups = ["acdcmd", "acdsquick", "acdvar", "acdfun"];
 
-    // the programs that got a command-line runner in B09 WP112r2 (R15-12r3: the six aligners): their sets are named <group>_<family>.r2, with the ordinary runs of the group acdrun
-    private static readonly string[] CommandLineProgramsOfWp112r2 = ["matcher", "needle", "needleall", "stretcher", "supermatcher", "water"];
+    // the programs that got a command-line runner in B09 WP112r2 (R15-12r3: the six aligners; R15-12r2: the three pattern programs): their sets are named <group>_<family>.r2, with the ordinary runs of the group acdrun
+    private static readonly string[] CommandLineProgramsOfWp112r2 = ["fuzznuc", "fuzzpro", "fuzztran", "matcher", "needle", "needleall", "stretcher", "supermatcher", "water"];
 
     // the rows of a group over the sets .r2 (B09 WP112r2): at least 200, at least five of every program; the ordinary runs (acdrun, no change of the command line) at least 100 of every program
     [TestCaseSource(nameof(AllGroups))]

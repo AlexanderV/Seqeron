@@ -3493,6 +3493,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.AmbiguousConsensus.cs"
   },
   {
+    "tool": "emboss_pattern_command",
+    "server": "EmbossMotifs",
+    "methodId": "EmbossMotifProgramRunner.Run",
+    "docPath": "docs/mcp/tools/embossmotifs/emboss_pattern_command.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifProgramRunner.cs"
+  },
+  {
     "tool": "emboss_report_file",
     "server": "Analysis",
     "methodId": "EmbossReportPrograms.Fuzznuc",
