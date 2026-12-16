@@ -473,7 +473,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
     "docPath": "docs/mcp/tools/alignment/resolve_repeats_with_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L76"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L78"
   },
   {
     "tool": "scaffold_contigs",
