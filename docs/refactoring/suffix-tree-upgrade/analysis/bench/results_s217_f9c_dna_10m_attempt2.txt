@@ -1,0 +1,109 @@
+
+==== clean: dna_10m.fa (10 MB) -> the cleaned letters and the record table (streaming; the grammar of the S2.11 ingest) (03:04:50Z)
+  10000000 letters in 1 record(s), SHA-256 of the letters 67e49c4bc074f073c89cc0f6bc48bdfcf6b0bd5bc79321bdd30c8c36d2b6d8ee
+RESULT: OK (0 warning(s))
+
+==== build attempt 2 of fasta_dna_10m-n10000000: sesa resume build --format fasta, 4 threads, PSI true, record table true, Resume true (an earlier attempt left 16M of scratch) (03:04:50Z)
+  total_s            2.016534338 s
+  scan_s             0.115129333 s
+  pack_s             5.142E-06 s
+  ph1_s              0 s
+  docmap_records     1 records
+  file_size          132515457 bytes
+  scratch_peak       120000000 bytes
+  rssanon_peak_mb    95.883264 MB
+  skipped            packed,sa stages
+  state_found        yes bool
+
+==== SHA-256 of the container (03:04:53Z)
+  9d31686afb57a95d68dd64372ad94d9f16f5979a3c9f44586aecdb9d3731b910  (133 MB in 0 s)
+
+==== sections: the SHA-256 and length of every section, the CRC-32C of every section by the Sections level of the reader (03:04:53Z)
+  1   TEXT                 2500064 bytes  9e66ecc91e3e6db5...
+  2   ALPHABET                   8 bytes  891b85db849eaaeb...
+  13  COUNTS                    32 bytes  e5b35681188b09f4...
+  14  DOCMAP                    19 bytes  91e43973afb20aa0...
+  3   SA                  40000004 bytes  3fde9dff5ec981fa...
+  6   CHILD               40000004 bytes  4e5891dfefdc73f7...
+  12  PSI                 40000004 bytes  5b98652ed1f096b2...
+  11  BUILD_INFO               196 bytes  4f9f924364011408...
+  4   LCP                 10000001 bytes  82c833677ec0b8b9...
+  open_sections_s        0.033379782 fasta_dna_10m-n10000000 132500332 bytes checksummed, hardware CRC yes
+  open_result            ok fasta_dna_10m-n10000000
+  exit codes: sections 0, Sections level 0, in 0 s
+
+==== e8-verify --container (eleven checks; no in-RAM reference; reads the sections in place) (03:04:53Z)
+  verify_wall_s	0.801851	whole verification, 4 threads, LCE cap 65536
+  verify_all	pass	11 of 11 checks passed; --no-child / --no-hash omit checks (a run for the gate G1 uses neither)
+  exit code 0 in 2 s
+
+==== record table: the container's DOCMAP against the table of the cleaner (1 record(s)) (03:04:55Z)
+  {"present": true, "records": 1, "expected_records": 1, "equal": true, "first_difference": null}
+
+==== Structure level of the reader (stage S2: up to 68719476736 symbols; scratch in --work on the data volume: 120 MB expected at this size; a bitmap of 1 MB) (03:04:55Z)
+  open_sections_s                    0.027780998 fasta_dna_10m-n10000000 132500332 bytes checksummed, hardware CRC yes
+  open_structure_s                   1.398223338 fasta_dna_10m-n10000000 bitmap 1250008 bytes, buffers 52167132 bytes
+  open_structure_scratch_peak_bytes  119967120 fasta_dna_10m-n10000000 2 scans of the suffix array; scratch in /tmp/stbench/s217/data4/work/fasta_dna_10m-n10000000/structure.tmp.d
+  open_seconds                       1.428257084 fasta_dna_10m-n10000000 wall time of the open at the level, including the mapping
+  open_rssanon_peak_mb               64.67584 fasta_dna_10m-n10000000 73 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+  open_result                        ok fasta_dna_10m-n10000000
+  exit code 0 in 2 s (0 pass, 3 refused as corrupt, 4 not applicable, 5 an exception the reader does not document); independent sampler: RssAnon peak 64.7 MB (REPORTED for the reader, not the gate of the build)
+
+==== query set against the S1 oracle (count, exists, locate): a binary search over the container's suffix array and one rolling-hash pass over the text; the engine answers in the next step (03:04:57Z)
+  q_total                1500 fasta_dna_10m-n10000000 lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alph
+  q_set_sha256           17ade9405daa4e3ece2cd31cbe93989a49c8eaf3165aea98c6d9b30ee03a1dd6 fasta_dna_10m-n10000000 SHA-256 of the lengths, origins and bytes of the set: equal on every machine for the s
+  q_oracle_scan_s        0.073728555 fasta_dna_10m-n10000000 one pass over 10000000 symbols, 3 lengths
+  q_oracle_hits_total    1186 fasta_dna_10m-n10000000 occurrences of all queries together
+  q_sa_s                 0.074040356 fasta_dna_10m-n10000000 binary searches over the suffix array of the container and the input text
+  q_sa_mismatches        0 fasta_dna_10m-n10000000 count, exists and locate answers of the search that differ from the oracle
+  q_result               PASS fasta_dna_10m-n10000000 every answer equals the oracle's
+  exit code 0 in 0 s
+
+==== the production engine over the long surface (OpenIndex): count, exists, locate with paging, Traverse, LRS, navigation, SuffixAt / LcpAt / Lcp / Lca against the oracle (walk auto) (03:04:57Z)
+  e_open_s               0.009848044 fasta_dna_10m-n10000000 SuffixIndexFactory.OpenIndex at the level Header, access Checked
+  e_total                1500 fasta_dna_10m-n10000000 the S1 set: lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+  e_set_sha256           17ade9405daa4e3ece2cd31cbe93989a49c8eaf3165aea98c6d9b30ee03a1dd6 fasta_dna_10m-n10000000 SHA-256 of the lengths, origins and bytes of the S1 set: equal to q_set_sha256 of `sesa handoff queries` for the sam
+  e_lrs_length           25 fasta_dna_10m-n10000000
+  e_lrs_header_depth     25 fasta_dna_10m-n10000000
+  e_oracle_hits_total    1186 fasta_dna_10m-n10000000 of the queries of the S1 set together: equal to q_oracle_hits_total of the S1 step
+  e_traverse_status      ok fasta_dna_10m-n10000000
+  e_walk_mode            full fasta_dna_10m-n10000000 every node of the tree through GetChildren
+  e_walk_nodes           16229747 fasta_dna_10m-n10000000
+  e_walk_s               1.595240071 fasta_dna_10m-n10000000
+  e_checks_total         28712913 fasta_dna_10m-n10000000
+  e_mismatches_total     0 fasta_dna_10m-n10000000
+  e_rssanon_peak_mb      107.900928 fasta_dna_10m-n10000000 this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)
+  e_seconds              3.064935096 fasta_dna_10m-n10000000 the whole step
+  e_result               PASS fasta_dna_10m-n10000000 every answer equals the oracle's or is the documented refusal
+  exit code 0 in 4 s
+
+==== twin: the container of the cleaned text through the text path (every section but DOCMAP must be the same bytes) (03:05:01Z)
+  twin container 21718e29fe670d49..., 9 lines of sections
+
+==== form and checker (03:05:03Z)
+form: /tmp/stbench/s217/data4/form.json (1 run(s), 0 test set(s))
+S2 result check of /tmp/stbench/s217/data4/form.json (generated 2026-12-16T03:05:03Z, package commit unknown)
+environment
+  PASS    P1 native: kernel x86_64, image unknown, .NET process X64
+  PASS    X1 CRC-32C on the CPU instruction (Sse42.X64.Crc32), equal to the table path
+  info    4 cores, 16868511744 bytes of memory, cgroup 1, ext2/ext3/ext4, .NET 10.0.14, RssAnon source: proc
+run fasta_dna_10m-n10000000 (fasta_dna_10m, n = 10,000,000, resume on)
+  PASS    B1 finished in 2 attempt(s), 2.017 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 95.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 224.1 MB
+  PASS    R2 RssAnon peak 99.8 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_10m:10000000:psi (a new size): the hash 9d31686afb57a95d... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.801851 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 201,154,560 bytes
+  PASS    R4 2 attempts with Resume on: attempt 2 found the state and kept packed,sa (not run again)
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 1.428257084 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 64.7 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 107.9 MB, 3.064935096 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_10m n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_10m.fa: 1 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 240,252,241 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,077,509
+tests
+SUMMARY: 16 PASS, 0 FAIL, 0 WARN, 2 N/A, 0 NOT RUN
+RESULT: PASS
