@@ -194,7 +194,114 @@ def gen_help(rnd, i, gdir, progs):
     return help_args(rnd, entries, j), files, {'prog': prog, 'auto': False, 'acdroot': True}
 
 
-GROUPS = {'acdhelp': gen_help}
+TRUE = ('y', 'yes', 'true', '1')
+SUPPLY_FILES = {'n.fa': '>seqa first\nACGTACGTAGCTAGCTAGCATCGATCGATCGATCGACTAGCTAGCTAGCATGCATCGATGCATCGATCGA\n>seqb\nATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG\n',
+                'p.fa': '>prota first\nMKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVV\n>protb\nMGSSHHHHHHSSGLVPRGSHMASMTGGQQMGRGS\n'}
+REPLY_OK = {'integer', 'float', 'boolean', 'toggle', 'string', 'list', 'select', 'range', 'pattern', 'sequence', 'seqall', 'seqset', 'seqsetall', 'infile', 'features', 'outfile', 'seqout', 'seqoutall', 'seqoutset', 'align', 'report', 'featout', 'directory', 'codon', 'graph', 'xygraph'}
+INPUT_SEQ = {'sequence', 'seqall', 'seqset', 'seqsetall'}
+OUTPUT_NAMED = {'outfile', 'seqout', 'seqoutall', 'seqoutset', 'align', 'report', 'featout'}
+NEEDS_DATA = {'patmatmotifs'}
+OUTPUT_ALL = OUTPUT_NAMED | {'align', 'report', 'featout', 'graph', 'xygraph'}
+
+
+def is_true(v):
+    return v is not None and v.strip().lower() in TRUE
+
+
+def required(e, options):
+    a = dict(e['attrs'])
+    std = a.get('standard')
+    if (std is None or std == '') and a.get('parameter') not in (None, '') and '$(' not in a.get('standard', ''):
+        std = 'Y'
+    if std not in (None, ''):
+        return is_true(std)
+    add = a.get('additional')
+    return bool(options and add and is_true(add))
+
+
+def seq_file(e):
+    t = dict(e['attrs']).get('type', '').lower()
+    if t.startswith('@(') and '?' in t and ':' in t:
+        t = t.rsplit(':', 1)[1]                      # acdprotein is false: the second alternative
+    return 'p.fa' if 'prot' in t else 'n.fa'
+
+
+def supply(rnd, e):
+    """the command-line arguments that give a valid value to an item, or None when the generator does not supply this type"""
+    t, name, a = e['kind'], e['name'], dict(e['attrs'])
+    if t in INPUT_SEQ:
+        return ['-' + name, seq_file(e)]
+    if t in ('integer', 'float') and '$(' in a.get('minimum', '') + a.get('maximum', ''):
+        return None                                  # a value out of the limits of an expression: the range warnings of the items (row WP112w)
+    if t == 'integer':
+        d = a.get('default', '')
+        return ['-' + name, d if d.lstrip('-').isdigit() else '1']
+    if t == 'float':
+        d = a.get('default', '')
+        try:
+            float(d)
+            return ['-' + name, d]
+        except ValueError:
+            return ['-' + name, '1.5']
+    if t in ('boolean', 'toggle'):
+        return [rnd.choice(['-' + name, '-no' + name])]
+    if t == 'string':
+        return ['-' + name, a['default']] if a.get('default') and '$(' not in a['default'] and '@(' not in a['default'] else (None if a.get('minlength') or a.get('pattern') else ['-' + name, 'abc'])
+    if t in ('list', 'select'):
+        first = (a.get('values') or a.get('value') or '').split(a.get('delimiter') or ';')[0].split(a.get('codedelimiter') or ':')[0].strip()
+        return ['-' + name, first] if first and '$(' not in first else None
+    if t == 'range':
+        return ['-' + name, '1-5']
+    if t == 'pattern':
+        return None
+    return None
+
+
+def gen_prompt(rnd, i, gdir, progs):
+    prog = progs[i % len(progs)]
+    j = i // len(progs)
+    files, entries = A.synth(rnd, prog, p_flip=rnd.choice([0.0, 0.0, 0.1, 0.25]), p_code=0.08, p_prompt=0.35)
+    items = items_of(entries)
+    flags = [[], ['-noauto'], ['-options'], ['-noauto', '-options']][j] if j < 4 else rnd.choice([[], ['-noauto'], ['-options'], ['-noauto', '-options'], ['-options']])
+    options = '-options' in flags
+    args = list(flags)
+    given_inputs = 0
+    if j >= 4:
+        want_complete = j >= 6
+        target = None
+        for e in items:
+            if e['name'] in ('auto', 'stdout', 'filter'):
+                continue
+            if not required(e, options):
+                if rnd.random() < 0.2 and e['kind'] in ('boolean', 'integer', 'float'):
+                    s = supply(rnd, e)
+                    args += s or []
+                continue
+            if want_complete or rnd.random() < 0.6:
+                s = supply(rnd, e)
+                if s is not None:
+                    args += s
+                    given_inputs += e['kind'] in INPUT_SEQ
+                    continue
+                if e['kind'] in OUTPUT_ALL and want_complete:
+                    args += ['-' + e['name'], 'none' if e['kind'] in ('graph', 'xygraph') else e['name'] + '.out' if e['kind'] == 'featout' else 'stdout']
+                    continue
+            target = e
+            break
+        if target is None:
+            for e in items:                          # the program runs: a graph item that is not given would use the graph device of the machine
+                if e['kind'] in ('graph', 'xygraph') and ('-' + e['name']) not in args:
+                    args += ['-' + e['name'], 'none']
+        if target is not None and (target['kind'] not in REPLY_OK or (target['kind'] in OUTPUT_NAMED and given_inputs)):
+            args = list(flags)                      # a prompt of a type whose reply default the port does not make: the first prompt of the program instead
+        if target is None and prog in NEEDS_DATA:
+            args = list(flags)                       # the program reads a data file of the installation (the port does not have it): the first prompt instead
+        for f, text in SUPPLY_FILES.items():
+            files[f] = text
+    return args, files, {'prog': prog, 'auto': False, 'acdroot': True}
+
+
+GROUPS = {'acdhelp': gen_help, 'acdprompt': gen_prompt}
 
 
 def run_group(group, family, out, per_program, seed):

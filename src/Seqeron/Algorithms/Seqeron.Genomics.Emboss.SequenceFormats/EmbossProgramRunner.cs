@@ -130,6 +130,8 @@ public static class EmbossProgramRunner
         }
 
         using var fileScopeHolder = fileScope;
+        string doc = "";
+        bool autoRun = true;
         EmbossAcdArgs parsed;
         try
         {
@@ -156,8 +158,20 @@ public static class EmbossProgramRunner
 
             parsed.ResolveReferences();
             app = scan.Resolve(parsed);
-            if (!parsed.Bool("auto", environment.AutoByDefault) || app.Debug)
-                throw new NotSupportedException("-noauto and -debug (the prompts of the ACD library and the debug trace) are not ported (B09 WP112l, F458: the prompts are row R15-12o, the debug trace is BLOCKED, row R15-12s).");
+            if (app.Debug)
+                throw new NotSupportedException("-debug (the debug trace) is not ported (B09 WP112l, F458: BLOCKED with proof, row R15-12s).");
+            autoRun = parsed.Bool("auto", environment.AutoByDefault);
+            if (!autoRun)
+            {
+                // a run without -auto: the documentation line of the application, then the prompts of the items (B09 WP112u, F479)
+                if (acd is null)
+                    throw new NotSupportedException($"A run of '{program}' without -auto prints the documentation of the ACD file of the program ({AcdFile.Key(program)}), third-party text that is not part of the port (owner decision O-15); the files of the run must hold it.");
+                doc = EmbossAcdHelp.DocumentationLine(acd);
+                var prompted = EmbossAcdPrompts.Run(acd, parsed, files, parsed.Bool("options", false), environment.Stdin, doc);
+                if (prompted is not null)
+                    return prompted;
+            }
+
             parsed.SetApplicationDefaults(parsed.Bool("stdout", false), parsed.Bool("filter", false));
         }
         catch (EmbossAcdDieException e)
@@ -202,7 +216,14 @@ public static class EmbossProgramRunner
         if (parsed.AcdMessages.Count > 0)
             result = result with { Stderr = EmbossRunResult.Join(parsed.AcdMessages) + result.Stderr };
         result = result with { Stderr = parsed.OrderStderr(result.Stderr) };          // the messages of the items in the order the library processes the items
-        return app.Warning && app.Error && app.Die ? result : result with { Stderr = app.FilterText(result.Stderr) };
+        result = app.Warning && app.Error && app.Die ? result : result with { Stderr = app.FilterText(result.Stderr) };
+        if (!autoRun)
+        {
+            // acdBadVal: without -auto the value of an item that is not prompted is "Bad value for '-x' and no prompt"
+            result = result with { Stderr = System.Text.RegularExpressions.Regex.Replace(result.Stderr, @"(terminated: Bad value for '-[^']*') with -auto defined", "$1 and no prompt") };
+        }
+
+        return doc.Length > 0 ? result with { Stderr = doc + result.Stderr } : result;
     }
 
     /// <summary>

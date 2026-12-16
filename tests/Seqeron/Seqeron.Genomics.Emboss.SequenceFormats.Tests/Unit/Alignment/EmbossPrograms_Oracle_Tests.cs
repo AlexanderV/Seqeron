@@ -240,7 +240,7 @@ public class EmbossPrograms_Oracle_Tests
                     expectedFiles[p.Name] = p.Value.GetString()!;
                 string why = "";
                 if (r.ExitCode != rc)
-                    why = $"exit status {r.ExitCode} expected {rc}";
+                    why = $"exit status {r.ExitCode} expected {rc}" + (r.ExitCode != 0 ? $" (error stream: {r.Stderr.Replace('\n', '|')})" : "");
                 else if (r.Stdout != j.GetProperty("out").GetString())
                     why = "standard output differs at " + FirstDifference(r.Stdout, j.GetProperty("out").GetString()!);
                 else if (r.Stderr != j.GetProperty("err").GetString())

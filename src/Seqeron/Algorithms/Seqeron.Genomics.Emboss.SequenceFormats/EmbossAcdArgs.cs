@@ -63,6 +63,9 @@ public sealed class EmbossAcdArgs
     /// <summary>The name of the first sequence input (<c>acdInFileSave</c>): null until an input has been opened.</summary>
     internal string? SavedInputName => _savedName;
 
+    /// <summary>The USA of the first input (see <see cref="SavedInputName"/>).</summary>
+    internal string? SavedInputSpec => _savedSpec;
+
     /// <summary>The first input names the output files of the program (<c>acdOutFilename</c>): the name of its first sequence, else its USA.</summary>
     internal void SaveInput(string firstSequenceName, string inputSpec)
     {
@@ -143,6 +146,9 @@ public sealed class EmbossAcdArgs
             return text.Length == 0 ? "0" : text;
         return kind == "string" ? text : null;
     }
+
+    /// <summary>The calculated attribute of the sequence item <paramref name="name"/> (see <see cref="Calculated"/>); null = no such attribute or the item is not recorded.</summary>
+    internal string? CalculatedOf(string name, string attribute) => Find(name) is { } item ? Calculated(item, attribute) : null;
 
     /// <summary>A calculated attribute of the sequence item (<c>acdSetSeq</c> ... <c>SetStr</c>: <c>begin end length protein nucleic name usa</c>); null = no such attribute or the item has none.</summary>
     internal string? Calculated(AcdItem item, string attribute) =>
