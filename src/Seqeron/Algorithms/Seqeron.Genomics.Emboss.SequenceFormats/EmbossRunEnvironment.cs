@@ -21,6 +21,15 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     /// <summary>The data directory of the run (<c>EMBOSS_DATA</c>: where <c>ajDatafileNewInNameS</c> looks after the work directory and where <c>ajDatafileNewOutNameS</c> writes; a file by its path in the files of the run); null = the installation of EMBOSS 6.6.0 (<see cref="DefaultDataDirectory"/>).</summary>
     public string? DataDirectory { get; init; }
 
+    /// <summary>
+    /// <c>-auto</c> when the command line does not say: true (the default) = the run of the oracle sets of the earlier work packages (they all run <c>program -auto ...</c>, the stored arguments omit <c>-auto</c>); false = the command line is the whole
+    /// command line of the run, <c>-auto</c> is on only when it is among the arguments (the sets of B09 WP112u: <c>-help</c> prints the documentation line of the application only without <c>-auto</c>).
+    /// </summary>
+    public bool AutoByDefault { get; init; } = true;
+
+    /// <summary>The text of the standard input of the run (<c>ajUserGet</c> reads the replies of the prompts from it); null = the standard input is empty (end of input at the first prompt).</summary>
+    public string? Stdin { get; init; }
+
     /// <summary>The process id of the run (<c>getpid</c>: <c>emma</c> names its temporary files by it, eight digits and a letter); null = the process id of this process.</summary>
     public int? ProcessId { get; init; }
 

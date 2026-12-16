@@ -196,6 +196,9 @@ public static partial class EmbossAcdProfiles
     /// <summary>The names of the programs with a profile (the 16 ported programs).</summary>
     internal static IEnumerable<string> Programs => Table.Select(t => t.Program);
 
+    /// <summary>The names of the programs with a profile (for the tests of the ACD parser).</summary>
+    internal static IEnumerable<string> ProgramNamesForTests => Programs;
+
     private static readonly string[] SequenceQualifierTable =
     [
         "sbegin integer", "send integer", "sreverse boolean", "sask boolean", "snucleotide boolean", "sprotein boolean", "slower boolean", "supper boolean", "scircular boolean", "squick boolean",
@@ -223,10 +226,27 @@ public static partial class EmbossAcdProfiles
         return AcdProfile.Parse("sequence", sb.ToString());
     }
 
+    private static readonly AsyncLocal<AcdProfile?> FromFile = new();
+
+    /// <summary>The run of a program whose ACD file is among the files of the run (<c>acd/&lt;program&gt;.acd</c>, B09 WP112u): its profile is the one of that file, not the generated table.</summary>
+    internal static IDisposable UseFile(AcdProfile profile)
+    {
+        var previous = FromFile.Value;
+        FromFile.Value = profile;
+        return new Restore(() => FromFile.Value = previous);
+    }
+
+    private sealed class Restore(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
     /// <summary>The profile of <paramref name="program"/> (case-sensitive EMBOSS name).</summary>
     /// <exception cref="ArgumentException">No profile for this program.</exception>
     internal static AcdProfile Get(string program)
     {
+        if (FromFile.Value is { } fromFile && string.Equals(fromFile.Program, program, StringComparison.Ordinal))
+            return fromFile;
         lock (Cache)
         {
             if (Cache.TryGetValue(program, out var cached))
