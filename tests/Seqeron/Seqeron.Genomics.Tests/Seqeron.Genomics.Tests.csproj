@@ -118,6 +118,13 @@
     <!-- ASSEMBLY-DBG-001 R13-WP1 (F1000-F1019): SPAdes DistanceEstimation oracle (tools/review/oracles/B10/spades_de_oracle.py) and real spades 3.15.5 rows (spades.log counters + saved clustered/scaffolding indices). -->
     <EmbeddedResource Include="TestData\Assembly\spades_r13_de_synth_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r13_de_real.jsonl.gz" />
+    <!-- ASSEMBLY-DBG-001 R14 (F1160-F1189): SPAdes edge-id numbering (k-mer index order): XXH3_64 vectors, synthetic edge lists, real spades 3.15.5 before_rr rows (tools/review/oracles/B10/spades_edgeid_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\xxh3_64_vectors.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r14_edgeid_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r14_tipties_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r14_pe_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r14_pe_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r14_ssw_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl.gz" />

@@ -1892,8 +1892,55 @@ def case_from_cache(path):
     return dict(k=d['k'], seqs=d['seqs'], covs=d['covs'], libs=libs, readLengthMax=100)
 
 
+def synth_case(r):
+    """A row of spades_r13_de_synth_oracle.jsonl (random graph + library + raw index + the DistanceEstimation oracle's clustered / scaffolding index) as a PathExtend case (quantiles = mean -/+ 1.28 deviation)."""
+    lib = r['lib']
+    m, d = lib['mean'], lib['deviation']
+    est = dict(mean=m, deviation=d, left=int(m - 1.28 * d), right=int(m + 1.28 * d), dist=[[int(k), v] for k, v in lib['dist'].items()])
+    return dict(k=int(r['k']), seqs=r['edges'], covs=r['cov'], readLengthMax=lib['readLength'],
+                libs=[dict(est=est, readLength=lib['readLength'], nucl=100000, clustered=r['expected']['clustered'], scaffolding=r['expected'].get('scaffolding', []))])
+
+
+def synth(outp, corpus):
+    """`synth OUT.jsonl spades_r13_de_synth_oracle.jsonl.gz`: PathExtend oracle rows over the random graphs of the DistanceEstimation oracle corpus."""
+    import gzip
+    rows = [json.loads(l) for l in (gzip.open(corpus, 'rt') if corpus.endswith('.gz') else open(corpus))]
+    with open(outp, 'w') as f:
+        for r in rows:
+            case = synth_case(r)
+            res = launch(case)
+            f.write(json.dumps(dict(id=int(r['id']), case=case, expected=res), separators=(',', ':')) + '\n')
+    print('rows', len(rows))
+
+
+def pack(outp, inputs):
+    """`pack OUT.jsonl IN.jsonl:ids[@mode] ...`: compact corpus rows of spades_paired_real-style generated rows that also carry the real `scaffolds.fasta` (reads are re-materialised from genome + reads (start * 2 + strand) + edits)."""
+    n = 0
+    with open(outp, 'w') as f:
+        for item in inputs:
+            path, _, ids = item.partition(':')
+            want = {int(x) for x in ids.split(',')} if ids else None
+            for line in open(path):
+                r = json.loads(line)
+                if want is not None and r['id'] not in want:
+                    continue
+                row = dict(id=n, source=os.path.basename(path), mode=r['mode'], ks=r['ks'], genome=r['genome'], readLength=r['readLength'], reads=[sp[0] * 2 + sp[1] for sp in r['specs']],
+                           edits={str(i): sp[2] for i, sp in enumerate(r['specs']) if sp[2]},
+                           libs=[dict(idx=[l['idx'][0], l['idx'][-1] + 1] if l['idx'] == list(range(l['idx'][0], l['idx'][-1] + 1)) else l['idx'], orient=l['orient'], insert=l['insert'], sd=l['sd']) for l in r['libs']],
+                           beforeRr=r['before_rr'], contigs=r['contigs'], scaffolds=r['scaffolds'], libData=r['lib_data'], log=r['log'])
+                f.write(json.dumps(row, separators=(',', ':')) + '\n')
+                n += 1
+    print('packed', n)
+
+
 if __name__ == '__main__':
     import gzip
+    if sys.argv[1] == 'pack':
+        pack(sys.argv[2], sys.argv[3:])
+        sys.exit(0)
+    if sys.argv[1] == 'synth':
+        synth(sys.argv[2], sys.argv[3])
+        sys.exit(0)
     corp = '/home/user/Seqeron/tests/Seqeron/Seqeron.Genomics.Tests/TestData/Assembly/spades_r13_de_real.jsonl.gz'
     rows = [json.loads(l) for l in gzip.open(corp, 'rt')]
     cache = sys.argv[1]

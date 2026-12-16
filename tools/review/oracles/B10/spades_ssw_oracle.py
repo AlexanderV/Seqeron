@@ -185,3 +185,55 @@ def align(query, ref):
         elif op == 'D':
             ri += ln
     return dict(score=score, query_begin=query_begin, query_end=end_read, ref_begin=ref_begin, ref_end=end_ref, matches=matches, cigar=cig)
+
+
+def gen(outp, seed=14, n=400):
+    """`gen OUT.jsonl [seed] [n]`: random query / reference pairs (planted overlaps with substitutions and indels, repeats, unrelated pairs) with the alignment of the transcription."""
+    import json, random
+    rng = random.Random(seed)
+
+    def rs(k, alpha='ACGT'):
+        return ''.join(rng.choice(alpha) for _ in range(k))
+
+    def mutate(s, rate):
+        out = []
+        for c in s:
+            r = rng.random()
+            if r < rate * 0.6:
+                out.append(rng.choice('ACGT'.replace(c, '')))
+            elif r < rate * 0.8:
+                continue
+            elif r < rate:
+                out.append(c)
+                out.append(rng.choice('ACGT'))
+            else:
+                out.append(c)
+        return ''.join(out)
+    rows = []
+    for i in range(n):
+        kind = rng.choice(['overlap', 'overlap', 'overlap', 'random', 'repeat', 'short'])
+        if kind == 'overlap':
+            ov = rng.randint(8, 90)
+            core = rs(ov)
+            q = rs(rng.randint(0, 60)) + core
+            r = mutate(core, rng.choice([0.0, 0.02, 0.05, 0.1])) + rs(rng.randint(0, 60))
+        elif kind == 'random':
+            q, r = rs(rng.randint(10, 100)), rs(rng.randint(10, 100))
+        elif kind == 'repeat':
+            unit = rs(rng.randint(1, 4))
+            q = rs(rng.randint(0, 20)) + unit * rng.randint(3, 20)
+            r = unit * rng.randint(3, 20) + rs(rng.randint(0, 20))
+        else:
+            q, r = rs(rng.randint(1, 12)), rs(rng.randint(1, 12))
+        a = align(q, r)
+        rows.append(dict(id=i, query=q, ref=r, expected=a and {k: a[k] for k in ('score', 'query_begin', 'query_end', 'ref_begin', 'ref_end', 'matches')}))
+    with open(outp, 'w') as f:
+        for r in rows:
+            f.write(json.dumps(r, separators=(',', ':')) + '\n')
+    print('rows', len(rows), 'aligned', sum(1 for r in rows if r['expected']))
+
+
+if __name__ == '__main__':
+    import sys
+    if sys.argv[1] == 'gen':
+        gen(sys.argv[2], *(int(x) for x in sys.argv[3:]))
