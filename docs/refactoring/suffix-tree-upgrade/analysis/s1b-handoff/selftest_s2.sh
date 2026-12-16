@@ -38,6 +38,7 @@ run chain --n 1m --kind dna --dry-run; expect "chain --dry-run exits 0" "$LAST_R
 expect "chain --dry-run creates no text and no container" "$([ ! -d "$D/text" ] && [ ! -d "$D/work" ] && echo 0 || echo 1)"
 has "e8-verify" && has "handoff open" && has "EngineGate\|$S2_ENGINE\|engine" && has "sections"; expect "chain --dry-run lists the S2 steps" $?
 run fasta --input-fasta "$HERE/s2_fasta.py" --dry-run; expect "fasta --dry-run exits 0 and lists the ingest" "$([ "$LAST_RC" = 0 ] && has 'format fasta' && echo 0 || echo 1)"
+run fasta --input-fasta "$HERE/s2_fasta.py" --dry-run --resume on; expect "fasta --dry-run names the build that resumes (sesa resume build, --resume)" "$([ "$LAST_RC" = 0 ] && has 'sesa resume build' && has '--resume' && echo 0 || echo 1)"
 run perf-cell --procs 3 --dry-run; expect "perf-cell --dry-run exits 0" "$LAST_RC"
 run scale500 --dry-run; expect "scale500 --dry-run exits 0 and names the four chains" "$([ "$LAST_RC" = 0 ] && [ "$(grep -c 'scale500:' "$W/last.out")" = 4 ] && echo 0 || echo 1)"
 run bogus; expect "an unknown command exits 2" "$([ "$LAST_RC" = 2 ] && echo 0 || echo 1)"
@@ -140,6 +141,45 @@ if [ "$LAST_RC" = 4 ]; then
   run hash --n 20m --kind genome --tag kon; expect "  the resumed container equals the uninterrupted one" "$([ "$(sha_of_run genome-n20000000-kon)" = "$REF" ] && echo 0 || echo 1)"
 else
   skip "the kill landed after the end of the build (this machine is faster than the test assumes): rc $LAST_RC"
+fi
+
+echo "8b. a FASTA build that is killed and resumed, and a FASTA or an option that changed in between (2x10^7 letters, genome-like, six records)"
+python3 -I "$HERE/s2_fasta.py" make --text "$D/text/genome_n20000000.txt" --out "$W/multi20.fa" --records 6 > "$W/make20.out"; expect "the package makes the 2x10^7 multi-record FASTA" $?
+FASTA_ARGS=(--input-fasta "$W/multi20.fa" --kind genome --reader no --queries no --twin no)
+run fasta "${FASTA_ARGS[@]}" --tag fref --resume off; expect "the uninterrupted FASTA build (Resume off) exits 0 and the checker passes" "$([ "$LAST_RC" = 0 ] && has 'RESULT: PASS' && echo 0 || echo 1)"
+FREF=$(sha_of_run fasta_multi20-n20000000-fref 2> /dev/null)
+run fasta "${FASTA_ARGS[@]}" --tag fkon --resume on --kill-after 2.5
+if [ "$LAST_RC" = 4 ]; then
+  ok "FASTA, Resume on: the killed build exits 4"
+  has "Resume is ON"; expect "  and tells to run the same command again" $?
+  run fasta "${FASTA_ARGS[@]}" --tag fkon --resume on; expect "  the second call resumes and exits 0" "$LAST_RC"
+  has "PASS    R4 "; expect "  the checker's gate R4 says what the second attempt found and kept" $?
+  has "RESULT: PASS"; expect "  and the checker says RESULT: PASS" $?
+  expect "  the resumed container equals the uninterrupted one" "$([ "$(sha_of_run fasta_multi20-n20000000-fkon 2> /dev/null)" = "$FREF" ] && echo 0 || echo 1)"
+  grep -aP "^R\tresume\tstate_found\tyes" "$D/runs/fasta_multi20-n20000000-fkon/build.2.out" > /dev/null; expect "  the second attempt found the state of the killed one" $?
+else
+  skip "the FASTA build ended before the kill (this machine is faster than the test assumes): rc $LAST_RC"
+fi
+# the refusals: kill again, then call with another option, with another FASTA, and with the original
+run fasta "${FASTA_ARGS[@]}" --tag fref2 --resume on --kill-after 2.5
+if [ "$LAST_RC" = 4 ]; then
+  STATE_DIR=$D/work/fasta_multi20-n20000000-fref2/out.sesa.tmp.d
+  BEFORE=$(cd "$STATE_DIR" && find . -type f -exec sha256sum {} + | sort | sha256sum)
+  run fasta "${FASTA_ARGS[@]}" --tag fref2 --resume on --no-record-table
+  expect "a changed option (--no-record-table) after a kill: REFUSED, exit 5" "$([ "$LAST_RC" = 5 ] && echo 0 || echo 1)"
+  has "no-record-table"; expect "  the refusal names the option" $?
+  has "multi20.fa"; expect "  and the FASTA file" $?
+  expect "  and the state of the killed build is byte for byte as it was" "$([ "$(cd "$STATE_DIR" && find . -type f -exec sha256sum {} + | sort | sha256sum)" = "$BEFORE" ] && echo 0 || echo 1)"
+  cp "$W/multi20.fa" "$W/multi20.orig"; printf 'A' >> "$W/multi20.fa"
+  run fasta "${FASTA_ARGS[@]}" --tag fref2 --resume on
+  expect "a FASTA that is one letter longer after a kill: REFUSED, exit 5" "$([ "$LAST_RC" = 5 ] && echo 0 || echo 1)"
+  has "size"; expect "  the refusal says that the size differs" $?
+  expect "  and the state is untouched again" "$([ "$(cd "$STATE_DIR" && find . -type f -exec sha256sum {} + | sort | sha256sum)" = "$BEFORE" ] && echo 0 || echo 1)"
+  cp "$W/multi20.orig" "$W/multi20.fa"
+  run fasta "${FASTA_ARGS[@]}" --tag fref2 --resume on; expect "the original FASTA and the original options: the same command resumes and exits 0" "$LAST_RC"
+  expect "  and its container equals the uninterrupted one" "$([ "$(sha_of_run fasta_multi20-n20000000-fref2 2> /dev/null)" = "$FREF" ] && echo 0 || echo 1)"
+else
+  skip "the FASTA build ended before the kill (rc $LAST_RC): the refusals are not tried"
 fi
 
 echo "9. the engine step against a damaged container"

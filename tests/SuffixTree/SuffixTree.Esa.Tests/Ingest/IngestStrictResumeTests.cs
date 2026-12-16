@@ -332,6 +332,14 @@ public sealed class IngestStrictResumeTests
     }
 
     [Test]
+    public void TheCopyOfTheOptionsWithAProgressCallback_KeepsTheRequestForTheIdentity()
+    {
+        PackedTextWriterOptions copy = new PackedTextWriterOptions { RecordInput = true, BlockSymbols = 64 }.WithProgress((_, _) => { });
+        Assert.That((copy.RecordInput, copy.BlockSymbols), Is.EqualTo((true, 64)));
+        Assert.That(new PackedTextWriterOptions().WithProgress(null).RecordInput, Is.False);
+    }
+
+    [Test]
     public void TheHash_OfAFirstRecordMode_IsTheHashOfTheBytesThatWereRead_NotOfTheWholeFile()
     {
         byte[] doc = Doc(1);
