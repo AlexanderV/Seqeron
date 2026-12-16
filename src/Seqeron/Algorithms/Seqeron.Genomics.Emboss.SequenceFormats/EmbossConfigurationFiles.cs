@@ -19,7 +19,8 @@ public static class EmbossConfigurationFiles
     /// </summary>
     /// <param name="files">The files of the run (the work directory).</param>
     /// <param name="environment">The environment of the run: <see cref="EmbossRunEnvironment.RcDirectory"/> and <see cref="EmbossRunEnvironment.RcHome"/>.</param>
-    public static EmbossNames Read(IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment)
+    /// <param name="validate">The program asked for the validation of the definitions (<c>ajNamSetControl("namvalid")</c>: <c>showdb</c>).</param>
+    public static EmbossNames Read(IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment, bool validate = false)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(environment);
@@ -37,6 +38,6 @@ public static class EmbossConfigurationFiles
             AcdCommandLine.TryToBool(environment.RcHome, out homeRc);
         if (homeRc && files.TryGetValue(".embossrc", out string? user))
             texts.Add((WorkDirectory + "/.embossrc", "user", user));
-        return EmbossNames.ParseFilesWithStandard(name => files.TryGetValue(name, out string? text) ? text : null, texts);
+        return EmbossNames.ParseFilesWithStandard(name => files.TryGetValue(name, out string? text) ? text : null, texts, validate);
     }
 }

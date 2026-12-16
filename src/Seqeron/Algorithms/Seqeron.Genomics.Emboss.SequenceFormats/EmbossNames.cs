@@ -79,6 +79,124 @@ public sealed class EmbossNames
     private int _line = 1;
 
     // namError: ajErr("File %S line %d: %S")
+    /// <summary><c>namDoValid</c> (<c>ajNamSetControl("namvalid")</c>: <c>showdb</c>): every definition is validated when it is stored (<c>namValid</c>), its errors are messages and stop the program.</summary>
+    public bool Validate { get; init; }
+
+    private static readonly string[] DbStrAttrs =
+    [
+        "format", "method", "type", "accession", "app", "appall", "appentry", "appquery", "comment", "dbalias", "directory", "exclude", "fields", "filters", "filename", "formatall", "formatentry", "formatquery", "httpversion",
+        "identifier", "indexdirectory", "methodall", "methodentry", "methodquery", "namespace", "organisms", "proxy", "query", "release", "return", "sequence", "serverversion", "url", "view",
+    ];
+
+    private static readonly string[] SvrStrAttrs =
+    [
+        "method", "type", "cachedirectory", "cachefile", "accession", "app", "appall", "appentry", "appquery", "comment", "directory", "filters", "format", "formatall", "formatentry", "formatquery", "httpversion", "identifier",
+        "indexdirectory", "methodall", "methodentry", "methodquery", "proxy", "query", "return", "sequence", "serverversion", "url", "view",
+    ];
+
+    private static string[] Tokens(string? text) => text is null ? [] : text.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries);
+
+    // namInformatTest: the data type of the type name (the table is case insensitive) and the formats of its library; the EDAM identifier is compared with case
+    private static bool InformatTest(string format, string? dbtype)
+    {
+        var type = dbtype is null ? default : EmbossNamTables.DbTypes.FirstOrDefault(t => string.Equals(t.Name, dbtype, StringComparison.OrdinalIgnoreCase));
+        if (type.Name is null || !EmbossNamTables.InputFormats.TryGetValue(type.DataType, out var formats))
+            return false;
+        return formats.Names.Any(n => string.Equals(n, format, StringComparison.OrdinalIgnoreCase)) || formats.Obo.Contains(format, StringComparer.Ordinal);
+    }
+
+    // namAccessTest: the methods of the data type text are known for every type, then those of the data type of the type name (case sensitive)
+    private static bool AccessTest(string method, string? dbtype)
+    {
+        if (EmbossNamTables.AccessMethods["text"].Contains(method, StringComparer.Ordinal))
+            return true;
+        var type = dbtype is null ? default : EmbossNamTables.DbTypes.FirstOrDefault(t => string.Equals(t.Name, dbtype, StringComparison.OrdinalIgnoreCase));
+        return type.Name is not null && EmbossNamTables.AccessMethods.TryGetValue(type.DataType, out var methods) && methods.Contains(method, StringComparer.Ordinal);
+    }
+
+    // namValidDatabase / namValidServer / namValidResource (the variables and aliases have no attribute tables: nothing to test)
+    private void ValidateEntry(ParseType type, string name, IReadOnlyDictionary<string, string>? attrs)
+    {
+        if (attrs is null)
+            return;
+        string? dbtype = attrs.GetValueOrDefault("type");
+        int iattr = 0;
+        bool hasformat = false, hasmethod = false, hastype = false;
+        string kind = type == ParseType.Svr ? "Server" : "Database";
+        if (type == ParseType.Resource)
+        {
+            if (!attrs.Keys.Any(k => RsAttrs.Contains(k, StringComparer.Ordinal)))
+                NamError($"Resource '{name}' has no attributes");
+            return;
+        }
+
+        foreach (string attr in type == ParseType.Svr ? SvrStrAttrs : DbStrAttrs)
+        {
+            if (!attrs.TryGetValue(attr, out string? value))
+                continue;
+            iattr++;
+            if (attr.StartsWith("format", StringComparison.Ordinal))
+            {
+                hasformat = true;
+                if (type == ParseType.Svr)
+                {
+                    if (!InformatTest(value, dbtype))
+                        NamError($"Database '{name}' {attr}: '{value}' unknown");
+                }
+                else
+                {
+                    foreach (string typetoken in Tokens(dbtype))
+                    {
+                        if (!Tokens(value).Any(t => InformatTest(t, typetoken)))
+                            NamError($"Database '{name}' {attr}: '{value}' unknown for type '{typetoken}'");
+                    }
+                }
+            }
+
+            if (attr.StartsWith("method", StringComparison.Ordinal))
+            {
+                hasmethod = true;
+                if (type == ParseType.Svr)
+                {
+                    foreach (string typetoken in Tokens(dbtype))
+                    {
+                        if (!AccessTest(value, typetoken))
+                            NamError($"Server '{name}' {attr}: '{value}' unknown");
+                    }
+                }
+                else
+                {
+                    foreach (string typetoken in Tokens(dbtype))
+                    {
+                        if (!Tokens(value).Any(_ => AccessTest(value, typetoken)))
+                            NamError($"Database '{name}' {attr}: '{value}' unknown for type '{typetoken}'");
+                    }
+                }
+            }
+
+            if (attr.StartsWith("type", StringComparison.Ordinal))
+            {
+                hastype = true;
+                bool oktype;
+                if (type == ParseType.Svr)
+                    oktype = EmbossNamTables.DbTypes.Any(t => value.AsSpan().IndexOfAny(t.Name) >= 0);                  // ajStrFindAnyC: any character of the type name
+                else
+                    oktype = Tokens(value).Any(tok => EmbossNamTables.DbTypes.Any(t => string.Equals(tok, t.Name, StringComparison.OrdinalIgnoreCase)));
+                if (!oktype)
+                    NamError($"{kind} '{name}' {attr}: '{value}' unknown");
+            }
+        }
+
+        if (iattr == 0)
+            NamError($"{kind} '{name}' has no attributes");
+        if (!hasformat && type == ParseType.Db)
+            NamError($"Database '{name}' has no format definition");
+        if (!hastype)
+            NamError($"Database '{name}' has no type definition");
+        if (!hasmethod)
+            NamError($"Database '{name}' has no access method definition");
+    }
+
     private void NamError(string message)
     {
         ErrorCount++;
@@ -126,9 +244,9 @@ public sealed class EmbossNames
     /// The configuration of a run (<c>ajNamInit</c>): <c>emboss.standard</c> of the installation, then the user's files in the order the library reads them, each with its own name in the messages and its short name (<c>special</c> for the file
     /// of the directory <c>EMBOSSRC</c>, <c>user</c> for <c>$HOME/.embossrc</c>); a later definition of a variable replaces an earlier one (B09 WP110d, F434).
     /// </summary>
-    public static EmbossNames ParseFilesWithStandard(Func<string, string?>? files, IEnumerable<(string FileName, string ShortName, string Text)> texts)
+    public static EmbossNames ParseFilesWithStandard(Func<string, string?>? files, IEnumerable<(string FileName, string ShortName, string Text)> texts, bool validate = false)
     {
-        var names = new EmbossNames { _files = files ?? (_ => null) };
+        var names = new EmbossNames { _files = files ?? (_ => null), Validate = validate };
         names._vars["emboss_standard"] = "/usr/share/EMBOSS";
         names._fileName = "emboss.standard";
         names._shortName = "standard";
@@ -148,6 +266,15 @@ public sealed class EmbossNames
 
     /// <summary><c>ajNamDatabase</c>: the name is a defined database (any case).</summary>
     public bool IsDatabase(string name) => _databases.ContainsKey(name);
+
+    /// <summary><c>ajNamListFindAliases</c>: the names of the aliases whose value is the (lower-cased) database name, in the order of <c>ajStrVcmp</c>.</summary>
+    public IReadOnlyList<string> FindAliases(string dbname)
+    {
+        string test = dbname.ToLowerInvariant();
+        var found = _aliases.Where(kv => kv.Value == test).Select(kv => kv.Key).ToList();
+        found.Sort(StringComparer.Ordinal);
+        return found;
+    }
 
     /// <summary><c>ajNamAliasDatabase</c>: the name is a database, or an alias of one (the alias chain is followed).</summary>
     public bool AliasDatabase(ref string name)
@@ -854,6 +981,8 @@ public sealed class EmbossNames
             {
                 if (_ifNow)
                 {
+                    if (Validate && _name is not null)
+                        ValidateEntry(_parseType, _name, _parseType == ParseType.Db ? db?.Attributes : _parseType == ParseType.Svr ? svAttrs : rsAttrs);
                     switch (_parseType)
                     {
                         case ParseType.Svr when _name is not null:
