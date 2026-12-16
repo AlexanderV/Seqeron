@@ -29,7 +29,12 @@ public static partial class SequenceAssembler
             public Arc? FirstArc;
             public int ArcCount;
             public string Descriptor = "";
-            public long Coverage;
+            /// <summary>Velvet <c>virtualCoverage[cat]</c> / <c>originalVirtualCoverage[cat]</c> (<c>CATEGORIES</c> = 2, the read category / 2 of the reads that crossed the node); the twin shares the arrays (<c>incrementVirtualCoverage</c> keeps the two equal).</summary>
+            public long[] CategoryCoverage = new long[Categories];
+            public long[] OriginalCategoryCoverage = new long[Categories];
+
+            /// <summary><c>getTotalCoverage</c>: the sum over the categories.</summary>
+            public long Coverage => CategoryCoverage[0] + CategoryCoverage[1];
             public int Status;
             public bool Unique;
             public Marker? Marker;
@@ -61,10 +66,15 @@ public static partial class SequenceAssembler
             _nodes = new Node?[nodeCount + 1];
         }
 
+        /// <summary>Velvet <c>CATEGORIES</c> (default build): the number of coverage categories.</summary>
+        public const int Categories = 2;
+
         public Node AddNodePair(int id, string forwardDescriptor, string twinDescriptor, long coverage)
         {
-            var node = new Node { Id = id, Descriptor = forwardDescriptor, Coverage = coverage };
-            var twin = new Node { Id = -id, Descriptor = twinDescriptor, Coverage = coverage };
+            var node = new Node { Id = id, Descriptor = forwardDescriptor };
+            var twin = new Node { Id = -id, Descriptor = twinDescriptor, CategoryCoverage = node.CategoryCoverage, OriginalCategoryCoverage = node.OriginalCategoryCoverage };
+            node.CategoryCoverage[0] = coverage;
+            node.OriginalCategoryCoverage[0] = coverage;
             node.Twin = twin;
             twin.Twin = node;
             _nodes[id] = node;
@@ -235,10 +245,22 @@ public static partial class SequenceAssembler
 
         // ---------------------------------------------------------------------------------------------- descriptors
 
-        public static void IncrementCoverage(Node node, long coverage)
+        public static void IncrementCoverage(Node node, long coverage, int category = 0, bool original = false)
         {
-            node.Coverage += coverage;
-            node.Twin.Coverage = node.Coverage;
+            node.CategoryCoverage[category] += coverage;
+            if (original)
+                node.OriginalCategoryCoverage[category] += coverage;
+        }
+
+        /// <summary>The "Read coverage" / "Virtual reads" blocks of the merges: <c>incrementVirtualCoverage(target, cat, getVirtualCoverage(source, cat))</c> for every category, with the original coverage too when <paramref name="original"/>.</summary>
+        public static void AddCoverage(Node target, Node source, bool original = true)
+        {
+            for (int cat = 0; cat < Categories; cat++)
+            {
+                target.CategoryCoverage[cat] += source.CategoryCoverage[cat];
+                if (original)
+                    target.OriginalCategoryCoverage[cat] += source.OriginalCategoryCoverage[cat];
+            }
         }
 
         /// <summary><c>splitNodeDescriptor</c> (graph.c): the source keeps its last <paramref name="offset"/> nucleotides; the target (if any) takes the front.</summary>
@@ -518,7 +540,7 @@ public static partial class SequenceAssembler
                 ConcatenateReadStarts(nodeA, currentNode);
                 AppendNodeGaps(nodeA, currentNode);
                 nodeA.Unique = nodeA.Twin.Unique = nodeA.Unique || currentNode.Unique;
-                IncrementCoverage(nodeA, currentNode.Coverage);
+                AddCoverage(nodeA, currentNode);
                 AppendDescriptors(nodeA, currentNode);
             }
 

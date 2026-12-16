@@ -95,10 +95,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
             // without a paired library SPAdes skips the stage; with the stage disabled the library changes nothing either
             var noLibrary = Run(c, Options(o), null);
             Assert.That(noLibrary.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoLibrary")), $"row {rows} (no library)");
+            // gap_closer_enable false: the library changes nothing and the early tip clipper (if on) runs at every k (construction.cpp; the oracle value expectedNoGapCloser, F1221)
             var disabled = Run(c, Options(o, gapCloserEnabled: false), lib);
-            Assert.That(disabled.Contigs.ToArray(), Is.EqualTo(o.GetProperty("earlyTc").GetBoolean()
-                ? Run(c, Options(o), null).Contigs.ToArray()
-                : Strings(c, "expectedNoLibrary")), $"row {rows} (gap_closer_enable false)");
+            Assert.That(disabled.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoGapCloser")), $"row {rows} (gap_closer_enable false)");
             if (c.GetProperty("fires").GetInt32() > 0) fired++;
             if (!got.Contigs.SequenceEqual(noLibrary.Contigs)) changed++;
             if (c.GetProperty("ks").GetArrayLength() > 1) multiK++;
@@ -281,6 +280,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var lib = new SpadesPairedLibrary(100, 10);
         Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, early, lib).Contigs,
             Is.EqualTo(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, plain, lib).Contigs), "early clipper off while the gap closer is enabled");
+        // F1221: gap_closer_enable (not the presence of a library) gates the stage - the single k is the last k
+        Assert.That(SpadesEarlyTipClipperKs(new[] { 15 }, early), Is.Empty);
+        Assert.That(SpadesEarlyTipClipperKs(new[] { 15 }, early with { GapCloser = new SpadesGapCloserOptions { Enabled = false } }), Is.EqualTo(new[] { 15 }));
     }
 
     [Test]

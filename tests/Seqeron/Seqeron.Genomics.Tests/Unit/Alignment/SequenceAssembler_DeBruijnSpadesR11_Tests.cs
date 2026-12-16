@@ -224,9 +224,12 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
     [Test]
     public void DriverIterationSettings_RowsWhereThePerKConfigurationDecidesTheContigs_MatchRealBinary()
     {
-        int differs = 0;
-        foreach (var row in ResourceRows("spades_r11_real_oracle.jsonl").Where(r => r.GetProperty("mode").GetString() == "driver"))
+        // F1220: with the numbering of spades-core as the default the single row of the R11 corpus no longer separates the two configurations; the nine rows of
+        // spades_r15_driver_real.jsonl (real spades 3.15.5, `-k 21,33`, one library, 1 % errors, coverage holes: spades_paired_real.py seeds 15001 / 15002) are those where the every-k configuration gives other contigs
+        int differs = 0, rows = 0;
+        foreach (var row in ResourceRows("spades_r11_real_oracle.jsonl").Where(r => r.GetProperty("mode").GetString() == "driver").Concat(ResourceRows("spades_r15_driver_real.jsonl")))
         {
+            rows++;
             var libs = Libraries(row);
             var reads = Reads(row);
             var expected = CanonicalSorted(row.GetProperty("beforeRr").EnumerateArray().Select(x => x.GetString()!));
@@ -237,7 +240,8 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
             if (!everyK.Contigs.SequenceEqual(expected)) differs++;
         }
 
-        Assert.That(differs, Is.GreaterThanOrEqualTo(1), "at least one row where applying the gap closer / mismatch correction at every k gives other contigs than the real binary");
+        Assert.That(rows, Is.EqualTo(10));
+        Assert.That(differs, Is.GreaterThanOrEqualTo(9), "rows where applying the gap closer / mismatch correction at every k gives other contigs than the real binary");
     }
 
     [Test]

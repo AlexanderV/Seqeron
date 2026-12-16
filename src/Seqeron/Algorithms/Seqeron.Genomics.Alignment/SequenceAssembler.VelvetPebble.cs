@@ -1238,7 +1238,7 @@ public static partial class SequenceAssembler
                         RecenterNode(node, oldLength);
                         RecenterLocalScaffold(node, oldLength);
                         AbsorbExtensionInScaffold(node, candidate);
-                        IncrementCoverage(node, candidate.Coverage);
+                        AddCoverage(node, candidate);
                         ReleaseAbsorbed(node, candidate);
                         _g.DestroyNode(candidate);
                         return true;
@@ -1264,7 +1264,7 @@ public static partial class SequenceAssembler
                 RecenterNode(node, oldLength);
                 RecenterLocalScaffold(node, oldLength);
                 AbsorbExtensionInScaffold(node, oppositeNode);
-                IncrementCoverage(node, oppositeNode.Coverage);
+                AddCoverage(node, oppositeNode, original: false);
                 ReleaseAbsorbed(node, oppositeNode);
                 _g.DestroyNode(oppositeNode);
             }

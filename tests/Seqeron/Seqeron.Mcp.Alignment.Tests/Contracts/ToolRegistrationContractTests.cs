@@ -24,6 +24,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "correct_reads_bayes_hammer",
         "estimate_spades_pair_info",
         "estimate_spades_distances",
+        "estimate_spades_paths",
         "assemble_olc",
         "assemble_string_graph",
         "assembly_stats",

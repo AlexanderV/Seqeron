@@ -46,6 +46,8 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
         RelativeCoverageEcMaxLength = o.TryGetProperty("rcecMaxLength", out var b) ? b.GetInt32() : 30,
         RelativeCoverageEcRatio = o.TryGetProperty("rcecRatio", out var d) ? d.GetDouble() : 0.5,
         EarlyTipClipper = o.TryGetProperty("earlyTc", out var e) && e.GetBoolean(),
+        // the early tip clipper is built only with gap_closer_enable false (F1221): the early rows of the oracle run with the gap closer off
+        GapCloser = new SpadesGapCloserOptions { Enabled = !(o.TryGetProperty("gc", out var gc) && !gc.GetProperty("enabled").GetBoolean()) },
         EarlyTipLengthBound = o.TryGetProperty("earlyTcBound", out var f) && f.ValueKind == JsonValueKind.Number ? f.GetInt32() : null,
     };
 
