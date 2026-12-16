@@ -45,6 +45,9 @@ public sealed record SpadesLibraryPairInfo(
 {
     /// <summary><c>unmerged_read_length</c> of the library: the longest read (used by the distance estimation, <c>GraphDistanceFinder</c>).</summary>
     public int ReadLength { get; init; }
+
+    /// <summary><c>total_nucls</c> of the library: the number of nucleotides of all reads of both mates (PathExtend weights a library by its share of the nucleotides, <c>PELaunchSupport::EstimateLibCoverage</c>).</summary>
+    public long TotalNucleotides { get; init; }
 }
 
 /// <summary>The <c>distance_estimation.info</c> <c>de</c> parameters read by the <c>PairInfoCount</c> stage (defaults of the file) and <c>min_edge_length_for_is_count</c> of <c>config.info</c>.</summary>
@@ -160,6 +163,7 @@ public static partial class SequenceAssembler
         {
             int k1 = _k + 1;
             int maxReadLength = readPairs.Pairs.Count == 0 ? 0 : readPairs.Pairs.Max(p => Math.Max(p.First.Length, p.Second.Length));
+            long totalNucleotides = readPairs.Pairs.Sum(p => (long)p.First.Length + p.Second.Length);
             if (readPairs.Pairs.Count > 0 && maxReadLength < _k)
                 throw new NotSupportedException($"Library {libraryIndex}: reads shorter than k ({maxReadLength} < {_k}) are mapped by SPAdes with BWA-mem (pair_info_count.cpp ChooseProperMapper), which is not ported.");
 
@@ -198,10 +202,10 @@ public static partial class SequenceAssembler
 
             var empty = Array.Empty<SpadesRawPairedPoint>();
             if (counted == 0)
-                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength };
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides };
             var estimate = EstimateInsertSize(hist);
             if (estimate.Median < _k + 2 || estimate.Distribution.Count == 0)
-                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength };
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides };
 
             // DEFilter: (e1, e2) and (conj e2, conj e1) of every combination of mapped edges (counting Bloom filter -> exact counter)
             Dictionary<(int, int), int>? filter = null;
@@ -248,7 +252,7 @@ public static partial class SequenceAssembler
             foreach (var ((e1, e2), h) in raw.OrderBy(x => x.Key.Item1).ThenBy(x => x.Key.Item2))
                 foreach (var (d, w) in h)
                     points.Add(new SpadesRawPairedPoint(e1, e2, d, w));
-            return new SpadesLibraryPairInfo(libraryIndex, true, estimate, total, counted, negative, distinct.Count, points) { ReadLength = maxReadLength };
+            return new SpadesLibraryPairInfo(libraryIndex, true, estimate, total, counted, negative, distinct.Count, points) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides };
         }
 
         /// <summary><c>PairedBufferBase::Add</c>: the point of (e1, e2) and, in gap-normalised form (<c>d − length(e1)</c>), the point of the conjugate pair (conj e2, conj e1); a self-conjugate pair gets the point twice.</summary>
