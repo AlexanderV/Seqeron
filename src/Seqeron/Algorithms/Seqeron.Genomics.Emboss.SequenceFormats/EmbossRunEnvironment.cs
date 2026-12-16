@@ -30,6 +30,23 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     /// <summary>The text of the standard input of the run (<c>ajUserGet</c> reads the replies of the prompts from it); null = the standard input is empty (end of input at the first prompt).</summary>
     public string? Stdin { get; init; }
 
+    /// <summary>
+    /// The variable <c>DISPLAY</c> of the run: the devices <c>x11</c> / <c>xwindows</c> of the plot library open a window of that display (<c>XOpenDisplay</c>); null or empty = no display, the program dies at the opening of the graph (<c>Can't open display</c>, status 1). A display
+    /// is assumed to answer, the key that advances the pages of the window is assumed to be pressed at the end of every page (the oracle runs use an X virtual frame buffer and a key press injected into the windows).
+    /// </summary>
+    public string? Display { get; init; }
+
+    /// <summary>
+    /// The graph programs whose terminal devices (<c>tek</c>, <c>tekt</c>, <c>xterm</c>: B09 WP112c) wait after every page for a line feed on the standard input (<see cref="Unattended"/>).
+    /// </summary>
+    public static IReadOnlyCollection<string> GraphPrograms { get; } = ["tcode", "plotorf", "prettyplot", "dottup", "dotpath", "polydot", "dotmatcher", "plotcon"];
+
+    /// <summary>
+    /// The environment of a run without an operator (a tool call): the graph programs get a line feed for every page prompt of the terminal devices (the operator who presses Return at every page), the other programs an empty
+    /// standard input. The run has no display (the <c>x11</c> device dies as the installed program does without one).
+    /// </summary>
+    public static EmbossRunEnvironment Unattended(string program) => new() { Stdin = GraphPrograms.Contains(program) ? new string('\n', 4096) : null };
+
     /// <summary>The process id of the run (<c>getpid</c>: <c>emma</c> names its temporary files by it, eight digits and a letter); null = the process id of this process.</summary>
     public int? ProcessId { get; init; }
 

@@ -122,6 +122,7 @@ public static partial class EmbossOrfPrograms
 
         if (graph is null)
             return EmbossProgramBase.Died(ctx, "graph");
+        graph.SetPagesize(960, 960);
         var starts = EmbossText.ArrCommaList(start.ToUpperInvariant());
         var stops = EmbossText.ArrCommaList(stop.ToUpperInvariant());
         int beg = EmbossSeqRange.GetBegin(seq), end = EmbossSeqRange.GetEnd(seq);
@@ -134,6 +135,8 @@ public static partial class EmbossOrfPrograms
             var (x, y) = PlotorfNorfs(str, rev, i, beg, starts, stops);
             var data = new EmbossGraphData { Type = "Multi 2D Plot Small", Title = titles[i], Xaxis = "Sequence", Yaxis = "Orf" };
             graph.Replace(data, i);
+            graph.SetFlagOverlay(false);
+            graph.ShowYtick(false);
             data.SetTruescale(beg, end, 0f, 1f);
             for (int j = 0; j < x.Length; ++j)
                 data.Objects.Add(new EmbossGraphObject("Filled Rectangle", y[j], 0f, x[j], 1f, 4));
@@ -147,6 +150,7 @@ public static partial class EmbossOrfPrograms
             g.MaxY = 1f;
         }
 
+        graph.ShowTitle(true);
         graph.Title = "Potential codons (rectangles)";
         graph.Display(ctx, true);
         return new EmbossRunResult(graph.Stdout, EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>(graph.Files));

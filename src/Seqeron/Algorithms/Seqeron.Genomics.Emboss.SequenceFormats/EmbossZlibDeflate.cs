@@ -17,7 +17,9 @@ public sealed class EmbossZlibDeflate
     private const int WBits = 15, WSize = 1 << WBits, WMask = WSize - 1, MemLevel = 8, HashBits = MemLevel + 7, HashSize = 1 << HashBits, HashMask = HashSize - 1, HashShift = (HashBits + 3 - 1) / 3;
     private const int MinMatch = 3, MaxMatch = 258, MinLookahead = MaxMatch + MinMatch + 1, MaxDist = WSize - MinLookahead, TooFar = 4096;
     private const int LitBufSize = 1 << (MemLevel + 6), SymEnd = (LitBufSize - 1) * 3;
-    private const int GoodLength = 8, MaxLazy = 16, NiceLength = 128, MaxChain = 128;
+    // the configuration_table of deflate.c for the levels 4 to 9 (deflate_slow): good_length, max_lazy, nice_length, max_chain
+    private static readonly int[][] Config = [[4, 4, 16, 16], [8, 16, 32, 32], [8, 16, 128, 128], [8, 32, 128, 256], [32, 128, 258, 1024], [32, 258, 258, 4096]];
+    private readonly int _goodLength, _maxLazy, _niceLength, _maxChain;
     private const int LengthCodes = 29, Literals = 256, LCodes = Literals + 1 + LengthCodes, DCodes = 30, BlCodes = 19, HeapSize = 2 * LCodes + 1, MaxBits = 15, MaxBlBits = 7, EndBlock = 256;
     private const int Rep3_6 = 16, Repz3_10 = 17, Repz11_138 = 18;
 
@@ -107,9 +109,13 @@ public sealed class EmbossZlibDeflate
     private uint _biBuf;
     private int _biValid;
 
-    private EmbossZlibDeflate(byte[] input)
+    private EmbossZlibDeflate(byte[] input, int level = 6)
     {
         _input = input;
+        _goodLength = Config[level - 4][0];
+        _maxLazy = Config[level - 4][1];
+        _niceLength = Config[level - 4][2];
+        _maxChain = Config[level - 4][3];
         _lDesc = new Desc(_dynL, ExtraLBits, Literals + 1, LCodes, MaxBits, StaticLLen);
         _dDesc = new Desc(_dynD, ExtraDBits, 0, DCodes, MaxBits, StaticDLen);
         _blDesc = new Desc(_blTree, ExtraBlBits, 0, BlCodes, MaxBlBits, null);
@@ -117,9 +123,14 @@ public sealed class EmbossZlibDeflate
     }
 
     /// <summary>Compresses <paramref name="input"/> as one raw deflate stream (<c>deflateInit2(level 6, -15, 8)</c>, <c>deflate(Z_FINISH)</c>).</summary>
-    internal static byte[] Compress(ReadOnlySpan<byte> input)
+    internal static byte[] Compress(ReadOnlySpan<byte> input) => Compress(input, 6);
+
+    /// <summary>The same for a level of 4 to 9 (the PNG writer of the graphics library compresses with 9).</summary>
+    internal static byte[] Compress(ReadOnlySpan<byte> input, int level)
     {
-        var d = new EmbossZlibDeflate(input.ToArray());
+        if (level < 4 || level > 9)
+            throw new ArgumentOutOfRangeException(nameof(level));
+        var d = new EmbossZlibDeflate(input.ToArray(), level);
         d.InitBlock();
         d.DeflateSlow();
         return [.. d._out];
@@ -214,15 +225,15 @@ public sealed class EmbossZlibDeflate
 
     private int LongestMatch(int curMatch)
     {
-        int chainLength = MaxChain;
+        int chainLength = _maxChain;
         int scan = _strstart;
         int bestLen = _prevLength;
-        int niceMatch = NiceLength;
+        int niceMatch = _niceLength;
         int limit = _strstart > MaxDist ? _strstart - MaxDist : 0;
         int strend = _strstart + MaxMatch;
         byte scanEnd1 = _window[scan + bestLen - 1];
         byte scanEnd = _window[scan + bestLen];
-        if (_prevLength >= GoodLength)
+        if (_prevLength >= _goodLength)
             chainLength >>= 2;
         if (niceMatch > _lookahead)
             niceMatch = _lookahead;
@@ -272,7 +283,7 @@ public sealed class EmbossZlibDeflate
             _prevLength = _matchLength;
             int prevMatch = _matchStart;
             _matchLength = MinMatch - 1;
-            if (hashHead != 0 && _prevLength < MaxLazy && _strstart - hashHead <= MaxDist)
+            if (hashHead != 0 && _prevLength < _maxLazy && _strstart - hashHead <= MaxDist)
             {
                 _matchLength = LongestMatch(hashHead);
                 if (_matchLength <= 5 && _matchLength == MinMatch && _strstart - _matchStart > TooFar)

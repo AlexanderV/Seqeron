@@ -3,6 +3,7 @@
 // Part of Seqeron.Genomics.Emboss.SequenceFormats, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
 using System.Text;
+using Seqeron.Genomics.Emboss.SequenceFormats.Plplot;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Emboss.SequenceFormats;
@@ -66,13 +67,70 @@ public sealed class EmbossGraphDraw
         }
 
         string kind = EmbossGraphXy.KindOf(j);
-        return new EmbossGraphDraw(program, kind == "data") { _kind = kind };
+        var graph = new EmbossGraphDraw(program, kind == "data") { _kind = kind };
+        if (graph.NeedsPlplot && PlGraph.Supports(kind))
+            graph._plot = new PlGraph(kind, EmbossGraphXy.ExtensionOf(kind));
+        return graph;
+    }
+
+    private PlGraph? _plot;
+
+    /// <summary>The files of the run (the Hershey font files <c>plxtnd5.fnt</c> and <c>plstnd5.fnt</c> of the plplot library are among them: owner decision O-16).</summary>
+    public IReadOnlyDictionary<string, string> RunFiles { get; set; } = new Dictionary<string, string>();
+
+    private void Settle(EmbossFeatureReadContext context)
+    {
+        if (_plot is null)
+            return;
+        _context = context;
+        _plot.Stream.RunFiles = RunFiles;
+        _plot.Stream.ExistingDirectories = ExistingDirectories;
+        _plot.Stream.Stdin = EmbossRunEnvironment.Current.Stdin;
+        _plot.Stream.Display = EmbossRunEnvironment.Current.Display;
+    }
+
+    // plplot stops the program (plexit): the standard output and the files so far, the messages of the library, status 1
+    private T Guard<T>(Func<T> call)
+    {
+        try
+        {
+            return call();
+        }
+        catch (PlExitException)
+        {
+            Flush();
+            Stdout += _plot!.TakeStdout();
+            throw new EmbossGraphAbortException(Stdout, EmbossRunResult.Join(_context?.Messages ?? []), _plot.OutputFiles());
+        }
+        finally
+        {
+            Flush();
+        }
+    }
+
+    private void Guard(Action call) => Guard(() =>
+    {
+        call();
+        return 0;
+    });
+
+    // the messages the library printed on the error stream
+    private void Flush()
+    {
+        if (_plot is null || _context is null)
+            return;
+        string text = _plot.TakeStderr();
+        if (text.Length > 0)
+            _context.Messages.Add(text.EndsWith('\n') ? text[..^1] : text);
     }
 
     private string _kind = "";
 
     /// <summary>The device draws with plplot (the program cannot be run).</summary>
     public bool NeedsPlplot => _kind is not ("data" or "none");
+
+    /// <summary>The device is drawn by the plplot port (the drivers that are ported).</summary>
+    public bool IsPlot => _plot is not null;
 
     /// <summary><c>ajGraphSetOutdirS</c>: the directory is put in front of the output file name.</summary>
     public void SetOutdir(string dir)
@@ -111,8 +169,8 @@ public sealed class EmbossGraphDraw
     /// <exception cref="InvalidOperationException">The device draws with plplot.</exception>
     public void OpenWin(float xmin, float xmax, float ymin, float ymax, EmbossFeatureReadContext context, DateTime runDate)
     {
-        if (NeedsPlplot)
-            throw new InvalidOperationException($"The graph device '{_kind}' draws with plplot (the graph is not ported: use -graph data or none).");
+        if (NeedsPlplot && _plot is null)
+            throw new InvalidOperationException($"The graph device '{_kind}' draws with plplot (the driver of the device is not ported: use -graph data, none or a ported device).");
         _context = context;
         _xmin = xmin;
         _xmax = xmax;
@@ -133,6 +191,14 @@ public sealed class EmbossGraphDraw
             Title = _program;
         if (Subtitle.Length == 0)
             Subtitle = EmbossDates.Report(runDate);
+        if (_plot is not null)
+        {
+            Settle(context);
+            _plot.Stream.Now = runDate;
+            Guard(() => _plot.OpenWin(OutputFile, Title, Subtitle, GraphFlags.Xy, xmin, xmax, ymin, ymax));
+            return;
+        }
+
         if (_file is null)
             return;
         _file.Append("##Maintitle ").Append(Title).Append('\n');
@@ -144,6 +210,8 @@ public sealed class EmbossGraphDraw
     /// <returns>The scale before.</returns>
     public float SetCharscale(float scale)
     {
+        if (_plot is not null)
+            return Guard(() => _plot.SetCharscale(scale));
         float old = _charscale;
         if (scale != 0)
             _charscale = scale;
@@ -151,10 +219,22 @@ public sealed class EmbossGraphDraw
     }
 
     /// <summary><c>ajGraphicsGetCharsize</c>: the default height of a character and the current scale (the data device keeps both in the library: 4.0 and the scale set so far).</summary>
-    public (float Height, float Scale) GetCharsize() => (4.0f, _charscale);
+    public (float Height, float Scale) GetCharsize() => _plot is not null ? Guard(() => _plot.GetCharsize()) : (4.0f, _charscale);
 
     /// <summary><c>ajGraphGetParamsPage</c>: the width and the height of the page of the device (<c>data</c>: 960 x 768; the null devices have none: 0 x 0).</summary>
-    public (int Width, int Height) GetParamsPage() => _data ? (960, 768) : (0, 0);
+    public (int Width, int Height) GetParamsPage()
+    {
+        if (_plot is not null)
+            return Guard(() => _plot.GetParamsPage(EmbossGraphXy.PageSizeOf(_kind)));
+        return _data ? (960, 768) : (0, 0);
+    }
+
+    /// <summary><c>ajGraphicsSetPortrait</c> (<c>plsori</c>): the data device and the null devices keep nothing.</summary>
+    public void SetPortrait(bool set)
+    {
+        if (_plot is not null)
+            Guard(() => _plot.SetPortrait(set));
+    }
 
     /// <summary>
     /// <c>ajGraphNewpage</c> (<c>GraphDatafileNext</c> of the data device): the file is closed and the next one, <c>NAME</c> + the number + <c>.dat</c>, is opened; it starts with the window of the graph. A directory that does not exist is an error of the
@@ -162,6 +242,12 @@ public sealed class EmbossGraphDraw
     /// </summary>
     public void NewPage()
     {
+        if (_plot is not null)
+        {
+            Guard(() => _plot.Newpage(Title, Subtitle, GraphFlags.Xy, true, _xmin, _xmax, _ymin, _ymax, false));
+            return;
+        }
+
         if (!_data || _context is null)
             return;
         if (_file is not null)
@@ -181,6 +267,12 @@ public sealed class EmbossGraphDraw
     /// </summary>
     public void RectFill(double x, double y, double x2, double y2)
     {
+        if (_plot is not null)
+        {
+            Guard(() => _plot.RectFill((float)x, (float)y, (float)x2, (float)y2));
+            return;
+        }
+
         if (_data)
         {
             _file?.Append("Shaded Rectangle x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append('\n');
@@ -197,6 +289,8 @@ public sealed class EmbossGraphDraw
     /// <summary><c>ajGraphicsSetFgcolour</c>: the colour the next objects are drawn in; the colour before.</summary>
     public int SetFgcolour(int colour)
     {
+        if (_plot is not null)
+            return Guard(() => _plot.SetFgcolour(colour));
         int old = _colour;
         int col = colour;
         while (col > 15)
@@ -209,31 +303,73 @@ public sealed class EmbossGraphDraw
 
     /// <summary><c>ajGraphicsDrawposLine</c>.</summary>
     public void Line(double x, double y, double x2, double y2)
-        => _file?.Append("Line x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append('\n');
+    {
+        if (_plot is not null)
+            Guard(() => _plot.Line((float)x, (float)y, (float)x2, (float)y2));
+        else
+            _file?.Append("Line x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append('\n');
+    }
 
     /// <summary><c>ajGraphicsDrawposRect</c>.</summary>
     public void Rect(double x, double y, double x2, double y2)
-        => _file?.Append("Rectangle x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append('\n');
+    {
+        if (_plot is not null)
+            Guard(() => _plot.Rect((float)x, (float)y, (float)x2, (float)y2));
+        else
+            _file?.Append("Rectangle x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append('\n');
+    }
 
     /// <summary><c>ajGraphicsDrawposTextAtstart</c>.</summary>
-    public void TextAtstart(double x, double y, string text) => Text("Text1", x, y, text);
+    public void TextAtstart(double x, double y, string text)
+    {
+        if (_plot is not null)
+            Guard(() => _plot.TextAtstart((float)x, (float)y, text));
+        else
+            Text("Text1", x, y, text);
+    }
 
     /// <summary><c>ajGraphicsDrawposTextAtmid</c>.</summary>
-    public void TextAtmid(double x, double y, string text) => Text("Text2", x, y, text);
+    public void TextAtmid(double x, double y, string text)
+    {
+        if (_plot is not null)
+            Guard(() => _plot.TextAtmid((float)x, (float)y, text));
+        else
+            Text("Text2", x, y, text);
+    }
 
     /// <summary><c>ajGraphicsDrawposTextAtend</c>.</summary>
-    public void TextAtend(double x, double y, string text) => Text("Text3", x, y, text);
+    public void TextAtend(double x, double y, string text)
+    {
+        if (_plot is not null)
+            Guard(() => _plot.TextAtend((float)x, (float)y, text));
+        else
+            Text("Text3", x, y, text);
+    }
 
     private void Text(string kind, double x, double y, string text)
         => _file?.Append(kind).Append(" x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" colour ").Append(_colour).Append(" size ").Append(F(_charscale)).Append(' ').Append(text).Append('\n');
 
-    /// <summary><c>ajGraphicsDrawposTextAtlineJustify</c>.</summary>
-    public void TextAtlineJustify(double x, double y, double x2, double y2, string text)
-        => _file?.Append("Textline x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append(" size ").Append(F(_charscale)).Append(' ').Append(text).Append('\n');
+    /// <summary><c>ajGraphicsDrawposTextAtlineJustify</c> (the justification of the library call is 0.5 for the programs: the call of the C code is <c>ajGraphicsDrawposTextAtlineJustify(x, y, x2, y2, text, just)</c>).</summary>
+    public void TextAtlineJustify(double x, double y, double x2, double y2, string text, float just = 0.5f)
+    {
+        if (_plot is not null)
+            Guard(() => _plot.TextAtlineJustify((float)x, (float)y, (float)x2, (float)y2, text, just));
+        else
+            _file?.Append("Textline x1 ").Append(F(x)).Append(" y1 ").Append(F(y)).Append(" x2 ").Append(F(x2)).Append(" y2 ").Append(F(y2)).Append(" colour ").Append(_colour).Append(" size ").Append(F(_charscale)).Append(' ').Append(text).Append('\n');
+    }
 
     /// <summary><c>ajGraphicsClose</c>: the file is closed and "Created name" is printed for every file the graph opened (the standard output).</summary>
     public void Close()
     {
+        if (_plot is not null)
+        {
+            Guard(() => _plot.Close());
+            Stdout += _plot.TakeStdout();
+            foreach (var (name, content) in _plot.OutputFiles())
+                _files[name] = content;
+            return;
+        }
+
         if (_file is not null)
             _files[_fileName] = _file.ToString();
         var sb = new StringBuilder();

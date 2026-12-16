@@ -37,7 +37,7 @@ public partial class EmbossRepeatsTools
     {
         try
         {
-            var r = EmbossRepeatProgramRunner.Run(program, args, files, new EmbossRunEnvironment());
+            var r = EmbossRepeatProgramRunner.Run(program, args, files, EmbossRunEnvironment.Unattended(program));
             var messages = r.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             if (r.ExitCode != 0)
                 throw new ArgumentException(string.Join("; ", messages), parameter);
