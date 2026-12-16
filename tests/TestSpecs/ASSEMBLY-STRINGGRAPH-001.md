@@ -120,3 +120,8 @@ MCP: `sga_filter_reads` (`SgaFilterReadsToolTests`), `variantsFasta` of `process
 ## R10-WP10 tests (2026-12-15): real sga 0.10.15 (F891)
 
 `SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.StringGraph_Contigs_EqualRealSgaAssemble` (4 cases of `assemblers_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md` (R10-WP10).
+
+## R13 tests (2026-12-16): SGA hash order (F1070-F1072)
+
+`SequenceAssembler_SgaHashOrder_R13_Tests`: `LibstdcxxStringHash_EqualsStdHashOfString` (10 g++ 13 constants), `HashTable_IterationOrder_EqualsIndependentTranscription_40Sequences` (`sga_hash_table_oracle.jsonl.gz`), `HashTable_ClearKeepsBucketCount_InsertAfterEraseReusesTombstone`, `AssembleSgaAsqg_HashOrder_EqualsRealSgaAssemble_ByteForByte` (`sga_assemble_real_oracle.jsonl.gz`: 23 real assemblies, contigs / variants / graph byte-equal), `AssembleSgaAsqg_IdOrder_DiffersFromRealSga_ButNotInContigSet`, `AssembleSgaAsqg_RejectsNegativeRounds`. MCP: `AssembleSgaAsqgTests` (real 5-contig output in hash order, id-order control, default trim removes 160-base contigs, empty / malformed ASQG), `ToolRegistrationContractTests` (+ `assemble_sga_asqg`). Evidence: `docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md` R13.
+

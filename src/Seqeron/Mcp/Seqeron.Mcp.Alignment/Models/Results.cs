@@ -120,6 +120,21 @@ public record SpadesLibraryPairInfoDto(
 public record SpadesPairInfoResultDto(
     AssemblyResultDto Assembly, SpadesGraphEdgeDto[] Edges, int MinEdgeLengthForEstimation, SpadesLibraryPairInfoDto[] Libraries);
 
+/// <summary>A point of a clustered paired-info index (<c>omnigraph::de::Point</c>): distance between the starts of the two edges, weight, variance.</summary>
+public record SpadesClusteredPointDto(int First, int Second, double Distance, double Weight, double Variance);
+
+/// <summary>"Paired info stats: missing = M; contradictional = C" of one <c>PairInfoImprover</c> pass.</summary>
+public record SpadesImproverStatsDto(int Missing, int Contradictional);
+
+/// <summary>DistanceEstimation result of one library: clustered index (after filter, refine and improver), scaffolding index, the spades.log "library index size" counters.</summary>
+public record SpadesLibraryDistancesDto(
+    int Library, SpadesClusteredPointDto[] Clustered, SpadesClusteredPointDto[] Scaffolding,
+    int ClusteredIndexSizeBeforeFilter, int ClusteredIndexSizeAfterFilter, int ScaffoldingIndexSizeBeforeFilter, int ScaffoldingIndexSizeAfterFilter,
+    SpadesImproverStatsDto[] ImproverStats, int ClusteredIndexSize);
+
+/// <summary>SPAdes DistanceEstimation: the PairInfoCount result and the clustered / scaffolding indices of every usable library.</summary>
+public record SpadesDistanceEstimationResultDto(SpadesPairInfoResultDto PairInfo, SpadesLibraryDistancesDto[] Libraries);
+
 /// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
 public record SpadesCoverageFitDto(
     bool Fitted,
@@ -218,6 +233,12 @@ public record SgaFilterResultDto(
 
 /// <summary><c>process_sga_asqg</c> result: the processed graph, its ASQG text (<c>Bigraph::writeASQG</c>) and the loader warnings.</summary>
 public record SgaAsqgRunDto(SgaGraphResultDto Graph, string Asqg, string[] Warnings);
+
+/// <summary>A contig of <c>assemble_sga_asqg</c> (a vertex of the final graph, in <c>-contigs.fa</c> order).</summary>
+public record SgaContigDto(string Id, string Sequence, int Coverage);
+
+/// <summary><c>assemble_sga_asqg</c> result: the contigs in the order of <c>-contigs.fa</c>, that file's text, the <c>-variants.fa</c> text, the final graph's ASQG text and the loader warnings.</summary>
+public record SgaAssembleDto(SgaContigDto[] Contigs, string ContigsFasta, string VariantsFasta, string GraphAsqg, string[] Warnings);
 
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(

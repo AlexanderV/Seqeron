@@ -75,6 +75,9 @@
     <EmbeddedResource Include="TestData\Assembly\hmmer_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-DBG/OLC/STRINGGRAPH/COMPARE (B10 R10-WP8..11, F870-F899): velvet 1.2.10, idba_ud 1.1.3, sga 0.10.15, spades 3.15.5, nucmer 3.23 outputs (tools/review/oracles/B10/assemblers_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\assemblers_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R13, F1070-F1072): real sga 0.10.15 assemble output on its own ASQG (tools/review/oracles/B10/sga_assemble_real_oracle.py) and the sparse_hash_map bucket-order transcription (sga_hash_table_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\sga_assemble_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sga_hash_table_oracle.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R10-WP11, F902): real bwa 0.7.17 aln -q trimmed lengths (tools/review/oracles/B10/bwa_trim_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\bwa_trim_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_oracle.jsonl.gz" />
@@ -112,10 +115,17 @@
     <!-- ASSEMBLY-DBG-001 R11-WP13 (F920-F929): SPAdes PairInfoCount oracle (tools/review/oracles/B10/spades_pairinfo_oracle.py) and real spades 3.15.5 rows (tools/review/oracles/B10/spades_paired_real.py). -->
     <EmbeddedResource Include="TestData\Assembly\spades_r11_pairinfo_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r11_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-DBG-001 R13-WP1 (F1000-F1019): SPAdes DistanceEstimation oracle (tools/review/oracles/B10/spades_de_oracle.py) and real spades 3.15.5 rows (spades.log counters + saved clustered/scaffolding indices). -->
+    <EmbeddedResource Include="TestData\Assembly\spades_r13_de_synth_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r13_de_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\blast_helpers_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-COMPLETE-001 (B10 R13, A22-10): direct oracles of LinkUnevenGap / RedoOneMatch (tools/review/oracles/B10/link_uneven_oracle.py, redo_one_match_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\link_uneven_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\redo_one_match_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\tblastn_gapsume_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\adapters_fasta_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\blast_prelim_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\seg_oracle.jsonl.gz" />
@@ -169,6 +179,8 @@
     <EmbeddedResource Include="TestData\Assembly\velvet_pebble_faithful_oracle.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 (B10 R10-WP16..17, F950-F969): real velveth/velvetg 1.2.10 rows (tools/review/oracles/B10/velvet_remainder_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\velvet_remainder_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-DBG-001 (B10 R13, F1040-F1069): real velveth/velvetg 1.2.10 rows for -reference, -longPaired, -max_coverage, -conserveLong (tools/review/oracles/B10/velvet_reference_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\velvet_reference_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\velvet_mask_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl.gz" />
