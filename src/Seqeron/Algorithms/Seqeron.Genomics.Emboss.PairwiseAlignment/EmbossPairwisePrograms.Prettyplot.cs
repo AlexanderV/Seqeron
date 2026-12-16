@@ -215,6 +215,8 @@ public static partial class EmbossPairwisePrograms
         int numgaps = numres / resbreak;
         numgaps--;
         float ystart = 75.0f;
+        if (portrait)
+            graph.SetPortrait(true);
 
         int cidentity = PRed, csimilarity = PGreen, cother = PBlack;
         int[]? shadecolour = null;
@@ -787,6 +789,7 @@ public static partial class EmbossPairwisePrograms
             }
         }
 
+        int oldfg = 0;              // the variable of the function: the colour set back flows from one colour to the next
         int oldcol = graph.SetFgcolour(PBlack);
         count = 0;
         gapcount = countforgap = 0;
@@ -896,7 +899,6 @@ public static partial class EmbossPairwisePrograms
         // every colour once
         for (int w = 0; w < 16; w++)
         {
-            int oldfg = 0;
             if (table[w] > 0)
             {
                 oldfg = graph.SetFgcolour(w);
@@ -932,9 +934,9 @@ public static partial class EmbossPairwisePrograms
                 }
             }
 
-            graph.SetFgcolour(oldfg);
+            oldfg = graph.SetFgcolour(oldfg);
         }
 
-        graph.SetFgcolour(oldcol);
+        oldfg = graph.SetFgcolour(oldcol);
     }
 }

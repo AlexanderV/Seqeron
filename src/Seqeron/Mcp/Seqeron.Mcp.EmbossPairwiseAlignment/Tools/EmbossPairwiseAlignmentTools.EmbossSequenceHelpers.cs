@@ -19,7 +19,7 @@ public partial class EmbossPairwiseAlignmentTools
     {
         try
         {
-            var r = EmbossPairwiseProgramRunner.Run(program, args, files, new EmbossRunEnvironment());
+            var r = EmbossPairwiseProgramRunner.Run(program, args, files, EmbossRunEnvironment.Unattended(program));
             var messages = r.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             if (r.ExitCode != 0)
                 throw new ArgumentException(string.Join("; ", messages), parameter);

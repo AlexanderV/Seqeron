@@ -4,6 +4,7 @@
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
 #pragma warning disable S3776, S107, S1854, S1066, S3358, S1125, S127, S1905, S1075, S1643
 using System.Text;
+using Seqeron.Genomics.Emboss.SequenceFormats.Plplot;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Emboss.SequenceFormats;
@@ -21,9 +22,16 @@ public sealed class EmbossGraphData
     public float TminX, TmaxX, TminY, TmaxY, MinX, MaxX, MinY, MaxY;
     public readonly List<EmbossGraphObject> Objects = [];
 
+    /// <summary>The colour of the line of the points (<c>graphdata->colour</c>: black) and its line type (1: solid).</summary>
+    public int Colour, LineType = 1;
+
+    /// <summary><c>graphdata->truescale</c>: <see cref="SetTruescale"/> was called.</summary>
+    public bool Truescale;
+
     /// <summary><c>ajGraphdataSetTruescale</c>: the true scale; a range of 0 width is widened.</summary>
     public void SetTruescale(float xmin, float xmax, float ymin, float ymax)
     {
+        Truescale = true;
         TminX = xmin;
         TminY = ymin;
         TmaxX = xmax;
@@ -85,6 +93,126 @@ public sealed class EmbossGraphXy
     private readonly string _program;
     private readonly int _multi;
     private string _kind = "";
+    private PlGraph? _plot;
+    private EmbossFeatureReadContext? _context;
+
+    /// <summary>The flags of the graph (<c>thys->flags</c>, <c>GRAPH_XY</c> at the start).</summary>
+    internal int Flags = GraphFlags.Xy;
+
+    /// <summary>The files of the run (the Hershey font files of the plplot library are among them: owner decision O-16).</summary>
+    public IReadOnlyDictionary<string, string> RunFiles { get; set; } = new Dictionary<string, string>();
+
+    /// <summary><c>ajGraphxySetflagOverlay</c>.</summary>
+    public void SetFlagOverlay(bool set) => SetFlag(GraphFlags.Overlap, set);
+
+    /// <summary><c>ajGraphxyShowYtick</c>.</summary>
+    public void ShowYtick(bool set) => SetFlag(GraphFlags.YTick, set);
+
+    /// <summary><c>ajGraphShowTitle</c>.</summary>
+    public void ShowTitle(bool set) => SetFlag(GraphFlags.Title, set);
+
+    /// <summary><c>ajGraphShowSubtitle</c>.</summary>
+    public void ShowSubtitle(bool set) => SetFlag(GraphFlags.Subtitle, set);
+
+    private void SetFlag(int flag, bool set)
+    {
+        if (set)
+            Flags |= flag;
+        else
+            Flags &= ~flag;
+    }
+
+    /// <summary><c>ajGraphicsSetPagesize</c> (<c>plspage</c>, before the stream is started).</summary>
+    public void SetPagesize(int width, int height)
+    {
+        if (_plot is null)
+            return;
+        Settle();
+        Guard(() => _plot.SetPagesize(width, height));
+    }
+
+    /// <summary><c>ajGraphicsSetCharscale</c> (before the stream is started: the scale is kept by the stream).</summary>
+    public float SetCharscale(float scale)
+    {
+        if (_plot is null)
+            return 0f;
+        Settle();
+        return Guard(() => _plot.SetCharscale(scale));
+    }
+
+    /// <summary>The extension of the file of a plplot device (<c>graphType[].Ext</c>; <c>null</c>: the device writes no file).</summary>
+    internal static string ExtensionOf(string device) => device switch
+    {
+        "ps" or "psc" => ".ps",
+        "lj_hpgl" or "hp7470" or "hp7580" => ".hpgl",
+        "plmeta" => ".meta",
+        "png" => ".png",
+        "gif" => ".gif",
+        "pdf" => ".pdf",
+        "svg" => ".svg",
+        _ => "null",
+    };
+
+    /// <summary>The width and the height of the page of a device (<c>graphType[]</c>).</summary>
+    internal static (int Width, int Height) PageSizeOf(string device) => device switch
+    {
+        "ps" or "psc" => (720, 540),
+        "lj_hpgl" => (11000, 7200),
+        "hp7470" => (10300, 7650),
+        "hp7580" => (9000, 5580),
+        "xwin" => (1440, 900),
+        "tek4107t" or "tekt" or "xterm" => (1024, 780),
+        "png" => (800, 600),
+        "gif" => (640, 480),
+        "pdf" => (1683, 1190),
+        "svg" => (720, 540),
+        _ => (0, 0),
+    };
+
+    private void Settle()
+    {
+        if (_plot is null)
+            return;
+        _plot.Stream.RunFiles = RunFiles;
+        _plot.Stream.ExistingDirectories = ExistingDirectories;
+        _plot.Stream.Stdin = EmbossRunEnvironment.Current.Stdin;
+        _plot.Stream.Display = EmbossRunEnvironment.Current.Display;
+        _plot.Stream.Now = EmbossRunEnvironment.Current.RunDate ?? DateTime.Now;
+    }
+
+    private T Guard<T>(Func<T> call)
+    {
+        try
+        {
+            return call();
+        }
+        catch (PlExitException)
+        {
+            Flush();
+            Stdout += _plot!.TakeStdout();
+            throw new EmbossGraphAbortException(Stdout, EmbossRunResult.Join(_context?.Messages ?? []), _plot.OutputFiles());
+        }
+        finally
+        {
+            Flush();
+        }
+    }
+
+    private void Guard(Action call) => Guard(() =>
+    {
+        call();
+        return 0;
+    });
+
+    // the messages the library printed on the error stream
+    private void Flush()
+    {
+        if (_plot is null || _context is null)
+            return;
+        string text = _plot.TakeStderr();
+        if (text.Length > 0)
+            _context.Messages.Add(text.EndsWith('\n') ? text[..^1] : text);
+    }
 
     /// <summary>The title, the description, the subtitle, the axis labels, the name of the data set and the base of the output file names (<c>ajGraphxyNewI</c>, <c>GraphxyNewPlplot</c>: the program name).</summary>
     public string Title = "", Desc = "", Subtitle = "", Dataname = "", OutputFile;
@@ -120,6 +248,9 @@ public sealed class EmbossGraphXy
     /// <summary>The device of the graph: it draws with plplot (the program cannot be run).</summary>
     public bool NeedsPlplot => _kind is not ("data" or "bedgraph" or "none");
 
+    /// <summary>The device is drawn by the plplot port.</summary>
+    public bool IsPlot => _plot is not null;
+
     /// <summary>
     /// <c>acdSetGraphxy</c> of a value: the device name must be one of the table (an exact name, else a unique prefix: <c>ajGraphxySetDevicetype</c>); an ambiguous prefix is an error of the library, an unknown or ambiguous name dumps the devices.
     /// </summary>
@@ -134,7 +265,10 @@ public sealed class EmbossGraphXy
             return null;
         }
 
-        return new EmbossGraphXy(program, Math.Max(1, multi)) { _kind = KindOf(j) };
+        var graph = new EmbossGraphXy(program, Math.Max(1, multi)) { _kind = KindOf(j) };
+        if (graph.NeedsPlplot && PlGraph.Supports(graph._kind))
+            graph._plot = new PlGraph(graph._kind, ExtensionOf(graph._kind));
+        return graph;
     }
 
     /// <summary>The kind of the device number <paramref name="j"/> of the table: <c>data</c>, <c>bedgraph</c>, <c>none</c> (the null device) or the name of the plplot device.</summary>
@@ -220,6 +354,7 @@ public sealed class EmbossGraphXy
     {
         Graphs.Clear();
         Graphs.Add(g);
+        _minmaxCalc = false;
     }
 
     /// <summary><c>ajGraphDataReplaceI</c>: the graph number <paramref name="num"/> (the next one when it is the number of the graphs).</summary>
@@ -231,6 +366,7 @@ public sealed class EmbossGraphXy
             Graphs.Add(g);
         else
             return false;
+        _minmaxCalc = false;
         return true;
     }
 
@@ -262,17 +398,128 @@ public sealed class EmbossGraphXy
                 ok = true;
                 break;
             default:
-                throw new InvalidOperationException($"The graph device '{_kind}' draws with plplot (the graph is not ported: use -graph data, bedgraph or none).");
+                if (_plot is null)
+                    throw new InvalidOperationException($"The graph device '{_kind}' draws with plplot (the driver of the device is not ported: use -graph data, bedgraph, none or a ported device).");
+                _context = context;
+                Settle();
+                Guard(() => PlotDisplay(closeit));
+                ok = true;
+                break;
         }
 
-        if (ok && closeit)
+        if (ok && closeit && _plot is null)
             Stdout += Close();
+    }
+
+    // GraphxyDisplayToFile / GraphxyDisplayXwin on a plplot device: the name of the file, the ranges, GraphxyGeneral
+    private void PlotDisplay(bool closeit)
+    {
+        var plot = _plot!;
+        plot.SetName(OutputFile);
+        SetRanges();
+        var data = Graphs.Select(g =>
+        {
+            if (g.LineType != 1)
+                throw new InvalidOperationException("A line type other than the solid line needs the dashes of plplot (pllsty), which are not ported.");
+            return new PlGraph.XyData(g.X, g.Y, g.MinX, g.MaxX, g.MinY, g.MaxY, g.Colour, g.Title, g.Subtitle, g.Xaxis, g.Yaxis, g.Objects);
+        }).ToList();
+        DateTime today = EmbossRunEnvironment.Current.RunDate ?? DateTime.Now;
+        Title = plot.XyGeneral(Title, Subtitle, Xaxis, Yaxis, Flags, _xstart, _xend, _ystart, _yend, data, MainObjects, _program, today);
+        if (closeit)
+        {
+            plot.Close();
+            foreach (var (name, content) in plot.OutputFiles())
+                _files[name] = content;
+        }
+
+        Stdout += plot.TakeStdout();
+    }
+
+    private float _minX = float.MaxValue, _minY = float.MaxValue, _maxX = -float.MaxValue, _maxY = -float.MaxValue, _xstart, _xend, _ystart, _yend;
+    private bool _minmaxCalc;
+
+    /// <summary><c>ajGraphxySetRanges</c>.</summary>
+    private void SetRanges()
+    {
+        foreach (var g in Graphs)
+        {
+            if (g.Truescale)
+            {
+                _minX = g.TminX;
+                _maxX = g.TmaxX;
+                _minY = g.TminY;
+                _maxY = g.TmaxY;
+                g.MinX = g.TminX;
+                g.MaxX = g.TmaxX;
+                g.MinY = g.TminY;
+                g.MaxY = g.TmaxY;
+                continue;
+            }
+
+            if (g.MinX == g.MaxX || g.MinY == g.MaxY)
+            {
+                g.MinX = g.MinY = float.MaxValue;
+                g.MaxX = g.MaxY = -float.MaxValue;
+                for (int j = 0; j < g.X.Length; j++)
+                {
+                    if (g.MaxX < g.X[j])
+                        g.MaxX = g.X[j];
+                    if (g.MaxY < g.Y[j])
+                        g.MaxY = g.Y[j];
+                    if (g.MinX > g.X[j])
+                        g.MinX = g.X[j];
+                    if (g.MinY > g.Y[j])
+                        g.MinY = g.Y[j];
+                }
+
+                if (g.MinX == g.MaxX)
+                {
+                    g.MinX = g.MinX < 0.0 ? g.MinX * 1.1f : g.MinX / 1.1f;
+                    g.MaxX = g.MaxX < 0.0 ? g.MaxX / 1.1f : g.MaxX * 1.1f;
+                }
+
+                if (g.MinY == g.MaxY)
+                {
+                    g.MinY = g.MinY < 0.0 ? g.MinY * 1.1f : g.MinY / 1.1f;
+                    g.MaxY = g.MaxY < 0.0 ? g.MaxY / 1.1f : g.MaxY * 1.1f;
+                }
+            }
+
+            if (_minX > g.MinX)
+                _minX = g.MinX;
+            if (_minY > g.MinY)
+                _minY = g.MinY;
+            if (_maxX < g.MaxX)
+                _maxX = g.MaxX;
+            if (_maxY < g.MaxY)
+                _maxY = g.MaxY;
+        }
+
+        if (!_minmaxCalc)
+        {
+            _xstart = _minX;
+            _xend = _maxX;
+            _ystart = _minY;
+            _yend = _maxY;
+            _minmaxCalc = true;
+        }
     }
 
     private bool _warnedFill;
 
     /// <summary>What closing the graph printed on the standard output (<c>Created name</c>).</summary>
     public string Stdout { get; private set; } = "";
+
+    /// <summary>
+    /// The text the plot library has written to the standard output since the last call (the terminal devices tek, tekt and xterm write the codes of a page there; a program that writes its own report to the standard output between
+    /// the pages needs the text in the order of the writes), and clears it.
+    /// </summary>
+    public string TakeStdout()
+    {
+        string text = Stdout + (_plot?.TakeStdout() ?? "");
+        Stdout = "";
+        return text;
+    }
 
     // ajFmtPrintF("%f"): a float as a double with 6 decimals
     // ajFmt writes a NaN as its sign and "000nan" (plotcon of one sequence or of -winsize 0 divides 0 by 0: the default NaN of the processor has the sign bit set)
@@ -397,6 +644,20 @@ public sealed class EmbossGraphXy
     /// <summary><c>ajGraphicsClose</c>: "Created name" for every file the displays pushed on the list (<c>ajFmtPrint</c>: the standard output).</summary>
     public string Close()
     {
+        if (_plot is not null)
+        {
+            if (_plot.Stream.Level > 0 || _plot.Stream.Member != 0)
+            {
+                Guard(() => _plot.Close());
+                foreach (var (name, content) in _plot.OutputFiles())
+                    _files[name] = content;
+            }
+
+            string text = Stdout + _plot.TakeStdout();
+            Stdout = "";
+            return text;
+        }
+
         var sb = new StringBuilder();
         foreach (string f in _created)
             sb.Append("Created ").Append(f).Append('\n');

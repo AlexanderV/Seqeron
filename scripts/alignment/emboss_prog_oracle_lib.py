@@ -119,10 +119,11 @@ def _outside(work):
     return sorted(os.listdir('/')), sorted(os.listdir(os.path.dirname(work)))
 
 
-def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=False, maskwork=False, auto=True, stdin_text=None):
+def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=False, maskwork=False, auto=True, stdin_text=None, press=None):
     """runs the program; returns (rc, stdout, stderr, outfiles, hang). timetoday: the value of the EMBOSS variable of that name (HOME = the work directory with a .embossrc that holds `SET timetoday "VALUE"`): the date of the run and seed 0.
     maskwork: the work directory is replaced by <WORK> in the output (a configuration file the program names in a message: HOME = the work directory and, with EMBOSSRC, one of its subdirectories)
     auto: the program is started as `prog -auto <args>` (False: the arguments are the whole command line: B09 WP112u, -help / -noauto / prompts); stdin_text: the standard input of the run (None: empty)
+    press: the name of an X display (B09 WP112c): the helper xpress.py presses Return in the windows of that display while the program runs (the x11 device waits for a key after every page; the run must have DISPLAY=press in env)
     edata: the run has the data directory WORK/edata/ (EMBOSS_DATA; its subdirectory PROSITE exists) and no PROSITE data of the installation; the work directory is cut from the paths of the output"""
     refuse_unsafe(args)
     outside = _outside(work)
@@ -147,6 +148,9 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
         resource.setrlimit(resource.RLIMIT_FSIZE, (8 << 20, 8 << 20))
     hang = False
     proc = subprocess.Popen(launcher(prog, edata) + (['-auto'] if auto else []) + args, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE, preexec_fn=limit, env=env)
+    presser = None
+    if press:
+        presser = subprocess.Popen([sys.executable, '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'xpress.py'), press, str(proc.pid), str(timeout)], env={k: v for k, v in os.environ.items() if k != 'LD_PRELOAD'}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         outb, errb = proc.communicate(input=None if stdin_text is None else stdin_text.encode('latin-1'), timeout=timeout)
         rc = proc.returncode
@@ -157,6 +161,10 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
         outb, errb = proc.communicate()
         rc, hang = -9, True
         outb = errb = b''
+    if presser is not None:
+        if presser.poll() is None:
+            presser.terminate()
+        presser.wait()
     if _outside(work) != outside:
         raise SystemExit('refused: the program wrote outside its work directory: ' + ' '.join(args))
     outfiles = {}
@@ -282,7 +290,14 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
             if extra.get('acdroot'):                                       # B09 WP112u: the ACD files of the run are the files acd/<program>.acd of the row (EMBOSS_ACDROOT = the relative directory acd/)
                 env['EMBOSS_ACDROOT'] = 'acd/'
             ukw = {'auto': extra.get('auto', True), 'stdin_text': extra.get('stdin')}
-            R = lambda *a, **k: run(*a, **k, **ukw)
+            rkw = dict(ukw)
+            if 'display' in extra:                                         # B09 WP112c: a run with an X display (the helper presses Return in its windows) or one without (DISPLAY removed)
+                if extra['display']:
+                    env['DISPLAY'] = os.environ['XPRESS_DISPLAY']
+                    rkw['press'] = env['DISPLAY']
+                else:
+                    env.pop('DISPLAY', None)
+            R = lambda *a, **k: run(*a, **k, **rkw)
             VB = lambda *a, **k: valgrind_bad(*a, **k, **ukw)
             maskwork = bool(extra.get('rc_home'))                      # the configuration files of the run: $HOME/.embossrc (HOME = the work directory), $EMBOSSRC/.embossrc (a subdirectory of it), EMBOSS_RCHOME
             if maskwork:

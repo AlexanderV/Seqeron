@@ -120,6 +120,7 @@ public static partial class EmbossPairwisePrograms
         for (int bin = 0; bin < lenseq; bin++)
             sumscore[bin] = sumscore[bin] / denominator;
 
+        graph.SetCharscale(0.5f);
         var data = new EmbossGraphData { Type = "2D Plot", X = new float[lenseq], Y = new float[lenseq] };
         for (int bin = 0; bin < lenseq; bin++)
         {
@@ -143,6 +144,7 @@ public static partial class EmbossPairwisePrograms
 
         data.SetTruescale(0, lenseq, ymin, ymax);
         graph.Graphs.Add(data);
+        graph.ShowYtick(true);
         graph.Title = "Similarity Plot of Aligned Sequences";
         graph.Yaxis = "Similarity";
         graph.Display(ctx, true);

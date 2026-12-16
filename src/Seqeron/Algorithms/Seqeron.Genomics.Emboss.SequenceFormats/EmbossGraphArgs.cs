@@ -45,6 +45,7 @@ public static class EmbossGraphArgs
         if (l.Outdir is not null)
             graph.SetOutdir(l.Outdir);
         graph.ExistingDirectories = EmbossReportArgs.ExistingDirectories(files);
+        graph.RunFiles = files;
         return graph;
     }
 
@@ -83,6 +84,7 @@ public static class EmbossGraphArgs
         if (l.Outdir is not null)
             graph.SetOutdir(l.Outdir);
         graph.ExistingDirectories = EmbossReportArgs.ExistingDirectories(files);
+        graph.RunFiles = files;
         return graph;
     }
 

@@ -19,6 +19,7 @@ public partial class EmbossPairwiseAlignmentTools
         [Description("The input format (-sformat); default: the program finds the format.")] string? sequenceFormat = null,
         [Description("Sequence input qualifiers as typed after the sequence on the command line: -sbegin -send -sreverse, -slower -supper, -snucleotide -sprotein, -sid name, -sdbname db, -squick, -iquery query, -ioffset bytes.")] string? qualifiers = null,
         [Description("Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -goutfile NAME -gdirectory DIR.")] string? graphQualifiers = null,
+        [Description("The graph device (-graph): data (default), none or a plplot device (ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm, x11; the Hershey font files plxtnd5.fnt and plstnd5.fnt must be among files).")] string? graph = null,
         CancellationToken cancellationToken = default,
         [Description("More files by name (file name -> text) that the program may read (a matrix file, a file named by a USA, @file).")] IReadOnlyDictionary<string, string>? files = null)
     {
@@ -36,7 +37,7 @@ public partial class EmbossPairwiseAlignmentTools
             args.AddRange(["-winsize", winsize.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (!string.IsNullOrEmpty(scorefile))
             args.AddRange(["-scorefile", scorefile]);
-        args.AddRange(["-graph", "data"]);
+        args.AddRange(["-graph", string.IsNullOrWhiteSpace(graph) ? "data" : graph]);
         AddQualifierTokens(args, graphQualifiers);
         return RunEmbossMultiProgram("plotcon", args, all, nameof(sequences), "plotcon1.dat");
     }

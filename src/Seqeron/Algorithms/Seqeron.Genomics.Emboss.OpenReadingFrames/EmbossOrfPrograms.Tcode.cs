@@ -368,7 +368,14 @@ public static partial class EmbossOrfPrograms
         if (!TcodeReadData(table, dataText))
             return EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in tcode.c at line 164:\nIncorrect format Testcode data file");
         var tables = new List<EmbossReport>();
+        var graphText = new System.Text.StringBuilder();                         // the codes of the pages of the terminal devices when they do not share the standard output with the report
         long count = 0, total = 0;
+        // the report and the terminal devices of the plots write to the same standard output when the report goes there: the text of every table is in the buffer of the file before the page of its plot (ajReportWrite
+        // of the table, then ajGraphxyDisplay), the footer after the last page; the pieces are kept in the order of the writes
+        bool shared = report is not null && plot && report.File is "stdout" or "/dev/stdout";
+        var interleaved = new System.Text.StringBuilder();
+        string written = "";                                                     // the text of the report file written so far (no footer)
+        bool incremental = report is not null && plot;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {
             count++;
@@ -396,16 +403,76 @@ public static partial class EmbossOrfPrograms
 
             if (report is not null)
                 tables.Add(TcodeReport(seq, from, to, codes, count == 1));
+            string piece = "";
+            if (incremental)
+            {
+                string now = ReportPrefix(report!, tables);
+                if (now.StartsWith(written, StringComparison.Ordinal))
+                {
+                    piece = now[written.Length..];
+                    written = now;
+                }
+                else
+                    incremental = false;
+            }
+
             if (plot)
-                TcodePlot(graph, seq, from, to, codes, ctx);
+            {
+                try
+                {
+                    TcodePlot(graph, seq, from, to, codes, ctx);
+                }
+                catch (EmbossGraphAbortException e)
+                {
+                    // plexit: the process ends with the buffers flushed: the report of the sequences written so far (no footer) and the codes of the pages precede the message
+                    string plots = shared ? "" : graphText.ToString();
+                    var partial = report is null ? null : EmbossReportArgs.Result(ctx, report.File, written, e.Files);
+                    string head = shared ? interleaved + piece : "";
+                    throw new EmbossGraphAbortException(head + plots + e.Stdout, partial?.Stderr ?? e.Stderr, partial is null ? e.Files : partial.Files);
+                }
+
+                string page = graph.TakeStdout();
+                if (shared && incremental)
+                    interleaved.Append(piece).Append(page);
+                else
+                    graphText.Append(page);
+            }
         }
 
         string text = report is null ? "" : EmbossReportArgs.Write(report, tables, ctx, count, total);
-        string created = graph.Close();                                         // ajGraphicsClose: "Created tcode1.dat" on the standard output
+        string created;
+        try
+        {
+            created = graph.Close();                                            // ajGraphicsClose: "Created tcode1.dat" on the standard output; the terminal devices wait for the key of the last page here
+        }
+        catch (EmbossGraphAbortException e)
+        {
+            // the report is closed before the graphics: its whole text precedes what the library prints
+            var closed = report is null ? null : EmbossReportArgs.Result(ctx, report.File, text, e.Files);
+            string head = report is null ? graphText.ToString()
+                : shared && incremental && text.StartsWith(written, StringComparison.Ordinal) ? interleaved + text[written.Length..] : closed!.Stdout + graphText;
+            throw new EmbossGraphAbortException(head + e.Stdout, closed?.Stderr ?? e.Stderr, closed?.Files ?? e.Files);
+        }
+
         if (report is null)
-            return new EmbossRunResult(created, EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>(graph.Files));
+            return new EmbossRunResult(graphText + created, EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>(graph.Files));
         var result = EmbossReportArgs.Result(ctx, report.File, text, graph.Files);
-        return result with { Stdout = result.Stdout + created };
+        if (shared && incremental && text.StartsWith(written, StringComparison.Ordinal))
+            return result with { Stdout = interleaved + text[written.Length..] + created };
+        return result with { Stdout = result.Stdout + graphText + created };
+    }
+
+    // the text of the report file after ajReportWrite of the tables (without the footer that ajReportClose writes); empty when the format does not write the tables
+    private static string ReportPrefix(EmbossReportArgs.Opened report, IReadOnlyList<EmbossReport> tables)
+    {
+        try
+        {
+            return EmbossReportWriter.WriteFile(report.Options with { WriteFooter = false }, tables, null);
+        }
+        catch (EmbossReportException)
+        {
+            return "";
+        }
     }
 
     // the plot of one sequence: the mean position of every window against its statistic, with the lines at 0.74 (red) and 0.95 (green)
@@ -426,6 +493,8 @@ public static partial class EmbossOrfPrograms
         g.Yaxis = "TESTCODE value";
         g.AddLine(g.X[0], 0.74f, g.X[n - 1], 0.74f, 1);
         g.AddLine(g.X[0], 0.95f, g.X[n - 1], 0.95f, 3);
+        graph.SetFlagOverlay(false);
+        graph.ShowTitle(true);
         graph.Title = graph.InitialTitle;
         graph.AppendTitle(EmbossFeatureReports.MakeUsa(seq));
         graph.Replace(g);

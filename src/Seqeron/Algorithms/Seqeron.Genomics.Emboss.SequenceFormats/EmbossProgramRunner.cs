@@ -190,6 +190,11 @@ public static class EmbossProgramRunner
                 result = new EmbossRunResult("", EmbossRunResult.Join([.. parsed.MessagesBeforePending(), .. pending.Messages]), 1, new Dictionary<string, string>());
             }
         }
+        catch (EmbossGraphAbortException e)
+        {
+            // plexit: the messages of the plplot library (on the error stream, in the order they were printed), status 1
+            result = new EmbossRunResult(e.Stdout, e.Stderr, 1, e.Files);
+        }
         catch (EmbossAcdDieException e)
         {
             // a value that the program did not catch itself: the messages of the library, then the death message
