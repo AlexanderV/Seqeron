@@ -125,22 +125,29 @@ public class SequenceAssembler_Bowtie2RealBinary_R10WP7_Tests
         Assert.That(checkedRows, Is.GreaterThanOrEqualTo(1000));
     }
 
-    /// <summary>Open (F862): rows that differ from the real binary differ only in WHICH of several equal-scoring repeat copies is reported - never in score, strand or CIGAR shape.</summary>
+    /// <summary>
+    /// F862 (R10-WP18, fixed): the rows that differed from the real binary at freeze time (which of several equal-scoring repeat copies is reported) are now equal in every field.
+    /// Cause: <c>SwDriver::prioritizeSATups</c> (seedmms = 0) drops a seed hit that lies inside the extended boundaries of an earlier-ranked hit of the same strand with at least
+    /// its range size (<c>seedExRangeFw_/Rc_</c>), which changes how many elements are resolved and therefore the random stream; the port had no such skip.
+    /// </summary>
     [Test]
-    public void OpenRows_DifferOnlyInTiePlacement()
+    public void FormerlyOpenRows_NowEqualRealBinary()
     {
         var (refs, rows) = Load();
         var open = rows.Where(r => r.Agrees == false).ToList();
         Assert.That(open, Has.Count.InRange(1, 200));
         foreach (var row in open)
-        {
-            var got = Align(refs, row);
-            Assert.That(got, Is.Not.Null, row.Name);
-            Assert.That(got!.Value.Score, Is.EqualTo(row.Real.GetProperty("as").GetInt32()), $"AS {row.Name}");
-            Assert.That(got.Value.Cigar, Is.EqualTo(row.Real.GetProperty("cigar").GetString()), $"CIGAR {row.Name}");
-            Assert.That(got.Value.Reverse, Is.EqualTo(row.Real.GetProperty("rev").GetBoolean()), $"strand {row.Name}");
-            Assert.That(got.Value.Mapq, Is.EqualTo(row.Real.GetProperty("mapq").GetInt32()), $"MAPQ {row.Name}");
-        }
+            Assert.That(Equal(Align(refs, row), row.Real), Is.True, $"{row.Set} {row.Mode} {row.Name}");
+    }
+
+    /// <summary>F862 (R10-WP18): every frozen row (sets A-D, end-to-end and local) equals the real bowtie2 2.5.2 output in position, CIGAR, AS, XS, MAPQ and strand.</summary>
+    [Test]
+    public void AllFrozenRows_EqualRealBinary()
+    {
+        var (refs, rows) = Load();
+        Assert.That(rows, Has.Count.GreaterThanOrEqualTo(1100));
+        foreach (var row in rows)
+            Assert.That(Equal(Align(refs, row), row.Real), Is.True, $"{row.Set} {row.Mode} {row.Name}");
     }
 
     /// <summary>The exhaustive default places every read the real binary places with the real alignment score (exhaustive = upper bound of the heuristic search).</summary>

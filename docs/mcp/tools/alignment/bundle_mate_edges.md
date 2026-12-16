@@ -20,7 +20,7 @@ Procedure (verbatim from the paper): greedily choose a median-length mate-edge e
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2178](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2178)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2199](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2199)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

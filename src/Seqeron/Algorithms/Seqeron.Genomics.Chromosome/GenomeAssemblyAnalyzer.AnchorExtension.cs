@@ -88,6 +88,12 @@ public static partial class GenomeAssemblyAnalyzer
         public bool Optimize { get; init; } = true;
         /// <summary>false = <c>--nosimplify</c>: keep alignments shadowed by earlier alignments.</summary>
         public bool Simplify { get; init; } = true;
+        /// <summary>
+        /// false (default) = MUMmer 4.0.1 <c>isShadowedCluster</c>, whose backwards scan <c>for(Aip = Ap; Aip != Alignments.cbegin(); --Aip)</c> never visits alignment 0;
+        /// true = MUMmer 3.23 <c>postnuc.cc</c>, whose scan <c>for (Aip = Ap; Aip >= Alignments.begin(); Aip--)</c> includes it, so a cluster shadowed only by the first
+        /// alignment is dropped instead of being extended into a duplicate block. Only observable with <see cref="Simplify"/> = true.
+        /// </summary>
+        public bool ShadowScanIncludesFirstAlignment { get; init; }
         /// <summary><c>-L</c> minimum alignment length after clustering and extension (0).</summary>
         public int MinAlignment { get; init; }
         /// <summary><c>--mum</c>: anchors unique in both sequences instead of unique in the reference (<c>--mumreference</c>).</summary>
@@ -616,7 +622,7 @@ public static partial class GenomeAssemblyAnalyzer
 
     private sealed class PostnucMerger
     {
-        private readonly bool _extend, _toSeqEnd, _shadows;
+        private readonly bool _extend, _toSeqEnd, _shadows, _scanFirst;
         private readonly SwAligner _aligner;
 
         public PostnucMerger(NucmerOptions o)
@@ -624,6 +630,7 @@ public static partial class GenomeAssemblyAnalyzer
             _extend = o.Extend;
             _toSeqEnd = !o.Optimize;
             _shadows = !o.Simplify;
+            _scanFirst = o.ShadowScanIncludesFirstAlignment;
             _aligner = new SwAligner(o.BreakLength, o.Banded ? 1 : 0);
         }
 
@@ -650,7 +657,7 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 var cur = clusters[currCp];
                 if (_extend && !targetReached
-                    && (cur.WasFused || (!_shadows && IsShadowedCluster(cur, alignments, currAp))))
+                    && (cur.WasFused || (!_shadows && IsShadowedCluster(cur, alignments, currAp, _scanFirst))))
                 {
                     cur.WasFused = true;
                     currCp = ++prevCp;
@@ -726,8 +733,8 @@ public static partial class GenomeAssemblyAnalyzer
             return alignments;
         }
 
-        /// <summary><c>isShadowedCluster</c>: scans alignments Ap, Ap-1, … 1 (the C++ loop never visits index 0).</summary>
-        private static bool IsShadowedCluster(PostnucCluster cc, List<PostnucAlignment> alignments, int ap)
+        /// <summary><c>isShadowedCluster</c>: scans alignments Ap, Ap-1, … 1 (the 4.0.1 C++ loop never visits index 0); <paramref name="includeFirst"/> = the 3.23 loop that also visits index 0.</summary>
+        private static bool IsShadowedCluster(PostnucCluster cc, List<PostnucAlignment> alignments, int ap, bool includeFirst)
         {
             long sA = cc.Matches[0].SA;
             long eA = cc.Matches[^1].SA + cc.Matches[^1].Len - 1;
@@ -735,7 +742,7 @@ public static partial class GenomeAssemblyAnalyzer
             long eB = cc.Matches[^1].SB + cc.Matches[^1].Len - 1;
             if (alignments.Count > 0)
             {
-                for (int i = ap; i != 0; i--)
+                for (int i = ap, stop = includeFirst ? -1 : 0; i != stop; i--)
                 {
                     var al = alignments[i];
                     if (al.DirB == cc.DirB && al.EA >= eA && al.EB >= eB && al.SA <= sA && al.SB <= sB)

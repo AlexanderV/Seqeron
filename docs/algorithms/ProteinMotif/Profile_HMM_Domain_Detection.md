@@ -162,6 +162,7 @@ log-odds.
 - `Plan7ProfileHmm.LocalForwardBitScore(seq)`: local-multihit Forward bit score = HMMER `pre_score`.
 - `Plan7ProfileHmm.Null2BiasBits(seq)`: the null2 biased-composition correction in bits (HMMER `bias`).
 - `Plan7ProfileHmm.HmmSearchBitScore(seq)`: null2-corrected per-sequence bit score = `pre_score − bias`.
+  Whole-sequence-null2 approximation (within 0.1 bit of real hmmsearch 3.4 on 101 of 163 sequences). The score `hmmsearch` reports - and the one the BUSCO / profile-completeness callers use - is `SearchSequence(seq).BitScore` = `max(seq_score, sum_score)` with the null2 of the domain envelopes (`HmmSearchSequenceBitScore`: 153 of 163 within 0.1 bit; the 10 residual rows are envelope-null2 magnitudes, R10-WP18, F982-F983).
 - `Plan7ProfileHmm.ViterbiPValue/MsvPValue/ForwardPValue(bits)`, `ViterbiEValue/ForwardEValue(bits, Z)`,
   and static `GumbelSurvival/ExponentialSurvival/EValue`: STATS-based significance (opt-in).
 - `ProteinMotifFinder.FindDomainsByHmm(seq, minBitScore)`: detect SH3/PDZ/WD40 (opt-in, bit-score only).

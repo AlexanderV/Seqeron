@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithLongReads",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L29",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L33",
   "description": "Velvet Rock Band long-read repeat resolution on the de Bruijn graph: long reads are tracked along the unitigs and unique nodes connected by >= longMultCutoff consistent reads are joined through the repeat nodes between them.",
   "inputSchema": {
     "type": "object",
@@ -20,7 +20,7 @@
       },
       "expectedCoverage": {
         "type": "number",
-        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov)."
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = -exp_cov auto (estimated_cov; needs velvetNodeGraph)."
       },
       "shortReads": {
         "type": "array",
@@ -45,12 +45,27 @@
       "cleanGraph": {
         "type": "boolean",
         "description": "Run tip clipping, Tour Bus (correctGraph) and clipTipsHard before Rock Band (default false)."
+      },
+      "velvetNodeGraph": {
+        "type": "boolean",
+        "description": "Run on Velvet's node graph with long-read passage markers (readCoherentGraph.c on the explicit graph, then the single Pebble round of run2.c); default false = the earlier unitig-string model."
+      },
+      "autoCoverageCutoff": {
+        "type": "boolean",
+        "description": "Velvet -cov_cutoff auto when coverageCutoff is 0 (node graph only; -exp_cov auto without -cov_cutoff implies it in velvetg)."
+      },
+      "coverageMask": {
+        "type": "integer",
+        "description": "Velvet -coverage_mask (node graph only; default 0 = off): regions covered by fewer read positions are lower case."
+      },
+      "velvethHashLength": {
+        "type": "boolean",
+        "description": "velveth hash length (k > 31 -> 31, even k -> k-1); node graph only (default false)."
       }
     },
     "required": [
       "longReads",
-      "k",
-      "expectedCoverage"
+      "k"
     ]
   },
   "outputSchema": {
@@ -83,6 +98,9 @@
     },
     {
       "message": "ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff/minContigLength/coverageCutoff, NaN longCoverageCutoff"
+    },
+    {
+      "message": "ArgumentException: expectedCoverage omitted without velvetNodeGraph (the older model needs a number)"
     }
   ],
   "examples": [

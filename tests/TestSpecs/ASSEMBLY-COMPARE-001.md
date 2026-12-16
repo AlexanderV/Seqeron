@@ -196,3 +196,7 @@ QUAST counts and modes (A21-27b, A21-28): `GenomeAssemblyAnalyzer_QuastEdits_Tes
 ## R10-WP11 tests (2026-12-15): real nucmer 3.23 (F903)
 
 `SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_EqualsRealNucmer` (8 cases of `assemblers_real_oracle.jsonl`: 7 byte-identical, 1 differing by one duplicated alignment block = the MUMmer 4.0.1 `isShadowedCluster` index-0 quirk of the port vs 3.23). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP11).
+
+## R10-WP18 tests (2026-12-16): F984
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_Mummer323ShadowScan_EqualsRealNucmerOnAllCases` (`NucmerOptions.ShadowScanIncludesFirstAlignment = true`: the delta file equals real nucmer 3.23 on all 8 cases); `Nucmer_DeltaFile_EqualsRealNucmer` keeps pinning the 4.0.1 default (7 identical, 1 with the duplicate block). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP18).

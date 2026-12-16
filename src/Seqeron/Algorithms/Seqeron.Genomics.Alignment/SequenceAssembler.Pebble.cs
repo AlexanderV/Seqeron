@@ -57,37 +57,49 @@ public static partial class SequenceAssembler
     /// <param name="minContigLength">Contigs shorter than this are dropped (default 0 = all nodes).</param>
     /// <param name="singleReadConnections">Velvet always projects single-read (direct) connections; <c>false</c> = the earlier pairs-only behaviour.</param>
     /// <param name="scaffolding">Velvet <c>-scaffolding</c> (default yes): gap jumps; <c>false</c> = the earlier behaviour without N gaps.</param>
-    /// <param name="cleanGraph">Run Velvet's graph cleaning before Pebble (<c>run2.c</c>: tip clipping, <c>correctGraph</c> = Tour Bus, <c>clipTipsHard</c>; the same functions as <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool)"/>); default false = the raw unitig graph of the earlier port.</param>
+    /// <param name="cleanGraph">Run Velvet's graph cleaning before Pebble (<c>run2.c</c>: tip clipping, <c>correctGraph</c> = Tour Bus, <c>clipTipsHard</c>; the same functions as <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool, bool)"/>); default false = the raw unitig graph of the earlier port.</param>
     /// <param name="coverageCutoff">Velvet <c>-cov_cutoff</c> (<c>removeLowCoverageNodesAndDenounceDubiousReads</c>; 0 = off). Reads on removed nodes simply no longer map (Velvet marks them dubious and detaches their pairs).</param>
     /// <param name="localCorrection">Velvet runs <c>correctGraphLocally</c> (<see cref="VelvetLocalCorrection"/>) at the start of every <c>expandLongNode</c> step; <c>false</c> = the earlier behaviour without it.</param>
+    /// <param name="coverageMask">Velvet <c>-coverage_mask</c> (<c>graphStats.c</c> <c>exportLongNodeSequence</c>, <see cref="VelvetCoverageMask"/>): on the Velvet node graph the regions of a contig that fewer than this many read positions cover are written in lower case (default of <c>velvetg</c>: 1; here 0 = off, so contigs stay upper case as before). A contig is oriented by its upper-case text.</param>
+    /// <param name="velvethHashLength">Opt-in <c>velveth</c> hash length (<see cref="VelvethHashLength"/>): k above 31 is reduced to 31, an even k is decremented. false (default) = k as given, an even k then needs <paramref name="velvetGraph"/> = false (the older string model).</param>
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithReadPairs(
         IReadOnlyList<string> reads, IReadOnlyList<(int Read1, int Read2)> pairs, int k, double insertLength,
         double insertStdDev, double? expectedCoverage, int minPairCount = 5, double pairedExpFraction = 0.1,
         int minContigLength = 0, bool singleReadConnections = true, bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0,
-        bool localCorrection = true, bool? velvetGraph = null, bool autoCoverageCutoff = false)
+        bool localCorrection = true, bool? velvetGraph = null, bool autoCoverageCutoff = false, int coverageMask = 0, bool velvethHashLength = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(pairs);
+        if (velvethHashLength)
+            k = VelvethHashLength(k);
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertStdDev);
         return ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(pairs, insertLength, insertStdDev)], k, expectedCoverage,
-            minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection, velvetGraph, autoCoverageCutoff);
+            minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection, velvetGraph, autoCoverageCutoff, coverageMask);
     }
 
     /// <summary>
     /// Pebble with up to <see cref="PebbleMaxLibraries"/> libraries (the pair overload is <see cref="ResolveRepeatsWithReadPairs"/>) (Velvet categories 1 and 2: <c>-ins_length</c>/<c>-ins_length2</c>, <c>-shortMatePaired[2]</c>);
     /// an empty library list runs the single-read connections alone (<c>-ins_length</c> unset: no paired expectation). See the pair overload for the algorithm.
+    /// <para><b>Long reads</b> (<paramref name="longReads"/>, Velvet node graph only): reads declared <c>velveth -long</c> are not counted into the coverage and have no read start but are tracked as passage markers (<see cref="VelvetGraph.NewPassageMarker"/>); <c>readCoherentGraph</c> (Rock Band, <see cref="VelvetReadCoherent"/>) bridges unique nodes with them (<paramref name="longMultCutoff"/> = <c>-long_mult_cutoff</c>, default 2) and Pebble projects their single-read connections (<c>projectFromLongRead</c>) and hands their markers on while it absorbs nodes (<c>concatenateLongReads</c>, <c>adjustLongReads</c>). They are numbered after <paramref name="reads"/> (<c>-short … -long …</c>) and are unpaired here (<c>-longPaired</c> is not modelled). <paramref name="longCoverageCutoff"/> = <c>-long_cov_cutoff</c> (negative = off): nodes with long-read coverage per k-mer (integer quotient) below it are removed (<c>removeLowLongCoverageNodesAndDenounceDubiousReads</c>).</para>
     /// </summary>
     public static IReadOnlyList<string> ResolveRepeatsWithLibraries(
         IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage,
         int minPairCount = 5, double pairedExpFraction = 0.1, int minContigLength = 0, bool singleReadConnections = true,
         bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true, bool? velvetGraph = null,
-        bool autoCoverageCutoff = false)
+        bool autoCoverageCutoff = false, int coverageMask = 0, bool velvethHashLength = false,
+        IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
+        ArgumentOutOfRangeException.ThrowIfNegative(longMultCutoff);
+        if (double.IsNaN(longCoverageCutoff))
+            throw new ArgumentOutOfRangeException(nameof(longCoverageCutoff), longCoverageCutoff, "The long-read coverage cut-off must be a number (negative = off).");
+        ArgumentOutOfRangeException.ThrowIfNegative(coverageMask);
+        if (velvethHashLength)
+            k = VelvethHashLength(k);
         if (double.IsNaN(coverageCutoff) || coverageCutoff < 0)
             throw new ArgumentOutOfRangeException(nameof(coverageCutoff), coverageCutoff, "The coverage cut-off must be a non-negative number (0 = off).");
         ValidateDeBruijnK(k);
@@ -120,12 +132,21 @@ public static partial class SequenceAssembler
             if (lib.Orientation == ReadPairOrientation.SameStrand)
                 foreach (var (a, _) in lib.Pairs)
                     folded[a] = ReverseComplement(folded[a]);
+        int longReadStart = folded.Count;
+        bool hasLong = longReads is { Count: > 0 };
+        if (hasLong)
+        {
+            if (velvetGraph == false || (velvetGraph is null && k % 2 == 0))
+                throw new ArgumentException("Long reads (velveth -long) are modelled on Velvet's node graph only (odd k, velvetGraph true); the older string model keeps its own Rock Band (ResolveRepeatsWithLongReads).", nameof(longReads));
+            folded.AddRange(longReads!.Select(r => r == null ? string.Empty : FoldToAcgt(r)));
+        }
+
         if (velvetGraph ?? k % 2 == 1)
         {
             if (k % 2 == 0)
-                throw new ArgumentOutOfRangeException(nameof(k), k, "The Velvet node graph needs an odd k (velveth rejects an even k: a palindromic k-mer would be its own reverse complement).");
+                throw new ArgumentOutOfRangeException(nameof(k), k, "The Velvet node graph needs an odd k (a palindromic k-mer would be its own reverse complement); velveth itself decrements an even k (run.c) - pass velvethHashLength: true for that.");
             return RunVelvetPebble(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
-                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection);
+                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff);
         }
 
         double cov;

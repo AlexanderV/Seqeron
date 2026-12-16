@@ -18,7 +18,7 @@ The whole idba_ud program (Peng, Leung, Yiu & Chin 2012; loneknightpy/idba relea
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L49](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L49)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L59](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L59)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md)
 
 ## Input Schema
@@ -44,6 +44,7 @@ The whole idba_ud program (Peng, Leung, Yiu & Chin 2012; loneknightpy/idba relea
 | `minPairs` | integer | No | IDBA --min_pairs (default 3). |
 | `extraLibraries` | array<array<string>> | No | Paired-read libraries of --read_level_2..5 (at most 4); also assembly input as long reads. |
 | `longReads` | array<string> | No | --long_read sequences (assembly input only). |
+| `throwOnReferenceUndefinedNormalCdf` | boolean | No | `false` (default): a NaN/infinite normal-CDF argument of the scaffolder (insert-size sd = 0) evaluates to its limit. `true`: fail like the reference, whose `NormalCDF` computes `int(x*1000+0.5)` = INT_MIN (x86) and reads `normal_cdf_table[INT_MIN]` (real `idba_ud` 1.1.3 segfaults; verified on 6001 error-free pairs of one insert size). A trailing odd read of a library is ignored exactly as in the reference (`AddPairs` declares `records2` per iteration). |
 
 ## Output Schema
 
