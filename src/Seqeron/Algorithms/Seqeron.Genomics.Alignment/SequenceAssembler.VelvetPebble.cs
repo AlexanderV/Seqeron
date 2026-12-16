@@ -131,7 +131,7 @@ public static partial class SequenceAssembler
                 for (var marker = node.Marker; marker != null; marker = marker.NextInNode)
                 {
                     int readIndex = marker.SequenceId;
-                    if (readIndex <= 0)
+                    if (readIndex <= 0 || _g.IsReference(readIndex))   // scaffold.c: reference sequences are left out of the read-to-node tables
                         continue;
                     if (!seen.Add(readIndex))
                     {

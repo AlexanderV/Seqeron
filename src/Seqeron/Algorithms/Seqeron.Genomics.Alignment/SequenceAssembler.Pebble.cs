@@ -90,7 +90,7 @@ public static partial class SequenceAssembler
         int minPairCount = 5, double pairedExpFraction = 0.1, int minContigLength = 0, bool singleReadConnections = true,
         bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true, bool? velvetGraph = null,
         bool autoCoverageCutoff = false, int coverageMask = 0, bool velvethHashLength = false,
-        IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1)
+        IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1, IReadOnlyList<string>? references = null)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
@@ -141,12 +141,23 @@ public static partial class SequenceAssembler
             folded.AddRange(longReads!.Select(r => r == null ? string.Empty : FoldToAcgt(r)));
         }
 
+        // velveth -reference: the reference sequences come first in the read set (splayTable.c refuses a reference after another read); the pair indices keep addressing `reads`
+        VelvetReferences? velvetReferences = null;
+        if (references is { Count: > 0 })
+        {
+            if (velvetGraph == false || (velvetGraph is null && k % 2 == 0))
+                throw new ArgumentException("Reference sequences (velveth -reference) are modelled on Velvet's node graph only (odd k, velvetGraph true).", nameof(references));
+            velvetReferences = VelvetReferences.FromRaw(references.Select(r => r ?? string.Empty).ToList());
+            folded.InsertRange(0, references.Select(r => r == null ? string.Empty : FoldToAcgt(r)));
+            longReadStart += references.Count;
+        }
+
         if (velvetGraph ?? k % 2 == 1)
         {
             if (k % 2 == 0)
                 throw new ArgumentOutOfRangeException(nameof(k), k, "The Velvet node graph needs an odd k (a palindromic k-mer would be its own reverse complement); velveth itself decrements an even k (run.c) - pass velvethHashLength: true for that.");
             return RunVelvetPebble(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
-                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff);
+                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff, velvetReferences);
         }
 
         double cov;

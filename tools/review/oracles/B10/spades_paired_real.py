@@ -143,6 +143,8 @@ def parse_log(path):
     info['aligned'] = [(int(a), float(b)) for a, b in re.findall(r'(\d+) paired reads \(([\d.e+-]+)% of all\) aligned to long edges', txt)]
     info['edge_pairs'] = [int(x) for x in re.findall(r'Edge pairs: (\d+)', txt)]
     info['index_sizes'] = [(int(a), int(b)) for a, b in re.findall(r'Start filtering; library index size: (\d+)\n.*?Done filtering; library index size: (\d+)', txt, re.S)]
+    info['improver'] = [[int(a), int(b)] for a, b in re.findall(r'Paired info stats: missing = (\d+); contradictional = (\d+)', txt)]
+    info['extender_index'] = [int(x) for x in re.findall(r'Creating extender; library index size: (\d+)', txt)]
     info['filled'] = [int(x) for x in re.findall(r'filled (\d+) gaps', txt)]
     info['unable'] = txt.count('Unable to estimate insert size')
     return info

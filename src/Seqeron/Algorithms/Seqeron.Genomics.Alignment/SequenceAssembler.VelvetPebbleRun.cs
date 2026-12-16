@@ -12,9 +12,9 @@ public static partial class SequenceAssembler
     /// </summary>
     internal static VelvetPebbleInput PrepareVelvetPebbleGraph(
         IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff,
-        int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1)
+        int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null)
     {
-        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph, 2L * k, out _, out _, readTracking: true, longReadStart: longReadStart);
+        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph, 2L * k, out _, out _, readTracking: true, longReadStart: longReadStart, references: references);
         if (cleanGraph)
         {
             var tourBus = new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true };
@@ -32,6 +32,8 @@ public static partial class SequenceAssembler
         graph.RemoveLowLongCoverageNodes(longCoverageCutoff, dubious);
         if (cleanGraph)
             new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true }.ClipTipsHard(2L * k);
+        if (references is { Count: > 0 })
+            graph.RemoveLowArcs(cutoff);   // run2.c: removeLowArcs when the first read set is a reference
         if (cov > 0)
             new VelvetReadCoherent(graph, folded, cov, longMultCutoff).Run();   // readCoherentGraph: identifyUniqueNodes, Rock Band over the long-read markers, renumberNodes
 
@@ -47,9 +49,9 @@ public static partial class SequenceAssembler
     internal static IReadOnlyList<string> RunVelvetPebble(
         IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage, int minPairCount, double pairedExpFraction,
         int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection,
-        int coverageMask = 0, int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1)
+        int coverageMask = 0, int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null)
     {
-        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff);
+        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff, references);
         var graph = input.Graph;
         if (input.ExpectedCoverage > 0)
         {
@@ -64,6 +66,7 @@ public static partial class SequenceAssembler
                 ForceJumps = scaffolding,
                 LocalCorrection = localCorrection,
             };
+            int offset = references?.Count ?? 0;
             for (int lib = 0; lib < libraries.Count; lib++)
             {
                 var l = libraries[lib];
@@ -75,8 +78,9 @@ public static partial class SequenceAssembler
                 else
                     setup.InsertDeviation[lib] = l.InsertStdDev is { } sd ? (long)sd : (long)l.InsertLength.Value / 10;
                 setup.Shadow[lib] = l.MatePair;
-                foreach (var (a, b) in l.Pairs)
+                foreach (var (pairA, pairB) in l.Pairs)
                 {
+                    int a = pairA + offset, b = pairB + offset;   // the library indexes the short reads, the references come first
                     setup.Mates[a] = b;
                     setup.Mates[b] = a;
                     setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;
@@ -102,6 +106,8 @@ public static partial class SequenceAssembler
         }
 
         graph.ConcatenateGraph(true);
+        if (references is { Count: > 0 })
+            graph.RemoveLowCoverageReferenceNodes(input.CoverageCutoff, longCoverageCutoff);   // run2.c: removeLowCoverageReferenceNodes after the final concatenateGraph
         int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
         return ExportVelvetContigs(graph, minKmers, coverageMask);
     }
@@ -114,6 +120,7 @@ public static partial class SequenceAssembler
     internal static List<string> ExportVelvetContigs(VelvetGraph graph, int minKmers, int coverageMask = 0)
     {
         int k = graph.WordLength;
+        Func<int, bool>? referenceTest = graph.ReferenceCount > 0 ? graph.IsReference : null;
         var contigs = new List<string>();
         foreach (var node in graph.LiveNodes())
         {
@@ -121,7 +128,7 @@ public static partial class SequenceAssembler
                 continue;
             var chars = graph.ExpandNode(node).ToCharArray();
             var gap = graph.GetGap(node);
-            var mask = coverageMask > 0 && graph.ReadStartsActivated ? VelvetCoverageMask.CaseMask(FindLowCoverageRegions(graph, node, coverageMask), node.Length) : null;
+            var mask = coverageMask > 0 && graph.ReadStartsActivated ? VelvetCoverageMask.CaseMask(FindLowCoverageRegions(graph, node, coverageMask, referenceTest), node.Length) : null;
             for (int position = k; position < chars.Length; position++)
             {
                 long index = position - k + 1;

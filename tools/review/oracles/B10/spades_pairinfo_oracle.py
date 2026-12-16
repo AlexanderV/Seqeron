@@ -160,13 +160,14 @@ def pair_info_count(g, libs, de=None, min_edge=0):
         def put(key, d, w):
             raw.setdefault(key, {})
             raw[key][d] = raw[key].get(d, 0.0) + w
-        for p1, p2, _ in mapped:
+        for p1, p2, l2 in mapped:
             for a in p1:
                 for b in p2:
                     w = 1.0 if (filt is None or filt.get((a[0], b[0]), 0) > thr_f) else 0.0
                     if not w > 0.0:
                         continue
-                    kmer_distance = read_distance + b[2] - a[1]
+                    # PairedRead::distance() = corrected_insert_size() - second.size(), the insert being (size_t) mean_insert_size (pair_info_filler.hpp, paired_read.hpp)
+                    kmer_distance = read_distance - l2 + b[2] - a[1]
                     d = kmer_distance + a[3] - b[4]
                     if round_thr > 1:
                         d = int(round_half_away(d / float(round_thr))) * round_thr
