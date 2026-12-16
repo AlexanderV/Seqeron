@@ -33,24 +33,29 @@ public static class EmbossDescseqPrograms
         if (seqall is null)
             return EmbossSeqretPrograms.Died(context);
         var seq = seqall.Next()!;
-        if (r.Append)
-        {
-            if (r.Name.Length > 0)
-                seq.Name += r.Name;
-            if (r.Description.Length > 0)
-                seq.Desc += r.Description;
-        }
-        else
-        {
-            if (r.Name.Length > 0)
-                seq.Name = r.Name;
-            if (r.Description.Length > 0)
-                seq.Desc = r.Description;
-        }
-
+        Rename(seq, r.Name, r.Description, r.Append);
         var sb = new StringBuilder();
         int unnamed = 0;
         EmbossSeqretPrograms.WriteFasta(sb, seq, ref unnamed);
         return new EmbossSeqretOutput(sb.ToString(), "", 1, [.. context.Messages]);
+    }
+
+    /// <summary>The body of <c>descseq.c</c>: the name and the description replaced, or appended to when <paramref name="append"/> is set (an empty value keeps the old one).</summary>
+    internal static void Rename(EmbossSeq seq, string name, string description, bool append)
+    {
+        if (append)
+        {
+            if (name.Length > 0)
+                seq.Name += name;
+            if (description.Length > 0)
+                seq.Desc += description;
+        }
+        else
+        {
+            if (name.Length > 0)
+                seq.Name = name;
+            if (description.Length > 0)
+                seq.Desc = description;
+        }
     }
 }

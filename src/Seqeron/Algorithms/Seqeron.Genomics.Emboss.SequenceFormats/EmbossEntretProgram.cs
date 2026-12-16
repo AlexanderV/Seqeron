@@ -51,17 +51,30 @@ public static class EmbossEntretProgram
             return new EmbossEntretOutput("", 0, died.Messages) { Died = true };
         }
 
+        var (text, entries) = Entries(seqall, context, r.FirstOnly);
+        return new EmbossEntretOutput(text, entries, [.. context.Messages]) { Died = context.Fatal };
+    }
+
+    /// <summary>The loop of <c>entret.c</c>: the text of every entry read (<c>ajSeqGetEntryS</c>), shared with the command-line runner <see cref="EmbossSequencePrograms.Entret"/>.</summary>
+    internal static (string Text, int Entries) Entries(EmbossSeqall seqall, EmbossFeatureReadContext context, bool firstOnly, bool toStderr = false)
+    {
         var sb = new StringBuilder();
         int entries = 0;
         while (EmbossSeqretPrograms.TryNext(seqall, context, out var seq))
         {
             if (seq.TextPtr is { } text)
-                sb.Append(text);
+            {
+                // an output file that is the error stream: the entry stands between the warnings of the reader, in the order of the run
+                if (toStderr)
+                    context.Messages.Add(text.ToString().EndsWith('\n') ? text.ToString(0, text.Length - 1) : text.ToString());
+                else
+                    sb.Append(text);
+            }
             entries++;
-            if (r.FirstOnly)
+            if (firstOnly)
                 break;
         }
 
-        return new EmbossEntretOutput(sb.ToString(), entries, [.. context.Messages]) { Died = context.Fatal };
+        return (sb.ToString(), entries);
     }
 }

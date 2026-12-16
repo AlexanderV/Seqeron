@@ -64,6 +64,7 @@ public class ReachabilityTests
         ["EmbossProgramBase.OutseqFile"] = new(Kind.Plumbing, "The name of the file an output sequence goes to (-outseq with the extension of the format); used inside the programs that write sequences."),
         ["EmbossProgramBase.SeqFileName"] = new(Kind.Plumbing, "The default file name of an output sequence (the base name of the input and the extension of the format); used inside the programs that write sequences."),
         ["EmbossProgramBase.LogResult"] = new(Kind.Plumbing, "Assembles the result (standard output, files, messages) of a program from its interleaved output log; used inside the programs that write to standard output and files in turn."),
+        ["EmbossProgramBase.ComposeMessages"] = new(Kind.Plumbing, "Puts the warnings of the items of the command line (range warnings, invalid ACD expressions) between the messages of a library call that took the command line as text; used inside the command-line runners of the feature programs."),
         ["EmbossProgramBase.Died"] = new(Kind.Plumbing, "Builds the 'died' result (the EMBOSS fatal message and exit code) of a program; used inside every program."),
         ["EmbossProgramBase.Fatal"] = new(Kind.Plumbing, "Builds the fatal-error result of a program; used inside every program."),
         ["EmbossProgramBase.SubS"] = new(Kind.Plumbing, "The substring helper with the EMBOSS (1-based, inclusive) rule; used inside the programs."),

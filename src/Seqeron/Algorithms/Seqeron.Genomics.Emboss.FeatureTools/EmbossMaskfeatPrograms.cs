@@ -60,6 +60,19 @@ public static class EmbossMaskfeatPrograms
         return new EmbossSeqretOutput(sb.ToString(), "", written, [.. context.Messages]);
     }
 
+    /// <summary>The loop of <c>maskfeat.c</c> with the sequence output of the command line: every sequence masked and written (<paramref name="maskchar"/> no character or a blank: lower case).</summary>
+    internal static EmbossSeqretOutput Run(EmbossSeqall seqall, EmbossFeatureReadContext context, EmbossSeqoutStream stream, string type, bool toLower, string maskchar)
+    {
+        bool lower = toLower || maskchar.Length == 0 || maskchar == " ";
+        while (EmbossSeqretPrograms.TryNext(seqall, context, out var seq))
+        {
+            Mask(seq, type, maskchar, lower);
+            stream.Write(seq);
+        }
+
+        return stream.Close();
+    }
+
     // maskfeat_FeatSeqMask
     private static void Mask(EmbossSeq seq, string type, string maskchar, bool lower)
     {
@@ -82,7 +95,7 @@ public static class EmbossMaskfeatPrograms
             }
         }
 
-        seq.Seq.Clear().Append(chars);
+        EmbossProgramBase.AssignSeq(seq, chars.ToString());          // ajSeqAssignSeqS: the range of the command line (-sbegin -send) is gone
     }
 
     // ajCvtSposToPosStart

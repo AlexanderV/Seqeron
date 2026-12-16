@@ -17,6 +17,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     protected override string[] ExpectedToolNames { get; } =
     {
         "dotpath",
+        "emboss_tandem_command",
         "dottup",
         "einverted",
         "find_tandem_repeats_emboss",

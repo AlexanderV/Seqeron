@@ -21,6 +21,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "degapseq",
         "descseq",
         "drfinddata",
+        "emboss_retrieval_command",
         "entret",
         "extractalign",
         "extractseq",

@@ -52,7 +52,7 @@ public static class EmbossReportArgs
     /// <c>BASE.program</c> of <c>-rname</c> / the name of the first sequence; <c>-rdirectory</c> in front of it).
     /// </summary>
     /// <returns>The opened report; null when the program dies (the messages are in <paramref name="context"/>, the Died line is the caller's: <see cref="EmbossSeqretPrograms.Died(EmbossFeatureReadContext, string)"/>).</returns>
-    public static Opened? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string defaultFormat, IReadOnlyList<EmbossReportTag> tags, int precision, string header, string? given, string baseName, DateTime runDate, IReadOnlyDictionary<string, string> files, bool multi = false)
+    public static Opened? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string defaultFormat, IReadOnlyList<EmbossReportTag> tags, int precision, string header, string? given, string baseName, DateTime runDate, IReadOnlyDictionary<string, string> files, bool multi = false, string? extension = null, bool footer = true, bool emptyTables = false)
     {
         var rq = Qualifiers(a, master);
         string formatText = rq.Format ?? defaultFormat;
@@ -81,8 +81,8 @@ public static class EmbossReportArgs
             MaxAll = rq.MaxAll,
             MaxSeq = rq.MaxSeq,
             Precision = precision,
-            WriteFooter = true,
-            WriteEmptyTables = false,
+            WriteFooter = footer,
+            WriteEmptyTables = emptyTables,
             Context = context,
             Multi = multi,
         };
@@ -92,7 +92,7 @@ public static class EmbossReportArgs
             return null;
         }
 
-        string? file = EmbossOutPath.OpenReport(context, program, given, rq, baseName, ExistingDirectories(files), files);
+        string? file = EmbossOutPath.OpenReport(context, extension ?? program, given, rq, baseName, ExistingDirectories(files), files);
         if (file is null)
             return null;
         a.NoteOpened(file);

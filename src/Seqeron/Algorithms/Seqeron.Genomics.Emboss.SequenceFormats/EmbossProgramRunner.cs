@@ -73,6 +73,11 @@ public static class EmbossProgramRunner
         ["drfinddata"] = EmbossSequencePrograms.Drfinddata,
         ["dbtell"] = EmbossSequencePrograms.Dbtell,
         ["showdb"] = EmbossSequencePrograms.Showdb,
+        ["seqret"] = EmbossSequencePrograms.Seqret,
+        ["seqretsplit"] = EmbossSequencePrograms.Seqretsplit,
+        ["union"] = EmbossSequencePrograms.Union,
+        ["descseq"] = EmbossSequencePrograms.Descseq,
+        ["entret"] = EmbossSequencePrograms.Entret,
     };
 
     /// <summary>The programs that can be run.</summary>
@@ -119,6 +124,8 @@ public static class EmbossProgramRunner
         }
 
         EmbossApplicationQualifiers app;
+        var configuration = new Lazy<EmbossNames>(() => EmbossConfigurationFiles.Read(files, environment));
+        parsed.NamedValues = name => configuration.Value.ValueOf(name);
         try
         {
             // acdSetAll sets the general qualifiers first, in the order of the list (auto stdout filter options debug verbose help warning error fatal die version): a variable reference in the value is resolved and the value must be a Y/N (B09 WP112n, F460)
@@ -132,20 +139,28 @@ public static class EmbossProgramRunner
         }
         catch (EmbossAcdDieException e)
         {
-            return new EmbossRunResult("", scan.FilterText(EmbossRunResult.Join(e.Messages)), 1, new Dictionary<string, string>());
+            return new EmbossRunResult("", scan.FilterText(EmbossRunResult.Join([.. parsed.AcdMessages, .. e.Messages])), 1, new Dictionary<string, string>());
         }
 
         EmbossRunResult result;
+        EmbossAcdArgs.CurrentRun = parsed;
         try
         {
             result = run(parsed, files);
             if (parsed.Pending is { } pending)
-                throw pending;                  // the program read no item at or after the one whose variable fails: acdSetAll still died there
+            {
+                // the program read no item at or after the one whose variable fails: acdSetAll still died there, after the messages of the items in front of it
+                result = new EmbossRunResult("", EmbossRunResult.Join([.. parsed.MessagesBeforePending(), .. pending.Messages]), 1, new Dictionary<string, string>());
+            }
         }
         catch (EmbossAcdDieException e)
         {
             // a value that the program did not catch itself: the messages of the library, then the death message
-            result = new EmbossRunResult("", EmbossRunResult.Join(e.Messages), 1, new Dictionary<string, string>());
+            result = new EmbossRunResult("", EmbossRunResult.Join([.. parsed.PrintedMessages, .. e.Messages]), 1, new Dictionary<string, string>());
+        }
+        finally
+        {
+            EmbossAcdArgs.CurrentRun = null;
         }
 
         if (result.ExitCode != 0 && parsed.OpenedOutputs.Count > 0 && parsed.OpenedOutputs.Any(f => !result.Files.ContainsKey(f)))
@@ -157,6 +172,13 @@ public static class EmbossProgramRunner
             result = result with { Files = files2 };
         }
 
+        // the items the program did not read: acdSetAll resolved their values as well (a program that died stopped at an item, the later ones were not looked at)
+        if (result.ExitCode == 0)
+            parsed.ResolveUnread();
+        // the warnings of the ACD expressions of the command line that came before the program's own messages
+        if (parsed.AcdMessages.Count > 0)
+            result = result with { Stderr = EmbossRunResult.Join(parsed.AcdMessages) + result.Stderr };
+        result = result with { Stderr = parsed.OrderStderr(result.Stderr) };          // the messages of the items in the order the library processes the items
         return app.Warning && app.Error && app.Die ? result : result with { Stderr = app.FilterText(result.Stderr) };
     }
 }

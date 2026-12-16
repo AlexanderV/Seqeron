@@ -324,6 +324,7 @@
 | `dotpath` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dotpath")` | [doc](../../../../docs/mcp/tools/embossrepeats/dotpath.md) |
 | `dottup` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup")` | [doc](../../../../docs/mcp/tools/embossrepeats/dottup.md) |
 | `einverted` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("einverted")` | [doc](../../../../docs/mcp/tools/embossrepeats/einverted.md) |
+| `emboss_tandem_command` | EmbossRepeats | `EmbossRepeatProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossrepeats/emboss_tandem_command.md) |
 | `find_tandem_repeats_emboss` | Analysis | `GenomicAnalyzer.FindTandemRepeatsEtandem` | [doc](../../../../docs/mcp/tools/embossrepeats/find_tandem_repeats_emboss.md) |
 | `palindrome` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("palindrome")` | [doc](../../../../docs/mcp/tools/embossrepeats/palindrome.md) |
 | `polydot` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("polydot")` | [doc](../../../../docs/mcp/tools/embossrepeats/polydot.md) |

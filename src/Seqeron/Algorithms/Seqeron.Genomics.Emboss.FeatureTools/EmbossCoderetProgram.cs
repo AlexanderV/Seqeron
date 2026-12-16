@@ -92,9 +92,10 @@ public static class EmbossCoderetProgram
     {
         public bool Wanted = value is null || value.Length > 0;
         // acdOutFilename: the base name (-osname, else the name of the first sequence; its first word) and the extension (-osextension, else the one of the ACD file)
-        public readonly string Extension = options?.Extension is { Length: > 0 } e ? e : extension;
-        public string FileName = value is { Length: > 0 } ? value : EmbossOutPath.FmtWord(options?.Name is { Length: > 0 } n ? n : defaultName) + "." + (options?.Extension is { Length: > 0 } e2 ? e2 : extension);
-        public readonly string Usa = value is { Length: > 0 } ? value : EmbossOutPath.FmtWord(options?.Name is { Length: > 0 } n2 ? n2 : defaultName) + "." + (options?.Extension is { Length: > 0 } e3 ? e3 : extension);
+        // -osextension given empty: the default extension of a sequence output is the format (acdOutFilename), the format name fasta when none is given
+        public readonly string Extension = options?.Extension is null ? extension : options.Extension.Length > 0 ? options.Extension : format is { Length: > 0 } ? format : "fasta";
+        public string FileName = value is { Length: > 0 } ? value : EmbossOutPath.FmtWord(options?.Name is { Length: > 0 } n ? n : defaultName) + "." + (options?.Extension is null ? extension : options.Extension.Length > 0 ? options.Extension : format is { Length: > 0 } ? format : "fasta");
+        public readonly string Usa = value is { Length: > 0 } ? value : EmbossOutPath.FmtWord(options?.Name is { Length: > 0 } n2 ? n2 : defaultName) + "." + (options?.Extension is null ? extension : options.Extension.Length > 0 ? options.Extension : format is { Length: > 0 } ? format : "fasta");
         public string FormatName = format ?? "fasta";
         public readonly string Directory = EmbossOutPath.FixDirectory(options?.Directory);
         public readonly bool Single = options?.Single ?? false;
@@ -107,6 +108,16 @@ public static class EmbossCoderetProgram
         public EmbossSeqOutFormat? Format;
         public bool UnknownReported;
         public readonly EmbossSeqWriteRun Run = new() { Program = "coderet" };
+    }
+
+    /// <summary>The file a sequence output of the command line opens when its ACD item is processed (null: no output is wanted, or one file for every sequence).</summary>
+    internal static string? OpenedPath(string? value, string? format, string defaultName, string extension, EmbossSeqoutOptions? options)
+    {
+        var o = new Out(value, format, defaultName, extension, options, "", "");
+        if (!o.Wanted || o.Single)
+            return null;
+        var um = Regex.Match(o.FileName, "^([A-Za-z0-9-]*)::?(.*)$", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        return EmbossOutPath.Combine(o.Directory, um.Success ? um.Groups[2].Value : o.FileName);
     }
 
     /// <summary>Runs <c>coderet</c>.</summary>
@@ -265,7 +276,7 @@ public static class EmbossCoderetProgram
                     files[EmbossOutPath.Combine(o.Directory, o.FileName)] = o.Text.ToString();
                 foreach (var kv in o.Singles)
                     files[kv.Key] = kv.Value;
-                if (o.Count == 0 && !o.Single)
+                if (o.Count == 0 && !o.Single && (o.Format is not null || !ReferenceEquals(o, rest)))   // -restoutseq is a seqout: one whose format is unknown was never opened (ajSeqoutOpen refused it), no close, no warning (the others are seqoutall and take the unknown name)
                     context.Warn($"No sequences written to output file '{o.FileName}'");
             }
         }

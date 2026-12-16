@@ -31,6 +31,15 @@ public sealed record EmbossFeatreportRequest(string Sequence, string Features, I
 
     /// <summary>The directories (without trailing slash) that exist where the program runs; a report file whose directory is not among them cannot be opened. Null: every directory exists.</summary>
     public IReadOnlyCollection<string>? ExistingDirectories { get; init; }
+
+    /// <summary>
+    /// The report qualifiers of the command line, read after the features (the ACD item <c>outfile</c> comes after <c>features</c>: a bad value of it stops the program after the messages of the reading of the features); <see cref="Report"/> then
+    /// holds only the qualifiers of the features input. A <see cref="EmbossAcdDieException"/> of the function ends the program.
+    /// </summary>
+    public Func<EmbossReportQualifiers>? LateReport { get; init; }
+
+    /// <summary>Called with the number of messages the library has made when it reads <see cref="LateReport"/> (the warnings of the items of the command line are printed where they belong between the messages).</summary>
+    public Action<int>? LateMark { get; init; }
 }
 
 /// <summary>The output of <c>featreport</c> and <c>twofeat</c>.</summary>
@@ -80,12 +89,26 @@ public static class EmbossFeatreportProgram
         }
 
         var seq = seqall.Peek();
+        var reportQualifiers = r.Report;
+        if (r.LateReport is not null)
+        {
+            try
+            {
+                r.LateMark?.Invoke(context.Messages.Count);
+                reportQualifiers = r.LateReport() with { FeatureInput = r.Report?.FeatureInput };
+            }
+            catch (EmbossAcdDieException e)
+            {
+                return new EmbossFeatureReportOutput("", [.. context.Messages, .. e.Messages]) { Died = true };
+            }
+        }
+
         // acdSetReport: the report is validated (a format that needs more tags than the program has stops the program) and then its file is opened, after the inputs
         string defaultName = EmbossOutPath.DefaultBaseName(seq.Name, r.Sequence);
-        var options = EmbossFeatureReports.Options("featreport", "gff", r.Report, r.CommandLine, r.RunDate, r.ReportFile, context, false);
+        var options = EmbossFeatureReports.Options("featreport", "gff", reportQualifiers, r.CommandLine, r.RunDate, r.ReportFile, context, false);
         if (EmbossFeatureReports.ValidateTags(options, context))
             return new EmbossFeatureReportOutput("", [.. context.Messages, "Died: Report option -outfile: Validation failed"]) { Died = true };
-        string? reportFile = EmbossOutPath.OpenReport(context, "featreport", r.DefaultReportFile ? null : r.ReportFile, r.Report, defaultName, r.ExistingDirectories);
+        string? reportFile = EmbossOutPath.OpenReport(context, "featreport", r.DefaultReportFile ? null : r.ReportFile, reportQualifiers, defaultName, r.ExistingDirectories);
         if (reportFile is null)
         {
             var died = EmbossSeqretPrograms.Died(context, "outfile");

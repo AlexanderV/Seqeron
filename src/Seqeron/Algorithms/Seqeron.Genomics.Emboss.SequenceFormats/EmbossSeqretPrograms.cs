@@ -71,8 +71,6 @@ public static class EmbossSeqretPrograms
         ArgumentNullException.ThrowIfNull(r.Sequence);
         ArgumentNullException.ThrowIfNull(r.Files);
         bool outSingle = r.OutSingle ?? split;
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int nseqDup = 1;
         var context = new EmbossFeatureReadContext { Program = program, InputType = "gapany" };
         var seqall = EmbossSeqall.Open(program, r.Sequence, r.Files, r.Qualifiers ?? EmbossSequenceQualifiers.None, r.Feature, context, "gapany", false, r.Definitions);
         if (seqall is null)
@@ -90,12 +88,20 @@ public static class EmbossSeqretPrograms
         var stream = new EmbossSeqoutStream(program, context, options, null);
         if (stream.OpenFailed)
             return stream.DiedOutput();
+        return Copy(seqall, context, stream, split, r.FirstOnly);
+    }
+
+    /// <summary>The loop of <c>seqret.c</c> / <c>seqretsplit.c</c> after the ACD has set its items (shared with the command-line runner <see cref="EmbossSequencePrograms.Seqret"/>): every sequence is written to <paramref name="stream"/>.</summary>
+    internal static EmbossSeqretOutput Copy(EmbossSeqall seqall, EmbossFeatureReadContext context, EmbossSeqoutStream stream, bool split, bool firstOnly)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int nseqDup = 1;
         while (TryNext(seqall, context, out var seq))
         {
             if (split)
                 nseqDup = SplitName(names, seq, nseqDup, context);                 // seqretsplit.c: the name is made unique before the sequence is written
             stream.Write(seq);
-            if (r.FirstOnly)
+            if (firstOnly)
                 break;
         }
 

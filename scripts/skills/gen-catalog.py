@@ -75,12 +75,12 @@ EXPECTED_COUNTS = {
     "multiplealignment": 26,
     "alignmentconsensus": 1,
     "last": 3,
-    "embossfeaturetools": 9,
+    "embossfeaturetools": 10,
     "embossmotifs": 16,
     "embossopenreadingframes": 5,
     "embosspairwisealignment": 26,
-    "embossrepeats": 8,
-    "embosssequenceformats": 46,
+    "embossrepeats": 9,
+    "embosssequenceformats": 47,
     "overrepresentedwords": 3,
     "oligothermodynamics": 11,
     "analysis": 164,
@@ -91,7 +91,7 @@ EXPECTED_COUNTS = {
     "phylogenetics": 13,
     "population": 18,
 }
-EXPECTED_TOTAL = 814
+EXPECTED_TOTAL = 817
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

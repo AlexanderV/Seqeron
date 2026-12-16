@@ -48,7 +48,7 @@ public sealed class EmbossAcdArgs
         var line = new AcdCommandLine(profile, tied: false);
         line.Run(args);
         var args2 = new EmbossAcdArgs(program, profile, line);
-        line.Resolver = args2.ResolveValue;
+        line.Resolver = (item, value) => args2.ResolveValue(item, value);
         return args2;
     }
 
@@ -68,6 +68,143 @@ public sealed class EmbossAcdArgs
     {
         _savedName ??= firstSequenceName;
         _savedSpec ??= inputSpec;
+    }
+
+    /// <summary>The warnings of the ACD expressions of the command line (<c>ACD expression invalid @(...)</c>): <c>acdSetAll</c> resolves every value of the command line before the program reads its items, so they come first on the error stream.</summary>
+    internal List<string> AcdMessages { get; } = [];
+
+    private readonly Dictionary<AcdItem, string> _valStr = [];
+    private readonly Dictionary<AcdItem, Dictionary<string, string>> _calculated = [];
+
+    /// <summary>The variables of the configuration files for <c>@(value:name)</c> (<c>ajNamGetValueS</c>); null = none.</summary>
+    internal Func<string, string?>? NamedValues { get; set; }
+
+    /// <summary><c>ajNamGetValueS</c>, else <c>ajNamGetenvS</c> of the name (the environment of the machine is not part of the port).</summary>
+    internal string? NamedValue(string name) => NamedValues?.Invoke(name);
+
+    /// <summary>The item has been processed and holds <paramref name="valStr"/> (<c>ValStr</c> of <c>acdSetXxx</c>: what <c>$(item)</c> gives).</summary>
+    internal void Record(string name, string valStr)
+    {
+        if (Find(name) is { } item)
+            _valStr[item] = valStr;
+    }
+
+    private static string YesNo(bool v) => v ? "Yes" : "No";
+
+    /// <summary>
+    /// <c>ValStr</c> of an item as <c>acdGetAttr</c> gives it: the value the program read, else the command line's text read by the type of the item (a general qualifier, an associated qualifier of a sequence: the
+    /// default of its type); null = the port does not keep the value of the item (row R15-12t2).
+    /// </summary>
+    internal string? ValStr(AcdItem item)
+    {
+        if (_valStr.TryGetValue(item, out string? recorded))
+            return recorded;
+        string? given = _line.Value(item);
+        bool boolean = item.Type is "boolean" or "toggle";
+        if (given is null)
+        {
+            if (item.General && boolean)
+                return YesNo(item.Name is "auto" or "warning" or "error" or "fatal" or "die");      // the oracle runs with -auto
+            return item.Master is { } master ? AssocDefault(master, item) : null;
+        }
+
+        if (boolean)
+            return AcdCommandLine.TryToBool(given, out bool b) ? YesNo(b) : null;
+        if (item.Type == "integer")
+            return AcdCommandLine.TryToInt(given, out int i) ? i.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        if (item.Type == "float")
+            return CStr.ToFloat(given, out float f) ? CFormat.Fixed(f, 3) : null;
+        return item.Type is "string" or "sequence" or "seqall" ? given : null;
+    }
+
+    // the value of an associated qualifier that was not given: the value the ACD file of the program gives it, else the default of the table of the type of its item (null = an expression the port does not evaluate)
+    private string? AssocDefault(AcdItem master, AcdItem item)
+    {
+        string kind, text;
+        if (EmbossAcdAssocDefaults.Override(_program, master.Name, item.Name) is { } fromFile)
+        {
+            if (fromFile == "\0")
+                return null;
+            (kind, text) = (item.Type, fromFile);
+        }
+        else if (!EmbossAcdAssocDefaults.TryGet(master.Type, item.Name, out kind, out text))
+        {
+            return null;
+        }
+
+        if (kind == "boolean")
+        {
+            if (text.Length == 0)
+                return "No";
+            return AcdCommandLine.TryToBool(text, out bool b) ? YesNo(b) : null;
+        }
+
+        if (kind == "integer")
+            return text.Length == 0 ? "0" : text;
+        return kind == "string" ? text : null;
+    }
+
+    /// <summary>A calculated attribute of the sequence item (<c>acdSetSeq</c> ... <c>SetStr</c>: <c>begin end length protein nucleic name usa</c>); null = no such attribute or the item has none.</summary>
+    internal string? Calculated(AcdItem item, string attribute) =>
+        _calculated.TryGetValue(item, out var attributes) && attributes.TryGetValue(attribute.ToLowerInvariant(), out string? value) ? value : null;
+
+    /// <summary>
+    /// The sequence input <paramref name="parameter"/> has been opened (<c>acdSetSeq</c> / <c>acdSetSeqall</c>): its value is the USA as it was given, its calculated attributes those of the first sequence
+    /// (<paramref name="first"/> null: no sequence, all zero and empty).
+    /// </summary>
+    internal void RecordSequence(string parameter, EmbossSeq? first, bool single)
+    {
+        if (Find(parameter) is not { } item)
+            return;
+        _valStr[item] = _line.Value(item) ?? "";
+        string yn(bool v) => v ? "Y" : "N";
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (first is null)
+        {
+            attributes["begin"] = attributes["end"] = attributes["length"] = "0";
+            attributes["nucleic"] = attributes["protein"] = "N";
+            attributes["name"] = attributes["usa"] = "";
+        }
+        else
+        {
+            int length = first.Seq.Length;
+            int begin = EmbossSeqRange.GetBegin(first), end = EmbossSeqRange.GetEnd(first);
+            if (single && first.Rev && !first.Reversed)
+                (begin, end) = (length - end + 1, length - begin + 1);                 // ajSeqReverseDo: the range of the reversed sequence
+            attributes["begin"] = begin.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            attributes["end"] = end.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            attributes["length"] = length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            attributes["nucleic"] = yn(EmbossSeqType.IsNuc(first.Type, first.Seq.ToString()));
+            attributes["protein"] = yn(EmbossSeqType.IsProt(first.Type, first.Seq.ToString()));
+            attributes["name"] = first.Name;
+            attributes["usa"] = single ? SequenceUsa(first) : _line.Value(item) ?? "";
+        }
+
+        _calculated[item] = attributes;
+    }
+
+    // ajSeqGetUsaS of the sequence of acdSetSeq: seqMakeUsa with the range as the sequence holds it
+    private static string SequenceUsa(EmbossSeq t)
+    {
+        var sb = new System.Text.StringBuilder();
+        if (t.Db.Length > 0)
+            sb.Append(t.Db).Append("-id:").Append(t.Entryname);
+        else if (t.Entryname.Length > 0)
+            sb.Append(t.Formatstr).Append("::").Append(t.Filename).Append(':').Append(t.Entryname);
+        else
+            sb.Append(t.Formatstr).Append("::").Append(t.Filename);
+        var range = new System.Text.StringBuilder("[");
+        if (t.Begin != 0)
+            range.Append(t.Begin);
+        range.Append(':');
+        if (t.End != 0)
+            range.Append(t.End);
+        if (t.Rev || t.Reversed)
+            range.Append(":r");
+        range.Append(']');
+        if (range.Length > 3)
+            sb.Append(range);
+        return sb.ToString();
     }
 
     private EmbossAcdDieException? _pending;
@@ -90,7 +227,7 @@ public sealed class EmbossAcdArgs
                 continue;
             try
             {
-                EmbossAcdVariables.Resolve(_program, _profile, item, given);
+                EmbossAcdVariables.Resolve(_program, _profile, item, given, this, _ => { });
             }
             catch (EmbossAcdDieException e)
             {
@@ -98,24 +235,202 @@ public sealed class EmbossAcdArgs
                 _pendingIndex = i;
                 return;
             }
+            catch (NotSupportedException)
+            {
+                // the value of an item the port does not keep: the reading of the item reports it
+            }
         }
     }
 
     // an item that comes after the first failing one is not looked at by acdSetAll: its reference is no error of the run
     private string ResolveValue(AcdItem item, string value)
     {
+        if (_resolved.TryGetValue(item, out var cached) && cached.Raw == value)
+            return cached.Result;
         if (_pending is not null)
         {
-            for (int i = 0; i < _pendingIndex; i++)
-            {
-                if (ReferenceEquals(_profile.Order[i].Item, item))
-                    return EmbossAcdVariables.Resolve(_program, _profile, item, value);
-            }
-
-            return value;
+            bool before = false;
+            for (int i = 0; i < _pendingIndex && !before; i++)
+                before = ReferenceEquals(_profile.Order[i].Item, item);
+            if (!before)
+                return value;
         }
 
-        return EmbossAcdVariables.Resolve(_program, _profile, item, value);
+        // acdSetAll processes the items in the order of the list: the earlier items have been resolved (and their warnings printed) when this one is
+        int index = _profile.Order.ToList().FindIndex(e => ReferenceEquals(e.Item, item));
+        for (int i = 0; i < index; i++)
+        {
+            if (_profile.Order[i].Item is not { } earlier || _resolved.ContainsKey(earlier) || _line.Given(earlier) is not { } given || !EmbossAcdVariables.HasReference(given))
+                continue;
+            try
+            {
+                string unused = EmbossAcdVariables.Resolve(_program, _profile, earlier, given, this, m => AcdWarn(earlier, m));
+                _resolved[earlier] = (given, unused);
+            }
+            catch (Exception e) when (e is EmbossAcdDieException or NotSupportedException)
+            {
+                // the failure of an item is reported when the program reads it (Barrier)
+            }
+        }
+
+        // acdVarResolve of the value of the item as the library processes it: the warnings of the expressions come in the order of the items, between the messages of the items the program reads
+        string result = EmbossAcdVariables.Resolve(_program, _profile, item, value, this, m => AcdWarn(item, m));
+        _resolved[item] = (value, result);
+        return result;
+    }
+
+    private readonly Dictionary<AcdItem, (string Raw, string Result)> _resolved = [];
+    private EmbossFeatureReadContext? _context;
+
+    private readonly List<(int Index, string Message)> _tags = [];
+    private readonly Dictionary<AcdItem, int> _index = [];
+
+    // the position of the item in the list the library processes (acdSetAll); a general or unknown name last
+    private int IndexOf(AcdItem? item)
+    {
+        if (item is null)
+            return int.MaxValue;
+        if (_index.TryGetValue(item, out int known))
+            return known;
+        int i = _profile.Order.ToList().FindIndex(e => ReferenceEquals(e.Item, item));
+        _index[item] = i < 0 ? int.MaxValue : i;
+        return _index[item];
+    }
+
+    /// <summary>The warnings the items of the command line make (a range warning of a value, an expression that is no function) with the position of the item in the list the library processes, in the order the program read them.</summary>
+    internal List<(int Index, string Message)> ItemWarnings { get; } = [];
+
+    private int _sequenceIndex = -1, _openMessages;
+    private int? _lateAt;
+
+    /// <summary>A library call that reads the items of the command line as it needs them (a report whose qualifiers it reads after the features) has made <paramref name="messages"/> messages when it reads the next item.</summary>
+    public void NoteReading(int messages) => _lateAt = messages;
+
+    private void ItemWarn(string name, EmbossFeatureReadContext context, string text)
+    {
+        context.Warn(text);
+        var entry = (IndexOf(Find(name)), "Warning: " + text);
+        _tags.Add(entry);
+        ItemWarnings.Add(entry);
+    }
+
+    /// <summary>The sequence input was opened: the messages the opening added (<paramref name="added"/>) belong to the item <paramref name="parameter"/>; <paramref name="ownWarnings"/> of the new messages are warnings of the items.</summary>
+    internal void NoteOpening(string parameter, IReadOnlyList<string> added, int ownWarnings)
+    {
+        _sequenceIndex = IndexOf(Find(parameter));
+        _openMessages = added.Count - ownWarnings;
+        foreach (string message in added)
+            _tags.Add((_sequenceIndex, message));
+    }
+
+    /// <summary>
+    /// The messages of a library call that took the command line as text (it read the input again): the warnings of the items of the command line that the library call could not see are put where the library
+    /// processes the items - those of the items in front of the sequence first, those of the later items after the messages of the opening of the sequence.
+    /// </summary>
+    internal IReadOnlyList<string> Compose(IReadOnlyList<string> requestMessages)
+    {
+        if (ItemWarnings.Count == 0)
+            return requestMessages;
+        int keep = Math.Min(Math.Max(_lateAt ?? _openMessages, 0), requestMessages.Count);
+        var sorted = ItemWarnings.Select((w, i) => (w.Index, w.Message, Order: i)).OrderBy(w => w.Index).ThenBy(w => w.Order).ToList();
+        int slot = _sequenceIndex;
+        if (Find("features") is { Type: "features" } features)
+            slot = Math.Max(slot, IndexOf(features));                   // the features of a separate item are read after the sequence
+        var result = new List<string>();
+        result.AddRange(sorted.Where(w => w.Index < slot).Select(w => w.Message));
+        result.AddRange(requestMessages.Take(keep));
+        result.AddRange(sorted.Where(w => w.Index >= slot).Select(w => w.Message));
+        result.AddRange(requestMessages.Skip(keep));
+        return result;
+    }
+
+    /// <summary>The lines of the error stream that are messages of items, in the order the library processes the items (the program read them in its own order).</summary>
+    internal string OrderStderr(string stderr)
+    {
+        if (_tags.Count < 2 || stderr.Length == 0)
+            return stderr;
+        string[] lines = stderr.Split('\n');
+        var slots = new List<(int Line, int Index, string Message)>();
+        var used = new HashSet<int>();
+        foreach (var (index, message) in _tags)
+        {
+            for (int j = 0; j < lines.Length; j++)
+            {
+                if (lines[j] != message || !used.Add(j))
+                    continue;
+                slots.Add((j, index, message));
+                break;
+            }
+        }
+
+        slots.Sort((x, y) => x.Line.CompareTo(y.Line));         // the lines the messages are in, in the order of the stream
+
+        var ordered = slots.Select((s, i) => (s.Index, s.Message, Order: i)).OrderBy(s => s.Index).ThenBy(s => s.Order).ToList();
+        for (int k = 0; k < slots.Count; k++)
+            lines[slots[k].Line] = ordered[k].Message;
+        return string.Join('\n', lines);
+    }
+
+    private void AcdWarn(AcdItem item, string message)
+    {
+        var entry = (IndexOf(item), message);
+        _tags.Add(entry);
+        ItemWarnings.Add(entry);
+        if (_context is not null)
+            _context.Messages.Add(message);
+        else
+            AcdMessages.Add(message);
+    }
+
+    /// <summary>The messages the program printed before an item died that it did not catch itself (the run state it attached).</summary>
+    internal IReadOnlyList<string> PrintedMessages => _context?.Messages ?? [];
+
+    /// <summary>The messages of the items in front of the item whose value failed (the run died there: what the program did later never happened), in the order of the items.</summary>
+    internal IReadOnlyList<string> MessagesBeforePending() =>
+        [.. _tags.Select((t, i) => (t.Index, t.Message, Order: i)).Where(t => t.Index < _pendingIndex).OrderBy(t => t.Index).ThenBy(t => t.Order).Select(t => t.Message)];
+
+    private static readonly AsyncLocal<EmbossAcdArgs?> Running = new();
+
+    /// <summary>The command line of the run in progress (<see cref="EmbossProgramRunner"/>): the run state a program creates is attached to it (<see cref="EmbossProgramBase.Context(string)"/>).</summary>
+    internal static EmbossAcdArgs? CurrentRun
+    {
+        get => Running.Value;
+        set => Running.Value = value;
+    }
+
+    /// <summary>The run state of the program: the warnings of the expressions that were resolved before it existed come first, the later ones go to it in the order of the items.</summary>
+    internal void Attach(EmbossFeatureReadContext context)
+    {
+        if (ReferenceEquals(_context, context))
+            return;
+        _context = context;
+        if (AcdMessages.Count > 0)
+        {
+            context.Messages.InsertRange(0, AcdMessages);
+            AcdMessages.Clear();
+        }
+    }
+
+    /// <summary>
+    /// The values of the items of the command line that hold a reference and that the program did not read (<c>acdSetAll</c> resolves every item): their warnings, in the order of the items (a program that died
+    /// stopped at an item: the items after it are not resolved).
+    /// </summary>
+    internal void ResolveUnread()
+    {
+        _context = null;                                    // the program has finished: the warnings go in front of its messages
+        for (int i = 0; i < _profile.Order.Count; i++)
+        {
+            if (_profile.Order[i].Item is not { } item || _line.Given(item) is not { } given || !EmbossAcdVariables.HasReference(given) || _resolved.ContainsKey(item))
+                continue;
+            try
+            {
+                ResolveValue(item, given);
+            }
+            catch (Exception e) when (e is EmbossAcdDieException or NotSupportedException)
+            {
+                return;
+            }
+        }
     }
 
     private void Barrier(AcdItem item)
@@ -136,7 +451,7 @@ public sealed class EmbossAcdArgs
     internal IReadOnlyCollection<string> OpenedOutputs => _opened;
 
     /// <summary>An output item opened <paramref name="path"/> (a name of the work directory; the standard streams and absolute names are no files of it).</summary>
-    internal void NoteOpened(string path)
+    public void NoteOpened(string path)
     {
         if (path.Length == 0 || path is "stdout" or "stderr" || path.StartsWith('/'))
             return;
@@ -191,9 +506,14 @@ public sealed class EmbossAcdArgs
     {
         string? raw = Raw(name);
         if (raw is null)
+        {
+            Record(name, dflt.ToString(System.Globalization.CultureInfo.InvariantCulture));
             return dflt;
+        }
+
         if (!AcdCommandLine.TryToInt(raw, out int v))
             throw Die(name, $"Error: Invalid integer value '{raw}'");
+        Record(name, v.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return v;
     }
 
@@ -203,22 +523,23 @@ public sealed class EmbossAcdArgs
     /// </summary>
     public int IntLimited(string name, int dflt, long min, long max, EmbossFeatureReadContext context)
     {
+        Attach(context);
         string? raw = Raw(name);
         int v = dflt;                                   // acdSetInt checks the default against the limits as well
         if (raw is not null && !AcdCommandLine.TryToInt(raw, out v))
             throw Die(name, $"Error: Invalid integer value '{raw}'");
         if (v < min)
         {
-            context.Warn($"integer value out of range {v} less than (reset to) {min}");
-            return (int)min;
+            ItemWarn(name, context, $"integer value out of range {v} less than (reset to) {min}");
+            v = (int)min;
         }
-
-        if (v > max)
+        else if (v > max)
         {
-            context.Warn($"integer value out of range {v} more than (reset to) {max}");
-            return (int)max;
+            ItemWarn(name, context, $"integer value out of range {v} more than (reset to) {max}");
+            v = (int)max;
         }
 
+        Record(name, v.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return v;
     }
 
@@ -229,6 +550,7 @@ public sealed class EmbossAcdArgs
     /// </summary>
     public int IntClamped(string name, int dflt, long min, long max, EmbossFeatureReadContext context)
     {
+        Attach(context);
         string? raw = Raw(name);
         int v = dflt;
         if (raw is not null && !AcdCommandLine.TryToInt(raw, out v))
@@ -236,16 +558,17 @@ public sealed class EmbossAcdArgs
         long value = v;
         if (value < min)
         {
-            context.Warn($"integer value out of range {value} less than (reset to) {min}");
+            ItemWarn(name, context, $"integer value out of range {value} less than (reset to) {min}");
             value = min;
         }
 
         if (value > max)
         {
-            context.Warn($"integer value out of range {value} more than (reset to) {max}");
+            ItemWarn(name, context, $"integer value out of range {value} more than (reset to) {max}");
             value = max;
         }
 
+        Record(name, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return (int)value;
     }
 
@@ -276,9 +599,14 @@ public sealed class EmbossAcdArgs
     {
         string? raw = Raw(name);
         if (raw is null)
+        {
+            Record(name, CFormat.Fixed(dflt, 3));
             return dflt;
+        }
+
         if (!CStr.ToFloat(raw, out float v))
             throw Die(name, $"Error: Invalid decimal value '{raw}', please try again");
+        Record(name, CFormat.Fixed(v, 3));
         return v;
     }
 
@@ -287,19 +615,21 @@ public sealed class EmbossAcdArgs
     /// </summary>
     public float FloatClamped(string name, float dflt, float min, float max, EmbossFeatureReadContext context)
     {
+        Attach(context);
         float v = Float(name, dflt);
         if (v < min)
         {
-            context.Warn($"floating point value out of range {CFormat.Fixed(v, 3)} less than (reset to) {CFormat.Fixed(min, 3)}");
+            ItemWarn(name, context, $"floating point value out of range {CFormat.Fixed(v, 3)} less than (reset to) {CFormat.Fixed(min, 3)}");
             v = min;
         }
 
         if (v > max)
         {
-            context.Warn($"floating point value out of range {CFormat.Fixed(v, 3)} more than (reset to) {CFormat.Fixed(max, 3)}");
+            ItemWarn(name, context, $"floating point value out of range {CFormat.Fixed(v, 3)} more than (reset to) {CFormat.Fixed(max, 3)}");
             v = max;
         }
 
+        Record(name, CFormat.Fixed(v, 3));
         return v;
     }
 
@@ -308,14 +638,24 @@ public sealed class EmbossAcdArgs
     {
         string? raw = Raw(name);
         if (raw is null)
+        {
+            Record(name, YesNo(dflt));
             return dflt;
+        }
+
         if (!AcdCommandLine.TryToBool(raw, out bool v))
             throw Die(name, $"Error: Invalid Y/N value '{raw}'");
+        Record(name, YesNo(v));
         return v;
     }
 
     /// <summary>The string of an item.</summary>
-    public string String(string name, string dflt) => Raw(name) ?? dflt;
+    public string String(string name, string dflt)
+    {
+        string v = Raw(name) ?? dflt;
+        Record(name, v);
+        return v;
+    }
 
     /// <summary>
     /// <c>acdSetString</c> with the attributes <c>minlength</c>, <c>maxlength</c> and <c>pattern</c> (a regular expression the whole value must match): the first failing check dies with its message ("Too short (name) - minimum length is N
@@ -330,6 +670,7 @@ public sealed class EmbossAcdArgs
             throw Die(name, $"Error: Too long ({name}) - maximum length is {maxLength} characters");
         if (pattern is not null && !System.Text.RegularExpressions.Regex.IsMatch(v, pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant))
             throw Die(name, $"Error: String does not match pattern '{pattern}'");
+        Record(name, v);
         return v;
     }
 
@@ -340,6 +681,7 @@ public sealed class EmbossAcdArgs
     /// </summary>
     public float[] FloatArray(string name, string dflt, int size, float min, int precision, EmbossFeatureReadContext context)
     {
+        Attach(context);
         string reply = Raw(name) ?? dflt;
         var values = new List<float>();
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(reply, "[+-]?[0-9.]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
@@ -352,7 +694,7 @@ public sealed class EmbossAcdArgs
         {
             if (values[i] < min)
             {
-                context.Warn($"floating point value [{i + 1}] out of range {CFormat.Fixed(values[i], precision)} less than (reset to) {CFormat.Fixed(min, precision)}");
+                ItemWarn(name, context, $"floating point value [{i + 1}] out of range {CFormat.Fixed(values[i], precision)} less than (reset to) {CFormat.Fixed(min, precision)}");
                 values[i] = min;
             }
         }
@@ -365,19 +707,29 @@ public sealed class EmbossAcdArgs
     {
         string? raw = Raw(name);
         if (raw is null)
+        {
+            Record(name, dflt);
             return dflt;
+        }
+
         if (raw.Length == 0)
             throw Die(name, "Error: Menu needs 1 value", "Error: Bad menu option ''");   // acdListValue: no value matched, the minimum is one
         foreach (string c in codes)
         {
             if (string.Equals(c, raw, StringComparison.OrdinalIgnoreCase))
+            {
+                Record(name, c);
                 return c;
+            }
         }
 
         // a unique abbreviation of a code is accepted
         var starts = codes.Where(c => c.StartsWith(raw, StringComparison.OrdinalIgnoreCase)).ToList();
         if (raw.Length > 0 && starts.Count == 1)
+        {
+            Record(name, starts[0]);
             return starts[0];
+        }
         if (raw.Length > 0 && starts.Count > 1)
             throw Die(name, $"Error: '{raw}' is ambiguous ({string.Join(",", starts)})", $"Error: Bad menu option '{raw}'");
 

@@ -88,9 +88,9 @@ public class EmbossProgramVariables_Tests
     }
 
     [Test]
-    public void Variable_ValueOfADefinedItem_IsRefused()
+    public void Variable_AttributeValueOfTheAcdFile_IsRefused()
     {
-        // the substitution of the value (and of the calculated attributes) of an item that is already defined needs the processed values of the ACD items: row R15-12t
-        Assert.Throws<NotSupportedException>(() => Revseq("-sbegin", "$(today)"));
+        // the substitution of the substitution of an attribute that holds a value of the ACD file (default, minimum ...) needs those values: row R15-12t2 (the values of the processed items and the functions are F465)
+        Assert.Throws<NotSupportedException>(() => Revseq("-send", "$(sbegin.default)"));
     }
 }

@@ -322,6 +322,8 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                     vgbad = True
             if vgbad:
                 rc, hang, o, e, outfiles = -11, False, '', '', {}                  # invalid memory access in the reference (the result may depend on the heap): refused by the port
+            if rc == -8 and extra.get('sigfpe'):
+                rc, hang, o, e, outfiles = -11, False, '', '', {}                  # an integer division by zero in an ACD expression (acdExpDiv: ia/ib): the program is killed by SIGFPE, no defined result
             if undefined_shuffle_count(rprog, rc, args, e):
                 rc, hang, o, e, outfiles = -11, False, '', '', {}
             if undefined_clustalw_matrix(rprog, rc, hang, e):

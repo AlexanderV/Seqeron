@@ -341,6 +341,21 @@ public sealed class EmbossNames
         return fields.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries).Contains(prefix, StringComparer.Ordinal);
     }
 
+    /// <summary><c>ajNamGetValueS</c> of the definitions and the built-in variables of the installation (<c>EMBOSS_INSTALLDIRECTORY</c>, <c>EMBOSS_ROOTDIRECTORY</c>, <c>EMBOSS_BASEDIRECTORY</c> of the reference installation); null = none (the environment of the machine is not part of this port).</summary>
+    internal string? ValueOf(string name)
+    {
+        if (GetValue(name, out string value))
+            return value;
+        string upper = name.StartsWith("EMBOSS_", StringComparison.OrdinalIgnoreCase) ? name.ToUpperInvariant() : "EMBOSS_" + name.ToUpperInvariant();
+        return upper switch
+        {
+            "EMBOSS_INSTALLDIRECTORY" => "/usr",
+            "EMBOSS_ROOTDIRECTORY" => "/usr/share/EMBOSS",
+            "EMBOSS_BASEDIRECTORY" => "/usr/share/",
+            _ => null,
+        };
+    }
+
     // ajNamGetValueS: a variable of the definitions (the environment is not part of this port)
     private bool GetValue(string name, out string value)
     {

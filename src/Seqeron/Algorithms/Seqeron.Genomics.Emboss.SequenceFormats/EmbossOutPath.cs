@@ -141,9 +141,11 @@ public static class EmbossOutPath
     /// and a file in a directory that does not exist cannot be opened (the program dies on the item).
     /// </summary>
     /// <exception cref="EmbossAcdDieException">The file cannot be used.</exception>
-    public static string OpenOutfile(EmbossAcdArgs a, string item, string defaultName, IReadOnlyDictionary<string, string> files, bool append = false)
+    public static string OpenOutfile(EmbossAcdArgs a, string item, string defaultName, IReadOnlyDictionary<string, string> files, bool append = false, bool emptyIsDefault = false)
     {
         string outfile = a.Raw(item) ?? defaultName;
+        if (emptyIsDefault && outfile.Length == 0)
+            outfile = defaultName;                                                          // an optional output (nullok) given an empty value is the file of the default name
         if (outfile.Length == 0)
             throw a.Die(item, "Error: Output file is required");
         string odir = FixDirectory(a.RawAssoc(item, "odirectory"));

@@ -17,6 +17,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     protected override string[] ExpectedToolNames { get; } =
     {
         "coderet",
+        "emboss_feature_command",
         "extractfeat",
         "featcopy",
         "featmerge",

@@ -38,15 +38,8 @@ public static class EmbossRepeatReportPrograms
         var view = EmbossInputSequence.Read(rec.Text, s.Inputs[0], EmbossSequenceType.Dna);
         var found = hits ?? EmbossRepeatPrograms.FindTandemRepeatsEtandem(rec.Text, s.Inputs[0], minRepeat, maxRepeat, threshold, mismatch, uniform, r.CancellationToken);
         var table = EmbossRepeatReports.Etandem(EmbossReportPrograms.ReportSequence(r, rec, view, s.Inputs[0], view.IsNucleotide), found);
-        var orig = new StringBuilder();
-        foreach (var h in table.Features)
-        {
-            // etandem_basicReport: "%6d %10d %10d %2d %3d %5.1f " and the consensus
-            string size = h.Tags[1].Value[("*rpt_size ".Length)..], count = h.Tags[2].Value[("*rpt_count ".Length)..], ident = h.Tags[3].Value[("*identity ".Length)..], cons = h.Tags[4].Value[("*consensus ".Length)..];
-            orig.Append(Int((long)h.Score).PadLeft(6)).Append(' ').Append(Int(h.Start).PadLeft(10)).Append(' ').Append(Int(h.End).PadLeft(10)).Append(' ').Append(size.PadLeft(2)).Append(' ').Append(count.PadLeft(3)).Append(' ').Append(ident.PadLeft(5)).Append(' ').Append(cons).Append('\n');
-        }
-
-        return Written(s, table, orig.ToString());
+        string orig = EtandemOriginal(table);
+        return Written(s, table, orig);
     }
 
     // the report of one table; the original file of the tandem programs is written before the report is refused
@@ -70,9 +63,29 @@ public static class EmbossRepeatReportPrograms
         var view = EmbossInputSequence.Read(rec.Text, s.Inputs[0], EmbossSequenceType.Dna);
         var found = hits ?? EmbossRepeatPrograms.FindTandemRepeatsEquicktandem(rec.Text, s.Inputs[0], maxRepeat, threshold, r.CancellationToken);
         var table = EmbossRepeatReports.Equicktandem(EmbossReportPrograms.ReportSequence(r, rec, view, s.Inputs[0], view.IsNucleotide), found);
+        string orig = EquicktandemOriginal(table);
+        return Written(s, table, orig);
+    }
+
+    /// <summary>The text of <c>-origfile</c> of <c>etandem</c> (<c>etandem_basicReport</c>): a line for every repeat of the table.</summary>
+    internal static string EtandemOriginal(EmbossReport table)
+    {
+        var orig = new StringBuilder();
+        foreach (var h in table.Features)
+        {
+            // etandem_basicReport: "%6d %10d %10d %2d %3d %5.1f " and the consensus
+            string size = h.Tags[1].Value[("*rpt_size ".Length)..], count = h.Tags[2].Value[("*rpt_count ".Length)..], ident = h.Tags[3].Value[("*identity ".Length)..], cons = h.Tags[4].Value[("*consensus ".Length)..];
+            orig.Append(Int((long)h.Score).PadLeft(6)).Append(' ').Append(Int(h.Start).PadLeft(10)).Append(' ').Append(Int(h.End).PadLeft(10)).Append(' ').Append(size.PadLeft(2)).Append(' ').Append(count.PadLeft(3)).Append(' ').Append(ident.PadLeft(5)).Append(' ').Append(cons).Append('\n');
+        }
+        return orig.ToString();
+    }
+
+    /// <summary>The text of <c>-origfile</c> of <c>equicktandem</c>: a line for every repeat of the table.</summary>
+    internal static string EquicktandemOriginal(EmbossReport table)
+    {
         var orig = new StringBuilder();
         foreach (var h in table.Features)
             orig.Append(Int((long)h.Score).PadLeft(6)).Append(' ').Append(Int(h.Start).PadLeft(10)).Append(' ').Append(Int(h.End).PadLeft(10)).Append(' ').Append(h.Tags[1].Value[("*rpt_size ".Length)..].PadLeft(2)).Append(' ').Append(h.Tags[2].Value[("*rpt_count ".Length)..].PadLeft(3)).Append('\n');
-        return Written(s, table, orig.ToString());
+        return orig.ToString();
     }
 }

@@ -7,6 +7,7 @@
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
 | `coderet` | Analysis | `EmbossCoderetProgram.Coderet` | [doc](../../../../docs/mcp/tools/embossfeaturetools/coderet.md) |
+| `emboss_feature_command` | EmbossFeatureTools | `EmbossFeatureToolsProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossfeaturetools/emboss_feature_command.md) |
 | `extractfeat` | Analysis | `EmbossExtractfeatProgram.Extractfeat` | [doc](../../../../docs/mcp/tools/embossfeaturetools/extractfeat.md) |
 | `featcopy` | Analysis | `EmbossFeaturePrograms.Featcopy` | [doc](../../../../docs/mcp/tools/embossfeaturetools/featcopy.md) |
 | `featmerge` | Analysis | `EmbossFeaturePrograms.Featmerge` | [doc](../../../../docs/mcp/tools/embossfeaturetools/featmerge.md) |
@@ -20,6 +21,7 @@
 | `degapseq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/degapseq.md) |
 | `descseq` | Analysis | `EmbossDescseqPrograms.Descseq` | [doc](../../../../docs/mcp/tools/embosssequenceformats/descseq.md) |
 | `drfinddata` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/drfinddata.md) |
+| `emboss_retrieval_command` | EmbossSequenceFormats | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/emboss_retrieval_command.md) |
 | `entret` | Analysis | `EmbossEntretProgram.Entret` | [doc](../../../../docs/mcp/tools/embosssequenceformats/entret.md) |
 | `extractalign` | EmbossSequenceFormats | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Extractalign` | [doc](../../../../docs/mcp/tools/embosssequenceformats/extractalign.md) |
 | `extractseq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/extractseq.md) |

@@ -12,13 +12,42 @@ using Seqeron.Genomics.Analysis;
 public static class EmbossProgramBase
 {
     /// <summary>The run state of a program.</summary>
-    public static EmbossFeatureReadContext Context(string program) => new() { Program = program };
+    /// <summary>
+    /// The messages of a library call that took the command line as text and read the input again, with the warnings of the items of the command line that it could not see (a range warning of a value, an ACD expression
+    /// that is no function) where the library prints them: the run in progress decides (B09 WP112r).
+    /// </summary>
+    public static IReadOnlyList<string> ComposeMessages(IReadOnlyList<string> requestMessages) => EmbossAcdArgs.CurrentRun?.Compose(requestMessages) ?? requestMessages;
+
+    public static EmbossFeatureReadContext Context(string program)
+    {
+        var context = new EmbossFeatureReadContext { Program = program };
+        EmbossAcdArgs.CurrentRun?.Attach(context);                               // the warnings of the ACD expressions of the items read from here on are messages of the run
+        return context;
+    }
 
     /// <summary><c>acdSetSeqall</c> / <c>acdSetSeq</c> of the input parameter <paramref name="parameter"/> (the first sequence is read here, as the ACD does when it processes the item); null: the program dies.</summary>
-    public static EmbossSeqall? Open(string program, EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context, string type, string parameter = "sequence", bool single = false, bool features = false)
+    public static EmbossSeqall? Open(string program, EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context, string type, string parameter = "sequence", bool single = false, bool features = false, bool storeText = false)
     {
+        a.Attach(context);
         context.InputType ??= type.ToLowerInvariant();                         // acdInTypeSeqSave: the first input wins
-        var all = EmbossSeqall.Open(program, a.Raw(parameter) ?? "", files, a.Sequence(parameter), features, context, type, single);
+        int messagesBefore = context.Messages.Count, warningsBefore = a.ItemWarnings.Count;
+        var all = EmbossSeqall.Open(program, a.Raw(parameter) ?? "", files, a.Sequence(parameter), features, context, type, single, null, storeText);
+        a.NoteOpening(parameter, [.. context.Messages.Skip(messagesBefore)], a.ItemWarnings.Count - warningsBefore);
+        if (all is not null)
+        {
+            EmbossSeq? firstSequence = null;
+            try
+            {
+                firstSequence = all.Peek();
+            }
+            catch (InvalidOperationException)
+            {
+                // the input holds no sequence
+            }
+
+            a.RecordSequence(parameter, firstSequence, single);               // the calculated attributes of the item ($(sequence.length) ...)
+        }
+
         if (all is not null && a.SavedInputName is null)
         {
             try

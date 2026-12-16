@@ -5,6 +5,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
+
 namespace Seqeron.Genomics.Emboss.SequenceFormats;
 
 /// <summary>
@@ -13,7 +14,10 @@ namespace Seqeron.Genomics.Emboss.SequenceFormats;
 /// (<c>acdFindItem</c>: the application, the general and associated qualifiers, <c>today</c>, the items and variables of the ACD file; the name in lower case, a trailing number is the number of the item; an exact name, else the one
 /// item that has the text as its prefix, else <c>ambiguous item x (a,b)</c>). A name that is no item is <c>Failed to resolve variable 'x'</c>, an item that is processed LATER than the current one (or the current item itself) is
 /// <c>Variable 'x' not yet defined</c>; both are <c>acdError</c>: <c>Error: File &lt;acd file&gt; line N: ...</c> (the line of the item being processed) and status 1, without a <c>Died:</c> line. The value of an item that is already
-/// defined (the substitution of its value or of a calculated attribute) and the functions <c>@(...)</c> need the processed values of the ACD items (row R15-12t): the port refuses them with <see cref="NotSupportedException"/>.
+/// defined is its <c>ValStr</c> (<c>acdGetAttr</c>: boolean <c>Yes</c> / <c>No</c>, integer, float with three decimals, string, list code, the sequence as it was given; the program has read it when a later item is
+/// processed: <see cref="EmbossAcdArgs"/> keeps the values), <c>$(name.begin)</c> ... the calculated attributes of a sequence, <c>$(name.isdefined)</c>, the variables <c>today</c> (<c>dd/mm/yy</c>) and <c>acdprotein</c> (the
+/// <c>protein</c> attribute of the first sequence) and the functions <c>@(...)</c> (<see cref="EmbossAcdFunctions"/>) are resolved after the references (B09 WP112r, R15-12t). The attributes that the ACD file of the item
+/// holds (<c>default</c>, <c>minimum</c> ...) are not ported: row R15-12t2 (<see cref="NotSupportedException"/>).
 /// </summary>
 internal static class EmbossAcdVariables
 {
@@ -27,8 +31,8 @@ internal static class EmbossAcdVariables
 
     /// <summary><c>acdVarResolve</c> of the value of <paramref name="current"/>.</summary>
     /// <exception cref="EmbossAcdDieException">The reference cannot be resolved: the library's <c>acdError</c> and status 1.</exception>
-    /// <exception cref="NotSupportedException">The reference names an item that is already defined (row R15-12t).</exception>
-    public static string Resolve(string program, AcdProfile profile, AcdItem current, string value)
+    /// <exception cref="NotSupportedException">The value of the item is not available in the port (row R15-12t2).</exception>
+    public static string Resolve(string program, AcdProfile profile, AcdItem current, string value, EmbossAcdArgs source, Action<string> warn)
     {
         string v = value;
         for (Match m = Reference.Match(v); m.Success; m = Reference.Match(v))
@@ -36,18 +40,23 @@ internal static class EmbossAcdVariables
             string token = m.Groups[2].Value;
             int dot = token.IndexOf('.', StringComparison.Ordinal);
             string name = dot > 0 ? token[..dot] : token;
-            string result = Attribute(program, profile, current, name);
+            string attribute = dot > 0 ? token[(dot + 1)..] : "";
+            string result = Attribute(program, profile, current, name, attribute, source);
             v = m.Groups[1].Value + result + v[(m.Index + m.Length)..];
         }
 
-        if (Function.IsMatch(v))
-            throw new NotSupportedException("A function reference @(...) in a value (acdFunResolve: plus, minus, star, div, not, equal, notequal, greater, lesser, or, and, cond, oneof, case, filename, exists, value) is not ported (B09 WP112n, F460: row R15-12t).");
+        for (Match f = Function.Match(v); f.Success; f = Function.Match(v))
+        {
+            string result = EmbossAcdFunctions.Resolve(f.Groups[2].Value, warn, source.NamedValue);
+            v = f.Groups[1].Value + result + v[(f.Index + f.Length)..];
+        }
+
         return v;
     }
 
     private static readonly Regex Function = new(@"^(.*)\@\(([^()]+)\)", RegexOptions.CultureInvariant);
 
-    private static string Attribute(string program, AcdProfile profile, AcdItem current, string name)
+    private static string Attribute(string program, AcdProfile profile, AcdItem current, string name, string attribute, EmbossAcdArgs source)
     {
         var messages = new List<string>();
         string lower = name.ToLowerInvariant();
@@ -107,6 +116,54 @@ internal static class EmbossAcdVariables
             throw new EmbossAcdDieException(messages);
         }
 
-        throw new NotSupportedException($"The variable '$({name})' names the item '{found.Name}', which is already defined: its value and the calculated attributes of the ACD items are not ported (B09 WP112n, F460: row R15-12t).");
+        if (found.Item is null)
+            return Variable(program, profile, current, found.Name, attribute, source, name);
+
+        string? valStr = source.ValStr(found.Item);
+        if (valStr is null)
+            throw new NotSupportedException($"The value of the item '{found.Name}' (a type or a default the port does not keep) is not available (B09 WP112r: row R15-12t2).");
+        if (attribute.Length == 0)
+            return valStr;
+        if (source.Calculated(found.Item, attribute) is { } calculated)
+            return calculated;
+        if (attribute.Equals("isdefined", StringComparison.OrdinalIgnoreCase))
+            return valStr.Length > 0 ? "Y" : "N";
+        if (EmbossAcdAttributeNames.IsAttribute(found.Item.Type, attribute))
+            throw new NotSupportedException($"The attribute '{attribute}' of the item '{found.Name}' is a value of the ACD file (B09 WP112r: row R15-12t2).");
+        return "";
+    }
+
+    // the entries of acdList that are no items: the application (its name), today, acdprotein (a reference to the first sequence) and the variables of the ACD file
+    private static string Variable(string program, AcdProfile profile, AcdItem current, string key, string attribute, EmbossAcdArgs source, string name)
+    {
+        string text;
+        switch (key)
+        {
+            case "today":
+                text = (EmbossRunEnvironment.Current.RunDate ?? DateTime.Now).ToString("dd/MM/yy", CultureInfo.InvariantCulture);
+                break;
+            case "acdprotein":
+                {
+                    var first = profile.Order.FirstOrDefault(e => e.Item is { Master: null } i && i.Type is "sequence" or "seqall" or "seqset" or "seqsetall" or "features");
+                    if (first is null)
+                        throw new NotSupportedException("$(acdprotein) of a program without a sequence input is not available (B09 WP112r: row R15-12t2).");
+                    text = $"$({first.Name}.protein)";
+                    break;
+                }
+            default:
+                if (key == program)
+                {
+                    text = program;
+                    break;
+                }
+
+                throw new NotSupportedException($"The variable '{key}' of the ACD file is not ported (B09 WP112r: row R15-12t2).");
+        }
+
+        if (attribute.Length == 0)
+            return text;
+        if (!attribute.Equals("isdefined", StringComparison.OrdinalIgnoreCase))
+            return "";
+        return text.Length > 0 ? "Y" : "N";
     }
 }

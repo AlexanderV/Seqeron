@@ -124,6 +124,16 @@ public static class EmbossUnionProgram
         var stream = new EmbossSeqoutStream("union", context, options, null);
         if (stream.OpenFailed)
             return new EmbossUnionOutput("", "", stream.DiedOutput().Messages) { Died = true };
+        var (o, overlapText) = Join(seqall, context, stream, r.Feature, r.Source, r.FindOverlap, r.OverlapFile);
+        return new EmbossUnionOutput(o.SequenceText, overlapText, o.Messages) { FeatureText = o.FeatureText, FeatureFileName = o.FeatureFileName, SequenceFileName = o.SequenceFileName, SingleFiles = o.SingleFiles };
+    }
+
+    /// <summary>
+    /// The body of <c>union.c</c> after the ACD has set its items (shared by <see cref="Union"/> and the command-line runner <see cref="EmbossSequencePrograms.Union"/>): the sequences of <paramref name="seqall"/> are joined and the one result is written to <paramref name="stream"/>.
+    /// </summary>
+    /// <returns>The closed sequence output and the text of the overlap file (one number per sequence read when <paramref name="overlapFile"/> is set).</returns>
+    internal static (EmbossSeqretOutput Closed, string Overlap) Join(EmbossSeqall seqall, EmbossFeatureReadContext context, EmbossSeqoutStream stream, bool feature, bool source, bool findOverlap, bool overlapFile, bool refuseUndefined = false)
+    {
         var overlapOut = new StringBuilder();
         var unistr = new StringBuilder();
         EmbossSeq? uniseq = null;
@@ -141,7 +151,7 @@ public static class EmbossUnionProgram
                 uniseq = seq.Copy();
             }
 
-            if (first && r.Feature)
+            if (first && feature)
             {
                 // ajFeattableNewSeq: a table of the type of the sequence, as long as the sequence is
                 newTable = new EmbossSeqFeatureTable(context) { SeqId = seq.Name, Type = seq.Type == "P" ? "P" : "N", Length = seq.Seq.Length };
@@ -151,19 +161,19 @@ public static class EmbossUnionProgram
                 ranged.SetRange(seq.Begin, seq.End);                   // the table has the range of the sequence when ajSeqTrim cuts it (measured on union -feature -sbegin1: the features are shifted by twice the offset)
             EmbossSeqRange.Trim(seq);                                  // union.c: ajSeqTrim(seq)
             string residues = seq.SeqText;
-            if (r.FindOverlap)
+            if (findOverlap)
             {
                 if (!first)
                     overlap = GetOverlap(prev, residues);
-                if (r.OverlapFile)
+                if (overlapFile)
                     overlapOut.Append(overlap.ToString(CultureInfo.InvariantCulture)).Append('\n');
             }
 
-            if (r.Feature)
+            if (feature)
             {
                 var old = seq.Fttable?.NewFtable();
                 EmbossSeqFeature? sourceFeature = null;
-                if (r.Source)
+                if (source)
                 {
                     sourceFeature = newTable!.Type == "P"
                         ? newTable.NewProt("union", "source", unistr.Length - (int)overlap + 1, unistr.Length + residues.Length - (int)overlap, 0f, EmbossLocationBits.None, null)
@@ -191,11 +201,12 @@ public static class EmbossUnionProgram
         u.Seq = new StringBuilder(unistr.ToString());
         u.Begin = u.End = u.Offset = u.Offend = 0;
         u.Rev = u.Reversed = false;
-        if (r.Feature)
+        if (feature)
             u.Fttable = newTable;
+        if (refuseUndefined && u.Accuracy is { } accuracy && u.Seq.Length > accuracy.Length)      // the command-line run refuses it (valgrind: status -11); the library call keeps the output the program happened to write (the older oracle rows)
+            throw new InvalidOperationException("union: the copy of the first sequence (ajSeqNewSeq) keeps the quality values of the first sequence and takes the joined residues; ajSeqoutWriteSeq copies as many quality values as there are residues and reads past the end of the array (valgrind: invalid read of size 8 in memmove): the reference program has no defined result.");
         stream.Write(u);
-        var o = stream.Close();
-        return new EmbossUnionOutput(o.SequenceText, overlapOut.ToString(), o.Messages) { FeatureText = o.FeatureText, FeatureFileName = o.FeatureFileName, SequenceFileName = o.SequenceFileName, SingleFiles = o.SingleFiles };
+        return (stream.Close(), overlapOut.ToString());
     }
 
     // union_CopyFeatures: copies of the features, the positions of the feature (not of the parts of its location) moved by the offset

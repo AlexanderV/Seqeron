@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 814 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 817 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 814 | 814 |
-| Schema+Binding tests | 814 | 814 |
-| Docs (.md + .mcp.json) | 814 | 814 |
+| Gold-standard binding | 817 | 817 |
+| Schema+Binding tests | 817 | 817 |
+| Docs (.md + .mcp.json) | 817 | 817 |
 
 ## Per-server summary
 
@@ -33,9 +33,9 @@
 | EmbossOpenReadingFrames | Seqeron.Mcp.EmbossOpenReadingFrames | 5 | 5/5 | 5/5 | 5/5 | ✅ done |
 | EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 16 | 16/16 | 16/16 | 16/16 | ✅ done |
 | EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 26 | 26/26 | 26/26 | 26/26 | ✅ done |
-| EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 8 | 8/8 | 8/8 | 8/8 | ✅ done |
-| EmbossFeatureTools | Seqeron.Mcp.EmbossFeatureTools | 9 | 9/9 | 9/9 | 9/9 | ✅ done |
-| EmbossSequenceFormats | Seqeron.Mcp.EmbossSequenceFormats | 46 | 46/46 | 46/46 | 46/46 | ✅ done |
+| EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 9 | 9/9 | 9/9 | 9/9 | ✅ done |
+| EmbossFeatureTools | Seqeron.Mcp.EmbossFeatureTools | 10 | 10/10 | 10/10 | 10/10 | ✅ done |
+| EmbossSequenceFormats | Seqeron.Mcp.EmbossSequenceFormats | 47 | 47/47 | 47/47 | 47/47 | ✅ done |
 | AlignmentConsensus | Seqeron.Mcp.AlignmentConsensus | 1 | 1/1 | 1/1 | 1/1 | ✅ done |
 | Last | Seqeron.Mcp.Last | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
 | MultipleAlignment | Seqeron.Mcp.MultipleAlignment | 26 | 26/26 | 26/26 | 26/26 | ✅ done |
@@ -285,7 +285,7 @@
 | 2 | `oligo_analysis` | ☑ | ☑ | ☑ |
 | 3 | `shared_motifs_significance` | ☑ | ☑ | ☑ |
 
-### EmbossSequenceFormats (Seqeron.Mcp.EmbossSequenceFormats) — 46 tools
+### EmbossSequenceFormats (Seqeron.Mcp.EmbossSequenceFormats) — 47 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -294,74 +294,77 @@
 | 3 | `degapseq` | ☑ | ☑ | ☑ |
 | 4 | `descseq` | ☑ | ☑ | ☑ |
 | 5 | `drfinddata` | ☑ | ☑ | ☑ |
-| 6 | `entret` | ☑ | ☑ | ☑ |
-| 7 | `extractalign` | ☑ | ☑ | ☑ |
-| 8 | `extractseq` | ☑ | ☑ | ☑ |
-| 9 | `infoseq` | ☑ | ☑ | ☑ |
-| 10 | `listor` | ☑ | ☑ | ☑ |
-| 11 | `makenucseq` | ☑ | ☑ | ☑ |
-| 12 | `makeprotseq` | ☑ | ☑ | ☑ |
-| 13 | `maskambignuc` | ☑ | ☑ | ☑ |
-| 14 | `maskambigprot` | ☑ | ☑ | ☑ |
-| 15 | `maskseq` | ☑ | ☑ | ☑ |
-| 16 | `msbar` | ☑ | ☑ | ☑ |
-| 17 | `newseq` | ☑ | ☑ | ☑ |
-| 18 | `noreturn` | ☑ | ☑ | ☑ |
-| 19 | `nospace` | ☑ | ☑ | ☑ |
-| 20 | `notab` | ☑ | ☑ | ☑ |
-| 21 | `notseq` | ☑ | ☑ | ☑ |
-| 22 | `nthseq` | ☑ | ☑ | ☑ |
-| 23 | `nthseqset` | ☑ | ☑ | ☑ |
-| 24 | `pasteseq` | ☑ | ☑ | ☑ |
-| 25 | `prettyseq` | ☑ | ☑ | ☑ |
-| 26 | `revseq` | ☑ | ☑ | ☑ |
-| 27 | `seqcount` | ☑ | ☑ | ☑ |
-| 28 | `seqret` | ☑ | ☑ | ☑ |
-| 29 | `seqretsetall` | ☑ | ☑ | ☑ |
-| 30 | `seqretsplit` | ☑ | ☑ | ☑ |
-| 31 | `seqxref` | ☑ | ☑ | ☑ |
-| 32 | `showdb` | ☑ | ☑ | ☑ |
-| 33 | `showorf` | ☑ | ☑ | ☑ |
-| 34 | `shuffleseq` | ☑ | ☑ | ☑ |
-| 35 | `sizeseq` | ☑ | ☑ | ☑ |
-| 36 | `skipseq` | ☑ | ☑ | ☑ |
-| 37 | `splitsource` | ☑ | ☑ | ☑ |
-| 38 | `splitter` | ☑ | ☑ | ☑ |
-| 39 | `transeq` | ☑ | ☑ | ☑ |
-| 40 | `trimest` | ☑ | ☑ | ☑ |
-| 41 | `trimseq` | ☑ | ☑ | ☑ |
-| 42 | `trimspace` | ☑ | ☑ | ☑ |
-| 43 | `union` | ☑ | ☑ | ☑ |
-| 44 | `wordcount` | ☑ | ☑ | ☑ |
-| 45 | `write_alignment` | ☑ | ☑ | ☑ |
-| 46 | `yank` | ☑ | ☑ | ☑ |
+| 6 | `emboss_retrieval_command` | ☑ | ☑ | ☑ |
+| 7 | `entret` | ☑ | ☑ | ☑ |
+| 8 | `extractalign` | ☑ | ☑ | ☑ |
+| 9 | `extractseq` | ☑ | ☑ | ☑ |
+| 10 | `infoseq` | ☑ | ☑ | ☑ |
+| 11 | `listor` | ☑ | ☑ | ☑ |
+| 12 | `makenucseq` | ☑ | ☑ | ☑ |
+| 13 | `makeprotseq` | ☑ | ☑ | ☑ |
+| 14 | `maskambignuc` | ☑ | ☑ | ☑ |
+| 15 | `maskambigprot` | ☑ | ☑ | ☑ |
+| 16 | `maskseq` | ☑ | ☑ | ☑ |
+| 17 | `msbar` | ☑ | ☑ | ☑ |
+| 18 | `newseq` | ☑ | ☑ | ☑ |
+| 19 | `noreturn` | ☑ | ☑ | ☑ |
+| 20 | `nospace` | ☑ | ☑ | ☑ |
+| 21 | `notab` | ☑ | ☑ | ☑ |
+| 22 | `notseq` | ☑ | ☑ | ☑ |
+| 23 | `nthseq` | ☑ | ☑ | ☑ |
+| 24 | `nthseqset` | ☑ | ☑ | ☑ |
+| 25 | `pasteseq` | ☑ | ☑ | ☑ |
+| 26 | `prettyseq` | ☑ | ☑ | ☑ |
+| 27 | `revseq` | ☑ | ☑ | ☑ |
+| 28 | `seqcount` | ☑ | ☑ | ☑ |
+| 29 | `seqret` | ☑ | ☑ | ☑ |
+| 30 | `seqretsetall` | ☑ | ☑ | ☑ |
+| 31 | `seqretsplit` | ☑ | ☑ | ☑ |
+| 32 | `seqxref` | ☑ | ☑ | ☑ |
+| 33 | `showdb` | ☑ | ☑ | ☑ |
+| 34 | `showorf` | ☑ | ☑ | ☑ |
+| 35 | `shuffleseq` | ☑ | ☑ | ☑ |
+| 36 | `sizeseq` | ☑ | ☑ | ☑ |
+| 37 | `skipseq` | ☑ | ☑ | ☑ |
+| 38 | `splitsource` | ☑ | ☑ | ☑ |
+| 39 | `splitter` | ☑ | ☑ | ☑ |
+| 40 | `transeq` | ☑ | ☑ | ☑ |
+| 41 | `trimest` | ☑ | ☑ | ☑ |
+| 42 | `trimseq` | ☑ | ☑ | ☑ |
+| 43 | `trimspace` | ☑ | ☑ | ☑ |
+| 44 | `union` | ☑ | ☑ | ☑ |
+| 45 | `wordcount` | ☑ | ☑ | ☑ |
+| 46 | `write_alignment` | ☑ | ☑ | ☑ |
+| 47 | `yank` | ☑ | ☑ | ☑ |
 
-### EmbossFeatureTools (Seqeron.Mcp.EmbossFeatureTools) — 9 tools
+### EmbossFeatureTools (Seqeron.Mcp.EmbossFeatureTools) — 10 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `coderet` | ☑ | ☑ | ☑ |
-| 2 | `extractfeat` | ☑ | ☑ | ☑ |
-| 3 | `featcopy` | ☑ | ☑ | ☑ |
-| 4 | `featmerge` | ☑ | ☑ | ☑ |
-| 5 | `featreport` | ☑ | ☑ | ☑ |
-| 6 | `feattext` | ☑ | ☑ | ☑ |
-| 7 | `maskfeat` | ☑ | ☑ | ☑ |
-| 8 | `showfeat` | ☑ | ☑ | ☑ |
-| 9 | `twofeat` | ☑ | ☑ | ☑ |
+| 2 | `emboss_feature_command` | ☑ | ☑ | ☑ |
+| 3 | `extractfeat` | ☑ | ☑ | ☑ |
+| 4 | `featcopy` | ☑ | ☑ | ☑ |
+| 5 | `featmerge` | ☑ | ☑ | ☑ |
+| 6 | `featreport` | ☑ | ☑ | ☑ |
+| 7 | `feattext` | ☑ | ☑ | ☑ |
+| 8 | `maskfeat` | ☑ | ☑ | ☑ |
+| 9 | `showfeat` | ☑ | ☑ | ☑ |
+| 10 | `twofeat` | ☑ | ☑ | ☑ |
 
-### EmbossRepeats (Seqeron.Mcp.EmbossRepeats) — 8 tools
+### EmbossRepeats (Seqeron.Mcp.EmbossRepeats) — 9 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `dotpath` | ☑ | ☑ | ☑ |
 | 2 | `dottup` | ☑ | ☑ | ☑ |
 | 3 | `einverted` | ☑ | ☑ | ☑ |
-| 4 | `find_tandem_repeats_emboss` | ☑ | ☑ | ☑ |
-| 5 | `palindrome` | ☑ | ☑ | ☑ |
-| 6 | `polydot` | ☑ | ☑ | ☑ |
-| 7 | `seqmatchall` | ☑ | ☑ | ☑ |
-| 8 | `wordmatch` | ☑ | ☑ | ☑ |
+| 4 | `emboss_tandem_command` | ☑ | ☑ | ☑ |
+| 5 | `find_tandem_repeats_emboss` | ☑ | ☑ | ☑ |
+| 6 | `palindrome` | ☑ | ☑ | ☑ |
+| 7 | `polydot` | ☑ | ☑ | ☑ |
+| 8 | `seqmatchall` | ☑ | ☑ | ☑ |
+| 9 | `wordmatch` | ☑ | ☑ | ☑ |
 
 ### EmbossPairwiseAlignment (Seqeron.Mcp.EmbossPairwiseAlignment) — 26 tools
 

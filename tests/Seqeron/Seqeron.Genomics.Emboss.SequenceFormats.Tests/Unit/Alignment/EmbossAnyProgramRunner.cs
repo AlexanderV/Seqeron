@@ -2,6 +2,7 @@
 // Tests of the port of EMBOSS 6.6.0 (the GNU General Public License, version 2 or later).
 // Part of Seqeron.Genomics.Emboss.SequenceFormats, licensed under the GNU General Public License, version 2 or (at your option) any later version (see LICENSE in the project directory).
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
+using Seqeron.Genomics.Emboss.FeatureTools;
 using Seqeron.Genomics.Emboss.Motifs;
 using Seqeron.Genomics.Emboss.OpenReadingFrames;
 using Seqeron.Genomics.Emboss.PairwiseAlignment;
@@ -14,6 +15,8 @@ internal static class EmbossAnyProgramRunner
 {
     public static EmbossRunResult Run(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment)
     {
+        if (EmbossFeatureToolsProgramRunner.ProgramNames.Contains(program))
+            return EmbossFeatureToolsProgramRunner.Run(program, args, files, environment);
         if (EmbossMotifProgramRunner.ProgramNames.Contains(program))
             return EmbossMotifProgramRunner.Run(program, args, files, environment);
         if (EmbossOrfProgramRunner.ProgramNames.Contains(program))
@@ -25,10 +28,11 @@ internal static class EmbossAnyProgramRunner
         return EmbossProgramRunner.Run(program, args, files, environment);
     }
 
-    /// <summary>The programs of a family of the port: sequenceformats (the base assembly), repeats, orf, motifs, pairwise (B09 WP112l, F458).</summary>
+    /// <summary>The programs of a family of the port: sequenceformats (the base assembly), featuretools (B09 WP112r), repeats, orf, motifs, pairwise (B09 WP112l, F458).</summary>
     public static IReadOnlyCollection<string> ProgramNames(string family) => family switch
     {
         "sequenceformats" => EmbossProgramRunner.ProgramNames,
+        "featuretools" => EmbossFeatureToolsProgramRunner.ProgramNames,
         "repeats" => EmbossRepeatProgramRunner.ProgramNames,
         "orf" => EmbossOrfProgramRunner.ProgramNames,
         "motifs" => EmbossMotifProgramRunner.ProgramNames,

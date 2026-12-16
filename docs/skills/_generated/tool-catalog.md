@@ -521,11 +521,12 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
-## Analysis (9 tools)
+## Analysis (10 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `coderet` | `EmbossCoderetProgram.Coderet` | [doc](../../mcp/tools/embossfeaturetools/coderet.md) |
+| `emboss_feature_command` | `EmbossFeatureToolsProgramRunner.Run` | [doc](../../mcp/tools/embossfeaturetools/emboss_feature_command.md) |
 | `extractfeat` | `EmbossExtractfeatProgram.Extractfeat` | [doc](../../mcp/tools/embossfeaturetools/extractfeat.md) |
 | `featcopy` | `EmbossFeaturePrograms.Featcopy` | [doc](../../mcp/tools/embossfeaturetools/featcopy.md) |
 | `featmerge` | `EmbossFeaturePrograms.Featmerge` | [doc](../../mcp/tools/embossfeaturetools/featmerge.md) |
@@ -597,20 +598,21 @@
 | `water_align` | `SequenceAligner.WaterAlign` | [doc](../../mcp/tools/embosspairwisealignment/water_align.md) |
 | `wordfinder` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosspairwisealignment/wordfinder.md) |
 
-## EmbossRepeats (8 tools)
+## EmbossRepeats (9 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `dotpath` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dotpath")` | [doc](../../mcp/tools/embossrepeats/dotpath.md) |
 | `dottup` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup")` | [doc](../../mcp/tools/embossrepeats/dottup.md) |
 | `einverted` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("einverted")` | [doc](../../mcp/tools/embossrepeats/einverted.md) |
+| `emboss_tandem_command` | `EmbossRepeatProgramRunner.Run` | [doc](../../mcp/tools/embossrepeats/emboss_tandem_command.md) |
 | `find_tandem_repeats_emboss` | `GenomicAnalyzer.FindTandemRepeatsEtandem` | [doc](../../mcp/tools/embossrepeats/find_tandem_repeats_emboss.md) |
 | `palindrome` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("palindrome")` | [doc](../../mcp/tools/embossrepeats/palindrome.md) |
 | `polydot` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("polydot")` | [doc](../../mcp/tools/embossrepeats/polydot.md) |
 | `seqmatchall` | `GenomicAnalyzer.SeqMatchAll` | [doc](../../mcp/tools/embossrepeats/seqmatchall.md) |
 | `wordmatch` | `GenomicAnalyzer.Wordmatch` | [doc](../../mcp/tools/embossrepeats/wordmatch.md) |
 
-## Analysis (46 tools)
+## Analysis (47 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -619,6 +621,7 @@
 | `degapseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/degapseq.md) |
 | `descseq` | `EmbossDescseqPrograms.Descseq` | [doc](../../mcp/tools/embosssequenceformats/descseq.md) |
 | `drfinddata` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/drfinddata.md) |
+| `emboss_retrieval_command` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/emboss_retrieval_command.md) |
 | `entret` | `EmbossEntretProgram.Entret` | [doc](../../mcp/tools/embosssequenceformats/entret.md) |
 | `extractalign` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Extractalign` | [doc](../../mcp/tools/embosssequenceformats/extractalign.md) |
 | `extractseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/extractseq.md) |

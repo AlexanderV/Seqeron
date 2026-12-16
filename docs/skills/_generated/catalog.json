@@ -3416,6 +3416,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.FeatureTools/EmbossCoderetProgram.cs"
   },
   {
+    "tool": "emboss_feature_command",
+    "server": "EmbossFeatureTools",
+    "methodId": "EmbossFeatureToolsProgramRunner.Run",
+    "docPath": "docs/mcp/tools/embossfeaturetools/emboss_feature_command.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.FeatureTools/EmbossFeatureToolsProgramRunner.cs"
+  },
+  {
     "tool": "extractfeat",
     "server": "Analysis",
     "methodId": "EmbossExtractfeatProgram.Extractfeat",
@@ -3822,6 +3829,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Einverted.cs"
   },
   {
+    "tool": "emboss_tandem_command",
+    "server": "EmbossRepeats",
+    "methodId": "EmbossRepeatProgramRunner.Run",
+    "docPath": "docs/mcp/tools/embossrepeats/emboss_tandem_command.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatProgramRunner.cs"
+  },
+  {
     "tool": "find_tandem_repeats_emboss",
     "server": "Analysis",
     "methodId": "GenomicAnalyzer.FindTandemRepeatsEtandem",
@@ -3890,6 +3904,13 @@
     "methodId": "EmbossProgramRunner.Run",
     "docPath": "docs/mcp/tools/embosssequenceformats/drfinddata.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.Drfinddata.cs"
+  },
+  {
+    "tool": "emboss_retrieval_command",
+    "server": "EmbossSequenceFormats",
+    "methodId": "EmbossProgramRunner.Run",
+    "docPath": "docs/mcp/tools/embosssequenceformats/emboss_retrieval_command.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossProgramRunner.cs"
   },
   {
     "tool": "entret",
