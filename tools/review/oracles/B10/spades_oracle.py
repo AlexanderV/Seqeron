@@ -2760,8 +2760,15 @@ def gap_process_pair(g, first, second, gc):
     return False
 
 
+class Libs(list):
+    """Several paired-end libraries (R10-WP13): GapClosing::run loops over the PairedEnd libraries, clearing the tip paired index per library (StartProcessLibrary) and closing the gaps
+    after each one. Each element is a list of (mate1, mate2) pairs on one strand."""
+
+
 def gap_close(g, pairs, gc):
-    """GapClosing::run for one paired-end library: pairs = [(mate1, mate2)] already on one strand."""
+    """GapClosing::run: pairs = [(mate1, mate2)] already on one strand for one paired-end library, or Libs([...]) for several (the stage runs once per library, in order)."""
+    if isinstance(pairs, Libs):
+        return sum(gap_close(g, lib, gc) for lib in pairs)
     k1 = g.k + 1
     tips = prepare_tip_map(g, gc['maxDist'])
     if not tips:
@@ -2807,7 +2814,11 @@ def gap_close(g, pairs, gc):
     return filled
 
 
-def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit_fn=None, pairs=None):
+LAST_GRAPH = [None]                                       # the graph of the last k after the whole pipeline (R10-WP13: the input of the PairInfoCount transcription)
+
+
+def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit_fn=None, pairs=None, driver=False):
+    """driver=True: the per-k substitutions of spades.py (spades_iteration_stage.py, R10-WP13 F920): gap_closer_enable only for the last k or k >= 55, correct_mismatches only for the last k."""
     cfg = CAREFUL_CFG if careful else DEFAULT_CFG
     opt = opt or DEFAULT_OPT
     rl = max((len(r) for r in reads), default=0)
@@ -2824,7 +2835,8 @@ def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit
             if mean_cov is None:
                 mc = m_mc
         gcp = None
-        if pairs is not None and opt.get('gc', DEFAULT_GC)['enabled']:
+        last = idx == len(ks) - 1
+        if pairs is not None and opt.get('gc', DEFAULT_GC)['enabled'] and (not driver or last or k >= 55):
             gcp = (pairs, opt.get('gc', DEFAULT_GC))
         early = None
         if opt.get('earlyTc') and gcp is None:
@@ -2832,9 +2844,10 @@ def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit
         g, sk = build_graph(k, counts, contigs, early)
         skipped |= sk
         simplify(g, k, rl, idx == len(ks) - 1, eb, mc, tr, cfg, opt, gcp)
-        if opt.get('correctMismatches'):
+        if opt.get('correctMismatches') and (not driver or last):
             STATS['mismatch'] = STATS.get('mismatch', 0) + mismatch_correction(g, reads)
         contigs = sorted(g.E[e]['seq'] for e in g.E if e <= g.conj(e))
+        LAST_GRAPH[0] = g
     return sorted(min(c, rc(c)) for c in contigs), skipped
 
 

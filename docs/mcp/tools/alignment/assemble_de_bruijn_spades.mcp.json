@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L214",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L220",
   "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); with a paired-end library (pairedInsertSize) the SPAdes GapClosing stage (early_gapcloser before the initial cleaning, late_gapcloser after the simplification, per k) closes short gaps between dead-end tips; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",

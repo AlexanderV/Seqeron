@@ -567,7 +567,8 @@ public static partial class SequenceAssembler
         /// <paramref name="clipTips"/>), <c>importPreGraph</c>. <paramref name="kmers"/> = the k-mers of the pre-graph nodes and their reverse complements.
         /// </summary>
         public static VelvetGraph Build(
-            IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, out int[] preNodeCounts, bool readTracking = false)
+            IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, out int[] preNodeCounts, bool readTracking = false,
+            int longReadStart = int.MaxValue)
         {
             var pg = BuildPreGraph(reads, k);
             int c0 = pg.Count;
@@ -609,8 +610,10 @@ public static partial class SequenceAssembler
                 readId++;
                 if (read.Length < k)
                     continue;
-                var pile = readTracking ? new HashSet<VelvetGraph.Node>() : null;
+                bool isLong = readId > longReadStart;
+                var pile = readTracking && !isLong ? new HashSet<VelvetGraph.Node>() : null;
                 VelvetGraph.Node? node = null, previous = null;
+                VelvetGraph.Marker? marker = null, previousMarker = null;
                 int coord = 0, previousCoord = 0;
                 for (int i = k - 1; i < read.Length; i++)
                 {
@@ -639,17 +642,44 @@ public static partial class SequenceAssembler
 
                     if (node != null)
                     {
-                        if (readTracking && !(previous == node && previousCoord == coord - 1))
+                        int kmerIndex = i - k + 1;
+                        if (previous == node && previousCoord == coord - 1)
                         {
-                            if (pile!.Add(node))
-                                graph.AddReadStart(node, readId, coord, i - k + 1);
+                            if (isLong)
+                            {
+                                // threadSequenceThroughGraph: the stay in the node goes on (setPassageMarkerFinish, setFinishOffset); a long read adds no coverage
+                                marker!.Twin.Start = kmerIndex + 1;
+                                marker.FinishOffset = node.Length - coord - 1;
+                            }
                             else
-                                graph.BlurLastShortReadMarker(node);
+                                VelvetGraph.IncrementCoverage(node, 1);
+                        }
+                        else
+                        {
+                            if (isLong)
+                            {
+                                marker = VelvetGraph.NewPassageMarker(readId, kmerIndex, kmerIndex + 1, coord, node.Length - coord - 1);
+                                VelvetGraph.TransposePassageMarker(marker, node);
+                                VelvetGraph.ConnectPassageMarkers(previousMarker, marker);
+                                previousMarker = marker;
+                            }
+                            else
+                            {
+                                if (readTracking)
+                                {
+                                    if (pile!.Add(node))
+                                        graph.AddReadStart(node, readId, coord, kmerIndex);
+                                    else
+                                        graph.BlurLastShortReadMarker(node);
+                                }
+
+                                VelvetGraph.IncrementCoverage(node, 1);
+                            }
+
+                            if (previous != null)
+                                graph.CreateArc(previous, node);
                         }
 
-                        VelvetGraph.IncrementCoverage(node, 1);
-                        if (!(previous == node && previousCoord == coord - 1) && previous != null)
-                            graph.CreateArc(previous, node);
                         previous = node;
                         previousCoord = coord;
                     }

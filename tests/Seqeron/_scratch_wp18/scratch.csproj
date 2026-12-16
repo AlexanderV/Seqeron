@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Seqeron.Genomics.Tests</AssemblyName>
+    <RootNamespace>Seqeron.Genomics.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\SequenceAssembler_ReferenceQuirks_R10WP18_Tests.cs" />
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\TmpDebugBt2.cs" />
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\TmpDebugSga.cs" />
+        <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.cs" />
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Chromosome\Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests.cs" />
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\SequenceAssembler_Bowtie2*.cs" />
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\SequenceAssembler_BowtieMapqLocal_R2WP6_Tests.cs" />
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Alignment\SequenceAssembler_CalculateCoverage*.cs" />
+    <Compile Include="..\Seqeron.Genomics.Tests\Fuzzing\AssemblyBowtie2*.cs" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\bowtie2_*.jsonl" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Coverage\*" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\hmmer_real_oracle.jsonl" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\assemblers_real_oracle.jsonl" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\bwa_trim_real_oracle.jsonl" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Verify.NUnit" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+    <Using Include="Seqeron.Genomics.Core" />
+    <Using Include="Seqeron.Genomics.Infrastructure" />
+    <Using Include="Seqeron.Genomics.IO" />
+    <Using Include="Seqeron.Genomics.Alignment" />
+    <Using Include="Seqeron.Genomics.Analysis" />
+    <Using Include="Seqeron.Genomics.Chromosome" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics\Seqeron.Genomics.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Infrastructure\Seqeron.Genomics.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Core\Seqeron.Genomics.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.IO\Seqeron.Genomics.IO.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Alignment\Seqeron.Genomics.Alignment.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Analysis\Seqeron.Genomics.Analysis.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Chromosome\Seqeron.Genomics.Chromosome.csproj" />
+  </ItemGroup>
+</Project>

@@ -496,7 +496,7 @@ public static partial class SequenceAssembler
 
         // ------------------------------------------------------------------------------------- concatenatedGraph.c
 
-        /// <summary><c>concatenateStringOfNodes</c> (<c>concatenatedGraph.c</c>; the read starts of every absorbed node are appended with <see cref="ConcatenateReadStarts"/>; passage markers of the graph are not moved here, as no marker exists between the Tour Bus and the export).</summary>
+        /// <summary><c>concatenateStringOfNodes</c> (<c>concatenatedGraph.c</c>; the passage markers of the absorbed node are moved or joined by <see cref="ConcatenateMarkers"/>, its read starts are appended with <see cref="ConcatenateReadStarts"/>).</summary>
         private void ConcatenateStringOfNodes(Node nodeA)
         {
             var twinA = nodeA.Twin;
@@ -514,6 +514,7 @@ public static partial class SequenceAssembler
             while (currentNode != nodeB)
             {
                 currentNode = currentNode.FirstArc!.Destination;
+                ConcatenateMarkers(nodeA, currentNode);
                 ConcatenateReadStarts(nodeA, currentNode);
                 AppendNodeGaps(nodeA, currentNode);
                 nodeA.Unique = nodeA.Twin.Unique = nodeA.Unique || currentNode.Unique;
@@ -1041,15 +1042,7 @@ public static partial class SequenceAssembler
                     if (node == null || node.Length == 0)
                         continue;
                     if (node.Coverage / node.Length < cutoff)
-                    {
-                        // removeNodeAndDenounceDubiousReads: every read that starts on the node or its twin is dubious
-                        if (dubiousReads != null && _nodeReads != null)
-                            foreach (var n in new[] { node, node.Twin })
-                                if (GetNodeReads(n) is { } array)
-                                    foreach (var marker in array)
-                                        dubiousReads[marker.ReadId - 1] = true;
-                        DestroyNode(node);
-                    }
+                        RemoveNodeAndDenounceDubiousReads(node, dubiousReads);
                 }
 
                 ConcatenateGraph(renumber);

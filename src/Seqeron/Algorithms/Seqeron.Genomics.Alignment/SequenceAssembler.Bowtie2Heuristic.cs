@@ -432,6 +432,8 @@ public static partial class SequenceAssembler
         public readonly HashSet<long> RedCells = [];
         public int ExIters, ExDps, ExUgs;
         public int NSeeds;
+        /// <summary><c>SwDriver::seedExRangeFw_/Rc_</c> of this read (cleared by <c>nextRead</c>, kept across the re-seed rounds): extended boundaries (5' offset, length, range size) of the seed hits already processed.</summary>
+        public readonly List<(int Off, int Len, int Sz)> ExRangeFw = [], ExRangeRc = [];
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PlacementContext, Bowtie2Index> HeuristicIndices = new();
@@ -465,6 +467,7 @@ public static partial class SequenceAssembler
             Read = fwd, Rc = ReverseComplement(fwd), PenFw = penFw, PenRc = penFw.Reverse().ToArray(), L = L, MinSc = minsc, MinScOrig = minsc, Perfect = (int)perfectScore,
             Rnd = new Bowtie2RandomSource(seed), FailStreak = h.FailStreak, Bonus = bonus, Local = local,
         };
+        for (int dbg = 0; dbg < Bowtie2DebugBurn1; dbg++) st.Rnd.NextU32(); // TMPDEBUG
         int interval = h.Interval(L, local);
         int nrounds = Math.Min(h.Rounds, interval);
         bool done = false;
@@ -514,10 +517,12 @@ public static partial class SequenceAssembler
             }
         }
 
+        Bowtie2DebugLast = $"iters={st.ExIters} alns={st.Alns.Count} seen={st.Seen.Count} nseeds={st.NSeeds}"; // TMPDEBUG
         if (st.Alns.Count == 0) return null;
 
         // AlnSinkWrap::finishRead -> selectByScore (descending (score, index), equal-score streaks shuffled)
         var buf = Enumerable.Range(0, st.Alns.Count).OrderByDescending(i => st.Alns[i].Score).ThenByDescending(i => i).ToList();
+        for (int dbg = 0; dbg < Bowtie2DebugBurn; dbg++) st.Rnd.NextU32(); // TMPDEBUG
         Bowtie2ShuffleTies(buf, i => st.Alns[i].Score, st.Rnd);
         var best = st.Alns[buf[0]];
         secondBest = buf.Count > 1 ? st.Alns[buf[1]].Score : null;
@@ -650,6 +655,9 @@ public static partial class SequenceAssembler
         return done;
     }
 
+    internal static int Bowtie2DebugBurn { get; set; } // TMPDEBUG
+    internal static int Bowtie2DebugBurn1 { get; set; } // TMPDEBUG
+    internal static string Bowtie2DebugLast { get; set; } = ""; // TMPDEBUG
     private static bool RedundantAln(HeuristicRead st, GappedHit aln)
     {
         foreach (long key in RedundancyKeys(aln))
@@ -892,11 +900,27 @@ public static partial class SequenceAssembler
         st.Pair?.EntryTighten(st, h);
         int L = st.L, maxelt = h.MaxIterations;
         long neltTotal = 0;
+        // prioritizeSATups (seedmms == 0): a seed hit lying inside the extended boundaries of a hit already processed for this read (rank order, same strand),
+        // whose range is at least as large, is skipped (nrange--, nelt -= sz); every kept hit records its own extended boundaries.
+        var kept = new List<HeuristicSeedHit>(hits.Count);
         foreach (var hit in hits)
         {
-            neltTotal += hit.Size;
+            var ranges = hit.Fw ? st.ExRangeFw : st.ExRangeRc;
+            bool skip = false;
+            foreach (var (off, len, sz) in ranges)
+            {
+                if (off <= hit.ReadOffset && off + len >= hit.ReadOffset + hit.SeedLen && hit.Size <= sz) { skip = true; break; }
+            }
+
+            if (skip) continue;
             ExtensionLengths(index, st, hit);
+            if (hit.Left > 0 || hit.Right > 0)
+                ranges.Add((hit.ReadOffset - (hit.Fw ? hit.Left : hit.Right), hit.SeedLen + hit.Left + hit.Right, hit.Size));
+            neltTotal += hit.Size;
+            kept.Add(hit);
         }
+
+        hits = kept;
 
         var sat = hits.OrderBy(s => s.Size).ThenBy(s => s.Lo).ThenBy(s => s.OffIdx).ThenBy(s => s.ReadOffset).ThenBy(s => s.SeedLen)
             .ThenBy(s => s.Fw ? 0 : 1).ToList();

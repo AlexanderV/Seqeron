@@ -153,6 +153,24 @@ public class SequenceAssembler_AssemblersRealBinary_R10WP8_Tests
         Assert.That(identical, Is.EqualTo(7));
     }
 
+    /// <summary>
+    /// F903 follow-up (R10-WP18): <see cref="GenomeAssemblyAnalyzer.NucmerOptions.ShadowScanIncludesFirstAlignment"/> = true is MUMmer 3.23 `isShadowedCluster`
+    /// (`Aip >= Alignments.begin()`, opened in the 3.23 source; 4.0.1 uses `Aip != Alignments.cbegin()`): the delta file is byte-equal to real nucmer 3.23 on 8/8 cases.
+    /// </summary>
+    [Test]
+    public void Nucmer_DeltaFile_Mummer323ShadowScan_EqualsRealNucmerOnAllCases()
+    {
+        var rows = Rows("nucmer");
+        var opts = new GenomeAssemblyAnalyzer.NucmerOptions { ShadowScanIncludesFirstAlignment = true };
+        foreach (var r in rows)
+        {
+            var al = GenomeAssemblyAnalyzer.NucmerAlign([("ref", r.GetProperty("ref").GetString()!)], [("qry", r.GetProperty("qry").GetString()!)], opts);
+            string delta = GenomeAssemblyAnalyzer.FormatDelta(al, "ref.fa", "qry.fa");
+            string body = string.Join("\n", delta.Split('\n').Skip(1)).TrimEnd('\n');
+            Assert.That(body, Is.EqualTo(r.GetProperty("delta").GetString()!.TrimEnd('\n')), r.GetProperty("name").GetString());
+        }
+    }
+
     /// <summary>F902: `bwa aln -q Q` + `samse` (trimmed length = aligned length of an exact-copy read) equals QualityTrimReads with BWA's 35-base floor, 900/900 (300 reads x Q 10, 20, 30).</summary>
     [Test]
     public void BwaTrim_TrimmedLengths_EqualRealBwaAln()

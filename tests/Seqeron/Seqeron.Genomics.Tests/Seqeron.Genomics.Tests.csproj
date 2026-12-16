@@ -105,6 +105,9 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r7_rcc_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\spades_r7_mfec_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\spades_r9_gapcloser_oracle.jsonl" />
+    <!-- ASSEMBLY-DBG-001 R11-WP13 (F920-F929): SPAdes PairInfoCount oracle (tools/review/oracles/B10/spades_pairinfo_oracle.py) and real spades 3.15.5 rows (tools/review/oracles/B10/spades_paired_real.py). -->
+    <EmbeddedResource Include="TestData\Assembly\spades_r11_pairinfo_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r11_real_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />
@@ -160,6 +163,9 @@
     <EmbeddedResource Include="TestData\Assembly\velvet_nodes_oracle_r10.jsonl" />
     <!-- ASSEMBLY-DBG-001 (B10 R9-WP1, F760-F769): faithful Pebble on the Velvet node graph vs the earlier sequence model (tools/review/oracles/B10/pebble_ext_oracle.py faithful). -->
     <EmbeddedResource Include="TestData\Assembly\velvet_pebble_faithful_oracle.jsonl" />
+    <!-- ASSEMBLY-DBG-001 (B10 R10-WP16..17, F950-F969): real velveth/velvetg 1.2.10 rows (tools/review/oracles/B10/velvet_remainder_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\velvet_remainder_real_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_mask_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />

@@ -152,6 +152,12 @@ public sealed record SpadesSimplificationOptions
     /// <summary><c>complex_tc.condition</c> (default <c>"{ tc_lb 3.5 }"</c>): only its largest length bound (longest allowed path of the tip) is used.</summary>
     public string ComplexTipCondition { get; init; } = "{ tc_lb 3.5 }";
 
+    /// <summary>
+    /// Per-k configuration of the <c>spades.py</c> driver (<c>spades_iteration_stage.py</c>, default true): <c>gap_closer_enable</c> is true only for the last k and for k &gt;= 55 (and with it the early tip clipper is allowed when it is false),
+    /// <c>correct_mismatches</c> is turned off for every non-final k. False = every k alike (the behaviour of <c>spades-core</c> run directly with one config).
+    /// </summary>
+    public bool DriverIterationSettings { get; init; } = true;
+
     /// <summary>The <c>gap_closer</c> block / <c>gap_closer_enable</c> (defaults of <c>config.info</c>); acts only when a <see cref="SpadesPairedLibrary"/> is passed to the assembly.</summary>
     public SpadesGapCloserOptions GapCloser { get; init; } = new();
 }
@@ -213,7 +219,14 @@ public static partial class SequenceAssembler
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     public static AssemblyResult AssembleDeBruijnSpades(
         IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, double? coverageBound = null, double? meanCoverage = null,
-        bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null)
+        bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
+        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null)
+        => AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries).Result;
+
+    private static (AssemblyResult Result, SpadesRun? Run) AssembleSpadesCore(
+        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage,
+        bool careful, int minContigLength, SpadesSimplificationOptions? options, SpadesPairedLibrary? pairedLibrary,
+        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries)
     {
         ArgumentNullException.ThrowIfNull(kSizes);
         if (kSizes.Count == 0)
@@ -237,19 +250,7 @@ public static partial class SequenceAssembler
             throw new ArgumentOutOfRangeException(nameof(options), "gap_closer.weight_threshold must not be NaN.");
         if (options.GapCloser.BeforeRawSimplify && options.GapCloser.BeforeSimplify)
             throw new ArgumentOutOfRangeException(nameof(options), "gap_closer.before_raw_simplify and gap_closer.before_simplify are mutually exclusive (pipeline.cpp VERIFY).");
-        if (pairedLibrary != null)
-        {
-            if (!(pairedLibrary.InsertSize > 0) || double.IsInfinity(pairedLibrary.InsertSize))
-                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), pairedLibrary.InsertSize, "The insert size must be positive.");
-            if (!(pairedLibrary.InsertSizeDeviation >= 0) || double.IsInfinity(pairedLibrary.InsertSizeDeviation))
-                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), pairedLibrary.InsertSizeDeviation, "The insert size deviation must not be negative.");
-            if (!Enum.IsDefined(pairedLibrary.Orientation))
-                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), pairedLibrary.Orientation, "Unknown library orientation.");
-            if (pairedLibrary.Pairs != null)
-                foreach (var (a, b) in pairedLibrary.Pairs)
-                    if (a < 0 || b < 0 || a >= (reads?.Count ?? 0) || b >= (reads?.Count ?? 0))
-                        throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A pair refers to a read that does not exist.");
-        }
+        var libraries = CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0);
 
         ArgumentOutOfRangeException.ThrowIfLessThan(options.BulgeBufferSize, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(options.BulgeBufferCoverageDifference);
@@ -326,21 +327,44 @@ public static partial class SequenceAssembler
             }
         }
         if (reads == null || reads.Count == 0)
-            return new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
+            return (new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), null);
 
         var folded = new List<string>(reads.Count);
         foreach (string? read in reads)
             folded.Add(read == null ? string.Empty : FoldToAcgt(read));
 
+        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries);
+        var contigs = run.Contigs;
+
+        var kept = contigs.Where(c => c.Length >= minContigLength)
+            .Select(c => string.CompareOrdinal(c, ReverseComplement(c)) <= 0 ? c : ReverseComplement(c))
+            .OrderBy(c => c, StringComparer.Ordinal).ToList();
+        return (CalculateStats(kept, reads.Count, CountReadsInContigs(folded, kept, kSizes[^1], true)), run);
+    }
+
+    /// <summary>The final graph of a SPAdes k iteration run (the graph after <c>MismatchCorrection</c> of the last k) with the contigs of the last iteration and the read data the paired stages need.</summary>
+    private sealed record SpadesRun(IReadOnlyList<string> Contigs, SpadesGraph? Graph, IReadOnlyList<SpadesReadPairs>? ReadPairs, int ReadLength, int LastK);
+
+    /// <summary>
+    /// The k loop of <c>spades.py</c> over <c>spades-core</c> (<c>spades_iteration_stage.py</c>): per k the config substitutions of the driver are applied:
+    /// <c>gap_closer_enable = last_one or K &gt;= 55</c> (<c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c>; it also gates the early tip clipper), <c>correct_mismatches</c> only for the last k,
+    /// <c>main_iteration</c> for the last k; <see cref="SpadesSimplificationOptions.DriverIterationSettings"/> = false restores the earlier behaviour (every k alike).
+    /// </summary>
+    private static SpadesRun RunSpadesIterations(
+        IReadOnlyList<string> folded, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage, bool careful,
+        SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries)
+    {
         var cfg = SpadesConfig.Create(careful, options);
-        var readPairs = BuildSpadesReadPairs(folded, pairedLibrary);
-        var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, SpadesReadPairs)?)null;
+        var readPairs = BuildSpadesReadPairs(folded, libraries);
+        var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
         int readLength = folded.Max(r => r.Length);
         int nonEmpty = folded.Count(r => r.Length > 0);
         double averageReadLength = nonEmpty == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
         IReadOnlyList<string> contigs = Array.Empty<string>();
+        SpadesGraph? graph = null;
         for (int i = 0; i < kSizes.Count; i++)
         {
+            bool last = i == kSizes.Count - 1;
             var counts = CountCanonicalKPlusOneMers(folded, kSizes[i]);
             double ecBound = coverageBound ?? 0, mean = meanCoverage ?? 0, trusted = 0;
             if (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold)
@@ -352,19 +376,21 @@ public static partial class SequenceAssembler
                 trusted = fit.TrustedBound;
             }
 
-            int? earlyBound = options.EarlyTipClipper && gapCloser == null ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
-            var graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound);
-            graph.Simplify(readLength, i == kSizes.Count - 1, ecBound, mean, trusted, cfg, gapCloser);
-            if (options.CorrectMismatches)
+            bool driver = options.DriverIterationSettings;
+            var gapCloserK = gapCloser is { } && (!driver || last || kSizes[i] >= SpadesGapCloserEnableMinK) ? gapCloser : null;
+            int? earlyBound = options.EarlyTipClipper && gapCloserK == null ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
+            graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound);
+            graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK);
+            if (options.CorrectMismatches && (!driver || last))
                 graph.CorrectMismatches(folded);
             contigs = graph.CanonicalEdgeSequences();
         }
 
-        var kept = contigs.Where(c => c.Length >= minContigLength)
-            .Select(c => string.CompareOrdinal(c, ReverseComplement(c)) <= 0 ? c : ReverseComplement(c))
-            .OrderBy(c => c, StringComparer.Ordinal).ToList();
-        return CalculateStats(kept, reads.Count, CountReadsInContigs(folded, kept, kSizes[^1], true));
+        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]);
     }
+
+    /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>
+    private const int SpadesGapCloserEnableMinK = 55;
 
     private static Dictionary<string, long> CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k)
     {
@@ -1649,7 +1675,7 @@ public static partial class SequenceAssembler
 
         // ------------------------------------------------------------ pipeline
         public void Simplify(int readLength, bool mainIteration, double ecBound, double meanCoverage, double trustedBound, SpadesConfig cfg,
-            (SpadesGapCloserOptions Options, SpadesReadPairs Library)? gapCloser = null)
+            (SpadesGapCloserOptions Options, IReadOnlyList<SpadesReadPairs> Library)? gapCloser = null)
         {
             int k = _k, rl = readLength;
             T Track<T>(T a) where T : PersistentAlgo

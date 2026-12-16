@@ -489,3 +489,27 @@ The "Not modelled" lines above that name features with later F-entries carry a "
 `SequenceAssembler_AssemblersRealBinary_R10WP8_Tests` (oracle `tools/review/oracles/B10/assemblers_real_oracle.py`, frozen `assemblers_real_oracle.jsonl`): `Velvet_Contigs_EqualRealVelvetg` (16 assemblies, F880), `Velvet_UniqueReadEndStretch_IsNotAContig` (196-base contig of the 200-base genome, F880/F711), `IdbaUd_Contigs_EqualRealIdbaUd` (4, F890), `Spades_AssemblyGraphContigs_EqualRealBeforeRr` (4; the corpus also holds the real final contigs, which differ where PathExtend merges repeats - open A22-4, F870).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP8..WP10).
 **Open (DOABLE):** SPAdes repeat resolution / PathExtend (F870, A22-4); `velvetNodeContigs = false` keeps its documented k-mer route (stretches seen once at a read end).
+
+
+## R10-WP16..17 tests (2026-12-16): Velvet remainder against real velveth/velvetg 1.2.10 (F950-F959)
+
+Oracle: `tools/review/oracles/B10/velvet_remainder_real_oracle.py` (real binaries, frozen `velvet_remainder_real_oracle.jsonl`) and `tools/review/oracles/B10/velvet_mask_oracle.py` (independent Python transcription of `lowCoverageRegions` / the lower-case walk, frozen `velvet_mask_oracle.jsonl`, additive embedded resources of `Seqeron.Genomics.Tests.csproj`).
+
+| Test (`SequenceAssembler_VelvetRemainder_R10WP16_Tests`) | Asserts |
+|---|---|
+| `VelvethHashLength_MatchesRunC` (7 cases) | k > 31 -> 31, even k -> k-1 (`run.c`) (F950) |
+| `EvenK_WithVelvethHashLength_EqualsRealVelvetg` | 12 real assemblies with an even hash length (k 14-32, no cut-off / 2 / auto) equal `AssembleDeBruijn(..., velvethHashLength: true)` (F950) |
+| `LoneRead_IsNoContig_AsRealVelvetg` | 5 lone reads: real velvetg writes no contig, the default node route agrees, the k-mer route (`velvetNodeContigs: false`, no tip clipping) keeps it where the read is at least 2k - 1 long (F951) |
+| `Pebble_Contigs_EqualRealVelvetg_IgnoringCase` | 24 paired assemblies (`-exp_cov auto -cov_cutoff 0 | auto`, `-ins_length`) equal real velvetg (F952; `-exp_cov auto` alone implies `-cov_cutoff auto`, so the oracle passes `-cov_cutoff 0` explicitly) |
+| `CoverageMask_EqualsRealVelvetg_LetterCase` | the same 24 with `-coverage_mask 0/1/2/3/5`: every letter's case equal (>= 10 masked contigs) (F953) |
+| `CoverageMask_Zero_KeepsUpperCase_AndNegativeThrows` | mask 0 = upper case; negative throws |
+| `LowCoverageRegions_EqualPythonTranscription_400Cases`, `LowCoverageRegions_DegenerateInputs` | regions and case mask equal the Python walk, 400 random interval sets (340 with a region) (F953) |
+| `LongReads_RockBand_EqualsRealVelvetg` | 30 `-long` assemblies (`-long_mult_cutoff` 1-3, `-long_cov_cutoff` none/1/2, `-cov_cutoff` 0/auto, exp_cov auto; 25 of the 30 differ from the same run without `-exp_cov`, so Rock Band / Pebble are active) (F954-F956) |
+| `LongReadsWithPairsAndMask_EqualRealVelvetg_LetterCase` | 30 `-long` + (20 with) `-shortPaired` + `-coverage_mask` 0-2 assemblies, case included (F955-F957) |
+| `LongRead_IsMarkersAndNoCoverage` | long reads add no node coverage, their marker lengths sum to at most the read's k-mer count |
+| `LongReads_NeedVelvetGraph_AndValidateArguments` | long reads on the string model throw; invalid cut-offs throw; the old Rock Band path is unchanged |
+| `LongCoverageCutoff_RemovesThinlyCoveredNodes` | `-long_cov_cutoff` removes nodes below it (every kept node >= cut-off), 0 keeps all |
+
+MCP (`Seqeron.Mcp.Alignment.Tests.VelvetRemainderToolsTests`): `AssembleDeBruijn_VelvethHashLength_DecrementsEvenK`, `ResolveRepeatsWithLongReads_NodeGraph_DelegatesToCore_WithExpCovAuto`, `ResolveRepeatsWithReadPairs_LongReadsAndCoverageMask_DelegateToCore`. Fuzz: `AssemblyVelvetRemainderFuzzTests`. Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP16..17).
+**Open (DOABLE):** `-reference` (reference sequences), `-longPaired` / `-ins_length_long`.
+
