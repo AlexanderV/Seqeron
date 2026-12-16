@@ -200,7 +200,7 @@ SUPPLY_FILES = {'n.fa': '>seqa first\nACGTACGTAGCTAGCTAGCATCGATCGATCGATCGACTAGCT
 REPLY_OK = {'integer', 'float', 'boolean', 'toggle', 'string', 'list', 'select', 'range', 'pattern', 'sequence', 'seqall', 'seqset', 'seqsetall', 'infile', 'features', 'outfile', 'seqout', 'seqoutall', 'seqoutset', 'align', 'report', 'featout', 'directory', 'codon', 'graph', 'xygraph'}
 INPUT_SEQ = {'sequence', 'seqall', 'seqset', 'seqsetall'}
 OUTPUT_NAMED = {'outfile', 'seqout', 'seqoutall', 'seqoutset', 'align', 'report', 'featout'}
-NEEDS_DATA = {'patmatmotifs'}
+NEEDS_DATA = {'patmatmotifs', 'newseq'}              # patmatmotifs reads the PROSITE data of the installation; newseq with an unset -name (row WP112w)
 OUTPUT_ALL = OUTPUT_NAMED | {'align', 'report', 'featout', 'graph', 'xygraph'}
 
 
@@ -235,18 +235,37 @@ def supply(rnd, e):
         return None                                  # a value out of the limits of an expression: the range warnings of the items (row WP112w)
     if t == 'integer':
         d = a.get('default', '')
-        return ['-' + name, d if d.lstrip('-').isdigit() else '1']
+        v = int(d) if d.lstrip('-').isdigit() else 1
+        for key, pick in (('minimum', max), ('maximum', min)):
+            lim = a.get(key, '')
+            if lim.lstrip('-').isdigit():
+                v = pick(v, int(lim))
+        return ['-' + name, str(v)]
     if t == 'float':
         d = a.get('default', '')
         try:
-            float(d)
-            return ['-' + name, d]
+            v = float(d)
         except ValueError:
-            return ['-' + name, '1.5']
+            v = 1.5
+        for key, pick in (('minimum', max), ('maximum', min)):
+            try:
+                v = pick(v, float(a.get(key, '')))
+            except ValueError:
+                pass
+        return ['-' + name, repr(v)]
     if t in ('boolean', 'toggle'):
         return [rnd.choice(['-' + name, '-no' + name])]
     if t == 'string':
-        return ['-' + name, a['default']] if a.get('default') and '$(' not in a['default'] and '@(' not in a['default'] else (None if a.get('minlength') or a.get('pattern') else ['-' + name, 'abc'])
+        d = a.get('default', '')
+        if '$(' in d or '@(' in d or a.get('pattern'):
+            return None
+        v = d if d else 'abc'
+        lo, hi = a.get('minlength', ''), a.get('maxlength', '')
+        if len(v) < (int(lo) if lo.isdigit() else 0):
+            v = 'a' * int(lo)
+        if hi.isdigit() and len(v) > int(hi):
+            v = v[:int(hi)]
+        return ['-' + name, v] if v else None
     if t in ('list', 'select'):
         first = (a.get('values') or a.get('value') or '').split(a.get('delimiter') or ';')[0].split(a.get('codedelimiter') or ':')[0].strip()
         return ['-' + name, first] if first and '$(' not in first else None
@@ -301,7 +320,87 @@ def gen_prompt(rnd, i, gdir, progs):
     return args, files, {'prog': prog, 'auto': False, 'acdroot': True}
 
 
-GROUPS = {'acdhelp': gen_help, 'acdprompt': gen_prompt}
+SRC_KINDS = {'boolean', 'toggle', 'integer', 'float', 'string', 'list'}
+SEQ_ATTRS = ['', '', 'begin', 'end', 'length', 'protein', 'nucleic', 'name', 'usa', 'default', 'isdefined', 'type']
+GENERAL = {'auto', 'stdout', 'filter', 'options', 'debug', 'verbose', 'help', 'warning', 'error', 'fatal', 'die', 'version'}
+SRC_ATTRS = ['', '', '', 'default', 'default', 'information', 'minimum', 'maximum', 'isdefined', 'standard', 'additional', 'parameter', 'type', 'prompt']
+
+
+def gen_attr(rnd, i, gdir, progs):
+    """a prompt run whose ACD file refers to the values and the attributes of the items in front of the prompted item: $(item), $(item.default), $(item.minimum) ..., variable: items (B09 WP112u, R15-12t2)"""
+    prog = progs[i % len(progs)]
+    j = i // len(progs)
+    flags = [['-noauto'], ['-options'], [], ['-noauto', '-options']][j % 4]
+    options = '-options' in flags
+    state = {}
+
+    def mutate(rnd, entries):
+        items = items_of(entries)
+        args = list(flags)
+        sources = []
+        target = None
+        for e in items:
+            if e['name'] in GENERAL:
+                continue
+            if not required(e, options):
+                if e['kind'] in SRC_KINDS and '$(' not in dict(e['attrs']).get('default', '') and '@(' not in dict(e['attrs']).get('default', ''):
+                    sources.append(e)
+                if rnd.random() < 0.3 and e['kind'] in SRC_KINDS:
+                    s = supply(rnd, e)
+                    args += s or []
+                continue
+            s = supply(rnd, e)
+            if s is not None and rnd.random() < 0.85:
+                args += s
+                if e['kind'] in SRC_KINDS or e['kind'] in ('sequence', 'seqall', 'seqset'):
+                    sources.append(e)
+                continue
+            target = e
+            break
+        state['args'] = args
+        if target is None and prog in NEEDS_DATA:
+            state['args'] = list(flags)
+            return entries
+        if target is not None and target['kind'] not in REPLY_OK:
+            state['args'] = list(flags)               # a prompt of a type whose reply default the port does not make (row WP112w): no references here
+            return entries
+        if target is None or not sources:
+            return entries
+        attrs = [(k, v) for k, v in target['attrs']]
+        names = [k for k, _ in attrs]
+        refs = []
+        for _ in range(rnd.randint(1, 3)):
+            src = rnd.choice(sources)
+            att = rnd.choice(SEQ_ATTRS + (['count', 'totweight'] if src['kind'] == 'seqset' else []) if src['kind'] in ('sequence', 'seqall', 'seqset') else SRC_ATTRS + (['length'] if src['kind'] == 'string' else []))
+            refs.append('$(%s%s)' % (src['name'], '.' + att if att else ''))
+        var = None
+        if rnd.random() < 0.3:
+            var = 'v' + A.word(rnd) + 'x'
+            refs.append('$(%s)' % var)
+        words = [A.word(rnd) for _ in range(len(refs) + 1)]
+        text = ' '.join(w + ' ' + r for w, r in zip(words, refs)) + ' ' + words[-1]
+        where = rnd.choice(['prompt', 'prompt', 'information', 'default'])
+        if where == 'default' and (target['kind'] not in ('integer', 'float', 'string') or 'default' in names):
+            where = 'prompt'
+        if where == 'default':
+            text = refs[0]
+        attrs = [(k, v) for k, v in attrs if k != where]
+        attrs.append((where, text))
+        target['attrs'] = attrs
+        out = []
+        for e in entries:
+            if var is not None and e is target:
+                out.append({'kind': 'variable', 'name': var, 'attrs': [], 'value': A.prose(rnd, 1, 3)})
+            out.append(e)
+        return out
+
+    files, entries = A.synth(rnd, prog, p_flip=rnd.choice([0.0, 0.0, 0.1]), p_code=0.05, p_prompt=0.35, mutate=mutate)
+    for f, text in SUPPLY_FILES.items():
+        files[f] = text
+    return state['args'], files, {'prog': prog, 'auto': False, 'acdroot': True}
+
+
+GROUPS = {'acdhelp': gen_help, 'acdprompt': gen_prompt, 'acdattr': gen_attr}
 
 
 def run_group(group, family, out, per_program, seed):
