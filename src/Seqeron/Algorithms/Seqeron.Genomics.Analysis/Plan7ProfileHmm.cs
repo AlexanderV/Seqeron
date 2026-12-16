@@ -496,6 +496,11 @@ public sealed partial class Plan7ProfileHmm
     /// hmmsearch to within single-precision rounding for a well-resolved single-domain target (the
     /// dominant case). See the algorithm doc for the residual.
     /// </para>
+    /// <para>
+    /// This is the whole-sequence-null2 approximation. The score <c>hmmsearch</c> reports (and the one the BUSCO / profile-completeness callers use) is
+    /// <see cref="SearchSequence"/> (<c>BitScore</c> = <c>max(seq_score, sum_score)</c>) / <see cref="HmmSearchSequenceBitScore"/> (envelope null2): on the
+    /// real hmmsearch 3.4 corpus it is within the 0.1-bit rounding of the tblout column on 153 of 163 sequences, this method on 101 (R10-WP18, F982).
+    /// </para>
     /// </remarks>
     /// <returns>The null2-corrected per-sequence bit score (may be negative).</returns>
     public double HmmSearchBitScore(string sequence)

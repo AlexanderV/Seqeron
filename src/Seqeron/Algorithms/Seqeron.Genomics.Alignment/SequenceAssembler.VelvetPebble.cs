@@ -10,7 +10,7 @@ public static partial class SequenceAssembler
     /// <c>estimateMissingInsertLengths</c>, <c>projectFromNode</c> into the splay trees, <c>splayToList</c>, <c>removeUnreliableConnections</c>) and is then kept up to date
     /// <i>incrementally</i> while nodes are absorbed (<c>recenterNode</c>, <c>recenterLocalScaffold</c>, <c>absorbExtensionInScaffold</c>); the walk
     /// (<c>markInterestingNodes</c>, <c>findOppositeNode</c>, <c>pathIsClear</c>, <c>pushNeighbours</c>) changes the graph itself (descriptors, arcs, read starts, gap markers).
-    /// Single-precision connection fields, integer divisions and the iteration order of the connection lists are those of the C text. Long reads (passage markers) do not exist here.
+    /// Single-precision connection fields, integer divisions and the iteration order of the connection lists are those of the C text. Long-read passage markers (R10-WP16) are handled as in <c>scaffold.c</c> / <c>shortReadPairs.c</c>: <c>projectFromLongRead</c>, <c>concatenateLongReads</c>, <c>adjustLongReads</c>; paired long reads (<c>-longPaired</c>) are not modelled.
     /// </summary>
     internal sealed class VelvetPebble
     {
@@ -119,6 +119,28 @@ public static partial class SequenceAssembler
                     continue;
                 foreach (var marker in array)
                     (_readNodes[marker.ReadId] ??= new()).Add((id, marker.Position, marker.Offset));
+            }
+
+            // computePartialReadToNodeMappingLong: a long read is listed once per node it has a (forward) marker on; a second marker on the same node blurs the entry
+            for (int id = -_n; id <= _n; id++)
+            {
+                var node = _g.GetNode(id);
+                if (id == 0 || node == null)
+                    continue;
+                var seen = new HashSet<int>();
+                for (var marker = node.Marker; marker != null; marker = marker.NextInNode)
+                {
+                    int readIndex = marker.SequenceId;
+                    if (readIndex <= 0)
+                        continue;
+                    if (!seen.Add(readIndex))
+                    {
+                        var list = _readNodes[readIndex]!;
+                        list[^1] = (list[^1].Node, -1, -1);
+                    }
+                    else
+                        (_readNodes[readIndex] ??= new()).Add((id, GetStartOffset(marker), marker.Start));
+                }
             }
         }
 
@@ -529,14 +551,33 @@ public static partial class SequenceAssembler
             if (nodeId == 0 || node == null || !node.Unique)
                 return;
             var array = _g.GetNodeReads(node);
-            if (array == null)
-                return;
-            foreach (var marker in array)
+            if (array != null)
             {
-                if (_s.Dubious.Length >= marker.ReadId && _s.Dubious[marker.ReadId - 1])
-                    continue;
-                ProjectFromShortRead(node, marker, doMatePairs, thisCat);
+                foreach (var marker in array)
+                {
+                    if (_s.Dubious.Length >= marker.ReadId && _s.Dubious[marker.ReadId - 1])
+                        continue;
+                    ProjectFromShortRead(node, marker, doMatePairs, thisCat);
+                }
             }
+
+            if (!doMatePairs)
+                for (var marker = node.Marker; marker != null; marker = marker.NextInNode)
+                    if (marker.SequenceId > 0)
+                        ProjectFromLongRead(node, marker);
+        }
+
+        /// <summary><c>projectFromLongRead</c>: the single-read connections of a long read (its pairs are not modelled: long reads are unpaired here).</summary>
+        private void ProjectFromLongRead(Node node, Marker marker)
+        {
+            int readIndex = marker.SequenceId;
+            long position = GetStartOffset(marker);
+            long offset = marker.Start;
+            long length = _g.SequenceLengths[readIndex - 1];
+            var occurrences = Occurrences(readIndex);
+            if (_s.SingleReads && occurrences.Count > 1 && position > 0)
+                foreach (var occurrence in occurrences)
+                    ProjectFromSingleRead(node, occurrence, position, offset, length);
         }
 
         private void ComputeNodeToNodeMappings()
@@ -1076,6 +1117,99 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary><c>adjustLongReads</c> (<c>shortReadPairs.c</c>): every marker of the node ends further from the node end by <paramref name="nodeLength"/>.</summary>
+        private static void AdjustLongReads(Node target, long nodeLength)
+        {
+            for (var marker = target.Marker; marker != null; marker = marker.NextInNode)
+                IncrementFinishOffset(marker, nodeLength);
+        }
+
+        private static bool GoesToNode(Marker marker, Node node)
+        {
+            var start = marker.Node;
+            for (var current = GetNextInSequence(marker); current != null; current = GetNextInSequence(current))
+            {
+                if (current.Node == node)
+                    return true;
+                if (current.Node == start)
+                    continue;
+                if (current.Node!.Unique)
+                    return false;
+            }
+
+            return false;
+        }
+
+        private static bool ComesFromNode(Marker marker, Node node)
+        {
+            var source = marker.Twin.Node;
+            var target = node.Twin;
+            for (var current = GetNextInSequence(marker.Twin); current != null; current = GetNextInSequence(current))
+            {
+                if (current.Node == target)
+                    return true;
+                if (current.Node == source)
+                    continue;
+                if (current.Node!.Unique)
+                    return false;
+            }
+
+            return false;
+        }
+
+        /// <summary><c>reconnectPassageMarker</c>: the read comes back to <paramref name="node"/> through the absorbed stretch, so the markers in between are joined into the one of <paramref name="node"/> (<paramref name="ptr"/> is the caller's loop cursor).</summary>
+        private static void ReconnectPassageMarker(Marker marker, Node node, ref Marker? ptr)
+        {
+            var next = GetNextInSequence(marker);
+            var current = marker;
+            while (current.Node != node)
+                current = GetPreviousInSequence(current)!;
+
+            SetPreviousInSequence(current, next);
+            ConcatenatePassageMarkers(current, marker);
+
+            // Removing node and all intermediaries
+            while (marker != current)
+            {
+                var previous = GetPreviousInSequence(marker)!;
+                if (ptr == marker || ptr == marker.Twin)
+                    ptr = ptr!.NextInNode;
+                SetNextInSequence(marker, null);
+                SetPreviousInSequence(null, marker);
+                DestroyPassageMarker(marker);
+                marker = previous;
+            }
+        }
+
+        /// <summary><c>concatenateLongReads</c> (<c>shortReadPairs.c</c>): the long-read markers of the absorbed <paramref name="candidate"/> are handed to <paramref name="node"/>.</summary>
+        private static void ConcatenateLongReads(Node node, Node candidate)
+        {
+            // Passage marker management in node
+            for (var marker = node.Marker; marker != null; marker = marker.NextInNode)
+            {
+                if (!GoesToNode(marker, candidate))
+                    IncrementFinishOffset(marker, candidate.Length);
+            }
+
+            // Swapping new born passage markers from candidate to node
+            Marker? tmp;
+            for (var marker = candidate.Marker; marker != null; marker = tmp)
+            {
+                tmp = marker.NextInNode;
+                if (!ComesFromNode(marker, node))
+                {
+                    ExtractPassageMarker(marker);
+                    IncrementStartOffset(marker, node.Length);
+                    TransposePassageMarker(marker, node);
+                    IncrementFinishOffset(marker.Twin, node.Length);
+                }
+                else
+                {
+                    ReconnectPassageMarker(marker, node, ref tmp);
+                }
+            }
+        }
+
         private bool PushNeighbours(Node node, Node? oppositeNode, long distance)
         {
             long oldLength = node.Length;
@@ -1087,6 +1221,7 @@ public static partial class SequenceAssembler
                     if (candidate.Unique)
                     {
                         _g.ConcatenateReadStarts(node, candidate);
+                        ConcatenateLongReads(node, candidate);
                         AbsorbExtension(node, candidate);
                         RecenterNode(node, oldLength);
                         RecenterLocalScaffold(node, oldLength);
@@ -1098,6 +1233,7 @@ public static partial class SequenceAssembler
                     }
 
                     AdjustShortReads(node, candidate.Length);
+                    AdjustLongReads(node, candidate.Length);
                     AbsorbExtension(node, candidate);
                 }
             }
@@ -1108,8 +1244,10 @@ public static partial class SequenceAssembler
                 distance -= oppositeNode.Length / 2;
                 long gap = distance > 10 ? distance : 10;
                 AdjustShortReads(node, gap);
+                AdjustLongReads(node, gap);
                 _g.AppendGap(node, gap);
                 _g.ConcatenateReadStarts(node, oppositeNode);
+                ConcatenateLongReads(node, oppositeNode);
                 AbsorbExtension(node, oppositeNode);
                 RecenterNode(node, oldLength);
                 RecenterLocalScaffold(node, oldLength);

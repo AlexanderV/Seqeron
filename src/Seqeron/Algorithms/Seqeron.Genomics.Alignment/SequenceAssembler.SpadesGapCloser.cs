@@ -67,9 +67,38 @@ public static partial class SequenceAssembler
     /// <summary>The mate pairs of a paired library as sequences on one strand (the reads after the <c>OrientationChanger</c>).</summary>
     private sealed record SpadesReadPairs(IReadOnlyList<(string First, string Second)> Pairs);
 
-    private static SpadesReadPairs? BuildSpadesReadPairs(IReadOnlyList<string> folded, SpadesPairedLibrary? library)
+    /// <summary>The libraries of one assembly call, validated: the first <paramref name="pairedLibrary"/> followed by <paramref name="additionalPairedLibraries"/> (the order of <c>--pe1</c>, <c>--pe2</c>, ...).</summary>
+    private static IReadOnlyList<SpadesPairedLibrary> CollectSpadesLibraries(
+        SpadesPairedLibrary? pairedLibrary, IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, int readCount)
     {
-        if (library == null) return null;
+        var libraries = new List<SpadesPairedLibrary>();
+        if (pairedLibrary != null) libraries.Add(pairedLibrary);
+        if (additionalPairedLibraries != null)
+        {
+            foreach (var extra in additionalPairedLibraries)
+                libraries.Add(extra ?? throw new ArgumentException("A paired library must not be null.", nameof(additionalPairedLibraries)));
+        }
+
+        foreach (var library in libraries)
+        {
+            if (!(library.InsertSize > 0) || double.IsInfinity(library.InsertSize))
+                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.InsertSize, "The insert size must be positive.");
+            if (!(library.InsertSizeDeviation >= 0) || double.IsInfinity(library.InsertSizeDeviation))
+                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.InsertSizeDeviation, "The insert size deviation must not be negative.");
+            if (!Enum.IsDefined(library.Orientation))
+                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.Orientation, "Unknown library orientation.");
+            if (library.Pairs != null)
+                foreach (var (a, b) in library.Pairs)
+                    if (a < 0 || b < 0 || a >= readCount || b >= readCount)
+                        throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A pair refers to a read that does not exist.");
+        }
+
+        return libraries;
+    }
+
+    /// <summary>One library as mate pairs on one strand (the reads after the <c>OrientationChanger</c>).</summary>
+    private static SpadesReadPairs BuildSpadesReadPairs(IReadOnlyList<string> folded, SpadesPairedLibrary library)
+    {
         bool rcLeft = library.Orientation is SpadesLibraryOrientation.ReverseForward or SpadesLibraryOrientation.ReverseReverse;
         bool rcRight = library.Orientation is SpadesLibraryOrientation.ForwardReverse or SpadesLibraryOrientation.ReverseReverse;
         var pairs = new List<(string, string)>();
@@ -87,6 +116,9 @@ public static partial class SequenceAssembler
         return new SpadesReadPairs(pairs);
     }
 
+    private static IReadOnlyList<SpadesReadPairs>? BuildSpadesReadPairs(IReadOnlyList<string> folded, IReadOnlyList<SpadesPairedLibrary> libraries)
+        => libraries.Count == 0 ? null : libraries.Select(l => BuildSpadesReadPairs(folded, l)).ToList();
+
     private sealed partial class SpadesGraph
     {
         /// <summary>
@@ -95,7 +127,14 @@ public static partial class SequenceAssembler
         /// conjugate strand) into the neighbourhood of a dead-start tip (<c>ProcessPairedRead</c>, mapped by the <c>BasicSequenceMapper</c> over an index of the tip-area edges only),
         /// and <c>GapCloser::CloseShortGaps</c>.
         /// </summary>
-        public void CloseGaps(SpadesGapCloserOptions o, SpadesReadPairs library)
+        public void CloseGaps(SpadesGapCloserOptions o, IReadOnlyList<SpadesReadPairs> libraries)
+        {
+            // GapClosing::run: the stage loops over the paired-end libraries in order; the tip paired index is cleared per library (StartProcessLibrary) and the gaps are closed after every library
+            foreach (var library in libraries)
+                CloseGaps(o, library);
+        }
+
+        private void CloseGaps(SpadesGapCloserOptions o, SpadesReadPairs library)
         {
             int k = _k, k1 = _k + 1;
             var tipMap = PrepareTipMap(o.MaxDistToTip);

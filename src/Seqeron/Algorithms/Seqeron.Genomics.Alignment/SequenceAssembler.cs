@@ -126,6 +126,22 @@ public static partial class SequenceAssembler
     /// </summary>
     public static int VelvetDefaultMinContigLength(int k) => 2 * k - 1;
 
+    /// <summary>Velvet <c>MAXKMERLENGTH</c> of the default build (<c>Makefile</c> <c>MAXKMERLENGTH=31</c>; the Debian/apt binary 1.2.10 as well).</summary>
+    public const int VelvetMaxKmerLength = 31;
+
+    /// <summary>
+    /// The hash length <c>velveth</c> actually uses (<c>run.c</c>): a value above <see cref="VelvetMaxKmerLength"/> is reduced to it
+    /// ("Velvet can't handle k-mers as long as ..."), then an even value is decremented ("Velvet can't work with even length k-mers ... We'll use k-1").
+    /// </summary>
+    public static int VelvethHashLength(int k)
+    {
+        if (k > VelvetMaxKmerLength)
+            k = VelvetMaxKmerLength;
+        if (k > 0 && k % 2 == 0)
+            k--;
+        return k;
+    }
+
     /// <summary>
     /// The default assembly parameters: every member <c>null</c>, i.e. each assembler's own default
     /// (<see cref="AssemblyParameters.ResolveOlc"/>, <see cref="AssemblyParameters.ResolveStringGraph"/>,
@@ -328,7 +344,8 @@ public static partial class SequenceAssembler
     /// <c>clipTipsHard</c> - and the contigs are its nodes (<c>exportLongNodeSequences</c>, <c>expandNode</c>), exactly as <c>run2.c</c> does: Velvet has no other path, so this is the
     /// reference behaviour; arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are kept and the tip / cut-off stages act on the node graph. false = the earlier route
     /// that re-enters through the k-mer set (documented deviation): it loses those arcs and re-derives the nodes from k-mers, but it keeps the stretches of k-mers seen once at the end of
-    /// a read, for which Velvet makes no node (F711), so a lone read still assembles to itself. For even k (which Velvet does not accept) and without the read-order graph both settings use the k-mer route.</para>
+    /// a read, for which Velvet makes no node (F711), so a lone read still assembles to itself. Without the read-order graph both settings use the k-mer route.</para>
+    /// <para><b>Hash length.</b> <c>velveth</c> accepts any k but works with <see cref="VelvethHashLength"/>(k): a k above 31 is reduced to 31 and an even k is decremented (<c>run.c</c>: "Velvet can't work with even length k-mers ... We'll use k-1 instead"), so Velvet's node graph exists for every requested k. With <paramref name="velvethHashLength"/> = true (opt-in, default false = k exactly as given: the earlier behaviour, even k on the k-mer route) the requested k is replaced by that value before anything else runs, the default minimum contig length 2k − 1 included.</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -347,9 +364,13 @@ public static partial class SequenceAssembler
         bool arcsFromReadAdjacencyOnly = true,
         bool explicitTourBus = true,
         bool readOrderNodeNumbering = true,
-        bool velvetNodeContigs = true)
+        bool velvetNodeContigs = true,
+        bool velvethHashLength = false)
     {
-        var (k, minContigLength) = (parameters ?? DefaultParameters).ResolveDeBruijn();
+        var resolved = parameters ?? DefaultParameters;
+        if (velvethHashLength)
+            resolved = resolved with { KmerSize = VelvethHashLength(resolved.KmerSize ?? DeBruijnDefaultKmerSize) };
+        var (k, minContigLength) = resolved.ResolveDeBruijn();
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegative(minTipLength);
         ArgumentOutOfRangeException.ThrowIfNegative(maxBubbleLength);
@@ -440,7 +461,7 @@ public static partial class SequenceAssembler
     /// De Bruijn graph of a <b>k-mer composition</b> (Rosalind BA3K/BA3M; Compeau &amp; Pevzner ch. 3): the reads are
     /// the k-mers of the genome (e.g. reads of length k), and the graph's arcs are all (k-1)-overlaps of the k-mer set,
     /// not only those spanned by one read. Delegates to
-    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool)"/>
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool, bool)"/>
     /// with <c>arcsFromReadAdjacencyOnly: false</c> (the read-assembly default is Velvet's read-consecutive arcs,
     /// where reads of exactly k bases have no arcs). Single strand and no graph cleaning by default (the textbook model).
     /// </summary>

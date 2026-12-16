@@ -18,7 +18,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L335](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L335)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L352](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L352)
 
 ## Input Schema
 
@@ -40,6 +40,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 | `explicitTourBus` | boolean | No | Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true. (default: true) |
 | `readOrderNodeNumbering` | boolean | No | Velvet node numbering by read order (velveth roadmaps, preGraphConstruction.c, concatenatedPreGraph.c, graphReConstruction.c): the explicit Tour Bus runs on Velvet's own graph of the reads, so node ids and arc-list order (the heap tie order and the starting strand) are the read-order ones; stretches of k-mers seen once at the end of a read have no pre-node there and stay as they are. False = the unitig graph (node pair j = j-th spelling in ordinal order). Used with explicitTourBus, double-stranded read arcs. (default: true) |
 | `velvetNodeContigs` | boolean | No | Velvet keeps the assembly on its node graph after the Tour Bus (run2.c: concatenateGraph, clipTipsHard, -cov_cutoff = removeLowCoverageNodesAndDenounceDubiousReads, clipTipsHard) and reports the NODES as contigs (exportLongNodeSequences, expandNode), so arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are not lost. Default true (as Velvet, which has only this path since run2.c). False = the earlier route that re-enters through the k-mer set: those arcs are lost and node sequences are re-derived from k-mers, but the stretches of k-mers seen once at the end of a read (for which Velvet makes no node, so they are absent from true) are kept. Used for every read-order explicit Tour Bus assembly with odd k (F880; before it was used only when the Tour Bus merged at least one bubble, and every other assembly kept the stretches seen once at the end of a read that Velvet drops: real velvetg 1.2.10 equals this route on 90/90 generated assemblies, the earlier behaviour on 54/90). (default: true) |
+| `velvethHashLength` | boolean | No | Use the hash length `velveth` really uses (`run.c`): `kmerSize` above 31 is reduced to 31, an even one is decremented ("Velvet can't work with even length k-mers ... We'll use k-1"); the default minimum contig length 2k - 1 follows the used k. Default false = `kmerSize` as given (an even k then uses the k-mer route). |
 
 ## Output Schema
 
@@ -164,7 +165,7 @@ double-stranded graph, reads `GATTACAGGT` and `TAAGGACCTG` (k = 5) join into `GA
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L335](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L335)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L352](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L352)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
 
 ### Example 1g: Read-consecutive arcs (Velvet)

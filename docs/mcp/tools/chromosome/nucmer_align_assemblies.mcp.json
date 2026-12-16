@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.NucmerAlign",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L151",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L157",
   "description": "MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels. maxMatch = nucmer --maxmatch (all maximal exact matches regardless of uniqueness; conflicts with uniqueInBoth). samFormat = 'short' / 'long' (nucmer --sam-short / --sam-long) also returns the SAM text of printSAMAlignments in the sam field.",
   "inputSchema": {
     "type": "object",
@@ -124,6 +124,11 @@
         "type": "string",
         "description": "Version written in the @PG line of the SAM header (default 4.0.0).",
         "default": "4.0.0"
+      },
+      "shadowScanIncludesFirstAlignment": {
+        "type": "boolean",
+        "description": "false (default) = MUMmer 4.0.1 isShadowedCluster (backwards scan never visits the first alignment); true = MUMmer 3.23 behaviour (scan includes it).",
+        "default": false
       }
     },
     "required": [

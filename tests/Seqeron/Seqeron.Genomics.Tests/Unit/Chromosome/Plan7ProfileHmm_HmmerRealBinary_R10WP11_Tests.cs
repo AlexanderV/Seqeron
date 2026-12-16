@@ -78,6 +78,35 @@ public class Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests
 
     private const int EXPECTED_OK = 153;
 
+    /// <summary>
+    /// R10-WP18 (F901 follow-up): the score the BUSCO / profile-completeness callers use (<see cref="Plan7ProfileHmm.SearchSequence"/> = <c>p7_pli_postDomainDef</c>:
+    /// <c>max(seq_score, sum_score)</c>) against the real hmmsearch --max sequence score. Counts rows within the 0.1-bit rounding of tblout; the documented residue is the
+    /// domain decomposition (stochastic-traceback clustering differences), listed per row in the test output.
+    /// </summary>
+    [Test]
+    public void SearchSequence_BitScore_MatchesHmmsearch_ResidueListed()
+    {
+        var (hmms, targets) = Load();
+        int ok = 0, rows = 0, envOnlyOk = 0, missing = 0;
+        var residue = new List<string>();
+        foreach (var t in targets.Where(t => t.Max.ValueKind != JsonValueKind.Null))
+        {
+            rows++;
+            double real = t.Max.GetProperty("score").GetDouble();
+            var hit = hmms[t.Fam].SearchSequence(t.Seq);
+            if (hit is null) { missing++; residue.Add($"{t.Name}: no domain (real {real})"); continue; }
+            if (Math.Abs(hit.BitScore - real) <= 0.051) ok++;
+            else residue.Add($"{t.Name}: {hit.BitScore:F2} vs real {real:F1}");
+            if (Math.Abs(hmms[t.Fam].HmmSearchSequenceBitScore(t.Seq) - real) <= 0.051) envOnlyOk++;
+        }
+
+        TestContext.Out.WriteLine($"rows {rows} SearchSequence within 0.051: {ok}; HmmSearchSequenceBitScore: {envOnlyOk}; no-domain {missing}\n" + string.Join("\n", residue));
+        Assert.That(ok, Is.GreaterThanOrEqualTo(EXPECTED_SEARCH_OK));
+        Assert.That(ok, Is.GreaterThanOrEqualTo(envOnlyOk));
+    }
+
+    private const int EXPECTED_SEARCH_OK = 153;
+
     /// <summary>Envelopes (env from / env to) and per-domain scores of FindDomains against the real domain table.</summary>
     [Test]
     public void DomainEnvelopes_MatchHmmsearchDomtblout()

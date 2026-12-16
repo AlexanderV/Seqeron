@@ -20,6 +20,8 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(AdapterInput[]))]
 [JsonSerializable(typeof(AdapterFileInput))]
 [JsonSerializable(typeof(AdapterFileInput[]))]
+[JsonSerializable(typeof(SpadesLibraryInput))]
+[JsonSerializable(typeof(SpadesLibraryInput[]))]
 // SequenceAligner outputs
 [JsonSerializable(typeof(AlignmentResultDto))]
 [JsonSerializable(typeof(AlignmentStatisticsDto))]
@@ -42,6 +44,7 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(AssemblyResultDto))]
 [JsonSerializable(typeof(SpadesCoverageFitDto))]
 [JsonSerializable(typeof(BayesHammerResultDto))]
+[JsonSerializable(typeof(SpadesPairInfoResultDto))]
 [JsonSerializable(typeof(StringGraphResultDto))]
 [JsonSerializable(typeof(OverlapDto))]
 [JsonSerializable(typeof(OverlapDto[]))]

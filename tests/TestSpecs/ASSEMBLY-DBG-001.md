@@ -489,3 +489,54 @@ The "Not modelled" lines above that name features with later F-entries carry a "
 `SequenceAssembler_AssemblersRealBinary_R10WP8_Tests` (oracle `tools/review/oracles/B10/assemblers_real_oracle.py`, frozen `assemblers_real_oracle.jsonl`): `Velvet_Contigs_EqualRealVelvetg` (16 assemblies, F880), `Velvet_UniqueReadEndStretch_IsNotAContig` (196-base contig of the 200-base genome, F880/F711), `IdbaUd_Contigs_EqualRealIdbaUd` (4, F890), `Spades_AssemblyGraphContigs_EqualRealBeforeRr` (4; the corpus also holds the real final contigs, which differ where PathExtend merges repeats - open A22-4, F870).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP8..WP10).
 **Open (DOABLE):** SPAdes repeat resolution / PathExtend (F870, A22-4); `velvetNodeContigs = false` keeps its documented k-mer route (stretches seen once at a read end).
+
+
+## R10-WP16..17 tests (2026-12-16): Velvet remainder against real velveth/velvetg 1.2.10 (F950-F959)
+
+Oracle: `tools/review/oracles/B10/velvet_remainder_real_oracle.py` (real binaries, frozen `velvet_remainder_real_oracle.jsonl`) and `tools/review/oracles/B10/velvet_mask_oracle.py` (independent Python transcription of `lowCoverageRegions` / the lower-case walk, frozen `velvet_mask_oracle.jsonl`, additive embedded resources of `Seqeron.Genomics.Tests.csproj`).
+
+| Test (`SequenceAssembler_VelvetRemainder_R10WP16_Tests`) | Asserts |
+|---|---|
+| `VelvethHashLength_MatchesRunC` (7 cases) | k > 31 -> 31, even k -> k-1 (`run.c`) (F950) |
+| `EvenK_WithVelvethHashLength_EqualsRealVelvetg` | 12 real assemblies with an even hash length (k 14-32, no cut-off / 2 / auto) equal `AssembleDeBruijn(..., velvethHashLength: true)` (F950) |
+| `LoneRead_IsNoContig_AsRealVelvetg` | 5 lone reads: real velvetg writes no contig, the default node route agrees, the k-mer route (`velvetNodeContigs: false`, no tip clipping) keeps it where the read is at least 2k - 1 long (F951) |
+| `Pebble_Contigs_EqualRealVelvetg_IgnoringCase` | 24 paired assemblies (`-exp_cov auto -cov_cutoff 0 | auto`, `-ins_length`) equal real velvetg (F952; `-exp_cov auto` alone implies `-cov_cutoff auto`, so the oracle passes `-cov_cutoff 0` explicitly) |
+| `CoverageMask_EqualsRealVelvetg_LetterCase` | the same 24 with `-coverage_mask 0/1/2/3/5`: every letter's case equal (>= 10 masked contigs) (F953) |
+| `CoverageMask_Zero_KeepsUpperCase_AndNegativeThrows` | mask 0 = upper case; negative throws |
+| `LowCoverageRegions_EqualPythonTranscription_400Cases`, `LowCoverageRegions_DegenerateInputs` | regions and case mask equal the Python walk, 400 random interval sets (340 with a region) (F953) |
+| `LongReads_RockBand_EqualsRealVelvetg` | 30 `-long` assemblies (`-long_mult_cutoff` 1-3, `-long_cov_cutoff` none/1/2, `-cov_cutoff` 0/auto, exp_cov auto; 25 of the 30 differ from the same run without `-exp_cov`, so Rock Band / Pebble are active) (F954-F956) |
+| `LongReadsWithPairsAndMask_EqualRealVelvetg_LetterCase` | 30 `-long` + (20 with) `-shortPaired` + `-coverage_mask` 0-2 assemblies, case included (F955-F957) |
+| `LongRead_IsMarkersAndNoCoverage` | long reads add no node coverage, their marker lengths sum to at most the read's k-mer count |
+| `LongReads_NeedVelvetGraph_AndValidateArguments` | long reads on the string model throw; invalid cut-offs throw; the old Rock Band path is unchanged |
+| `LongCoverageCutoff_RemovesThinlyCoveredNodes` | `-long_cov_cutoff` removes nodes below it (every kept node >= cut-off), 0 keeps all |
+
+MCP (`Seqeron.Mcp.Alignment.Tests.VelvetRemainderToolsTests`): `AssembleDeBruijn_VelvethHashLength_DecrementsEvenK`, `ResolveRepeatsWithLongReads_NodeGraph_DelegatesToCore_WithExpCovAuto`, `ResolveRepeatsWithReadPairs_LongReadsAndCoverageMask_DelegateToCore`. Fuzz: `AssemblyVelvetRemainderFuzzTests`. Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP16..17).
+**Open (DOABLE):** `-reference` (reference sequences), `-longPaired` / `-ins_length_long`.
+
+### R10-WP18 (F970-F971): IDBA-UD scaffolder reference quirks
+`SequenceAssembler_ReferenceQuirks_R10WP18_Tests`: `ScaffoldIdba_ZeroInsertSd_DefaultLimit_StrictThrows` (sd = 0: default returns, `ThrowOnReferenceUndefinedNormalCdf` throws), `IdbaNormalCdf_Strict_ThrowsOnNaNInfAndHuge_FiniteValuesUnchanged`, `ScaffoldIdba_TrailingOddRead_IsIgnored`, `AssembleIdbaUd_Scaffolds_EqualRealIdbaUd_JitteredInserts` (real idba_ud 1.1.3 `scaffold.fa`, 3 cases), `AssembleIdbaUd_ZeroSd_RealBinaryCrashes_StrictModeThrows` (real exit -11 on 2 cases, embedded `idba_scaffold_real_oracle.jsonl`). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R10-WP18).
+
+## R10-WP13..15 tests (2026-12-16): SPAdes paired stages (F920-F929)
+
+Oracles: `tools/review/oracles/B10/spades_pairinfo_oracle.py` (independent transcription of `PairInfoCount`, frozen `spades_r11_pairinfo_oracle.jsonl`: 20 assemblies, 28 libraries, 3450 raw points) and `tools/review/oracles/B10/spades_paired_real.py` (real spades 3.15.5 `--only-assembler`: `before_rr.fasta`, `final.lib_data`, `spades.log`; frozen `spades_r11_real_oracle.jsonl`: 6 insert-size rows (7 libraries), 20 gap-closer rows, 1 driver row, 4 BayesHammer rows; reads are re-materialised from the genome + read starts/strands + substitutions).
+
+| Test (`SequenceAssembler_DeBruijnSpadesR11_Tests`) | Asserts |
+|---|---|
+| `PairInfo_OracleRows_MatchTranscription` | contigs, edge set, edge length bound, per library: total / mapped / negative pairs, distinct edge pairs, usable flag, mean, deviation, median, MAD, quantiles, histogram and the complete raw paired index (first, second, distance, weight) equal the transcription on 20 assemblies / 28 libraries (multi-k, fr/rf/ff/rr) (F920-F922) |
+| `PairInfo_RealBinaryRows_MatchInsertSizeBlockAndLogCounters` | `before_rr.fasta`, "Min edge length for estimation", insert size mean / deviation (6 digits), median, MAD, quantiles, the whole histogram of `final.lib_data`, "paired reads aligned to long edges" and "Edge pairs" of real spades 3.15.5 (6 assemblies, 7 libraries) (F920) |
+| `GapCloser_RealBinaryRows_MatchBeforeRr` | 20 real assemblies (8 with two libraries, 3 multi-k, 18 with a filled gap): `AssembleDeBruijnSpades(..., library, additionalLibraries)` equals `before_rr.fasta` (F925) |
+| `DriverIterationSettings_RowsWhereThePerKConfigurationDecidesTheContigs_MatchRealBinary` | the real row where the every-k model closes a gap at k = 21 that spades.py does not: default (`DriverIterationSettings` true) equals real, `false` differs (F926) |
+| `DriverIterationSettings_SingleK_IsInsensitiveToTheFlag` | the last k is every k: the flag changes nothing for one k |
+| `CorrectedPaired_RealBinaryRows_MatchTheFullSpadesPyPipeline` | 4 real `spades.py` runs WITHOUT `--only-assembler` (BayesHammer + spades-core): `AssembleDeBruijnSpadesCorrectedPaired` equals `before_rr.fasta` (F927) |
+| `CorrectedPaired_ForwardsTheLibraryToTheAssembly` | the corrected pairs (left[i], right[i]) reach `AssembleDeBruijnSpades`; explicit pairs / unequal mates throw (F927) |
+| `PairInfo_UniformInsertSize_EstimatesTheInsertSizeExactly` | hand-derived: 300-base fragments of a unique 1500-base genome, 100-base mates: mean 300, deviation 0, median 300, MAD 0, quantiles 300, histogram {300: n}, edge length bound 1479 = 1500 - k, raw weights sum to 2 x pairs |
+| `PairInfo_FilterThresholdZero_KeepsEveryPoint_AndRawThresholdDropsRareEdgePairs` | `raw_filter_threshold` 0 keeps at least the weight of the default filter, every stored weight is positive |
+| `PairInfo_NoPairOnALongEdge_IsNotUsable` | no pair on one edge: not usable, no estimate, empty raw index |
+| `PairInfo_ReadsShorterThanK_NeedBwaMapper_IsNotSupported` | reads shorter than k: `NotSupportedException` (BWA-mem mapper not ported) |
+| `PairInfo_Arguments_AreValidated`, `AssembleDeBruijnSpades_AdditionalLibraries_AreValidated` | null / even k / non-positive insert size / negative options / null or out-of-range library throw; empty reads and no library give empty results |
+
+Fuzz (`AssemblySpadesPairInfoFuzzTests`, 2 tests, 80 + 25 random iterations): random libraries (1-3, orientations, junk reads, explicit pairs, random options) never throw except `NotSupportedException` for reads shorter than k; the raw index is conjugate-symmetric, weights positive, histogram sums within the counted pairs, mean inside the histogram, quantiles ordered, results deterministic; a disabled gap closer ignores every library.
+
+MCP (`Seqeron.Mcp.Alignment.Tests.SpadesAssemblyTests`): `AssembleDeBruijnSpades_Binding_AdditionalLibraries_AndDriverSettings_AreBound`, `EstimateSpadesPairInfo_Binding_DelegatesToCore`, the paired-library test now asserts `bayesHammer` + `pairedInsertSize` delegates to `AssembleDeBruijnSpadesCorrectedPaired` (it used to throw) and rejects a repeated mate / out-of-range index; `ToolRegistrationContractTests` lists `estimate_spades_pair_info`.
+
+Older oracle rows (R5-R9, computed by `spades_oracle.py` with every-k gap closing / mismatch correction) pass `DriverIterationSettings = false` where they have more than one k.
