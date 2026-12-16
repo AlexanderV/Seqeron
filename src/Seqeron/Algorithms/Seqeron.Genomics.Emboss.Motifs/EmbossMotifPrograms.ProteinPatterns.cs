@@ -93,115 +93,16 @@ public static partial class EmbossMotifPrograms
         return ProteinPatternHitsCore(protein.EndsWith('*') ? protein[..^1] : protein, pattern, cancellationToken, maxMismatches);
     }
 
+    // the search is the engine of embpat.c that the command line of fuzzpro uses (F470): every hit as the program lists it
     private static List<ProteinPatternHit> ProteinPatternHitsCore(string text, ProteinPattern pattern, CancellationToken cancellationToken, int maxMismatches = 0)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxMismatches);
-        var bits = new uint[text.Length];
-        for (int i = 0; i < bits.Length; i++)
-            bits[i] = ProteinPattern.ResidueBit(text[i]);
-
-        if (maxMismatches > 0)
-        {
-            if (pattern.UsesTarhioUkkonenBleasby(out int realLength))
-            {
-                if (maxMismatches >= realLength)
-                    throw new ArgumentException($"embPatCompileII: Mismatches ({maxMismatches}) must be less than the real pattern length ({realLength})", nameof(maxMismatches));
-                // type 6: the skip-table search of embpat.c (it jumps over windows that hold a symbol that is no letter)
-                string tubText = pattern.TubText(out int m);
-                var upper = text.ToUpperInvariant();
-                return [.. EmbossTubSearch.Search(tubText, upper, EmbossTubSearch.Init(tubText, m, maxMismatches), m, maxMismatches, pattern.AnchoredAtStart, pattern.AnchoredAtEnd)
-                    .Select(h => new ProteinPatternHit(h.Start, h.Length, h.Mismatches))];
-            }
-
-            return ProteinPatternHitsApproximate(bits, pattern, maxMismatches, cancellationToken);
-        }
-
-        var hits = new HashSet<(int Position, int Length)>();
-        foreach (var expansion in pattern.Expand())
-        {
-            AlignmentCancellation.Poll(cancellationToken);
-            int length = expansion.Length;
-            for (int pos = 0; pos + length <= bits.Length; pos++)
-            {
-                if ((pos & 0xFFFF) == 0)
-                    AlignmentCancellation.Poll(cancellationToken);        // A4-1: a long sequence with one expansion has no other poll
-                if (pattern.AnchoredAtStart && pos != 0)
-                    break;
-                if (pattern.AnchoredAtEnd && pos + length != bits.Length)
-                    continue;
-                bool ok = true;
-                for (int j = 0; j < length && ok; j++)
-                    ok = (bits[pos + j] & expansion[j]) != 0;
-                if (ok)
-                    hits.Add((pos, length));
-            }
-        }
-
-        // an all-optional range pattern: the empty hit at every start of the sequence (the search loop stops at the last residue); anchored at the end ('>') the regular expression 'pattern$' matches the empty string AT the end of the
-        // sequence, found only when no match began at the last residue (A5-8c3b, F217)
-        if (pattern.HasRange && pattern.ExpandPaths(includeEmpty: true).Any(path => path.Sets.Length == 0))
-        {
-            if (pattern.AnchoredAtEnd)
-            {
-                if (!pattern.AnchoredAtStart && bits.Length > 0 && !hits.Contains((bits.Length - 1, 1)))
-                    hits.Add((bits.Length, 0));
-            }
-            else
-            {
-                for (int pos = 0; pos < bits.Length && !(pattern.AnchoredAtStart && pos != 0); pos++)
-                    hits.Add((pos, 0));
-            }
-        }
-
-        // regex class (embPatMatchFindAll with nterm): a start-anchored range pattern returns only the longest match at the anchor
-        if (pattern.AnchoredAtStart && pattern.HasRange && hits.Count > 1)
-        {
-            int longest = hits.Max(h => h.Length);
-            hits.RemoveWhere(h => h.Length != longest);
-        }
-
-        return hits.OrderBy(h => h.Position).ThenBy(h => h.Length).Select(h => new ProteinPatternHit(h.Position, h.Length)).ToList();
-    }
-
-    // fuzzpro / fuzztran with -pmismatch n (A5-8c2, F195): embPatGetTypeII gives a protein pattern with mismatches the Baeza-Yates-Perleberg, Tarhio-Ukkonen-Bleasby or recursive brute-force search (embPatBruteForce -> patOUBrute); all
-    // report a window with its Hamming distance <= n. With a range the recursive matcher lets a mismatch fall only on the mandatory part (the extra repeats must match exactly) and fails when the sequence ends while elements are left over.
-    // The recursion pushes one hit per successful unrolling (embPatPushHit), so a window that several unrollings match is listed several times (each with its own distance); the list is in push order: start ascending, then the
-    // unrollings in the order of the recursion (fewer repeats of the earlier element first), which is the order of ProteinPattern.ExpandPaths.
-    private static List<ProteinPatternHit> ProteinPatternHitsApproximate(uint[] bits, ProteinPattern pattern, int maxMismatches, CancellationToken cancellationToken)
-    {
-        bool recursiveMatcher = pattern.HasRange;
-        var paths = pattern.ExpandPaths(includeEmpty: true);          // the empty unrolling of an all-optional pattern is a hit at every start (A5-8c3b, F217)
-        var hits = new List<ProteinPatternHit>();
-        for (int pos = 0; pos < bits.Length; pos++)
-        {
-            if ((pos & 0xFFF) == 0)
-                AlignmentCancellation.Poll(cancellationToken);
-            if (pattern.AnchoredAtStart && pos != 0)
-                break;
-            foreach (var path in paths)
-            {
-                int length = path.Sets.Length;
-                if (pos + length > bits.Length)
-                    continue;
-                if (pattern.AnchoredAtEnd && pos + length != bits.Length)
-                    continue;
-                int bad = 0;
-                bool allowed = true;
-                for (int j = 0; j < length && allowed; j++)
-                {
-                    if ((bits[pos + j] & path.Sets[j]) != 0)
-                        continue;
-                    allowed = ++bad <= maxMismatches && !(recursiveMatcher && Array.IndexOf(path.ExtraPositions, j) >= 0);
-                }
-
-                if (!allowed || (recursiveMatcher && path.EndsWithEmptyElement && pos + length == bits.Length))
-                    continue;
-                hits.Add(new ProteinPatternHit(pos, length, bad));
-            }
-        }
-
-        // a pattern without a range is one unrolling (the Hamming engines list each window once)
-        return hits;
+        ArgumentNullException.ThrowIfNull(pattern);
+        var compiled = CompileEnginePattern(pattern.Source, maxMismatches, true);
+        // the programs search no empty sequence (the patterns are compiled, embPatternSeqSearchAll and fuzztran leave an empty text alone)
+        if (text.Length == 0)
+            return [];
+        // the contract of the API: ordered by position, then length; a search with mismatches keeps the order of the engine's list (a window that several unrollings of a range match is listed once for each)
+        return [.. EngineSearch(compiled, EmbossStrOps.Upper(text), maxMismatches, false, cancellationToken).Select(h => new ProteinPatternHit(h.Start - 1, h.Length, h.Mismatches)).OrderBy(h => maxMismatches > 0 ? 0 : h.Position).ThenBy(h => maxMismatches > 0 ? 0 : h.Length)];
     }
 
     /// <summary>

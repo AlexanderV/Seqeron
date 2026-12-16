@@ -248,12 +248,12 @@ public class GenomicAnalyzer_PatternHits_Oracle_Tests
     }
 
     [Test]
-    public void StringSequences_WithN_NeverMatchNonAcgt()
+    public void StringSequences_WithN_AreReadAsIupac()
     {
-        // the canonical contract: a sequence symbol other than A/C/G/T matches no pattern symbol, N included, and costs a mismatch with k > 0
-        Assert.That(Hits("ACNTAAAT", "ACNT"), Is.Empty);
-        Assert.That(Hits("ACNTAAAT", "ACNT", 1), Is.EquivalentTo(new[] { "+0:4:1", "+4:4:1" })); // the N of the sequence is a mismatch; AAAT differs from ACNT at one place
-        Assert.That(Hits("ACGTNNACGT", "NN"), Is.EqualTo(new[] { "+0:2:0", "+1:2:0", "+2:2:0", "+6:2:0", "+7:2:0", "+8:2:0" }));
+        // B09 WP112r2c (F470): the contract of the installed fuzznuc (recorded: fuzznuc on ACNTAAAT, ACGTNNACGT, acgtnnacgt): the sequence symbol N is read as the IUPAC code (it is matched by N and by ACNT alike)
+        Assert.That(Hits("ACNTAAAT", "ACNT"), Is.EqualTo(new[] { "+0:4:0" }));
+        Assert.That(Hits("ACNTAAAT", "ACNT", 1), Is.EqualTo(new[] { "+0:4:0", "+4:4:1" })); // AAAT differs from ACNT at one place
+        Assert.That(Hits("ACGTNNACGT", "NN"), Is.EqualTo(Enumerable.Range(0, 9).Select(i => $"+{i}:2:0").ToArray()));
         Assert.That(Hits("acgtnnacgt", "[AC]G"), Is.EqualTo(new[] { "+1:2:0", "+7:2:0" }));
     }
 

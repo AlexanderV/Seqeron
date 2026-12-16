@@ -95,10 +95,12 @@ public class GenomicAnalyzer_PatternHits_IupacSequence_Tests
     }
 
     [Test]
-    public void Default_KeepsTheLiteralContract_AmbiguityMatchesNothing()
+    public void TheOptionIsKept_ButTheProgramReadsIupacInTheSequenceAlways()
     {
-        Assert.That(Hits("ARGRYN", "R", ambiguity: false), Is.EqualTo(new[] { "+0:1:0", "+2:1:0" }));   // only the plain A and G
-        Assert.That(Hits("ARGRYN", "N", ambiguity: false), Is.EqualTo(new[] { "+0:1:0", "+2:1:0" }));
+        // B09 WP112r2c (F470): the library search is the engine of the programs, which read the IUPAC codes of the sequence always (fuzznuc on ARGRYN: R -> 1..4, N -> 1..6); the parameter is kept for compatibility and has no effect
+        Assert.That(Hits("ARGRYN", "R", ambiguity: false), Is.EqualTo(new[] { "+0:1:0", "+1:1:0", "+2:1:0", "+3:1:0" }));
+        Assert.That(Hits("ARGRYN", "N", ambiguity: false), Has.Length.EqualTo(6));
+        Assert.That(Hits("ARGRYN", "R", ambiguity: false), Is.EqualTo(Hits("ARGRYN", "R", ambiguity: true)));
         // an A/C/G/T string gives the same hits in both readings
         foreach (var r in OracleRows.Value.Where(r => r.Sequence.All(c => "ACGT".Contains(c))).Take(100))
             Assert.That(EmbossMotifPrograms.FindPatternHits(r.Sequence, r.Pattern, r.K, true, sequenceAmbiguity: true),

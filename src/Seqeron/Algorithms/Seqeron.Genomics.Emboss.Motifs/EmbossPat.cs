@@ -1104,6 +1104,13 @@ public static partial class EmbossPat
         l.Push(hit);
     }
 
+    // B09 WP112r2c: the search loops poll the cancellation scope every 65536 positions (a no-op outside a scope)
+    private static void PollCancel(uint position)
+    {
+        if ((position & 0xFFFF) == 0)
+            AlignmentCancellation.ThrowIfRequested();
+    }
+
     private static uint Index(char c)
     {
         if (c >= 128)
@@ -1134,6 +1141,7 @@ public static partial class EmbossPat
                     {
                         while (jj > 0 && i2 < slen)
                         {
+                            PollCancel(i2);
                             k = i2;
                             while (jj > 0 && text[(int)k] == pattern[(int)j])
                             {
@@ -1198,6 +1206,7 @@ public static partial class EmbossPat
                         state = initial;
                         do
                         {
+                            PollCancel((uint)p);
                             state = (state << 1) | table[Index(At(text, p))];
                             if (state < limit)
                             {
@@ -1293,6 +1302,7 @@ public static partial class EmbossPat
                         state = initial;
                         do
                         {
+                            PollCancel((uint)q);
                             state = (state << 1) | table[Index(text[q])];
                             if (state < limit)
                             {

@@ -89,6 +89,7 @@ public static partial class EmbossPat
 
         for (uint i = 0; i < slen; ++i)
         {
+            PollCancel(i);
             int c = (int)Index(text[(int)i]);
             int t = offset[c];
             if (t >= 0)
@@ -306,6 +307,7 @@ public static partial class EmbossPat
         uint len = (uint)seq.Length;
         for (uint i = 0; i < len; ++i)
         {
+            PollCancel(i);
             OuBrute(seq, pat, i, 0, mm, mm, l, carboxyl, begin, ref count, i);
             sum += count;
             count = 0;

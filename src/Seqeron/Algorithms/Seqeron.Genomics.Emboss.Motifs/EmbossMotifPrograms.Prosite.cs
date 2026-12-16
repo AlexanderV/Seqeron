@@ -289,6 +289,7 @@ public static partial class EmbossMotifPrograms
         int off = 0;
         while (off < text.Length)
         {
+            AlignmentCancellation.ThrowIfRequested();
             var matches = rx.ExecAll(off == 0 ? text : text[off..]);
             if (matches is null)
                 break;

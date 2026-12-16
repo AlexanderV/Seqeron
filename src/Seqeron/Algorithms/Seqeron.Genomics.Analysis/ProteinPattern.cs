@@ -246,13 +246,6 @@ public sealed class ProteinPattern
 
     private static uint Bit(char upperLetter) => 1u << (upperLetter - 'A');
 
-    /// <summary>Bit of a residue in an element set: bit 0..25 for the letters A..Z, bit 31 for every other character (a stop <c>*</c>, a gap).</summary>
-    public static uint ResidueBit(char residue)
-    {
-        char u = char.ToUpperInvariant(residue);
-        return u is >= 'A' and <= 'Z' ? Bit(u) : 1u << 31;
-    }
-
     /// <summary>Every fixed-length sequence of element sets the pattern stands for (one per choice of the repeat counts, duplicates removed); empty sequences are omitted.</summary>
     /// <exception cref="ArgumentException">The repeat ranges allow more than <see cref="MaxCombinations"/> combinations.</exception>
     public IReadOnlyList<uint[]> Expand()
@@ -330,51 +323,6 @@ public sealed class ProteinPattern
                 Recurse(index + 1, nextSets, nextExtras, count == 0);
             }
         }
-    }
-
-    /// <summary>
-    /// The pattern is searched with mismatches by the Tarhio-Ukkonen-Bleasby engine (<c>embPatGetTypeII</c> type 6: a pattern without a range that has a class or an exclusion - also written as the letters B, Z, J, which the program turns into
-    /// <c>[DN]</c>, <c>[EQ]</c>, <c>[IL]</c>): <c>embPatCompileII</c> then stops with a fatal error when the allowed mismatches reach the real pattern length (repeats counted as expanded).
-    /// </summary>
-    /// <param name="realLength">The real pattern length the program compares with.</param>
-    public bool UsesTarhioUkkonenBleasby(out int realLength)
-    {
-        realLength = 0;
-        if (HasRange)
-            return false;
-        foreach (var e in _elements)
-            realLength += e.MinRepeat;
-        string upper = Source.ToUpperInvariant();
-        bool classOrExclusion = upper.Contains('[') || upper.Contains('{') || upper.Any(c => c is 'B' or 'Z' or 'J');
-        return classOrExclusion;
-    }
-
-    /// <summary>The pattern as <c>embPatTUBInit</c> reads it (<c>patProteinTranslate</c> + <c>patExpandRepeat</c>): letters, <c>?</c> for x, <c>[..]</c> classes, <c>{..}</c> exclusions, every repeat written out; the real length m.</summary>
-    public string TubText(out int realLength)
-    {
-        var sb = new StringBuilder();
-        realLength = 0;
-        foreach (var e in _elements)
-        {
-            string atom;
-            if (e.Set == 0xFFFFFFFFu)
-                atom = "?";
-            else if ((e.Set >> 31 & 1) != 0)
-                atom = "{" + e.ComplementLetters + "}";
-            else
-            {
-                string letters = e.Letters;
-                atom = letters.Length == 1 ? letters : "[" + letters + "]";
-            }
-
-            for (int r = 0; r < e.MinRepeat; r++)
-            {
-                sb.Append(atom);
-                realLength++;
-            }
-        }
-
-        return sb.ToString();
     }
 
     /// <summary>The normalised pattern text: upper case, classes and exclusions in alphabetical order, no separators.</summary>
