@@ -7,7 +7,6 @@
 // bowtie2_ckpt_tri_oracle.jsonl (36, `--tri`), bowtie2_ckpt_tri_local_oracle.jsonl (30, `--tri --local`), bowtie2_ckpt_pairs_oracle.jsonl (36 pairs of 2000+ base mates),
 // bowtie2_ckpt_pairs_local_oracle.jsonl (36 --local pairs).
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -23,8 +22,7 @@ public class SequenceAssembler_Bowtie2Checkpoint_R9WP2_Tests
 
     private static IEnumerable<JsonDocument> Lines(string file)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(file, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(file);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

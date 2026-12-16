@@ -3,7 +3,7 @@
 // Source: Velvet 1.2.10 readCoherentGraph.c, passageMarker.c, run2.c (dzerbino/velvet, read as text); Zerbino and Birney 2008.
 // Oracle: tools/review/oracles/B10/rockband_oracle.py (independent Python transcription with a different marker data model),
 //         150 simulated genomes (single/double/triple/inverted repeats, error-free and erroneous long reads, -long_mult_cutoff 1/2/3)
-//         embedded as TestData/Assembly/rockband_oracle.jsonl. Invariant: with correct long reads spanning the repeats the
+//         embedded as TestData/Assembly/rockband_oracle.jsonl.gz. Invariant: with correct long reads spanning the repeats the
 //         repeat-split genome is joined through the repeat (longest contig = genome substring within 12 bp of its length).
 
 using System.Reflection;
@@ -18,18 +18,7 @@ public class SequenceAssembler_RockBand_Tests
     private static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => c }).ToArray());
 
-    private static readonly Lazy<List<JsonElement>> RowsLazy = new(() =>
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("rockband_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    });
+    private static readonly Lazy<List<JsonElement>> RowsLazy = new(() => OracleData.ReadRows("rockband_oracle.jsonl"));
 
     private static List<JsonElement> Rows() => RowsLazy.Value;
     private static List<string> Strs(JsonElement row, string name) => row.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToList();

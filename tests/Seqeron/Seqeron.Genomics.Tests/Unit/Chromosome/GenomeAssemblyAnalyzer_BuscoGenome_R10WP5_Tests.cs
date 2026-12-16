@@ -18,8 +18,7 @@ public class GenomeAssemblyAnalyzer_BuscoGenome_R10WP5_Tests
 {
     private static List<JsonElement> Cases(string name)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(name);
         using var reader = new StreamReader(stream);
         var all = new List<JsonElement>();
         string? line;

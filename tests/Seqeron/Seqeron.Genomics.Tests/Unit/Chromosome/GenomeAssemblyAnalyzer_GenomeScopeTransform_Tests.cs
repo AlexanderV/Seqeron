@@ -11,7 +11,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <c>y_transform ~ x**transform_exp*length*predict</c>; estimate_genome_peak.R; score_model.R / report_results.R
 /// <c>error_kmers = x**(-transform_exp)*(y_transform - pred)</c>). Oracle: tools/review/oracles/B10/genomescope_fit_oracle.py
 /// (<c>transform</c> mode, TE variable) on 8 simulated spectra (transform_exp 0, 2, 3, 4; ploidy 1-4) embedded as
-/// TestData/Assembly/genomescope_transform_oracle.jsonl. Planted parameters are recovered by both oracle and port.
+/// TestData/Assembly/genomescope_transform_oracle.jsonl.gz. Planted parameters are recovered by both oracle and port.
 /// </summary>
 [TestFixture]
 public class GenomeAssemblyAnalyzer_GenomeScopeTransform_Tests
@@ -20,9 +20,7 @@ public class GenomeAssemblyAnalyzer_GenomeScopeTransform_Tests
 
     private static IReadOnlyList<Case> LoadCases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("genomescope_transform_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("genomescope_transform_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<Case>();
         string? line;

@@ -9,23 +9,12 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <summary>
 /// ASSEMBLY-GAPS-001 (R3-WP4b, A20-15c): <see cref="GenomeAssemblyAnalyzer.FormatAgp"/>, the AGP v2.1 text writer for
 /// <see cref="GenomeAssemblyAnalyzer.AnalyzeScaffolds"/>. Sources: NCBI AGP Specification v2.1 and its example pages; oracle
-/// tools/review/oracles/B10/agp_oracle.py (independent writer + validator of the column rules; TestData/Assembly/agp_oracle.jsonl).
+/// tools/review/oracles/B10/agp_oracle.py (independent writer + validator of the column rules; TestData/Assembly/agp_oracle.jsonl.gz).
 /// </summary>
 [TestFixture]
 public class GenomeAssemblyAnalyzer_Agp_Tests
 {
-    private static IEnumerable<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("agp_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("agp_oracle.jsonl");
 
     private static readonly string[] CaseNames = Rows().Select(r => r.GetProperty("name").GetString()!).ToArray();
 

@@ -4,7 +4,7 @@
 // graphReConstruction.c threadSequenceThroughGraph.
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R8-WP1 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Oracle: tools/review/oracles/B10/velvet_readstarts.py + velvet_numbering_oracle.py `reads` (independent Python transcription of the C text), embedded as
-//         TestData/Assembly/velvet_readstarts_oracle.jsonl (150 cases, seed 20261211).
+//         TestData/Assembly/velvet_readstarts_oracle.jsonl.gz (150 cases, seed 20261211).
 
 using System.Reflection;
 using System.Text.Json;
@@ -15,18 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_VelvetReadStarts_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("velvet_readstarts_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("velvet_readstarts_oracle.jsonl");
 
     private static List<string> Lines(JsonElement e) => e.EnumerateArray().Select(v => v.GetString()!).ToList();
 

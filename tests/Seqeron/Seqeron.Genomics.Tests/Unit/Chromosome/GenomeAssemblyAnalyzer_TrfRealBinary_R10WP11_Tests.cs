@@ -3,7 +3,6 @@
 // seven parameter sets, plus 80 with N runs, lowercase, units up to 300 bases, MaxPeriod up to 2000) and the data rows of the real .dat output. The port is TRF 4.10.0; the rows
 // (indices, period, copies, consensus size, %matches, %indels, score, base composition, entropy, consensus, repeat text) must be identical.
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
@@ -13,8 +12,7 @@ public class GenomeAssemblyAnalyzer_TrfRealBinary_R10WP11_Tests
 {
     private static IEnumerable<(string Name, string Seq, int[] P, List<string> Rows)> Cases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("trf_real_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("trf_real_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

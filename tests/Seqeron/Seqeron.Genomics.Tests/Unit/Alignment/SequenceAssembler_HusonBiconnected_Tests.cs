@@ -2,7 +2,7 @@
 // biconnected components (Hopcroft & Tarjan 1973).
 // Evidence: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R4-WP8 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-SCAFFOLD-001.md
 // Oracle: tools/review/oracles/B10/huson_biconnected_oracle.py (recursive transcription, blocks cross-checked against the
-//         common-simple-cycle definition), 400 random link graphs embedded as TestData/Assembly/scaffold_huson_biconnected_oracle.jsonl.
+//         common-simple-cycle definition), 400 random link graphs embedded as TestData/Assembly/scaffold_huson_biconnected_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -13,18 +13,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_HusonBiconnected_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("scaffold_huson_biconnected_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("scaffold_huson_biconnected_oracle.jsonl");
 
     private static ScaffoldLink Link(JsonElement a) => new(
         a[0].GetInt32(), a[1].GetInt32(), a[2].GetInt32(), a[3].GetBoolean(), a[4].GetBoolean(), a[5].GetInt32(), a[6].GetDouble());

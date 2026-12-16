@@ -7,7 +7,6 @@
 //         (idba_contig_graph_ops_oracle.jsonl: hash-graph unitigs → listed ContigGraph operations → vertices with counts and edge masks) and 80 pipeline cases
 //         (idba_contig_graph_pipeline_oracle.jsonl: paired reads, 2–4 k sizes, every iteration's contig graph, corrected contigs, insert-size validity, local contigs, final contigs).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -18,9 +17,7 @@ public class SequenceAssembler_IdbaContigGraph_Tests
 {
     internal static List<JsonElement> ResourceRows(string name)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(name);
         using var reader = new StreamReader(stream);
         var rows = new List<JsonElement>();
         string? line;

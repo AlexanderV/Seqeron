@@ -8,7 +8,6 @@
 //         and quake_model_oracle.jsonl (3 coverage-model fits).
 
 using System.Globalization;
-using System.Reflection;
 using System.Text.Json;
 using Seqeron.Genomics.Alignment;
 
@@ -17,18 +16,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_ErrorCorrectReadsQuake_Tests
 {
-    private static IEnumerable<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Q(int phred, int n) => new string((char)(33 + phred), n);
 

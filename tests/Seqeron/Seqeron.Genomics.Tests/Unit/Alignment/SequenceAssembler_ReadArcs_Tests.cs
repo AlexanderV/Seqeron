@@ -3,7 +3,7 @@
 // Source: Velvet 1.2.10 preGraphConstruction.c (connectPreNodes / connectPreNodeToTheNext -> createPreArc_pg along each read),
 //         concatenatedPreGraph.c (node merge), graphStats.c (-cov_cutoff). Zerbino & Birney 2008, Genome Res 18:821.
 // Oracle: tools/review/oracles/B10/dbg_read_arcs_oracle.py (independent node-centric transcription), 400 simulated read sets
-//         (repeats, both strands, k-mer-length / short reads, errors, -cov_cutoff) embedded as TestData/Assembly/dbg_read_arcs_oracle.jsonl.
+//         (repeats, both strands, k-mer-length / short reads, errors, -cov_cutoff) embedded as TestData/Assembly/dbg_read_arcs_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -14,18 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_ReadArcs_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("dbg_read_arcs_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("dbg_read_arcs_oracle.jsonl");
 
     private static List<string> Reads(JsonElement row) => row.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
 
