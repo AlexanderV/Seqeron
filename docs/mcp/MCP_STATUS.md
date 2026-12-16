@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 71 tools
+### Alignment (Seqeron.Mcp.Alignment) — 73 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -215,6 +215,8 @@
 | 69 | `process_sga_string_graph` | ☑ | ☑ | ☑ |
 | 70 | `process_sga_asqg` | ☑ | ☑ | ☑ |
 | 71 | `correct_reads_bayes_hammer` | ☑ | ☑ | ☑ |
+| 72 | `align_read_pair` | ☑ | ☑ | ☑ |
+| 73 | `sga_filter_reads` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 137 tools
 
@@ -492,7 +494,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 56 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -552,6 +554,19 @@
 | 54 | `promer_prepro` | ☑ | ☑ | ☑ |
 | 55 | `show_coords` | ☑ | ☑ | ☑ |
 | 56 | `show_aligns` | ☑ | ☑ | ☑ |
+| 57 | `assess_busco_genome_completeness` | ☑ | ☑ | ☑ |
+| 58 | `assess_profile_completeness` | ☑ | ☑ | ☑ |
+| 59 | `assess_protein_completeness` | ☑ | ☑ | ☑ |
+| 60 | `assess_spliced_protein_completeness` | ☑ | ☑ | ☑ |
+| 61 | `compare_assemblies_minhash` | ☑ | ☑ | ☑ |
+| 62 | `delta_filter_alignments` | ☑ | ☑ | ☑ |
+| 63 | `dnadiff_assemblies` | ☑ | ☑ | ☑ |
+| 64 | `evaluate_assembly_reference` | ☑ | ☑ | ☑ |
+| 65 | `find_protein_marker_hits` | ☑ | ☑ | ☑ |
+| 66 | `find_spliced_protein_hits` | ☑ | ☑ | ☑ |
+| 67 | `fit_genomescope_model` | ☑ | ☑ | ☑ |
+| 68 | `map_miniprot_protein` | ☑ | ☑ | ☑ |
+| 69 | `nucmer_align_assemblies` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

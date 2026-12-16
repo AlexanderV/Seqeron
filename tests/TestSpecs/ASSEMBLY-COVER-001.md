@@ -299,3 +299,13 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R5-WP1).
 Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R9-WP2).
 
 **Not done (exact):** the striped SSE kernel itself, the unreachable `fill == false` branch queue (F773), the `Heuristic` default flip (needs the real binary).
+
+
+## R10-WP7 tests (2026-12-15): real bowtie2 2.5.2 binary (F860-F864)
+
+`SequenceAssembler_Bowtie2RealBinary_R10WP7_Tests` (oracle `tools/review/oracles/B10/bowtie2_real_oracle.py`; frozen `bowtie2_real_oracle.jsonl`; `bowtie2_real_vs_frozen.py` runs the real binary over every existing frozen corpus):
+`F775_Local_LongReads_MatchRealBinary_Truncation` (26 rows: reads of 150-3000 bases in both modes equal the real POS / CIGAR / AS / XS / MAPQ / strand; the 8 local reads of 2000+ bases are truncated by the real binary), `Local_ShortReads_AreFullLength_InRealBinary`, `GapPlacement_NearReadEnds_MatchesRealBinary` (384 rows, left-normalised gaps, F860), `AgreeingRows_StillEqualRealBinary` (>= 1000 rows frozen as agreeing), `OpenRows_DifferOnlyInTiePlacement` (F862: score, strand, CIGAR, MAPQ equal), `ExhaustiveDefault_ScoreEqualsRealBinary_ForShortEndToEndGapReads` (the exhaustive default reports the real CIGAR on 192 gapped end-to-end reads).
+Re-baselined from the binary: `bowtie2_ties_oracle.jsonl` row `tie2_25`, `bowtie2_local_oracle.jsonl` row `loc7_61`; `gapped_cover_oracle.jsonl` (15 placement cigars, 1 depth vector).
+Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R10-WP7).
+
+**Open (DOABLE):** F862 tie placement of 1-mismatch hits; the `Heuristic` default flip stays an owner decision (F864 evidence).

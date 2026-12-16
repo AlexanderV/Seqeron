@@ -32,7 +32,7 @@ graph:
 # Splice acceptor site prediction (3' splice site)
 
 > **Updated 2026-11-25 (B11 F21–F22, F27–F31).** `FindAcceptorSites` default score is the sourced **Shapiro & Senapathy 1987** 3' ss score (−14..+1, best 8 of 10 pyrimidines + CAGG; 0–100 / 100), replacing the unsourced PWM + PPT heuristic;
-> only full windows are scored; U12 acceptors are scored by the UUCCUUAAC branch site 8–21 nt upstream; `FindBranchPoints` uses Gao 2008 yUnAy (or yeast UACUAAC) instead of YNYURAC; opt-in MaxEntScan score3 mode;
+> only full windows are scored; U12 acceptors are scored by an IAOD-trained U12-vs-U2 branch-site log-likelihood ratio (UUCCUUAAC-type matrix learned by EM, 8–21 nt upstream; Score = 2^b/(1+2^b); B11 F63, A9); `FindBranchPoints` uses Gao 2008 yUnAy (or yeast UACUAAC) instead of YNYURAC; opt-in MaxEntScan score3 mode;
 > `CalculateMaxEntScore(Acceptor)` / MCP `maxent_score` = real MaxEntScan score3 (bits, bit-identical to maxentpy). Older PWM/YNYURAC wording below is historical.
 
 

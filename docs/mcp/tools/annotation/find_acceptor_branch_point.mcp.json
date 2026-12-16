@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.FindAcceptorBranchPoint",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L679",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L672",
   "description": "Find the best branch point upstream of a given 3' acceptor AG: human yUnAy (Gao et al. 2008) searched 18-40 nt upstream of the AG (conservation-weighted score [0,1], nearest candidate wins ties), plus the pyrimidine fraction of the polypyrimidine tract between the branch point and the AG. acceptorAgPosition = 0-based index of the G of the AG (the position reported by find_acceptor_sites). found = false when no candidate reaches minScore.",
   "inputSchema": {
     "type": "object",

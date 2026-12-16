@@ -36,7 +36,7 @@ Position −4 (`N`) is not scored. The library reports `score / 100`. All eight 
 
 **MaxEntScan (opt-in).** The Yeo & Burge (2004) `score3ss` of the 23-nt window −20..+3 (`ScoreAcceptorMaxEnt`, bit-identical to maxentpy), in bits.[3]
 
-**U12-type acceptors (opt-in).** Fraction of the 9 positions matching the U12 branch-site consensus `UUCCUUAAC` (branch adenosine = second `A`; Brock, Dietrich & Padgett 2008), maximised over placements whose branch `A` lies 8–21 nt upstream of the last intron nucleotide (the branch-site-to-acceptor window of the Levine & Durbin 2001 human genome U12 scan; optimum 11–13 nt, Turunen et al. 2013). Terminus `AC` (AT-AC) or `AG` (GT-AG U12).[12][13][14]
+**U12-type acceptors (opt-in).** U12-vs-U2 branch-site log-likelihood ratio (`U12BranchLogOdds`, bits): a 9-nt matrix with consensus `UUCCUUAAC` (branch adenosine = second `A`; Brock, Dietrich & Padgett 2008), `sum_k log2(f_U12[k][b_k] / f_bg[b_k])`, maximised over the 14 placements whose branch `A` lies 8–21 nt upstream of the last intron nucleotide (the branch-site-to-acceptor window of the Levine & Durbin 2001 human genome U12 scan; the learned optimum is 11–13 nt, as in Turunen et al. 2013). The matrix is learned by expectation-maximisation from the 681 IAOD human U12 introns (the branch site is unlabelled there; the published consensus only seeds the EM; background = U2 composition of the window; B11 F63, `Data/u12_typing_model.LICENSE.md`). `Score` = `Confidence` = `2^b/(1+2^b)`. Terminus `AC` (AT-AC) or `AG` (GT-AG U12).[12][13][14]
 
 **Branch points.** Human `yUnAy` (positions −3..+1, branch `A` at 0), scored as a conservation-weighted match fraction with the Gao et al. (2008) Table 4 frequencies (`y@−3` 0.470+0.320 = 0.790, `U@−2` 0.746, `A@0` 0.923, `y@+1` 0.331+0.420 = 0.751; `−1` uninformative):
 
@@ -51,13 +51,13 @@ Yeast `UACUAAC` (strictly conserved in *S. cerevisiae*, branch `A` = sixth nucle
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
 | ASM-01 | The S&S table for the organism's GENBANK category applies (primate default). | Scores for other taxa should use their subtable (`category`). |
-| ASM-02 | U12-type acceptors are scored by branch-site consensus match only. | No trained U12-vs-U2 classifier (see §6.2). |
+| ASM-02 | U12-type acceptors are scored by the branch-site log-odds only (no 3' end term: cross-validation showed none helps). | See §6.2. |
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | S&S and U12 `Score` ∈ [0, 1] (MaxEnt in bits). | Each half of the S&S score is a (t − l)/(h − l) fraction; U12 = matches/9. |
+| INV-01 | S&S and U12 `Score` ∈ [0, 1] (MaxEnt in bits). | Each half of the S&S score is a (t − l)/(h − l) fraction; U12 = logistic of the log-odds. |
 | INV-02 | `Confidence` ∈ [0, 1]. | clamp((s − 0.5)/0.5) or 2^s/(1+2^s). |
 | INV-03 | `AG` sites → `Acceptor`; U12 candidates → `U12Acceptor`. | Assigned explicitly. |
 | INV-04 | `Position` = index of the last intron nucleotide (`G` of `AG`, terminal `C`/`G` for U12). | `Position = i + 1`. |
@@ -86,7 +86,7 @@ Yeast `UACUAAC` (strictly conserved in *S. cerevisiae*, branch `A` = sixth nucle
 | `Position` | `int` | Index of the last intron nucleotide (acceptor) / branch `A` position (branch point). |
 | `Type` | `SpliceSiteType` | `Acceptor`, `U12Acceptor` or `Branch`. |
 | `Motif` | `string` | Acceptor: −20..+3 context (RNA alphabet, truncated at the ends); branch: the scored motif. |
-| `Score` | `double` | S&S score/100, MaxEnt bits, U12 match fraction, or branch-point score. |
+| `Score` | `double` | S&S score/100, MaxEnt bits, U12 logistic `2^b/(1+2^b)` of the branch-site log-odds, or branch-point score. |
 | `Confidence` | `double` | clamp((s − 0.5)/0.5) or 2^s/(1+2^s) (MaxEnt). |
 
 ### 3.3 Preconditions and Validation
@@ -106,7 +106,7 @@ A candidate is scored only when its whole window (S&S −14..+1, MaxEnt −20..+
 | Candidate class | Recognition | Scoring |
 |-----------------|-------------|---------|
 | U2 acceptor | `AG` | S&S 3' ss score (or MaxEnt score3) |
-| U12 acceptor | `AC` / `AG` (non-canonical) | best `UUCCUUAAC` match fraction, branch A 8–21 nt upstream |
+| U12 acceptor | `AC` / `AG` (non-canonical) | best branch-site log-odds over placements with branch A 8–21 nt upstream (bits, reported as `2^b/(1+2^b)`) |
 
 ### 4.3 Complexity
 
@@ -122,7 +122,7 @@ A candidate is scored only when its whole window (S&S −14..+1, MaxEnt −20..+
 - `FindBranchPoints(string, int, int, double)` (human `yUnAy`) and `FindBranchPoints(string, int, int, double, BranchPointModel)`
 - `FindAcceptorBranchPoint(string, int, double)` → `BranchPointResult`
 - `ScoreAcceptorMaxEnt(string)`; `CalculateMaxEntScore(string, Acceptor)` (MCP `maxent_score`)
-- private: `ScoreAcceptorSiteShapiroSenapathy`, `ScoreAcceptorSiteMaxEnt`, `ScoreU12AcceptorSite`, `ScoreBranchPointConsensus`, `ComputeBranchPointPptFraction`
+- private: `ScoreAcceptorSiteShapiroSenapathy`, `ScoreAcceptorSiteMaxEnt`, `U12BranchBitsAt` (public `U12BranchLogOdds(string)`), `ScoreBranchPointConsensus`, `ComputeBranchPointPptFraction`
 - MCP: `find_acceptor_sites` (`model`, `category`), `find_branch_points` (`model` human/yeast)
 
 ### 5.2 Current Behavior
@@ -140,7 +140,7 @@ Real human acceptors (Ensembl canonical transcripts of HBB, HBA1, TP53, CFTR; 40
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | "AG in those 10 locations" read as both bases inside −14..−5. | Interpretation | An AG straddling −5/−4 is not eliminated. | accepted | Table 5 sites contain none. |
-| 2 | U12 acceptor = branch-site consensus fraction. | Scope | No trained U12 PWM. | declared | §6.2. |
+| 2 | U12 acceptor = IAOD-trained branch-site log-odds (EM-derived matrix). | Scope | Human-only data; branch site unlabelled in IAOD. | declared | §6.2; B11 F63. |
 
 ## 6. Edge Cases and Limitations
 
@@ -156,7 +156,7 @@ Real human acceptors (Ensembl canonical transcripts of HBB, HBA1, TP53, CFTR; 40
 
 ### 6.2 Limitations
 
-U12-type acceptors are scored by the `UUCCUUAAC` branch-site consensus match fraction within the 8–21 nt window, not by a trained U12 PWM log-odds classifier (Sharp & Burge 1997; Levine & Durbin 2001 used 48-intron weight matrices; intronIC matrices are GPL-3, not bundleable). The branch-point weights and windows are human (Gao 2008); use the yeast model for *S. cerevisiae*.
+U12-type acceptors are scored by a U12-vs-U2 branch-site log-odds matrix learned (EM, seeded with `UUCCUUAAC`) from the IAOD human U12 introns within the 8–21 nt window (B11 F63); the Levine & Durbin 2001 (48 introns) and Sharp & Burge 1997 matrices are not reachable and the intronIC matrices are GPL-3 (not used). Human-only training data; the typing thresholds come from 5-fold cross-validation. The branch-point weights and windows are human (Gao 2008); use the yeast model for *S. cerevisiae*.
 
 ## 7. Examples and Related Material
 

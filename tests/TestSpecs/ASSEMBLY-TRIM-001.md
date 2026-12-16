@@ -236,3 +236,11 @@ Class `SequenceAssembler_AdapterTrimmingLinked_Tests` (Unit/Alignment): `TrimAda
 
 ## R4-WP3 addendum (F492, F493)
 `SequenceAssembler_NonAsciiFold_R4WP3_Tests`: `SequenceCase_ToLowerAsciiString_FoldsAsciiOnly`, `AdapterSequence_LongS_IsNotIupacS`, `LowercaseAction_AsciiOnly`. MCP (`AssemblyR4Wp3ToolsTests`, Alignment): `FindAdapterMatch_Binding_FullOccurrence`, `FindAdapterMatch_Binding_NoAdapter_IsNull_AndCutadaptNotation`.
+
+## R10-WP12 addendum (F911): `ReadAdaptersFasta` vs cutadapt 5.2
+`SequenceAssembler_ReadAdaptersFasta_Oracle_Tests`: `ReadAdaptersFasta_EqualsCutadaptReadAdaptersFasta_OnGeneratedTexts` (300 texts of `adapters_fasta_oracle.py`: multi-line records, CRLF / lone CR, blank lines, `#` comment lines, empty and multi-word headers, indented lines, no trailing newline, text not starting with `>`), `ReadAdaptersFasta_NullText_Throws_AndEmptyTextYieldsNoRecords`.
+
+
+## R10-WP11 tests (2026-12-15): real bwa aln -q (F902)
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.BwaTrim_TrimmedLengths_EqualRealBwaAln` (300 reads x Q 10 / 20 / 30 = 900 trimmed lengths; oracle `tools/review/oracles/B10/bwa_trim_real_oracle.py`, frozen `bwa_trim_real_oracle.jsonl`). Evidence: `docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md` (R10-WP11).

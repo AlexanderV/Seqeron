@@ -1,0 +1,95 @@
+diff --git a/docs/Validation/LIMITATIONS.md b/docs/Validation/LIMITATIONS.md
+index 642b4a157..e2c10b3a7 100644
+--- a/docs/Validation/LIMITATIONS.md
++++ b/docs/Validation/LIMITATIONS.md
+@@ -30,7 +30,7 @@ restrictive* than that limitation's **minimum access mode**. The default is **`M
+ 
+ | Min mode | Units (guarded branch) |
+ |----------|------------------------|
+-| **`Permissive`** (non-ideal output — blocked in Strict & Moderate) | PARSE-FASTQ-001 (encoding undetermined), CHROM-CENT-001 (`Sf1OrSf2Dimeric`), DISORDER-REGION-001 (uncalibrated confidence — use `PredictDisorderRegions` for the validated boundaries), MIRNA-TARGET-001 (partial context++), MIRNA-CLEAVAGE-001 (approximate 3p/star span) |
++| **`Permissive`** (non-ideal output — blocked in Strict & Moderate) | PARSE-FASTQ-001 (encoding undetermined), CHROM-CENT-001 (`Sf1OrSf2Dimeric`), DISORDER-REGION-001 (uncalibrated confidence — use `PredictDisorderRegions` for the validated boundaries), MIRNA-TARGET-001 (partial context++) |
+ | **`Moderate`** (correct-but-incomplete — blocked only in Strict) | ONCO-MHC-001 (SMM/BIMAS matrix score), ONCO-IMMUNE-001 (ABIS/caller-matrix deconvolution & ESTIMATE purity), META-BIN-001 (domain-level CheckM), PROBE-DESIGN-001 (qualitative MGB rules) |
+ 
+ Rows below with **no runtime guard** (documented only): the irreducible **RNA-STRUCT-001** pair (the
+@@ -62,8 +62,7 @@ call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing
+ | Unit | Not done | Use instead |
+ |------|----------|-------------|
+ | PROBE-DESIGN-001 | The quantitative **MGB (minor-groove binder) ΔTm**, and dual-quencher labelling. | The MGB ΔTm model (Kutyavin 2000 / MGB-Eclipse) is empirical/proprietary with no published closed form — use a chemistry-specific tool; dual-quencher has no Tm impact. |
+-| MIRNA-TARGET-001 | A full context++ score out-of-the-box: `TA_3UTR` needs a caller-supplied 3'UTR set (no default transcriptome is bundled), `PCT` needs a caller-supplied alignment + tree + the published per-family sigmoid parameters (TargetScan's compiled tables are citation-required), and `SPS` / `Len_ORF` / `ORF8m` are caller-supplied. | Supply a 3'UTR set (`ComputeTa3Utr` then derives `TA_3UTR`); supply the alignment + tree + sigmoid parameters for `PCT`; supply `SPS` / ORF features. |
+-| MIRNA-CLEAVAGE-001 | The exact miRBase-annotated **miRNA\*(3p) / star** boundaries on the opposite hairpin arm (the 5p Drosha/Dicer cut reproduces miRBase exactly; the 3p span is a linear 2-nt-3′-overhang offset). | miRBase mature boundaries encode the dominant **sequencing-read** cut sites, not a deterministic fold + fixed-overhang rule (folding the precursor does not recover them — see report). Supply the miRBase mature-3p coordinates (MIMAT), or small-RNA-seq read pileups. |
++| MIRNA-TARGET-001 | A full context++ score from a single miRNA + 3'UTR: `PCT` needs multi-species alignment evidence (species carrying the site; the TargetScan trees and sigmoid parameters are bundled) and `Len_ORF` / `ORF8m` need the transcript's ORF sequence. `TA_3UTR` / `SPS` (bundled TargetScan table) and `SA` (RNAplfold -W 80 -L 40) are computed by default. | Supply `OrfSequence` and a `PctConservation` (species with the site, or `ScoreTargetScanConservation` from an alignment); `ComputeTa3Utr` is available for a custom 3'UTR set. |
+ | MIRNA-PRECURSOR-001 | The **read-stacking** (small-RNA-seq pileup) read-support score of miRDeep2. | Only the *qualitative* model is published (Friedländer 2008/2012); the closed-form log-odds exists only in a gated 2008 supplement and the GPL miRDeep2 source, so it is not re-implementable from retrievable sources. Use miRDeep2 with the caller's reads for the read-support signal. |
+ 
+ ---
+diff --git a/src/Seqeron/Algorithms/Seqeron.Genomics.Core/LimitationPolicy.cs b/src/Seqeron/Algorithms/Seqeron.Genomics.Core/LimitationPolicy.cs
+index adcd77ed2..ad5ec5243 100644
+--- a/src/Seqeron/Algorithms/Seqeron.Genomics.Core/LimitationPolicy.cs
++++ b/src/Seqeron/Algorithms/Seqeron.Genomics.Core/LimitationPolicy.cs
+@@ -227,32 +227,21 @@ public static class LimitationCatalog
+                 Category: LimitationCategory.Scope,
+                 MinimumMode: LimitationMode.Permissive,
+                 Branch: "full context++ score (one or more optional inputs not supplied)",
+-                Summary: "The context++ score is PARTIAL: one or more features (TA_3UTR / SPS / PCT / Len_ORF / " +
+-                         "ORF-8mer) were not supplied, so ContextScorePartial is not the full Agarwal (2015) " +
+-                         "context++ score (see OmittedFeatures).",
+-                RelatedTo: "TargetScan's compiled SPS table, the per-family PCT sigmoid parameters, and a default " +
+-                           "transcriptome are citation-required / not bundled.",
+-                Workaround: "Supply the missing inputs via ContextPlusPlusInputs: derive TA_3UTR with " +
+-                            "ComputeTa3Utr(miRna, 3'UTR set); provide SPS, ORF features, and a PctConservation " +
+-                            "(alignment + tree + sigmoid parameters) for PCT. With every feature supplied " +
+-                            "OmittedFeatures is empty and the full score is returned. Or use TargetScan directly. " +
+-                            "Permissive returns the partial score with OmittedFeatures listed.",
++                Summary: "The context++ score is PARTIAL: one or more features (PCT / Len_ORF / ORF-8mer) were " +
++                         "not supplied, so ContextScorePartial is not the full Agarwal (2015) context++ score " +
++                         "(see OmittedFeatures). TA_3UTR / SPS (bundled TargetScan table) and SA (RNAplfold " +
++                         "-W 80 -L 40) are computed by default.",
++                RelatedTo: "PCT needs multi-species 3'UTR alignment evidence (species carrying the site; the " +
++                           "TargetScan trees and sigmoid parameters are bundled); Len_ORF / ORF8m need the ORF " +
++                           "sequence of the transcript, neither of which a single miRNA + 3'UTR provides.",
++                Workaround: "Supply the missing inputs via ContextPlusPlusInputs: OrfSequence (or OrfLength + " +
++                            "Orf8mCount) and a PctConservation (species with the site; the bundled TargetScan " +
++                            "tree bin and per-family sigmoid parameters are used when none are given; or " +
++                            "ScoreTargetScanConservation from an alignment). With every feature supplied " +
++                            "OmittedFeatures is empty and the full score is returned. Permissive returns the " +
++                            "partial score with OmittedFeatures listed.",
+                 ReportPath: "docs/Validation/reports/MIRNA-TARGET-001.md"),
+ 
+-            new LimitationInfo(
+-                Id: "MIRNA-CLEAVAGE-001",
+-                Category: LimitationCategory.Scope,
+-                MinimumMode: LimitationMode.Permissive,
+-                Branch: "3p-arm (miRNA*/star) cleavage boundary",
+-                Summary: "The opposite-arm (3p / star) boundary is a linear 2-nt-3'-overhang approximation, not the " +
+-                         "exact miRBase-annotated cut; only the 5p Drosha/Dicer cut reproduces miRBase exactly.",
+-                RelatedTo: "miRBase mature boundaries encode the dominant sequencing-read cut sites, not a " +
+-                           "deterministic fold + fixed-overhang rule.",
+-                Workaround: "Supply the miRBase mature-3p coordinates (MIMAT) or small-RNA-seq read pileups to define " +
+-                            "the star arm. The 5p mature / Drosha cut is exact and available. Permissive returns the " +
+-                            "approximate 3p span.",
+-                ReportPath: "docs/Validation/reports/MIRNA-CLEAVAGE-001.md"),
+-
+             // ── correct-but-incomplete / narrower-contract group (allowed in Moderate, blocked in Strict) ──
+ 
+             new LimitationInfo(
+diff --git a/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/LimitationPolicy_Strict_Tests.cs b/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/LimitationPolicy_Strict_Tests.cs
+index 953be45fe..55b5e96a0 100644
+--- a/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/LimitationPolicy_Strict_Tests.cs
++++ b/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/LimitationPolicy_Strict_Tests.cs
+@@ -52,7 +52,7 @@ public class LimitationPolicy_Strict_Tests
+ 
+     // Non-ideal-output branches: allowed ONLY under Permissive (throw in Strict AND Moderate).
+     private static readonly string[] NonIdealIds =
+-        { "PARSE-FASTQ-001", "CHROM-CENT-001", "DISORDER-REGION-001", "MIRNA-TARGET-001", "MIRNA-CLEAVAGE-001" };
++        { "PARSE-FASTQ-001", "CHROM-CENT-001", "DISORDER-REGION-001", "MIRNA-TARGET-001" };
+ 
+     // Correct-but-incomplete / narrower-contract branches: allowed under Moderate+Permissive (throw in Strict).
+     private static readonly string[] IncompleteIds =
+@@ -61,7 +61,7 @@ public class LimitationPolicy_Strict_Tests
+     private static readonly string[] GuardedIds = NonIdealIds.Concat(IncompleteIds).ToArray();
+ 
+     [Test]
+-    public void Catalog_HasExactlyTheNineGuardedUnits()
++    public void Catalog_HasExactlyTheEightGuardedUnits()
+         => Assert.That(LimitationCatalog.Entries.Keys.OrderBy(x => x),
+             Is.EqualTo(GuardedIds.OrderBy(x => x)));
+ 

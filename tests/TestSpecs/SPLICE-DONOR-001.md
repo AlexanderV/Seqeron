@@ -30,7 +30,7 @@
 5. GC-AG introns are valid (~0.5-1% of U2-type) — S2
 6. U12-type AT-AC introns use AT at donor (~0.3%) — S2
 7. S&S score = (t − mint)/(maxt − mint) over the 8-nt subsequence −2..+6 with Table 1 percentages (S1 Methods; worked example AAGTGAGT → 84.3; Table 5 published scores) — reported /100
-9. U12-type 5' ss consensus /RTATCCTY (+1..+8), AT-AC and GT-AG U12 introns — Sharp & Burge 1997, S2, Dietrich et al. 1997
+9. U12-type 5' ss consensus /RTATCCTY (+1..+8), AT-AC and GT-AG U12 introns — Sharp & Burge 1997, S2, Dietrich et al. 1997; scored since B11 F63 by the IAOD-trained U12-vs-U2 log-odds over +1..+12 (Moyer et al. 2020)
 8. Higher PWM score indicates stronger splice site — S3
 
 ### 1.3 Documented Corner Cases
@@ -53,7 +53,7 @@
 |--------|-------|------|-------|
 | `FindDonorSites(sequence, minScore, includeNonCanonical)` | SpliceSitePredictor | **Canonical** | Deep evidence-based testing |
 | `FindDonorSites(sequence, minScore, includeNonCanonical, model, category)` | SpliceSitePredictor | **Canonical** | S&S subtable / MaxEntScan model |
-| `ScoreDonorSiteShapiroSenapathy`, `ScoreDonorSiteMaxEnt`, `ScoreU12DonorSite` | SpliceSitePredictor | **Internal** | Private; tested via FindDonorSites |
+| `ScoreDonorSiteShapiroSenapathy`, `ScoreDonorSiteMaxEnt`, `U12DonorBitsAt` | SpliceSitePredictor | **Internal** | Private; tested via FindDonorSites; public `U12DonorLogOdds` tested directly (SpliceSitePredictor_U12Typing_Tests, oracle-locked) |
 | `ScoreDonorMaxEnt(window)` | SpliceSitePredictor | **Canonical** | Opt-in MaxEntScan score5ss; deep evidence-based testing (Yeo & Burge 2004) |
 
 ---
@@ -63,7 +63,7 @@
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
 | INV-1 | Every returned site has Type == Donor (or U12Donor if non-canonical) | Yes | Algorithm design |
-| INV-2 | Score is in [0, 1] range (S&S and U12; MaxEnt = bits) | Yes | (t − mint)/(maxt − mint); matches/8 |
+| INV-2 | Score is in [0, 1] range (S&S and U12; MaxEnt = bits) | Yes | (t − mint)/(maxt − mint); logistic of the U12 log-odds |
 | INV-3 | Confidence is in [0, 1] range | Yes | CalculateConfidence clamps |
 | INV-4 | Empty/null input yields no results | Yes | Guard clause |
 | INV-5 | A candidate whose scored window runs off the sequence / contains non-ACGTU is not reported (< 8 nt → none) | Yes | S1 scores whole 8-nt subsequences |
@@ -91,7 +91,7 @@
 | M8 | DNA_T_Equivalence | CAGGTAAGT (T) produces same site count as CAGGUAAGU (U) | Same number of sites | Implementation T→U conversion |
 | M9 | LowercaseHandling | cagguaagu lowercase → finds donor site | ≥1 site | Implementation ToUpperInvariant |
 | M10 | MultipleSites_AllDetected | 3 GUs | positions {3,7,26}, scores {1, 284/548, 1} | S1 |
-| U1 | U12_AT_Donor / U12_GTAG_Donor / U12_PartialMatch | /AUAUCCUU, /GUAUCCUU (also U2 Donor 376/548), /AUAACCAA | U12Donor 1.0, 1.0, 5/8 | Sharp & Burge 1997; Dietrich 1997 |
+| U1 | U12_AT_Donor / U12_GTAG_Donor / U12_OneMismatch | /AUAUCCUUUUGA, /GUAUCCUUUUGA (also U2 Donor 376/548), /AUAUCGUUUUGA | U12Donor logistic of 21.598580603723185, 15.084069960696798, 10.87116583280065 bits (numpy oracle) | IAOD-trained U12-vs-U2 log-odds (B11 F63); Dietrich 1997 |
 | X1 | MaxEntScanMode_* | CAGGUAAGU → 10.858313101356437 bits, conf 0.9994616209198077; GC 3.104161570996358; window −3..+6 must fit | exact | S3 (maxentpy score5) |
 | ME1 | ScoreDonorMaxEnt_Canonical_10.86 | `ScoreDonorMaxEnt("cagGTAAGT")` == 10.86 bits (2 dp) | 10.86 | S3: maxentpy `score5` docstring (canonical reference) |
 | ME2 | ScoreDonorMaxEnt_Canonical_FullPrecision | Full-precision value behind 10.86 | 10.858313 ± 1e-6 | S3: reproduced this session |
@@ -117,7 +117,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | U12_AT_Donor | /AUAUCCUU with includeNonCanonical → U12Donor 1.0 | U12Donor | Sharp & Burge 1997 |
+| C1 | U12_AT_Donor | /AUAUCCUUUUGA with includeNonCanonical → U12Donor, Score = 2^b/(1+2^b), b = 21.598580603723185 | U12Donor | IAOD log-odds (F63); Sharp & Burge 1997 |
 | C2 | GC_Donor_LowerThanGT | GC 448/548 < GT 1.0 — INV-7 | GC score < GT score | S1 |
 
 ---
@@ -180,8 +180,9 @@ Consolidation complete. Donor tests removed from `SpliceSitePredictorTests.cs` (
 **Total assumptions:** 0
 
 - The binary IUPAC consensus fraction used before 2026-11-25 (unsourced as a score) was replaced by the published
-  Shapiro & Senapathy (1987) score (B11 F23). The U12 score is the /RTATCCTY consensus match fraction (no
-  bundleable trained U12 PWM — see Evidence). Default `minScore` 0.5 = S&S score 50 (caller-chosen threshold).
+  Shapiro & Senapathy (1987) score (B11 F23). The U12 score is the logistic `2^b/(1+2^b)` of the U12-vs-U2 log-likelihood ratio
+  (bits) of the first 12 intron nt, counted from the IAOD human introns (B11 F63, A9; see Evidence and
+  `Data/u12_typing_model.LICENSE.md`; replaces the /RTATCCTY match fraction). The 12-nt window must lie inside the sequence. Default `minScore` 0.5 = S&S score 50 (caller-chosen threshold).
 
 ## 7. Open Questions / Decisions
 

@@ -59,10 +59,12 @@ public class FindAcceptorSitesTests
     [Test]
     public void FindAcceptorSites_U12_BranchSiteAcceptor_ReportedWhenNonCanonical()
     {
-        // U12 branch site UUCCUUAAC 8 nt upstream of the AC terminus → U12Acceptor 9/9.
+        // U12 branch site UUCCUUAAC 8 nt upstream of the AC terminus → U12Acceptor, 12.91965171387989 bits (oracle).
         var sites = AnnotationTools.FindAcceptorSites("GUUCCUUAACGGGGGACGGG", minScore: 0.5, includeNonCanonical: true).Sites;
 
-        Assert.That(sites.Single(s => s.Type == "U12Acceptor").Position, Is.EqualTo(16));
+        var u12 = sites.Single(s => s.Type == "U12Acceptor");
+        Assert.That(u12.Position, Is.EqualTo(16));
+        Assert.That(u12.Score, Is.EqualTo(1.0 / (1.0 + Math.Pow(2.0, -12.91965171387989))).Within(1e-12));
     }
 
     [Test]

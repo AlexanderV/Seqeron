@@ -21,8 +21,83 @@ P_TO_NUM_R = [0, 1, 2, 4, 6, 10]
 P_TO_NUM_R_TOP = [0, 1, 2, 3, 4, 5]   # nls_peak.R: topologies >= 1
 def num_r(p, top): return P_TO_NUM_R[p - 1] if top == 0 else P_TO_NUM_R_TOP[p - 1]
 
+# R 4.3.3 nmath dnbinom_mu (dnbinom(x, size, mu = mu), what model_functions.R calls), transcribed (F813): size = Inf is the Poisson limit (nlsLM's clamping reaches
+# bias = 0 -> size = kmercov*j/0 = Inf), x == 0 / x < 1e-10*size / dbinom_raw branches keep full accuracy for the huge sizes of the forward-difference step at bias = 0
+# (scipy's nbinom.pmf is NaN at size = Inf and loses ~1e-5 relative at size 1e10, which made the optimiser lose R's trajectory).
+_LN_SQRT_2PI = 0.918938533204672741780329736406
+_SFERR_HALVES = [0.0, 0.15342640972002736, 0.08106146679532726, 0.05481412105191765, 0.0413406959554093, 0.03316287351993629, 0.02767792568499834,
+                 0.023746163656297496, 0.020790672103765093, 0.018488450532673187, 0.016644691189821193, 0.015134973221917378, 0.013876128823070748,
+                 0.012810465242920227, 0.01189670994589177, 0.011104559758206917, 0.010411265261972096, 0.009799416126158804, 0.009255462182712733,
+                 0.008768700134139386, 0.00833056343336287, 0.00793411456431402, 0.007573675487951841, 0.007244554301320383, 0.00694284010720953,
+                 0.006665247032707682, 0.006408994188004207, 0.006171712263039458, 0.0059513701127588475, 0.0057462165130101155, 0.005554733551962801]
+
+
+def _stirlerr(n):
+    if n <= 15.0:
+        nn = n + n
+        if nn == int(nn):
+            return _SFERR_HALVES[int(nn)]
+        return math.lgamma(n + 1.0) - (n + 0.5) * math.log(n) + n - _LN_SQRT_2PI
+    nn = n * n
+    s0, s1, s2, s3, s4 = 1 / 12., 1 / 360., 1 / 1260., 1 / 1680., 1 / 1188.
+    if n > 500: return (s0 - s1 / nn) / n
+    if n > 80: return (s0 - (s1 - s2 / nn) / nn) / n
+    if n > 35: return (s0 - (s1 - (s2 - s3 / nn) / nn) / nn) / n
+    return (s0 - (s1 - (s2 - (s3 - s4 / nn) / nn) / nn) / nn) / n
+
+
+def _bd0(x, np_):
+    if abs(x - np_) < 0.1 * (x + np_):
+        v = (x - np_) / (x + np_); s = (x - np_) * v
+        if abs(s) < 2.2250738585072014e-308: return s
+        ej = 2 * x * v; v = v * v
+        for j in range(1, 1000):
+            ej *= v; s1 = s + ej / ((j << 1) + 1)
+            if s1 == s: return s1
+            s = s1
+    return x * math.log(x / np_) + np_ - x
+
+
+def _dbinom_raw(x, n, p, q):
+    if p == 0: return 1.0 if x == 0 else 0.0
+    if q == 0: return 1.0 if x == n else 0.0
+    if x == 0:
+        return math.exp((-_bd0(n, n * q) - n * p) if p < 0.1 else n * math.log(q))
+    if x == n:
+        return math.exp((-_bd0(n, n * p) - n * q) if q < 0.1 else n * math.log(p))
+    if x < 0 or x > n: return 0.0
+    lc = _stirlerr(n) - _stirlerr(x) - _stirlerr(n - x) - _bd0(x, n * p) - _bd0(n - x, n * q)
+    lf = math.log(2 * math.pi) + math.log(x) + math.log1p(-x / n)
+    return math.exp(lc - 0.5 * lf)
+
+
+def _dpois_raw(x, lam):
+    if lam == 0: return 1.0 if x == 0 else 0.0
+    if math.isinf(lam): return 0.0
+    if x < 0: return 0.0
+    if x <= lam * 2.2250738585072014e-308: return math.exp(-lam)
+    if lam < x * 2.2250738585072014e-308: return math.exp(-lam + x * math.log(lam) - math.lgamma(x + 1))
+    return math.exp(-_stirlerr(x) - _bd0(x, lam)) / math.sqrt(2 * math.pi * x)
+
+
+def _dnbinom_mu1(x, size, mu):
+    if size < 0 or mu < 0 or size != size or mu != mu: return float('nan')
+    if x < 0: return 0.0
+    if x == 0 and size == 0: return 1.0
+    if math.isinf(size): return _dpois_raw(x, mu)
+    if x == 0:
+        return math.exp(size * (math.log(size / (size + mu)) if size < mu else math.log1p(-mu / (size + mu))))
+    if x < 1e-10 * size:
+        p = math.log(size / (1 + size / mu)) if size < mu else math.log(mu / (1 + mu / size))
+        return math.exp(x * p - mu - math.lgamma(x + 1) + math.log1p(x * (x - 1) / (2 * size)))
+    p = size / (size + x)
+    return p * _dbinom_raw(size, x + size, size / (size + mu), mu / (size + mu))
+
+
 def dnbinom(x, size, mu):
-    return nbinom.pmf(x, size, size / (size + mu))
+    with np.errstate(all='ignore'):
+        size = float(size) if np.isfinite(size) else (float('inf') if size > 0 else float('nan'))
+    return np.array([_dnbinom_mu1(float(v), size, float(mu)) for v in x])
 
 def mixture(p, unique, r, k, d, kmercov, bias, x, top=0):
     a = GM.ALPHAS[(p, top, unique)](r, k, d)

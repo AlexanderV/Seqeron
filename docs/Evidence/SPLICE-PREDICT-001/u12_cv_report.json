@@ -1,0 +1,61 @@
+{
+ "auc": {
+  "branch": 0.9735811062163485,
+  "donor": 0.9998028879099363,
+  "sum": 0.9999547234459129
+ },
+ "branch_alone": {
+  "sens_at_fp3": 0.09838472834067548,
+  "sens_at_fp30": 0.35829662261380324,
+  "thr_fp3": 12.38720049898744,
+  "thr_fp30": 10.425956588747006
+ },
+ "donor_alone": {
+  "sens_at_fp3": 0.6123348017621145,
+  "sens_at_fp30": 0.9750367107195301,
+  "thr_fp3": 14.590181940753613,
+  "thr_fp30": 6.675462806599667
+ },
+ "donor_youden": {
+  "J": 0.9959315712187958,
+  "thr": 3.0
+ },
+ "final_consensus": "TTCCTTAAC",
+ "folds": 5,
+ "max_fp": 3,
+ "n_u12": 681,
+ "n_u2": 30000,
+ "nested": {
+  "fp": 2,
+  "sensitivity": 0.9397944199706314,
+  "specificity": 0.9999333333333333
+ },
+ "rule": {
+  "branch_bits": 0.75,
+  "donor_bits": 7.0,
+  "fp": 2,
+  "sensitivity": 0.9397944199706314,
+  "specificity": 0.9999333333333333,
+  "tp": 640
+ },
+ "seed": 20201215,
+ "subtype": {
+  "AT-AC": [
+   165,
+   169
+  ],
+  "GT-AG": [
+   435,
+   462
+  ],
+  "other_termini": [
+   40,
+   50
+  ],
+  "with_terminus_rule": 600
+ },
+ "u12_bytes": 3266296,
+ "u12_sha256": "de35a2560e9a48ca191ea324fdd2cebc7a438764afa7f5ef98fd2c69960ff6e3",
+ "u2_subset_bytes": 188156769,
+ "u2_subset_sha256": "7f4c58f328a315f6bba13b207ae252bdfcbf0eeaf9f54a9568f33e69990d9bba"
+}

@@ -50,6 +50,12 @@
     <EmbeddedResource Include="Data\maxent_score5.txt">
       <LogicalName>Seqeron.Genomics.Annotation.Data.maxent_score5.txt</LogicalName>
     </EmbeddedResource>
+    <!-- SPLICE-PREDICT-001 (B11 F63): U12-vs-U2 typing model (position matrices and thresholds) trained from
+         the IAOD human intron collection (Moyer et al. 2020, NAR 48:7066, CC-BY); provenance, NOTICE and the
+         cross-validation numbers in Data/u12_typing_model.LICENSE.md. -->
+    <EmbeddedResource Include="Data\u12_typing_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.u12_typing_model.txt</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>

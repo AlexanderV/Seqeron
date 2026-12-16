@@ -22,7 +22,7 @@ are optional filters, off by default. Retention itself needs transcript (read-co
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L1607](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1607)
+- Source: [SpliceSitePredictor.cs#L1584](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1584)
 
 ## Input Schema
 

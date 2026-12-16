@@ -14,6 +14,7 @@ updated: 2026-07-10
 # Evidence: SPLICE-DONOR-001
 
 > **Superseded in part by B11 (2026-11-25), F19, F23–F26: Shapiro & Senapathy 1987 default score, U12 /RTATCCTY, full windows only, MaxEntScan score5 mode.** See `docs/Validation/review-2026-09/B11.md`.
+> **Update 2026-12-15 (B11 F63, A9):** U12 donors are now scored by an IAOD-trained U12-vs-U2 log-likelihood ratio (first 12 intron nt); see [[splice-predict-001-evidence]] and `docs/Evidence/SPLICE-PREDICT-001/`.
 
 
 The validation-evidence artifact for test unit **SPLICE-DONOR-001** — **Donor (5') Splice

@@ -28,7 +28,7 @@ score. Exon and intron lengths together cover the entire input.
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L1340](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1340) (greedy), [SpliceSitePredictor.GeneStructureDp.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.GeneStructureDp.cs) (splice_dp)
+- Source: [SpliceSitePredictor.cs#L1317](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1317) (greedy), [SpliceSitePredictor.GeneStructureDp.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.GeneStructureDp.cs) (splice_dp)
 
 ## Input Schema
 
@@ -43,6 +43,10 @@ score. Exon and intron lengths together cover the entire input.
 | `maxIntronLength` | integer | No | splice_dp: maximum intron length (default 100000) |
 | `minDonorScore` / `minAcceptorScore` | number | No | splice_dp: minimum MaxEntScan score5 / score3 in bits (default 0) |
 | `allowUtrIntrons` | boolean | No | splice_dp: also select introns before the start codon and after the stop codon, each region independently by maximal non-overlapping net score (score5 + score3 - intronPenalty), no frame constraint (default false) |
+| `u12Preset` | string | No | `balanced` (default; donor > 7 / branch > 0.75 bits, sensitivity 94%) or `strict` (donor > 9 / branch > 6 bits, sensitivity 78.9%); explicit `u12Min*` values override it |
+| `u12MinDonorBits` | number | No | Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the preset (greedy only) |
+| `u12MinBranchBits` | number | No | Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the preset (greedy only) |
+| `u12RequireCompatibleTermini` | boolean | No | Only AU-AC / GU-AG introns can be U12 (default true) |
 | `intronPenalty` | number | No | splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83 = log2(179438/8415) + log2(180957/8465), Yeo & Burge 2004 Table 1, measured worse) |
 
 ## Output Schema

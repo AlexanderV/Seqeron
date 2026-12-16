@@ -248,12 +248,9 @@ public static partial class SpliceSitePredictor
     // Offset of the last scored nucleotide (+6) relative to the G of GT (+1).
     private const int ShapiroSenapathyDownstream = 5;
 
-    // U12-type 5' splice-site consensus /RTATCCTY at intron positions +1..+8 (R = A/G, Y = C/T):
-    // Sharp PA, Burge CB (1997) Cell 91:875-879; Burge CB, Tuschl T, Sharp PA (1999) The RNA
-    // World 2nd ed., CSHL Press; Hall SL, Padgett RA (1994) J Mol Biol 239:357 (ATATCCTT, AT-AC);
-    // AT-AC and GT-AG termini both occur in U12-type introns (Dietrich, Incorvaia & Padgett 1997
-    // Mol Cell 1:151). Stored in RNA alphabet; each entry lists the nucleotides that match.
-    private static readonly string[] U12DonorConsensus = { "AG", "U", "A", "U", "C", "C", "U", "CU" };
+    // U12-type 5' splice site: scored by the data-driven U12-vs-U2 log-likelihood-ratio model of
+    // SpliceSitePredictor.U12Typing.cs (first 12 intron nt; consensus /RTATCCTY: Sharp & Burge 1997
+    // Cell 91:875; Hall & Padgett 1994 J Mol Biol 239:357; Dietrich, Incorvaia & Padgett 1997 Mol Cell 1:151).
 
     // --- Shapiro & Senapathy (1987) 3' splice-site (acceptor) score ---
     // Source: Shapiro & Senapathy (1987) NAR 15:7155, Table 1 (p. 7159): percentage of each
@@ -332,17 +329,9 @@ public static partial class SpliceSitePredictor
 
     // --- U12-type 3' splice site: branch-site recognition ---
     // U12-type introns lack a polypyrimidine tract; their 3' ss is recognised through the highly
-    // conserved branch site, which lies close to the 3' end (Turunen et al. 2013 WIREs RNA 4:61,
-    // optimum 11-13 nt; Dietrich et al. 2001 RNA 7:1845). Consensus UUCCUUAAC with the branch
-    // adenosine at the second A (Brock, Dietrich & Padgett 2008 RNA 14:2430: NOL1 intron F, fully
-    // consensus branch site -UUCCUUAAC-, branch A90). Branch-site-to-acceptor distance window
-    // 8-21 nt: Levine & Durbin 2001 NAR 29:4006 (human genome U12 scan). AT-AC (AC terminus) and
-    // GT-AG (AG terminus) U12 introns (Dietrich, Incorvaia & Padgett 1997 Mol Cell 1:151).
-    // Stored in RNA alphabet; branch A at index 7.
-    private const string U12BranchSiteConsensus = "UUCCUUAAC";
-    private const int U12BranchSiteBranchIndex = 7;
-    private const int U12BranchToAcceptorMinDistance = 8;
-    private const int U12BranchToAcceptorMaxDistance = 21;
+    // conserved branch site (consensus UUCCUUAAC, branch A = second A; Brock, Dietrich & Padgett 2008
+    // RNA 14:2430; Turunen et al. 2013 WIREs RNA 4:61; Dietrich et al. 2001 RNA 7:1845) 8-21 nt upstream
+    // of the 3' ss (Levine & Durbin 2001 NAR 29:4006). The numeric model is in SpliceSitePredictor.U12Typing.cs.
 
     // --- Human branch-point consensus (Gao et al. 2008) ---
     // Consensus BPS = yUnAy at motif positions -3..+1, with the branch-point
@@ -430,10 +419,12 @@ public static partial class SpliceSitePredictor
     /// </para>
     /// <para>
     /// <b>U12-type donors</b> (<paramref name="includeNonCanonical"/>, Shapiro-Senapathy model
-    /// only): every <c>AU</c> or <c>GU</c> start is also scored against the U12 5' splice-site
-    /// consensus <c>/RUAUCCUY</c> (+1..+8; Sharp &amp; Burge 1997, Burge et al. 1999) as the
-    /// fraction of matching positions, and reported as <see cref="SpliceSiteType.U12Donor"/>
-    /// when the score reaches <paramref name="minScore"/>. A <c>GU</c> site can therefore be
+    /// only): every <c>AU</c> or <c>GU</c> start is also scored by the U12-vs-U2 log-likelihood ratio of
+    /// the first 12 intron nucleotides (<see cref="U12DonorLogOdds"/>, bits; data-driven model trained on the
+    /// IAOD human introns, B11 F63) and reported as <see cref="SpliceSiteType.U12Donor"/> with
+    /// <see cref="SpliceSite.Score"/> = <see cref="SpliceSite.Confidence"/> = <see cref="U12SiteScore"/>
+    /// (<c>2^b / (1 + 2^b)</c>, 0-1; 0.5 = equal likelihood) when the score reaches
+    /// <paramref name="minScore"/> (a value in 0-1, not bits). A <c>GU</c> site can therefore be
     /// reported both as a U2 <see cref="SpliceSiteType.Donor"/> and as a U12 candidate.
     /// </para>
     /// </remarks>
@@ -484,7 +475,7 @@ public static partial class SpliceSitePredictor
                 if (score is double s && s >= minScore)
                 {
                     double confidence = model == DonorScoringModel.MaxEntScan
-                        ? 1.0 / (1.0 + Math.Pow(2.0, -s))
+                        ? U12SiteScore(s)
                         : CalculateConfidence(s, 0.5, 1.0);
 
                     yield return new SpliceSite(
@@ -496,19 +487,19 @@ public static partial class SpliceSitePredictor
                 }
             }
 
-            // U12-type candidate: /RU (AU or GU) start, scored against /RUAUCCUY.
+            // U12-type candidate: /RU (AU or GU) start, scored by the U12-vs-U2 log-likelihood ratio.
             if (includeNonCanonical && model == DonorScoringModel.ShapiroSenapathy &&
                 (first == 'A' || first == 'G') && second == 'U')
             {
-                double? score = ScoreU12DonorSite(upper, i);
-                if (score is double s && s >= minScore)
+                double? bits = U12DonorBitsAt(upper, i);
+                if (bits is double b && U12SiteScore(b) is double s && s >= minScore)
                 {
                     yield return new SpliceSite(
                         Position: i,
                         Type: SpliceSiteType.U12Donor,
-                        Motif: GetMotifContext(upper, i, 3, 8),
+                        Motif: GetMotifContext(upper, i, 3, 12),
                         Score: s,
-                        Confidence: CalculateConfidence(s, 0.5, 1.0));
+                        Confidence: s);
                 }
             }
         }
@@ -561,11 +552,13 @@ public static partial class SpliceSitePredictor
     /// <para>
     /// <b>U12-type acceptors</b> (<paramref name="includeNonCanonical"/>, Shapiro-Senapathy model
     /// only): U12-type introns have no polypyrimidine tract and are recognised through their branch
-    /// site. Every <c>AC</c> (AT-AC) or <c>AG</c> (GT-AG U12) terminus is scored as the best
-    /// fraction of matching positions to the U12 branch-site consensus <c>UUCCUUAAC</c> (branch A
-    /// = second A; Brock et al. 2008) over all placements whose branch A lies 8-21 nt upstream of
-    /// the last intron nucleotide (Levine &amp; Durbin 2001), and reported as
-    /// <see cref="SpliceSiteType.U12Acceptor"/> when it reaches <paramref name="minScore"/>.
+    /// site. Every <c>AC</c> (AT-AC) or <c>AG</c> (GT-AG U12) terminus is scored by the best U12-vs-U2
+    /// branch-site log-likelihood ratio (<see cref="U12BranchLogOdds"/>, bits; 9-nt matrix with consensus
+    /// <c>UUCCUUAAC</c>, branch A = second A; Brock et al. 2008) over all placements whose branch A lies
+    /// 8-21 nt upstream of the last intron nucleotide (Levine &amp; Durbin 2001), and reported as
+    /// <see cref="SpliceSiteType.U12Acceptor"/> with <see cref="SpliceSite.Score"/> =
+    /// <see cref="SpliceSite.Confidence"/> = <see cref="U12SiteScore"/> (0-1) when it reaches
+    /// <paramref name="minScore"/> (a value in 0-1, not bits).
     /// Placements running off the sequence or containing a non-A/C/G/T/U character are skipped.
     /// An <c>AG</c> can therefore be reported both as a U2 <see cref="SpliceSiteType.Acceptor"/> and
     /// as a U12 candidate.
@@ -619,7 +612,7 @@ public static partial class SpliceSitePredictor
                 if (score is double s && s >= minScore)
                 {
                     double confidence = model == AcceptorScoringModel.MaxEntScan
-                        ? 1.0 / (1.0 + Math.Pow(2.0, -s))
+                        ? U12SiteScore(s)
                         : CalculateConfidence(s, 0.5, 1.0);
 
                     yield return new SpliceSite(
@@ -635,15 +628,15 @@ public static partial class SpliceSitePredictor
             if (includeNonCanonical && model == AcceptorScoringModel.ShapiroSenapathy &&
                 (second == 'C' || second == 'G'))
             {
-                double? score = ScoreU12AcceptorSite(upper, i + 1);
-                if (score is double s && s >= minScore)
+                double? bits = U12BranchBitsAt(upper, i + 1);
+                if (bits is double b && U12SiteScore(b) is double s && s >= minScore)
                 {
                     yield return new SpliceSite(
                         Position: i + 1,
                         Type: SpliceSiteType.U12Acceptor,
                         Motif: GetMotifContext(upper, i, 18, 5),
                         Score: s,
-                        Confidence: CalculateConfidence(s, 0.5, 1.0));
+                        Confidence: s);
                 }
             }
         }
@@ -1048,61 +1041,9 @@ public static partial class SpliceSitePredictor
         return total > 0 ? (double)count / total : 0;
     }
 
-    /// <summary>
-    /// Fraction of the 8 intron positions +1..+8 matching the U12-type 5' splice-site
-    /// consensus /RUAUCCUY (Sharp &amp; Burge 1997); null when the 8-nt window runs off the
-    /// sequence. <paramref name="sequence"/> must be upper-case RNA.
-    /// </summary>
-    private static double? ScoreU12DonorSite(string sequence, int position)
-    {
-        if (position < 0 || position + U12DonorConsensus.Length > sequence.Length)
-            return null;
-
-        int matches = 0;
-        for (int k = 0; k < U12DonorConsensus.Length; k++)
-        {
-            if (U12DonorConsensus[k].Contains(sequence[position + k]))
-                matches++;
-        }
-
-        return (double)matches / U12DonorConsensus.Length;
-    }
-
-    /// <summary>
-    /// U12-type acceptor score: best fraction of positions matching the U12 branch-site consensus
-    /// <c>UUCCUUAAC</c> over the placements whose branch A lies
-    /// <see cref="U12BranchToAcceptorMinDistance"/>..<see cref="U12BranchToAcceptorMaxDistance"/> nt
-    /// upstream of <paramref name="lastIntronIndex"/> (the terminal C/G of the intron); placements
-    /// off the sequence or with a non-A/C/G/U character are skipped; null when none is scorable.
-    /// </summary>
-    private static double? ScoreU12AcceptorSite(string sequence, int lastIntronIndex)
-    {
-        double? best = null;
-        for (int d = U12BranchToAcceptorMinDistance; d <= U12BranchToAcceptorMaxDistance; d++)
-        {
-            int start = lastIntronIndex - d - U12BranchSiteBranchIndex;
-            if (start < 0 || start + U12BranchSiteConsensus.Length > sequence.Length ||
-                !IsAcgu(sequence, start, U12BranchSiteConsensus.Length))
-                continue;
-
-            double score = ConsensusMatchFraction(sequence, start, U12BranchSiteConsensus);
-            if (best is null || score > best)
-                best = score;
-        }
-        return best;
-    }
-
     #endregion
 
     #region Intron Prediction
-
-    // Default threshold of the U12 site scores (fraction of consensus positions matched) above which a
-    // GU..AG / AU..AC pair is typed U12 rather than U2. U12-type introns are ~0.5% of introns (Burge,
-    // Tuschl & Sharp 1999) and are recognised by BOTH the /RTATCCTY 5' splice site and the UUCCUUAAC
-    // branch site (Sharp & Burge 1997; Dietrich, Incorvaia & Padgett 1997). A fraction-of-consensus
-    // score has no published decision cut-off (Levine & Durbin 2001 use trained PWMs), so 0.75 (6 of 8
-    // 5'ss positions, 7 of 9 branch-site positions) is a tunable default (see the overload).
-    private const double DefaultU12MinSiteScore = 0.75;
 
     /// <summary>Default minimum exon length (nt) of <see cref="PredictGeneStructure"/> and <see cref="DetectAlternativeSplicing(string, double)"/>.</summary>
     public const int DefaultMinExonLength = 30;
@@ -1114,15 +1055,16 @@ public static partial class SpliceSitePredictor
     /// Predicts introns by pairing donor and acceptor sites.
     /// </summary>
     /// <remarks>
-    /// Equivalent to <see cref="PredictIntrons(string, int, int, double, double)"/> with the default U12
-    /// site-score threshold of 0.75.
+    /// Equivalent to <see cref="PredictIntrons(string, int, int, double, U12TypingThresholds)"/> with
+    /// <see cref="U12TypingThresholds.Default"/> (the data-derived U12-vs-U2 log-likelihood-ratio rule; B11 F63,
+    /// replacing the former unpublished 0.75 match-fraction cut-off).
     /// </remarks>
     public static IEnumerable<Intron> PredictIntrons(
         string sequence,
         int minIntronLength = 60,
         int maxIntronLength = 100000,
         double minScore = 0.5) =>
-        PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, DefaultU12MinSiteScore);
+        PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, U12TypingThresholds.Default);
 
     /// <summary>
     /// Predicts introns by pairing donor (5') and acceptor (3') splice sites.
@@ -1142,35 +1084,55 @@ public static partial class SpliceSitePredictor
     /// pair a <c>GU</c> donor (<see cref="IntronType.U2"/>) or a <c>GC</c> donor
     /// (<see cref="IntronType.GcAg"/>) with an <c>AG</c> acceptor (Burge, Tuschl &amp; Sharp 1999).
     /// An intron is typed <see cref="IntronType.U12"/> only when BOTH the U12 donor
-    /// (<see cref="SpliceSiteType.U12Donor"/>, /RUAUCCUY) and the U12 acceptor
-    /// (<see cref="SpliceSiteType.U12Acceptor"/>, UUCCUUAAC branch site 8-21 nt upstream of the 3' ss)
-    /// score at least <paramref name="u12MinSiteScore"/> (and at least <paramref name="minScore"/>) with
-    /// a compatible terminus (AU-AC or GU-AG; Dietrich et al. 1997); a U12 call takes precedence over
-    /// U2 for the same Start/End, otherwise the pair is U2 / GC-AG.
+    /// (<see cref="SpliceSiteType.U12Donor"/>, <see cref="U12DonorLogOdds"/> in bits) and the U12 acceptor
+    /// (<see cref="SpliceSiteType.U12Acceptor"/>, <see cref="U12BranchLogOdds"/> of the UUCCUUAAC-type branch
+    /// site 8-21 nt upstream of the 3' ss) exceed the thresholds (strictly: equal is not U12), their 0-1
+    /// <see cref="U12SiteScore"/> is at least <paramref name="minScore"/>, and, with
+    /// <see cref="U12TypingThresholds.RequireCompatibleTermini"/>, the termini are AU-AC or GU-AG
+    /// (Dietrich et al. 1997); a U12 call takes precedence over U2 for the same Start/End, otherwise the
+    /// pair is U2 / GC-AG.
     /// </para>
     /// <para>
     /// <b>Score</b> (a fixed term set per type, no published combined score exists): U2 and GC-AG
     /// introns: <c>(donor + acceptor + branchPoint) / 3</c> with the branch-point term the
     /// <see cref="FindAcceptorBranchPoint"/> (Gao et al. 2008 <c>yUnAy</c>) score of the best branch
     /// point inside the intron, 0 when none is found, so a branch point can only raise the score;
-    /// U12 introns: <c>(U12 donor + U12 acceptor) / 2</c> (the U12 acceptor score is the branch-site
-    /// score), <see cref="Intron.BranchPoint"/> null. Only introns with score at least
+    /// U12 introns: <c>(U12 donor + U12 acceptor) / 2</c> of the 0-1 <see cref="U12SiteScore"/> values
+    /// (the U12 acceptor score is the branch-site score), <see cref="Intron.BranchPoint"/> null. Only introns with score at least
     /// <paramref name="minScore"/> are returned.
     /// </para>
     /// </remarks>
-    /// <param name="u12MinSiteScore">Minimum U12 donor and U12 branch-site score (0-1) for a U12 call.</param>
+    /// <param name="u12MinSiteScore">Legacy 0-1 cut-off, now on the <see cref="U12SiteScore"/> scale (posterior of
+    /// U12 at equal prior, <c>2^b / (1 + 2^b)</c>): both the donor and the branch-site log-odds must exceed
+    /// <c>log2(p / (1 - p))</c> bits (0 = any site, 1 = no U12 call; see <see cref="U12TypingThresholds.FromSiteScore"/>).
+    /// It REPLACES the data-derived thresholds, which are used by the overloads without this parameter.</param>
     public static IEnumerable<Intron> PredictIntrons(
         string sequence,
         int minIntronLength,
         int maxIntronLength,
         double minScore,
-        double u12MinSiteScore)
+        double u12MinSiteScore) =>
+        PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore,
+            U12TypingThresholds.FromSiteScore(u12MinSiteScore));
+
+    /// <summary>
+    /// Predicts introns (see <see cref="PredictIntrons(string, int, int, double, double)"/>) typing U12 introns with
+    /// explicit log-likelihood-ratio thresholds.
+    /// </summary>
+    /// <param name="thresholds">Donor and branch-site cut-offs in bits and the terminus rule; see
+    /// <see cref="U12TypingThresholds"/> (use <see cref="U12TypingThresholds.Default"/> for the data-derived rule).</param>
+    public static IEnumerable<Intron> PredictIntrons(
+        string sequence,
+        int minIntronLength,
+        int maxIntronLength,
+        double minScore,
+        U12TypingThresholds thresholds)
     {
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<Intron>();
 
         var scan = ScanIntrons(SequenceCase.ToUpperRna(sequence),
-            minIntronLength, maxIntronLength, minScore, u12MinSiteScore);
+            minIntronLength, maxIntronLength, minScore, thresholds);
         return scan.Candidates.Select(scan.Materialize);
     }
 
@@ -1208,12 +1170,11 @@ public static partial class SpliceSitePredictor
     }
 
     private static IntronScan ScanIntrons(
-        string upper, int minIntronLength, int maxIntronLength, double minScore, double u12MinSiteScore)
+        string upper, int minIntronLength, int maxIntronLength, double minScore, U12TypingThresholds u12)
     {
         // The combined score is a mean of at most three terms in [0, 1]; a site can only take part in an
         // intron reaching minScore if its own score is at least 3 * minScore - 2 (the other two at 1).
         double siteFloor = Math.Max(0.0, 3.0 * minScore - 2.0);
-        double u12Floor = Math.Max(minScore, u12MinSiteScore);
 
         var donorSites = new Dictionary<int, SpliceSite>();
         var acceptorSites = new Dictionary<int, SpliceSite>();
@@ -1226,10 +1187,18 @@ public static partial class SpliceSitePredictor
                 donorSites[IntronScan.Key(d.Position, IntronType.U2)] = d;
                 donorU2.Add(d.Position);
             }
-            else if (d.Type == SpliceSiteType.U12Donor && d.Score >= u12Floor)
+        }
+
+        // U12 donors / acceptors: strict log-odds thresholds in bits (equal is not U12) on the unrounded bits.
+        for (int i = 0; i + 1 < upper.Length; i++)
+        {
+            if ((upper[i] != 'A' && upper[i] != 'G') || upper[i + 1] != 'U')
+                continue;
+            if (U12DonorBitsAt(upper, i) is double bits && bits > u12.DonorBits && U12SiteScore(bits) is double s && s >= minScore)
             {
-                donorSites[IntronScan.Key(d.Position, IntronType.U12)] = d;
-                donorU12.Add(d.Position);
+                donorSites[IntronScan.Key(i, IntronType.U12)] = new SpliceSite(
+                    i, SpliceSiteType.U12Donor, GetMotifContext(upper, i, 3, 12), s, s);
+                donorU12.Add(i);
             }
         }
 
@@ -1242,10 +1211,17 @@ public static partial class SpliceSitePredictor
                 acceptorSites[IntronScan.Key(a.Position, IntronType.U2)] = a;
                 acceptorU2.Add(a.Position);
             }
-            else if (a.Type == SpliceSiteType.U12Acceptor && a.Score >= u12Floor)
+        }
+
+        for (int i = 0; i + 1 < upper.Length; i++)
+        {
+            if (upper[i] != 'A' || (upper[i + 1] != 'C' && upper[i + 1] != 'G'))
+                continue;
+            if (U12BranchBitsAt(upper, i + 1) is double bits && bits > u12.BranchBits && U12SiteScore(bits) is double s && s >= minScore)
             {
-                acceptorSites[IntronScan.Key(a.Position, IntronType.U12)] = a;
-                acceptorU12.Add(a.Position);
+                acceptorSites[IntronScan.Key(i + 1, IntronType.U12)] = new SpliceSite(
+                    i + 1, SpliceSiteType.U12Acceptor, GetMotifContext(upper, i, 18, 5), s, s);
+                acceptorU12.Add(i + 1);
             }
         }
 
@@ -1257,7 +1233,8 @@ public static partial class SpliceSitePredictor
         {
             foreach (int aPos in AcceptorsInRange(acceptorU12, dPos, minIntronLength, maxIntronLength))
             {
-                bool compatible = (upper[dPos] == 'A' && upper[aPos] == 'C') ||
+                bool compatible = !u12.RequireCompatibleTermini ||
+                                  (upper[dPos] == 'A' && upper[aPos] == 'C') ||
                                   (upper[dPos] == 'G' && upper[aPos] == 'G');
                 if (!compatible)
                     continue;
@@ -1341,7 +1318,19 @@ public static partial class SpliceSitePredictor
         string sequence,
         int minExonLength = DefaultMinExonLength,
         int minIntronLength = 60,
-        double minScore = 0.5)
+        double minScore = 0.5) =>
+        PredictGeneStructure(sequence, minExonLength, minIntronLength, minScore, U12TypingThresholds.Default);
+
+    /// <summary>
+    /// <see cref="PredictGeneStructure(string, int, int, double)"/> with explicit U12 typing thresholds
+    /// (<see cref="U12TypingThresholds.Default"/>, <see cref="U12TypingThresholds.FromPreset"/> or custom bits).
+    /// </summary>
+    public static GeneStructure PredictGeneStructure(
+        string sequence,
+        int minExonLength,
+        int minIntronLength,
+        double minScore,
+        U12TypingThresholds u12Thresholds)
     {
         if (string.IsNullOrEmpty(sequence))
         {
@@ -1354,7 +1343,7 @@ public static partial class SpliceSitePredictor
 
         string upper = SequenceCase.ToUpperRna(sequence);
 
-        var scan = ScanIntrons(upper, minIntronLength, 100000, minScore, DefaultU12MinSiteScore);
+        var scan = ScanIntrons(upper, minIntronLength, 100000, minScore, u12Thresholds);
         var selectedIntrons = SelectNonOverlappingIntrons(scan.Candidates, upper.Length, Math.Max(1, minExonLength))
             .Select(scan.Materialize).ToList();
         var exons = DeriveExons(upper, selectedIntrons);
@@ -1492,14 +1481,28 @@ public static partial class SpliceSitePredictor
         double minScore,
         int minIntronLength,
         int maxIntronLength,
-        int minExonLength)
+        int minExonLength) =>
+        DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength,
+            U12TypingThresholds.Default);
+
+    /// <summary>
+    /// <see cref="DetectAlternativeSplicing(string, double, int, int, int)"/> with explicit U12 typing thresholds
+    /// (<see cref="U12TypingThresholds.Default"/>, <see cref="U12TypingThresholds.FromPreset"/> or custom bits).
+    /// </summary>
+    public static IEnumerable<(string Type, int Position, string Description)> DetectAlternativeSplicing(
+        string sequence,
+        double minScore,
+        int minIntronLength,
+        int maxIntronLength,
+        int minExonLength,
+        U12TypingThresholds u12Thresholds)
     {
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<(string, int, string)>();
 
         string upper = SequenceCase.ToUpperRna(sequence);
         int minExon = Math.Max(1, minExonLength);
-        var scan = ScanIntrons(upper, minIntronLength, maxIntronLength, minScore, DefaultU12MinSiteScore);
+        var scan = ScanIntrons(upper, minIntronLength, maxIntronLength, minScore, u12Thresholds);
         var candidates = scan.Candidates;
         var reference = SelectNonOverlappingIntrons(candidates, upper.Length, minExon);
 

@@ -420,32 +420,50 @@ public static partial class SequenceAssembler
         };
     }
 
-    /// <summary>SGA divergence test of a bubble branch against the kept one (an empty interior = a pure indel: everything differs).</summary>
-    internal static bool BubbleBranchWithinLimits(string kept, string other, StringGraphOptions opt)
+    /// <summary>
+    /// What <c>SGSmoothingVisitor::visit</c> measures between the kept walk's interior string and another walk's (<c>aln_stdaln</c> global alignment with the BLAST parameters, <see cref="SgaStdAlnGlobal"/>):
+    /// <c>matchLen</c> columns, <c>totalDiff</c> blank <c>outm</c> columns, the cumulative gap length (<c>gapLength</c>), <c>maxGapLength</c> (SGA's running maximum of the cumulative length: equal to it, 0 for an empty interior), the longest single I/D run and the CIGAR.
+    /// </summary>
+    internal readonly record struct BubbleBranchStats(int Columns, int Differences, int GapLength, int MaxGapLength, int MaxGapRun, string Cigar);
+
+    /// <summary>
+    /// SGA's comparison of two bubble interiors. An empty interior (an isolated indel: walks x -> y -> z and x -> z) is not aligned: <c>matchLen = totalDiff = gapLength = max(len)</c>, <c>maxGapLength</c> stays 0 and the
+    /// CIGAR stays empty.
+    /// </summary>
+    internal static BubbleBranchStats CompareBubbleInteriors(string kept, string other)
     {
         if (kept.Length == 0 || other.Length == 0)
         {
-            // SGA: matchLen = totalDiff = gapLength = max length, maxGapLength stays 0 (the indel-length check cannot fail here).
             int len = Math.Max(kept.Length, other.Length);
-            return len == 0 || (1.0 <= opt.MaxBubbleDivergence && 1.0 <= opt.MaxBubbleGapDivergence);
+            return new BubbleBranchStats(len, len, len, 0, 0, string.Empty);
         }
 
-        var aln = SequenceAligner.GlobalAlignAffine(kept, other, SequenceAligner.BlastDna);
-        string a = aln.AlignedSequence1, b = aln.AlignedSequence2;
-        int columns = a.Length, diff = 0, gapColumns = 0, maxGapRun = 0, runA = 0, runB = 0;
-        for (int i = 0; i < columns; i++)
+        var aln = SgaStdAlnGlobal(kept, other);
+        int run = 0, longest = 0;
+        char open = ' ';
+        for (int i = 0; i < aln.AlignedFirst.Length; i++)
         {
-            bool gapA = a[i] == '-', gapB = b[i] == '-';
-            if (gapA || gapB) gapColumns++;
-            if (gapA || gapB || a[i] != b[i]) diff++;
-            runA = gapA ? runA + 1 : 0;
-            runB = gapB ? runB + 1 : 0;
-            maxGapRun = Math.Max(maxGapRun, Math.Max(runA, runB));
+            char gap = ' ';
+            if (aln.AlignedFirst[i] == '-') gap = 'I';
+            else if (aln.AlignedSecond[i] == '-') gap = 'D';
+            if (gap == ' ') { run = 0; open = ' '; continue; }
+            run = gap == open ? run + 1 : 1;
+            open = gap;
+            longest = Math.Max(longest, run);
         }
 
-        return (double)diff / columns <= opt.MaxBubbleDivergence
-            && (double)gapColumns / columns <= opt.MaxBubbleGapDivergence
-            && (opt.CumulativeIndelLength ? gapColumns : maxGapRun) <= opt.MaxBubbleIndelLength;
+        return new BubbleBranchStats(aln.Columns, aln.Differences, aln.GapLength, aln.MaxGapLength, longest, aln.Cigar);
+    }
+
+    /// <summary>SGA divergence test of a bubble branch against the kept one (an empty interior = a pure indel: everything differs).</summary>
+    internal static bool BubbleBranchWithinLimits(string kept, string other, StringGraphOptions opt)
+    {
+        var st = CompareBubbleInteriors(kept, other);
+        if (st.Columns == 0)
+            return true; // 0 / 0 is NaN in SGA and NaN > limit is false
+        return (double)st.Differences / st.Columns <= opt.MaxBubbleDivergence
+            && (double)st.GapLength / st.Columns <= opt.MaxBubbleGapDivergence
+            && (opt.CumulativeIndelLength ? st.MaxGapLength : st.MaxGapRun) <= opt.MaxBubbleIndelLength;
     }
 
     #endregion

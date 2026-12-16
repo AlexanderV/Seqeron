@@ -163,6 +163,38 @@ def rescore(ref, oriented, pos, cigar, pen, P):
     return score, cells, matches, ok, c
 
 
+def right_shift_candidates(ref, oriented, pos, cigar):
+    """R10-WP7 (F860): the real bowtie2 2.5.2 reports gaps left-normalised (a gap run moves left through aligned columns that are matches on both
+    sides of the swap, one aligned column stays in front; the --gbar barrier only restricts where the DP opens a gap).  Returns every CIGAR that
+    left-normalises to `cigar` by undoing one-column moves, so the barrier test can be applied to the DP-level path."""
+    import re, itertools
+    def comp(ops): return "".join(f"{len(list(g))}{k}" for k, g in itertools.groupby(ops))
+    seen = {cigar}; todo = [cigar]
+    while todo:
+        cur = todo.pop()
+        ops = [o for n, o in re.findall(r"(\d+)([MIDS])", cur) for _ in range(int(n))]
+        r = f = 0; pr = []
+        for o in ops:
+            pr.append((r, pos + f))
+            if o == "M": r += 1; f += 1
+            elif o in "IS": r += 1
+            elif o == "D": f += 1
+        for idx in range(1, len(ops)):
+            o = ops[idx]
+            if o not in "ID" or ops[idx - 1] != "M" or (idx > 1 and ops[idx - 1] == o): continue
+            if idx and ops[idx - 1] == o: continue
+            end = idx
+            while end < len(ops) and ops[end] == o: end += 1
+            if end >= len(ops) or ops[end] != "M": continue
+            if idx - 1 > 0 and ops[idx - 2] == o: continue
+            g = end - idx; r0, f0 = pr[idx]; r2, f2 = pr[end]
+            good = (oriented[r0] == oriented[r0 + g] == ref[f0]) if o == "I" else (ref[f0] == ref[f0 + g] == oriented[r2])
+            if not good: continue
+            new = comp(ops[:idx] + ["M"] + ops[idx:end] + ops[end + 1:])
+            if new not in seen: seen.add(new); todo.append(new)
+    return seen
+
+
 def place(ref, read, quals, P, both, cs_hit=None):
     """Independent best / second best / mapq for one read; cs_hit supplies the cells to exclude for the second best."""
     L = len(read); read = read.upper()
@@ -208,6 +240,8 @@ def verify(inp, outp):
             oriented = rc(read.upper()) if cs["reverse"] else read.upper()
             pen = pl["pen"][::-1] if cs["reverse"] else pl["pen"]
             sc, cells, matches, ok, end = rescore(ref, oriented, cs["pos"], cs["cigar"], pen, P)
+            if not ok and sc == cs["score"]:   # F860: a left-normalised gap may sit inside the barrier; accept when an un-normalised path is clean
+                ok = any(rescore(ref, oriented, cs["pos"], cand, pen, P)[3] for cand in right_shift_candidates(ref, oriented, cs["pos"], cs["cigar"]))
             assert ok and sc == cs["score"], ("cigar rescore", ci, i, cs, sc, ok)
             # leftmost optimal end on the chosen strand (reference end exclusive): the C# end must be the DP's first optimal end column
             assert end == pl["leftmost_end"], ("end", ci, i, end, pl["leftmost_end"], cs)

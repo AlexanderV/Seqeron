@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_filter_reads",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaFilterReads",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs#L68",
+  "description": "sga filter (Simpson & Durbin 2012 \"Read filtering\"; jts/sga master filter.cpp, QCProcess.cpp / QCProcess.h): the reads are indexed (FM-index of the read set, as sga index) and every read, in input order, goes through QCProcess::process. (1) Duplicate check (checkDuplicates): the read and its reverse complement are located in the index; a read with a base to the left or right of any occurrence (a proper substring of another read, either strand) is removed; of the remaining full-length copies (identical or reverse-complement-identical) only the first is kept; substringOnly keeps every full-length copy. (2) K-mer check (checkKmer, only for reads that passed (1)): every k-mer of the read must occur MORE than kmerThreshold times in the read set (the source tests count <= threshold, although the help text says at least N), counting forward and reverse-complement occurrences (sum, or the minimum with kmerBothStrand); a read shorter than k fails. (3) checkHomopolymer (default off): a longest homopolymer run of 6-24 bases is looked up in its 51-mer context (at least 5 bases on both sides) with the run length changed by -2..+2 (counts of both strands); the read is removed when the dominant length differs, the observed length is seen fewer than 10 times and under (double)0.1f of the dominant count. (4) checkLowComplexity (default off): a read with more than 90 % of one base is removed. A discarded read is reported with the first failing check in the order duplicate, k-mer, homopolymer, low complexity; passFasta is the kept reads as \">id\\nSEQ\\n\" (sga's READSFILE.filter.pass.fa), discardFasta the removed ones with \",seqrank=N\" (0-based input position) appended to the id (READSFILE.discard.fa). Reads are A/C/G/T only (sga preprocess has removed or permuted ambiguous bases); the index is built over all input reads, discarded ones included, as sga filter does (it rebuilds the index afterwards).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Reads {id, sequence} in input order (A, C, G, T; either case)."
+      },
+      "kmerLength": {
+        "type": "integer",
+        "description": "-k k-mer length of the k-mer check (default 27)."
+      },
+      "kmerThreshold": {
+        "type": "integer",
+        "description": "-x k-mer threshold: every k-mer must occur more than this many times (default 3)."
+      },
+      "checkKmer": {
+        "type": "boolean",
+        "description": "false = --no-kmer-check (default true)."
+      },
+      "kmerBothStrand": {
+        "type": "boolean",
+        "description": "--kmer-both-strand: minimum of the forward and reverse-complement counts instead of their sum (default false)."
+      },
+      "checkDuplicates": {
+        "type": "boolean",
+        "description": "false = --no-duplicate-check (default true)."
+      },
+      "substringOnly": {
+        "type": "boolean",
+        "description": "--substring-only: remove only substring reads, keep full-length duplicates (default false)."
+      },
+      "checkHomopolymer": {
+        "type": "boolean",
+        "description": "--homopolymer-check (default false)."
+      },
+      "checkLowComplexity": {
+        "type": "boolean",
+        "description": "--low-complexity-check (default false)."
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Per read {id, rank, passed, failure} in input order; failure is none, kmer, duplicate, homopolymer or lowComplexity."
+      },
+      "kept": {
+        "type": "integer",
+        "description": "Reads written to the pass file."
+      },
+      "discarded": {
+        "type": "integer",
+        "description": "Reads written to the discard file."
+      },
+      "failedKmer": {
+        "type": "integer",
+        "description": "Reads failing the k-mer check."
+      },
+      "failedDuplicate": {
+        "type": "integer",
+        "description": "Reads failing the duplicate / substring check."
+      },
+      "failedHomopolymer": {
+        "type": "integer",
+        "description": "Reads failing the homopolymer check."
+      },
+      "failedLowComplexity": {
+        "type": "integer",
+        "description": "Reads failing the low-complexity check."
+      },
+      "passFasta": {
+        "type": "string",
+        "description": "FASTA of the kept reads (>id, sequence), as sga filter writes READSFILE.filter.pass.fa."
+      },
+      "discardFasta": {
+        "type": "string",
+        "description": "FASTA of the discarded reads, ids with ,seqrank=N (0-based input position), as READSFILE.discard.fa."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null reads, an empty read, a base other than A/C/G/T, k or the threshold not positive); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

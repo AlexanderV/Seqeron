@@ -98,8 +98,10 @@ public class SequenceAssembler_VelvetNodeContigs_Tests
         var off = AssembleDeBruijn(new[] { read, read }, parameters, true, velvetNodeContigs: false);
         Assert.That(def.Contigs, Is.EqualTo(on.Contigs));
         Assert.That(on.Contigs, Is.EqualTo(off.Contigs), "no bubble merged: the k-mer route is used by both settings");
-        // F711: a lone read still assembles to itself (no merge, k-mer route), although Velvet makes no node for it.
-        Assert.That(AssembleDeBruijn(new[] { read }, parameters, true).Contigs, Has.Count.EqualTo(1));
+        // F711 / F880: Velvet makes no node for k-mers seen once at the end of a read, so a lone read gives NO contig (real velveth/velvetg 1.2.10: "Final graph has 0 nodes");
+        // the node route is used for every odd-k read-order assembly. The documented k-mer route (velvetNodeContigs: false) still assembles it to itself.
+        Assert.That(AssembleDeBruijn(new[] { read }, parameters, true).Contigs, Is.Empty);
+        Assert.That(AssembleDeBruijn(new[] { read }, parameters, true, velvetNodeContigs: false).Contigs, Has.Count.EqualTo(1));
     }
 
     [Test]

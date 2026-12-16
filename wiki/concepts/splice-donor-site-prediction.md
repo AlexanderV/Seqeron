@@ -29,7 +29,7 @@ graph:
 # Splice donor site prediction (5' splice site)
 
 > **Updated 2026-11-25 (B11 F19, F23–F26).** `FindDonorSites` default score is the sourced **Shapiro & Senapathy 1987** 5' ss score (positions −2..+6, published 0–100 / 100), not a binary consensus fraction;
-> only full windows with ACGT/U are scored (no shrinking divisor); U12 donors are /RTATCCTY (+1..+8, AT or GT start); an opt-in MaxEntScan score5 mode and MCP `model`/`category` parameters exist;
+> only full windows with ACGT/U are scored (no shrinking divisor); U12 donors are scored by a U12-vs-U2 log-likelihood ratio of the first 12 intron nt (IAOD-trained, bits; Score = 2^b/(1+2^b); B11 F63, A9; AT or GT start); an opt-in MaxEntScan score5 mode and MCP `model`/`category` parameters exist;
 > `CalculateMaxEntScore(Donor)` / MCP `maxent_score` = real MaxEntScan score5 (bits; log2 as ln/ln2, bit-identical to maxentpy). Older PWM/binary-fraction wording below is historical.
 
 

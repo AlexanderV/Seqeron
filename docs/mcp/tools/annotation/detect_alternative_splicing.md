@@ -21,7 +21,7 @@ a representative position, and a human-readable description.
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L1490](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1490)
+- Source: [SpliceSitePredictor.cs#L1467](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1467)
 
 ## Input Schema
 
@@ -32,6 +32,10 @@ a representative position, and a human-readable description.
 | `minIntronLength` | integer | No | Minimum intron length (default 60) |
 | `maxIntronLength` | integer | No | Maximum intron length (default 100000) |
 | `minExonLength` | integer | No | Minimum length of the exons that define an event (default 30) |
+| `u12Preset` | string | No | `balanced` (default; donor > 7 / branch > 0.75 bits, sensitivity 94%) or `strict` (donor > 9 / branch > 6 bits, sensitivity 78.9%); explicit `u12Min*` values override it |
+| `u12MinDonorBits` | number | No | Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the preset |
+| `u12MinBranchBits` | number | No | Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the preset |
+| `u12RequireCompatibleTermini` | boolean | No | Only AU-AC / GU-AG introns can be U12 (default true) |
 
 ## Output Schema
 
