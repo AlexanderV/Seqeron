@@ -151,8 +151,7 @@ public class GenomeAssemblyAnalyzer_QuastAmbiguity_Tests
     public void OracleCases_MatchQuastPort_AllUsages_AndSpeedUp()
     {
         var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("quast_ambiguity_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("quast_ambiguity_oracle.jsonl");
         using var reader = new StreamReader(stream);
         int n = 0, heavy = 0;
         string? line;

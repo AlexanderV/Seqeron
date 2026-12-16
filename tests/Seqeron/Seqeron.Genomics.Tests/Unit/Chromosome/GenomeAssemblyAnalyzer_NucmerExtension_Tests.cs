@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using Seqeron.Genomics.Chromosome;
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
@@ -13,19 +12,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_NucmerExtension_Tests
 {
-    private static IEnumerable<JsonElement> Rows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0)
-                rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string name) => OracleData.ReadRows(name);
 
     private static string Random(Random rng, int n) => new(Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
 

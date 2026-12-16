@@ -7,7 +7,6 @@
 //         paired_info_buffer.hpp,concurrent_pair_info_buffer.hpp}, common/io/reads/orientation.hpp, configs/debruijn/config.info), read as text.
 // Oracle: tools/review/oracles/B10/spades_oracle.py (gen9; independent transcription: edge-object graph, canonical-(k+1)-mer tip index, symmetric paired index).
 
-using System.Reflection;
 using System.Text.Json;
 using Seqeron.Genomics.Alignment;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
@@ -17,18 +16,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_DeBruijnSpadesR9_Tests
 {
-    private static List<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());

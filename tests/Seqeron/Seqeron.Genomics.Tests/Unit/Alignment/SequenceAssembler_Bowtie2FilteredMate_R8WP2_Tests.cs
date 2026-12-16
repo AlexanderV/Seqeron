@@ -1,7 +1,7 @@
 // B10 R8-WP2 (F740): Bowtie 2 pair with one mate rejected by the N / score / length filter (multiseedSearchWorker paired branch: filt[mate] = false -> done from the start,
 // no 1.2 interval boost, no -D / -R halving, RNG seeded by read_a only; extendSeedsPaired oppFilt: foundMate = !oppFilt, the anchor is reported unpaired).
 // Oracle: tools/review/oracles/B10/bowtie2_heuristic_oracle.py genpairs_filt (bt2_search.cpp, aligner_sw_driver.cpp, aln_sink.cpp ReportingState read as TEXT);
-// 140 pairs (96 end-to-end + 44 --local) frozen in TestData/Assembly/bowtie2_pairs_filtered_oracle.jsonl.
+// 140 pairs (96 end-to-end + 44 --local) frozen in TestData/Assembly/bowtie2_pairs_filtered_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -21,8 +21,7 @@ public class SequenceAssembler_Bowtie2FilteredMate_R8WP2_Tests
 
     private static IEnumerable<JsonElement> Cases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(f => f.EndsWith("bowtie2_pairs_filtered_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("bowtie2_pairs_filtered_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

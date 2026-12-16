@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Chromosome;
@@ -16,18 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_NucmerMaxMatchSam_Tests
 {
-    private static List<JsonElement> Rows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string name) => OracleData.ReadRows(name);
 
     private static List<(string, string)> Pairs(JsonElement e) => e.EnumerateArray().Select(x => (x[0].GetString()!, x[1].GetString()!)).ToList();
 

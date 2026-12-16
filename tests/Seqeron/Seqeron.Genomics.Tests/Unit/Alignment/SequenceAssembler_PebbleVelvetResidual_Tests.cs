@@ -3,7 +3,7 @@
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R4-WP13 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Source: Velvet 1.2.10 graphReConstruction.c (fillUpGraph), graph.c (addReadStart, blurLastShortReadMarker), scaffold.c (estimateMissingInsertLengths,
 // estimateLibraryInsertLength, projectFromReadPair/SingleRead), graphStats.c (estimated_cov), run2.c, shortReadPairs.c (expandLongNode), locallyCorrectedGraph.c.
-// Oracle: tools/review/oracles/B10/pebble_ext_oracle.py (kinds annot, est, local; independent Python transcription); rows embedded as TestData/Assembly/pebble_*_oracle.jsonl.
+// Oracle: tools/review/oracles/B10/pebble_ext_oracle.py (kinds annot, est, local; independent Python transcription); rows embedded as TestData/Assembly/pebble_*_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -14,18 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_PebbleVelvetResidual_Tests
 {
-    private static List<JsonElement> Rows(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
     private static double? Nullable(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;

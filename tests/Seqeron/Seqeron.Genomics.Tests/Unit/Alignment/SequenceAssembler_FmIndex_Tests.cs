@@ -5,7 +5,6 @@
 // Source: Simpson & Durbin (2010) Bioinformatics 26:i367; SGA src/SuffixTools/{RLBWT,BWTAlgorithms}, src/Algorithm/{OverlapAlgorithm,OverlapBlock,SearchHistory}.
 // Oracle: tools/review/oracles/B10/sga_fmindex_oracle.py (independent naive-suffix-sort transcription of the SGA source).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -16,16 +15,7 @@ public class SequenceAssembler_FmIndex_Tests
 {
     private static string Rc(string s) => string.Concat(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }));
 
-    private static IEnumerable<string> ResourceLines(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) yield return line;
-    }
+    private static IEnumerable<string> ResourceLines(string name) => OracleData.ReadLines(name);
 
     private static string RandomSeq(Random rng, int length, string alphabet = "ACGT")
         => new(Enumerable.Range(0, length).Select(_ => alphabet[rng.Next(alphabet.Length)]).ToArray());

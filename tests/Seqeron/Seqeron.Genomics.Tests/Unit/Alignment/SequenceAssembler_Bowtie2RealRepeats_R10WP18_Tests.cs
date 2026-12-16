@@ -2,7 +2,6 @@
 // Oracle: tools/review/oracles/B10/bowtie2_real_repeats_oracle.py (12-kb reference, four repeat families with 2, 3, 5 and 9 copies, 500 reads x end-to-end / local).
 // Sources read as text (BenLangmead/bowtie2 v2.5.2): aligner_sw_driver.cpp (prioritizeSATups seedExRange skip), aln_sink.cpp (selectByScore), random_util.h.
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -12,8 +11,7 @@ public class SequenceAssembler_Bowtie2RealRepeats_R10WP18_Tests
 {
     private static (string Ref, List<(string Mode, string Name, string Read, JsonElement Real)> Rows) Load()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("bowtie2_real_repeats_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("bowtie2_real_repeats_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string reference = "";
         var rows = new List<(string, string, string, JsonElement)>();

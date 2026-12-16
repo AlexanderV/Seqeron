@@ -2,7 +2,6 @@
 // transcription of chain.c / mppriv.h read as TEXT; float32 arithmetic reproduced per operation). 140 simulated multi-exon anchor sets
 // with noise anchors, spliced / unspliced, block mode (bbit 8) and nucleotide mode (bbit 0).
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
@@ -13,9 +12,7 @@ public class GenomeAssemblyAnalyzer_MiniprotChain_R4WP10_Tests
     [Test]
     public void ChainMiniprotAnchors_MatchesOracle_OnAllCases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("miniprot_chain_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("miniprot_chain_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string? line;
         int n = 0, chains = 0;

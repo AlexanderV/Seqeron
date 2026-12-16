@@ -1,7 +1,7 @@
 // B10 R4-WP10 (F571-F573): Bowtie 2 paired-end search (mate rescue, concordant / discordant / mixed selection, TLEN / flags, pair MAPQ).
 // Oracle: tools/review/oracles/B10/bowtie2_heuristic_oracle.py (pe.cpp otherMate / peClassifyPair, dp_framer.cpp frameFindMateAnchor{Left,Right}Rect,
 // aligner_sw_driver.cpp extendSeedsPaired, aln_sink.cpp finishRead/selectByScore, aligner_result.h AlnSetSumm, unique.h) read as TEXT; 180 simulated pairs
-// (insert-size variation incl. > -X, swapped mates, unmappable mate, repeats, mismatches, indels). Frozen: TestData/Assembly/bowtie2_pairs_oracle.jsonl.
+// (insert-size variation incl. > -X, swapped mates, unmappable mate, repeats, mismatches, indels). Frozen: TestData/Assembly/bowtie2_pairs_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -13,9 +13,7 @@ public class SequenceAssembler_Bowtie2Paired_R4WP10_Tests
 {
     private static IEnumerable<JsonElement> Cases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("bowtie2_pairs_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("bowtie2_pairs_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

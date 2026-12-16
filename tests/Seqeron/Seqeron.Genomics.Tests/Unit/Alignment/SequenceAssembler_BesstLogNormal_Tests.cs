@@ -1,7 +1,7 @@
 // ASSEMBLY-SCAFFOLD-001 R2-WP8 (A19-16 remainder) — BESST log-normal gap estimator (mathstats 0.2.6.5 log_normal_param_est.GapEstimator)
 // Evidence: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R2-WP8 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-SCAFFOLD-001.md
 // Oracle: tools/review/oracles/B10/besst_lognormal_oracle.py — literal transcription of the source; 320 cases (240 NR, 80 linear, 16 where the
-//         Python source raises; `stable` = the result survives 1-ulp erf jitter and 1-ulp changes of mu/sigma: 295 stable, 25 ill-conditioned) embedded as TestData/Assembly/besst_lognormal_oracle.jsonl.
+//         Python source raises; `stable` = the result survives 1-ulp erf jitter and 1-ulp changes of mu/sigma: 295 stable, 25 ill-conditioned) embedded as TestData/Assembly/besst_lognormal_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -12,17 +12,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_BesstLogNormal_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("besst_lognormal_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("besst_lognormal_oracle.jsonl");
 
     private static GapEstimate Run(JsonElement row)
     {

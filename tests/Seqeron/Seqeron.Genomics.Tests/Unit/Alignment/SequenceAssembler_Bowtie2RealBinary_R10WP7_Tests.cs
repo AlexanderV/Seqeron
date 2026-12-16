@@ -6,7 +6,6 @@
 // Rows with agrees = false are tie placements between equal-scoring repeat copies of the 1-mismatch hits (the read-seeded random source of the real
 // binary is not reproduced for them, F862, open); they must still agree in alignment score, strand and the set of reported fields' types.
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -18,8 +17,7 @@ public class SequenceAssembler_Bowtie2RealBinary_R10WP7_Tests
 
     private static (Dictionary<string, string> Refs, List<Row> Rows) Load()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("bowtie2_real_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("bowtie2_real_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var refs = new Dictionary<string, string>();
         var rows = new List<Row>();

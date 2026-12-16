@@ -14,7 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <c>seq_masker_istat*.cpp</c>, <c>seq_masker_istat_factory.cpp</c>, <c>seq_masker_uset_hash.cpp</c>,
 /// <c>seq_masker_cache_boost.cpp</c>, <c>win_mask_counts_converter.cpp</c>). Oracle: the installed BLAST+ 2.12.0
 /// <c>/usr/bin/windowmasker</c>, driven by <c>tools/review/oracles/B10/windowmasker_counts_parity.py</c>; its files (sha-256)
-/// and masked intervals are locked in <c>TestData/Assembly/windowmasker_counts_oracle.jsonl</c> (counts records: 14 corpora
+/// and masked intervals are locked in <c>TestData/Assembly/windowmasker_counts_oracle.jsonl.gz</c> (counts records: 14 corpora
 /// with -unit / -genome_size / -t_low / -t_high / -smem / -meta / -checkdup variants; mask records: -ustat runs with
 /// -window / -t_thres / -t_extend / -t_low / -t_high / -set_t_low / -set_t_high).
 /// </summary>
@@ -32,9 +32,7 @@ public class GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests
 
     private static (List<CountsRecord>, List<MaskRecord>) Load()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("windowmasker_counts_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("windowmasker_counts_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var counts = new List<CountsRecord>();
         var masks = new List<MaskRecord>();

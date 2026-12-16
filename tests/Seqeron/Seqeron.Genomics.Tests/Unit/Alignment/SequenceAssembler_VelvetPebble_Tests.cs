@@ -3,7 +3,7 @@
 // renumberNodes, dubious reads, -cov_cutoff / -exp_cov auto, the run2.c order of stages, exportLongNodeSequences.
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R9-WP1 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Oracle: tools/review/oracles/B10/velvet_pebble_oracle.py + pebble_ext_oracle.py `faithful` (independent Python transcription of the C text), embedded as
-//         TestData/Assembly/velvet_pebble_faithful_oracle.jsonl (240 cases, seed 20261301; the earlier sequence-model result is stored beside the faithful one).
+//         TestData/Assembly/velvet_pebble_faithful_oracle.jsonl.gz (240 cases, seed 20261301; the earlier sequence-model result is stored beside the faithful one).
 
 using System.Reflection;
 using System.Text.Json;
@@ -14,18 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_VelvetPebble_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("velvet_pebble_faithful_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("velvet_pebble_faithful_oracle.jsonl");
 
     private static double? Num(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.GetDouble();
 

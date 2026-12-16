@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Alignment;
@@ -136,9 +135,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Seeding_Tests
 
     private static List<(string Marker, (string Id, string Seq)[] Contigs, Hsp[] Expected)> LoadCbs0()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("tblastn_cbs_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("tblastn_cbs_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<(string, (string, string)[], Hsp[])>();
         string? line;

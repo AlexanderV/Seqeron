@@ -5,7 +5,6 @@
 //         bounded problems = numpy transcription of lmdif + nls_lm.c clamping (187 cases; the transcription itself agrees with scipy on the
 //         unbounded set); genomescope_minpack_oracle.py = GenomeScope driver with that optimiser (embedded in this file).
 
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Chromosome;
@@ -16,17 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_Minpack_Tests
 {
-    private static List<JsonElement> Rows(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
     private static double[] Doubles(JsonElement row, string name) => row.GetProperty(name).EnumerateArray().Select(e => e.GetDouble()).ToArray();
 

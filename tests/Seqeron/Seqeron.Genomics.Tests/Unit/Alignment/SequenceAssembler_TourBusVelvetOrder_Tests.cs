@@ -5,8 +5,8 @@
 //         initializeTodoLists, tourBus, tourBusArc, cleanUpRedundancy, remapNodeOntoNeighbour, remapBackOfNodeOntoNeighbour,
 //         foldSymmetricalNode, remapNodeTimesOntoTargetNode, remapNodeFibHeapReferencesOntoNode), graph.c (splitNodeDescriptor).
 // Oracle: tools/review/oracles/B10/tourbus_oracle.py (independent Python transcription of the heap and of the Tour Bus on simulated
-//         read sets with SNP / indel / palindromic bubbles and equal-coverage ties), embedded as TestData/Assembly/tourbus_oracle.jsonl
-//         and TestData/Assembly/dfib_heap_oracle.jsonl.
+//         read sets with SNP / indel / palindromic bubbles and equal-coverage ties), embedded as TestData/Assembly/tourbus_oracle.jsonl.gz
+//         and TestData/Assembly/dfib_heap_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -17,18 +17,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_TourBusVelvetOrder_Tests
 {
-    private static List<JsonElement> Rows(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
     [Test]
     public void VelvetFibHeap_OperationLogs_MatchTheDfibTranscription_150Sequences()

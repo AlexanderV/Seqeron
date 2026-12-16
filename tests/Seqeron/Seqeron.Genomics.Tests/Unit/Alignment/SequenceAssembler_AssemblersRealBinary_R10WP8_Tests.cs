@@ -21,7 +21,7 @@ public class SequenceAssembler_AssemblersRealBinary_R10WP8_Tests
     private static List<JsonElement> Rows(string tool)
     {
         var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("assemblers_real_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("assemblers_real_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var rows = new List<JsonElement>();
         string? line;
@@ -176,7 +176,7 @@ public class SequenceAssembler_AssemblersRealBinary_R10WP8_Tests
     public void BwaTrim_TrimmedLengths_EqualRealBwaAln()
     {
         var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("bwa_trim_real_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("bwa_trim_real_oracle.jsonl");
         using var reader = new StreamReader(stream);
         int n = 0, trimmed = 0;
         string? line;

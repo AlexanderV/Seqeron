@@ -14,12 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_EmbossMatrices_Tests
 {
-    private static string Resource(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var s = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        return new StreamReader(s).ReadToEnd();
-    }
+    private static string Resource(string suffix) => OracleData.ReadAllText(suffix);
 
     private static readonly string[] Matrices = { "EDNAFULL", "EDNAMAT", "EDNASIMPLE" };
 
