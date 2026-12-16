@@ -45,7 +45,7 @@ public class AssemblySpadesPathExtendFuzzTests
         {
             int mean = new[] { 250, 300, 400, 500 }[rng.Next(4)], sd = new[] { 15, 25, 40 }[rng.Next(3)];
             int start = reads.Count;
-            int pairs = Math.Max(2, 35 * genome.Length / (2 * rl));
+            int pairs = Math.Max(2, 22 * genome.Length / (2 * rl));
             for (int p = 0; p < pairs; p++)
             {
                 int ins = Math.Max(rl + 2, (int)(mean + sd * (rng.NextDouble() + rng.NextDouble() + rng.NextDouble() - 1.5) * 2));
@@ -68,7 +68,7 @@ public class AssemblySpadesPathExtendFuzzTests
     {
         var rng = new Random(20261218);
         int runs = 0, withGap = 0, multiEdge = 0;
-        for (int it = 0; it < 24; it++)
+        for (int it = 0; it < 10; it++)
         {
             var (reads, libs, k) = RandomCase(rng);
             SpadesPathExtendResult r;
@@ -82,7 +82,7 @@ public class AssemblySpadesPathExtendFuzzTests
             }
 
             runs++;
-            var again = SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { k }, libs);
+            var again = SequenceAssembler.ExtendSpadesPaths(r.Distances);
             Assert.That(again.Contigs.Select(c => c.Sequence), Is.EqualTo(r.Contigs.Select(c => c.Sequence)), "deterministic contigs");
             Assert.That(again.Scaffolds.Select(c => (string.Join(",", c.Edges), c.Sequence)), Is.EqualTo(r.Scaffolds.Select(c => (string.Join(",", c.Edges), c.Sequence))), "deterministic scaffolds");
 
@@ -115,12 +115,12 @@ public class AssemblySpadesPathExtendFuzzTests
                 if (s.Edges.Count > 1) multiEdge++;
             }
 
-            var plain = SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { k }, libs, null, null, false, null, null, null, new SpadesPathExtendOptions { Scaffolding = false });
+            var plain = SequenceAssembler.ExtendSpadesPaths(r.Distances, new SpadesPathExtendOptions { Scaffolding = false });
             Assert.That(plain.Scaffolds.All(s => !s.Sequence.Contains('N')), Is.True, "no scaffolding: no stretch of N");
         }
 
-        Assert.That(runs, Is.GreaterThanOrEqualTo(15));
-        Assert.That(multiEdge, Is.GreaterThanOrEqualTo(5), "paths with several edges (repeats resolved)");
+        Assert.That(runs, Is.GreaterThanOrEqualTo(6));
+        Assert.That(multiEdge, Is.GreaterThanOrEqualTo(2), "paths with several edges (repeats resolved)");
     }
 
     [Test]

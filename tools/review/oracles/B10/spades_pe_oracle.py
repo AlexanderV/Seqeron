@@ -96,6 +96,7 @@ class Gap:
 
 
 INVALID_GAP = -2 ** 31
+COV_ESTIMATOR = [True]
 _ids = [0]
 
 
@@ -862,8 +863,8 @@ class CompositeGapAnalyzer:
         return (max(est, self.artificial), 0, 0)
 
 
-def make_gap_analyzer(g, is_var, read_length):
-    joiners = [LAGapAnalyzer(g, 10, 0.5, 5), HammingGapAnalyzer(g, 0.7, 6, int(2.0) * read_length)]
+def make_gap_analyzer(g, is_var, read_length, la=True, hamming=True):
+    joiners = ([LAGapAnalyzer(g, 10, 0.5, 5)] if la else []) + ([HammingGapAnalyzer(g, 0.7, 6, int(2.0) * read_length)] if hamming else [])
     return CompositeGapAnalyzer(g, joiners, int(m_round(1.0 * is_var)), int(m_round(-3.0 * is_var)), 10)
 
 
@@ -897,7 +898,7 @@ class PairedInfoLoopEstimator:
     def estimate(self, path, back_edge, exit_edge):
         """CombinedLoopEstimator: the paired-info count, a single cycle is verified by the coverage."""
         result = self.pi_estimate(path, back_edge, exit_edge)
-        if result == 1 and self.cov.estimate(path, back_edge, exit_edge) > 1:
+        if COV_ESTIMATOR[0] and result == 1 and self.cov.estimate(path, back_edge, exit_edge) > 1:
             result = 2
         return result
 
@@ -1844,8 +1845,9 @@ def break_scaffolds(g, paths, min_overlap):
 # ---------------------------------------------------------------- the launcher
 def launch(case, opts=None):
     """case: dict(k, seqs, covs, libs=[dict(est, readLength, nucl, clustered, scaffolding)]).  Returns dict(paths=[[edges, gaps]], contigs=[...], scaffolds=[...])."""
-    opts = dict(dict(scaffolding=True, loop_traversal=True, overlap_removal=True, avoid_rc=True, max_polisher_gap=None), **(opts or {}))
+    opts = dict(dict(scaffolding=True, loop_traversal=True, overlap_removal=True, avoid_rc=True, max_polisher_gap=None, la=True, hamming=True, loop_extender=True, cov_estimator=True, dedupe_diff=True), **(opts or {}))
     _ids[0] = 0
+    COV_ESTIMATOR[0] = opts['cov_estimator']
     g = PGraph(case['k'], case['seqs'], case['covs'], case.get('flanks'))
     libs = []
     total_nucl = sum(l['nucl'] for l in case['libs'])
@@ -1855,7 +1857,7 @@ def launch(case, opts=None):
     for li, l in enumerate(case['libs']):
         libs.append((l, Lib(g, l['est'], l['readLength'], l['clustered'], l['nucl'], li), Lib(g, l['est'], l['readLength'], l['scaffolding'], l['nucl'], li)))
     max_is = max((lib.is_max for _, lib, _ in libs), default=0)
-    max_path_diff = max_is
+    max_path_diff = max_is if opts['dedupe_diff'] else 0
     seeds = make_simple_seeds(g)
     seeds.sort_by_length()
     cm = CoverMap(g)
@@ -1868,10 +1870,10 @@ def launch(case, opts=None):
         basic.append(SimpleExtender(g, cm, ch, False, clus.is_max, 0.5))
         if opts['scaffolding']:
             sch = ScaffoldingChooser(g, scf, 0.0, 3.0)
-            scaff.append(ScaffoldingExtender(g, cm, sch, make_gap_analyzer(g, scf.is_var, case['readLengthMax']), scf.is_max, False, opts['avoid_rc']))
+            scaff.append(ScaffoldingExtender(g, cm, sch, make_gap_analyzer(g, scf.is_var, case['readLengthMax'], opts['la'], opts['hamming']), scf.is_max, False, opts['avoid_rc']))
         lp = PathCoverWeightCounter(g, clus, GlobalIdeal(g, clus, lib_cov), True, 0.1)
         loops.append(SimpleExtender(g, cm, SimpleChooser(g, lp, 0.5, 1.5), True, clus.is_max, 0.5))
-    comp = Composite(g, cm, basic + scaff + loops)
+    comp = Composite(g, cm, basic + scaff + (loops if opts['loop_extender'] else []))
     paths = Container()
     comp.grow_all(seeds, paths)
     trace = opts.get('trace')
@@ -1915,7 +1917,7 @@ def launch(case, opts=None):
     contigs = [s for s in contigs if len(s) >= g.k]
     scaffolds = [make_sequence(g, p) for p, cp in contig_paths.data if p.length() > 0]
     scaffolds = [s for s in scaffolds if len(s) >= g.k]
-    return dict(contigs=contigs, scaffolds=scaffolds, paths=[[list(p.edges), [x.gap for x in p.gaps]] for p, cp in contig_paths.data])
+    return dict(contigs=contigs, scaffolds=scaffolds, paths=[[list(p.edges), [x.gap for x in p.gaps]] for p, cp in contig_paths.data if p.length() > 0])
 
 
 def canon(s):
@@ -1969,7 +1971,7 @@ def pack(outp, inputs):
                 row = dict(id=n, source=os.path.basename(path), mode=r['mode'], ks=r['ks'], genome=r['genome'], readLength=r['readLength'], reads=[sp[0] * 2 + sp[1] for sp in r['specs']],
                            edits={str(i): sp[2] for i, sp in enumerate(r['specs']) if sp[2]},
                            libs=[dict(idx=[l['idx'][0], l['idx'][-1] + 1] if l['idx'] == list(range(l['idx'][0], l['idx'][-1] + 1)) else l['idx'], orient=l['orient'], insert=l['insert'], sd=l['sd']) for l in r['libs']],
-                           beforeRr=r['before_rr'], contigs=r['contigs'], scaffolds=r['scaffolds'], libData=r['lib_data'], log=r['log'])
+                           beforeRr=r['before_rr'], contigs=r['contigs'], scaffolds=r['scaffolds'], edgeOrder=r.get('edge_order'), libData=r['lib_data'], log=r['log'])
                 f.write(json.dumps(row, separators=(',', ':')) + '\n')
                 n += 1
     print('packed', n)

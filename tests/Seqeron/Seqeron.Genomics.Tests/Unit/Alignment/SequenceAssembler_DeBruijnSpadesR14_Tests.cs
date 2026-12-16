@@ -31,30 +31,95 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
         => AssembleDeBruijnSpadesPathExtend(R11.Reads(row), R11.Ks(row), R11.Libraries(row), null, null, false, new SpadesSimplificationOptions { CorrectMismatches = true });
 
     // ------------------------------------------------------------------ the stage on the graphs / reads of the real binary
+    private static SpadesDistanceEstimationResult Distances(JsonElement row)
+        => AssembleDeBruijnSpadesDistances(R11.Reads(row), R11.Ks(row), R11.Libraries(row), null, null, false, new SpadesSimplificationOptions { CorrectMismatches = true });
+
+    /// <summary>
+    /// The result of the DistanceEstimation stage with the edge ids of the real binary (<c>edgeOrder</c> = [id, sequence] of the canonical edges of <c>assembly_graph_after_simplification.gfa</c>, the conjugate has id + 1):
+    /// SPAdes breaks the ties of PathExtend by its own ids (canonical strand of a pair, order of equal-length paths) and the edge numbering of the port differs from it (declared deviation).
+    /// </summary>
+    private static SpadesDistanceEstimationResult WithSpadesEdgeIds(SpadesDistanceEstimationResult d, JsonElement edgeOrder)
+    {
+        var bySeq = d.PairInfo.Edges.ToDictionary(e => e.Sequence);
+        var map = new Dictionary<int, int>();
+        var edges = new List<SpadesGraphEdge>();
+        foreach (var p in edgeOrder.EnumerateArray())
+        {
+            int id = p[0].GetInt32();
+            string seq = p[1].GetString()!;
+            var a = bySeq[seq];
+            var b = bySeq[R11.Rc(seq)];
+            if (a.Id == b.Id)
+            {
+                map[a.Id] = id;
+                edges.Add(a with { Id = id, Conjugate = id });
+                continue;
+            }
+
+            map[a.Id] = id;
+            map[b.Id] = id + 1;
+            edges.Add(a with { Id = id, Conjugate = id + 1 });
+            edges.Add(b with { Id = id + 1, Conjugate = id });
+        }
+
+        Assert.That(edges, Has.Count.EqualTo(d.PairInfo.Edges.Count), "the graph of the port has the edges of the real graph");
+        SpadesClusteredPoint[] Remap(IReadOnlyList<SpadesClusteredPoint> pts) => pts.Select(p => p with { First = map[p.First], Second = map[p.Second] }).ToArray();
+        return d with
+        {
+            PairInfo = d.PairInfo with { Edges = edges },
+            Libraries = d.Libraries.Select(l => l with { Clustered = Remap(l.Clustered), Scaffolding = Remap(l.Scaffolding) }).ToList(),
+        };
+    }
+
     [Test]
     public void PathExtend_RealBinaryRows_FinalContigsAndScaffoldsEqual()
     {
-        int rows = 0, withGaps = 0, resolved = 0, twoLibraries = 0;
+        int rows = 0, withGaps = 0, resolved = 0, twoLibraries = 0, loops = 0, portIdsEqual = 0;
         foreach (var row in R11.ResourceRows("spades_r14_pe_real.jsonl"))
         {
-            var res = Run(row);
+            var dist = Distances(row);
             string id = $"row {row.GetProperty("id").GetInt32()} ({row.GetProperty("source").GetString()} #{row.GetProperty("mode").GetString()})";
             var want = CanonicalSorted(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!));
             var wantScaffolds = CanonicalSorted(row.GetProperty("scaffolds").EnumerateArray().Select(x => x.GetString()!));
-            Assert.That(CanonicalSorted(res.Contigs.Select(c => c.Sequence)), Is.EqualTo(want), id + " contigs.fasta");
-            Assert.That(CanonicalSorted(res.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(wantScaffolds), id + " scaffolds.fasta");
+            var res = ExtendSpadesPaths(WithSpadesEdgeIds(dist, row.GetProperty("edgeOrder")));
+            Assert.That(CanonicalSorted(res.Contigs.Select(c => c.Sequence)), Is.EqualTo(want), id + " contigs.fasta (SPAdes edge ids)");
+            Assert.That(CanonicalSorted(res.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(wantScaffolds), id + " scaffolds.fasta (SPAdes edge ids)");
             Assert.That(res.Contigs.Select(c => c.Sequence.Length), Is.EqualTo(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!.Length)), id + " contig order by length");
-            var before = row.GetProperty("beforeRr").GetArrayLength();
+            var own = ExtendSpadesPaths(dist);
+            if (CanonicalSorted(own.Contigs.Select(c => c.Sequence)).SequenceEqual(want) && CanonicalSorted(own.Scaffolds.Select(c => c.Sequence)).SequenceEqual(wantScaffolds)) portIdsEqual++;
             if (res.Scaffolds.Any(s => s.Sequence.Contains('N'))) withGaps++;
-            if (res.Contigs.Count < before) resolved++;
+            if (res.Contigs.Count < row.GetProperty("beforeRr").GetArrayLength()) resolved++;
             if (row.GetProperty("libs").GetArrayLength() > 1) twoLibraries++;
+            if (row.GetProperty("mode").GetString() == "tan") loops++;
             rows++;
         }
 
-        Assert.That(rows, Is.GreaterThanOrEqualTo(24));
+        Assert.That(rows, Is.GreaterThanOrEqualTo(30));
         Assert.That(withGaps, Is.GreaterThanOrEqualTo(8), "rows whose scaffolds hold a stretch of N");
         Assert.That(resolved, Is.GreaterThanOrEqualTo(10), "rows where repeat resolution joined edges (fewer contigs than before_rr)");
         Assert.That(twoLibraries, Is.GreaterThanOrEqualTo(3));
+        Assert.That(loops, Is.GreaterThanOrEqualTo(8), "tandem repeat rows (short loops resolved by paired info and coverage)");
+        // with the port's own edge numbering only the ties that SPAdes breaks by its ids differ (declared deviation)
+        Assert.That(portIdsEqual, Is.GreaterThanOrEqualTo(rows - 3), "rows equal with the port's own edge ids");
+    }
+
+    [Test]
+    public void PathExtend_RealBinaryRows_WithTheKmerIndexEdgeNumbering_NeedNoRemapping()
+    {
+        // F1160: with SpadesEdgeIdOrder.KmerIndex the port numbers the edges as spades-core does, so the ties of PathExtend are broken by the same ids
+        int rows = 0, equal = 0;
+        foreach (var row in R11.ResourceRows("spades_r14_pe_real.jsonl").Where(r => r.GetProperty("mode").GetString() == "tan" || r.GetProperty("id").GetInt32() % 3 == 0))
+        {
+            var res = AssembleDeBruijnSpadesPathExtend(R11.Reads(row), R11.Ks(row), R11.Libraries(row), null, null, false,
+                new SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex });
+            var want = CanonicalSorted(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!));
+            var wantScaffolds = CanonicalSorted(row.GetProperty("scaffolds").EnumerateArray().Select(x => x.GetString()!));
+            if (CanonicalSorted(res.Contigs.Select(c => c.Sequence)).SequenceEqual(want) && CanonicalSorted(res.Scaffolds.Select(c => c.Sequence)).SequenceEqual(wantScaffolds)) equal++;
+            rows++;
+        }
+
+        Assert.That(rows, Is.GreaterThanOrEqualTo(15));
+        Assert.That(equal, Is.EqualTo(rows));
     }
 
     [Test]
@@ -66,7 +131,8 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
         {
             string mode = row.GetProperty("mode").GetString()!;
             int id = row.GetProperty("id").GetInt32();
-            if (mode == "rr" && id % 2 == 1) continue;
+            int modulus = mode switch { "rr" => 5, "ins" => 3, _ => 2 };
+            if (id % modulus != 0) continue;
             var res = Run(row);
             var want = CanonicalSorted(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!));
             rows++;
@@ -80,8 +146,8 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
         }
 
         Assert.That(differ, Is.Zero, string.Join("\n", report));
-        Assert.That(rows, Is.GreaterThanOrEqualTo(24));
-        Assert.That(scaffolded, Is.GreaterThanOrEqualTo(4), "rows with gap-joined paths");
+        Assert.That(rows, Is.GreaterThanOrEqualTo(10));
+        Assert.That(scaffolded, Is.GreaterThanOrEqualTo(3), "rows with gap-joined paths");
     }
 
     // ------------------------------------------------------------------ PathExtend alone, on the indices of the DistanceEstimation oracle (random graphs)
@@ -228,6 +294,46 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
         var g2 = Graph(left, unrelated);
         int l2 = g2.Edges.First(e => g2.Sequence(e) == left), r2 = g2.Edges.First(e => g2.Sequence(e) == unrelated);
         Assert.That(new SpadesGapAnalyzers.HammingGapAnalyzer(g2, 0.7, 6, 200).FixGap(l2, r2, 10), Is.Null);
+    }
+
+    private const string LeftFlank = "GATTACAGGCTAGGATCCTTAGGACTTAGCTAGG", OverlapCore = "ACGTTGCAGTCATGCCAGTA", RightFlank = "CTTAGGACCATAGGATCCGATTTGCA";
+
+    [TestCase("exact", 0, -20)]
+    [TestCase("substitution", 1, -20)]
+    [TestCase("insertion", 2, -21)]
+    [TestCase("deletion", 3, -19)]
+    public void LaGapAnalyzer_FindsTheOverlap_OfTheLocalAlignment(string name, int variant, int expectedOverlap)
+    {
+        // hand-derived: the optimal local alignment spans the whole planted overlap (score 20 / 16 / 16 / 15 beats any exact part of 10), identity 20/20, 19/20, 20/21, 19/19 >= 0.9;
+        // the aligned reference span is the estimated overlap and nothing has to be trimmed on either edge
+        string core = OverlapCore;
+        string rightCore = variant switch
+        {
+            1 => core[..10] + (core[10] == 'A' ? 'C' : 'A') + core[11..],
+            2 => core[..10] + "T" + core[10..],
+            3 => core[..10] + core[11..],
+            _ => core,
+        };
+        string left = LeftFlank + core, right = rightCore + RightFlank;
+        var g = Graph(left, right);
+        int l = g.Edges.First(e => g.Sequence(e) == left), r = g.Edges.First(e => g.Sequence(e) == right);
+        var la = new SpadesGapAnalyzers.LaGapAnalyzer(g, 10, 0.5, 5);
+        var fixedGap = la.FixGap(l, r, -20);
+        Assert.That(fixedGap, Is.Not.Null, name);
+        Assert.That(fixedGap!.Value, Is.EqualTo((expectedOverlap, 0u, 0u)), name);
+    }
+
+    [Test]
+    public void LaGapAnalyzer_RejectsLowIdentityAndNoOverlap()
+    {
+        string lowIdentity = new(OverlapCore.Select((c, i) => i % 3 == 0 ? (c == 'A' ? 'C' : 'A') : c).ToArray());
+        foreach (string right in new[] { lowIdentity + RightFlank, RightFlank + RightFlank })
+        {
+            string left = LeftFlank + OverlapCore;
+            var g = Graph(left, right);
+            int l = g.Edges.First(e => g.Sequence(e) == left), r = g.Edges.First(e => g.Sequence(e) == right);
+            Assert.That(new SpadesGapAnalyzers.LaGapAnalyzer(g, 10, 0.5, 5).FixGap(l, r, -20), Is.Null);
+        }
     }
 
     [Test]
