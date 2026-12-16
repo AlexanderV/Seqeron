@@ -1,0 +1,11 @@
+run	id	what	file	result	first_failing_test	seconds
+1	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	25.8
+2	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	23.1
+3	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	24.7
+4	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	23.7
+5	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	27.3
+6	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	29.5
+7	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	33.3
+8	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	23.5
+9	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	31.2
+10	G10	Abandon: under the lock	src/SuffixTree/Algorithms/SuffixTree.Esa/External/GarbageBound.cs	killed	ASecondAbandon_WaitsForTheCollectionThatTheFirstOneForces_AndItsBytesAreCountedAfterIt	25.3

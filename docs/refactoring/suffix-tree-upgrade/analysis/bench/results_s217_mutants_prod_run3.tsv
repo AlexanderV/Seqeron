@@ -1,0 +1,17 @@
+id	what	file	result	first failing test / reason	seconds
+B05	OptionName: the case fold is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheCaseFoldChanged	24.8
+B06	OptionName: the n policy is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	24.7
+B07	OptionName: the record mode is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheRecordModeChanged	25.2
+B08	OptionName: the record table is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheRecordTableChanged	23.3
+C01	FirstDifference: another kind is a difference	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	18.0
+C02	FirstDifference: the options are compared	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	19.2
+C03	FirstDifference: the option that differs is named	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	23.3
+C04	FirstDifference: a size that differs is a difference (the check dropped)	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	OneLetterAppended_SizePlusOne	23.3
+C05	FirstDifference: the size is compared	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	OneLetterChangedInPlace_SameSize	18.2
+C06	FirstDifference: the hash is compared	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	OneLetterChangedInPlace_SameSize	17.9
+C07	FirstDifference: two equal bindings are no difference	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	OneLetterChangedInPlace_SameSize	17.1
+C08	FirstDifference: the options of both are read by key	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	21.9
+H09	Scan: the identity is made only when the hash was asked for	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	AFastaBuild_StoppedAtEveryHookPoint_AndCalledAgain_GivesTheContainerOfAnUninterruptedBuild(True)	5.3
+R15	RefuseIfOtherInput: the message names the input	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	OneLetterChangedInPlace_SameSize	21.2
+R16	RefuseIfOtherInput: the message names the state	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	OneLetterChangedInPlace_SameSize	22.8
+R17	RefuseIfOtherInput: the message says what differs	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	22.4

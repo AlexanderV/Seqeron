@@ -1,0 +1,7 @@
+== text1e8-genome-resumeon: 10 complete rounds
+     H: total_s median   14.726 (min 14.048 max 16.301)  rss 147.0  scan_s 0.149  state_bytes 3567  state_writes 4  ckpt_total_s 0.228  verify_s 0.001
+    Hn: total_s median   14.737 (min 13.787 max 15.740)  rss 147.0  scan_s 0.151  state_bytes 3567  state_writes 4  ckpt_total_s 0.218  verify_s 0.001
+     N: total_s median   14.805 (min 14.203 max 15.937)  rss 147.1  scan_s 0.149  state_bytes 3567  state_writes 4  ckpt_total_s 0.228  verify_s 0.001
+   Hn / H = 1.0008   per round median 1.0010 range 0.8856 - 1.0771
+   N / H = 1.0054   per round median 1.0102 range 0.8783 - 1.0782
+   N / H = 1.0054, null Hn / H = 1.0008: the null is inside 0.97 - 1.03 (the reading stands); N / H <= 1.03

@@ -1,0 +1,7 @@
+== text1e8-dna-resumeoff: 10 complete rounds
+     H: total_s median   13.362 (min 12.544 max 14.695)  rss 154.2  scan_s 0.150  state_bytes nan  state_writes nan  ckpt_total_s nan  verify_s nan
+    Hn: total_s median   13.294 (min 12.662 max 14.511)  rss 153.9  scan_s 0.150  state_bytes nan  state_writes nan  ckpt_total_s nan  verify_s nan
+     N: total_s median   13.901 (min 12.639 max 14.174)  rss 153.8  scan_s 0.149  state_bytes nan  state_writes nan  ckpt_total_s nan  verify_s nan
+   Hn / H = 0.9949   per round median 1.0193 range 0.9226 - 1.0854
+   N / H = 1.0403   per round median 1.0181 range 0.9534 - 1.1137
+   N / H = 1.0403, null Hn / H = 0.9949: the null is inside 0.97 - 1.03 (the reading stands); N / H > 1.03

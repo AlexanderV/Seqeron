@@ -747,7 +747,7 @@ def cost(a):
         rc, rows, _, _ = second_call(a, fa, work, v, psi, 'resumed')
         wall = time.monotonic() - t0
         out.row([a.size, f'resumed after {marker}', f'{wall:.2f}', rows.get('scan_s', ''), rrows.get('total_s', ''), f'skipped {rows.get("skipped", "")}; verify_s {rows.get("verify_s", "")}; wall of the process'], rc == 0)
-    for what, vv, change in (('refused: --n-policy changed', Variant(True, 'many', 'reject', 'concatenate'), None), ('refused: the file changed (one letter)', v, 'letter')):
+    for what, vv, change in (('refused: --records changed', Variant(True, 'many', 'keep', 'first'), None), ('refused: the file changed (one letter)', v, 'letter')):
         killed, at = interrupt(a, fa, work, v, psi, 'sa-built')
         if not killed:
             out.row([a.size, what, '', '', '', 'the kill did not land'], False)
