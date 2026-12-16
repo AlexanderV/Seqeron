@@ -30,12 +30,14 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
 | `kSizes` | array<integer> | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`. |
-| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}`. |
+| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`)}`. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
 | `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
 | `correctMismatches` | boolean | No | `correct_mismatches` (default true): MismatchCorrection after the last k. |
 | `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): gap closer only for the last k and k >= 55, mismatch correction only for the last k. |
+| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default true): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence). |
+| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
 | `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true). |
 | `minEdgeLengthForInsertSize` | integer | No | `min_edge_length_for_is_count` (default 0; 900 for `--meta`). |
 | `rawFilterThreshold` | integer | No | `de.raw_filter_threshold` (default 2; 0 = no filtering). |

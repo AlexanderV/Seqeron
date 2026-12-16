@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L78",
-  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported; for an odd k the stage runs on Velvet's node graph (persistent connection list, gap markers, dubious reads, -cov_cutoff auto), velvetNodeGraph=false selects the earlier sequence model.",
+  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported; for an odd k the stage runs on Velvet's node graph (persistent connection list, gap markers, dubious reads, -cov_cutoff auto), velvetNodeGraph=false selects the earlier sequence model. The multi-k driver `velveth DIR m,M,s` (kMax, kStep) assembles every hash length on its own (F1191). runReport returns the -exportFiltered contigs and the -unused_reads usage (F1192).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -148,6 +148,56 @@
       "conserveLong": {
         "type": "boolean",
         "description": "-conserveLong yes (default false): pre-graph tips are not clipped and clipTipsHard keeps nodes that carry a passage marker."
+      },
+      "kMax": {
+        "type": "integer",
+        "description": "Multi-k driver `velveth DIR m,M,s` (run.c): with kMax set, k is the first hash length m and every k = m, m + step, ... below kMax (exclusive, at most 32) is assembled on its own as velvetg does on DIR_k; an even m is decremented, m above 31 is reduced to 31; node graph only. The contigs / counts of the result are those of the last hash length, hashLengths holds every one. Omitted = the single k."
+      },
+      "kStep": {
+        "type": "integer",
+        "description": "Step s of the multi-k driver (needs kMax): default 2, a non-positive step is replaced by 2 and an odd one incremented (run.c)."
+      },
+      "runReport": {
+        "type": "boolean",
+        "description": "velvetg -exportFiltered yes and -unused_reads yes (F1192; node graph only, not with kMax): the result carries a report with the sequences of the nodes the low- / high-coverage cut-offs removed (lowCoverageContigs.fa, highCoverageContigs.fa) and the read usage (usedReadCount of the 'using u/n reads' line, the 1-based ids of UnusedReads.fa). Default false."
+      },
+      "emulatePackagedVelvetgUnguardedRead": {
+        "type": "boolean",
+        "description": "Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default false = the published guarded text. Node graph only."
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "velveth -strand_specific (F1250; node graph only): no k-mer is canonicalised (splayTable.c, double_strand = false), the second read of every pair is hashed as its reverse complement under the negated id, the reference k-mer table and velvetg's node k-mer table keep the strand as written. Default false."
+      },
+      "samLines": {
+        "type": "array",
+        "description": "velveth -sam input (F1251; node graph only, needs references and referenceNames): the lines of a SAM file read as readSAMFile does (names with /1 /2 from the flags, 0x10 records reverse-complemented, pairing by name, CIGAR-walked M lines that let a read pick among several reference occurrences of a k-mer). The SAM reads are the first reads and library 1 (its pairs when samPaired; insertLength / insertStdDev apply); pairs must then be empty.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "bamBase64": {
+        "type": "string",
+        "description": "velveth -bam input (F1251): the BAM file as base64, read as readBAMFile does; see samLines (not both)."
+      },
+      "referenceNames": {
+        "type": "array",
+        "description": "FASTA header lines of the -reference file (with or without the leading '>'): the names (or name:start-finish, start > finish = reverse strand) the SAM / BAM reference names are matched against, in the order of references; also the coordinate table of contig-alignments.psa.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "samPaired": {
+        "type": "boolean",
+        "description": "The SAM / BAM file is declared -shortPaired (default false = -short): consecutive records with /1 /2 flags and one name form a pair; a member whose neighbour has another name is demoted to a single read."
+      },
+      "emulatePackagedMappingOverlap": {
+        "type": "boolean",
+        "description": "Reproduce the packaged velveth 1.2.10 (F1251): its addMapping writes snprintf(buffer, ..., \"%sM...\", buffer, ...) onto its own source and glibc keeps only the LAST M line of a read; default false = the published text, which accumulates the M lines of all CIGAR operations / merged records."
+      },
+      "exportFiles": {
+        "type": "boolean",
+        "description": "velvetg output files (F1252; node graph only, needs runReport; Graph2 needs cleanGraph): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false."
       }
     },
     "required": [
@@ -173,6 +223,14 @@
       "totalLength": {
         "type": "integer",
         "description": "Total contig length."
+      },
+      "hashLengths": {
+        "type": "array",
+        "description": "Multi-k driver only (kMax set): one {k, contigs, contigCount, longestContig, totalLength} per hash length in velveth's order; absent for a single k."
+      },
+      "report": {
+        "type": "object",
+        "description": "runReport only: {readCount, usedReadCount, unusedReadIds (1-based, ascending), lowCoverageContigs, highCoverageContigs}; with exportFiles also statsText, lastGraphText, graph2Text, amosText, alignmentsText; absent otherwise."
       }
     },
     "required": [
@@ -185,6 +243,22 @@
     },
     {
       "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength"
+    },
+    {
+      "message": "ArgumentException: kStep without kMax; kMax with velvetNodeGraph = false"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: kMax not above the first hash length (velveth: hashLengthMin < hashLengthMax is required)"
+    },
+    {
+      "message": "ArgumentException: runReport with kMax or velvetNodeGraph = false"
+    },
+    {
+      "message": "ArgumentException: emulatePackagedVelvetgUnguardedRead with velvetNodeGraph = false"
+    },
+    {
+      "code": "-",
+      "message": "ArgumentException: samLines / bamBase64 with a non-empty pairs or velvetNodeGraph = false; samLines together with bamBase64; strandSpecific with velvetNodeGraph = false; exportFiles without runReport"
     }
   ],
   "examples": [

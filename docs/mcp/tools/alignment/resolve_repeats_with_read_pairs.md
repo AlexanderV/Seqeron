@@ -59,16 +59,32 @@ Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique no
 | `longInsertStdDev` | number | No | `-ins_length_long_sd` (> 0); omitted = insert / 10 or the estimated deviation. |
 | `maxCoverage` | number | No | `-max_coverage` (>= 0; omitted = off): nodes whose coverage per k-mer (integer quotient) is above it are removed after the low-coverage removals (`removeHighCoverageNodes`). |
 | `conserveLong` | boolean | No | `-conserveLong yes` (default false): the pre-graph tips are not clipped (`clipTips_pg`) and `clipTipsHard` keeps every node that carries a passage marker. |
+| `kMax` | integer | No | Multi-k driver `velveth DIR m,M,s` (`run.c`; F1191): with `kMax` set, `k` is the first hash length m and every k = m, m + step, ... below `kMax` (exclusive, at most 32) is assembled on its own as `velvetg` does on `DIR_k` (even m decremented, m above 31 reduced to 31); node graph only. Contigs / counts of the result are those of the last hash length, `hashLengths` holds every one. Omitted = the single k. |
+| `kStep` | integer | No | Step s of the multi-k driver (needs `kMax`): default 2, a non-positive step is replaced by 2, an odd one incremented. |
+| `runReport` | boolean | No | `velvetg -exportFiltered yes` and `-unused_reads yes` (F1192; node graph only, not with `kMax`): the result carries `report` with the sequences of the nodes the low- / high-coverage cut-offs removed (`lowCoverageContigs.fa`, `highCoverageContigs.fa`; nodes longer than the minimum contig k-mer length, gaps as N, node orientation) and the read usage (`usedReadCount` of the "using u/n reads" line, the 1-based ids of `UnusedReads.fa`). Default false. |
+| `emulatePackagedVelvetgUnguardedRead` | boolean | No | Reproduce the packaged velvetg 1.2.10 binary (F1190): its `cleanUpRedundancy` indexes `slowToFastMapping[finish - 1]` without the `finish != 0` guard of the published sources and reads the malloc header (817) at index -1 for a slow node that is empty at the front (reads starting with an `A^k` stretch, F1068). Default false = the published guarded text. Node graph only. |
+| `strandSpecific` | boolean | No | `velveth -strand_specific` (F1250; node graph only): no k-mer is canonicalised (`splayTable.c`, `double_strand = false`), the second read of every pair is hashed as its reverse complement under the negated id, the reference k-mer table and velvetg's node k-mer table keep the strand as written. Default false. |
+| `samLines` | array | No | `velveth -sam` input (F1251; node graph only, needs `references` and `referenceNames`): the lines of a SAM file read as `readSAMFile` does (names with /1 /2 from the flags, 0x10 records reverse-complemented, pairing by name, CIGAR-walked `M` lines that let a read pick among several reference occurrences of a k-mer). The SAM reads are the first reads and library 1 (its pairs when `samPaired`; `insertLength` / `insertStdDev` apply); `pairs` must then be empty. |
+| `bamBase64` | string | No | `velveth -bam` input (F1251): the BAM file as base64, read as `readBAMFile` does; see `samLines` (not both). |
+| `referenceNames` | array | No | FASTA header lines of the `-reference` file (with or without the leading '>'): the names (or `name:start-finish`, start > finish = reverse strand) the SAM / BAM reference names are matched against, in the order of `references`; also the coordinate table of `contig-alignments.psa`. |
+| `samPaired` | boolean | No | The SAM / BAM file is declared `-shortPaired` (default false = `-short`): consecutive records with /1 /2 flags and one name form a pair; a member whose neighbour has another name is demoted to a single read. |
+| `emulatePackagedMappingOverlap` | boolean | No | Reproduce the packaged velveth 1.2.10 (F1251): its `addMapping` writes `snprintf(buffer, ..., "%sM...", buffer, ...)` onto its own source and glibc keeps only the LAST `M` line of a read; default false = the published text, which accumulates the `M` lines of all CIGAR operations / merged records. |
+| `exportFiles` | boolean | No | velvetg output files (F1252; node graph only, needs `runReport`; `Graph2` needs `cleanGraph`): the report also carries the texts of `stats.txt`, `LastGraph`, `Graph2`, `velvet_asm.afg` (`-amos_file yes`) and, with `references` and `referenceNames`, `contig-alignments.psa` (`-alignments yes`), byte for byte as velvetg writes them. Default false. |
 
 ## Output Schema
 
-`contigs` (strand-canonical, longest first), `contigCount`, `longestContig`, `totalLength`.
+`contigs` (strand-canonical, longest first), `contigCount`, `longestContig`, `totalLength`. With `kMax` (multi-k driver) `hashLengths`: one `{k, contigs, contigCount, longestContig, totalLength}` per hash length in velveth's order (the other members describe the last one). With `runReport`: `report` = `{readCount, usedReadCount, unusedReadIds, lowCoverageContigs, highCoverageContigs}`.
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | - | ArgumentException: pairs is null |
+| - | ArgumentException: `kStep` without `kMax`; `kMax` with `velvetNodeGraph = false` |
+| - | ArgumentException: `runReport` with `kMax` or with `velvetNodeGraph = false` |
+| - | ArgumentException: `emulatePackagedVelvetgUnguardedRead` with `velvetNodeGraph = false` |
+| - | ArgumentException: `samLines` / `bamBase64` with a non-empty `pairs` or with `velvetNodeGraph = false`; both of them; `strandSpecific` with `velvetNodeGraph = false`; `exportFiles` without `runReport` |
+| - | ArgumentOutOfRangeException: `kMax` not above the first hash length (velveth: hashLengthMin < hashLengthMax is required) |
 | - | ArgumentException: `references`, `longPairs`, `maxCoverage` or `conserveLong` with `velvetNodeGraph = false` (or an even k); `longPairs` without long reads is allowed (they are the long reads) |
 | - | ArgumentOutOfRangeException: k < 2, a given insertLength / insertStdDev / expectedCoverage <= 0, a given insertLength2 / insertStdDev2 <= 0, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff / maxCoverage, a given longInsertLength / longInsertStdDev <= 0 |
 

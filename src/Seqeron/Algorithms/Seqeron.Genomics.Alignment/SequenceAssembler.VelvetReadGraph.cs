@@ -332,12 +332,13 @@ public static partial class SequenceAssembler
         /// reference k-mer table (<see cref="VelvetReferenceKmers"/>, empty roadmap) and every other read is annotated against it first (<c>computeClearHSPs</c>,
         /// <c>findOrInsertOccurenceInSplayTable</c>), then against the splay table of its own novel k-mers.
         /// </summary>
-        private static List<List<Annotation>> Roadmaps(IReadOnlyList<string> reads, int k, VelvetReferences? references = null)
+        private static List<List<Annotation>> Roadmaps(IReadOnlyList<string> reads, int k, VelvetReferences? references = null, VelvetReadOptions? options = null)
         {
             var table = new Dictionary<string, (int Sequence, int Coordinate)>(StringComparer.Ordinal);
             var result = new List<List<Annotation>>(reads.Count);
             int referenceCount = references?.Count ?? 0;
-            var referenceKmers = references != null && VelvetReferenceKmers.AnyKmer(reads, references, k) ? new VelvetReferenceKmers(reads, references, k) : null;
+            bool doubleStrand = options?.DoubleStrand ?? true;
+            var referenceKmers = references != null && VelvetReferenceKmers.AnyKmer(reads, references, k) ? new VelvetReferenceKmers(reads, references, k, doubleStrand) : null;
             for (int sid = 1; sid <= reads.Count; sid++)
             {
                 string read = reads[sid - 1];
@@ -347,7 +348,7 @@ public static partial class SequenceAssembler
                     continue;
                 int[]? ids = null, coords = null;
                 if (referenceKmers != null)
-                    (ids, coords) = referenceKmers.ClearHsps(read);
+                    (ids, coords) = referenceKmers.ClearHsps(read, !doubleStrand && options!.SecondInPair![sid - 1], options?.Mappings?[sid - 1]);
                 int write = 0;
                 bool closed = true;
                 int reference = 0, position = 0, start = 0, finish = 0;
@@ -355,7 +356,8 @@ public static partial class SequenceAssembler
                 {
                     string word = read.Substring(i - k + 1, k);
                     string anti = ReverseComplement(word);
-                    bool direct = string.CompareOrdinal(word, anti) <= 0;
+                    // findOrInsertOccurenceInSplayTable is given the k-mer as written (first of a pair, or unpaired) or its reverse complement (second of a pair) with -strand_specific, the canonical one otherwise
+                    bool direct = doubleStrand ? string.CompareOrdinal(word, anti) <= 0 : !options!.SecondInPair![sid - 1];
                     string canonical = direct ? word : anti;
                     int s = direct ? sid : -sid, c = write;
                     bool found = referenceKmers != null && referenceKmers.TryResolve(canonical, direct, i, read.Length, ids!, coords!, ref s, ref c);
@@ -415,9 +417,9 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>newPreGraph_pg</c>: insertion markers, pre-node creation in read order, marker conversion, arcs by walking every read.</summary>
-        private static VelvetReadGraphBuilder BuildPreGraph(IReadOnlyList<string> reads, int k, VelvetReferences? references = null)
+        private static VelvetReadGraphBuilder BuildPreGraph(IReadOnlyList<string> reads, int k, VelvetReferences? references = null, VelvetReadOptions? options = null)
         {
-            var roadmaps = Roadmaps(reads, k, references);
+            var roadmaps = Roadmaps(reads, k, references, options);
             int referenceCount = references?.Count ?? 0;
             int n = reads.Count;
             // Insertion markers: (annotation, isStart) per referenced sequence; a negative annotation's coordinates are shifted by one.
@@ -623,9 +625,9 @@ public static partial class SequenceAssembler
         /// </summary>
         public static VelvetGraph Build(
             IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, out int[] preNodeCounts, bool readTracking = false,
-            int longReadStart = int.MaxValue, VelvetReferences? references = null)
+            int longReadStart = int.MaxValue, VelvetReferences? references = null, VelvetReadOptions? options = null)
         {
-            var pg = BuildPreGraph(reads, k, references);
+            var pg = BuildPreGraph(reads, k, references, options);
             int referenceCount = references?.Count ?? 0;
             int c0 = pg.Count;
             pg.Concatenate();
@@ -641,6 +643,7 @@ public static partial class SequenceAssembler
             VelvetReferenceMapping[]? referenceMappings = mappings.Count > 0 ? mappings.OrderBy(m => m.ReferenceId).ThenBy(m => m.ReferenceStart).ToArray() : null;
             var masks = referenceMappings?.Select(m => (Node: Math.Abs(m.NodeId), Start: m.NodeStart, Finish: m.NodeStart + m.Length)).OrderBy(m => m.Node).ThenBy(m => m.Start).ToArray();
             int maskIndex = 0;
+            bool graphDoubleStrand = options?.DoubleStrand ?? true;
             var table = new Dictionary<string, (int Node, int Position)>(StringComparer.Ordinal);
             kmers = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 1; i <= n; i++)
@@ -663,7 +666,8 @@ public static partial class SequenceAssembler
                             continue;
                     }
 
-                    if (string.CompareOrdinal(w, a) <= 0)
+                    // referenceGraphKmers: without -strand_specific the canonical strand is recorded, with it the k-mer as the node spells it
+                    if (!graphDoubleStrand || string.CompareOrdinal(w, a) <= 0)
                         table[w] = (i, j);
                     else
                         table[a] = (-i, length - 1 - j);
@@ -671,7 +675,7 @@ public static partial class SequenceAssembler
             }
 
             // Annotations of the reads as velveth wrote them (BuildPreGraph shifted its own copy): used to map reads onto the reference mappings
-            var roadmaps = referenceMappings != null ? Roadmaps(reads, k, references) : null;
+            var roadmaps = referenceMappings != null ? Roadmaps(reads, k, references, options) : null;
 
             // Read tracking (velvetg -read_trkg yes, implied by Pebble / Rock Band): ghost threading counts the nodes of every read, the second pass adds one
             // marker per (read, node) at the coordinate of the read's first k-mer on the node; the arrays are ordered by read id at the end (fillUpGraph).
@@ -751,7 +755,7 @@ public static partial class SequenceAssembler
                     {
                         string w = read.Substring(i - k + 1, k);
                         string a = ReverseComplement(w);
-                        bool reversed = string.CompareOrdinal(w, a) > 0;
+                        bool reversed = graphDoubleStrand ? string.CompareOrdinal(w, a) > 0 : options!.SecondInPair![readId - 1];
                         if (table.TryGetValue(reversed ? a : w, out var occurrence))
                         {
                             if (!reversed)
@@ -790,7 +794,7 @@ public static partial class SequenceAssembler
                                 marker.FinishOffset = node.Length - coord - 1;
                             }
                             else
-                                VelvetGraph.IncrementCoverage(node, 1);
+                                VelvetGraph.IncrementCoverage(node, 1, options?.Library?[readId - 1] ?? 0, original: true);
                         }
                         else
                         {
@@ -811,7 +815,7 @@ public static partial class SequenceAssembler
                                         graph.BlurLastShortReadMarker(node);
                                 }
 
-                                VelvetGraph.IncrementCoverage(node, 1);
+                                VelvetGraph.IncrementCoverage(node, 1, options?.Library?[readId - 1] ?? 0, original: true);
                             }
 
                             if (previous != null && !isReference)
@@ -845,9 +849,10 @@ public static partial class SequenceAssembler
 
     internal static VelvetReadGraphRun RunVelvetReadGraphTourBus(
         IReadOnlyList<string> reads, int k, bool clipTips, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3,
-        bool readTracking = false)
+        bool readTracking = false, bool emulatePackagedVelvetgUnguardedRead = false)
     {
         var graph = VelvetReadGraphBuilder.Build(reads, k, clipTips, 2L * k, out var inputKmers, out var counts, readTracking);
+        graph.EmulatePackagedUnguardedRead = emulatePackagedVelvetgUnguardedRead;
         var initial = graph.SnapshotOrdered();
         var initialReads = readTracking ? graph.SnapshotReadStarts() : null;
         var tourBus = new VelvetCorrectedGraph(graph, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);

@@ -39,7 +39,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L222"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L233"
   },
   {
     "tool": "assemble_idba_ud",
@@ -242,6 +242,13 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpadesPairInfo",
     "docPath": "docs/mcp/tools/alignment/estimate_spades_pair_info.md",
+    "sourceLink": ""
+  },
+  {
+    "tool": "estimate_spades_paths",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AssembleDeBruijnSpadesPathExtend",
+    "docPath": "docs/mcp/tools/alignment/estimate_spades_paths.md",
     "sourceLink": ""
   },
   {

@@ -41,6 +41,7 @@
 | `estimate_quake_cutoff` | Alignment | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_quake_cutoff.md) |
 | `estimate_spades_distances` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesDistances` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_distances.md) |
 | `estimate_spades_pair_info` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_pair_info.md) |
+| `estimate_spades_paths` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesPathExtend` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_paths.md) |
 | `find_adapter_match` | Alignment | `SequenceAssembler.FindAdapterMatch` | [doc](../../../../docs/mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | Alignment | `SequenceAssembler.FindAllOverlaps` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | Alignment | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps_gapped.md) |

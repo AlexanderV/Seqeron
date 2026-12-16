@@ -1,0 +1,90 @@
+# estimate_spades_paths
+
+SPAdes `RepeatResolution` stage (PathExtend / exSPAnder): contigs and scaffolds of paired-end libraries on top of the DistanceEstimation indices (Prjibelski et al. 2014, Bioinformatics 30:i293 / Bankevich et al. 2012; ablab/spades v3.15.5).
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `estimate_spades_paths` |
+| **Method ID** | `SequenceAssembler.AssembleDeBruijnSpadesPathExtend` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Runs `estimate_spades_distances` (same defaults) and then the repeat resolution of `spades.py` in its default (`base`, `scaffolding_mode old_pe_2015`) mode for paired-end libraries:
+
+1. **Set-up** (`launcher.cpp`, `extenders_logic.cpp`, `launch_support.cpp`). Library coverage = `total_nucls / sum(total_nucls) x average coverage` (Sigma coverage x length / Sigma length of the edges); no unique-edge storage for paired-end only data (`NeedsUniqueEdgeStorage`); extenders in order: one `SimpleExtender` per library (`PathCoverWeightCounter` over the clustered index, `SimpleExtensionChooser`), one `ScaffoldingPathExtender` per library (scaffolding index, `ScaffoldingExtensionChooser`), one loop-resolving `SimpleExtender` per library (`investigate_short_loops`); seeds = canonical edges, longest first.
+2. **Growth** (`CompositeExtender`). Every seed not yet covered is grown to the right, then (its conjugate) to the left, up to 10 rounds; the first extender that extends the path wins. `SimpleExtender`: the single best extension after excluding trivial / bulge path edges, edges without ideal paired info and edges whose info is ambiguous between all candidates (`single_threshold` 0.1, `weight_threshold` 0.5, `priority_coeff` 1.5); tandem two-loops and short loops (paired-info cycle count), insert-size cycles are cut (`InsertSizeLoopDetector`). `ScaffoldingPathExtender`: a unique tip candidate with paired points to the path end, the gap fixed by `CompositeGapAnalyzer` (SSW local alignment of the flanks, then Hamming overlap, artificial gap 10 / must-overlap bound `-3 x deviation`).
+3. **Finalisation** (`PathExtendResolver`, `PathPolisher`, `LoopTraverser`). `Deduplicate` (sub-paths, `max_path_diff` = largest right insert size quantile), `OverlapRemover` (start / end overlaps, repeated instances cut), interstrand-bulge ends removed, uncovered edges added, gaps between non-adjacent edges closed by shortest-path search (`DijkstraGapCloser`: unique path, common prefix + gap, or a long bridge edge), tandem repeats between two path ends joined (`LoopTraverser`, N-stretch of 100), finalised again.
+4. **Output** (`ScaffoldSequenceMaker`, `ScaffoldBreaker`). `scaffolds` = paths with N-filled gaps (`scaffolds.fasta`); `contigs` = scaffolds broken where the overlap after trimming is below 0 (`break_gaps`), deduplicated (`contigs.fasta`).
+
+Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of real spades 3.15.5 (`--only-assembler`) on 56 generated assemblies (repeat, coverage-gap, insert-size / orientation, long-edge modes; 1 - 2 libraries; k 21 - 33, 1 - 2 k values; 0 - 0.2 % read errors), and an independent Python transcription (`spades_pe_oracle.py`, `spades_ssw_oracle.py`) on 40 random graphs.
+
+**Mate-pair libraries (R15c, F1280-F1288).** A library of `type` `hq-mate-pairs` (`--hqmp`; needs a paired-end library as well) changes the stages as SPAdes does: its raw paired index is neither filtered nor rounded, `DistanceEstimation` and the gap closer skip it, its reads build the graph and count in the library coverage and in `max_path_diff` / `max_polisher_gap`. The launcher then fills the unique-edge storages (`ScaffoldingUniqueEdgeAnalyzer`: edges of at least `max(2000, largest mate-pair insert size)` whose coverage lies strictly within median x (1 +- 0.5) of the long edges, x (1 +- 50) when the coverage of the long edges is not uniform, `CoverageUniformityAnalyzer`; then the series of decreasing lengths, step 300 down to 500) and adds, after the paired-end extenders, one mate-pair `ScaffoldingPathExtender` per library and storage (`ExtensionChooser2015`: from the last unique edge of the path the next unique edge that at least 2 pairs of the raw index connect within `[length - IS_max, length + max(5 x deviation, IS_max)]`; edges that are connected in the graph within twice the unique length count double; the continuation must be unique within the relative cutoff 2.0 and the best one in the backward direction as well; gap = median distance - length, at least `k + 10`, no gap joiner) with `UsedUniqueStorage` (a unique edge is used by one path), and the `MatePairGapCloser` in the path polisher. Verified: final `contigs.fasta`, `scaffolds.fasta` and the unique-edge storage counters of real spades 3.15.5 on 113 of 114 generated assemblies (the 114th differs before repeat resolution, F1286), independent Python transcription on 30 random graphs. `mate-pairs` (`--mp`, BWA-mem in SPAdes) and a mate-pair library without a paired-end library are not supported.
+
+**Deviations:** edge ids are the port's ids (ties SPAdes resolves by its own ids: the order of equal-length paths, the canonical edge of a pair, the order of the outgoing edges of a vertex, the vertex order of the loop traverser); the coverage check of `CombinedLoopEstimator` (flanking coverage of the edge ends) is not available - the paired-info cycle count stands; the SIMD passes of SSW are replaced by their scalar equivalent. **Not part of the tool:** mate-pair, long-read, contig and trusted-contig libraries (`ExtensionChooser2015`, scaffold graph, long-read mapping), the RNA / meta / plasmid / moleculo pipelines, `use_coordinated_coverage`, strand-specific selection.
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
+| `kSizes` | array<integer> | Yes | Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]. |
+| `libraries` | array<object> | Yes | Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default\\|rf\\|ff\\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\\|`hq-mate-pairs`)}. |
+| `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k. |
+| `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
+| `careful` | boolean | No | SPAdes --careful configuration (default false). |
+| `correctMismatches` | boolean | No | correct_mismatches (default true): MismatchCorrection after the last k. |
+| `driverIterationSettings` | boolean | No | driver_iteration_settings (default true = spades.py). |
+| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default true): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence). |
+| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
+| `gapCloserEnabled` | boolean | No | gap_closer_enable (default true). |
+| `scaffolding` | boolean | No | use_scaffolder + scaffolder.enabled (default true): scaffolding extender and loop traversal (stretches of N can still come from the loop resolver and the polisher). |
+| `singleThreshold` | number | No | extension_options.single_threshold (default 0.1). |
+| `weightThreshold` | number | No | extension_options.weight_threshold (default 0.5). |
+| `priorityCoefficient` | number | No | extension_options.priority_coeff (default 1.5). |
+| `normalizeWeight` | boolean | No | normalize_weight (default true). |
+| `clusterThreshold` | number | No | scaffolder.cl_threshold (default 0). |
+| `varianceCoefficient` | number | No | scaffolder.var_coeff (default 3.0). |
+| `useLocalAlignmentGapJoiner` | boolean | No | scaffolder.use_la_gap_joiner (default true). |
+| `minGapScore` | number | No | scaffolder.min_gap_score (default 0.7). |
+| `maxCanOverlap` | number | No | scaffolder.max_can_overlap (default 1.0). |
+| `shortOverlap` | integer | No | scaffolder.short_overlap (default 6). |
+| `artificialGap` | integer | No | scaffolder.artificial_gap (default 10). |
+| `overlapRemoval` | boolean | No | overlap_removal.enabled (default true). |
+| `avoidReverseComplementConnections` | boolean | No | avoid_rc_connections (default true). |
+| `loopTraversal` | boolean | No | loop traversal (default true; needs scaffolding). |
+| `maxPolisherGap` | integer | No | Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile (of the mate-pair libraries as well). |
+| `uniqueLengthUpperBound` | integer | No | `scaffolding2015.unique_length_upper_bound` (default 2000): minimal length of the main unique-edge storage (mate-pair libraries only; raised to the largest mean insert size of the hq-mate-pair libraries). |
+| `uniqueLengthLowerBound` | integer | No | `scaffolding2015.unique_length_lower_bound` (default 500): the shortest storage of the series of decreasing lengths. |
+| `uniqueLengthStep` | integer | No | `scaffolding2015.unique_length_step` (default 300). |
+| `uniqueCoverageVariation` | number | No | `uniqueness_analyser.unique_coverage_variation` (default 0.5). |
+| `uniquenessAnalyser` | boolean | No | `uniqueness_analyser.enabled` (default true). |
+| `nonuniformCoverageVariation` | number | No | `uniqueness_analyser.nonuniform_coverage_variation` (default 50). |
+| `uniformityFractionThreshold` | number | No | `uniqueness_analyser.uniformity_fraction_threshold` (default 0.8). |
+| `relativeWeightCutoff` | number | No | `scaffolding2015.relative_weight_cutoff` (default 2.0). |
+| `graphConnectivityMaxEdges` | integer | No | `scaffolding2015.graph_connectivity_max_edges` (default 200000). |
+
+## Output Schema
+
+| Field | Description |
+|-------|-------------|
+| `edges` | Both strands of every edge of the final graph: `id`, `conjugate`, `sequence`, `length`, `coverage`. |
+| `scaffolds` | Final paths (`scaffolds.fasta`), longest first: `edges` (ids), `gaps` (gap before each edge; 0 for adjacent edges), `sequence` (N-filled gaps), `coverage`. |
+| `contigs` | Scaffolds broken at gaps and deduplicated (`contigs.fasta`), longest first; same fields. |
+| `uniqueEdgeStorages` | Mate-pair stage: the unique-edge storages in the order SPAdes creates them (main, then the decreasing lengths): `minLength` and the unique edge ids (both strands). Empty without a mate-pair library. |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| — | ArgumentException: kSizes / libraries is null; a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported); a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
+| — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range |
+
+## Source
+
+- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L374)
+- Test spec: `tests/TestSpecs/ASSEMBLY-DBG-001.md`

@@ -99,7 +99,7 @@ public class SequenceAssembler_VelvetPebbleGraph_Tests
     }
 
     [Test]
-    public void AppendGap_OnThePositiveNode_PutsTheMarkerAtTheOldLength_AndPadsBothDescriptorsWithAdenine()
+    public void AppendGap_OnThePositiveNode_PutsTheMarkerAtTheOldLength_AndPadsTheNodeWithAdenineAndTheTwinWithThymine()
     {
         var g = Graph((1, "ACGT", "CGTT"));
         var node = g.GetNode(1)!;
@@ -107,7 +107,8 @@ public class SequenceAssembler_VelvetPebbleGraph_Tests
         var gap = g.GetGap(node)!;
         Assert.That((gap.Position, gap.Length), Is.EqualTo((4L, 3L)));
         Assert.That(node.Descriptor, Is.EqualTo("ACGTAAA"));
-        Assert.That(node.Twin.Descriptor, Is.EqualTo("AAACGTT"));
+        // graph.c addBufferToDescriptor: ADENINE on the node side, THYMINE in front of the twin descriptor (the real LastGraph of velvetg 1.2.10 shows the T run on the opposite strand, F1252)
+        Assert.That(node.Twin.Descriptor, Is.EqualTo("TTTCGTT"));
         Assert.That(node.Length, Is.EqualTo(7));
     }
 

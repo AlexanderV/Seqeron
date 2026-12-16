@@ -508,6 +508,17 @@ class Ticket:
         self.id_a = id_a; self.next = None
 
 
+UNGUARDED_READ = False   # True = the packaged velvetg binary (refresh_tourbus_header_corpora.py); False = the published text
+
+
+def chunk_header(max_read):
+    """The value velvetg 1.2.10 reads at slowToFastMapping[-1]: the glibc chunk-size field of calloc(MAXREADLENGTH + 1, 8) (817 for 100; observed with a gdb read watchpoint)."""
+    chunk = max(32, (8 * (max_read + 1) + 8 + 15) & ~15)
+    if chunk >= 128 * 1024:
+        return ((chunk + 8 + 4095) & ~4095) | 2
+    return chunk | 1
+
+
 class Corrected:
     def __init__(self, graph, max_read=100, max_div=0.2, max_gaps=3):
         self.g = graph
@@ -1086,6 +1097,9 @@ class Corrected:
             else:
                 if get_finish(slow_m) != 0:
                     slow_len = self.at(self.s2f, get_finish(slow_m) - 1)
+                elif UNGUARDED_READ:
+                    # R14c (F1190), opt-in: the packaged velvetg 1.2.10 binary has no `finish != 0` guard (the published sources have it): index -1 reads the glibc chunk header of the calloc'ed array
+                    slow_len = chunk_header(self.MAXREAD)
                 else:
                     slow_len = self.at(self.s2f, 0)
                 if slow_len < slow_c:

@@ -25,7 +25,7 @@ public static partial class SequenceAssembler
             return _gaps.GetValueOrDefault(Math.Abs(node.Id));
         }
 
-        /// <summary><c>appendGap</c>: <paramref name="length"/> unknown positions after the end of <paramref name="node"/> (before it, in the positive orientation, for a twin); the descriptors grow by <c>addBufferToDescriptor</c> (adenine on the node side, the buffer in front of the twin descriptor).</summary>
+        /// <summary><c>appendGap</c>: <paramref name="length"/> unknown positions after the end of <paramref name="node"/> (before it, in the positive orientation, for a twin); the descriptors grow by <c>addBufferToDescriptor</c> (adenine on the node side, thymine in front of the twin descriptor).</summary>
         public void AppendGap(Node node, long length)
         {
             int id = node.Id;
@@ -47,9 +47,9 @@ public static partial class SequenceAssembler
                 gaps[-id] = marker;
             }
 
-            var buffer = new string('A', (int)length);
-            node.Descriptor += buffer;
-            node.Twin.Descriptor = buffer + node.Twin.Descriptor;
+            // addBufferToDescriptor: adenine appended on the node side, thymine (the complement) in front of the twin descriptor
+            node.Descriptor += new string('A', (int)length);
+            node.Twin.Descriptor = new string('T', (int)length) + node.Twin.Descriptor;
         }
 
         /// <summary><c>appendNodeGaps</c>: the gaps of <paramref name="source"/> move to <paramref name="destination"/> (before the descriptors are appended); a no-op while the gap markers are not activated.</summary>
