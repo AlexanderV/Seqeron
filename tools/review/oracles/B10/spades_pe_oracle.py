@@ -33,8 +33,9 @@ def m_round(t):
 class PGraph:
     """Wraps the DistanceEstimation oracle graph (edges = indices of the sorted sequences, both strands)."""
 
-    def __init__(self, k, seqs, covs):
+    def __init__(self, k, seqs, covs, flanks=None):
         self.g = de.Graph(k, seqs, covs)
+        self.flank = list(flanks) if flanks is not None else list(covs)   # FlankingCoverage::CoverageOfStart per edge
         self.k = k
         self.seq = self.g.seq
         self.cov = self.g.cov
@@ -867,11 +868,40 @@ def make_gap_analyzer(g, is_var, read_length):
 
 
 # ---------------------------------------------------------------- loop resolution
+class CoverageLoopEstimator:
+    """CoverageLoopEstimator: the cycle count from the coverage of the loop edges relative to the flanking coverage of the incoming and the exit edge."""
+
+    def __init__(self, g):
+        self.g = g
+
+    def estimate(self, path, back_edge, exit_edge):
+        g = self.g
+        assert path.size() > 1
+        fwd = path.back()
+        incoming = path.at(path.size() - 2)
+        in_cov = g.flank[g.cj[incoming]]       # GetOutCov(incoming) = CoverageOfStart(conj(incoming))
+        out_cov = g.flank[exit_edge]           # GetInCov(exit)
+        avg = (in_cov + out_cov) / 2.0
+        if avg == 0.0:
+            return 1                            # division by zero in the reference (inf / nan cast to size_t is undefined): the paired-info count stands
+        fwd_count = m_round(g.coverage(fwd) / avg)
+        back_count = m_round(g.coverage(back_edge) / avg)
+        return int(m_round(max(0.0, min(fwd_count - 1.0, back_count))))
+
+
 class PairedInfoLoopEstimator:
     def __init__(self, g, wc, thr):
         self.g, self.wc, self.thr = g, wc, thr
+        self.cov = CoverageLoopEstimator(g)
 
     def estimate(self, path, back_edge, exit_edge):
+        """CombinedLoopEstimator: the paired-info count, a single cycle is verified by the coverage."""
+        result = self.pi_estimate(path, back_edge, exit_edge)
+        if result == 1 and self.cov.estimate(path, back_edge, exit_edge) > 1:
+            result = 2
+        return result
+
+    def pi_estimate(self, path, back_edge, exit_edge):
         assert path.size() > 1
         fwd = path.back()
         result = 0
@@ -1816,7 +1846,7 @@ def launch(case, opts=None):
     """case: dict(k, seqs, covs, libs=[dict(est, readLength, nucl, clustered, scaffolding)]).  Returns dict(paths=[[edges, gaps]], contigs=[...], scaffolds=[...])."""
     opts = dict(dict(scaffolding=True, loop_traversal=True, overlap_removal=True, avoid_rc=True, max_polisher_gap=None), **(opts or {}))
     _ids[0] = 0
-    g = PGraph(case['k'], case['seqs'], case['covs'])
+    g = PGraph(case['k'], case['seqs'], case['covs'], case.get('flanks'))
     libs = []
     total_nucl = sum(l['nucl'] for l in case['libs'])
     cov_sum = sum(g.cov[e] * g.length(e) for e in range(g.n))
@@ -1844,6 +1874,12 @@ def launch(case, opts=None):
     comp = Composite(g, cm, basic + scaff + loops)
     paths = Container()
     comp.grow_all(seeds, paths)
+    trace = opts.get('trace')
+
+    def snap(name, c):
+        if trace is not None:
+            trace[name] = [[list(p.edges), [x.gap for x in p.gaps]] for p, cp in c.data]
+    snap('raw_paths', paths)
 
     def finalize(paths, cm):
         deduplicate(g, paths, cm, 0, max_path_diff)
@@ -1855,15 +1891,19 @@ def launch(case, opts=None):
         paths.sort_by_length()
 
     finalize(paths, cm)
+    snap('before_path_polishing', paths)
     closers = [DijkstraGapCloser(g, opts['max_polisher_gap'] if opts['max_polisher_gap'] is not None else max_is)]
     contig_paths = polish_paths(g, paths, closers)
     contig_paths.sort_by_length()
+    snap('polished_paths', contig_paths)
     pm = CoverMap(g)
     pm.add_paths(contig_paths, True)
     if opts['loop_traversal']:
         LoopTraverser(g, pm, 1000, 10, 1000).traverse_all()
         contig_paths.sort_by_length()
+    snap('loop_traversed', contig_paths)
     finalize(contig_paths, pm)
+    snap('overlap_removed', contig_paths)
     # contigs.fasta: broken scaffolds (break_gaps), deduplicated, sorted
     broken = break_scaffolds(g, contig_paths, 0)
     bm = CoverMap(g)
@@ -1889,7 +1929,7 @@ def case_from_cache(path):
     for out, li in zip(d['outs'], d['libs']):
         est = li['est']
         libs.append(dict(est=est, readLength=100, nucl=li['nucl'], clustered=out['clustered'], scaffolding=out['scaffolding']))
-    return dict(k=d['k'], seqs=d['seqs'], covs=d['covs'], libs=libs, readLengthMax=100)
+    return dict(k=d['k'], seqs=d['seqs'], covs=d['covs'], flanks=d.get('flanks'), libs=libs, readLengthMax=100)
 
 
 def synth_case(r):
@@ -1897,7 +1937,9 @@ def synth_case(r):
     lib = r['lib']
     m, d = lib['mean'], lib['deviation']
     est = dict(mean=m, deviation=d, left=int(m - 1.28 * d), right=int(m + 1.28 * d), dist=[[int(k), v] for k, v in lib['dist'].items()])
-    return dict(k=int(r['k']), seqs=r['edges'], covs=r['cov'], readLengthMax=lib['readLength'],
+    n = len(r['cov'])
+    flanks = [round(c * (0.6 + 0.8 * ((i * 37) % 11) / 10.0), 3) for i, c in enumerate(r['cov'])]
+    return dict(k=int(r['k']), seqs=r['edges'], covs=r['cov'], flanks=flanks, readLengthMax=lib['readLength'],
                 libs=[dict(est=est, readLength=lib['readLength'], nucl=100000, clustered=r['expected']['clustered'], scaffolding=r['expected'].get('scaffolding', []))])
 
 

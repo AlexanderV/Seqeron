@@ -233,7 +233,7 @@ public static partial class SequenceAssembler
                 _g = g; _minGapScore = minGapScore; _shortOverlap = shortOverlap; _basicOverlap = basicOverlap;
             }
 
-            public (int, uint, uint)? FixGap(int left, int right, int estimated)
+            public (int Estimated, uint LeftTrim, uint RightTrim)? FixGap(int left, int right, int estimated)
             {
                 int maxOverlap = _basicOverlap;
                 if (estimated < 0) maxOverlap -= estimated;
@@ -275,7 +275,7 @@ public static partial class SequenceAssembler
                 _g = g; _minLaLength = minLaLength; _flankMultiplication = flankMultiplication; _flankAddition = flankAddition;
             }
 
-            public (int, uint, uint)? FixGap(int left, int right, int estimated)
+            public (int Estimated, uint LeftTrim, uint RightTrim)? FixGap(int left, int right, int estimated)
             {
                 int estOverlap = estimated < 0 ? -estimated : 0;
                 int flank = (int)XMath.Round((double)estOverlap * EstimatedGapMultiplier) + GapAdditional;
@@ -312,7 +312,7 @@ public static partial class SequenceAssembler
                 _joiners = joiners; _mayOverlap = mayOverlap; _mustOverlap = mustOverlap; _artificialGap = artificialGap;
             }
 
-            public (int, uint, uint)? FixGap(int left, int right, int estimated)
+            public (int Estimated, uint LeftTrim, uint RightTrim)? FixGap(int left, int right, int estimated)
             {
                 if (estimated > _mayOverlap) return (estimated, 0u, 0u);
                 foreach (var j in _joiners)

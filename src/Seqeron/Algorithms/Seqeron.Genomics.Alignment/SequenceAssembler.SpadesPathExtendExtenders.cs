@@ -397,15 +397,43 @@ public static partial class SequenceAssembler
             return g.OutCount(v2) == 2 && g.End(e2) == g.Start(e1) && g.End(e1) == g.Start(e2) && EdgeInShortLoop(g, e1);
         }
 
-        /// <summary><c>PairedInfoLoopEstimator</c> (the coverage check of <c>CombinedLoopEstimator</c> needs the flanking coverage and is not available).</summary>
+        /// <summary><c>CoverageLoopEstimator</c>: the cycle count from the coverage of the loop edges relative to the flanking coverage of the incoming and the exit edge.</summary>
+        internal sealed class CoverageLoopEstimator
+        {
+            private readonly PeGraph _g;
+            public CoverageLoopEstimator(PeGraph g) { _g = g; }
+
+            public int Estimate(PePath path, int backEdge, int exitEdge)
+            {
+                if (path.Size <= 1) throw new InvalidOperationException("VERIFY(path.Size() > 1) failed.");
+                int fwd = path.Back;
+                int incoming = path.At(path.Size - 2);
+                double inCov = _g.EndFlank(incoming), outCov = _g.StartFlank(exitEdge);
+                double avg = (inCov + outCov) / 2.0;
+                if (avg == 0.0) return 1;   // division by zero in the reference (inf / nan cast to size_t): the paired-info count stands
+                double fwdCount = XMath.Round(_g.Coverage(fwd) / avg);
+                double backCount = XMath.Round(_g.Coverage(backEdge) / avg);
+                return (int)XMath.Round(Math.Max(0.0, Math.Min(fwdCount - 1.0, backCount)));
+            }
+        }
+
+        /// <summary><c>CombinedLoopEstimator</c>: <c>PairedInfoLoopEstimator</c>; a single cycle is verified by <see cref="CoverageLoopEstimator"/>.</summary>
         internal sealed class PairedInfoLoopEstimator
         {
             private readonly PeGraph _g;
             private readonly PathCoverWeightCounter _wc;
             private readonly double _threshold;
-            public PairedInfoLoopEstimator(PeGraph g, PathCoverWeightCounter wc, double threshold) { _g = g; _wc = wc; _threshold = threshold; }
+            private readonly CoverageLoopEstimator _cov;
+            public PairedInfoLoopEstimator(PeGraph g, PathCoverWeightCounter wc, double threshold) { _g = g; _wc = wc; _threshold = threshold; _cov = new CoverageLoopEstimator(g); }
 
-            public int Estimate(PePath path, int backEdge)
+            public int Estimate(PePath path, int backEdge, int exitEdge)
+            {
+                int result = EstimateByPairedInfo(path, backEdge);
+                if (result == 1 && _cov.Estimate(path, backEdge, exitEdge) > 1) result = 2;
+                return result;
+            }
+
+            private int EstimateByPairedInfo(PePath path, int backEdge)
             {
                 if (path.Size <= 1) throw new InvalidOperationException("VERIFY(path.Size() > 1) failed.");
                 int fwd = path.Back;
@@ -468,7 +496,7 @@ public static partial class SequenceAssembler
             {
                 int fwd = path.Back;
                 UndoCycles(path, back, loopIncoming);
-                int count = _est.Estimate(path, back);
+                int count = _est.Estimate(path, back, loopOutgoing);
                 if (count > 0)
                 {
                     path.PushBack(back);

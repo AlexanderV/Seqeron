@@ -29,7 +29,7 @@ public class AssemblySpadesPathExtendFuzzTests
         else if (kind == 1)
         {
             genome = Rs(rng, rng.Next(2500, 4500));
-            if (rng.Next(2) == 0) genome = genome[..1500] + genome.Substring(300, 120) + genome[1500..];
+            if (rng.Next(2) == 0) genome = string.Concat(genome.AsSpan(0, 1500), genome.AsSpan(300, 120), genome.AsSpan(1500));
         }
         else
         {

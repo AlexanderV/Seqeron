@@ -194,6 +194,7 @@ public static partial class SequenceAssembler
 
         public int Length(int e) => _edge[e].Length;
         public string Sequence(int e) => _edge[e].Sequence;
+        public double FlankingCoverage(int e) => _edge[e].FlankingCoverage ?? _edge[e].Coverage;
         public int Conj(int e) => _edge[e].Conjugate;
         public double Coverage(int e) => _edge[e].Coverage;
         public string Start(int e) => _start[e];

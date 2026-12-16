@@ -21,7 +21,11 @@ public sealed record SpadesInsertSizeEstimate(
 /// <param name="Sequence">Edge sequence (k + length nucleotides).</param>
 /// <param name="Length">Edge length in k-mers (<c>Graph::length</c> = sequence length − k).</param>
 /// <param name="Coverage">Edge coverage.</param>
-public sealed record SpadesGraphEdge(int Id, int Conjugate, string Sequence, int Length, double Coverage);
+public sealed record SpadesGraphEdge(int Id, int Conjugate, string Sequence, int Length, double Coverage)
+{
+    /// <summary><c>FlankingCoverage::CoverageOfStart</c>: mean coverage of the first <c>flanking_range</c> (55) k-mers of the edge (the coverage of its end is the value of the conjugate edge); <c>null</c> = not known, the coverage is used.</summary>
+    public double? FlankingCoverage { get; init; }
+}
 
 /// <summary>A raw (unclustered) paired-info point: reads of edge <see cref="First"/> and edge <see cref="Second"/> at <see cref="Distance"/> (<c>RawPoint</c>), weight = number of read pairs.</summary>
 /// <param name="First">Edge of the first mate.</param>
@@ -134,7 +138,7 @@ public static partial class SequenceAssembler
     {
         /// <summary>All edges (both strands) as public records.</summary>
         public List<SpadesGraphEdge> PairInfoEdges()
-            => EdgeIds.Select(e => new SpadesGraphEdge(e, _edges[e].Conj, _edges[e].Seq, Length(e), Cov(e))).ToList();
+            => EdgeIds.Select(e => new SpadesGraphEdge(e, _edges[e].Conj, _edges[e].Seq, Length(e), Cov(e)) { FlankingCoverage = FlankCov(e) }).ToList();
 
         /// <summary><c>Nx(graph, percent)</c> (<c>basic_graph_stats.hpp</c>) over all edges of both strands, lengths in k-mers.</summary>
         public int NxEdgeLength(double percent)

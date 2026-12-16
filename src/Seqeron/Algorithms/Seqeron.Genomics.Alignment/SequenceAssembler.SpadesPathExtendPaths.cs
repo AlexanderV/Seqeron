@@ -33,6 +33,8 @@ public static partial class SequenceAssembler
             public string Start(int e) => G.Start(e);
             public string End(int e) => G.End(e);
             public string Sequence(int e) => G.Sequence(e);
+            public double StartFlank(int e) => G.FlankingCoverage(e);
+            public double EndFlank(int e) => G.FlankingCoverage(G.Conj(e));
             public static int IntId(int e) => e + 1;
             public IReadOnlyList<int> Outgoing(string v) => G.Outgoing(v);
             public IReadOnlyList<int> Incoming(string v) => G.Incoming(v);

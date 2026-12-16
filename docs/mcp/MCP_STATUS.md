@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 76 | 76/76 | 76/76 | 76/76 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 77 | 77/77 | 77/77 | 77/77 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 137 | 137/137 | 137/137 | 137/137 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 76 tools
+### Alignment (Seqeron.Mcp.Alignment) — 77 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -220,6 +220,7 @@
 | 74 | `estimate_spades_pair_info` | ☑ | ☑ | ☑ |
 | 75 | `assemble_sga_asqg` | ☑ | ☑ | ☑ |
 | 76 | `estimate_spades_distances` | ☑ | ☑ | ☑ |
+| 77 | `estimate_spades_paths` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 137 tools
 

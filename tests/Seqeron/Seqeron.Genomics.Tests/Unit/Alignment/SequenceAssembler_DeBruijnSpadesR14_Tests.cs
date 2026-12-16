@@ -91,7 +91,8 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
         var cov = c.GetProperty("covs").EnumerateArray().Select(x => x.GetDouble()).ToList();
         int k = c.GetProperty("k").GetInt32();
         var index = seqs.Select((s, i) => (s, i)).ToDictionary(t => t.s, t => t.i);
-        var edges = seqs.Select((s, i) => new SpadesGraphEdge(i, index[R11.Rc(s)], s, s.Length - k, cov[i])).ToList();
+        var flanks = c.TryGetProperty("flanks", out var fl) && fl.ValueKind == JsonValueKind.Array ? fl.EnumerateArray().Select(x => (double?)x.GetDouble()).ToList() : null;
+        var edges = seqs.Select((s, i) => new SpadesGraphEdge(i, index[R11.Rc(s)], s, s.Length - k, cov[i]) { FlankingCoverage = flanks?[i] }).ToList();
         var pairLibs = new List<SpadesLibraryPairInfo>();
         var dist = new List<SpadesLibraryDistances>();
         int li = 0;
