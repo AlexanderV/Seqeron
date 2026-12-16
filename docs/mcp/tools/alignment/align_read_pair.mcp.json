@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AlignReadPair",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L482",
-  "description": "Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate. placementMode 'end-to-end' (default) or 'local' (soft-clipped mates: SSE local DP candidates, concordance on the aligned extents, TLEN over the soft-clipped coordinates, the local pair MAPQ table); the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source). When one mate fails the N / score / length filter (more Ns than --n-ceil, a --local mate too short for the minimum score, length 1) the pair is searched with the single-read parameters (no 1.2 interval boost, no -D / -R halving, random source seeded by mate 1 only), the filtered mate is the opposite mate of extendSeedsPaired (no mate rescue, the anchor is reported unpaired) and the result is kind = unpaired with the other mate null; when both mates are filtered aligned = false. Reads (or mates) of 2000 or more bases take the checkpointed backtrace of Bowtie 2 (cminlen 2000, cpow2 4; square mini-fills, --tri for triangles).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L487",
+  "description": "Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate for a concordant / discordant pair; a mate reported as unpaired inside a pair (YT:Z:UP) carries no XS (null) although its MAPQ uses the second-best score, and when both mates are reported unpaired each flag carries the mate-reverse bit 0x20 (SAM 97 / 145 / 81 / 161) as the real binary writes them. placementMode 'end-to-end' (default) or 'local' (soft-clipped mates: SSE local DP candidates, concordance on the aligned extents, TLEN over the soft-clipped coordinates, the local pair MAPQ table); the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source). When one mate fails the N / score / length filter (more Ns than --n-ceil, a --local mate too short for the minimum score, length 1) the pair is searched with the single-read parameters (no 1.2 interval boost, no -D / -R halving, random source seeded by mate 1 only), the filtered mate is the opposite mate of extendSeedsPaired (no mate rescue, the anchor is reported unpaired) and the result is kind = unpaired with the other mate null; when both mates are filtered aligned = false. Reads (or mates) of 2000 or more bases take the checkpointed backtrace of Bowtie 2 (cminlen 2000, cpow2 4; square mini-fills, --tri for triangles). Presets, -i function types, --ignore-quals, --mp, --np, --n-ceil, -I/-X, --fr/--rf/--ff, --no-mixed, --no-discordant, --dovetail, --no-contain, --no-overlap and --local were compared with the real bowtie2 2.5.2 on 2,112 FASTQ pairs over 22 option sets (0 differences). When the mate listed first has no seed hit in a round, the second mate gets no seeds in that round (bt2_search.cpp `done[mate] = true; break;`), exactly as the real binary.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -76,11 +76,11 @@
       },
       "failStreak": {
         "type": "integer",
-        "description": "-D (default 15; halved for pairs). (default: 15)"
+        "description": "-D (omit for the preset value, 15 for the default sensitive preset; halved for pairs). (default: null)"
       },
       "reseeds": {
         "type": "integer",
-        "description": "-R re-seed rounds (default 2; halved, rounded up, for pairs). (default: 2)"
+        "description": "-R re-seed rounds (omit for the preset value, 2 for the default; halved, rounded up, for pairs). (default: null)"
       },
       "globalSeed": {
         "type": "integer",
@@ -105,6 +105,34 @@
       "checkpointTriangles": {
         "type": "boolean",
         "description": "--tri (doTri, heuristic; default false): triangular instead of square mini-fills in the checkpointed backtrace. (default: false)"
+      },
+      "preset": {
+        "type": "string",
+        "description": "Bowtie 2 preset: 'very-fast', 'fast', 'sensitive' (default), 'very-sensitive', each also with the '-local' suffix; without the suffix it follows placementMode. Sets -D, -R, -L, -i; explicit seedLength / failStreak / reseeds / seedInterval override it. (default: null)"
+      },
+      "seedInterval": {
+        "type": "string",
+        "description": "-i as a Bowtie 2 function 'T,constant,coefficient' (T = C/L/S/G; missing parts keep the preset's values), e.g. 'C,6' or 'S,1,0.5'. Overrides seedIntervalCoefficient. (default: null)"
+      },
+      "ignoreQuals": {
+        "type": "boolean",
+        "description": "--ignore-quals: every mismatch costs the maximum mismatch penalty whatever the base quality (default false). (default: false)"
+      },
+      "maxMismatchPenalty": {
+        "type": "integer",
+        "description": "--mp maximum mismatch penalty (default 6). (default: 6)"
+      },
+      "minMismatchPenalty": {
+        "type": "integer",
+        "description": "--mp minimum mismatch penalty (default 2). (default: 2)"
+      },
+      "nPenalty": {
+        "type": "integer",
+        "description": "--np penalty of a column with an N (default 1). (default: 1)"
+      },
+      "nCeil": {
+        "type": "string",
+        "description": "--n-ceil function (Bowtie 2 forms, see align_read); omit for L,0,0.15. (default: null)"
       }
     },
     "required": [
