@@ -32,7 +32,7 @@ public class SetOutputProgramToolsTests
     public void Seqretsetall_FeaturesInTheSequenceFile_WritesWhatTheInstalledProgramWrites()
     {
         var r = EmbossSequenceFormatsTools.Seqretsetall("ID   TEST1; SV 1; linear; genomic DNA; STD; UNC; 40 BP.\nXX\nAC   TEST1;\nXX\nDE   test entry\nXX\nFH   Key             Location/Qualifiers\nFH\nFT   source          1..40\nFT                   /organism=\"Homo sapiens\"\nFT                   /strain=\"K-12\"\nFT   CDS             7..30\nFT                   /gene=\"abc\"\nFT   source          11..25\nFT                   /organism=\"Mus musculus\"\nFT                   /clone=\"pUC19\"\nXX\nSQ   Sequence 40 BP; 11 A; 9 C; 9 G; 11 T; 0 other;\n     atggccattg taatgggccg ctgaaagggt gcccgatagc                               40\n//\n", feature: true, outputFormat: "genbank", featureUfo: "genbank::");
-        Assert.That(Norm(r.Text), Is.EqualTo("LOCUS       TEST1                     40 bp    DNA     linear       15-DEC-2026\nDEFINITION  test entry.\nACCESSION   TEST1\nVERSION     TEST1.1\nORIGIN\n        1 atggccattg taatgggccg ctgaaagggt gcccgatagc\n//\n"));
+        Assert.That(Norm(r.Text), Is.EqualTo("LOCUS       TEST1                     40 bp    DNA     linear       <D>\nDEFINITION  test entry.\nACCESSION   TEST1\nVERSION     TEST1.1\nORIGIN\n        1 atggccattg taatgggccg ctgaaagggt gcccgatagc\n//\n"));
         Assert.That(r.Files.Keys, Is.EquivalentTo(new[] { "stdout.genbank" }));
         Assert.That(Norm(r.Files["stdout.genbank"]), Is.EqualTo("FEATURES             Location/Qualifiers\n     source          1..40\n                     /organism=\"Homo sapiens\"\n                     /strain=\"K-12\"\n     CDS             7..30\n                     /gene=\"abc\"\n     source          11..25\n                     /organism=\"Mus musculus\"\n                     /clone=\"pUC19\"\n"));
     }
@@ -90,5 +90,5 @@ public class SetOutputProgramToolsTests
         Assert.Throws<ArgumentException>(() => EmbossSequenceFormatsTools.Splitsource(">a\nACGTACGT\n"));
 
     // the programs print the date of the run: the tools take it from the clock, so the date lines are compared as a placeholder
-    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(s, "(#!Date |##date )\\d{4}-\\d{2}-\\d{2}", "$1X");
+    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "(#!Date |##date )\\d{4}-\\d{2}-\\d{2}", "$1X"), "\\d{2}-[A-Z]{3}-\\d{4}", "<D>");
 }

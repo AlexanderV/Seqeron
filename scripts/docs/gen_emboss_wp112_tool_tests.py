@@ -91,7 +91,7 @@ def cs(s):
 
 
 def norm(s):
-    return re.sub(r'##Subtitle .*', '##Subtitle X', re.sub(r'(#!Date |##date )\d{4}-\d{2}-\d{2}', r'\1X', re.sub(r'# Rundate: .*', '# Rundate: X', s)))
+    return re.sub(r'\d{2}-[A-Z]{3}-\d{4}', '<D>', re.sub(r'##Subtitle .*', '##Subtitle X', re.sub(r'(#!Date |##date )\d{4}-\d{2}-\d{2}', r'\1X', re.sub(r'# Rundate: .*', '# Rundate: X', s))))
 
 
 def run(binary, args, files, main):
@@ -117,7 +117,7 @@ def run(binary, args, files, main):
 
 NORM_CS = '''
     // the programs print the date of the run: the tools take it from the clock, so the date lines are compared as a placeholder
-    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "##Subtitle .*", "##Subtitle X"), "# Rundate: .*", "# Rundate: X"), "(#!Date |##date )\\\\d{4}-\\\\d{2}-\\\\d{2}", "$1X");
+    private static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(s, "##Subtitle .*", "##Subtitle X"), "# Rundate: .*", "# Rundate: X"), "(#!Date |##date )\\\\d{4}-\\\\d{2}-\\\\d{2}", "$1X"), "\\\\d{2}-[A-Z]{3}-\\\\d{4}", "<D>");
 }
 '''
 
