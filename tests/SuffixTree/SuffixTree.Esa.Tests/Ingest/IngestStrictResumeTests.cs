@@ -119,6 +119,7 @@ public sealed class IngestStrictResumeTests
         (SesaResumeRefusedException e, List<string> before, List<string> after) = Refuse(c, new FastaOptions());
         Assert.That(e.Message, Does.Contain(c.Input), "the file, as the caller named it");
         Assert.That(e.Message, Does.Contain(field), "the field that differs");
+        Assert.That(e.Message, Does.Contain(Path.Combine(c.Work, "x.sesa.tmp.d")).And.Contain(Path.Combine(c.OutDir, "x.sesa.tmp")), "the scratch directory with the state and the temporary container, which the refusal leaves as they were");
         Assert.That(after, Is.EqualTo(before), "the temporary container, the scratch and the state are byte for byte as they were");
         Assert.That(File.Exists(c.Target), Is.False, "no container was written");
         File.WriteAllBytes(c.Input, original);
@@ -329,6 +330,20 @@ public sealed class IngestStrictResumeTests
         SesaBuildResult r = SesaBuilder.Build(IIndexInput.FromFasta(c.Input, new FastaOptions()), c.Target, Opts(c.Work, true, resume: false));
         Assert.That(r.Resume, Is.Null);
         Assert.That(Directory.GetFileSystemEntries(c.Work), Is.Empty, "no state, nothing left");
+    }
+
+    [Test]
+    public void ASourceThatIsScannedAgain_ForgetsTheIdentityOfTheScanBefore()
+    {
+        using var c = new Case();
+        using var ingest = new FastaFileSource(c.Input, new FastaOptions(), new IngestContext(Path.Combine(c.Work, "in"), true, null));
+        ingest.Scan(new PackedTextWriterOptions { RecordInput = true });
+        Assert.That(ingest.Identity, Is.Not.Null);
+        File.WriteAllBytes(c.Input, Doc(2));
+        ingest.Scan(new PackedTextWriterOptions());
+        Assert.That(ingest.Identity, Is.Null, "the second scan did not record the file: nothing of the first one is left");
+        ingest.Scan(new PackedTextWriterOptions { RecordInput = true });
+        Assert.That(ingest.Identity!.Sha256, Is.EqualTo(Convert.ToHexStringLower(SHA256.HashData(Doc(2)))), "and a third scan records the file as it is now");
     }
 
     [Test]

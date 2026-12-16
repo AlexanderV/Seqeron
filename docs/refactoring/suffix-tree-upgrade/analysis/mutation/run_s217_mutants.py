@@ -38,7 +38,7 @@ MUTANTS = [
     ('C01', 'FirstDifference: another kind is a difference', BIND, '        if (Kind != now.Kind) return', '        if (Kind == now.Kind) return'),
     ('C02', 'FirstDifference: the options are compared', BIND, '        if (!string.Equals(Ingest, now.Ingest, StringComparison.Ordinal))\n        {', '        if (string.Equals(Ingest, now.Ingest, StringComparison.Ordinal))\n        {'),
     ('C03', 'FirstDifference: the option that differs is named', BIND, '                if (had != has) return $"the option', '                if (had == has) return $"the option'),
-    ('C04', 'FirstDifference: a size that differs is a difference (the check dropped)', BIND, '        if (Bytes != now.Bytes) return', '        if (false) return'),
+    ('C04', 'FirstDifference: a size that differs is a difference (the check dropped)', BIND, '        if (Bytes != now.Bytes) return', '        if (Bytes != now.Bytes && Sha256.Length == 0) return'),
     ('C05', 'FirstDifference: the size is compared', BIND, '        if (Bytes != now.Bytes) return', '        if (Bytes == now.Bytes) return'),
     ('C06', 'FirstDifference: the hash is compared', BIND, '        if (!string.Equals(Sha256, now.Sha256, StringComparison.Ordinal)) return', '        if (string.Equals(Sha256, now.Sha256, StringComparison.Ordinal)) return'),
     ('C07', 'FirstDifference: two equal bindings are no difference', BIND, '        return null;\n    }\n}', '        return "x";\n    }\n}'),
@@ -69,7 +69,7 @@ MUTANTS = [
     ('H06', 'Scan: the identity has the size of the file', SRC, 'SesaInputBinding.FastaKind, length, Convert', 'SesaInputBinding.FastaKind, length + 1, Convert'),
     ('H07', 'Scan: the identity has the options of the ingest', SRC, 'SesaInputBinding.IngestOf(fasta));', 'SesaInputBinding.IngestOf(new FastaOptions()));'),
     ('H08', 'Scan: a new scan forgets the identity of the last', SRC, '        _identity = null;\n        _table?.Dispose();', '        _table?.Dispose();'),
-    ('H09', 'Scan: the identity is made only when the hash was asked for', SRC, 'if (raw is not null) _identity = new SesaInputBinding', 'if (true) _identity = new SesaInputBinding'),
+    ('H09', 'Scan: the identity is made only when the hash was asked for', SRC, 'if (raw is not null) _identity = new SesaInputBinding', 'if (raw is not null || options.BlockSymbols > 0) _identity = new SesaInputBinding'),
     ('H10', 'PackedTextWriterOptions.WithProgress keeps RecordInput', PTW, '        Progress = progress,\n        RecordInput = RecordInput,', '        Progress = progress,'),
     # ---- the builder and the resume run
     ('R01', 'BuildFrom: a resumable build asks for the identity', BUILDER, 'RecordInput = options.Resume,', 'RecordInput = false,'),
@@ -77,13 +77,13 @@ MUTANTS = [
     ('R03', 'BuildFrom: the identity goes to the resume run', BUILDER, 'docMapCrc, ingest.Identity, input.Description)', 'docMapCrc, null, input.Description)'),
     ('R04', 'BuildFrom: the input is named by its description', BUILDER, 'docMapCrc, ingest.Identity, input.Description)', 'docMapCrc, ingest.Identity, "the input")'),
     ('R05', 'SesaResumeRun: a new state carries the binding', RUN, '            ReservedLength = plan.ReservedLength,\n            Input = binding,', '            ReservedLength = plan.ReservedLength,'),
-    ('R06', 'SesaResumeRun: the binding is kept for the comparison', RUN, '        _binding = binding;\n', ''),
+    ('R06', 'SesaResumeRun: the binding is kept for the comparison', RUN, '        _binding = binding;\n', '        _binding = null;\n'),
     ('R07', 'Verify: the refusal is asked for', RUN, '        RefuseIfOtherInput(found);\n', ''),
     ('R08', 'Verify: the state that is accepted describes this run\'s file', RUN, '_state = found with { Input = _binding };', '_state = found;'),
     ('R09', 'RefuseIfOtherInput: only with the option', RUN, 'if (!_options.RefuseOtherInput || _binding is null', 'if (_options.RefuseOtherInput || _binding is null'),
-    ('R10', 'RefuseIfOtherInput: only for a FASTA file', RUN, 'if (!_options.RefuseOtherInput || _binding is null || found.Writer', 'if (!_options.RefuseOtherInput || found.Writer'),
+    ('R10', 'RefuseIfOtherInput: only for a FASTA file', RUN, 'if (!_options.RefuseOtherInput || _binding is null || found.Writer != SesaResumeFormat.WriterId) return;\n        string? why = found.Input is null ? "the state does not say which file it was made from (it was written by a build of a text file, or by an earlier version of the builder)" : found.Input.FirstDifference(_binding);', 'if (!_options.RefuseOtherInput || found.Writer != SesaResumeFormat.WriterId) return;\n        string? why = found.Input is null ? "the state does not say which file it was made from (it was written by a build of a text file, or by an earlier version of the builder)" : found.Input.FirstDifference(_binding!);'),
     ('R11', 'RefuseIfOtherInput: only a state of this writer is refused', RUN, 'found.Writer != SesaResumeFormat.WriterId) return;\n        string? why', 'found.Writer == SesaResumeFormat.WriterId) return;\n        string? why'),
-    ('R12', 'RefuseIfOtherInput: a state that does not say which file is refused', RUN, 'string? why = found.Input is null ? "the state does not say', 'string? why = found.Input is null ? null : "the state does not say'),
+    ('R12', 'RefuseIfOtherInput: a state that does not say which file is refused', RUN, 'string? why = found.Input is null ? "the state does not say which file it was made from (it was written by a build of a text file, or by an earlier version of the builder)" : found.Input.FirstDifference(_binding);', 'string? why = found.Input is null ? null : found.Input.FirstDifference(_binding);'),
     ('R13', 'RefuseIfOtherInput: the state is compared with this run\'s binding', RUN, 'found.Input.FirstDifference(_binding);', 'null;'),
     ('R14', 'RefuseIfOtherInput: an equal binding is no refusal', RUN, '        if (why is null) return;', '        if (why is not null) return;'),
     ('R15', 'RefuseIfOtherInput: the message names the input', RUN, '$"{_inputName} is not the input', '$"The input is not the input'),
@@ -93,6 +93,8 @@ MUTANTS = [
 ]
 
 EQUIVALENT = {
+    'R02': 'a build without Resume that asks for the identity hashes the file in pass 1 (one more SHA-256 pass over the bytes it reads anyway) and the result is not used: no container, no row, no file and no exception differs. The property that a build without Resume does not hash is a cost, not a result: it is pinned at the source (TheFileIsNotHashed_WhenTheBuildDoesNotResume: Identity is null without RecordInput) and measured as time by F7 / F8',
+    'F07': 'EnumerateObject() on an element that is not an object throws InvalidOperationException, which TryParse catches and answers false: the explicit check of the kind and the exception end in the same result (the state is refused) for an input that is null, a string, a number or an array',
     'B09': 'the pairs of an ingest string that this code writes are always key=value (Split gives two parts); a string with a part without "=" is not one that IngestOf writes and a state of it is refused as malformed only by the length of the options: the Where filters an input that no honest writer makes',
 }
 
