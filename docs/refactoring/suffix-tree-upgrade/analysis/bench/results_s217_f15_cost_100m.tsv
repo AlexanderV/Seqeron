@@ -1,0 +1,7 @@
+size	what	seconds	first_pass_scan_s	uninterrupted_total_s	note
+100m	uninterrupted build with Resume on	17.67	0.42640691	16.675030979	wall of the process
+100m	resumed after ph23	16.48	0.418233988	16.675030979	skipped packed,ranks; verify_s 0.02913862; wall of the process
+100m	resumed after sa-built	13.19	0.419889329	16.675030979	skipped packed,sa; verify_s 0.125818683; wall of the process
+100m	resumed after lcp-child-built	3.97	0.42958188	16.675030979	skipped packed,sa,lcp; verify_s 0.192557093; wall of the process
+100m	refused: --records changed	0.21		16.675030979	exit 5; from the start of the process to its end
+100m	refused: the file changed (one letter)	0.52		16.675030979	exit 5; from the start of the process to its end
