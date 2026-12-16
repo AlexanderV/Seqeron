@@ -462,6 +462,7 @@ internal static class SesaBuilder
             File = options.Files,
             Fsync = false,
             Cancellation = cancellation,
+            RecordInput = options.Resume, // S2.17: a resumable build binds its state to the FASTA file that pass 1 reads (its size and the SHA-256 of its bytes); a build without Resume reads the file as it always did
             Progress = options.Progress is null ? null : (done, total) =>
             {
                 if (total > 0 && done > 0 && done < total) options.Progress(phase, (double)done / total);
@@ -479,7 +480,7 @@ internal static class SesaBuilder
         options.BetweenPasses?.Invoke();
         ChildCodec childCodec = ChildCodecFor(n, options.ChildCodec);
         SesaPlan plan = SesaLayout.Plan(info, options.IncludePsi, options.IncludeRmq, docMapLength);
-        SesaResumeRun? run = options.Resume ? SesaResumeRun.Load(options, tmp, scratch, info, plan, childCodec, counters, docMapCrc) : null;
+        SesaResumeRun? run = options.Resume ? SesaResumeRun.Load(options, tmp, scratch, info, plan, childCodec, counters, docMapCrc, ingest.Identity, input.Description) : null;
         bool resumed = run?.Accepted == true;
         string scratchVolume = workRoot ?? directory;
         if (resumed)

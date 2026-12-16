@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace SuffixTree.Esa.External;
 
 /// <summary>What an input needs to know about the build that reads it.</summary>
@@ -103,8 +105,11 @@ internal sealed class PackSink(BlockPacker packer) : IFastaSink
 internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestContext context) : PackedSource
 {
     private DocMapTable? _table;
+    private SesaInputBinding? _identity;
 
     internal override DocMapTable? Table => _table;
+
+    internal override SesaInputBinding? Identity => _identity;
 
     internal override PackedTextInfo Scan(PackedTextWriterOptions options)
     {
@@ -112,6 +117,8 @@ internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestCon
         using var input = new CountedFile(path, FileMode.Open, FileAccess.Read, options.Counters);
         long length = input.Length;
         using var stats = new LetterStats(options.MaxSymbols);
+        using IncrementalHash? raw = options.RecordInput ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256) : null; // S2.17: the SHA-256 of the bytes of the file that this pass reads, in the loop that reads them (no second read)
+        _identity = null;
         _table?.Dispose();
         _table = null;
         DocMapTable? table = null;
@@ -130,10 +137,12 @@ internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestCon
                 options.Progress?.Invoke(at, length);
                 int take = (int)Math.Min(block.Length, length - at);
                 input.ReadExactAt(block.AsSpan(0, take), at);
+                raw?.AppendData(block.AsSpan(0, take));
                 at += take;
                 if (!reader.Feed(block.AsSpan(0, take))) break;
             }
             reader.Finish();
+            if (raw is not null) _identity = new SesaInputBinding(SesaInputBinding.FastaKind, length, Convert.ToHexStringLower(raw.GetHashAndReset()), SesaInputBinding.IngestOf(fasta));
             PackedTextInfo info = stats.Info(options.MinBits);
             if (table is not null && reader.Records > 0)
             {

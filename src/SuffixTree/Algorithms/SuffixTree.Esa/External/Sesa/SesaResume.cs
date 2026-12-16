@@ -26,6 +26,8 @@ internal sealed class SesaResumeRun
     private readonly IoCounters _counters;
     private readonly DifferenceCover? _cover;
     private readonly long _docMapCrc;
+    private readonly SesaInputBinding? _binding;
+    private readonly string _inputName;
     private readonly List<SesaCheckpointRow> _rows = [];
     private SesaResumeState _state;
     private List<SesaStageRecord> _skipped = [];
@@ -38,7 +40,7 @@ internal sealed class SesaResumeRun
     private ClearResult _cleared;
     private double _clearSeconds;
 
-    private SesaResumeRun(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters, DifferenceCover? cover, long docMapCrc)
+    private SesaResumeRun(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters, DifferenceCover? cover, long docMapCrc, SesaInputBinding? binding, string inputName)
     {
         _options = options;
         _tmp = tmp;
@@ -50,6 +52,8 @@ internal sealed class SesaResumeRun
         _counters = counters;
         _cover = cover;
         _docMapCrc = docMapCrc;
+        _binding = binding;
+        _inputName = inputName;
         _state = new SesaResumeState
         {
             N = info.N,
@@ -61,6 +65,7 @@ internal sealed class SesaResumeRun
             Psi = _psi,
             ChildCodec = codec == ChildCodec.Tagged ? "tagged" : "packed",
             ReservedLength = plan.ReservedLength,
+            Input = binding,
         };
     }
 
@@ -141,8 +146,11 @@ internal sealed class SesaResumeRun
 
     // ------------------------------------------------------------------ reading and verifying an earlier run
 
-    /// <summary>Reads and verifies the state of an earlier run of this build; never throws because of what it finds (any damage is a reason to start clean or to redo a stage).</summary>
-    internal static SesaResumeRun Load(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters, long docMapCrc = 0)
+    /// <summary>
+    /// Reads and verifies the state of an earlier run of this build; never throws because of what it finds (any damage is a reason to start clean or to redo a stage), with one exception (work package S2.17): with <see cref="SesaBuildOptions.RefuseOtherInput"/>
+    /// and a FASTA file (<paramref name="binding"/>), an intact state that is not of this file with these options throws <see cref="SesaResumeRefusedException"/> before anything is touched. <paramref name="inputName"/> is how the message names the input.
+    /// </summary>
+    internal static SesaResumeRun Load(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters, long docMapCrc = 0, SesaInputBinding? binding = null, string inputName = "the input")
     {
         DifferenceCover? cover = null;
         try
@@ -153,7 +161,7 @@ internal sealed class SesaResumeRun
         {
             // the build reports it when it makes the cover; a state of the ranks is then simply not reusable
         }
-        var run = new SesaResumeRun(options, tmp, scratch, info, plan, codec, counters, cover, docMapCrc);
+        var run = new SesaResumeRun(options, tmp, scratch, info, plan, codec, counters, cover, docMapCrc, binding, inputName);
         long t0 = Stopwatch.GetTimestamp();
         run.Verify();
         run.VerifySeconds = (Stopwatch.GetTimestamp() - t0) / (double)Stopwatch.Frequency;
@@ -183,6 +191,7 @@ internal sealed class SesaResumeRun
             Reason = "the state file is damaged, cut, or of another format";
             return;
         }
+        RefuseIfOtherInput(found);
         string? mismatch = HeaderMismatch(found);
         if (mismatch is not null)
         {
@@ -209,7 +218,7 @@ internal sealed class SesaResumeRun
             Reason = length < 0 ? "the temporary file of the earlier run is gone" : $"the temporary file is shorter ({length} bytes) than the container was created ({_plan.ReservedLength} bytes)";
             return;
         }
-        _state = found;
+        _state = found with { Input = _binding }; // the state that this run writes describes the file that this run read (a text build writes none)
         _onDisk = true;
         _onDiskStages = found.Stages.Count;
         int kept = 0;
@@ -235,6 +244,18 @@ internal sealed class SesaResumeRun
         ReclaimableContainerBytes = Has(SesaStages.Lcp) ? 0 : Math.Max(0, length - _plan.ReservedLength);
         foreach (SesaFileCheck f in _skipped.SelectMany(s => s.Checks).Where(c => !c.InContainer)) ExistingScratchBytes += f.Length;
         ReclaimableScratchBytes = PartialScratchBytes();
+    }
+
+    /// <summary>
+    /// Work package S2.17: a state that is intact (it parsed and its writer is this one) and that is not of THIS FASTA file with THESE options of the ingest is refused when the build asks for it, so that a mistake of the caller does not delete the state of the build that was interrupted.
+    /// A state that is damaged or of another writer never gets here (it starts clean, as the text path does); a build of a text, or without the option, never refuses.
+    /// </summary>
+    private void RefuseIfOtherInput(SesaResumeState found)
+    {
+        if (!_options.RefuseOtherInput || _binding is null || found.Writer != SesaResumeFormat.WriterId) return;
+        string? why = found.Input is null ? "the state does not say which file it was made from (it was written by a build of a text file, or by an earlier version of the builder)" : found.Input.FirstDifference(_binding);
+        if (why is null) return;
+        throw new SesaResumeRefusedException($"{_inputName} is not the input of the build that was interrupted: {why}. The state in {_scratch} and the temporary container {_tmp} are as that build left them. Restore the file and the options to continue that build, or build without Resume (or delete the two) to start over.");
     }
 
     private string? HeaderMismatch(SesaResumeState s)

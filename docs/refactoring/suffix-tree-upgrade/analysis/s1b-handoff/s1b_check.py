@@ -402,6 +402,10 @@ def check_queries_s2(run, n, rep):
     q = run.get('queries')
     if not isinstance(q, dict):
         return
+    if not q.get('status'):
+        # S2.17: a form without queries.status cannot say whether the query step ran (the form builder never omits it): that is a FAIL naming the field, not a step that is read as run
+        rep.line('FAIL', 'Q1', 'the query step recorded no status (queries.status): whether it ran cannot be told')
+        return
     if q.get('status') == 'not_run':
         if run.get('queries_requested') is False:
             rep.line('N/A', 'Q1', 'the query set was switched off (--queries no)')
@@ -478,6 +482,8 @@ def check_engine_s2(run, n, rep):
     if str(lrs.get('length')) != str(lrs.get('header_depth')) and not (lrs.get('length') == 'refused' and num(lrs.get('header_depth')) and lrs['header_depth'] > MAX_STRING):
         problems.append(f"the longest repeated substring has {lrs.get('length')} symbols, the header says {lrs.get('header_depth')}")
     q = run.get('queries') if isinstance(run.get('queries'), dict) else {}
+    if isinstance(run.get('queries'), dict) and not q.get('status'):
+        problems.append('the S1 query step recorded no status (queries.status): whether it ran, and so whether the two oracles can be compared, cannot be told')
     if q.get('status') not in (None, 'not_run'):
         # the S1 query step ran: the set that it asked and the occurrences that its oracle counted are what the engine is compared with, so the step must have recorded both
         if not q.get('set_sha256'):
