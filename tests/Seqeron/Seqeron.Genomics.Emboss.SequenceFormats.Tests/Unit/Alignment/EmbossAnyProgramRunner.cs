@@ -28,14 +28,15 @@ internal static class EmbossAnyProgramRunner
         return EmbossProgramRunner.Run(program, args, files, environment);
     }
 
-    /// <summary>The programs of a family of the port: sequenceformats (the base assembly), featuretools (B09 WP112r), repeats, orf, motifs, pairwise (B09 WP112l, F458).</summary>
+    /// <summary>The programs of a family of the port: sequenceformats (the base assembly), featuretools (B09 WP112r), repeats, orf, motifs, pairwise (B09 WP112l, F458), regexp (preg and dreg, B09 WP113: their sets are named separately, the sets of the family motifs are older).</summary>
     public static IReadOnlyCollection<string> ProgramNames(string family) => family switch
     {
         "sequenceformats" => EmbossProgramRunner.ProgramNames,
         "featuretools" => EmbossFeatureToolsProgramRunner.ProgramNames,
         "repeats" => EmbossRepeatProgramRunner.ProgramNames,
         "orf" => EmbossOrfProgramRunner.ProgramNames,
-        "motifs" => EmbossMotifProgramRunner.ProgramNames,
+        "motifs" => EmbossMotifProgramRunner.ProgramNames.Where(n => n is not ("preg" or "dreg")).ToArray(),
+        "regexp" => ["dreg", "preg"],
         "pairwise" => EmbossPairwiseProgramRunner.ProgramNames,
         _ => throw new ArgumentOutOfRangeException(nameof(family), family, "unknown family of programs"),
     };

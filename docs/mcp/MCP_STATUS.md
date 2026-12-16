@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 819 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 821 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 819 | 819 |
-| Schema+Binding tests | 819 | 819 |
-| Docs (.md + .mcp.json) | 819 | 819 |
+| Gold-standard binding | 821 | 821 |
+| Schema+Binding tests | 821 | 821 |
+| Docs (.md + .mcp.json) | 821 | 821 |
 
 ## Per-server summary
 
@@ -31,7 +31,7 @@
 | OligoThermodynamics | Seqeron.Mcp.OligoThermodynamics | 11 | 11/11 | 11/11 | 11/11 | ✅ done |
 | OverrepresentedWords | Seqeron.Mcp.OverrepresentedWords | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
 | EmbossOpenReadingFrames | Seqeron.Mcp.EmbossOpenReadingFrames | 5 | 5/5 | 5/5 | 5/5 | ✅ done |
-| EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 17 | 17/17 | 17/17 | 17/17 | ✅ done |
+| EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 27 | 27/27 | 27/27 | 27/27 | ✅ done |
 | EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 9 | 9/9 | 9/9 | 9/9 | ✅ done |
 | EmbossFeatureTools | Seqeron.Mcp.EmbossFeatureTools | 10 | 10/10 | 10/10 | 10/10 | ✅ done |
@@ -398,27 +398,29 @@
 | 26 | `water_align` | ☑ | ☑ | ☑ |
 | 27 | `wordfinder` | ☑ | ☑ | ☑ |
 
-### EmbossMotifs (Seqeron.Mcp.EmbossMotifs) — 17 tools
+### EmbossMotifs (Seqeron.Mcp.EmbossMotifs) — 19 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `consambig` | ☑ | ☑ | ☑ |
 | 2 | `consambig_program` | ☑ | ☑ | ☑ |
-| 3 | `emboss_pattern_command` | ☑ | ☑ | ☑ |
-| 4 | `emboss_report_file` | ☑ | ☑ | ☑ |
-| 5 | `find_known_motifs` | ☑ | ☑ | ☑ |
-| 6 | `find_motif` | ☑ | ☑ | ☑ |
-| 7 | `find_pattern_hits` | ☑ | ☑ | ☑ |
-| 8 | `fuzzpro` | ☑ | ☑ | ☑ |
-| 9 | `fuzztran` | ☑ | ☑ | ☑ |
-| 10 | `generate_emboss_consensus` | ☑ | ☑ | ☑ |
-| 11 | `marscan` | ☑ | ☑ | ☑ |
-| 12 | `patmatdb` | ☑ | ☑ | ☑ |
-| 13 | `patmatmotifs` | ☑ | ☑ | ☑ |
-| 14 | `prosextract` | ☑ | ☑ | ☑ |
-| 15 | `showseq` | ☑ | ☑ | ☑ |
-| 16 | `tfscan` | ☑ | ☑ | ☑ |
-| 17 | `vectorstrip` | ☑ | ☑ | ☑ |
+| 3 | `dreg` | ☑ | ☑ | ☑ |
+| 4 | `emboss_pattern_command` | ☑ | ☑ | ☑ |
+| 5 | `emboss_report_file` | ☑ | ☑ | ☑ |
+| 6 | `find_known_motifs` | ☑ | ☑ | ☑ |
+| 7 | `find_motif` | ☑ | ☑ | ☑ |
+| 8 | `find_pattern_hits` | ☑ | ☑ | ☑ |
+| 9 | `fuzzpro` | ☑ | ☑ | ☑ |
+| 10 | `fuzztran` | ☑ | ☑ | ☑ |
+| 11 | `generate_emboss_consensus` | ☑ | ☑ | ☑ |
+| 12 | `marscan` | ☑ | ☑ | ☑ |
+| 13 | `patmatdb` | ☑ | ☑ | ☑ |
+| 14 | `patmatmotifs` | ☑ | ☑ | ☑ |
+| 15 | `preg` | ☑ | ☑ | ☑ |
+| 16 | `prosextract` | ☑ | ☑ | ☑ |
+| 17 | `showseq` | ☑ | ☑ | ☑ |
+| 18 | `tfscan` | ☑ | ☑ | ☑ |
+| 19 | `vectorstrip` | ☑ | ☑ | ☑ |
 
 ### EmbossOpenReadingFrames (Seqeron.Mcp.EmbossOpenReadingFrames) — 5 tools
 

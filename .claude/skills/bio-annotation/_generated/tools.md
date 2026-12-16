@@ -302,6 +302,7 @@
 | `variants_to_vcf` | Annotation | `VariantCaller.ToVcfLines` | [doc](../../../../docs/mcp/tools/annotation/variants_to_vcf.md) |
 | `consambig` | Analysis | `MotifFinder.GenerateEmbossAmbiguousConsensus` | [doc](../../../../docs/mcp/tools/embossmotifs/consambig.md) |
 | `consambig_program` | EmbossMotifs | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig` | [doc](../../../../docs/mcp/tools/embossmotifs/consambig_program.md) |
+| `dreg` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/dreg.md) |
 | `emboss_pattern_command` | EmbossMotifs | `EmbossMotifProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/emboss_pattern_command.md) |
 | `emboss_report_file` | Analysis | `EmbossReportPrograms.Fuzznuc` | [doc](../../../../docs/mcp/tools/embossmotifs/emboss_report_file.md) |
 | `find_known_motifs` | Analysis | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../../../docs/mcp/tools/embossmotifs/find_known_motifs.md) |
@@ -313,6 +314,7 @@
 | `marscan` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/marscan.md) |
 | `patmatdb` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/patmatdb.md) |
 | `patmatmotifs` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/patmatmotifs.md) |
+| `preg` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/preg.md) |
 | `prosextract` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossmotifs/prosextract.md) |
 | `showseq` | EmbossMotifs | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("showseq")` | [doc](../../../../docs/mcp/tools/embossmotifs/showseq.md) |
 | `tfscan` | EmbossMotifs | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("tfscan")` | [doc](../../../../docs/mcp/tools/embossmotifs/tfscan.md) |

@@ -536,12 +536,13 @@
 | `showfeat` | `EmbossShowfeatProgram.Showfeat` | [doc](../../mcp/tools/embossfeaturetools/showfeat.md) |
 | `twofeat` | `EmbossTwofeatProgram.Twofeat` | [doc](../../mcp/tools/embossfeaturetools/twofeat.md) |
 
-## Analysis (17 tools)
+## Analysis (19 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `consambig` | `MotifFinder.GenerateEmbossAmbiguousConsensus` | [doc](../../mcp/tools/embossmotifs/consambig.md) |
 | `consambig_program` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig` | [doc](../../mcp/tools/embossmotifs/consambig_program.md) |
+| `dreg` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/dreg.md) |
 | `emboss_pattern_command` | `EmbossMotifProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/emboss_pattern_command.md) |
 | `emboss_report_file` | `EmbossReportPrograms.Fuzznuc` | [doc](../../mcp/tools/embossmotifs/emboss_report_file.md) |
 | `find_known_motifs` | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../mcp/tools/embossmotifs/find_known_motifs.md) |
@@ -553,6 +554,7 @@
 | `marscan` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/marscan.md) |
 | `patmatdb` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/patmatdb.md) |
 | `patmatmotifs` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/patmatmotifs.md) |
+| `preg` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/preg.md) |
 | `prosextract` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/prosextract.md) |
 | `showseq` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("showseq")` | [doc](../../mcp/tools/embossmotifs/showseq.md) |
 | `tfscan` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("tfscan")` | [doc](../../mcp/tools/embossmotifs/tfscan.md) |

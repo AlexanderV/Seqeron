@@ -15,6 +15,10 @@ import emboss_prog_oracle_lib as L  # noqa: E402
 import emboss_acd_synth as A  # noqa: E402
 
 FAMILIES = {
+ "regexp": [
+  "dreg",
+  "preg"
+ ],
  "repeats": [
   "dotpath",
   "dottup",

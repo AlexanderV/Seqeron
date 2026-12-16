@@ -3493,6 +3493,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.AmbiguousConsensus.cs"
   },
   {
+    "tool": "dreg",
+    "server": "Analysis",
+    "methodId": "EmbossProgramRunner.Run",
+    "docPath": "docs/mcp/tools/embossmotifs/dreg.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Regexp.cs"
+  },
+  {
     "tool": "emboss_pattern_command",
     "server": "EmbossMotifs",
     "methodId": "EmbossMotifProgramRunner.Run",
@@ -3568,6 +3575,13 @@
     "methodId": "EmbossProgramRunner.Run",
     "docPath": "docs/mcp/tools/embossmotifs/patmatmotifs.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Prosite.cs"
+  },
+  {
+    "tool": "preg",
+    "server": "Analysis",
+    "methodId": "EmbossProgramRunner.Run",
+    "docPath": "docs/mcp/tools/embossmotifs/preg.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Regexp.cs"
   },
   {
     "tool": "prosextract",

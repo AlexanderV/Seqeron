@@ -66,7 +66,7 @@ public static class EmbossFeatureReports
     }
 
     /// <summary>Writes the report file; a format the table is not written in is an error of the library ("Report format ... not supported ...") and the file stays empty.</summary>
-    public static string Write(EmbossReportOptions options, IReadOnlyList<EmbossReport> tables, EmbossFeatureReadContext context, Func<int, (long Sequences, long Length)>? totals, out bool failed)
+    public static string Write(EmbossReportOptions options, IReadOnlyList<EmbossReport> tables, EmbossFeatureReadContext context, Func<int, (long Sequences, long Length)>? totals, out bool failed, bool refusalsReported = false)
     {
         failed = false;
         try
@@ -76,8 +76,12 @@ public static class EmbossFeatureReports
         catch (EmbossReportException e)
         {
             // ajReportWrite refuses every table of the run: one error for each, and no hit is reported
-            for (int i = 0; i < Math.Max(1, tables.Count); i++)
-                context.Error(e.Message);
+            if (!refusalsReported)
+            {
+                for (int i = 0; i < Math.Max(1, tables.Count); i++)
+                    context.Error(e.Message);
+            }
+
             failed = true;
             return "";
         }

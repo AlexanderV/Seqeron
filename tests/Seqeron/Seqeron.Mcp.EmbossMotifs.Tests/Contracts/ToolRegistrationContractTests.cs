@@ -18,6 +18,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     {
         "consambig",
         "consambig_program",
+        "dreg",
         "emboss_pattern_command",
         "emboss_report_file",
         "find_known_motifs",
@@ -29,6 +30,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "marscan",
         "patmatdb",
         "patmatmotifs",
+        "preg",
         "prosextract",
         "showseq",
         "tfscan",
