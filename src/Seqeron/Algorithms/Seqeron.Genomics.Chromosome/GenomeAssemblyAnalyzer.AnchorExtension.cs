@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Alignment;
+
 namespace Seqeron.Genomics.Chromosome;
 
 // MUMmer 4 nucmer anchor extension (postnuc) and delta-filter, ported from mummer4/mummer master:
@@ -141,7 +143,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     /// <remarks>
     /// <para>Per query record, the clusters of every reference record (forward strand clusters first, then reverse
-    /// strand) are sorted by their first reference start and extended as <c>merge_syntenys::extendClusters</c>:
+    /// strand) are sorted by their first reference start (libstdc++ <c>std::sort</c>, so equal starts order as in the binary) and extended as <c>merge_syntenys::extendClusters</c>:
     /// consecutive matches of a cluster are joined by the anti-diagonal affine-gap aligner of <c>sw_align</c>
     /// (match +3, mismatch −7, gap open −10, gap extend −7, break length <see cref="NucmerOptions.BreakLength"/>);
     /// each cluster end is extended towards the closest/best following (preceding) cluster or, if none, as far as
@@ -640,10 +642,8 @@ public static partial class GenomeAssemblyAnalyzer
             var alignments = new List<PostnucAlignment>();
             long aLen = aSeq.Length;
             long bLen = bSeq.Length;
-            // std::sort by first sA (stable here; the C++ sort is unstable for equal keys).
-            var sorted = clusters.Select((c, i) => (c, i)).OrderBy(t => t.c.Matches[0].SA).ThenBy(t => t.i).Select(t => t.c).ToList();
-            clusters.Clear();
-            clusters.AddRange(sorted);
+            // std::sort by first sA (AscendingClusterSort): libstdc++ introsort, ties as in a gcc build.
+            LibstdcxxSort.Sort(clusters, (x, y) => x.Matches[0].SA < y.Matches[0].SA);
 
             bool targetReached = false;
             char[] a = aSeq.C;
@@ -1480,7 +1480,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// one of several equally good repeats is picked with the C library <c>rand()</c> (<c>srand(1)</c> as in
     /// delta-filter; glibc generator reproduced). Output order is MUMmer's: with only <c>-i/-l</c> the input
     /// order, otherwise queries in ordinal id order, then their records, then their alignments.
-    /// std::sort of the LIS edgelets is not stable in C++; equal keys keep input order here.
+    /// std::sort of the LIS edgelets is the libstdc++ introsort (<see cref="LibstdcxxSort"/>), so full ties order as in the binary.
     /// </remarks>
     public static IReadOnlyList<NucmerAlignment> DeltaFilter(
         IEnumerable<NucmerAlignment> alignments, DeltaFilterOptions? options = null)
@@ -1731,11 +1731,15 @@ public static partial class GenomeAssemblyAnalyzer
 
         private static List<DeltaEdgelet> SortBy(List<DeltaEdgelet> list, Func<DeltaEdgelet, long> lo, Func<DeltaEdgelet, long> hi)
         {
-            // EdgeletQCmp_t / EdgeletRCmp_t: by lo, then by descending ScoreLocal(len, idy); stable for full ties.
-            return list.Select((e, i) => (e, i))
-                .OrderBy(t => lo(t.e))
-                .ThenByDescending(t => ScoreLocal(0, hi(t.e) - lo(t.e) + 1, 0, 0, t.e.Idy, 0))
-                .ThenBy(t => t.i).Select(t => t.e).ToList();
+            // EdgeletQCmp_t / EdgeletRCmp_t: by lo, then by descending ScoreLocal(len, idy); libstdc++ introsort for full ties.
+            var sorted = new List<DeltaEdgelet>(list);
+            LibstdcxxSort.Sort(sorted, (i, j) =>
+            {
+                if (lo(i) != lo(j))
+                    return lo(i) < lo(j);
+                return ScoreLocal(0, hi(i) - lo(i) + 1, 0, 0, i.Idy, 0) > ScoreLocal(0, hi(j) - lo(j) + 1, 0, 0, j.Idy, 0);
+            });
+            return sorted;
         }
 
         private static bool UpdateBest(LisEntry[] lis, int size, List<int> allBest, float epsilon)
