@@ -28,11 +28,13 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 **Read correction:** `bayesHammer` (default `false` = the `spades-core` stage, `spades.py --only-assembler`; `spades.py` itself runs BayesHammer by default) corrects the reads with `correct_reads_bayes_hammer` (qualities, Phred offset) before the assembly. **Paired-end library and gap closing (R9-WP3, F780-F789):** `pairedInsertSize` (+ `pairedInsertSizeDeviation`, `pairedOrientation`, `pairedReadIndices`) declares a paired-end library over the reads; the SPAdes `GapClosing` stage (`projects/spades/gap_closer.cpp`) then runs as `early_gapcloser` before the initial cleaning (`gapCloserBeforeRawSimplify`, default) or between initial cleaning and simplification (`gapCloserBeforeSimplify`) and as `late_gapcloser` after the simplification (`gapCloserAfterSimplify`), for the last k and for every k >= 55 (`spades.py` sets `gap_closer_enable = last_one or K >= 55` per iteration, `spades_iteration_stage.py`, `options_storage.GAP_CLOSER_ENABLE_MIN_K`; `driverIterationSettings` false = every k, the earlier behaviour). Dead-end tips are found with their neighbourhood (`gapCloserMaxDistToTip`), the mates are mapped onto the neighbourhood edges, pairs `(tip, tip)` with at least `gapCloserWeightThreshold` read pairs are joined when the last `k - gap` bases of one tip equal the first bases of the other (gap 1..k - `gapCloserMinimalIntersection`, exact match only, low-complexity overlaps rejected, a tip is not joined to itself or its conjugate unless `avoidRcConnections` is false). While the gap closer is enabled the early tip clipper stays off (`construction.cpp`). Without `pairedInsertSize` the stage is skipped as in SPAdes. **Several libraries (R10-WP13, F925):** `additionalLibraries` (`--pe2`, `--pe3`, ...: `{insertSize, insertSizeDeviation?, orientation?, readIndices?}`) make `GapClosing::run` loop over the libraries in order, clearing the tip paired index per library and closing the gaps after each; real spades 3.15.5 `before_rr.fasta` equals the result on the corpus rows with one and two libraries. **BayesHammer with a library (F927):** with `bayesHammer` the mates of the library are corrected (hammer corrects a pair file as one unit: both mates survive as a pair, a mate whose partner is dropped becomes a single read) and the surviving pairs are forwarded to the assembly; `pairedReadIndices` must not use a read twice then. **PairInfoCount (F920-F924):** the insert size estimation and raw paired index of the final graph are the tool `estimate_spades_pair_info`. **DistanceEstimation (R13-WP1, F1000-F1019):** the clustered and scaffolding paired indices (graph distances, weight filter, `PairInfoImprover`, smoothing estimator) are the tool `estimate_spades_distances`; the repeat resolution that follows it (`PathExtend`) is not modelled, so the final `contigs.fasta` of a paired run can differ from this tool's `before_rr.fasta`-equal contigs where repeats are resolved.
 
+**Real-binary equality:** `before_rr.fasta` of `spades.py --only-assembler` 3.15.5 equals this tool on 8/8 generated cases (F870); the final `contigs.fasta` / `scaffolds.fasta` equal the opt-in chain `estimate_spades_pair_info` -> `estimate_spades_distances` -> `estimate_spades_paths` (33/33 PathExtend rows, F1225).
+
 **Not modelled here:** `DistanceEstimation` (clustered paired index; opt-in tool `estimate_spades_distances`), repeat resolution (`PathExtend`, opt-in tool `estimate_spades_paths`; this tool returns `before_rr.fasta`, so `contigs.fasta` of a paired run differs from the result where repeats are resolved; `before_rr.fasta` is equal), the `prelim_gapcloser` of `two_step_rr` (metaSPAdes only; the preliminary simplification it follows is not modelled), the `nbr`/`rcec_cb`/`mmm` condition tokens, the `a-domain` restricted edge set that `cbr` and `br` receive only from the metagenomic `SmartEdgeSet` graph-pack member (absent in the isolate pipeline).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L233](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L233)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L257](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L257)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 ## Input Schema
@@ -40,7 +42,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads (non-ACGT read as A). |
-| `kSizes` | array<integer> | Yes | Strictly increasing odd k sizes, each >= 3. |
+| `kSizes` | array<integer> | No | Strictly increasing odd k sizes, each >= 3. Omitted or null = `-k auto`, the default of `spades.py`: 21,33,55; 21,33,55,77 for reads of at least 150 bases; 21,33,55,77,99,127 for at least 250 bases (the read length is the longest of the first 10,000 reads of each file; `mode: sc` keeps 21,33,55), without the k that are not smaller than the read length. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound (`cb auto`/`icb auto`); omitted = fitted per k by the k-mer coverage model (0 = model did not run/converge). |
 | `meanCoverage` | number | No | Detected mean coverage; init cleaning runs only when >= 10; omitted = the model's mean when it converged, otherwise 0. |
 | `careful` | boolean | No | SPAdes `--careful` configuration: bulge `max_relative_coverage` 0.5 (default false). |
@@ -124,6 +126,8 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): `gap_closer_enable` only for the last k and k >= 55, `correct_mismatches` only for the last k; false = every k alike. |
 | `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default true): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence). |
 | `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
+| `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
+| `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
 
 ## Output Schema
 
@@ -133,7 +137,7 @@ Same as `assemble_de_bruijn`: `contigs`, `totalReads`, `assembledReads`, `n50`, 
 
 | Code | Message |
 |------|---------|
-| — | ArgumentException: kSizes is null |
+| — | ArgumentOutOfRangeException: `kSizes` omitted and the reads are 21 bases or shorter (no k of `-k auto` is left); ArgumentException: unknown `mode`, `coverageCutoff` other than `off` / `auto` / a positive number, `careful: true` with `mode: isolate` (as `spades.py`) |
 | — | ArgumentOutOfRangeException: no k size, an even or < 3 k, sizes not strictly increasing, negative bound/length |
 
 ## Examples

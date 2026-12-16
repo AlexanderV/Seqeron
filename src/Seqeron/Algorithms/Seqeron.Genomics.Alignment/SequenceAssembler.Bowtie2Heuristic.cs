@@ -36,6 +36,64 @@ public static partial class SequenceAssembler
         /// <summary><c>-i S,C,L</c> coefficient; null = the mode's preset (<c>--sensitive</c> 1.15, <c>--sensitive-local</c> 0.75).</summary>
         public double? IntervalCoefficient { get; init; }
 
+        /// <summary>
+        /// <c>-i</c> as a general Bowtie 2 <c>SimpleFunc</c> (<c>C</c>, <c>L</c>, <c>S</c> or <c>G</c> type, e.g. <c>-i C,6</c>, <c>-i L,3,0.1</c>, <c>-i G,5,2</c>; <see cref="BowtieFunction.Parse(string)"/> /
+        /// <see cref="ParseInterval(string, bool)"/>): when set it replaces <see cref="IntervalConstant"/> / <see cref="IntervalCoefficient"/> (the <c>S,C,L</c> form). The value is
+        /// truncated to an integer and raised to at least 1 (<c>interval[mate] = msIval.f&lt;double&gt;(len)</c>, <c>max(interval, 1)</c> of <c>bt2_search.cpp</c>).
+        /// </summary>
+        public BowtieFunction? IntervalFunction { get; init; }
+
+        /// <summary>
+        /// <c>-i</c> argument as <c>PARSE_FUNC(msIval)</c> reads it on top of the mode's preset (<c>S,1,1.15</c> end-to-end, <c>S,1,0.75</c> local): the first token is the type, the
+        /// second the constant, the third the coefficient; missing tokens keep the preset's values.
+        /// </summary>
+        public static BowtieFunction ParseInterval(string text, bool local)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            var tokens = text.Split(',');
+            if (tokens.Length is < 1 or > 3) throw new ArgumentException($"'{text}': -i expects 1 to 3 comma-separated tokens.", nameof(text));
+            char type = tokens[0].Trim() switch
+            {
+                "C" or "Constant" => 'C',
+                "L" or "Linear" => 'L',
+                "S" or "Sqrt" => 'S',
+                "G" or "Log" => 'G',
+                _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
+            };
+            double c = 1.0, k = local ? 0.75 : 1.15;
+            if (tokens.Length >= 2 && !double.TryParse(tokens[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out c))
+                throw new ArgumentException($"'{text}' has a non-numeric constant.", nameof(text));
+            if (tokens.Length >= 3 && !double.TryParse(tokens[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out k))
+                throw new ArgumentException($"'{text}' has a non-numeric coefficient.", nameof(text));
+            return new BowtieFunction(type, c, k);
+        }
+
+        /// <summary>
+        /// The Bowtie 2 presets (<c>presets.cpp</c> <c>PresetsV0::apply</c>): <c>very-fast</c> (<c>-D 5 -R 1 -L 22 -i S,0,2.50</c>), <c>fast</c> (<c>-D 10 -R 2 -L 22 -i S,0,2.50</c>),
+        /// <c>sensitive</c> (default, <c>-D 15 -R 2 -L 22 -i S,1,1.15</c>), <c>very-sensitive</c> (<c>-D 20 -R 3 -L 20 -i S,1,0.50</c>) and, with <paramref name="local"/> or a <c>-local</c> suffix,
+        /// <c>very-fast-local</c> (<c>-D 5 -R 1 -L 25 -i S,1,2.00</c>), <c>fast-local</c> (<c>-D 10 -R 2 -L 22 -i S,1,1.75</c>), <c>sensitive-local</c> (<c>-D 15 -R 2 -L 20 -i S,1,0.75</c>) and
+        /// <c>very-sensitive-local</c> (<c>-D 20 -R 3 -L 20 -i S,1,0.50</c>); <c>-N 0</c> in all. Use the result with a <see cref="ReadPlacementOptions"/> whose <see cref="ReadPlacementOptions.Mode"/>
+        /// matches (<c>--very-fast</c> together with <c>--local</c> selects <c>very-fast-local</c>).
+        /// </summary>
+        public static Bowtie2SearchOptions Preset(string name, bool local = false)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            string n = name.Trim().TrimStart('-').ToLowerInvariant();
+            if (n.EndsWith("-local", StringComparison.Ordinal)) { local = true; n = n[..^6]; }
+            return (n, local) switch
+            {
+                ("very-fast", false) => new Bowtie2SearchOptions { FailStreak = 5, Rounds = 1, SeedLength = 22, IntervalConstant = 0, IntervalCoefficient = 2.5 },
+                ("fast", false) => new Bowtie2SearchOptions { FailStreak = 10, Rounds = 2, SeedLength = 22, IntervalConstant = 0, IntervalCoefficient = 2.5 },
+                ("sensitive", false) => new Bowtie2SearchOptions { FailStreak = 15, Rounds = 2, SeedLength = 22, IntervalConstant = 1, IntervalCoefficient = 1.15 },
+                ("very-sensitive", false) => new Bowtie2SearchOptions { FailStreak = 20, Rounds = 3, SeedLength = 20, IntervalConstant = 1, IntervalCoefficient = 0.5 },
+                ("very-fast", true) => new Bowtie2SearchOptions { FailStreak = 5, Rounds = 1, SeedLength = 25, IntervalConstant = 1, IntervalCoefficient = 2.0 },
+                ("fast", true) => new Bowtie2SearchOptions { FailStreak = 10, Rounds = 2, SeedLength = 22, IntervalConstant = 1, IntervalCoefficient = 1.75 },
+                ("sensitive", true) => new Bowtie2SearchOptions { FailStreak = 15, Rounds = 2, SeedLength = 20, IntervalConstant = 1, IntervalCoefficient = 0.75 },
+                ("very-sensitive", true) => new Bowtie2SearchOptions { FailStreak = 20, Rounds = 3, SeedLength = 20, IntervalConstant = 1, IntervalCoefficient = 0.5 },
+                _ => throw new ArgumentException($"Unknown Bowtie 2 preset '{name}' (very-fast, fast, sensitive, very-sensitive, each also with the -local suffix).", nameof(name)),
+            };
+        }
+
         /// <summary><c>-D</c>: give up on a seed-extension pass after this many consecutive failed extensions (default 15).</summary>
         public int FailStreak { get; init; } = 15;
 
@@ -64,6 +122,12 @@ public static partial class SequenceAssembler
         /// <summary><c>--dpad</c>: maximum gaps either side of the seed diagonal in the framed DP rectangle (default 15).</summary>
         public int MaxHalf { get; init; } = 15;
 
+        /// <summary>
+        /// <c>--nofw</c> (single-end search): do not align the forward strand of the read (only its reverse complement; with <c>includeReverseComplement</c> false of <see cref="AlignRead"/>, which is
+        /// <c>--norc</c>, nothing is left to align). Not available for read pairs (the paired-end mate orientation maps <c>--nofw</c> / <c>--norc</c> onto the mates).
+        /// </summary>
+        public bool NoForward { get; init; }
+
         /// <summary><c>--tighten</c>: 0 off, 1, 2 or 3 (default 3) raise the minimum score after each alignment found.</summary>
         public int Tighten { get; init; } = 3;
 
@@ -88,6 +152,8 @@ public static partial class SequenceAssembler
         internal void Validate()
         {
             if (SeedLength is < 1 or > 32) throw new ArgumentException("SeedLength: -L must be within [1, 32].");
+            if (IntervalFunction is { } iv && (double.IsNaN(iv.Constant) || double.IsNaN(iv.Coefficient) || iv.Type is not ('C' or 'L' or 'S' or 'G')))
+                throw new ArgumentException("IntervalFunction: the interval function must be of type C, L, S or G with numeric constant and coefficient.");
             if (double.IsNaN(IntervalConstant) || double.IsNaN(IntervalCoefficient ?? 0) || IntervalConstant < 0 || IntervalCoefficient < 0)
                 throw new ArgumentException("IntervalConstant: the seed interval function must be non-negative.");
             if (FailStreak < 1) throw new ArgumentException("FailStreak: -D must be >= 1.");
@@ -109,8 +175,9 @@ public static partial class SequenceAssembler
 
         internal int Interval(int readLength, bool local)
         {
-            double v = Math.Max(1.0, IntervalConstant + EffectiveIntervalCoefficient(local) * Math.Sqrt(readLength));
-            return Math.Max((int)v, 1);
+            double v = IntervalFunction is { } f ? f.Evaluate(readLength) : IntervalConstant + EffectiveIntervalCoefficient(local) * Math.Sqrt(readLength);
+            if (double.IsNaN(v) || v < 1.0) return 1;
+            return v >= int.MaxValue ? int.MaxValue : (int)v;
         }
     }
 
@@ -422,6 +489,8 @@ public static partial class SequenceAssembler
         /// <summary><c>--ma</c> in effect (0 end-to-end, 2 local) and whether the search is local.</summary>
         public int Bonus;
         public bool Local;
+        /// <summary><c>--nofw</c>: the forward strand of the read is not aligned (single-end search).</summary>
+        public bool NoFw;
         public int FailStreak;
         public HeuristicPair? Pair;
         public int Mate;
@@ -466,7 +535,7 @@ public static partial class SequenceAssembler
         var st = new HeuristicRead
         {
             Read = fwd, Rc = ReverseComplement(fwd), PenFw = penFw, PenRc = penFw.Reverse().ToArray(), L = L, MinSc = minsc, MinScOrig = minsc, Perfect = (int)perfectScore,
-            Rnd = new Bowtie2RandomSource(seed), FailStreak = h.FailStreak, Bonus = bonus, Local = local,
+            Rnd = new Bowtie2RandomSource(seed), FailStreak = h.FailStreak, Bonus = bonus, Local = local, NoFw = h.NoForward,
         };
         int interval = h.Interval(L, local);
         int nrounds = Math.Min(h.Rounds, interval);
@@ -474,7 +543,7 @@ public static partial class SequenceAssembler
         bool acgt = AllAcgt(fwd);
 
         // exact end-to-end sweep
-        var fwr = acgt ? index.Range(fwd) : (0, 0);
+        var fwr = acgt && !h.NoForward ? index.Range(fwd) : (0, 0);
         var rcr = acgt && bothStrands ? index.Range(st.Rc) : (0, 0);
         if (fwr.Item2 - fwr.Item1 + (rcr.Item2 - rcr.Item1) > 0)
         {
@@ -567,6 +636,7 @@ public static partial class SequenceAssembler
         for (int strand = 0; strand < (bothStrands ? 2 : 1); strand++)
         {
             bool fw = strand == 0;
+            if (fw && st.NoFw) continue;
             char[] q = (fw ? st.Read : st.Rc).ToCharArray();
             var pens = fw ? st.PenFw : st.PenRc;
             for (int pass = 0; pass < 2; pass++)
@@ -792,6 +862,7 @@ public static partial class SequenceAssembler
         for (int fwi = 0; fwi < (bothStrands ? 2 : 1); fwi++)
         {
             bool fw = fwi == 0;
+            if (fw && st.NoFw) continue;
             for (int i = 0; i < nseeds; i++)
             {
                 int depth = i * per + off;

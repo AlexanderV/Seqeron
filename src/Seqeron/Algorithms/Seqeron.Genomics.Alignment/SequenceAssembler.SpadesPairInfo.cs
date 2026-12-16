@@ -60,6 +60,10 @@ public sealed record SpadesLibraryPairInfo(
 /// <summary>The <c>distance_estimation.info</c> <c>de</c> parameters read by the <c>PairInfoCount</c> stage (defaults of the file) and <c>min_edge_length_for_is_count</c> of <c>config.info</c>.</summary>
 public sealed record SpadesPairInfoOptions
 {
+    /// <summary>The <c>de</c> block of the config files of <paramref name="mode"/>: <c>--sc</c> (<c>mda_mode.info</c>) sets <c>raw_filter_threshold 0</c> (no raw filtering), every other mode keeps the defaults.</summary>
+    public static SpadesPairInfoOptions ForMode(SpadesAssemblyMode mode)
+        => mode == SpadesAssemblyMode.SingleCell ? new SpadesPairInfoOptions { RawFilterThreshold = 0 } : new SpadesPairInfoOptions();
+
     /// <summary><c>min_edge_length_for_is_count</c> (0; 900 for <c>--meta</c>): lower bound of the length of an edge that insert-size pairs must lie on; the stage uses <c>max(this, N50 of the edge lengths)</c> (<c>Nx(graph, 50)</c>).</summary>
     public int MinEdgeLengthForInsertSize { get; init; }
 
@@ -107,24 +111,26 @@ public static partial class SequenceAssembler
     /// <param name="meanCoverage">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <param name="careful">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <param name="options">Simplification options; <c>null</c> = SPAdes defaults.</param>
-    /// <param name="pairOptions">Pair info options; <c>null</c> = SPAdes defaults.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> or <paramref name="libraries"/> is null.</exception>
+    /// <param name="pairOptions">Pair info options; <c>null</c> = SPAdes defaults of <paramref name="mode"/> (<see cref="SpadesPairInfoOptions.ForMode"/>).</param>
+    /// <param name="mode">See <see cref="AssembleDeBruijnSpades"/> (<c>--sc</c> / <c>--isolate</c>).</param>
+    /// <param name="coverageCutoff">See <see cref="AssembleDeBruijnSpades"/> (<c>--cov-cutoff</c>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="libraries"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or options.</exception>
     /// <exception cref="NotSupportedException">A library with reads shorter than k (BWA-mem mapper).</exception>
     public static SpadesPairInfoResult AssembleDeBruijnSpadesPairInfo(
-        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,
-        SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null)
+        SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null,
+        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
     {
-        ArgumentNullException.ThrowIfNull(kSizes);
         ArgumentNullException.ThrowIfNull(libraries);
-        pairOptions ??= new SpadesPairInfoOptions();
+        pairOptions ??= SpadesPairInfoOptions.ForMode(mode);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MinEdgeLengthForInsertSize);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RawFilterThreshold);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MaxDistanceCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingThreshold);
-        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList());
+        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff);
         if (run == null)
             return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>());
 

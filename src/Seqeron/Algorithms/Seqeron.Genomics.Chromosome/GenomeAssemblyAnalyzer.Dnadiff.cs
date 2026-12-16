@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Genomics.Chromosome;
 
@@ -333,7 +334,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// feature lengths except DUP. <c>show-snps -rlTHC</c> on the 1-to-1 set lists substitutions and indels
     /// (IUPAC-compatible differences and <c>N</c>/<c>X</c> are no SNPs) whose reference and query position are covered by
     /// one alignment only; "good" ones have buffer ≥ 20.</para>
-    /// <para>Differences: std::sort of show-diff is not stable in C++; ties (equal start) keep input order here. The
+    /// <para>Differences: std::sort of show-diff is the libstdc++ introsort (<see cref="LibstdcxxSort"/>) applied in turn to the same vector, as in the binary. The
     /// partner order of SEQ rows across query records follows ordinal id order (C++ orders them by node address).
     /// Sequences are matched case-insensitively, non-letters read as <c>x</c> (MUMmer <c>Read_String</c>).</para>
     /// </remarks>
@@ -576,14 +577,27 @@ public static partial class GenomeAssemblyAnalyzer
         var aligns = new List<DiffEdgelet>(real) { lpad, rpad };
 
         // stpc override: order by (null edge first, other-sequence id, lo of the other sequence), numbering the Other-LIS ones.
-        var byOther = aligns.OrderBy(e => e.Edge == null ? 0 : 1)
-            .ThenBy(e => e.Edge == null ? "" : OtherId(e), StringComparer.Ordinal)
-            .ThenBy(e => OLo(e)).ToList();
+        // EdgeletIdQLoQCmp_t / EdgeletIdRLoRCmp_t (node pointer order here: ordinal id), then EdgeletLoRCmp_t / EdgeletLoQCmp_t on the SAME vector.
+        LibstdcxxSort.Sort(aligns, (x, y) =>
+        {
+            if (x.Edge != null && y.Edge != null)
+            {
+                int c = string.CompareOrdinal(OtherId(x), OtherId(y));
+                if (c != 0)
+                    return c < 0;
+            }
+            else if (x.Edge == null && y.Edge != null)
+                return true;
+            else if (x.Edge != null && y.Edge == null)
+                return false;
+            return OLo(x) < OLo(y);
+        });
         long j = 0;
-        foreach (var e in byOther)
+        foreach (var e in aligns)
             e.Stpc = Other(e) ? j++ : -1;
 
-        var sorted = aligns.OrderBy(e => Lo(e)).ToList();
+        LibstdcxxSort.Sort(aligns, (x, y) => Lo(x) < Lo(y));
+        var sorted = aligns;
         var pa = sorted[0];
         var pga = sorted[0];
         long n = sorted.Count;

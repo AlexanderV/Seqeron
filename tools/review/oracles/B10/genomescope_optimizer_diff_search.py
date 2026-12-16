@@ -1,6 +1,6 @@
 # R10-WP2 (A22-3a): scipy bounded trust-region vs nlsLM (lmdif transcription) GenomeScope fits on random low/high-coverage spectra; python3 -I genomescope_optimizer_diff_search.py N (30 -> 13 spectra differ by >1e-3, all kmercov <= 8)
-import sys, json, random, time
-sys.path.insert(0,'/home/user/Seqeron/tools/review/oracles/B10')
+import sys, os, json, random, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import genomescope_fit_oracle as GF
 scipy_fit = GF.fit_one

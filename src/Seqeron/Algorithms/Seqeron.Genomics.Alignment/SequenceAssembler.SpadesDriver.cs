@@ -1,0 +1,158 @@
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>
+/// The assembly mode of <c>spades.py</c> that selects the extra config files of <c>spades_iteration_stage.py</c> (<c>mode_config_mapping</c>): <c>--sc</c> adds <c>mda_mode.info</c>, <c>--isolate</c> adds <c>isolate_mode.info</c>
+/// (which is <c>careful_mode.info</c> and <c>--only-assembler</c>). The modes that run other pipelines (<c>--meta</c>, <c>--plasmid</c>, <c>--rna</c>, <c>--bio</c>, <c>--corona</c>, <c>--metaviral</c>, <c>--metaplasmid</c>, <c>--rnaviral</c>, moleculo) are not ported.
+/// </summary>
+public enum SpadesAssemblyMode
+{
+    /// <summary>No mode option: the base <c>simplification.info</c> / <c>pe_params.info</c> (the previous behaviour of this port).</summary>
+    Default = 0,
+
+    /// <summary><c>--sc</c> (MDA single-cell data): <c>mda_mode.info</c> (tip clipper, EC remover, final tip clipper / bulge remover, relative-coverage component remover, complex bulge remover, hidden EC remover and
+    /// topology simplification switched on, initial cleaning of the main conditions off) and its <c>de</c> / <c>pe</c> parameters; <c>--sc --careful</c> adds <c>careful_mda_mode.info</c>. The default k list stays <c>21,33,55</c> (<c>auto_K_allowed</c> is false).</summary>
+    SingleCell = 1,
+
+    /// <summary><c>--isolate</c> (high-coverage isolate / multi-cell data): <c>isolate_mode.info</c> = <c>careful_mode.info</c> without the mismatch corrector; implies <c>--only-assembler</c> (this port's assembler never runs BayesHammer on its own).</summary>
+    Isolate = 2,
+}
+
+/// <summary>The <c>--cov-cutoff</c> option of <c>spades.py</c>: <c>off</c> (default), <c>auto</c> (the low threshold of the k-mer coverage model) or a positive coverage value.</summary>
+public readonly record struct SpadesCoverageCutoff
+{
+    private SpadesCoverageCutoff(bool enabled, double value) { Enabled = enabled; Value = value; }
+
+    /// <summary><c>--cov-cutoff off</c> (default): <c>use_coverage_threshold false</c>.</summary>
+    public static SpadesCoverageCutoff Off => default;
+
+    /// <summary><c>--cov-cutoff auto</c>: <c>use_coverage_threshold true</c>, <c>coverage_threshold 0.0</c> (the trusted bound of the coverage model is used when it converged).</summary>
+    public static SpadesCoverageCutoff Auto => new(true, 0.0);
+
+    /// <summary><c>--cov-cutoff X</c>: every edge with coverage ≤ X is removed after simplification.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a positive finite number (<c>options_parser.cov_cutoff</c>: "should be a positive float number, or 'auto', or 'off'").</exception>
+    public static SpadesCoverageCutoff Of(double value)
+    {
+        if (!(value > 0.0) || double.IsInfinity(value))
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The coverage cutoff must be a positive float number (or 'auto', or 'off').");
+        return new SpadesCoverageCutoff(true, value);
+    }
+
+    /// <summary>True for <c>auto</c> and a value.</summary>
+    public bool Enabled { get; }
+
+    /// <summary>The <c>coverage_threshold</c> (0 for <c>auto</c> and <c>off</c>).</summary>
+    public double Value { get; }
+
+    /// <summary>Parses the command-line value: <c>auto</c>, <c>off</c> or a positive float (invariant culture).</summary>
+    /// <exception cref="ArgumentException">Any other text.</exception>
+    public static SpadesCoverageCutoff Parse(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        string t = text.Trim();
+        if (t == "auto") return Auto;
+        if (t == "off") return Off;
+        if (double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && v > 0.0 && !double.IsInfinity(v))
+            return Of(v);
+        throw new ArgumentException($"wrong value {text} (should be a positive float number, or 'auto', or 'off')", nameof(text));
+    }
+
+    /// <summary><c>prepare_config_spades</c>: <c>use_coverage_threshold</c> / <c>coverage_threshold</c> of <paramref name="options"/>.</summary>
+    public SpadesSimplificationOptions ApplyTo(SpadesSimplificationOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options with { UseCoverageThreshold = Enabled, CoverageThreshold = Enabled ? Value : options.CoverageThreshold };
+    }
+}
+
+public static partial class SequenceAssembler
+{
+    #region SPAdes driver defaults (-k auto, --cov-cutoff, --sc, --isolate, --disable-rr)
+
+    /// <summary>The k lists of <c>options_storage.py</c> (3.15.5).</summary>
+    private static readonly int[] SpadesKMersShort = { 21, 33, 55 };
+    private static readonly int[] SpadesKMers150 = { 21, 33, 55, 77 };
+    private static readonly int[] SpadesKMers250 = { 21, 33, 55, 77, 99, 127 };
+
+    /// <summary>The number of reads of a file that <c>support.get_max_reads_length</c> inspects (<c>num_checked = 10 ** 4</c>).</summary>
+    private const int SpadesReadLengthSample = 10000;
+
+    /// <summary>
+    /// The <c>-k auto</c> k list of <c>spades.py</c> (the default when no <c>-k</c> is given): <c>options_storage.K_MERS_SHORT</c> = 21,33,55; with an estimated read length of at least 150 <c>K_MERS_150</c> = 21,33,55,77 and
+    /// of at least 250 <c>K_MERS_250</c> = 21,33,55,77,99,127 (<c>auto_K_allowed</c>; <c>--sc</c> keeps the short list); then every k that is not smaller than the read length is dropped
+    /// (<c>spades_stage.generateK</c>: <c>RL &lt;= max(K)</c> → <c>k &lt; RL</c>). Verified against the installed <c>spades.py</c> on 40 datasets with read lengths 40-260.
+    /// </summary>
+    /// <param name="readLength">The estimated maximal read length (<see cref="SpadesEstimatedReadLength"/>).</param>
+    /// <param name="singleCell"><c>--sc</c>: the length-dependent long lists are not used.</param>
+    /// <returns>Strictly increasing odd k values; empty when every k is ≥ the read length (reads of 21 bases or fewer).</returns>
+    public static IReadOnlyList<int> SpadesAutoKSizes(int readLength, bool singleCell = false)
+    {
+        int[] current = SpadesKMersShort;
+        if (!singleCell)
+        {
+            if (readLength >= 250) current = SpadesKMers250;
+            else if (readLength >= 150) current = SpadesKMers150;
+        }
+
+        return readLength <= current[^1] ? current.Where(k => k < readLength).ToArray() : current;
+    }
+
+    /// <summary>
+    /// The k list <c>spades.py</c> actually uses: <paramref name="requested"/> = <c>null</c> is <c>-k auto</c> (<see cref="SpadesAutoKSizes"/>); an explicit list (<c>-k 21,33,55</c>) loses its members that are not
+    /// smaller than the read length (<c>generateK</c>), and is sorted.
+    /// </summary>
+    public static IReadOnlyList<int> SpadesDriverKSizes(IReadOnlyList<int>? requested, int readLength, bool singleCell = false)
+    {
+        if (requested == null) return SpadesAutoKSizes(readLength, singleCell);
+        var sorted = requested.OrderBy(k => k).ToArray();
+        return sorted.Length > 0 && readLength <= sorted[^1] ? sorted.Where(k => k < readLength).ToArray() : sorted;
+    }
+
+    /// <summary>
+    /// The read length <c>spades.py</c> estimates before choosing the k list (<c>support.get_primary_max_reads_length</c>): the maximum over the files of the paired-end, single and mate-pair libraries of the
+    /// longest of the first 10,000 reads of each file. A library contributes its two mate files (the first mates, the second mates); the reads that belong to no library are one single-read file.
+    /// </summary>
+    /// <param name="reads">The reads (consecutive mates for a library without explicit pairs).</param>
+    /// <param name="libraries">The paired libraries over <paramref name="reads"/> (may be empty or null).</param>
+    public static int SpadesEstimatedReadLength(IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary>? libraries = null)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        int best = 0;
+        var inLibrary = new bool[reads.Count];
+        int Sample(IEnumerable<int> indices)
+        {
+            int max = 0;
+            foreach (int i in indices.Take(SpadesReadLengthSample))
+                max = Math.Max(max, reads[i]?.Length ?? 0);
+            return max;
+        }
+
+        foreach (var library in libraries ?? Array.Empty<SpadesPairedLibrary>())
+        {
+            IEnumerable<(int, int)> pairs = library.Pairs ?? Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1));
+            var list = pairs.Where(p => p.Item1 >= 0 && p.Item2 >= 0 && p.Item1 < reads.Count && p.Item2 < reads.Count).ToList();
+            foreach (var (a, b) in list) { inLibrary[a] = true; inLibrary[b] = true; }
+            best = Math.Max(best, Math.Max(Sample(list.Select(p => p.Item1)), Sample(list.Select(p => p.Item2))));
+        }
+
+        best = Math.Max(best, Sample(Enumerable.Range(0, reads.Count).Where(i => !inLibrary[i])));
+        return best;
+    }
+
+    private static IReadOnlyList<int> ResolveSpadesKSizes(IReadOnlyList<int>? kSizes, IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode)
+    {
+        if (kSizes != null) return kSizes;
+        var auto = SpadesAutoKSizes(SpadesEstimatedReadLength(reads, libraries), mode == SpadesAssemblyMode.SingleCell);
+        if (auto.Count == 0)
+            throw new ArgumentOutOfRangeException(nameof(kSizes), "-k auto: the reads are not longer than the smallest k (21); no k size is left.");
+        return auto;
+    }
+
+    /// <summary>The effective simplification options of a driver call: the explicit <paramref name="options"/>, else the mode preset; <c>--cov-cutoff</c> is applied on top.</summary>
+    private static SpadesSimplificationOptions ResolveSpadesOptions(SpadesSimplificationOptions? options, SpadesAssemblyMode mode, SpadesCoverageCutoff? cutoff, bool careful)
+    {
+        var resolved = options ?? SpadesSimplificationOptions.ForMode(mode, careful);
+        return cutoff is { } c ? c.ApplyTo(resolved) : resolved;
+    }
+
+    #endregion
+}

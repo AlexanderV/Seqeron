@@ -725,3 +725,8 @@ Oracles: `tools/review/oracles/B10/spades_oracle.py` (now numbers the edges like
 
 MCP (`Seqeron.Mcp.Alignment.Tests.SpadesEdgeIdOrderTests`) as above; `earlyTipClipper` default true (descriptions in `docs/mcp/tools/alignment/assemble_de_bruijn_spades.{md,mcp.json}`).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R15a).
+
+
+## R16-WP1 (2026-12-16): D1 / A23-13 tests
+`SequenceExtensions_ReverseComplementAcgt_R16WP1_Tests` (`ComplementAcgt_NonAcgtToA_EqualsSpadesAndIdbaHelpers_OnEveryChar`, `ComplementAcgt_PassThrough_EqualsVelvetGraphComplement_OnEveryChar`, `ReverseComplementAcgt_NonAcgtToN_EqualsPathExtendAndHammerHelpers`, `ReverseComplementAcgt_FoldCaseNonAcgtToA_EqualsVelvetAlignmentReaderHelper`, `ComplementAcgt_NonAsciiFold_LongSAndKelvinAreNeverACgtLetters`): the removed helpers are kept verbatim in the test and compared cell by cell. `SequenceAssembler_NonAsciiFold_R16WP1_Tests` (`BuscoMiniprotGenes_ProteinWithLongS_KeepsItAsUnknownResidue_NotS`, `BuscoMiniprotGenes_AsciiProtein_IsUpperCased`, `VelvetPebbleCanonicalMasked_LongSIsNotFoldedToS`, `EmbossMatrixName_LongSLookAlike_IsRejected_AsciiCaseStillAccepted`, `VelvetReferenceMask_AcgtOnlyFold_LowerCaseAcgtStillCounts`).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R16-WP1 addendum).

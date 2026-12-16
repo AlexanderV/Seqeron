@@ -325,9 +325,9 @@ public static partial class GenomeAssemblyAnalyzer
         if (las)
             ScFlagLas(stats, wlas, o.RandomSeed);
         if (byRef)
-            SequenceAssembler.IdbaStdSort(stats, ScLessRef);
+            LibstdcxxSort.Sort(stats, ScLessRef);
         else if (byQuery)
-            SequenceAssembler.IdbaStdSort(stats, ScLessQuery);
+            LibstdcxxSort.Sort(stats, ScLessQuery);
         if (warnings)
             ScGenerateWarnings(stats);
         if (annotate)
@@ -532,7 +532,7 @@ public static partial class GenomeAssemblyAnalyzer
             }
 
             var group = stats.GetRange(sp, sep - sp);
-            SequenceAssembler.IdbaStdSort(group, (x, y) => x.SA < y.SA);
+            LibstdcxxSort.Sort(group, (x, y) => x.SA < y.SA);
             for (int k = 0; k < group.Count; k++)
                 stats[sp + k] = group[k];
             for (; sp < sep; sp++)
@@ -630,7 +630,7 @@ public static partial class GenomeAssemblyAnalyzer
                 las.Add(a);
             }
 
-            SequenceAssembler.IdbaStdSort(las, (x, y) => x.Asi.SA < y.Asi.SA);
+            LibstdcxxSort.Sort(las, (x, y) => x.Asi.SA < y.Asi.SA);
             int n = las.Count;
             if (n > 0)
             {
@@ -984,9 +984,9 @@ public static partial class GenomeAssemblyAnalyzer
         string r1 = SaFind(reference, referenceId, "reference"), q1 = SaFind(query, queryId, "query");
         var aligns = rec.Alignments.ToList();
         if (o.SortByReference)
-            SequenceAssembler.IdbaStdSort(aligns, (x, y) => x.ReferenceStart < y.ReferenceStart);
+            LibstdcxxSort.Sort(aligns, (x, y) => x.ReferenceStart < y.ReferenceStart);
         else if (o.SortByQuery)
-            SequenceAssembler.IdbaStdSort(aligns, (x, y) => x.QueryStart < y.QueryStart);
+            LibstdcxxSort.Sort(aligns, (x, y) => x.QueryStart < y.QueryStart);
 
         long lenR = r1.Length, lenQ = q1.Length;
         var sb = new StringBuilder();

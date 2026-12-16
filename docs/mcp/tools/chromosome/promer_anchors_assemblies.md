@@ -18,7 +18,7 @@ The protein mummer run of MUMmer 4 promer: maximal exact matches of at least min
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L117](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L117)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L118)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md) section 6.7
 
 ## Input Schema
@@ -46,5 +46,5 @@ The protein mummer run of MUMmer 4 promer: maximal exact matches of at least min
 
 ## References
 
-- [GenomeAssemblyAnalyzer.FindPromerAnchors](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L117)
+- [GenomeAssemblyAnalyzer.FindPromerAnchors](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L118)
 - Sources: mummer4 `src/essaMEM/mummer.cpp`, `fasta.cpp`, `include/mummer/sparseSA.hpp`; oracle `promer_oracle.py` (match definitions of `nucmer_anchor_oracle.py`).

@@ -740,7 +740,7 @@ public static partial class SequenceAssembler
         }
 
         private static void SortByLength(SgaVertex v) =>
-            IdbaStdSort(v.Edges, (a, b) => a.SeqLen < b.SeqLen);
+            LibstdcxxSort.Sort(v.Edges, (a, b) => a.SeqLen < b.SeqLen);
 
         private void SetColors(SgColor c)
         {
@@ -851,7 +851,7 @@ public static partial class SequenceAssembler
                 var neighbours = v.Edges.ToList();
                 if (!_o.HasTransitive && !_o.ExactMode)
                 {
-                    IdbaStdSort(neighbours, (a, b) => a.SeqLen < b.SeqLen);
+                    LibstdcxxSort.Sort(neighbours, (a, b) => a.SeqLen < b.SeqLen);
                     foreach (var ne in neighbours)
                         RemodelVertexForExcision(ne.End, ne.Twin);
                 }
