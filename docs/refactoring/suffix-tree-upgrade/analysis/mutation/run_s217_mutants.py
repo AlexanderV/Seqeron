@@ -69,7 +69,7 @@ MUTANTS = [
     ('H06', 'Scan: the identity has the size of the file', SRC, 'SesaInputBinding.FastaKind, length, Convert', 'SesaInputBinding.FastaKind, length + 1, Convert'),
     ('H07', 'Scan: the identity has the options of the ingest', SRC, 'SesaInputBinding.IngestOf(fasta));', 'SesaInputBinding.IngestOf(new FastaOptions()));'),
     ('H08', 'Scan: a new scan forgets the identity of the last', SRC, '        _identity = null;\n        _table?.Dispose();', '        _table?.Dispose();'),
-    ('H09', 'Scan: the identity is made only when the hash was asked for', SRC, 'if (raw is not null) _identity = new SesaInputBinding', 'if (raw is not null || options.BlockSymbols > 0) _identity = new SesaInputBinding'),
+    ('H09', 'Scan: the identity is made only when the hash was asked for', SRC, 'if (raw is not null) _identity = new SesaInputBinding(SesaInputBinding.FastaKind, length, Convert.ToHexStringLower(raw.GetHashAndReset())', 'if (raw is not null || options.BlockSymbols > 0) _identity = new SesaInputBinding(SesaInputBinding.FastaKind, length, Convert.ToHexStringLower(raw!.GetHashAndReset())'),
     ('H10', 'PackedTextWriterOptions.WithProgress keeps RecordInput', PTW, '        Progress = progress,\n        RecordInput = RecordInput,', '        Progress = progress,'),
     # ---- the builder and the resume run
     ('R01', 'BuildFrom: a resumable build asks for the identity', BUILDER, 'RecordInput = options.Resume,', 'RecordInput = false,'),

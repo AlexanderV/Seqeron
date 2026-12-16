@@ -49,7 +49,7 @@ internal sealed record SesaInputBinding(string Kind, long Bytes, string Sha256, 
             return $"the options of the ingest differ (the state: {Ingest}; this build: {now.Ingest})";
         }
         if (Bytes != now.Bytes) return $"its size differs: the file has {now.Bytes} bytes, the file that the build read had {Bytes} bytes";
-        if (!string.Equals(Sha256, now.Sha256, StringComparison.Ordinal)) return $"its content differs: the SHA-256 of the bytes that the first pass read is {now.Sha256[..16]}..., the build that left the state read {Sha256[..16]}... (the same size)";
+        if (!string.Equals(Sha256, now.Sha256, StringComparison.Ordinal)) return $"its content differs: the SHA-256 of the bytes that the first pass read is {now.Sha256[..16]}..., the build that left the state read {Sha256[..16]}... (the file has the same number of bytes)";
         return null;
     }
 }
