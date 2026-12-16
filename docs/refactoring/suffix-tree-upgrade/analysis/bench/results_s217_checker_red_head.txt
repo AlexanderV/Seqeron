@@ -1,0 +1,22 @@
+F.
+======================================================================
+FAIL: test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too (__main__.EngineTests.test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/Seqeron/docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff/test_s2_check.py", line 394, in test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too
+    self.failing(doctored(both), gate, 'queries.status')
+  File "/home/user/Seqeron/docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff/test_s2_check.py", line 115, in failing
+    self.assertEqual(code, 1, out)
+AssertionError: 0 != 1 : S2 result check of /tmp/tmp_s0sa49z/form.json (generated 2026-12-15T00:00:00Z, package commit deadbeef)
+environment
+  PASS    P1 native: kernel aarch64, image arm64, .NET process Arm64
+  PASS    X1 CRC-32C on the CPU instruction (Crc32.Arm64.ComputeCrc32C), equal to the table path
+  info    18 cores, 8317202432 bytes of memory, cgroup 2, ext4, .NET 10.0.15, RssAnon source: proc
+run dna-n100000000 (dna, n = 100,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 17.0 s inside the build, container 1,325,019,393 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 152.0 MB (the build's own sampler, 10 ms) <= 320 MB; margin 168.0 MB
+  PASS    R2 RssAnon peak 153.0 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for dna:100000000:psi (a new size): the hash aaaaaaaaaaaaaaaa... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 6.2 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 2,700,000,000 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0

@@ -35,6 +35,9 @@ internal sealed class PackedTextWriterOptions
     /// <summary>Called before every block of a pass with the bytes of the input read so far and the bytes of the input (0 when the size is not known); the caller makes of it what it reports and how often.</summary>
     internal Action<long, long>? Progress { get; init; }
 
+    /// <summary>Work package S2.17: pass 1 over a FASTA file also records which file it read (its size and the SHA-256 of its bytes, <see cref="PackedSource.Identity"/>): set by a resumable build, whose state binds to the file.</summary>
+    internal bool RecordInput { get; init; }
+
     /// <summary>A copy of these options with the callback of one pass.</summary>
     internal PackedTextWriterOptions WithProgress(Action<long, long>? progress) => new()
     {
@@ -48,6 +51,7 @@ internal sealed class PackedTextWriterOptions
         BetweenPasses = BetweenPasses,
         Cancellation = Cancellation,
         Progress = progress,
+        RecordInput = RecordInput,
     };
 }
 

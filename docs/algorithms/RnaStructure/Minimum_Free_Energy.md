@@ -135,7 +135,7 @@ The DP buffers are rented from `ArrayPool<double>` and indexed as a flat `i*n + 
 
 **Not implemented:**
 
-- Pseudoknots; **users should rely on:** `DetectPseudoknots` for detection only — pseudoknotted MFE is out of scope (ASM-03).
+- Pseudoknots inside `CalculateMinimumFreeEnergy` / `CalculateMfeStructure` (nested structures only, ASM-03); **users should rely on:** `PredictStructurePseudoknot` / `PredictStructurePseudoknotRecursive` (RNA-PKPREDICT-001 / RNA-PKRECURSIVE-001) for pseudoknotted structures and `DetectPseudoknots` for detection.
 - Logarithmic multiloop model; **users should rely on:** an external tool. (Ensemble quantities exist: `CalculatePartitionFunction`, RNA-PARTITION-001.)
 
 ### 5.4 Deviations and Assumptions
@@ -169,6 +169,11 @@ length minWindow..maxWindow that lies inside the sequence, ordered by start then
 - **`Structure` is on-demand:** one `CalculateMfeStructure` of that window when first accessed (cached); the energy scan traces nothing.
 - Tests: `RnaSecondaryStructure_WindowMfe_Tests` (WM-001 … WM-013); no MCP tool is exposed for it.
 
+### 5.x Sparse / pairless inputs and cancellation (audit round 2, WP-J)
+
+- **Exact skip.** The multiloop split loops of `FillVCell` / `FillWmCell` visit only splits k whose both halves WM(i,k), WM(k+1,j) are finite: the first finite column of every row and the last finite start of every column of WM are recorded in span order (`WmBounds`), a skipped split had an infinite half and was never selected, so every result is bit-identical. A sequence in which no two bases can pair at j − i ≥ minLoopSize + 1 (all-N, homopolymers, G-only, …) returns the open chain (ΔG 0, all dots) before any table is allocated: all-N n = 5000 17.9 s / 512 MB → 0.03 s, poly-A n = 5000 26 s → 0.03 s. Dense inputs are unchanged (± run-to-run noise); a long sequence with a few pairable bases still pays O(n) per cell once any V is finite (24 G/C in 3000 A: 8.0 s → 5.5 s).
+- **Cancellation.** `CalculateMinimumFreeEnergy`, `CalculateMfeStructure`, `PredictStructureMfe` and `CalculateWindowMfe` take an optional trailing `CancellationToken cancellationToken = default`, observed once per DP span (a row of cells; far below 1 % of the cost) and per window start; a cancelled token throws `OperationCanceledException` within milliseconds. The default token changes no result. MCP tools keep their signatures.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
@@ -186,7 +191,7 @@ length minWindow..maxWindow that lies inside the sequence, ordered by start then
 
 ### 6.2 Limitations
 
-Pseudoknot-free only; no coaxial stacking (as RNAfold -d2); fixed 37 °C / 1 M NaCl Turner conditions; `PredictStructure` is restricted to isolated hairpin stem-loops and is not the MFE fold. Multiloop optima are validated against ViennaRNA `RNA.fold` (Evidence §Review 2026-11-25), not against a published numeric example. Memory O(n²) doubles (n = 10,000 → ≈ 1.6 GB).
+Pseudoknot-free only; no coaxial stacking (as RNAfold -d2); Turner 2004 parameters for 1 M NaCl (no salt correction claimed), 37 °C by default with the optional `temperature` argument (ASM-02); `PredictStructure` is restricted to isolated hairpin stem-loops and is not the MFE fold. Multiloop optima are validated against ViennaRNA `RNA.fold` (Evidence §Review 2026-11-25), not against a published numeric example. Memory O(n²) doubles (n = 10,000 → ≈ 1.6 GB).
 
 ## 7. Examples and Related Material
 

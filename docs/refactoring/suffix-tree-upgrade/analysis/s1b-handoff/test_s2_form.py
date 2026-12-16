@@ -114,6 +114,23 @@ class FormTests(unittest.TestCase):
         self.assertNotIn('sections', g['runs']['dna-n1000000'])
         self.assertNotIn('perf_cell', g)
 
+    def test_the_attempts_carry_what_the_resume_reported_and_none_where_a_row_was_not_printed(self):
+        # S2.17: a build killed before it printed its rows has no state_found / skipped (None, not an empty string: the checker tells "did not report" from "kept nothing"); a resumed attempt that reports them has them as written
+        make_run(self.data)
+        r = os.path.join(self.data, 'runs', 'dna-n1000000')
+        put(os.path.join(r, 'build.1.out'), '')
+        put(os.path.join(r, 'build.1.rc'), '137\n')
+        put(os.path.join(r, 'build.2.out'), 'R\tresume\ttotal_s\t0.5\ts\t\nR\tresume\tfile_size\t13267521\tbytes\tLCP U8\nR\tresume\tskipped\tpacked,sa\tstages\tx\nR\tresume\tstate_found\tyes\tbool\tx no reason\n')
+        put(os.path.join(r, 'build.2.rc'), '0\n')
+        put(os.path.join(r, 'build.2.sampler.json'), sampler(rss=21.0, total=26_000_000))
+        attempts = self.run_of()['build']['attempts']
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual((attempts[0]['skipped'], attempts[0]['state_found']), (None, None))
+        self.assertEqual((attempts[1]['skipped'], attempts[1]['state_found']), ('packed,sa', 'yes'))
+        put(os.path.join(r, 'build.2.out'), 'R\tresume\ttotal_s\t0.5\ts\t\nR\tresume\tskipped\t\tstages\tx\nR\tresume\tstate_found\tno\tbool\tx no state file\n')
+        attempts = self.run_of()['build']['attempts']
+        self.assertEqual((attempts[1]['skipped'], attempts[1]['state_found']), ('', 'no'), 'a build that kept nothing prints an empty list: it did report')
+
     def test_a_stage_that_is_not_known_is_refused(self):
         make_run(self.data)
         p = subprocess.run([sys.executable, '-I', FORM, self.data, '--stage', 's3'], capture_output=True, text=True)

@@ -1,4 +1,4 @@
-# seqeron-rna-structure — tool map (all 26)
+# seqeron-rna-structure — tool map (all 29)
 
 Server: **analysis**. One backing class: `RnaSecondaryStructure.*`.
 This skill is **not** in `domain-map.json`, so it has **no** generated `_generated/tools.md` —
@@ -18,6 +18,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `rna_mfe_structure` | `RnaSecondaryStructure.CalculateMfeStructure` | Minimum-free-energy structure (Zuker DP, Turner 2004, ViennaRNA RNAfold d2 counterpart) → dot-bracket, base pairs, MFE; `temperature` supported. | `rna_mfe_structure.md` |
 | `rna_pseudoknot_structure` | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | pknotsRG csr-PK fold (single or nested knots, `allowNestedKnots`; relaxed helices by default) → dot-bracket with knot families, energy. | `rna_pseudoknot_structure.md` |
 | `rna_structure_energy` | `RnaSecondaryStructure.CalculateFreeEnergy` | Free energy of a given sequence + dot-bracket structure (Turner 2004 d2 evaluator); `temperature` supported. | `rna_structure_energy.md` |
+| `rna_structure_probability` | `RnaSecondaryStructure.CalculateStructureProbability` | Boltzmann probability `exp((G_ensemble − E_S)/RT)` of one structure; take E_S from `rna_structure_energy`, G_ensemble from `rna_partition_function`. | `rna_structure_probability.md` |
 
 ## Ensemble / accessibility (McCaskill)
 
@@ -48,13 +49,15 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `can_pair` | `RnaSecondaryStructure.CanPair` | `true` for A-U, G-C, or G-U wobble (case-insensitive), else `false`. | `can_pair.md` |
 | `base_pair_type` | `RnaSecondaryStructure.GetBasePairType` | Classify a pair → `WatsonCrick` (A-U, G-C) / `Wobble` (G-U) / `null` if it cannot pair. | `base_pair_type.md` |
 | `rna_complement_base` | `RnaSecondaryStructure.GetComplement` | RNA complement of one base: A↔U, G↔C (IUPAC ambiguity mapped; T→A). | `rna_complement_base.md` |
+| `generate_random_rna` | `RnaSecondaryStructure.GenerateRandomRna` | Random A/C/G/U test sequence of a given length and GC fraction in [0,1]; deterministic with `seed`. | `generate_random_rna.md` |
 
 ## Dot-bracket notation
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `validate_dot_bracket` | `RnaSecondaryStructure.ValidateDotBracket` | Every bracket balanced + family-matched (`()[]{}<>` + letter pairs); `(]` rejected. | `validate_dot_bracket.md` |
-| `parse_dot_bracket` | `RnaSecondaryStructure.ParseDotBracket` | Parse into `(openingIndex, closingIndex)` tuples, one stack per bracket family; unpaired `.,-:_~` skipped. | `parse_dot_bracket.md` |
+| `parse_dot_bracket` | `RnaSecondaryStructure.ParseDotBracket` | Parse into `(openingIndex, closingIndex)` tuples, one stack per bracket family; unpaired `.,-:_~` skipped; `strict: true` rejects unbalanced input (`())`, `(]`). | `parse_dot_bracket.md` |
+| `rna_to_dot_bracket` | `RnaSecondaryStructure.ToDotBracket` | Base pairs + length → dot-bracket(-letter) string (ViennaRNA `db_from_ptable` families); inverse of `parse_dot_bracket`. | `rna_to_dot_bracket.md` |
 
 ## Free-energy terms (Turner 2004, kcal/mol at 37 °C)
 

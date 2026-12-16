@@ -40,6 +40,7 @@ sequence, type, and score.
 | `u12MinDonorBits` | number | No | Minimum U12-vs-U2 donor log-odds in bits (exclusive); overrides the donor threshold |
 | `u12MinBranchBits` | number | No | Minimum U12-vs-U2 branch-site log-odds in bits (exclusive); overrides the branch threshold |
 | `u12RequireCompatibleTermini` | boolean | No | Only AU-AC / GU-AG introns can be U12 (default true; Dietrich et al. 1997) |
+| `u12Preset` | string | No | `balanced` (default; donor > 7 / branch > 0.75 bits, sensitivity 94%) or `strict` (donor > 9 / branch > 6 bits, sensitivity 78.9%); explicit `u12Min*` values override it |
 
 ## Output Schema
 

@@ -11,8 +11,9 @@
 #   s2.sh queries --n N [--kind K]                   the S1 oracle: a binary search over the container's suffix array and one rolling-hash pass over the text, 1,500 queries (sesa handoff queries --engine false)
 #   s2.sh engine --n N [--kind K]                    the production engine over the long surface (EngineGate: count, exists, locate with paging, Traverse, LRS, navigation, SuffixAt / LcpAt / Lcp / Lca) against the same oracle
 #   s2.sh chain --n N [--kind K] [--profile full|core] [--reader yes|no]     gen, build, hash, sections, verify, Structure level and engine (--reader yes, the default), queries, form, checker
-#   s2.sh fasta --input-fasta FILE [--kind K] [--profile P] [--no-record-table] [--twin auto|yes|no]   a real FASTA through the S2.11 ingest (sesa build --format fasta): the cleaned text for the oracle, the record table decoded and compared,
-#                                                    the same steps as chain; the twin (the container of the cleaned text) when the text is small
+#   s2.sh fasta --input-fasta FILE [--kind K] [--profile P] [--no-record-table] [--twin auto|yes|no] [--resume auto|on|off]   a real FASTA through the S2.11 ingest (sesa resume build --format fasta): the cleaned text for the oracle, the record table decoded
+#                                                    and compared, the same steps as chain; the twin (the container of the cleaned text) when the text is small. With Resume (auto = on from 10^9 letters) a build that was killed is called again with the same command and
+#                                                    continues at the stage in flight; the same FASTA and the same --no-record-table are required (another file or option is refused, exit code 5)
 #   s2.sh scale500 [--kinds dna,genome] [--profiles full,core]      the local twin of the 3x10^9 run: the chains at 5x10^8, one at a time, containers deleted when their hashes are recorded
 #   s2.sh refs [--out FILE] [--source TEXT] [--tag T] [--merge]   writes reference_hashes_s2.tsv from the verified runs of this data directory with the tag T (default: no tag) (container, every section, the libsais row when the maintainer step ran); --merge keeps the rows of other keys
 #   s2.sh libsais --n N [--kind dna]                 maintainer, not in the image: the suffix array and the LCP of the container against libsais (S2_SA_CHECK = the program of analysis/s2/gate_s215/g2_sa_check.c)
@@ -21,7 +22,7 @@
 #   s2.sh tests <set>... | form | check | status | clean   as s1b.sh (form and check read the S2 runs)
 # options (anywhere): --data DIR  --kind K (genome)  --n N (decimal suffixes k m g)  --profile full|core (full)  --tag T  --resume auto|on|off (auto: on from 10^9)  --threads T (4)  --fsync true|false (true)  --reader yes|no (yes)
 #   --queries yes|no (yes)  --walk auto|full|sample|none (auto)  --walk-limit NODES (10^9)  --rebuild  --kill-after SECONDS  --dry-run  --force-disk  --interval-ms MS (sampler, 100)  --keep-text  --input-fasta FILE  --twin auto|yes|no  --procs N
-# exit codes: 0 ok, 2 usage, 3 refused (pre-flight, disk), 4 a step failed. The chain always ends with the form and the checker, also after a failure.
+# exit codes: 0 ok, 2 usage, 3 refused (pre-flight, disk), 4 a step failed, 5 (s2.sh fasta) the state of an interrupted build is not of this FASTA with these options: refused, nothing touched. The chain always ends with the form and the checker, also after a failure.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=s1blib.sh
@@ -109,9 +110,11 @@ run_sampled() {
   local name=$1; shift; [ "${1:-}" = -- ] && shift
   mkdir -p "$RUN"
   "$@" > "$RUN/$name.out" 2> "$RUN/$name.err" &
-  local pid=$! spid
+  local pid=$! spid killer=
   python3 -I "$HERE/s1b_sampler.py" --pid "$pid" --out "$RUN/$name.series.tsv" --summary "$RUN/$name.sampler.json" --interval-ms "$INTERVAL" --disk-interval-ms "${S1B_DISK_INTERVAL_MS:-1000}" --dir "$WORK" &
   spid=$!
+  # S2.17: RS_KILL_AFTER (set by the FASTA step from --kill-after, as s1b.sh does for a text) rehearses a kill of the build
+  if [ -n "${RS_KILL_AFTER:-}" ]; then ( sleep "$RS_KILL_AFTER"; kill -9 "$pid" 2> /dev/null && echo "  (--kill-after: SIGKILL sent to $name after $RS_KILL_AFTER s)" ) & killer=$!; fi
   trap 'kill -9 "$pid" 2>/dev/null; kill "$spid" 2>/dev/null; echo "interrupted: run the same command again" >&2; exit 130' INT TERM
   local start last=0 el; start=$(now_s)
   while kill -0 "$pid" 2> /dev/null; do
@@ -124,6 +127,7 @@ run_sampled() {
   done
   wait "$pid"; local rc=$?
   wait "$spid" 2> /dev/null
+  [ -n "$killer" ] && { kill "$killer" 2> /dev/null; wait "$killer" 2> /dev/null; }
   trap - INT TERM
   echo "$rc" > "$RUN/$name.rc"
   return "$rc"

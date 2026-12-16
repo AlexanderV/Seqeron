@@ -164,20 +164,17 @@ in `OmittedFeatures` (matching the perl's missing-`_lunp` → 0).
 
 **Scope of the accessibility value (not a simplification of the unit):** `CalculateRegionUnpairedProbability` is the WHOLE-sequence ensemble quantity `Z_open/Z`, i.e. what RNAplfold `-u` reports for window `W ≥ n` and span `L ≥ n`. Verified against ViennaRNA 2.7.2: exact hard-constraint ratio `exp(−(G_constrained − G_ens)/RT)` (1440 random regions u = 1…n, 8–200 nt, 20/37/60 °C: max |Δ| 0.0056, mean 2e-5; the maximum is ViennaRNA's `SMOOTH()` end-dangle quirk) and `RNA.pfl_fold_up(seq, u, n, n)` (600 random queries: max |Δ| 1.0e-3; identical to the constraint ratio to 2e-6 on the locked cases). The joint probability is **not** the product of per-base `p_unpaired` (e.g. `GGGGAAAACCCCUUUUGGGG`, 5′ arm: joint > 1.2 × product).
 
-**Intentionally simplified:**
-
-- Local SA fold uses a single `W=80` context window rather than RNAplfold's full sliding-window average over all `W`-windows; **consequence:** the accessibility of the 14-nt site is captured (bases pair only within ±`L=40`), but values can differ slightly from a full RNAplfold run near long-range context.
+**Intentionally simplified:** none for the accessibility path. `MiRnaAnalyzer` (B13) now reads the TargetScan SA value from the windowed API (`CalculateWindowedUnpairedProbabilities(sub-sequence, 80, 40, u)` on a 2-nt-margin sub-sequence, `MiRnaAnalyzer.WindowedRegionUnpairedProbability`, `CalculateSiteAccessibility`), i.e. RNAplfold's full sliding-window average over all `W`-windows; only a site longer than `W` falls back to the whole-sequence `CalculateRegionUnpairedProbability` (RNAplfold cannot report `u > W`).
 
 **Not implemented:**
 
-- RNAplfold's sliding-window local accessibility is implemented as `CalculateWindowedPartition` (§5.5); only the TargetScan SA path of `MiRnaAnalyzer` (B13) still uses the single-window approximation until it calls the new API.
 - Pseudoknotted contributions to `Z` / accessibility; **users should rely on:** no nearest-neighbour ensemble model includes them (energy-model floor).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Single `W=80` SA window instead of RNAplfold's sliding-window average | Simplification (B13 caller) | see §5.3 | open: the sliding-window average is now available as `CalculateWindowedUnpairedProbabilities(utr, 80, 40, 14)`; `MiRnaAnalyzer.LocalRegionUnpairedProbability` / the SA path (~l.1684, 3895-3912, B13) can call it; not edited here | MiRNA unit (B13) |
+| 1 | Single `W=80` SA window instead of RNAplfold's sliding-window average | Closed | none | closed: `MiRnaAnalyzer` calls `CalculateWindowedUnpairedProbabilities` (80, 40, u) | MiRNA unit (B13) |
 
 ### 5.5 Windowed (local) partition function — RNAplfold
 
@@ -186,6 +183,11 @@ The inside weights of loops are window-independent and computed once in band sto
 exterior term (`Σ_a Q(a,i−1) Q(j+1,a+W−1)/Q(a,a+W−1)`) and normalisation (number of windows containing the pair) differ; region probabilities decompose over the loop that contains the unpaired run (exterior, hairpin, bulge/interior strand, multiloop leading/trailing run).
 Cost O(n·L²) + O(n·W·L) + O(n·u·W), memory O(n·(L+W+u)); n = 1000, W = 80, L = 40, u = 14 takes 0.24 s. Oracle `RNA.pfl_fold_up` / `RNA.pfl_fold` (240 random sequences, max |Δ| 0.0066 = ViennaRNA's end-dangle `SMOOTH()`), exhaustive per-window enumeration 1e-9;
 `W = L = n` equals `CalculatePartitionFunction` / `CalculateRegionUnpairedProbability`. Details and numbers: [Evidence RNA-ACCESS-001 §5](../../Evidence/RNA-ACCESS-001-Evidence.md).
+
+### 5.x Sparse / pairless inputs and cancellation (audit round 2, WP-J)
+
+- **Exact skip.** The multiloop split loops of the inside fill (`ŴM`, `ŴM1`) and the outside recursion (`Ōwm`, `Ōwm1`, `Ōv·e^(−Mclose)·us²`) visit only splits with a non-zero operand: the first non-zero column of each row / last non-zero start of each column of `ŴM` / `ŴM1` and the first non-zero start of each column of `Ōwm` / the closing-pair outside weights are recorded as the tables fill, a skipped term multiplied an exact zero, and the summation order is untouched, so Z, G, P(i,j) and the windowed probabilities are bit-identical. Pairless input (no two bases that can pair at j − i ≥ minLoopSize + 1) returns the open chain (Z = 1, G = 0, every base unpaired, region P = 1) before any table is allocated (poly-A n = 1500: 10.7 s → 0.03 s; 12 G/C in 1200 A: 2.9 s → 0.23 s). `CalculateWindowedPartition` shares the engine.
+- **Cancellation.** `CalculatePartitionFunction`, `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`, `CalculateRegionOpeningEnergy`, `CalculateWindowedPartition` and `CalculateWindowedUnpairedProbabilities` take an optional trailing `CancellationToken cancellationToken = default`, observed once per DP span / row of every pass (MFE pass, inside, outside, window exterior, region read-out) and throw `OperationCanceledException` promptly; the default token changes no result.
 
 ## 6. Edge Cases and Limitations
 
@@ -200,9 +202,8 @@ Cost O(n·L²) + O(n·W·L) + O(n·u·W), memory O(n·(L+W+u)); n = 1000, W = 80
 
 ### 6.2 Limitations
 
-Pseudoknot-free only; nearest-neighbour model error is inherited; the TargetScan SA local-fold of `MiRnaAnalyzer` is a single
-`W=80` window, not the full RNAplfold sliding-window average (the average is available via `CalculateWindowedUnpairedProbabilities`). PCT (conservation) is not part of
-this capability.
+Pseudoknot-free only; nearest-neighbour model error is inherited; the TargetScan SA local fold of `MiRnaAnalyzer` uses the full RNAplfold sliding-window average
+(`CalculateWindowedUnpairedProbabilities`, W = 80, L = 40). PCT (conservation) is not part of this capability.
 
 ## 7. Examples and Related Material
 

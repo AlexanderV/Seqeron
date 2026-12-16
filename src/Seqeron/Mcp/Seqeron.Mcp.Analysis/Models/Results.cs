@@ -1138,6 +1138,15 @@ public record ParseDotBracketResult(BasePairCoord[] Pairs);
 /// <summary>Result of <c>validate_dot_bracket</c>.</summary>
 public record ValidateDotBracketResult(bool Result);
 
+/// <summary>Result of <c>rna_to_dot_bracket</c>.</summary>
+public record RnaToDotBracketResult(string DotBracket);
+
+/// <summary>Result of <c>rna_structure_probability</c>.</summary>
+public record RnaStructureProbabilityResult(double Probability);
+
+/// <summary>Result of <c>generate_random_rna</c>.</summary>
+public record GenerateRandomRnaResult(string Sequence);
+
 /// <summary>Inverted-repeat item for RNA structure (antiparallel complementary regions).</summary>
 public record FindRnaInvertedRepeatsItem(int Start1, int End1, int Start2, int End2, int Length);
 

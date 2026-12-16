@@ -2360,6 +2360,16 @@ public class AnnotationTools
             r.Found, r.BranchPointPosition, r.DistanceFromAg, r.Motif, r.Score, r.PolypyrimidineTractFraction);
     }
 
+    private static SpliceSitePredictor.U12TypingPreset? ParseU12Preset(string? preset)
+    {
+        if (string.IsNullOrWhiteSpace(preset))
+            return null;
+        if (Enum.TryParse<SpliceSitePredictor.U12TypingPreset>(preset.Trim(), ignoreCase: true, out var parsed)
+            && Enum.IsDefined(parsed))
+            return parsed;
+        throw new ArgumentException($"Unknown U12 preset '{preset}'; use balanced or strict.", nameof(preset));
+    }
+
     /// <summary>Predict introns by pairing donor/acceptor sites.</summary>
     [McpServerTool(Name = "predict_introns", Title = "Splice — Predict Introns", ReadOnly = true)]
     [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2; U12 = AT-AC or GT-AG whose U12-vs-U2 donor log-odds exceed 7 bits and branch-site log-odds exceed 0.75 bits, data-derived defaults) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore (0-1, posterior scale 2^b/(1+2^b)) replaces both thresholds; u12MinDonorBits / u12MinBranchBits set them in bits.")]
@@ -2371,12 +2381,13 @@ public class AnnotationTools
         [Description("Legacy 0-1 cut-off on the U12 site score 2^b/(1+2^b) (b = log-odds in bits): both the donor and the branch-site log-odds must exceed log2(p/(1-p)); replaces the data-derived thresholds; omitted = data-derived thresholds (donor > 7 bits, branch > 0.75 bits)")] double? u12MinSiteScore = null,
         [Description("Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the donor part of the thresholds")] double? u12MinDonorBits = null,
         [Description("Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the branch part of the thresholds")] double? u12MinBranchBits = null,
-        [Description("Only AU-AC and GU-AG introns can be typed U12 (Dietrich et al. 1997); false also accepts AU-AG / GU-AC")] bool u12RequireCompatibleTermini = true)
+        [Description("Only AU-AC and GU-AG introns can be typed U12 (Dietrich et al. 1997); false also accepts AU-AG / GU-AC")] bool u12RequireCompatibleTermini = true,
+        [Description("U12 typing preset: balanced (default; donor > 7 / branch > 0.75 bits, sensitivity 94%) or strict (donor > 9 / branch > 6 bits, sensitivity 78.9%, fewer U12-like decoys); u12MinSiteScore / u12Min*Bits override it")] string? u12Preset = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
         var thresholds = SpliceSitePredictor.U12TypingThresholds.Resolve(
-            u12MinSiteScore, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini);
+            u12MinSiteScore, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini, ParseU12Preset(u12Preset));
 
         var introns = SpliceSitePredictor
             .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, thresholds)
@@ -2399,7 +2410,11 @@ public class AnnotationTools
         [Description("splice_dp: minimum MaxEntScan score5 (bits) of a donor")] double minDonorScore = 0.0,
         [Description("splice_dp: minimum MaxEntScan score3 (bits) of an acceptor")] double minAcceptorScore = 0.0,
         [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = SpliceSitePredictor.DefaultDpIntronPenalty,
-        [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false)
+        [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false,
+        [Description("greedy only: U12 typing preset balanced (default) or strict (see predict_introns)")] string? u12Preset = null,
+        [Description("greedy only: minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the preset")] double? u12MinDonorBits = null,
+        [Description("greedy only: minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the preset")] double? u12MinBranchBits = null,
+        [Description("greedy only: only AU-AC and GU-AG introns can be typed U12")] bool u12RequireCompatibleTermini = true)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -2408,7 +2423,8 @@ public class AnnotationTools
         {
             case "greedy":
             {
-                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? SpliceSitePredictor.DefaultMinExonLength, minIntronLength, minScore);
+                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? SpliceSitePredictor.DefaultMinExonLength, minIntronLength, minScore,
+                    SpliceSitePredictor.U12TypingThresholds.Resolve(null, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini, ParseU12Preset(u12Preset)));
                 var exons = gs.Exons.Select(ToDto).ToList();
                 var introns = gs.Introns.Select(ToDto).ToList();
                 return new PredictGeneStructureResult(exons, introns, gs.SplicedSequence, gs.OverallScore);
@@ -2438,13 +2454,18 @@ public class AnnotationTools
         [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
         [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
-        [Description("Minimum length (nt) of the exons that define an event")] int minExonLength = 30)
+        [Description("Minimum length (nt) of the exons that define an event")] int minExonLength = 30,
+        [Description("U12 typing preset balanced (default) or strict (see predict_introns)")] string? u12Preset = null,
+        [Description("Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the preset")] double? u12MinDonorBits = null,
+        [Description("Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the preset")] double? u12MinBranchBits = null,
+        [Description("Only AU-AC and GU-AG introns can be typed U12")] bool u12RequireCompatibleTermini = true)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var events = SpliceSitePredictor
-            .DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength)
+            .DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength,
+                SpliceSitePredictor.U12TypingThresholds.Resolve(null, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini, ParseU12Preset(u12Preset)))
             .Select(t => new AlternativeSplicingEventDto(t.Type, t.Position, t.Description))
             .ToList();
         return new DetectAlternativeSplicingResult(events);

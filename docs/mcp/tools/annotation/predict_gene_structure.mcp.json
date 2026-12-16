@@ -20,7 +20,11 @@
       "minDonorScore": { "type": "number", "description": "splice_dp: minimum MaxEntScan score5 (bits)", "default": 0 },
       "minAcceptorScore": { "type": "number", "description": "splice_dp: minimum MaxEntScan score3 (bits)", "default": 0 },
       "intronPenalty": { "type": "number", "description": "splice_dp: bits subtracted per intron (tuned 12; MaxEntScan training prior 8.83)", "default": 12 },
-      "allowUtrIntrons": { "type": "boolean", "description": "splice_dp: also select 5'/3' UTR introns independently (no frame constraint)", "default": false }
+      "allowUtrIntrons": { "type": "boolean", "description": "splice_dp: also select 5'/3' UTR introns independently (no frame constraint)", "default": false },
+      "u12Preset": { "type": "string", "enum": ["balanced", "strict"], "description": "U12 typing preset: balanced (default; donor > 7 / branch > 0.75 bits, sensitivity 94%) or strict (donor > 9 / branch > 6 bits, sensitivity 78.9%, fewer U12-like decoys); explicit u12Min* values override it" },
+      "u12MinDonorBits": { "type": "number", "description": "Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the preset" },
+      "u12MinBranchBits": { "type": "number", "description": "Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the preset" },
+      "u12RequireCompatibleTermini": { "type": "boolean", "description": "Only AU-AC and GU-AG introns can be typed U12", "default": true }
     },
     "required": ["sequence"]
   },

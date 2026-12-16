@@ -1,0 +1,13 @@
+size	psi	variant	kill	killed_after_marker	kill_rc	second_rc	skipped	state_found	file_equal	sections_equal	resume_real	second_total_s	ref_total_s	verdict	note
+10m	on	t1-one-keep-concatenate	M:start	start	-9	0		no	True	True	True	3.087145466	2.706290723	ok	
+10m	on	t1-one-keep-first	M:start	start	-9	0		no	True	True	True	2.940031961	2.984912894	ok	
+10m	on	t1-one-keep-first	M:scanned	scanned	-9	0		no	True	True	True	2.458272991	2.984912894	ok	
+10m	on	t1-one-keep-concatenate	M:scanned	scanned	-9	0		no	True	True	True	2.993874825	2.706290723	ok	
+10m	on	t1-one-keep-first	M:created	created	-9	0		no	True	True	True	2.737397076	2.984912894	ok	
+10m	on	t1-one-keep-concatenate	M:created	created	-9	0		no	True	True	True	2.908786818	2.706290723	ok	
+10m	on	t1-one-keep-first	M:packed	packed	-9	0	packed	yes	True	True	True	2.554852923	2.984912894	ok	
+10m	on	t1-one-keep-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	2.622850269	2.706290723	ok	
+10m	on	t1-one-keep-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.767291901	2.984912894	ok	
+10m	on	t1-one-keep-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.903820957	2.706290723	ok	
+10m	on	t1-one-keep-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.650117539	2.984912894	ok	
+10m	on	t1-one-keep-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.71621685	2.706290723	ok	

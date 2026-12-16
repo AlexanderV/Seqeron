@@ -152,7 +152,7 @@ A measured baseline is recorded in the MFE benchmark fixture ([RnaSecondaryStruc
 
 **Not implemented:**
 
-- Pseudoknotted optima (the standard `O(n³)` DP recurrences are pseudoknot-free by construction); **users should rely on:** dedicated pseudoknot folders for that structure class.
+- Pseudoknotted optima inside the nested DP (`CalculateMfeStructure` / `PredictStructureMfe` are pseudoknot-free by construction); **users should rely on:** `PredictStructurePseudoknot` / `PredictStructurePseudoknotRecursive` (Pseudoknot_Prediction.md) for that structure class.
 - Comparative or consensus secondary-structure prediction; **users should rely on:** no current alternative in this class.
 
 ## 6. Edge Cases and Limitations

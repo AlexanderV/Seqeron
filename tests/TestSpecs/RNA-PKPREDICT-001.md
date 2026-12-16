@@ -88,6 +88,11 @@
 
 MCP: `Seqeron.Mcp.Analysis.Tests/RnaPseudoknotStructureTests.cs` (schema + binding), contract list updated.
 
+
+### 4.x Audit round 2, WP-J (R1, R2)
+
+`PredictStructurePseudoknot` / `PredictStructurePseudoknotRecursive` take an optional trailing `CancellationToken` (polled per DP span and per knot cell; `MinimumPseudoknotLayers` / `AssignMinimumPseudoknotLayers` per search node). The knot layer visits only the (i,k) / (l,j) with a valid helix (sorted lists + binary search) and only the columns with a finite V / K in the loop-segment minimum; pairless input returns the plain open-chain structure without allocating the knot tables. Tests: `RnaSecondaryStructure_SparseAndCancellation_Tests.cs` (SP-001 pseudoknot energies and structures on 14 inputs <= 80 nt, SP-003, CX-001..CX-003), see `RNA-MFE-001.md` section 4.6.
+
 ---
 
 ## 5. Audit of Existing Tests

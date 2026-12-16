@@ -228,4 +228,82 @@ public class SpliceSitePredictor_U12Typing_Tests
     }
 
     #endregion
+
+    #region Presets and explicit thresholds in all intron-based predictors (B11 F65)
+
+    // GU-AG intron whose donor window has 8.77 bits: above the balanced donor threshold (7.0), below the strict one (9.0).
+    private static readonly string WeakDonorGtAg = C(30) + "GUAUCCAUUUGA" + G(20) + "UUCCUUAAC" + G(12) + "AG" + C(30);
+
+    [Test]
+    public void FromPreset_BalancedIsDefault_StrictIsTheMeasuredStricterPoint_UndefinedThrows()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(U12TypingThresholds.FromPreset(U12TypingPreset.Balanced), Is.EqualTo(U12TypingThresholds.Default));
+            var strict = U12TypingThresholds.FromPreset(U12TypingPreset.Strict);
+            Assert.That(strict.DonorBits, Is.EqualTo(9.0));
+            Assert.That(strict.BranchBits, Is.EqualTo(6.0));
+            Assert.That(strict.RequireCompatibleTermini, Is.True);
+            Assert.Throws<ArgumentOutOfRangeException>(() => U12TypingThresholds.FromPreset((U12TypingPreset)99));
+        });
+    }
+
+    [Test]
+    public void Resolve_Preset_IsOverriddenBySiteScoreAndExplicitBits()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(U12TypingThresholds.Resolve(), Is.EqualTo(U12TypingThresholds.Default));
+            Assert.That(U12TypingThresholds.Resolve(preset: U12TypingPreset.Strict), Is.EqualTo(new U12TypingThresholds(9.0, 6.0)));
+            Assert.That(U12TypingThresholds.Resolve(donorBits: 8, preset: U12TypingPreset.Strict), Is.EqualTo(new U12TypingThresholds(8.0, 6.0)));
+            Assert.That(U12TypingThresholds.Resolve(minSiteScore: 0.5, preset: U12TypingPreset.Strict), Is.EqualTo(U12TypingThresholds.FromSiteScore(0.5)));
+        });
+    }
+
+    [Test]
+    public void Preset_Strict_DropsAWeakDonorU12Call_BalancedKeeps()
+    {
+        var balanced = U12TypingThresholds.FromPreset(U12TypingPreset.Balanced);
+        var strict = U12TypingThresholds.FromPreset(U12TypingPreset.Strict);
+        Assert.Multiple(() =>
+        {
+            Assert.That(U12DonorLogOdds("GTATCCATTTGA"), Is.EqualTo(8.774096725329906).Within(Tol));
+            Assert.That(TypeAt(WeakDonorGtAg, 30, balanced), Is.EqualTo(IntronType.U12));
+            Assert.That(TypeAt(WeakDonorGtAg, 30, strict), Is.Not.EqualTo(IntronType.U12));
+            Assert.That(TypeAt(AtAc, 30, strict), Is.EqualTo(IntronType.U12), "a strong U12 intron survives the strict preset");
+        });
+    }
+
+    [Test]
+    public void GeneStructure_WithThresholds_DefaultEqualsLegacy_StrictAndNoneChangeTyping()
+    {
+        string seq = C(40) + WeakDonorGtAg + C(40);
+        var legacy = PredictGeneStructure(seq, 30, 40, 0.5);
+        var viaDefault = PredictGeneStructure(seq, 30, 40, 0.5, U12TypingThresholds.Default);
+        var strict = PredictGeneStructure(seq, 30, 40, 0.5, U12TypingThresholds.FromPreset(U12TypingPreset.Strict));
+        var none = PredictGeneStructure(seq, 30, 40, 0.5, U12TypingThresholds.FromSiteScore(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(viaDefault.Introns.Select(i => (i.Start, i.End, i.Type)), Is.EqualTo(legacy.Introns.Select(i => (i.Start, i.End, i.Type))));
+            Assert.That(legacy.Introns.Any(i => i.Type == IntronType.U12), Is.True);
+            Assert.That(strict.Introns.Any(i => i.Type == IntronType.U12), Is.False);
+            Assert.That(none.Introns.Any(i => i.Type == IntronType.U12), Is.False);
+        });
+    }
+
+    [Test]
+    public void AlternativeSplicing_WithThresholds_DefaultEqualsLegacy()
+    {
+        string seq = C(40) + AtAc + C(40) + AtAc + C(40);
+        var legacy = DetectAlternativeSplicing(seq, 0.4, 40, 100000, 30).ToList();
+        var viaDefault = DetectAlternativeSplicing(seq, 0.4, 40, 100000, 30, U12TypingThresholds.Default).ToList();
+        var none = DetectAlternativeSplicing(seq, 0.4, 40, 100000, 30, U12TypingThresholds.FromSiteScore(1)).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(viaDefault, Is.EqualTo(legacy));
+            Assert.That(none.Count, Is.LessThanOrEqualTo(legacy.Count));
+        });
+    }
+
+    #endregion
 }

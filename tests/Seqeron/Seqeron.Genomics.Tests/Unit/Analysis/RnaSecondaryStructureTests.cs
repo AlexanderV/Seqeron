@@ -262,8 +262,18 @@ public class RnaSecondaryStructureTests
 
         // With minStemLength=3, should find structure
         var stemLoops3 = FindStemLoops(rna, minStemLength: 3, minLoopSize: 4).ToList();
-        Assert.That(stemLoops3, Is.Not.Empty, "Should find stems >= minStemLength");
+        // Exactly the two nested candidates closed by the outer G-C pair: the 3-bp stem with a 6-nt loop and the 4-bp stem with a 4-nt loop.
+        // Energies = ViennaRNA 2.7.2 eval_structure (NNDB-precision file, d2, 37 C): (((......))) -1.48, ((((....)))) -5.10 kcal/mol.
+        Assert.That(stemLoops3, Has.Count.EqualTo(2), "Should find stems >= minStemLength");
         Assert.That(stemLoops3.All(sl => sl.Stem.Length >= 3), Is.True);
+        var byStem = stemLoops3.OrderBy(sl => sl.Stem.Length).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(byStem.Select(sl => sl.DotBracketNotation), Is.EqualTo(new[] { "(((......)))", "((((....))))" }));
+            Assert.That(byStem.Select(sl => (sl.Start, sl.End)), Is.All.EqualTo((0, 11)));
+            Assert.That(byStem[0].TotalFreeEnergy, Is.EqualTo(-1.48).Within(1e-9));
+            Assert.That(byStem[1].TotalFreeEnergy, Is.EqualTo(-5.10).Within(1e-9));
+        });
     }
 
     /// <summary>
@@ -279,12 +289,20 @@ public class RnaSecondaryStructureTests
 
         // Exact match: minLoop=4, maxLoop=4
         var stemLoops4 = FindStemLoops(rna, minStemLength: 3, minLoopSize: 4, maxLoopSize: 4).ToList();
-        Assert.That(stemLoops4, Is.Not.Empty);
+        // Exactly one stem-loop: GGG/CCC stem (3 bp) around the 4-nt loop; energy = ViennaRNA eval_structure (((....))) -2.02 kcal/mol.
+        Assert.That(stemLoops4, Has.Count.EqualTo(1));
         Assert.That(stemLoops4.All(sl => sl.Loop.Size == 4), Is.True, "All loops should be exactly 4nt");
+        Assert.Multiple(() =>
+        {
+            Assert.That((stemLoops4[0].Start, stemLoops4[0].End), Is.EqualTo((0, 9)));
+            Assert.That(stemLoops4[0].Stem.Length, Is.EqualTo(3));
+            Assert.That(stemLoops4[0].DotBracketNotation, Is.EqualTo("(((....)))"));
+            Assert.That(stemLoops4[0].TotalFreeEnergy, Is.EqualTo(-2.02).Within(1e-9));
+        });
 
         // Exclude: minLoop=5, maxLoop=6 (4nt loop should not be found)
         var stemLoops56 = FindStemLoops(rna, minStemLength: 3, minLoopSize: 5, maxLoopSize: 6).ToList();
-        Assert.That(stemLoops56.Any(sl => sl.Loop.Size == 4), Is.False, "4nt loop should not be found with minLoop=5");
+        Assert.That(stemLoops56, Is.Empty, "4nt loop should not be found with minLoop=5 (a 3-bp stem + 5-nt loop needs 11 nt)");
     }
 
     /// <summary>
@@ -446,8 +464,9 @@ public class RnaSecondaryStructureTests
         // Loop of exactly 3 nucleotides (biological minimum)
         double energy = CalculateHairpinLoopEnergy("AAA", 'G', 'C');
 
-        Assert.That(energy, Is.GreaterThan(0),
-            "Hairpin loop initiation energy should be positive (destabilizing)");
+        // Turner 2004 3-nt hairpin initiation 5.4 kcal/mol (no terminal mismatch for 3 nt); ViennaRNA 2.7.2 eval_hp_loop(GAAAC) = 5.40.
+        Assert.That(energy, Is.EqualTo(5.4).Within(1e-9),
+            "Hairpin loop initiation energy of a 3-nt loop (destabilizing)");
     }
 
     /// <summary>
@@ -467,11 +486,12 @@ public class RnaSecondaryStructureTests
 
         Assert.Multiple(() =>
         {
-            // All loop initiation energies should be positive (destabilizing)
-            Assert.That(energy3, Is.GreaterThan(0), "3nt loop should be positive");
-            Assert.That(energy4, Is.GreaterThan(0), "4nt loop should be positive");
-            Assert.That(energy5, Is.GreaterThan(0), "5nt loop should be positive");
-            Assert.That(energy6, Is.GreaterThan(0), "6nt loop should be positive");
+            // Loop energies for G-C closed poly-A loops = initiation (5.4/5.6/5.7/5.4) + terminal mismatch (none for 3 nt; GC closure with A.A: -1.1/-1.1/-1.1);
+            // ViennaRNA 2.7.2 eval_hp_loop (NNDB-precision file, d2): 5.40, 4.50, 4.60, 4.30 kcal/mol.
+            Assert.That(energy3, Is.EqualTo(5.4).Within(1e-9), "3nt loop");
+            Assert.That(energy4, Is.EqualTo(4.5).Within(1e-9), "4nt loop");
+            Assert.That(energy5, Is.EqualTo(4.6).Within(1e-9), "5nt loop");
+            Assert.That(energy6, Is.EqualTo(4.3).Within(1e-9), "6nt loop");
         });
     }
 
@@ -542,8 +562,10 @@ public class RnaSecondaryStructureTests
 
         Assert.That(gcMfe, Is.LessThan(auMfe),
             "GC hairpin should be more negative than AU hairpin of same geometry");
-        Assert.That(auMfe, Is.GreaterThanOrEqualTo(0).Or.LessThan(0),
-            "AU MFE should be computable (no crash)");
+        // ViennaRNA 2.7.2 fold (NNDB-precision file, d2, 37 C): AAUAAAUUU has no stable structure (open chain, 0.00);
+        // GGGAAACCC folds to (((...))) at -1.12 kcal/mol.
+        Assert.That(auMfe, Is.EqualTo(0.0).Within(1e-9), "AU hairpin: open chain is optimal");
+        Assert.That(gcMfe, Is.EqualTo(-1.12).Within(1e-9));
     }
 
     /// <summary>
@@ -556,9 +578,10 @@ public class RnaSecondaryStructureTests
         // Sequence with potential bulge: GCAGCAAAAGCGC (extra A creates bulge)
         double mfe = CalculateMinimumFreeEnergy("GCAGCAAAAGCGC");
 
-        // Should still compute without error and give negative energy
-        Assert.That(mfe, Is.LessThan(0),
-            "Sequence with bulge potential should still yield stable structure");
+        // ViennaRNA 2.7.2 fold (NNDB-precision file, d2): ((.((....)))) = -1.30 kcal/mol (1-nt bulge between the G-C pairs)
+        Assert.That(mfe, Is.EqualTo(-1.30).Within(1e-9),
+            "Sequence with bulge potential: exact Vienna MFE");
+        Assert.That(CalculateMfeStructure("GCAGCAAAAGCGC").DotBracket, Is.EqualTo("((.((....))))"));
     }
 
     /// <summary>
@@ -1286,6 +1309,9 @@ public class RnaSecondaryStructureTests
         var structure = PredictStructure(rna);
 
         Assert.That(ValidateDotBracket(structure.DotBracket), Is.True);
+        // Exact: the 4-bp G/C stem closing AAAA; energy = ViennaRNA eval_structure / fold ((((....)))) = -5.28 kcal/mol (d2, 37 C).
+        Assert.That(structure.DotBracket, Is.EqualTo("((((....))))"));
+        Assert.That(structure.MinimumFreeEnergy, Is.EqualTo(-5.28).Within(1e-9));
     }
 
     [Test]
@@ -1501,6 +1527,10 @@ public class RnaSecondaryStructureTests
             Assert.That(structure.Sequence, Has.Length.EqualTo(trna.Length));
             Assert.That(structure.DotBracket, Has.Length.EqualTo(trna.Length));
             Assert.That(ValidateDotBracket(structure.DotBracket), Is.True);
+            // Stem-loop assembly (no multiloops): three stem-loops in the exterior loop; energy of that structure = ViennaRNA eval_structure -15.54 kcal/mol
+            // (the global MFE fold is more stable, -22.4: PredictStructure is the stem-loop-restricted optimum, see its remarks).
+            Assert.That(structure.DotBracket, Is.EqualTo(".........((((........)))).(((((.......))))).....(((((.......)))))........"));
+            Assert.That(structure.MinimumFreeEnergy, Is.EqualTo(-15.54).Within(1e-9));
         });
     }
 

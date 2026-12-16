@@ -22,7 +22,7 @@ though there were no backbone break (NNDB "Coaxial Stacking" §8.2; §8.4 exampl
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L893](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L893)
+- Source: [RnaSecondaryStructure.cs#L890](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L890)
 
 ## Input Schema
 

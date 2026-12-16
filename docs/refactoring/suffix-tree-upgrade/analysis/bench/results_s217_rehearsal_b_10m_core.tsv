@@ -1,0 +1,358 @@
+size	psi	variant	kill	killed_after_marker	kill_rc	second_rc	skipped	state_found	file_equal	sections_equal	resume_real	second_total_s	ref_total_s	verdict	note
+10m	off	t1-one-keep-first	M:start	start	-9	0		no	True	True	True	2.403165987	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:start	start	-9	0		no	True	True	True	2.516427597	2.878757429	ok	
+10m	off	t1-one-keep-first	M:scanned	scanned	-9	0		no	True	True	True	2.552665291	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:scanned	scanned	-9	0		no	True	True	True	2.709579877	2.878757429	ok	
+10m	off	t1-one-keep-first	M:created	created	-9	0		no	True	True	True	2.400161995	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:created	created	-9	0		no	True	True	True	2.479593527	2.878757429	ok	
+10m	off	t1-one-keep-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	2.558478149	2.878757429	ok	
+10m	off	t1-one-keep-first	M:packed	packed	-9	0	packed	yes	True	True	True	2.80081278	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.408825533	2.878757429	ok	
+10m	off	t1-one-keep-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.48200352	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.681323789	2.878757429	ok	
+10m	off	t1-one-keep-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.880268401	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	3.398024158	2.878757429	ok	
+10m	off	t1-one-keep-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	3.433005234	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	2.595482841	2.878757429	ok	
+10m	off	t1-one-keep-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	3.028600354	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	2.044170602	2.878757429	ok	
+10m	off	t1-one-keep-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	2.086934211	3.040823121	ok	
+10m	off	t1-one-keep-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.948578136	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	2.394753304	2.878757429	ok	
+10m	off	t1-one-keep-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.854547752	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.959382371	2.878757429	ok	
+10m	off	t1-one-keep-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	2.099522351	2.878757429	ok	
+10m	off	t1-one-keep-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	2.482794428	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.211324657	2.878757429	ok	
+10m	off	t1-one-keep-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.304607272	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.231875292	2.878757429	ok	
+10m	off	t1-one-keep-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.264414799	3.040823121	ok	
+10m	off	t1-one-keep-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.426258535	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	1.160183333	2.878757429	ok	
+10m	off	t1-one-keep-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.25709922	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.245407342	2.878757429	ok	
+10m	off	t1-one-keep-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.232773796	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.258256008	2.878757429	ok	
+10m	off	t1-one-keep-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.227756064	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.235565105	2.878757429	ok	
+10m	off	t1-one-keep-concatenate	T:scan25	start	-9	0		no	True	True	True	2.472485818	2.878757429	ok	
+10m	off	t1-one-keep-first	T:scan25	start	-9	0		no	True	True	True	2.807830867	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	T:scan75	start	-9	0		no	True	True	True	2.432606977	2.878757429	ok	
+10m	off	t1-one-keep-first	T:scan75	start	-9	0		no	True	True	True	3.169094168	3.040823121	ok	
+10m	off	t1-one-keep-concatenate	T:pack50	created	-9	0		no	True	True	True	2.610492966	2.878757429	ok	
+10m	off	t1-one-keep-first	T:pack50	created	-9	0		no	True	True	True	2.783808777	3.040823121	ok	
+10m	off	t1-one-reject-concatenate	M:start	start	-9	0		no	True	True	True	2.137302131	2.146914116	ok	
+10m	off	t1-one-reject-first	M:start	start	-9	0		no	True	True	True	2.386086271	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:scanned	scanned	-9	0		no	True	True	True	2.286800238	2.146914116	ok	
+10m	off	t1-one-reject-first	M:scanned	scanned	-9	0		no	True	True	True	2.487670273	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:created	created	-9	0		no	True	True	True	2.481500964	2.146914116	ok	
+10m	off	t1-one-reject-first	M:created	created	-9	0		no	True	True	True	2.578095268	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	2.624329531	2.146914116	ok	
+10m	off	t1-one-reject-first	M:packed	packed	-9	0	packed	yes	True	True	True	2.66938383	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.754518156	2.146914116	ok	
+10m	off	t1-one-reject-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.300100346	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.611704248	2.146914116	ok	
+10m	off	t1-one-reject-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.605223191	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.743389045	2.146914116	ok	
+10m	off	t1-one-reject-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.637866607	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	1.680635482	2.146914116	ok	
+10m	off	t1-one-reject-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	2.401151022	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.807519918	2.146914116	ok	
+10m	off	t1-one-reject-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	2.019371611	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	2.124940828	2.146914116	ok	
+10m	off	t1-one-reject-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.912276156	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.943999706	2.146914116	ok	
+10m	off	t1-one-reject-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	2.048812488	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	2.239114962	2.146914116	ok	
+10m	off	t1-one-reject-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	1.819841725	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.297395702	2.146914116	ok	
+10m	off	t1-one-reject-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.310382425	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.257652996	2.146914116	ok	
+10m	off	t1-one-reject-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.277188803	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.262379815	2.146914116	ok	
+10m	off	t1-one-reject-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.339342569	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.327254249	2.146914116	ok	
+10m	off	t1-one-reject-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.274833486	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.328851475	2.146914116	ok	
+10m	off	t1-one-reject-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.337211989	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.282272211	2.146914116	ok	
+10m	off	t1-one-reject-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.327276564	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	T:scan25	start	-9	0		no	True	True	True	3.134215491	2.146914116	ok	
+10m	off	t1-one-reject-first	T:scan25	start	-9	0		no	True	True	True	2.575777225	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	T:scan75	start	-9	0		no	True	True	True	2.651761909	2.146914116	ok	
+10m	off	t1-one-reject-first	T:scan75	start	-9	0		no	True	True	True	2.745060403	2.21896176	ok	
+10m	off	t1-one-reject-concatenate	T:pack50	created	-9	0		no	True	True	True	2.94364357	2.146914116	ok	
+10m	off	t1-one-reject-first	T:pack50	created	-9	0		no	True	True	True	3.032639854	2.21896176	ok	
+10m	off	t1-many-keep-first	M:start	start	-9	0		no	True	True	True	0.29613882	0.371359398	ok	
+10m	off	t1-many-keep-first	M:scanned	scanned	-9	0		no	True	True	True	0.171942141	0.371359398	ok	
+10m	off	t1-many-keep-first	M:created	created	-9	0		no	True	True	True	0.212261457	0.371359398	ok	
+10m	off	t1-many-keep-first	M:packed	packed	-9	0	packed	yes	True	True	True	0.213870114	0.371359398	ok	
+10m	off	t1-many-keep-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	0.177640408	0.371359398	ok	
+10m	off	t1-many-keep-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	0.42004176	0.371359398	ok	
+10m	off	t1-many-keep-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	0.213804551	0.371359398	ok	
+10m	off	t1-many-keep-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	0.254023233	0.371359398	ok	
+10m	off	t1-many-keep-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	0.268094224	0.371359398	ok	
+10m	off	t1-many-keep-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	0.185475841	0.371359398	ok	
+10m	off	t1-many-keep-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	0.164708552	0.371359398	ok	
+10m	off	t1-many-keep-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	0.259163732	0.371359398	ok	
+10m	off	t1-many-keep-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.100139581	0.371359398	ok	
+10m	off	t1-many-keep-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.078859617	0.371359398	ok	
+10m	off	t1-many-keep-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.08914851	0.371359398	ok	
+10m	off	t1-many-keep-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.104055725	0.371359398	ok	
+10m	off	t1-many-keep-concatenate	M:start	start	-9	0		no	True	True	True	2.883832684	3.407604201	ok	
+10m	off	t1-many-keep-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.134752698	0.371359398	ok	
+10m	off	t1-many-keep-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.100858623	0.371359398	ok	
+10m	off	t1-many-keep-first	T:scan25	start	-9	0		no	True	True	True	0.307214685	0.371359398	ok	
+10m	off	t1-many-keep-first	T:scan75	start	-9	0		no	True	True	True	0.183893084	0.371359398	ok	
+10m	off	t1-many-keep-first	T:pack50	created	-9	0		no	True	True	True	0.231905804	0.371359398	ok	
+10m	off	t1-many-keep-concatenate	M:scanned	scanned	-9	0		no	True	True	True	2.851698392	3.407604201	ok	
+10m	off	t1-many-keep-concatenate	M:created	created	-9	0		no	True	True	True	2.804341373	3.407604201	ok	
+10m	off	t1-many-keep-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	2.772679305	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:start	start	-9	0		no	True	True	True	2.635556525	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.61737213	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:scanned	scanned	-9	0		no	True	True	True	2.561528975	2.370524005	ok	
+10m	off	t1-many-reject-concatenate	M:created	created	-9	0		no	True	True	True	2.412087949	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.76314689	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	2.367216601	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.597490185	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.226045776	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	1.462382102	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.474620752	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.598533765	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.282411043	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.650342672	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	1.5634882	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.488792297	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.74514164	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	1.763099852	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.772784193	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.251662495	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.653852808	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.264366752	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	1.802969494	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.255784487	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.404992722	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.255078141	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.22499937	2.370524005	ok	
+10m	off	t1-many-reject-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.240219902	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.233227976	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.225078965	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.238113295	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.254678484	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	T:scan25	start	-9	0		no	True	True	True	3.420999936	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.30163193	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	T:scan75	start	-9	0		no	True	True	True	3.775333124	3.407604201	ok	
+10m	off	t1-many-reject-concatenate	T:scan25	start	-9	0		no	True	True	True	3.098946403	2.370524005	ok	
+10m	off	t1-many-keep-concatenate	T:pack50	created	-9	0		no	True	True	True	3.723945002	3.407604201	ok	
+10m	off	t1-many-reject-first	M:start	start	-9	0		no	True	True	True	0.180586847	0.224046066	ok	
+10m	off	t1-many-reject-first	M:scanned	scanned	-9	0		no	True	True	True	0.189833585	0.224046066	ok	
+10m	off	t1-many-reject-first	M:created	created	-9	0		no	True	True	True	0.159713875	0.224046066	ok	
+10m	off	t1-many-reject-first	M:packed	packed	-9	0	packed	yes	True	True	True	0.187441962	0.224046066	ok	
+10m	off	t1-many-reject-concatenate	T:scan75	start	-9	0		no	True	True	True	2.989597434	2.370524005	ok	
+10m	off	t1-many-reject-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	0.192819679	0.224046066	ok	
+10m	off	t1-many-reject-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	0.253248391	0.224046066	ok	
+10m	off	t1-many-reject-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	0.506289678	0.224046066	ok	
+10m	off	t1-many-reject-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	0.223005016	0.224046066	ok	
+10m	off	t1-many-reject-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	0.169977251	0.224046066	ok	
+10m	off	t1-many-reject-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	0.203545356	0.224046066	ok	
+10m	off	t1-many-reject-concatenate	T:pack50	created	-9	0		no	True	True	True	3.233680703	2.370524005	ok	
+10m	off	t1-many-reject-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	0.168453227	0.224046066	ok	
+10m	off	t1-many-reject-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	0.18341179	0.224046066	ok	
+10m	off	t1-many-reject-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.194858873	0.224046066	ok	
+10m	off	t1-many-reject-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.111559429	0.224046066	ok	
+10m	off	t1-many-reject-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.105444314	0.224046066	ok	
+10m	off	t1-many-reject-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.116329272	0.224046066	ok	
+10m	off	t1-many-reject-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.184034399	0.224046066	ok	
+10m	off	t1-many-reject-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.101596073	0.224046066	ok	
+10m	off	t1-many-reject-first	T:scan25	start	-9	0		no	True	True	True	0.241481816	0.224046066	ok	
+10m	off	t1-many-reject-first	T:scan75	start	-9	0		no	True	True	True	0.311151402	0.224046066	ok	
+10m	off	t1-many-reject-first	T:pack50	created	-9	0		no	True	True	True	0.179439495	0.224046066	ok	
+10m	off	t0-one-keep-concatenate	M:start	start	-9	0		no	True	True	True	3.187238012	3.55450502	ok	
+10m	off	t0-one-keep-concatenate	M:scanned	scanned	-9	0		no	True	True	True	3.524654849	3.55450502	ok	
+10m	off	t0-one-keep-first	M:start	start	-9	0		no	True	True	True	2.988619498	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:created	created	-9	0		no	True	True	True	2.862210689	3.55450502	ok	
+10m	off	t0-one-keep-first	M:scanned	scanned	-9	0		no	True	True	True	2.934444964	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	3.267039255	3.55450502	ok	
+10m	off	t0-one-keep-first	M:created	created	-9	0		no	True	True	True	3.074079649	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.600398526	3.55450502	ok	
+10m	off	t0-one-keep-first	M:packed	packed	-9	0	packed	yes	True	True	True	3.070404538	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.871996398	3.55450502	ok	
+10m	off	t0-one-keep-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.973652228	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	3.204173745	3.55450502	ok	
+10m	off	t0-one-keep-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.992452027	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	2.053111522	3.55450502	ok	
+10m	off	t0-one-keep-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	3.156077374	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.823522694	3.55450502	ok	
+10m	off	t0-one-keep-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	1.939400305	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.914064198	3.55450502	ok	
+10m	off	t0-one-keep-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.79497191	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.957461348	3.55450502	ok	
+10m	off	t0-one-keep-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.430874537	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	1.433985266	3.55450502	ok	
+10m	off	t0-one-keep-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.769894612	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.320788795	3.55450502	ok	
+10m	off	t0-one-keep-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	1.960337749	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.279609296	3.55450502	ok	
+10m	off	t0-one-keep-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.342867568	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.268730759	3.55450502	ok	
+10m	off	t0-one-keep-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.250920015	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.224634409	3.55450502	ok	
+10m	off	t0-one-keep-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.263812253	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.297261777	3.55450502	ok	
+10m	off	t0-one-keep-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.254704434	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.26417396	3.55450502	ok	
+10m	off	t0-one-keep-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.29772658	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	T:scan25	start	-9	0		no	True	True	True	2.880105139	3.55450502	ok	
+10m	off	t0-one-keep-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.334512131	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	T:scan75	start	-9	0		no	True	True	True	3.027823569	3.55450502	ok	
+10m	off	t0-one-keep-first	T:scan25	start	-9	0		no	True	True	True	2.946506556	2.972643266	ok	
+10m	off	t0-one-keep-concatenate	T:pack50	created	-9	0		no	True	True	True	3.080398461	3.55450502	ok	
+10m	off	t0-one-keep-first	T:scan75	start	-9	0		no	True	True	True	3.106114096	2.972643266	ok	
+10m	off	t0-one-keep-first	T:pack50	created	-9	0		no	True	True	True	2.806191616	2.972643266	ok	
+10m	off	t0-one-reject-concatenate	M:start	start	-9	0		no	True	True	True	2.943125449	2.642176352	ok	
+10m	off	t0-one-reject-concatenate	M:scanned	scanned	-9	0		no	True	True	True	2.73336327	2.642176352	ok	
+10m	off	t0-one-reject-first	M:start	start	-9	0		no	True	True	True	3.08655141	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:created	created	-9	0		no	True	True	True	2.513770764	2.642176352	ok	
+10m	off	t0-one-reject-first	M:scanned	scanned	-9	0		no	True	True	True	2.420871766	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	2.98119072	2.642176352	ok	
+10m	off	t0-one-reject-first	M:created	created	-9	0		no	True	True	True	2.814740731	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.811008174	2.642176352	ok	
+10m	off	t0-one-reject-first	M:packed	packed	-9	0	packed	yes	True	True	True	2.2886679	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.620014676	2.642176352	ok	
+10m	off	t0-one-reject-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.754737373	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	4.933093543	2.642176352	ok	
+10m	off	t0-one-reject-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	4.283807208	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	2.185139523	2.642176352	ok	
+10m	off	t0-one-reject-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.738688845	2.709452334	ok	
+10m	off	t0-one-reject-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	1.947425341	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	2.184038923	2.642176352	ok	
+10m	off	t0-one-reject-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	2.382552267	2.642176352	ok	
+10m	off	t0-one-reject-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.80889636	2.709452334	ok	
+10m	off	t0-one-reject-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.887222288	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	2.492784312	2.642176352	ok	
+10m	off	t0-one-reject-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	2.131756131	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	2.090670941	2.642176352	ok	
+10m	off	t0-one-reject-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	2.278832737	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.362167704	2.642176352	ok	
+10m	off	t0-one-reject-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.327724519	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.297941126	2.642176352	ok	
+10m	off	t0-one-reject-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.225647108	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.231272272	2.642176352	ok	
+10m	off	t0-one-reject-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.338867513	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.249712184	2.642176352	ok	
+10m	off	t0-one-reject-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.277914701	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.268805571	2.642176352	ok	
+10m	off	t0-one-reject-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.292394665	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.370664797	2.642176352	ok	
+10m	off	t0-one-reject-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.237815618	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	T:scan25	start	-9	0		no	True	True	True	2.775686399	2.642176352	ok	
+10m	off	t0-one-reject-first	T:scan25	start	-9	0		no	True	True	True	2.919657149	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	T:scan75	start	-9	0		no	True	True	True	2.510753653	2.642176352	ok	
+10m	off	t0-one-reject-first	T:scan75	start	-9	0		no	True	True	True	2.562773102	2.709452334	ok	
+10m	off	t0-one-reject-concatenate	T:pack50	created	-9	0		no	True	True	True	2.826244036	2.642176352	ok	
+10m	off	t0-one-reject-first	T:pack50	created	-9	0		no	True	True	True	2.899677478	2.709452334	ok	
+10m	off	t0-many-keep-first	M:start	start	-9	0		no	True	True	True	0.191609242	0.20470909	ok	
+10m	off	t0-many-keep-first	M:scanned	scanned	-9	0		no	True	True	True	0.155734602	0.20470909	ok	
+10m	off	t0-many-keep-first	M:created	created	-9	0		no	True	True	True	0.177292804	0.20470909	ok	
+10m	off	t0-many-keep-first	M:packed	packed	-9	0	packed	yes	True	True	True	0.227009929	0.20470909	ok	
+10m	off	t0-many-keep-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	0.330414522	0.20470909	ok	
+10m	off	t0-many-keep-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	0.273784985	0.20470909	ok	
+10m	off	t0-many-keep-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	0.212494262	0.20470909	ok	
+10m	off	t0-many-keep-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	0.164042342	0.20470909	ok	
+10m	off	t0-many-keep-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	0.152519271	0.20470909	ok	
+10m	off	t0-many-keep-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	0.303009425	0.20470909	ok	
+10m	off	t0-many-keep-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	0.22367624	0.20470909	ok	
+10m	off	t0-many-keep-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	0.148589225	0.20470909	ok	
+10m	off	t0-many-keep-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.113925431	0.20470909	ok	
+10m	off	t0-many-keep-concatenate	M:start	start	-9	0		no	True	True	True	3.076200864	3.030121491	ok	
+10m	off	t0-many-keep-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.083053172	0.20470909	ok	
+10m	off	t0-many-keep-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.088990748	0.20470909	ok	
+10m	off	t0-many-keep-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.101773019	0.20470909	ok	
+10m	off	t0-many-keep-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.146041256	0.20470909	ok	
+10m	off	t0-many-keep-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.12425248	0.20470909	ok	
+10m	off	t0-many-keep-first	T:scan25	start	-9	0		no	True	True	True	0.178164294	0.20470909	ok	
+10m	off	t0-many-keep-first	T:scan75	start	-9	0		no	True	True	True	0.170428367	0.20470909	ok	
+10m	off	t0-many-keep-first	T:pack50	created	-9	0		no	True	True	True	0.156053815	0.20470909	ok	
+10m	off	t0-many-keep-concatenate	M:scanned	scanned	-9	0		no	True	True	True	3.187284304	3.030121491	ok	
+10m	off	t0-many-keep-concatenate	M:created	created	-9	0		no	True	True	True	3.472960785	3.030121491	ok	
+10m	off	t0-many-keep-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	3.08940992	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:start	start	-9	0		no	True	True	True	3.232419341	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	3.138553872	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:scanned	scanned	-9	0		no	True	True	True	3.435951007	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	3.444009551	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:created	created	-9	0		no	True	True	True	2.736244157	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.528147181	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:packed	packed	-9	0	packed	yes	True	True	True	2.381616814	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	1.7758116	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:ph1	ph1	-9	0	packed	yes	True	True	True	2.427224152	3.107453161	ok	
+10m	off	t0-many-reject-concatenate	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.5661052	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.90871051	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.513012026	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	2.060038154	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	2.264156427	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	2.271928424	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.952588588	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	2.244290261	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.905198546	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.268497065	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.7240467	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.266426971	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:b3	b3	-9	0	packed,sa	yes	True	True	True	2.122567198	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.270976729	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.269396356	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.261876295	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.416950931	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.270581026	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.307211059	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.248243356	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.261816624	3.107453161	ok	
+10m	off	t0-many-reject-concatenate	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.261530146	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	T:scan25	start	-9	0		no	True	True	True	3.652352753	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.310526211	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	T:scan75	start	-9	0		no	True	True	True	3.009953653	3.030121491	ok	
+10m	off	t0-many-reject-concatenate	T:scan25	start	-9	0		no	True	True	True	3.099587408	3.107453161	ok	
+10m	off	t0-many-keep-concatenate	T:pack50	created	-9	0		no	True	True	True	3.188705241	3.030121491	ok	
+10m	off	t0-many-reject-first	M:start	start	-9	0		no	True	True	True	0.244676307	0.243087515	ok	
+10m	off	t0-many-reject-first	M:scanned	scanned	-9	0		no	True	True	True	0.2061652	0.243087515	ok	
+10m	off	t0-many-reject-first	M:created	created	-9	0		no	True	True	True	0.215993509	0.243087515	ok	
+10m	off	t0-many-reject-first	M:packed	packed	-9	0	packed	yes	True	True	True	0.173539047	0.243087515	ok	
+10m	off	t0-many-reject-concatenate	T:scan75	start	-9	0		no	True	True	True	2.700460562	3.107453161	ok	
+10m	off	t0-many-reject-first	M:ph1	ph1	-9	0	packed	yes	True	True	True	0.330599727	0.243087515	ok	
+10m	off	t0-many-reject-first	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	0.332165744	0.243087515	ok	
+10m	off	t0-many-reject-first	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	0.245557159	0.243087515	ok	
+10m	off	t0-many-reject-first	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	0.181908713	0.243087515	ok	
+10m	off	t0-many-reject-first	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	0.217171735	0.243087515	ok	
+10m	off	t0-many-reject-first	M:b1	b1	-9	0	packed,sa	yes	True	True	True	0.163371186	0.243087515	ok	
+10m	off	t0-many-reject-concatenate	T:pack50	created	-9	0		no	True	True	True	2.783533858	3.107453161	ok	
+10m	off	t0-many-reject-first	M:b2	b2	-9	0	packed,sa	yes	True	True	True	0.158141812	0.243087515	ok	
+10m	off	t0-many-reject-first	M:b3	b3	-9	0	packed,sa	yes	True	True	True	0.148726409	0.243087515	ok	
+10m	off	t0-many-reject-first	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.179499249	0.243087515	ok	
+10m	off	t0-many-reject-first	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.086665264	0.243087515	ok	
+10m	off	t0-many-reject-first	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.097773474	0.243087515	ok	
+10m	off	t0-many-reject-first	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.113594761	0.243087515	ok	
+10m	off	t0-many-reject-first	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.126720359	0.243087515	ok	
+10m	off	t0-many-reject-first	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.318621681	0.243087515	ok	
+10m	off	t0-many-reject-first	T:scan25	start	-9	0		no	True	True	True	0.273365242	0.243087515	ok	
+10m	off	t0-many-reject-first	T:scan75	start	-9	0		no	True	True	True	0.226389036	0.243087515	ok	
+10m	off	t0-many-reject-first	T:pack50	created	-9	0		no	True	True	True	0.351532689	0.243087515	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:start	start	-9	0		no	True	True	True	2.792171451	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:scanned	scanned	-9	0		no	True	True	True	2.738940525	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:created	created	-9	0		no	True	True	True	2.80490129	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:packed	packed	-9	0	packed	yes	True	True	True	2.751793543	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:ph1	ph1	-9	0	packed	yes	True	True	True	3.17959465	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:rank-written	rank-written	-9	0	packed	yes	True	True	True	2.796005402	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:ph23	ph23	-9	0	packed,ranks	yes	True	True	True	2.120270394	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:sa-built	sa-built	-9	0	packed,sa	yes	True	True	True	1.255924951	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:lcp-placed	lcp-placed	-9	0	packed,sa	yes	True	True	True	1.266821478	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:b1	b1	-9	0	packed,sa	yes	True	True	True	1.548211377	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:b2	b2	-9	0	packed,sa	yes	True	True	True	1.580813409	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:b3	b3	-9	0	packed,sa	yes	True	True	True	1.525036379	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:lcp-child-built	lcp-child-built	-9	0	packed,sa,lcp	yes	True	True	True	0.162683084	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:info-written	info-written	-9	0	packed,sa,lcp	yes	True	True	True	0.180776682	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:checksummed	checksummed	-9	0	packed,sa,lcp	yes	True	True	True	0.177726646	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:header-written	header-written	-9	0	packed,sa,lcp	yes	True	True	True	0.155615174	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:header-synced	header-synced	-9	0	packed,sa,lcp	yes	True	True	True	0.248579138	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	M:magic-written	magic-written	-9	0	packed,sa,lcp	yes	True	True	True	0.212918218	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	T:scan25	start	-9	0		no	True	True	True	2.49798046	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	T:scan75	start	-9	0		no	True	True	True	2.814861585	3.464760381	ok	
+10m	off	t1-many-keep-concatenate-nocf	T:pack50	created	-9	0		no	True	True	True	2.44956857	3.464760381	ok	

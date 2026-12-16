@@ -1318,7 +1318,19 @@ public static partial class SpliceSitePredictor
         string sequence,
         int minExonLength = DefaultMinExonLength,
         int minIntronLength = 60,
-        double minScore = 0.5)
+        double minScore = 0.5) =>
+        PredictGeneStructure(sequence, minExonLength, minIntronLength, minScore, U12TypingThresholds.Default);
+
+    /// <summary>
+    /// <see cref="PredictGeneStructure(string, int, int, double)"/> with explicit U12 typing thresholds
+    /// (<see cref="U12TypingThresholds.Default"/>, <see cref="U12TypingThresholds.FromPreset"/> or custom bits).
+    /// </summary>
+    public static GeneStructure PredictGeneStructure(
+        string sequence,
+        int minExonLength,
+        int minIntronLength,
+        double minScore,
+        U12TypingThresholds u12Thresholds)
     {
         if (string.IsNullOrEmpty(sequence))
         {
@@ -1331,7 +1343,7 @@ public static partial class SpliceSitePredictor
 
         string upper = SequenceCase.ToUpperRna(sequence);
 
-        var scan = ScanIntrons(upper, minIntronLength, 100000, minScore, U12TypingThresholds.Default);
+        var scan = ScanIntrons(upper, minIntronLength, 100000, minScore, u12Thresholds);
         var selectedIntrons = SelectNonOverlappingIntrons(scan.Candidates, upper.Length, Math.Max(1, minExonLength))
             .Select(scan.Materialize).ToList();
         var exons = DeriveExons(upper, selectedIntrons);
@@ -1469,14 +1481,28 @@ public static partial class SpliceSitePredictor
         double minScore,
         int minIntronLength,
         int maxIntronLength,
-        int minExonLength)
+        int minExonLength) =>
+        DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength,
+            U12TypingThresholds.Default);
+
+    /// <summary>
+    /// <see cref="DetectAlternativeSplicing(string, double, int, int, int)"/> with explicit U12 typing thresholds
+    /// (<see cref="U12TypingThresholds.Default"/>, <see cref="U12TypingThresholds.FromPreset"/> or custom bits).
+    /// </summary>
+    public static IEnumerable<(string Type, int Position, string Description)> DetectAlternativeSplicing(
+        string sequence,
+        double minScore,
+        int minIntronLength,
+        int maxIntronLength,
+        int minExonLength,
+        U12TypingThresholds u12Thresholds)
     {
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<(string, int, string)>();
 
         string upper = SequenceCase.ToUpperRna(sequence);
         int minExon = Math.Max(1, minExonLength);
-        var scan = ScanIntrons(upper, minIntronLength, maxIntronLength, minScore, U12TypingThresholds.Default);
+        var scan = ScanIntrons(upper, minIntronLength, maxIntronLength, minScore, u12Thresholds);
         var candidates = scan.Candidates;
         var reference = SelectNonOverlappingIntrons(candidates, upper.Length, minExon);
 

@@ -80,7 +80,7 @@ def build_section(runroot):
         rc = num(read_text(os.path.join(runroot, f'build.{k}.rc')).strip(), int)
         samp = read_json(os.path.join(runroot, f'build.{k}.sampler.json')) or {}
         att = {'exit_code': rc if rc is not None else -1, 'total_s': value(r, 'total_s'), 'wall_s': value(r, 'wall_s') or num(read_text(os.path.join(runroot, f'build.{k}.wall_s')).strip()),
-               'skipped': (r.get('skipped') or ('', '', ''))[0], 'state_found': (r.get('state_found') or ('', '', ''))[0], 'rssanon_in_process_mb': value(r, 'rssanon_peak_mb'),
+               'skipped': r['skipped'][0] if 'skipped' in r else None, 'state_found': r['state_found'][0] if 'state_found' in r else None, 'rssanon_in_process_mb': value(r, 'rssanon_peak_mb'),
                'rssanon_external_mb': samp.get('rssanon_peak_mb'), 'samples': samp.get('samples'), 'rssanon_phase_mb': {p: value(r, f'rssanon_{p}_mb') for p in ('ph0', 'ph1', 'ph23', 'ph45', 'ph6', 'seal') if f'rssanon_{p}_mb' in r}}
         attempts.append(att)
         for p in PHASES:
