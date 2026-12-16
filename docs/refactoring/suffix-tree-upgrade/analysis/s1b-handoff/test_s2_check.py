@@ -754,6 +754,15 @@ class ResumeTests(Base):
         self.failing(self.resumed(self.second(skipped='packed,packed')), 'R4', 'order')
         self.failing(self.resumed(self.second(skipped='packed,sa', state_found='no')), 'R4', 'no state')
 
+    def test_an_attempt_that_ended_before_it_could_report_is_not_judged_and_the_one_that_finished_is(self):
+        # a kill, a refusal (exit code 5) and a full disk (3) print no state_found: only the attempts that finished are asked for it
+        for code in (137, 5, 3):
+            out = self.passing(self.resumed(self.killed(code), self.second()), 'R4')
+            line = self.lines_of(out)[0]
+            self.assertIn(f'attempt 2 ended with exit code {code}', line)
+            self.assertIn('attempt 3 found the state', line)
+        self.failing(self.resumed(self.killed(), self.second(state_found=None)), 'R4', 'attempt 3')
+
     def test_a_run_of_one_attempt_or_without_resume_has_no_such_line(self):
         out = self.passing(form())
         self.assertFalse(self.lines_of(out), out)

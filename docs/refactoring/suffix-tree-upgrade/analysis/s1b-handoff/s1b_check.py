@@ -615,7 +615,7 @@ KEPT_STAGES = ('packed', 'ranks', 'sa', 'lcp', 'bwt', 'psi')   # the names of th
 
 
 def check_resume_s2(run, rep):
-    """S2.17: a run whose Resume was on and that took more than one attempt (a kill, then the same command again): every attempt after the first has to say whether it found the state of the one before (`state_found`, yes or no) and which stages
+    """S2.17: a run whose Resume was on and that took more than one attempt (a kill, then the same command again): every attempt after the first that finished (exit code 0) has to say whether it found the state of the one before (`state_found`, yes or no) and which stages
     it kept and did not run again (`skipped`, the names in the order of the build, empty when it kept none). A form that lacks either is a FAIL naming the field: a resume that does not report itself cannot be told from a build that started again.
     A run of one attempt, or with Resume off, has nothing to say and no line."""
     build = run.get('build') if isinstance(run.get('build'), dict) else {}
@@ -624,6 +624,10 @@ def check_resume_s2(run, rep):
         return
     problems, notes = [], []
     for k, a in enumerate(attempts[1:], start=2):
+        if a.get('exit_code') != 0:
+            # an attempt that was killed, refused (exit code 5: the state is not of this FASTA) or stopped by a full disk ended before it could report: B1 judges how the run ended
+            notes.append(f"attempt {k} ended with exit code {a.get('exit_code')} before it reported")
+            continue
         found, kept = a.get('state_found'), a.get('skipped')
         if found not in ('yes', 'no'):
             problems.append(f"attempt {k} did not report whether it found a state (build.attempts[{k - 1}].state_found is {found!r}, it must be 'yes' or 'no')")

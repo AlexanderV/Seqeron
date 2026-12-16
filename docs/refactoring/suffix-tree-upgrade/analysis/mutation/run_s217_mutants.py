@@ -19,8 +19,9 @@ BUILDER = ESA + 'Sesa/SesaBuilder.cs'
 SRC = ESA + 'Ingest/IndexInputs.cs'
 PTW = ESA + 'PackedTextWriter.cs'
 PROJECT = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
-FILTER = ('FullyQualifiedName~SesaResumeInputBindingTests|FullyQualifiedName~IngestStrictResumeTests|FullyQualifiedName~IngestResumeTests|FullyQualifiedName~SesaResumeFormatTests|FullyQualifiedName~SesaResume1b9eTests|'
-          'FullyQualifiedName~SesaResume1b9e1Tests|FullyQualifiedName~IngestOptionsTests|FullyQualifiedName~FastaBuildTests')
+# stage 1: the classes of the package (about 20 s); stage 2, only for a mutant that survives stage 1: the wider set of the resume and the ingest (a survivor of both is a survivor)
+FILTER = 'FullyQualifiedName~SesaResumeInputBindingTests|FullyQualifiedName~IngestStrictResumeTests|FullyQualifiedName~IngestResumeTests|FullyQualifiedName~SesaResumeFormatTests'
+FILTER2 = ('FullyQualifiedName~SesaResume1b9eTests|FullyQualifiedName~SesaResume1b9e1Tests|FullyQualifiedName~IngestOptionsTests|FullyQualifiedName~FastaBuildTests|FullyQualifiedName~IngestBoundaryTests|FullyQualifiedName~StreamInputTests|FullyQualifiedName~BuildProgressTests')
 
 MUTANTS = [
     # ---- the options of the ingest as the state writes them
@@ -117,10 +118,11 @@ def main(argv):
     if rc != 0:
         print('the unmutated worktree does not build:\n' + text[-1500:])
         return 2
-    rc, text = sh(['dotnet', 'test', PROJECT, '-c', 'Release', '--no-build', '--nologo', '--filter', FILTER], wt, 1800)
-    if rc != 0:
-        print('the unmutated worktree does not pass its tests:\n' + text[-1500:])
-        return 2
+    for flt in (FILTER, FILTER2):
+        rc, text = sh(['dotnet', 'test', PROJECT, '-c', 'Release', '--no-build', '--nologo', '--filter', flt], wt, 1800)
+        if rc != 0:
+            print('the unmutated worktree does not pass its tests:\n' + text[-1500:])
+            return 2
     print('baseline passes', flush=True)
     rows = []
     for mid, what, rel, old, new in MUTANTS:
@@ -142,7 +144,12 @@ def main(argv):
                 rc, text = sh(['dotnet', 'test', PROJECT, '-c', 'Release', '--no-build', '--nologo', '--filter', FILTER], wt, timeout)
                 first = (re.findall(r'^\s*Failed (\S+)', text, re.M) or [''])[0]
                 if rc == 0:
-                    rows.append((mid, what, rel, 'equivalent-survived' if mid in EQUIVALENT else 'SURVIVED', EQUIVALENT.get(mid, ''), time.time() - t0))
+                    rc2, text2 = sh(['dotnet', 'test', PROJECT, '-c', 'Release', '--no-build', '--nologo', '--filter', FILTER2], wt, timeout)
+                    first2 = (re.findall(r'^\s*Failed (\S+)', text2, re.M) or [''])[0]
+                    if rc2 != 0:
+                        rows.append((mid, what, rel, 'killed', 'stage 2: ' + (first2 or f'exit code {rc2}'), time.time() - t0))
+                    else:
+                        rows.append((mid, what, rel, 'equivalent-survived' if mid in EQUIVALENT else 'SURVIVED', EQUIVALENT.get(mid, ''), time.time() - t0))
                 else:
                     rows.append((mid, what, rel, 'killed', first or ('timeout' if rc == -9 else f'exit code {rc}'), time.time() - t0))
         finally:

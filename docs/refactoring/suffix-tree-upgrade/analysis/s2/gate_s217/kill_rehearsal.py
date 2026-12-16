@@ -26,6 +26,9 @@ with the uninterrupted one byte for byte (SHA-256 of the file and of every secti
         the SA section flipped; ranks.bin cut by one byte; the temporary container cut in half; a half-written state.json.tmp beside a good state): the same command must end with exit code 0 and the container of the uninterrupted build.
   kill_rehearsal.py identity  --head DLL --bench DLL --data DIR --work DIR --sizes 10m[,100m] [--variants all|NAME,..] --out FILE.tsv
         F6(c): the container of `sesa build --format fasta` of the HEAD (no resume) against the container of `sesa resume build --format fasta` of the change with Resume off and on, file and every section, per variant.
+  kill_rehearsal.py pins      --bench DLL --pins DIR --files DIR --work DIR --out FILE.tsv
+        F6(c): the FASTA containers that S2.16 pinned (DIR = analysis/bench/results_s216_runs_h6: run.s2.json names the FASTA file and whether it had a record table, container.sha256 is the pin) built from the files in --files by
+        `sesa resume build --format fasta` with Resume off and on: the container SHA-256 must be the pin (files that are not in --files are listed as not available).
   kill_rehearsal.py cost      --bench DLL --data DIR --work DIR --size 100m --out FILE.tsv
         F15: seconds from the start of the attempt to the refusal (a changed option, a changed file), and the seconds of a resumed attempt (and of its first pass over the file) against the uninterrupted build, killed at ph23, sa-built, lcp-child-built.
 The kill points that the registered rows name are in MARKERS_PSI / MARKERS_CORE below; the stages that each one commits are in COMMITTED (ADR-004 section 4.3: the state of a stage is written before the hook
@@ -99,7 +102,7 @@ def sh(cmd, **kw):
 # ------------------------------------------------------------------------------------------------ prep
 def prep(a):
     for size in a.sizes.split(','):
-        n = {'10m': 10_000_000, '100m': 100_000_000, '1m': 1_000_000, '20m': 20_000_000}[size]
+        n = {'10m': 10_000_000, '100m': 100_000_000, '1m': 1_000_000, '20m': 20_000_000, '500m': 500_000_000}[size]
         tdir, fdir = os.path.join(a.data, 'text'), os.path.join(a.data, 'fa', size)
         os.makedirs(tdir, exist_ok=True)
         os.makedirs(fdir, exist_ok=True)
@@ -112,7 +115,7 @@ def prep(a):
             many, one = os.path.join(fdir, f'{kind}-many.fa'), os.path.join(fdir, f'{kind}-one.fa')
             if not os.path.exists(many):
                 sh([sys.executable, '-I', os.path.join(HANDOFF, 's2_fasta.py'), 'make', '--text', text, '--out', many, '--records', '6', '--seed', '20261216'], stdout=subprocess.DEVNULL)
-            if not os.path.exists(one):
+            if not os.path.exists(one) and a.one == 'yes':
                 with open(text, 'rb') as fi, open(one, 'wb') as fo:
                     fo.write(f'>one record of {kind}-{size}\n'.encode())
                     while True:
@@ -121,7 +124,7 @@ def prep(a):
                             break
                         for p in range(0, len(b), 80):
                             fo.write(b[p:p + 80] + b'\n')
-            print(f'prep {size} {kind}: {os.path.getsize(many)} / {os.path.getsize(one)} bytes')
+            print(f'prep {size} {kind}: {os.path.getsize(many)} / {os.path.getsize(one) if os.path.exists(one) else 0} bytes')
 
 
 # ------------------------------------------------------------------------------------------------ one process
@@ -547,6 +550,9 @@ def refusals(a):
     options = [('--n-policy', Variant(True, 'many', 'reject', 'concatenate'), '--n-policy'), ('--records', Variant(True, 'many', 'keep', 'first'), '--records'), ('--no-case-fold', Variant(True, 'many', 'keep', 'concatenate', nocf=True), '--no-case-fold'),
                ('--no-record-table', Variant(False, 'many', 'keep', 'concatenate'), '--no-record-table')]
     cases = [(name, kind, field, v) for name, kind, field in kinds] + [(f'option {name}', 'option', field, ov) for name, ov, field in options] + [('state of a text build', 'text', 'does not say which file', Variant(False, 'many', 'keep', 'concatenate'))]
+    # `--n-policy reject` refuses a FASTA with an N at the first pass (a grammar error, before any state is looked at), so that case is made on the ACGT-only FASTA, built with reject and called again with keep
+    dna_v = Variant(True, 'many', 'reject', 'concatenate')
+    dna_ids = ref_ids(a, other_fa, base, dna_v, psi, sec)
     for name, kind, field, vv in cases:
         shutil.rmtree(work, ignore_errors=True)
         shutil.rmtree(work + '.logs', ignore_errors=True)
@@ -561,8 +567,11 @@ def refusals(a):
             killed, at = (not ended), last_marker(kout)
             v_second, fa_use, ref_for = vv, fa, ref_ids(a, fa_orig, base, vv, psi, sec)
         else:
-            killed, at = interrupt(a, fa, work, v, psi, 'sa-built')
-            v_second, fa_use, ref_for = (vv if kind == 'option' else v), fa, ids
+            first_v = dna_v if name == 'option --n-policy' else v
+            if name == 'option --n-policy':
+                shutil.copy(other_fa, fa)
+            killed, at = interrupt(a, fa, work, first_v, psi, 'sa-built')
+            v_second, fa_use, ref_for = (Variant(True, 'many', 'keep', 'concatenate') if name == 'option --n-policy' else vv if kind == 'option' else v), fa, ids
             if kind == 'option':
                 ref_for = None
             elif kind == 'other':
@@ -578,8 +587,9 @@ def refusals(a):
         untouched = snapshot(work) == before
         names_file, names_field = fa_use in refused, field in refused
         # put the file or the option back and call again
-        shutil.copy(fa_orig, fa)
-        rc2, rows2, refused2, _ = second_call(a, fa, work, v if kind != 'text' else v, psi, 'restored') if kind != 'text' else (None, {}, '', '')
+        restore_fa, restore_v = (other_fa, dna_v) if name == 'option --n-policy' else (fa_orig, v)
+        shutil.copy(restore_fa, fa)
+        rc2, rows2, refused2, _ = second_call(a, fa, work, restore_v, psi, 'restored') if kind != 'text' else (None, {}, '', '')
         restored_equal = ''
         skipped = ''
         if kind == 'text':
@@ -591,7 +601,7 @@ def refusals(a):
         else:
             skipped = rows2.get('skipped', '')
         if rc2 == 0 and os.path.exists(os.path.join(work, 'out.sesa')):
-            restored_equal = container_ids(os.path.join(work, 'out.sesa'), sec) == ids
+            restored_equal = container_ids(os.path.join(work, 'out.sesa'), sec) == (dna_ids if name == 'option --n-policy' else ids)
         ok = rc == 5 and names_file and names_field and no_container and untouched and rc2 == 0 and restored_equal is True and (kind == 'text' or ('packed' in skipped.split(',') and 'sa' in skipped.split(',')))
         out.row([a.size, name, at, rc, names_file, names_field, no_container, untouched, refused[:200], rc2, skipped, restored_equal, 'ok' if ok else 'FAIL'], ok)
     shutil.rmtree(base, ignore_errors=True)
@@ -754,6 +764,37 @@ def cost(a):
     return 0
 
 
+def pins(a):
+    out = Out(a.out, ['run', 'fasta', 'record_table', 'pinned_sha256', 'resume_off', 'resume_on', 'verdict'])
+    for d in sorted(os.listdir(a.pins)):
+        meta = os.path.join(a.pins, d, 'run.s2.json')
+        sha_path = os.path.join(a.pins, d, 'container.sha256')
+        if not os.path.exists(meta) or not os.path.exists(sha_path):
+            continue
+        fa = json_load(meta).get('fasta')
+        if not fa:
+            continue
+        path = os.path.join(a.files, fa['name'])
+        pinned = open(sha_path).read().split()[0]
+        if not os.path.exists(path):
+            print(f'{d}: {fa["name"]} is not in --files: not run')
+            continue
+        got = {}
+        for resume in (False, True):
+            w = os.path.join(a.work, d + ('-on' if resume else '-off'))
+            shutil.rmtree(w, ignore_errors=True)
+            os.makedirs(w)
+            v = Variant(bool(fa['record_table']), 'many', 'keep', 'concatenate')
+            rc, o, _ = run_to_end(command(a.bench, path, w, d, v, True, resume), 'pins-' + d + str(resume), a.work)
+            rows, _ = parse_rows(o)
+            got[resume] = rows.get('sha256', '') if rc == 0 else f'exit {rc}'
+            shutil.rmtree(w, ignore_errors=True)
+        ok = got[False] == pinned and got[True] == pinned
+        out.row([d, fa['name'], fa['record_table'], pinned[:16] + '...', got[False][:16] + '...', got[True][:16] + '...', 'ok' if ok else 'FAIL'], ok)
+    print(f'CELLS run={out.n} pass={out.passed} fail={out.n - out.passed}')
+    return 0 if out.n == out.passed and out.n > 0 else 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='mode', required=True)
@@ -761,6 +802,7 @@ def main():
     p.add_argument('--data', required=True)
     p.add_argument('--emproto', required=True)
     p.add_argument('--sizes', default='10m')
+    p.add_argument('--one', choices=['yes', 'no'], default='yes', help='also make the one-record FASTA of every text (no: only the many-record one)')
     p = sub.add_parser('rehearse')
     p.add_argument('--bench', required=True)
     p.add_argument('--data', required=True)
@@ -780,6 +822,12 @@ def main():
         p.add_argument('--work', required=True)
         p.add_argument('--size', default='10m')
         p.add_argument('--out', required=True)
+    p = sub.add_parser('pins')
+    p.add_argument('--bench', required=True)
+    p.add_argument('--pins', required=True)
+    p.add_argument('--files', required=True)
+    p.add_argument('--work', required=True)
+    p.add_argument('--out', required=True)
     p = sub.add_parser('identity')
     p.add_argument('--head', required=True)
     p.add_argument('--bench', required=True)
@@ -801,8 +849,8 @@ def main():
         return 0
     if a.mode == 'rehearse':
         return rehearse(a)
-    if a.mode in ('refusals', 'damage', 'identity', 'cost'):
-        return {'refusals': refusals, 'damage': damage, 'identity': identity, 'cost': cost}[a.mode](a)
+    if a.mode in ('refusals', 'damage', 'identity', 'cost', 'pins'):
+        return {'refusals': refusals, 'damage': damage, 'identity': identity, 'cost': cost, 'pins': pins}[a.mode](a)
     return head_today(a)
 
 

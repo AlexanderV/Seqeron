@@ -77,4 +77,6 @@ M = [
     ('M69', 'R4: the stages are named in the order of the build', "KEPT_STAGES = ('packed', 'ranks', 'sa', 'lcp', 'bwt', 'psi')", "KEPT_STAGES = ('packed', 'ranks', 'lcp', 'sa', 'bwt', 'psi')"),
     ('M70', 'R4: the line says what an attempt kept', "        elif names:\n            notes.append(f\"attempt {k} found the state and kept {kept} (not run again)\")", "        elif not names:\n            notes.append(f\"attempt {k} found the state and kept {kept} (not run again)\")"),
     ('M71', 'R4: a state that was found and kept nothing is said so', "            notes.append(f\"attempt {k} found a state and kept nothing (no stage of it verified)\")", "            notes.append(f\"attempt {k} found the state and kept {kept} (not run again)\")"),
+    ('M72', 'R4: an attempt that ended before it reported is not judged', "        if a.get('exit_code') != 0:\n            # an attempt that was killed", "        if a.get('exit_code') == 0:\n            # an attempt that was killed"),
+    ('M73', 'R4: an attempt that ended early is said so', "            notes.append(f\"attempt {k} ended with exit code {a.get('exit_code')} before it reported\")\n            continue", "            continue"),
 ]

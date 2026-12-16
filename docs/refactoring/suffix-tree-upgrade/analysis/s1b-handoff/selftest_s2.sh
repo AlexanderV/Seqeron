@@ -170,9 +170,10 @@ if [ "$LAST_RC" = 4 ]; then
   has "no-record-table"; expect "  the refusal names the option" $?
   has "multi20.fa"; expect "  and the FASTA file" $?
   expect "  and the state of the killed build is byte for byte as it was" "$([ "$(cd "$STATE_DIR" && find . -type f -exec sha256sum {} + | sort | sha256sum)" = "$BEFORE" ] && echo 0 || echo 1)"
-  cp "$W/multi20.fa" "$W/multi20.orig"; printf 'A' >> "$W/multi20.fa"
+  # one more line break at the end: the file is one byte longer, the cleaned letters (and so the name of the run) are the same
+  cp "$W/multi20.fa" "$W/multi20.orig"; printf '\n' >> "$W/multi20.fa"
   run fasta "${FASTA_ARGS[@]}" --tag fref2 --resume on
-  expect "a FASTA that is one letter longer after a kill: REFUSED, exit 5" "$([ "$LAST_RC" = 5 ] && echo 0 || echo 1)"
+  expect "a FASTA that is one byte longer after a kill (the same letters): REFUSED, exit 5" "$([ "$LAST_RC" = 5 ] && echo 0 || echo 1)"
   has "size"; expect "  the refusal says that the size differs" $?
   expect "  and the state is untouched again" "$([ "$(cd "$STATE_DIR" && find . -type f -exec sha256sum {} + | sort | sha256sum)" = "$BEFORE" ] && echo 0 || echo 1)"
   cp "$W/multi20.orig" "$W/multi20.fa"
