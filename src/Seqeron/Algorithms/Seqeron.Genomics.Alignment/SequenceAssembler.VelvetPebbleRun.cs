@@ -13,9 +13,10 @@ public static partial class SequenceAssembler
     internal static VelvetPebbleInput PrepareVelvetPebbleGraph(
         IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff,
         int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null,
-        double maxCoverage = -1, bool conserveLong = false)
+        double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, int minKmers = 0, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null)
     {
-        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph && !conserveLong, 2L * k, out _, out _, readTracking: true, longReadStart: longReadStart, references: references);
+        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph && !conserveLong, 2L * k, out _, out _, readTracking: true, longReadStart: longReadStart, references: references, options: options);
+        graph.EmulatePackagedUnguardedRead = emulatePackagedVelvetgUnguardedRead;
         if (cleanGraph)
         {
             var tourBus = new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong };
@@ -29,9 +30,13 @@ public static partial class SequenceAssembler
         if (cutoff <= 0 && autoCoverageCutoff)
             cutoff = graph.EstimatedCoverage() / 2;   // run2.c: estimated_cov / 2 either way, taken on this graph before the cut-off removal
         var dubious = new bool[folded.Count];
+        graph.RemovedNodeMinLength = minKmers;
+        graph.RemovedNodeSink = report?.LowCoverageContigs;
         graph.RemoveLowCoverageNodes(cutoff, true, dubious);
         graph.RemoveLowLongCoverageNodes(longCoverageCutoff, dubious);
+        graph.RemovedNodeSink = report?.HighCoverageContigs;
         graph.RemoveHighCoverageNodes(maxCoverage);   // run2.c: removeHighCoverageNodes (-max_coverage, negative = off)
+        graph.RemovedNodeSink = null;
         if (cleanGraph)
             new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong }.ClipTipsHard(2L * k);
         if (references is { Count: > 0 })
@@ -52,9 +57,10 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage, int minPairCount, double pairedExpFraction,
         int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection,
         int coverageMask = 0, int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null,
-        PebbleLongReadLibrary? longLibrary = null, double maxCoverage = -1, bool conserveLong = false)
+        PebbleLongReadLibrary? longLibrary = null, double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null)
     {
-        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff, references, maxCoverage, conserveLong);
+        int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
+        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff, references, maxCoverage, conserveLong, report, minKmers, emulatePackagedVelvetgUnguardedRead, options);
         var graph = input.Graph;
         if (input.ExpectedCoverage > 0)
         {
@@ -130,7 +136,8 @@ public static partial class SequenceAssembler
         graph.ConcatenateGraph(true);
         if (references is { Count: > 0 })
             graph.RemoveLowCoverageReferenceNodes(input.CoverageCutoff, longCoverageCutoff);   // run2.c: removeLowCoverageReferenceNodes after the final concatenateGraph
-        int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
+        if (report != null)
+            CollectVelvetReadUsage(graph, minKmers, folded.Count, report);
         return ExportVelvetContigs(graph, minKmers, coverageMask);
     }
 

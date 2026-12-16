@@ -24,7 +24,7 @@ Runs `estimate_spades_pair_info` (same defaults) and then the `distance_estimati
 
 Points and weights are 32-bit floats compared with the 4-ULP `math::eq` of SPAdes. Verified (R13-WP1, F1000-F1019): `spades.log` counters of real spades 3.15.5 - "library index size" before / after the clustered and the scaffolding filter, "Paired info stats: missing / contradictional", "Creating extender; library index size" - and the saved clustered / scaffolding indices (`--checkpoints all`) on 32 generated assemblies (repeat, gap, insert-size and 8000+ edge modes; 0 - 0.2 % read errors), and an independent Python transcription (`spades_de_oracle.py`) on 40 random graphs (loops, parallel and self-conjugate edges, edges of 8000+).
 
-**Deviations:** edge ids are the port's ids (SPAdes iterates its own ids and breaks ties between intersecting points of `FillMissing` by them: the weight of such an added point can differ, the number of points and the distances do not); the sixteen thread chunks of `FillMissing` are one chunk; the order of equal-distance equal-coverage edges in `PathProcessor` is the edge id (visible only past the 3000-call limit); `amb_de` (off in every isolate configuration) is not ported. **Not part of the tool:** repeat resolution (`PathExtend`), `prelim_gapcloser`.
+**Deviations:** edge ids are the port's ids (SPAdes iterates its own ids and breaks ties between intersecting points of `FillMissing` by them: the weight of such an added point can differ, the number of points and the distances do not); the sixteen thread chunks of `FillMissing` are one chunk; the order of equal-distance equal-coverage edges in `PathProcessor` is the edge id (visible only past the 3000-call limit); `amb_de` (off in every isolate configuration) is not ported. **Not part of the tool:** repeat resolution (`PathExtend`: `estimate_spades_paths`), `prelim_gapcloser`.
 
 ## Input Schema
 
@@ -38,6 +38,8 @@ Points and weights are 32-bit floats compared with the 4-ULP `math::eq` of SPAde
 | `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
 | `correctMismatches` | boolean | No | `correct_mismatches` (default true): MismatchCorrection after the last k. |
 | `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): gap closer only for the last k and k >= 55, mismatch correction only for the last k. |
+| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default false): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the sorted-sequence numbering. |
+| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
 | `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true). |
 | `minEdgeLengthForInsertSize` | integer | No | `min_edge_length_for_is_count` (default 0; 900 for `--meta`). |
 | `rawFilterThreshold` | integer | No | `de.raw_filter_threshold` (default 2; 0 = no filtering). |

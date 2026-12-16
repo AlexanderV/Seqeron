@@ -41,12 +41,23 @@ public static partial class SequenceAssembler
         }
     }
 
+    /// <summary>
+    /// What <c>velveth</c> adds to the hashing of the reads besides the k-mer size: <paramref name="SecondInPair"/> (<c>-strand_specific</c>, <c>table-&gt;double_strand = false</c>; one flag per read of the list,
+    /// true = the second read of a pair, hashed as its reverse complement under the negated id; null = the default double-strand hashing) and <paramref name="Mappings"/> (the <c>M</c> lines
+    /// of <c>-sam</c> / <c>-bam</c> reads: signed reference id and the 0-based coordinate of the read start on the reference, per read of the list; the last read of the set always loses them, as <c>splayTable.c</c> only
+    /// stores a read's count when the next header line arrives).
+    /// </summary>
+    internal sealed record VelvetReadOptions(bool[]? SecondInPair, IReadOnlyList<IReadOnlyList<(int Id, int Coord)>>? Mappings)
+    {
+        public bool DoubleStrand => SecondInPair == null;
+    }
+
     /// <summary>Test hook: the <c>Roadmaps</c> and <c>PreGraph</c> files <c>velveth</c> / <c>velvetg</c> write for the sequences (the first <paramref name="referenceCount"/> are references).</summary>
-    internal static (string Roadmaps, string PreGraph) VelvetReferenceStages(IReadOnlyList<string> rawSequences, int k, int referenceCount, bool clipTips = true)
+    internal static (string Roadmaps, string PreGraph) VelvetReferenceStages(IReadOnlyList<string> rawSequences, int k, int referenceCount, bool clipTips = true, VelvetReadOptions? options = null)
     {
         var folded = rawSequences.Select(FoldToAcgt).ToList();
         var references = referenceCount > 0 ? VelvetReferences.FromRaw(rawSequences.Take(referenceCount).ToList()) : null;
-        return VelvetReadGraphBuilder.Stages(folded, k, clipTips, 2L * k, references);
+        return VelvetReadGraphBuilder.Stages(folded, k, clipTips, 2L * k, references, options);
     }
 
     /// <summary>One line of the <c>SEQ</c> blocks of the <c>PreGraph</c> file: the reference stretch [<see cref="ReferenceStart"/>, + <see cref="Length"/>) lies on pre-node <see cref="NodeId"/> (signed) from its k-mer <see cref="NodeStart"/>.</summary>
@@ -65,9 +76,12 @@ public static partial class SequenceAssembler
         private readonly int[] _offset;
         private readonly int _k;
         private readonly int _prefix;
+        private readonly bool _doubleStrand;
 
-        public VelvetReferenceKmers(IReadOnlyList<string> sequences, VelvetReferences references, int k)
+        /// <param name="doubleStrand">false = <c>velveth -strand_specific</c> (<c>table-&gt;double_strand</c>): the references are recorded as written (no canonical form), a read looks up its own strand (first of a pair) or its reverse complement (second of a pair).</param>
+        public VelvetReferenceKmers(IReadOnlyList<string> sequences, VelvetReferences references, int k, bool doubleStrand = true)
         {
+            _doubleStrand = doubleStrand;
             _k = k;
             _prefix = Math.Min(24, 2 * k) / 2;
             var entries = new List<(string Kmer, int Seq, int Pos)>();
@@ -119,6 +133,12 @@ public static partial class SequenceAssembler
 
                 string word = reference.Substring(r - k + 1, k);
                 string anti = ReverseComplement(word);
+                if (!_doubleStrand)
+                {
+                    entries.Add((word, sid, kmerIndex));
+                    continue;
+                }
+
                 bool direct = string.CompareOrdinal(word, anti) <= 0;
                 entries.Add((direct ? word : anti, direct ? sid : -sid, kmerIndex));
             }
@@ -180,7 +200,7 @@ public static partial class SequenceAssembler
         /// "coordinate" (<c>hitPosition - readIndex</c>, for a reverse hit <c>hitPosition + readIndex - length + 1</c>); the first k-mer after a poly-A / poly-T start is the first to be looked
         /// at, and a break of continuity blanks the next k - 1 positions (coordinate -1: they go through the splay tree).
         /// </summary>
-        public (int[] Ids, int[] Coords) ClearHsps(string read)
+        public (int[] Ids, int[] Coords) ClearHsps(string read, bool secondInPair = false, IReadOnlyList<(int Id, int Coord)>? mappings = null)
         {
             int k = _k, length = read.Length;
             var ids = new int[length];
@@ -194,13 +214,22 @@ public static partial class SequenceAssembler
             {
                 string word = read.Substring(idx - k + 1, k);
                 string anti = ReverseComplement(word);
-                bool direct = string.CompareOrdinal(word, anti) <= 0;
+                bool direct = _doubleStrand ? string.CompareOrdinal(word, anti) <= 0 : !secondInPair;
                 (int Seq, int Pos) hit = default;
                 bool hasHit = false;
-                if (TryGet(direct ? word : anti, out var occurrences) && occurrences.Count == 1)
+                if (TryGet(direct ? word : anti, out var occurrences))
                 {
-                    hit = occurrences[0];
-                    hasHit = true;
+                    // getMostAppropriateHit: one hit is taken as it is; several only by a read that carries mapping information (velveth -sam / -bam: the "M" lines)
+                    if (occurrences.Count == 1)
+                    {
+                        hit = occurrences[0];
+                        hasHit = true;
+                    }
+                    else if (mappings is { Count: > 0 } && MostAppropriateHit(idx, length, direct, occurrences, mappings) is { } best)
+                    {
+                        hit = best;
+                        hasHit = true;
+                    }
                 }
 
                 if (hasHit)
@@ -272,7 +301,7 @@ public static partial class SequenceAssembler
             int hsp = NearestHspIndex(coord, ids, length);
             if (hsp > 0)
             {
-                var best = MostAppropriateHit(idx, length, direct, occurrences, ids[hsp], coords[hsp]);
+                var best = MostAppropriateHit(idx, length, direct, occurrences, new[] { (ids[hsp], coords[hsp]) });
                 if (best is { } hit)
                 {
                     seqId = hit.Seq;
@@ -304,21 +333,24 @@ public static partial class SequenceAssembler
             return back < front ? position - back : position + front;
         }
 
-        /// <summary><c>getMostAppropriateHit</c> with one mapping (the anchoring HSP): the occurrence on the HSP's sequence and strand whose position is the expected one; two of them = no answer.</summary>
-        private (int Seq, int Pos)? MostAppropriateHit(int readCoord, int readLength, bool direct, List<(int Seq, int Pos)> occurrences, int mapSeq, int mapCoord)
+        /// <summary><c>getMostAppropriateHit</c> over the mappings of the read (the anchoring HSP, or the <c>M</c> lines of a SAM / BAM read): the occurrence on a mapped sequence and strand whose position is the expected one; two of them = no answer.</summary>
+        private (int Seq, int Pos)? MostAppropriateHit(int readCoord, int readLength, bool direct, List<(int Seq, int Pos)> occurrences, IReadOnlyList<(int Id, int Coord)> maps)
         {
             (int Seq, int Pos)? best = null;
             foreach (var current in occurrences)
             {
-                if ((direct && current.Seq != mapSeq) || (!direct && current.Seq != -mapSeq))
-                    continue;
-                int expected = mapSeq < 0 ? mapCoord + readLength - readCoord - 1 : mapCoord + readCoord - _k + 1;
-                int error = current.Pos - expected;
-                if (error < 1 && error > -1)
+                foreach (var (mapSeq, mapCoord) in maps)
                 {
-                    if (best != null)
-                        return null;
-                    best = current;
+                    if ((direct && current.Seq != mapSeq) || (!direct && current.Seq != -mapSeq))
+                        continue;
+                    int expected = mapSeq < 0 ? mapCoord + readLength - readCoord - 1 : mapCoord + readCoord - _k + 1;
+                    int error = current.Pos - expected;
+                    if (error < 1 && error > -1)
+                    {
+                        if (best != null)
+                            return null;
+                        best = current;
+                    }
                 }
             }
 
@@ -514,12 +546,12 @@ public static partial class SequenceAssembler
         /// (<c>printAnnotations</c> of every sequence) and the <c>PreGraph</c> file (<c>exportPreGraph_pg</c> after <c>concatenatePreGraph_pg</c> and, with <paramref name="clipTips"/>,
         /// <c>clipTips_pg</c>: the nodes and the <c>SEQ</c> blocks of the references).
         /// </summary>
-        public static (string Roadmaps, string PreGraph) Stages(IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, VelvetReferences? references)
+        public static (string Roadmaps, string PreGraph) Stages(IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, VelvetReferences? references, VelvetReadOptions? options = null)
         {
             int referenceCount = references?.Count ?? 0;
             var roadmaps = new System.Text.StringBuilder();
-            roadmaps.Append(reads.Count).Append('\t').Append(referenceCount).Append('\t').Append(k).Append("\t1\n");
-            var annotations = Roadmaps(reads, k, references);
+            roadmaps.Append(reads.Count).Append('\t').Append(referenceCount).Append('\t').Append(k).Append(options?.DoubleStrand == false ? "\t0\n" : "\t1\n");
+            var annotations = Roadmaps(reads, k, references, options);
             for (int sid = 1; sid <= reads.Count; sid++)
             {
                 roadmaps.Append("ROADMAP ").Append(sid).Append('\n');
@@ -527,7 +559,7 @@ public static partial class SequenceAssembler
                     roadmaps.Append(a.Reference).Append('\t').Append(a.Position).Append('\t').Append(a.Start).Append('\t').Append(a.Finish).Append('\n');
             }
 
-            var pg = BuildPreGraph(reads, k, references);
+            var pg = BuildPreGraph(reads, k, references, options);
             pg.Concatenate();
             if (clipTips)
                 pg.ClipTips(tipCutoff);

@@ -94,7 +94,7 @@ public static partial class SequenceAssembler
         var graph = new SpadesDeGraph(pairInfo.Edges);
         foreach (var lib in pairInfo.Libraries)
         {
-            if (!lib.Usable || lib.Estimate == null) continue;
+            if (!lib.Usable || lib.Estimate == null || lib.Type != SpadesLibraryType.PairedEnd) continue;       // DistanceEstimation::run: type() == PairedEnd only
             results.Add(SpadesDistanceEstimation.Run(graph, lib, options));
         }
 
@@ -193,6 +193,8 @@ public static partial class SequenceAssembler
         }
 
         public int Length(int e) => _edge[e].Length;
+        public string Sequence(int e) => _edge[e].Sequence;
+        public double FlankingCoverage(int e) => _edge[e].FlankingCoverage ?? _edge[e].Coverage;
         public int Conj(int e) => _edge[e].Conjugate;
         public double Coverage(int e) => _edge[e].Coverage;
         public string Start(int e) => _start[e];
@@ -414,8 +416,10 @@ public static partial class SequenceAssembler
         private const int MaxCallCount = 3000, MaxDijkstraVertices = 3000, VertexUsageEnableThreshold = 500, MaxVertexUsage = 5;
 
         // ------------------------------------------------------------------ bounded Dijkstra + PathProcessor
-        private sealed class Dijkstra
+        internal sealed class Dijkstra
         {
+            /// <summary><c>Dijkstra::VertexLimitExceeded</c>: more than <c>max_vertex_number</c> vertices were reached.</summary>
+            public bool VertexLimitExceeded;
             private readonly SpadesDeGraph _g;
             private readonly long _bound;
             private readonly int _maxVertices;
@@ -435,7 +439,7 @@ public static partial class SequenceAssembler
                     if (!done.Add(v)) continue;
                     Dist[v] = d;
                     count++;
-                    if (count > _maxVertices) continue;
+                    if (count > _maxVertices) { VertexLimitExceeded = true; continue; }
                     if (!(count < _maxVertices && d <= _bound)) continue;
                     foreach (int e in _g.Outgoing(v))
                     {
@@ -449,13 +453,15 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>PathProcessor(g, start, length_bound).Process(end, min_len, max_len, callback)</c>; the callback receives the path in forward order.</summary>
-        private static void ProcessPaths(SpadesDeGraph g, Dijkstra dj, string start, string end, long minLen, long maxLen, Action<List<int>> callback)
+        internal static int ProcessPaths(SpadesDeGraph g, Dijkstra dj, string start, string end, long minLen, long maxLen, Action<List<int>> callback)
         {
-            if (!dj.Dist.TryGetValue(end, out long endDist) || endDist > maxLen) return;
+            int errorCode = dj.VertexLimitExceeded ? 2 : 0;
+            if (!dj.Dist.TryGetValue(end, out long endDist) || endDist > maxLen) return errorCode;
             var rev = new List<int>();
             var counts = new Dictionary<string, int>(StringComparer.Ordinal) { [end] = 1 };
             long currLen = 0;
             int calls = 0;
+            bool usageTriggered = false;
 
             bool Go(string v)
             {
@@ -478,7 +484,7 @@ public static partial class SequenceAssembler
                 {
                     string sv = g.Start(e);
                     if (dj.Dist[sv] + g.Length(e) + currLen > maxLen) continue;
-                    if (calls >= VertexUsageEnableThreshold && counts.GetValueOrDefault(sv) >= MaxVertexUsage) continue;
+                    if (calls >= VertexUsageEnableThreshold && counts.GetValueOrDefault(sv) >= MaxVertexUsage) { usageTriggered = true; continue; }
                     currLen += g.Length(e);
                     rev.Add(e);
                     counts[sv] = counts.GetValueOrDefault(sv) + 1;
@@ -492,7 +498,8 @@ public static partial class SequenceAssembler
                 return false;
             }
 
-            Go(end);
+            bool called = Go(end);
+            return errorCode | (called || usageTriggered ? 1 : 0);
         }
 
         private static long UpperBound(int k, long insertSize, double delta)

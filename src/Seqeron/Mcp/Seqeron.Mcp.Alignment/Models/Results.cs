@@ -135,6 +135,12 @@ public record SpadesLibraryDistancesDto(
 /// <summary>SPAdes DistanceEstimation: the PairInfoCount result and the clustered / scaffolding indices of every usable library.</summary>
 public record SpadesDistanceEstimationResultDto(SpadesPairInfoResultDto PairInfo, SpadesLibraryDistancesDto[] Libraries);
 
+/// <summary>A path of the PathExtend result: edge ids, gap before each edge, scaffold sequence, mean coverage.</summary>
+public record SpadesPathExtendPathDto(int[] Edges, int[] Gaps, string Sequence, double Coverage);
+
+/// <summary>SPAdes RepeatResolution (PathExtend): the graph edges, the scaffolds (scaffolds.fasta) and the contigs (contigs.fasta = scaffolds broken at gaps).</summary>
+public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs);
+
 /// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
 public record SpadesCoverageFitDto(
     bool Fitted,
@@ -303,7 +309,14 @@ public record ReadPairDto(string Read1, string Read2);
 public record ScaffoldLinksResult(ContigLinkInput[] Links);
 
 /// <summary>Contigs after Velvet Pebble read-pair repeat resolution (strand-canonical, longest first).</summary>
-public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength);
+/// <summary>One hash length of the multi-k driver (<c>velveth DIR m,M,s</c>): the contigs velvetg gives on <c>DIR_k</c>.</summary>
+public record RepeatResolutionHashLength(int K, string[] Contigs, int ContigCount, int LongestContig, long TotalLength);
+
+/// <summary>Repeat-resolution contigs; <paramref name="HashLengths"/> is set only by the multi-k driver (then the other members describe the last hash length).</summary>
+public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength, RepeatResolutionHashLength[]? HashLengths = null, VelvetRunReportDto? Report = null);
+
+/// <summary>The export-only outputs of velvetg (<c>-exportFiltered yes</c>, <c>-unused_reads yes</c>) of a Velvet node-graph run (F1192): the sequences of the nodes removed by the low- and high-coverage cut-offs and the read usage (1-based read ids in Velvet's order: references, short reads, long reads).</summary>
+public record VelvetRunReportDto(int ReadCount, int UsedReadCount, int[] UnusedReadIds, string[] LowCoverageContigs, string[] HighCoverageContigs);
 
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);

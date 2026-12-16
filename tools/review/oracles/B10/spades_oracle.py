@@ -48,8 +48,17 @@ two tips (the reference merges OpenMP thread maps) is the ascending edge id, the
 """
 import json
 import math
+import os
 import random
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import spades_edgeid_oracle as eo  # XXH3-64 and the verified k-mer index order (F1160)
+
+# Numbering of the initial edges: 'index' = spades-core 3.15.5 (the k-mer index order, the larger strand first, id 2*i, ReclaimingIdDistributor, F1160-F1169);
+# 'sorted' = the numbering of the earlier port (pairs by sorted sequence, the smaller strand first, ids counting up), kept to regenerate the old corpora.
+EDGE_ORDER = [os.environ.get('SPADES_EDGE_ORDER', 'index')]      # env SPADES_EDGE_ORDER=sorted regenerates the earlier corpora
+SEGMENTS = [int(os.environ.get('SPADES_SEGMENTS', '10'))]                  # 10 * threads of the k-mer index (spades.py -t 1)
 
 COMP = str.maketrans('ACGT', 'TGCA')
 FLANK_RANGE = 55                # flanking_range of config.info
@@ -146,6 +155,8 @@ class Graph:
         self.k = k
         self.E = {}
         self.nid = 0
+        self.free = None        # ReclaimingIdDistributor free map (index numbering only)
+        self.last_alloc = 0
         self.out = {}
         self.inc = {}
         self.queues = []
@@ -210,19 +221,42 @@ class Graph:
         self.out.setdefault(d['s'], set()).add(e)
         self.inc.setdefault(d['e'], set()).add(e)
 
+    def _alloc(self):
+        # ReclaimingIdDistributor::allocate: first free slot at or after the last allocated one, else the first free slot, else the map doubles
+        f = self.free
+        n = next((i for i in range(min(self.last_alloc, len(f)), len(f)) if f[i]), None)
+        if n is None:
+            n = next((i for i in range(len(f)) if f[i]), None)
+        if n is None:
+            n = len(f)
+            f.extend([True] * len(f))
+        self.last_alloc = n
+        f[n] = False
+        return n
+
+    def init_ids(self, pairs):
+        self.free = [True] * max(1, int(2.01 * pairs))
+        for e in self.E:
+            while e >= len(self.free):
+                self.free.append(True)
+            self.free[e] = False
+        self.last_alloc = 0
+
     def _unlink(self, e):
         d = self.E.pop(e)
+        if self.free is not None:
+            self.free[e] = True
         self.out[d['s']].discard(e)
         self.inc[d['e']].discard(e)
 
     def add_pair(self, vs, ve, seq, raw, fa=0, fb=0):
-        a = self.nid
+        a = self.nid if self.free is None else self._alloc()
         if seq == rc(seq):
             self.nid += 1
             self.E[a] = dict(s=vs, e=ve, seq=seq, raw=raw, conj=a, fl=fa)
             self._link(a)
         else:
-            b = a + 1
+            b = a + 1 if self.free is None else self._alloc()
             self.nid += 2
             self.E[a] = dict(s=vs, e=ve, seq=seq, raw=raw, conj=b, fl=fa)
             self.E[b] = dict(s=rc(ve), e=rc(vs), seq=rc(seq), raw=raw, conj=a, fl=fb)
@@ -415,6 +449,8 @@ def early_tip_clip(cnt, k, bound):
         add(w)
         add(rc(w))
     verts = sorted(set(min(v, rc(v)) for v in list(outm) + list(inm)))
+    if EDGE_ORDER[0] == 'index':
+        verts.sort(key=lambda v: eo.key(v, SEGMENTS[0]))      # the early tip clipper iterates the k-mer index (F1164)
 
     def o(v): return outm.get(v, set())
     def i_(v): return inm.get(v, set())
@@ -487,6 +523,8 @@ def build_graph(k, counts, trusted, early=None):
 
     def c_of(w): return cnt[min(w, rc(w))]
     raw_edges = {}          # seq -> (vs, ve, raw)
+    start_seq = {}          # (first k-mer, next nucleotide) -> sequence of the path
+    loops = []              # perfect loops: (index key of the start k-mer, larger strand)
     visited = set()
     for v in sorted(verts):
         if not is_node(v):
@@ -505,6 +543,7 @@ def build_graph(k, counts, trusted, early=None):
                 cl.append(c_of(cur + n2[-1]))
                 cur = n2
             raw_edges[seq] = (v, cur, raw, cl)
+            start_seq[(v, nxt[-1])] = seq
     skipped_cycle = False
     for v in sorted(verts):
         for nxt in sorted(outs.get(v, ())):
@@ -529,6 +568,8 @@ def build_graph(k, counts, trusted, early=None):
                     visited.add(a)
                 continue
             start = min(min(cyc), min(others))
+            if EDGE_ORDER[0] == 'index':      # CollectLoops cuts the loop at the first of its canonical k-mers in index order
+                start = min((x for x in cyc + list(others) if x <= rc(x)), key=lambda x: eo.key(x, SEGMENTS[0]))
             if start in cyc:
                 first, ring = start, cyc
             else:
@@ -547,6 +588,7 @@ def build_graph(k, counts, trusted, early=None):
                 cl.append(c_of(rot[i] + nxk[-1]))
             raw_edges[seq] = (first, first, raw, cl)
             raw_edges[rc(seq)] = (rc(first), rc(first), raw, cl[::-1])
+            loops.append((eo.key(start, SEGMENTS[0]), max(seq, rc(seq))))
             for a in arcs:
                 visited.add(a)
             for i in range(len(rot)):
@@ -557,6 +599,31 @@ def build_graph(k, counts, trusted, early=None):
                 visited.add((rrot[(i + 1) % len(rrot)], rrot[i]))
     g = Graph(k)
     done = set()
+    if EDGE_ORDER[0] == 'index':
+        # UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order; the outgoing edges of the stored k-mer, then those of its reverse
+        # complement; a path is kept when !(s < !s) (the larger strand); then the perfect loops in index order. Edge i has id 2*i (its conjugate 2*i + 1).
+        junc = sorted((v for v in verts if is_node(v) and v <= rc(v)), key=lambda v: eo.key(v, SEGMENTS[0]))
+        order = []
+        for kh in junc:
+            for x in ([kh] if kh == rc(kh) else [kh, rc(kh)]):
+                for nxt in sorted(outs.get(x, ())):
+                    sq = start_seq[(x, nxt[-1])]
+                    if sq < rc(sq):
+                        continue
+                    order.append(sq)
+        order += [sq for _, sq in sorted(loops, key=lambda t: t[0])]
+        for i, sq in enumerate(order):
+            if sq in done:
+                continue
+            done.add(sq)
+            done.add(rc(sq))
+            vs2, ve2, raw2, cl2 = raw_edges[sq]
+            cl3 = raw_edges[rc(sq)][3]
+            g.nid = 2 * i
+            g.add_pair(vs2, ve2, sq, raw2, sum(cl2[:FLANK_RANGE]), sum(cl3[:FLANK_RANGE]))
+        g.nid = 2 * len(order)
+        g.init_ids(len(order))
+        return g, skipped_cycle
     for seq in sorted(raw_edges):
         if seq in done:
             continue

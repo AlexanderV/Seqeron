@@ -16,6 +16,17 @@ public enum SpadesLibraryOrientation
     ReverseReverse
 }
 
+/// <summary>Type of a SPAdes paired library (<c>io::LibraryType</c>): which stages use it.</summary>
+public enum SpadesLibraryType
+{
+    /// <summary><c>paired-end</c> (<c>--pe1-*</c>): graph construction, gap closing, insert size estimation, raw filtered paired index, DistanceEstimation, SimpleExtender / ScaffoldingPathExtender in PathExtend.</summary>
+    PairedEnd,
+    /// <summary><c>hq-mate-pairs</c> (<c>--hqmp1-*</c>): graph construction and the same read mapper as paired-end, but the raw paired index is neither filtered nor rounded
+    /// (<c>pair_info_count.cpp</c>: "Only filter paired-end libraries"), DistanceEstimation and the gap closer skip it (<c>type() == PairedEnd</c>), PathExtend uses the raw index through the
+    /// mate-pair scaffolding extender (<c>ExtensionChooser2015</c> over the unique-edge storages) and the <c>MatePairGapCloser</c>. A library of the type <c>mate-pairs</c> (<c>--mp1-*</c>) is mapped by SPAdes with BWA-mem and is not supported.</summary>
+    HighQualityMatePairs
+}
+
 /// <summary>
 /// A paired-end library for <see cref="SequenceAssembler.AssembleDeBruijnSpades"/> (SPAdes <c>--pe1-1/--pe1-2</c>, library type <c>paired-end</c>). The pairs are
 /// the reads of the assembly input: by default the reads are consecutive mates (read 2i and read 2i + 1, an odd last read is unpaired), otherwise the explicit
@@ -25,9 +36,10 @@ public enum SpadesLibraryOrientation
 /// <param name="InsertSizeDeviation">Insert size standard deviation (≥ 0), SPAdes library <c>insert size deviation</c>.</param>
 /// <param name="Orientation">Library orientation (default <c>fr</c>).</param>
 /// <param name="Pairs">Explicit (mate 1, mate 2) indices into the read list; <c>null</c> = consecutive mates.</param>
+/// <param name="Type">Library type (default paired-end); <see cref="SpadesLibraryType.HighQualityMatePairs"/> libraries take part in the pair-info and PathExtend stages only (graph construction uses their reads like any other).</param>
 public sealed record SpadesPairedLibrary(
     double InsertSize, double InsertSizeDeviation = 0, SpadesLibraryOrientation Orientation = SpadesLibraryOrientation.ForwardReverse,
-    IReadOnlyList<(int Read1, int Read2)>? Pairs = null);
+    IReadOnlyList<(int Read1, int Read2)>? Pairs = null, SpadesLibraryType Type = SpadesLibraryType.PairedEnd);
 
 /// <summary>
 /// The <c>gap_closer</c> block of <c>config.info</c> (ablab/spades v3.15.5 <c>assembler/configs/debruijn/config.info</c>): the stage
@@ -65,7 +77,7 @@ public static partial class SequenceAssembler
     #region SPAdes GapCloser (GapCloserPairedIndexFiller + GapCloser)
 
     /// <summary>The mate pairs of a paired library as sequences on one strand (the reads after the <c>OrientationChanger</c>).</summary>
-    private sealed record SpadesReadPairs(IReadOnlyList<(string First, string Second)> Pairs);
+    private sealed record SpadesReadPairs(IReadOnlyList<(string First, string Second)> Pairs, SpadesLibraryType Type = SpadesLibraryType.PairedEnd);
 
     /// <summary>The libraries of one assembly call, validated: the first <paramref name="pairedLibrary"/> followed by <paramref name="additionalPairedLibraries"/> (the order of <c>--pe1</c>, <c>--pe2</c>, ...).</summary>
     private static IReadOnlyList<SpadesPairedLibrary> CollectSpadesLibraries(
@@ -85,6 +97,8 @@ public static partial class SequenceAssembler
                 throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.InsertSize, "The insert size must be positive.");
             if (!(library.InsertSizeDeviation >= 0) || double.IsInfinity(library.InsertSizeDeviation))
                 throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.InsertSizeDeviation, "The insert size deviation must not be negative.");
+            if (!Enum.IsDefined(library.Type))
+                throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.Type, "Unknown library type.");
             if (!Enum.IsDefined(library.Orientation))
                 throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.Orientation, "Unknown library orientation.");
             if (library.Pairs != null)
@@ -113,7 +127,7 @@ public static partial class SequenceAssembler
             foreach (var (a, b) in library.Pairs) Add(a, b);
         }
 
-        return new SpadesReadPairs(pairs);
+        return new SpadesReadPairs(pairs, library.Type);
     }
 
     private static IReadOnlyList<SpadesReadPairs>? BuildSpadesReadPairs(IReadOnlyList<string> folded, IReadOnlyList<SpadesPairedLibrary> libraries)
@@ -131,7 +145,8 @@ public static partial class SequenceAssembler
         {
             // GapClosing::run: the stage loops over the paired-end libraries in order; the tip paired index is cleared per library (StartProcessLibrary) and the gaps are closed after every library
             foreach (var library in libraries)
-                CloseGaps(o, library);
+                if (library.Type == SpadesLibraryType.PairedEnd)         // GapClosing::run skips every other library type
+                    CloseGaps(o, library);
         }
 
         private void CloseGaps(SpadesGapCloserOptions o, SpadesReadPairs library)
