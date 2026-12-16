@@ -365,4 +365,55 @@ public class SpadesAssemblyTests
         Assert.That(empty.Contigs, Is.Empty);
         Assert.That(empty.Scaffolds, Is.Empty);
     }
+
+    [Test]
+    public void EstimateSpadesPaths_HighQualityMatePairs_DelegatesToCore()
+    {
+        // three unique segments of 3600 bases separated by two copies of a 400-base repeat: the paired-end library (insert 300) cannot cross the repeat, the hq-mate-pair library (insert 3000, rf) can
+        var rng = new Random(23);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        string rep = Rand(rng, 400);
+        string g = Rand(rng, 3600) + rep + Rand(rng, 3600) + rep + Rand(rng, 3600);
+        var reads = new List<string>();
+        var pe = new List<int>();
+        var mp = new List<int>();
+        for (int f0 = 0; f0 + 300 <= g.Length; f0 += 6)
+        {
+            pe.Add(reads.Count); pe.Add(reads.Count + 1);
+            reads.Add(g.Substring(f0, 100)); reads.Add(Rc(g.Substring(f0 + 200, 100)));
+        }
+
+        for (int f0 = 0; f0 + 3000 <= g.Length; f0 += 12)
+        {
+            mp.Add(reads.Count); mp.Add(reads.Count + 1);
+            reads.Add(Rc(g.Substring(f0, 100))); reads.Add(g.Substring(f0 + 2900, 100));
+        }
+
+        var arr = reads.ToArray();
+        var inputs = new[] { new SpadesLibraryInput(300, 10, "fr", pe.ToArray()), new SpadesLibraryInput(3000, 100, "rf", mp.ToArray(), "hq-mate-pairs") };
+        var tool = AlignmentTools.EstimateSpadesPaths(arr, [21], inputs, 0.0, 0.0);
+        var libs = new[]
+        {
+            new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10, global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardReverse, Enumerable.Range(0, pe.Count / 2).Select(i => (pe[2 * i], pe[2 * i + 1])).ToList()),
+            new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(3000, 100, global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ReverseForward, Enumerable.Range(0, mp.Count / 2).Select(i => (mp[2 * i], mp[2 * i + 1])).ToList(),
+                global::Seqeron.Genomics.Alignment.SpadesLibraryType.HighQualityMatePairs),
+        };
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(arr, [21], libs, 0.0, 0.0, false,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex });
+        Assert.That(tool.Scaffolds.Select(c => c.Sequence), Is.EqualTo(core.Scaffolds.Select(c => c.Sequence)));
+        Assert.That(tool.Contigs.Select(c => c.Sequence), Is.EqualTo(core.Contigs.Select(c => c.Sequence)));
+        Assert.That(tool.UniqueEdgeStorages, Is.Not.Null.And.Not.Empty);
+        Assert.That(tool.UniqueEdgeStorages!.Select(u => (u.MinLength, u.Edges.Length)), Is.EqualTo(core.UniqueEdgeStorages.Select(u => (u.MinLength, u.Edges.Count))));
+        Assert.That(tool.UniqueEdgeStorages![0].MinLength, Is.EqualTo(3000), "max(2000, mean insert size of the mate-pair library)");
+        // the mate pairs join the three segments across the repeats into one scaffold, the paired-end library alone cannot
+        Assert.That(tool.Scaffolds[0].Sequence.Length, Is.GreaterThan(11000));
+        var peOnly = AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[0]], 0.0, 0.0);
+        Assert.That(peOnly.UniqueEdgeStorages, Is.Empty);
+        // options are bound: a main unique length above every edge leaves no unique edge and no mate-pair extension
+        var none = AlignmentTools.EstimateSpadesPaths(arr, [21], inputs, 0.0, 0.0, uniqueLengthUpperBound: 90000, uniquenessAnalyser: false);
+        Assert.That(none.UniqueEdgeStorages![0].Edges, Is.Empty);
+        // validation
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[0], new SpadesLibraryInput(3000, 100, "rf", mp.ToArray(), "mate-pairs")], 0.0, 0.0));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[1]], 0.0, 0.0), "a mate-pair library without a paired-end library");
+    }
 }

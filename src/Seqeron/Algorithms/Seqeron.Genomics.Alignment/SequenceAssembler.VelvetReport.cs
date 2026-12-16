@@ -8,6 +8,27 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 public sealed class VelvetRunReport
 {
+    /// <summary>Opt-in (F1252): also fill <see cref="StatsText"/>, <see cref="LastGraphText"/>, <see cref="Graph2Text"/>, <see cref="AmosText"/> and <see cref="AlignmentsText"/>, the texts of <c>stats.txt</c>, <c>LastGraph</c>, <c>Graph2</c>, <c>velvet_asm.afg</c> (<c>-amos_file yes</c>) and <c>contig-alignments.psa</c> (<c>-alignments yes</c>).</summary>
+    public bool ExportFiles { get; init; }
+
+    /// <summary>The FASTA header lines (with or without the '&gt;') of the <c>-reference</c> sequences, for <see cref="AlignmentsText"/> (the coordinate table of <c>exportLongNodeMappings</c>); null = no alignment file.</summary>
+    public IReadOnlyList<string>? ReferenceHeaders { get; init; }
+
+    /// <summary><c>stats.txt</c> (<c>displayGeneralStatistics</c>).</summary>
+    public string? StatsText { get; internal set; }
+
+    /// <summary><c>LastGraph</c> (<c>exportGraph</c> at the end of the run).</summary>
+    public string? LastGraphText { get; internal set; }
+
+    /// <summary><c>Graph2</c> (<c>exportGraph</c> after <c>correctGraph</c>; read tracking; only when the graph is cleaned, <c>cleanGraph</c>).</summary>
+    public string? Graph2Text { get; internal set; }
+
+    /// <summary><c>velvet_asm.afg</c> (<c>exportAMOSContigs</c>).</summary>
+    public string? AmosText { get; internal set; }
+
+    /// <summary><c>contig-alignments.psa</c> (<c>exportLongNodeMappings</c>; needs references and <see cref="ReferenceHeaders"/>).</summary>
+    public string? AlignmentsText { get; internal set; }
+
     /// <summary>The sequences of <c>lowCoverageContigs.fa</c>: nodes removed by <c>-cov_cutoff</c> (the first pass over all nodes, the second after <c>concatenateGraph</c>) and by <c>-long_cov_cutoff</c>, in removal order.</summary>
     public List<string> LowCoverageContigs { get; } = [];
 

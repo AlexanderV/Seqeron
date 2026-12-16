@@ -74,7 +74,7 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
     [Test]
     public void PathExtend_RealBinaryRows_FinalContigsAndScaffoldsEqual()
     {
-        int rows = 0, withGaps = 0, resolved = 0, twoLibraries = 0, loops = 0, portIdsEqual = 0;
+        int rows = 0, withGaps = 0, resolved = 0, twoLibraries = 0, loops = 0, portIdsEqual = 0, sortedIdsEqual = 0;
         foreach (var row in R11.ResourceRows("spades_r14_pe_real.jsonl"))
         {
             var dist = Distances(row);
@@ -85,8 +85,13 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
             Assert.That(CanonicalSorted(res.Contigs.Select(c => c.Sequence)), Is.EqualTo(want), id + " contigs.fasta (SPAdes edge ids)");
             Assert.That(CanonicalSorted(res.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(wantScaffolds), id + " scaffolds.fasta (SPAdes edge ids)");
             Assert.That(res.Contigs.Select(c => c.Sequence.Length), Is.EqualTo(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!.Length)), id + " contig order by length");
+            // F1220: the default numbering of the port is the one of spades-core, so the real ids are not needed (F1124 / F1129 deviation gone)
             var own = ExtendSpadesPaths(dist);
             if (CanonicalSorted(own.Contigs.Select(c => c.Sequence)).SequenceEqual(want) && CanonicalSorted(own.Scaffolds.Select(c => c.Sequence)).SequenceEqual(wantScaffolds)) portIdsEqual++;
+            var sortedDist = AssembleDeBruijnSpadesDistances(R11.Reads(row), R11.Ks(row), R11.Libraries(row), null, null, false,
+                new SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence });
+            var sorted = ExtendSpadesPaths(sortedDist);
+            if (CanonicalSorted(sorted.Contigs.Select(c => c.Sequence)).SequenceEqual(want) && CanonicalSorted(sorted.Scaffolds.Select(c => c.Sequence)).SequenceEqual(wantScaffolds)) sortedIdsEqual++;
             if (res.Scaffolds.Any(s => s.Sequence.Contains('N'))) withGaps++;
             if (res.Contigs.Count < row.GetProperty("beforeRr").GetArrayLength()) resolved++;
             if (row.GetProperty("libs").GetArrayLength() > 1) twoLibraries++;
@@ -99,19 +104,19 @@ public class SequenceAssembler_DeBruijnSpadesR14_Tests
         Assert.That(resolved, Is.GreaterThanOrEqualTo(10), "rows where repeat resolution joined edges (fewer contigs than before_rr)");
         Assert.That(twoLibraries, Is.GreaterThanOrEqualTo(3));
         Assert.That(loops, Is.GreaterThanOrEqualTo(8), "tandem repeat rows (short loops resolved by paired info and coverage)");
-        // with the port's own edge numbering only the ties that SPAdes breaks by its ids differ (declared deviation)
-        Assert.That(portIdsEqual, Is.GreaterThanOrEqualTo(rows - 3), "rows equal with the port's own edge ids");
+        Assert.That(portIdsEqual, Is.EqualTo(rows), "rows equal with the default edge ids (the numbering of spades-core)");
+        // the earlier numbering (an explicit mode) differs only where SPAdes breaks ties by its ids (31/33 rows, F1124)
+        Assert.That(sortedIdsEqual, Is.GreaterThanOrEqualTo(rows - 3).And.LessThan(rows), "rows equal with the SortedSequence numbering");
     }
 
     [Test]
-    public void PathExtend_RealBinaryRows_WithTheKmerIndexEdgeNumbering_NeedNoRemapping()
+    public void PathExtend_RealBinaryRows_WithTheDefaultEdgeNumbering_NeedNoRemapping()
     {
-        // F1160: with SpadesEdgeIdOrder.KmerIndex the port numbers the edges as spades-core does, so the ties of PathExtend are broken by the same ids
+        // F1160 / F1220: the default numbering is the one of spades-core, so the ties of PathExtend are broken by the same ids: the tandem rows (loops) and every third other row equal the real files
         int rows = 0, equal = 0;
         foreach (var row in R11.ResourceRows("spades_r14_pe_real.jsonl").Where(r => r.GetProperty("mode").GetString() == "tan" || r.GetProperty("id").GetInt32() % 3 == 0))
         {
-            var res = AssembleDeBruijnSpadesPathExtend(R11.Reads(row), R11.Ks(row), R11.Libraries(row), null, null, false,
-                new SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex });
+            var res = AssembleDeBruijnSpadesPathExtend(R11.Reads(row), R11.Ks(row), R11.Libraries(row), null, null, false, new SpadesSimplificationOptions { CorrectMismatches = true });
             var want = CanonicalSorted(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!));
             var wantScaffolds = CanonicalSorted(row.GetProperty("scaffolds").EnumerateArray().Select(x => x.GetString()!));
             if (CanonicalSorted(res.Contigs.Select(c => c.Sequence)).SequenceEqual(want) && CanonicalSorted(res.Scaffolds.Select(c => c.Sequence)).SequenceEqual(wantScaffolds)) equal++;

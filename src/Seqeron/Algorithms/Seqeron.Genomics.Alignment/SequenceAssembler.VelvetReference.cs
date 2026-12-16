@@ -45,9 +45,9 @@ public static partial class SequenceAssembler
     /// What <c>velveth</c> adds to the hashing of the reads besides the k-mer size: <paramref name="SecondInPair"/> (<c>-strand_specific</c>, <c>table-&gt;double_strand = false</c>; one flag per read of the list,
     /// true = the second read of a pair, hashed as its reverse complement under the negated id; null = the default double-strand hashing) and <paramref name="Mappings"/> (the <c>M</c> lines
     /// of <c>-sam</c> / <c>-bam</c> reads: signed reference id and the 0-based coordinate of the read start on the reference, per read of the list; the last read of the set always loses them, as <c>splayTable.c</c> only
-    /// stores a read's count when the next header line arrives).
+    /// stores a read's count when the next header line arrives); <paramref name="Library"/> the coverage category (<c>category / 2</c>: 0 for <c>-short</c> and <c>-shortPaired</c>, 1 for <c>-shortPaired2</c>) of every read (null = all 0).
     /// </summary>
-    internal sealed record VelvetReadOptions(bool[]? SecondInPair, IReadOnlyList<IReadOnlyList<(int Id, int Coord)>>? Mappings)
+    internal sealed record VelvetReadOptions(bool[]? SecondInPair, IReadOnlyList<IReadOnlyList<(int Id, int Coord)>>? Mappings, int[]? Library = null)
     {
         public bool DoubleStrand => SecondInPair == null;
     }

@@ -794,7 +794,7 @@ public static partial class SequenceAssembler
                                 marker.FinishOffset = node.Length - coord - 1;
                             }
                             else
-                                VelvetGraph.IncrementCoverage(node, 1);
+                                VelvetGraph.IncrementCoverage(node, 1, options?.Library?[readId - 1] ?? 0, original: true);
                         }
                         else
                         {
@@ -815,7 +815,7 @@ public static partial class SequenceAssembler
                                         graph.BlurLastShortReadMarker(node);
                                 }
 
-                                VelvetGraph.IncrementCoverage(node, 1);
+                                VelvetGraph.IncrementCoverage(node, 1, options?.Library?[readId - 1] ?? 0, original: true);
                             }
 
                             if (previous != null && !isReference)

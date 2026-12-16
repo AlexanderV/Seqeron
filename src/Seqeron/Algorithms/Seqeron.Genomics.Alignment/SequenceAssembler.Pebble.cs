@@ -206,8 +206,10 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("-strand_specific and the mapping information of -sam / -bam reads are modelled on Velvet's node graph only (odd k, velvetGraph true).", nameof(strandSpecific));
             if (readMappings != null && readMappings.Count != reads.Count)
                 throw new ArgumentException("One mapping list (or null) per read is needed.", nameof(readMappings));
-            readOptions = MakeVelvetReadOptions(libraries, longReadLibrary, readMappings, strandSpecific, velvetReferences?.Count ?? 0, longReadStart, folded.Count);
         }
+
+        if ((strandSpecific || readMappings != null || libraries.Count > 1) && (velvetGraph ?? k % 2 == 1))
+            readOptions = MakeVelvetReadOptions(libraries, longReadLibrary, readMappings, strandSpecific, velvetReferences?.Count ?? 0, longReadStart, folded.Count);
 
         if ((maxCoverage != null || conserveLong || longReadLibrary != null) && (velvetGraph == false || (velvetGraph is null && k % 2 == 0)))
             throw new ArgumentException("-max_coverage, -conserveLong and -longPaired are modelled on Velvet's node graph only (odd k, velvetGraph true).", nameof(maxCoverage));
@@ -272,7 +274,16 @@ public static partial class SequenceAssembler
             maps[^1] = [];   // splayTable.c stores a read's mapping count only when the next header line arrives: the last read of the set never has one
         }
 
-        return new VelvetReadOptions(second, maps);
+        int[]? library = null;
+        if (libraries.Count > 1)
+        {
+            library = new int[totalCount];
+            for (int lib = 0; lib < libraries.Count; lib++)
+                foreach (var (a, b) in libraries[lib].Pairs)
+                    library[referenceCount + a] = library[referenceCount + b] = lib;
+        }
+
+        return new VelvetReadOptions(second, maps, library);
     }
 
     /// <summary>The short-read markers (<c>ShortReadMarker</c>: position and offset of the read's first k-mer on the node) of the unitig graph of <paramref name="reads"/> (test hook).</summary>

@@ -2153,7 +2153,7 @@ def launch(case, opts=None):
     COV_ESTIMATOR[0] = opts['cov_estimator']
     g = PGraph(case['k'], case['seqs'], case['covs'], case.get('flanks'))
     libs = []
-    total_nucl = sum(l['nucl'] for l in case['libs'])
+    total_nucl = sum(l['nucl'] for l in case['libs']) + sum(l['nucl'] for l in case.get('mp', []))      # TotalNuclsInGraph: every graph-constructable library (paired-end and hq-mate-pairs)
     cov_sum = sum(g.cov[e] * g.length(e) for e in range(g.n))
     len_sum = sum(g.length(e) for e in range(g.n))
     avg_cov = cov_sum / len_sum
@@ -2257,7 +2257,7 @@ def launch(case, opts=None):
     contigs = [s for s in contigs if len(s) >= g.k]
     scaffolds = [make_sequence(g, p) for p, cp in contig_paths.data if p.length() > 0]
     scaffolds = [s for s in scaffolds if len(s) >= g.k]
-    return dict(contigs=contigs, scaffolds=scaffolds, paths=[[list(p.edges), [x.gap for x in p.gaps]] for p, cp in contig_paths.data if p.length() > 0])
+    return dict(contigs=contigs, scaffolds=scaffolds, paths=[[list(p.edges), [x.gap for x in p.gaps]] for p, cp in contig_paths.data if p.length() > 0 and len(make_sequence(g, p)) >= g.k])
 
 
 def canon(s):

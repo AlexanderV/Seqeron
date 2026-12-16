@@ -425,6 +425,10 @@
               "items": {
                 "type": "integer"
               }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
             }
           },
           "required": [

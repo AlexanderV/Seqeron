@@ -323,6 +323,22 @@ public static partial class SequenceAssembler
             }
 
             public void FilterEmpty() => Data = Data.Where(d => !d.P.Empty).ToList();
+
+            /// <summary><c>PathContainer::FilterPaths(pred)</c>: removes every pair whose path satisfies the predicate (<c>VERIFY(pred(conjugate))</c>).</summary>
+            public void FilterPaths(Func<PePath, bool> pred)
+            {
+                foreach (var (p, c) in Data)
+                    if (pred(p) && !pred(c)) throw new InvalidOperationException("VERIFY(pred(*pp.second)) failed.");
+                Data = Data.Where(d => !pred(d.P)).ToList();
+            }
+
+            /// <summary><c>PathContainer(begin, end)</c>: a copy of every pair.</summary>
+            public PeContainer CopyPairs()
+            {
+                var res = new PeContainer();
+                foreach (var (p, _) in Data) res.Add(p.Clone());
+                return res;
+            }
         }
 
         /// <summary><c>GraphCoverageMap</c>: for every edge the paths that traverse it, with the number of traversals.</summary>

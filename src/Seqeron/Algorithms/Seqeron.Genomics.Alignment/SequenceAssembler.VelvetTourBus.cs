@@ -1107,7 +1107,7 @@ public static partial class SequenceAssembler
                 _graph.MergeNodeReads(target.Twin, source.Twin);
             }
 
-            IncrementCoverage(target, source.Coverage);
+            AddCoverage(target, source, original: false);
         }
 
         /// <summary>The position update of <c>remapNodeMarkersOntoNeighbour</c> for the reads of <paramref name="source"/> (<paramref name="twin"/>: the symmetrical loop, positions measured from the other end).</summary>
@@ -1384,11 +1384,18 @@ public static partial class SequenceAssembler
 
             if (alignedSourceLength != 0)
             {
-                long coverage = source.Coverage;
-                coverage *= halfwayPoint;
-                coverage /= alignedSourceLength;
-                IncrementCoverage(target, coverage);
-                IncrementCoverage(source, -coverage);
+                for (int cat = 0; cat < VelvetGraph.Categories; cat++)
+                {
+                    long coverage = source.CategoryCoverage[cat];
+                    coverage *= halfwayPoint;
+                    coverage /= alignedSourceLength;
+                    IncrementCoverage(target, coverage, cat);
+                    IncrementCoverage(source, -coverage, cat);
+                    long original = source.OriginalCategoryCoverage[cat];
+                    original *= halfwayPoint;
+                    original /= alignedSourceLength;
+                    source.OriginalCategoryCoverage[cat] -= original;
+                }
             }
 
             return halfwayPointOffset;
@@ -1927,7 +1934,7 @@ public static partial class SequenceAssembler
 
             _graph.ConcatenateReadStarts(nodeA, nodeB);
             AppendDescriptors(nodeA, nodeB);
-            IncrementCoverage(nodeA, nodeB.Coverage);
+            AddCoverage(nodeA, nodeB);
             _graph.DestroyNode(nodeB);
         }
 

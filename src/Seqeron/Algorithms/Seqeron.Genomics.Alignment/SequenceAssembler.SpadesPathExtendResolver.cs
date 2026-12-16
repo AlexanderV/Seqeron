@@ -647,6 +647,38 @@ public static partial class SequenceAssembler
             return path;
         }
 
+        // ------------------------------------------------------------------ path filtration (PathExtendLauncher::CleanPaths / path_filter.hpp)
+        /// <summary><c>PathExtendLauncher::GetLengthCutoff</c>: <c>max(0, max(int(rel * RL) - K, abs - K))</c>.</summary>
+        public static int LengthCutoff(int absolute, double relative, int readLength, int k)
+            => Math.Max(0, Math.Max((int)(relative * (double)readLength) - k, absolute - k));
+
+        private static bool OnlyLowCovered(PeGraph g, PePath p, double minCoverage)
+        {
+            // CoveragePathCondition: no edge with coverage above the bound
+            for (int i = 0; i < p.Size; i++)
+                if (XMath.Gr(g.Coverage(p.At(i)), minCoverage)) return false;
+            return true;
+        }
+
+        private static bool Isolated(PeGraph g, PePath p)
+        {
+            // IsolatedPathCondition: at most two edges, no edge into the start and none out of the end
+            if (p.Empty) return true;
+            return p.Size <= 2 && g.InCount(g.Start(p.Front)) == 0 && g.OutCount(g.End(p.Back)) == 0;
+        }
+
+        /// <summary><c>PathExtendLauncher::CleanPaths</c>: removes the short paths, the short low-covered paths and the short, low-covered isolated paths.</summary>
+        public static void CleanPaths(PeGraph g, PeContainer paths, SpadesPathFiltration pf, int readLength)
+        {
+            int minLength = LengthCutoff(pf.MinLength, pf.RelativeCutoff, readLength, g.K);
+            paths.FilterPaths(p => p.Length <= minLength);
+            int lowCovered = LengthCutoff(pf.MinLengthForLowCovered, pf.RelativeLowCoveredCutoff, readLength, g.K);
+            paths.FilterPaths(p => OnlyLowCovered(g, p, pf.MinCoverage) && p.Length <= lowCovered);
+            int isolated = LengthCutoff(pf.IsolatedMinLength, pf.RelativeIsolatedCutoff, readLength, g.K);
+            paths.FilterPaths(p => Isolated(g, p) && p.Length <= isolated && OnlyLowCovered(g, p, pf.IsolatedMinCoverage));
+            paths.SortByLength();
+        }
+
         // ------------------------------------------------------------------ output
         public static string MakeSequence(PeGraph g, PePath path)
         {

@@ -44,13 +44,17 @@
               "items": {
                 "type": "integer"
               }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
             }
           },
           "required": [
             "insertSize"
           ]
         },
-        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}."
+        "description": "Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end default|hq-mate-pairs)}."
       },
       "coverageBound": {
         "type": "number",
@@ -146,7 +150,43 @@
       },
       "maxPolisherGap": {
         "type": "integer",
-        "description": "Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile."
+        "description": "Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile (of the mate-pair libraries as well)."
+      },
+      "uniqueLengthUpperBound": {
+        "type": "integer",
+        "description": "scaffolding2015.unique_length_upper_bound (default 2000): minimal length of the main unique-edge storage (mate-pair libraries only; raised to the largest mean insert size of the hq-mate-pair libraries)."
+      },
+      "uniqueLengthLowerBound": {
+        "type": "integer",
+        "description": "scaffolding2015.unique_length_lower_bound (default 500): the shortest storage of the series of decreasing lengths."
+      },
+      "uniqueLengthStep": {
+        "type": "integer",
+        "description": "scaffolding2015.unique_length_step (default 300)."
+      },
+      "uniqueCoverageVariation": {
+        "type": "number",
+        "description": "uniqueness_analyser.unique_coverage_variation (default 0.5)."
+      },
+      "uniquenessAnalyser": {
+        "type": "boolean",
+        "description": "uniqueness_analyser.enabled (default true)."
+      },
+      "nonuniformCoverageVariation": {
+        "type": "number",
+        "description": "uniqueness_analyser.nonuniform_coverage_variation (default 50)."
+      },
+      "uniformityFractionThreshold": {
+        "type": "number",
+        "description": "uniqueness_analyser.uniformity_fraction_threshold (default 0.8)."
+      },
+      "relativeWeightCutoff": {
+        "type": "number",
+        "description": "scaffolding2015.relative_weight_cutoff (default 2.0)."
+      },
+      "graphConnectivityMaxEdges": {
+        "type": "integer",
+        "description": "scaffolding2015.graph_connectivity_max_edges (default 200000)."
       }
     },
     "required": [
@@ -169,6 +209,10 @@
       "contigs": {
         "type": "array",
         "description": "Scaffolds broken at gaps and deduplicated (contigs.fasta), longest first: edges, gaps, sequence, coverage."
+      },
+      "uniqueEdgeStorages": {
+        "type": "array",
+        "description": "Mate-pair stage: the unique-edge storages in the order SPAdes creates them (main, then the decreasing lengths): minLength and the unique edge ids (both strands). Empty without a mate-pair library."
       }
     }
   }

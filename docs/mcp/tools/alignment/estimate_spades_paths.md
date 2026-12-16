@@ -23,6 +23,8 @@ Runs `estimate_spades_distances` (same defaults) and then the repeat resolution 
 
 Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of real spades 3.15.5 (`--only-assembler`) on 56 generated assemblies (repeat, coverage-gap, insert-size / orientation, long-edge modes; 1 - 2 libraries; k 21 - 33, 1 - 2 k values; 0 - 0.2 % read errors), and an independent Python transcription (`spades_pe_oracle.py`, `spades_ssw_oracle.py`) on 40 random graphs.
 
+**Mate-pair libraries (R15c, F1280-F1288).** A library of `type` `hq-mate-pairs` (`--hqmp`; needs a paired-end library as well) changes the stages as SPAdes does: its raw paired index is neither filtered nor rounded, `DistanceEstimation` and the gap closer skip it, its reads build the graph and count in the library coverage and in `max_path_diff` / `max_polisher_gap`. The launcher then fills the unique-edge storages (`ScaffoldingUniqueEdgeAnalyzer`: edges of at least `max(2000, largest mate-pair insert size)` whose coverage lies strictly within median x (1 +- 0.5) of the long edges, x (1 +- 50) when the coverage of the long edges is not uniform, `CoverageUniformityAnalyzer`; then the series of decreasing lengths, step 300 down to 500) and adds, after the paired-end extenders, one mate-pair `ScaffoldingPathExtender` per library and storage (`ExtensionChooser2015`: from the last unique edge of the path the next unique edge that at least 2 pairs of the raw index connect within `[length - IS_max, length + max(5 x deviation, IS_max)]`; edges that are connected in the graph within twice the unique length count double; the continuation must be unique within the relative cutoff 2.0 and the best one in the backward direction as well; gap = median distance - length, at least `k + 10`, no gap joiner) with `UsedUniqueStorage` (a unique edge is used by one path), and the `MatePairGapCloser` in the path polisher. Verified: final `contigs.fasta`, `scaffolds.fasta` and the unique-edge storage counters of real spades 3.15.5 on 113 of 114 generated assemblies (the 114th differs before repeat resolution, F1286), independent Python transcription on 30 random graphs. `mate-pairs` (`--mp`, BWA-mem in SPAdes) and a mate-pair library without a paired-end library are not supported.
+
 **Deviations:** edge ids are the port's ids (ties SPAdes resolves by its own ids: the order of equal-length paths, the canonical edge of a pair, the order of the outgoing edges of a vertex, the vertex order of the loop traverser); the coverage check of `CombinedLoopEstimator` (flanking coverage of the edge ends) is not available - the paired-info cycle count stands; the SIMD passes of SSW are replaced by their scalar equivalent. **Not part of the tool:** mate-pair, long-read, contig and trusted-contig libraries (`ExtensionChooser2015`, scaffold graph, long-read mapping), the RNA / meta / plasmid / moleculo pipelines, `use_coordinated_coverage`, strand-specific selection.
 
 ## Input Schema
@@ -31,7 +33,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
 | `kSizes` | array<integer> | Yes | Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]. |
-| `libraries` | array<object> | Yes | Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default\\|rf\\|ff\\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}. |
+| `libraries` | array<object> | Yes | Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default\\|rf\\|ff\\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\\|`hq-mate-pairs`)}. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
 | `careful` | boolean | No | SPAdes --careful configuration (default false). |
@@ -55,7 +57,16 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `overlapRemoval` | boolean | No | overlap_removal.enabled (default true). |
 | `avoidReverseComplementConnections` | boolean | No | avoid_rc_connections (default true). |
 | `loopTraversal` | boolean | No | loop traversal (default true; needs scaffolding). |
-| `maxPolisherGap` | integer | No | Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile. |
+| `maxPolisherGap` | integer | No | Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile (of the mate-pair libraries as well). |
+| `uniqueLengthUpperBound` | integer | No | `scaffolding2015.unique_length_upper_bound` (default 2000): minimal length of the main unique-edge storage (mate-pair libraries only; raised to the largest mean insert size of the hq-mate-pair libraries). |
+| `uniqueLengthLowerBound` | integer | No | `scaffolding2015.unique_length_lower_bound` (default 500): the shortest storage of the series of decreasing lengths. |
+| `uniqueLengthStep` | integer | No | `scaffolding2015.unique_length_step` (default 300). |
+| `uniqueCoverageVariation` | number | No | `uniqueness_analyser.unique_coverage_variation` (default 0.5). |
+| `uniquenessAnalyser` | boolean | No | `uniqueness_analyser.enabled` (default true). |
+| `nonuniformCoverageVariation` | number | No | `uniqueness_analyser.nonuniform_coverage_variation` (default 50). |
+| `uniformityFractionThreshold` | number | No | `uniqueness_analyser.uniformity_fraction_threshold` (default 0.8). |
+| `relativeWeightCutoff` | number | No | `scaffolding2015.relative_weight_cutoff` (default 2.0). |
+| `graphConnectivityMaxEdges` | integer | No | `scaffolding2015.graph_connectivity_max_edges` (default 200000). |
 
 ## Output Schema
 
@@ -64,6 +75,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `edges` | Both strands of every edge of the final graph: `id`, `conjugate`, `sequence`, `length`, `coverage`. |
 | `scaffolds` | Final paths (`scaffolds.fasta`), longest first: `edges` (ids), `gaps` (gap before each edge; 0 for adjacent edges), `sequence` (N-filled gaps), `coverage`. |
 | `contigs` | Scaffolds broken at gaps and deduplicated (`contigs.fasta`), longest first; same fields. |
+| `uniqueEdgeStorages` | Mate-pair stage: the unique-edge storages in the order SPAdes creates them (main, then the decreasing lengths): `minLength` and the unique edge ids (both strands). Empty without a mate-pair library. |
 
 ## Errors
 

@@ -3489,8 +3489,10 @@ def gen_r9(seed, n, out):
         if REUSE[0] is None and not fires and keep.random() >= 0.3:
             continue
         base = spades(reads, ks, ecb, mean, careful, opt, cm.fit, None)[0]
+        # gap_closer_enable false: the library changes nothing and the early tip clipper (if on) runs at every k (F1221)
+        off = spades(reads, ks, ecb, mean, careful, dict(opt, gc=dict(opt['gc'], enabled=False)), cm.fit, pairs)[0]
         rows.append(dict(id=len(rows), kind=kind, genome=genome, reads=reads, ks=ks, ecBound=ecb, meanCoverage=mean, careful=careful, options=opt, library=lib,
-                         expected=exp, expectedNoLibrary=base, fires=fires))
+                         expected=exp, expectedNoLibrary=base, expectedNoGapCloser=off, fires=fires))
     with open(out, 'w') as f:
         for r in rows:
             f.write(json.dumps(r) + '\n')

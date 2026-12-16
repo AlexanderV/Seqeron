@@ -106,8 +106,34 @@ public sealed record SpadesPathExtendOptions
     /// <summary><c>scaffolding2015.graph_connectivity_max_edges</c> (200000): the connectivity bonus of <c>ExtensionChooser2015</c> (weight times 2 for unique edges reachable in the graph) is used when the graph has at most this many vertices.</summary>
     public int GraphConnectivityMaxEdges { get; init; } = 200000;
 
+    /// <summary>
+    /// <c>path_cleaning_presets</c> (default none, as the base pipeline): the preset named <c>default</c> cleans the final paths (so the scaffolds and the contigs); every other preset leaves its cleaned copy of the final
+    /// paths in <see cref="SpadesPathExtendResult.FilteredPaths"/> (<c>&lt;name&gt;_filtered_final_paths.fasta</c>). The presets are visited in the order of their names.
+    /// </summary>
+    public IReadOnlyList<SpadesPathFiltration> PathFiltrations { get; init; } = Array.Empty<SpadesPathFiltration>();
+
     /// <summary><c>contig_output.output_broken_scaffolds</c> = <c>break_gaps</c> (true, default): the contigs are the scaffolds broken at stretches of N; false = <c>break_all</c> (every overlap shorter than k breaks as well).</summary>
     public bool BreakGapsOnly { get; init; } = true;
+}
+
+/// <summary>
+/// A path-cleaning preset (<c>path_cleaning_presets</c>, the <c>path_cleaning</c> / <c>&lt;name&gt;_path_cleaning</c> blocks of <c>pe_params.info</c>; only <c>rna_mode.info</c> of the shipped configs defines them, as <c>default</c>, <c>soft</c> and <c>hard</c>):
+/// <c>PathExtendLauncher::CleanPaths</c> removes the paths of at most <c>max(rel_cutoff * RL, min_length) - k</c> bases, those of at most <c>max(rel_low_covered_cutoff * RL, min_length_for_low_covered) - k</c> bases
+/// whose edges all have a coverage of at most <c>min_coverage</c>, and the isolated paths (at most two edges, a start without incoming and an end without outgoing edges) of at most
+/// <c>max(rel_isolated_cutoff * RL, isolated_min_length) - k</c> bases with all coverages at most <c>isolated_min_cov</c> (<c>RL</c> = the read length of the dataset).
+/// </summary>
+public sealed record SpadesPathFiltration(
+    string Name, int MinLength, double RelativeCutoff, int IsolatedMinLength, double IsolatedMinCoverage, double RelativeIsolatedCutoff,
+    int MinLengthForLowCovered, double RelativeLowCoveredCutoff, double MinCoverage)
+{
+    /// <summary>The <c>path_cleaning</c> block of <c>rna_mode.info</c>.</summary>
+    public static SpadesPathFiltration Default { get; } = new("default", 110, 1.3, 130, 4, 1.5, 140, 1.6, 2);
+
+    /// <summary>The <c>soft_path_cleaning</c> block of <c>rna_mode.info</c>.</summary>
+    public static SpadesPathFiltration Soft { get; } = new("soft", 85, 1.05, 100, 2, 1.2, 130, 1.5, 1);
+
+    /// <summary>The <c>hard_path_cleaning</c> block of <c>rna_mode.info</c>.</summary>
+    public static SpadesPathFiltration Hard { get; } = new("hard", 130, 1.5, 180, 8, 2.0, 180, 2.0, 3);
 }
 
 /// <summary>A path of the final PathExtend result (<c>exSPAnder paths</c>).</summary>
@@ -126,6 +152,9 @@ public sealed record SpadesPathExtendResult(
 {
     /// <summary>The unique-edge storages of the mate-pair stage in the order SPAdes creates them (the main storage, then the series of decreasing lengths); empty without a mate-pair library.</summary>
     public IReadOnlyList<SpadesUniqueEdgeStorage> UniqueEdgeStorages { get; init; } = Array.Empty<SpadesUniqueEdgeStorage>();
+
+    /// <summary>The cleaned copies of the final paths of the path-cleaning presets other than <c>default</c> (name -> paths, longest first); empty without such a preset.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<SpadesPathExtendPath>> FilteredPaths { get; init; } = new Dictionary<string, IReadOnlyList<SpadesPathExtendPath>>();
 }
 
 /// <summary>A <c>ScaffoldingUniqueEdgeStorage</c> of the mate-pair stage: the length cutoff and the unique edges (both strands, ascending ids; <see cref="SpadesGraphEdge.Id"/>).</summary>
@@ -285,6 +314,18 @@ public static partial class SequenceAssembler
         FinalizePaths(contigPaths, polishedMap);
 
         SpadesPathExtendPath Describe(PePath p) => new(p.Edges.ToList(), p.Gaps.Select(x => x.Value).ToList(), MakeSequence(g, p), p.Coverage());
+        // PathExtendLauncher::FilterPaths: the presets in the order of their names (std::map); "default" cleans the final paths after the others
+        var filtered = new Dictionary<string, IReadOnlyList<SpadesPathExtendPath>>();
+        SpadesPathFiltration? defaultFiltration = null;
+        foreach (var pf in options.PathFiltrations.OrderBy(x => x.Name, StringComparer.Ordinal))
+        {
+            if (pf.Name == "default") { defaultFiltration = pf; continue; }
+            var toClean = contigPaths.CopyPairs();
+            CleanPaths(g, toClean, pf, datasetReadLength);
+            filtered[pf.Name] = SortOutput(g, toClean, Describe);
+        }
+
+        if (defaultFiltration != null) CleanPaths(g, contigPaths, defaultFiltration, datasetReadLength);
         var scaffolds = SortOutput(g, contigPaths, Describe);
 
         int minOverlap = options.BreakGapsOnly ? 0 : g.K;
@@ -298,7 +339,7 @@ public static partial class SequenceAssembler
         var storages = hasMatePairs
             ? new[] { mainStorage }.Concat(extra).Select(st => new SpadesUniqueEdgeStorage(st.MinLength, st.Edges.ToList())).ToList()
             : new List<SpadesUniqueEdgeStorage>();
-        return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages };
+        return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered };
     }
 
     private static List<SpadesPathExtendPath> SortOutput(PeGraph g, PeContainer paths, Func<PePath, SpadesPathExtendPath> describe)

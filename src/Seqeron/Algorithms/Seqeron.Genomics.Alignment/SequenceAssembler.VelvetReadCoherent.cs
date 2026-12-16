@@ -303,7 +303,7 @@ public static partial class SequenceAssembler
                 else
                 {
                     _graph.ConcatenateReadStarts(bypass, next);
-                    IncrementCoverage(bypass, next.Coverage);
+                    AddCoverage(bypass, next);
                     AppendDescriptors(bypass, next);
                 }
 
