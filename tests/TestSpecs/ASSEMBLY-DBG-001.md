@@ -584,7 +584,7 @@ Oracle: `tools/review/oracles/B10/velvet_reference_real_oracle.py` (real binarie
 Fuzz (`AssemblyVelvetReferenceFuzzTests`): `References_NodeGraph_NeverThrows_IsDeterministic_AndContigsAreWellFormed` (3 x 25 seeds: exact / reverse-complement / diverged / partial / palindromic / N-run / poly-A / shorter-than-k references, poly-A reads, long reads and long pairs, `-max_coverage`, `-conserveLong`, masks), `CoverageMask_NeverChangesTheUpperCaseText_WithReferences`, `EmptyReferenceList_IsNoReference`, `DegenerateInputs_DoNotThrow`.
 MCP (`Seqeron.Mcp.Alignment.Tests.VelvetReferenceToolsTests`): `References_Binding_EqualsRealVelvetg_AndDelegatesToCore`, `References_WithTheOlderModel_ThrowsArgumentException`, `LongPairs_MaxCoverage_ConserveLong_DelegateToCore`.
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R13-WP). Mutation check of the corpus (functions / quirks removed in turn, rows that then differ): see Evidence.
-**Open (DOABLE):** `-sam` / `-bam`, `-strand_specific`, `-alignments`, `-amos_file`, `stats.txt` / `LastGraph` / `Graph2` (F1068, the multi-k driver, `-exportFiltered` and `-unused_reads` are closed by R14c).
+**Open (DOABLE):** none of `-sam` / `-bam`, `-strand_specific`, `-alignments`, `-amos_file`, `stats.txt` / `LastGraph` / `Graph2` (closed by R15b below; F1068, the multi-k driver, `-exportFiltered` and `-unused_reads` by R14c).
 
 ## R14c tests (2026-12-16): F1068 root cause (F1190), multi-k driver (F1191), `-exportFiltered` / `-unused_reads` (F1192)
 
@@ -619,6 +619,31 @@ MCP (`Seqeron.Mcp.Alignment.Tests.VelvetMultiKToolsTests`, 8 tests): `kMax` / `k
 F1190 variants: the three Python-transcription corpora keep their guarded rows for the default (published text) and have `*_binary` twins recomputed by `tools/review/oracles/B10/refresh_tourbus_header_corpora.py` (11 of 300, 2 of 150, 2 of 150 rows changed); `ExplicitTourBus_NodesArcsMergesAndKmers_MatchTheCTranscription_300Cases`, `ReadOrderGraph_NodesArcOrderCoverageAndTourBus_MatchTheCTranscription_150Cases` and `ReadStarts_ThroughTheTourBus_ConcatenationAndClipping_MatchTheCTranscription_150Cases` run both (`binary` = opt-in `emulatePackagedVelvetgUnguardedRead`); the real-binary classes of R14c run the opt-in, and `AuditRepro_WithoutTheOptIn_IsThePublishedTextsResult` asserts the default (59 + 64 bp).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14c).
 
+
+## R15b tests (2026-12-16): `-strand_specific` (F1250), `-sam` / `-bam` (F1251), velvetg output files (F1252-F1254)
+
+Oracle: the real velveth / velvetg 1.2.10 (+ samtools for the BAM text), `tools/review/oracles/B10/velvet_sam_strand_real_oracle.py` and `velvet_files_real_oracle.py`; frozen `velvet_sam_strand_real_oracle.jsonl.gz` (32 `strand`, 32 `sam` rows) and `velvet_files_real_oracle.jsonl.gz` (36 rows), loaded through `Helpers/OracleData.cs`.
+
+| Test (`SequenceAssembler_VelvetSamStrand_R15b_Tests`) | Asserts |
+|------|---------|
+| `Corpus_HasTheDocumentedShape` | 32 + 32 rows; at least 12 paired and 8 reference `strand` rows; 200+ SAM records with a D / I CIGAR; the real Sequences files keep at most one M line per read |
+| `StrandSpecific_RoadmapsAndPreGraph_EqualRealVelvet` | Roadmaps (header `double_strand` 0) and PreGraph byte for byte on 32/32 |
+| `StrandSpecific_Contigs_EqualRealVelvet` | contigs of the 26 rows without an A^k read start (the other 6: F1255) |
+| `StrandSpecific_DiffersFromDoubleStrandRoadmaps_OnPairedReads` | the flag changes the hashing (control) |
+| `SamReader_EqualsTheRealSequencesFile`, `BamReader_EqualsTheRealSequencesFile_AndTheSamReader` | names, categories, sequences and `M` lines of `readSAMFile` / `readBAMFile` = the real Sequences file on 32/32 rows; the published (accumulating) mapping rule gives reads with several lines |
+| `SamBam_RoadmapsAndPreGraph_EqualRealVelvet(false/true)` | Roadmaps (SAM and BAM) and PreGraph byte for byte, M lines feeding `getMostAppropriateHit`, last read of the set without mappings |
+| `SamBam_Contigs_EqualRealVelvet(false/true)` | contigs of the whole run on SAM and BAM input = real velvetg |
+| `SamMappings_AreNeeded_ByAtLeastOneRow` | dropping the M lines changes real Roadmaps |
+
+| Test (`SequenceAssembler_VelvetFiles_R15b_Tests`) | Asserts |
+|------|---------|
+| `Corpus_HasTheDocumentedShape` | 36 rows; at least 4 two-library, 12 reference, 8 long-read rows |
+| `StatsTxt_EqualsRealVelvetg`, `LastGraph_EqualsRealVelvetg`, `Graph2_EqualsRealVelvetg`, `AmosFile_EqualsRealVelvetg`, `ContigAlignments_EqualRealVelvetg` | each file byte for byte on 36/36 (alignments on the 12 reference rows) |
+| `SequenceAssembler_VelvetPebble_Tests.AppendGap_OnThePositiveNode_..._TwinWithThymine` (changed) | `addBufferToDescriptor`: adenine on the node, thymine in front of the twin (was adenine on both) |
+
+Fuzz (`AssemblyVelvetSamStrandFuzzTests`): `Reader_RandomSam_IsDeterministic_AndConsistent` (40 random SAM files, paired and single: deterministic, ACGTN only, pairs consecutive and odd-category, packaged rule = last published mapping), `StrandSpecific_RandomPairs_NeverThrows_AndIsDeterministic`, `FileTexts_RandomReads_AreWellFormed_AndDoNotChangeTheContigs`.
+MCP (`Seqeron.Mcp.Alignment.Tests.VelvetSamStrandToolsTests`, 5 tests): `samLines`, `strandSpecific`, `exportFiles` delegate to the core; invalid combinations throw.
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R15b).
 
 ## R14 tests (2026-12-16): SPAdes edge-id numbering (F1160-F1169)
 
@@ -658,7 +683,7 @@ Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14a: sources, mutation 
 
 ## R15c tests (2026-12-16): PathExtend with hq-mate-pair libraries (F1280-F1288), path filtration (F1300)
 
-Oracles: `tools/review/oracles/B10/spades_pe_oracle.py` (independent Python transcription of the mate-pair part; `synth_mp` = 30 random graphs with a paired-end library clustered by the DistanceEstimation oracle and one or two hq-mate-pair libraries with a random raw index, one without an insert size estimate; frozen `spades_r15c_mp_oracle.jsonl.gz`), `spades_mp_real.py` (generator + real spades 3.15.5 runner: `--hqmp1-*` libraries, fr / rf; 114 assemblies generated, 113 equal, 22 frozen in `spades_r15c_mp_real.jsonl.gz` with the real `contigs.fasta`, `scaffolds.fasta` and the unique-edge counters of `spades.log`), `spades_pe_variants_real.py` (spades-core re-run on a patched generated config: `path_cleaning_presets`; frozen `spades_r15c_filter_real.jsonl.gz`, 8 rows x 7 variants).
+Oracles: `tools/review/oracles/B10/spades_pe_oracle.py` (independent Python transcription of the mate-pair part; `synth_mp` = 30 random graphs with a paired-end library clustered by the DistanceEstimation oracle and one or two hq-mate-pair libraries with a random raw index, one without an insert size estimate; frozen `spades_r15c_mp_oracle.jsonl.gz`), `spades_mp_real.py` (generator + real spades 3.15.5 runner: `--hqmp1-*` libraries, fr / rf; 114 assemblies generated, 113 equal, 22 frozen in `spades_r15c_mp_real.jsonl.gz` with the real `contigs.fasta`, `scaffolds.fasta` and the unique-edge counters of `spades.log`), `spades_pe_variants_real.py` (spades-core re-run on a patched generated config: `path_cleaning_presets`; frozen `spades_r15c_filter_real.jsonl.gz`, 7 rows x 7 variants).
 
 | Test (`SequenceAssembler_DeBruijnSpadesR15c_Tests`) | Asserts |
 |------|---------|
@@ -669,7 +694,7 @@ Oracles: `tools/review/oracles/B10/spades_pe_oracle.py` (independent Python tran
 | `ExtensionChooser2015_UniqueNextEdge_GapFromTheMedianDistance_AndTheBackwardCheck`, `_TheGraphConnectedCandidateCountsTwice` | hand-derived: weight threshold 2, relative cutoff, gap = median distance - length, minimum k + 10, shortened by the edges after the last unique one, backward check, graph-connection bonus |
 | `UsedUniqueStorage_AUniqueEdgeIsUsedOnce_AndARepeatedPrefixMarksTheCycle` | `TryUseEdge`: non-unique edges always added, a used unique edge refused, the cycle flag |
 | `MatePairGapCloser_FollowsTheEdgesThatTheMatePairsOfTheLastUniqueEdgePrefer` | hand-derived: 5-fold preference, no preference keeps the gap, small / final gaps and a short polisher bound untouched, gap 0 when the inserted edges reach the target |
-| `PathFiltration_LengthCutoff_...`, `_CleanPaths_EachOfTheThreeConditions`, `_DefaultCleansTheFinalPaths_OtherPresetsReturnTheirCopy`, `_RealBinaryRows_FinalContigsAndScaffoldsEqual` | `GetLengthCutoff`, the three conditions on isolated single-edge paths (cutoffs 125 / 155 / 145 at k = 5, RL = 100), the `default` / other preset semantics, 8 real rows x presets default / hard / soft / three synthetic ones equal (changed rows 1 / 0 / 0 / 3 / 2 / 2) |
+| `PathFiltration_LengthCutoff_...`, `_CleanPaths_EachOfTheThreeConditions`, `_DefaultCleansTheFinalPaths_OtherPresetsReturnTheirCopy`, `_RealBinaryRows_FinalContigsAndScaffoldsEqual` | `GetLengthCutoff`, the three conditions on isolated single-edge paths (cutoffs 125 / 155 / 145 at k = 5, RL = 100), the `default` / other preset semantics (every path removed: no scaffolds, contigs = canonical edges), 7 real rows x presets default / hard / soft / three synthetic ones equal (changed rows 1 / 0 / 0 / 3 / 2 / 2; three rows end with no path: contigs = edge sequences, no scaffolds) |
 | `MateLibraries_WithoutAPairedEndLibrary_AreNotSupported_AndTheTypeIsValidated` | `NotSupportedException` (HasOnlyMP), unknown library type, option defaults |
 
 Fuzz (`AssemblySpadesMatePairFuzzTests`): 6 random genomes (3-5 unique segments, repeats forward / reverse-complemented) with a paired-end and one or two hq-mate-pair libraries (fr / rf): deterministic, only the paired-end library is estimated, storages conjugate-symmetric with edges >= the cutoff and cutoffs decreasing to 500, every canonical edge on a scaffold path, contigs pieces of scaffolds, gap-free paths spell their edges.

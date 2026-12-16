@@ -82,7 +82,6 @@ public class SequenceAssembler_VelvetFiles_R15b_Tests
             string? expected = r.GetProperty(property).GetString();
             string name = r.GetProperty("name").GetString()!;
             var actual = text(Run(r));
-            if (actual != expected) { File.WriteAllText($"/tmp/claude-0/-home-user-Seqeron/9d046af5-c103-5b50-908f-c76c62434cfd/scratchpad/dbg_{name}_{property}_actual.txt", actual); File.WriteAllText($"/tmp/claude-0/-home-user-Seqeron/9d046af5-c103-5b50-908f-c76c62434cfd/scratchpad/dbg_{name}_{property}_expected.txt", expected); }
             Assert.That(actual, Is.EqualTo(expected), $"{name} {property}");
         }
     }
