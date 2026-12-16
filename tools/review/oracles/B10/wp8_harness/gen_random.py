@@ -1,5 +1,5 @@
-import random, json, sys
-sys.path.insert(0, '/home/user/Seqeron/tools/review/oracles/B10')
+import random, json, sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import musket_oracle as m, musket_cutoff_oracle as o
 seed = int(sys.argv[1]); n = int(sys.argv[2]); out = sys.argv[3]
 rng = random.Random(seed)

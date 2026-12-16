@@ -128,11 +128,13 @@ public static partial class SequenceAssembler
     /// This overload treats every read as a single read; a paired library is forwarded by <see cref="AssembleDeBruijnSpadesCorrectedPaired"/>.
     /// </summary>
     public static AssemblyResult AssembleDeBruijnSpadesCorrected(
-        IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities, IReadOnlyList<int> kSizes, BayesHammerOptions? hammerOptions = null,
-        double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null)
+        IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities, IReadOnlyList<int>? kSizes, BayesHammerOptions? hammerOptions = null,
+        double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null,
+        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
     {
-        var corrected = CorrectReadsBayesHammer(reads, qualities, hammerOptions);
-        return AssembleDeBruijnSpades(corrected.GetAllReads(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options);
+        // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
+        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllReads();
+        return AssembleDeBruijnSpades(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff);
     }
 
     /// <summary>
@@ -144,7 +146,7 @@ public static partial class SequenceAssembler
     /// <param name="leftQualities">Phred strings of the left mates (<c>null</c> = default quality).</param>
     /// <param name="rightReads">Right mates (same count as <paramref name="leftReads"/>).</param>
     /// <param name="rightQualities">Phred strings of the right mates.</param>
-    /// <param name="kSizes">k sizes of the assembly.</param>
+    /// <param name="kSizes">k sizes of the assembly; <c>null</c> = <c>-k auto</c> (<see cref="SpadesAutoKSizes"/>).</param>
     /// <param name="library">Insert size, deviation and orientation of the library; its <see cref="SpadesPairedLibrary.Pairs"/> must be <c>null</c> (the pairs are the corrected mates).</param>
     /// <param name="singleReads">Unpaired reads of the library.</param>
     /// <param name="singleQualities">Their quality strings.</param>
@@ -154,22 +156,36 @@ public static partial class SequenceAssembler
     /// <param name="careful">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <param name="minContigLength">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <param name="options">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="mode">See <see cref="AssembleDeBruijnSpades"/>; <see cref="SpadesAssemblyMode.Isolate"/> skips BayesHammer (<c>--isolate</c> implies <c>--only-assembler</c>).</param>
+    /// <param name="coverageCutoff">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <exception cref="ArgumentNullException">A mandatory argument is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="library"/> carries explicit pairs, or the mate counts differ.</exception>
     public static AssemblyResult AssembleDeBruijnSpadesCorrectedPaired(
         IReadOnlyList<string> leftReads, IReadOnlyList<string?>? leftQualities, IReadOnlyList<string> rightReads, IReadOnlyList<string?>? rightQualities,
-        IReadOnlyList<int> kSizes, SpadesPairedLibrary library, IReadOnlyList<string>? singleReads = null, IReadOnlyList<string?>? singleQualities = null,
+        IReadOnlyList<int>? kSizes, SpadesPairedLibrary library, IReadOnlyList<string>? singleReads = null, IReadOnlyList<string?>? singleQualities = null,
         BayesHammerOptions? hammerOptions = null, double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0,
-        SpadesSimplificationOptions? options = null)
+        SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
     {
         ArgumentNullException.ThrowIfNull(library);
         if (library.Pairs != null)
             throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(library));
+        if (mode == SpadesAssemblyMode.Isolate)
+        {
+            // --isolate implies --only-assembler: the mates go to the assembler as they are
+            ArgumentNullException.ThrowIfNull(leftReads);
+            ArgumentNullException.ThrowIfNull(rightReads);
+            if (leftReads.Count != rightReads.Count)
+                throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
+            var raw = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).ToList();
+            var rawPairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList();
+            return AssembleDeBruijnSpades(raw, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library with { Pairs = rawPairs }, null, mode, coverageCutoff);
+        }
+
         var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, hammerOptions);
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
         return AssembleDeBruijnSpades(corrected.GetAllReads(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            library with { Pairs = pairs });
+            library with { Pairs = pairs }, null, mode, coverageCutoff);
     }
 
     private const int HammerK = 21;
@@ -235,13 +251,7 @@ public static partial class SequenceAssembler
 
     private static bool HammerIsNucl(char c) => c is 'A' or 'C' or 'G' or 'T';
 
-    private static string HammerRevComp(string s)
-    {
-        var a = new char[s.Length];
-        for (int i = 0; i < s.Length; i++)
-            a[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => 'N' };
-        return new string(a);
-    }
+    private static string HammerRevComp(string s) => SequenceExtensions.ReverseComplementAcgt(s, 'N');
 
     private static ulong HammerEncode(string s, int start)
     {
@@ -1089,7 +1099,7 @@ public static partial class SequenceAssembler
             int newKmers = 0;
             foreach (var cls in HammerHammingClusters(data))
             {
-                IdbaStdSort(cls, (a, b) => data.Stat(a).Count > data.Stat(b).Count);
+                LibstdcxxSort.Sort(cls, (a, b) => data.Stat(a).Count > data.Stat(b).Count);
                 HammerProcessCluster(data, cls, o, ref newKmers);
             }
 

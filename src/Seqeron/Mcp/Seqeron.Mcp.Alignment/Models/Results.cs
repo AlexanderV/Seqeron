@@ -309,6 +309,9 @@ public record ReadPairPlacementDto(
 /// <summary>One read pair (mate 1, mate 2) as sequenced.</summary>
 public record ReadPairDto(string Read1, string Read2);
 
+/// <summary>One read file of a <c>velveth</c> command line (R16-WP15, F1483): the file (base64; gzip content is detected), its format flag (fasta, fastq, raw, raw.gz, auto), the category flag in force (0 = -short, 1 = -shortPaired) and the right mate file of <c>-separate</c> (omitted = <c>-interleaved</c>).</summary>
+public record VelvetReadFileDto(string ContentBase64, string? Format = null, int Category = 0, string? MateBase64 = null);
+
 /// <summary>SSPACE-style scaffolding links built from read pairs; feed them to <c>scaffold_contigs</c>.</summary>
 public record ScaffoldLinksResult(ContigLinkInput[] Links);
 

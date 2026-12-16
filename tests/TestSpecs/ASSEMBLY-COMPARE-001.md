@@ -200,3 +200,7 @@ QUAST counts and modes (A21-27b, A21-28): `GenomeAssemblyAnalyzer_QuastEdits_Tes
 ## R10-WP18 tests (2026-12-16): F984
 
 `SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_Mummer323ShadowScan_EqualsRealNucmerOnAllCases` (`NucmerOptions.ShadowScanIncludesFirstAlignment = true`: the delta file equals real nucmer 3.23 on all 8 cases); `Nucmer_DeltaFile_EqualsRealNucmer` keeps pinning the 4.0.1 default (7 identical, 1 with the duplicate block). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP18).
+
+## R16-WP2 tests (2026-12-16): F1330-F1333
+
+`GenomeAssemblyAnalyzer_StdSortTieOrder_R16WP2_Tests`: `NucmerDeltaFilterShowDiff_ClusterTies_MatchRealBinaries` (40 rows of `nucmer_real_oracle.jsonl.gz`: real nucmer 3.23 delta, `delta-filter -m -1 -q -r -g`, `show-diff -rH / -qH`; 31 rows with more than 16 alignments), `LibstdcxxSort_SmallRanges_AreStable_AndLargeRanges_AreSortedPermutations` (400 fuzz sizes), `LibstdcxxSort_LargeTiedRange_DiffersFromStableOrder`; `GenomeAssemblyAnalyzer_PromerAlign_Tests.PromerAlign_ClusterTieOrder_MatchesRealPromerBinary` (40 rows of `promer_real_oracle.jsonl.gz`, > 16 clusters in 35+ rows); the 160-row `promer_oracle.jsonl.gz` is regenerated with the libstdc++ sort (10 rows changed, all 160 equal the staged real promer); `SequenceAssembler_IdbaContigGraph_Tests.LibstdcxxSort_MatchesGccStdSort_OnRecordedOutputs` (g++ recorded outputs). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R16-WP2).

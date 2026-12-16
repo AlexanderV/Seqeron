@@ -23,7 +23,8 @@ public class SpadesAssemblyTests
         Assert.That(r.Contigs, Is.EqualTo(core.Contigs));
         Assert.That(r.TotalReads, Is.EqualTo(40));
         Assert.That(r.N50, Is.EqualTo(core.N50));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, null!));
+        // R16-WP10 (F1390): kSizes = null is `-k auto` (was an ArgumentException before); 40-base reads -> [21, 33]
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(reads, null).Contigs, Is.EqualTo(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [21, 33]).Contigs));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [12]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [21, 13]));
     }
@@ -291,7 +292,7 @@ public class SpadesAssemblyTests
         var coreRounded = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPairInfo(arr, [21], [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)],
             0.0, 0.0, false, null, new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions { RawFilterThreshold = 0, MaxDistanceCoefficient = 40.0, RoundingCoefficient = 1.0, RoundingThreshold = 8.0 });
         Assert.That(rounded.Libraries[0].RawIndex.Select(p => (p.Distance, p.Weight)), Is.EqualTo(coreRounded.Libraries[0].RawIndex.Select(p => (p.Distance, p.Weight))));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesPairInfo(["ACGT"], null, [new SpadesLibraryInput(300)]), "kSizes = null is -k auto: reads of 21 bases or fewer leave no k");
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], null!));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "fr", [0, 1, 2])]));
@@ -329,7 +330,7 @@ public class SpadesAssemblyTests
         Assert.That(loose.Libraries[0].Scaffolding, Is.Empty);
         Assert.That(loose.Libraries[0].ImproverStats, Is.Empty);
         Assert.That(loose.Libraries[0].Clustered, Has.Length.EqualTo(coreLoose.Libraries[0].Clustered.Count));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesDistances(["ACGT"], null, [new SpadesLibraryInput(300)]), "kSizes = null is -k auto: reads of 21 bases or fewer leave no k");
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], null!));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300)], clusteredFilterThreshold: -1.0));
@@ -358,7 +359,7 @@ public class SpadesAssemblyTests
             [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0, false, null, null, null,
             new global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions { Scaffolding = false });
         Assert.That(plain.Contigs.Select(c => c.Sequence), Is.EqualTo(corePlain.Contigs.Select(c => c.Sequence)));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesPaths(["ACGT"], null, [new SpadesLibraryInput(300)]), "kSizes = null is -k auto: reads of 21 bases or fewer leave no k");
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], null!));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
         var empty = AlignmentTools.EstimateSpadesPaths([], [21], [new SpadesLibraryInput(300)]);

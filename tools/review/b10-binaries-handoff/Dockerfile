@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1
 # B10 binaries hand-off image: builds the REAL reference tools (Musket 1.1, TRF 4.10, MUMmer 4 incl. mgaps/nucmer,
 # Bowtie 2, miniprot, cutadapt) plus apt/pip tools for future work packages (hmmer, velvet, idba, spades, jellyfish, quast), and runs
-# deterministic parity inputs through them. STATUS: written, NOT built and NOT run by
-# the review (the review sandbox refuses to build downloaded third-party code). The first run is the owner's.
+# deterministic parity inputs through them. STATUS (R16-WP1): hmmer, velvet, idba, spades,
+# jellyfish, bowtie2, mummer 3.23, trf 4.09.1, cutadapt are apt packages that the review runs directly; this image is still the only way to
+# build the container-only tools (Musket, Quake, TRF 4.10, miniprot, BESST, quast): the review sandbox refuses to build downloaded
+# third-party code, so the first run of those steps is the owner's.
 #
 # Build (repository root = build context):
 #   docker build -f tools/review/b10-binaries-handoff/Dockerfile -t seqeron-b10-binaries .
