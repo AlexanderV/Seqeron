@@ -65,17 +65,28 @@ public static partial class EmbossPairwisePrograms
         if (targets.Count == 0)
             throw new ArgumentException("At least one target sequence is required.", nameof(targets));
         matrix ??= EmbossSetInput.DefaultMatrix(proteinByFirst, queries.Concat(targets));
-        var table = new EmbossScoreTable(matrix);
-        float gapopen = RoundFloat((float)gapOpen, 8);
-        float gapextend = RoundFloat((float)gapExtend, 8);
-        float minscore = (float)minScore;
-
-        var words = new SupermatcherWords(targets, wordLength);
-        var alignments = new List<EmbossPairAlignment>();
+        var events = SupermatcherCore(queries, targets, queryViews, targetViews, matrix, RoundFloat((float)gapOpen, 8), RoundFloat((float)gapExtend, 8), wordLength, width, (float)minScore, outputFormat, out bool noWords);
+        var alignments = events.Where(e => e.Pair is not null).Select(e => e.Pair!).ToList();
         var errors = new StringBuilder();
+        foreach (var e in events)
+            if (e.Error is not null)
+                errors.Append(e.Error);
+        return new EmbossProgramResult(alignments, errors.ToString(), MatrixFileName(matrix), noWords ? "Error: no kmers found\n" : "");
+    }
+
+    /// <summary>What <c>supermatcher</c> does for one query and one target, in the order it does it: a line of its error file, or an alignment (with the index of the query and of the target).</summary>
+    internal readonly record struct SupermatcherEvent(string? Error, EmbossPairAlignment? Pair, int Query, int Target);
+
+    // the loops of supermatcher.c over the queries and the targets (already read, range applied and trimmed); gapopen / gapextend are rounded
+    internal static List<SupermatcherEvent> SupermatcherCore(IReadOnlyList<EmbossSequence> queries, IReadOnlyList<EmbossSequence> targets, IReadOnlyList<EmbossSequenceView>? queryViews, IReadOnlyList<EmbossSequenceView>? targetViews,
+        SubstitutionMatrix matrix, float gapopen, float gapextend, int wordLength, int width, float minscore, EmbossAlignFormat? outputFormat, out bool noWords)
+    {
+        var table = new EmbossScoreTable(matrix);
+        var words = new SupermatcherWords(targets, wordLength);
+        var events = new List<SupermatcherEvent>();
         // embWordGetTable finds no word at all (-wordlen above every target, or only N / X runs): "Error: no kmers found" on stderr, then every pair has no start point. The program still runs its Rabin-Karp loops over the
         // word length for every query (-wordlen 2147483647: 9 s, then a segmentation fault from about -wordlen 1000000 on); with an empty table they can find nothing, so the port skips them (audit A6-5).
-        bool noWords = words.IsEmpty;
+        noWords = words.IsEmpty;
         for (int qi = 0; qi < queries.Count; qi++)
         {
             var query = queries[qi];
@@ -86,7 +97,7 @@ public static partial class EmbossPairwisePrograms
                 var target = targets[k];
                 if (matchLists[k].Count == 0)
                 {
-                    errors.Append(CultureInfo.InvariantCulture, $"No wordmatch start points for {query.Name} vs {target.Name}. No alignment\n");
+                    events.Add(new SupermatcherEvent(string.Create(CultureInfo.InvariantCulture, $"No wordmatch start points for {query.Name} vs {target.Name}. No alignment\n"), null, qi, k));
                     continue;
                 }
 
@@ -129,13 +140,13 @@ public static partial class EmbossPairwisePrograms
                     continue;
                 var (targetRow, queryRow) = SwWalkFast(path, compass, gapopen, gapextend, target.Residues, query.Residues, lena, lenb, 0, pathwidth, ref targetstart, ref querystart);
                 if (outputFormat is EmbossAlignFormat.Match or EmbossAlignFormat.Score)
-                    alignments.Add(new EmbossPairAlignment(new EmbossAlignedSequence(target.Name, targetRow.Replace('.', '-')), new EmbossAlignedSequence(query.Name, queryRow.Replace('.', '-')), score));
+                    events.Add(new SupermatcherEvent(null, new EmbossPairAlignment(new EmbossAlignedSequence(target.Name, targetRow.Replace('.', '-'), Usa: "<null>::<null>"), new EmbossAlignedSequence(query.Name, queryRow.Replace('.', '-'), Usa: "<null>::<null>"), score), qi, k));
                 else
-                    alignments.Add(ReportLocal(query, target, queryRow, targetRow, querystart, targetstart, score, queryViews?[qi], targetViews?[k]));
+                    events.Add(new SupermatcherEvent(null, ReportLocal(query, target, queryRow, targetRow, querystart, targetstart, score, queryViews?[qi], targetViews?[k]), qi, k));
             }
         }
 
-        return new EmbossProgramResult(alignments, errors.ToString(), MatrixFileName(matrix), noWords ? "Error: no kmers found\n" : "");
+        return events;
     }
 
     // embAlignReportLocal: the rows carry '.' for gaps (standardised to '-'), the residues outside the aligned part are the offsets (before) and offends (after)

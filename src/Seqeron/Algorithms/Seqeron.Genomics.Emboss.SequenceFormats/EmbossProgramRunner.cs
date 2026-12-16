@@ -147,7 +147,7 @@ public static class EmbossProgramRunner
         try
         {
             result = run(parsed, files);
-            if (parsed.Pending is { } pending)
+            if (parsed.Pending is { } pending && !(result.ExitCode != 0 && parsed.DiedBeforePending(result.Stderr)))
             {
                 // the program read no item at or after the one whose variable fails: acdSetAll still died there, after the messages of the items in front of it
                 result = new EmbossRunResult("", EmbossRunResult.Join([.. parsed.MessagesBeforePending(), .. pending.Messages]), 1, new Dictionary<string, string>());

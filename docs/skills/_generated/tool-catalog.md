@@ -567,7 +567,7 @@
 | `sixpack` | `Seqeron.Genomics.Emboss.OpenReadingFrames.EmbossOrfProgramRunner.Run("sixpack")` | [doc](../../mcp/tools/embossopenreadingframes/sixpack.md) |
 | `tcode` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/tcode.md) |
 
-## EmbossPairwiseAlignment (26 tools)
+## EmbossPairwiseAlignment (27 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -577,6 +577,7 @@
 | `cons` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons` | [doc](../../mcp/tools/embosspairwisealignment/cons.md) |
 | `diffseq` | `GenomicAnalyzer.Diffseq` | [doc](../../mcp/tools/embosspairwisealignment/diffseq.md) |
 | `dotmatcher` | `DotMatcher.Compute` | [doc](../../mcp/tools/embosspairwisealignment/dotmatcher.md) |
+| `emboss_pairwise_command` | `EmbossPairwiseProgramRunner.Run` | [doc](../../mcp/tools/embosspairwisealignment/emboss_pairwise_command.md) |
 | `est2genome` | `EmbossEst2genomePrograms.Run` | [doc](../../mcp/tools/embosspairwisealignment/est2genome.md) |
 | `infoalign` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign` | [doc](../../mcp/tools/embosspairwisealignment/infoalign.md) |
 | `matcher_align` | `SequenceAligner.LocalAlignTopN` | [doc](../../mcp/tools/embosspairwisealignment/matcher_align.md) |

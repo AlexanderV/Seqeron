@@ -137,6 +137,7 @@
 | `cons` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/cons.md) |
 | `diffseq` | Analysis | `GenomicAnalyzer.Diffseq` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/diffseq.md) |
 | `dotmatcher` | Alignment | `DotMatcher.Compute` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/dotmatcher.md) |
+| `emboss_pairwise_command` | EmbossPairwiseAlignment | `EmbossPairwiseProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/emboss_pairwise_command.md) |
 | `est2genome` | Analysis | `EmbossEst2genomePrograms.Run` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/est2genome.md) |
 | `infoalign` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/infoalign.md) |
 | `matcher_align` | Alignment | `SequenceAligner.LocalAlignTopN` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/matcher_align.md) |

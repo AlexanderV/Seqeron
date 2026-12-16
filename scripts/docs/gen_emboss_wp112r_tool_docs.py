@@ -28,6 +28,13 @@ TOOLS = {
         summary='EMBOSS 6.6.0 etandem and equicktandem by command line, through the ACD qualifier parser of the library.',
         title='etandem of a repeat of ACGT, report in excel format', arguments={'program': 'etandem', 'arguments': ['-sequence', 'asis::ACGTACGTACGTACGTACGTACGTACGTACGTACGT', '-minrepeat', '4', '-maxrepeat', '4', '-rformat', 'excel', '-outfile', 'stdout']},
         output={'text': 'SeqName\tStart\tEnd\tScore\tStrand\tSize\tCount\tIdentity\tConsensus\nasis\t1\t36\t32\t+\t4\t9\t100.0\tacgt\n', 'files': {}, 'messages': []}),
+    # B09 WP112r2 (F466 - F467)
+    'emboss_pairwise_command': dict(
+        server='EmbossPairwiseAlignment', folder='embosspairwisealignment', cls='EmbossPairwiseAlignmentTools',
+        src='Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwiseProgramRunner.cs', mid='EmbossPairwiseProgramRunner.Run',
+        summary='EMBOSS 6.6.0 needle, needleall, water, stretcher, matcher and supermatcher by command line, through the ACD qualifier parser of the library.',
+        title='needle of two short sequences given as text, FASTA alignment', arguments={'program': 'needle', 'arguments': ['asis::ACGTACGTACGTACGGT', 'asis::ACGTTCGTACGGT', '-aformat', 'fasta', '-outfile', 'stdout']},
+        output={'text': '>asis\nACGTACGTACGTACGGT\n>asis\n----ACGTTCGTACGGT\n', 'files': {}, 'messages': []}),
 }
 
 

@@ -1077,8 +1077,9 @@ public sealed class EmbossAlignmentWriter
 
         foreach (var d in data)
         {
-            int refpos = d.SeqBegin(0) + 1 - d.Increment(0);
-            int iseq = 1;
+            int reference = _o.RefSeq;
+            int refpos = d.SeqBegin(reference) + 1 - d.Increment(reference);
+            int iseq = 1 - reference;
             if (d.Rev[iseq])
                 _samFlag |= 0x0010;
             int qrystart, qryend, refstart;
@@ -1097,8 +1098,8 @@ public sealed class EmbossAlignmentWriter
 
             var mseq = new StringBuilder();
             var cigar = new StringBuilder();
-            int mism = Cigar(d, iseq, 0, qrystart, qryend, refstart, mseq, cigar, _o.SeqExternal);
-            _out.Append(SeqName(d.Seq[iseq])).Append('\t').Append(_samFlag).Append('\t').Append(SecondName(d.Seq[iseq], d.Seq[0])).Append('\t').Append(refpos).Append('\t').Append(255).Append('\t')
+            int mism = Cigar(d, iseq, reference, qrystart, qryend, refstart, mseq, cigar, _o.SeqExternal);
+            _out.Append(SeqName(d.Seq[iseq])).Append('\t').Append(_samFlag).Append('\t').Append(SecondName(d.Seq[iseq], d.Seq[reference])).Append('\t').Append(refpos).Append('\t').Append(255).Append('\t')
                 .Append(cigar).Append("\t*\t0\t0\t").Append(mseq).Append("\t*\tAS:i:").Append(d.ScoreText.Length == 0 && _o.UnsetStrings ? "<null>" : d.ScoreText).Append("\tNM:i:").Append(mism).Append('\n');
         }
     }
@@ -1110,6 +1111,10 @@ public sealed class EmbossAlignmentWriter
         string r = d.Text[ri];
         int m = 0, ins = 0, del = 0, mism = 0;
         int qseqlen = q.Length;
+        // the sequences of the alignment are strings of the library: their memory is a multiple of 32 bytes (the text and its NUL, rounded up); the loop reads one character of each per position of the range
+        // (the range is counted in the residues of the whole sequence, the strings are the cut sequences with gaps), and a read beyond the memory is an invalid read of the reference program
+        if (qend > qstart && (qend - 1 >= (q.Length + 1 + 31) / 32 * 32 || rstart + (qend - qstart) - 1 >= (r.Length + 1 + 31) / 32 * 32))
+            throw new InvalidOperationException("alignCigar reads a sequence beyond the end of its memory (the range of the query is longer than the aligned text): the reference program has no defined result.");
         int qoffset = external ? qstart : d.Offset[qi];
         int qoffend = external ? qend : d.Offend[qi];
         if (d.Rev[qi] && qoffend > 0)

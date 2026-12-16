@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 817 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 818 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 817 | 817 |
-| Schema+Binding tests | 817 | 817 |
-| Docs (.md + .mcp.json) | 817 | 817 |
+| Gold-standard binding | 818 | 818 |
+| Schema+Binding tests | 818 | 818 |
+| Docs (.md + .mcp.json) | 818 | 818 |
 
 ## Per-server summary
 
@@ -32,7 +32,7 @@
 | OverrepresentedWords | Seqeron.Mcp.OverrepresentedWords | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
 | EmbossOpenReadingFrames | Seqeron.Mcp.EmbossOpenReadingFrames | 5 | 5/5 | 5/5 | 5/5 | ✅ done |
 | EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 16 | 16/16 | 16/16 | 16/16 | ✅ done |
-| EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 26 | 26/26 | 26/26 | 26/26 | ✅ done |
+| EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 27 | 27/27 | 27/27 | 27/27 | ✅ done |
 | EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 9 | 9/9 | 9/9 | 9/9 | ✅ done |
 | EmbossFeatureTools | Seqeron.Mcp.EmbossFeatureTools | 10 | 10/10 | 10/10 | 10/10 | ✅ done |
 | EmbossSequenceFormats | Seqeron.Mcp.EmbossSequenceFormats | 47 | 47/47 | 47/47 | 47/47 | ✅ done |
@@ -366,7 +366,7 @@
 | 8 | `seqmatchall` | ☑ | ☑ | ☑ |
 | 9 | `wordmatch` | ☑ | ☑ | ☑ |
 
-### EmbossPairwiseAlignment (Seqeron.Mcp.EmbossPairwiseAlignment) — 26 tools
+### EmbossPairwiseAlignment (Seqeron.Mcp.EmbossPairwiseAlignment) — 27 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -376,26 +376,27 @@
 | 4 | `cons` | ☑ | ☑ | ☑ |
 | 5 | `diffseq` | ☑ | ☑ | ☑ |
 | 6 | `dotmatcher` | ☑ | ☑ | ☑ |
-| 7 | `est2genome` | ☑ | ☑ | ☑ |
-| 8 | `infoalign` | ☑ | ☑ | ☑ |
-| 9 | `matcher_align` | ☑ | ☑ | ☑ |
-| 10 | `matcher_program` | ☑ | ☑ | ☑ |
-| 11 | `megamerger` | ☑ | ☑ | ☑ |
-| 12 | `merger` | ☑ | ☑ | ☑ |
-| 13 | `multiple_alignment_statistics` | ☑ | ☑ | ☑ |
-| 14 | `needle_align` | ☑ | ☑ | ☑ |
-| 15 | `needleall_align` | ☑ | ☑ | ☑ |
-| 16 | `plotcon` | ☑ | ☑ | ☑ |
-| 17 | `prettyplot` | ☑ | ☑ | ☑ |
-| 18 | `profit` | ☑ | ☑ | ☑ |
-| 19 | `prophecy` | ☑ | ☑ | ☑ |
-| 20 | `prophet` | ☑ | ☑ | ☑ |
-| 21 | `showalign` | ☑ | ☑ | ☑ |
-| 22 | `stretcher_align` | ☑ | ☑ | ☑ |
-| 23 | `supermatcher_align` | ☑ | ☑ | ☑ |
-| 24 | `tranalign` | ☑ | ☑ | ☑ |
-| 25 | `water_align` | ☑ | ☑ | ☑ |
-| 26 | `wordfinder` | ☑ | ☑ | ☑ |
+| 7 | `emboss_pairwise_command` | ☑ | ☑ | ☑ |
+| 8 | `est2genome` | ☑ | ☑ | ☑ |
+| 9 | `infoalign` | ☑ | ☑ | ☑ |
+| 10 | `matcher_align` | ☑ | ☑ | ☑ |
+| 11 | `matcher_program` | ☑ | ☑ | ☑ |
+| 12 | `megamerger` | ☑ | ☑ | ☑ |
+| 13 | `merger` | ☑ | ☑ | ☑ |
+| 14 | `multiple_alignment_statistics` | ☑ | ☑ | ☑ |
+| 15 | `needle_align` | ☑ | ☑ | ☑ |
+| 16 | `needleall_align` | ☑ | ☑ | ☑ |
+| 17 | `plotcon` | ☑ | ☑ | ☑ |
+| 18 | `prettyplot` | ☑ | ☑ | ☑ |
+| 19 | `profit` | ☑ | ☑ | ☑ |
+| 20 | `prophecy` | ☑ | ☑ | ☑ |
+| 21 | `prophet` | ☑ | ☑ | ☑ |
+| 22 | `showalign` | ☑ | ☑ | ☑ |
+| 23 | `stretcher_align` | ☑ | ☑ | ☑ |
+| 24 | `supermatcher_align` | ☑ | ☑ | ☑ |
+| 25 | `tranalign` | ☑ | ☑ | ☑ |
+| 26 | `water_align` | ☑ | ☑ | ☑ |
+| 27 | `wordfinder` | ☑ | ☑ | ☑ |
 
 ### EmbossMotifs (Seqeron.Mcp.EmbossMotifs) — 16 tools
 

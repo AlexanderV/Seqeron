@@ -238,6 +238,9 @@ public sealed record EmbossAlignOptions
     /// <summary>The sequences have no USA of their own, so their names with <c>-ausashow</c> come from the one static string of <c>ajSeqGetUsaS</c> (a printf that shows two of them shows the same twice).</summary>
     public bool TemporaryUsa { get; init; }
 
+    /// <summary>The reference sequence of the SAM format (<c>ajAlignSetRefSeqIndx</c>: supermatcher makes the target set, the second sequence, the reference); 0 = the first.</summary>
+    public int RefSeq { get; init; }
+
     /// <summary>The program set no score, matrix or gap penalty (<c>aligncopy</c>): the formats that print them show the <c>%S</c> of a string that was never set, <c>&lt;null&gt;</c>.</summary>
     public bool UnsetStrings { get; init; }
 

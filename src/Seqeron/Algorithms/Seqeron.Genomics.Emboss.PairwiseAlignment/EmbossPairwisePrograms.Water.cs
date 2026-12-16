@@ -37,7 +37,13 @@ public static partial class EmbossPairwisePrograms
         if (sequence1.Length == 0 || sequence2.Length == 0)
             return new AlignmentResult("", "", 0, AlignmentType.Local, -1, -1, -1, -1);
         matrix ??= EmbossSequenceReader.IsNucleotide(sequence1) && EmbossSequenceReader.IsNucleotide(sequence2) ? SubstitutionMatrix.EdnaFull : SubstitutionMatrix.Blosum62;
-        var (score, r1, r2, start1, start2) = WaterCore(sequence1, sequence2, matrix, RoundFloat((float)gapOpen, 8), RoundFloat((float)gapExtend, 8));
+        return WaterAlignCore(sequence1, sequence2, matrix, RoundFloat((float)gapOpen, 8), RoundFloat((float)gapExtend, 8));
+    }
+
+    // the alignment of the program on the penalties it received (rounded already): used by the command-line runner of water, whose penalties have the ACD limits 0 .. 100 / 0 .. 10
+    internal static AlignmentResult WaterAlignCore(string sequence1, string sequence2, SubstitutionMatrix matrix, float gapOpen, float gapExtend)
+    {
+        var (score, r1, r2, start1, start2) = WaterCore(sequence1, sequence2, matrix, gapOpen, gapExtend);
         int len1 = r1.Count(c => c != '-');
         int len2 = r2.Count(c => c != '-');
         return new AlignmentResult(r1, r2, (int)Math.Round(score, MidpointRounding.AwayFromZero), AlignmentType.Local, start1, start2, start1 + len1 - 1, start2 + len2 - 1) { ExactScore = score };

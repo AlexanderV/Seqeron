@@ -215,6 +215,18 @@ public sealed class EmbossAcdArgs
     private bool _hit;
 
     /// <summary>
+    /// The run died on an item that comes BEFORE the item whose variable fails (<see cref="Pending"/>): <c>acdSetAll</c> processes the items in order, so the death of the earlier item is what the library reports (the failing variable is never looked at).
+    /// </summary>
+    /// <param name="stderr">The error stream of the run (<c>Died: prog terminated: Bad value for '-item' with -auto defined</c>).</param>
+    internal bool DiedBeforePending(string stderr)
+    {
+        if (_pending is null)
+            return false;
+        var m = System.Text.RegularExpressions.Regex.Match(stderr, @"Died: \S+ terminated: Bad value for '-([^']+)' with -auto defined", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return m.Success && Find(m.Groups[1].Value) is { } item && IndexOf(item) < _pendingIndex;
+    }
+
+    /// <summary>
     /// <c>acdSetAll</c> processes every item of the ACD file in the order of the list, so a variable reference in a value that the command line gave fails whether or not the program reads the item (B09 WP112n, F460).
     /// The failure is kept: the program runs as usual until it reads the item that fails or one that follows it in the list (<see cref="Raw(string)"/> throws it then; what the earlier items did, their warnings and opened output
     /// files, happened before), and <see cref="Pending"/> is raised at the end of a run that read none.

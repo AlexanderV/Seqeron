@@ -3668,6 +3668,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/DotMatcher.cs"
   },
   {
+    "tool": "emboss_pairwise_command",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "EmbossPairwiseProgramRunner.Run",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/emboss_pairwise_command.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwiseProgramRunner.cs"
+  },
+  {
     "tool": "est2genome",
     "server": "Analysis",
     "methodId": "EmbossEst2genomePrograms.Run",

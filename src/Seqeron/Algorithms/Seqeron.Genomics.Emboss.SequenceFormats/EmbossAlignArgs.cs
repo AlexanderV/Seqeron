@@ -68,6 +68,7 @@ public static class EmbossAlignArgs
             formatText = "simple";                                                     // ajAlignValid: no format given: alignDefformat
         int? width = a.IntAssoc(master, "awidth");
         bool? accshow = a.BoolAssoc(master, "aaccshow"), desshow = a.BoolAssoc(master, "adesshow"), usashow = a.BoolAssoc(master, "ausashow"), global = a.BoolAssoc(master, "aglobal");
+        string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "adirectory"));  // acdSetAlign reads aformat, aextension, aname, adirectory before anything is checked
         string? given = a.Raw(master);
         string file;
         if (given is null)
@@ -125,7 +126,6 @@ public static class EmbossAlignArgs
             effectiveWidth = w;
         }
 
-        string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "adirectory"));
         if (dir.Length > 0 && !file.Contains('/', StringComparison.Ordinal))
             file = dir + file;
         int openError = EmbossOutPath.OpenError(files, file);

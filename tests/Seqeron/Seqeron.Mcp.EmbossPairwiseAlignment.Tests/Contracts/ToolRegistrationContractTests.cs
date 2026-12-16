@@ -22,6 +22,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "cons",
         "diffseq",
         "dotmatcher",
+        "emboss_pairwise_command",
         "est2genome",
         "infoalign",
         "matcher_align",

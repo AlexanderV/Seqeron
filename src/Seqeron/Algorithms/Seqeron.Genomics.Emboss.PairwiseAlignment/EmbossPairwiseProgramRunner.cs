@@ -21,6 +21,12 @@ public static class EmbossPairwiseProgramRunner
         ["profit"] = EmbossPairwisePrograms.Profit,
         ["prophet"] = EmbossPairwisePrograms.Prophet,
         ["prettyplot"] = EmbossPairwisePrograms.Prettyplot,
+        ["needle"] = EmbossPairwisePrograms.NeedleCommand,
+        ["water"] = EmbossPairwisePrograms.WaterCommand,
+        ["stretcher"] = EmbossPairwisePrograms.StretcherCommand,
+        ["matcher"] = EmbossPairwisePrograms.MatcherCommand,
+        ["needleall"] = EmbossPairwisePrograms.NeedleAllCommand,
+        ["supermatcher"] = EmbossPairwisePrograms.SupermatcherCommand,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>

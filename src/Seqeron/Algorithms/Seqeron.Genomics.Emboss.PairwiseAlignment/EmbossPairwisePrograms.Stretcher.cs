@@ -28,7 +28,14 @@ public static partial class EmbossPairwisePrograms
     /// <param name="gapOpen">Cost of a gap of length one (<c>-gapopen</c>, default 16 for nucleotide sequences and 12 for protein, at least 0).</param>
     /// <param name="gapExtend">Cost of each further gap position (<c>-gapextend</c>, default 4 for nucleotide sequences and 2 for protein, at least 0).</param>
     /// <returns>The global alignment: both rows, the integer score (<see cref="AlignmentResult.Score"/>) and the full coordinates.</returns>
-    public static AlignmentResult StretcherAlign(string sequence1, string sequence2, SubstitutionMatrix? matrix = null, int? gapOpen = null, int? gapExtend = null)
+    public static AlignmentResult StretcherAlign(string sequence1, string sequence2, SubstitutionMatrix? matrix = null, int? gapOpen = null, int? gapExtend = null) =>
+        StretcherAlignChecked(sequence1, sequence2, matrix, gapOpen, gapExtend).Result;
+
+    /// <summary>
+    /// <see cref="StretcherAlign"/> and the verdict of <c>stretcher_CheckScore</c>: the program recomputes the score of the alignment it built from its edit script and warns (<c>stretcher CheckScore failed</c>) when it differs from the score of the
+    /// alignment routine (a gap-open penalty below the extension penalty makes the two disagree).
+    /// </summary>
+    internal static (AlignmentResult Result, bool CheckFailed) StretcherAlignChecked(string sequence1, string sequence2, SubstitutionMatrix? matrix = null, int? gapOpen = null, int? gapExtend = null)
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
@@ -44,8 +51,8 @@ public static partial class EmbossPairwisePrograms
             throw new ArgumentOutOfRangeException(nameof(gapExtend), "The gap extension penalty must be at least 0 (EMBOSS minimum).");
         RequireStretcherRange(matrix, go, ge, s1.Length, s2.Length);
         var engine = new StretcherEngine(s1, s2, matrix, go - ge, ge);
-        var (score, rows1, rows2) = engine.Run();
-        return new AlignmentResult(rows1, rows2, score, AlignmentType.Global, 0, 0, s1.Length - 1, s2.Length - 1);
+        var (score, rows1, rows2, check) = engine.Run();
+        return (new AlignmentResult(rows1, rows2, score, AlignmentType.Global, 0, 0, s1.Length - 1, s2.Length - 1), check != score);
     }
 
     // static state of stretcher.c made instance state: g = G, hh = H, m = g + hh
@@ -141,11 +148,38 @@ public static partial class EmbossPairwisePrograms
             _last = 0;
         }
 
-        public (int Score, string Row1, string Row2) Run()
+        // stretcher_CheckScore: the score of the alignment of the edit script
+        private int CheckScore()
+        {
+            int i = 0, j = 0, score = 0, sp = 0;
+            while (i < _a.Length || j < _b.Length)
+            {
+                int op = _script[sp++];
+                if (op == 0)
+                {
+                    score = _subRows[++i][_bCode[++j]] + score;
+                }
+                else if (op > 0)
+                {
+                    score -= _g + (op * _hh);
+                    j += op;
+                }
+                else
+                {
+                    score -= _g - (op * _hh);
+                    i -= op;
+                }
+            }
+
+            return score;
+        }
+
+        public (int Score, string Row1, string Row2, int Check) Run()
         {
             _sapp = 0;
             _last = 0;
             int score = Align(0, 0, _a.Length, _b.Length, -_g, -_g);
+            int check = CheckScore();
             // stretcher_Calcons
             var r1 = new StringBuilder(_a.Length + _b.Length);
             var r2 = new StringBuilder(_a.Length + _b.Length);
@@ -177,7 +211,7 @@ public static partial class EmbossPairwisePrograms
                 }
             }
 
-            return (score, r1.ToString(), r2.ToString());
+            return (score, r1.ToString(), r2.ToString(), check);
         }
 
         // stretcher_Align over A[ao+1..ao+M], B[bo+1..bo+N]

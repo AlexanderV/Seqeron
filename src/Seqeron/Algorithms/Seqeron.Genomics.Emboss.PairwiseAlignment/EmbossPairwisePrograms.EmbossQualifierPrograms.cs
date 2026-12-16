@@ -90,14 +90,21 @@ public static partial class EmbossPairwisePrograms
         alternatives = EmbossInteger(alternatives, 1, nameof(alternatives), "-alternatives", warnings);              // the order of matcher.acd: alternatives, gapopen, gapextend
         int open = EmbossInteger(gapOpen ?? (protein ? 14 : 16), 0, nameof(gapOpen), "-gapopen", warnings);      // 16 for nucleotide, 14 for protein
         int extend = EmbossInteger(gapExtend, 0, nameof(gapExtend), "-gapextend", warnings);
+        var list = MatcherAlignCore(matrix, v1.Residues, v2.Residues, alternatives, open, extend);
+        return new EmbossProgramResult([.. list.Select(r => ProgramPair(r, first, v1, second, v2))], "", MatrixFileName(matrix), warnings.ToString());
+    }
+
+    /// <summary>The <paramref name="alternatives"/> best local alignments of <c>matcher</c> (the penalties are integers already within the ACD limits; the runner of the command line and <see cref="MatcherProgram"/> share it).</summary>
+    internal static List<AlignmentResult> MatcherAlignCore(SubstitutionMatrix matrix, string residues1, string residues2, int alternatives, int open, int extend)
+    {
         // a residue the matrix does not hold has the code 0 of ajSeqcvt, whose row and column score 0 (EmbossScoreTable.UnknownCode): it is scored through a symbol of that kind and put back into the rows
-        var (scored, s1, s2) = WithUnknownSymbol(matrix, v1.Residues, v2.Residues);
+        var (scored, s1, s2) = WithUnknownSymbol(matrix, residues1, residues2);
         var scoring = new MatrixScoring(scored, -((double)open - extend), -(double)extend);
         var list = LocalAlignAffineTopN(s1, s2, scoring, alternatives, 0, TopNTieOrder.Sim)
-            .Select(r => ReferenceEquals(s1, v1.Residues) && ReferenceEquals(s2, v2.Residues) ? r : RestoreResidues(r, v1.Residues, v2.Residues)).ToList();
+            .Select(r => ReferenceEquals(s1, residues1) && ReferenceEquals(s2, residues2) ? r : RestoreResidues(r, residues1, residues2)).ToList();
         if (list.Count < alternatives)
             throw new InvalidOperationException($"EMBOSS matcher aborts: only {list.Count} alignment(s) exist for -alternatives {alternatives}.");
-        return new EmbossProgramResult([.. list.Select(r => ProgramPair(r, first, v1, second, v2))], "", MatrixFileName(matrix), warnings.ToString());
+        return list;
     }
 
     /// <summary>

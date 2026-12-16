@@ -78,7 +78,7 @@ EXPECTED_COUNTS = {
     "embossfeaturetools": 10,
     "embossmotifs": 16,
     "embossopenreadingframes": 5,
-    "embosspairwisealignment": 26,
+    "embosspairwisealignment": 27,
     "embossrepeats": 9,
     "embosssequenceformats": 47,
     "overrepresentedwords": 3,
@@ -91,7 +91,7 @@ EXPECTED_COUNTS = {
     "phylogenetics": 13,
     "population": 18,
 }
-EXPECTED_TOTAL = 817
+EXPECTED_TOTAL = 818
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

@@ -101,10 +101,7 @@ public static partial class EmbossPairwisePrograms
             align = EmbossAlignArgs.Open(a, ctx, "outfile", "wordfinder", "simple", baseName, EmbossRunEnvironment.Current.RunDate ?? DateTime.Now, files, plain ? null : writerMatrix, plain ? null : (double)gapopen, plain ? null : (double)gapextend, scoring: plain ? null : writerScoring);
             if (align is null)
                 return EmbossProgramBase.Died(ctx, "outfile");
-            errfile = a.Raw("errfile") ?? "wordfinder.error";
-            string edir = EmbossOutPath.FixDirectory(a.RawAssoc("errfile", "odirectory"));
-            if (edir.Length > 0 && !errfile.Contains('/', StringComparison.Ordinal))
-                errfile = edir + errfile;
+            errfile = EmbossOutPath.OpenOutfile(a, "errfile", "wordfinder.error", files);
         }
         catch (EmbossAcdDieException e)
         {

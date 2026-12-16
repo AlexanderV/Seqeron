@@ -44,7 +44,13 @@ public static partial class EmbossPairwisePrograms
         if (sequence1.Length == 0 || sequence2.Length == 0)
             throw new ArgumentException("EMBOSS needle cannot align an empty sequence.", sequence1.Length == 0 ? nameof(sequence1) : nameof(sequence2));
         matrix ??= EmbossSequenceReader.IsNucleotide(sequence1) && EmbossSequenceReader.IsNucleotide(sequence2) ? SubstitutionMatrix.EdnaFull : SubstitutionMatrix.Blosum62;
-        var (score, r1, r2) = NeedleCore(sequence1, sequence2, matrix, RoundFloat((float)gapOpen, 8), RoundFloat((float)gapExtend, 8), (float)endOpen, (float)endExtend, endWeight);
+        return NeedleAlignCore(sequence1, sequence2, matrix, RoundFloat((float)gapOpen, 8), RoundFloat((float)gapExtend, 8), (float)endOpen, (float)endExtend, endWeight);
+    }
+
+    // the alignment of the program on the penalties it received (already rounded as ajRoundFloat rounds them): the command-line runners of needle / needleall take the ACD limits (0 .. 100) of the penalties, not the narrower ones of the library API
+    internal static AlignmentResult NeedleAlignCore(string sequence1, string sequence2, SubstitutionMatrix matrix, float gapOpen, float gapExtend, float endOpen, float endExtend, bool endWeight)
+    {
+        var (score, r1, r2) = NeedleCore(sequence1, sequence2, matrix, gapOpen, gapExtend, endOpen, endExtend, endWeight);
         return new AlignmentResult(r1, r2, (int)Math.Round(score, MidpointRounding.AwayFromZero), AlignmentType.Global, 0, 0, sequence1.Length - 1, sequence2.Length - 1) { ExactScore = score };
     }
 

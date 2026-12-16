@@ -32,6 +32,7 @@ public static partial class EmbossPairwisePrograms
             Global = program is "needle" or "needleall" or "stretcher",
             MinSequences = 2,
             MaxSequences = 2,
+            RefSeq = program == "supermatcher" ? 1 : 0,                     // ajAlignSetRefSeqIndx(align, 1): the target set is the reference sequence of SAM
         };
     }
 }
