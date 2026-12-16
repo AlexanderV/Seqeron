@@ -80,7 +80,7 @@
       },
       "kmerIndexEdgeOrder": {
         "type": "boolean",
-        "description": "Number the initial edges like spades-core 3.15.5 (default false): id 2*i, i = position in the list built by iterating the k-mer index (segment XXH3_64bits(packed words) * segments >> 64, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the sorted-sequence numbering."
+        "description": "Number the initial edges like spades-core 3.15.5 (default true): id 2*i, i = position in the list built by iterating the k-mer index (segment XXH3_64bits(packed words) * segments >> 64, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence)."
       },
       "kmerIndexSegments": {
         "type": "integer",

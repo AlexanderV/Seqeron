@@ -121,9 +121,11 @@ public static class VelvetAlignmentReader
         private string _previousName = "", _previousPairing = "", _previousSequence = "";
         private bool _previousPaired;
         private int _readCount;
+        private readonly bool _lastMappingOnly;
 
-        public Reader(IReadOnlyList<string> referenceHeaders, bool paired, bool strandSpecific)
+        public Reader(IReadOnlyList<string> referenceHeaders, bool paired, bool strandSpecific, bool lastMappingOnly)
         {
+            _lastMappingOnly = lastMappingOnly;
             _table = new Table(referenceHeaders, strandSpecific);
             _paired = paired;
         }
@@ -289,6 +291,8 @@ public static class VelvetAlignmentReader
 
         private void AddMapping(int orientation, long pos, string sequence, RefCoord refCoord)
         {
+            if (_lastMappingOnly)
+                _buffer.Clear();
             if (refCoord.Positive != 0)
                 _buffer.Add((orientation * refCoord.Id, pos - refCoord.Start));
             else
@@ -297,11 +301,11 @@ public static class VelvetAlignmentReader
     }
 
     /// <summary><c>readSAMFile</c>: <paramref name="lines"/> are the lines of the SAM file (header lines start with '@'), <paramref name="referenceHeaders"/> the FASTA header lines of the <c>-reference</c> file (no references: the reads are loaded, nothing maps), <paramref name="paired"/> = <c>-shortPaired</c> (category 1) instead of <c>-short</c>.</summary>
-    public static VelvetAlignmentReads ReadSam(IEnumerable<string> lines, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false)
+    public static VelvetAlignmentReads ReadSam(IEnumerable<string> lines, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false, bool emulatePackagedMappingOverlap = false)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(referenceHeaders);
-        var reader = new Reader(referenceHeaders, paired, strandSpecific);
+        var reader = new Reader(referenceHeaders, paired, strandSpecific, emulatePackagedMappingOverlap);
         foreach (string raw in lines)
         {
             if (raw.StartsWith('@'))
@@ -341,11 +345,11 @@ public static class VelvetAlignmentReader
     }
 
     /// <summary><c>readBAMFile</c>: <paramref name="bam"/> is the (BGZF compressed) BAM stream.</summary>
-    public static VelvetAlignmentReads ReadBam(Stream bam, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false)
+    public static VelvetAlignmentReads ReadBam(Stream bam, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false, bool emulatePackagedMappingOverlap = false)
     {
         ArgumentNullException.ThrowIfNull(bam);
         ArgumentNullException.ThrowIfNull(referenceHeaders);
-        var reader = new Reader(referenceHeaders, paired, strandSpecific);
+        var reader = new Reader(referenceHeaders, paired, strandSpecific, emulatePackagedMappingOverlap);
         using var gz = new GZipStream(bam, CompressionMode.Decompress, leaveOpen: true);
         var b4 = new byte[4];
         void Fill(byte[] buffer, int count)

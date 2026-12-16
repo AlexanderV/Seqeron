@@ -125,6 +125,8 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r14_pe_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r14_pe_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r14_ssw_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r15c_mp_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r15c_mp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl.gz" />

@@ -564,7 +564,7 @@ public static partial class SequenceAssembler
             if (clipTips)
                 pg.ClipTips(tipCutoff);
             var file = new System.Text.StringBuilder();
-            file.Append(pg.Count).Append('\t').Append(reads.Count).Append('\t').Append(k).Append("\t1\n");
+            file.Append(pg.Count).Append('\t').Append(reads.Count).Append('\t').Append(k).Append(options?.DoubleStrand == false ? "\t0\n" : "\t1\n");
             for (int id = 1; id <= pg.Count; id++)
                 file.Append("NODE\t").Append(id).Append('\t').Append(pg._length[id]).Append('\n').Append(pg._seq[id]).Append('\n');
             int lastReference = 0;

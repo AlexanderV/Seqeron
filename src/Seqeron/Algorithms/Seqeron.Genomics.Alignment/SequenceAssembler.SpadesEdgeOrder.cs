@@ -5,11 +5,11 @@ namespace Seqeron.Genomics.Alignment;
 /// <summary>Numbering of the initial edges of the SPAdes graph (F1160-F1189).</summary>
 public enum SpadesEdgeIdOrder
 {
-    /// <summary>The port's own numbering: pairs in ascending order of the smaller strand sequence, the smaller strand first (the default, backward compatible).</summary>
+    /// <summary>The numbering of the earlier port: pairs in ascending order of the smaller strand sequence, the smaller strand first (an explicit mode since the default flip, F1220).</summary>
     SortedSequence = 0,
 
     /// <summary>
-    /// The numbering of <c>spades-core</c> 3.15.5: the edges are the list <c>UnbranchingPathExtractor::ExtractUnbranchingPaths</c> builds by iterating the k-mer index
+    /// The default: the numbering of <c>spades-core</c> 3.15.5: the edges are the list <c>UnbranchingPathExtractor::ExtractUnbranchingPaths</c> builds by iterating the k-mer index
     /// (segment <c>XXH3_64bits(words) * segments &gt;&gt; 64</c>, inside a segment ascending by the 64-bit words of the 2-bit packed k-mer), followed by the perfect loops;
     /// edge <c>i</c> gets id <c>2*i</c> (its conjugate <c>2*i + 1</c>) and is the larger of the two strands. The (coverage, id) order of the tip clipper follows these ids.
     /// </summary>

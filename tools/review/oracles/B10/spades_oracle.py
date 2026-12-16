@@ -2887,7 +2887,7 @@ LAST_GRAPH = [None]                                       # the graph of the las
 def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit_fn=None, pairs=None, driver=False):
     """driver=True: the per-k substitutions of spades.py (spades_iteration_stage.py, R10-WP13 F920): gap_closer_enable only for the last k or k >= 55, correct_mismatches only for the last k."""
     cfg = CAREFUL_CFG if careful else DEFAULT_CFG
-    opt = opt or DEFAULT_OPT
+    opt = dict(DEFAULT_OPT, **opt) if opt else DEFAULT_OPT           # rows of the earlier corpora store a subset of the keys
     rl = max((len(r) for r in reads), default=0)
     arl = sum(len(r) for r in reads) / len(reads) if reads else 0.0
     contigs = []
@@ -2903,10 +2903,12 @@ def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit
                 mc = m_mc
         gcp = None
         last = idx == len(ks) - 1
-        if pairs is not None and opt.get('gc', DEFAULT_GC)['enabled'] and (not driver or last or k >= 55):
+        # gap_closer_enable of this k decides the early tip clipper with or without a paired library (construction.cpp: early_tc.enable && !gap_closer_enable, F1221)
+        gc_k = opt.get('gc', DEFAULT_GC)['enabled'] and (not driver or last or k >= 55)
+        if pairs is not None and gc_k:
             gcp = (pairs, opt.get('gc', DEFAULT_GC))
         early = None
-        if opt.get('earlyTc') and gcp is None:
+        if opt.get('earlyTc') and not gc_k:
             early = opt['earlyTcBound'] if opt.get('earlyTcBound') is not None else rl - k
         g, sk = build_graph(k, counts, contigs, early)
         skipped |= sk
@@ -2933,6 +2935,18 @@ def n50(cs):
 def palin(rng, h):
     half = ''.join(rng.choice('ACGT') for _ in range(h))
     return half + rc(half)
+
+
+REUSE = [None]    # regen: an iterator over the rows of an earlier corpus; gen / gen_r7 / gen_r9 then recompute every expected value for exactly these cases
+
+
+def reused_case(with_lib=False):
+    row = next(REUSE[0])
+    opt = dict(row.get('options', {}))
+    if opt.get('earlyTc') and 'gc' not in opt and not with_lib:
+        opt['gc'] = dict(DEFAULT_GC, enabled=False)          # the early tip clipper is built only with gap_closer_enable false (construction.cpp, F1221)
+    t = (row.get('genome', ''), row['reads'], row['ks'], row['ecBound'], row['meanCoverage'], row['careful'], opt)
+    return t + (row['library'], row['kind']) if with_lib else t
 
 
 def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_mode=False, ctc_mode=False):
@@ -3072,6 +3086,8 @@ def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_
         opt['rcecRatio'] = rng.choice([0.5, 1.0, 2.0, 4.0])
         opt['earlyTc'] = rng.random() < 0.6
         opt['earlyTcBound'] = rng.choice([None, None, 3, 8, 20])
+        if opt['earlyTc']:
+            opt['gc'] = dict(DEFAULT_GC, enabled=False)       # the early tip clipper is built only with gap_closer_enable false (construction.cpp)
         opt['minIdentity'] = rng.choice([0.0, 0.0, 0.9, 0.99, 0.999])
         opt['finalBr'] = rng.random() < 0.4
         opt['subspeciesBr'] = rng.random() < 0.3
@@ -3233,12 +3249,16 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
     while len(rows) < total:
         big = len(rows) >= n
         VERIFY_FAIL[0] = False
-        genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec, mm, topo or red_mode, red_mode, ctc_mode)
-        if big:
-            opt = dict(DEFAULT_OPT)
+        if REUSE[0] is not None:
+            genome, reads, ks, ecb, mean, careful, opt = reused_case()
+        else:
+            genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec, mm, topo or red_mode, red_mode, ctc_mode)
+            if big:
+                opt = dict(DEFAULT_OPT)
         STATS.clear()
         exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit)
         if sk or VERIFY_FAIL[0]:
+            assert REUSE[0] is None, 'regen: the case was accepted once and is now skipped'
             continue
         for kk, vv in STATS.items():
             FIRED[kk] = FIRED.get(kk, 0) + (1 if vv else 0)
@@ -3247,6 +3267,10 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
         if topo or red_mode or ctc_mode:
             off = dict(opt, topology=None, finalTc='', deadEnd='', red=None, ctc=None)
             extra['expectedNoTopology'] = spades(reads, ks, ecb, mean, careful, off, cm.fit)[0]
+        if red_mode:
+            extra['expectedNoRed'] = spades(reads, ks, ecb, mean, careful, dict(opt, red=None), cm.fit)[0]
+        if ctc_mode:
+            extra['expectedNoCtc'] = spades(reads, ks, ecb, mean, careful, dict(opt, ctc=None), cm.fit)[0]
         if mm:
             off = dict(opt, correctMismatches=False)
             extra['expectedNoMm'] = spades(reads, ks, ecb, mean, careful, off, cm.fit)[0]
@@ -3273,17 +3297,19 @@ def gen_r7(seed, n, out, kind):
     keep = random.Random(seed + 7)
     rows = []
     while len(rows) < n:
-        genome, reads, ks, ecb, mean, careful, opt = sim_case_r7(rng, kind)
+        genome, reads, ks, ecb, mean, careful, opt = reused_case() if REUSE[0] is not None else sim_case_r7(rng, kind)
         VERIFY_FAIL[0] = False
         STATS.clear()
         try:
             exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit)
         except (AssertionError, ZeroDivisionError):
+            assert REUSE[0] is None, 'regen: the case was accepted once and now fails'
             continue
         if sk or VERIFY_FAIL[0]:
+            assert REUSE[0] is None, 'regen: the case was accepted once and is now skipped'
             continue
         fires = {k: STATS.get(v, 0) for k, v in R7_KEYS.items()}
-        if not fires[kind] and keep.random() >= (0.2 if kind == 'rcc' else 0.35):
+        if REUSE[0] is None and not fires[kind] and keep.random() >= (0.2 if kind == 'rcc' else 0.35):
             continue
         extra = {}
         for kd in R7_KEYS:
@@ -3443,19 +3469,24 @@ def gen_r9(seed, n, out):
     rows = []
     kinds = ['span'] * 6 + ['lowc', 'palin', 'ff', 'ff']
     while len(rows) < n:
-        kind = kinds[len(rows) % len(kinds)] if keep.random() < 0.5 else rng.choice(kinds)
-        genome, reads, ks, ecb, mean, careful, opt, lib = sim_case_paired(rng, kind)
+        if REUSE[0] is not None:
+            genome, reads, ks, ecb, mean, careful, opt, lib, kind = reused_case(True)
+        else:
+            kind = kinds[len(rows) % len(kinds)] if keep.random() < 0.5 else rng.choice(kinds)
+            genome, reads, ks, ecb, mean, careful, opt, lib = sim_case_paired(rng, kind)
         VERIFY_FAIL[0] = False
         STATS.clear()
         pairs = pairs_from_lib(reads, lib)
         try:
             exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit, pairs)
         except (AssertionError, ZeroDivisionError):
+            assert REUSE[0] is None, 'regen: the case was accepted once and now fails'
             continue
         if sk or VERIFY_FAIL[0]:
+            assert REUSE[0] is None, 'regen: the case was accepted once and is now skipped'
             continue
         fires = STATS.get('gapclose', 0)
-        if not fires and keep.random() >= 0.3:
+        if REUSE[0] is None and not fires and keep.random() >= 0.3:
             continue
         base = spades(reads, ks, ecb, mean, careful, opt, cm.fit, None)[0]
         rows.append(dict(id=len(rows), kind=kind, genome=genome, reads=reads, ks=ks, ecBound=ecb, meanCoverage=mean, careful=careful, options=opt, library=lib,
@@ -3469,6 +3500,33 @@ def gen_r9(seed, n, out):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == 'regen':
+        # regen KIND OLD.jsonl[.gz] OUT.jsonl: the same cases (inputs and options of the rows of an earlier corpus), every expected value recomputed with the current oracle
+        # (the numbering of the initial edges: SPADES_EDGE_ORDER = index (default) | sorted). KIND: plain | mm | topo | red | ctc | cbr | rcc | mfec | r9
+        import gzip
+        kind_, old_, out_ = sys.argv[2], sys.argv[3], sys.argv[4]
+        opener = gzip.open if old_.endswith('.gz') else open
+        with opener(old_, 'rt') as fh:
+            old_rows = [json.loads(line) for line in fh]
+        REUSE[0] = iter(old_rows)
+        if kind_ == 'r9':
+            gen_r9(0, len(old_rows), out_)
+        elif kind_ in ('cbr', 'rcc', 'mfec'):
+            gen_r7(0, len(old_rows), out_, kind_)
+        else:
+            gen(0, len(old_rows), out_, 0, False, False, kind_ == 'mm', kind_ == 'topo', kind_ == 'red', kind_ == 'ctc')
+        # keep the layout of the earlier corpus: rows without `genome` (extras, hec) keep their recorded `substrings`, rows without `options` (the R4 corpus) stay without
+        with open(out_) as fh:
+            new_rows = [json.loads(line) for line in fh]
+        with open(out_, 'w') as fh:
+            for nr, orow in zip(new_rows, old_rows):
+                if 'genome' not in orow:
+                    nr.pop('genome', None)
+                    nr['substrings'] = orow['substrings']
+                if 'options' not in orow:
+                    nr.pop('options', None)
+                fh.write(json.dumps(nr) + '\n')
+        sys.exit(0)
     if sys.argv[1] == 'gen9':
         gen_r9(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
     elif sys.argv[1] == 'gen7':

@@ -122,7 +122,14 @@ public sealed record SpadesPathExtendPath(IReadOnlyList<int> Edges, IReadOnlyLis
 /// <param name="Scaffolds">The final paths with their scaffold sequences, longest first (<c>scaffolds.fasta</c>; one entry per path pair).</param>
 /// <param name="Contigs">The contigs (<c>contigs.fasta</c>): the scaffolds broken at the gaps, deduplicated, longest first.</param>
 public sealed record SpadesPathExtendResult(
-    SpadesDistanceEstimationResult Distances, IReadOnlyList<SpadesPathExtendPath> Scaffolds, IReadOnlyList<SpadesPathExtendPath> Contigs);
+    SpadesDistanceEstimationResult Distances, IReadOnlyList<SpadesPathExtendPath> Scaffolds, IReadOnlyList<SpadesPathExtendPath> Contigs)
+{
+    /// <summary>The unique-edge storages of the mate-pair stage in the order SPAdes creates them (the main storage, then the series of decreasing lengths); empty without a mate-pair library.</summary>
+    public IReadOnlyList<SpadesUniqueEdgeStorage> UniqueEdgeStorages { get; init; } = Array.Empty<SpadesUniqueEdgeStorage>();
+}
+
+/// <summary>A <c>ScaffoldingUniqueEdgeStorage</c> of the mate-pair stage: the length cutoff and the unique edges (both strands, ascending ids; <see cref="SpadesGraphEdge.Id"/>).</summary>
+public sealed record SpadesUniqueEdgeStorage(int MinLength, IReadOnlyList<int> Edges);
 
 public static partial class SequenceAssembler
 {
@@ -288,7 +295,10 @@ public static partial class SequenceAssembler
         broken.FilterEmpty();
         broken.SortByLength();
         var contigs = SortOutput(g, broken, Describe);
-        return new SpadesPathExtendResult(distances, scaffolds, contigs);
+        var storages = hasMatePairs
+            ? new[] { mainStorage }.Concat(extra).Select(st => new SpadesUniqueEdgeStorage(st.MinLength, st.Edges.ToList())).ToList()
+            : new List<SpadesUniqueEdgeStorage>();
+        return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages };
     }
 
     private static List<SpadesPathExtendPath> SortOutput(PeGraph g, PeContainer paths, Func<PePath, SpadesPathExtendPath> describe)

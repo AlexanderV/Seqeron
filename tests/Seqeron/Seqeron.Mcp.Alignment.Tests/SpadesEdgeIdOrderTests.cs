@@ -22,7 +22,7 @@ public class SpadesEdgeIdOrderTests
     }
 
     [Test]
-    public void KmerIndexEdgeOrder_DelegatesToCore_AndDefaultIsUnchanged()
+    public void KmerIndexEdgeOrder_DelegatesToCore_AndDefaultIsTheSpadesNumbering()
     {
         var reads = CircularReads(5);
         var coreOpt = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex, KmerIndexSegments = 40 };
@@ -30,9 +30,13 @@ public class SpadesEdgeIdOrderTests
         var tool = AlignmentTools.AssembleDeBruijnSpades(reads, [21], kmerIndexEdgeOrder: true, kmerIndexSegments: 40);
         Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
 
+        // F1220: the numbering of spades-core is the default; false selects the numbering of the earlier port (pairs by sorted sequence)
         var coreDefault = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [21]);
         var toolDefault = AlignmentTools.AssembleDeBruijnSpades(reads, [21]);
         Assert.That(toolDefault.Contigs, Is.EqualTo(coreDefault.Contigs));
+        var coreSorted = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [21],
+            options: new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence });
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(reads, [21], kmerIndexEdgeOrder: false).Contigs, Is.EqualTo(coreSorted.Contigs));
     }
 
     [Test]

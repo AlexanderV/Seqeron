@@ -97,8 +97,9 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
-/// <summary>A paired-end library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr) and explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads).</summary>
-public record SpadesLibraryInput(double InsertSize, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null);
+/// <summary>A paired library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr), explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads)
+/// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend; needs a paired-end library as well).</summary>
+public record SpadesLibraryInput(double InsertSize, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end");
 
 /// <summary>An edge of the final SPAdes graph (both strands are listed, <c>Conjugate</c> is the id of the reverse-complement edge, <c>Length</c> in k-mers).</summary>
 public record SpadesGraphEdgeDto(int Id, int Conjugate, string Sequence, int Length, double Coverage);
@@ -139,7 +140,10 @@ public record SpadesDistanceEstimationResultDto(SpadesPairInfoResultDto PairInfo
 public record SpadesPathExtendPathDto(int[] Edges, int[] Gaps, string Sequence, double Coverage);
 
 /// <summary>SPAdes RepeatResolution (PathExtend): the graph edges, the scaffolds (scaffolds.fasta) and the contigs (contigs.fasta = scaffolds broken at gaps).</summary>
-public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs);
+public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs, SpadesUniqueEdgeStorageDto[]? UniqueEdgeStorages = null);
+
+/// <summary>A unique-edge storage of the mate-pair stage of PathExtend: the length cutoff and the unique edges (ids of <see cref="SpadesGraphEdgeDto"/>, both strands).</summary>
+public record SpadesUniqueEdgeStorageDto(int MinLength, int[] Edges);
 
 /// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
 public record SpadesCoverageFitDto(

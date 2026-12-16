@@ -1045,8 +1045,16 @@ class ISLoopDetector:
 class LoopDetectingExtender:
     def __init__(self, g, covmap, investigate_short_loops, is_):
         self.g, self.cm = g, covmap
+        self.used = None                      # UsedUniqueStorage (shared by the extenders of one launch)
         self.investigate = investigate_short_loops
         self.detector = ISLoopDetector(g, is_)
+
+    def try_use_edge(self, path, e, gap):
+        """LoopDetectingPathExtender::TryUseEdge -> UsedUniqueStorage::TryUseEdge."""
+        if self.used is not None:
+            return self.used.try_use_edge(path, e, gap)
+        path.push_back(e, gap)
+        return True
 
     def detect_cycle(self, path):
         if self.detector.find_cycle_start(path) != -1:
@@ -1142,14 +1150,13 @@ class SimpleExtender(LoopDetectingExtender):
             return False
         if not self.investigate and (ld.edge_in_short_loop(path.back()) or ld.edge_in_short_loop(cands[-1][0])) and self.chooser.weight_counter_based:
             return False
-        path.push_back(cands[-1][0], Gap(cands[-1][1]))
-        return True
+        return self.try_use_edge(path, cands[-1][0], Gap(cands[-1][1]))
 
 
 class ScaffoldingExtender(LoopDetectingExtender):
-    def __init__(self, g, covmap, chooser, gap_analyzer, is_, investigate_short_loops, avoid_rc):
+    def __init__(self, g, covmap, chooser, gap_analyzer, is_, investigate_short_loops, avoid_rc, check_sink=True):
         super().__init__(g, covmap, investigate_short_loops, is_)
-        self.chooser, self.gap_analyzer, self.avoid_rc = chooser, gap_analyzer, avoid_rc
+        self.chooser, self.gap_analyzer, self.avoid_rc, self.check_sink = chooser, gap_analyzer, avoid_rc, check_sink
         self.sources = [e for e in range(g.n) if g.in_count(g.st[e]) == 0]
 
     def can_investigate(self):
@@ -1163,7 +1170,7 @@ class ScaffoldingExtender(LoopDetectingExtender):
 
     def simple_step(self, path):
         g = self.g
-        if path.size() < 1 or not self.is_sink(path.back()):
+        if path.size() < 1 or (self.check_sink and not self.is_sink(path.back())):
             return False
         cands = self.chooser.filter(path, self.sources)
         if len(cands) != 1:
@@ -1175,20 +1182,23 @@ class ScaffoldingExtender(LoopDetectingExtender):
         tmp.push_back(e)
         if self.detector.check_cycled_non_is(tmp):
             return False
-        fixed = self.gap_analyzer.fix_gap(path.back(), e, d - g.k)
-        if fixed is None:
-            return False
-        est, ltrim, rtrim = fixed
-        gap = Gap(est + g.k - ltrim - rtrim, ltrim, rtrim, False)
+        if self.check_sink:
+            fixed = self.gap_analyzer.fix_gap(path.back(), e, d - g.k)
+            if fixed is None:
+                return False
+            est, ltrim, rtrim = fixed
+            gap = Gap(est + g.k - ltrim - rtrim, ltrim, rtrim, False)
+        else:
+            assert d > g.k                       # "Gap joiners off": VERIFY(candidates.back().d_ > int(g_.k()))
+            gap = Gap(d, 0, 0, False)
         if gap.overlap_after_trim(g.k) > 0:
             gap.cur += gap.overlap_after_trim(g.k)
-        path.push_back(e, gap)
-        return True
+        return self.try_use_edge(path, e, gap)
 
 
 class Composite:
-    def __init__(self, g, covmap, extenders):
-        self.g, self.cm, self.extenders = g, covmap, extenders
+    def __init__(self, g, covmap, extenders, used=None):
+        self.g, self.cm, self.extenders, self.used = g, covmap, extenders, used
 
     def grow_step(self, path):
         for ex in self.extenders:
@@ -1202,6 +1212,15 @@ class Composite:
 
     def grow_all(self, seeds, result):
         for p, cp in seeds.data:
+            if self.used is not None and self.used.check_enabled():      # "In 2015 modes do not use a seed already used in paths"
+                was_used = False
+                for eid in p.edges:
+                    if self.used.is_used_and_unique_by_path(eid, p.id):
+                        was_used = True
+                        break
+                    self.used.insert(eid, p.id)
+                if was_used:
+                    continue
             if not self.cm.is_covered_path(p):
                 path = create_path(result, self.cm, self.g, clone_of=p)
                 count = 0
@@ -1843,6 +1862,290 @@ def break_scaffolds(g, paths, min_overlap):
 
 
 # ---------------------------------------------------------------- the launcher
+# ---------------------------------------------------------------- mate-pair libraries (R15c: sm_old_pe_2015 with --hqmp)
+# Source: ablab/spades v3.15.5 common/assembly_graph/graph_support/{scaff_supplementary.{hpp,cpp},coverage_uniformity_analyzer.cpp},
+# common/modules/path_extend/{pipeline/{launcher.cpp,extenders_logic.cpp,launch_support.{hpp,cpp}},scaffolder2015/{extension_chooser2015.{hpp,cpp},connection_condition2015.{hpp,cpp},path_polisher.{hpp,cpp}},path_extenders.cpp}.
+class UniqueStorage:
+    def __init__(self):
+        self.edges = set()
+        self.min_length = 0
+
+    def is_unique(self, e):
+        return e in self.edges
+
+    def empty(self):
+        return not self.edges
+
+
+def median_coverage(g, bound):
+    """CoverageUniformityAnalyzer::CountMedianCoverage"""
+    cov, total = [], 0
+    for e in range(g.n):
+        if g.length(e) > bound:
+            cov.append((g.cov[e], g.length(e)))
+            total += g.length(e)
+    if total == 0:
+        return -1.0
+    cov.sort()
+    i = cur = 0
+    while cur < total // 2 and i < len(cov):
+        cur += cov[i][1]
+        i += 1
+    return cov[i - 1][0]
+
+
+def uniformity_fraction(g, bound, variation, median):
+    near = far = 0
+    for e in range(g.n):
+        if g.length(e) > bound:
+            if g.cov[e] < median * (1 + variation) and g.cov[e] > median * (1 - variation):
+                near += g.length(e)
+            else:
+                far += g.length(e)
+    return 0 if near + far == 0 else near / (near + far)
+
+
+def fill_unique_storage(g, cutoff, variation):
+    """ScaffoldingUniqueEdgeAnalyzer(gp, cutoff, variation) + FillUniqueEdgeStorage; SetCoverageBasedCutoff reads coverages[i] (past the end = undefined in the reference: the last one)."""
+    cov, total = [], 0
+    for e in range(g.n):
+        if g.length(e) > cutoff:
+            cov.append((g.cov[e], g.length(e)))
+            total += g.length(e)
+    median = float('nan')
+    if total:
+        cov.sort()
+        i = cur = 0
+        while cur < total // 2 and i < len(cov):
+            cur += cov[i][1]
+            i += 1
+        median = cov[min(i, len(cov) - 1)][0]
+    st = UniqueStorage()
+    st.min_length = cutoff
+    for e in range(g.n):
+        if g.length(e) >= cutoff and g.cov[e] > median * (1 - variation) and g.cov[e] < median * (1 + variation):
+            st.edges.add(e)
+    return st
+
+
+class UsedUnique:
+    def __init__(self, unique, g):
+        self.unique, self.g = unique, g
+        self.used = set()
+        self.by_path = {}
+
+    def check_enabled(self):
+        return not self.unique.empty()
+
+    def insert(self, e, pid):
+        if not self.unique.is_unique(e):
+            return
+        self.used.add(e)
+        self.used.add(self.g.cj[e])
+        self.by_path.setdefault(pid, set()).update([e, self.g.cj[e]])
+
+    def is_used_by_path(self, e, pid):
+        return e in self.by_path.get(pid, ())
+
+    def is_used_and_unique(self, e):
+        return self.unique.is_unique(e) and e in self.used
+
+    def is_used_and_unique_by_path(self, e, pid):
+        return self.unique.is_unique(e) and self.is_used_by_path(e, pid)
+
+    def try_use_edge(self, path, e, gap):
+        if self.check_enabled():
+            if self.is_used_and_unique(e):
+                if self.is_used_by_path(e, path.id):
+                    path.set_cycle_overlapping(path.edges.index(e) if e in path.edges else -1)       # FindFirst: -1 when absent (the conjugate edge was inserted too)
+                return False
+            self.insert(e, path.id)
+        path.push_back(e, gap)
+        return True
+
+
+class MPConnection:
+    """PairedLibConnectionCondition(graph, lib, lib_index, 0)"""
+
+    def __init__(self, g, lib):
+        self.g, self.lib = g, lib
+        self.left = lib.is_max
+        self.right = max(5 * int(lib.is_var), lib.is_max)
+
+    def weight(self, e1, e2):
+        ln = self.g.length(e1)
+        return sum(w for d, w, v in self.lib.points(e1, e2) if ln - self.left <= de.round_to_zero32(d) <= ln + self.right)
+
+    def connected_with(self, e, storage):
+        ln = self.g.length(e)
+        res = {}
+        for edge in sorted(self.lib.find_jump_edges(e, ln - self.left, ln + self.right)):
+            w = self.weight(e, edge)
+            if edge != e and edge != self.g.cj[e] and GE(w, 0.0) and storage.is_unique(edge):
+                res[edge] = w
+        return res
+
+    def median_gap(self, e1, e2):
+        dist, w = self.lib.count_distances(e1, e2)
+        ln = self.g.length(e1)
+        h = [(0, 0.0)] * len(dist)                       # std::vector<pair<int,double>> h(distances.size()) then emplace_back
+        for d, ww in zip(dist, w):
+            if ln - self.left <= d <= ln + self.right:
+                h.append((d, ww))
+        h.sort()
+        total = sum(x[1] for x in h)
+        s2, i = 0.0, 0
+        while i < len(h):
+            s2 += h[i][1]
+            if s2 * 2 > total:
+                break
+            i += 1
+        if not h:
+            return 0
+        return h[min(i, len(h) - 1)][0] - ln
+
+
+class GraphConnection:
+    """AssemblyGraphConnectionCondition: unique edges that start at a vertex reached within max_len from the end of e"""
+
+    def __init__(self, g, max_len, unique):
+        self.g, self.max_len, self.interesting = g, max_len, set(unique.edges)
+        self.cache = {}
+
+    def connected_with(self, e):
+        if e in self.cache:
+            return self.cache[e]
+        g = self.g
+        res = set(x for x in g.outgoing(g.en[e]) if x in self.interesting)
+        dist = {}
+        heap = [(0, g.en[e])]
+        while heap:
+            d, v = heapq.heappop(heap)
+            if v in dist:
+                continue
+            dist[v] = d
+            for x in g.outgoing(v):
+                nd = d + g.length(x)
+                if nd <= self.max_len and g.en[x] not in dist:
+                    heapq.heappush(heap, (nd, g.en[x]))
+        for v, d in dist.items():
+            if d < self.max_len:
+                for x in g.outgoing(v):
+                    if x in self.interesting:
+                        res.add(x)
+        self.cache[e] = res
+        return res
+
+
+class ExtensionChooser2015:
+    weight_counter_based = False
+
+    def __init__(self, g, conn, unique, relative, use_graph):
+        self.g, self.conn, self.unique, self.relative, self.use_graph = g, conn, unique, relative, use_graph
+        self.graph_cond = GraphConnection(g, 2 * unique.min_length, unique)
+
+    def next_unique(self, frm):
+        assert self.unique.is_unique(frm)
+        to_sort = []
+        for e, s in sorted(self.conn.connected_with(frm, self.unique).items()):
+            if s < 2:
+                continue
+            gap = self.conn.median_gap(frm, e)
+            if self.use_graph and e in self.graph_cond.connected_with(frm):
+                s *= 2
+            to_sort.append((s, e, gap))
+        to_sort.sort(reverse=True)
+        result = []
+        for j, (s, e, gap) in enumerate(to_sort):
+            if j == 0 or s * self.relative > to_sort[j - 1][0]:
+                result.append([e, gap])
+            else:
+                break
+        return result
+
+    def filter(self, path, edges):
+        g = self.g
+        pos = -1
+        for i in range(path.size() - 1, -1, -1):
+            if self.unique.is_unique(path.at(i)):
+                pos = i
+                break
+        if pos < 0:
+            return []
+        last = path.at(pos)
+        result = self.next_unique(last)
+        if len(result) == 1:
+            result[0][1] -= path.length_at(pos) - g.length(last)
+            back = self.next_unique(g.cj[result[0][0]])
+            if len(back) != 1 or g.cj[back[0][0]] != last:
+                result = []
+        for r in result:
+            if r[1] < 10 + g.k:
+                r[1] = 10 + g.k
+        return [tuple(r) for r in result]
+
+
+class MatePairGapCloser(DijkstraGapCloser):
+    WEIGHT_PRIORITY = 5
+
+    def __init__(self, g, max_path_len, lib, unique):
+        super().__init__(g, max_path_len)
+        self.lib, self.unique = lib, unique
+
+    def find_next(self, path, present, last_v, target):
+        g = self.g
+        cand = {}
+        for e in g.outgoing(last_v):
+            if e in present:
+                cand.setdefault(e, 0.0)
+        if len(cand) <= 1:
+            if not cand or next(iter(cand)) == target:
+                return None
+            return next(iter(cand))
+        i = path.size() - 1
+        while i >= 0 and not self.unique.is_unique(path.at(i)):
+            i -= 1
+        if i < 0:
+            return None
+        last_unique = path.at(i)
+        for e in sorted(cand):
+            _, w = self.lib.count_distances(last_unique, e)
+            cand[e] = sum(w) / g.length(e)
+        ordered = sorted(sorted(cand.items()), key=lambda kv: -kv[1])
+        if ordered[0][1] > ordered[1][1] * self.WEIGHT_PRIORITY and ordered[0][0] != target:
+            return ordered[0][0]
+        return None
+
+    def close_gap(self, target, orig, path):
+        g = self.g
+        target_v = g.st[target]
+        if orig.gap <= self.min_gap or orig.prev > 0:
+            return orig
+        addition = []
+        last_e = path.back()
+        last_v = g.en[last_e]
+        code, paths = process_paths(g, 0, self.max_len, last_v, target_v)
+        if code != 0:
+            return orig
+        present = set(e for p in paths for e in p)
+        total = 0
+        while last_e is not None:
+            last_e = self.find_next(path, present, last_v, target)
+            if last_e is not None:
+                last_v = g.en[last_e]
+                addition.append(last_e)
+                total += g.length(last_e)
+            if total > self.max_len:
+                return orig
+        ln = sum(g.length(e) for e in addition)
+        gap = Gap(orig.gap - ln, 0, 0, False)
+        if gap.gap < self.min_gap and addition:
+            gap = Gap(self.min_gap, 0, 0, False) if g.en[addition[-1]] != target_v else Gap(0, 0, 0, False)
+        for e in addition:
+            path.push_back(e)
+        return gap
+
+
 def launch(case, opts=None):
     """case: dict(k, seqs, covs, libs=[dict(est, readLength, nucl, clustered, scaffolding)]).  Returns dict(paths=[[edges, gaps]], contigs=[...], scaffolds=[...])."""
     opts = dict(dict(scaffolding=True, loop_traversal=True, overlap_removal=True, avoid_rc=True, max_polisher_gap=None, la=True, hamming=True, loop_extender=True, cov_estimator=True, dedupe_diff=True), **(opts or {}))
@@ -1856,7 +2159,15 @@ def launch(case, opts=None):
     avg_cov = cov_sum / len_sum
     for li, l in enumerate(case['libs']):
         libs.append((l, Lib(g, l['est'], l['readLength'], l['clustered'], l['nucl'], li), Lib(g, l['est'], l['readLength'], l['scaffolding'], l['nucl'], li)))
-    max_is = max((lib.is_max for _, lib, _ in libs), default=0)
+    mp_libs = []                       # (raw lib used by the gap closer, lib chosen by MakeMatePairScaffoldingExtender)
+    for ml in case.get('mp', []):
+        est = ml['est'] or dict(mean=0.0, deviation=0.0, left=0, right=0, dist=[])
+        pts = [(e1, e2, d, w, 0.0) for e1, e2, d, w in ml['raw']]
+        raw_lib = Lib(g, est, ml['readLength'], pts, ml['nucl'], 0)
+        # "paired_indices[lib_index].size() > clustered_indices[lib_index].size()": the clustered index of a mate-pair library holds one (e, e, 0) point per edge
+        chosen = raw_lib if len(pts) > g.n else Lib(g, est, ml['readLength'], [], ml['nucl'], 0)
+        mp_libs.append((raw_lib, chosen))
+    max_is = max([lib.is_max for _, lib, _ in libs] + [r.is_max for r, _ in mp_libs], default=0)
     max_path_diff = max_is if opts['dedupe_diff'] else 0
     seeds = make_simple_seeds(g)
     seeds.sort_by_length()
@@ -1873,7 +2184,35 @@ def launch(case, opts=None):
             scaff.append(ScaffoldingExtender(g, cm, sch, make_gap_analyzer(g, scf.is_var, case['readLengthMax'], opts['la'], opts['hamming']), scf.is_max, False, opts['avoid_rc']))
         lp = PathCoverWeightCounter(g, clus, GlobalIdeal(g, clus, lib_cov), True, 0.1)
         loops.append(SimpleExtender(g, cm, SimpleChooser(g, lp, 0.5, 1.5), True, clus.is_max, 0.5))
-    comp = Composite(g, cm, basic + scaff + (loops if opts['loop_extender'] else []))
+    main_storage = UniqueStorage()
+    mate = []
+    if mp_libs:
+        min_unique = opts.get('unique_upper', 2000)
+        variation = opts.get('unique_variation', 0.5)
+        if opts.get('uniqueness_analyser', True):
+            max_mp_is = max((int(ml['est']['mean']) if ml['est'] else 0) for ml in case['mp'])
+            min_unique = max(min_unique, max_mp_is)
+            med = median_coverage(g, min_unique)
+            if not GR(uniformity_fraction(g, min_unique, variation, med), 0.8):
+                variation = opts.get('nonuniform_variation', 50)
+        main_storage = fill_unique_storage(g, min_unique, variation)
+        step, lower = opts.get('unique_step', 300), max(opts.get('unique_lower', 500), opts.get('unique_step', 300))
+        extra = []
+        cur = min_unique - step
+        while cur > lower:
+            extra.append(fill_unique_storage(g, cur, variation))
+            cur -= step
+        if min_unique > lower:
+            extra.append(fill_unique_storage(g, lower, variation))
+        use_graph = len(g.g.vid) <= opts.get('graph_connectivity_max', 200000)
+        for st in [main_storage] + extra:
+            for raw_lib, chosen in mp_libs:
+                ch = ExtensionChooser2015(g, MPConnection(g, chosen), st, opts.get('relative_weight_cutoff', 2.0), use_graph)
+                mate.append(ScaffoldingExtender(g, cm, ch, None, chosen.is_max, False, opts['avoid_rc'], False))
+    used = UsedUnique(main_storage, g)
+    for ex in basic + scaff + loops + mate:
+        ex.used = used
+    comp = Composite(g, cm, basic + scaff + (loops if opts['loop_extender'] else []) + mate, used)
     paths = Container()
     comp.grow_all(seeds, paths)
     trace = opts.get('trace')
@@ -1894,7 +2233,8 @@ def launch(case, opts=None):
 
     finalize(paths, cm)
     snap('before_path_polishing', paths)
-    closers = [DijkstraGapCloser(g, opts['max_polisher_gap'] if opts['max_polisher_gap'] is not None else max_is)]
+    polisher_gap = opts['max_polisher_gap'] if opts['max_polisher_gap'] is not None else max_is
+    closers = [DijkstraGapCloser(g, polisher_gap)] + [MatePairGapCloser(g, polisher_gap, raw_lib, main_storage) for raw_lib, _ in mp_libs]
     contig_paths = polish_paths(g, paths, closers)
     contig_paths.sort_by_length()
     snap('polished_paths', contig_paths)
@@ -1957,6 +2297,107 @@ def synth(outp, corpus):
     print('rows', len(rows))
 
 
+def synth_mp_case(rng):
+    """A random graph with long (unique-candidate) edges, a paired-end library (random raw index clustered by the DistanceEstimation oracle) and one or two hq-mate-pair libraries with a random raw index."""
+    k = rng.choice([5, 7, 9])
+    nv = rng.randint(4, 10)
+    verts = []
+    while len(verts) < nv:
+        v = ''.join(rng.choice('ACGT') for _ in range(k))
+        if v != rc(v) and v not in verts and rc(v) not in verts:
+            verts.append(v)
+    edges = []
+    base = rng.uniform(15, 60)
+    covs = {}
+    for _ in range(rng.randint(nv, 2 * nv + 2)):
+        a, b = rng.randrange(nv), rng.randrange(nv)
+        s = verts[a] if rng.random() < 0.5 else rc(verts[a])
+        t = verts[b] if rng.random() < 0.5 else rc(verts[b])
+        ln = rng.choice([5, 20, 90, 300, 600, 1200, 2500, 3200, 4200, 6000, 4200, 6000])
+        seq = s + ''.join(rng.choice('ACGT') for _ in range(ln)) + t
+        edges.append(seq)
+        covs[seq] = round(base * rng.choice([1, 1, 1, 1, 0.9, 1.1, 0.4, 2.2, 1.3]), 2)
+    allseqs = sorted(set(edges) | {rc(e) for e in edges})
+    cv = [covs.get(sq, covs.get(rc(sq), base)) for sq in allseqs]
+    g = de.Graph(k, allseqs, cv)
+    n = len(allseqs)
+    # paired-end library: as the DistanceEstimation oracle
+    mean = rng.choice([200, 250, 300, 500])
+    dev = rng.choice([10.0, 20.0, 35.0])
+    rl = rng.choice([75, 100])
+    dist = {x: max(1, int(200 * math.exp(-((x - mean) ** 2) / (2 * dev * dev)))) for x in range(int(mean - 4 * dev), int(mean + 4 * dev) + 1)}
+    lib = dict(mean=mean + rng.random(), deviation=dev + rng.random(), readLength=rl, dist={str(a): b for a, b in dist.items()})
+    raw = de.Index(g)
+    for _ in range(rng.randint(5, 40)):
+        e1, e2 = rng.randrange(n), rng.randrange(n)
+        d, cur, tgt = 0, e1, None
+        for _step in range(rng.randint(0, 4)):
+            outs = g.out_edges(g.en[cur])
+            if not outs:
+                break
+            d += g.length(cur)
+            cur = rng.choice(outs)
+            tgt = cur
+        if tgt is not None and rng.random() < 0.7:
+            e2, b0 = tgt, d
+        else:
+            b0 = rng.randint(-50, int(mean + 200))
+        for _ in range(rng.randint(1, 6)):
+            raw.add(e1, e2, (de.f32(b0 + rng.randint(-int(2 * dev), int(2 * dev))), float(rng.randint(1, 12)), 0.0))
+    rows = [[ep[0], ep[1], int(p[0]), float(p[1])] for ep in raw.pairs() for p in raw.get(*ep)]
+    exp = de.distance_estimation(g, dict(lib, dist={int(a): b for a, b in lib['dist'].items()}), rows)
+    est = dict(mean=lib['mean'], deviation=lib['deviation'], left=int(lib['mean'] - 1.28 * lib['deviation']), right=int(lib['mean'] + 1.28 * lib['deviation']),
+               dist=[[int(a), b] for a, b in dist.items()])
+    flanks = [round(c * (0.6 + 0.8 * ((i * 37) % 11) / 10.0), 3) for i, c in enumerate(cv)]
+    mps = []
+    for _ in range(rng.choice([1, 1, 2])):
+        mmean = rng.choice([1500, 2500, 3000, 3500, 5000])
+        mdev = rng.choice([100.0, 150.0, 250.0])
+        mraw = de.Index(g)
+        for _ in range(rng.randint(8, 60)):
+            e1 = rng.randrange(n)
+            d, cur, tgt = 0, e1, None
+            for _step in range(rng.randint(0, 3)):
+                outs = g.out_edges(g.en[cur])
+                if not outs:
+                    break
+                d += g.length(cur)
+                cur = rng.choice(outs)
+                tgt = cur
+            if tgt is not None and rng.random() < 0.5:
+                e2, b0 = tgt, d + rng.randint(-100, 300)
+            else:
+                e2 = rng.randrange(n)
+                b0 = g.length(e1) + rng.randint(-200, int(mmean * 0.8))
+            for _ in range(rng.randint(2, 9)):
+                mraw.add(e1, e2, (de.f32(b0 + rng.randint(-int(mdev), int(mdev))), float(rng.randint(1, 4)), 0.0))
+        mrows = [[ep[0], ep[1], int(p[0]), float(p[1])] for ep in mraw.pairs() for p in mraw.get(*ep)]
+        mdist = {x: max(1, int(100 * math.exp(-((x - mmean) ** 2) / (2 * mdev * mdev)))) for x in range(int(mmean - 4 * mdev), int(mmean + 4 * mdev) + 1)}
+        usable = rng.random() > 0.1
+        mps.append(dict(est=dict(mean=mmean + rng.random(), deviation=mdev + rng.random(), left=int(mmean - 1.28 * mdev), right=int(mmean + 1.28 * mdev), dist=[[int(a), b] for a, b in mdist.items()]) if usable else None,
+                        readLength=rl, nucl=60000, raw=mrows if usable else []))
+    return dict(k=k, seqs=allseqs, covs=cv, flanks=flanks, readLengthMax=rl,
+                libs=[dict(est=est, readLength=rl, nucl=100000, clustered=exp['clustered'], scaffolding=exp.get('scaffolding', []))], mp=mps)
+
+
+def synth_mp(seed, n, outp):
+    import random
+    sys.setrecursionlimit(100000)
+    rng = random.Random(seed)
+    stats = dict(rows=0, unique=0, mp_paths=0)
+    with open(outp, 'w') as f:
+        i = 0
+        while i < n:
+            try:
+                case = synth_mp_case(rng)
+                res = launch(case)
+            except AssertionError:
+                continue
+            f.write(json.dumps(dict(id=i, case=case, expected=res), separators=(',', ':')) + '\n')
+            i += 1
+    print('rows', n)
+
+
 def pack(outp, inputs):
     """`pack OUT.jsonl IN.jsonl:ids[@mode] ...`: compact corpus rows of spades_paired_real-style generated rows that also carry the real `scaffolds.fasta` (reads are re-materialised from genome + reads (start * 2 + strand) + edits)."""
     n = 0
@@ -1984,6 +2425,9 @@ if __name__ == '__main__':
         sys.exit(0)
     if sys.argv[1] == 'synth':
         synth(sys.argv[2], sys.argv[3])
+        sys.exit(0)
+    if sys.argv[1] == 'synth_mp':
+        synth_mp(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
         sys.exit(0)
     corp = '/home/user/Seqeron/tests/Seqeron/Seqeron.Genomics.Tests/TestData/Assembly/spades_r13_de_real.jsonl.gz'
     rows = [json.loads(l) for l in gzip.open(corp, 'rt')]

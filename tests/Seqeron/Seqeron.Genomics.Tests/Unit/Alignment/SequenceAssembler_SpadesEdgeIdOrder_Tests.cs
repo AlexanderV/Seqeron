@@ -94,7 +94,7 @@ public class SequenceAssembler_SpadesEdgeIdOrder_Tests
     {
         var rows = OracleData.ReadRows("spades_r14_tipties_real.jsonl");
         Assert.That(rows, Has.Count.EqualTo(11));
-        int defaultEqual = 0;
+        int sortedEqual = 0;
         foreach (var row in rows)
         {
             var reads = Strings(row.GetProperty("reads"));
@@ -102,23 +102,27 @@ public class SequenceAssembler_SpadesEdgeIdOrder_Tests
             var real = Strings(row.GetProperty("contigs")).Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
             string name = row.GetProperty("case").GetString()!;
 
-            var faithful = AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex })
-                .Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            // F1220: the numbering of spades-core is the default (and the explicit KmerIndex mode gives the same contigs)
+            var faithful = AssembleDeBruijnSpades(reads, ks).Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
             Assert.That(faithful, Is.EqualTo(real), $"case {name}");
+            var explicitIndex = AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex })
+                .Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            Assert.That(explicitIndex, Is.EqualTo(faithful), $"case {name}");
 
             var sorted = AssembleDeBruijnSpades(reads, ks, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence })
                 .Contigs.Select(Canon).OrderBy(x => x, StringComparer.Ordinal).ToList();
-            if (sorted.SequenceEqual(real)) defaultEqual++;
+            if (sorted.SequenceEqual(real)) sortedEqual++;
         }
 
-        // the port's own numbering reproduces the real contigs only by chance on these rows (tip ties, perfect-loop rotation)
-        Assert.That(defaultEqual, Is.LessThan(rows.Count));
+        // the earlier numbering (an explicit mode now) reproduces the real contigs only by chance on these rows (tip ties, perfect-loop rotation)
+        Assert.That(sortedEqual, Is.LessThan(rows.Count));
     }
 
     [Test]
     public void Options_DefaultsAndValidation()
     {
         var o = new SpadesSimplificationOptions();
+        Assert.That(o.EdgeIdOrder, Is.EqualTo(SpadesEdgeIdOrder.KmerIndex), "the published numbering is the default (F1220)");
         Assert.That(o.KmerIndexSegments, Is.EqualTo(10));
         var reads = new List<string> { "ACGTTGCAACGGTTAACCGGTTTAAACCCGGGTTTAC" };
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 11 }, options: o with { KmerIndexSegments = 0 }));

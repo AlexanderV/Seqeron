@@ -72,9 +72,10 @@ public sealed record SpadesSimplificationOptions
     /// <summary><c>simp.rcec.rcec_cb</c> (0.5): an edge is removed when <c>cov ≤ ratio · (average competitor coverage + 1)</c>.</summary>
     public double RelativeCoverageEcRatio { get; init; } = 0.5;
 
-    /// <summary><c>con.early_tip_clipper.enable</c> (true in <c>construction.info</c> but only run when <c>gap_closer_enable</c> is false, which it is not by default, so false here):
-    /// the <c>EarlyTipClipperProcessor</c> on the (k+1)-mer extension index before the graph is condensed.</summary>
-    public bool EarlyTipClipper { get; init; }
+    /// <summary><c>con.early_tip_clipper.enable</c> (true in <c>construction.info</c>; default true since F1221). The stage is built only when <c>gap_closer_enable</c> is false
+    /// (<c>construction.cpp</c>: <c>early_tc.enable &amp;&amp; !gap_closer_enable</c>), which <c>spades.py</c> sets for every k except the last one and k &gt;= 55, with or without a paired library
+    /// (<see cref="DriverIterationSettings"/> = false: <see cref="SpadesGapCloserOptions.Enabled"/> decides for every k). The <c>EarlyTipClipperProcessor</c> works on the (k+1)-mer extension index before the graph is condensed.</summary>
+    public bool EarlyTipClipper { get; init; } = true;
 
     /// <summary><c>con.early_tip_clipper.length_bound</c>; <c>null</c> = read length − k (<c>EarlyTipClipper::run</c>).</summary>
     public int? EarlyTipLengthBound { get; init; }
@@ -162,10 +163,11 @@ public sealed record SpadesSimplificationOptions
     public SpadesGapCloserOptions GapCloser { get; init; } = new();
 
     /// <summary>
-    /// Numbering of the initial edges (F1160): <see cref="SpadesEdgeIdOrder.SortedSequence"/> (default) numbers the pairs by sorted sequence; <see cref="SpadesEdgeIdOrder.KmerIndex"/> reproduces
-    /// the ids of <c>spades-core</c> (<c>2*i</c>, <c>i</c> the position in the list built by iterating the k-mer index; the larger strand first), which decide the (coverage, id) tie order of the tip clipper.
+    /// Numbering of the initial edges (F1160, default flipped in F1220): <see cref="SpadesEdgeIdOrder.KmerIndex"/> (default) reproduces
+    /// the ids of <c>spades-core</c> (<c>2*i</c>, <c>i</c> the position in the list built by iterating the k-mer index; the larger strand first), which decide the (coverage, id) tie order of the tip clipper;
+    /// <see cref="SpadesEdgeIdOrder.SortedSequence"/> is the numbering of the earlier port (pairs by sorted sequence), kept as an explicit mode.
     /// </summary>
-    public SpadesEdgeIdOrder EdgeIdOrder { get; init; } = SpadesEdgeIdOrder.SortedSequence;
+    public SpadesEdgeIdOrder EdgeIdOrder { get; init; } = SpadesEdgeIdOrder.KmerIndex;
 
     /// <summary>Number of segments (buckets) of the k-mer index, <c>10 * threads</c> in SPAdes (10 for <c>-t 1</c>, 160 for the default 16 threads); used with <see cref="SpadesEdgeIdOrder.KmerIndex"/>.</summary>
     public int KmerIndexSegments { get; init; } = 10;
@@ -391,8 +393,11 @@ public static partial class SequenceAssembler
             }
 
             bool driver = options.DriverIterationSettings;
-            var gapCloserK = gapCloser is { } && (!driver || last || kSizes[i] >= SpadesGapCloserEnableMinK) ? gapCloser : null;
-            int? earlyBound = options.EarlyTipClipper && gapCloserK == null ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
+            // gap_closer_enable of this k (spades.py: the last k, or k >= 55); construction.cpp builds the early tip clipper only with `early_tc.enable && !gap_closer_enable`,
+            // with or without a paired library (the real single-end run of -k 21,33,55 clips early at k = 21 and 33 and not at 55, F1168)
+            bool gapCloserEnabledK = options.GapCloser.Enabled && (!driver || last || kSizes[i] >= SpadesGapCloserEnableMinK);
+            var gapCloserK = gapCloser is { } && gapCloserEnabledK ? gapCloser : null;
+            int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
             graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound,
                 options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0);
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK);

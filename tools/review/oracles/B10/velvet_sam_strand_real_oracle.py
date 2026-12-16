@@ -4,7 +4,7 @@ the SAM text into the BAM the same velveth reads).
 
 One row per assembly (jsonl):
   kind strand : `velveth o k -strand_specific [-reference ref.fa] -short|-shortPaired -fasta reads.fa` + `velvetg o -exp_cov auto ...`.
-                Fields: name, k, refs, reads, paired, ins, sd, cut, roadmaps (Roadmaps file, header field double_strand = 0), pregraph, contigs (as written, not canonicalised), binary.
+                Fields: name, polya (reads starting with A^k: velvetg's undefined unguarded read, F1190, decides there; see the test), k, refs, reads, paired, ins, sd, cut, roadmaps (Roadmaps file, header field double_strand = 0), pregraph, contigs (as written, not canonicalised), binary.
   kind sam    : `velveth o k -reference -fasta ref.fa -short|-shortPaired -sam x.sam` and the same with `-bam x.bam`.
                 Fields: name, k, refheaders (the FASTA header lines), refs, sam (the lines of x.sam), bam (base64 of x.bam), paired, ins, sd, cut, strand (also -strand_specific), seqs (the read part of the Sequences file:
                 [name, category, sequence, [[refid, pos], ...]]), roadmaps, pregraph, contigs, contigs_bam (the BAM run must equal), binary.
@@ -111,7 +111,8 @@ def strand_row(rng, ci):
             if mode == 3 and rng.random() < 0.5: a, b = rc(b), rc(a)
             reads += [mutate(rng, a, err), mutate(rng, b, err)]
     refs = [g[:rng.randrange(len(g) // 2, len(g))]] if ci % 3 == 1 else []
-    if ci % 5 == 3:
+    polya = ci % 5 == 3
+    if polya:
         reads = [('A' * k + r) if i % 9 == 0 else r for i, r in enumerate(reads)]
     cut = rng.choice(['0', 'auto', '2'])
     with tempfile.TemporaryDirectory() as w:
@@ -124,7 +125,7 @@ def strand_row(rng, ci):
         if paired: args += ['-ins_length', str(ins), '-ins_length_sd', str(sd)]
         run(['velvetg', 'o'] + args, w)
         rd = lambda f: open(f'{w}/o/{f}').read() if os.path.exists(f'{w}/o/{f}') else None
-        return dict(kind='strand', name=f'strand{ci}', k=k, refs=refs, reads=reads, paired=paired, ins=ins, sd=sd, cut=cut,
+        return dict(kind='strand', name=f'strand{ci}', polya=polya, k=k, refs=refs, reads=reads, paired=paired, ins=ins, sd=sd, cut=cut,
                     roadmaps=rd('Roadmaps'), pregraph=rd('PreGraph'), contigs=fasta(f'{w}/o/contigs.fa'))
 
 
