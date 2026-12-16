@@ -1,0 +1,4 @@
+size	kill_in	killed_after_row	kill_rc	rerun_rc	rerun_total_s	uninterrupted_total_s	ratio	rerun_phases_ran	skipped_row	verdict
+100m	PH2/3	SuffixArray/0	-9	0	20.180	20.311	0.994	True	(no such row)	a full rebuild (as the head does today)
+100m	PH4/5	LcpChild/0	-9	0	20.704	20.311	1.019	True	(no such row)	a full rebuild (as the head does today)
+100m	seal	Checksums/0	-9	0	18.977	20.311	0.934	True	(no such row)	a full rebuild (as the head does today)
