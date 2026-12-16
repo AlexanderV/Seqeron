@@ -257,20 +257,76 @@ public static class EmbossDiffseqPrograms
         // the feature tables follow the sequence: ajSeqSetRange reverses the table of a reversed sequence (ilen = the length of the whole sequence), ajSeqTrim cuts it (ajFeattableTrimOff)
         var table1 = PrepareFeatures(entry1.Features, view1, entry1.Format);
         var table2 = PrepareFeatures(entry2.Features, view2, entry2.Format);
-        string s1 = view1.Residues, s2 = view2.Residues;
-        int len1 = s1.Length, len2 = s2.Length;
-        bool nuc = view1.IsNucleotide;
-
         string formatText = rq.Format ?? "diffseq";
         if (!EmbossReportFormats.TryParse(formatText, out var format))
             throw new EmbossReportException($"Unknown report format '{formatText}'");
         // seqMakeUsa after ajSeqTrim: the range is cut (begin = end = 0) and only a reversed sequence keeps a suffix, "[::r]"
         string usa1 = entry1.Format + "::" + r.FastaFile1 + ":" + rec1.Name + (view1.Reversed ? "[::r]" : ""), usa2 = entry2.Format + "::" + r.FastaFile2 + ":" + rec2.Name + (view2.Reversed ? "[::r]" : "");
-        string name2 = rq.ShowUsa ? usa2 : rec2.Name;
+        var side1 = new DiffseqSide(rec1.Name, usa1, rec1.Accession, rec1.Description, view1.Residues, view1.Offset, view1.Reversed, table1, view1.IsNucleotide);
+        var side2 = new DiffseqSide(rec2.Name, usa2, rec2.Accession, rec2.Description, view2.Residues, view2.Offset, view2.Reversed, table2, view2.IsNucleotide);
         var out1 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile1 ?? rec1.Name + ".diffgff", rq.FeatureOutputs?[0]);
         var out2 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile2 ?? rec2.Name + ".diffgff", rq.FeatureOutputs?[1]);
+        DateTime runDate = r.RunDate ?? DateTime.Now;
+        var c = Compute(side1, side2, r.WordSize, r.GlobalDifferences, rq.ShowUsa, out1.Format, out2.Format, runDate, r.CancellationToken);
+        var options = new EmbossReportOptions
+        {
+            Program = "diffseq",
+            CommandLine = r.CommandLine ?? [],
+            RunDate = runDate,
+            FeatureLeftover = c.FeatureLeftover,
+            ReportFile = r.ReportFile,
+            Format = format,
+            FormatText = formatText,
+            Tags = Tags,
+            Header = c.Header,
+            Tail = c.Tail,
+            ShowScore = rq.ShowScore ?? true,
+            ShowStrand = rq.ShowStrand ?? true,
+            ShowAccession = rq.ShowAccession,
+            ShowDescription = rq.ShowDescription,
+            ShowUsa = rq.ShowUsa,
+            MaxAll = rq.MaxAll,
+            MaxSeq = rq.MaxSeq,
+            Precision = 3,
+            TotalSequences = 2,
+            TotalLength = side1.Residues.Length + side2.Residues.Length,
+            AdditionalFiles = [new(out1.File, "Feature file for first sequence"), new(out2.File, "Feature file for second sequence")],
+        };
+        string report = EmbossReportWriter.WriteFile(options, [ReportTable(c, side1, options.Tags)]);
+        return new EmbossDiffseqOutput(report, c.FeatureText1 ?? "", c.FeatureText2 ?? "")
+        {
+            Result = c.Result,
+            FeatureFileName1 = out1.File,
+            FeatureFileName2 = out2.File,
+        };
+    }
 
-        var result = EmbossPairwisePrograms.DiffseqCore(s1, s2, r.WordSize, r.GlobalDifferences, view1.Reversed, view2.Reversed, r.CancellationToken);
+    internal static readonly EmbossReportTag[] Tags = [new("int", "start", "start"), new("int", "end", "end"), new("int", "length", "length"), new("str", "name", "name"), new("str", "sequence", "sequence"), new("str", "first_feature", "first_feature"), new("str", "second_feature", "second_feature")];
+
+    /// <summary>One side of the comparison as the program holds it after the input and <c>ajSeqTrim</c>.</summary>
+    internal sealed record DiffseqSide(string Name, string Usa, string Accession, string Description, string Residues, int Offset, bool Reversed, EmbossSeqFeatureTable? Features, bool Nucleotide);
+
+    /// <summary>What the comparison found, with the texts the program writes from it.</summary>
+    internal sealed record DiffseqComputed(DiffseqResult? Result, string Header, string Tail, List<EmbossFeature> ReportFeatures, string? FeatureText1, string? FeatureText2, string FeatureLeftover);
+
+    // the one table of the report (the features of the differences, on the first sequence)
+    internal static EmbossReport ReportTable(DiffseqComputed c, DiffseqSide side1, IReadOnlyList<EmbossReportTag> tags)
+    {
+        bool nuc = side1.Nucleotide;
+        var sequence = new EmbossReportSequence(side1.Name, side1.Usa, side1.Accession, side1.Description, side1.Residues, 1, side1.Residues.Length, side1.Offset, side1.Reversed, nuc);
+        return new EmbossReport(sequence, c.ReportFeatures, !nuc, nuc ? "N" : "P", TableLength: Math.Max(side1.Residues.Length, EmbossReportWriter.UnsignedRegionEnd(c.ReportFeatures)), Tags: tags, WriteWhenEmpty: true);
+    }
+
+    /// <summary><c>diffseq.c</c> after the sequences are read: the differences, the report features, the notes of the report and the feature files of both sequences (written before the report: their writers share a static string with the writers of the report).</summary>
+    internal static DiffseqComputed Compute(DiffseqSide side1, DiffseqSide side2, int wordSize, bool globalDifferences, bool showUsa, int featureFormat1, int featureFormat2, DateTime runDate, CancellationToken cancellationToken)
+    {
+        string s1 = side1.Residues, s2 = side2.Residues;
+        int len1 = s1.Length, len2 = s2.Length;
+        bool nuc = side1.Nucleotide;
+        var table1 = side1.Features;
+        var table2 = side2.Features;
+        string name2 = showUsa ? side2.Usa : side2.Name;
+        var result = EmbossPairwisePrograms.DiffseqCore(s1, s2, wordSize, globalDifferences, side1.Reversed, side2.Reversed, cancellationToken);
         var reportFeatures = new List<EmbossFeature>();
         var features1 = new List<EmbossFeature>();
         var features2 = new List<EmbossFeature>();
@@ -281,7 +337,7 @@ public static class EmbossDiffseqPrograms
             sb.Append("Compare: ").Append(name2).Append("     from: 1   to: ").Append(Int(len2)).Append("\n\n");
             if (result.OverlapStart1 != -1)
             {
-                sb.Append(rq.ShowUsa ? usa1 : rec1.Name).Append(" overlap starts at ").Append(Int(result.OverlapStart1)).Append('\n');
+                sb.Append(showUsa ? side1.Usa : side1.Name).Append(" overlap starts at ").Append(Int(result.OverlapStart1)).Append('\n');
                 sb.Append(name2).Append(" overlap starts at ").Append(Int(result.OverlapStart2)).Append("\n\n");
             }
 
@@ -325,13 +381,13 @@ public static class EmbossDiffseqPrograms
                 char featureStrand = d.Len1 > 0 && rev1 ? '-' : '\0';
                 // ajFeatNewII in a protein table: a polypeptide_region (SO:0000839) that is not itself a protein feature
                 reportFeatures.Add(new EmbossFeature(nuc ? "SO:0000110" : "SO:0000839", "diffseq", start, end, 0, featureStrand, 0, tags, between, nuc ? null : false));
-                AddConflictFeatures(d, s1, s2, len1, len2, rec1.Name, rec2.Name, nuc, features1, features2);
+                AddConflictFeatures(d, s1, s2, len1, len2, side1.Name, side2.Name, nuc, features1, features2);
             }
 
             var tail2 = new System.Text.StringBuilder();
             if (result.OverlapStart1 != -1)
             {
-                tail2.Append("Overlap_end: ").Append(Int(result.OverlapEnd1)).Append(" in ").Append(rq.ShowUsa ? usa1 : rec1.Name).Append('\n');
+                tail2.Append("Overlap_end: ").Append(Int(result.OverlapEnd1)).Append(" in ").Append(showUsa ? side1.Usa : side1.Name).Append('\n');
                 tail2.Append("Overlap_end: ").Append(Int(result.OverlapEnd2)).Append(" in ").Append(name2).Append('\n');
                 if (nuc)
                 {
@@ -349,59 +405,23 @@ public static class EmbossDiffseqPrograms
             tail = tail2.ToString();
         }
 
-        DateTime runDate = r.RunDate ?? DateTime.Now;
         var featureState = new EmbossFeatureWriteState();
-        string FeatureText(string name, string usa, string residues, bool reversed, List<EmbossFeature> list, int format)
+        string? FeatureText(string name, string usa, string residues, bool reversed, List<EmbossFeature> list, int format)
         {
             var seq = new EmbossReportSequence(name, usa, "", "", residues, 1, residues.Length, 0, reversed, nuc);
             var t = new EmbossReport(seq, list, !nuc, nuc ? "N" : "P", TableLength: Math.Max(residues.Length, EmbossReportWriter.UnsignedRegionEnd(list)), WriteWhenEmpty: true);
-            return EmbossReportWriter.WriteFeatureTable(t, format, runDate, "diffseq", featureState) ?? "";
+            return EmbossReportWriter.WriteFeatureTable(t, format, runDate, "diffseq", featureState);
         }
 
         // the feature files are written before the report (their writers share a static string with the writers of the report)
-        string featureText1 = "", featureText2 = "";
+        string? featureText1 = "", featureText2 = "";
         if (result is not null)
         {
-            featureText1 = FeatureText(rec1.Name, usa1, s1, view1.Reversed, features1, out1.Format);
-            featureText2 = FeatureText(rec2.Name, usa2, s2, view2.Reversed, features2, out2.Format);
+            featureText1 = FeatureText(side1.Name, side1.Usa, s1, side1.Reversed, features1, featureFormat1);
+            featureText2 = FeatureText(side2.Name, side2.Usa, s2, side2.Reversed, features2, featureFormat2);
         }
 
-        var options = new EmbossReportOptions
-        {
-            Program = "diffseq",
-            CommandLine = r.CommandLine ?? [],
-            RunDate = runDate,
-            FeatureLeftover = featureState.Leftover,
-            ReportFile = r.ReportFile,
-            Format = format,
-            FormatText = formatText,
-            Tags = [new("int", "start", "start"), new("int", "end", "end"), new("int", "length", "length"), new("str", "name", "name"), new("str", "sequence", "sequence"), new("str", "first_feature", "first_feature"), new("str", "second_feature", "second_feature")],
-            Header = header,
-            Tail = tail,
-            ShowScore = rq.ShowScore ?? true,
-            ShowStrand = rq.ShowStrand ?? true,
-            ShowAccession = rq.ShowAccession,
-            ShowDescription = rq.ShowDescription,
-            ShowUsa = rq.ShowUsa,
-            MaxAll = rq.MaxAll,
-            MaxSeq = rq.MaxSeq,
-            Precision = 3,
-            TotalSequences = 2,
-            TotalLength = len1 + len2,
-            AdditionalFiles = [new(out1.File, "Feature file for first sequence"), new(out2.File, "Feature file for second sequence")],
-        };
-        var sequence = new EmbossReportSequence(rec1.Name, usa1, rec1.Accession, rec1.Description, s1, 1, len1, view1.Offset, view1.Reversed, nuc);
-        var table = new EmbossReport(sequence, reportFeatures, !nuc, nuc ? "N" : "P", TableLength: Math.Max(len1, EmbossReportWriter.UnsignedRegionEnd(reportFeatures)), Tags: options.Tags, WriteWhenEmpty: true);
-        string report = EmbossReportWriter.WriteFile(options, [table]);
-
-        if (result is null)
-            return new EmbossDiffseqOutput(report, "", "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File };
-        return new EmbossDiffseqOutput(report, featureText1, featureText2)
-        {
-            Result = result,
-            FeatureFileName1 = out1.File,
-            FeatureFileName2 = out2.File,
-        };
+        return new DiffseqComputed(result, header, tail, reportFeatures, featureText1, featureText2, featureState.Leftover);
     }
 
     // the first entry of the input text in the format of -sformat (or the one the program finds); the plain FASTA reader keeps its own messages

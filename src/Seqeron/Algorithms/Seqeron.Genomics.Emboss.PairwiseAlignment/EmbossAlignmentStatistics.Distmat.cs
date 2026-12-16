@@ -52,6 +52,12 @@ public static partial class EmbossAlignmentStatistics
     /// <summary>Is <paramref name="c"/> found by C's <c>strchr(set, c)</c>? A NUL character matches (strchr finds the terminator).</summary>
     private static bool StrChr(string set, char c) => c == '\0' || set.Contains(c);
 
+    // glibc's log of a negative number is the NaN with the sign bit set (printed "-nan"); the runtime's Math.Log returns the positive one
+    private static double CLog(double x) => x < 0 ? BitConverter.Int64BitsToDouble(unchecked((long)0xFFF8000000000000UL)) : Math.Log(x);
+
+    // glibc's pow of a negative base to a fractional power is the NaN with the sign bit set
+    private static double CPow(double x, double y) => x < 0 && !double.IsInfinity(x) && !double.IsInfinity(y) && !double.IsNaN(y) && Math.Floor(y) != y ? BitConverter.Int64BitsToDouble(unchecked((long)0xFFF8000000000000UL)) : Math.Pow(x, y);
+
     private static char At(string s, int k) => k < s.Length ? s[k] : '\0';
 
     /// <summary>
@@ -273,7 +279,7 @@ public static partial class EmbossAlignmentStatistics
             {
                 float m = match[j, i], g = gap[j, i];
                 float dd = 1 - (m / ((float)mlen - g + (g * gapwt)));
-                float val = (float)Math.Log(1.0 - (double)(dd / b));
+                float val = (float)CLog(1.0 - (double)(dd / b));
                 val *= -b;
                 d[j, i] = val;
             }
@@ -379,7 +385,7 @@ public static partial class EmbossAlignmentStatistics
 
                 float p = (float)ptrans / (float)match;
                 float q = (float)qtranv / (float)match;
-                d[i, j] = (float)(-0.5 * Math.Log((1 - (2 * p) - q) * Math.Sqrt(1 - (2 * q))));
+                d[i, j] = (float)(-0.5 * CLog((1 - (2 * p) - q) * Math.Sqrt(1 - (2 * q))));
             }
 
         return d;
@@ -406,7 +412,7 @@ public static partial class EmbossAlignmentStatistics
                 }
 
                 float dd = (float)(1.0 - (match / (float)scored));
-                dd = (float)(-Math.Log(1 - dd - (0.2 * dd * dd)));
+                dd = (float)(-CLog(1 - dd - (0.2 * dd * dd)));
                 d[i, j] = dd;
             }
 
@@ -469,7 +475,7 @@ public static partial class EmbossAlignmentStatistics
                 float q = (float)qtranv[i, j] / (float)score[i, j];
                 if (p != 0f)
                     p = p / c;
-                d[i, j] = (float)(-(c * Math.Log(1 - p - q)) - (0.5 * (1 - c) * Math.Log(1 - 2 * q)));
+                d[i, j] = (float)(-(c * CLog(1 - p - q)) - (0.5 * (1 - c) * CLog(1 - 2 * q)));
             }
 
         return d;
@@ -549,7 +555,7 @@ public static partial class EmbossAlignmentStatistics
                 float m = match[i, j];
                 float dd = (float)1.0 - m / slen;
                 float b = (float)0.5 * (1 - fij2 + ((dd * dd) / h));
-                d[i, j] = (float)(-b * Math.Log(1.0 - (dd / b)));
+                d[i, j] = (float)(-b * CLog(1.0 - (dd / b)));
             }
 
         return d;
@@ -627,7 +633,7 @@ public static partial class EmbossAlignmentStatistics
                 float p = (float)ptrans[i, j] / xlen;
                 float q = (float)qtranv[i, j] / xlen;
                 float aPar = calcA ? cval[i, j] : varA;
-                d[i, j] = (float)(0.5 * aPar * (Math.Pow(1.0 - (2 * p) - q, -1.0 / aPar) + (0.5 * Math.Pow(1.0 - (2 * q), -1.0 / aPar)) - 1.5));
+                d[i, j] = (float)(0.5 * aPar * (CPow(1.0 - (2 * p) - q, -1.0 / aPar) + (0.5 * CPow(1.0 - (2 * q), -1.0 / aPar)) - 1.5));
             }
 
         return d;

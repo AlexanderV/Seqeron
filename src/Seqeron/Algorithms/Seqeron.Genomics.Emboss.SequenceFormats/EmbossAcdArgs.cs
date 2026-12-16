@@ -152,6 +152,25 @@ public sealed class EmbossAcdArgs
     /// The sequence input <paramref name="parameter"/> has been opened (<c>acdSetSeq</c> / <c>acdSetSeqall</c>): its value is the USA as it was given, its calculated attributes those of the first sequence
     /// (<paramref name="first"/> null: no sequence, all zero and empty).
     /// </summary>
+    /// <summary>The value of a sequence set item (<c>$(sequence)</c>, the associated qualifiers' defaults) once the program has read it; the attributes of a set are not kept.</summary>
+    public void RecordSet(string parameter, EmbossSeqset? set = null)
+    {
+        if (Find(parameter) is not { } item)
+            return;
+        _valStr[item] = _line.Value(item) ?? "";
+        if (set is null)
+            return;
+        string yn(bool v) => v ? "Y" : "N";
+        // acdSetSeqset: length (ajSeqsetGetLen), protein, nucleic and count of the set; the other attributes (begin, end, name, usa, weight) are not kept
+        _calculated[item] = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["length"] = set.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["protein"] = yn(set.IsProt),
+            ["nucleic"] = yn(set.IsNuc),
+            ["count"] = set.Seqs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
+
     internal void RecordSequence(string parameter, EmbossSeq? first, bool single)
     {
         if (Find(parameter) is not { } item)
@@ -915,6 +934,7 @@ public sealed class EmbossAcdArgs
         [("transeq", "extension")] = "pep",
         [("emma", "extension")] = "aln",
         [("getorf", "extension")] = "orf",
+        [("megamerger", "extension")] = "merged",
         [("makenucseq", "name")] = "makeseq",
         [("makeprotseq", "name")] = "makeseq",
     };

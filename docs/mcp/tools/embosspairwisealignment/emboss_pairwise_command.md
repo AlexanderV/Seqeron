@@ -1,6 +1,6 @@
 # emboss_pairwise_command
 
-EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher or supermatcher through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program.
+EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher, supermatcher, diffseq, distmat, dotmatcher, est2genome or megamerger through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, report, feature and sequence outputs, graph data files of -graph data / -xygraph data, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program; a combination the installed program leaves undefined (it reads beyond a buffer or never ends) is refused, and the graph devices that draw with plplot (png, ps, ...) are not ported: use -graph data or none.
 
 ## Overview
 
@@ -14,7 +14,7 @@ EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher or sup
 
 ## Description
 
-EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher or supermatcher through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program.
+EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher, supermatcher, diffseq, distmat, dotmatcher, est2genome or megamerger through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, report, feature and sequence outputs, graph data files of -graph data / -xygraph data, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program; a combination the installed program leaves undefined (it reads beyond a buffer or never ends) is refused, and the graph devices that draw with plplot (png, ps, ...) are not ported: use -graph data or none.
 
 ## Core Documentation Reference
 
@@ -25,7 +25,7 @@ EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher or sup
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `program` | string | Yes | needle \| needleall \| water \| stretcher \| matcher \| supermatcher. |
+| `program` | string | Yes | needle \| needleall \| water \| stretcher \| matcher \| supermatcher \| diffseq \| distmat \| dotmatcher \| est2genome \| megamerger. |
 | `arguments` | array<string> | No | The command line as the installed program takes it, one token per element (for example ["-asequence", "a.fa", "-bsequence", "b.fa", "-outfile", "stdout"]); -auto is implied. Unknown, ambiguous or missing qualifiers and bad values fail with the message of the installed program. |
 | `files` | object | No | The files the program may read or write by name (file name -> text); the sequence files and the matrix files named on the command line are put here. |
 

@@ -60,30 +60,52 @@ public static class EmbossEst2genomePrograms
         var (_, estViews) = EmbossSetInput.ReadAll(set, EmbossSequenceType.Dna, EmbossInputKind.Stream);
         var genomeView = EmbossInputSequence.Read(genomes[0].Text, qualifiers[1], EmbossSequenceType.Dna);
 
-        int mismatch = Math.Abs(r.Mismatch), gap = Math.Abs(r.GapPenalty), intron = Math.Abs(r.IntronPenalty), splice = Math.Abs(r.SplicePenalty);
-        float megabytes = r.Space;
+        var items = new List<Est>();
+        for (int n = 0; n < estViews.Count; n++)
+            items.Add(new Est(ests[n].Name, ests[n].Description, estViews[n].Residues, estViews[n].Offset, estViews[n].Offend));
         var messages = new StringBuilder();
-        string genome = genomeView.Residues;
+        var o = new StringBuilder();
+        var parameters = new Parameters(r.Match, r.Mismatch, r.GapPenalty, r.IntronPenalty, r.SplicePenalty, r.MinScore, r.Reverse, r.UseSplice, mode, r.Best, r.Space, r.Shuffle, r.Align, r.Width);
+        Core(parameters, genomes[0].Name, genomeView.Residues, genomeView.Offset, items, w => messages.Append("Warning: ").Append(w).Append('\n'), t => o.Append(t));
+        return new EmbossEst2genomeOutput(o.ToString(), messages.ToString());
+    }
+
+    /// <summary>The options of the program after the ACD (<see cref="Mode"/> already one of both / forward / reverse).</summary>
+    internal sealed record Parameters(int Match, int Mismatch, int GapPenalty, int IntronPenalty, int SplicePenalty, int MinScore, bool Reverse, bool UseSplice, string Mode, bool Best, float Space, int Shuffle, bool Align, int Width);
+
+    /// <summary>One EST of the stream as the program holds it after <c>ajSeqTrim</c> (offsets: <c>Offset</c> in front, <c>Offend</c> behind).</summary>
+    internal sealed record Est(string Name, string Description, string Residues, int Offset, int Offend);
+
+    /// <summary>
+    /// <c>est2genome.c</c> after the sequences are read: the ESTs are aligned one after the other (the stream is read lazily, so the caller's reader messages come in the order of the run); <paramref name="warn"/> gets the text of an
+    /// <c>ajWarn</c> (without the prefix), <paramref name="write"/> the text written to the output file as the program writes it.
+    /// </summary>
+    // C's abs(): the most negative int stays itself (the library of the program does not trap it)
+    private static int CAbs(int x) => x == int.MinValue ? x : Math.Abs(x);
+
+    internal static void Core(Parameters r, string genomeName, string genome, int genomeOffset, IEnumerable<Est> ests, Action<string> warn, Action<string> write)
+    {
+        string mode = r.Mode;
+        int mismatch = CAbs(r.Mismatch), gap = CAbs(r.GapPenalty), intron = CAbs(r.IntronPenalty), splice = CAbs(r.SplicePenalty);
+        float megabytes = r.Space;
         if (megabytes < genome.Length * 1.5e-6)
         {
             float adjusted = (float)1.5e-6 * genome.Length;
-            messages.Append("Warning: increasing space from ").Append(CFormat.Fixed(megabytes, 3)).Append(" to ").Append(CFormat.Fixed(adjusted, 3)).Append(" Mb\n");
+            warn("increasing space from " + CFormat.Fixed(megabytes, 3) + " to " + CFormat.Fixed(adjusted, 3) + " Mb\n");   // ajWarn of the program ends with a newline of its own: a blank line follows
             megabytes = adjusted;
         }
 
         var engine = new EstEngine(r.Match, mismatch, gap);
         var spliceSites = r.UseSplice ? EstEngine.FindSpliceSites(genome, true) : null;
         var reversedSpliceSites = mode == "both" && r.UseSplice ? EstEngine.FindSpliceSites(genome, false) : null;
-        string genomeName = genomes[0].Name;
-        int genomeOffset = genomeView.Offset;
         int minScore = r.MinScore;
         int maxScore = 0;
         var o = new StringBuilder();
-
-        for (int n = 0; n < estViews.Count; n++)
+        foreach (var item in ests)
         {
-            string est = estViews[n].Residues, estName = ests[n].Name, estDesc = ests[n].Description;
-            int estOffset = estViews[n].Offset;
+            o.Clear();
+            string est = item.Residues, estName = item.Name, estDesc = item.Description;
+            int estOffset = item.Offset;
             if (r.Shuffle > 0)
             {
                 // embEstShuffleSeq leaves the sequence unchanged: every shuffled comparison is the local alignment of the EST itself
@@ -102,7 +124,7 @@ public static class EmbossEst2genomePrograms
             if (mode != "forward")
             {
                 reversedEst = EmbossInputSequence.ReverseComplement(est);
-                reversedOffset = estViews[n].Offend;                    // ajSeqReverseForce swaps Offset and Offend
+                reversedOffset = item.Offend;                    // ajSeqReverseForce swaps Offset and Offend
                 rge = engine.AlignLinearSpace(reversedEst, genome, r.Match, mismatch, gap, intron, splice, spliceSites, megabytes);
             }
 
@@ -176,9 +198,8 @@ public static class EmbossEst2genomePrograms
                 if (!r.Best)
                     Output(reversedEst, reversedOffset, bge, r.Reverse);
             }
+            write(o.ToString());
         }
-
-        return new EmbossEst2genomeOutput(o.ToString(), messages.ToString());
     }
 
     private static string ResolveMode(string? mode)

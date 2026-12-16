@@ -103,6 +103,27 @@ public class EmbossPrograms_Oracle_Tests
             Assert.That(perProgram.GetValueOrDefault(name), Is.GreaterThanOrEqualTo(100), $"ordinary runs of {name}");
     }
 
+    // the programs that got a command-line runner in B09 WP112r4 (R15-12r4): their sets are named <group>_<family>.r4, with the ordinary runs of the group acdrun
+    private static readonly string[] CommandLineProgramsOfWp112r4 = ["diffseq", "distmat", "dotmatcher", "est2genome", "megamerger"];
+
+    // the rows of a group over the sets .r4 (B09 WP112r4): at least 200, at least five of every program; the ordinary runs (acdrun, no change of the command line) at least 100 of every program
+    [TestCaseSource(nameof(AllGroups))]
+    public void Wp112r4Group_HasAtLeast200RowsAndFiveOfEveryProgram(string group)
+    {
+        var perProgram = RowsPerProgram(group, ".r4");
+        Assert.That(perProgram.Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
+        foreach (string name in CommandLineProgramsOfWp112r4)
+            Assert.That(perProgram.GetValueOrDefault(name), Is.GreaterThanOrEqualTo(5), $"rows of {name} in the group {group}");
+    }
+
+    [Test]
+    public void Wp112r4OrdinaryRuns_HaveAtLeast100RowsOfEveryProgram()
+    {
+        var perProgram = RowsPerProgram("acdrun", ".r4");
+        foreach (string name in CommandLineProgramsOfWp112r4)
+            Assert.That(perProgram.GetValueOrDefault(name), Is.GreaterThanOrEqualTo(100), $"ordinary runs of {name}");
+    }
+
     private static Dictionary<string, int> RowsPerProgram(string group, string suffix)
     {
         var perProgram = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -156,6 +177,7 @@ public class EmbossPrograms_Oracle_Tests
         bool group = IsGroupSet(program);
         bool wp112r = program.EndsWith(".r", StringComparison.Ordinal);
         bool wp112r2 = program.EndsWith(".r2", StringComparison.Ordinal);
+        bool wp112r4 = program.EndsWith(".r4", StringComparison.Ordinal);
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();
         int rows = 0, nonEmpty = 0, died = 0, refused = 0;
@@ -227,17 +249,17 @@ public class EmbossPrograms_Oracle_Tests
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(40)));
         // the sets of a group (B09 WP112n, F460 / F461) hold few rows per family: the group as a whole has at least 200 (Group_HasAtLeast200Rows)
-        Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 ? 5 * programs.Count : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
+        Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 ? 5 * programs.Count : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
         Assert.That(nonEmpty, Is.GreaterThan(rows / 4), "runs that wrote output");
         if (acdcmd)
         {
-            if (!group && !wp112r && !wp112r2)
+            if (!group && !wp112r && !wp112r2 && !wp112r4)
                 Assert.That(died, Is.GreaterThan(rows / 2), "runs that stop at the command line");
             // every ported program of the family has at least three rows (the runners of the assemblies: EmbossProgramRunner.Programs)
-            // the sets of B09 WP112r (.r) hold the 29 programs that got a runner then, those of WP112r2 (.r2) the programs that got one then; the earlier sets the programs that had one
-            var expected = EmbossAnyProgramRunner.ProgramNames(FamilyOf(program)).Where(n => CommandLineProgramsOfWp112r.Contains(n) == wp112r && CommandLineProgramsOfWp112r2.Contains(n) == wp112r2);
+            // the sets of B09 WP112r (.r) hold the 29 programs that got a runner then, those of WP112r2 (.r2) and WP112r4 (.r4) the programs that got one then; the earlier sets the programs that had one
+            var expected = EmbossAnyProgramRunner.ProgramNames(FamilyOf(program)).Where(n => CommandLineProgramsOfWp112r.Contains(n) == wp112r && CommandLineProgramsOfWp112r2.Contains(n) == wp112r2 && CommandLineProgramsOfWp112r4.Contains(n) == wp112r4);
             Assert.That(programs.Keys.OrderBy(n => n, StringComparer.Ordinal), Is.EqualTo(expected.OrderBy(n => n, StringComparer.Ordinal)), "the programs of the family");
-            Assert.That(programs.Values.Min(), Is.GreaterThanOrEqualTo(wp112r || wp112r2 ? 5 : 3), "at least three rows of every program: " + string.Join(", ", programs.Where(p => p.Value < 3).Select(p => p.Key)));
+            Assert.That(programs.Values.Min(), Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 ? 5 : 3), "at least three rows of every program: " + string.Join(", ", programs.Where(p => p.Value < 3).Select(p => p.Key)));
         }
 
         _ = refused;

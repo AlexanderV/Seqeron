@@ -86,6 +86,7 @@
     <!-- ALIGN-MULTI-001 (B09 WP112r, R15-12r): the command-line runners of the 29 programs that had a library API only: acdcmd_<family>.r, acdsquick_<family>.r, acdvar_<family>.r -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.r_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.r2_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.r4_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_sequenceformats_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_repeats_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_orf_oracle.jsonl.gz" />

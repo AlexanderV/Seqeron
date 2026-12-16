@@ -6,13 +6,13 @@
   "stability": "stable",
   "methodId": "EmbossPairwiseProgramRunner.Run",
   "docRef": "Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwiseProgramRunner.cs",
-  "description": "EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher or supermatcher through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program.",
+  "description": "EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher, supermatcher, diffseq, distmat, dotmatcher, est2genome or megamerger through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, report, feature and sequence outputs, graph data files of -graph data / -xygraph data, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program; a combination the installed program leaves undefined (it reads beyond a buffer or never ends) is refused, and the graph devices that draw with plplot (png, ps, ...) are not ported: use -graph data or none.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "program": {
         "type": "string",
-        "description": "needle | needleall | water | stretcher | matcher | supermatcher."
+        "description": "needle | needleall | water | stretcher | matcher | supermatcher | diffseq | distmat | dotmatcher | est2genome | megamerger."
       },
       "arguments": {
         "type": "array",

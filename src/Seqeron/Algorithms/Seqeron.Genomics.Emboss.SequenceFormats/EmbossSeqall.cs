@@ -128,8 +128,10 @@ public sealed class EmbossSeqall
         o.Minimal = q.Quick;
         o.Upper = q.Upper;
         o.Lower = q.Lower;
-        o.Begin = q.Begin;
-        o.End = q.End;
+        // acdSetSeq reads the sequence before it looks at -sbegin / -send (they are put on the sequence afterwards: the feature input object has no range, so the feature table has none and ajFeattableTrimOff takes
+        // the offset alone); acdSetSeqall gives them to the input before the read (the feature table has the range of the input)
+        o.Begin = single ? 0 : q.Begin;
+        o.End = single ? 0 : q.End;
         o.UfoGiven = !string.IsNullOrEmpty(q.FeaturesUfo);
         o.Ufo = q.FeaturesUfo ?? "";
         o.FeatFormat = q.FeaturesFormat ?? "";

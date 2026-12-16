@@ -55,14 +55,16 @@ public sealed class EmbossFeatout
 
     /// <summary>The program stops: the messages are in <paramref name="context"/>, the death line is the caller's.</summary>
     /// <returns>The output; null when the program dies.</returns>
-    public static EmbossFeatout? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string baseName, IReadOnlyDictionary<string, string> files, DateTime date, bool emptyMeansDefault = false, string defaultFormat = "")
+    public static EmbossFeatout? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string baseName, IReadOnlyDictionary<string, string> files, DateTime date, bool emptyMeansDefault = false, string defaultFormat = "", string? defaultUfo = null)
     {
         string fmt = a.RawAssoc(master, "offormat") ?? defaultFormat;                    // defaultFormat: the ACD attribute offormat of the output (wordmatch: gff)
         string? openFile = a.RawAssoc(master, "ofopenfile");
+        _ = a.RawAssoc(master, "ofextension");                                           // the ACD sets every associated qualifier of the item (offormat, ofopenfile, ofextension, ofdirectory, ofname, ofsingle): a bad value dies there
         string name = a.RawAssoc(master, "ofname") is { } ofname && EmbossOutPath.FmtWord(ofname) is { Length: > 0 } word ? word : baseName;       // acdOutFilename: an empty name is the saved name of the first input
         string ext = fmt.Length > 0 ? fmt : "gff";                                        // ajFeatOutFormatDefault
-        string ufo = a.Raw(master) is { } given && !(emptyMeansDefault && given.Length == 0) ? given : name + "." + ext;
+        string ufo = a.Raw(master) is { } given && !(emptyMeansDefault && given.Length == 0) ? given : defaultUfo ?? name + "." + ext;       // defaultUfo: the ACD default of the item is a whole name ("$(asequence.name).diffgff")
         string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "ofdirectory"));
+        _ = a.BoolAssoc(master, "ofsingle");
         if (ufo.Length == 0)
         {
             context.Error("Output UFO is required");
@@ -129,6 +131,12 @@ public sealed class EmbossFeatout
         _text.Append(text);
         _count++;
     }
+
+    /// <summary>A table that was written by the program's own call of the feature writer (the text is put into the file by the caller): counts as written.</summary>
+    public void Written() => _count++;
+
+    /// <summary>The error of a table the format cannot write (<c>Feature format 'embl' not supported for protein sequence features</c>).</summary>
+    public void NotSupported(bool protein) => _context.Error($"Feature format '{FormatStr}' not supported for {(protein ? "protein" : "nucleotide")} sequence features");
 
     /// <summary><c>ajFeattabOutDel</c>: a file that got no table is a warning.</summary>
     public void Close()

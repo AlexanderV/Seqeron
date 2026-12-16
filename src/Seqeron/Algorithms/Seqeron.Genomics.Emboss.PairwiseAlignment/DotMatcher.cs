@@ -56,15 +56,17 @@ public static class DotMatcher
     // the plot of the two residue strings as the program scans them (every character, a NUL included, is one position; a pair with an unknown character scores 0)
     // dotmatcher.c: len = ajSeqGetLen (the WHOLE sequence), then the range is cut into the sequence object's own buffer: ajStrAssignSubC + ajSeqAssignSeqS copy the range and its terminator over the start of the old text, so the scan
     // (which runs over the whole length) reads the range, a NUL, and then the OLD text behind it: -send is invisible except for the NUL, -sbegin shifts the range to the front
-    private static string Scanned(EmbossSequenceView view)
+    private static string Scanned(EmbossSequenceView view) => view.Trimmed ? ScannedText(view.Full, view.Residues) : view.Full;
+
+    /// <summary>The text the program scans: the cut range, a NUL, then the old text behind it (the whole length is scanned over the cut text).</summary>
+    internal static string ScannedText(string full, string residues)
     {
-        if (!view.Trimmed)
-            return view.Full;
-        int cut = view.Residues.Length;
-        return cut >= view.Full.Length ? view.Residues : string.Concat(view.Residues, "\0", view.Full.AsSpan(cut + 1));
+        int cut = residues.Length;
+        return cut >= full.Length ? residues : string.Concat(residues, "\0", full.AsSpan(cut + 1));
     }
 
-    private static IReadOnlyList<DotMatcherSegment> Plot(string sequence1, string sequence2, int windowSize, int threshold, SubstitutionMatrix matrix)
+    /// <summary>The plot of the two scanned texts (the one core of the library API and of the command line).</summary>
+    internal static IReadOnlyList<DotMatcherSegment> Plot(string sequence1, string sequence2, int windowSize, int threshold, SubstitutionMatrix matrix)
     {
         int len1 = sequence1.Length, len2 = sequence2.Length;
         var segments = new List<DotMatcherSegment>();

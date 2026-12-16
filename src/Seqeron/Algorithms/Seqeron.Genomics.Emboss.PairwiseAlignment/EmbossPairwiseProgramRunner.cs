@@ -27,6 +27,11 @@ public static class EmbossPairwiseProgramRunner
         ["matcher"] = EmbossPairwisePrograms.MatcherCommand,
         ["needleall"] = EmbossPairwisePrograms.NeedleAllCommand,
         ["supermatcher"] = EmbossPairwisePrograms.SupermatcherCommand,
+        ["megamerger"] = EmbossPairwisePrograms.MegamergerCommand,
+        ["diffseq"] = EmbossPairwisePrograms.DiffseqCommand,
+        ["distmat"] = EmbossPairwisePrograms.DistmatCommand,
+        ["dotmatcher"] = EmbossPairwisePrograms.DotmatcherCommand,
+        ["est2genome"] = EmbossPairwisePrograms.Est2genomeCommand,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>
