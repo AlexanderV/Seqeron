@@ -135,6 +135,12 @@ public record SpadesLibraryDistancesDto(
 /// <summary>SPAdes DistanceEstimation: the PairInfoCount result and the clustered / scaffolding indices of every usable library.</summary>
 public record SpadesDistanceEstimationResultDto(SpadesPairInfoResultDto PairInfo, SpadesLibraryDistancesDto[] Libraries);
 
+/// <summary>A path of the PathExtend result: edge ids, gap before each edge, scaffold sequence, mean coverage.</summary>
+public record SpadesPathExtendPathDto(int[] Edges, int[] Gaps, string Sequence, double Coverage);
+
+/// <summary>SPAdes RepeatResolution (PathExtend): the graph edges, the scaffolds (scaffolds.fasta) and the contigs (contigs.fasta = scaffolds broken at gaps).</summary>
+public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs);
+
 /// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
 public record SpadesCoverageFitDto(
     bool Fitted,

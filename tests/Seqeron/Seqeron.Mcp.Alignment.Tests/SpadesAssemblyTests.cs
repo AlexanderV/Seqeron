@@ -335,4 +335,34 @@ public class SpadesAssemblyTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300)], clusteredFilterThreshold: -1.0));
         Assert.That(AlignmentTools.EstimateSpadesDistances([], [21], [new SpadesLibraryInput(300)]).Libraries, Is.Empty);
     }
+
+    [Test]
+    public void EstimateSpadesPaths_Binding_DelegatesToCore()
+    {
+        var rng = new Random(5);
+        string g = Rand(rng, 1500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        for (int s = 0; s + 300 <= 1500; s += 3) { reads.Add(g.Substring(s, 100)); reads.Add(Rc(g.Substring(s + 200, 100))); }
+        var arr = reads.ToArray();
+        var tool = AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(arr, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0);
+        Assert.That(tool.Contigs.Select(c => c.Sequence), Is.EqualTo(core.Contigs.Select(c => c.Sequence)));
+        Assert.That(tool.Scaffolds.Select(c => c.Sequence), Is.EqualTo(core.Scaffolds.Select(c => c.Sequence)));
+        Assert.That(tool.Contigs.Select(c => c.Edges), Is.EqualTo(core.Contigs.Select(c => c.Edges)));
+        Assert.That(tool.Edges, Has.Length.EqualTo(core.Distances.PairInfo.Edges.Count));
+        // options are bound: without scaffolding the contigs are the paths themselves
+        var plain = AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, scaffolding: false);
+        var corePlain = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(arr, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0, false, null, null, null,
+            new global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions { Scaffolding = false });
+        Assert.That(plain.Contigs.Select(c => c.Sequence), Is.EqualTo(corePlain.Contigs.Select(c => c.Sequence)));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], null!));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
+        var empty = AlignmentTools.EstimateSpadesPaths([], [21], [new SpadesLibraryInput(300)]);
+        Assert.That(empty.Contigs, Is.Empty);
+        Assert.That(empty.Scaffolds, Is.Empty);
+    }
 }
