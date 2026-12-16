@@ -1041,7 +1041,7 @@ public static partial class SequenceAssembler
                     var node = _nodes[id];
                     if (node == null || node.Length == 0)
                         continue;
-                    if (node.Coverage / node.Length < cutoff)
+                    if (node.Coverage / node.Length < cutoff && !ProtectedByReference(node, pass))
                         RemoveNodeAndDenounceDubiousReads(node, dubiousReads);
                 }
 
@@ -1094,8 +1094,8 @@ public static partial class SequenceAssembler
                 if (s == null)
                     continue;
                 var list = new List<string>();
-                for (int j = 0; j + k <= s.Length; j++)
-                    list.Add(s.Substring(j, k));
+                foreach (var window in s.AsSpan().EnumerateKmers(k))
+                    list.Add(window.ToString());
                 result.Add((node, list));
             }
 
