@@ -23,6 +23,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "fit_spades_coverage_model",
         "correct_reads_bayes_hammer",
         "estimate_spades_pair_info",
+        "estimate_spades_distances",
         "assemble_olc",
         "assemble_string_graph",
         "assembly_stats",
@@ -89,6 +90,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "assemble_idba_ud",
         "process_sga_string_graph",
         "process_sga_asqg",
+        "assemble_sga_asqg",
         "sga_filter_reads",
     };
 }

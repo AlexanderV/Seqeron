@@ -299,4 +299,40 @@ public class SpadesAssemblyTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [20], [new SpadesLibraryInput(300)]));
         Assert.That(AlignmentTools.EstimateSpadesPairInfo([], [21], [new SpadesLibraryInput(300)]).Libraries, Is.Empty);
     }
+
+    [Test]
+    public void EstimateSpadesDistances_Binding_DelegatesToCore()
+    {
+        var rng = new Random(5);
+        string g = Rand(rng, 1500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        for (int s = 0; s + 300 <= 1500; s += 3) { reads.Add(g.Substring(s, 100)); reads.Add(Rc(g.Substring(s + 200, 100))); }
+        var arr = reads.ToArray();
+        var tool = AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesDistances(arr, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0);
+        Assert.That(tool.PairInfo.Assembly.Contigs, Is.EqualTo(core.PairInfo.Assembly.Contigs));
+        var lib = tool.Libraries.Single();
+        var coreLib = core.Libraries.Single();
+        Assert.That(lib.Clustered.Select(p => (p.First, p.Second, p.Distance, p.Weight, p.Variance)), Is.EqualTo(coreLib.Clustered.Select(p => (p.First, p.Second, p.Distance, p.Weight, p.Variance))));
+        Assert.That(lib.Scaffolding, Has.Length.EqualTo(coreLib.Scaffolding.Count));
+        Assert.That((lib.ClusteredIndexSizeBeforeFilter, lib.ClusteredIndexSizeAfterFilter, lib.ScaffoldingIndexSizeBeforeFilter, lib.ScaffoldingIndexSizeAfterFilter, lib.ClusteredIndexSize),
+            Is.EqualTo((coreLib.ClusteredIndexSizeBeforeFilter, coreLib.ClusteredIndexSizeAfterFilter, coreLib.ScaffoldingIndexSizeBeforeFilter, coreLib.ScaffoldingIndexSizeAfterFilter, coreLib.ClusteredIndexSize)));
+        Assert.That(lib.ImproverStats.Select(s => (s.Missing, s.Contradictional)), Is.EqualTo(coreLib.ImproverStats.Select(s => (s.Missing, s.Contradictional))));
+        // one edge pair of the single edge: the (e, e) cluster at distance 0 (edge 1479 k-mers long), the initial zero-weight points are filtered
+        Assert.That(lib.Clustered.Any(p => p.First == p.Second && p.Distance == 0 && p.Weight > 2), Is.True);
+        // options are bound: no scaffolding index, no improver, a zero filter threshold keeps the initial (e, e, 0, 0) points
+        var loose = AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, clusteredFilterThreshold: 0.0, scaffoldingIndex: false, improvePairedInfo: false);
+        var coreLoose = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesDistances(arr, [21], [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0, false, null, null,
+            new global::Seqeron.Genomics.Alignment.SpadesDistanceEstimationOptions { ClusteredFilterThreshold = 0.0, ScaffoldingIndex = false, ImprovePairedInfo = false });
+        Assert.That(loose.Libraries[0].Scaffolding, Is.Empty);
+        Assert.That(loose.Libraries[0].ImproverStats, Is.Empty);
+        Assert.That(loose.Libraries[0].Clustered, Has.Length.EqualTo(coreLoose.Libraries[0].Clustered.Count));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], null!));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300)], clusteredFilterThreshold: -1.0));
+        Assert.That(AlignmentTools.EstimateSpadesDistances([], [21], [new SpadesLibraryInput(300)]).Libraries, Is.Empty);
+    }
 }

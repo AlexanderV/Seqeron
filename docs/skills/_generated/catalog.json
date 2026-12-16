@@ -56,6 +56,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L230"
   },
   {
+    "tool": "assemble_sga_asqg",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AssembleSgaAsqg",
+    "docPath": "docs/mcp/tools/alignment/assemble_sga_asqg.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L202"
+  },
+  {
     "tool": "assemble_string_graph",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleStringGraph",
@@ -222,6 +229,13 @@
     "methodId": "SequenceAssembler.EstimateQuakeCutoff",
     "docPath": "docs/mcp/tools/alignment/estimate_quake_cutoff.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L218"
+  },
+  {
+    "tool": "estimate_spades_distances",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AssembleDeBruijnSpadesDistances",
+    "docPath": "docs/mcp/tools/alignment/estimate_spades_distances.md",
+    "sourceLink": ""
   },
   {
     "tool": "estimate_spades_pair_info",
@@ -417,14 +431,14 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ProcessSgaAsqg",
     "docPath": "docs/mcp/tools/alignment/process_sga_asqg.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L156"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L171"
   },
   {
     "tool": "process_sga_string_graph",
     "server": "Alignment",
     "methodId": "SequenceAssembler.ProcessSgaStringGraph",
     "docPath": "docs/mcp/tools/alignment/process_sga_string_graph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L101"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L107"
   },
   {
     "tool": "protein_local_align",
@@ -459,7 +473,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
     "docPath": "docs/mcp/tools/alignment/resolve_repeats_with_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L66"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L76"
   },
   {
     "tool": "scaffold_contigs",

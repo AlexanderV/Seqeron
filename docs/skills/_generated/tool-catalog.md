@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (74 tools)
+## Alignment (76 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -16,6 +16,7 @@
 | `assemble_de_bruijn_spades` | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_spades.md) |
 | `assemble_idba_ud` | `SequenceAssembler.AssembleIdbaUd` | [doc](../../mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
+| `assemble_sga_asqg` | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../mcp/tools/alignment/assemble_sga_asqg.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
 | `blast_evalue` | `BlastStatistics.SpougeEValue` | [doc](../../mcp/tools/alignment/blast_evalue.md) |
@@ -40,6 +41,7 @@
 | `estimate_insert_size` | `SequenceAssembler.EstimateInsertSize` | [doc](../../mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `estimate_spades_distances` | `SequenceAssembler.AssembleDeBruijnSpadesDistances` | [doc](../../mcp/tools/alignment/estimate_spades_distances.md) |
 | `estimate_spades_pair_info` | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` | [doc](../../mcp/tools/alignment/estimate_spades_pair_info.md) |
 | `find_adapter_match` | `SequenceAssembler.FindAdapterMatch` | [doc](../../mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |

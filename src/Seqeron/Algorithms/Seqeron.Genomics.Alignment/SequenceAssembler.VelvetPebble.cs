@@ -40,11 +40,12 @@ public static partial class SequenceAssembler
         {
             public int[] Categories = Array.Empty<int>();     // per read (0-based): 2·library + 1 for a paired read, 0 otherwise
             public int[] Mates = Array.Empty<int>();          // readPairs: index of the mate, -1 = none
-            public long[] InsertLength = { -1, -1 };          // per library
-            public long[] InsertDeviation = { -1, -1 };
-            public bool[] Shadow = { false, false };
+            // per library, the last slot (index CATEGORIES) is the long-read library (velveth -longPaired, velvetg -ins_length_long)
+            public long[] InsertLength = { -1, -1, -1 };
+            public long[] InsertDeviation = { -1, -1, -1 };
+            public bool[] Shadow = { false, false, false };
             public bool[] Dubious = Array.Empty<bool>();
-            public bool[] Auto = { false, false };            // library without a given insert length (estimated at the start of each round, forgotten at its end)
+            public bool[] Auto = { false, false, false };     // library without a given insert length (estimated at the start of each round, forgotten at its end)
             public long MinPairCount = 5;                     // UNRELIABLE_CONNECTION_CUTOFF
             public double PairedExpFraction = 0.1;
             public bool SingleReads = true;
@@ -60,7 +61,7 @@ public static partial class SequenceAssembler
         private Connection?[] _scaffold = Array.Empty<Connection?>();
         private Mini[] _local = Array.Empty<Mini>();
         private readonly LinkedList<Node> _marked = new();
-        private readonly bool[] _estimated = new bool[PebbleMaxLibraries];
+        private readonly bool[] _estimated = new bool[PebbleMaxLibraries + 1];
         private VelvetLocalCorrection? _correction;
 
         public VelvetPebble(VelvetGraph graph, Setup setup)
@@ -91,8 +92,8 @@ public static partial class SequenceAssembler
             bool modified = true;
             while (modified)
                 modified = ExpandLongNodes();
-            // cleanScaffoldMemory: the estimated insert lengths are forgotten
-            for (int lib = 0; lib < PebbleMaxLibraries; lib++)
+            // cleanScaffoldMemory: the estimated insert lengths are forgotten (libraries 0 … CATEGORIES, the last one is the long-read library)
+            for (int lib = 0; lib <= PebbleMaxLibraries; lib++)
                 if (_estimated[lib])
                 {
                     _s.InsertLength[lib] = -1;
@@ -131,7 +132,7 @@ public static partial class SequenceAssembler
                 for (var marker = node.Marker; marker != null; marker = marker.NextInNode)
                 {
                     int readIndex = marker.SequenceId;
-                    if (readIndex <= 0)
+                    if (readIndex <= 0 || _g.IsReference(readIndex))   // scaffold.c: reference sequences are left out of the read-to-node tables
                         continue;
                     if (!seen.Add(readIndex))
                     {
@@ -148,7 +149,7 @@ public static partial class SequenceAssembler
 
         private void EstimateMissingInsertLengths()
         {
-            for (int lib = 0; lib < PebbleMaxLibraries; lib++)
+            for (int lib = 0; lib <= PebbleMaxLibraries; lib++)
                 _estimated[lib] = false;
             var observations = new List<long>[PebbleMaxLibraries + 1];
             for (int readIndex = 0; readIndex < _s.Categories.Length; readIndex++)
@@ -183,7 +184,7 @@ public static partial class SequenceAssembler
                 }
             }
 
-            for (int lib = 0; lib < PebbleMaxLibraries; lib++)
+            for (int lib = 0; lib <= PebbleMaxLibraries; lib++)
             {
                 var obs = observations[lib];
                 if (obs == null || obs.Count == 0)
@@ -567,7 +568,10 @@ public static partial class SequenceAssembler
                         ProjectFromLongRead(node, marker);
         }
 
-        /// <summary><c>projectFromLongRead</c>: the single-read connections of a long read (its pairs are not modelled: long reads are unpaired here).</summary>
+        /// <summary>
+        /// <c>projectFromLongRead</c>: the single-read connections of a long read, then (<c>-longPaired</c>) the connections to the nodes of its mate, with the insert length of the long-read library
+        /// (<c>getInsertLength(graph, cat)</c> with the category 2 * CATEGORIES + 1: library CATEGORIES). Reads without a mate (<c>readPairs[readIndex - 1] + 1 == 0</c>) stop after the first part.
+        /// </summary>
         private void ProjectFromLongRead(Node node, Marker marker)
         {
             int readIndex = marker.SequenceId;
@@ -578,6 +582,14 @@ public static partial class SequenceAssembler
             if (_s.SingleReads && occurrences.Count > 1 && position > 0)
                 foreach (var occurrence in occurrences)
                     ProjectFromSingleRead(node, occurrence, position, offset, length);
+            int mateIndex = _s.Mates[readIndex - 1] + 1;
+            if (mateIndex == 0)
+                return;
+            int lib = _s.Categories[readIndex - 1] / 2;
+            long insertLength = _s.InsertLength[lib];
+            double insertVariance = InsertVariance(lib);
+            foreach (var occurrence in Occurrences(mateIndex))
+                ProjectFromReadPair(node, occurrence, position, offset, insertLength, insertVariance, false);
         }
 
         private void ComputeNodeToNodeMappings()

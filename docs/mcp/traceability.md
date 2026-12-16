@@ -428,9 +428,11 @@
 | fit_spades_coverage_model | Alignment | SequenceAssembler.FitSpadesKmerCoverageModel | Alignment/SequenceAssembler.SpadesCoverageModel.cs | 0/0 | – | – | Build-Ready |
 | assemble_idba_ud | Alignment | SequenceAssembler.AssembleIdbaUd | Alignment/SequenceAssembler.IdbaScaffold.cs | 0/0 | – | – | Build-Ready |
 | correct_reads_bayes_hammer | Alignment | SequenceAssembler.CorrectReadsBayesHammer | Alignment/SequenceAssembler.BayesHammer.cs | 0/0 | – | – | Build-Ready |
-| estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L100 | 0/0 | – | – | Build-Ready |
+| estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L104 | 0/0 | – | – | Build-Ready |
+| estimate_spades_distances | Alignment | SequenceAssembler.AssembleDeBruijnSpadesDistances | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L105 | 0/0 | – | – | Build-Ready |
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
-| process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L156 | 0/0 | – | – | Build-Ready |
+| process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L171 | 0/0 | – | – | Build-Ready |
+| assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L202 | 0/0 | – | – | Build-Ready |
 | sga_filter_reads | Alignment | SequenceAssembler.SgaFilterReads | Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_multik | Alignment | SequenceAssembler.AssembleDeBruijnMultiK | Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_spades | Alignment | SequenceAssembler.AssembleDeBruijnSpades | Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L222 | 0/0 | – | – | Build-Ready |
@@ -443,7 +445,7 @@
 | find_overlap_gapped | Alignment | SequenceAssembler.FindOverlapGapped | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L54 | 0/0 | – | – | Build-Ready |
 | merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L33 | 0/0 | – | – | Build-Ready |
-| resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L66 | 0/0 | – | – | Build-Ready |
+| resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L78 | 0/0 | – | – | Build-Ready |
 | allele_frequencies | Population | PopulationGeneticsAnalyzer.CalculateAlleleFrequencies | Population/PopulationGeneticsAnalyzer.cs#L112 | 0/0 | – | – | Build-Ready |
 | diversity_statistics | Population | PopulationGeneticsAnalyzer.CalculateDiversityStatistics | Population/PopulationGeneticsAnalyzer.cs#L283 | 0/0 | – | – | Build-Ready |
 | estimate_ancestry | Population | PopulationGeneticsAnalyzer.EstimateAncestry | Population/PopulationGeneticsAnalyzer.cs#L919 | 0/0 | – | – | Build-Ready |

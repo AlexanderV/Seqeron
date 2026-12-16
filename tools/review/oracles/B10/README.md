@@ -96,3 +96,6 @@ assembly 150 MB -> ~35 MB). Rules:
 - Test code reads corpora only through `tests/Seqeron/Seqeron.Genomics.Tests/Helpers/OracleData.cs`
   (`Open` / `ReadAllText` / `ReadLines` / `ReadRows`, name = the plain `x.jsonl`; gzip is transparent).
 - Scripts that read an embedded corpus (`bowtie2_real_vs_frozen.py`) accept either form.
+| `sga_hash_table_oracle.py` | ASSEMBLY-STRINGGRAPH-001 (R13, F1070) | sparsehash `sparsehashtable.h` / `hashtable-common.h` bucket order of `google::sparse_hash_map<string, V, std::hash<string>>` (find_position, resize_delta, move_from, maybe_shrink, erase, clear) and libstdc++ `_Hash_bytes`; `selfcheck` against g++ 13 `std::hash<string>` constants, `gen <seed> <n> <out.jsonl>` writes `TestData/Assembly/sga_hash_table_oracle.jsonl` |
+| `sga_assemble_real_oracle.py` | ASSEMBLY-STRINGGRAPH-001 (R13, F1071) | real `sga` 0.10.15 (apt): `overlap` ASQG + `assemble` `-contigs.fa` / `-variants.fa` / `-graph.asqg` of generated assemblies; `<out.jsonl> [seed] [n]` writes `TestData/Assembly/sga_assemble_real_oracle.jsonl` (run with python3 -I) |
+

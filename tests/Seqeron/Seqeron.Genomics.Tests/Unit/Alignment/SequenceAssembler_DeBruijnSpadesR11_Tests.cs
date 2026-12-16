@@ -17,16 +17,16 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_DeBruijnSpadesR11_Tests
 {
-    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
+    internal static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
-    private static string Rc(string s) =>
+    internal static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
 
     /// <summary>
     /// The reads of a row from genome + specs. Oracle rows: <c>specs</c> = [[start, strand, [[offset, base], ...]], ...]; real-binary rows: <c>reads</c> = start * 2 + strand and sparse <c>edits</c>
     /// (<c>spades_paired_real.py materialize</c>): genome[start, start + rl) with substitutions, reverse-complemented for strand 1.
     /// </summary>
-    private static List<string> Reads(JsonElement row)
+    internal static List<string> Reads(JsonElement row)
     {
         string genome = row.GetProperty("genome").GetString()!;
         int rl = row.GetProperty("readLength").GetInt32();
@@ -69,7 +69,7 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
     };
 
     /// <summary>Libraries of an oracle row (explicit <c>pairs</c>) or of a real-binary row (<c>idx</c> = pair numbers, reads 2j and 2j + 1).</summary>
-    private static List<SpadesPairedLibrary> Libraries(JsonElement row)
+    internal static List<SpadesPairedLibrary> Libraries(JsonElement row)
     {
         var libs = new List<SpadesPairedLibrary>();
         foreach (var l in row.GetProperty("libs").EnumerateArray())
@@ -93,7 +93,7 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
         return libs;
     }
 
-    private static int[] Ks(JsonElement row) => row.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+    internal static int[] Ks(JsonElement row) => row.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToArray();
 
     private static string Canonical(string s) => string.CompareOrdinal(s, Rc(s)) <= 0 ? s : Rc(s);
 

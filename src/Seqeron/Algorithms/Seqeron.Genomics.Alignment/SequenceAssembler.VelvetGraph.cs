@@ -1041,12 +1041,30 @@ public static partial class SequenceAssembler
                     var node = _nodes[id];
                     if (node == null || node.Length == 0)
                         continue;
-                    if (node.Coverage / node.Length < cutoff)
+                    if (node.Coverage / node.Length < cutoff && !ProtectedByReference(node, pass))
                         RemoveNodeAndDenounceDubiousReads(node, dubiousReads);
                 }
 
                 ConcatenateGraph(renumber);
             }
+        }
+
+        /// <summary>
+        /// <c>removeHighCoverageNodes</c> (<c>-max_coverage</c>, a cut-off ≥ 0; <c>run2.c</c> runs it after both low-coverage removals): every node whose integer quotient total coverage / length is
+        /// <i>above</i> the cut-off is destroyed with its markers (no reference guard, no dubious reads), then <c>concatenateGraph</c>.
+        /// </summary>
+        public void RemoveHighCoverageNodes(double maxCoverage, bool renumber = true)
+        {
+            if (maxCoverage < 0)
+                return;
+            for (int id = 1; id <= NodeCount; id++)
+            {
+                var node = GetNode(id);
+                if (node != null && node.Length > 0 && node.Coverage / node.Length > maxCoverage)
+                    RemoveNodeAndDenounceDubiousReads(node, null);
+            }
+
+            ConcatenateGraph(renumber);
         }
 
         // ------------------------------------------------------------------------------------------------ export
@@ -1094,8 +1112,8 @@ public static partial class SequenceAssembler
                 if (s == null)
                     continue;
                 var list = new List<string>();
-                for (int j = 0; j + k <= s.Length; j++)
-                    list.Add(s.Substring(j, k));
+                foreach (var window in s.AsSpan().EnumerateKmers(k))
+                    list.Add(window.ToString());
                 result.Add((node, list));
             }
 

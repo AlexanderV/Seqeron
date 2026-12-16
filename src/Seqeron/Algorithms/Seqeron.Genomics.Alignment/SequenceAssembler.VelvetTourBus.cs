@@ -605,6 +605,24 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary>
+        /// <c>pathContainsReference</c>: another marker on an inner node of the path (neither the first nor the terminal one) is of a reference sequence; the two path markers (sequence
+        /// ids 1 and 2) are on the nodes as well and count, as in C, when those ids are references.
+        /// </summary>
+        private bool PathContainsReference(Marker path)
+        {
+            for (var marker = GetNextInSequence(path); marker != null && !IsTerminal(marker); marker = GetNextInSequence(marker))
+            {
+                for (var marker2 = marker.Node!.Marker; marker2 != null; marker2 = marker2.NextInNode)
+                {
+                    if (marker2 != marker && _graph.IsReference(marker2.SequenceId))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         private void ComparePaths(Node destination, Node origin)
         {
             int slowLength = 0, fastLength = 0;
@@ -696,6 +714,13 @@ public static partial class SequenceAssembler
                 SetMarkerStatus(marker, true);
                 ConnectPassageMarkers(marker, _slowPath);
                 _slowPath = marker;
+            }
+
+            // Avoid merging parallel Reference sequences
+            if (PathContainsReference(_fastPath) && PathContainsReference(_slowPath))
+            {
+                DestroyPaths();
+                return;
             }
 
             if (!ExtractSequence(_fastPath, out _fastSequence) || !ExtractSequence(_slowPath, out _slowSequence))
@@ -1937,7 +1962,19 @@ public static partial class SequenceAssembler
             return length;
         }
 
-        /// <summary><c>clipTipsHard</c> (the graph carries no read markers, so <c>conserveLong</c> is moot).</summary>
+        /// <summary>The marker loop of <c>clipTipsHard</c>: an interior marker is cut out of its sequence (<c>deleteNextPassageMarker</c>) before it is destroyed, so a read / reference keeps its chain across the clipped node.</summary>
+        private static void DestroyNodeMarkers(Node node)
+        {
+            Marker? marker;
+            while ((marker = node.Marker) != null)
+            {
+                if (!IsInitial(marker) && !IsTerminal(marker))
+                    DeleteNextPassageMarker(GetPreviousInSequence(marker)!);
+                DestroyPassageMarker(marker);
+            }
+        }
+
+        /// <summary><c>clipTipsHard</c> (markers of the clipped nodes are cut out of their sequences first, <see cref="DestroyNodeMarkers"/>).</summary>
         public void ClipTipsHard(long cutoff = 0)
         {
             long limit = cutoff > 0 ? cutoff : 2L * _wordLength;
@@ -1951,13 +1988,17 @@ public static partial class SequenceAssembler
                     if (current == null)
                         continue;
                     var twin = current.Twin;
+                    if (ConserveLong && current.Marker != null)
+                        continue;   // velvetg -conserveLong yes: a node that carries a long read (or reference) is not clipped
                     if (current.FirstArc == null && GetTipLength(current) < limit)
                     {
+                        DestroyNodeMarkers(current);
                         _graph.DestroyNode(current);
                         modified = true;
                     }
                     else if (twin.FirstArc == null && GetTipLength(twin) < limit)
                     {
+                        DestroyNodeMarkers(current);   // as in C, the markers of `current` also when the twin is the tip
                         _graph.DestroyNode(twin);
                         modified = true;
                     }
@@ -1969,5 +2010,8 @@ public static partial class SequenceAssembler
 
         /// <summary>Velvet's <c>concatenateGraph</c> ends with <c>renumberNodes</c> (ids shrink, <c>nodeCount</c> with them); the Pebble pipeline of <see cref="VelvetPebble"/> asks for it.</summary>
         public bool RenumberOnConcatenate { get; set; }
+
+        /// <summary><c>clipTipsHard(graph, conserveLong)</c>: nodes with a passage marker are kept (<c>velvetg -conserveLong yes</c>).</summary>
+        public bool ConserveLong { get; set; }
     }
 }

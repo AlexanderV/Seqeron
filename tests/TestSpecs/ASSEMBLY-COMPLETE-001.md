@@ -334,3 +334,19 @@ Tests: `SumGapE_Small_Uneven_Large_EqualTheNcbiTranscription_ForEveryNum`, `SumE
 
 ### R10-WP18 (F982-F983)
 `Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests.SearchSequence_BitScore_MatchesHmmsearch_ResidueListed` (the score the BUSCO / profile-completeness callers use, `SearchSequence`, within 0.051 bit of real hmmsearch 3.4 on 153/163 sequences; the 10 residual rows are listed in the output and in the Evidence file). Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R10-WP18).
+
+## R13 addendum (A22-10, A22-14; F1100-F1105): direct oracles for `LinkUnevenGap`, `RedoOneMatch`, real-tblastn sum E-value table, corpus layout
+
+| Class (Unit/Alignment, Unit) | Public members covered | Oracle |
+|---|---|---|
+| `BlastLinkRedo_DirectOracle_Tests` | `BlastSumStatistics.LinkUnevenGap` (150 lists, 1939 HSPs, 862 in linked sets of 2-6; E-values 1e-6, set sizes); `BlastCompositionRedo.RedoOneMatch` (120 subjects, 370 realigned HSPs, 92 subjects with > 1, 180 gapped; modes 1/2/3, rules 0 and 4; coordinates, scaled score, rule, edit script) | `link_uneven_oracle.py` (`link_hsps.c`), `redo_one_match_oracle.py` (`redo_alignment.c`, `blast_kappa.c`, `blast_gapalign.c`; matrices `cbs_matrix_oracle.py`, SEG `segmasker`) |
+| `BlastGapSumE_RealTblastn_Tests` | `UnevenGapSumE`, `SmallGapSumE`, `LargeGapSumE` against linked-set E-values of the installed tblastn 2.12.0 (100 runs, gapped = uneven, `-ungapped` = small/large) | `tblastn_gapsume_real_oracle.py` (XML, 2e-5) |
+| `TestData_CorpusLayout_Tests` | no `x.jsonl` beside `x.jsonl.gz` under `TestData` | file system |
+
+Tests: `LinkUnevenGap_EqualsTheLinkHspsTranscription_OnPlantedAndRandomHspSets`, `LinkUnevenGap_SingleOrNoHsp_KeepsTheIndividualEValue`, `RedoOneMatch_EqualsTheRedoAlignmentTranscription_WindowsContainmentDistinctEndsNearIdenticalSeg`, `RedoOneMatch_NoPreliminaryHsps_ReturnsNothing`, `LinkedSetEValues_OfTheInstalledTblastn_EqualTheSumStatisticsFunctions`, `NoPlainJsonl_SitsBesideItsGzipForm_UnderTestData`.
+Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R13 addendum). Algorithm page: `docs/algorithms/Assembly/Protein_Alignment_And_BLAST_Statistics.md` section 5; `ReadAdaptersFasta` comment rules: `docs/algorithms/Assembly/Quality_Trimming.md` (F911 note).
+
+## R13 tests (2026-12-16): HMMER ensemble null2 (F1090-F1092)
+
+`Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests`: `SearchSequence_F983Rows_ReachHmmsearch` (the ten rows: sequence score, every domain's score and bias within 0.051 bit), `MultidomainRegion_EnsembleNull2_DiffersFromEnvelopeExpectation` (f0_t36: 0.33 vs 1.3 bit); the counts `EXPECTED_OK` / `EXPECTED_SEARCH_OK` / `EXPECTED_DOM` raised from 153 / 153 / 154 to 163. Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` R13.
+

@@ -41,7 +41,11 @@ public sealed record SpadesRawPairedPoint(int First, int Second, int Distance, d
 /// <param name="RawIndex">The raw paired index (both conjugate-symmetric directions); empty when not usable.</param>
 public sealed record SpadesLibraryPairInfo(
     int Library, bool Usable, SpadesInsertSizeEstimate? Estimate, long TotalPairs, long MappedPairs, long NegativePairs, long DistinctEdgePairs,
-    IReadOnlyList<SpadesRawPairedPoint> RawIndex);
+    IReadOnlyList<SpadesRawPairedPoint> RawIndex)
+{
+    /// <summary><c>unmerged_read_length</c> of the library: the longest read (used by the distance estimation, <c>GraphDistanceFinder</c>).</summary>
+    public int ReadLength { get; init; }
+}
 
 /// <summary>The <c>distance_estimation.info</c> <c>de</c> parameters read by the <c>PairInfoCount</c> stage (defaults of the file) and <c>min_edge_length_for_is_count</c> of <c>config.info</c>.</summary>
 public sealed record SpadesPairInfoOptions
@@ -194,10 +198,10 @@ public static partial class SequenceAssembler
 
             var empty = Array.Empty<SpadesRawPairedPoint>();
             if (counted == 0)
-                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty);
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength };
             var estimate = EstimateInsertSize(hist);
             if (estimate.Median < _k + 2 || estimate.Distribution.Count == 0)
-                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty);
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength };
 
             // DEFilter: (e1, e2) and (conj e2, conj e1) of every combination of mapped edges (counting Bloom filter -> exact counter)
             Dictionary<(int, int), int>? filter = null;
@@ -222,7 +226,7 @@ public static partial class SequenceAssembler
             uint roundThreshold = filter == null ? 0u : (uint)Math.Min(o.MaxDistanceCoefficient * estimate.Deviation * o.RoundingCoefficient, o.RoundingThreshold);
             int readDistance = (int)(long)estimate.Mean;       // paired_binary_readers(..., (size_t) data.mean_insert_size, ...)
             var raw = new Dictionary<(int, int), SortedDictionary<int, double>>();
-            foreach (var (p1, p2, _) in mapped)
+            foreach (var (p1, p2, read2Length) in mapped)
             {
                 foreach (var a in p1)
                 {
@@ -230,7 +234,8 @@ public static partial class SequenceAssembler
                     {
                         double weight = filter == null || filter.GetValueOrDefault((a.edge, b.edge)) > o.RawFilterThreshold ? 1.0 : 0.0;
                         if (!(weight > 0.0)) continue;
-                        long kmerDistance = (long)readDistance + b.initEnd - a.initStart;
+                        // PairedRead::distance() = corrected_insert_size() - second.size() (paired_read.hpp), the insert being (size_t) mean_insert_size (F1000)
+                        long kmerDistance = (long)readDistance - read2Length + b.initEnd - a.initStart;
                         int edgeDistance = (int)kmerDistance + a.mapStart - b.mapEnd;
                         if (roundThreshold > 1)
                             edgeDistance = (int)Math.Round(edgeDistance / (double)roundThreshold, MidpointRounding.AwayFromZero) * (int)roundThreshold;
@@ -243,7 +248,7 @@ public static partial class SequenceAssembler
             foreach (var ((e1, e2), h) in raw.OrderBy(x => x.Key.Item1).ThenBy(x => x.Key.Item2))
                 foreach (var (d, w) in h)
                     points.Add(new SpadesRawPairedPoint(e1, e2, d, w));
-            return new SpadesLibraryPairInfo(libraryIndex, true, estimate, total, counted, negative, distinct.Count, points);
+            return new SpadesLibraryPairInfo(libraryIndex, true, estimate, total, counted, negative, distinct.Count, points) { ReadLength = maxReadLength };
         }
 
         /// <summary><c>PairedBufferBase::Add</c>: the point of (e1, e2) and, in gap-normalised form (<c>d − length(e1)</c>), the point of the conjugate pair (conj e2, conj e1); a self-conjugate pair gets the point twice.</summary>

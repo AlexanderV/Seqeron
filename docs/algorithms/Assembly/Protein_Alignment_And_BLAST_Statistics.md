@@ -41,8 +41,28 @@ raw-score/E-value probes) recorded in `docs/Evidence/ASSEMBLY-COMPLETE-001-Evide
 `GenomeAssemblyAnalyzer_ProteinSumStatistics_Tests`, `GenomeAssemblyAnalyzer_ProteinXDrop_Tests` (+ `_Seeding_`, `_Cutoff_`),
 `MiniprotNasw_Blosum62Delegation_R10WP1_Tests`; fuzzers `AssemblyProteinCompletenessFuzzTests`, `AssemblyProteinCompositionFuzzTests`.
 
-## 5. Known gaps
+## 5. Direct oracles and known gaps
 
-Several helpers (`UnevenGapSumE`, `SmallGapSumE`, `LargeGapSumE`, `LnFactorial`, `CalcLambda`, `MatrixEntropy`,
-`ReapContained`, `RedoOneMatch`, ...) are currently exercised only through the tblastn pipeline tests; direct
-oracles are tracked as audit item A22-10.
+The public helpers are checked directly against independent restatements of the NCBI C text (corpora under `TestData/Assembly`, scripts in
+`tools/review/oracles/B10/`):
+
+| Helper | Oracle | Result |
+|---|---|---|
+| `UnevenGapSumE`, `SmallGapSumE`, `LargeGapSumE`, `SumP`, `KarlinPtoE`, `LnFactorial`, composition helpers | `blast_helpers_oracle.py` (`blast_stat.c`, `ncbi_math.c`, `composition_adjustment.c`) | 1e-8 / 1e-6 relative, matrices cell for cell |
+| `BlastSumStatistics.LinkUnevenGap` | `link_uneven_oracle.py` (`link_hsps.c` `s_BlastUnevenGapLinkHSPs` and its helpers) | 150 HSP lists (1939 HSPs; 862 in linked sets of 2-6), E-values (1e-6) and set sizes equal |
+| `BlastCompositionRedo.RedoOneMatch` | `redo_one_match_oracle.py` (`redo_alignment.c`, `blast_kappa.c`, `ALIGN_EX`; matrix from `cbs_matrix_oracle.py`, SEG from `segmasker`) | 120 subjects, windows, containment, distinct ends, near-identical test, SEG, adjusted-matrix x-drop traceback: coordinates, scaled score, rule and edit script equal |
+| the three `*GapSumE` against the real program | `tblastn_gapsume_real_oracle.py` (installed BLAST+ 2.12.0 `tblastn -outfmt 5`) | linked-set E-values reproduced to 2e-5 (XML precision) |
+
+Which sum-statistics function the real program applies (NCBI source: `blast_parameters.c`, `link_hsps.c`): a gapped `-sum_stats true` search links with
+`UnevenGapSumE` (gap decay rate 0.1, windows 50 x 50); an `-ungapped` search (max intron length 0) links with the smaller of
+`SmallGapSumE / gap_prob` and `LargeGapSumE / (1 - gap_prob)` (gap_prob = gap decay rate = 0.5, window 50, subject length `len/3 - ladj/3`, query
+length `qlen - ladj`). Both small and large linking occur in the real table. For the uneven path `BLAST_LinkHsps` receives the translated frame length
+of the last traceback HSP (`stat_length`), divided by 3 once more; the test accepts the three possible frame lengths because they give the same integer
+for almost every contig length.
+
+`RedoOneMatch` constant: the text of `s_TestNearIdentical` opened here (master) has `kMinFractionNearIdentical = 0.95`, the installed 2.12.0 behaves as 0.96
+(see the comment in `BlastCompositionRedo.cs`); the direct corpus keeps only subjects where both values give the same alignments (3 of 123 generated
+subjects differ and were dropped).
+
+Remaining gap: the individual-HSP Spouge E-values of single HSPs are checked against tblastn in `BlastStatistics_Tests`, not in the table above
+(linked sets only).
