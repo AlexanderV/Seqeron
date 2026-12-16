@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SuffixTree.Core -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Core/bin/Release/net10.0/SuffixTree.Core.dll
+  SuffixTree -> <repo>/src/SuffixTree/Algorithms/SuffixTree/bin/Release/net10.0/SuffixTree.dll
+  SuffixTree.Persistent -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Persistent/bin/Release/net10.0/SuffixTree.Persistent.dll
+  SuffixTree.Persistent.Tests -> <repo>/tests/SuffixTree/SuffixTree.Persistent.Tests/bin/Release/net10.0/SuffixTree.Persistent.Tests.dll
+Test run for <repo>/tests/SuffixTree/SuffixTree.Persistent.Tests/bin/Release/net10.0/SuffixTree.Persistent.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: <out>/trx/persistent.trx
+
+Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 10 s - SuffixTree.Persistent.Tests.dll (net10.0)

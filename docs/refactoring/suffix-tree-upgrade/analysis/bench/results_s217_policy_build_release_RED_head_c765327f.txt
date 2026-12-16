@@ -1,0 +1,24 @@
+  Determining projects to restore...
+  Restored <repo>/src/SuffixTree/Algorithms/SuffixTree.Persistent/SuffixTree.Persistent.csproj (in 698 ms).
+  Restored <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj (in 698 ms).
+  Restored <repo>/src/SuffixTree/Algorithms/SuffixTree/SuffixTree.csproj (in 698 ms).
+  Restored <repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj (in 698 ms).
+  Restored <repo>/src/SuffixTree/Algorithms/SuffixTree.Core/SuffixTree.Core.csproj (in 2 ms).
+  SuffixTree.Core -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Core/bin/Release/net10.0/SuffixTree.Core.dll
+  SuffixTree -> <repo>/src/SuffixTree/Algorithms/SuffixTree/bin/Release/net10.0/SuffixTree.dll
+  SuffixTree.Persistent -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Persistent/bin/Release/net10.0/SuffixTree.Persistent.dll
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error CA1032: Add the following constructor to SesaResumeRefusedException: public SesaResumeRefusedException() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1032) [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error CA1032: Add the following constructor to SesaResumeRefusedException: public SesaResumeRefusedException(string message, Exception innerException) (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1032) [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error CA1064: Exceptions should be public (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1064) [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error S3871: Make this exception 'public'. [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+
+Build FAILED.
+
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error CA1032: Add the following constructor to SesaResumeRefusedException: public SesaResumeRefusedException() (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1032) [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error CA1032: Add the following constructor to SesaResumeRefusedException: public SesaResumeRefusedException(string message, Exception innerException) (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1032) [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error CA1064: Exceptions should be public (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1064) [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs(61,23): error S3871: Make this exception 'public'. [<repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj]
+    0 Warning(s)
+    4 Error(s)
+
+Time Elapsed 00:00:17.83

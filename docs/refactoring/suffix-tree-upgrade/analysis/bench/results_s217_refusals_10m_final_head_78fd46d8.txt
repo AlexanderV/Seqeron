@@ -1,0 +1,15 @@
+PASS 10m letter changed in place sa-built 5 True True True True
+PASS 10m header byte changed sa-built 5 True True True True
+PASS 10m letter appended sa-built 5 True True True True
+PASS 10m record added sa-built 5 True True True True
+PASS 10m last record removed sa-built 5 True True True True
+PASS 10m another FASTA of the same size sa-built 5 True True True True
+PASS 10m CRLF turned into LF sa-built 5 True True True True
+PASS 10m one soft-mask change sa-built 5 True True True True
+PASS 10m one letter removed (one byte shorter) sa-built 5 True True True True
+PASS 10m option --n-policy sa-built 5 True True True True
+PASS 10m option --records sa-built 5 True True True True
+PASS 10m option --no-case-fold sa-built 5 True True True True
+PASS 10m option --no-record-table sa-built 5 True True True True
+PASS 10m state of a text build sa-built 5 True True True True
+CELLS run=14 pass=14 fail=0
