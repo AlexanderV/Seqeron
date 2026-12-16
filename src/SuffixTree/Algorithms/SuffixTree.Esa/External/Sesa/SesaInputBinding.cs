@@ -58,4 +58,19 @@ internal sealed record SesaInputBinding(string Kind, long Bytes, string Sha256, 
 /// A resumable build with <see cref="SesaBuildOptions.RefuseOtherInput"/> found an intact state that is not of this FASTA file with these options (work package S2.17). Thrown before anything is deleted, created or written: the temporary container and the scratch
 /// of the earlier build are as they were. The message names the file, the field that differs and the way out.
 /// </summary>
-internal sealed class SesaResumeRefusedException(string message) : Exception(message);
+internal sealed class SesaResumeRefusedException : InvalidOperationException
+{
+    internal SesaResumeRefusedException()
+    {
+    }
+
+    internal SesaResumeRefusedException(string message)
+        : base(message)
+    {
+    }
+
+    internal SesaResumeRefusedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

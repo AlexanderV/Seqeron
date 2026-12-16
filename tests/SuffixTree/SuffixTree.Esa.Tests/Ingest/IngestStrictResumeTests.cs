@@ -47,7 +47,7 @@ public sealed class IngestStrictResumeTests
         return string.Concat(Enumerable.Range(0, length).Select(_ => "ACGT"[rng.Next(4)]));
     }
 
-    private static string Wrap(string s, int width, string eol) => string.Concat(Enumerable.Range(0, (s.Length + width - 1) / width).Select(i => s.Substring(i * width, Math.Min(width, s.Length - (i * width))) + eol));
+    private static string Wrap(string s, int width, string eol) => string.Concat(Enumerable.Range(0, (s.Length + width - 1) / width).Select(i => string.Concat(s.AsSpan(i * width, Math.Min(width, s.Length - (i * width))), eol)));
 
     /// <summary>Three records (CRLF at width 70; LF, lower case, width 60; LF at width 80) of 900, 700 and 500 letters; the same sizes for every seed.</summary>
     private static byte[] Doc(int seed) => Encoding.UTF8.GetBytes(">rec one\r\n" + Wrap(Seq(seed, 900), 70, "\r\n") + ">rec two\n" + Wrap(Seq(seed + 100, 700).ToLowerInvariant(), 60, "\n") + ">rec three\n" + Wrap(Seq(seed + 200, 500), 80, "\n"));
