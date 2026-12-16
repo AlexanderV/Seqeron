@@ -395,7 +395,7 @@ public static partial class SequenceAssembler
             bool driver = options.DriverIterationSettings;
             // gap_closer_enable of this k (spades.py: the last k, or k >= 55); construction.cpp builds the early tip clipper only with `early_tc.enable && !gap_closer_enable`,
             // with or without a paired library (the real single-end run of -k 21,33,55 clips early at k = 21 and 33 and not at 55, F1168)
-            bool gapCloserEnabledK = options.GapCloser.Enabled && (!driver || last || kSizes[i] >= SpadesGapCloserEnableMinK);
+            bool gapCloserEnabledK = SpadesGapCloserEnabledAt(options, i, kSizes);
             var gapCloserK = gapCloser is { } && gapCloserEnabledK ? gapCloser : null;
             int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
             graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound,
@@ -411,6 +411,14 @@ public static partial class SequenceAssembler
 
     /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>
     private const int SpadesGapCloserEnableMinK = 55;
+
+    /// <summary><c>gap_closer_enable</c> of the iteration <paramref name="i"/>: the config value, which <c>spades.py</c> sets true for the last k and k &gt;= 55 only (every k with <see cref="SpadesSimplificationOptions.DriverIterationSettings"/> false).</summary>
+    internal static bool SpadesGapCloserEnabledAt(SpadesSimplificationOptions options, int i, IReadOnlyList<int> kSizes)
+        => options.GapCloser.Enabled && (!options.DriverIterationSettings || i == kSizes.Count - 1 || kSizes[i] >= SpadesGapCloserEnableMinK);
+
+    /// <summary>The k values whose iteration builds the early tip clipper stage: <c>early_tc.enable &amp;&amp; !gap_closer_enable</c> (<c>construction.cpp</c>), also without a paired library (F1221).</summary>
+    internal static IReadOnlyList<int> SpadesEarlyTipClipperKs(IReadOnlyList<int> kSizes, SpadesSimplificationOptions options)
+        => options.EarlyTipClipper ? kSizes.Where((_, i) => !SpadesGapCloserEnabledAt(options, i, kSizes)).ToList() : Array.Empty<int>();
 
     private static Dictionary<string, long> CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k)
     {

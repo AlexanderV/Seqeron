@@ -125,6 +125,9 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r14_pe_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r14_pe_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r14_ssw_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-DBG-001 R15a (F1220-F1229): real spades 3.15.5 rows for the early tip clipper stages per K (spades.log) and the per-k driver configuration (tools/review/oracles/B10/spades_edgeid_oracle.py real, spades_paired_real.py pack). -->
+    <EmbeddedResource Include="TestData\Assembly\spades_r15_earlytc_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r15_driver_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_mp_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_mp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_filter_real.jsonl.gz" />

@@ -80,8 +80,12 @@ def run_variants(r, variants):
                 out[v] = dict(contigs=base['contigs'], scaffolds=base['scaffolds'])
                 continue
             open(cfg, 'w').write(patch(original, v))
+            for stale in (f'{w}/out/K{k}/final_contigs.fasta', f'{w}/out/K{k}/scaffolds.fasta'):
+                if os.path.exists(stale):
+                    os.remove(stale)          # when the cleaning removes every path the stage writes the edge sequences as contigs and no scaffolds: no stale files
             p = subprocess.run(['/usr/libexec/spades/spades-core', f'{w}/out/K{k}/configs/config.info'], cwd=w, capture_output=True, text=True)
-            out[v] = dict(contigs=pr.fasta(f'{w}/out/K{k}/final_contigs.fasta'), scaffolds=pr.fasta(f'{w}/out/K{k}/scaffolds.fasta'), rc=p.returncode)
+            fc, fs_ = f'{w}/out/K{k}/final_contigs.fasta', f'{w}/out/K{k}/scaffolds.fasta'
+            out[v] = dict(contigs=pr.fasta(fc) if os.path.exists(fc) else [], scaffolds=pr.fasta(fs_) if os.path.exists(fs_) else [], rc=p.returncode)
         open(cfg, 'w').write(original)
     return out
 

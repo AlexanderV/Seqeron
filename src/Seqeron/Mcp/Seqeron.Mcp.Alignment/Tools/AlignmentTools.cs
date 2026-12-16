@@ -1780,6 +1780,7 @@ public class AlignmentTools
         [Description("velveth -bam input (F1251): the BAM file as base64, read as readBAMFile does; see samLines (not both).")] string? bamBase64 = null,
         [Description("FASTA header lines of the -reference file (with or without the leading '>'): the names (or name:start-finish) the SAM / BAM reference names are matched against; the M lines carry the 1-based position of the header (same order as references).")] string[]? referenceNames = null,
         [Description("The SAM / BAM file is declared -shortPaired (default false = -short): consecutive records with /1 /2 flags and one name form a pair.")] bool samPaired = false,
+        [Description("velvetg output files (F1252; node graph only, cleaned graph for Graph2; needs runReport): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false.")] bool exportFiles = false,
         [Description("Reproduce the packaged velveth 1.2.10 (F1251): its addMapping writes snprintf(buffer, ..., \"%sM...\", buffer, ...) onto its own source and glibc keeps only the LAST M line of a read; default false = the published text, which accumulates the M lines of all CIGAR operations / merged records.")] bool emulatePackagedMappingOverlap = false)
     {
         if (pairs is null)
@@ -1872,13 +1873,16 @@ public class AlignmentTools
             return new RepeatResolutionResult(last.Contigs, last.ContigCount, last.LongestContig, last.TotalLength, entries);
         }
 
-        var runReportObject = runReport ? new global::Seqeron.Genomics.Alignment.VelvetRunReport() : null;
+        if (exportFiles && !runReport)
+            throw new ArgumentException("exportFiles needs runReport", nameof(exportFiles));
+        var runReportObject = runReport ? new global::Seqeron.Genomics.Alignment.VelvetRunReport { ExportFiles = exportFiles, ReferenceHeaders = referenceNames?.ToList() } : null;
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
             reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection,
             velvetNodeGraph, autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, runReportObject, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         var reportDto = runReportObject is null ? null : new VelvetRunReportDto(runReportObject.ReadCount, runReportObject.UsedReadCount, runReportObject.UnusedReadIds.ToArray(),
-            runReportObject.LowCoverageContigs.ToArray(), runReportObject.HighCoverageContigs.ToArray());
+            runReportObject.LowCoverageContigs.ToArray(), runReportObject.HighCoverageContigs.ToArray(),
+            runReportObject.StatsText, runReportObject.LastGraphText, runReportObject.Graph2Text, runReportObject.AmosText, runReportObject.AlignmentsText);
         return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength, null, reportDto);
     }
 

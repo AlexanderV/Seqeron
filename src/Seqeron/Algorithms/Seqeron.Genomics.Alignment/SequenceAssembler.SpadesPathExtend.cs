@@ -326,6 +326,17 @@ public static partial class SequenceAssembler
         }
 
         if (defaultFiltration != null) CleanPaths(g, contigPaths, defaultFiltration, datasetReadLength);
+        var storages = hasMatePairs
+            ? new[] { mainStorage }.Concat(extra).Select(st => new SpadesUniqueEdgeStorage(st.MinLength, st.Edges.ToList())).ToList()
+            : new List<SpadesUniqueEdgeStorage>();
+        if (contigPaths.Count == 0)
+        {
+            // ContigOutput::run: "output_contig_paths = ... && contig_paths.size()": without a path (the cleaning removed every one) no scaffolds are written and
+            // final_contigs.fasta is OutputEdgeSequences(graph): the sequence of every canonical edge
+            var edgeContigs = g.CanonicalEdges().Select(e => new SpadesPathExtendPath(new[] { e }, new[] { 0 }, g.Sequence(e), g.Coverage(e))).ToList();
+            return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), edgeContigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered };
+        }
+
         var scaffolds = SortOutput(g, contigPaths, Describe);
 
         int minOverlap = options.BreakGapsOnly ? 0 : g.K;
@@ -336,9 +347,6 @@ public static partial class SequenceAssembler
         broken.FilterEmpty();
         broken.SortByLength();
         var contigs = SortOutput(g, broken, Describe);
-        var storages = hasMatePairs
-            ? new[] { mainStorage }.Concat(extra).Select(st => new SpadesUniqueEdgeStorage(st.MinLength, st.Edges.ToList())).ToList()
-            : new List<SpadesUniqueEdgeStorage>();
         return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered };
     }
 

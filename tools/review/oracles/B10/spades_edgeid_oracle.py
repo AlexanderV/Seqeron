@@ -13,7 +13,7 @@ inside a segment sorted by array_less on the little-endian words. BooPHF (the mi
   python3 -I spades_edgeid_oracle.py edges  READS.fa K [S]        edge list (id order, larger strand) of the error-free-or-not reads
   python3 -I spades_edgeid_oracle.py verify SEED K [THREADS]      runs apt spades.py --only-assembler, compares the final GFA ids with 2*i + 3 (relative order and offset)
   python3 -I spades_edgeid_oracle.py gen    OUT.jsonl             corpus rows (synthetic graphs, expected edge lists for S = 10 and 40)
-  python3 -I spades_edgeid_oracle.py real   CASEDIRS... OUT.jsonl real before_rr rows (cases of spades_tipties_real_oracle.py) for the tip tie test
+  python3 -I spades_edgeid_oracle.py real   CASEDIRS... OUT.jsonl real before_rr rows (cases of spades_tipties_real_oracle.py) for the tip tie test; with out/spades.log also `earlyTcKs` (the k that ran the early tip clipper)
 """
 import struct
 M=(1<<64)-1
@@ -165,7 +165,16 @@ def main(a):
                     cur=''
                 else:cur+=l.strip()
             if cur:real.append(cur)
-            rows.append({'case':os.path.basename(d),'ks':ks,'reads':reads,'contigs':sorted(min(c,rc(c)) for c in real)})
+            row={'case':os.path.basename(d),'ks':ks,'reads':reads,'contigs':sorted(min(c,rc(c)) for c in real)}
+            if os.path.exists(f'{d}/out/spades.log'):      # the k whose iteration ran the early tip clipper stage (F1221)
+                import re
+                early=[];cur=None
+                for l in open(f'{d}/out/spades.log'):
+                    m=re.search(r'== Running: \S*spades-core \S*/K(\d+)/configs/config.info',l)
+                    if m:cur=int(m.group(1))
+                    elif cur is not None and 'PROCEDURE == Early tip clipping' in l:early.append(cur)
+                row['earlyTcKs']=early
+            rows.append(row)
         with open(out,'w') as f:
             for r in rows:f.write(json.dumps(r)+'\n')
         print(len(rows),'rows')

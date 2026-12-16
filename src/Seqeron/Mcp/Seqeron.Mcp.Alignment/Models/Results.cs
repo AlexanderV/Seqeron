@@ -320,7 +320,8 @@ public record RepeatResolutionHashLength(int K, string[] Contigs, int ContigCoun
 public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength, RepeatResolutionHashLength[]? HashLengths = null, VelvetRunReportDto? Report = null);
 
 /// <summary>The export-only outputs of velvetg (<c>-exportFiltered yes</c>, <c>-unused_reads yes</c>) of a Velvet node-graph run (F1192): the sequences of the nodes removed by the low- and high-coverage cut-offs and the read usage (1-based read ids in Velvet's order: references, short reads, long reads).</summary>
-public record VelvetRunReportDto(int ReadCount, int UsedReadCount, int[] UnusedReadIds, string[] LowCoverageContigs, string[] HighCoverageContigs);
+public record VelvetRunReportDto(int ReadCount, int UsedReadCount, int[] UnusedReadIds, string[] LowCoverageContigs, string[] HighCoverageContigs,
+    string? StatsText = null, string? LastGraphText = null, string? Graph2Text = null, string? AmosText = null, string? AlignmentsText = null);
 
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);

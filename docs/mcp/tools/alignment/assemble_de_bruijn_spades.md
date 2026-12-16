@@ -32,7 +32,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L231](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L231)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L233](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L233)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 ## Input Schema

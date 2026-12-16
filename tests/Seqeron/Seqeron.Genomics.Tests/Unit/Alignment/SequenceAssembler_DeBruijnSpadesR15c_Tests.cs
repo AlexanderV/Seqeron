@@ -201,7 +201,7 @@ public class SequenceAssembler_DeBruijnSpadesR15c_Tests
         {
             ("no graph connectivity bonus", new SpadesPathExtendOptions { GraphConnectivityMaxEdges = 0 }, 8),
             ("relative weight cutoff 1", new SpadesPathExtendOptions { RelativeWeightCutoff = 1.0 }, 20),
-            ("no uniqueness analyser", new SpadesPathExtendOptions { UniquenessAnalyser = false }, 25),
+            ("no uniqueness analyser", new SpadesPathExtendOptions { UniquenessAnalyser = false }, 24),
             ("one storage series step", new SpadesPathExtendOptions { UniqueLengthStep = 100000 }, 18),
             ("polisher gap 0", new SpadesPathExtendOptions { MaxPolisherGap = 0 }, 7),
             ("nonuniform variation 0.5", new SpadesPathExtendOptions { NonuniformCoverageVariation = 0.5 }, 17),
@@ -538,8 +538,9 @@ public class SequenceAssembler_DeBruijnSpadesR15c_Tests
         var huge = new SpadesPathFiltration("default", 100000, 0.0, 0, 0, 0.0, 0, 0.0, 0);
         var cleaned = ExtendSpadesPaths(dist, new SpadesPathExtendOptions { PathFiltrations = new[] { huge } });
         Assert.That(plain.Scaffolds, Is.Not.Empty);
-        Assert.That(cleaned.Scaffolds, Is.Empty);
-        Assert.That(cleaned.Contigs, Is.Empty);
+        Assert.That(cleaned.Scaffolds, Is.Empty, "no path left: scaffolds.fasta is not written");
+        Assert.That(CanonicalSorted(cleaned.Contigs.Select(c => c.Sequence)), Is.EqualTo(CanonicalSorted(dist.PairInfo.Assembly.Contigs)),
+            "no path left: final_contigs.fasta = OutputEdgeSequences, the canonical edges of the graph (before_rr.fasta)");
         var hardOnly = ExtendSpadesPaths(dist, new SpadesPathExtendOptions { PathFiltrations = new[] { huge with { Name = "hard" } } });
         Assert.That(hardOnly.Scaffolds.Select(x => x.Sequence), Is.EqualTo(plain.Scaffolds.Select(x => x.Sequence)));
         Assert.That(hardOnly.FilteredPaths.Keys, Is.EquivalentTo(new[] { "hard" }));
@@ -582,7 +583,7 @@ public class SequenceAssembler_DeBruijnSpadesR15c_Tests
             rows++;
         }
 
-        Assert.That(rows, Is.EqualTo(8));
+        Assert.That(rows, Is.EqualTo(7));
         // the presets other than "default" leave the contigs alone (their cleaned copy is a separate file), the default and the three synthetic presets change some rows
         Assert.That(changed["filter_hard"] + changed["filter_soft"], Is.EqualTo(0));
         Assert.That(changed["filter_default"], Is.GreaterThanOrEqualTo(1));

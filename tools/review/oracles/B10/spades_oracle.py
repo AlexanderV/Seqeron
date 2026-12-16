@@ -19,8 +19,14 @@ ids and arrays) of the SPAdes source read as text (ablab/spades tag v3.15.5, `as
                                                 SmartSetIterator, SplitData / HandleSplit
   common/adt/queue_iterator.hpp                 DynamicQueueIteratorKey: ordered by (priority at insertion, id); new edges inserted at once
   spades_pipeline/stages/spades_iteration_stage.py                  K iteration: previous K `simplified_contigs` -> `additional_contigs`
-Implementation-defined orders of the reference (std::sort tie order, hash order, edge ids) are fixed to (key, edge id); the edge ids
-of the initial graph are assigned by sorted sequence.
+Implementation-defined orders of the reference (std::sort tie order, hash order, edge ids) are fixed to (key, edge id).
+
+R15a (F1220-F1229): the edge ids of the initial graph are those of spades-core 3.15.5 (`EDGE_ORDER = 'index'`, default): junction k-mers in the order of the k-mer index
+(spades_edgeid_oracle.key: XXH3-64 bucket of `10 * threads` segments, then the packed words), the outgoing edges of the stored k-mer then of its reverse complement, a path
+is kept when !(s < !s), perfect loops last, edge i has id 2*i, new edges take ids from the ReclaimingIdDistributor (graph.init_ids / _alloc); the early tip clipper visits the
+k-mers in the same order, and it is built per k only with `early_tc.enable && !gap_closer_enable` (construction.cpp), with or without a paired library.
+`SPADES_EDGE_ORDER=sorted` restores the earlier numbering (pairs by sorted sequence, ids counting up): with it `regen` reproduces the committed corpora of R4-R9 byte for byte.
+`python3 spades_oracle.py regen KIND OLD.jsonl[.gz] OUT.jsonl` (KIND = plain | mm | topo | red | ctc | cbr | rcc | mfec | r9) recomputes every expected value for the cases of an earlier corpus.
 
 R7-WP1 (F700-F709) adds, transcribed from the same tag: common/modules/simplification/mf_ec_remover.hpp (FlowGraph, BFS, MaxFlowFinder, TopSorter,
 ReverseDFSComponentFinder, MaxFlowECRemover), relative_coverage_remover.hpp (Component, RelativeCoverageHelper, LongestPathFinder, ComponentChecker,

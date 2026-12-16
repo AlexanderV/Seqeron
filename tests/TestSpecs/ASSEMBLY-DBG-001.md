@@ -623,9 +623,9 @@ Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14c).
 ## R14 tests (2026-12-16): SPAdes edge-id numbering (F1160-F1169)
 
 `SequenceAssembler_SpadesEdgeIdOrder_Tests` (Genomics.Tests): `Xxh3_64_MatchesLibxxhashVectors` (147 vectors of the system libxxhash, `xxh3_64_vectors.jsonl.gz`), `Xxh3_64_Rejects_UnsupportedLengths`, `Words_PackLowNucleotideInLowBits`, `Segment_IsMultiplyHighOfHash_AndSingleSegmentIsZero`, `InitialEdges_MatchIndependentTranscription_Ids2iPlusOffset` (48 rows, `spades_r14_edgeid_oracle.jsonl.gz`, segments 10 and 40; edge list and ids `2*i` equal the Python transcription whose ids equal the real GFA ids), `InitialEdges_FirstEdgeOfPairIsLargerStrand`, `KmerIndexOrder_ReproducesRealSpadesContigs_TipTiesAndPerfectLoops` (11 real spades 3.15.5 `before_rr.fasta` rows: the tip-tie rows of F1096 and 4 circular genomes; `spades_r14_tipties_real.jsonl.gz`; the sorted numbering must differ on at least one row), `Options_DefaultsAndValidation`, `KmerIndexOrder_SegmentCountChangesIdsNotTheEdgeSet`.
-MCP (`Seqeron.Mcp.Alignment.Tests.SpadesEdgeIdOrderTests`): `KmerIndexEdgeOrder_DelegatesToCore_AndDefaultIsUnchanged`, `KmerIndexSegments_BelowOne_Throws`.
+MCP (`Seqeron.Mcp.Alignment.Tests.SpadesEdgeIdOrderTests`): `KmerIndexEdgeOrder_DelegatesToCore_AndDefaultIsTheSpadesNumbering` (R15a: renamed from `..._AndDefaultIsUnchanged`; the default and `kmerIndexEdgeOrder: true` equal the core `KmerIndex`, `false` equals `SortedSequence`), `KmerIndexSegments_BelowOne_Throws`.
 Oracles: `tools/review/oracles/B10/spades_edgeid_oracle.py` (`vectors`, `edges`, `verify` against the real binary, `gen`, `real`); `spades_tipties_real_oracle.py` (generator of the real rows).
-Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14). **Open (DOABLE):** flip the default (needs `spades_oracle.py` to adopt the index order and 13 corpora regenerated, F1167); F1168 (3-k carry-over row).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14). The default flip (F1167) and F1168 are done in R15a (below).
 
 ## R14a tests (2026-12-16): SPAdes RepeatResolution / PathExtend for paired-end libraries (F1120-F1159)
 
@@ -654,4 +654,49 @@ Fuzz (`AssemblySpadesPathExtendFuzzTests`, 2 tests): 10 random genomes (repeats,
 
 MCP (`Seqeron.Mcp.Alignment.Tests.SpadesAssemblyTests`): `EstimateSpadesPaths_Binding_DelegatesToCore` (options bound, validation, empty reads), `ToolRegistrationContractTests` (tool `estimate_spades_paths`).
 
-Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14a: sources, mutation of the corpora, declared deviations). **Open (DOABLE):** mate-pair / long-read / contig libraries and the other pipelines (F1131).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14a: sources, mutation of the corpora, declared deviations). **Open (DOABLE):** long-read / contig libraries and the other pipelines (F1131; mate-pair libraries and path filtration: R15c below).
+
+## R15c tests (2026-12-16): PathExtend with hq-mate-pair libraries (F1280-F1288), path filtration (F1300)
+
+Oracles: `tools/review/oracles/B10/spades_pe_oracle.py` (independent Python transcription of the mate-pair part; `synth_mp` = 30 random graphs with a paired-end library clustered by the DistanceEstimation oracle and one or two hq-mate-pair libraries with a random raw index, one without an insert size estimate; frozen `spades_r15c_mp_oracle.jsonl.gz`), `spades_mp_real.py` (generator + real spades 3.15.5 runner: `--hqmp1-*` libraries, fr / rf; 114 assemblies generated, 113 equal, 22 frozen in `spades_r15c_mp_real.jsonl.gz` with the real `contigs.fasta`, `scaffolds.fasta` and the unique-edge counters of `spades.log`), `spades_pe_variants_real.py` (spades-core re-run on a patched generated config: `path_cleaning_presets`; frozen `spades_r15c_filter_real.jsonl.gz`, 8 rows x 7 variants).
+
+| Test (`SequenceAssembler_DeBruijnSpadesR15c_Tests`) | Asserts |
+|------|---------|
+| `MatePairs_RealBinaryRows_ContigsScaffoldsAndUniqueStoragesEqual_AndEveryKnobMatters` | 22 real rows (long / short / multi / tangle; fr and rf; one and two mate-pair libraries; k 21, 25, 33, 21+33): `before_rr`, `contigs.fasta`, `scaffolds.fasta` (sets and order by length), every unique-edge storage (cutoff, edges, length, total length) and the number of mate-pair extenders equal the real run, DistanceEstimation skips the mate-pair libraries; mutations change real rows (one storage series 15, no uniqueness analyser 2, polisher gap 0 22 of 22) |
+| `MatePairs_RealBinaryRow_WithTheLibrariesAsPairedEnd_DiffersFromTheMatePairRun` | the same reads with the library declared paired-end: same insert size estimate, filtered raw index (fewer points), different scaffolds, no unique-edge storage |
+| `MatePairs_OracleRows_EqualPythonTranscription` | 30 random graphs: contigs, scaffolds and the paths with their gaps equal the transcription; six knob changes (graph bonus 8, relative cutoff 20, uniqueness analyser 25, storage series 18, polisher gap 7, non-uniform variation 17 of 30 rows) change the same number of rows as in Python |
+| `UniqueEdgeStorage_LongEdgesWithTheCoverageOfTheMedianOfTheLongEdges`, `_TheCoverageBoundsAreExclusive_AndTheLengthBoundIsInclusive`, `CoverageUniformity_TheMedianIsTheElementBeforeTheHalfLength_TheAnalyzerTakesTheNextOne` | hand-derived storages, strict coverage window, `>=` length, `coverages[i - 1]` against `coverages[i]`, uniformity fraction |
+| `ExtensionChooser2015_UniqueNextEdge_GapFromTheMedianDistance_AndTheBackwardCheck`, `_TheGraphConnectedCandidateCountsTwice` | hand-derived: weight threshold 2, relative cutoff, gap = median distance - length, minimum k + 10, shortened by the edges after the last unique one, backward check, graph-connection bonus |
+| `UsedUniqueStorage_AUniqueEdgeIsUsedOnce_AndARepeatedPrefixMarksTheCycle` | `TryUseEdge`: non-unique edges always added, a used unique edge refused, the cycle flag |
+| `MatePairGapCloser_FollowsTheEdgesThatTheMatePairsOfTheLastUniqueEdgePrefer` | hand-derived: 5-fold preference, no preference keeps the gap, small / final gaps and a short polisher bound untouched, gap 0 when the inserted edges reach the target |
+| `PathFiltration_LengthCutoff_...`, `_CleanPaths_EachOfTheThreeConditions`, `_DefaultCleansTheFinalPaths_OtherPresetsReturnTheirCopy`, `_RealBinaryRows_FinalContigsAndScaffoldsEqual` | `GetLengthCutoff`, the three conditions on isolated single-edge paths (cutoffs 125 / 155 / 145 at k = 5, RL = 100), the `default` / other preset semantics, 8 real rows x presets default / hard / soft / three synthetic ones equal (changed rows 1 / 0 / 0 / 3 / 2 / 2) |
+| `MateLibraries_WithoutAPairedEndLibrary_AreNotSupported_AndTheTypeIsValidated` | `NotSupportedException` (HasOnlyMP), unknown library type, option defaults |
+
+Fuzz (`AssemblySpadesMatePairFuzzTests`): 6 random genomes (3-5 unique segments, repeats forward / reverse-complemented) with a paired-end and one or two hq-mate-pair libraries (fr / rf): deterministic, only the paired-end library is estimated, storages conjugate-symmetric with edges >= the cutoff and cutoffs decreasing to 500, every canonical edge on a scaffold path, contigs pieces of scaffolds, gap-free paths spell their edges.
+
+MCP (`Seqeron.Mcp.Alignment.Tests.SpadesAssemblyTests`): `EstimateSpadesPaths_HighQualityMatePairs_DelegatesToCore` (library `type`, unique-edge storages, option binding, validation of `mate-pairs` and of a mate-pair library without paired-end library), `ToolRegistrationContractTests`.
+
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R15c). **Open (DOABLE):** long-read / contig libraries, `use_coordinated_coverage`, strand-specific selection, a real row that pins SSW against Hamming, scaffold graph output (F1131).
+
+## R15a tests (2026-12-16): default `KmerIndex` numbering, early tip clipper gate, regenerated oracle corpora (F1220-F1229)
+
+Oracles: `tools/review/oracles/B10/spades_oracle.py` (now numbers the edges like `spades-core`; `SPADES_EDGE_ORDER=sorted` = the earlier numbering; `regen KIND OLD OUT` recomputes the expected values of the cases of an earlier corpus; `spades_covmodel_oracle.skew_pdf` replaces `scipy.stats.skewnorm.pdf` bit-identically); real spades 3.15.5 rows `spades_r15_earlytc_real.jsonl.gz` (11 rows: held-out seed 11 row c20 and 3-k / `25,41` / `21,33` rows of seeds 12 and 13, with `earlyTcKs` read from the real `spades.log`) and `spades_r15_driver_real.jsonl.gz` (9 rows of `spades_paired_real.py` seeds 15001 / 15002, `KS=21,33 ERR=0.01`, mode `gap`: rows where the every-k configuration differs from the real binary). The 13 corpora `spades_oracle`, `spades_r5_{oracle,parallel_big,extras,hec}_oracle`, `spades_r6_{mismatch,topology,red,ctc}_oracle`, `spades_r7_{cbr,rcc,mfec}_oracle`, `spades_r9_gapcloser_oracle` (2201 rows) are regenerated with `regen` (158 rows with a changed `expected`; `expectedNoRed` / `expectedNoCtc` of the R6 rows and `expectedNoGapCloser` of the R9 rows are recorded fields now); the sorted regeneration equals the committed corpora byte for byte except the 277 `gc` options of the early-clipper rows and one R9 `expectedNoLibrary`.
+
+| Test | Asserts |
+|---|---|
+| `SequenceAssembler_DeBruijnSpadesR15a_Tests.GapCloserEnabledAt_FollowsSpadesPy_LastKAndKFrom55_EveryKWithoutTheDriver` | `[21,33,55,77]` -> false, false, true, true; `[21,33]` -> false, true; a single k is the last k; `DriverIterationSettings = false` -> every k; `GapCloser.Enabled = false` -> none |
+| `..._EarlyTipClipper_IsOnByDefault_AndBuiltOnlyWhereTheGapCloserIsNot` | default true; early stage at `[21,33]` of `[21,33,55]`, at `[21]` of `[21,33]`, none for a single k, `[21,33]` of `[21,33,55,77]`; off with `EarlyTipClipper = false`; none without the driver settings and an enabled gap closer; every k when the gap closer is disabled |
+| `..._RealSingleEndRuns_EarlyTipClipperStages_EqualTheSpadesLog_AndTheContigsEqualBeforeRr` | 11 real rows: the stage list equals the `PROCEDURE == Early tip clipping` blocks of the real log; default contigs equal `before_rr.fasta`; without the early clipper exactly one row (held-out `s11_c20`, F1168) differs |
+| `..._DefaultEdgeNumbering_IsTheSpadesNumbering_OnTheOracleRows` | default = explicit `KmerIndex` on the 11 tip-tie rows; explicit `SortedSequence` differs on >= 1 |
+| `..._KmerIndexNumbering_RejectsK128_ButSortedSequenceStillAssembles` | k = 129 throws with the default, assembles with `SortedSequence` |
+| `SequenceAssembler_SpadesEdgeIdOrder_Tests.KmerIndexOrder_ReproducesRealSpadesContigs_TipTiesAndPerfectLoops` (changed) | the default equals the real contigs on 11/11 rows and equals the explicit `KmerIndex`; `SortedSequence` fails on >= 1 |
+| `SequenceAssembler_SpadesEdgeIdOrder_Tests.Options_DefaultsAndValidation` (changed) | `EdgeIdOrder` default `KmerIndex` |
+| `SequenceAssembler_DeBruijnSpadesR14_Tests.PathExtend_RealBinaryRows_FinalContigsAndScaffoldsEqual` (changed) | default numbering equal on 33/33 without remapping (F1225), `SortedSequence` in [rows - 3, rows - 1] |
+| `SequenceAssembler_DeBruijnSpadesR14_Tests.PathExtend_RealBinaryRows_WithTheDefaultEdgeNumbering_NeedNoRemapping` (renamed) | tandem rows and every third row through `AssembleDeBruijnSpadesPathExtend` with default options equal the real files |
+| `SequenceAssembler_DeBruijnSpadesR11_Tests.DriverIterationSettings_RowsWhereThePerKConfigurationDecidesTheContigs_MatchRealBinary` (re-pinned) | 10 rows (R11 + `spades_r15_driver_real`): default equals real 10/10, every-k differs on >= 9 |
+| `SequenceAssembler_DeBruijnSpadesR9_Tests.AssembleDeBruijnSpades_PairedLibraryRows_MatchOracle` (changed) | `gap_closer_enable false` rows equal the recorded `expectedNoGapCloser` |
+| `SequenceAssembler_DeBruijnSpadesR9_Tests.AssembleDeBruijnSpades_EarlyTipClipper_StaysOffWithAnEnabledGapCloser` (extended) | `SpadesEarlyTipClipperKs` empty for a single k, `[15]` with the gap closer disabled |
+| `SequenceAssembler_DeBruijnSpadesR5_Tests` option mapping (changed) | rows with `gc.enabled = false` run with `GapCloser.Enabled = false` |
+
+MCP (`Seqeron.Mcp.Alignment.Tests.SpadesEdgeIdOrderTests`) as above; `earlyTipClipper` default true (descriptions in `docs/mcp/tools/alignment/assemble_de_bruijn_spades.{md,mcp.json}`).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R15a).
