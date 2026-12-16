@@ -50,6 +50,6 @@ public class EmbossProgramTools3Tests
         var e = Assert.Throws<ArgumentException>(() => EmbossOpenReadingFramesTools.Plotorf(">o1\nATGAAATAG\n", graph: "bogus"));
         Assert.That(e!.Message, Does.Contain("Invalid XY graph value 'bogus'"));
         var f = Assert.Throws<ArgumentException>(() => EmbossOpenReadingFramesTools.Tcode(">s1\n" + new string('A', 300) + "\n", plot: true, graph: "png"));
-        Assert.That(f!.Message, Does.Contain("plplot"));
+        Assert.That(f!.Message, Does.Contain("O-16"));
     }
 }
