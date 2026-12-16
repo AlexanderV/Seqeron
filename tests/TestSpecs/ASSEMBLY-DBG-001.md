@@ -586,3 +586,10 @@ MCP (`Seqeron.Mcp.Alignment.Tests.VelvetReferenceToolsTests`): `References_Bindi
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R13-WP). Mutation check of the corpus (functions / quirks removed in turn, rows that then differ): see Evidence.
 **Open (DOABLE):** F1068 (poly-A prefixed reads, pre-existing), `-sam` / `-bam`, `-strand_specific`, export files (`-alignments`, `-exportFiltered`, `-unused_reads`, `-amos_file`).
 
+
+## R14 tests (2026-12-16): SPAdes edge-id numbering (F1160-F1169)
+
+`SequenceAssembler_SpadesEdgeIdOrder_Tests` (Genomics.Tests): `Xxh3_64_MatchesLibxxhashVectors` (147 vectors of the system libxxhash, `xxh3_64_vectors.jsonl.gz`), `Xxh3_64_Rejects_UnsupportedLengths`, `Words_PackLowNucleotideInLowBits`, `Segment_IsMultiplyHighOfHash_AndSingleSegmentIsZero`, `InitialEdges_MatchIndependentTranscription_Ids2iPlusOffset` (48 rows, `spades_r14_edgeid_oracle.jsonl.gz`, segments 10 and 40; edge list and ids `2*i` equal the Python transcription whose ids equal the real GFA ids), `InitialEdges_FirstEdgeOfPairIsLargerStrand`, `KmerIndexOrder_ReproducesRealSpadesContigs_TipTiesAndPerfectLoops` (11 real spades 3.15.5 `before_rr.fasta` rows: the tip-tie rows of F1096 and 4 circular genomes; `spades_r14_tipties_real.jsonl.gz`; the sorted numbering must differ on at least one row), `Options_DefaultsAndValidation`, `KmerIndexOrder_SegmentCountChangesIdsNotTheEdgeSet`.
+MCP (`Seqeron.Mcp.Alignment.Tests.SpadesEdgeIdOrderTests`): `KmerIndexEdgeOrder_DelegatesToCore_AndDefaultIsUnchanged`, `KmerIndexSegments_BelowOne_Throws`.
+Oracles: `tools/review/oracles/B10/spades_edgeid_oracle.py` (`vectors`, `edges`, `verify` against the real binary, `gen`, `real`); `spades_tipties_real_oracle.py` (generator of the real rows).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R14). **Open (DOABLE):** flip the default (needs `spades_oracle.py` to adopt the index order and 13 corpora regenerated, F1167); F1168 (3-k carry-over row).

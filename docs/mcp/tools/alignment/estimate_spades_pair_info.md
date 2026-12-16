@@ -36,6 +36,8 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 | `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
 | `correctMismatches` | boolean | No | `correct_mismatches` (default true): MismatchCorrection after the last k. |
 | `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): gap closer only for the last k and k >= 55, mismatch correction only for the last k. |
+| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default false): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the sorted-sequence numbering. |
+| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
 | `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true). |
 | `minEdgeLengthForInsertSize` | integer | No | `min_edge_length_for_is_count` (default 0; 900 for `--meta`). |
 | `rawFilterThreshold` | integer | No | `de.raw_filter_threshold` (default 2; 0 = no filtering). |

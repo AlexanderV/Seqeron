@@ -1233,7 +1233,9 @@ public class AlignmentTools
         [Description("gap_closer.before_simplify (default false): early_gapcloser between the initial cleaning and the simplification cycle.")] bool gapCloserBeforeSimplify = false,
         [Description("gap_closer.after_simplify (default true): late_gapcloser after the simplification cycle.")] bool gapCloserAfterSimplify = true,
         [Description("Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. Not combinable with bayesHammer.")] SpadesLibraryInput[]? additionalLibraries = null,
-        [Description("driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike.")] bool driverIterationSettings = true)
+        [Description("driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10)
     {
         if (kSizes is null)
             throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
@@ -1260,6 +1262,8 @@ public class AlignmentTools
                 AfterSimplify = gapCloserAfterSimplify,
             },
             DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             ParallelBulgeRemover = parallelBulgeRemover,
             BulgeBufferSize = bulgeBufferSize,
             BulgeBufferCoverageDifference = bulgeBufferCoverageDifference,
@@ -1387,6 +1391,8 @@ public class AlignmentTools
         [Description("SPAdes --careful configuration (default false).")] bool careful = false,
         [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
         [Description("driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
         [Description("gap_closer_enable (default true): the gap closer stages run with the libraries.")] bool gapCloserEnabled = true,
         [Description("min_edge_length_for_is_count (default 0; 900 for --meta): lower bound of the edge length for the insert size estimation; the stage uses max(this, N50 of the edge lengths).")] int minEdgeLengthForInsertSize = 0,
         [Description("de.raw_filter_threshold (default 2): an edge pair needs more than this many read pairs; 0 = no filtering.")] int rawFilterThreshold = 2,
@@ -1403,6 +1409,8 @@ public class AlignmentTools
         {
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
         };
         var pairOptions = new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions
@@ -1451,6 +1459,8 @@ public class AlignmentTools
         [Description("SPAdes --careful configuration (default false).")] bool careful = false,
         [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
         [Description("driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
         [Description("gap_closer_enable (default true): the gap closer stages run with the libraries.")] bool gapCloserEnabled = true,
         [Description("min_edge_length_for_is_count (default 0; 900 for --meta).")] int minEdgeLengthForInsertSize = 0,
         [Description("de.raw_filter_threshold (default 2).")] int rawFilterThreshold = 2,
@@ -1477,6 +1487,8 @@ public class AlignmentTools
         {
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
         };
         var pairOptions = new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions
@@ -1524,6 +1536,91 @@ public class AlignmentTools
                 l.Library, Points(l.Clustered), Points(l.Scaffolding),
                 l.ClusteredIndexSizeBeforeFilter, l.ClusteredIndexSizeAfterFilter, l.ScaffoldingIndexSizeBeforeFilter, l.ScaffoldingIndexSizeAfterFilter,
                 l.ImproverStats.Select(x => new SpadesImproverStatsDto(x.Missing, x.Contradictional)).ToArray(), l.ClusteredIndexSize)).ToArray());
+    }
+
+    [McpServerTool(Name = "estimate_spades_paths", Title = "Assembly — SPAdes RepeatResolution (PathExtend) Contigs and Scaffolds", ReadOnly = true)]
+    [Description("The RepeatResolution stage of SPAdes (ablab/spades v3.15.5 modules/path_extend/pipeline/{launcher,extenders_logic,launch_support}, path_extender.hpp + path_extenders.cpp, extension_chooser.hpp, weight_counter.hpp, ideal_pair_info.hpp, pe_resolver.cpp, overlap_remover.cpp, path_deduplicator.hpp, loop_traverser.cpp, gap_analyzer.cpp, overlap_analysis.hpp + ssw, scaffolder2015/path_polisher.cpp, assembly_graph/paths/bidirectional_path*, projects/spades/contig_output_stage.cpp, configs/debruijn/pe_params.info) for paired-end libraries on the result of estimate_spades_distances (scaffolding_mode old_pe_2015, base mode): seeds = canonical edges (longest first) grown in both directions by SimpleExtender per library (PathCoverWeightCounter on the clustered index, SimpleExtensionChooser: single_threshold 0.1, weight_threshold 0.5, priority_coeff 1.5, trivial / bulge / no-ideal-info / ambiguous exclusion), ScaffoldingPathExtender per library (scaffolding index, gap fixing by SSW local alignment then Hamming overlap), and the loop-resolving SimpleExtender; then Deduplicate, OverlapRemover (MarkOverlaps + PathSplitter), interstrand-bulge filter, uncovered edges, PathPolisher (DijkstraGapCloser), LoopTraverser and the finalisation again. scaffolds = final paths with N-filled gaps (scaffolds.fasta); contigs = scaffolds broken at gaps and deduplicated (contigs.fasta). Verified: final contigs.fasta and scaffolds.fasta of real spades 3.15.5 (--only-assembler) on the generated assemblies of the corpus, and an independent Python transcription (spades_pe_oracle.py, spades_ssw_oracle.py). Deviations: edge ids are the port's ids (ties SPAdes resolves by its own ids: order of equal-length paths, canonical edge of a pair, order of the outgoing edges), the coverage check of CombinedLoopEstimator (flanking coverage) is not available, mate-pair / long-read / contig libraries and the non-base pipelines are not part of the stage. Opt-in; assemble_de_bruijn_spades is unchanged.")]
+    public static SpadesPathExtendResultDto EstimateSpadesPaths(
+        [Description("Input reads of all libraries (non-ACGT read as A).")] string[] reads,
+        [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33].")] int[] kSizes,
+        [Description("Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}.")] SpadesLibraryInput[] libraries,
+        [Description("Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k.")] double? coverageBound = null,
+        [Description("Detected mean coverage; omitted = the model's mean.")] double? meanCoverage = null,
+        [Description("SPAdes --careful configuration (default false).")] bool careful = false,
+        [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
+        [Description("driver_iteration_settings (default true = spades.py).")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default false): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the sorted-sequence numbering.")] bool kmerIndexEdgeOrder = false,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
+        [Description("gap_closer_enable (default true).")] bool gapCloserEnabled = true,
+        [Description("use_scaffolder + scaffolder.enabled (default true): scaffolding extender, loop traversal and N-filled gaps.")] bool scaffolding = true,
+        [Description("extension_options.single_threshold (default 0.1).")] double singleThreshold = 0.1,
+        [Description("extension_options.weight_threshold (default 0.5).")] double weightThreshold = 0.5,
+        [Description("extension_options.priority_coeff (default 1.5).")] double priorityCoefficient = 1.5,
+        [Description("normalize_weight (default true).")] bool normalizeWeight = true,
+        [Description("scaffolder.cl_threshold (default 0).")] double clusterThreshold = 0.0,
+        [Description("scaffolder.var_coeff (default 3.0).")] double varianceCoefficient = 3.0,
+        [Description("scaffolder.use_la_gap_joiner (default true).")] bool useLocalAlignmentGapJoiner = true,
+        [Description("scaffolder.min_gap_score (default 0.7).")] double minGapScore = 0.7,
+        [Description("scaffolder.max_can_overlap (default 1.0).")] double maxCanOverlap = 1.0,
+        [Description("scaffolder.short_overlap (default 6).")] int shortOverlap = 6,
+        [Description("scaffolder.artificial_gap (default 10).")] int artificialGap = 10,
+        [Description("overlap_removal.enabled (default true).")] bool overlapRemoval = true,
+        [Description("avoid_rc_connections (default true).")] bool avoidReverseComplementConnections = true,
+        [Description("loop traversal (default true; needs scaffolding).")] bool loopTraversal = true,
+        [Description("Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile.")] int? maxPolisherGap = null)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        if (libraries is null)
+            throw new ArgumentException("libraries cannot be null", nameof(libraries));
+        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, nameof(libraries))).ToList();
+        var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+        {
+            CorrectMismatches = correctMismatches,
+            DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
+            GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
+        };
+        var peOptions = new global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions
+        {
+            Scaffolding = scaffolding,
+            SingleThreshold = singleThreshold,
+            WeightThreshold = weightThreshold,
+            PriorityCoefficient = priorityCoefficient,
+            NormalizeWeight = normalizeWeight,
+            ClusterThreshold = clusterThreshold,
+            VarianceCoefficient = varianceCoefficient,
+            UseLocalAlignmentGapJoiner = useLocalAlignmentGapJoiner,
+            MinGapScore = minGapScore,
+            MaxCanOverlap = maxCanOverlap,
+            ShortOverlap = shortOverlap,
+            ArtificialGap = artificialGap,
+            OverlapRemoval = overlapRemoval,
+            AvoidReverseComplementConnections = avoidReverseComplementConnections,
+            LoopTraversal = loopTraversal,
+            MaxPolisherGap = maxPolisherGap,
+        };
+        global::Seqeron.Genomics.Alignment.SpadesPathExtendResult r;
+        try
+        {
+            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(
+                reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, options, null, null, peOptions);
+        }
+        catch (NotSupportedException e)
+        {
+            throw new ArgumentException(e.Message, nameof(reads), e);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new ArgumentException(e.Message, nameof(libraries), e);
+        }
+
+        static SpadesPathExtendPathDto[] Paths(IReadOnlyList<global::Seqeron.Genomics.Alignment.SpadesPathExtendPath> ps)
+            => ps.Select(p => new SpadesPathExtendPathDto(p.Edges.ToArray(), p.Gaps.ToArray(), p.Sequence, p.Coverage)).ToArray();
+        return new SpadesPathExtendResultDto(
+            r.Distances.PairInfo.Edges.Select(e => new SpadesGraphEdgeDto(e.Id, e.Conjugate, e.Sequence, e.Length, e.Coverage)).ToArray(),
+            Paths(r.Scaffolds), Paths(r.Contigs));
     }
 
     [McpServerTool(Name = "correct_reads_bayes_hammer", Title = "Assembly — SPAdes BayesHammer Read Error Correction", ReadOnly = true)]
