@@ -260,7 +260,7 @@ public static partial class EmbossMotifPrograms
     }
 
     /// <summary>The matches of <c>embPatMatchFindAllC</c> (the DFA search of <c>ajRegExecallC</c>: every match at the first start where there is one, longest first; the search goes on from the next character; an expression anchored at its left end stops after
-    /// the longest match of each start): the start (0-based) and the length of each, in the order of the list. The result vector of the library holds 15 matches (a longer list: the original does not end) and names 10 of them (<c>ajRegOffsetI</c> prints
+    /// the longest match of each start): the start (0-based) and the length of each, in the order of the list. The result vector of the library holds 14 matches (a longer list: the original does not end) and names 10 of them (<c>ajRegOffsetI</c> prints
     /// <c>Invalid substring number</c>, <c>ajRegLenI</c> gives a length 0 beyond).</summary>
     internal static List<(uint Start, uint Length)> PatMatchFindAll(string regexp, string text, bool left, bool right, Action<string>? error)
     {
@@ -293,7 +293,7 @@ public static partial class EmbossMotifPrograms
             var matches = rx.ExecAll(off == 0 ? text : text[off..]);
             if (matches is null)
                 break;
-            if (matches.Count > 15)
+            if (matches.Count > 14)
                 throw new InvalidOperationException("ajRegExecallC finds more matches than its result vector holds (matches 0: 'too many substrings'), the loop of embPatMatchFindAllC does not advance and does not end: the reference program has no defined result.");
             int advance = 0;
             for (int k = 0; k < matches.Count; k++)
