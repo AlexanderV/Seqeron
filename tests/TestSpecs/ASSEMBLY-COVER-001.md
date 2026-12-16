@@ -309,3 +309,9 @@ Re-baselined from the binary: `bowtie2_ties_oracle.jsonl` row `tie2_25`, `bowtie
 Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R10-WP7).
 
 **Open (DOABLE):** F862 tie placement of 1-mismatch hits; the `Heuristic` default flip stays an owner decision (F864 evidence).
+
+### R10-WP18 (F862, F980-F981)
+- `SequenceAssembler_Bowtie2RealBinary_R10WP7_Tests`: `FormerlyOpenRows_NowEqualRealBinary` (the rows that differed at freeze time (95 in set D, 8 in set B) now equal the real bowtie2 2.5.2 in every field), `AllFrozenRows_EqualRealBinary` (all 1,130 rows).
+- `SequenceAssembler_Bowtie2RealRepeats_R10WP18_Tests`: `RepeatFamilyReads_EqualRealBinary_AllRows` (1,000 rows of the independent repeat-family corpus `bowtie2_real_repeats_oracle.jsonl`), `Corpus_ContainsManyEqualScoreRepeatHits`.
+- Transcription corpora re-frozen for the seed-hit skip (changed rows only): heuristic, pairs, onemm, nceil, local, local_onemm, local_sat, ungapped, pairs_local, pairs_filtered (`tools/review/oracles/B10/bowtie2_heuristic_oracle.py`, `extend_seeds`).
+Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R10-WP18). The F862 "Open (DOABLE)" line above is superseded.

@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 71 | 71/71 | 71/71 | 71/71 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 74 | 74/74 | 74/74 | 74/74 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 137 | 137/137 | 137/137 | 137/137 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 73 tools
+### Alignment (Seqeron.Mcp.Alignment) — 74 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -217,6 +217,7 @@
 | 71 | `correct_reads_bayes_hammer` | ☑ | ☑ | ☑ |
 | 72 | `align_read_pair` | ☑ | ☑ | ☑ |
 | 73 | `sga_filter_reads` | ☑ | ☑ | ☑ |
+| 74 | `estimate_spades_pair_info` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 137 tools
 

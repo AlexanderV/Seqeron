@@ -949,7 +949,7 @@ class Search:
         nrounds = min(p.rounds, interval)
         st = dict(minsc=minsc, perfect=perfect, rnd=rnd, alns=[], best=None, best2=None, seen=set(),
                   ex_iters=0, ex_dps=0, ex_ugs=0, L=L, read=read, pen_fw=pen_fw, pen_rc=pen_rc, rc=rc(read),
-                  exhausted=False, red_cells=set())
+                  exhausted=False, red_cells=set(), ex_range_fw=[], ex_range_rc=[])
         self.st = st
         done = False
         # ---- exact end-to-end up front
@@ -1266,13 +1266,19 @@ class Search:
         L = st["L"]
         nsm = p.nsm
         maxelt = p.max_iters
-        # prioritizeSATupsRands (seedmms = -1: no covered-range skipping)
+        # prioritizeSATups (seedmms = 0, R10-WP18 / F862): a seed hit inside the extended boundaries of a hit already processed for this read (rank order, same
+        # strand) whose range is at least as large is skipped (nrange--, nelt -= sz); kept hits record their own extended boundaries (seedExRangeFw_/Rc_).
         sat = []
         nelt_total = 0
         for h in hits:
             size = h["hi"] - h["lo"]
+            rng = st["ex_range_fw"] if h["fw"] else st["ex_range_rc"]
+            if any(o <= h["rdoff"] and o + ln >= h["rdoff"] + h["seedlen"] and size <= sz for (o, ln, sz) in rng):
+                continue
             nelt_total += size
             nlex, nrex = self.extend_len(h)
+            if nlex > 0 or nrex > 0:
+                rng.append((h["rdoff"] - (nlex if h["fw"] else nrex), h["seedlen"] + nlex + nrex, size))
             sat.append(dict(h, size=size, nlex=nlex, nrex=nrex))
         sat.sort(key=lambda s: (s["size"], s["lo"], s["offidx"], s["rdoff"], s["seedlen"], 0 if s["fw"] else 1))
         nsmall = sum(1 for s in sat if s["size"] <= nsm)
@@ -1946,7 +1952,7 @@ def init_state(search, read, name, qual, seed_override=None):
     minsc = p.min_score(L)
     st = dict(minsc=minsc, minsc_orig=minsc, perfect=p.perfect(L), rnd=None, alns=[], best=None, best2=None, seen=set(),
               ex_iters=0, ex_dps=0, ex_ugs=0, L=L, read=read, pen_fw=pen_fw, pen_rc=pen_fw[::-1], rc=rc(read),
-              exhausted=False, red_cells=set())
+              exhausted=False, red_cells=set(), ex_range_fw=[], ex_range_rc=[])
     st["seed"] = gen_rand_seed(name, read, qasc, p.global_seed)
     return st
 

@@ -8,7 +8,8 @@ namespace Seqeron.Genomics.Alignment;
 /// (R5-WP1: <see cref="PlacementMode.Local"/> uses the local SSE DP of <c>aligner_swsse_loc_u8.cpp</c> / <c>aligner_swsse_loc_i16.cpp</c>, see
 /// <c>SequenceAssembler.Bowtie2Local.cs</c>): exact and
 /// 1-mismatch end-to-end hits up front, multiseed rounds with <c>-L 22 -i S,1,1.15 -N 0</c> (<c>-L 20 -i S,1,0.75</c> in local mode; <c>SeedAligner::instantiateSeeds</c>),
-/// seed hit ranking (<c>SeedResults::rankSeedHits</c>), range prioritisation and weighted sampling (<c>prioritizeSATupsRands</c>,
+/// seed hit ranking (<c>SeedResults::rankSeedHits</c>), the skip of seed hits covered by the extended boundaries of an earlier hit (<c>prioritizeSATups</c>,
+/// <c>seedExRangeFw_/Rc_</c>; R10-WP18, F862), range prioritisation and weighted sampling (<c>prioritizeSATupsRands</c>,
 /// <c>RowSampler</c>, <c>Random1toN</c>), the extend loop with the <c>-D</c> failure streak, diagonal and cell redundancy, <c>-M</c>
 /// score tightening, and the <c>selectByScore</c> / <c>AlnSetSumm</c> / <c>BowtieMapq2</c> report. The random stream is
 /// <c>RandomSource</c> (<c>random_source.h</c>) seeded per read by <c>genRandSeed</c> (<c>pat.cpp</c>), so the result is deterministic
@@ -432,6 +433,8 @@ public static partial class SequenceAssembler
         public readonly HashSet<long> RedCells = [];
         public int ExIters, ExDps, ExUgs;
         public int NSeeds;
+        /// <summary><c>SwDriver::seedExRangeFw_/Rc_</c> of this read (cleared by <c>nextRead</c>, kept across the re-seed rounds): extended boundaries (5' offset, length, range size) of the seed hits already processed.</summary>
+        public readonly List<(int Off, int Len, int Sz)> ExRangeFw = [], ExRangeRc = [];
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PlacementContext, Bowtie2Index> HeuristicIndices = new();
@@ -892,11 +895,27 @@ public static partial class SequenceAssembler
         st.Pair?.EntryTighten(st, h);
         int L = st.L, maxelt = h.MaxIterations;
         long neltTotal = 0;
+        // prioritizeSATups (seedmms == 0): a seed hit lying inside the extended boundaries of a hit already processed for this read (rank order, same strand),
+        // whose range is at least as large, is skipped (nrange--, nelt -= sz); every kept hit records its own extended boundaries.
+        var kept = new List<HeuristicSeedHit>(hits.Count);
         foreach (var hit in hits)
         {
-            neltTotal += hit.Size;
+            var ranges = hit.Fw ? st.ExRangeFw : st.ExRangeRc;
+            bool skip = false;
+            foreach (var (off, len, sz) in ranges)
+            {
+                if (off <= hit.ReadOffset && off + len >= hit.ReadOffset + hit.SeedLen && hit.Size <= sz) { skip = true; break; }
+            }
+
+            if (skip) continue;
             ExtensionLengths(index, st, hit);
+            if (hit.Left > 0 || hit.Right > 0)
+                ranges.Add((hit.ReadOffset - (hit.Fw ? hit.Left : hit.Right), hit.SeedLen + hit.Left + hit.Right, hit.Size));
+            neltTotal += hit.Size;
+            kept.Add(hit);
         }
+
+        hits = kept;
 
         var sat = hits.OrderBy(s => s.Size).ThenBy(s => s.Lo).ThenBy(s => s.OffIdx).ThenBy(s => s.ReadOffset).ThenBy(s => s.SeedLen)
             .ThenBy(s => s.Fw ? 0 : 1).ToList();

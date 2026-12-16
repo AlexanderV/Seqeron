@@ -48,8 +48,10 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
     private static SpadesSimplificationOptions Options(JsonElement o, bool gapCloserEnabled = true)
     {
         var gc = GapCloser(o.GetProperty("gc"));
+        // DriverIterationSettings = false: the oracle (spades_oracle.py gen9, driver = False) runs the gap closer and the mismatch correction at every k; spades.py's per-k configuration (R10-WP13 F926) is the default
         return new SpadesSimplificationOptions
         {
+            DriverIterationSettings = false,
             CorrectMismatches = o.GetProperty("correctMismatches").GetBoolean(),
             ParallelBulgeRemover = o.GetProperty("parallel").GetBoolean(),
             BulgeBufferSize = o.GetProperty("bufSize").GetInt32(),

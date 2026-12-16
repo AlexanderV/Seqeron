@@ -22,6 +22,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "assemble_de_bruijn_spades",
         "fit_spades_coverage_model",
         "correct_reads_bayes_hammer",
+        "estimate_spades_pair_info",
         "assemble_olc",
         "assemble_string_graph",
         "assembly_stats",

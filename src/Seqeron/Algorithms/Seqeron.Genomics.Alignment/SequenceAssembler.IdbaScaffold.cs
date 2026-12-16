@@ -4,7 +4,17 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="MinPairs">IDBA <c>--min_pairs</c> (default 3): an edge needs at least this many read pairs (<c>FilterEdges(min_pairs, sd × 4)</c>).</param>
 /// <param name="MinContigLength">IDBA <c>--min_contig</c> (default 200): the read aligner indexes only contigs of at least this length and a pair is used only when both contigs are longer than it (<c>r.ref_length &gt; min_contig</c>).</param>
 /// <param name="Alignment">Aligner parameters (<c>--similar</c>, <c>--seed_kmer</c>); null = IDBA defaults. Only <see cref="IdbaCorrectionOptions.Similar"/> and <see cref="IdbaCorrectionOptions.SeedKmerSize"/> are used.</param>
-public sealed record IdbaScaffoldOptions(int MinPairs = 3, int MinContigLength = SequenceAssembler.IdbaDefaultMinContigLength, IdbaCorrectionOptions? Alignment = null)
+/// <param name="MinPairs"><c>--min_pairs</c>.</param>
+/// <param name="MinContigLength"><c>--min_contig</c>.</param>
+/// <param name="Alignment">Read-to-contig alignment options (null = IDBA defaults).</param>
+/// <param name="ThrowOnReferenceUndefinedNormalCdf">
+/// false (default) = a normal-CDF argument that is NaN/±∞/huge (insert-size sd = 0, or |x| &gt; 2.1e6) evaluates to its mathematical limit. true = reproduce the reference's observable
+/// outcome: <c>NormalCDF</c> of <c>basic/math.cpp</c> computes <c>int(x * 1000 + 0.5)</c>, which on x86 is INT_MIN for NaN / out-of-range values, and then reads
+/// <c>normal_cdf_table[INT_MIN]</c> (out of bounds); real <c>idba_ud</c> 1.1.3 ends with a segmentation fault there (6001 error-free pairs of one fixed insert size, sd = 0,
+/// two contigs: crash after "expected coverage"). The scaffolding then throws <see cref="InvalidOperationException"/> instead of returning a result the reference never produces.
+/// </param>
+public sealed record IdbaScaffoldOptions(int MinPairs = 3, int MinContigLength = SequenceAssembler.IdbaDefaultMinContigLength, IdbaCorrectionOptions? Alignment = null,
+    bool ThrowOnReferenceUndefinedNormalCdf = false)
 {
     internal void Validate()
     {
@@ -107,8 +117,8 @@ public static partial class SequenceAssembler
     /// positions in the scaffold paths), <c>FilterEdges(min_pairs, ⌊sd × 4⌋)</c>, <c>ParseEdges</c> (median distance; an edge is dropped when it has fewer than 0.3 × the expected number of pairs
     /// (<c>ExpectedEdges</c>, normal CDF table of <c>math.cpp</c>), a distance &gt; 0.75 × median or &lt; −2 sd − k), <c>RemoveTransitiveConnections</c> (breadth-first search limited to 499 steps) and <c>Assemble</c>
     /// (a vertex is extended while it has exactly one edge and the next vertex has exactly one back edge); the paths of a level are the vertices of the next.
-    /// <b>Not modelled:</b> <c>ParseEdges(is_uneven = true)</c>, <c>AssembleMulti</c>/<c>ExtendPathMulti</c> (never called by <c>idba_ud</c>); a trailing odd read of a library is ignored (the reference pairs it with the
-    /// previous pair's records); a normal-CDF argument that is NaN/∞ (sd = 0, undefined behaviour in the reference) evaluates to its limit.
+    /// <b>Not modelled:</b> <c>ParseEdges(is_uneven = true)</c>, <c>AssembleMulti</c>/<c>ExtendPathMulti</c> (never called by <c>idba_ud</c>). A trailing odd read of a library is ignored exactly as in the reference (<c>AddPairs</c> declares <c>records2</c> inside the loop, the read past the end of the alignment file leaves it empty; opened as text, R10-WP18);
+    /// a normal-CDF argument that is NaN/∞ (sd = 0: the reference reads <c>normal_cdf_table[INT_MIN]</c> and crashes) evaluates to its limit unless <see cref="IdbaScaffoldOptions.ThrowOnReferenceUndefinedNormalCdf"/> is set.
     /// </summary>
     /// <param name="contigs">Contigs of the largest k (<c>contig-maxk.fa</c>, all lengths, in IDBA's output order).</param>
     /// <param name="maxK">The largest k (<c>--maxk</c>): the <c>ScaffoldGraph</c> k-mer size, used only for the <c>−2 sd − k</c> distance bound.</param>
@@ -137,8 +147,11 @@ public static partial class SequenceAssembler
     }
 
     /// <summary><c>NormalCDF</c> of <c>basic/math.cpp</c>: <c>1 − CDF(−x)</c> for x &lt; 0, <c>table[(int)(x × 1000 + 0.5)]</c> below 5, else 1.</summary>
-    internal static double IdbaNormalCdf(double x)
+    internal static double IdbaNormalCdf(double x, bool throwOnUndefined = false)
     {
+        if (throwOnUndefined && !(Math.Abs(x) * 1000 + 0.5 < int.MaxValue))
+            throw new InvalidOperationException(
+                "IDBA NormalCDF argument is NaN or out of range: the reference computes int(x*1000+0.5) = INT_MIN (x86) and reads normal_cdf_table[INT_MIN] (idba_ud 1.1.3 segfaults).");
         if (double.IsNaN(x))
             return 0.5;
         if (x < 0)
@@ -482,7 +495,7 @@ public static partial class SequenceAssembler
                 double expected = i + mean;
                 double left = readLength - expected;
                 double right = Math.Min(len2, (int)(mean + 2 * sd)) - expected;
-                sum += IdbaNormalCdf(right / sd) - IdbaNormalCdf(left / sd);
+                sum += IdbaNormalCdf(right / sd, _o.ThrowOnReferenceUndefinedNormalCdf) - IdbaNormalCdf(left / sd, _o.ThrowOnReferenceUndefinedNormalCdf);
             }
 
             double p = sum / (to - from);
