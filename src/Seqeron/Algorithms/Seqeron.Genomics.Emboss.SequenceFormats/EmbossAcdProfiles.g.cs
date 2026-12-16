@@ -5491,9 +5491,12 @@ public static partial class EmbossAcdProfiles
             N slowalign 48
             N pwmatrix 70
             N pwdnamatrix 110
+            N usermatrix 126
             N pairwisedatafile 128
             N matrix 144
+            N usermamatrix 188
             N dnamatrix 190
+            N umamatrix 206
             N mamatrixfile 208
             N pwgapopen 231
             N pwgapextend 242

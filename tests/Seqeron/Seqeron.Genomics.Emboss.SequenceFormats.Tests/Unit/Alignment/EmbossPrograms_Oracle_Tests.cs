@@ -55,7 +55,23 @@ public class EmbossPrograms_Oracle_Tests
     // the groups of rows of the leftovers of WP112l (B09 WP112n): the minimal reading -squick (acdsquick_<family>) and the variable references of the values (acdvar_<family>); the values of items and the functions @(...) of the ACD expressions (acdfun_<family>, B09 WP112r, R15-12t)
     private static readonly string[] Groups = ["acdsquick", "acdvar", "acdfun"];
 
-    private static bool IsGroupSet(string program) => Groups.Concat(["acdrun"]).Any(g => program.StartsWith(g + "_", StringComparison.Ordinal));
+    // the groups of B09 WP112u (F478 - F480): -help (acdhelp_<family>.u), the prompts (acdprompt_<family>.u) and the attribute values of the ACD files (acdattr_<family>.u); every row holds a synthetic ACD directory (owner decision O-15)
+    private static readonly string[] Wp112uGroups = ["acdhelp", "acdprompt", "acdattr"];
+
+    private static bool IsGroupSet(string program) => Groups.Concat(["acdrun"]).Concat(Wp112uGroups).Any(g => program.StartsWith(g + "_", StringComparison.Ordinal));
+
+    // the rows of a group of B09 WP112u over the sets .u of all families: at least 200 and at least five of every program of every family
+    [TestCaseSource(nameof(Wp112uGroups))]
+    public void Wp112uGroup_HasAtLeast200RowsAndFiveOfEveryProgram(string group)
+    {
+        var perProgram = RowsPerProgram(group, ".u");
+        Assert.That(perProgram.Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
+        foreach (string family in new[] { "sequenceformats", "featuretools", "repeats", "orf", "motifs", "pairwise" })
+        {
+            foreach (string name in EmbossAnyProgramRunner.ProgramNames(family))
+                Assert.That(perProgram.GetValueOrDefault(name), Is.GreaterThanOrEqualTo(5), $"rows of {name} in the group {group}");
+        }
+    }
 
     // the rows of a group of the families run in this test project; the family emma (ProgressiveAlignment.Tests) is run by EmbossEmma_Oracle_Tests
     [TestCaseSource(nameof(Groups))]
@@ -178,6 +194,7 @@ public class EmbossPrograms_Oracle_Tests
         bool wp112r = program.EndsWith(".r", StringComparison.Ordinal);
         bool wp112r2 = program.EndsWith(".r2", StringComparison.Ordinal);
         bool wp112r4 = program.EndsWith(".r4", StringComparison.Ordinal);
+        bool wp112u = program.EndsWith(".u", StringComparison.Ordinal);
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();
         int rows = 0, nonEmpty = 0, died = 0, refused = 0;
@@ -202,6 +219,9 @@ public class EmbossPrograms_Oracle_Tests
             {
                 // the run had its data directory WORK/edata/ (EMBOSS_DATA; the PROSITE programs: scripts/alignment/emboss_prog_oracle_lib.py, run(edata=True))
                 DataDirectory = j.TryGetProperty("edata", out var edata) && edata.ValueKind == JsonValueKind.True ? "edata/" : null,
+                // the sets of B09 WP112u run the program without -auto in front (the arguments are the whole command line) and may give it a standard input
+                AutoByDefault = !(j.TryGetProperty("auto", out var auto) && auto.ValueKind == JsonValueKind.False),
+                Stdin = j.TryGetProperty("stdin", out var stdin) && stdin.ValueKind == JsonValueKind.String ? stdin.GetString() : null,
             };
             try
             {
@@ -249,17 +269,17 @@ public class EmbossPrograms_Oracle_Tests
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(40)));
         // the sets of a group (B09 WP112n, F460 / F461) hold few rows per family: the group as a whole has at least 200 (Group_HasAtLeast200Rows)
-        Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 ? 5 * programs.Count : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
+        Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 || wp112u ? 5 * programs.Count : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
         Assert.That(nonEmpty, Is.GreaterThan(rows / 4), "runs that wrote output");
         if (acdcmd)
         {
-            if (!group && !wp112r && !wp112r2 && !wp112r4)
+            if (!group && !wp112r && !wp112r2 && !wp112r4 && !wp112u)
                 Assert.That(died, Is.GreaterThan(rows / 2), "runs that stop at the command line");
             // every ported program of the family has at least three rows (the runners of the assemblies: EmbossProgramRunner.Programs)
             // the sets of B09 WP112r (.r) hold the 29 programs that got a runner then, those of WP112r2 (.r2) and WP112r4 (.r4) the programs that got one then; the earlier sets the programs that had one
-            var expected = EmbossAnyProgramRunner.ProgramNames(FamilyOf(program)).Where(n => CommandLineProgramsOfWp112r.Contains(n) == wp112r && CommandLineProgramsOfWp112r2.Contains(n) == wp112r2 && CommandLineProgramsOfWp112r4.Contains(n) == wp112r4);
+            var expected = EmbossAnyProgramRunner.ProgramNames(FamilyOf(program)).Where(n => wp112u || (CommandLineProgramsOfWp112r.Contains(n) == wp112r && CommandLineProgramsOfWp112r2.Contains(n) == wp112r2 && CommandLineProgramsOfWp112r4.Contains(n) == wp112r4));
             Assert.That(programs.Keys.OrderBy(n => n, StringComparer.Ordinal), Is.EqualTo(expected.OrderBy(n => n, StringComparer.Ordinal)), "the programs of the family");
-            Assert.That(programs.Values.Min(), Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 ? 5 : 3), "at least three rows of every program: " + string.Join(", ", programs.Where(p => p.Value < 3).Select(p => p.Key)));
+            Assert.That(programs.Values.Min(), Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 || wp112u ? 5 : 3), "at least three rows of every program: " + string.Join(", ", programs.Where(p => p.Value < 3).Select(p => p.Key)));
         }
 
         _ = refused;

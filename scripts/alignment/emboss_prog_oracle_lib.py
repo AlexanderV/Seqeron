@@ -119,9 +119,10 @@ def _outside(work):
     return sorted(os.listdir('/')), sorted(os.listdir(os.path.dirname(work)))
 
 
-def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=False, maskwork=False):
+def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=False, maskwork=False, auto=True, stdin_text=None):
     """runs the program; returns (rc, stdout, stderr, outfiles, hang). timetoday: the value of the EMBOSS variable of that name (HOME = the work directory with a .embossrc that holds `SET timetoday "VALUE"`): the date of the run and seed 0.
     maskwork: the work directory is replaced by <WORK> in the output (a configuration file the program names in a message: HOME = the work directory and, with EMBOSSRC, one of its subdirectories)
+    auto: the program is started as `prog -auto <args>` (False: the arguments are the whole command line: B09 WP112u, -help / -noauto / prompts); stdin_text: the standard input of the run (None: empty)
     edata: the run has the data directory WORK/edata/ (EMBOSS_DATA; its subdirectory PROSITE exists) and no PROSITE data of the installation; the work directory is cut from the paths of the output"""
     refuse_unsafe(args)
     outside = _outside(work)
@@ -145,9 +146,9 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
     def limit():
         resource.setrlimit(resource.RLIMIT_FSIZE, (8 << 20, 8 << 20))
     hang = False
-    proc = subprocess.Popen(launcher(prog, edata) + ['-auto'] + args, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, preexec_fn=limit, env=env)
+    proc = subprocess.Popen(launcher(prog, edata) + (['-auto'] if auto else []) + args, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE, preexec_fn=limit, env=env)
     try:
-        outb, errb = proc.communicate(timeout=timeout)
+        outb, errb = proc.communicate(input=None if stdin_text is None else stdin_text.encode('latin-1'), timeout=timeout)
         rc = proc.returncode
         if rc in (-25, -11, -6):
             hang = rc == -25
@@ -176,7 +177,7 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
     return rc, out, err, outfiles, hang
 
 
-def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False):
+def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False, auto=True, stdin_text=None):
     """True when the run reads or writes invalid memory (valgrind -q reports an error): such a run has no defined result and is refused by the port"""
     valgrind = shutil.which('valgrind')
     if not valgrind:
@@ -190,7 +191,7 @@ def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False):
             os.makedirs(os.path.join(work, os.path.dirname(k)), exist_ok=True)
         open(os.path.join(work, k), 'w', newline='\n', encoding='latin-1').write(v)
     try:
-        vg = subprocess.run([valgrind, '-q', '--error-exitcode=99', prog, '-auto'] + args, cwd=work, capture_output=True, timeout=120, env=env, stdin=subprocess.DEVNULL)
+        vg = subprocess.run([valgrind, '-q', '--error-exitcode=99', prog] + (['-auto'] if auto else []) + args, cwd=work, capture_output=True, timeout=120, env=env, stdin=subprocess.DEVNULL if stdin_text is None else None, input=None if stdin_text is None else stdin_text.encode('latin-1'))
     except subprocess.TimeoutExpired:
         raise TimeoutError('valgrind did not finish: the row is dropped (a slow machine must not make a refusal)')
     if tolerate_underflow:
@@ -278,6 +279,11 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 if not os.path.exists(os.path.join(alias, extra['clustalw_link'])):
                     os.symlink(shutil.which('clustalw'), os.path.join(alias, extra['clustalw_link']))
                 env['PATH'] = alias + os.pathsep + env['PATH']
+            if extra.get('acdroot'):                                       # B09 WP112u: the ACD files of the run are the files acd/<program>.acd of the row (EMBOSS_ACDROOT = the relative directory acd/)
+                env['EMBOSS_ACDROOT'] = 'acd/'
+            ukw = {'auto': extra.get('auto', True), 'stdin_text': extra.get('stdin')}
+            R = lambda *a, **k: run(*a, **k, **ukw)
+            VB = lambda *a, **k: valgrind_bad(*a, **k, **ukw)
             maskwork = bool(extra.get('rc_home'))                      # the configuration files of the run: $HOME/.embossrc (HOME = the work directory), $EMBOSSRC/.embossrc (a subdirectory of it), EMBOSS_RCHOME
             if maskwork:
                 env['HOME'] = work
@@ -285,8 +291,8 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                     env['EMBOSSRC'] = os.path.join(work, extra['rc_dir'])
                 if 'rchome_env' in extra:
                     env['EMBOSS_RCHOME'] = extra['rchome_env']
-            rc, o, e, outfiles, hang = run(rbin, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
-            rc2, o2, e2, outfiles2, hang2 = run(rbin, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+            rc, o, e, outfiles, hang = R(rbin, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+            rc2, o2, e2, outfiles2, hang2 = R(rbin, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
             if hang and rc == -9:
                 print('row', len(rows), 'timed out: dropped', args, file=sys.stderr)       # slow rather than defined (e.g. the 28 s of an NCBI header with two barred tokens): no row
                 continue
@@ -295,7 +301,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 print('row', len(rows), 'not deterministic: dropped', args, file=sys.stderr)
                 continue
             try:
-                vgbad = extra.get('vg') and rc >= 0 and not hang and valgrind_bad(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                vgbad = extra.get('vg') and rc >= 0 and not hang and VB(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
             except TimeoutError as ex:
                 print('row', len(rows), ex, args, file=sys.stderr)
                 continue
@@ -304,7 +310,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 continue                                                            # a run that differs from its twin and reads valid memory only is not an oracle value
             if rc == -11 and not hang and extra.get('vg') and os.environ.get('VG_CONFIRM_SIGNAL', '1') == '1':
                 try:
-                    confirmed = valgrind_bad(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                    confirmed = VB(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
                 except TimeoutError as ex:
                     print('row', len(rows), ex, args, file=sys.stderr)
                     continue
@@ -317,7 +323,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 logfile = os.path.join(d, 'beyond.log')
                 if os.path.exists(logfile):
                     os.remove(logfile)
-                run(rbin, args, files, work, env=dict(env, STRBEYOND_LOG=logfile), timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+                R(rbin, args, files, work, env=dict(env, STRBEYOND_LOG=logfile), timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
                 if os.path.exists(logfile):
                     vgbad = True
             if vgbad:
