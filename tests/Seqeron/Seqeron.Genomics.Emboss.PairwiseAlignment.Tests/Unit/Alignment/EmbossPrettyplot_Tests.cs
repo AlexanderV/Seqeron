@@ -132,8 +132,10 @@ public class EmbossPrettyplot_Tests
     }
 
     [Test]
-    public void PlplotDevice_IsRefused()
+    public void PlplotDevice_WithoutTheHersheyFontFiles_NamesTheOwnerDecision()
     {
-        Assert.Throws<InvalidOperationException>(() => Run(["-sequences", "in.fa", "-graph", "png"]));
+        // B09 WP112c: the plplot devices are ported; the Hershey font files are third-party data (owner decision O-16) that the files of the run must hold
+        var e = Assert.Throws<NotSupportedException>(() => Run(["-sequences", "in.fa", "-graph", "png"]));
+        Assert.That(e!.Message, Does.Contain("O-16"));
     }
 }

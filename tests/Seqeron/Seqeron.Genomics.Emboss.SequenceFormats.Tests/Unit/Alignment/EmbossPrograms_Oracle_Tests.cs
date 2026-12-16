@@ -205,6 +205,74 @@ public class EmbossPrograms_Oracle_Tests
             Assert.That(perProgram.GetValueOrDefault(name), Is.GreaterThanOrEqualTo(5), $"rows of {name} in the group {group}");
     }
 
+    // B09 WP112c (F482 - F486, R15-12c): the plplot output devices of the graph programs (-graph / -xygraph / -plot), the sets <program>.plot: every row names one device; the canonical device of a spelling (the aliases of the table graphType of ajgraph.c)
+    private static readonly Dictionary<string, string> PlotDevices = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ps"] = "ps", ["postscript"] = "ps", ["cps"] = "cps", ["colourps"] = "cps", ["hpgl"] = "hpgl", ["hp7470"] = "hp7470", ["hp7580"] = "hp7580", ["meta"] = "meta", ["x11"] = "x11", ["xwindows"] = "x11",
+        ["tek"] = "tek", ["tek4107t"] = "tek", ["tekt"] = "tekt", ["tektronics"] = "tekt", ["xterm"] = "xterm", ["png"] = "png", ["gif"] = "gif", ["pdf"] = "pdf", ["svg"] = "svg",
+    };
+
+    private static readonly string[] PlotPrograms = ["tcode", "plotorf", "prettyplot", "dottup", "dotpath", "polydot", "dotmatcher", "plotcon"];
+
+    // the families of the programs of the sets .plot (the assemblies of the programs)
+    private static readonly Dictionary<string, string[]> PlotFamilies = new()
+    {
+        ["repeats"] = ["dottup", "dotpath", "polydot"], ["orf"] = ["tcode", "plotorf"], ["pairwise"] = ["prettyplot", "dotmatcher", "plotcon"],
+    };
+
+    // the rows of the sets .plot per canonical device: [program][device] = number of rows
+    private static Dictionary<string, Dictionary<string, int>> PlotRowsPerDevice()
+    {
+        var result = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        foreach (string program in PlotPrograms)
+        {
+            var perDevice = new Dictionary<string, int>(StringComparer.Ordinal);
+            string resource = $"Seqeron.Genomics.Tests.TestData.Alignment.{Prefix}{program}.plot{Suffix}";
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource) ?? throw new InvalidOperationException($"Embedded oracle '{resource}' not found.");
+            using var reader = new StreamReader(new GZipStream(stream, CompressionMode.Decompress));
+            while (reader.ReadLine() is { } line)
+            {
+                var args = JsonDocument.Parse(line).RootElement.GetProperty("args").EnumerateArray().Select(x => x.GetString()!).ToList();
+                int at = args.FindIndex(a => a == "-graph" || a == "-xygraph");
+                if (at >= 0 && at + 1 < args.Count && PlotDevices.TryGetValue(args[at + 1], out string? device))
+                    perDevice[device] = perDevice.GetValueOrDefault(device) + 1;
+            }
+
+            result[program] = perDevice;
+        }
+
+        return result;
+    }
+
+    // every program of the plot sets has at least five rows of every device the installed library lists, and every family at least 200 rows
+    [Test]
+    public void PlotSets_HaveFiveRowsOfEveryDeviceAndTwoHundredPerFamily()
+    {
+        var rows = PlotRowsPerDevice();
+        foreach (string program in PlotPrograms)
+        {
+            foreach (string device in PlotDevices.Values.Distinct())
+                Assert.That(rows[program].GetValueOrDefault(device), Is.GreaterThanOrEqualTo(5), $"rows of {program} with the device {device}");
+        }
+
+        foreach (var (family, members) in PlotFamilies)
+            Assert.That(members.Sum(m => rows[m].Values.Sum()), Is.GreaterThanOrEqualTo(200), $"the rows of the family {family}");
+    }
+
+    // the Hershey font files of the installed plplot library (owner decision O-16: they are third-party data and are not part of the repository); the rows of the plot sets draw text with them
+    private const string InstalledFontDirectory = "/usr/share/EMBOSS";
+
+    private static void AddInstalledFontFiles(Dictionary<string, string> files)
+    {
+        foreach (string name in new[] { "plxtnd5.fnt", "plstnd5.fnt" })
+        {
+            string path = Path.Combine(InstalledFontDirectory, name);
+            if (!File.Exists(path))
+                Assert.Ignore($"The installation of the reference programs ({InstalledFontDirectory}) is not on this machine: the Hershey font files of the plplot library are third-party data that is not part of the repository (owner decision O-16), the rows of this set need them.");
+            files[name] = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path));
+        }
+    }
+
     // the family of a set name: acdcmd_<family> or acdcmd_<family>.r
     private static string FamilyOf(string program) => program[(program.IndexOf('_', StringComparison.Ordinal) + 1)..].Split('.')[0];
 
@@ -220,6 +288,7 @@ public class EmbossPrograms_Oracle_Tests
         bool wp112r2 = program.EndsWith(".r2", StringComparison.Ordinal);
         bool wp112r4 = program.EndsWith(".r4", StringComparison.Ordinal);
         bool wp112u = program.EndsWith(".u", StringComparison.Ordinal);
+        bool plot = program.Contains(".plot", StringComparison.Ordinal);
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();
         int rows = 0, nonEmpty = 0, died = 0, refused = 0;
@@ -233,6 +302,8 @@ public class EmbossPrograms_Oracle_Tests
             var files = new Dictionary<string, string>();
             foreach (var p in j.GetProperty("files").EnumerateObject())
                 files[p.Name] = p.Value.GetString()!;
+            if (plot)
+                AddInstalledFontFiles(files);
             bool real = j.TryGetProperty("real", out var realFlag) && realFlag.ValueKind == JsonValueKind.True;
             if (real)
                 AddInstalledAcdFiles(files, program.StartsWith("acdreal_", StringComparison.Ordinal) ? j.GetProperty("prog").GetString()! : program.Split('.')[0]);
@@ -250,6 +321,8 @@ public class EmbossPrograms_Oracle_Tests
                 // the sets of B09 WP112u run the program without -auto in front (the arguments are the whole command line) and may give it a standard input
                 AutoByDefault = !(j.TryGetProperty("auto", out var auto) && auto.ValueKind == JsonValueKind.False),
                 Stdin = j.TryGetProperty("stdin", out var stdin) && stdin.ValueKind == JsonValueKind.String ? stdin.GetString() : null,
+                // the x11 device opens a window of the display of the run (B09 WP112c: the rows with a display ran on a virtual X display)
+                Display = j.TryGetProperty("display", out var display) && display.ValueKind == JsonValueKind.True ? ":99" : null,
             };
             try
             {
@@ -299,7 +372,7 @@ public class EmbossPrograms_Oracle_Tests
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(40)));
         // the sets of a group (B09 WP112n, F460 / F461) hold few rows per family: the group as a whole has at least 200 (Group_HasAtLeast200Rows)
-        Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 || wp112u ? 5 * programs.Count : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
+        Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 || wp112u ? 5 * programs.Count : plot ? 100 : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
         Assert.That(nonEmpty, Is.GreaterThan(rows / 4), "runs that wrote output");
         if (acdcmd)
         {
