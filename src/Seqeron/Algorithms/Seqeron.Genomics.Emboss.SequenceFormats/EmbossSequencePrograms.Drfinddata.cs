@@ -57,6 +57,9 @@ public static partial class EmbossSequencePrograms
         string name = "";
         try
         {
+            var names = ReadConfiguration(files, ctx, false, out var configDied);          // ajNamInit: the configuration files are read (and their messages printed) before the ACD file
+            if (names is null)
+                return configDied!;
             string query = a.String("query", "");
             string? outfile = a.Raw("outfile");
             bool subclasses = a.Bool("subclasses", true);
@@ -125,7 +128,7 @@ public static partial class EmbossSequencePrograms
                 }
             }
 
-            return EmbossProgramBase.TextOutcome(name, sb.ToString(), EmbossRunResult.Join(messages));
+            return EmbossProgramBase.TextOutcome(name, sb.ToString(), EmbossRunResult.Join(ctx.Messages.Concat(messages)));
         }
         catch (EmbossAcdDieException e)
         {

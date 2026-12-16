@@ -33,7 +33,7 @@ public static partial class EmbossSequencePrograms
     private sealed record DbDetails(string Type, bool Id, bool Qry, bool All, string Comment, string Release, string Methods, string Defined);
 
     // ajNamDbDetails
-    private static DbDetails? DatabaseDetails(EmbossNames names, string name)
+    private static DbDetails? DatabaseDetails(EmbossNames names, string name, EmbossFeatureReadContext ctx)
     {
         var db = names.Database(name);
         if (db is null)
@@ -89,17 +89,23 @@ public static partial class EmbossSequencePrograms
         }
 
         if (type.Length == 0)
-            throw new NotSupportedException("A database definition without a type (a user definition) is not read by this port.");
+        {
+            ctx.Warn($"Bad database definition for {name}: No type. 'P' assumed");
+            type = "P";
+        }
+
+        if (!id && !qry && !all)
+            ctx.Warn($"Bad database definition for {name}: No method(s) for access");
         return new DbDetails(type, id, qry, all, comment, release, methods.ToString(), db.Defined);
     }
 
-    // the SERVER definitions of emboss.standard
-    private static readonly string[] ServerNames = ["srs", "dkfz", "ensembl", "ensemblgenomes", "das", "biomart", "mrs", "mrs4", "mrs3", "entrez", "ebeye", "wsdbfetch", "dbfetch"];
-
-    private static void RequireStandardConfiguration(IReadOnlyDictionary<string, string> files)
+    // ajNamInit: the configuration of the run (emboss.standard, the user's .embossrc files) is read before the ACD file; its messages come first and its errors stop the program
+    private static EmbossNames? ReadConfiguration(IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext ctx, bool validate, out EmbossRunResult? died)
     {
-        if (files.ContainsKey(".embossrc") || files.ContainsKey("emboss.default"))
-            throw new NotSupportedException("The databases of a user configuration file (.embossrc) are not read by dbtell / showdb of this port: it reports the standard definitions of the installation (the validation and the access method tables of the user-defined types are not ported).");
+        var names = EmbossConfigurationFiles.Read(files, EmbossRunEnvironment.Current, validate);
+        ctx.Messages.AddRange(names.Messages);
+        died = names.ErrorCount > 0 ? EmbossProgramBase.Died(ctx, new EmbossAcdDieException(["Died: Error(s) in configuration files"])) : null;
+        return died is null ? names : null;
     }
 
     // the output file the item opened (EmbossOutPath.OpenOutfile: the directory qualifier is in front of a name without one): stdout, or a named file
@@ -114,24 +120,25 @@ public static partial class EmbossSequencePrograms
         var ctx = EmbossProgramBase.Context("dbtell");
         try
         {
-            RequireStandardConfiguration(files);
+            var names = ReadConfiguration(files, ctx, false, out var died);
+            if (names is null)
+                return died!;
             string dbname = a.String("database", "");
             string svrname = a.String("server", "");
             bool verbose = a.Bool("full", false);
             string outfile = EmbossOutPath.OpenOutfile(a, "outfile", "stdout", files);            // acdSetOutfile: the file is opened with the item (errors 2, 20, 21 of fopen)
-            var names = EmbossNames.ParseWithStandard(null, null);
             string truedb = dbname;
             names.AliasDatabase(ref truedb);
             truedb = truedb.ToLowerInvariant();
             bool isalias = dbname != truedb;
             var sb = new StringBuilder();
-            string stderr = "";
-            // ajNamDbDetailsSvr: a server the configuration does not define is an error, and the database is then looked for in the catalogue; the databases of a defined server come from the network
-            if (svrname.Length > 0 && ServerNames.Contains(svrname, StringComparer.OrdinalIgnoreCase))
-                throw new NotSupportedException("The databases of a server (-server) are not read by this port (the server definitions list their databases from the network).");
-            var details = svrname.Length > 0 ? null : DatabaseDetails(names, truedb);
+            // ajNamDbDetailsSvr: a server the configuration does not define is an error and the database is then looked for in the catalogue; the databases of a defined server are those of its cache file (server.NAME of the installation), which this port does not read (row A5-8c3h-svr)
+            if (svrname.Length > 0 && names.IsServerName(svrname))
+                throw new NotSupportedException("The databases of a defined server (-server) are read from its cache file of the installation (server.NAME), which this port does not read.");
+            var details = svrname.Length > 0 ? null : DatabaseDetails(names, truedb, ctx);
             if (svrname.Length > 0)
-                stderr = $"Error: Server '{svrname}' not found, unable to search for database '{truedb}'\n";
+                ctx.Messages.Add($"Error: Server '{svrname}' not found, unable to search for database '{truedb}'");
+            string stderr = EmbossRunResult.Join(ctx.Messages);
             if (details is not null)
             {
                 var db = names.Database(truedb)!;
@@ -191,6 +198,41 @@ public static partial class EmbossSequencePrograms
         return (sb.ToString(), 0);
     }
 
+    // ajListSort of showdb: qsort (the merge sort of the C library) with showdbDBSortDefined, which reads the details of both databases at every comparison; a badly defined database therefore repeats its warnings as often as it is compared
+    private static void SortComparisons(EmbossNames names, IReadOnlyList<string> definitionOrder, EmbossFeatureReadContext ctx)
+    {
+        int Compare(string x, string y)
+        {
+            var d1 = DatabaseDetails(names, x, ctx);
+            var d2 = d1 is null ? null : DatabaseDetails(names, y, ctx);
+            if (d1 is not null && d2 is not null && string.CompareOrdinal(d1.Defined, d2.Defined) is var c and not 0)
+                return c;
+            return string.CompareOrdinal(x, y);
+        }
+
+        void Merge(string[] b, int start, int n, string[] tmp)
+        {
+            if (n <= 1)
+                return;
+            int n1 = n / 2, n2 = n - n1;
+            Merge(b, start, n1, tmp);
+            Merge(b, start + n1, n2, tmp);
+            int i1 = start, i2 = start + n1, e1 = start + n1, e2 = start + n, t = 0;
+            while (i1 < e1 && i2 < e2)
+                tmp[t++] = Compare(b[i1], b[i2]) <= 0 ? b[i1++] : b[i2++];
+            while (i1 < e1)
+                tmp[t++] = b[i1++];
+            Array.Copy(tmp, 0, b, start, t);       // the rest of the second run is in place already
+        }
+
+        var order = definitionOrder.ToArray();            // ajNamListListDatabases has sorted the names (ajStrVcmp) before showdb sorts them again
+        Array.Sort(order, StringComparer.Ordinal);
+        Merge(order, 0, order.Length, new string[order.Length]);
+    }
+
+    // showdbGetAliases: the names of the aliases of the database joined by ',' ('-' without one)
+    private static string AliasesText(EmbossNames names, string name) => names.FindAliases(name) is { Count: > 0 } list ? string.Join(',', list) : "-";
+
     private static (string Text, int Count) ShowdbFields(EmbossDatabase db)
     {
         string fields = ShowdbList(db, "field").Text;
@@ -215,9 +257,7 @@ public static partial class EmbossSequencePrograms
         if (fields.Length == 0)
         {
             if (hasid)
-                fields = hasacc ? "id,acc" : "id";
-            else
-                fields = "-";
+                fields = hasacc ? "id,acc" : "-";      // showdbGetFields: the 'else if (hasacc)' of the source is unreachable; without 'id' the text stays empty
         }
         else
         {
@@ -254,7 +294,9 @@ public static partial class EmbossSequencePrograms
         var ctx = EmbossProgramBase.Context("showdb");
         try
         {
-            RequireStandardConfiguration(files);
+            var names = ReadConfiguration(files, ctx, true, out var died);
+            if (names is null)
+                return died!;
             string onedb = a.String("database", "");
             string outfile = EmbossOutPath.OpenOutfile(a, "outfile", "stdout", files);            // acdSetOutfile: the file is opened with the item (errors 2, 20, 21 of fopen)
             bool html = a.Bool("html", false);
@@ -271,10 +313,11 @@ public static partial class EmbossSequencePrograms
 
             if (!doaccess)
                 doid = doqry = doall = false;
-            var names = EmbossNames.ParseWithStandard(null, null);
             var sb = new StringBuilder();
             if (html)
                 sb.Append("<table border cellpadding=4 bgcolor=\"#FFFFF0\">\n");
+            // ajNamDbDetails empties the comment string with ajStrDelStatic, which leaves a string that was never assigned NULL: showdb prints '-' for the comment only until a database with a comment was read (the width pass reads every database)
+            bool commentNull = onedb.Length > 0 || !names.DatabaseNames().Any(n => names.Database(n)!.Get("comment") is { Length: > 0 });
             int maxname = 14, maxmethod = 6, maxfield = 6, maxalias = 7, maxexample = 8, maxtax = 6, maxtype = 4, maxdefined = 7, maxrelease = 7;
             void Width(string name, DbDetails d)
             {
@@ -287,7 +330,7 @@ public static partial class EmbossSequencePrograms
                 if (dofields)
                     maxfield = Math.Max(maxfield, ShowdbFields(db).Text.Length);
                 if (doaliases)
-                    maxalias = Math.Max(maxalias, 1);
+                    maxalias = Math.Max(maxalias, AliasesText(names, name).Length);
                 if (doexamples)
                     maxexample = Math.Max(maxexample, ShowdbExamples(db).Text.Length);
                 if (dotaxons)
@@ -397,9 +440,9 @@ public static partial class EmbossSequencePrograms
                 {
                     sb.Append(html ? "<td>" : "");
                     if (donumaliases)
-                        sb.Append("0".PadLeft(7)).Append(' ');
+                        sb.Append(names.FindAliases(name).Count.ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(7)).Append(' ');
                     if (doaliases)
-                        sb.Append("-".PadRight(maxalias)).Append(' ');
+                        sb.Append(AliasesText(names, name).PadRight(maxalias)).Append(' ');
                     sb.Append(html ? "</td>" : "");
                 }
 
@@ -419,13 +462,13 @@ public static partial class EmbossSequencePrograms
                 if (dorelease)
                     sb.Append(html ? "<td>" : "").Append(d.Release.PadRight(maxrelease)).Append(' ').Append(html ? "</td>" : "");
                 if (docomment)
-                    sb.Append(html ? "<td>" : "").Append(d.Comment.Length > 0 ? d.Comment : "").Append(html ? "</td>" : "");
+                    sb.Append(html ? "<td>" : "").Append(d.Comment.Length > 0 ? d.Comment : commentNull ? "-" : "").Append(html ? "</td>" : "");
                 sb.Append(html ? "</tr>\n" : "\n");
             }
 
             if (onedb.Length > 0)
             {
-                var d = DatabaseDetails(names, onedb);
+                var d = DatabaseDetails(names, onedb, ctx);
                 if (d is null)
                 {
                     var fatal = EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in showdb.c at line 244:\nThe database '" + onedb + "' does not exist");
@@ -441,6 +484,7 @@ public static partial class EmbossSequencePrograms
             else
             {
                 var list = names.DatabaseNames();
+                SortComparisons(names, list, ctx);
                 list.Sort((x, y) =>
                 {
                     int c = string.CompareOrdinal(names.Database(x)!.Defined, names.Database(y)!.Defined);
@@ -448,7 +492,7 @@ public static partial class EmbossSequencePrograms
                 });
                 bool Selected(DbDetails d) => !(!showstandard && d.Defined == "standard") && !(!showuser && d.Defined == "user") && !(!showinclude && d.Defined is not ("user" or "standard"));
                 foreach (string n in list)
-                    if (DatabaseDetails(names, n) is { } d && Selected(d))
+                    if (DatabaseDetails(names, n, ctx) is { } d && Selected(d))
                         Width(n, d);
                 if (doheader)
                     Head();
@@ -457,7 +501,7 @@ public static partial class EmbossSequencePrograms
                 {
                     foreach (string n in list)
                     {
-                        var d = DatabaseDetails(names, n)!;
+                        var d = DatabaseDetails(names, n, ctx)!;
                         if (!Selected(d) || !show || done.Contains(n) || !match(d.Type))
                             continue;
                         Row(n, d);
@@ -479,7 +523,7 @@ public static partial class EmbossSequencePrograms
 
             if (html)
                 sb.Append("</table>\n");
-            return WriteOutfile(outfile, sb.ToString());
+            return WriteOutfile(outfile, sb.ToString(), EmbossRunResult.Join(ctx.Messages));
         }
         catch (EmbossAcdDieException e)
         {
