@@ -751,7 +751,7 @@ class ScaffoldingChooser:
             for d, w in hist:
                 dist_ += d * w
                 sm += w
-            gap = int(m_round(dist_ / sm)) if sm != 0 else int(m_round(float('nan'))) if False else _mean_nan(dist_, sm)
+            gap = int(m_round(dist_ / sm))
             if GR(self.relative_cutoff, 0.0):
                 iw = self.count_ideal(path, e, gap)
                 if LS(s / iw, self.relative_cutoff):
@@ -772,6 +772,98 @@ class ScaffoldingChooser:
 def _mean_nan(dist_, sm):
     # (int) round(nan) in C++ is undefined; with a positive cl threshold (0 here) an empty histogram is skipped earlier, with cl_threshold == 0 the point list is non-empty
     raise AssertionError('empty histogram')
+
+
+# ---------------------------------------------------------------- gap analyzers (gap_analyzer.cpp)
+class HammingGapAnalyzer:
+    MIN_OVERLAP_COEFF = 0.05
+
+    def __init__(self, g, min_gap_score, short_overlap, basic_overlap_length):
+        self.g, self.min_gap_score, self.short, self.basic = g, min_gap_score, short_overlap, basic_overlap_length
+
+    def fix_gap(self, left, right, est):
+        g = self.g
+        max_overlap = self.basic
+        if est < 0:
+            max_overlap -= est
+        max_overlap = min(max_overlap, g.k + min(g.length(left), g.length(right)))
+        best = self.min_gap_score
+        fixed = INVALID_GAP
+        min_overlap = 1
+        if est < 0:
+            min_overlap = max(min_overlap, int(m_round(self.MIN_OVERLAP_COEFF * float(-est))))
+        ls, rs = g.seq[left], g.seq[right]
+        l = max_overlap
+        while l >= min_overlap:
+            a, b = ls[g.length(left) + g.k - l:], rs[:l]
+            score = 1.0 - float(sum(1 for x, y in zip(a, b) if x != y)) / float(l)
+            if GR(score, best):
+                best = score
+                fixed = -l
+            if l == self.short and fixed != INVALID_GAP:
+                break
+            l -= 1
+        if fixed != INVALID_GAP:
+            return (fixed, 0, 0)
+        return None
+
+
+class LAGapAnalyzer:
+    IDENTITY_RATIO, ESTIMATED_GAP_MULTIPLIER, GAP_ADDITIONAL = 0.9, 2.0, 30
+
+    def __init__(self, g, min_la_length, flank_mult, flank_add):
+        self.g, self.min_la, self.flank_mult, self.flank_add = g, min_la_length, flank_mult, flank_add
+
+    def fix_gap(self, left, right, est):
+        import spades_ssw_oracle as ssw
+        g = self.g
+        est_overlap = abs(est) if est < 0 else 0
+        flank = int(m_round(float(est_overlap) * self.ESTIMATED_GAP_MULTIPLIER)) + self.GAP_ADDITIONAL
+        s1, s2 = g.seq[left], g.seq[right]
+        start1 = 0 if flank > len(s1) else len(s1) - flank
+        end2 = len(s2) if flank > len(s2) else flank
+        al = ssw.align(s1[start1:], s2[:end2])
+        if al is None:
+            size = 0
+            r1 = r2 = (0, 0)
+            match = 0
+        else:
+            r1 = (al['query_begin'] + start1, al['query_end'] + 1 + start1)
+            r2 = (al['ref_begin'], al['ref_end'] + 1)
+            match = al['matches']
+            size = max(r1[1] - r1[0], r2[1] - r2[0])
+        if size < self.min_la:
+            return None
+        max_flank = max(r2[0], g.length(left) + g.k - r1[1])
+        if int(m_round(float(max_flank) * self.flank_mult)) + self.flank_add > size:
+            return None
+        identity = 0.0 if match == 0 else float(match) / float(size)
+        if LS(identity, self.IDENTITY_RATIO):
+            return None
+        if r1[1] <= g.k or r2[0] >= g.length(right):
+            return None
+        return (-(r2[1] - r2[0]), g.length(left) + g.k - r1[1], r2[0])
+
+
+class CompositeGapAnalyzer:
+    def __init__(self, g, joiners, may_overlap, must_overlap, artificial_gap):
+        self.g, self.joiners, self.may, self.must, self.artificial = g, joiners, may_overlap, must_overlap, artificial_gap
+
+    def fix_gap(self, left, right, est):
+        if est > self.may:
+            return (est, 0, 0)
+        for j in self.joiners:
+            r = j.fix_gap(left, right, est)
+            if r is not None:
+                return r
+        if est < self.must:
+            return None
+        return (max(est, self.artificial), 0, 0)
+
+
+def make_gap_analyzer(g, is_var, read_length):
+    joiners = [LAGapAnalyzer(g, 10, 0.5, 5), HammingGapAnalyzer(g, 0.7, 6, int(2.0) * read_length)]
+    return CompositeGapAnalyzer(g, joiners, int(m_round(1.0 * is_var)), int(m_round(-3.0 * is_var)), 10)
 
 
 # ---------------------------------------------------------------- loop resolution
@@ -1746,7 +1838,7 @@ def launch(case, opts=None):
         basic.append(SimpleExtender(g, cm, ch, False, clus.is_max, 0.5))
         if opts['scaffolding']:
             sch = ScaffoldingChooser(g, scf, 0.0, 3.0)
-            scaff.append(ScaffoldingExtender(g, cm, sch, opts['gap_analyzer'](g, scf) if 'gap_analyzer' in opts else None, scf.is_max, False, opts['avoid_rc']))
+            scaff.append(ScaffoldingExtender(g, cm, sch, make_gap_analyzer(g, scf.is_var, case['readLengthMax']), scf.is_max, False, opts['avoid_rc']))
         lp = PathCoverWeightCounter(g, clus, GlobalIdeal(g, clus, lib_cov), True, 0.1)
         loops.append(SimpleExtender(g, cm, SimpleChooser(g, lp, 0.5, 1.5), True, clus.is_max, 0.5))
     comp = Composite(g, cm, basic + scaff + loops)
@@ -1797,7 +1889,7 @@ def case_from_cache(path):
     for out, li in zip(d['outs'], d['libs']):
         est = li['est']
         libs.append(dict(est=est, readLength=100, nucl=li['nucl'], clustered=out['clustered'], scaffolding=out['scaffolding']))
-    return dict(k=d['k'], seqs=d['seqs'], covs=d['covs'], libs=libs)
+    return dict(k=d['k'], seqs=d['seqs'], covs=d['covs'], libs=libs, readLengthMax=100)
 
 
 if __name__ == '__main__':
@@ -1812,7 +1904,7 @@ if __name__ == '__main__':
         case = case_from_cache(os.path.join(cache, f'{i}.json'))
         for l in case['libs']:
             l['readLength'] = r['readLength']
-        res = launch(case, dict(scaffolding=False))
+        res = launch(case)
         got = sorted(canon(s) for s in res['contigs'])
         want = sorted(canon(s) for s in r['contigs'])
         same = got == want
