@@ -326,6 +326,26 @@ public class TraverseLongOutcomeTests
         TestContext.Out.WriteLine("T15: " + string.Join("; ", table));
     }
 
+    [Test]
+    public void APositionJustAboveN_AtALeafThatIsNotScanned_IsRefusedAtThatLeaf()
+    {
+        // a leaf that is a child of the root is not part of any scan, so the check at the leaf is the only one before the sums: 'c' occurs once
+        string text = new string('a', 20) + "c" + new string('a', 20);
+        int n = text.Length;
+        byte[] image = SesaTestFile.Image(LcpChildCase.Of(text));
+        long sa = SesaTestFile.Section(image, SesaFormat.KindSa).Offset;
+        int rank = Enumerable.Range(0, n + 1).First(r => BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan((int)sa + (4 * r))) == 20);
+        SetI32(image, sa + (4 * rank), n + 1);
+        SesaTestFile.Reseal(image);
+        long fullEvents;
+        using (EsaSuffixTree cleanTree = SesaTestFile.FileTree(text, longEntry: true)) fullEvents = FullEvents(cleanTree);
+        using var dir = new TempDir();
+        using EsaSuffixTree tree = SesaTestFile.OpenImage(dir, image);
+        var (k64, c64, _) = Outcome64(tree);
+        Assert.That(k64, Is.EqualTo("refused"));
+        Assert.That(c64, Is.LessThan(fullEvents), "refused where the leaf is read, not at the end of the walk");
+    }
+
     // ------------------------------------------------------------------------------------------------ the stack (T14)
 
     private static (long Peak, EventStats Stats) PeakFrames(string text)
