@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpadesPairInfo",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L114",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L120",
   "description": "The PairInfoCount stage of SPAdes (late_pair_info_count) on the final graph of assemble_de_bruijn_spades: per paired-end library both mates are mapped on the edges (BasicSequenceMapper), the insert size is estimated from the pairs lying on one edge >= max(min_edge_length_for_is_count, N50 of the edges) (mean/deviation, median/MAD, 80 % interval, histogram = final.lib_data) and the raw paired index (read distance = mean insert size - |read2| + end2 - start1 + mapped1.start - mapped2.end, filtered by raw_filter_threshold, stored with the conjugate points) is returned. Verified against the insert size block of real spades 3.15.5.",
   "inputSchema": {
     "type": "object",
@@ -18,11 +18,14 @@
         "description": "Input reads of all libraries (non-ACGT read as A)."
       },
       "kSizes": {
-        "type": "array",
+        "type": [
+          "array",
+          "null"
+        ],
         "items": {
           "type": "integer"
         },
-        "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]."
+        "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (see assemble_de_bruijn_spades)."
       },
       "libraries": {
         "type": "array",
@@ -113,6 +116,26 @@
       "roundingThreshold": {
         "type": "number",
         "description": "de.rounding_threshold (default 0 = no rounding)."
+      },
+      "mode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "default",
+          "sc",
+          "isolate",
+          null
+        ],
+        "description": "spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell data: mda_mode.info simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with careful the careful_mda_mode.info layer) or isolate (--isolate: isolate_mode.info = careful_mode.info, careful: true is rejected like spades.py, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value)."
+      },
+      "coverageCutoff": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold."
       }
     },
     "required": [

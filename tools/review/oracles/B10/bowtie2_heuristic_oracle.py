@@ -29,7 +29,7 @@ extendSeedsPaired. R5-WP1 (F660-F668) adds `--local` (P(local=True): fill_local 
 + nextAlignment's local branch + backtraceNucleotidesLocalSseU8/I16; local oneMmSearch / exact hits; -L 20 -i S,1,0.75; Perfect = ma*len; mapq_local), the default
 SwAligner::ungappedAlign path (bt2_search.cpp doUngapped = true), the strand-aware redundancy cells of RedundantAlns::makeRuns and the paired end-to-end streaks
 (nEeFail, mateStreaks_) with the check order of extendSeedsPaired. Still not modelled: --local paired-end (mate-window local DP / otherMate with soft clips), the
---ignore-quals. R9-WP2 (F770-F779) adds the checkpointed backtrace for reads of >= 2000 bases (`ckpt_alignments`, `np_fill`, `Ckpt`, `Tracer`; `gen_ckpt`, `gen_ckpt_local`, `gen_ckpt_tri`, `genpairs_ckpt`, `genpairs_ckpt_local`; `ckpt_selftest`).
+--ignore-quals. R9-WP2 (F770-F779) adds the checkpointed backtrace for reads of >= 2000 bases (`ckpt_alignments`, `np_fill`, `Ckpt`, `Tracer`; `gen_ckpt`, `gen_ckpt_local`, `gen_ckpt_tri`, `gen_ckpt_tri_local`, `genpairs_ckpt`, `genpairs_ckpt_local`; `ckpt_selftest`).
 """
 import ctypes, itertools, json, math, random, re, sys
 
@@ -920,6 +920,44 @@ def mapq2(best, sec, per, smin, mono=True):
     return 1 if ge(over, 0.67) else 0
 
 
+def norm_gaps_left(cigar, start, read, ref):
+    """F860 / A23-12: reported gap runs are left-normalised (observed with bowtie2 2.5.2, rule fitted on 300/300 real gapped reads; the source locus is not known).
+    Every I/D run moves left through aligned columns that are matches on both sides of the swap (read base == reference base before the gap == the base the gap
+    gives up), as long as one aligned column stays in front of the first gap; score and spans are unchanged.  `read` is the read in reference orientation,
+    `ref` the upper-case reference, `start` the 0-based reference position of the first M/D column.  Port of SequenceAssembler.NormalizeGapsLeft."""
+    toks = re.findall(r"(\d+)([MIDS])", cigar)
+    if not any(o in "ID" for _, o in toks):
+        return cigar
+    ops = [o for n, o in toks for _ in range(int(n))]
+    moved = True
+    while moved:
+        moved = False
+        rr, ff, ri, fi = [], [], 0, start
+        for o in ops:
+            rr.append(ri); ff.append(fi)
+            if o == "M": ri += 1; fi += 1
+            elif o in "IS": ri += 1
+            else: fi += 1
+        idx = 2
+        while idx < len(ops) and not moved:
+            op = ops[idx]
+            if op in "ID" and ops[idx - 1] == "M" and ops[idx - 2] == "M":
+                end = idx
+                while end < len(ops) and ops[end] == op: end += 1
+                g = end - idx
+                b = read[rr[idx - 1]]
+                if b in "ACGT" and b == ref[ff[idx - 1]]:
+                    swapped = ref[ff[idx] + g - 1] if op == "D" else read[rr[idx] + g - 1]
+                    if swapped == b:
+                        ops[idx - 1] = op; ops[end - 1] = "M"; moved = True
+            idx += 1
+    out = []
+    for o in ops:
+        if out and out[-1][1] == o: out[-1][0] += 1
+        else: out.append([1, o])
+    return "".join(f"{n}{o}" for n, o in out)
+
+
 class Search:
     def __init__(self, ref, p):
         self.ref = ref.upper()
@@ -1494,7 +1532,8 @@ class Search:
         second = alns[buf[1]].score if len(buf) > 1 else None
         L = st["L"]
         mq = mapq_local(best.score, second, p.scmin_raw(L), p.perfect(L)) if p.local else mapq2(best.score, second, 0, p.min_score(L))
-        return dict(pos=best.start, end=best.end, reverse=not best.fw, cigar=best.cigar, score=best.score,
+        return dict(pos=best.start, end=best.end, reverse=not best.fw,
+                    cigar=norm_gaps_left(best.cigar, best.start, st["read"] if best.fw else st["rc"], self.ref), score=best.score,
                     second=second, mapq=mq, nalns=len(alns))
 
 
@@ -1577,20 +1616,25 @@ def gen(out, n_cases, seed=20260705):
     return cases
 
 
+def stream_double(tok):
+    """`istringstream(tok) >> double` (PARSE_FUNC): longest numeric prefix after white space, 0 when the token does not start with a number (C++11 failed extraction)."""
+    m = re.match(r"\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", tok)
+    return float(m.group(0)) if m else 0.0
+
+
 def parse_nceil(arg):
-    """bt2_search.cpp ARG_N_CEIL + aligner_seed_policy.cpp PARSE_FUNC(nCeil) + SimpleFunc::parseType; returns (type, const, coeff)."""
+    """bt2_search.cpp ARG_N_CEIL + aligner_seed_policy.cpp PARSE_FUNC(nCeil) + SimpleFunc::parseType; returns (type, const, coeff).
+    R16-WP4 (F1350): with one or two tokens "L," is ALWAYS prepended (`polstr += "L," + args[0]`, bt2_search.cpp:1503), so `C,3` is `L,C,3` = type L, constant 0 (the token "C" reads as 0), coefficient 3;
+    confirmed by the real binary (`--n-ceil C,1` aligns reads with two N columns)."""
     args = arg.split(",")
     if len(args) > 3 or len(args) == 0 or not arg:
         raise ValueError(arg)
-    if len(args) == 3:
-        pol = args
-    else:
-        pol = (["L"] if not args[0][0].isalpha() else []) + args
+    pol = args if len(args) == 3 else ["L"] + args
     typ = {"C": "C", "Constant": "C", "L": "L", "Linear": "L", "S": "S", "Sqrt": "S", "G": "G", "Log": "G"}[pol[0]]
     c, k = 0.0, 0.15          # DEFAULT_N_CEIL_CONST (0.0f), DEFAULT_N_CEIL_LINEAR (0.15f) widened as the defaults of nCeil.init
     k = float(f32(0.15))
-    if len(pol) >= 2: c = float(pol[1])
-    if len(pol) >= 3: k = float(pol[2])
+    if len(pol) >= 2: c = stream_double(pol[1])
+    if len(pol) >= 3: k = stream_double(pol[2])
     return typ, c, k
 
 
@@ -2035,7 +2079,7 @@ def align_pair(search, r1, r2, n1, n2, q1, q2, pe):
                 hits = search.seed_hits(offset, intervals[m])
                 sts[m]["nseeds_total"] = search.nseeds_total
                 if not hits:
-                    done[m] = True; continue
+                    done[m] = True; break      # R16-WP4 (F1353): bt2_search.cpp `done[mate] = true; break;` -- the break ends the mate loop of the round (was `continue`)
                 shs[m] = hits
             uniq = [0.0, 0.0]
             for m in (0, 1):
@@ -2094,7 +2138,8 @@ def finish_pair(search, ctx, rnd, sts):
         b = al[buf[0]]
         sec = al[buf[1]].score if len(buf) > 1 else None
         mq = mapq_any(p, b.score, sec, p.scmin_raw(sts[m]["L"]), sts[m]["perfect"])
-        res.append(dict(pos=b.start, end=b.end, reverse=not b.fw, cigar=b.cigar, score=b.score, second=sec, mapq=mq))
+        res.append(dict(pos=b.start, end=b.end, reverse=not b.fw,
+                        cigar=norm_gaps_left(b.cigar, b.start, sts[m]["read"] if b.fw else sts[m]["rc"], search.ref), score=b.score, second=sec, mapq=mq))
     if res[0] is None and res[1] is None:
         return None
     return dict(kind="UP", mate1=res[0], mate2=res[1])
@@ -2105,8 +2150,9 @@ def mapq_any(p, best, second, scmin, per):
 
 
 def pair_record(a1, a2, mq, kind, ctx, second):
-    def one(a):
-        return dict(pos=a.start, end=a.end, reverse=not a.fw, cigar=a.cigar, score=a.score)
+    def one(a, m):
+        st = ctx.sts[m]
+        return dict(pos=a.start, end=a.end, reverse=not a.fw, cigar=norm_gaps_left(a.cigar, a.start, st["read"] if a.fw else st["rc"], ctx.s.ref), score=a.score)
     # AlnRes::getExtendedCoords: soft-trimmed bases count towards the fragment (--soft-clipped-unmapped-tlen is off by default)
     def ext(a):
         toks = re.findall(r"(\d+)([MIDS])", a.cigar)
@@ -2137,7 +2183,7 @@ def pair_record(a1, a2, mq, kind, ctx, second):
             if u.start == a.start and u.fw == a.fw: continue
             if best is None or u.score > best: best = u.score
         return best
-    d1, d2 = one(a1), one(a2)
+    d1, d2 = one(a1, 0), one(a2, 1)
     d1["xs"] = xs(0, a1); d2["xs"] = xs(1, a2)
     return dict(kind=kind, mate1=d1, mate2=d2, mapq=mq, second=second, tlen1=t1, tlen2=t2)
 
@@ -3242,10 +3288,14 @@ def gen_ckpt(out, n_cases, seed=20261401, local=False, tri=False, tag="ck"):
     return cases
 
 
-if __name__ == "__main__" and sys.argv[1] in ("gen_ckpt", "gen_ckpt_local", "gen_ckpt_tri"):
-    cs = gen_ckpt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 120, seed=int(sys.argv[4]) if len(sys.argv) > 4 else 20261401,
-                  local=sys.argv[1] == "gen_ckpt_local", tri=sys.argv[1] == "gen_ckpt_tri",
-                  tag={"gen_ckpt": "ck", "gen_ckpt_local": "ckl", "gen_ckpt_tri": "ckt"}[sys.argv[1]])
+if __name__ == "__main__" and sys.argv[1] in ("gen_ckpt", "gen_ckpt_local", "gen_ckpt_tri", "gen_ckpt_tri_local"):
+    # the frozen files are the outputs with these default seeds and sizes 130 / 130 / 36 / 30 (R16-WP4 / A23-12: every frozen corpus is regenerable from its command)
+    _cmd = sys.argv[1]
+    _seed = dict(gen_ckpt=20261401, gen_ckpt_local=20261402, gen_ckpt_tri=20261403, gen_ckpt_tri_local=20261406)[_cmd]
+    _n = dict(gen_ckpt=130, gen_ckpt_local=130, gen_ckpt_tri=36, gen_ckpt_tri_local=30)[_cmd]
+    cs = gen_ckpt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else _n, seed=int(sys.argv[4]) if len(sys.argv) > 4 else _seed,
+                  local=_cmd in ("gen_ckpt_local", "gen_ckpt_tri_local"), tri=_cmd in ("gen_ckpt_tri", "gen_ckpt_tri_local"),
+                  tag={"gen_ckpt": "ck", "gen_ckpt_local": "ckl", "gen_ckpt_tri": "ckt", "gen_ckpt_tri_local": "cktl"}[_cmd])
     print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned; stats", STATS)
 
 
@@ -3280,7 +3330,8 @@ def gen_pairs_ckpt(out, n_cases, seed=20261404, local=False, tag="ckp"):
 
 
 if __name__ == "__main__" and sys.argv[1] in ("genpairs_ckpt", "genpairs_ckpt_local"):
-    cs = gen_pairs_ckpt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 36, seed=int(sys.argv[4]) if len(sys.argv) > 4 else 20261404,
+    cs = gen_pairs_ckpt(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 36,
+                        seed=int(sys.argv[4]) if len(sys.argv) > 4 else (20261405 if sys.argv[1] == "genpairs_ckpt_local" else 20261404),
                         local=sys.argv[1] == "genpairs_ckpt_local", tag="ckpl" if sys.argv[1] == "genpairs_ckpt_local" else "ckp")
     from collections import Counter
     print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "stats", STATS)

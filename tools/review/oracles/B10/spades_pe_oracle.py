@@ -2429,7 +2429,7 @@ if __name__ == '__main__':
     if sys.argv[1] == 'synth_mp':
         synth_mp(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
         sys.exit(0)
-    corp = '/home/user/Seqeron/tests/Seqeron/Seqeron.Genomics.Tests/TestData/Assembly/spades_r13_de_real.jsonl.gz'
+    corp = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'tests', 'Seqeron', 'Seqeron.Genomics.Tests', 'TestData', 'Assembly', 'spades_r13_de_real.jsonl.gz')
     rows = [json.loads(l) for l in gzip.open(corp, 'rt')]
     cache = sys.argv[1]
     ids = [int(x) for x in sys.argv[2:]] if len(sys.argv) > 2 else range(len(rows))

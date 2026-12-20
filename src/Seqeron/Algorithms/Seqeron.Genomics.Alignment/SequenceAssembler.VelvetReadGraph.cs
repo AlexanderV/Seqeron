@@ -644,7 +644,7 @@ public static partial class SequenceAssembler
             var masks = referenceMappings?.Select(m => (Node: Math.Abs(m.NodeId), Start: m.NodeStart, Finish: m.NodeStart + m.Length)).OrderBy(m => m.Node).ThenBy(m => m.Start).ToArray();
             int maskIndex = 0;
             bool graphDoubleStrand = options?.DoubleStrand ?? true;
-            var table = new Dictionary<string, (int Node, int Position)>(StringComparer.Ordinal);
+            var occurrences = new List<(string Kmer, int Seq, int Pos)>();
             kmers = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 1; i <= n; i++)
             {
@@ -668,11 +668,15 @@ public static partial class SequenceAssembler
 
                     // referenceGraphKmers: without -strand_specific the canonical strand is recorded, with it the k-mer as the node spells it
                     if (!graphDoubleStrand || string.CompareOrdinal(w, a) <= 0)
-                        table[w] = (i, j);
+                        occurrences.Add((w, i, j));
                     else
-                        table[a] = (-i, length - 1 - j);
+                        occurrences.Add((a, -i, length - 1 - j));
                 }
             }
+
+            // sortKmerOccurenceTable / findKmerInKmerOccurenceTable: a k-mer that two nodes spell (a strand-specific graph holds A^k and its twin T^k as separate nodes) is found as the FIRST
+            // of its group (stable sort, lowest node first), not the last one recorded
+            var table = new VelvetKmerOccurrenceTable(occurrences, k);
 
             // Annotations of the reads as velveth wrote them (BuildPreGraph shifted its own copy): used to map reads onto the reference mappings
             var roadmaps = referenceMappings != null ? Roadmaps(reads, k, references, options) : null;
@@ -756,8 +760,10 @@ public static partial class SequenceAssembler
                         string w = read.Substring(i - k + 1, k);
                         string a = ReverseComplement(w);
                         bool reversed = graphDoubleStrand ? string.CompareOrdinal(w, a) > 0 : options!.SecondInPair![readId - 1];
-                        if (table.TryGetValue(reversed ? a : w, out var occurrence))
+                        int hit = table.Find(reversed ? a : w);
+                        if (hit >= 0)
                         {
+                            var occurrence = (Node: table.Table[hit].Seq, Position: table.Table[hit].Pos);
                             if (!reversed)
                             {
                                 node = graph.GetNode(occurrence.Node);

@@ -8,6 +8,9 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 public sealed record SpadesDistanceEstimationOptions
 {
+    /// <summary>The <c>de</c> block of the config files of <paramref name="mode"/>: no <c>mda_mode.info</c> / <c>isolate_mode.info</c> value of this block differs from the defaults (<c>raw_filter_threshold 0</c> of <c>--sc</c> is <see cref="SpadesPairInfoOptions.RawFilterThreshold"/>).</summary>
+    public static SpadesDistanceEstimationOptions ForMode(SpadesAssemblyMode mode) => new();
+
     /// <summary><c>de.clustered_filter_threshold</c> (2.0): clustered points of a lighter weight are removed (<c>PairInfoWeightChecker</c>).</summary>
     public double ClusteredFilterThreshold { get; init; } = 2.0;
 
@@ -103,10 +106,11 @@ public static partial class SequenceAssembler
 
     /// <summary><see cref="AssembleDeBruijnSpadesPairInfo"/> followed by <see cref="EstimateSpadesDistances"/>.</summary>
     public static SpadesDistanceEstimationResult AssembleDeBruijnSpadesDistances(
-        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,
-        SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null, SpadesDistanceEstimationOptions? distanceOptions = null)
-        => EstimateSpadesDistances(AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions), distanceOptions);
+        SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null, SpadesDistanceEstimationOptions? distanceOptions = null,
+        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        => EstimateSpadesDistances(AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff), distanceOptions ?? SpadesDistanceEstimationOptions.ForMode(mode));
 
     #region math::eq / ls / le / gr / ge (common/math/xmath.h)
 

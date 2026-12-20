@@ -53,6 +53,20 @@ public static partial class SequenceAssembler
             return (long)(Constant + Coefficient * g);
         }
 
+        /// <summary>The untruncated function value <c>c + k·g(x)</c> (<c>SimpleFunc::f&lt;double&gt;</c>, used by <c>-i</c>).</summary>
+        public double Evaluate(double x)
+        {
+            double g = Type switch
+            {
+                'C' => 0.0,
+                'L' => x,
+                'S' => Math.Sqrt(x),
+                'G' => Math.Log(x),
+                _ => throw new ArgumentException($"Function type '{Type}' must be C, L, S or G.", nameof(Type)),
+            };
+            return Constant + Coefficient * g;
+        }
+
         /// <summary><c>SimpleFunc::f&lt;int&gt;</c> of <c>--n-ceil</c>: <c>(int) max(0, c + k·g(x))</c> (an unbounded result gives <see cref="int.MaxValue"/>).</summary>
         public int NCeilValue(double x)
         {
@@ -70,8 +84,11 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>
-        /// <c>--n-ceil</c> argument as <c>bt2_search.cpp</c> (ARG_N_CEIL) and <c>PARSE_FUNC(nCeil)</c> read it: at most three comma-separated tokens; with one or two tokens whose first does not
-        /// start with a letter the type <c>L</c> is prepended; unspecified parts keep the defaults (type L, constant 0, coefficient 0.15), e.g. <c>3</c> = <c>L,3,0.15</c>, <c>0,0.15</c> = <c>L,0,0.15</c>, <c>C,5</c> = <c>C,5,0.15</c>.
+        /// <c>--n-ceil</c> argument exactly as <c>bt2_search.cpp</c> (<c>ARG_N_CEIL</c>) and <c>PARSE_FUNC(nCeil)</c> read it: at most three comma-separated tokens; with one or two tokens the string
+        /// <c>L,</c> is ALWAYS prepended (<c>polstr += "L," + args[0]</c>), so <c>3</c> = <c>L,3,0.15</c>, <c>0,0.15</c> = <c>L,0,0.15</c> and <c>C,5</c> = <c>L,C,5</c> = type L, constant 0
+        /// (the token <c>C</c> is not a number: <c>istringstream &gt;&gt; double</c> fails and yields 0), coefficient 5; only a three-token argument selects another function type
+        /// (F1350: the real binary aligns the reads a <c>C,1</c> ceiling of one N column would reject, because it is the linear function 0 + 1·length). A token that is not a number reads as 0;
+        /// unspecified parts keep the defaults (type L, constant 0, coefficient 0.15).
         /// </summary>
         public static BowtieFunction ParseNCeil(string text)
         {
@@ -79,7 +96,7 @@ public static partial class SequenceAssembler
             var tokens = text.Split(',').ToList();
             if (tokens.Count > 3) throw new ArgumentException($"'{text}': expected 3 or fewer comma-separated arguments to --n-ceil, got {tokens.Count}.", nameof(text));
             if (tokens.Count == 0 || tokens[0].Length == 0) throw new ArgumentException("--n-ceil: expected at least one argument.", nameof(text));
-            if (tokens.Count < 3 && !char.IsAsciiLetter(tokens[0][0])) tokens.Insert(0, "L");
+            if (tokens.Count < 3) tokens.Insert(0, "L");
             char type = tokens[0].Trim() switch
             {
                 "C" or "Constant" => 'C',
@@ -88,12 +105,17 @@ public static partial class SequenceAssembler
                 "G" or "Log" => 'G',
                 _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
             };
-            double c = 0.0, k = 0.15;
-            if (tokens.Count >= 2 && !double.TryParse(tokens[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out c))
-                throw new ArgumentException($"'{text}' has a non-numeric constant.", nameof(text));
-            if (tokens.Count >= 3 && !double.TryParse(tokens[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out k))
-                throw new ArgumentException($"'{text}' has a non-numeric coefficient.", nameof(text));
+            double c = 0.0, k = (double)0.15f;
+            if (tokens.Count >= 2) c = ReadStreamDouble(tokens[1]);
+            if (tokens.Count >= 3) k = ReadStreamDouble(tokens[2]);
             return new BowtieFunction(type, c, k);
+        }
+
+        /// <summary><c>istringstream tmp(token); tmp &gt;&gt; d</c>: the longest numeric prefix after leading white space, 0 when the token does not start with a number (C++11 failed extraction).</summary>
+        internal static double ReadStreamDouble(string token)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(token, @"^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?");
+            return m.Success && double.TryParse(m.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) ? v : 0.0;
         }
 
         /// <summary>Parses a Bowtie 2 function string <c>T,constant,coefficient</c> (T = C/L/S/G or Constant/Linear/Sqrt/Log).</summary>

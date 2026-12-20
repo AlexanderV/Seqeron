@@ -1,6 +1,6 @@
 # align_read
 
-Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included).
+Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included). Reads (or mates) of 2000 or more bases take the checkpointed backtrace of Bowtie 2 (cminlen 2000, cpow2 4; square mini-fills, --tri for triangles). The heuristic options follow the Bowtie 2 command line: preset (--very-fast ... --very-sensitive-local), seedLength (-L), seedInterval (-i with the C / L / S / G function types), failStreak (-D), reseeds (-R), ignoreQuals (--ignore-quals), nCeil (--n-ceil), noForward (--nofw) and includeReverseComplement = false (--norc); the result was compared with the real bowtie2 2.5.2 on 5,100 FASTQ rows over 52 option sets (0 differences).
 
 ## Overview
 
@@ -14,11 +14,11 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 
 ## Description
 
-Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included).
+Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included). Reads (or mates) of 2000 or more bases take the checkpointed backtrace of Bowtie 2 (cminlen 2000, cpow2 4; square mini-fills, --tri for triangles). The heuristic options follow the Bowtie 2 command line: preset (--very-fast ... --very-sensitive-local), seedLength (-L), seedInterval (-i with the C / L / S / G function types), failStreak (-D), reseeds (-R), ignoreQuals (--ignore-quals), nCeil (--n-ceil), noForward (--nofw) and includeReverseComplement = false (--norc); the result was compared with the real bowtie2 2.5.2 on 5,100 FASTQ rows over 52 option sets (0 differences).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L273](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L273)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L295](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L295)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema
@@ -45,15 +45,18 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 | `heuristic` | boolean | No | Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length). (default: false) |
 | `readName` | string | No | Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty). (default: null) |
 | `seedLength` | integer | No | -L seed length 1..32 (heuristic; omit for the mode preset: 22 end-to-end, 20 local). (default: null) |
-| `failStreak` | integer | No | -D consecutive failed extensions before giving up (heuristic; default 15). (default: 15) |
-| `reseeds` | integer | No | -R re-seed rounds (heuristic; default 2). (default: 2) |
+| `failStreak` | integer | No | -D consecutive failed extensions before giving up (heuristic; omit for the preset value, 15 for the default sensitive preset). (default: null) |
+| `reseeds` | integer | No | -R re-seed rounds (heuristic; omit for the preset value, 2 for the default sensitive preset). (default: null) |
 | `globalSeed` | integer | No | --seed global random seed (heuristic; default 0). (default: 0) |
 | `seedIntervalCoefficient` | number | No | -i S,1,C coefficient of the seed interval (heuristic; omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null) |
-| `nCeil` | string | No | --n-ceil function (Bowtie 2 forms): 'T,constant,coefficient' with T = C/L/S/G, or '0,0.15' / '3' (L is prepended when the first token is not a letter; unspecified parts default to constant 0, coefficient 0.15); the N ceiling of a read of length x is min(trunc(max(0, c + k*g(x))), x). Overrides nCeilFraction; omit for L,0,nCeilFraction. |
+| `nCeil` | string | No | --n-ceil function as bt2_search.cpp reads it: three tokens 'T,constant,coefficient' with T = C/L/S/G; with one or two tokens 'L,' is always prepended ('3' = L,3,0.15; '0,0.15' = L,0,0.15; 'C,5' = L,C,5 = constant 0 because the token C is not a number, coefficient 5); unspecified parts default to constant 0, coefficient 0.15; the N ceiling of a read of length x is min(trunc(max(0, c + k*g(x))), x). Overrides nCeilFraction; omit for L,0,nCeilFraction. |
 | `ignoreQuals` | boolean | No | --ignore-quals: every mismatch costs the maximum mismatch penalty whatever the base quality (default false). (default: false) |
 | `checkpointMinLength` | integer | No | --cp-min (cminlen, heuristic; default 2000): reads of at least this many bases use the checkpointed fill and the mini-fill backtrace (aligner_bt.cpp) instead of the full-matrix backtrace; int.MaxValue disables it. (default: 2000) |
 | `checkpointPow2` | integer | No | --cp-ival (cpow2, heuristic; default 4): a checkpoint every 2^n diagonals / rows / columns, 1..16. (default: 4) |
 | `checkpointTriangles` | boolean | No | --tri (doTri, heuristic; default false): triangular instead of square mini-fills in the checkpointed backtrace. (default: false) |
+| `preset` | string | No | Bowtie 2 preset (heuristic): 'very-fast', 'fast', 'sensitive' (default), 'very-sensitive', each also with the '-local' suffix (--very-fast-local ...); a preset without the suffix is mapped to its -local form when placementMode is 'local' (as --very-fast --local). Sets -D, -R, -L and -i; explicit seedLength / failStreak / reseeds / seedInterval override it. (default: null) |
+| `seedInterval` | string | No | -i as a Bowtie 2 function 'T,constant,coefficient' (T = C/L/S/G; missing parts keep the preset's values), e.g. 'C,6', 'L,3,0.1', 'S,1,0.5' (heuristic). Overrides seedIntervalCoefficient. (default: null) |
+| `noForward` | boolean | No | --nofw (heuristic): do not align the forward strand of the read (includeReverseComplement = false is --norc). (default: false) |
 
 ## Output Schema
 
@@ -78,3 +81,7 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 ## References
 
 - Bowtie 2 `scoring.h`, `bt2_search.cpp`, `unique.h` (BowtieMapq2); oracle `tools/review/oracles/B10/cover_oracle.py`, `gapped_cover_oracle.py`.
+
+## Change History
+
+- **R16-WP4 (F1350-F1353)**: compared with the real bowtie2 2.5.2 on FASTQ reads; options `preset`, `seedInterval`, `noForward`; `failStreak` / `reseeds` default to the preset; `nCeil` follows `ARG_N_CEIL` (one or two tokens always get type L).

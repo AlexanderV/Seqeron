@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpadesDistances",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L105",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L108",
   "description": "The DistanceEstimation stage of SPAdes (distance_estimation) on the result of estimate_spades_pair_info: per usable paired-end library the raw paired index is clustered on the graph path lengths between the two edges (GraphDistanceFinder over a bounded PathProcessor, DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation), lighter clusters are removed (PairInfoWeightChecker, clustered_filter_threshold 2), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length 8000, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT smoothing) is filled for the edge pairs without a connecting path. Verified against the spades.log counters ('library index size' before/after the filters, 'Paired info stats') and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription.",
   "inputSchema": {
     "type": "object",
@@ -18,11 +18,14 @@
         "description": "Input reads of all libraries (non-ACGT read as A)."
       },
       "kSizes": {
-        "type": "array",
+        "type": [
+          "array",
+          "null"
+        ],
         "items": {
           "type": "integer"
         },
-        "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]."
+        "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (see assemble_de_bruijn_spades)."
       },
       "libraries": {
         "type": "array",
@@ -153,6 +156,26 @@
       "smoothingMinPeakPoints": {
         "type": "integer",
         "description": "ade.min_peak_points (default 3): a scaffolding cluster needs more points than this."
+      },
+      "mode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "default",
+          "sc",
+          "isolate",
+          null
+        ],
+        "description": "spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell data: mda_mode.info simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with careful the careful_mda_mode.info layer) or isolate (--isolate: isolate_mode.info = careful_mode.info, careful: true is rejected like spades.py, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value)."
+      },
+      "coverageCutoff": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold."
       }
     },
     "required": [

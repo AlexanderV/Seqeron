@@ -139,14 +139,14 @@ public class SequenceAssembler_IdbaContigGraph_Tests
     }
 
     [Test]
-    public void IdbaStdSort_MatchesGccStdSort_OnRecordedOutputs()
+    public void LibstdcxxSort_MatchesGccStdSort_OnRecordedOutputs()
     {
         // idba_std_sort_gcc.jsonl: g++ std::sort(pair<key,id>, key descending) recorded by tools/review/oracles/B10/idba_std_sort_ref.cpp (48 inputs, 5-1500 elements, many ties)
         int cases = 0;
         foreach (var c in ResourceRows("idba_std_sort_gcc.jsonl"))
         {
             var items = c.GetProperty("keys").EnumerateArray().Select((k, i) => (Key: k.GetInt32(), Id: i)).ToList();
-            IdbaStdSort(items, (a, b) => a.Key > b.Key);
+            LibstdcxxSort.Sort(items, (a, b) => a.Key > b.Key);
             Assert.That(items.Select(x => x.Id), Is.EqualTo(c.GetProperty("exp").EnumerateArray().Select(x => x.GetInt32())), $"case {cases}");
             cases++;
         }

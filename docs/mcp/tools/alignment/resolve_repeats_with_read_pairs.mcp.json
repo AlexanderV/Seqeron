@@ -198,6 +198,14 @@
       "exportFiles": {
         "type": "boolean",
         "description": "velvetg output files (F1252; node graph only, needs runReport; Graph2 needs cleanGraph): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false."
+      },
+      "readFiles": {
+        "type": "array",
+        "description": "velveth read files (F1483; node graph; replaces pairs / extraReads / SAM / BAM): the command-line files in order, each {contentBase64, format (fasta, fastq, raw, raw.gz, auto; gzip content of fasta / fastq is detected), category (0 = -short, 1 = -shortPaired), mateBase64 (the right file of -separate; omitted = -interleaved)}; read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do, category 1 forms library 1."
+      },
+      "emulatePackagedFixedBuffers": {
+        "type": "boolean",
+        "description": "Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): a SAM record line of 4999 or more characters makes it die with SIGSEGV (fgets(line, 5000)), a BAM read or CIGAR text of 5000 or more makes it abort (previous_seq[5000], cigar[5000]); true throws InvalidOperationException; default false = no limit."
       }
     },
     "required": [
