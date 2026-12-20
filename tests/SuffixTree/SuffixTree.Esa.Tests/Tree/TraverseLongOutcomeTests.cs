@@ -395,3 +395,136 @@ public class TraverseLongScanTests
         TestContext.Out.WriteLine("T14 (b): " + string.Join("; ", rows));
     }
 }
+
+/// <summary>
+/// Work package S2.18, the audit of the checks of the walk (row T12): a child table is read twice by the walk, once to count the children of a node and once to walk them, and the second read is checked as the first is, so that a table that
+/// changes between the two reads (a file that is changed under the mapping: outside the contract, but the walk must not follow a number that cannot be an l-index of its interval) is refused. The cells below serve the true table for the first
+/// read of every l-index and an injected value for the second: a value that cannot be an l-index of that interval (not -1 and not in (k, rb]) must be <see cref="InvalidDataException"/>; a value that could be one but is not the true one is a table
+/// that lies consistently (another tree is reported, or the end of the walk finds the leaves and their positions wrong): outside the audit, but the walk ends. The bound of the stack is tested at its smallest.
+/// </summary>
+[TestFixture]
+public class TraverseLongRereadTests
+{
+    private sealed class Rereading(IWideCells inner, Func<long, long, int, long?> inject) : IWideCells
+    {
+        private readonly Dictionary<(long, long), int> _reads = [];
+
+        public long First(long lb, long rb, bool lastChild) => inner.First(lb, rb, lastChild);
+
+        public long Next(long k, long rb)
+        {
+            long truth = inner.Next(k, rb);
+            _reads[(k, rb)] = _reads.GetValueOrDefault((k, rb)) + 1;
+            return inject(k, rb, _reads[(k, rb)]) ?? truth;
+        }
+
+        public long Depth(long first) => inner.Depth(first);
+    }
+
+    private static (List<string> Events, Exception? Error) Run(EsaIndex index, IWideCells cells, int maxOpenFrames = WideTraversal.MaxOpenFrames)
+    {
+        var recorder = new TraverseRecorder();
+        var events = new List<string>();
+        try
+        {
+            WideTraversal.Run(index.TextLength, PosSource.Of(index.Sa), cells, new EsaLetters(index.TextView), mapped: true, new LongTextVisitor(events), maxOpenFrames);
+            return (events, null);
+        }
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException)
+        {
+            _ = recorder;
+            return (events, e);
+        }
+    }
+
+    private sealed class LongTextVisitor(List<string> events) : IWideTreeVisitor
+    {
+        public void VisitNode(long startIndex, long endIndex, long leafCount, long childCount, long depth) => events.Add($"N {startIndex} {endIndex} {leafCount} {childCount} {depth}");
+
+        public void EnterBranch(int key) => events.Add($"E {key}");
+
+        public void ExitBranch() => events.Add("X");
+    }
+
+    [Test]
+    public void ATableThatChangesBetweenTheTwoReads_IsRefusedWhereTheValueCannotBeAnLIndex_AndNeverCrashesWhereItCan()
+    {
+        int injections = 0, mustRefuse = 0, ranOn = 0, walkedAsBefore = 0;
+        foreach (string text in new[] { "banana", "mississippi", "abracadabra", StringFamilies.Random(60, 3, 51), StringFamilies.Fibonacci(50), "aaaaaa", "abababab" })
+        {
+            EsaIndex index = EsaIndex.Build(text);
+            var cells = new ChildTableCells(index.Child, index.Lcp);
+            (List<string> clean, Exception? none) = Run(index, cells);
+            Assert.That(none, Is.Null);
+            // the l-indices that the walk reads, found by a run that records them
+            var seen = new List<(long K, long Rb)>();
+            Run(index, new Rereading(cells, (k, rb, read) => { if (read == 1) seen.Add((k, rb)); return null; }));
+            long n = index.TextLength;
+            foreach ((long k, long rb) in seen)
+                foreach (long value in new[] { -1L, 0L, 1L, k - 1, k, k + 1, rb - 1, rb, rb + 1, n + 1, n + 7 })
+                {
+                    (List<string> events, Exception? error) = Run(index, new Rereading(cells, (kk, rr, read) => kk == k && rr == rb && read == 2 ? value : null));
+                    injections++;
+                    bool impossible = value != -1 && (value <= k || value > rb); // a next l-index of an interval that ends at rb lies in (k, rb], or is -1: the end of the chain
+                    if (impossible)
+                    {
+                        mustRefuse++;
+                        Assert.That(error, Is.TypeOf<InvalidDataException>(), $"{text}: the second read of Next({k}, {rb}) gave {value}, which cannot be an l-index of that interval: the walk must refuse it");
+                    }
+                    else
+                    {
+                        // a value that could be an l-index but is not the true one is a table that lies consistently (the walk reports another tree): outside the audit, but the walk ends and says nothing but InvalidDataException
+                        Assert.That(error, Is.Null.Or.TypeOf<InvalidDataException>(), $"{text}: the second read of Next({k}, {rb}) gave {value}");
+                        if (error is null && events.SequenceEqual(clean)) walkedAsBefore++;
+                        else ranOn++;
+                    }
+                }
+        }
+
+        TestContext.Out.WriteLine($"T12: {injections} values injected into the second read of the l-indices of 7 texts: {mustRefuse} cannot be an l-index (all refused as InvalidDataException), {walkedAsBefore} possible and the true one or harmless, {ranOn} possible and wrong (the walk ends: another tree, or InvalidDataException at the end)");
+        Assert.That(mustRefuse, Is.GreaterThan(injections / 3));
+    }
+
+    [Test]
+    public void TheStackOfOneFrame_WalksATreeWhoseDeepPathIsTheLastChild_AndRefusesOneThatIsNot()
+    {
+        foreach (string text in new[] { "ab", "a", "aaaa", "aaaaaaaaaa", StringFamilies.AbRepeat(20), "abab", "ba" })
+        {
+            EsaIndex index = EsaIndex.Build(text);
+            var cells = new ChildTableCells(index.Child, index.Lcp);
+            (List<string> clean, _) = Run(index, cells);
+            (List<string> events, Exception? error) = Run(index, cells, maxOpenFrames: 2);
+            if (error is null) Assert.That(events, Is.EqualTo(clean), text);
+            (List<string> one, Exception? error1) = Run(index, cells, maxOpenFrames: 1);
+            if (text is "a" or "aaaa" or "aaaaaaaaaa" or "ab" or "ba")
+            {
+                Assert.That(error1, Is.Null, $"{text}: the root's frame is all that the walk needs");
+                Assert.That(one, Is.EqualTo(clean), text);
+            }
+        }
+
+        EsaIndex banana = EsaIndex.Build("banana");
+        (_, Exception? tooDeep) = Run(banana, new ChildTableCells(banana.Child, banana.Lcp), maxOpenFrames: 1);
+        Assert.That(tooDeep, Is.TypeOf<NotSupportedException>(), "banana has a first child that is internal: it needs a second frame");
+    }
+
+    [Test]
+    public void TheReportOfTheEmptyText_IsOneInternalNodeAndNoLeaf()
+    {
+        EsaIndex index = EsaIndex.Build("");
+        WideTraversalReport report = index.TraverseLong(new LongStatsVisitor(new EventStats(0)));
+        Assert.That(report, Is.EqualTo(new WideTraversalReport(0, 1, 1, 0)));
+    }
+
+    [Test]
+    public void TheMinimumOfTheRoot_IsNotKnownInAdvance_AndTheScansAreCounted()
+    {
+        // the children of the root are scanned, the child that holds the minimum of its parent is not: the scans of banana read the ranks of the internal children of the root
+        EsaIndex index = EsaIndex.Build("banana");
+        WideTraversalReport report = index.TraverseLong(new LongStatsVisitor(new EventStats(index.TextLength)));
+        Assert.That(report.ScannedRanks, Is.GreaterThan(0));
+        Assert.That(report.ScannedRanks, Is.LessThan(index.TextLength * 4));
+        Assert.That(report, Is.EqualTo(new WideTraversalReport(report.Leaves, report.InternalNodes, report.PeakOpenFrames, report.ScannedRanks)));
+        Assert.That((report.Leaves, report.InternalNodes), Is.EqualTo((7L, 4L)), "banana: seven leaves, the root and three internal nodes (a, ana, na)");
+    }
+}
