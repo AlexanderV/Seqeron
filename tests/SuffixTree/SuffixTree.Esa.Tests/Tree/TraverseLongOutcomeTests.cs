@@ -287,8 +287,17 @@ public class TraverseLongOutcomeTests
         SetI32(above, sa + (4 * 30), n + 5);
         SesaTestFile.Reseal(above);
 
+        // (4) two entries moved towards each other by one (x + 1 and y - 1): the sum of the positions is the sum of a permutation, only the sum of the squares tells (the second check of the walk)
+        int i1 = 40, j1 = 41;
+        while (Math.Abs(Entry(i1) - Entry(j1)) < 3) j1++;
+        (int lowRank, int highRank) = Entry(i1) < Entry(j1) ? (i1, j1) : (j1, i1);
+        byte[] closer = (byte[])clean.Clone();
+        SetI32(closer, sa + (4 * lowRank), Entry(lowRank) + 1);
+        SetI32(closer, sa + (4 * highRank), Entry(highRank) - 1);
+        SesaTestFile.Reseal(closer);
+
         var table = new List<string>();
-        foreach ((string name, byte[] image, bool refuses) in new[] { ("a repeated position", twice, true), ("two entries exchanged", swapped, false), ("a position above n", above, true) })
+        foreach ((string name, byte[] image, bool refuses) in new[] { ("a repeated position", twice, true), ("two entries exchanged", swapped, false), ("a position above n", above, true), ("two entries moved towards each other (the same sum)", closer, true) })
         {
             using var dir = new TempDir();
             using EsaSuffixTree tree = SesaTestFile.OpenImage(dir, image);
