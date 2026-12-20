@@ -86,7 +86,7 @@
 | `transitive_reduce_string_graph` | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 
-## Analysis (137 tools)
+## Analysis (139 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -205,6 +205,7 @@
 | `pwm_score_thresholds` | `PositionWeightMatrix.ScoreDistribution` | [doc](../../mcp/tools/analysis/pwm_score_thresholds.md) |
 | `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | [doc](../../mcp/tools/analysis/reversal_distance.md) |
 | `rna_complement_base` | `RnaSecondaryStructure.GetComplement` | [doc](../../mcp/tools/analysis/rna_complement_base.md) |
+| `rna_loop_energy` | `RnaSecondaryStructure.CalculateLoopEnergy` | [doc](../../mcp/tools/analysis/rna_loop_energy.md) |
 | `rna_mfe_structure` | `RnaSecondaryStructure.PredictStructureMfe` | [doc](../../mcp/tools/analysis/rna_mfe_structure.md) |
 | `rna_partition_function` | `RnaSecondaryStructure.CalculatePartitionFunction` | [doc](../../mcp/tools/analysis/rna_partition_function.md) |
 | `rna_pseudoknot_structure` | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | [doc](../../mcp/tools/analysis/rna_pseudoknot_structure.md) |
@@ -212,6 +213,7 @@
 | `rna_structure_energy` | `RnaSecondaryStructure.CalculateFreeEnergy` | [doc](../../mcp/tools/analysis/rna_structure_energy.md) |
 | `rna_structure_probability` | `RnaSecondaryStructure.CalculateStructureProbability` | [doc](../../mcp/tools/analysis/rna_structure_probability.md) |
 | `rna_to_dot_bracket` | `RnaSecondaryStructure.ToDotBracket` | [doc](../../mcp/tools/analysis/rna_to_dot_bracket.md) |
+| `rna_window_mfe` | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_with_alphabet_pwm` | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | `MotifFinder.ScanWithPwm` | [doc](../../mcp/tools/analysis/scan_with_pwm.md) |

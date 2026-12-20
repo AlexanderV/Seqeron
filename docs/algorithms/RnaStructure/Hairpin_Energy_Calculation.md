@@ -196,7 +196,7 @@ stacking. Results are rounded to 2 decimals. No suffix-tree search is used (§4.
 
 **Not implemented:**
 
-- Nothing of the Turner 2004 loop model: coaxial stacking (`CalculateFlushCoaxialStacking` / `CalculateMismatchCoaxialStacking`), dangling ends (`CalculateDanglingEndEnergy`), multibranch loops (`CalculateMultibranchLoopEnergy`) and the exterior-loop terms exist as separate calls; the hairpin/stem calls themselves score only their own loop / helix, so **users should rely on:** `CalculateFreeEnergy` / `CalculateMinimumFreeEnergy` (RNA-ENERGY-001, RNA-MFE-001) for whole-structure energies.
+- Whole-structure scoring in the hairpin/stem calls themselves: they score only their own loop / helix. The other Turner 2004 loop terms exist as separate calls (coaxial stacking `CalculateFlushCoaxialStacking` / `CalculateMismatchCoaxialStacking`, dangling ends `GetDanglingEndEnergy`, multibranch loops `CalculateMultibranchLoopEnergy`, the exterior-loop terms); **users should rely on:** `CalculateFreeEnergy` / `CalculateMinimumFreeEnergy` (RNA-ENERGY-001, RNA-MFE-001) for whole-structure energies.
 
 ### 5.4 Deviations and Assumptions
 

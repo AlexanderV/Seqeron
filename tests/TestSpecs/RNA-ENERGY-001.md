@@ -21,7 +21,7 @@ Testing RNA free energy calculation algorithms including stacking energy, hairpi
 | `CalculateStemEnergy(sequence, basePairs)` | RnaSecondaryStructure | Canonical | Must |
 | `CalculateHairpinLoopEnergy(loop, closing5, closing3)` | RnaSecondaryStructure | Canonical | Must |
 | `CalculateMinimumFreeEnergy(rnaSequence, minLoopSize)` | RnaSecondaryStructure | Canonical | Must |
-| `CalculateStackingEnergy(bp1, bp2)` | RnaSecondaryStructure | Helper | Should |
+| `CalculateStackingEnergy(bp1, bp2)` | RnaSecondaryStructure | Helper (not implemented; use `CalculateFreeEnergy`) | Should |
 | `GetTerminalMismatchEnergy(c5, c3, x, y)` | RnaSecondaryStructure | Canonical (exterior / multibranch helix ends) | Must |
 | `GetDanglingEndEnergy(c5, c3, d, is3Prime)` | RnaSecondaryStructure | Canonical | Must |
 | `CalculateBulgeLoopEnergy(n, b, …, numStates, bulgeOn5PrimeStrand)` | RnaSecondaryStructure | Canonical | Must |
