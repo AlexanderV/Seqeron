@@ -1,0 +1,108 @@
+
+==== S2 chain dna-n100000000: n = 100000000, kind dna, profile full, reader yes, Resume auto (20:38:27Z)
+RESULT: OK (0 warning(s))
+text dna_n100000000 exists, SHA-256 32bca5fd93e3b8a6bcb456338261c012fc291eacb4321041a0215e1a973fffac matches its sums file: reused
+
+==== build attempt 1 of dna-n100000000: SesaBuilder.Build, 4 threads, PSI true, fsync true, Resume false (no earlier attempt) (20:38:28Z)
+  dotnet SuffixTree.Esa.Bench.dll sesa resume build --input dna_n100000000.txt --work dna-n100000000 --threads 4 --psi true --fsync true --resume false --keep true --hash false --markers true --label dna-n100000000
+  markers: start	0.0226 scanned	0.2529 created	0.7304 packed	1.1269 ph1	1.1368 rank-written	1.5890 ph23	1.5975 sa-built	10.5438 b1	10.551
+  markers: 1 b2	12.3194 b3	17.2907 lcp-placed	17.2920 lcp-child-built	20.7134 bwt-built	22.8259 psi-built	23.7118 info-written	23.719
+  markers: 9 checksummed	23.9987 header-written	24.0051 header-synced	24.0057 magic-written	24.0058   total_s            23.993484664 s
+  ph1_s              0.45606293 s
+  ph23_s             8.940333908 s
+  ph45_s             10.162808863 s
+  bwt_s              2.106910313 s
+  psi_s              0.857200373 s
+  file_size          1325019393 bytes
+  scratch_peak       1200000000 bytes
+  rssanon_peak_mb    154.169344 MB
+  independent sampler: RssAnon peak 154.2 MB (gate 320 MB)
+
+==== SHA-256 of the container (20:38:52Z)
+  d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916  (1.3 GB in 1 s)
+
+==== sections: the SHA-256 and length of every section, the CRC-32C of every section by the Sections level of the reader (20:38:53Z)
+  1   TEXT                25000064 bytes  5bd4c3c1494d7490...
+  2   ALPHABET                   8 bytes  891b85db849eaaeb...
+  13  COUNTS                    32 bytes  4ad3d44fd83cc545...
+  3   SA                 400000004 bytes  7699de7ce04b72d9...
+  6   CHILD              400000004 bytes  c725eff8c0ca1279...
+  12  PSI                400000004 bytes  17979a2c30fbc8ee...
+  11  BUILD_INFO               197 bytes  0ed7bde9e03f4ec2...
+  4   LCP                100000001 bytes  5319b7dff4d9b304...
+  open_sections_s        0.262479438 dna-n100000000 1325000314 bytes checksummed, hardware CRC yes
+  open_result            ok dna-n100000000
+  exit codes: sections 0, Sections level 0, in 1 s
+
+==== e8-verify --container (eleven checks; no in-RAM reference; reads the sections in place) (20:38:54Z)
+  verify_wall_s	7.430249	whole verification, 4 threads, LCE cap 65536
+  verify_all	pass	11 of 11 checks passed; --no-child / --no-hash omit checks (a run for the gate G1 uses neither)
+  exit code 0 in 9 s
+
+==== Structure level of the reader (stage S2: up to 68719476736 symbols; scratch in --work on the data volume: 1.2 GB expected at this size; a bitmap of 12 MB) (20:39:03Z)
+  open_sections_s                    0.300104014 dna-n100000000 1325000314 bytes checksummed, hardware CRC yes
+  open_structure_s                   32.097409666 dna-n100000000 bitmap 12500008 bytes, buffers 53543452 bytes
+  open_structure_scratch_peak_bytes  1199769480 dna-n100000000 2 scans of the suffix array; scratch in DATA/work/dna-n100000000/structure.tmp.d
+  open_seconds                       32.421352816 dna-n100000000 wall time of the open at the level, including the mapping
+  open_rssanon_peak_mb               80.474112 dna-n100000000 1521 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+  open_result                        ok dna-n100000000
+  exit code 0 in 33 s (0 pass, 3 refused as corrupt, 4 not applicable, 5 an exception the reader does not document); independent sampler: RssAnon peak 80.5 MB (REPORTED for the reader, not the gate of the build)
+
+==== query set against the S1 oracle (count, exists, locate): a binary search over the container's suffix array and one rolling-hash pass over the text; the engine answers in the next step (20:39:36Z)
+  q_total                1500 dna-n100000000 lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4
+  q_set_sha256           b8210673e54dbab5cc537df8b81743f8b9d24f0d9dc5ab8e04db904093f0935e dna-n100000000 SHA-256 of the lengths, origins and bytes of the set: equal on every machine for the same text 
+  q_oracle_scan_s        1.145239447 dna-n100000000 one pass over 100000000 symbols, 3 lengths
+  q_oracle_hits_total    3807 dna-n100000000 occurrences of all queries together
+  q_sa_s                 0.126031641 dna-n100000000 binary searches over the suffix array of the container and the input text
+  q_sa_mismatches        0 dna-n100000000 count, exists and locate answers of the search that differ from the oracle
+  q_result               PASS dna-n100000000 every answer equals the oracle's
+  exit code 0 in 1 s
+
+==== the production engine over the long surface (OpenIndex): count, exists, locate with paging, Traverse, TraverseLong (the whole tree at 64 bits), LRS, navigation, SuffixAt / LcpAt / Lcp / Lca against the oracle (walk auto, traverse64 yes) (20:39:37Z)
+  e_open_s               0.010189065 dna-n100000000 SuffixIndexFactory.OpenIndex at the level Header, access Checked
+  e_total                1500 dna-n100000000 the S1 set: lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+  e_set_sha256           b8210673e54dbab5cc537df8b81743f8b9d24f0d9dc5ab8e04db904093f0935e dna-n100000000 SHA-256 of the lengths, origins and bytes of the S1 set: equal to q_set_sha256 of `sesa handoff queries` for the same text an
+  e_lrs_length           26 dna-n100000000
+  e_lrs_header_depth     26 dna-n100000000
+  e_oracle_hits_total    3807 dna-n100000000 of the queries of the S1 set together: equal to q_oracle_hits_total of the S1 step
+  e_traverse_status      ok dna-n100000000
+  e_traverse64_nodes     162145805 dna-n100000000
+  e_traverse64_depth     26 dna-n100000000
+  e_traverse64_status    ok dna-n100000000
+  e_traverse64_s         10.558841394 dna-n100000000
+  e_walk_mode            full dna-n100000000 every node of the tree through GetChildren
+  e_walk_nodes           162145805 dna-n100000000
+  e_walk_s               20.195266227 dna-n100000000
+  e_checks_total         286464057 dna-n100000000
+  e_mismatches_total     0 dna-n100000000
+  e_rssanon_peak_mb      851.755008 dna-n100000000 this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)
+  e_seconds              51.723355344 dna-n100000000 the whole step
+  e_result               PASS dna-n100000000 every answer equals the oracle's or is the documented refusal
+  exit code 0 in 53 s
+
+==== form and checker (20:40:30Z)
+form: DATA/form.json (5 run(s), 0 test set(s))
+S2 result check of DATA/form.json (generated 2026-12-20T20:40:30Z, package commit unknown)
+environment
+  PASS    P1 native: kernel x86_64, image unknown, .NET process X64
+  PASS    X1 CRC-32C on the CPU instruction (Sse42.X64.Crc32), equal to the table path
+  info    4 cores, 16868478976 bytes of memory, cgroup 1, ext2/ext3/ext4, .NET 10.0.14, RssAnon source: proc
+run dna-n100000000 (dna, n = 100,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 23.993 s inside the build, container 1,325,019,393 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 154.2 MB (the build's own sampler, 10 ms) <= 320 MB; margin 165.8 MB
+  PASS    R2 RssAnon peak 154.2 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  PASS    I1 container SHA-256 d6717e642c1b1a1e... equals the reference table and the reference in the form
+  PASS    I2 the input text equals the reference text
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 7.430249 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 2,460,712,960 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 32.421352816 s at n = 100,000,000, scratch 1,199,769,480 bytes in --work
+  PASS    R3 RssAnon of the Structure level 80.5 MB (REPORTED, not the gate; its model 142.5 MB: bitmap 12.5 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 286,464,057 checks over 20 operations equal to the oracle; Traverse ok, TraverseLong ok (162,145,805 nodes, depth 26), walk full (162145805 nodes), LRS 26
+  PASS    E2 RssAnon of the engine step 851.8 MB, 51.723355344 s (REPORTED)
+  PASS    I3 container, input and 8 section hashes equal reference_hashes_s2.tsv
+  PASS    W1 disk peak 2,624,532,736 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 4,677,500,000
+tests
+SUMMARY: 17 PASS, 0 FAIL, 0 WARN, 0 N/A, 0 NOT RUN
+RESULT: PASS

@@ -417,11 +417,13 @@ class EngineTests(Base):
     def test_the_longest_repeated_substring_must_have_the_depth_of_the_header(self):
         self.failing(doctored(lambda r: r['engine']['lrs'].__setitem__('length', '25')), 'E1', 'longest repeated substring')
         self.failing(doctored(lambda r: r['engine']['lrs'].__setitem__('length', 'refused')), 'E1')
-        def deep(r):   # a header depth above the longest string: the LRS is refused by name; the 64-bit traversal and the walk count the same depth
-            r['engine']['lrs'].update({'length': 'refused', 'header_depth': 1_073_741_792})
-            r['engine']['traverse64']['depth'] = r['engine']['walk']['depth'] = r['engine']['traverse']['depth'] = 1_073_741_792
-        self.passing(doctored(deep), 'E1')
-        self.failing(doctored(lambda r: r['engine']['lrs'].update({'length': 'refused', 'header_depth': 1_073_741_791})), 'E1')
+        def deep(depth):   # a header depth at or above the longest string: the LRS is refused by name; the 64-bit traversal, the 32-bit one and the walk count the same depth, so that only the rule of the refusal can fail
+            def mutate(r):
+                r['engine']['lrs'].update({'length': 'refused', 'header_depth': depth})
+                r['engine']['traverse64']['depth'] = r['engine']['walk']['depth'] = r['engine']['traverse']['depth'] = depth
+            return mutate
+        self.passing(doctored(deep(1_073_741_792)), 'E1')
+        self.failing(doctored(deep(1_073_741_791)), 'E1', 'longest repeated substring')
 
     def test_the_two_oracles_must_have_run_the_same_set(self):
         self.failing(doctored(lambda r: r['engine'].__setitem__('set_sha256', 'd' * 64)), 'E1', 'different query sets')
@@ -439,12 +441,23 @@ class EngineTests(Base):
         self.failing(doctored(lambda r: r['engine'].__setitem__('lrs', None)), 'E1', 'no longest repeated substring')
 
     def test_a_form_without_the_header_node_count_fails_where_traverse_or_the_walk_compare_with_it(self):
-        self.failing(doctored(lambda r: r['engine'].pop('header_node_count')), 'E1', 'header_node_count')
-        self.failing(doctored(lambda r: r['engine'].__setitem__('header_node_count', None)), 'E1', 'header_node_count')
-        self.failing(doctored(lambda r: r['engine'].__setitem__('header_node_count', 'many')), 'E1', 'header_node_count')
+        # (S2.18: the 64-bit traversal compares with it as well; here it is switched off, as the run can ask for with --traverse64 no, so that the rules of Traverse and of the walk are the ones that fail)
+        def off64(r):
+            r['engine']['traverse64'].update({'status': 'skipped', 'nodes': None, 'leaves': None, 'depth': None, 'edge_sum': None})
+            r['traverse64_requested'] = 'no'
+
+        def without(mutate):
+            def go(r):
+                off64(r)
+                mutate(r)
+            return go
+
+        self.failing(doctored(without(lambda r: r['engine'].pop('header_node_count'))), 'E1', 'header_node_count')
+        self.failing(doctored(without(lambda r: r['engine'].__setitem__('header_node_count', None))), 'E1', 'header_node_count')
+        self.failing(doctored(without(lambda r: r['engine'].__setitem__('header_node_count', 'many'))), 'E1', 'header_node_count')
         # either of the two comparisons needs it: Traverse skipped and the walk full, or the walk sampled and Traverse run
-        self.failing(doctored(lambda r: (r['engine'].pop('header_node_count'), r['engine']['traverse'].__setitem__('status', 'skipped'))), 'E1', 'header_node_count')
-        self.failing(doctored(lambda r: (r['engine'].pop('header_node_count'), r['engine']['walk'].update({'mode': 'sample', 'nodes': 7}))), 'E1', 'header_node_count')
+        self.failing(doctored(without(lambda r: (r['engine'].pop('header_node_count'), r['engine']['traverse'].__setitem__('status', 'skipped')))), 'E1', 'header_node_count')
+        self.failing(doctored(without(lambda r: (r['engine'].pop('header_node_count'), r['engine']['walk'].update({'mode': 'sample', 'nodes': 7})))), 'E1', 'header_node_count')
 
     def test_the_header_node_count_is_optional_where_no_comparison_uses_it(self):
         # above 2^31 Traverse is refused by name and a walk over a sampled subtree has no total to compare: nothing needs the count

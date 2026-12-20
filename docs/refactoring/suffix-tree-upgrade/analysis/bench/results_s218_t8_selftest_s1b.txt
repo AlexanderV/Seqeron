@@ -1,0 +1,103 @@
+1. syntax and the unit tests of the Python parts
+  PASS  bash -n preflight.sh
+  PASS  bash -n s1b-docker.sh
+  PASS  bash -n s1b.sh
+  PASS  bash -n s1blib.sh
+  PASS  bash -n s2.sh
+  PASS  bash -n s2_fasta_step.sh
+  PASS  bash -n s2_perf_cell.sh
+  PASS  bash -n s2lib.sh
+  PASS  bash -n selftest_s1b.sh
+  PASS  bash -n selftest_s2.sh
+  PASS  python syntax coverage_s2.py
+  PASS  python syntax s1b_check.py
+  PASS  python syntax s1b_form.py
+  PASS  python syntax s1b_gen.py
+  PASS  python syntax s1b_refs.py
+  PASS  python syntax s1b_sampler.py
+  PASS  python syntax s2_fasta.py
+  PASS  python syntax s2_filelist.py
+  PASS  python syntax s2_perfcell.py
+  PASS  python syntax s2_pins.py
+  PASS  python syntax s2_sections.py
+  PASS  python syntax s2_summary.py
+  PASS  python syntax test_s1b_check.py
+  PASS  python syntax test_s1b_gen.py
+  PASS  python syntax test_s1b_sampler.py
+  PASS  python syntax test_s2_check.py
+  PASS  python syntax test_s2_fasta.py
+  PASS  python syntax test_s2_filelist.py
+  PASS  python syntax test_s2_form.py
+  PASS  python syntax test_s2_perfcell.py
+  PASS  python syntax test_s2_pins.py
+  PASS  python syntax test_s2_preflight.py
+  PASS  unit tests test_s1b_check.py (Ran 35 tests in 3.405s)
+  PASS  unit tests test_s1b_sampler.py (Ran 6 tests in 5.804s)
+  PASS  unit tests test_s1b_gen.py (Ran 8 tests in 1.317s)
+  PASS  unit tests test_docker_context.py, the static closure of the image contexts (Ran 40 tests in 73.216s)
+  PASS  the allow-list of this package holds everything its image build needs (static closure)
+2. help, plan, dry run
+  PASS  help prints the commands
+  PASS  plan prints the three sizes
+  PASS  chain --dry-run exits 0
+  PASS  chain --dry-run creates no text and no container
+  PASS  chain --dry-run lists the steps
+3. the chain at 10^6 on four kinds of text
+  PASS  chain genome 1m exits 0
+  PASS  chain genome 1m: the checker says RESULT: PASS
+  PASS  chain genome 1m: the container equals the reference container of the table
+  PASS  chain genome 1m: the sampler summary exists
+  PASS  chain dna 1m exits 0
+  PASS  chain dna 1m: the checker says RESULT: PASS
+  PASS  chain dna 1m: the container equals the reference container of the table
+  PASS  chain dna 1m: the sampler summary exists
+  PASS  chain prot 1m exits 0
+  PASS  chain prot 1m: the checker says RESULT: PASS
+  PASS  chain prot 1m: the container equals the reference container of the table
+  PASS  chain prot 1m: the sampler summary exists
+  PASS  chain rep 1m exits 0
+  PASS  chain rep 1m: the checker says RESULT: PASS
+  PASS  chain rep 1m: the container equals the reference container of the table
+  PASS  chain rep 1m: the sampler summary exists
+  PASS  the form names four runs
+4. a second run of the same text gives the same container; the form carries the hash
+  PASS  the second genome run exits 0
+  PASS  the two genome containers are identical
+  PASS  the checker compared the two runs
+  PASS  a skipped Structure level is reported as NOT RUN, not as a pass
+5. a doctored form fails
+  PASS  a doctored RssAnon: exit 1
+  PASS    and R1 says FAIL
+  PASS  a doctored container hash: exit 1
+  PASS    and I1 says FAIL
+  PASS  a missing section: exit 1
+  PASS    and it names the section
+  PASS  the original form passes again
+6. failure modes of the pre-flight
+  PASS  a missing program: pre-flight exits 3
+  PASS    and says what is missing
+  PASS  a missing program: the chain is refused (3)
+  PASS    and nothing was generated
+  PASS  too little disk: pre-flight exits 3
+  PASS    and says how much
+  PASS  too little disk: the chain is refused (3)
+  PASS    and no 3 GB text was written
+  PASS  a bind-mount-like file system: pre-flight exits 3
+  PASS    and names the bind mount
+  PASS    S1B_ALLOW_BADFS=1 lets it through
+7. a killed build and its resume (2x10^7 symbols, genome-like, about 6 s)
+  PASS  the uninterrupted build exits 0
+  PASS  Resume on: the killed build exits 4
+  PASS    and tells to run the same command again
+  PASS    exit code 137 recorded
+  PASS    the second call resumes and exits 0
+  PASS    the state of the killed attempt was found
+  PASS    the resumed container equals the uninterrupted one
+  PASS  a resumed chain counts the files of the killed attempt: it is not refused although a whole run would not fit
+  PASS    while a pre-flight that does not know them refuses (3)
+  PASS  Resume off: the killed build exits 4
+  PASS    and says that the next call starts again
+  PASS    the second call starts again and exits 0
+  PASS    and gives the same container
+
+SELFTEST: 94 passed, 0 failed (work directory WORK)
