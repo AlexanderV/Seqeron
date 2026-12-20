@@ -69,12 +69,17 @@ public class FastaShuffleStatistics_Oracle_Tests
     }
 
     [Test]
-    public void RowsOfAnotherBranch_AreRefused_NotApproximated()
+    public void RowsOfTheOtherBranches_AreReproducedSince_WP114e_NotRefused()
     {
+        // the 48 rows that WP114 refused (unscaled normal statistics, Altschul/Gish parameters) are ported in WP114e (R15-14d)
         var other = Rows.Value.Where(r => r.GetProperty("branch").GetString() == "other").ToList();
-        Assert.That(other, Is.Not.Empty);
+        Assert.That(other, Has.Count.EqualTo(48));
         foreach (var r in other)
-            Assert.Throws<NotSupportedException>(() => Run(r), $"row {r.GetProperty("id").GetInt32()}");
+        {
+            var e = Run(r);
+            Assert.That(e.StatisticsLine, Is.EqualTo(r.GetProperty("stats_line").GetString()), $"row {r.GetProperty("id").GetInt32()}");
+            Assert.That(e.ScoreLine, Is.EqualTo(r.GetProperty("score_line").GetString()), $"row {r.GetProperty("id").GetInt32()}");
+        }
     }
 
     [Test]
@@ -141,8 +146,7 @@ public class FastaShuffleStatistics_Oracle_Tests
     [Test]
     public void Run_RefusesWhatItDoesNotPort()
     {
-        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", shuffles: 5));
-        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKV"));
+        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", new FastaShuffleStatistics.Options { ZFlag = 6 }));
         Assert.Throws<ArgumentException>(() => FastaShuffleStatistics.Run("", "MKV"));
     }
 }
