@@ -62,7 +62,7 @@ Folds every window of `minHairpinLength`..`maxHairpinLength` nt with the canonic
 
 ## Performance
 
-- **Cost:** One MFE fold per window (about 20 ms per 55-120 nt window, parallelised over window starts); keep the input to a few hundred nt.
+- **Cost:** All window energies from one banded fill, structures traced only for windows passing the MFEI screen (150 nt input, 3 000 windows: about 0.8 s; was about 5.7 s with one fold per window).
 
 ## See Also
 

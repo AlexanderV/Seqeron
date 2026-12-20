@@ -179,7 +179,7 @@ Poly-C loops are destabilized due to electrostatic repulsion:
 | `CalculateStemEnergy` | Energy calculation | Stacking energy for stem |
 | `CalculateHairpinLoopEnergy` | Energy calculation | Hairpin loop destabilization |
 | `CalculateMinimumFreeEnergy` | Structure energy | Total MFE prediction |
-| `CalculateStackingEnergy` | Helper | Individual base pair stack |
+| `CalculateStackingEnergy` | Helper | Individual base pair stack (not implemented; use CalculateFreeEnergy) |
 
 ### 4.2 Reference Energy Values
 

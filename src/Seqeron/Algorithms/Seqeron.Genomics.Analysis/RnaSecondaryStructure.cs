@@ -254,7 +254,7 @@ public static partial class RnaSecondaryStructure
         // with fewer than 3 nucleotides."
         // Wikipedia Stem-loop: "loops fewer than three bases long are sterically
         // impossible and thus do not form."
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
         if (string.IsNullOrEmpty(rnaSequence) || rnaSequence.Length < minStemLength * 2 + minLoopSize)
             yield break;
@@ -441,8 +441,9 @@ public static partial class RnaSecondaryStructure
         else
         {
             // Special GU closure in the isolated motif: G·U closing pair preceded by two Gs inside the motif.
-            bool specialGU = sequence[stemEnd5] == 'G' && sequence[stemStart3] == 'U' &&
-                             stemEnd5 - 2 >= stemStart && sequence[stemEnd5 - 1] == 'G' && sequence[stemEnd5 - 2] == 'G';
+            bool specialGU = TurnerModel.IsSpecialGuClosure(
+                TurnerModel.Encode(sequence.Substring(stemStart, stemEnd - stemStart + 1)),
+                stemEnd5 - stemStart, stemStart3 - stemStart, 0);
             stemEnergy = RoundEnergy(model, totalEnergy -
                 HairpinLoopEnergy(loopSeq, sequence[stemEnd5], sequence[stemStart3], specialGU, model));
         }
@@ -953,7 +954,7 @@ public static partial class RnaSecondaryStructure
 
         // NNDB Turner 2004: "The nearest neighbor rules prohibit hairpin loops
         // with fewer than 3 nucleotides."
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
         if (string.IsNullOrEmpty(rnaSequence) || rnaSequence.Length < minLoopSize + 2)
             return 0;
@@ -1059,6 +1060,9 @@ public static partial class RnaSecondaryStructure
     private const double DefaultTemperatureKelvin = TurnerModel.ReferenceTemperatureKelvin;
     // Minimum number of unpaired bases enclosed by a hairpin loop (NNDB Turner 2004: hairpin loops < 3 nt are prohibited).
     private const int MinHairpinLoop = 3;
+
+    /// <summary>Raises a requested minimum hairpin-loop size to the NNDB floor (<see cref="MinHairpinLoop"/>).</summary>
+    private static int ClampMinLoop(int minLoopSize) => Math.Max(minLoopSize, MinHairpinLoop);
 
     // DP constants shared by the matrix fill, the scalar MFE, the traceback and the partition function.
     private const double Dp_INF = TurnerModel.Inf;
@@ -1283,7 +1287,7 @@ public static partial class RnaSecondaryStructure
         var model = ModelFor(temperature);
 
         // NNDB Turner 2004: hairpin loops < 3 nt are prohibited.
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
         if (string.IsNullOrEmpty(rnaSequence) || rnaSequence.Length < minLoopSize + 2)
         {

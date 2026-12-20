@@ -91,8 +91,12 @@ guide/passenger call; for processing-accurate coordinates of a known pri-miRNA u
 with the junction. Oracle (ViennaRNA 2.8 `RNA.fold`, 5 miRBase pri-miRNA hairpins, all 554 accepted windows):
 identical dot-bracket in every window, |ΔG° − Vienna| ≤ 0.53 kcal/mol (best windows: mir-21 −35.17/−34.70,
 let-7a-1 −34.31/−34.20, mir-16-1 −37.05/−37.00, mir-155 −29.76/−29.50, mir-30a −37.37/−37.20).
-**Cost:** every window is folded (≈ 20 ms for 55–120 nt, O(#windows · W³)); the scan is parallelised over window
-starts with deterministic ordered output. `useConsecutiveScreen: true` restores the fast screen.
+**Cost:** the energies of all windows are read out of one banded Zuker fill (`RnaSecondaryStructure.CalculateWindowMfe`,
+O(n · W³)); windows are screened on MFEI and only the passing ones are traced back (in parallel, deterministic order:
+start ascending, length ascending). The result is identical to folding every window independently (515 inputs, 70 475
+accepted windows compared, 0 differences; 554 accepted windows of the five real pri-miRNAs locked vs `RNA.fold`).
+Measured (4 cores): 150-nt input, 3 000 windows of 55–120 nt, ≈ 0.8 s vs ≈ 5.7 s (one fold per window, PLINQ) and ≈ 12 s
+(serial). `useConsecutiveScreen: true` remains the documented operational screen (consecutive pairing, no bulges).
 
 #### 2.2.2 Opt-in Drosha/Dicer cleavage-site prediction (default unchanged)
 

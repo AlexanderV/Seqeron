@@ -152,7 +152,7 @@ public static partial class RnaSecondaryStructure
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var model = ModelFor(temperature);
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
         string seq = NormalizeRna(sequence);
         int n = seq.Length;
@@ -328,7 +328,7 @@ public static partial class RnaSecondaryStructure
         var model = ModelFor(temperature);
         if (windowLength <= 0)
             throw new ArgumentOutOfRangeException(nameof(windowLength), "Window length must be positive.");
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
         string seq = NormalizeRna(rnaSequence);
         int n = seq.Length;
