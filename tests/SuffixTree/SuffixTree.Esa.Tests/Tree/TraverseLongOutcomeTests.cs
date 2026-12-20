@@ -394,6 +394,29 @@ public class TraverseLongScanTests
 
         TestContext.Out.WriteLine("T14 (b): " + string.Join("; ", rows));
     }
+
+    /// <summary>
+    /// The text in which the leftmost occurrence of every node lies in a small child, <c>a b a^2 b a^3 b ...</c>: the node <c>a^i</c> has its leftmost occurrence in the block i, which its deep child (<c>a^(i+1)</c>) does not hold, so the scans read
+    /// the ranks of the deep child again at every level. The walk is correct (its events are those of the 32-bit walk); the number of ranks that the scans read grows as n^1.5 (reported, finding 2 of the hand-off).
+    /// </summary>
+    [Test]
+    public void TheTextOfIncreasingRuns_IsWalkedRight_AndTheScansReadNToTheOnePointFive_Reported()
+    {
+        var rows = new List<string>();
+        foreach (int blocks in new[] { 100, 200, 400, 800 })
+        {
+            string text = string.Concat(Enumerable.Range(1, blocks).Select(i => new string('a', i) + "b"));
+            EsaIndex index = EsaIndex.Build(text);
+            var stats = new EventStats(index.TextLength);
+            WideTraversalReport report = index.TraverseLong(new LongStatsVisitor(stats));
+            var narrow = new EventStats(index.TextLength);
+            index.Traverse(new IntStatsVisitor(narrow));
+            Assert.That(stats.Sha256, Is.EqualTo(narrow.Sha256), $"{blocks} blocks");
+            rows.Add($"n = {index.TextLength:N0}: {report.ScannedRanks:N0} ranks scanned = {report.ScannedRanks / (double)report.Leaves:F1} a leaf = {report.ScannedRanks / Math.Pow(index.TextLength, 1.5):F3} n^1.5");
+        }
+
+        TestContext.Out.WriteLine("T14 (b), the text a b a^2 b a^3 b ...: " + string.Join("; ", rows));
+    }
 }
 
 /// <summary>
