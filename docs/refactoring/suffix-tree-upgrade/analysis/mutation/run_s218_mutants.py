@@ -141,10 +141,54 @@ MUTANTS = [
     ('T01', 'EsaSuffixTree.TraverseLong: a disposed tree is refused', TREE, '    public void TraverseLong(ISuffixTreeLongVisitor visitor)\n    {\n        using ReadScope scope = Enter();\n        ArgumentNullException.ThrowIfNull(visitor);', '    public void TraverseLong(ISuffixTreeLongVisitor visitor)\n    {\n        ArgumentNullException.ThrowIfNull(visitor);'),
     ('T02', 'EsaSuffixTree.TraverseLong: a null visitor is refused', TREE, '        using ReadScope scope = Enter();\n        ArgumentNullException.ThrowIfNull(visitor);\n        _index.TraverseLong(', '        using ReadScope scope = Enter();\n        _index.TraverseLong('),
     ('T03', 'EsaSuffixTree.TraverseLong: the walk has the bound of the stack of the default', TREE, '        _index.TraverseLong(new LongVisitorAdapter(visitor));', '        _index.TraverseLong(new LongVisitorAdapter(visitor), 1);'),
+    # ---- the other executable lines (one mutant a line that the sections above do not reach)
+    ('L01', 'the source of the suffix array is not null', WT, '        ArgumentNullException.ThrowIfNull(sa);\n', ''),
+    ('L02', 'the source of the child table is not null', WT, '        ArgumentNullException.ThrowIfNull(cells);\n', ''),
+    ('L03', 'the source of the text is not null', WT, '        ArgumentNullException.ThrowIfNull(text);\n', ''),
+    ('L04', 'the empty text is the text of no symbol', WT, '        if (n == 0)\n', '        if (n == 1)\n'),
+    ('L05', 'the first l-index of the root is read for the root (a first child of the whole interval)', WT, 'long firstOfRoot = cells.First(0, n, true);', 'long firstOfRoot = cells.First(0, n, false);'),
+    ('L06', 'the stack starts with room for the root', WT, 'var frames = new Frame[64];', 'var frames = new Frame[0];'),
+    ('L07', 'the stack holds the root at the start (the peak is 1)', WT, 'int count = 1, peak = 1;', 'int count = 1, peak = 0;'),
+    ('L08', 'no leaf is counted before the walk', WT, 'long leaves = 0, internalNodes = 1, scanned = 0;', 'long leaves = 1, internalNodes = 1, scanned = 0;'),
+    ('L09', 'no scan is counted before the walk', WT, 'long leaves = 0, internalNodes = 1, scanned = 0;', 'long leaves = 0, internalNodes = 1, scanned = 1;'),
+    ('L10', 'the sum of the positions starts at 0', WT, 'UInt128 sum = 0, squares = 0;', 'UInt128 sum = 1, squares = 0;'),
+    ('L11', 'the sum of the squares starts at 0', WT, 'UInt128 sum = 0, squares = 0;', 'UInt128 sum = 0, squares = 1;'),
+    ('L12', 'the walk goes on while a frame is open', WT, '        while (count > 0)\n', '        while (count > 1)\n'),
+    ('L13', 'the frame at the top is the one that is walked', WT, 'ref Frame f = ref frames[count - 1];', 'ref Frame f = ref frames[0];'),
+    ('L14', 'the next child starts at the next rank of the frame', WT, '            long a = f.A;\n', '            long a = f.Rb;\n'),
+    ('L15', 'the depth of the parent is the depth of the frame', WT, 'long ell = f.Ell, parentOcc', 'long ell = 0, parentOcc'),
+    ('L16', 'the parent owes its exits to the last child', WT, 'parentArg = f.ArgMin, parentExits = f.Exits;', 'parentArg = f.ArgMin, parentExits = 0;'),
+    ('L17', 'the minimum of the parent is the rank in its frame', WT, 'parentArg = f.ArgMin, parentExits', 'parentArg = -1, parentExits'),
+    ('L18', 'the leaf is the suffix at the first rank of the child', WT, '            long position = sa[a];\n', '            long position = sa[b];\n'),
+    ('L19', 'the depth of a child is the LCP value at its first l-index', WT, 'long childEll = cells.Depth(first);', 'long childEll = cells.Depth(a);'),
+    ('L20', 'a child that is the last child takes the place of its parent', WT, '            if (lastChild)\n            {\n                // nothing', '            if (!lastChild)\n            {\n                // nothing'),
+    ('L21', 'a child that is not the last is pushed above its parent', WT, '                frames[count++] = frame;\n', '                frames[count] = frame;\n'),
+    ('L22', 'the report holds the leaves first', WT, 'return new WideTraversalReport(leaves, internalNodes, peak, scanned);', 'return new WideTraversalReport(internalNodes, leaves, peak, scanned);'),
+    ('L23', 'the l-indices of a node are followed', WT, '            k = next;\n', '            k = -1;\n'),
+    ('L24', 'a node has the children that its l-indices make, and the count is returned', WT, '        return count;\n', '        return count + 1;\n'),
+    ('L25', 'the sum of the positions of a permutation is that of 0..n (the largest position is n)', WT, 'UInt128 m = (ulong)n;', 'UInt128 m = (ulong)n + 1;'),
+    ('L26', 'the refusal of the bound says how many levels', WT, 'needs more than {bound} open levels', 'needs more than {bound + 1} open levels'),
+    ('L27', 'the initial minimum of a generic scan is the largest long', POS, '        long min = long.MaxValue;\n', '        long min = 0;\n'),
+    ('L28', 'the result of a generic scan is its minimum', POS, '        return min;\n', '        return min + 1;\n'),
+    ('L29', 'the largest entry starts at 0 (a limit of 0 holds the position 0)', SAV, 'ulong min = ulong.MaxValue, max = 0;', 'ulong min = ulong.MaxValue, max = 1;'),
+    ('L30', 'the smallest entry starts at the largest value', SAV, 'ulong min = ulong.MaxValue, max = 0;', 'ulong min = 0, max = 0;'),
+    ('L31', 'an index with an array is read as an array', SAV, '        if (_array is not null)\n        {\n            int[] array = _array;\n            for (long i = lo; i <= hi; i++)\n            {\n                ulong v = (ulong)array[i];', '        if (_array is null)\n        {\n            int[] array = _array;\n            for (long i = lo; i <= hi; i++)\n            {\n                ulong v = (ulong)array[i];'),
+    ('L32', 'a 4-byte section is read from its first entry', SAV, 'uint* entries = (uint*)_pointer;\n            for (long i = lo; i <= hi; i++)\n            {\n                ulong v = entries[i];', 'uint* entries = (uint*)_pointer + 1;\n            for (long i = lo; i <= hi; i++)\n            {\n                ulong v = entries[i];'),
+    ('L33', 'the refusal of an entry outside the text names the entry', SAV, 'the suffix array holds the position {value}, which is outside the text', 'the suffix array holds the position {0}, which is outside the text'),
+    ('L34', 'the first rank of the range is where the minimum is looked for in an array', SAV, '        long at = lo;\n        if (_array is not null)', '        long at = hi;\n        if (_array is not null)'),
 ]
 
 # survivors that no test can kill, with the reason (a survivor that is not argued here is NOT MET)
-EQUIVALENT = {}
+EQUIVALENT = {
+    'W05': 'the inheritance test of a root child needs ArgMin inside the child; the only rank 0 is the empty suffix, a leaf child of its own (the l-index 1 is always the first boundary of the root), so no internal child of the root contains rank 0 and the value of the root frame is never compared',
+    'W08': 'same as W05: the root frame holds ArgMin = -1 so that no child inherits; ArgMin = 0 is inherited by no internal child, because rank 0 is a leaf child of its own',
+    'W12': 'NextBoundary is an l-index in (left, right], never 0: the first boundary is checked by CheckFirst (above its left bound), every later one is above the one before it; "< 0" and "<= 0" differ at 0 only',
+    'W16': 'b < a cannot happen after the other checks: a is the previous boundary (the previous next, checked to be above the one before it) or the left bound, and the first boundary is above the left bound; for the last child b = Rb >= a because a finished frame is left first',
+    'W17': 'b > Rb cannot happen after the other checks: a boundary is checked to be at most Rb (next > Rb is refused, CheckFirst bounds the first one) so b = boundary - 1 < Rb, and the last child ends at Rb',
+    'W48': 'a text in memory has a suffix array that the library built: a permutation of 0..n, so no entry is above n and the limit n is never exceeded; a limit of long.MaxValue and one of n give the same answer on every input that the in-memory index can hold',
+    'W75': 'the walk visits every rank of [0, n] exactly once by construction: the children of an interval are cut at strictly ascending boundaries inside it (every other case is refused earlier), so the count of leaves is n + 1 whenever the walk ends; the comparison is a guard that the other checks make unreachable',
+    'P06': 'performance only: ViewSource.MinOf calls the loop of the view in place of the generic loop over the indexer of the source; both return the same minimum, rank and refusal on the same entries (the tests check the generic loop over the closed-form readers and the loop of the view, directly and through PosSource.Of, against the same expected values); the mutant changes the speed (a virtual call a rank) and no result',
+}
 
 
 def sh(cmd, cwd, timeout):

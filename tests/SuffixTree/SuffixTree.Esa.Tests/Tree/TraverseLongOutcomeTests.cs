@@ -672,6 +672,20 @@ public class TraverseLongRereadTests
     }
 
     [Test]
+    public void ASourceThatIsNull_IsAnArgumentNullException_BeforeAnythingIsReported()
+    {
+        EsaIndex index = EsaIndex.Build("banana");
+        var stats = new EventStats(index.TextLength);
+        PosSource sa = PosSource.Of(index.Sa);
+        IWideCells cells = new ChildTableCells(index.Child, index.Lcp);
+        ILetters letters = new EsaLetters(index.TextView);
+        Assert.Throws<ArgumentNullException>(() => WideTraversal.Run(index.TextLength, null!, cells, letters, true, new LongStatsVisitor(stats)));
+        Assert.Throws<ArgumentNullException>(() => WideTraversal.Run(index.TextLength, sa, null!, letters, true, new LongStatsVisitor(stats)));
+        Assert.Throws<ArgumentNullException>(() => WideTraversal.Run(index.TextLength, sa, cells, null!, true, new LongStatsVisitor(stats)));
+        Assert.That(stats.Nodes + stats.Enters, Is.Zero);
+    }
+
+    [Test]
     public void TheReportOfTheEmptyText_IsOneInternalNodeAndNoLeaf()
     {
         EsaIndex index = EsaIndex.Build("");
