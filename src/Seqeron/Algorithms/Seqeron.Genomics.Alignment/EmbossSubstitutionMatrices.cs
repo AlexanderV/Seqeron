@@ -68,7 +68,7 @@ Y -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1   1
     public static Func<char, char, double> Get(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return name.Trim().ToUpperInvariant() switch
+        return SequenceCase.ToUpperAscii(name.Trim()) switch
         {
             "EDNAFULL" => OverlapAlignment.EdnaFullScore,
             "EDNAMAT" => EdnaMat,

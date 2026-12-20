@@ -383,9 +383,9 @@ Changed existing expectations: `SequenceAssembler_DeBruijnMultiK_Tests.AssembleD
 
 ## R4-WP9b addendum (2026-12-05): IDBA-UD ContigGraph + LocalAssembler (A21-33 remainder, F584-F589)
 
-API: `AssembleDeBruijnMultiK(..., contigGraph: IdbaContigGraphOptions? = null)`, `IdbaContigGraphOptions`; internal `IdbaContigGraph`, `IdbaBranchGroup`, `IdbaStdSort`, `IdbaFirstContigGraph`, `AssembleIdbaContigGraphMultiK`; MCP `assemble_de_bruijn_multik` (+ `idbaContigGraph`, `idbaBubble`, `idbaCoverage`, `idbaLocalAssembly`, `idbaInnerMinK`, `idbaInnerStep`). Evidence: R4-WP9b addendum.
+API: `AssembleDeBruijnMultiK(..., contigGraph: IdbaContigGraphOptions? = null)`, `IdbaContigGraphOptions`; internal `IdbaContigGraph`, `IdbaBranchGroup`, `LibstdcxxSort.Sort (formerly IdbaStdSort)`, `IdbaFirstContigGraph`, `AssembleIdbaContigGraphMultiK`; MCP `assemble_de_bruijn_multik` (+ `idbaContigGraph`, `idbaBubble`, `idbaCoverage`, `idbaLocalAssembly`, `idbaInnerMinK`, `idbaInnerStep`). Evidence: R4-WP9b addendum.
 Oracles: `tools/review/oracles/B10/idba_contig_graph_oracle.py` (`ops` 80 rows `idba_contig_graph_ops_oracle.jsonl.gz`, `pipe` 80 rows `idba_contig_graph_pipeline_oracle.jsonl.gz`), `idba_std_sort_ref.cpp` (g++ record `idba_std_sort_gcc.jsonl.gz`, 48 rows).
-Tests (`Unit/Alignment/SequenceAssembler_IdbaContigGraph_Tests`): `ContigGraphOperations_MatchOracle_80Cases`, `AssembleDeBruijnMultiK_ContigGraph_MatchesOracleTraceAndResult_80Cases`, `IdbaStdSort_MatchesGccStdSort_OnRecordedOutputs`, `ContigGraph_Percentile_NegativeProbabilityWrapsToZero`, `ContigGraph_RemoveBubble_KeepsHigherCountBranch_AndMergesIntoOneContig`, `IdbaContigGraph_Disabled_LeavesTheDefaultPipelineUnchanged`, `IdbaContigGraphOptions_Validate_RejectsBadInnerK`; fuzz `Fuzzing/AssemblyIdbaFuzzTests.AssembleDeBruijnMultiK_ContigGraph_RandomInputs_HoldInvariants`; MCP `Seqeron.Mcp.Alignment.Tests/ReadPairsMultiKTests.AssembleDeBruijnMultiK_IdbaContigGraphOptions_DelegateToCore`.
+Tests (`Unit/Alignment/SequenceAssembler_IdbaContigGraph_Tests`): `ContigGraphOperations_MatchOracle_80Cases`, `AssembleDeBruijnMultiK_ContigGraph_MatchesOracleTraceAndResult_80Cases`, `LibstdcxxSort_MatchesGccStdSort_OnRecordedOutputs`, `ContigGraph_Percentile_NegativeProbabilityWrapsToZero`, `ContigGraph_RemoveBubble_KeepsHigherCountBranch_AndMergesIntoOneContig`, `IdbaContigGraph_Disabled_LeavesTheDefaultPipelineUnchanged`, `IdbaContigGraphOptions_Validate_RejectsBadInnerK`; fuzz `Fuzzing/AssemblyIdbaFuzzTests.AssembleDeBruijnMultiK_ContigGraph_RandomInputs_HoldInvariants`; MCP `Seqeron.Mcp.Alignment.Tests/ReadPairsMultiKTests.AssembleDeBruijnMultiK_IdbaContigGraphOptions_DelegateToCore`.
 Not modelled: `--pre_correction`, `ScaffoldGraph` scaffolding, long reads, contig-graph methods unused by idba_ud (see Evidence R4-WP9b). **[superseded by later entries: `--pre_correction` F690, `ScaffoldIdba` (idba_ud scaffolding) landed]**
 
 ## R4-WP9c addendum (2026-12-05): SPAdes k iteration + graph simplification (A21-32, F600-F602)
@@ -628,7 +628,7 @@ Oracle: the real velveth / velvetg 1.2.10 (+ samtools for the BAM text), `tools/
 |------|---------|
 | `Corpus_HasTheDocumentedShape` | 32 + 32 rows; at least 12 paired and 8 reference `strand` rows; 200+ SAM records with a D / I CIGAR; the real Sequences files keep at most one M line per read |
 | `StrandSpecific_RoadmapsAndPreGraph_EqualRealVelvet` | Roadmaps (header `double_strand` 0) and PreGraph byte for byte on 32/32 |
-| `StrandSpecific_Contigs_EqualRealVelvet` | contigs of the 26 rows without an A^k read start (the other 6: F1255) |
+| `StrandSpecific_Contigs_EqualRealVelvet` | contigs of all 32 rows, the 6 rows with an A^k read start included (F1255 closed by F1480) |
 | `StrandSpecific_DiffersFromDoubleStrandRoadmaps_OnPairedReads` | the flag changes the hashing (control) |
 | `SamReader_EqualsTheRealSequencesFile`, `BamReader_EqualsTheRealSequencesFile_AndTheSamReader` | names, categories, sequences and `M` lines of `readSAMFile` / `readBAMFile` = the real Sequences file on 32/32 rows; the published (accumulating) mapping rule gives reads with several lines |
 | `SamBam_RoadmapsAndPreGraph_EqualRealVelvet(false/true)` | Roadmaps (SAM and BAM) and PreGraph byte for byte, M lines feeding `getMostAppropriateHit`, last read of the set without mappings |
@@ -725,3 +725,50 @@ Oracles: `tools/review/oracles/B10/spades_oracle.py` (now numbers the edges like
 
 MCP (`Seqeron.Mcp.Alignment.Tests.SpadesEdgeIdOrderTests`) as above; `earlyTipClipper` default true (descriptions in `docs/mcp/tools/alignment/assemble_de_bruijn_spades.{md,mcp.json}`).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R15a).
+
+
+## R16-WP1 (2026-12-16): D1 / A23-13 tests
+`SequenceExtensions_ReverseComplementAcgt_R16WP1_Tests` (`ComplementAcgt_NonAcgtToA_EqualsSpadesAndIdbaHelpers_OnEveryChar`, `ComplementAcgt_PassThrough_EqualsVelvetGraphComplement_OnEveryChar`, `ReverseComplementAcgt_NonAcgtToN_EqualsPathExtendAndHammerHelpers`, `ReverseComplementAcgt_FoldCaseNonAcgtToA_EqualsVelvetAlignmentReaderHelper`, `ComplementAcgt_NonAsciiFold_LongSAndKelvinAreNeverACgtLetters`): the removed helpers are kept verbatim in the test and compared cell by cell. `SequenceAssembler_NonAsciiFold_R16WP1_Tests` (`BuscoMiniprotGenes_ProteinWithLongS_KeepsItAsUnknownResidue_NotS`, `BuscoMiniprotGenes_AsciiProtein_IsUpperCased`, `VelvetPebbleCanonicalMasked_LongSIsNotFoldedToS`, `EmbossMatrixName_LongSLookAlike_IsRejected_AsciiCaseStillAccepted`, `VelvetReferenceMask_AcgtOnlyFold_LowerCaseAcgtStillCounts`).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R16-WP1 addendum).
+
+## R16-WP15 tests (2026-12-16): the Velvet leftovers (F1480-F1484; F1255 closed)
+
+Oracle: the real velveth / velvetg 1.2.10 (+ samtools for the BAM text) and the real glibc 2.39 `qsort`: `tools/review/oracles/B10/velvet_strand_polya_real_oracle.py` (60 rows), `velvet_sam_limits_real_oracle.py` (32), `velvet_read_formats_real_oracle.py` (72), `velvet_sam_strand_refs_real_oracle.py` (40), `glibc_qsort_oracle.py` (120); frozen as `TestData/Assembly/*.jsonl.gz`, loaded through `OracleData`.
+
+| Test (`SequenceAssembler_VelvetLeftovers_R16Wp15_Tests`) | Asserts |
+|------|---------|
+| `StrandPolyACorpus_HasTheDocumentedShape` | 60 rows, at least 45 paired (50), at least 20 with a k-mer in two pre-graph nodes (the case the first-of-group lookup decides) |
+| `StrandPolyA_RoadmapsAndPreGraph_EqualRealVelvet` | Roadmaps and PreGraph byte for byte on 60/60 |
+| `StrandPolyA_Contigs_EqualRealVelvetg(false/true)` | contigs of 60/60 real strand-specific assemblies, published text and packaged-binary emulation alike (F1480) |
+| `StrandPolyA_MinimalReproduction_GivesTheRealContig` | the delta-debugged F1255 case (4 pairs, k = 17): one contig of 80 bp as real velvetg (old: 92 + 80) |
+| `SamLimitsCorpus_HasTheDocumentedShape` | at least 6 SAM lines the real velveth dies on (SIGSEGV), 8 BAM records it aborts on (SIGABRT), 4 long CIGARs it accepts |
+| `FixedBuffers_Emulation_MatchesTheRealOutcome` | `emulatePackagedFixedBuffers` throws exactly where the real binary dies (SAM line of 4999+ characters; BAM read 5000+ / CIGAR text 5000+) and reads the others as the real Sequences file (names, categories, sequences, M lines) (F1482) |
+| `FixedBuffers_Default_ReadsTheLongRecords` | the default has no limit |
+| `FixedBuffers_SamContinuationPiece_IsAHeaderWhenItStartsWithAt_AndACrashOtherwise` | the 4998 / 4999 character boundary; a continuation piece starting with `@` is a header (real velveth: exit 0) |
+| `GlibcMergeSort_EqualsTheRealGlibcQsort_OnInconsistentComparators` | 120 inputs of the real libc `qsort` (ctypes): `compareRefCoords` and integer keys; LINQ `OrderBy` differs on at least one (F1484) |
+| `StrandSpecificReferenceTable_EqualsTheRealSequencesFile` | 40 strand-specific `-sam` reference sets: M lines equal on the successful ones, the overlapping ones refused by both |
+| `ReadFormatsCorpus_HasTheDocumentedShape`, `ReadFiles_SequencesFile_EqualsRealVelveth` | Sequences file byte for byte on 61 accepted calls (FastA multi-line / lower case / IUPAC / CRLF, FastQ, raw, raw.gz, gzip given to `-fasta`, `-fmtAuto`, `-separate`, `-interleaved`, several categories), the 10 refused calls throw, Roadmaps of the single-library calls equal (F1483) |
+| `SequencesFileText_RoundTrips_ThroughImportReadSet`, `ReadSequencesFileText_IncludesTheHeaderInTheLengthLimit_AsTheCountingPassDoes` | `importReadSet` of the written text gives the reads, categories and pairs; the 32767 limit counts the header |
+| `ReadFiles_RawSeparate_AndBzip2Auto_AreRefused`, `ReadFiles_InterleavedAndSeparatePairs_GiveTheSameReadOrderOfPairs` | raw `-separate`, bzip2, raw lines of 4999+ characters, right file too few / too many; interleaved = separate |
+| `SequenceAssembler_VelvetSamStrand_R15b_Tests.StrandSpecific_Contigs_EqualRealVelvet` (changed) | no row is skipped any more: 32/32 |
+
+Fuzz (`AssemblyVelvetLeftoversWp15FuzzTests`): `ReadFiles_RandomFasta_PlainAndGzipAndAuto_AgreeAndRoundTrip` (60 random files: plain = gzip = auto, ACGTN only, Sequences text round trip), `ReadFiles_RandomFastq_MatchesTheFastaOfTheSameReads`, `FixedBufferEmulation_RandomSam_ThrowsExactlyWhenALineIsTooLong`, `GlibcMergeSort_RandomInput_IsAPermutation_StableForConsistentComparators_AndDeterministic`.
+MCP (`Seqeron.Mcp.Alignment.Tests.VelvetLeftoversToolsTests`, 4 tests): `readFiles` (fasta interleaved, `-separate` + auto) delegates to the core and equals the `pairs` route; invalid format / category / combinations throw; `emulatePackagedFixedBuffers` throws on a long SAM line and only when asked.
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R16-WP15).
+
+## R16-WP10 tests (2026-12-20): `spades.py` driver options (F1390-F1397)
+
+Oracle: real spades 3.15.5 (`spades_modes_real.py`, `spades_r16_modes_real.jsonl.gz`, 84 rows). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R16-WP10).
+
+| Test (`SequenceAssembler_SpadesDriverModes_R16WP10_Tests`) | Asserts |
+|---|---|
+| `AutoKSizes_FollowTheDriverRule` (12), `AutoKSizes_SingleCell_KeepsTheShortList` (3), `DriverKSizes_ExplicitList_...`, `EstimatedReadLength_...` | the rule table, the `k < RL` filter, sorting, the 10,000-read sample |
+| `AutoK_RealRows_ChooseTheKDirectoriesOfTheBinary`, `AutoK_RealRows_AssembleLikeTheBinary`, `AutoK_NoReads_...` | `K*` directories of 26 rows (both modes), contigs = `before_rr.fasta`, too-short reads rejected |
+| `Careful_RealRows_MatchTheBinary`, `Careful_RealRows_InitialCleaningHasNoTipClipperOrEcRemover` | 24 + 8 rows; the 8 rows separate the old and the new configuration |
+| `Isolate_RealRows_MatchTheBinary_AndEqualCarefulOfTheGraph`, `Isolate_RejectsCareful_LikeSpadesPy` | isolate == careful == binary; error |
+| `SingleCell_RealRows_MatchTheBinary` | `--sc` and `--sc --careful` on 24 rows (13 differ from default) |
+| `CoverageCutoff_ParsesLikeTheDriver`, `CoverageCutoff_RealRows_MatchTheBinary` | parsing; off / auto / value on 16 rows |
+| `DisableRr_RealRows_ContigsAreBeforeRr_AndThereAreNoScaffolds` | 10 rows; default keeps the resolution |
+| Changed: `AssembleDeBruijnSpades_ArgumentValidation`, `PairInfo_Arguments_AreValidated`, MCP `SpadesAssemblyTests` null-`kSizes` asserts | null `kSizes` = `-k auto` (was an exception) |
+
+Fuzz (`AssemblySpadesDriverModesFuzzTests`, 3): random reads with `-k auto` / modes / cutoffs (invariants, determinism, isolate = careful), `--disable-rr` equals the graph edges, `--sc` + mate-pair library and isolate + careful rejected. MCP (`SpadesDriverModesTests`, 5): omitted `kSizes`, `mode`, `coverageCutoff`, `disableRepeatResolution`, pair-info / distance presets delegate to the core.

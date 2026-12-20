@@ -1,5 +1,7 @@
 # B10 R3-WP11 hand-off: composition-based statistics (`tblastn -comp_based_stats 2`) - not started
 
+**Status (R16-WP1): superseded.** Composition-based statistics (`-comp_based_stats 1/2/3`) were ported in R3-WP12 (B10.md F470-F477, default `Mode2`) and verified against real tblastn. The "not started" text below is the R3-WP11 state and is kept as history.
+
 Status after R3-WP11: the X-drop pipeline (`BlastProteinExtension`, `GenomeAssemblyAnalyzer.ProteinMarkers`) reproduces the
 `-comp_based_stats 0` HSP lists of tblastn 2.12.0 (150/150, 130/130, 109/110 identical full lists, sum statistics on and off;
 110/110 on the biased corpus at -evalue 1 and 0.001) and is the default `extension`. Composition-based statistics (CBS) were

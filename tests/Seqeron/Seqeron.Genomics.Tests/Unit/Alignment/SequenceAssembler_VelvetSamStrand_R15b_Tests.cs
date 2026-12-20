@@ -60,7 +60,7 @@ public class SequenceAssembler_VelvetSamStrand_R15b_Tests
         }
     }
 
-    /// <summary>F1250: the contigs of the whole run (graph threading with the strand-as-written node k-mer table, Tour Bus, Pebble) equal the real velvetg's.</summary>
+    /// <summary>F1250 / F1480: the contigs of the whole run (graph threading with the strand-as-written node k-mer table, Tour Bus, Pebble) equal the real velvetg's on all 32 rows, the 6 rows with reads starting with A^k included (F1255).</summary>
     [Test]
     public void StrandSpecific_Contigs_EqualRealVelvet()
     {
@@ -73,9 +73,7 @@ public class SequenceAssembler_VelvetSamStrand_R15b_Tests
             var (cut, auto) = Cut(r);
             var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, cleanGraph: true, coverageCutoff: cut, autoCoverageCutoff: auto,
                 references: refs.Count > 0 ? refs : null, strandSpecific: true, emulatePackagedVelvetgUnguardedRead: true);
-            // Reads that start with an A^k stretch run into the unguarded read of the packaged velvetg (F1190, undefined behaviour); on a non-canonical graph the garbage it reads is not reproduced (3 of 6 such rows differ), so they are compared at the Roadmaps / PreGraph level only.
-            if (r.GetProperty("polya").GetBoolean())
-                continue;
+            // F1480 (F1255 closed): the rows whose reads start with an A^k stretch are compared too - velvetg's node k-mer table finds the first of two nodes that spell a k-mer
             Assert.That(CanonSorted(contigs), Is.EqualTo(CanonSorted(Strings(r.GetProperty("contigs")))), r.GetProperty("name").GetString());
             refRows += refs.Count > 0 ? 1 : 0;
         }

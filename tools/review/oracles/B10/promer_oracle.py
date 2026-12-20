@@ -22,6 +22,7 @@ import nucmer_extend_oracle as nx
 import nucmer_anchor_oracle as na
 import compare_oracle as co
 import promer_prepro_oracle as pp
+from libstdcxx_sort import std_sort
 
 GOOD_SCORE = [3, 10, 8, 8]
 CONT_GAP_SCORE = [-7, -1, -1, -1]
@@ -215,7 +216,7 @@ def extend_clusters(clusters, Adna, Bdna, o):
     """postpro extendClusters with DO_DELTA; clusters: list of dict(fa, fb, m=[(sA,sB,len)]). Returns Al list (parseDelta applied)."""
     brk = o['breakLen']
     DO_EXTEND, TO_SEQEND = o['extend'], not o['optimize']
-    clusters.sort(key=lambda c: c['m'][0][0])       # stable (std::sort is not)
+    std_sort(clusters, lambda x, y: x['m'][0][0] < y['m'][0][0])   # sort (Clusters.begin(), Clusters.end(), AscendingClusterSort()): libstdc++ introsort
     OPT, SEQEND, FWD, FORCED, BACK = 0x8, 0x10, 0x1, 0x5, 0x2
     Aarr, Barr = {}, {}
     Alen = {i + 1: cdiv(len(Adna) - (i % 3), 3) for i in range(6)}
@@ -447,7 +448,8 @@ def pipeline(refs, qrys, o):
                 continue
             rid, rs = rnorm[seqi]
             # cluster listing (sorted as extendClusters sorts before the DO_DELTA test)
-            cl_sorted = sorted(cls, key=lambda c: c['m'][0][0])
+            cl_sorted = list(cls)
+            std_sort(cl_sorted, lambda x, y: x['m'][0][0] < y['m'][0][0])
             for c in cl_sorted:
                 clusters_out.append([rid, qid, len(rs), len(qs), sframe(c['fa']), sframe(c['fb']), [list(m) for m in c['m']]])
             als = extend_clusters([dict(c) for c in cls], rs, qs, o)
