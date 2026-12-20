@@ -524,7 +524,11 @@ public class TraverseLongRereadTests
             // the l-indices that the walk reads, found by a run that records them, and the number of events that the walk has reported when it reads each of them the second time
             var seen = new List<(long K, long Rb)>();
             var atSecondRead = new Dictionary<(long, long), int>();
-            Run(index, events => new Rereading(cells, (k, rb, read) => { if (read == 1) seen.Add((k, rb)); return null; }, events, atSecondRead));
+            Run(index, events => new Rereading(cells, (k, rb, read) =>
+            {
+                if (read == 1) seen.Add((k, rb));
+                return null;
+            }, events, atSecondRead));
             var atFirstRead = new Dictionary<(long, long), int>();
             Run(index, events => new Rereading(cells, (k, rb, read) => null, events, atFirstRead, readNumber: 1));
             long n = index.TextLength;
