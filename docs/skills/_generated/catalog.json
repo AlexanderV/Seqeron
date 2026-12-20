@@ -1344,6 +1344,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L183"
   },
   {
+    "tool": "rna_loop_energy",
+    "server": "Analysis",
+    "methodId": "RnaSecondaryStructure.CalculateLoopEnergy",
+    "docPath": "docs/mcp/tools/analysis/rna_loop_energy.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L753"
+  },
+  {
     "tool": "rna_mfe_structure",
     "server": "Analysis",
     "methodId": "RnaSecondaryStructure.PredictStructureMfe",
@@ -1391,6 +1398,13 @@
     "methodId": "RnaSecondaryStructure.ToDotBracket",
     "docPath": "docs/mcp/tools/analysis/rna_to_dot_bracket.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1853"
+  },
+  {
+    "tool": "rna_window_mfe",
+    "server": "Analysis",
+    "methodId": "RnaSecondaryStructure.CalculateWindowMfe",
+    "docPath": "docs/mcp/tools/analysis/rna_window_mfe.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowMfe.cs#L88"
   },
   {
     "tool": "rna_windowed_accessibility",

@@ -104,7 +104,7 @@ public static partial class RnaSecondaryStructure
     private static PseudoknotStructure FoldWithKnots(string rnaSequence, int minLoopSize, double temperature, bool nestedKnots,
         bool relaxedHelices, CancellationToken ct)
     {
-        if (minLoopSize < MinHairpinLoop) minLoopSize = MinHairpinLoop;
+        minLoopSize = ClampMinLoop(minLoopSize);
         var model = ModelFor(temperature);
 
         string seq = NormalizeRna(rnaSequence);

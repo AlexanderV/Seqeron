@@ -89,7 +89,7 @@ public static partial class RnaSecondaryStructure
             throw new ArgumentOutOfRangeException(nameof(maxBasePairSpan), "Maximum base-pair span must be at least 2.");
         if (maxUnpairedLength < 0 || maxUnpairedLength > windowSize)
             throw new ArgumentOutOfRangeException(nameof(maxUnpairedLength), "Unpaired region length must be between 0 and the window size.");
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
         string seq = NormalizeRna(sequence);
         int n = seq.Length;

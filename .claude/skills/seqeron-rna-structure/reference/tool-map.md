@@ -19,6 +19,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `rna_pseudoknot_structure` | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | pknotsRG csr-PK fold (single or nested knots, `allowNestedKnots`; relaxed helices by default) → dot-bracket with knot families, energy. | `rna_pseudoknot_structure.md` |
 | `rna_structure_energy` | `RnaSecondaryStructure.CalculateFreeEnergy` | Free energy of a given sequence + dot-bracket structure (Turner 2004 d2 evaluator); `temperature` supported. | `rna_structure_energy.md` |
 | `rna_structure_probability` | `RnaSecondaryStructure.CalculateStructureProbability` | Boltzmann probability `exp((G_ensemble − E_S)/RT)` of one structure; take E_S from `rna_structure_energy`, G_ensemble from `rna_partition_function`. | `rna_structure_probability.md` |
+| `rna_window_mfe` | `RnaSecondaryStructure.CalculateWindowMfe` | MFE (kcal/mol) of every window (start, length) of a sequence in one pass; capped by `maxWindows` (`truncated`). Each value equals `rna_mfe_structure` of that window. | `rna_window_mfe.md` |
+| `rna_loop_energy` | `RnaSecondaryStructure.CalculateLoopEnergy` | Energy of the single hairpin (p = q = -1) / stack / bulge / interior loop closed by pair (i, j) with inner pair (p, q); same term as the MFE evaluator. | `rna_loop_energy.md` |
 
 ## Ensemble / accessibility (McCaskill)
 

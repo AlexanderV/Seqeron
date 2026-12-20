@@ -1471,6 +1471,10 @@ public class RnaSecondaryStructureTests
 
         Assert.That(prob, Is.GreaterThanOrEqualTo(0));
         Assert.That(prob, Is.LessThanOrEqualTo(1));
+        // Boltzmann factor exp((E_ens - E)/RT), R = 1.98717 cal/(mol*K), T = 310.15 K (RT = 0.616323... kcal/mol):
+        // exp(-5/RT) = 2.997209941468386e-4 (independent Python evaluation); the 1e-15 absolute tolerance
+        // (~3e-12 relative) covers only double-precision rounding of one exp of an O(1) argument.
+        Assert.That(prob, Is.EqualTo(2.997209941468386e-4).Within(1e-15));
     }
 
     [Test]

@@ -1,0 +1,39 @@
+# S2.18 row T1: the tests of (A) are RED on the head (written before any production change of the package).
+# head: fe8e5e757 (src, apps, tests and the hand-off package equal 1896b570d's apart from the golden test); the new test files are Tree/TraverseLongSupport.cs, Tree/TraverseLongTests.cs, Tree/TraverseLongOutcomeTests.cs, Large/TraverseGeneratedTests.cs
+# command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release -p:TreatWarningsAsErrors=false -p:RunAnalyzers=false -p:EnforceCodeStyleInBuild=false   (a clean worktree of the head with the four files copied in)
+
+## 1. the head as it is: the test project does not compile (the public interface of the package does not exist)
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(151,41): error CS0246: The type or namespace name 'ISuffixTreeLongVisitor' could not be found (are you missing a using directive or an assembly reference?) 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongSupport.cs(112,67): error CS0246: The type or namespace name 'ISuffixTreeLongVisitor' could not be found (are you missing a using directive or an assembly reference?) 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongSupport.cs(92,60): error CS0246: The type or namespace name 'ISuffixTreeLongVisitor' could not be found (are you missing a using directive or an assembly reference?) 
+    0 Warning(s)
+    3 Error(s)
+Build FAILED.
+
+## 2. the same with the interface ISuffixTreeLongVisitor declared by a stub (to show the members that do not exist either: EsaSuffixTree.TraverseLong, EsaIndex.TraverseLong, WideTraversal, WideTraversalReport)
+tests/SuffixTree/SuffixTree.Esa.Tests/Large/TraverseGeneratedTests.cs(120,17): error CS0246: The type or namespace name 'WideTraversalReport' could not be found (are you missing a using directive or an assembly reference?) 
+tests/SuffixTree/SuffixTree.Esa.Tests/Large/TraverseGeneratedTests.cs(120,46): error CS0103: The name 'WideTraversal' does not exist in the current context 
+tests/SuffixTree/SuffixTree.Esa.Tests/Large/TraverseGeneratedTests.cs(150,13): error CS0246: The type or namespace name 'WideTraversalReport' could not be found (are you missing a using directive or an assembly reference?) 
+tests/SuffixTree/SuffixTree.Esa.Tests/Large/TraverseGeneratedTests.cs(150,42): error CS0103: The name 'WideTraversal' does not exist in the current context 
+tests/SuffixTree/SuffixTree.Esa.Tests/Large/TraverseGeneratedTests.cs(176,38): error CS0103: The name 'WideTraversal' does not exist in the current context 
+tests/SuffixTree/SuffixTree.Esa.Tests/Large/TraverseGeneratedTests.cs(176,9): error CS0246: The type or namespace name 'WideTraversalReport' could not be found (are you missing a using directive or an assembly reference?) 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(142,38): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(226,15): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(243,72): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(260,66): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(311,44): error CS1061: 'EsaIndex' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaIndex' could be f
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(311,9): error CS0246: The type or namespace name 'WideTraversalReport' could not be found (are you missing a using directive or an assembly reference?) 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(350,15): error CS1061: 'EsaIndex' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaIndex' could be f
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(352,66): error CS1061: 'EsaIndex' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaIndex' could be f
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(356,21): error CS0103: The name 'WideTraversal' does not exist in the current context 
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(50,14): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' c
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(66,32): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' c
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(73,32): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' c
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongOutcomeTests.cs(90,72): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' c
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongTests.cs(253,22): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' could b
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongTests.cs(259,20): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' could b
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongTests.cs(269,32): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' could b
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongTests.cs(278,14): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' could b
+tests/SuffixTree/SuffixTree.Esa.Tests/Tree/TraverseLongTests.cs(92,14): error CS1061: 'EsaSuffixTree' does not contain a definition for 'TraverseLong' and no accessible extension method 'TraverseLong' accepting a first argument of type 'EsaSuffixTree' could be
+errors: 24
+# the 34 tests of the package (31 of them new, 3 of the golden file that is green on the head) cannot run on the head: the project does not build.
