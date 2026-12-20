@@ -14,7 +14,7 @@ import statistics
 import subprocess
 import sys
 
-COLS = ['round', 'arm', 'mode', 'seconds', 'exit_code', 'nodes', 'rssanon_own_peak_mb']
+COLS = ['round', 'arm', 'mode', 'seconds', 'exit_code', 'nodes', 'rssanon_own_peak_mb', 'cpu_s']
 
 
 def probe_rows(text):
@@ -47,11 +47,17 @@ def run(container, a, b, out, rounds, with_t64):
             k = rnd % len(arms)
             order = arms[k:] + arms[:k]
             for name, dll, mode in order:
-                p = subprocess.run(['dotnet', dll, container, mode, '--hash', 'no', '--label', f'{name}{rnd}'], capture_output=True, text=True)
-                r = probe_rows(p.stdout)
-                fh.write('\t'.join(str(x) for x in [rnd, name, mode, r.get('traverse_s', ''), p.returncode, r.get('nodes', ''), r.get('rssanon_peak_mb', '')]) + '\n')
+                # S2.18, added after the run (the first attempt of T5 had only the wall-clock seconds of the traversal): the CPU time of the process (user + system, from wait4: the time that the guest charged to it, which a neighbour's steal does not
+                # lengthen) is recorded beside the wall-clock one; the row's figure stays the wall-clock one
+                proc = subprocess.Popen(['dotnet', dll, container, mode, '--hash', 'no', '--label', f'{name}{rnd}'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                text = proc.stdout.read()
+                _, status, usage = os.wait4(proc.pid, 0)
+                proc.returncode = os.waitstatus_to_exitcode(status)
+                r = probe_rows(text)
+                cpu = usage.ru_utime + usage.ru_stime
+                fh.write('\t'.join(str(x) for x in [rnd, name, mode, r.get('traverse_s', ''), proc.returncode, r.get('nodes', ''), r.get('rssanon_peak_mb', ''), f'{cpu:.3f}']) + '\n')
                 fh.flush()
-                print(f'round {rnd} arm {name} {mode}: {r.get("traverse_s")} s (rc {p.returncode})', flush=True)
+                print(f'round {rnd} arm {name} {mode}: {r.get("traverse_s")} s wall, {cpu:.2f} s cpu (rc {proc.returncode})', flush=True)
 
 
 def summary(path):
@@ -63,9 +69,21 @@ def summary(path):
     out = {'rounds': len(rounds)}
     if not rounds:
         return out
-    med = {k: statistics.median(by[k][i] for i in rounds) for k in by}
+    # the arm T runs in the first rounds only (the extension rounds of the protocol leave it out): its median is over the rounds that have it, the others over the rounds that have A, B and A'
+    med = {k: statistics.median(by[k][i] for i in rounds if i in by[k]) for k in by if any(i in by[k] for i in rounds)}
     out['median_seconds'] = {k: round(v, 3) for k, v in med.items()}
     out['A_over_B'] = round(med['A'] / med['B'], 4)
+    cpu = {}
+    for r in rows:
+        if r.get('cpu_s'):
+            cpu.setdefault(r['arm'], {})[int(r['round'])] = float(r['cpu_s'])
+    if all(k in cpu for k in ('A', 'B', 'N')):
+        cr = sorted(set(cpu['A']) & set(cpu['B']) & set(cpu['N']))
+        if cr:
+            cm = {k: statistics.median(cpu[k][i] for i in cr) for k in ('A', 'B', 'N')}
+            out['cpu_median_seconds'] = {k: round(v, 3) for k, v in cm.items()}
+            out['cpu_A_over_B'] = round(cm['A'] / cm['B'], 4)
+            out['cpu_null_A_over_Aprime'] = round(cm['A'] / cm['N'], 4)
     out['null_A_over_Aprime'] = round(med['A'] / med['N'], 4)
     ratios = [by['A'][i] / by['B'][i] for i in rounds]
     nulls = [by['A'][i] / by['N'][i] for i in rounds]
