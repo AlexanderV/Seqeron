@@ -286,3 +286,7 @@ persistent_*.txt
 
 # Obsidian editor workspace state (local, not content)
 wiki/.obsidian/
+
+# Stray pip/sdist downloads at the repo root (A23-14)
+/*.whl
+/*.tar.gz

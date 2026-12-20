@@ -1,9 +1,37 @@
 # B10 binaries hand-off: one container that builds and runs the real reference tools
 
-**Status (R4-WP5): written, NOT built and NOT run with the real binaries.** The review sandbox refuses to build downloaded third-party
-code (classifier, recorded in R1-WP8 / R1-WP13 hand-offs). Per the campaign rule (README, "hand-off package"), the package is prepared and
-the run is the owner's. Nothing here is sent anywhere; the container runs with `--network none` and writes one archive.
-What WAS run in the review: the input generators, the Python parsers on synthetic fixtures and the C# `compare-driver` (see "Self-test").
+**Status (R16-WP1, supersedes the R4-WP5 line "written, NOT built and NOT run with the real binaries"):** most of the tools listed below
+are now Debian/Ubuntu packages that run directly in the review environment and were used as oracles; only the tools in the last table
+("Still container-only") remain for the owner. The package itself (Dockerfile, wrapper, comparators) is unchanged and still the way to
+obtain the container-only tools. The review sandbox continues to refuse building downloaded third-party source (R1-WP8 / R1-WP13), so
+Musket, Quake, miniprot, TRF 4.10, BESST and quast need a machine where the build is allowed. Nothing here is sent anywhere; the
+container runs with `--network none` and writes one archive.
+
+### Status per step (R16-WP1)
+
+| Step | Tool | Status | Where recorded |
+|---|---|---|---|
+| `mgaps`, `nucmer` | MUMmer `mgaps`, `nucmer`, `delta-filter`, `dnadiff` (apt `mummer` 3.23) | run as real oracles; option matrix beyond defaults is open (A23-3) | B10.md F903, F984, "A23-3" |
+| `bowtie2` | Bowtie 2 2.5.2 + samtools 1.19 (apt) | run (F860-F869); FASTQ qualities / pairs / presets open (A23-5) | B10.md F860 range, "A23-5" |
+| `hmmer` | HMMER 3.4 (apt) | run (F901, F982, F1090-F1092); non-`--max` pipeline re-measure open (B15) | B10.md F901, F982 |
+| `velvet` | velveth / velvetg 1.2.10 (apt) | run (F880-F889, F950-F959) | B10.md F880 range |
+| `idba` | idba_ud 1.1.3 (apt) | run as oracle | B10.md Evidence `ASSEMBLY-DBG-001` |
+| `spades` | spades.py 3.15.5 (apt) | run (F870-F879, F920-F929, later rounds) | B10.md F870 range |
+| `jellyfish`, `kmc`, `seqtk`, `samtools` | apt | installed; k-mer / trimmer frozen oracles open (A23-9) | "A23-9" |
+| `cutadapt` | cutadapt (apt 4.4, pip 5.2) | run (F911); 4.4 vs 5.2 parity open (A23-7) | B10.md F911, "A23-7" |
+| `trf` | TRF 4.09.1 (apt) | run (F900: 432/432 `.dat` rows) | B10.md F900 |
+| `windowmasker`, `dustmasker`, `tblastn` | BLAST+ (apt) | run directly (R4-WP4); CBS modes 1-3 landed (F470-F477) | B10.md F470 range |
+
+### Still container-only (owner action)
+
+| Tool | Why still open | What the container run gives |
+|---|---|---|
+| miniprot (`v0.13`) | build of downloaded source refused | `mp_in/out.paf`, `out.gff` for `miniprot-cmp` |
+| Musket 1.1 | build refused (R1-WP8) | `musket_out/*` for `musket-cmp` (the Python transcription `musket_oracle.py` stays the oracle until then) |
+| Quake | no package, build refused | correction output to compare with `ErrorCorrectReads` Quake route |
+| TRF 4.10 | apt provides 4.09.1 only; 4.10 needs the git build | `trf_parity/` rows for the 4.10 delta over 4.09.1 |
+| BESST | pip/source, not installed | scaffolds for the BESST estimator oracles (`besst_*_oracle.py` stay literal ports) |
+| quast | pip install not run in the review | `aux_out/quast/` misassembly report |
 
 Convention followed: the `s1b-handoff` precedent (Dockerfile + host wrapper + return archive) and the R1-WP8 / R1-WP13 documents,
 which this package supersedes as a single run.

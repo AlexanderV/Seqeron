@@ -325,9 +325,9 @@ public static partial class GenomeAssemblyAnalyzer
         if (las)
             ScFlagLas(stats, wlas, o.RandomSeed);
         if (byRef)
-            SequenceAssembler.IdbaStdSort(stats, ScLessRef);
+            LibstdcxxSort.Sort(stats, ScLessRef);
         else if (byQuery)
-            SequenceAssembler.IdbaStdSort(stats, ScLessQuery);
+            LibstdcxxSort.Sort(stats, ScLessQuery);
         if (warnings)
             ScGenerateWarnings(stats);
         if (annotate)
@@ -532,7 +532,7 @@ public static partial class GenomeAssemblyAnalyzer
             }
 
             var group = stats.GetRange(sp, sep - sp);
-            SequenceAssembler.IdbaStdSort(group, (x, y) => x.SA < y.SA);
+            LibstdcxxSort.Sort(group, (x, y) => x.SA < y.SA);
             for (int k = 0; k < group.Count; k++)
                 stats[sp + k] = group[k];
             for (; sp < sep; sp++)
@@ -630,7 +630,7 @@ public static partial class GenomeAssemblyAnalyzer
                 las.Add(a);
             }
 
-            SequenceAssembler.IdbaStdSort(las, (x, y) => x.Asi.SA < y.Asi.SA);
+            LibstdcxxSort.Sort(las, (x, y) => x.Asi.SA < y.Asi.SA);
             int n = las.Count;
             if (n > 0)
             {
@@ -863,6 +863,12 @@ public static partial class GenomeAssemblyAnalyzer
         public bool Colorize { get; init; }
         /// <summary><c>-x</c>: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80 (similarity marks of PROMER alignments).</summary>
         public int MatrixType { get; init; } = 2;
+        /// <summary>
+        /// Layout of the MUMmer 3.23 binary (a real difference to 4.0.1, proven by the apt <c>show-aligns</c>): the id column is 11 characters wide
+        /// (4.0.1: 12), there are no position markers (<see cref="MarkerWidth"/> is ignored; a blank line stands in), one more blank line precedes the
+        /// <c>-- END</c> line, a screen width of 11 or less is rejected, and that warning names the default width (60). Default false = 4.0.1.
+        /// </summary>
+        public bool Mummer323Layout { get; init; }
     }
 
     /// <summary>Output of <see cref="ShowAligns"/>.</summary>
@@ -871,7 +877,7 @@ public static partial class GenomeAssemblyAnalyzer
     public sealed record ShowAlignsResult(string Text, IReadOnlyList<string> Warnings);
 
     private const string AnsiReset = "\u001b[0m", AnsiBold = "\u001b[1m", AnsiUnderline = "\u001b[4m";
-    private const int SaLinePrefixLen = 12;
+    private const int SaLinePrefixLen = 12, SaLinePrefixLen323 = 11;
 
     private sealed class SaColoredBuffer
     {
@@ -959,13 +965,15 @@ public static partial class GenomeAssemblyAnalyzer
         ArgumentNullException.ThrowIfNull(query);
         var o = options ?? new ShowAlignsOptions();
         var warn = new List<string>();
-        int screen = 60, marker = o.MarkerWidth, matrix = o.MatrixType;
+        bool v323 = o.Mummer323Layout;
+        int pre = v323 ? SaLinePrefixLen323 : SaLinePrefixLen;
+        int screen = 60, marker = v323 ? 0 : o.MarkerWidth, matrix = o.MatrixType;
         if (o.ScreenWidth is int w)
         {
             screen = w;
-            if (screen <= SaLinePrefixLen)
+            if (screen <= pre)
             {
-                warn.Add($"WARNING: invalid screen width {w}, using default");
+                warn.Add(v323 ? "WARNING: invalid screen width 60, using default" : $"WARNING: invalid screen width {w}, using default");
                 screen = 60;
             }
         }
@@ -984,9 +992,9 @@ public static partial class GenomeAssemblyAnalyzer
         string r1 = SaFind(reference, referenceId, "reference"), q1 = SaFind(query, queryId, "query");
         var aligns = rec.Alignments.ToList();
         if (o.SortByReference)
-            SequenceAssembler.IdbaStdSort(aligns, (x, y) => x.ReferenceStart < y.ReferenceStart);
+            LibstdcxxSort.Sort(aligns, (x, y) => x.ReferenceStart < y.ReferenceStart);
         else if (o.SortByQuery)
-            SequenceAssembler.IdbaStdSort(aligns, (x, y) => x.QueryStart < y.QueryStart);
+            LibstdcxxSort.Sort(aligns, (x, y) => x.QueryStart < y.QueryStart);
 
         long lenR = r1.Length, lenQ = q1.Length;
         var sb = new StringBuilder();
@@ -1014,11 +1022,11 @@ public static partial class GenomeAssemblyAnalyzer
 
             int[] maximums = [1, 10, 100, 1000, 10000, 100000, 1000000];
             int max = maximums[Math.Min(6, marker - 1)];
-            sb.Append(' ', SaLinePrefixLen);
+            sb.Append(' ', pre);
             if (o.Colorize)
                 sb.Append(AnsiUnderline);
             int i = marker;
-            for (; i <= maxLen - SaLinePrefixLen; i += marker)
+            for (; i <= maxLen - pre; i += marker)
             {
                 if (i < max)
                     sb.Append(i.ToString(CultureInfo.InvariantCulture).PadLeft(marker - 1)).Append('|');
@@ -1029,8 +1037,8 @@ public static partial class GenomeAssemblyAnalyzer
             if (o.Colorize)
             {
                 i -= marker;
-                if (i < maxLen - SaLinePrefixLen)
-                    sb.Append(' ', maxLen - SaLinePrefixLen - i);
+                if (i < maxLen - pre)
+                    sb.Append(' ', maxLen - pre - i);
                 sb.Append(AnsiReset);
             }
 
@@ -1047,7 +1055,7 @@ public static partial class GenomeAssemblyAnalyzer
                 buff3.Append(AnsiReset);
             }
 
-            sb.Append(buff1).Append('\n').Append(buff2).Append('\n').Append(' ', SaLinePrefixLen).Append(buff3).Append('\n');
+            sb.Append(buff1).Append('\n').Append(buff2).Append('\n').Append(' ', pre).Append(buff3).Append('\n');
             buff1.Clear();
             buff2.Clear();
             buff3.Clear();
@@ -1064,7 +1072,7 @@ public static partial class GenomeAssemblyAnalyzer
         void AddPrefix(SaColoredBuffer buf, long pos, long seqLen, int frame)
         {
             buf.Clear();
-            buf.Add(ToFwd(pos, seqLen, frame).ToString(CultureInfo.InvariantCulture).PadRight(11) + " ");
+            buf.Add(ToFwd(pos, seqLen, frame).ToString(CultureInfo.InvariantCulture).PadRight(pre - 1) + " ");
         }
 
         void Append(char c1, char c2, char c3)
@@ -1127,7 +1135,7 @@ public static partial class GenomeAssemblyAnalyzer
             long apos = sR, bpos = sQ, remain = eR - sR + 1;
             AddPrefix(buff1, apos, lenR, frameR);
             AddPrefix(buff2, bpos, lenQ, frameQ);
-            long pos = SaLinePrefixLen;
+            long pos = pre;
             char At(string s, long idx)
             {
                 // the sequence strings are 1-based in show-aligns (index 0 is the sentinel)
@@ -1157,7 +1165,7 @@ public static partial class GenomeAssemblyAnalyzer
                     PrintBuffers();
                     AddPrefix(buff1, apos, lenR, frameR);
                     AddPrefix(buff2, bpos, lenQ, frameQ);
-                    pos = SaLinePrefixLen;
+                    pos = pre;
                 }
             }
 
@@ -1205,14 +1213,14 @@ public static partial class GenomeAssemblyAnalyzer
                 pos++;
             }
 
-            if (pos > SaLinePrefixLen)
+            if (pos > pre)
             {
                 PrintBuffers();
                 AddPrefix(buff1, apos, lenR, frameR);
                 AddPrefix(buff2, bpos, lenQ, frameQ);
             }
 
-            sb.Append("\n--   END").Append(head["-- BEGIN".Length..]).Append('\n');
+            sb.Append(v323 ? "\n\n--   END" : "\n--   END").Append(head["-- BEGIN".Length..]).Append('\n');
         }
 
         sb.Append('\n').Append('=', screen).Append('\n');

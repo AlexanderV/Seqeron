@@ -714,7 +714,8 @@ public class ChromosomeTools
         [Description("Buffer from alignment ends / neighbouring variants for a SNP or indel to count as good (dnadiff SNPBuff; default 20).")] int goodVariantBuffer = 20,
         [Description("Also return the dnadiff .report text in the reportText field (default false).")] bool reportText = false,
         [Description("First word of the delta header line of the report text (nucmer's reference file argument; default 'reference').")] string referenceName = "reference",
-        [Description("Second word of the delta header line of the report text (default 'query').")] string queryName = "query")
+        [Description("Second word of the delta header line of the report text (default 'query').")] string queryName = "query",
+        [Description("Report text only: use the MUMmer 3.23 dnadiff layout (every average and percentage with two decimals instead of four; default false = MUMmer 4).")] bool mummer323Format = false)
     {
         if (assembly1 is null)
             throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
@@ -735,7 +736,7 @@ public class ChromosomeTools
                 Nucmer = new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap },
                 GoodVariantBuffer = goodVariantBuffer,
             });
-        return reportText ? report with { ReportText = SourceGa.FormatDnadiffReport(report, referenceName ?? "reference", queryName ?? "query") } : report;
+        return reportText ? report with { ReportText = SourceGa.FormatDnadiffReport(report, referenceName ?? "reference", queryName ?? "query", mummer323Format) } : report;
     }
 
     [McpServerTool(Name = "compare_assemblies_minhash", Title = "Assembly — Mash sketch comparison (bottom-s MinHash)", ReadOnly = true)]
@@ -1745,7 +1746,8 @@ public class ChromosomeTools
         [Description("-w: screen width (> 12; default 60).")] int? screenWidth = null,
         [Description("-m: space between markers (default 10, 0 disables).")] int markerWidth = 10,
         [Description("-c: colour bases with ANSI escape codes.")] bool colorize = false,
-        [Description("-x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80.")] int matrixType = 2)
+        [Description("-x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80.")] int matrixType = 2,
+        [Description("Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11 (default false = 4.0.1).")] bool mummer323Layout = false)
     {
         if (string.IsNullOrWhiteSpace(deltaText))
             throw new ArgumentException("Delta text cannot be empty", nameof(deltaText));
@@ -1758,7 +1760,7 @@ public class ChromosomeTools
             var r = SourceGa.ShowAligns(deltaText, referenceId, queryId, reference.Select(s => (s.Id, s.Sequence)).ToList(), query.Select(s => (s.Id, s.Sequence)).ToList(),
                 new SourceGa.ShowAlignsOptions
                 {
-                    SortByQuery = sortByQuery, SortByReference = sortByReference, ScreenWidth = screenWidth, MarkerWidth = markerWidth, Colorize = colorize, MatrixType = matrixType,
+                    SortByQuery = sortByQuery, SortByReference = sortByReference, ScreenWidth = screenWidth, MarkerWidth = markerWidth, Colorize = colorize, MatrixType = matrixType, Mummer323Layout = mummer323Layout,
                 });
             return new(r.Text, r.Warnings);
         }

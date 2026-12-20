@@ -2465,8 +2465,10 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt, gcp=No
     if cfg['init_clean']:
         T(OneShot(g, lambda e: g.conj(e) == e and g.length(e) <= k + 100 and le(g.cov(e), 1.0))).run(True)
         if initial:
-            T(TipClipper(g, [(max_tip_length(rl, k, 3.5), ec_bound, None)])).run(True)
-            T(ECRemover(g, k + 10, 2.0, False)).run(True)
+            if cfg['init_tc']:
+                T(TipClipper(g, [(max_tip_length(rl, k, 3.5), ec_bound, None)])).run(True)
+            if cfg['init_ec']:
+                T(ECRemover(g, k + 10, 2.0, False)).run(True)
             if cfg['init_ier']:
                 ml = max(rl, 0)
                 T(OneShot(g, lambda e: is_isolated(g, e) and (g.length(e) <= ml or (g.length(e) <= 0 and le(g.cov(e), 0))))).run(True)
@@ -2698,8 +2700,8 @@ def mismatch_correction(g, reads, rel=2.0):
 
 DEFAULT_CFG = dict(br_len_coeff=3.0, br_add=100, br_max_cov=1000.0, br_rel=1.1, br_delta=3,
                    br_rel_delta=0.1, br_max_edges=1000, br_dij=3000,
-                   init_clean=True, init_early_only=False, init_activation=10.0, init_ier=True)
-CAREFUL_CFG = dict(DEFAULT_CFG, br_rel=0.5, init_early_only=True, init_activation=-1.0, init_ier=False)
+                   init_clean=True, init_early_only=False, init_activation=10.0, init_ier=True, init_tc=True, init_ec=True)
+CAREFUL_CFG = dict(DEFAULT_CFG, br_rel=0.5, init_early_only=True, init_activation=-1.0, init_ier=False, init_tc=False, init_ec=False)   # careful_mode.info: tip_condition "" / ec_condition "" (R16-WP10, F1391)
 DEFAULT_OPT = dict(correctMismatches=False, parallel=True, bufSize=10000, bufCovDiff=2.0, bufCovRelDiff=0.2, smallBuf=1000, disruptSc=True, maxRepeat=8000,
                    useCovThr=False, covThr=10.0, rcec=False, rcecMaxLength=30, rcecRatio=0.5, earlyTc=False, earlyTcBound=None, minIdentity=0.0,
                    hec=False, hecUniqueness=1500, hecUnreliability=4.0, hecRelative=5.0,

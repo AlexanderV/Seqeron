@@ -29,7 +29,7 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
-| `kSizes` | array<integer> | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`. |
+| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
 | `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`)}`. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
@@ -44,6 +44,8 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 | `maxDistanceCoefficient` | number | No | `de.max_distance_coeff` (default 2.0). |
 | `roundingCoefficient` | number | No | `de.rounding_coeff` (default 0.5). |
 | `roundingThreshold` | number | No | `de.rounding_threshold` (default 0 = no rounding). |
+| `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
+| `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
 
 ## Output Schema
 
@@ -58,7 +60,7 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 
 | Code | Message |
 |------|---------|
-| — | ArgumentException: kSizes / libraries is null; a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported) |
+| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); NotSupportedException (paths): `mode: sc` with an `hq-mate-pairs` library (`--sc` selects `scaffolding_mode old`, not ported); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported) |
 | — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range, negative options |
 
 ## Examples

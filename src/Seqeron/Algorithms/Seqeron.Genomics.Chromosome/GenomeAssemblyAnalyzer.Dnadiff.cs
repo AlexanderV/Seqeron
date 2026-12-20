@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Genomics.Chromosome;
 
@@ -146,9 +147,14 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="report">The report of <see cref="Dnadiff(IEnumerable{ValueTuple{string, string}}, IEnumerable{ValueTuple{string, string}}, DnadiffOptions?)"/>.</param>
     /// <param name="referencePath">First word of the delta header line (nucmer's reference file argument).</param>
     /// <param name="queryPath">Second word of the delta header line.</param>
+    /// <param name="mummer323Format">
+    /// false (default) = the MUMmer 4 layout (<c>%20.4f</c> averages, <c>%.4f%%</c> percentages); true = the layout of the MUMmer 3.23 <c>dnadiff</c> script, which prints
+    /// every average and percentage with two decimals (<c>%20.2f</c>, <c>%.2f%%</c>). 3.23 emits the SNP pair rows in Perl hash order (different on every run);
+    /// the fixed order described above is kept.
+    /// </param>
     /// <returns>The <c>.report</c> text.</returns>
     /// <exception cref="InvalidOperationException">Non-empty reference but no query records (Perl: illegal division by zero).</exception>
-    public static string FormatDnadiffReport(DnadiffReport report, string referencePath = "reference", string queryPath = "query")
+    public static string FormatDnadiffReport(DnadiffReport report, string referencePath = "reference", string queryPath = "query", bool mummer323Format = false)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(referencePath);
@@ -157,11 +163,12 @@ public static partial class GenomeAssemblyAnalyzer
             throw new InvalidOperationException("Illegal division by zero (dnadiff.pl AlignedSeqs query percentage).");
 
         var sb = new StringBuilder();
-        string Pair(long n, double pct) => PrintfD(n, 10) + "(" + PrintfF(pct, 4) + "%)";
+        int dec = mummer323Format ? 2 : 4;
+        string Pair(long n, double pct) => PrintfD(n, 10) + "(" + PrintfF(pct, dec) + "%)";
         void Row(string label, string a, string b) =>
             sb.Append(label.PadRight(15)).Append(' ').Append(a.PadLeft(20)).Append(' ').Append(b.PadLeft(20)).Append('\n');
         void RowD(string label, long a, long b) => Row(label, a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture));
-        void RowF(string label, double a, double b) => Row(label, PrintfF(a, 4), PrintfF(b, 4));
+        void RowF(string label, double a, double b) => Row(label, PrintfF(a, dec), PrintfF(b, dec));
         static double Pc(long part, long whole) => whole != 0 ? (double)part / whole * 100.0 : 0.0;
 
         sb.Append(referencePath).Append(' ').Append(queryPath).Append('\n').Append("NUCMER\n").Append('\n');
@@ -232,6 +239,13 @@ public static partial class GenomeAssemblyAnalyzer
         return [.. DnadiffSymbolOrder, .. extra];
     }
 
+    /// <summary>
+    /// A key of the Perl hash <c>%rqSNPs</c>: the literal 5x5 table (<c>. A C G T</c>, different symbols) plus every observed pair and its reverse
+    /// (<c>$rqSNPs{$q}{$r} = 0</c>); a pair of an IUPAC symbol with a base outside those does not exist and prints no row.
+    /// </summary>
+    private static bool DnadiffPairExists(IReadOnlyDictionary<string, int> counts, string r, string q) =>
+        (DnadiffSymbolOrder.Contains(r) && DnadiffSymbolOrder.Contains(q)) || counts.ContainsKey(r + q) || counts.ContainsKey(q + r);
+
     private static void AppendVariantRows(
         StringBuilder sb, string label, int total, IReadOnlyDictionary<string, int> counts, Func<string, string, bool> select,
         Action<string, string, string> row, Action<string, long, long> rowD, Func<long, double, string> pair)
@@ -242,7 +256,7 @@ public static partial class GenomeAssemblyAnalyzer
         rowD(label, total, total);
         foreach (string r in symbols)
             foreach (string q in symbols)
-                if (r != q && select(r, q))
+                if (r != q && select(r, q) && DnadiffPairExists(counts, r, q))
                     row(r + q, pair(Count(r, q), Pc(Count(r, q))), pair(Count(q, r), Pc(Count(q, r))));
     }
 
@@ -260,7 +274,7 @@ public static partial class GenomeAssemblyAnalyzer
         double Pc(int part) => total != 0 ? (double)part / total * 100.0 : 0.0;
         var symbols = DnadiffSymbols(counts);
         foreach (string q in symbols)
-            if (q != ".")
+            if (q != "." && DnadiffPairExists(counts, ".", q))
                 row("." + q, pair(Count(".", q), Pc(Count(".", q))), pair(Count(q, "."), Pc(Count(q, "."))));
     }
 
@@ -333,8 +347,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// feature lengths except DUP. <c>show-snps -rlTHC</c> on the 1-to-1 set lists substitutions and indels
     /// (IUPAC-compatible differences and <c>N</c>/<c>X</c> are no SNPs) whose reference and query position are covered by
     /// one alignment only; "good" ones have buffer ≥ 20.</para>
-    /// <para>Differences: std::sort of show-diff is not stable in C++; ties (equal start) keep input order here. The
-    /// partner order of SEQ rows across query records follows ordinal id order (C++ orders them by node address).
+    /// <para>Differences: std::sort of show-diff is the libstdc++ introsort (<see cref="LibstdcxxSort"/>) applied in turn to the same vector, as in the binary. The
+    /// partner order of SEQ rows across query records follows the first appearance of the node in the delta (C++ orders the nodes by address, i.e. allocation order).
     /// Sequences are matched case-insensitively, non-letters read as <c>x</c> (MUMmer <c>Read_String</c>).</para>
     /// </remarks>
     /// <param name="alignments">Raw nucmer alignments (e.g. <see cref="NucmerAlign"/> output).</param>
@@ -547,17 +561,27 @@ public static partial class GenomeAssemblyAnalyzer
             items.Add(e);
         }
 
+        // The show-diff sorts compare node POINTERS (EdgeletIdQLoQCmp_t / EdgeletIdRLoRCmp_t); the nodes are allocated while the delta is read, so the
+        // pointer order is the order of first appearance in the delta file (reference nodes and query nodes separately), not the ordinal id order.
+        var refRank = new Dictionary<string, int>(StringComparer.Ordinal);
+        var qryRank = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var i in items)
+        {
+            refRank.TryAdd(i.RefId, refRank.Count);
+            qryRank.TryAdd(i.QryId, qryRank.Count);
+        }
+
         var rf = new List<DnadiffFeature>();
         foreach (var id in items.Select(i => i.RefId).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal))
-            DiffWalk(items.Where(i => i.RefId == id).ToList(), id, refSeqs[id].Length, refPass: true, rf);
+            DiffWalk(items.Where(i => i.RefId == id).ToList(), id, refSeqs[id].Length, refPass: true, rf, qryRank);
         var qf = new List<DnadiffFeature>();
         foreach (var id in items.Select(i => i.QryId).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal))
-            DiffWalk(items.Where(i => i.QryId == id).ToList(), id, qrySeqs[id].Length, refPass: false, qf);
+            DiffWalk(items.Where(i => i.QryId == id).ToList(), id, qrySeqs[id].Length, refPass: false, qf, refRank);
         return (rf, qf);
     }
 
     /// <summary>One sequence of <c>PrintDiff</c>: <paramref name="refPass"/> = the -r walk (the sequence is a reference), else -q.</summary>
-    private static void DiffWalk(List<DiffEdgelet> real, string id, long len, bool refPass, List<DnadiffFeature> output)
+    private static void DiffWalk(List<DiffEdgelet> real, string id, long len, bool refPass, List<DnadiffFeature> output, Dictionary<string, int> otherRank)
     {
         // Own coordinate accessors so that the two passes are the same code with R and Q swapped ("same code as above").
         long Lo(DiffEdgelet e) => refPass ? e.LoR : e.LoQ;
@@ -576,14 +600,27 @@ public static partial class GenomeAssemblyAnalyzer
         var aligns = new List<DiffEdgelet>(real) { lpad, rpad };
 
         // stpc override: order by (null edge first, other-sequence id, lo of the other sequence), numbering the Other-LIS ones.
-        var byOther = aligns.OrderBy(e => e.Edge == null ? 0 : 1)
-            .ThenBy(e => e.Edge == null ? "" : OtherId(e), StringComparer.Ordinal)
-            .ThenBy(e => OLo(e)).ToList();
+        // EdgeletIdQLoQCmp_t / EdgeletIdRLoRCmp_t (node pointer order = first appearance in the delta), then EdgeletLoRCmp_t / EdgeletLoQCmp_t on the SAME vector.
+        LibstdcxxSort.Sort(aligns, (x, y) =>
+        {
+            if (x.Edge != null && y.Edge != null)
+            {
+                int c = otherRank[OtherId(x)].CompareTo(otherRank[OtherId(y)]);
+                if (c != 0)
+                    return c < 0;
+            }
+            else if (x.Edge == null && y.Edge != null)
+                return true;
+            else if (x.Edge != null && y.Edge == null)
+                return false;
+            return OLo(x) < OLo(y);
+        });
         long j = 0;
-        foreach (var e in byOther)
+        foreach (var e in aligns)
             e.Stpc = Other(e) ? j++ : -1;
 
-        var sorted = aligns.OrderBy(e => Lo(e)).ToList();
+        LibstdcxxSort.Sort(aligns, (x, y) => Lo(x) < Lo(y));
+        var sorted = aligns;
         var pa = sorted[0];
         var pga = sorted[0];
         long n = sorted.Count;

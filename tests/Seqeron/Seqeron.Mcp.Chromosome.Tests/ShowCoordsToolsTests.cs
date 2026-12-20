@@ -43,4 +43,14 @@ public class ShowCoordsToolsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.ShowAligns("", "r1", "q1", [new("r1", "A")], [new("q1", "A")]));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.ShowAligns(Delta, "zz", "q1", [new("r1", "ACGTACGTACGT")], [new("q1", "ACGTACGTACGT")]));
     }
+
+    [Test]
+    public void ShowAligns_Mummer323Layout_DelegatesToTheOption()
+    {
+        var res = ChromosomeTools.ShowAligns(Delta, "r1", "q1", [new("r1", "ACGTACGTACGT")], [new("q1", "ACGTACCTACGT")], screenWidth: 40, mummer323Layout: true);
+        var direct = GenomeAssemblyAnalyzer.ShowAligns(Delta, "r1", "q1", [("r1", "ACGTACGTACGT")], [("q1", "ACGTACCTACGT")], new GenomeAssemblyAnalyzer.ShowAlignsOptions { ScreenWidth = 40, Mummer323Layout = true });
+        Assert.That(res.Text, Is.EqualTo(direct.Text));
+        Assert.That(res.Text, Does.Contain("\n\n--   END"));
+        Assert.That(res.Text.Split('\n').Where(l => !l.StartsWith("--")), Has.None.Contains("|"));
+    }
 }
