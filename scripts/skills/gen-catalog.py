@@ -72,7 +72,7 @@ EXPECTED_COUNTS = {
     "sequence": 35,
     "parsers": 41,
     "alignment": 44,
-    "analysis": 137,
+    "analysis": 139,
     "annotation": 130,
     "chromosome": 36,
     "metagenomics": 19,

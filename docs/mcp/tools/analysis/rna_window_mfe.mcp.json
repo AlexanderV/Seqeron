@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "rna_window_mfe",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "RnaSecondaryStructure.CalculateWindowMfe",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowMfe.cs#L88",
+  "description": "Minimum free energy of every window of an RNA sequence in one pass.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "rnaSequence": {
+        "type": "string",
+        "description": "RNA sequence (T read as U, case-insensitive)"
+      },
+      "minWindow": {
+        "type": "integer",
+        "description": "Shortest window length (>= 1)"
+      },
+      "maxWindow": {
+        "type": "integer",
+        "description": "Longest window length"
+      },
+      "step": {
+        "type": "integer",
+        "description": "Distance between window starts (>= 1, default 1)"
+      },
+      "minLoopSize": {
+        "type": "integer",
+        "description": "Minimum hairpin loop size (default 3; smaller clamped)"
+      },
+      "temperature": {
+        "type": "number",
+        "description": "Kelvin, default 310.15"
+      },
+      "maxWindows": {
+        "type": "integer",
+        "description": "Maximum windows returned (>= 1, default 1000)"
+      }
+    },
+    "required": [
+      "rnaSequence",
+      "minWindow",
+      "maxWindow"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "windows": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "freeEnergy": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "truncated": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "windows",
+      "truncated"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1002,
+      "message": "minWindow, step or maxWindows < 1, or temperature not a positive finite number"
+    },
+    {
+      "code": 1001,
+      "message": "rnaSequence is null or empty"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Windows of 12 and 20 nt",
+      "input": {
+        "rnaSequence": "GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC",
+        "minWindow": 12,
+        "maxWindow": 12,
+        "step": 10
+      },
+      "output": {
+        "windows": [
+          {
+            "start": 0,
+            "length": 12,
+            "freeEnergy": -5.28
+          },
+          {
+            "start": 10,
+            "length": 12,
+            "freeEnergy": -0.46
+          },
+          {
+            "start": 20,
+            "length": 12,
+            "freeEnergy": 0.0
+          }
+        ],
+        "truncated": false
+      }
+    }
+  ]
+}

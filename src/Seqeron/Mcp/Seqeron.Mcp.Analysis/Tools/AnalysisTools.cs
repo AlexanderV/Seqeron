@@ -3298,8 +3298,10 @@ public class AnalysisTools
             : RnaSecondaryStructure.PredictStructurePseudoknot(rnaSequence, minLoopSize, temperature, relaxedHelices);
         return new RnaPseudoknotStructureResult(
             s.Sequence, s.DotBracket,
-            s.BasePairs.Select(p => new BasePairItem(p.Position1, p.Position2, s.Sequence[p.Position1], s.Sequence[p.Position2],
-                RnaSecondaryStructure.GetBasePairType(s.Sequence[p.Position1], s.Sequence[p.Position2])?.ToString() ?? "NonCanonical")).ToArray(),
+            s.BasePairs.Select(p => ToItem(new RnaSecondaryStructure.BasePair(p.Position1, p.Position2,
+                s.Sequence[p.Position1], s.Sequence[p.Position2],
+                RnaSecondaryStructure.GetBasePairType(s.Sequence[p.Position1], s.Sequence[p.Position2])
+                    ?? RnaSecondaryStructure.BasePairType.NonCanonical))).ToArray(),
             s.FreeEnergy, s.HasPseudoknot);
     }
 
@@ -3477,6 +3479,42 @@ public class AnalysisTools
     {
         return new RnaStructureProbabilityResult(
             RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature));
+    }
+
+    [McpServerTool(Name = "rna_window_mfe", Title = "RNA — Minimum Free Energy of Every Window", ReadOnly = true)]
+    [Description("Minimum free energy (kcal/mol, Turner 2004, dangles d2) of every window of a sequence in one pass: windows (start, length) with start = 0, step, 2*step, ... and minWindow <= length <= maxWindow inside the sequence; each energy equals rna_mfe_structure of that window (ViennaRNA RNAfold of the window). Ordered by start then length. At most maxWindows windows are returned (truncated = true when more exist). T read as U, case-insensitive.")]
+    public static RnaWindowMfeResult RnaWindowMfe(
+        [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
+        [Description("Shortest window length (>= 1).")] int minWindow,
+        [Description("Longest window length (below minWindow yields no windows).")] int maxWindow,
+        [Description("Distance between consecutive window starts (>= 1; default 1).")] int step = 1,
+        [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("Maximum number of windows returned (>= 1; default 1000).")] int maxWindows = 1000)
+    {
+        RequireSequence(rnaSequence, nameof(rnaSequence));
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxWindows, 1);
+
+        var windows = RnaSecondaryStructure
+            .CalculateWindowMfe(rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature)
+            .Take(maxWindows + 1)
+            .Select(w => new RnaWindowMfeItem(w.Start, w.Length, w.FreeEnergy))
+            .ToArray();
+        return new RnaWindowMfeResult(windows.Take(maxWindows).ToArray(), windows.Length > maxWindows);
+    }
+
+    [McpServerTool(Name = "rna_loop_energy", Title = "RNA — Loop Free Energy by Positions", ReadOnly = true)]
+    [Description("Free energy (kcal/mol, Turner 2004) of the single degree-2 loop closed by the base pair (i, j): the hairpin loop when p = q = -1, otherwise the stack, bulge or interior loop between (i, j) and the inner pair (p, q) with i < p < q < j (0-based). Same term as the MFE evaluator (ViennaRNA eval_hp_loop / eval_int_loop), including the closing pair's terminal AU/GU penalty for a hairpin; a hairpin of fewer than 3 nucleotides returns the sentinel 100. Both pairs must be canonical (A-U, G-C, G-U). T read as U, case-insensitive.")]
+    public static RnaLoopEnergyResult RnaLoopEnergy(
+        [Description("RNA sequence (the loop and its neighbouring bases are read from it).")] string rnaSequence,
+        [Description("0-based 5' position of the closing pair.")] int i,
+        [Description("0-based 3' position of the closing pair (> i).")] int j,
+        [Description("0-based 5' position of the inner pair, or -1 (with q = -1) for a hairpin loop.")] int p = -1,
+        [Description("0-based 3' position of the inner pair, or -1 (with p = -1) for a hairpin loop.")] int q = -1,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+    {
+        RequireSequence(rnaSequence, nameof(rnaSequence));
+        return new RnaLoopEnergyResult(RnaSecondaryStructure.CalculateLoopEnergy(rnaSequence, i, j, p, q, temperature));
     }
 
     [McpServerTool(Name = "generate_random_rna", Title = "RNA — Generate Random Sequence", ReadOnly = true)]

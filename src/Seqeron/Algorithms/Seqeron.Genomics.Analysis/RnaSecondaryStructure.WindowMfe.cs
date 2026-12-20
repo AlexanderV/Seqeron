@@ -92,7 +92,7 @@ public static partial class RnaSecondaryStructure
         var model = ModelFor(temperature);
         ArgumentOutOfRangeException.ThrowIfLessThan(minWindow, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(step, 1);
-        if (minLoopSize < MinHairpinLoop) minLoopSize = MinHairpinLoop;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
         return CalculateWindowMfeIterator(model, rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature, cancellationToken);
     }

@@ -264,6 +264,8 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(RnaToDotBracketResult))]
 [JsonSerializable(typeof(RnaStructureProbabilityResult))]
 [JsonSerializable(typeof(GenerateRandomRnaResult))]
+[JsonSerializable(typeof(RnaWindowMfeResult))]
+[JsonSerializable(typeof(RnaLoopEnergyResult))]
 [JsonSerializable(typeof(FindRnaInvertedRepeatsItem))]
 [JsonSerializable(typeof(FindRnaInvertedRepeatsItem[]))]
 [JsonSerializable(typeof(FindRnaInvertedRepeatsResult))]

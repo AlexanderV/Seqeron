@@ -495,9 +495,16 @@ internal sealed class TurnerModel
     /// </summary>
     public double HairpinTerm(byte[] s, int i, int j, int lo)
     {
-        bool specialGu = s[i] == 3 && s[j] == 4 && i - lo >= 2 && s[i - 1] == 3 && s[i - 2] == 3;
+        bool specialGu = IsSpecialGuClosure(s, i, j, lo);
         return HairpinLoop(s.AsSpan(i, j - i + 1), specialGu, out _, includeTerminalAu: true);
     }
+
+    /// <summary>
+    /// Special GU-closure rule (NNDB hairpin): the closing pair (i,j) is G(5')·U(3') and the two bases 5′ of it are G,
+    /// both inside the fragment that starts at index <paramref name="lo"/> (<c>i − lo ≥ 2</c>). Codes: A 1, C 2, G 3, U 4.
+    /// </summary>
+    public static bool IsSpecialGuClosure(byte[] s, int i, int j, int lo)
+        => s[i] == 3 && s[j] == 4 && i - lo >= 2 && s[i - 1] == 3 && s[i - 2] == 3;
 
     /// <summary>Bulge loop of <paramref name="size"/> nucleotides (NNDB bulge rules; special C, degeneracy −RT·ln(states)).</summary>
     public double Bulge(int size, int bulged, int outer5, int outer3, int inner5, int inner3,

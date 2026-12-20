@@ -370,6 +370,8 @@
 | generate_random_rna | Analysis | RnaSecondaryStructure.GenerateRandomRna | RnaSecondaryStructure.cs#L2292 | 3/3 | ✓ | ✓ | Ready |
 | rna_structure_probability | Analysis | RnaSecondaryStructure.CalculateStructureProbability | RnaSecondaryStructure.PartitionFunction.cs#L257 | 3/3 | ✓ | ✓ | Ready |
 | rna_to_dot_bracket | Analysis | RnaSecondaryStructure.ToDotBracket | RnaSecondaryStructure.cs#L1853 | 3/3 | ✓ | ✓ | Ready |
+| rna_window_mfe | Analysis | RnaSecondaryStructure.CalculateWindowMfe | RnaSecondaryStructure.WindowMfe.cs#L88 | 3/3 | ✓ | ✓ | Ready |
+| rna_loop_energy | Analysis | RnaSecondaryStructure.CalculateLoopEnergy | RnaSecondaryStructure.cs#L753 | 2/2 | ✓ | ✓ | Ready |
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L543 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn | Alignment | SequenceAssembler.AssembleDeBruijn | Alignment/SequenceAssembler.cs#L335 | 0/0 | – | – | Build-Ready |
 | assemble_olc | Alignment | SequenceAssembler.AssembleOLC | Alignment/SequenceAssembler.cs#L214 | 0/0 | – | – | Build-Ready |

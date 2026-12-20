@@ -72,6 +72,8 @@ folding / MFE / stem-loop / pseudoknot / dot-bracket question and gives a **dual
 | Base pairs → dot-bracket(-letter) string (inverse of parse) | `rna_to_dot_bracket` / `RnaSecondaryStructure.ToDotBracket` |
 | Boltzmann probability of one structure (E_S, G_ensemble) | `rna_structure_probability` / `RnaSecondaryStructure.CalculateStructureProbability` |
 | Random RNA test sequence (length, GC fraction, optional seed) | `generate_random_rna` / `RnaSecondaryStructure.GenerateRandomRna` |
+| MFE of every window of a long sequence in one pass | `rna_window_mfe` / `RnaSecondaryStructure.CalculateWindowMfe` |
+| Energy of one hairpin / stack / bulge / interior loop by positions | `rna_loop_energy` / `RnaSecondaryStructure.CalculateLoopEnergy` |
 | Stem stacking energy | `stem_energy` / `RnaSecondaryStructure.CalculateStemEnergy` |
 | Hairpin-loop energy | `hairpin_loop_energy` / `RnaSecondaryStructure.CalculateHairpinLoopEnergy` |
 | Internal-loop energy | `internal_loop_energy` / `RnaSecondaryStructure.CalculateInternalLoopEnergy` |
