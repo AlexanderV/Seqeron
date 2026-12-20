@@ -688,6 +688,96 @@ class ReportedNeverFails(Base):
             self.assertNotIn(reported, gated.split())
 
 
+class ResumeTests(Base):
+    """S2.17: a run whose Resume was on and that took more than one attempt (a kill, then the same command again): every attempt after the first must report what the resume found (state_found, yes or no) and kept (skipped, a list of
+    stages, possibly empty); a form that lacks it FAILs naming the field, a form that has it PASSes with a line that says what was kept. A run with one attempt, or with Resume off, has no such line."""
+
+    @staticmethod
+    def killed(first_exit=137):
+        return {'exit_code': first_exit, 'total_s': None, 'wall_s': 12.0, 'skipped': None, 'state_found': None, 'rssanon_in_process_mb': None, 'rssanon_external_mb': 150.0, 'samples': 100}
+
+    @staticmethod
+    def second(**kw):
+        a = {'exit_code': 0, 'total_s': 9.0, 'wall_s': 9.5, 'skipped': 'packed,sa', 'state_found': 'yes', 'rssanon_in_process_mb': 152.0, 'rssanon_external_mb': 153.0, 'samples': 90}
+        a.update(kw)
+        return a
+
+    def resumed(self, *later, resume=True, fasta=False):
+        def mutate(r):
+            r['resume'] = resume
+            r['build']['attempts'] = [self.killed(), *later]
+            if fasta:
+                as_fasta(r)
+        return doctored(mutate)
+
+    def lines_of(self, out, tag='PASS'):
+        return [x for x in lines(out, tag) if ' R4 ' in x]
+
+    def test_a_resumed_attempt_that_reports_what_it_found_and_kept_passes_and_says_so(self):
+        out = self.passing(self.resumed(self.second()), 'R4')
+        line = self.lines_of(out)[0]
+        self.assertIn('attempt 2', line)
+        self.assertIn('packed,sa', line)
+
+    def test_an_attempt_that_found_no_state_after_a_kill_before_the_first_checkpoint_is_a_pass(self):
+        out = self.passing(self.resumed(self.second(skipped='', state_found='no')), 'R4')
+        self.assertIn('no state', self.lines_of(out)[0])
+
+    def test_a_state_that_was_found_and_could_not_be_used_keeps_nothing_and_passes(self):
+        out = self.passing(self.resumed(self.second(skipped='', state_found='yes')), 'R4')
+        self.assertIn('kept nothing', self.lines_of(out)[0])
+
+    def test_every_attempt_after_the_first_is_judged(self):
+        three = self.resumed(self.second(skipped='packed', state_found='yes'), self.second(skipped='packed,sa,lcp', state_found='yes'))
+        out = self.passing(three, 'R4')
+        self.assertIn('attempt 3', self.lines_of(out)[0])
+        self.failing(self.resumed(self.second(), self.second(state_found=None)), 'R4', 'attempt 3')
+
+    def test_a_form_whose_resumed_attempt_lacks_what_the_resume_reports_fails_naming_the_field(self):
+        for field in ('skipped', 'state_found'):
+            gone = self.second()
+            gone.pop(field)
+            self.failing(self.resumed(gone), 'R4', field)
+            self.failing(self.resumed(self.second(**{field: None})), 'R4', field)
+        self.failing(self.resumed(self.second(state_found='')), 'R4', 'state_found')
+        self.failing(self.resumed(self.second(state_found='maybe')), 'R4', 'state_found')
+        self.failing(self.resumed(self.second(skipped=5)), 'R4', 'skipped')
+
+    def test_every_stage_that_a_build_records_is_a_name_that_may_be_kept(self):
+        for kept in ('packed', 'packed,ranks', 'packed,sa', 'packed,sa,lcp', 'packed,sa,lcp,bwt', 'packed,sa,lcp,psi', 'packed,ranks,sa,lcp'):
+            out = self.passing(self.resumed(self.second(skipped=kept)), 'R4')
+            self.assertIn(kept, self.lines_of(out)[0], kept)
+
+    def test_a_kept_stage_that_the_builder_has_no_name_for_fails(self):
+        self.failing(self.resumed(self.second(skipped='packed,weird')), 'R4', 'weird')
+        self.failing(self.resumed(self.second(skipped='sa,packed')), 'R4', 'order')
+        self.failing(self.resumed(self.second(skipped='packed,packed')), 'R4', 'order')
+        self.failing(self.resumed(self.second(skipped='packed,sa', state_found='no')), 'R4', 'no state')
+
+    def test_an_attempt_that_ended_before_it_could_report_is_not_judged_and_the_one_that_finished_is(self):
+        # a kill, a refusal (exit code 5) and a full disk (3) print no state_found: only the attempts that finished are asked for it
+        for code in (137, 5, 3):
+            out = self.passing(self.resumed(self.killed(code), self.second()), 'R4')
+            line = self.lines_of(out)[0]
+            self.assertIn(f'attempt 2 ended with exit code {code}', line)
+            self.assertIn('attempt 3 found the state', line)
+        self.failing(self.resumed(self.killed(), self.second(state_found=None)), 'R4', 'attempt 3')
+
+    def test_a_run_of_one_attempt_or_without_resume_has_no_such_line(self):
+        out = self.passing(form())
+        self.assertFalse(self.lines_of(out), out)
+        self.assertFalse(self.lines_of(self.passing(self.resumed(self.second(), resume=False))), 'Resume was off: nothing is judged')
+        one = doctored(lambda r: r.__setitem__('resume', True))
+        self.assertFalse(self.lines_of(self.passing(one)), 'a run that took one attempt had nothing to resume')
+
+    def test_the_gate_is_the_same_for_a_fasta_run(self):
+        out = self.passing(self.resumed(self.second(), fasta=True), 'R4')
+        self.assertTrue(self.lines_of(out))
+        gone = self.second()
+        gone.pop('state_found')
+        self.failing(self.resumed(gone, fasta=True), 'R4', 'state_found')
+
+
 class FunctionTests(unittest.TestCase):
     """the pure functions of the S2 block, imported"""
 

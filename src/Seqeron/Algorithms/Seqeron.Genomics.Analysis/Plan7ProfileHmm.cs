@@ -496,6 +496,11 @@ public sealed partial class Plan7ProfileHmm
     /// hmmsearch to within single-precision rounding for a well-resolved single-domain target (the
     /// dominant case). See the algorithm doc for the residual.
     /// </para>
+    /// <para>
+    /// This is the whole-sequence-null2 approximation. The score <c>hmmsearch</c> reports (and the one the BUSCO / profile-completeness callers use) is
+    /// <see cref="SearchSequence"/> (<c>BitScore</c> = <c>max(seq_score, sum_score)</c>) / <see cref="HmmSearchSequenceBitScore"/> (envelope null2): on the
+    /// real hmmsearch 3.4 corpus it is within the 0.1-bit rounding of the tblout column on 163 of 163 sequences (153 before the ensemble null2 of multi-domain regions, R13, F1090-F1091), this method on 101 (R10-WP18, F982).
+    /// </para>
     /// </remarks>
     /// <returns>The null2-corrected per-sequence bit score (may be negative).</returns>
     public double HmmSearchBitScore(string sequence)
@@ -963,13 +968,16 @@ public sealed partial class Plan7ProfileHmm
         // (region_trace_ensemble); otherwise convert the single-domain region to an envelope directly.
         if (clusterOverlapping && IsMultidomainRegion(etot, btot, i, j))
         {
-            var clusters = RegionTraceEnsemble(dsq, n, i, j);
+            var (clusters, regionN2sc) = RegionTraceEnsemble(dsq, n, i, j);
             if (clusters.Count > 0)
             {
-                // Each cluster's consensus seq coords (i2..j2) become an envelope, rescored by the
-                // same null2-corrected per-domain path as a single-domain region (rescore_isolated_domain).
+                // region_trace_ensemble leaves ddef->n2sc[i..j] = ln(mean over the sampled traces of the null2 odds) (p7_Null2_ByTrace); the
+                // envelopes are then rescored with null2_is_done = TRUE, i.e. their domcorrection is the sum of that region-wide n2sc.
+                if (n2sc != null)
+                    for (int p = i; p <= j; p++) n2sc[p] = regionN2sc[p - i];
+                // Each cluster's consensus seq coords (i2..j2) become an envelope (rescore_isolated_domain).
                 foreach (var (i2, j2) in clusters)
-                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details, n2sc));
+                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details, n2sc, regionN2sc, i));
                 return;
             }
             // Degenerate ensemble (no significant cluster): fall back to the whole region as one envelope.
@@ -982,7 +990,7 @@ public sealed partial class Plan7ProfileHmm
     // p7_pipeline.c. Reruns Forward over the sub-sequence dsq[i..j] in UNIHIT mode with the length
     // model still at the FULL sequence length n, computes null2 by expectation, and returns the
     // per-domain envelope record.
-    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc, List<DomainDetail>? details = null, double[]? n2sc = null)
+    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc, List<DomainDetail>? details = null, double[]? n2sc = null, double[]? regionN2sc = null, int regionStart = 0)
     {
         int ld = j - i + 1;
         var sub = new int[ld + 1];
@@ -992,14 +1000,28 @@ public sealed partial class Plan7ProfileHmm
         var fe = RunForwardBackward(sub, ld, configLength: n, multihit: false);
         double envsc = fe.ForwardNats;
 
-        // null2 by expectation over the envelope; domcorrection = Σ ln null2[x_pos] (NATS).
-        double[] null2OddsLn = Null2ByExpectation(fe, ld);
+        // null2 by expectation over the envelope (single-domain region: null2_is_done = FALSE); domcorrection = Σ ln null2[x_pos] (NATS).
+        // For an envelope of a multi-domain region (null2_is_done = TRUE) the region-wide n2sc of the stochastic-trace ensemble is used instead.
+        var perPos = new double[ld];
         double domcorrection = 0.0;
-        for (int p = 1; p <= ld; p++)
+        if (regionN2sc != null)
         {
-            int x = sub[p];
-            if (x >= 0) domcorrection += null2OddsLn[x];
-            if (n2sc != null) n2sc[i + p - 1] = x >= 0 ? null2OddsLn[x] : 0.0;
+            for (int p = 1; p <= ld; p++)
+            {
+                perPos[p - 1] = regionN2sc[i + p - 1 - regionStart];
+                domcorrection += perPos[p - 1];
+            }
+        }
+        else
+        {
+            double[] null2OddsLn = Null2ByExpectation(fe, ld);
+            for (int p = 1; p <= ld; p++)
+            {
+                int x = sub[p];
+                perPos[p - 1] = x >= 0 ? null2OddsLn[x] : 0.0;
+                domcorrection += perPos[p - 1];
+                if (n2sc != null) n2sc[i + p - 1] = perPos[p - 1];
+            }
         }
 
         // Per-domain bit score (p7_pipeline.c lines computing hit->dcl[d].bitscore):
@@ -1020,7 +1042,7 @@ public sealed partial class Plan7ProfileHmm
         }
 
         var envelope = new DomainEnvelope(i, j, bits, biasBits, iEvalue);
-        details?.Add(BuildDomainDetail(fe, sub, i, ld, envelope, envsc, domcorrection, null2OddsLn));
+        details?.Add(BuildDomainDetail(fe, sub, i, ld, envelope, envsc, domcorrection, perPos));
         return envelope;
     }
 
@@ -1259,7 +1281,7 @@ public sealed partial class Plan7ProfileHmm
     /// <param name="n">Full sequence length (the length model is configured to n).</param>
     /// <param name="ireg">1-based inclusive region start on the full sequence.</param>
     /// <param name="jreg">1-based inclusive region end on the full sequence.</param>
-    private List<(int Start, int End)> RegionTraceEnsemble(int[] dsq, int n, int ireg, int jreg)
+    private (List<(int Start, int End)> Clusters, double[] RegionN2scLn) RegionTraceEnsemble(int[] dsq, int n, int ireg, int jreg)
     {
         int lr = jreg - ireg + 1;
 
@@ -1274,17 +1296,59 @@ public sealed partial class Plan7ProfileHmm
         var rng = new EslLcgRandom(EnsembleSeed); // reseeded to the fixed seed for reproducibility
 
         var ensemble = new List<SegPair>();
+        var n2acc = new double[lr + 1]; // ddef->n2sc[ireg..jreg] accumulator (index pos = 1..lr)
         // Collect an ensemble of sampled traces (region_trace_ensemble main loop).
         for (int t = 0; t < EnsembleSamples; t++)
         {
             var trace = StochasticTrace(f, sub, lr, bm, rng);
             // p7_trace_Index: split B..E domains; record per-domain (sqfrom,sqto,hmmfrom,hmmto).
             // Offset seq coords by +ireg-1 (p7_spensemble_Add) to refer to full-sequence positions.
+            int pos = 1;
             foreach (var d in IndexTrace(trace))
+            {
                 ensemble.Add(new SegPair(t, d.SqFrom + ireg - 1, d.SqTo + ireg - 1, d.HmmFrom, d.HmmTo));
+                var null2 = Null2ByTrace(trace, d.TFrom, d.TTo);
+                // residues outside domains get +1 (f'(x) = f(x)); NB the loop bound is <= sqfrom, so the first residue of a domain counts as outside, as in HMMER
+                for (; pos <= d.SqFrom; pos++) n2acc[pos] += 1.0;
+                // residues inside domains get their null2 ratio
+                for (; pos <= d.SqTo; pos++) n2acc[pos] += sub[pos] >= 0 ? null2[sub[pos]] : 1.0;
+            }
+
+            for (; pos <= lr; pos++) n2acc[pos] += 1.0; // the remaining residues of the region outside any domain
         }
 
-        return ClusterEnsemble(ensemble, EnsembleSamples);
+        var regionN2sc = new double[lr];
+        for (int p = 1; p <= lr; p++) regionN2sc[p - 1] = Math.Log(n2acc[p] / EnsembleSamples);
+        return (ClusterEnsemble(ensemble, EnsembleSamples), regionN2sc);
+    }
+
+    // p7_Null2_ByTrace (impl_sse/null2.c, the version hmmsearch runs): emission usage counted over the trace elements zstart..zend that emit a residue (i != 0: M and I states; D has i = 0).
+    // In the SSE code an I state increments the usage slot of the MATCH state of the same node (the insert counter is never written), so it is weighed with that node's match emission odds,
+    // not with the insert odds 1.0 of the generic version; no N/J/C state lies between B and E. null2[x] = Σ_k usage_k/Ld · odds(k, x) over the 20 residues.
+    private double[] Null2ByTrace(List<(byte St, int K, int I)> trace, int zstart, int zend)
+    {
+        int m = Length;
+        var usage = new double[m + 1];
+        int ld = 0;
+        for (int z = zstart; z <= zend; z++)
+        {
+            var (st, k, i) = trace[z];
+            if (i == 0 || (st != 0 && st != 1) || k <= 0) continue; // 0 = M, 1 = I (state codes of StochasticTrace)
+            ld++;
+            usage[k] += 1.0;
+        }
+
+        var null2 = new double[20];
+        for (int x = 0; x < 20; x++)
+        {
+            double sum = 0.0;
+            for (int k = 1; k <= m; k++)
+                if (usage[k] != 0.0)
+                    sum += usage[k] / ld * Math.Exp(EmissionLogOddsHmmer(_matchEmissionLn[k], x));
+            null2[x] = sum;
+        }
+
+        return null2;
     }
 
     // One sampled segment pair (a B..E domain of one stochastic trace). i/j are seq coords,
@@ -1325,15 +1389,38 @@ public sealed partial class Plan7ProfileHmm
 
                 case E: // local: E from any M_k(i) or D_k(i)
                     {
-                        // We index M states as 1..M and D states as M+2..2M; M0 and D1 are impossible
-                        // (generic_stotrace.c: "sc[0] = sc[M+1] = -eslINFINITY").
-                        sc[0] = double.NegativeInfinity;
-                        sc[m + 1] = double.NegativeInfinity;
-                        for (int kk = 1; kk <= m; kk++) sc[kk] = f.FM[i][kk];
-                        for (int kk = 2; kk <= m; kk++) sc[kk + m] = f.FD[i][kk];
-                        int choice = FChooseN(sc, 2 * m + 1, rng);
-                        if (choice <= m) { k = choice; scur = M; }
-                        else { k = choice - m; scur = D; }
+                        // impl_sse/stotrace.c select_e: one roll (double), cumulative probabilities f/E(i) summed in the STRIPED order of the SSE matrix:
+                        // for q = 0..Q-1 (Q = max(2, (M-1)/4 + 1)): M(k = r*Q+q+1) for r = 0..3, then D(k = r*Q+q+1) for r = 0..3; cells with k > M are padding (zero).
+                        // (generic_stotrace.c walks M_1..M_M then D_2..D_M; the order decides which k a given roll selects.)
+                        scur = M;
+                        int qCount = Math.Max(2, (m - 1) / 4 + 1);
+                        double roll = rng.NextDouble();
+                        double sum = 0.0;
+                        double fe = f.FE[i];
+                        bool found = false;
+                        for (int q = 0; q < qCount && !found; q++)
+                        {
+                            for (int pass = 0; pass < 2 && !found; pass++)
+                            {
+                                for (int r = 0; r < 4; r++)
+                                {
+                                    int kk = r * qCount + q + 1;
+                                    if (kk > m) continue;
+                                    double lp = f.FM[i][kk];
+                                    if (pass == 1)
+                                        lp = kk >= 2 ? f.FD[i][kk] : double.NegativeInfinity;
+                                    sum += double.IsNegativeInfinity(lp) ? 0.0 : Math.Exp(lp - fe);
+                                    if (roll < sum) { k = kk; found = true; scur = pass == 0 ? M : D; break; }
+                                }
+                            }
+                        }
+
+                        if (!found)
+                        {
+                            // numerical guard (the SSE code loops again over the cells): take the last non-zero cell
+                            k = m; scur = M;
+                        }
+
                         break;
                     }
 
@@ -1392,15 +1479,16 @@ public sealed partial class Plan7ProfileHmm
 
     // p7_trace_Index (p7_trace.c): split a trace into its B..E domains; for each domain record
     // sqfrom/sqto (first/last match-state residue) and hmmfrom/hmmto (first/last match-state node).
-    private static List<(int SqFrom, int SqTo, int HmmFrom, int HmmTo)> IndexTrace(
+    private static List<(int SqFrom, int SqTo, int HmmFrom, int HmmTo, int TFrom, int TTo)> IndexTrace(
         List<(byte St, int K, int I)> trace)
     {
         const byte M = 0, B = 4, E = 5;
-        var doms = new List<(int, int, int, int)>();
-        int sqFrom = 0, sqTo = 0, hmmFrom = 0, hmmTo = 0;
-        foreach (var (st, kk, ii) in trace)
+        var doms = new List<(int, int, int, int, int, int)>();
+        int sqFrom = 0, sqTo = 0, hmmFrom = 0, hmmTo = 0, tFrom = 0;
+        for (int z = 0; z < trace.Count; z++)
         {
-            if (st == B) { sqFrom = 0; hmmFrom = 0; }
+            var (st, kk, ii) = trace[z];
+            if (st == B) { sqFrom = 0; hmmFrom = 0; tFrom = z; }
             else if (st == M)
             {
                 if (sqFrom == 0) sqFrom = ii;
@@ -1409,7 +1497,7 @@ public sealed partial class Plan7ProfileHmm
             }
             else if (st == E)
             {
-                doms.Add((sqFrom, sqTo, hmmFrom, hmmTo));
+                doms.Add((sqFrom, sqTo, hmmFrom, hmmTo, tFrom, z));
             }
         }
         return doms;

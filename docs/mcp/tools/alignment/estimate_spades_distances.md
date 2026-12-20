@@ -1,0 +1,72 @@
+# estimate_spades_distances
+
+SPAdes `DistanceEstimation` stage: clustered and scaffolding paired indices of the final assembly graph (Bankevich et al. 2012, J Comput Biol 19:455; ablab/spades v3.15.5).
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `estimate_spades_distances` |
+| **Method ID** | `SequenceAssembler.AssembleDeBruijnSpadesDistances` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Runs `estimate_spades_pair_info` (same defaults) and then the `distance_estimation` stage (`projects/spades/distance_estimation.cpp`) for every usable paired-end library (insert size estimated):
+
+1. **Graph distances** (`GraphDistanceFinder`, `PathProcessor`). For an edge pair (e1, e2) the lengths of the paths from the end of e1 to the start of e2 (+ `length(e1)`) found by a bounded Dijkstra / DFS (upper bound `round(mean) + size_t(deviation) - k - 2`, lower bound `gap + k + 2 - l1 - l2 - delta` with `gap = insert - 2 x read length`; 3000 vertices, 3000 recursive calls, 5 visits per vertex after 500 calls); a pair of an edge with itself also has the distance 0.
+2. **Clustering** (`DistanceEstimator`). Every raw point of the pair goes to the nearest path length within `size_t(maxDistanceCoefficient x deviation)` (equal distances: half each); path lengths inside `[min - max_distance, max + max_distance]` of the raw points stay with the collected weight (possibly 0); equal distances are clustered (`linkageDistanceCoefficient` 0). Every index starts with `(e, e, 0, 0)` for every edge (`GraphPack::InitRRIndices`).
+3. **Filter / refine** (`PairInfoWeightChecker`, `RefinePairedInfo`). Points lighter than `clusteredFilterThreshold` (2) are removed together with their conjugate points; intersecting clusters are merged when a symmetric point exists.
+4. **Improver** (`PairInfoImprover`, twice). `RemoveContradictional`: for edges of at least `maxRepeatLength` the lighter of two points (e, e1, p1), (e, e2, p2) that no path of the right length can join is removed; `FillMissing`: the unique common part of the paths towards the second edge of a point (`SplitPathConstructor`, `GetCommonPathsEnd`) gives the intermediate points with the weight of the point they come from (added unless a cluster of the index intersects).
+5. **Scaffolding index** (`SmoothingDistanceEstimator`, `cluster_info`). For the edge pairs without any connecting path the right-extended histogram (`ExtendRightDFS`) is split by `DataDivider` (`smoothingThreshold`), weighted by the library's insert size distribution (`WeightDEWrapper`), smoothed per cluster with an FFT low-pass (`PeakFinder`: baseline `smoothingPercentage`, `smoothingCutoff` lowest frequencies) and the heaviest peak of each cluster (> 0.5 of the heaviest) is kept.
+
+Points and weights are 32-bit floats compared with the 4-ULP `math::eq` of SPAdes. Verified (R13-WP1, F1000-F1019): `spades.log` counters of real spades 3.15.5 - "library index size" before / after the clustered and the scaffolding filter, "Paired info stats: missing / contradictional", "Creating extender; library index size" - and the saved clustered / scaffolding indices (`--checkpoints all`) on 32 generated assemblies (repeat, gap, insert-size and 8000+ edge modes; 0 - 0.2 % read errors), and an independent Python transcription (`spades_de_oracle.py`) on 40 random graphs (loops, parallel and self-conjugate edges, edges of 8000+).
+
+**Deviations:** edge ids are the port's ids (SPAdes iterates its own ids and breaks ties between intersecting points of `FillMissing` by them: the weight of such an added point can differ, the number of points and the distances do not); the sixteen thread chunks of `FillMissing` are one chunk; the order of equal-distance equal-coverage edges in `PathProcessor` is the edge id (visible only past the 3000-call limit); `amb_de` (off in every isolate configuration) is not ported. **Not part of the tool:** repeat resolution (`PathExtend`: `estimate_spades_paths`), `prelim_gapcloser`.
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
+| `kSizes` | array<integer> | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`. |
+| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`)}`. |
+| `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
+| `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
+| `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
+| `correctMismatches` | boolean | No | `correct_mismatches` (default true): MismatchCorrection after the last k. |
+| `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): gap closer only for the last k and k >= 55, mismatch correction only for the last k. |
+| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default true): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence). |
+| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
+| `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true). |
+| `minEdgeLengthForInsertSize` | integer | No | `min_edge_length_for_is_count` (default 0; 900 for `--meta`). |
+| `rawFilterThreshold` | integer | No | `de.raw_filter_threshold` (default 2; 0 = no filtering). |
+| `maxDistanceCoefficient` | number | No | `de.max_distance_coeff` (default 2.0). |
+| `roundingCoefficient` | number | No | `de.rounding_coeff` (default 0.5). |
+| `roundingThreshold` | number | No | `de.rounding_threshold` (default 0 = no rounding). |
+| `clusteredFilterThreshold` | number | No | `de.clustered_filter_threshold` (default 2.0): lighter clustered points are removed. |
+| `linkageDistanceCoefficient` | number | No | `de.linkage_distance_coeff` (default 0.0): distances closer than `size_t(coeff x deviation)` form one cluster. |
+| `maxRepeatLength` | integer | No | `max_repeat_length` (default 8000): edges at least that long take part in `RemoveContradictional`. |
+| `scaffoldingIndex` | boolean | No | `pe_params cluster_info` (default true): also fill the scaffolding index. |
+| `improvePairedInfo` | boolean | No | Run the `PairInfoImprover` (default true). |
+| `smoothingThreshold` | integer | No | `ade.threshold` (default 80): maximal distance between two points of a scaffolding cluster. |
+| `smoothingDeltaCoefficient` | number | No | `ade.delta_coeff` (default 0.4). |
+| `smoothingPercentage` | number | No | `ade.percentage` (default 0.01). |
+| `smoothingCutoff` | integer | No | `ade.cutoff` (default 3): lowest Fourier frequencies kept. |
+| `smoothingMinPeakPoints` | integer | No | `ade.min_peak_points` (default 3). |
+
+## Output Schema
+
+| Field | Description |
+|-------|-------------|
+| `pairInfo` | The `estimate_spades_pair_info` result: `assembly`, `edges`, `minEdgeLengthForEstimation`, `libraries`. |
+| `libraries` | Per usable library: `library`, `clustered` / `scaffolding` [{`first`, `second`, `distance`, `weight`, `variance`}] (both orientations of every pair, edge ids of `pairInfo.edges`), `clusteredIndexSizeBeforeFilter`, `clusteredIndexSizeAfterFilter`, `scaffoldingIndexSizeBeforeFilter`, `scaffoldingIndexSizeAfterFilter`, `improverStats` [{`missing`, `contradictional`}] (two passes), `clusteredIndexSize`. |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| — | ArgumentException: kSizes / libraries is null; a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported); a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
+| — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range, negative options |

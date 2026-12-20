@@ -1,0 +1,353 @@
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>
+/// Insert size estimate of one paired library (<c>InsertSizeCounter</c> + <c>find_mean</c> + <c>find_median</c> + <c>GetISInterval</c>, <c>paired_info/is_counter.hpp</c>,
+/// <c>insert_size_refiner.hpp</c>): the values SPAdes writes to <c>final.lib_data</c> (<c>insert size mean/deviation/left quantile/right quantile/median/mad/distribution</c>).
+/// </summary>
+/// <param name="Mean"><c>mean_insert_size</c>: mean of the histogram after two 5-sigma crops (the first around the median, the second around the mean).</param>
+/// <param name="Deviation"><c>insert_size_deviation</c>: standard deviation of the same crop.</param>
+/// <param name="Median"><c>median_insert_size</c>: median of the histogram cropped to median ± 5 · 1.4826 · MAD.</param>
+/// <param name="MedianAbsoluteDeviation"><c>insert_size_mad</c> of the cropped histogram.</param>
+/// <param name="LeftQuantile"><c>insert_size_left_quantile</c>: lower end of the 80 % interval of the cropped histogram.</param>
+/// <param name="RightQuantile"><c>insert_size_right_quantile</c>.</param>
+/// <param name="Distribution"><c>insert_size_distribution</c>: the cropped histogram, insert size → number of read pairs.</param>
+public sealed record SpadesInsertSizeEstimate(
+    double Mean, double Deviation, double Median, double MedianAbsoluteDeviation, double LeftQuantile, double RightQuantile,
+    IReadOnlyDictionary<int, long> Distribution);
+
+/// <summary>An edge of the final SPAdes graph (both strands are listed; <see cref="Conjugate"/> is the id of the reverse-complement edge).</summary>
+/// <param name="Id">Edge id (unique within one result, not SPAdes' internal id).</param>
+/// <param name="Conjugate">Id of the conjugate edge.</param>
+/// <param name="Sequence">Edge sequence (k + length nucleotides).</param>
+/// <param name="Length">Edge length in k-mers (<c>Graph::length</c> = sequence length − k).</param>
+/// <param name="Coverage">Edge coverage.</param>
+public sealed record SpadesGraphEdge(int Id, int Conjugate, string Sequence, int Length, double Coverage)
+{
+    /// <summary><c>FlankingCoverage::CoverageOfStart</c>: mean coverage of the first <c>flanking_range</c> (55) k-mers of the edge (the coverage of its end is the value of the conjugate edge); <c>null</c> = not known, the coverage is used.</summary>
+    public double? FlankingCoverage { get; init; }
+}
+
+/// <summary>A raw (unclustered) paired-info point: reads of edge <see cref="First"/> and edge <see cref="Second"/> at <see cref="Distance"/> (<c>RawPoint</c>), weight = number of read pairs.</summary>
+/// <param name="First">Edge of the first mate.</param>
+/// <param name="Second">Edge of the second mate.</param>
+/// <param name="Distance">Distance between the starts of the two edges implied by the read pair (k-mer units, <c>LatePairedIndexFiller</c>).</param>
+/// <param name="Weight">Summed weight.</param>
+public sealed record SpadesRawPairedPoint(int First, int Second, int Distance, double Weight);
+
+/// <summary>Result of the <c>PairInfoCount</c> stage for one paired-end library.</summary>
+/// <param name="Library">Index into the libraries that were passed.</param>
+/// <param name="Usable">False when SPAdes could not estimate the insert size ("Unable to estimate insert size for paired library", <c>mean_insert_size = 0</c>): no raw index is built and the later stages skip the library.</param>
+/// <param name="Estimate">Insert size estimate (<c>null</c> when <paramref name="Usable"/> is false).</param>
+/// <param name="TotalPairs">Read pairs processed (<c>hist_counter.total()</c>).</param>
+/// <param name="MappedPairs">Pairs counted into the histogram (<c>mapped()</c>: both mates on the same long edge with a positive insert size).</param>
+/// <param name="NegativePairs">Pairs on the same long edge with a non-positive insert size (<c>negative()</c>).</param>
+/// <param name="DistinctEdgePairs">Number of distinct (edge 1, edge 2) pairs seen over all mapped reads (SPAdes logs a HyperLogLog estimate of it: "Edge pairs").</param>
+/// <param name="RawIndex">The raw paired index (both conjugate-symmetric directions); empty when not usable.</param>
+public sealed record SpadesLibraryPairInfo(
+    int Library, bool Usable, SpadesInsertSizeEstimate? Estimate, long TotalPairs, long MappedPairs, long NegativePairs, long DistinctEdgePairs,
+    IReadOnlyList<SpadesRawPairedPoint> RawIndex)
+{
+    /// <summary><c>unmerged_read_length</c> of the library: the longest read (used by the distance estimation, <c>GraphDistanceFinder</c>).</summary>
+    public int ReadLength { get; init; }
+
+    /// <summary><c>total_nucls</c> of the library: the number of nucleotides of all reads of both mates (PathExtend weights a library by its share of the nucleotides, <c>PELaunchSupport::EstimateLibCoverage</c>).</summary>
+    public long TotalNucleotides { get; init; }
+
+    /// <summary>Library type: a <see cref="SpadesLibraryType.HighQualityMatePairs"/> raw index is not filtered or rounded, and DistanceEstimation does not process it.</summary>
+    public SpadesLibraryType Type { get; init; }
+}
+
+/// <summary>The <c>distance_estimation.info</c> <c>de</c> parameters read by the <c>PairInfoCount</c> stage (defaults of the file) and <c>min_edge_length_for_is_count</c> of <c>config.info</c>.</summary>
+public sealed record SpadesPairInfoOptions
+{
+    /// <summary><c>min_edge_length_for_is_count</c> (0; 900 for <c>--meta</c>): lower bound of the length of an edge that insert-size pairs must lie on; the stage uses <c>max(this, N50 of the edge lengths)</c> (<c>Nx(graph, 50)</c>).</summary>
+    public int MinEdgeLengthForInsertSize { get; init; }
+
+    /// <summary><c>de.raw_filter_threshold</c> (2): a pair of edges is kept only when more than this many read pairs link it (counted through the pair and its conjugate); 0 = no filtering.</summary>
+    public int RawFilterThreshold { get; init; } = 2;
+
+    /// <summary><c>de.max_distance_coeff</c> (2.0).</summary>
+    public double MaxDistanceCoefficient { get; init; } = 2.0;
+
+    /// <summary><c>de.rounding_coeff</c> (0.5): distances are rounded to <c>min(max_distance_coeff · deviation · rounding_coeff, rounding_threshold)</c>.</summary>
+    public double RoundingCoefficient { get; init; } = 0.5;
+
+    /// <summary><c>de.rounding_threshold</c> (0): upper bound of the rounding step (0 = distances are never rounded).</summary>
+    public double RoundingThreshold { get; init; }
+}
+
+/// <summary>Result of <see cref="SequenceAssembler.AssembleDeBruijnSpadesPairInfo"/>.</summary>
+/// <param name="Assembly">The graph's edges as contigs (identical to <see cref="SequenceAssembler.AssembleDeBruijnSpades"/>, SPAdes' <c>before_rr.fasta</c>).</param>
+/// <param name="Edges">Both strands of every edge of the final graph.</param>
+/// <param name="MinEdgeLengthForEstimation">The edge length bound of the insert size estimation ("Min edge length for estimation").</param>
+/// <param name="Libraries">One entry per library, in input order.</param>
+public sealed record SpadesPairInfoResult(
+    SequenceAssembler.AssemblyResult Assembly, IReadOnlyList<SpadesGraphEdge> Edges, int MinEdgeLengthForEstimation, IReadOnlyList<SpadesLibraryPairInfo> Libraries);
+
+public static partial class SequenceAssembler
+{
+    #region SPAdes PairInfoCount (insert size estimation + raw paired index)
+
+    /// <summary>
+    /// The <c>PairInfoCount</c> stage of SPAdes (<c>late_pair_info_count</c>, <c>projects/spades/pair_info_count.cpp</c>, tag v3.15.5) on the final graph of
+    /// <see cref="AssembleDeBruijnSpades"/> (after <c>MismatchCorrection</c>): for every paired-end library the reads of both mates are mapped on the graph edges by
+    /// <c>BasicSequenceMapper</c> (the k-mer index of all edges + the k-mer map of the glued bulges), the insert size is estimated from the pairs whose mates lie on one edge of
+    /// length ≥ <c>max(min_edge_length_for_is_count, N50 of the edge lengths)</c> (<c>InsertSizeCounter</c>: <c>is = start2 − start1 + |read2|</c>, histogram, <c>find_mean</c>/<c>find_median</c>/<c>GetISInterval(0.8)</c>)
+    /// and the raw paired index is filled (<c>LatePairedIndexFiller</c>: for every pair of mapped edges the point <c>(read distance + end2 − start1 + mapped1.start − mapped2.end, weight)</c>, weight 1 when the pair of edges
+    /// (or its conjugate) is linked by more than <see cref="SpadesPairInfoOptions.RawFilterThreshold"/> read pairs (<c>DEFilter</c>), the point and its conjugate point stored together).
+    /// The assembly parameters are those of <see cref="AssembleDeBruijnSpades"/>.
+    /// <para><b>Declared deviations:</b> the counting Bloom filter of <c>DEFilter</c> (2-bit counters, hashed) is an exact counter here (the reference can only over-count on hash collisions);
+    /// "Edge pairs" is the exact number of distinct edge pairs (the reference logs a HyperLogLog estimate that only sizes that filter); a library whose reads are all shorter than k is mapped by SPAdes
+    /// with BWA-mem (<c>ChooseProperMapper</c>) which is not ported: <see cref="NotSupportedException"/>.</para>
+    /// </summary>
+    /// <param name="reads">Reads of all libraries (non-ACGT folded to A as in <see cref="AssembleDeBruijnSpades"/>).</param>
+    /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3.</param>
+    /// <param name="libraries">Paired-end libraries over <paramref name="reads"/> (each: consecutive mates or explicit pairs).</param>
+    /// <param name="coverageBound">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="meanCoverage">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="careful">See <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="options">Simplification options; <c>null</c> = SPAdes defaults.</param>
+    /// <param name="pairOptions">Pair info options; <c>null</c> = SPAdes defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> or <paramref name="libraries"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or options.</exception>
+    /// <exception cref="NotSupportedException">A library with reads shorter than k (BWA-mem mapper).</exception>
+    public static SpadesPairInfoResult AssembleDeBruijnSpadesPairInfo(
+        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
+        double? coverageBound = null, double? meanCoverage = null, bool careful = false,
+        SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(kSizes);
+        ArgumentNullException.ThrowIfNull(libraries);
+        pairOptions ??= new SpadesPairInfoOptions();
+        ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MinEdgeLengthForInsertSize);
+        ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RawFilterThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MaxDistanceCoefficient);
+        ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingCoefficient);
+        ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingThreshold);
+        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList());
+        if (run == null)
+            return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>());
+
+        var graph = run.Graph!;
+        var edges = graph.PairInfoEdges();
+        int threshold = Math.Max(pairOptions.MinEdgeLengthForInsertSize, graph.NxEdgeLength(50));
+        var infos = new List<SpadesLibraryPairInfo>();
+        for (int li = 0; li < libraries.Count; li++)
+            infos.Add(graph.CountPairInfo(li, libraries[li], run.ReadPairs![li], threshold, pairOptions));
+        return new SpadesPairInfoResult(assembly, edges, threshold, infos);
+    }
+
+    private sealed partial class SpadesGraph
+    {
+        /// <summary>All edges (both strands) as public records.</summary>
+        public List<SpadesGraphEdge> PairInfoEdges()
+            => EdgeIds.Select(e => new SpadesGraphEdge(e, _edges[e].Conj, _edges[e].Seq, Length(e), Cov(e)) { FlankingCoverage = FlankCov(e) }).ToList();
+
+        /// <summary><c>Nx(graph, percent)</c> (<c>basic_graph_stats.hpp</c>) over all edges of both strands, lengths in k-mers.</summary>
+        public int NxEdgeLength(double percent)
+        {
+            var lengths = new List<long>();
+            long sum = 0;
+            foreach (int e in EdgeIds)
+            {
+                lengths.Add(Length(e));
+                sum += Length(e);
+            }
+
+            lengths.Sort();
+            double lenPerc = (1.0 - percent * 0.01) * (double)sum;
+            foreach (long l in lengths)
+            {
+                if ((double)l >= lenPerc) return (int)l;
+                lenPerc -= (double)l;
+            }
+
+            return 0;
+        }
+
+        /// <summary>One library of <c>PairInfoCount::run</c>: <c>CollectLibInformation</c>, the <c>DEFilter</c> pass and the <c>LatePairedIndexFiller</c> pass.</summary>
+        public SpadesLibraryPairInfo CountPairInfo(int libraryIndex, SpadesPairedLibrary library, SpadesReadPairs readPairs, int edgeLengthThreshold, SpadesPairInfoOptions o)
+        {
+            int k1 = _k + 1;
+            int maxReadLength = readPairs.Pairs.Count == 0 ? 0 : readPairs.Pairs.Max(p => Math.Max(p.First.Length, p.Second.Length));
+            long totalNucleotides = readPairs.Pairs.Sum(p => (long)p.First.Length + p.Second.Length);
+            if (readPairs.Pairs.Count > 0 && maxReadLength < _k)
+                throw new NotSupportedException($"Library {libraryIndex}: reads shorter than k ({maxReadLength} < {_k}) are mapped by SPAdes with BWA-mem (pair_info_count.cpp ChooseProperMapper), which is not ported.");
+
+            var index = BuildEdgeIndex();
+            NormalizeKmerMap();
+            var mapped = new List<(List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length)>(readPairs.Pairs.Count);
+            long total = 0, counted = 0, negative = 0;
+            var hist = new SortedDictionary<int, long>();
+            var distinct = new HashSet<(int, int)>();
+            foreach (var (r1, r2) in readPairs.Pairs)
+            {
+                var path1 = MapSequence(r1, k1, index);
+                var path2 = MapSequence(r2, k1, index);
+                mapped.Add((path1, path2, r2.Length));
+                total++;
+                foreach (var a in path1)
+                    foreach (var b in path2)
+                        distinct.Add((a.edge, b.edge));
+                // InsertSizeCounter::ProcessPairedRead (GetLeftOffset/GetRightOffset are 0: no trimmed reads)
+                if (path1.Count == 1 && path2.Count == 1 && path1[0].edge == path2[0].edge && Length(path1[0].edge) >= edgeLengthThreshold)
+                {
+                    int start1 = path1[0].mapStart - path1[0].initStart;
+                    int start2 = path2[0].mapStart - path2[0].initStart;
+                    int insert = start2 - start1 + r2.Length;
+                    if (insert > 0)
+                    {
+                        hist[insert] = hist.GetValueOrDefault(insert) + 1;
+                        counted++;
+                    }
+                    else
+                    {
+                        negative++;
+                    }
+                }
+            }
+
+            var empty = Array.Empty<SpadesRawPairedPoint>();
+            if (counted == 0)
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
+            var estimate = EstimateInsertSize(hist);
+            if (estimate.Median < _k + 2 || estimate.Distribution.Count == 0)
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
+
+            // DEFilter: (e1, e2) and (conj e2, conj e1) of every combination of mapped edges (counting Bloom filter -> exact counter)
+            Dictionary<(int, int), int>? filter = null;
+            if (o.RawFilterThreshold > 0 && library.Type == SpadesLibraryType.PairedEnd)       // "Only filter paired-end libraries" (pair_info_count.cpp)
+            {
+                filter = new Dictionary<(int, int), int>();
+                foreach (var (p1, p2, _) in mapped)
+                {
+                    foreach (var a in p1)
+                    {
+                        foreach (var b in p2)
+                        {
+                            var direct = (a.edge, b.edge);
+                            filter[direct] = filter.GetValueOrDefault(direct) + 1;
+                            var conjugate = (_edges[b.edge].Conj, _edges[a.edge].Conj);
+                            filter[conjugate] = filter.GetValueOrDefault(conjugate) + 1;
+                        }
+                    }
+                }
+            }
+
+            uint roundThreshold = filter == null ? 0u : (uint)Math.Min(o.MaxDistanceCoefficient * estimate.Deviation * o.RoundingCoefficient, o.RoundingThreshold);
+            int readDistance = (int)(long)estimate.Mean;       // paired_binary_readers(..., (size_t) data.mean_insert_size, ...)
+            var raw = new Dictionary<(int, int), SortedDictionary<int, double>>();
+            foreach (var (p1, p2, read2Length) in mapped)
+            {
+                foreach (var a in p1)
+                {
+                    foreach (var b in p2)
+                    {
+                        double weight = filter == null || filter.GetValueOrDefault((a.edge, b.edge)) > o.RawFilterThreshold ? 1.0 : 0.0;
+                        if (!(weight > 0.0)) continue;
+                        // PairedRead::distance() = corrected_insert_size() - second.size() (paired_read.hpp), the insert being (size_t) mean_insert_size (F1000)
+                        long kmerDistance = (long)readDistance - read2Length + b.initEnd - a.initStart;
+                        int edgeDistance = (int)kmerDistance + a.mapStart - b.mapEnd;
+                        if (roundThreshold > 1)
+                            edgeDistance = (int)Math.Round(edgeDistance / (double)roundThreshold, MidpointRounding.AwayFromZero) * (int)roundThreshold;
+                        AddRawPoint(raw, a.edge, b.edge, edgeDistance, weight);
+                    }
+                }
+            }
+
+            var points = new List<SpadesRawPairedPoint>();
+            foreach (var ((e1, e2), h) in raw.OrderBy(x => x.Key.Item1).ThenBy(x => x.Key.Item2))
+                foreach (var (d, w) in h)
+                    points.Add(new SpadesRawPairedPoint(e1, e2, d, w));
+            return new SpadesLibraryPairInfo(libraryIndex, true, estimate, total, counted, negative, distinct.Count, points) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
+        }
+
+        /// <summary><c>PairedBufferBase::Add</c>: the point of (e1, e2) and, in gap-normalised form (<c>d − length(e1)</c>), the point of the conjugate pair (conj e2, conj e1); a self-conjugate pair gets the point twice.</summary>
+        private void AddRawPoint(Dictionary<(int, int), SortedDictionary<int, double>> raw, int e1, int e2, int distance, double weight)
+        {
+            int c1 = _edges[e1].Conj, c2 = _edges[e2].Conj;
+            bool selfConjugate = e1 == c2;
+            Put((e1, e2), distance, selfConjugate ? 2 * weight : weight);
+            if (!selfConjugate)
+                Put((c2, c1), distance - Length(e1) + Length(e2), weight);
+
+            void Put((int, int) key, int d, double w)
+            {
+                if (!raw.TryGetValue(key, out var h)) raw[key] = h = new SortedDictionary<int, double>();
+                h[d] = h.GetValueOrDefault(d) + w;
+            }
+        }
+    }
+
+    /// <summary><c>find_median</c> + <c>find_mean</c> + <c>GetISInterval(0.8, ...)</c> of <c>insert_size_refiner.hpp</c> on an insert size histogram.</summary>
+    private static SpadesInsertSizeEstimate EstimateInsertSize(SortedDictionary<int, long> hist)
+    {
+        double MedianOf(SortedDictionary<int, long> h)
+        {
+            double s = 0;
+            foreach (var kv in h) s += kv.Value;
+            double sum = s;
+            foreach (var kv in h)
+            {
+                sum -= kv.Value;
+                if (sum <= s / 2) return kv.Key;
+            }
+
+            return -1;
+        }
+
+        double Mad(SortedDictionary<int, long> h, double median)
+        {
+            var h2 = new SortedDictionary<int, long>();
+            foreach (var kv in h)
+                h2[Math.Abs(kv.Key - (int)median)] = kv.Value;       // hist2[x] = count: a later key overwrites an earlier one with the same distance
+            return MedianOf(h2);
+        }
+
+        // find_mean on the full histogram
+        double med = MedianOf(hist);
+        double mad = Mad(hist, med);
+        double low = med - 5.0 * 1.4826 * mad, high = med + 5.0 * 1.4826 * mad;
+        (double mean, double delta) Moments(double lo, double hi)
+        {
+            long n = 0;
+            double sum = 0, sum2 = 0;
+            foreach (var kv in hist)
+            {
+                if (kv.Key < lo || kv.Key > hi) continue;
+                n += kv.Value;
+                sum += kv.Value * 1.0 * kv.Key;
+                sum2 += kv.Value * 1.0 * kv.Key * kv.Key;
+            }
+
+            double m = sum / n;
+            return (m, Math.Sqrt(sum2 / n - m * m));
+        }
+
+        var (mean, delta) = Moments(low, high);
+        (mean, delta) = Moments(mean - 5 * delta, mean + 5 * delta);
+
+        // find_median: crop to median +- 5 * 1.4826 * MAD, then median and MAD of the crop
+        var cropped = new SortedDictionary<int, long>();
+        foreach (var kv in hist)
+            if (kv.Key >= low && kv.Key <= high) cropped[kv.Key] = kv.Value;
+        double median = MedianOf(cropped);
+        double croppedMad = Mad(cropped, median);
+
+        // GetISInterval(0.8, cropped)
+        double total = 0;
+        foreach (var kv in cropped) total += kv.Value;
+        double lval = total * (1 - 0.8) / 2, rval = total * (1 + 0.8) / 2;
+        double isMin = cropped.Keys.First(), isMax = cropped.Keys.Last(), cumulative = 0;
+        foreach (var kv in cropped)
+        {
+            if (cumulative <= lval) isMin = kv.Key;
+            else if (cumulative <= rval) isMax = kv.Key;
+            cumulative += kv.Value;
+        }
+
+        return new SpadesInsertSizeEstimate(mean, delta, median, croppedMad, isMin, isMax, cropped);
+    }
+
+    #endregion
+}

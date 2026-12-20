@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L214",
-  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); with a paired-end library (pairedInsertSize) the SPAdes GapClosing stage (early_gapcloser before the initial cleaning, late_gapcloser after the simplification, per k) closes short gaps between dead-end tips; returns the contigs of the simplified graph of the last k.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L233",
+  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after the last k (spades.py turns it off for the other k) (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); with a paired-end library (pairedInsertSize) the SPAdes GapClosing stage (early_gapcloser before the initial cleaning, late_gapcloser after the simplification, for the last k and k >= 55 as spades.py configures it; several libraries run one after the other) closes short gaps between dead-end tips; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -93,8 +93,8 @@
       },
       "earlyTipClipper": {
         "type": "boolean",
-        "description": "EarlyTipClipperProcessor before condensing (default false).",
-        "default": false
+        "description": "EarlyTipClipperProcessor before condensing (default true: built for every k with gap_closer_enable false, i.e. all but the last k and k < 55, with or without a paired library).",
+        "default": true
       },
       "earlyTipLengthBound": {
         "type": "integer",
@@ -350,7 +350,7 @@
       },
       "pairedInsertSize": {
         "type": "number",
-        "description": "Paired-end library over the reads (SPAdes library insert size, > 0): the reads are consecutive mates (read 2i, read 2i + 1) unless `pairedReadIndices` is given. Omitted = no paired library, the SPAdes GapClosing stage skips itself. Not combinable with `bayesHammer`."
+        "description": "Paired-end library over the reads (SPAdes library insert size, > 0): the reads are consecutive mates (read 2i, read 2i + 1) unless `pairedReadIndices` is given. Omitted = no paired library, the SPAdes GapClosing stage skips itself. With `bayesHammer` the mates are corrected and the surviving pairs assembled (a read must not appear twice in pairedReadIndices then)."
       },
       "pairedInsertSizeDeviation": {
         "type": "number",
@@ -368,7 +368,7 @@
       },
       "gapCloserEnabled": {
         "type": "boolean",
-        "description": "`gap_closer_enable` (default true): with a paired library the early/late gap closer runs; false also lets `earlyTipClipper` run (construction.cpp).",
+        "description": "`gap_closer_enable` (default true): with a paired library the early/late gap closer runs; with the per-k driver settings it is true for the last k and k >= 55 only, and where it is true `earlyTipClipper` does not run (construction.cpp).",
         "default": true
       },
       "gapCloserMinimalIntersection": {
@@ -405,6 +405,49 @@
         "type": "boolean",
         "description": "`gap_closer.after_simplify` (default true): late_gapcloser after the simplification cycle.",
         "default": true
+      },
+      "additionalLibraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "insertSize": {
+              "type": "number"
+            },
+            "insertSizeDeviation": {
+              "type": "number"
+            },
+            "orientation": {
+              "type": "string"
+            },
+            "readIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
+            }
+          },
+          "required": [
+            "insertSize"
+          ]
+        },
+        "description": "Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices?} (--pe2, --pe3, ...); the gap closer runs once per library in order. Needs pairedInsertSize; not combinable with bayesHammer."
+      },
+      "driverIterationSettings": {
+        "type": "boolean",
+        "description": "spades.py per-k configuration (default true): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k; false = every k alike."
+      },
+      "kmerIndexEdgeOrder": {
+        "type": "boolean",
+        "description": "Number the initial edges like spades-core 3.15.5 (default true): id 2*i, i = position in the list built by iterating the k-mer index (segment XXH3_64bits(packed words) * segments >> 64, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence)."
+      },
+      "kmerIndexSegments": {
+        "type": "integer",
+        "description": "Number of k-mer index segments used with kmerIndexEdgeOrder (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads)."
       }
     },
     "required": [

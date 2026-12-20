@@ -33,11 +33,17 @@ public sealed record SgaOverlapInput(
 /// <param name="MaxBubbleDivergence"><c>-d</c> (<c>maxBubbleDivergence = 0.05f</c>, the double of the float literal).</param>
 /// <param name="MaxBubbleGapDivergence"><c>-g</c> (<c>maxBubbleGapDivergence = 0.01f</c>).</param>
 /// <param name="MaxBubbleIndelLength"><c>--max-indel</c> (default 20; compared with the cumulative gap length as <c>SGSmoothingVisitor::visit</c> does).</param>
+/// <param name="HashOrder">Vertices are kept in the bucket order of SGA's <c>google::sparse_hash_map&lt;string, Vertex*, std::hash&lt;string&gt;&gt;</c> (<see cref="SequenceAssembler"/> <c>SgaHashVertexTable</c>) instead of ascending id order: every visitor, <c>simplify</c>, <c>sweepVertices</c>, <c>renameVertices</c> and the written ASQG/FASTA then follow the order of the real <c>sga assemble</c> (default false = id order, the earlier convention).</param>
+/// <param name="FullAssemble">Run the steps in the order of <c>assemble.cpp</c> (<c>assemble()</c>): containment rounds, <c>simplify</c>, <c>-x</c> trim rounds of <c>SGTrimVisitor(-l)</c>, small-repeat resolution, <c>simplify</c>, smoothing rounds, <c>simplify</c>, <c>renameVertices</c> (default false: the earlier order, small repeats before the first simplify and no trimming).</param>
+/// <param name="TrimRounds">With <paramref name="FullAssemble"/>: <c>-x</c> (default 10).</param>
+/// <param name="TrimLength">With <paramref name="FullAssemble"/>: <c>-l</c> (default 300): a vertex with no edge in a direction (or no edge at all) shorter than this is removed.</param>
+/// <param name="RenamePrefix">With <paramref name="FullAssemble"/>: the prefix of <c>renameVertices</c> (SGA <c>contig-</c>); null keeps the read ids.</param>
 /// <param name="Simplify"><c>sga assemble</c> step <c>pGraph-&gt;simplify()</c> (<c>Bigraph::simplify</c>, after the small-repeat resolution): every chain of vertices joined by single edges is merged into one vertex (<c>Bigraph::merge</c>, <c>Vertex::merge</c>, <c>Edge::join/extend</c>); the sequences and coverages of the result are then the contigs (default off).</param>
 public sealed record SgaGraphOptions(
     double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = false, int LoadMinOverlap = 0, int MaxEdges = 128,
     bool? HasContainmentHeader = null, int ResolveSmallRepeatLength = 0, bool Simplify = false,
-    int SmoothingRounds = 0, double MaxBubbleDivergence = 0.05f, double MaxBubbleGapDivergence = 0.01f, int MaxBubbleIndelLength = 20);
+    int SmoothingRounds = 0, double MaxBubbleDivergence = 0.05f, double MaxBubbleGapDivergence = 0.01f, int MaxBubbleIndelLength = 20,
+    bool HashOrder = false, bool FullAssemble = false, int TrimRounds = 10, int TrimLength = 300, string? RenamePrefix = "contig-");
 
 /// <summary>An edge as seen from its start vertex (<c>Edge</c> in SGA's <c>Bigraph</c>).</summary>
 /// <param name="To">End vertex id.</param>
@@ -136,6 +142,12 @@ public static partial class SequenceAssembler
             }
         }
 
+        if (options.FullAssemble)
+        {
+            RunSgaAssembleTail(g, options);
+            return (g, rounds, identical, contained, dups);
+        }
+
         if (options.ResolveSmallRepeatLength > 0)
         {
             g.SortAllByLength(); // SGTransitiveReductionVisitor::previsit: sortVertexAdjListsByLen
@@ -155,6 +167,37 @@ public static partial class SequenceAssembler
         }
 
         return (g, rounds, identical, contained, dups);
+    }
+
+    /// <summary>
+    /// <c>assemble()</c> of <c>sga assemble</c> after the containment rounds (<c>assemble.cpp</c>): <c>simplify</c>; <c>-x</c> rounds of <c>SGTrimVisitor(-l)</c>; <c>SGSmallRepeatResolveVisitor</c> while it modifies the graph
+    /// (<c>-r</c> &gt; 0); <c>simplify</c>; <c>-b</c> rounds of <c>SGSmoothingVisitor</c> and a last <c>simplify</c> when <c>-b</c> &gt; 0; <c>renameVertices</c>.
+    /// </summary>
+    private static void RunSgaAssembleTail(SgaGraph g, SgaGraphOptions options)
+    {
+        g.Simplify();
+        for (int round = 0; round < options.TrimRounds; round++)
+            g.TrimVisitor(options.TrimLength);
+        if (options.ResolveSmallRepeatLength > 0)
+        {
+            g.SortAllByLength();
+            bool modified;
+            do
+                modified = g.SmallRepeatResolveVisitor(options.ResolveSmallRepeatLength);
+            while (modified);
+        }
+
+        g.Simplify();
+        if (options.SmoothingRounds > 0)
+        {
+            var smoothing = new StringGraphOptions { MaxBubbleDivergence = options.MaxBubbleDivergence, MaxBubbleGapDivergence = options.MaxBubbleGapDivergence, MaxBubbleIndelLength = options.MaxBubbleIndelLength };
+            for (int round = 0; round < options.SmoothingRounds; round++)
+                g.SmoothingVisitor(smoothing);
+            g.Simplify();
+        }
+
+        if (options.RenamePrefix != null)
+            g.RenameVertices(options.RenamePrefix);
     }
 
     /// <summary><c>SeqCoord</c> (<c>Util/SeqCoord.h</c>): an inclusive interval and the sequence length.</summary>
@@ -572,7 +615,7 @@ public static partial class SequenceAssembler
     {
         // Util.h: static double tolerance = 0.000001f (a float literal)
         private const double Tolerance = 0.000001f;
-        private readonly SortedDictionary<string, SgaVertex> _vertices = new(StringComparer.Ordinal);
+        private readonly SgaVertexTable _vertices;
         private readonly SgaGraphOptions _o;
         private readonly double _errorRate;
         public bool HasContainment;
@@ -580,6 +623,7 @@ public static partial class SequenceAssembler
         public SgaGraph(SgaGraphOptions o)
         {
             _o = o;
+            _vertices = new SgaVertexTable(o.HashOrder);
             _errorRate = (double)(float)o.ErrorRate;
             HasContainment = o.HasContainmentHeader ?? true; // header without CN tag: "conservatively assume containments are present"
         }
@@ -674,7 +718,7 @@ public static partial class SequenceAssembler
 
         public void SuperRepeatVisitor()
         {
-            foreach (var v in _vertices.Values.ToList())
+            foreach (var v in _vertices.Values().ToList())
                 if (v.SuperRepeat)
                     DeleteEdges(v);
         }
@@ -700,7 +744,7 @@ public static partial class SequenceAssembler
 
         private void SetColors(SgColor c)
         {
-            foreach (var v in _vertices.Values)
+            foreach (var v in _vertices.Values())
             {
                 v.Color = c;
                 foreach (var e in v.Edges)
@@ -713,7 +757,7 @@ public static partial class SequenceAssembler
         {
             SetColors(SgColor.White);
             bool has = false;
-            foreach (var v in _vertices.Values)
+            foreach (var v in _vertices.Values())
             {
                 SortByLength(v);
                 foreach (bool dir in new[] { false, true })
@@ -742,7 +786,7 @@ public static partial class SequenceAssembler
             int removed = 0;
             if (has)
             {
-                foreach (var v in _vertices.Values)
+                foreach (var v in _vertices.Values())
                     removed += v.Edges.RemoveAll(e => e.Color == SgColor.Red);
             }
 
@@ -753,7 +797,7 @@ public static partial class SequenceAssembler
         private int SweepVertices()
         {
             int n = 0;
-            foreach (var v in _vertices.Values.ToList())
+            foreach (var v in _vertices.Values().ToList())
             {
                 if (v.Color != SgColor.Black)
                     continue;
@@ -770,7 +814,7 @@ public static partial class SequenceAssembler
         {
             SetColors(SgColor.White);
             int count = 0;
-            foreach (var v in _vertices.Values.ToList())
+            foreach (var v in _vertices.Values().ToList())
             {
                 if (!v.Contained)
                     continue;
@@ -800,7 +844,7 @@ public static partial class SequenceAssembler
         {
             SetColors(SgColor.White);
             HasContainment = false;
-            foreach (var v in _vertices.Values.ToList())
+            foreach (var v in _vertices.Values().ToList())
             {
                 if (!v.Contained)
                     continue;
@@ -1024,9 +1068,9 @@ public static partial class SequenceAssembler
             var sb = new System.Text.StringBuilder();
             sb.Append("HT\tVN:i:1\tER:f:").Append(FormatCFloat((float)_o.ErrorRate)).Append("\tOL:i:").Append(_o.MinOverlap)
               .Append("\tCN:i:").Append(HasContainment ? 1 : 0).Append("\tTE:i:").Append(_o.HasTransitive ? 1 : 0).Append('\n');
-            foreach (var v in _vertices.Values)
+            foreach (var v in _vertices.Values())
                 sb.Append("VT\t").Append(v.Id).Append('\t').Append(v.Seq).Append('\n');
-            foreach (var v in _vertices.Values)
+            foreach (var v in _vertices.Values())
             {
                 foreach (var e in v.Edges)
                 {
@@ -1046,9 +1090,36 @@ public static partial class SequenceAssembler
             return sb.ToString();
         }
 
+        /// <summary>One round of <c>SGTrimVisitor</c>: islands and vertices without an edge in one direction shorter than <paramref name="minLength"/> are marked and swept.</summary>
+        public void TrimVisitor(int minLength)
+        {
+            SetColors(SgColor.White);
+            foreach (var v in _vertices.Values())
+            {
+                if (v.Edges.Count == 0)
+                {
+                    if (v.Seq.Length < minLength)
+                        v.Color = SgColor.Black;
+                    continue;
+                }
+
+                foreach (bool dir in new[] { false, true })
+                    if (v.Seq.Length < minLength && !v.Edges.Any(e => e.Antisense == dir))
+                        v.Color = SgColor.Black;
+            }
+
+            SweepVertices();
+        }
+
+        /// <summary><c>Bigraph::renameVertices</c>.</summary>
+        public void RenameVertices(string prefix) => _vertices.Rename(prefix);
+
+        /// <summary>The vertices in iteration order with their sequence and coverage (what <c>SGFastaVisitor</c> writes).</summary>
+        public List<(string Id, string Seq, int Coverage)> Contigs() => _vertices.Values().Select(v => (v.Id, v.Seq, (int)v.Coverage)).ToList();
+
         public void SortAllByLength()
         {
-            foreach (var v in _vertices.Values)
+            foreach (var v in _vertices.Values())
                 SortByLength(v);
         }
 
@@ -1061,7 +1132,7 @@ public static partial class SequenceAssembler
         {
             const int MaxEdges = 10;
             bool modified = false;
-            foreach (var x in _vertices.Values.ToList())
+            foreach (var x in _vertices.Values().ToList())
             {
                 bool changed = false;
                 foreach (bool dir in new[] { false, true })
@@ -1101,7 +1172,7 @@ public static partial class SequenceAssembler
                 modified = changed || modified;
             }
 
-            foreach (var v in _vertices.Values)
+            foreach (var v in _vertices.Values())
                 v.Edges.RemoveAll(e => e.Color == SgColor.Red);
             return modified;
         }
@@ -1171,7 +1242,7 @@ public static partial class SequenceAssembler
             while (changed)
             {
                 changed = false;
-                foreach (string id in _vertices.Keys.ToList())
+                foreach (string id in _vertices.Keys().ToList())
                 {
                     if (!_vertices.TryGetValue(id, out var v))
                         continue; // erased by an earlier merge (std::map iteration skips it)
@@ -1201,7 +1272,7 @@ public static partial class SequenceAssembler
         /// </summary>
         public void SmoothingVisitor(StringGraphOptions opt)
         {
-            var vs = _vertices.Values.ToList();
+            var vs = _vertices.Values().ToList();
             var index = new Dictionary<SgaVertex, int>();
             for (int i = 0; i < vs.Count; i++)
                 index[vs[i]] = i;
@@ -1247,7 +1318,7 @@ public static partial class SequenceAssembler
         }
 
         public SgaGraphResult ToResult(int rounds, int identical, int contained, int dups) =>
-            new(_vertices.Values.Select(v => new SgaVertexRecord(v.Id, v.Contained,
+            new(_vertices.Values().Select(v => new SgaVertexRecord(v.Id, v.Contained,
                 v.Edges.Select(e => new SgaEdgeRecord(e.End.Id, e.Antisense, e.Reverse, e.MatchCoord.Start, e.MatchCoord.End, e.MatchCoord.SeqLen)).ToList(), v.Seq, v.Coverage)).ToList(),
                 HasContainment, rounds, identical, contained, dups, SimpleBubbles, ComplexBubbles, Variants.Text);
     }

@@ -119,7 +119,7 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 
 ## R1-WP24 addendum (2026-12-04): nucmer anchor extension and delta-filter (A13-3, A13-4)
 
-Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAnalyzer.AnchorExtension.cs`), `FindReferenceAlignments` / `AnalyzeAssemblyAgainstReference` (`extend`). MCP: `nucmer_align_assemblies`, `delta_filter_alignments`, `evaluate_assembly_reference` (`extend`). Oracle: `tools/review/oracles/B10/nucmer_extend_oracle.py` (rows `TestData/Assembly/nucmer_extend_oracle.jsonl`, `delta_filter_oracle.jsonl`).
+Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAnalyzer.AnchorExtension.cs`), `FindReferenceAlignments` / `AnalyzeAssemblyAgainstReference` (`extend`). MCP: `nucmer_align_assemblies`, `delta_filter_alignments`, `evaluate_assembly_reference` (`extend`). Oracle: `tools/review/oracles/B10/nucmer_extend_oracle.py` (rows `TestData/Assembly/nucmer_extend_oracle.jsonl.gz`, `delta_filter_oracle.jsonl.gz`).
 
 | ID | Test Case | Expected | Test |
 |----|-----------|----------|------|
@@ -133,7 +133,7 @@ Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAna
 
 ## R1-WP25 addendum (2026-12-04): dnadiff statistics and Mash sketch comparison (A13-5, A13-6)
 
-Methods: `GenomeAssemblyAnalyzer.Dnadiff`, `FormatDelta` (`GenomeAssemblyAnalyzer.Dnadiff.cs`), `CompareAssembliesMinHash` (`GenomeAssemblyAnalyzer.MinHashSketch.cs`; sketch pipeline = `KmerAnalyzer.CreateMinHashSketch` / `CompareMinHashSketches`). MCP: `dnadiff_assemblies`, `compare_assemblies_minhash`. Oracles: `tools/review/oracles/B10/dnadiff_oracle.py` (+ `dnadiff_cases_gen.py`; rows `TestData/Assembly/dnadiff_oracle.jsonl`), `minhash_assembly_oracle.py` (pip mmh3; rows `minhash_assembly_oracle.jsonl`).
+Methods: `GenomeAssemblyAnalyzer.Dnadiff`, `FormatDelta` (`GenomeAssemblyAnalyzer.Dnadiff.cs`), `CompareAssembliesMinHash` (`GenomeAssemblyAnalyzer.MinHashSketch.cs`; sketch pipeline = `KmerAnalyzer.CreateMinHashSketch` / `CompareMinHashSketches`). MCP: `dnadiff_assemblies`, `compare_assemblies_minhash`. Oracles: `tools/review/oracles/B10/dnadiff_oracle.py` (+ `dnadiff_cases_gen.py`; rows `TestData/Assembly/dnadiff_oracle.jsonl.gz`), `minhash_assembly_oracle.py` (pip mmh3; rows `minhash_assembly_oracle.jsonl.gz`).
 
 | ID | Test Case | Expected | Test |
 |----|-----------|----------|------|
@@ -181,7 +181,7 @@ QUAST counts and modes (A21-27b, A21-28): `GenomeAssemblyAnalyzer_QuastEdits_Tes
 
 ## R4-WP11c addendum (2026-12-05): promer protein match finder, mgaps in amino-acid space, postpro, PROMER delta (A21-39, F630-F635)
 
-`GenomeAssemblyAnalyzer_PromerAlign_Tests`: `FindPromerAnchors_MatchOracle_AllMatchTypes` (160 cases, > 5000 anchors), `FindPromerClusters_MatchOracle` (> 1800 clusters), `PromerAlign_MatchesOracle_AlignmentsAndDeltaText` (1945 alignments: every coordinate, error count, delta value and the delta text; > 1000 with indels, > 1200 on a reverse frame), `PromerAlign_FrameRecoveredFromCoordinates_EqualsClusterFrame`, `PromerAlign_HandWorked_SingleExactProtein_ForwardAndReverse` (hand-checked spans 1..78, 2..76, 78..1; PROMER sign convention), `FormatPromerClusters_Layout`, `PromerOptions_AreValidated`. Oracle `tools/review/oracles/B10/promer_oracle.py` (160 cases embedded as `TestData/Assembly/promer_oracle.jsonl`; `python3 promer_oracle.py selfcheck` verifies BLOSUM45/62 against Biopython and notes that MUMmer's BLOSUM80 differs from NCBI's). Fuzz: `AssemblyPromerFuzzTests.RandomInputs_NeverThrow_AndKeepFormatInvariants` (150 random inputs). MCP: `PromerToolsTests` (3: `promer_align_assemblies`, `promer_clusters_assemblies`, `promer_anchors_assemblies`, `promer_prepro` delegate to the analyzer and validate options).
+`GenomeAssemblyAnalyzer_PromerAlign_Tests`: `FindPromerAnchors_MatchOracle_AllMatchTypes` (160 cases, > 5000 anchors), `FindPromerClusters_MatchOracle` (> 1800 clusters), `PromerAlign_MatchesOracle_AlignmentsAndDeltaText` (1945 alignments: every coordinate, error count, delta value and the delta text; > 1000 with indels, > 1200 on a reverse frame), `PromerAlign_FrameRecoveredFromCoordinates_EqualsClusterFrame`, `PromerAlign_HandWorked_SingleExactProtein_ForwardAndReverse` (hand-checked spans 1..78, 2..76, 78..1; PROMER sign convention), `FormatPromerClusters_Layout`, `PromerOptions_AreValidated`. Oracle `tools/review/oracles/B10/promer_oracle.py` (160 cases embedded as `TestData/Assembly/promer_oracle.jsonl.gz`; `python3 promer_oracle.py selfcheck` verifies BLOSUM45/62 against Biopython and notes that MUMmer's BLOSUM80 differs from NCBI's). Fuzz: `AssemblyPromerFuzzTests.RandomInputs_NeverThrow_AndKeepFormatInvariants` (150 random inputs). MCP: `PromerToolsTests` (3: `promer_align_assemblies`, `promer_clusters_assemblies`, `promer_anchors_assemblies`, `promer_prepro` delegate to the analyzer and validate options).
 
 ## R7-WP3 addendum (2026-12-05): show-coords / show-aligns of nucmer and promer deltas (F720-F723)
 
@@ -195,4 +195,8 @@ QUAST counts and modes (A21-27b, A21-28): `GenomeAssemblyAnalyzer_QuastEdits_Tes
 
 ## R10-WP11 tests (2026-12-15): real nucmer 3.23 (F903)
 
-`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_EqualsRealNucmer` (8 cases of `assemblers_real_oracle.jsonl`: 7 byte-identical, 1 differing by one duplicated alignment block = the MUMmer 4.0.1 `isShadowedCluster` index-0 quirk of the port vs 3.23). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP11).
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_EqualsRealNucmer` (8 cases of `assemblers_real_oracle.jsonl.gz`: 7 byte-identical, 1 differing by one duplicated alignment block = the MUMmer 4.0.1 `isShadowedCluster` index-0 quirk of the port vs 3.23). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP11).
+
+## R10-WP18 tests (2026-12-16): F984
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_Mummer323ShadowScan_EqualsRealNucmerOnAllCases` (`NucmerOptions.ShadowScanIncludesFirstAlignment = true`: the delta file equals real nucmer 3.23 on all 8 cases); `Nucmer_DeltaFile_EqualsRealNucmer` keeps pinning the 4.0.1 default (7 identical, 1 with the duplicate block). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP18).

@@ -5,7 +5,6 @@
 //         SGA src/StringGraph/SGVisitors.cpp (SGTransitiveReductionVisitor, SGTrimVisitor, SGSmoothingVisitor).
 // Oracle: tools/review/oracles/B10/string_graph_oracle.py (independent Python port of the SGA transitive reduction).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -22,16 +21,7 @@ public class SequenceAssembler_StringGraph_Tests
     private static string Rc(string s) => string.Concat(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }));
     private static string Canon(string s) => string.CompareOrdinal(Rc(s), s) < 0 ? Rc(s) : s;
 
-    private static IEnumerable<string> ResourceLines(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) yield return line;
-    }
+    private static IEnumerable<string> ResourceLines(string name) => OracleData.ReadLines(name);
 
     private static string RandomGenome(Random rng, int length, int uniqueK = 10)
     {

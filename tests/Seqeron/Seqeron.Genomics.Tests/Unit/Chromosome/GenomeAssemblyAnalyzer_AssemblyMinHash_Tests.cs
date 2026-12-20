@@ -9,24 +9,12 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <summary>
 /// ASSEMBLY-COMPARE-001 (B10 R1-WP25, A13-6): Mash bottom-s sketch option of the assembly comparison. Oracle rows:
 /// tools/review/oracles/B10/minhash_assembly_oracle.py (pip mmh3 = MurmurHash3_x64_128 as Mash hash.cpp, own canonical k-mers,
-/// bottom-s sketch and CommandDistance merge; TestData/Assembly/minhash_assembly_oracle.jsonl).
+/// bottom-s sketch and CommandDistance merge; TestData/Assembly/minhash_assembly_oracle.jsonl.gz).
 /// </summary>
 [TestFixture]
 public class GenomeAssemblyAnalyzer_AssemblyMinHash_Tests
 {
-    private static IEnumerable<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("minhash_assembly_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0)
-                rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("minhash_assembly_oracle.jsonl");
 
     private static List<(string Id, string Sequence)> Records(JsonElement e)
         => e.EnumerateArray().Select(x => (x[0].GetString()!, x[1].GetString()!)).ToList();

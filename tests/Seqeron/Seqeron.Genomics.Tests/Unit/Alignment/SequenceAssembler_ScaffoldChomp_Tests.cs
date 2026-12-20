@@ -1,7 +1,7 @@
 // ASSEMBLY-SCAFFOLD-001 R2-WP7 (A19-16 c) — ABySS MergeContigs: retry of the exact overlap collapse after chomping trailing 'n'
 // Evidence: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R2-WP7 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-SCAFFOLD-001.md
 // Source: bcgsc/abyss MergePaths/MergeContigs.cpp mergeContigs() + Common/StringUtil.h chomp (read as text).
-// Oracle: tools/review/oracles/B10/scaffold_chomp_oracle.py, 240 cases (TestData/Assembly/scaffold_chomp_oracle.jsonl).
+// Oracle: tools/review/oracles/B10/scaffold_chomp_oracle.py, 240 cases (TestData/Assembly/scaffold_chomp_oracle.jsonl.gz).
 
 using System.Reflection;
 using System.Text.Json;
@@ -12,17 +12,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_ScaffoldChomp_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("scaffold_chomp_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("scaffold_chomp_oracle.jsonl");
 
     [Test]
     public void Scaffold_ChompTrailingN_MatchesAbyssMergeContigsPort_240Cases()

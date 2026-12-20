@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Alignment;
@@ -16,8 +15,7 @@ public class BlastProteinExtension_DirectOracle_Tests
 {
     private static List<JsonElement> Rows(string op)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("blast_prelim_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("blast_prelim_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<JsonElement>();
         string? line;

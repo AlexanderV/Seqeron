@@ -3,7 +3,7 @@
 // Source: Peng, Leung, Yiu & Chin 2012 Bioinformatics 28:1420 (IDBA-UD); idba_ud.cpp main loop and assembly_utility.cpp
 //         IterateHashGraph / InsertIterativeKmers (loneknightpy/idba, read as text).
 // Oracle: tools/review/oracles/B10/multik_oracle.py (node-centric k-mer-set transcription of the implicit-edge model, `readAdjacencyEdges: false, correctReads: false`; IDBA's hash-graph edges and CorrectReads: SequenceAssembler_IdbaHashGraph_Tests), 60 random cases embedded as
-//         TestData/Assembly/multik_dbg_oracle.jsonl (59 of them differ from the first-k assembly).
+//         TestData/Assembly/multik_dbg_oracle.jsonl.gz (59 of them differ from the first-k assembly).
 
 using System.Reflection;
 using System.Text.Json;
@@ -14,18 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_DeBruijnMultiK_Tests
 {
-    private static IEnumerable<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());

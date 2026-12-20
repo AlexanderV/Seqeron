@@ -29,7 +29,12 @@ public static partial class SequenceAssembler
             public Arc? FirstArc;
             public int ArcCount;
             public string Descriptor = "";
-            public long Coverage;
+            /// <summary>Velvet <c>virtualCoverage[cat]</c> / <c>originalVirtualCoverage[cat]</c> (<c>CATEGORIES</c> = 2, the read category / 2 of the reads that crossed the node); the twin shares the arrays (<c>incrementVirtualCoverage</c> keeps the two equal).</summary>
+            public long[] CategoryCoverage = new long[Categories];
+            public long[] OriginalCategoryCoverage = new long[Categories];
+
+            /// <summary><c>getTotalCoverage</c>: the sum over the categories.</summary>
+            public long Coverage => CategoryCoverage[0] + CategoryCoverage[1];
             public int Status;
             public bool Unique;
             public Marker? Marker;
@@ -61,10 +66,15 @@ public static partial class SequenceAssembler
             _nodes = new Node?[nodeCount + 1];
         }
 
+        /// <summary>Velvet <c>CATEGORIES</c> (default build): the number of coverage categories.</summary>
+        public const int Categories = 2;
+
         public Node AddNodePair(int id, string forwardDescriptor, string twinDescriptor, long coverage)
         {
-            var node = new Node { Id = id, Descriptor = forwardDescriptor, Coverage = coverage };
-            var twin = new Node { Id = -id, Descriptor = twinDescriptor, Coverage = coverage };
+            var node = new Node { Id = id, Descriptor = forwardDescriptor };
+            var twin = new Node { Id = -id, Descriptor = twinDescriptor, CategoryCoverage = node.CategoryCoverage, OriginalCategoryCoverage = node.OriginalCategoryCoverage };
+            node.CategoryCoverage[0] = coverage;
+            node.OriginalCategoryCoverage[0] = coverage;
             node.Twin = twin;
             twin.Twin = node;
             _nodes[id] = node;
@@ -235,10 +245,22 @@ public static partial class SequenceAssembler
 
         // ---------------------------------------------------------------------------------------------- descriptors
 
-        public static void IncrementCoverage(Node node, long coverage)
+        public static void IncrementCoverage(Node node, long coverage, int category = 0, bool original = false)
         {
-            node.Coverage += coverage;
-            node.Twin.Coverage = node.Coverage;
+            node.CategoryCoverage[category] += coverage;
+            if (original)
+                node.OriginalCategoryCoverage[category] += coverage;
+        }
+
+        /// <summary>The "Read coverage" / "Virtual reads" blocks of the merges: <c>incrementVirtualCoverage(target, cat, getVirtualCoverage(source, cat))</c> for every category, with the original coverage too when <paramref name="original"/>.</summary>
+        public static void AddCoverage(Node target, Node source, bool original = true)
+        {
+            for (int cat = 0; cat < Categories; cat++)
+            {
+                target.CategoryCoverage[cat] += source.CategoryCoverage[cat];
+                if (original)
+                    target.OriginalCategoryCoverage[cat] += source.OriginalCategoryCoverage[cat];
+            }
         }
 
         /// <summary><c>splitNodeDescriptor</c> (graph.c): the source keeps its last <paramref name="offset"/> nucleotides; the target (if any) takes the front.</summary>
@@ -496,7 +518,7 @@ public static partial class SequenceAssembler
 
         // ------------------------------------------------------------------------------------- concatenatedGraph.c
 
-        /// <summary><c>concatenateStringOfNodes</c> (<c>concatenatedGraph.c</c>; the read starts of every absorbed node are appended with <see cref="ConcatenateReadStarts"/>; passage markers of the graph are not moved here, as no marker exists between the Tour Bus and the export).</summary>
+        /// <summary><c>concatenateStringOfNodes</c> (<c>concatenatedGraph.c</c>; the passage markers of the absorbed node are moved or joined by <see cref="ConcatenateMarkers"/>, its read starts are appended with <see cref="ConcatenateReadStarts"/>).</summary>
         private void ConcatenateStringOfNodes(Node nodeA)
         {
             var twinA = nodeA.Twin;
@@ -514,10 +536,11 @@ public static partial class SequenceAssembler
             while (currentNode != nodeB)
             {
                 currentNode = currentNode.FirstArc!.Destination;
+                ConcatenateMarkers(nodeA, currentNode);
                 ConcatenateReadStarts(nodeA, currentNode);
                 AppendNodeGaps(nodeA, currentNode);
                 nodeA.Unique = nodeA.Twin.Unique = nodeA.Unique || currentNode.Unique;
-                IncrementCoverage(nodeA, currentNode.Coverage);
+                AddCoverage(nodeA, currentNode);
                 AppendDescriptors(nodeA, currentNode);
             }
 
@@ -1040,20 +1063,30 @@ public static partial class SequenceAssembler
                     var node = _nodes[id];
                     if (node == null || node.Length == 0)
                         continue;
-                    if (node.Coverage / node.Length < cutoff)
-                    {
-                        // removeNodeAndDenounceDubiousReads: every read that starts on the node or its twin is dubious
-                        if (dubiousReads != null && _nodeReads != null)
-                            foreach (var n in new[] { node, node.Twin })
-                                if (GetNodeReads(n) is { } array)
-                                    foreach (var marker in array)
-                                        dubiousReads[marker.ReadId - 1] = true;
-                        DestroyNode(node);
-                    }
+                    if (node.Coverage / node.Length < cutoff && !ProtectedByReference(node, pass))
+                        RemoveNodeAndDenounceDubiousReads(node, dubiousReads);
                 }
 
                 ConcatenateGraph(renumber);
             }
+        }
+
+        /// <summary>
+        /// <c>removeHighCoverageNodes</c> (<c>-max_coverage</c>, a cut-off ≥ 0; <c>run2.c</c> runs it after both low-coverage removals): every node whose integer quotient total coverage / length is
+        /// <i>above</i> the cut-off is destroyed with its markers (no reference guard, no dubious reads), then <c>concatenateGraph</c>.
+        /// </summary>
+        public void RemoveHighCoverageNodes(double maxCoverage, bool renumber = true)
+        {
+            if (maxCoverage < 0)
+                return;
+            for (int id = 1; id <= NodeCount; id++)
+            {
+                var node = GetNode(id);
+                if (node != null && node.Length > 0 && node.Coverage / node.Length > maxCoverage)
+                    RemoveNodeAndDenounceDubiousReads(node, null);
+            }
+
+            ConcatenateGraph(renumber);
         }
 
         // ------------------------------------------------------------------------------------------------ export
@@ -1101,8 +1134,8 @@ public static partial class SequenceAssembler
                 if (s == null)
                     continue;
                 var list = new List<string>();
-                for (int j = 0; j + k <= s.Length; j++)
-                    list.Add(s.Substring(j, k));
+                foreach (var window in s.AsSpan().EnumerateKmers(k))
+                    list.Add(window.ToString());
                 result.Add((node, list));
             }
 

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Alignment;
@@ -26,9 +25,7 @@ public class GenomeAssemblyAnalyzer_ProteinSumStatistics_Tests
 
     private static List<Case> LoadCases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("tblastn_sumstats_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("tblastn_sumstats_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<Case>();
         string? line;

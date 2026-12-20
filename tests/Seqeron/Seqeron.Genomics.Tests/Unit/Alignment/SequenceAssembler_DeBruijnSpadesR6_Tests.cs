@@ -10,7 +10,6 @@
 // Oracle: tools/review/oracles/B10/spades_oracle.py (independent edge-object transcription; the topology removers iterate a SmartEdgeIterator over BOTH strands,
 //         PlausiblePathFinder restores the path, ProcessPaths is the literal Dijkstra + reverse DFS).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -19,18 +18,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_DeBruijnSpadesR6_Tests
 {
-    private static List<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static double? NullableDouble(JsonElement c, string name)
         => c.GetProperty(name).ValueKind == JsonValueKind.Null ? null : c.GetProperty(name).GetDouble();
@@ -55,8 +43,11 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         };
     }
 
+    // DriverIterationSettings = false: the oracle (spades_oracle.py gen ... mm, driver = False) runs the mismatch correction after every k, i.e. spades-core with one config; the per-k configuration of
+    // spades.py (correct_mismatches only for the last k, R10-WP13 F926) is the default and is locked by the real-binary rows of SequenceAssembler_DeBruijnSpadesR11_Tests.
     private static SpadesSimplificationOptions Options(JsonElement o, bool? mismatch = null, bool topology = true, bool red = true, bool ctc = true) => new()
     {
+        DriverIterationSettings = false,
         CorrectMismatches = mismatch ?? (o.TryGetProperty("correctMismatches", out var cm) && cm.GetBoolean()),
         Topology = topology ? Topology(o) : null,
         FinalTipClipperCondition = topology && o.TryGetProperty("finalTc", out var ft) && ft.ValueKind == JsonValueKind.String ? ft.GetString()! : "",

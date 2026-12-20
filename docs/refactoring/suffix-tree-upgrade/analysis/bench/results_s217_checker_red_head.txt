@@ -3,9 +3,9 @@ F.
 FAIL: test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too (__main__.EngineTests.test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "/home/user/Seqeron/docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff/test_s2_check.py", line 394, in test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too
+  File "<repo>/docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff/test_s2_check.py", line 394, in test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too
     self.failing(doctored(both), gate, 'queries.status')
-  File "/home/user/Seqeron/docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff/test_s2_check.py", line 115, in failing
+  File "<repo>/docs/refactoring/suffix-tree-upgrade/analysis/s1b-handoff/test_s2_check.py", line 115, in failing
     self.assertEqual(code, 1, out)
 AssertionError: 0 != 1 : S2 result check of /tmp/tmp_s0sa49z/form.json (generated 2026-12-15T00:00:00Z, package commit deadbeef)
 environment

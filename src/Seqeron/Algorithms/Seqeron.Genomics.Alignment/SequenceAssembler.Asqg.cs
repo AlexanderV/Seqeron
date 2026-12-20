@@ -21,6 +21,21 @@ public sealed record SgaAsqgFile(SgaGraphOptions Options, IReadOnlyList<SgaVerte
 /// <param name="Warnings">The warnings of <see cref="SequenceAssembler.ParseAsqg"/>.</param>
 public sealed record SgaAsqgRun(SgaGraphResult Graph, string Asqg, IReadOnlyList<string> Warnings);
 
+/// <summary>A contig of <c>sga assemble</c> (a vertex of the final graph).</summary>
+/// <param name="Id">Vertex id (<c>contig-N</c> with the default rename).</param>
+/// <param name="Sequence">Sequence.</param>
+/// <param name="Coverage">Vertex coverage (sum of the merged reads' coverage, <c>uint16_t</c>).</param>
+public sealed record SgaContig(string Id, string Sequence, int Coverage);
+
+/// <summary>Result of <see cref="SequenceAssembler.AssembleSgaAsqg"/>.</summary>
+/// <param name="Contigs">The contigs in the order of <c>-contigs.fa</c> (the bucket order of SGA's vertex hash table when <c>hashOrder</c>).</param>
+/// <param name="ContigsFasta">Text of <c>-contigs.fa</c>: <c>&gt;id length 0</c> and the sequence, one line each (<c>SGFastaVisitor</c>).</param>
+/// <param name="VariantsFasta">Text of <c>-variants.fa</c>.</param>
+/// <param name="Graph">The final graph with its edges.</param>
+/// <param name="GraphAsqg">Text of <c>-graph.asqg</c> (<c>Bigraph::writeASQG</c>).</param>
+/// <param name="Warnings">Parser warnings.</param>
+public sealed record SgaAssembleResult(IReadOnlyList<SgaContig> Contigs, string ContigsFasta, string VariantsFasta, SgaGraphResult Graph, string GraphAsqg, IReadOnlyList<string> Warnings);
+
 public static partial class SequenceAssembler
 {
     #region ASQG reader and writer
@@ -161,6 +176,47 @@ public static partial class SequenceAssembler
         var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with { ResolveSmallRepeatLength = resolveSmallRepeatLength, Simplify = simplify,
             SmoothingRounds = smoothingRounds, MaxBubbleDivergence = maxBubbleDivergence, MaxBubbleGapDivergence = maxBubbleGapDivergence, MaxBubbleIndelLength = maxBubbleIndelLength }, removeIdentical, removeContained);
         return new SgaAsqgRun(run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups), run.G.WriteAsqg(), file.Warnings);
+    }
+
+    /// <summary>
+    /// The whole of <c>sga assemble</c> 0.10.15 (<c>assemble.cpp</c>, <c>assemble()</c>) on ASQG text: load, <c>while (hasContainment) SGContainRemoveVisitor</c> (exact mode, the 0.10.15 default),
+    /// <c>simplify</c>, <c>-x</c> rounds of <c>SGTrimVisitor(-l)</c>, <c>-r</c> small-repeat resolution, <c>simplify</c>, <c>-b</c> rounds of <c>SGSmoothingVisitor</c> + <c>simplify</c>, <c>renameVertices("contig-")</c>, then
+    /// <c>SGFastaVisitor</c>. Opt-in next to <see cref="AssembleStringGraph(IEnumerable{string}, AssemblyParameters?, bool, bool, OverlapAlignment.Scoring?, StringGraphOptions?)"/>, which lays contigs out on the compact unitig graph.
+    /// <para>With <paramref name="hashOrder"/> (default) the vertices are kept in the bucket order of <c>google::sparse_hash_map&lt;string, Vertex*, std::hash&lt;string&gt;&gt;</c> (<c>sparsehashtable.h</c>: 32 initial
+    /// buckets, quadratic probing, 80 % enlarge threshold, tombstones; <c>std::hash</c> = libstdc++ <c>_Hash_bytes</c>), so the contig order, which vertex absorbs which during <c>simplify</c> (hence the contig strand) and
+    /// the <c>contig-N</c> numbering equal the real program for the same ASQG. <c>sga assemble</c> has no <c>SGContigVisitor</c>: contigs are the merged vertices written by <c>SGFastaVisitor</c>, <c>SGWalk</c> is
+    /// used by the smoothing visitor only.</para>
+    /// </summary>
+    /// <param name="asqg">ASQG text (<c>sga overlap</c> output).</param>
+    /// <param name="minOverlap"><c>-m</c>.</param>
+    /// <param name="maxEdges"><c>--max-edges</c>.</param>
+    /// <param name="exactMode"><c>--exact</c> (the 0.10.15 default is on: containment removal without remodelling).</param>
+    /// <param name="trimRounds"><c>-x</c> (default 10).</param>
+    /// <param name="trimLength"><c>-l</c> (default 300).</param>
+    /// <param name="smoothingRounds"><c>-b</c> (default 3).</param>
+    /// <param name="maxBubbleDivergence"><c>-d</c>.</param>
+    /// <param name="maxBubbleGapDivergence"><c>-g</c>.</param>
+    /// <param name="maxBubbleIndelLength"><c>--max-indel</c>.</param>
+    /// <param name="resolveSmallRepeatLength"><c>-r</c> (default off).</param>
+    /// <param name="hashOrder">Model SGA's vertex hash order (default); false = ascending id order.</param>
+    public static SgaAssembleResult AssembleSgaAsqg(
+        string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = true, int trimRounds = 10, int trimLength = 300, int smoothingRounds = 3,
+        double maxBubbleDivergence = 0.05f, double maxBubbleGapDivergence = 0.01f, int maxBubbleIndelLength = 20, int resolveSmallRepeatLength = -1, bool hashOrder = true)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(trimRounds);
+        ArgumentOutOfRangeException.ThrowIfNegative(trimLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(smoothingRounds);
+        var file = ParseAsqg(asqg, minOverlap, maxEdges, exactMode);
+        var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with
+        {
+            HashOrder = hashOrder, FullAssemble = true, TrimRounds = trimRounds, TrimLength = trimLength, ResolveSmallRepeatLength = resolveSmallRepeatLength,
+            SmoothingRounds = smoothingRounds, MaxBubbleDivergence = maxBubbleDivergence, MaxBubbleGapDivergence = maxBubbleGapDivergence, MaxBubbleIndelLength = maxBubbleIndelLength,
+        }, false, true);
+        var contigs = run.G.Contigs().Select(c => new SgaContig(c.Id, c.Seq, c.Coverage)).ToList();
+        var fasta = new System.Text.StringBuilder();
+        foreach (var c in contigs)
+            fasta.Append('>').Append(c.Id).Append(' ').Append(c.Sequence.Length).Append(" 0\n").Append(c.Sequence).Append('\n');
+        return new SgaAssembleResult(contigs, fasta.ToString(), run.G.Variants.Text, run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups), run.G.WriteAsqg(), file.Warnings);
     }
 
     /// <summary>C++ <c>ostream &lt;&lt; float</c> (default precision 6, <c>%g</c>): fixed or exponent form with trailing zeros removed.</summary>

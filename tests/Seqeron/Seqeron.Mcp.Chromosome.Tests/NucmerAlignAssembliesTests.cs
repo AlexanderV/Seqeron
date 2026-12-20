@@ -32,6 +32,18 @@ public class NucmerAlignAssembliesTests
         Assert.That(res.Items, Is.EqualTo(direct));
     }
 
+    /// <summary>R10-WP18 (F984): <c>shadowScanIncludesFirstAlignment</c> reaches <c>NucmerOptions.ShadowScanIncludesFirstAlignment</c> (MUMmer 3.23 isShadowedCluster).</summary>
+    [Test]
+    public void NucmerAlign_ShadowScanIncludesFirstAlignment_DelegatesToCore()
+    {
+        string r = Random(11, 1500);
+        string q = r[800..] + r[..800];
+        var viaTool = ChromosomeTools.NucmerAlignAssemblies([new("r", r)], [new("q", q)], shadowScanIncludesFirstAlignment: true).Items;
+        var direct = GenomeAssemblyAnalyzer.NucmerAlign([("r", r)], [("q", q)], new GenomeAssemblyAnalyzer.NucmerOptions { ShadowScanIncludesFirstAlignment = true });
+        Assert.That(viaTool, Is.EqualTo(direct));
+        Assert.That(viaTool, Is.Not.Empty);
+    }
+
     [Test]
     public void NucmerAlign_ForwardOnlyReverseOnly_RestrictTheQueryStrand()
     {

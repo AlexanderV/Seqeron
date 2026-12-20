@@ -97,6 +97,54 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
+/// <summary>A paired library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr), explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads)
+/// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend; needs a paired-end library as well).</summary>
+public record SpadesLibraryInput(double InsertSize, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end");
+
+/// <summary>An edge of the final SPAdes graph (both strands are listed, <c>Conjugate</c> is the id of the reverse-complement edge, <c>Length</c> in k-mers).</summary>
+public record SpadesGraphEdgeDto(int Id, int Conjugate, string Sequence, int Length, double Coverage);
+
+/// <summary>Insert size estimate of a library (<c>final.lib_data</c>): the cropped histogram is given as parallel arrays (insert size, number of pairs).</summary>
+public record SpadesInsertSizeDto(
+    double Mean, double Deviation, double Median, double MedianAbsoluteDeviation, double LeftQuantile, double RightQuantile,
+    int[] DistributionInsertSizes, long[] DistributionCounts);
+
+/// <summary>A raw paired-info point between two edges of the final graph.</summary>
+public record SpadesRawPairedPointDto(int First, int Second, int Distance, double Weight);
+
+/// <summary>PairInfoCount result of one library.</summary>
+public record SpadesLibraryPairInfoDto(
+    int Library, bool Usable, SpadesInsertSizeDto? InsertSize, long TotalPairs, long MappedPairs, long NegativePairs, long DistinctEdgePairs,
+    SpadesRawPairedPointDto[] RawIndex);
+
+/// <summary>SPAdes PairInfoCount: the assembly graph's contigs and edges plus the insert size estimate and raw paired index of every library.</summary>
+public record SpadesPairInfoResultDto(
+    AssemblyResultDto Assembly, SpadesGraphEdgeDto[] Edges, int MinEdgeLengthForEstimation, SpadesLibraryPairInfoDto[] Libraries);
+
+/// <summary>A point of a clustered paired-info index (<c>omnigraph::de::Point</c>): distance between the starts of the two edges, weight, variance.</summary>
+public record SpadesClusteredPointDto(int First, int Second, double Distance, double Weight, double Variance);
+
+/// <summary>"Paired info stats: missing = M; contradictional = C" of one <c>PairInfoImprover</c> pass.</summary>
+public record SpadesImproverStatsDto(int Missing, int Contradictional);
+
+/// <summary>DistanceEstimation result of one library: clustered index (after filter, refine and improver), scaffolding index, the spades.log "library index size" counters.</summary>
+public record SpadesLibraryDistancesDto(
+    int Library, SpadesClusteredPointDto[] Clustered, SpadesClusteredPointDto[] Scaffolding,
+    int ClusteredIndexSizeBeforeFilter, int ClusteredIndexSizeAfterFilter, int ScaffoldingIndexSizeBeforeFilter, int ScaffoldingIndexSizeAfterFilter,
+    SpadesImproverStatsDto[] ImproverStats, int ClusteredIndexSize);
+
+/// <summary>SPAdes DistanceEstimation: the PairInfoCount result and the clustered / scaffolding indices of every usable library.</summary>
+public record SpadesDistanceEstimationResultDto(SpadesPairInfoResultDto PairInfo, SpadesLibraryDistancesDto[] Libraries);
+
+/// <summary>A path of the PathExtend result: edge ids, gap before each edge, scaffold sequence, mean coverage.</summary>
+public record SpadesPathExtendPathDto(int[] Edges, int[] Gaps, string Sequence, double Coverage);
+
+/// <summary>SPAdes RepeatResolution (PathExtend): the graph edges, the scaffolds (scaffolds.fasta) and the contigs (contigs.fasta = scaffolds broken at gaps).</summary>
+public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs, SpadesUniqueEdgeStorageDto[]? UniqueEdgeStorages = null);
+
+/// <summary>A unique-edge storage of the mate-pair stage of PathExtend: the length cutoff and the unique edges (ids of <see cref="SpadesGraphEdgeDto"/>, both strands).</summary>
+public record SpadesUniqueEdgeStorageDto(int MinLength, int[] Edges);
+
 /// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
 public record SpadesCoverageFitDto(
     bool Fitted,
@@ -196,6 +244,12 @@ public record SgaFilterResultDto(
 /// <summary><c>process_sga_asqg</c> result: the processed graph, its ASQG text (<c>Bigraph::writeASQG</c>) and the loader warnings.</summary>
 public record SgaAsqgRunDto(SgaGraphResultDto Graph, string Asqg, string[] Warnings);
 
+/// <summary>A contig of <c>assemble_sga_asqg</c> (a vertex of the final graph, in <c>-contigs.fa</c> order).</summary>
+public record SgaContigDto(string Id, string Sequence, int Coverage);
+
+/// <summary><c>assemble_sga_asqg</c> result: the contigs in the order of <c>-contigs.fa</c>, that file's text, the <c>-variants.fa</c> text, the final graph's ASQG text and the loader warnings.</summary>
+public record SgaAssembleDto(SgaContigDto[] Contigs, string ContigsFasta, string VariantsFasta, string GraphAsqg, string[] Warnings);
+
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(
     int ReadIndex1,
@@ -259,7 +313,15 @@ public record ReadPairDto(string Read1, string Read2);
 public record ScaffoldLinksResult(ContigLinkInput[] Links);
 
 /// <summary>Contigs after Velvet Pebble read-pair repeat resolution (strand-canonical, longest first).</summary>
-public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength);
+/// <summary>One hash length of the multi-k driver (<c>velveth DIR m,M,s</c>): the contigs velvetg gives on <c>DIR_k</c>.</summary>
+public record RepeatResolutionHashLength(int K, string[] Contigs, int ContigCount, int LongestContig, long TotalLength);
+
+/// <summary>Repeat-resolution contigs; <paramref name="HashLengths"/> is set only by the multi-k driver (then the other members describe the last hash length).</summary>
+public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength, RepeatResolutionHashLength[]? HashLengths = null, VelvetRunReportDto? Report = null);
+
+/// <summary>The export-only outputs of velvetg (<c>-exportFiltered yes</c>, <c>-unused_reads yes</c>) of a Velvet node-graph run (F1192): the sequences of the nodes removed by the low- and high-coverage cut-offs and the read usage (1-based read ids in Velvet's order: references, short reads, long reads).</summary>
+public record VelvetRunReportDto(int ReadCount, int UsedReadCount, int[] UnusedReadIds, string[] LowCoverageContigs, string[] HighCoverageContigs,
+    string? StatsText = null, string? LastGraphText = null, string? Graph2Text = null, string? AmosText = null, string? AlignmentsText = null);
 
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);

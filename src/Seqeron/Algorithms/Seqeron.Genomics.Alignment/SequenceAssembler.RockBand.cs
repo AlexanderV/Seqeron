@@ -17,23 +17,37 @@ public static partial class SequenceAssembler
     /// <item><description><b>Coherent paths</b> (<c>uniqueNodesConnect</c>): from a unique node, every long read leaving it (finish offset ≤ 2k) is followed to the first unique node it reaches (start offset ≤ 2k); the reached node must be supported by ≥ <paramref name="longMultCutoff"/> reads (<c>-long_mult_cutoff</c>), be the only such node, differ from the node and its twin, and the reverse direction from it must be reciprocal; otherwise the node (or the destination) is demoted to non-unique.</description></item>
     /// <item><description><b>Expansion</b> (<c>bypass</c>, <c>updateMembers</c>, <c>admitGroupies</c>): the path of the first supporting read is absorbed into the start node (non-unique nodes contribute the read's own bases, the unique destination its sequence and coverage), the markers of other reads are merged, advanced or offset, the destination's markers move to the new node and the destination is destroyed; repeated to convergence over all unique nodes and their twins; then 1-1 chains are concatenated (<c>concatenateGraph</c>).</description></item>
     /// </list>
-    /// <para>The pre-Rock-Band cleaning of <c>run2.c</c> (<c>removeLowLongCoverageNodesAndDenounceDubiousReads</c> / <c>-long_cov_cutoff</c>, <c>clipTipsHard</c>, <c>correctGraph</c>) and the short-read start annotations (<c>adjustShortReads</c>, <c>concatenateReadStarts</c>) have landed (F563, F730, F731; see <c>VelvetGraph</c> read starts). <b>Not modelled</b> by this older unitig-string model: the reference category, the explicit arc objects (arcs are the (k−1)-overlaps of the node sequences), the marker order produced by Velvet's roadmap annotation (here: reads in input order, newest marker first, as <c>insertPassageMarker</c> prepends) and the unimplemented consensus (marked as to-do in the source) of the aligned long reads (the first supporting read's bases are used). The destination markers' start offset is shifted by the full length of the extended node exactly as <c>admitGroupies</c> does (<c>incrementFinishOffset(getTwinMarker(marker), getNodeLength(bypass))</c>).</para>
+    /// <para>The pre-Rock-Band cleaning of <c>run2.c</c> (<c>removeLowLongCoverageNodesAndDenounceDubiousReads</c> / <c>-long_cov_cutoff</c>, <c>clipTipsHard</c>, <c>correctGraph</c>) and the short-read start annotations (<c>adjustShortReads</c>, <c>concatenateReadStarts</c>) have landed (F563, F730, F731; see <c>VelvetGraph</c> read starts). <b>Not modelled</b> by this older unitig-string model (the opt-in <c>velvetGraph: true</c> route, F954-F957, runs <c>readCoherentGraph.c</c> on <see cref="VelvetGraph"/> with Velvet's own node, arc and marker objects, does not count long reads into the coverage and equals the real <c>velvetg</c> on 60 assemblies): the reference category (<c>-reference</c>, open in both routes), the explicit arc objects (arcs are the (k−1)-overlaps of the node sequences), the marker order produced by Velvet's roadmap annotation (here: reads in input order, newest marker first, as <c>insertPassageMarker</c> prepends) and the unimplemented consensus (marked as to-do in the source) of the aligned long reads (the first supporting read's bases are used). The destination markers' start offset is shifted by the full length of the extended node exactly as <c>admitGroupies</c> does (<c>incrementFinishOffset(getTwinMarker(marker), getNodeLength(bypass))</c>).</para>
     /// </summary>
     /// <param name="reads">Short reads (non-ACGT folded to A).</param>
     /// <param name="longReads">Long reads that are tracked along the graph.</param>
     /// <param name="k">k-mer size (≥ 2; odd recommended).</param>
-    /// <param name="expectedCoverage">Velvet <c>-exp_cov</c> (k-mer coverage of unique regions, &gt; 0).</param>
+    /// <param name="expectedCoverage">Velvet <c>-exp_cov</c> (k-mer coverage of unique regions, &gt; 0); <c>null</c> = <c>-exp_cov auto</c> (<c>estimated_cov</c>; Velvet node graph only).</param>
     /// <param name="longMultCutoff">Velvet <c>-long_mult_cutoff</c> (default 2): minimum number of long reads required to merge two nodes.</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped (default 0 = all nodes).</param>
+    /// <param name="velvetGraph">Opt-in (default false = the unitig-string model below): run Rock Band on Velvet's node graph with long-read passage markers (<see cref="VelvetReadCoherent"/>, <c>readCoherentGraph.c</c> on <see cref="VelvetGraph"/>), as <c>velvetg</c> does: long reads are not counted into the coverage (<c>threadSequenceThroughGraph</c>), the pre-cleaning (Tour Bus, <c>-cov_cutoff</c>, <c>-long_cov_cutoff</c>, <c>clipTipsHard</c>) runs on the marker graph, and the single Pebble round of <c>run2.c</c> follows (<see cref="ResolveRepeatsWithLibraries"/>). Needs an odd k (or <paramref name="velvethHashLength"/>); pass <paramref name="cleanGraph"/> = true for the whole of <c>velvetg</c>.</param>
+    /// <param name="autoCoverageCutoff">Velvet <c>-cov_cutoff auto</c> (node graph only); note that <c>-exp_cov auto</c> without <c>-cov_cutoff</c> sets it as well (<c>run2.c</c>).</param>
+    /// <param name="coverageMask">Velvet <c>-coverage_mask</c> (node graph only; 0 = off): regions covered by fewer reads are lower case, long-read markers count (<see cref="VelvetCoverageMask"/>).</param>
+    /// <param name="velvethHashLength">Opt-in <c>velveth</c> hash length (<see cref="VelvethHashLength"/>; node graph only).</param>
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithLongReads(
-        IReadOnlyList<string> reads, IReadOnlyList<string> longReads, int k, double expectedCoverage,
-        int longMultCutoff = 2, int minContigLength = 0, double longCoverageCutoff = -1, double coverageCutoff = 0, bool cleanGraph = false)
+        IReadOnlyList<string> reads, IReadOnlyList<string> longReads, int k, double? expectedCoverage,
+        int longMultCutoff = 2, int minContigLength = 0, double longCoverageCutoff = -1, double coverageCutoff = 0, bool cleanGraph = false,
+        bool velvetGraph = false, bool autoCoverageCutoff = false, int coverageMask = 0, bool velvethHashLength = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(longReads);
+        if (velvetGraph)
+        {
+            // the faithful model: Velvet's node graph with long-read passage markers (R10-WP16: readCoherentGraph.c on VelvetGraph; Pebble's single-read round follows as in run2.c)
+            return ResolveRepeatsWithLibraries(reads, [], k, expectedCoverage, 5, 0.1, minContigLength, true, true, cleanGraph, coverageCutoff, true, true,
+                autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff);
+        }
+
         ValidateDeBruijnK(k);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expectedCoverage);
+        if (expectedCoverage is not { } exp)
+            throw new ArgumentException("-exp_cov auto needs Velvet's node graph (velvetGraph: true); the older model needs a number.", nameof(expectedCoverage));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(exp);
         ArgumentOutOfRangeException.ThrowIfNegative(longMultCutoff);
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
         if (double.IsNaN(coverageCutoff) || coverageCutoff < 0 || double.IsNaN(longCoverageCutoff))
@@ -41,7 +55,7 @@ public static partial class SequenceAssembler
 
         var shortFolded = reads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToList();
         var longFolded = longReads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToList();
-        return new RockBandGraph(shortFolded, longFolded, k, expectedCoverage, longMultCutoff, longCoverageCutoff, coverageCutoff, cleanGraph).Run(minContigLength);
+        return new RockBandGraph(shortFolded, longFolded, k, exp, longMultCutoff, longCoverageCutoff, coverageCutoff, cleanGraph).Run(minContigLength);
     }
 
     /// <summary>Velvet passage marker (<c>passageMarker.c</c>): a long read's stay in one node, paired with its twin on the reverse-complement chain.</summary>

@@ -216,8 +216,204 @@ public class SpadesAssemblyTests
         Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, pairedOrientation: "FR").Contigs, Is.EqualTo(core.Contigs));
         Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, pairedOrientation: "xx"));
         Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, pairedReadIndices: [0, 1, 2]));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, bayesHammer: true));
+        // R10-WP13 (F927): bayesHammer + a paired library corrects the mates and forwards the corrected pairs (it used to be rejected)
+        var left = Enumerable.Range(0, arr.Length / 2).Select(i => arr[2 * i]).ToArray();
+        var right = Enumerable.Range(0, arr.Length / 2).Select(i => arr[2 * i + 1]).ToArray();
+        var hammerCore = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrectedPaired(left, null, right, null, [15], lib,
+            null, null, new global::Seqeron.Genomics.Alignment.BayesHammerOptions(), 0.0, 0.0, false, 0, new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false });
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, pairedInsertSizeDeviation: 15, bayesHammer: true).Contigs, Is.EqualTo(hammerCore.Contigs));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, bayesHammer: true, pairedReadIndices: [0, 1, 1, 2]), "a read twice");
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, bayesHammer: true, pairedReadIndices: [0, 9999]), "index out of range");
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, gapCloserBeforeSimplify: true));
+    }
+
+    [Test]
+    public void AssembleDeBruijnSpades_Binding_AdditionalLibraries_AndDriverSettings_AreBound()
+    {
+        var rng = new Random(790);
+        string g = Rand(rng, 500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        void Add(int s, int t) { reads.Add(g.Substring(s, 50)); reads.Add(Rc(g.Substring(t - 50, 50))); }
+        for (int s = 0; s + 100 <= 250; s += 5) Add(s, s + 100);
+        for (int s = 238; s + 100 <= 500; s += 5) Add(s, s + 100);
+        Add(188, 338);
+        Add(189, 340);
+        var arr = reads.ToArray();
+        int n = arr.Length / 2;
+        // library 1 = the first half of the pairs, library 2 = the second half (explicit mate indices)
+        int[] first = Enumerable.Range(0, n / 2).SelectMany(i => new[] { 2 * i, 2 * i + 1 }).ToArray();
+        int[] second = Enumerable.Range(n / 2, n - n / 2).SelectMany(i => new[] { 2 * i, 2 * i + 1 }).ToArray();
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false },
+            new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(150, 15, global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardReverse,
+                first.Chunk(2).Select(c => (c[0], c[1])).ToList()),
+            new[] { new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(150, 15, global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardReverse,
+                second.Chunk(2).Select(c => (c[0], c[1])).ToList()) });
+        var tool = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, pairedInsertSizeDeviation: 15, pairedReadIndices: first,
+            additionalLibraries: [new SpadesLibraryInput(150, 15, "FR", second)]);
+        Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], additionalLibraries: [new SpadesLibraryInput(150)]), "needs pairedInsertSize");
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, bayesHammer: true, additionalLibraries: [new SpadesLibraryInput(150)]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, additionalLibraries: [new SpadesLibraryInput(150, 0, "zz")]));
+        // driverIterationSettings: the flag reaches the options (single k: no difference; two k with the library: the same call as the core)
+        var driverOff = AlignmentTools.AssembleDeBruijnSpades(arr, [11, 15], 0.0, 0.0, pairedInsertSize: 150, driverIterationSettings: false);
+        var coreOff = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [11, 15], 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { DriverIterationSettings = false }, new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(150));
+        Assert.That(driverOff.Contigs, Is.EqualTo(coreOff.Contigs));
+    }
+
+    [Test]
+    public void EstimateSpadesPairInfo_Binding_DelegatesToCore()
+    {
+        var rng = new Random(5);
+        string g = Rand(rng, 1500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        for (int s = 0; s + 300 <= 1500; s += 3) { reads.Add(g.Substring(s, 100)); reads.Add(Rc(g.Substring(s + 200, 100))); }
+        var arr = reads.ToArray();
+        var tool = AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPairInfo(arr, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0);
+        Assert.That(tool.Assembly.Contigs, Is.EqualTo(core.Assembly.Contigs));
+        Assert.That(tool.MinEdgeLengthForEstimation, Is.EqualTo(core.MinEdgeLengthForEstimation).And.EqualTo(1479));
+        var lib = tool.Libraries.Single();
+        Assert.That(lib.Usable, Is.True);
+        Assert.That(lib.InsertSize!.Mean, Is.EqualTo(300.0));
+        Assert.That(lib.InsertSize.DistributionInsertSizes, Is.EqualTo(new[] { 300 }));
+        Assert.That(lib.InsertSize.DistributionCounts, Is.EqualTo(new[] { core.Libraries[0].MappedPairs }));
+        Assert.That(lib.RawIndex, Has.Length.EqualTo(core.Libraries[0].RawIndex.Count));
+        Assert.That(tool.Edges, Has.Length.EqualTo(2));
+        // options are bound: rawFilterThreshold 0, a rounding step, explicit mate indices and orientation
+        var rounded = AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10, "fr", Enumerable.Range(0, arr.Length).ToArray())], 0.0, 0.0,
+            rawFilterThreshold: 0, maxDistanceCoefficient: 40.0, roundingCoefficient: 1.0, roundingThreshold: 8.0);
+        var coreRounded = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPairInfo(arr, [21], [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)],
+            0.0, 0.0, false, null, new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions { RawFilterThreshold = 0, MaxDistanceCoefficient = 40.0, RoundingCoefficient = 1.0, RoundingThreshold = 8.0 });
+        Assert.That(rounded.Libraries[0].RawIndex.Select(p => (p.Distance, p.Weight)), Is.EqualTo(coreRounded.Libraries[0].RawIndex.Select(p => (p.Distance, p.Weight))));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], null!));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "fr", [0, 1, 2])]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr.Select(r => r[..30]).ToArray(), [41], [new SpadesLibraryInput(300)]), "reads shorter than k need BWA-mem");
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [20], [new SpadesLibraryInput(300)]));
+        Assert.That(AlignmentTools.EstimateSpadesPairInfo([], [21], [new SpadesLibraryInput(300)]).Libraries, Is.Empty);
+    }
+
+    [Test]
+    public void EstimateSpadesDistances_Binding_DelegatesToCore()
+    {
+        var rng = new Random(5);
+        string g = Rand(rng, 1500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        for (int s = 0; s + 300 <= 1500; s += 3) { reads.Add(g.Substring(s, 100)); reads.Add(Rc(g.Substring(s + 200, 100))); }
+        var arr = reads.ToArray();
+        var tool = AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesDistances(arr, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0);
+        Assert.That(tool.PairInfo.Assembly.Contigs, Is.EqualTo(core.PairInfo.Assembly.Contigs));
+        var lib = tool.Libraries.Single();
+        var coreLib = core.Libraries.Single();
+        Assert.That(lib.Clustered.Select(p => (p.First, p.Second, p.Distance, p.Weight, p.Variance)), Is.EqualTo(coreLib.Clustered.Select(p => (p.First, p.Second, p.Distance, p.Weight, p.Variance))));
+        Assert.That(lib.Scaffolding, Has.Length.EqualTo(coreLib.Scaffolding.Count));
+        Assert.That((lib.ClusteredIndexSizeBeforeFilter, lib.ClusteredIndexSizeAfterFilter, lib.ScaffoldingIndexSizeBeforeFilter, lib.ScaffoldingIndexSizeAfterFilter, lib.ClusteredIndexSize),
+            Is.EqualTo((coreLib.ClusteredIndexSizeBeforeFilter, coreLib.ClusteredIndexSizeAfterFilter, coreLib.ScaffoldingIndexSizeBeforeFilter, coreLib.ScaffoldingIndexSizeAfterFilter, coreLib.ClusteredIndexSize)));
+        Assert.That(lib.ImproverStats.Select(s => (s.Missing, s.Contradictional)), Is.EqualTo(coreLib.ImproverStats.Select(s => (s.Missing, s.Contradictional))));
+        // one edge pair of the single edge: the (e, e) cluster at distance 0 (edge 1479 k-mers long), the initial zero-weight points are filtered
+        Assert.That(lib.Clustered.Any(p => p.First == p.Second && p.Distance == 0 && p.Weight > 2), Is.True);
+        // options are bound: no scaffolding index, no improver, a zero filter threshold keeps the initial (e, e, 0, 0) points
+        var loose = AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, clusteredFilterThreshold: 0.0, scaffoldingIndex: false, improvePairedInfo: false);
+        var coreLoose = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesDistances(arr, [21], [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0, false, null, null,
+            new global::Seqeron.Genomics.Alignment.SpadesDistanceEstimationOptions { ClusteredFilterThreshold = 0.0, ScaffoldingIndex = false, ImprovePairedInfo = false });
+        Assert.That(loose.Libraries[0].Scaffolding, Is.Empty);
+        Assert.That(loose.Libraries[0].ImproverStats, Is.Empty);
+        Assert.That(loose.Libraries[0].Clustered, Has.Length.EqualTo(coreLoose.Libraries[0].Clustered.Count));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], null!));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300)], clusteredFilterThreshold: -1.0));
+        Assert.That(AlignmentTools.EstimateSpadesDistances([], [21], [new SpadesLibraryInput(300)]).Libraries, Is.Empty);
+    }
+
+    [Test]
+    public void EstimateSpadesPaths_Binding_DelegatesToCore()
+    {
+        var rng = new Random(5);
+        string g = Rand(rng, 1500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        for (int s = 0; s + 300 <= 1500; s += 3) { reads.Add(g.Substring(s, 100)); reads.Add(Rc(g.Substring(s + 200, 100))); }
+        var arr = reads.ToArray();
+        var tool = AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(arr, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0);
+        Assert.That(tool.Contigs.Select(c => c.Sequence), Is.EqualTo(core.Contigs.Select(c => c.Sequence)));
+        Assert.That(tool.Scaffolds.Select(c => c.Sequence), Is.EqualTo(core.Scaffolds.Select(c => c.Sequence)));
+        Assert.That(tool.Contigs.Select(c => c.Edges), Is.EqualTo(core.Contigs.Select(c => c.Edges)));
+        Assert.That(tool.Edges, Has.Length.EqualTo(core.Distances.PairInfo.Edges.Count));
+        // options are bound: without scaffolding the contigs are the paths themselves
+        var plain = AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, scaffolding: false);
+        var corePlain = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(arr, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0, false, null, null, null,
+            new global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions { Scaffolding = false });
+        Assert.That(plain.Contigs.Select(c => c.Sequence), Is.EqualTo(corePlain.Contigs.Select(c => c.Sequence)));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, null!, [new SpadesLibraryInput(300)]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], null!));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
+        var empty = AlignmentTools.EstimateSpadesPaths([], [21], [new SpadesLibraryInput(300)]);
+        Assert.That(empty.Contigs, Is.Empty);
+        Assert.That(empty.Scaffolds, Is.Empty);
+    }
+
+    [Test]
+    public void EstimateSpadesPaths_HighQualityMatePairs_DelegatesToCore()
+    {
+        // three unique segments of 3600 bases separated by two copies of a 400-base repeat: the paired-end library (insert 300) cannot cross the repeat, the hq-mate-pair library (insert 3000, rf) can
+        var rng = new Random(23);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        string rep = Rand(rng, 400);
+        string g = Rand(rng, 3600) + rep + Rand(rng, 3600) + rep + Rand(rng, 3600);
+        var reads = new List<string>();
+        var pe = new List<int>();
+        var mp = new List<int>();
+        for (int f0 = 0; f0 + 300 <= g.Length; f0 += 6)
+        {
+            pe.Add(reads.Count); pe.Add(reads.Count + 1);
+            reads.Add(g.Substring(f0, 100)); reads.Add(Rc(g.Substring(f0 + 200, 100)));
+        }
+
+        for (int f0 = 0; f0 + 3000 <= g.Length; f0 += 12)
+        {
+            mp.Add(reads.Count); mp.Add(reads.Count + 1);
+            reads.Add(Rc(g.Substring(f0, 100))); reads.Add(g.Substring(f0 + 2900, 100));
+        }
+
+        var arr = reads.ToArray();
+        var inputs = new[] { new SpadesLibraryInput(300, 10, "fr", pe.ToArray()), new SpadesLibraryInput(3000, 100, "rf", mp.ToArray(), "hq-mate-pairs") };
+        var tool = AlignmentTools.EstimateSpadesPaths(arr, [21], inputs, 0.0, 0.0);
+        var libs = new[]
+        {
+            new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10, global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardReverse, Enumerable.Range(0, pe.Count / 2).Select(i => (pe[2 * i], pe[2 * i + 1])).ToList()),
+            new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(3000, 100, global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ReverseForward, Enumerable.Range(0, mp.Count / 2).Select(i => (mp[2 * i], mp[2 * i + 1])).ToList(),
+                global::Seqeron.Genomics.Alignment.SpadesLibraryType.HighQualityMatePairs),
+        };
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(arr, [21], libs, 0.0, 0.0, false,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex });
+        Assert.That(tool.Scaffolds.Select(c => c.Sequence), Is.EqualTo(core.Scaffolds.Select(c => c.Sequence)));
+        Assert.That(tool.Contigs.Select(c => c.Sequence), Is.EqualTo(core.Contigs.Select(c => c.Sequence)));
+        Assert.That(tool.UniqueEdgeStorages, Is.Not.Null.And.Not.Empty);
+        Assert.That(tool.UniqueEdgeStorages!.Select(u => (u.MinLength, u.Edges.Length)), Is.EqualTo(core.UniqueEdgeStorages.Select(u => (u.MinLength, u.Edges.Count))));
+        Assert.That(tool.UniqueEdgeStorages![0].MinLength, Is.EqualTo(3000), "max(2000, mean insert size of the mate-pair library)");
+        // the mate pairs join the three segments across the repeats into one scaffold, the paired-end library alone cannot
+        Assert.That(tool.Scaffolds[0].Sequence.Length, Is.GreaterThan(11000));
+        var peOnly = AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[0]], 0.0, 0.0);
+        Assert.That(peOnly.UniqueEdgeStorages, Is.Empty);
+        // options are bound: a main unique length above every edge leaves no unique edge and no mate-pair extension
+        var none = AlignmentTools.EstimateSpadesPaths(arr, [21], inputs, 0.0, 0.0, uniqueLengthUpperBound: 90000, uniquenessAnalyser: false);
+        Assert.That(none.UniqueEdgeStorages![0].Edges, Is.Empty);
+        // validation
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[0], new SpadesLibraryInput(3000, 100, "rf", mp.ToArray(), "mate-pairs")], 0.0, 0.0));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[1]], 0.0, 0.0), "a mate-pair library without a paired-end library");
     }
 }

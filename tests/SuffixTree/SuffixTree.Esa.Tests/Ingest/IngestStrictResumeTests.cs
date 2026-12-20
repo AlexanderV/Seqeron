@@ -47,7 +47,7 @@ public sealed class IngestStrictResumeTests
         return string.Concat(Enumerable.Range(0, length).Select(_ => "ACGT"[rng.Next(4)]));
     }
 
-    private static string Wrap(string s, int width, string eol) => string.Concat(Enumerable.Range(0, (s.Length + width - 1) / width).Select(i => s.Substring(i * width, Math.Min(width, s.Length - (i * width))) + eol));
+    private static string Wrap(string s, int width, string eol) => string.Concat(Enumerable.Range(0, (s.Length + width - 1) / width).Select(i => string.Concat(s.AsSpan(i * width, Math.Min(width, s.Length - (i * width))), eol)));
 
     /// <summary>Three records (CRLF at width 70; LF, lower case, width 60; LF at width 80) of 900, 700 and 500 letters; the same sizes for every seed.</summary>
     private static byte[] Doc(int seed) => Encoding.UTF8.GetBytes(">rec one\r\n" + Wrap(Seq(seed, 900), 70, "\r\n") + ">rec two\n" + Wrap(Seq(seed + 100, 700).ToLowerInvariant(), 60, "\n") + ">rec three\n" + Wrap(Seq(seed + 200, 500), 80, "\n"));
@@ -97,15 +97,15 @@ public sealed class IngestStrictResumeTests
         int lastLetter = text.LastIndexOf("\n", text.Length - 2, StringComparison.Ordinal) + 3;
         byte[] Mutate(Func<string, string> f) => Encoding.UTF8.GetBytes(f(text));
         char Other(char ch) => ch == 'A' ? 'C' : 'A';
-        yield return new TestCaseData(Mutate(t => t[..lastLetter] + Other(t[lastLetter]) + t[(lastLetter + 1)..]), "SHA-256").SetName("OneLetterChangedInPlace_SameSize");
-        yield return new TestCaseData(Replace(doc, ">rec two", ">rec twp"), "SHA-256").SetName("OneHeaderByteChanged_SameSize");
-        yield return new TestCaseData(Mutate(t => t[..^1] + "A\n"), "size").SetName("OneLetterAppended_SizePlusOne");
-        yield return new TestCaseData(Mutate(t => t + ">rec four\nACGT\n"), "size").SetName("ARecordAddedAtTheEnd");
-        yield return new TestCaseData(Mutate(t => t[..t.IndexOf(">rec three", StringComparison.Ordinal)]), "size").SetName("TheLastRecordRemoved");
-        yield return new TestCaseData(Doc(2), "SHA-256").SetName("AnotherFastaOfTheSameSizeAndRecords");
-        yield return new TestCaseData(Replace(doc, "\r\n", "\n"), "size").SetName("CrlfTurnedIntoLf_TheSameLettersAndTable");
-        yield return new TestCaseData(Mutate(t => t[..lastLetter] + char.ToLowerInvariant(t[lastLetter]) + t[(lastLetter + 1)..]), "SHA-256").SetName("OneSoftMaskChangeUnderCaseFolding_TheSameCleanedText");
-        yield return new TestCaseData(doc[..^1], "size").SetName("TheFileCutByOneByte");
+        yield return new TestCaseData(Mutate(t => t[..lastLetter] + Other(t[lastLetter]) + t[(lastLetter + 1)..]), "its content differs").SetName("OneLetterChangedInPlace_SameSize");
+        yield return new TestCaseData(Replace(doc, ">rec two", ">rec twp"), "its content differs").SetName("OneHeaderByteChanged_SameSize");
+        yield return new TestCaseData(Mutate(t => t[..^1] + "A\n"), "its size differs").SetName("OneLetterAppended_SizePlusOne");
+        yield return new TestCaseData(Mutate(t => t + ">rec four\nACGT\n"), "its size differs").SetName("ARecordAddedAtTheEnd");
+        yield return new TestCaseData(Mutate(t => t[..t.IndexOf(">rec three", StringComparison.Ordinal)]), "its size differs").SetName("TheLastRecordRemoved");
+        yield return new TestCaseData(Doc(2), "its content differs").SetName("AnotherFastaOfTheSameSizeAndRecords");
+        yield return new TestCaseData(Replace(doc, "\r\n", "\n"), "its size differs").SetName("CrlfTurnedIntoLf_TheSameLettersAndTable");
+        yield return new TestCaseData(Mutate(t => t[..lastLetter] + char.ToLowerInvariant(t[lastLetter]) + t[(lastLetter + 1)..]), "its content differs").SetName("OneSoftMaskChangeUnderCaseFolding_TheSameCleanedText");
+        yield return new TestCaseData(doc[..^1], "its size differs").SetName("TheFileCutByOneByte");
     }
 
     [TestCaseSource(nameof(ChangedFiles))]
@@ -119,6 +119,8 @@ public sealed class IngestStrictResumeTests
         (SesaResumeRefusedException e, List<string> before, List<string> after) = Refuse(c, new FastaOptions());
         Assert.That(e.Message, Does.Contain(c.Input), "the file, as the caller named it");
         Assert.That(e.Message, Does.Contain(field), "the field that differs");
+        Assert.That(e.Message.Contains("its size differs", StringComparison.Ordinal), Is.EqualTo(field == "its size differs"), "the size is named when it is the size, and only then");
+        Assert.That(e.Message, Does.Contain(Path.Combine(c.Work, "x.sesa.tmp.d")).And.Contain(Path.Combine(c.OutDir, "x.sesa.tmp")), "the scratch directory with the state and the temporary container, which the refusal leaves as they were");
         Assert.That(after, Is.EqualTo(before), "the temporary container, the scratch and the state are byte for byte as they were");
         Assert.That(File.Exists(c.Target), Is.False, "no container was written");
         File.WriteAllBytes(c.Input, original);
@@ -329,6 +331,28 @@ public sealed class IngestStrictResumeTests
         SesaBuildResult r = SesaBuilder.Build(IIndexInput.FromFasta(c.Input, new FastaOptions()), c.Target, Opts(c.Work, true, resume: false));
         Assert.That(r.Resume, Is.Null);
         Assert.That(Directory.GetFileSystemEntries(c.Work), Is.Empty, "no state, nothing left");
+    }
+
+    [Test]
+    public void ASourceThatIsScannedAgain_ForgetsTheIdentityOfTheScanBefore()
+    {
+        using var c = new Case();
+        using var ingest = new FastaFileSource(c.Input, new FastaOptions(), new IngestContext(Path.Combine(c.Work, "in"), true, null));
+        ingest.Scan(new PackedTextWriterOptions { RecordInput = true });
+        Assert.That(ingest.Identity, Is.Not.Null);
+        File.WriteAllBytes(c.Input, Doc(2));
+        ingest.Scan(new PackedTextWriterOptions());
+        Assert.That(ingest.Identity, Is.Null, "the second scan did not record the file: nothing of the first one is left");
+        ingest.Scan(new PackedTextWriterOptions { RecordInput = true });
+        Assert.That(ingest.Identity!.Sha256, Is.EqualTo(Convert.ToHexStringLower(SHA256.HashData(Doc(2)))), "and a third scan records the file as it is now");
+    }
+
+    [Test]
+    public void TheCopyOfTheOptionsWithAProgressCallback_KeepsTheRequestForTheIdentity()
+    {
+        PackedTextWriterOptions copy = new PackedTextWriterOptions { RecordInput = true, BlockSymbols = 64 }.WithProgress((_, _) => { });
+        Assert.That((copy.RecordInput, copy.BlockSymbols), Is.EqualTo((true, 64)));
+        Assert.That(new PackedTextWriterOptions().WithProgress(null).RecordInput, Is.False);
     }
 
     [Test]

@@ -19,6 +19,7 @@ usage: s1b_check.py <form.json> [--reference reference_hashes.tsv] [--require-te
   S2  the Structure level of the reader at any n up to 2^36 symbols: pass, its scratch in --work on the data volume and at most 12 bytes a symbol (14 above 2^32 - 4); R3 its RssAnon is REPORTED (WARN above n / 8 + 0.3 n + 100 MB)
   E1  the production engine (OpenIndex) over the long surface: at least 1,500 queries and every operation checked against the oracle with 0 mismatches; Traverse refused by name above 2^31 symbols; the walk; the LRS; the same query set and oracle as the S1 step
   L1  the suffix array and the LCP of the container against libsais in every entry (only when the maintainer step ran)
+  R4  a run with Resume on and more than one attempt (S2.17: a kill, then the same command again): every later attempt reports whether it found the state (state_found) and which stages it kept (skipped); a form that lacks either FAILs naming the field
   F1  a FASTA run: the record table (format 1.1) equal to the FASTA's, the twin's sections equal; I3 the container, the input and every section equal the entry of reference_hashes_s2.tsv (--reference-s2 FILE); I4 the two tables agree
   W1  the disk: what was measured at the peak is within what the pre-flight planned (W2: a plan more than 25 % above is REPORTED); PC1 the figure of perf-cell (--require-perf-cell makes its absence INCOMPLETE)
   --run   judge only the named runs of the form (the others still serve as references of the identity gate); the environment and the test sets are judged always
@@ -610,9 +611,54 @@ def check_fasta_s2(run, n, rep):
         rep.line('PASS', 'F1', f"FASTA {fa.get('name')}: {d.get('records') if d else '-'} record(s), record table {'equal to the FASTA' if requested else 'not requested'}, format 1.{sec.get('minor')}" + (', every section equal to the twin' if twin else ', no twin'))
 
 
+KEPT_STAGES = ('packed', 'ranks', 'sa', 'lcp', 'bwt', 'psi')   # the names of the stages of a resumable build in the order in which they complete (SesaStages.Order)
+
+
+def check_resume_s2(run, rep):
+    """S2.17: a run whose Resume was on and that took more than one attempt (a kill, then the same command again): every attempt after the first that finished (exit code 0) has to say whether it found the state of the one before (`state_found`, yes or no) and which stages
+    it kept and did not run again (`skipped`, the names in the order of the build, empty when it kept none). A form that lacks either is a FAIL naming the field: a resume that does not report itself cannot be told from a build that started again.
+    A run of one attempt, or with Resume off, has nothing to say and no line."""
+    build = run.get('build') if isinstance(run.get('build'), dict) else {}
+    attempts = [a if isinstance(a, dict) else {} for a in (build.get('attempts') or [])]
+    if not run.get('resume') or len(attempts) < 2:
+        return
+    problems, notes = [], []
+    for k, a in enumerate(attempts[1:], start=2):
+        if a.get('exit_code') != 0:
+            # an attempt that was killed, refused (exit code 5: the state is not of this FASTA) or stopped by a full disk ended before it could report: B1 judges how the run ended
+            notes.append(f"attempt {k} ended with exit code {a.get('exit_code')} before it reported")
+            continue
+        found, kept = a.get('state_found'), a.get('skipped')
+        if found not in ('yes', 'no'):
+            problems.append(f"attempt {k} did not report whether it found a state (build.attempts[{k - 1}].state_found is {found!r}, it must be 'yes' or 'no')")
+            continue
+        if not isinstance(kept, str):
+            problems.append(f"attempt {k} did not report the stages it kept (build.attempts[{k - 1}].skipped is {kept!r}, it must be the names of the stages, empty when none)")
+            continue
+        names = [x for x in kept.split(',') if x]
+        unknown = [x for x in names if x not in KEPT_STAGES]
+        if unknown:
+            problems.append(f"attempt {k} kept a stage that the builder has no name for: {', '.join(unknown)}")
+        elif [KEPT_STAGES.index(x) for x in names] != sorted({KEPT_STAGES.index(x) for x in names}):
+            problems.append(f"attempt {k} lists its kept stages out of order or twice ({kept}): the builder keeps them in the order of the build")
+        elif found == 'no' and names:
+            problems.append(f"attempt {k} found no state and kept {kept}")
+        elif found == 'no':
+            notes.append(f"attempt {k} found no state (it was killed before the first stage was recorded) and ran every stage")
+        elif names:
+            notes.append(f"attempt {k} found the state and kept {kept} (not run again)")
+        else:
+            notes.append(f"attempt {k} found a state and kept nothing (no stage of it verified)")
+    if problems:
+        rep.line('FAIL', 'R4', '; '.join(problems))
+    else:
+        rep.line('PASS', 'R4', f"{len(attempts)} attempts with Resume on: " + '; '.join(notes))
+
+
 def check_run_s2(label, run, n, rep, s2, others):
     if n > CONTAINER4_LIMIT_N:
         rep.line('FAIL', 'B1', f'n = {n:,} is above the 4-byte container ({CONTAINER4_LIMIT_N:,} symbols): no builder writes a wider one')
+    check_resume_s2(run, rep)
     check_sections_s2(run, rep)
     check_structure_s2(run, n, rep)
     check_queries_s2(run, n, rep)

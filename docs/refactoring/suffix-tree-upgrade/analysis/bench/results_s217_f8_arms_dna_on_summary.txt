@@ -1,0 +1,7 @@
+== text1e8-dna-resumeon: 10 complete rounds
+     H: total_s median   14.178 (min 12.501 max 14.877)  rss 154.3  scan_s 0.150  state_bytes 3415  state_writes 4  ckpt_total_s 0.238  verify_s 0.001
+    Hn: total_s median   13.522 (min 12.989 max 14.564)  rss 153.9  scan_s 0.149  state_bytes 3415  state_writes 4  ckpt_total_s 0.227  verify_s 0.001
+     N: total_s median   13.484 (min 12.907 max 15.223)  rss 154.4  scan_s 0.150  state_bytes 3415  state_writes 4  ckpt_total_s 0.216  verify_s 0.001
+   Hn / H = 0.9537   per round median 1.0003 range 0.9034 - 1.0825
+   N / H = 0.9511   per round median 1.0060 range 0.9091 - 1.1435
+   N / H = 0.9511, null Hn / H = 0.9537: the null is OUTSIDE 0.97 - 1.03 (the reading is OFF: repeat with more rounds); N / H <= 1.03

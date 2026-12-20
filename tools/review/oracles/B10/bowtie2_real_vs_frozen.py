@@ -2,7 +2,7 @@
 """R10-WP7 (F861): run the REAL bowtie2 (2.5.2) on every row of the frozen Bowtie 2 oracle corpora (rows produced by the Python transcription
 of the Bowtie 2 sources) and compare POS/CIGAR/AS/XS/MAPQ/strand.  Usage: bowtie2_real_vs_frozen.py DATADIR [file-stem ...]  (prints one line per
 file and the first differing rows; --dump FILE writes every differing row as jsonl).  Needs `bowtie2`, `bowtie2-build` on PATH."""
-import json, os, re, subprocess, sys, tempfile
+import gzip, json, os, re, subprocess, sys, tempfile
 FILES = {  # stem: default local flag
     'bowtie2_ties_oracle': False, 'bowtie2_onemm_oracle': False, 'bowtie2_local_oracle': True, 'bowtie2_local_ties_oracle': True,
     'bowtie2_local_onemm_oracle': True, 'bowtie2_local_sat_oracle': True, 'bowtie2_heuristic_oracle': False,
@@ -32,7 +32,8 @@ def main():
     dump = open(sys.argv[sys.argv.index('--dump') + 1], 'w') if '--dump' in sys.argv else None
     if dump: stems = [s for s in stems if s != sys.argv[sys.argv.index('--dump') + 1]]
     for stem in stems:
-        rows = [json.loads(l) for l in open(os.path.join(d, stem + '.jsonl'))]
+        fp = os.path.join(d, stem + '.jsonl')   # the embedded corpora are stored gzipped (gzip_corpora.py)
+        rows = [json.loads(l) for l in (gzip.open(fp + '.gz', 'rt') if os.path.exists(fp + '.gz') else open(fp))]
         same = diff = 0; fields = {}
         for row in rows:
             with tempfile.TemporaryDirectory() as w:

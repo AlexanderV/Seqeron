@@ -17,12 +17,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_ProfileCompleteness_Tests
 {
-    private static string Read(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var s = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        return new StreamReader(s).ReadToEnd();
-    }
+    private static string Read(string suffix) => OracleData.ReadAllText(suffix);
 
     private static string Sh3Text()
     {

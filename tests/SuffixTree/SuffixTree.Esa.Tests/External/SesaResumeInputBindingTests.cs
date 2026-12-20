@@ -132,6 +132,23 @@ public sealed class SesaResumeInputBindingTests
     }
 
     [Test]
+    public void TheKindOfAnInput_IsWrittenAsItIs_NotAssumed_SoThatAKindThatIsNotFastaIsRefusedOnTheWayBack()
+    {
+        byte[] file = SesaResumeFormat.Serialize(TextState() with { Input = Binding() with { Kind = "text" } });
+        Assert.That(Json(file), Does.Contain("\"kind\":\"text\""));
+        Assert.That(SesaResumeFormat.TryParse(file, out SesaResumeState? parsed), Is.False);
+        Assert.That(parsed, Is.Null);
+    }
+
+    [Test]
+    public void AnEmptyFile_HasASize_ItIsZero_AndZeroRoundTrips()
+    {
+        byte[] file = SesaResumeFormat.Serialize(TextState() with { Input = Binding() with { Bytes = 0 } });
+        Assert.That(SesaResumeFormat.TryParse(file, out SesaResumeState? parsed), Is.True);
+        Assert.That(parsed!.Input!.Bytes, Is.Zero);
+    }
+
+    [Test]
     public void TheIngestOfAFastaFile_NamesEveryOptionThatChangesWhatIsBuilt()
     {
         Assert.That(SesaInputBinding.IngestOf(new FastaOptions()), Is.EqualTo(Ingest));

@@ -18,7 +18,7 @@ Per query record, the clusters of every reference record are sorted by their fir
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L151](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L151)
+- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L157](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L157)
 - Algorithm doc: [Assembly_Comparison.md](../../algorithms/Assembly/Assembly_Comparison.md) section 6.4
 
 ## Input Schema
@@ -44,6 +44,7 @@ Per query record, the clusters of every reference record are sorted by their fir
 | `maxMatch` | boolean | No | nucmer `--maxmatch`: all maximal exact matches regardless of uniqueness (`findMEM_each`); conflicts with `uniqueInBoth`. (default: false) |
 | `samFormat` | string | No | `none` (default), `short` (nucmer `--sam-short`) or `long` (`--sam-long`: SEQ and MD tag); the SAM text is returned in `sam`. |
 | `samProgramVersion` | string | No | Version written in the `@PG` line (default `4.0.0`). |
+| `shadowScanIncludesFirstAlignment` | boolean | No | `false` (default) = MUMmer 4.0.1 `isShadowedCluster`, whose backwards scan never visits alignment 0; `true` = MUMmer 3.23 (scan includes it; no duplicate block for clusters shadowed only by the first alignment). Observable only with `simplify = true`. |
 
 ## Output Schema
 
@@ -65,5 +66,5 @@ Per query record, the clusters of every reference record are sorted by their fir
 
 ## References
 
-- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L151)
+- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L157)
 - [find_syntenic_blocks_assemblies](find_syntenic_blocks_assemblies.md)

@@ -243,4 +243,4 @@ Class `SequenceAssembler_AdapterTrimmingLinked_Tests` (Unit/Alignment): `TrimAda
 
 ## R10-WP11 tests (2026-12-15): real bwa aln -q (F902)
 
-`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.BwaTrim_TrimmedLengths_EqualRealBwaAln` (300 reads x Q 10 / 20 / 30 = 900 trimmed lengths; oracle `tools/review/oracles/B10/bwa_trim_real_oracle.py`, frozen `bwa_trim_real_oracle.jsonl`). Evidence: `docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md` (R10-WP11).
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.BwaTrim_TrimmedLengths_EqualRealBwaAln` (300 reads x Q 10 / 20 / 30 = 900 trimmed lengths; oracle `tools/review/oracles/B10/bwa_trim_real_oracle.py`, frozen `bwa_trim_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md` (R10-WP11).

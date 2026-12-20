@@ -7,9 +7,8 @@
 //          simple_func.h; samtools-depth.1 (-J deletions, -q, -Q); SAM v1 (CIGAR M/I/D/S).
 // Oracle: tools/review/oracles/B10/gapped_cover_oracle.py — independent plain-Python Bowtie 2 DP (best / second best by cell exclusion),
 //         Biopython 1.88 PairwiseAligner score cross-check, verbatim unique.h C++ harness for the MAPQ, and pysam 0.24.1 `samtools depth`
-//         over a SAM written with the C# CIGAR (TestData/Coverage/gapped_cover_oracle.jsonl).
+//         over a SAM written with the C# CIGAR (TestData/Coverage/gapped_cover_oracle.jsonl.gz).
 
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
@@ -349,9 +348,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
 
     private static IEnumerable<string> ResourceLines(string name)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(name);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

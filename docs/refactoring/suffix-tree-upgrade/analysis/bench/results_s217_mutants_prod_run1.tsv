@@ -1,0 +1,62 @@
+id	what	file	result	first failing test / reason	seconds
+B01	IngestOf: the case fold is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheIngestOfAFastaFile_NamesEveryOptionThatChangesWhatIsBuilt	35.6
+B02	IngestOf: the n policy is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheIngestOfAFastaFile_NamesEveryOptionThatChangesWhatIsBuilt	37.8
+B03	IngestOf: the record mode is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheIngestOfAFastaFile_NamesEveryOptionThatChangesWhatIsBuilt	37.0
+B04	IngestOf: the record table is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheIngestOfAFastaFile_NamesEveryOptionThatChangesWhatIsBuilt	37.0
+B05	OptionName: the case fold is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheCaseFoldChanged	35.0
+B06	OptionName: the n policy is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	37.6
+B07	OptionName: the record mode is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheRecordModeChanged	35.8
+B08	OptionName: the record table is named by its flag	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	TheRecordTableChanged	38.3
+B09	Options: a pair is key=value	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	38.4
+C01	FirstDifference: another kind is a difference	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	28.8
+C02	FirstDifference: the options are compared	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	27.4
+C03	FirstDifference: the option that differs is named	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	34.5
+C04	FirstDifference: a size that differs is a difference (the check dropped)	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	BUILD-FAIL	error CS0162: Unreachable code detected 	2.4
+C05	FirstDifference: the size is compared	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	OneLetterChangedInPlace_SameSize	23.9
+C06	FirstDifference: the hash is compared	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	OneLetterChangedInPlace_SameSize	25.7
+C07	FirstDifference: two equal bindings are no difference	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	OneLetterChangedInPlace_SameSize	26.5
+C08	FirstDifference: the options of both are read by key	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaInputBinding.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	36.1
+F01	Serialize: the input is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	28.1
+F02	Serialize: the kind is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	SURVIVED		352.1
+F03	Serialize: the size is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	25.4
+F04	Serialize: the hash is written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	25.1
+F05	Serialize: the options are written	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	25.8
+F06	TryParse: the input is kept	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	25.7
+F07	TryParse: an input that is not an object is refused	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	SURVIVED		339.0
+F08	TryParse: an input of other than four members is refused	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	25.9
+F09	TryParse: a bad input makes the whole state bad	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	36.4
+F10	IsWellFormed: the kind of an input is fasta	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	37.5
+F11	IsWellFormed: a size is not negative	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	36.8
+F12	IsWellFormed: the size 0 is a size	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	SURVIVED		367.7
+F13	IsWellFormed: the hash of an input is a SHA-256	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	37.9
+F14	IsWellFormed: the options of an input are not empty	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AnInputThatNoHonestWriterMakes_IsRefusedEvenWithAValidCrc	38.4
+F15	IsLowerHex64: sixty-four digits	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AFileOfExactlyTheLongestLength_IsRead_OneByteLongerIsNot	28.1
+F16	IsLowerHex64: lower case	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResumeState.cs	killed	AFileThatIsNotWhatTheWriterProduces_IsRefusedEvenWithAValidCrc	41.0
+H01	Scan: a resumable build hashes the file	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	37.9
+H02	Scan: a build without Resume does not hash the file	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	TheFileIsNotHashed_WhenTheBuildDoesNotResume	36.5
+H03	Scan: every block that is read is hashed	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	37.4
+H04	Scan: the whole block is hashed	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	37.2
+H05	Scan: the identity is made from the hash	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	36.7
+H06	Scan: the identity has the size of the file	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	38.7
+H07	Scan: the identity has the options of the ingest	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	37.2
+H08	Scan: a new scan forgets the identity of the last	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	SURVIVED		379.2
+H09	Scan: the identity is made only when the hash was asked for	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ingest/IndexInputs.cs	BUILD-FAIL	error CS8602: Dereference of a possibly null reference. 	2.7
+H10	PackedTextWriterOptions.WithProgress keeps RecordInput	src/SuffixTree/Algorithms/SuffixTree.Esa/External/PackedTextWriter.cs	killed	TheCopyOfTheOptionsWithAProgressCallback_KeepsTheRequestForTheIdentity	40.3
+R01	BuildFrom: a resumable build asks for the identity	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	38.5
+R02	BuildFrom: a build without Resume does not ask for it	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs	SURVIVED		374.4
+R03	BuildFrom: the identity goes to the resume run	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	40.9
+R04	BuildFrom: the input is named by its description	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs	killed	OneLetterChangedInPlace_SameSize	36.4
+R05	SesaResumeRun: a new state carries the binding	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	29.1
+R06	SesaResumeRun: the binding is kept for the comparison	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	BUILD-FAIL	error CS0649: Field 'SesaResumeRun._binding' is never assigned to, and will always have its default value null 	2.6
+R07	Verify: the refusal is asked for	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	40.4
+R08	Verify: the state that is accepted describes this run's file	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	ABuildThatAcceptsAnEquivalentFile_RecordsTheBindingOfThatFile_NotTheOldOne	42.7
+R09	RefuseIfOtherInput: only with the option	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AKeptTable_IsTheTableOfThisInput__NamesOfTheSameTotalLength_SoThatOnlyTheBytesOfTheTableDiffer	36.5
+R10	RefuseIfOtherInput: only for a FASTA file	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	BUILD-FAIL	error CS8604: Possible null reference argument for parameter 'now' in 'string? SesaInputBinding.FirstDifference(SesaInpu	2.7
+R11	RefuseIfOtherInput: only a state of this writer is refused	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	38.1
+R12	RefuseIfOtherInput: a state that does not say which file is refused	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	BUILD-FAIL	error CS1002: ; expected 	1.5
+R13	RefuseIfOtherInput: the state is compared with this run's binding	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	37.6
+R14	RefuseIfOtherInput: an equal binding is no refusal	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	30.9
+R15	RefuseIfOtherInput: the message names the input	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	OneLetterChangedInPlace_SameSize	44.0
+R16	RefuseIfOtherInput: the message names the state	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	SURVIVED		301.0
+R17	RefuseIfOtherInput: the message says what differs	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaResume.cs	killed	AChangedOptionIsNamedBeforeTheChangedSizeOrHash_BecauseItIsTheCause	28.0
+R18	SesaBuildOptions: the option is off by default	src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs	killed	AKeptTable_IsTheTableOfThisInput__NamesOfTheSameTotalLength_SoThatOnlyTheBytesOfTheTableDiffer	27.0

@@ -4,7 +4,7 @@
 //         cleanUpRedundancy, remapNodeOntoNeighbour, remapBackOfNodeOntoNeighbour, remapEmptyPathOntoMiddlePath, foldSymmetricalNode, transferNodeData,
 //         concatenateNodesAndVaccinate, concatenateTodoLists, clipTipsHard), graph.c, passageMarker.c, concatenatedGraph.c.
 // Oracle: tools/review/oracles/B10/tourbus_explicit_oracle.py (independent Python transcription of the C text on node / arc / marker objects), embedded as
-//         TestData/Assembly/tourbus_explicit_oracle.jsonl.
+//         TestData/Assembly/tourbus_explicit_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -15,40 +15,32 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_VelvetExplicitTourBus_Tests
 {
-    private static List<JsonElement> Rows(string suffix)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(suffix, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
-    private static ExplicitTourBusRun Run(JsonElement row) =>
+    private static ExplicitTourBusRun Run(JsonElement row, bool binary = false) =>
         RunExplicitTourBus(
             row.GetProperty("reads").EnumerateArray().Select(r => r.GetString()!).ToList(),
             row.GetProperty("k").GetInt32(),
             row.GetProperty("clip").GetBoolean(),
             row.GetProperty("maxLen").GetInt32(),
             row.GetProperty("div").GetDouble(),
-            row.GetProperty("gaps").GetInt32());
+            row.GetProperty("gaps").GetInt32(),
+            binary);
 
     private static List<string> Lines(JsonElement e) => e.EnumerateArray().Select(v => v.GetString()!).ToList();
 
-    [Test]
-    public void ExplicitTourBus_NodesArcsMergesAndKmers_MatchTheCTranscription_300Cases()
+    /// <summary>default = the published text; binary = the packaged velvetg's unguarded slowToFastMapping[-1] read (F1190, opt-in), the corpus recomputed by refresh_tourbus_header_corpora.py.</summary>
+    [TestCase(false, "tourbus_explicit_oracle.jsonl")]
+    [TestCase(true, "tourbus_explicit_oracle_binary.jsonl")]
+    public void ExplicitTourBus_NodesArcsMergesAndKmers_MatchTheCTranscription_300Cases(bool binary, string corpus)
     {
-        var rows = Rows("tourbus_explicit_oracle.jsonl");
+        var rows = Rows(corpus);
         Assert.That(rows, Has.Count.GreaterThanOrEqualTo(300));
         var operations = new Dictionary<string, int>();
         foreach (var row in rows)
         {
             var exp = row.GetProperty("exp");
-            var got = Run(row);
+            var got = Run(row, binary);
             string where = row.GetProperty("genome").GetString()!;
             Assert.That(got.Merges, Is.EqualTo(exp.GetProperty("merges").GetInt32()), where);
             Assert.That(got.Trace.Where(t => t.StartsWith("merge", StringComparison.Ordinal)), Is.EqualTo(Lines(exp.GetProperty("trace"))), "merge order (fast / slow path node ids): " + where);

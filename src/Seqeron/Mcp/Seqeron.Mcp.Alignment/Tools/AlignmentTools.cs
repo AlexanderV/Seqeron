@@ -585,14 +585,15 @@ public class AlignmentTools
         [Description("Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default true (as Velvet); false = every (k-1)-overlap of the k-mer set is an arc (textbook k-mer-composition de Bruijn graph, Rosalind BA3M).")] bool arcsFromReadAdjacencyOnly = true,
         [Description("Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true.")] bool explicitTourBus = true,
         [Description("Velvet node numbering by read order (velveth roadmaps, preGraphConstruction.c, concatenatedPreGraph.c, graphReConstruction.c): the explicit Tour Bus runs on Velvet's own graph of the reads, so node ids and arc-list order (the heap tie order and the starting strand) are the read-order ones; stretches of k-mers seen once at the end of a read have no pre-node there and stay as they are. False = the unitig graph (node pair j = j-th spelling in ordinal order). Used with explicitTourBus, double-stranded read arcs.")] bool readOrderNodeNumbering = true,
-        [Description("Velvet keeps the assembly on its node graph after the Tour Bus (run2.c: concatenateGraph, clipTipsHard, -cov_cutoff = removeLowCoverageNodesAndDenounceDubiousReads, clipTipsHard) and reports the NODES as contigs (exportLongNodeSequences, expandNode), so arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are not lost. Default true (as Velvet, which has only this path since run2.c). False = the earlier route that re-enters through the k-mer set: those arcs are lost and node sequences are re-derived from k-mers, but the stretches of k-mers seen once at the end of a read (for which Velvet makes no node, so they are absent from true) are kept. Used for every read-order explicit Tour Bus assembly with odd k (F880; before it was used only when the Tour Bus merged at least one bubble, and every other assembly kept the stretches seen once at the end of a read that Velvet drops: real velvetg 1.2.10 equals this route on 90/90 generated assemblies, the earlier behaviour on 54/90).")] bool velvetNodeContigs = true)
+        [Description("Velvet keeps the assembly on its node graph after the Tour Bus (run2.c: concatenateGraph, clipTipsHard, -cov_cutoff = removeLowCoverageNodesAndDenounceDubiousReads, clipTipsHard) and reports the NODES as contigs (exportLongNodeSequences, expandNode), so arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are not lost. Default true (as Velvet, which has only this path since run2.c). False = the earlier route that re-enters through the k-mer set: those arcs are lost and node sequences are re-derived from k-mers, but the stretches of k-mers seen once at the end of a read (for which Velvet makes no node, so they are absent from true) are kept. Used for every read-order explicit Tour Bus assembly with odd k (F880; before it was used only when the Tour Bus merged at least one bubble, and every other assembly kept the stretches seen once at the end of a read that Velvet drops: real velvetg 1.2.10 equals this route on 90/90 generated assemblies, the earlier behaviour on 54/90).")] bool velvetNodeContigs = true,
+        [Description("Use the hash length velveth really uses (run.c): a kmerSize above 31 is reduced to 31 and an even one is decremented (\"Velvet can't work with even length k-mers ... We'll use k-1\"), the default minimum contig length 2k-1 follows the used k. Default false = kmerSize as given (an even k then uses the k-mer route).")] bool velvethHashLength = false)
     {
         // minOverlap / minIdentity are overlap-graph parameters (OLC / string graph); the de Bruijn graph has no such knob.
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             KmerSize: kmerSize, MinContigLength: minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijn(
             reads ?? Array.Empty<string>(), p, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff,
-            removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly, explicitTourBus, readOrderNodeNumbering, velvetNodeContigs);
+            removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly, explicitTourBus, readOrderNodeNumbering, velvetNodeContigs, velvethHashLength);
         return ToAssemblyDto(r);
     }
 
@@ -989,7 +990,8 @@ public class AlignmentTools
         [Description("Run the scaffolding stage (default true; false = contigs only).")] bool scaffold = true,
         [Description("IDBA --min_pairs (default 3).")] int minPairs = 3,
         [Description("Paired-read libraries of --read_level_2..5 (at most 4), each with adjacent mates; they are also assembly input as long reads.")] string[][]? extraLibraries = null,
-        [Description("--long_read sequences (assembly input only).")] string[]? longReads = null)
+        [Description("--long_read sequences (assembly input only).")] string[]? longReads = null,
+        [Description("false (default) = a NaN/infinite normal-CDF argument of the scaffolder (insert-size sd = 0) evaluates to its limit; true = fail like the reference, whose NormalCDF reads normal_cdf_table[INT_MIN] and crashes (real idba_ud 1.1.3: segmentation fault).")] bool throwOnReferenceUndefinedNormalCdf = false)
     {
         if (kSizes is null)
             throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
@@ -997,7 +999,7 @@ public class AlignmentTools
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleIdbaUd(
             reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, minCount, correctReads, opts,
             new global::Seqeron.Genomics.Alignment.IdbaContigGraphOptions(bubble, coverage, localAssembly, innerMinK, innerStep, preCorrection),
-            scaffold ? new global::Seqeron.Genomics.Alignment.IdbaScaffoldOptions(minPairs, minContigLength, opts) : null,
+            scaffold ? new global::Seqeron.Genomics.Alignment.IdbaScaffoldOptions(minPairs, minContigLength, opts, throwOnReferenceUndefinedNormalCdf) : null,
             extraLibraries?.Select(l => (IReadOnlyList<string>)(l ?? Array.Empty<string>())).ToList(), longReads);
         var levels = r.Scaffolds?.Levels.Select(l => new IdbaScaffoldLevelDto(
             l.Scaffolds.ToArray(), l.Library?.Mean, l.Library?.StdDev, l.Edges)).ToArray() ?? Array.Empty<IdbaScaffoldLevelDto>();
@@ -1114,8 +1116,40 @@ public class AlignmentTools
             g.HasContainment, g.ContainRounds, g.IdenticalRemoved, g.ContainedRemoved, g.DuplicateEdgesRemoved, g.SimpleBubblesRemoved, g.ComplexBubblesRemoved, g.VariantsFasta), r.Asqg, r.Warnings.ToArray());
     }
 
+    [McpServerTool(Name = "assemble_sga_asqg", Title = "Assembly — SGA assemble 0.10.15 on ASQG (contig order and strand of the real program)", ReadOnly = true)]
+    [Description("The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text from sga overlap: loadASQG (-m, --max-edges), the containment rounds (--exact is the 0.10.15 default: no remodelling), Bigraph::simplify, trimRounds (-x, default 10) rounds of SGTrimVisitor(-l trimLength, default 300), the optional --resolve-small step, simplify, smoothingRounds (-b, default 3) rounds of SGSmoothingVisitor and a last simplify, Bigraph::renameVertices(\"contig-\") and SGFastaVisitor (\">id length 0\", then the sequence). sga assemble has no SGContigVisitor: the contigs are the merged vertices; SGWalk is used by the smoothing visitor only. With hashOrder (default true) the vertices are kept in the bucket order of google::sparse_hash_map<string, Vertex*, std::hash<string>> (sparsehashtable.h: 32 initial buckets, quadratic probing, 80 % enlarge threshold, tombstones kept until the next rehash, clear() keeps the bucket count; std::hash<string> = libstdc++ _Hash_bytes with seed 0xc70f6907), so every visitor, simplify (which vertex absorbs which, hence the strand of a contig), sweepVertices, renameVertices and the contig output follow the order of the real program: contigs.fa, variants.fa and graph.asqg are byte-equal to the real sga 0.10.15 on 23 generated assemblies (ASQG from sga overlap; 60/60 contigs and graph files on the wider run). hashOrder = false keeps ascending id order (earlier convention of process_sga_asqg), which gives the same contig set but not necessarily the real order or strand. The compact-unitig route of assemble_string_graph stays the default for reads; this tool is the opt-in faithful route for an ASQG graph.")]
+    public static SgaAssembleDto AssembleSgaAsqg(
+        [Description("ASQG file text (sga overlap output, tab-separated records).")] string asqg,
+        [Description("sga assemble -m: overlaps with a smaller match are not loaded (default 0).")] int minOverlap = 0,
+        [Description("--max-edges (default 128): super-repeat threshold.")] int maxEdges = 128,
+        [Description("--exact (0.10.15 default true): containment removal without remodelling.")] bool exactMode = true,
+        [Description("-x number of SGTrimVisitor rounds (default 10).")] int trimRounds = 10,
+        [Description("-l minimum branch length of the trim visitor (default 300).")] int trimLength = 300,
+        [Description("-b SGSmoothingVisitor rounds (default 3).")] int smoothingRounds = 3,
+        [Description("-d maximum fraction of differing alignment columns of a removed bubble branch (default 0.05f).")] double maxBubbleDivergence = 0.05f,
+        [Description("-g maximum fraction of gap columns (default 0.01f).")] double maxBubbleGapDivergence = 0.01f,
+        [Description("--max-indel maximum cumulative gap length (default 20).")] int maxBubbleIndelLength = 20,
+        [Description("-r --resolve-small (default -1 = off; a positive value enables SGSmallRepeatResolveVisitor).")] int resolveSmallRepeatLength = -1,
+        [Description("Model the vertex hash order of the real program (default true); false = ascending id order.")] bool hashOrder = true)
+    {
+        if (string.IsNullOrWhiteSpace(asqg))
+            throw new ArgumentException("ASQG text cannot be empty", nameof(asqg));
+        global::Seqeron.Genomics.Alignment.SgaAssembleResult r;
+        try
+        {
+            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleSgaAsqg(asqg, minOverlap, maxEdges, exactMode, trimRounds, trimLength, smoothingRounds,
+                maxBubbleDivergence, maxBubbleGapDivergence, maxBubbleIndelLength, resolveSmallRepeatLength, hashOrder);
+        }
+        catch (FormatException e)
+        {
+            throw new ArgumentException(e.Message, nameof(asqg), e);
+        }
+
+        return new SgaAssembleDto(r.Contigs.Select(c => new SgaContigDto(c.Id, c.Sequence, c.Coverage)).ToArray(), r.ContigsFasta, r.VariantsFasta, r.GraphAsqg, r.Warnings.ToArray());
+    }
+
     [McpServerTool(Name = "assemble_de_bruijn_spades", Title = "Assembly — SPAdes k Iteration + Graph Simplification", ReadOnly = true)]
-    [Description("SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5, init cleaning only in the non-final iterations). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). MismatchCorrection (correct_mismatches true in config.info, default on, switch off with correctMismatches = false): the KmerMapper (literal (k+1)-mers of every glued bulge edge -> (k+1)-mers of the edge it was glued onto, written by the bulge-remover glue events only) is normalised, the potential mismatch positions are the differing positions of the mapped k-mers inside edges, every read and its reverse complement is mapped by the BasicSequenceMapper (k-mer lookup in the edge index, substitution through the k-mer map, threading along the edge) and a position is substituted when the best other nucleotide count > 2 * (count of the edge nucleotide) + 1 (MismatchShallNotPass(gp, 2), one iteration), after every k iteration. Opt-in (all off by default in simplification.info): topologySimplification (topology_simplif_enabled: tec, trec, thorn remover isec and the multiplicity-counting remover at the head of the post-simplification cycle of the last k, and the topology tip clipper ttc), finalTipClipperCondition (final_tc condition string, e.g. '{ tc_lb 3.5, cb auto }') and deadEndCondition (dead_end condition string), relativeEdgeDisconnector (red: DisconnectionAlgorithm over RelativeCovDisconnectionCondition + HighCoverageComponentFinder), complexTipClipper (ComplexTipFinder + DominatedSetFinder + ComponentRemover), relativeCoverageComponentRemover (rcc: RelativeCoverageComponentRemover over the flanking coverage, after rcec and before red), complexBulgeRemover (cbr: LocalizedComponentFinder + ComponentColoring + SkeletonTreeFinder + ComponentProjector, after the complex tip clipper) and maxFlowEcRemover (mfec: MaxFlowECRemover, the last member of the topology block, needs topologySimplification). With a paired-end library (pairedInsertSize; reads are consecutive mates or pairedReadIndices) the GapClosing stage runs before the initial cleaning and after the simplification of every k (gap_closer block: tip map of the dead-end tips, mates mapped by the BasicSequenceMapper over the tip-area index, pair weights, CloseShortGaps); the early tip clipper stays off while the gap closer is enabled. Not modelled: paired-end pair info / distance estimation / repeat resolution.")]
+    [Description("SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5, init cleaning only in the non-final iterations). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). MismatchCorrection (correct_mismatches true in config.info, default on, switch off with correctMismatches = false): the KmerMapper (literal (k+1)-mers of every glued bulge edge -> (k+1)-mers of the edge it was glued onto, written by the bulge-remover glue events only) is normalised, the potential mismatch positions are the differing positions of the mapped k-mers inside edges, every read and its reverse complement is mapped by the BasicSequenceMapper (k-mer lookup in the edge index, substitution through the k-mer map, threading along the edge) and a position is substituted when the best other nucleotide count > 2 * (count of the edge nucleotide) + 1 (MismatchShallNotPass(gp, 2), one iteration), after the last k iteration (driverIterationSettings, the default, follows spades.py: correct_mismatches is turned off for every non-final k and gap_closer_enable is true only for the last k and for k >= 55; false applies both at every k). Several paired-end libraries (pairedInsertSize + additionalLibraries) run the gap closer once per library in order; bayesHammer with a paired library corrects the mates (BayesHammer, k = 21) and forwards the surviving pairs to the assembly. Opt-in (all off by default in simplification.info): topologySimplification (topology_simplif_enabled: tec, trec, thorn remover isec and the multiplicity-counting remover at the head of the post-simplification cycle of the last k, and the topology tip clipper ttc), finalTipClipperCondition (final_tc condition string, e.g. '{ tc_lb 3.5, cb auto }') and deadEndCondition (dead_end condition string), relativeEdgeDisconnector (red: DisconnectionAlgorithm over RelativeCovDisconnectionCondition + HighCoverageComponentFinder), complexTipClipper (ComplexTipFinder + DominatedSetFinder + ComponentRemover), relativeCoverageComponentRemover (rcc: RelativeCoverageComponentRemover over the flanking coverage, after rcec and before red), complexBulgeRemover (cbr: LocalizedComponentFinder + ComponentColoring + SkeletonTreeFinder + ComponentProjector, after the complex tip clipper) and maxFlowEcRemover (mfec: MaxFlowECRemover, the last member of the topology block, needs topologySimplification). With a paired-end library (pairedInsertSize; reads are consecutive mates or pairedReadIndices) the GapClosing stage runs before the initial cleaning and after the simplification of every k (gap_closer block: tip map of the dead-end tips, mates mapped by the BasicSequenceMapper over the tip-area index, pair weights, CloseShortGaps); the early tip clipper stays off while the gap closer is enabled. Not modelled: paired-end pair info / distance estimation / repeat resolution.")]
     public static AssemblyResultDto AssembleDeBruijnSpades(
         [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
         [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33, 55] (SPAdes -k).")] int[] kSizes,
@@ -1134,7 +1168,7 @@ public class AlignmentTools
         [Description("simp.rcec.enabled (default false): relative-coverage erroneous-connection remover in the post simplification.")] bool relativeCoverageEcRemover = false,
         [Description("simp.rcec.rcec_lb (default 30): maximal edge length of the relative-coverage EC remover.")] int relativeCoverageEcMaxLength = 30,
         [Description("simp.rcec.rcec_cb (default 0.5): coverage ratio of the relative-coverage EC remover.")] double relativeCoverageEcRatio = 0.5,
-        [Description("EarlyTipClipperProcessor on the (k+1)-mer extension index before condensing (default false; SPAdes runs it only with gap_closer_enable false).")] bool earlyTipClipper = false,
+        [Description("EarlyTipClipperProcessor on the (k+1)-mer extension index before condensing (default true: spades.py builds it for every k with gap_closer_enable false, i.e. all but the last k and k < 55; construction.cpp early_tc.enable && !gap_closer_enable, with or without a paired library).")] bool earlyTipClipper = true,
         [Description("early_tip_clipper.length_bound; omitted = longest read length - k.")] int? earlyTipLengthBound = null,
         [Description("simp.br.min_identity (default 0 = off): a bulge is glued only when 1 - editDistance(bulge, path) / min(length) >= this.")] double bulgeMinIdentity = 0.0,
         [Description("simp.her.enabled (default false): HiddenECRemover (flanking coverage) in the post simplification.")] bool hiddenEcRemover = false,
@@ -1186,44 +1220,33 @@ public class AlignmentTools
         [Description("Run BayesHammer read error correction (SPAdes spades-hammer, correct_reads_bayes_hammer) before the assembly (default false = the spades-core assembler stage, spades.py --only-assembler; spades.py itself runs BayesHammer by default). Reads without a solid k-mer or shorter than 21 are dropped.")] bool bayesHammer = false,
         [Description("Phred quality strings, one per read (bayesHammer only; omitted = constant quality 40).")] string?[]? qualities = null,
         [Description("Phred offset of the quality strings (bayesHammer only; 33 or 64; omitted = determined from the first reads as hammer does).")] int? qualityOffset = null,
-        [Description("Paired-end library over the reads (SPAdes --pe1-1/--pe1-2, library insert size): the reads are consecutive mates (read 2i, read 2i + 1) unless pairedReadIndices is given. Omitted = no paired library: the SPAdes GapClosing stage skips itself. Must be > 0. Not combinable with bayesHammer (hammer reorders the reads).")] double? pairedInsertSize = null,
+        [Description("Paired-end library over the reads (SPAdes --pe1-1/--pe1-2, library insert size): the reads are consecutive mates (read 2i, read 2i + 1) unless pairedReadIndices is given. Omitted = no paired library: the SPAdes GapClosing stage skips itself. Must be > 0. With bayesHammer the mates are corrected by BayesHammer and the corrected pairs (mates whose partner was dropped become single reads) are assembled; pairedReadIndices must then not use a read twice.")] double? pairedInsertSize = null,
         [Description("Library insert size deviation (>= 0, default 0); not used by the gap closer.")] double pairedInsertSizeDeviation = 0.0,
         [Description("Library orientation: fr (default, second mate reverse-complemented), rf, ff or rr (io::LibraryOrientation).")] string pairedOrientation = "fr",
         [Description("Explicit mate indices into reads, flat [mate1, mate2, mate1, mate2, ...] (even length); omitted = consecutive mates.")] int[]? pairedReadIndices = null,
-        [Description("gap_closer_enable (default true): with a paired library the early_gapcloser / late_gapcloser stages run; false also lets earlyTipClipper run (construction.cpp).")] bool gapCloserEnabled = true,
+        [Description("gap_closer_enable (default true): with a paired library the early_gapcloser / late_gapcloser stages run; with the per-k driver settings it is true for the last k and k >= 55 only, and where it is true earlyTipClipper does not run (construction.cpp).")] bool gapCloserEnabled = true,
         [Description("gap_closer.minimal_intersection (default 10; must be below every k).")] int gapCloserMinimalIntersection = 10,
         [Description("gap_closer.weight_threshold (default 2.0): minimal number of read pairs between two tips.")] double gapCloserWeightThreshold = 2.0,
         [Description("gap_closer.max_dist_to_tip (default 5000): depth of the tip neighbourhood.")] int gapCloserMaxDistToTip = 5000,
         [Description("avoid_rc_connections (default true): a tip is not joined to itself or its own conjugate.")] bool avoidRcConnections = true,
         [Description("gap_closer.before_raw_simplify (default true): early_gapcloser before the initial cleaning; exclusive with gapCloserBeforeSimplify.")] bool gapCloserBeforeRawSimplify = true,
         [Description("gap_closer.before_simplify (default false): early_gapcloser between the initial cleaning and the simplification cycle.")] bool gapCloserBeforeSimplify = false,
-        [Description("gap_closer.after_simplify (default true): late_gapcloser after the simplification cycle.")] bool gapCloserAfterSimplify = true)
+        [Description("gap_closer.after_simplify (default true): late_gapcloser after the simplification cycle.")] bool gapCloserAfterSimplify = true,
+        [Description("Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. Not combinable with bayesHammer.")] SpadesLibraryInput[]? additionalLibraries = null,
+        [Description("driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).")] bool kmerIndexEdgeOrder = true,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10)
     {
         if (kSizes is null)
             throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
-        global::Seqeron.Genomics.Alignment.SpadesPairedLibrary? library = null;
-        if (pairedInsertSize.HasValue)
-        {
-            if (bayesHammer)
-                throw new ArgumentException("pairedInsertSize cannot be combined with bayesHammer (the corrected reads are reordered).", nameof(pairedInsertSize));
-            var orientation = (pairedOrientation ?? "fr").ToLowerInvariant() switch
-            {
-                "fr" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardReverse,
-                "rf" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ReverseForward,
-                "ff" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardForward,
-                "rr" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ReverseReverse,
-                _ => throw new ArgumentException("pairedOrientation must be fr, rf, ff or rr.", nameof(pairedOrientation))
-            };
-            IReadOnlyList<(int, int)>? pairs = null;
-            if (pairedReadIndices is not null)
-            {
-                if (pairedReadIndices.Length % 2 != 0)
-                    throw new ArgumentException("pairedReadIndices must hold an even number of indices (mate 1, mate 2, ...).", nameof(pairedReadIndices));
-                pairs = Enumerable.Range(0, pairedReadIndices.Length / 2).Select(i => (pairedReadIndices[2 * i], pairedReadIndices[2 * i + 1])).ToList();
-            }
-
-            library = new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(pairedInsertSize.Value, pairedInsertSizeDeviation, orientation, pairs);
-        }
+        global::Seqeron.Genomics.Alignment.SpadesPairedLibrary? library = pairedInsertSize.HasValue
+            ? ToSpadesLibrary(pairedInsertSize.Value, pairedInsertSizeDeviation, pairedOrientation, pairedReadIndices, null, nameof(pairedInsertSize))
+            : null;
+        var extraLibraries = additionalLibraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(additionalLibraries))).ToList();
+        if (extraLibraries is { Count: > 0 } && library is null)
+            throw new ArgumentException("additionalLibraries need the first library (pairedInsertSize).", nameof(additionalLibraries));
+        if (bayesHammer && extraLibraries is { Count: > 0 })
+            throw new ArgumentException("additionalLibraries cannot be combined with bayesHammer (BayesHammer here corrects one library).", nameof(additionalLibraries));
 
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
@@ -1238,6 +1261,9 @@ public class AlignmentTools
                 BeforeSimplify = gapCloserBeforeSimplify,
                 AfterSimplify = gapCloserAfterSimplify,
             },
+            DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
             ParallelBulgeRemover = parallelBulgeRemover,
             BulgeBufferSize = bulgeBufferSize,
             BulgeBufferCoverageDifference = bulgeBufferCoverageDifference,
@@ -1302,11 +1328,324 @@ public class AlignmentTools
             ComplexBulgeMaxLengthDifference = cbrMaxLengthDifference,
         };
         if (bayesHammer)
-            return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrected(
-                reads ?? Array.Empty<string>(), qualities, kSizes, new global::Seqeron.Genomics.Alignment.BayesHammerOptions { QualityOffset = qualityOffset },
+        {
+            var hammerOptions = new global::Seqeron.Genomics.Alignment.BayesHammerOptions { QualityOffset = qualityOffset };
+            if (library is null)
+                return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrected(
+                    reads ?? Array.Empty<string>(), qualities, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options));
+            // BayesHammer on the library (left/right mates + the reads of no pair as single reads), the corrected pairs are forwarded to the assembly
+            var all = reads ?? Array.Empty<string>();
+            var pairList = library.Pairs ?? Enumerable.Range(0, all.Length / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
+            var used = new HashSet<int>();
+            foreach (var (a, b) in pairList)
+            {
+                if (a < 0 || b < 0 || a >= all.Length || b >= all.Length)
+                    throw new ArgumentException("pairedReadIndices refers to a read that does not exist.", nameof(pairedReadIndices));
+                if (a == b || !used.Add(a) || !used.Add(b))
+                    throw new ArgumentException("pairedReadIndices must not use a read twice when bayesHammer is true.", nameof(pairedReadIndices));
+            }
+
+            string?[]? Quality(IEnumerable<int> idx) => qualities is null ? null : idx.Select(i => i < qualities.Length ? qualities[i] : null).ToArray();
+            var leftIdx = pairList.Select(p => p.Item1).ToList();
+            var rightIdx = pairList.Select(p => p.Item2).ToList();
+            var singleIdx = Enumerable.Range(0, all.Length).Where(i => !used.Contains(i)).ToList();
+            return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrectedPaired(
+                leftIdx.Select(i => all[i]).ToArray(), Quality(leftIdx), rightIdx.Select(i => all[i]).ToArray(), Quality(rightIdx), kSizes,
+                library with { Pairs = null }, singleIdx.Select(i => all[i]).ToArray(), Quality(singleIdx), hammerOptions,
                 coverageBound, meanCoverage, careful, minContigLength, options));
+        }
+
         return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(
-            reads ?? Array.Empty<string>(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library));
+            reads ?? Array.Empty<string>(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library, extraLibraries));
+    }
+
+    private static global::Seqeron.Genomics.Alignment.SpadesPairedLibrary ToSpadesLibrary(double insertSize, double deviation, string? orientation, int[]? readIndices, string? type, string parameter)
+    {
+        var o = (orientation ?? "fr").ToLowerInvariant() switch
+        {
+            "fr" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardReverse,
+            "rf" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ReverseForward,
+            "ff" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardForward,
+            "rr" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ReverseReverse,
+            _ => throw new ArgumentException("The library orientation must be fr, rf, ff or rr.", parameter)
+        };
+        IReadOnlyList<(int, int)>? pairs = null;
+        if (readIndices is not null)
+        {
+            if (readIndices.Length % 2 != 0)
+                throw new ArgumentException("The read indices must hold an even number of indices (mate 1, mate 2, ...).", parameter);
+            pairs = Enumerable.Range(0, readIndices.Length / 2).Select(i => (readIndices[2 * i], readIndices[2 * i + 1])).ToList();
+        }
+
+        var t = (type ?? "paired-end").ToLowerInvariant() switch
+        {
+            "paired-end" or "pe" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.PairedEnd,
+            "hq-mate-pairs" or "hqmp" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.HighQualityMatePairs,
+            _ => throw new ArgumentException("The library type must be paired-end or hq-mate-pairs (mate-pairs, mapped by SPAdes with BWA-mem, is not supported).", parameter)
+        };
+        return new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(insertSize, deviation, o, pairs, t);
+    }
+
+    [McpServerTool(Name = "estimate_spades_pair_info", Title = "Assembly — SPAdes PairInfoCount (Insert Size + Raw Paired Index)", ReadOnly = true)]
+    [Description("The PairInfoCount stage of SPAdes (ablab/spades v3.15.5 projects/spades/pair_info_count.cpp, paired_info/is_counter.hpp, insert_size_refiner.hpp, pair_info_filler.hpp, paired_info_buffer.hpp, basic_graph_stats.hpp, sequence_mapper.hpp; configs/debruijn/config.info, distance_estimation.info) on the final graph of assemble_de_bruijn_spades (the edges of before_rr.fasta, after the mismatch correction): per paired-end library both mates of every pair are mapped on the edges (k-mer index of all edges + the k-mer map of the glued bulges, threading along the edge), the insert size is estimated from the pairs whose mates lie on one edge of length >= max(minEdgeLengthForInsertSize, N50 of the edge lengths) (insert size = start2 - start1 + |read2|, positive only; mean/deviation = two 5-sigma crops, median/MAD = crop at median +- 5 * 1.4826 * MAD, 80 % interval = quantiles) - the values of final.lib_data and the spades.log lines 'Insert size = ..., deviation = ..., left quantile ..., right quantile ...' - and the raw paired index is filled (point = read distance + end2 - start1 + mapped1.start - mapped2.end, weight 1 for edge pairs linked by more than rawFilterThreshold read pairs through the pair or its conjugate; every point is stored with its conjugate point d - length(e1) + length(e2)). A library whose median insert size is below k + 2 or without a counted pair is not usable (SPAdes: 'Unable to estimate insert size', mean_insert_size 0). Real spades 3.15.5 (apt) agrees on the insert size block (mean, deviation, median, MAD, quantiles, histogram) and the aligned-pair counts of 14 generated assemblies (15 libraries, fr/rf/ff). Deviations: the 2-bit counting Bloom filter of the raw filter is an exact counter, 'Edge pairs' is exact (SPAdes logs a HyperLogLog estimate), reads shorter than k (BWA-mem mapper) are rejected. DistanceEstimation, repeat resolution (PathExtend) and the paired-library hammer variants are not part of this tool.")]
+    public static SpadesPairInfoResultDto EstimateSpadesPairInfo(
+        [Description("Input reads of all libraries (non-ACGT read as A).")] string[] reads,
+        [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33].")] int[] kSizes,
+        [Description("Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}.")] SpadesLibraryInput[] libraries,
+        [Description("Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k.")] double? coverageBound = null,
+        [Description("Detected mean coverage; omitted = the model's mean.")] double? meanCoverage = null,
+        [Description("SPAdes --careful configuration (default false).")] bool careful = false,
+        [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
+        [Description("driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).")] bool kmerIndexEdgeOrder = true,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
+        [Description("gap_closer_enable (default true): the gap closer stages run with the libraries.")] bool gapCloserEnabled = true,
+        [Description("min_edge_length_for_is_count (default 0; 900 for --meta): lower bound of the edge length for the insert size estimation; the stage uses max(this, N50 of the edge lengths).")] int minEdgeLengthForInsertSize = 0,
+        [Description("de.raw_filter_threshold (default 2): an edge pair needs more than this many read pairs; 0 = no filtering.")] int rawFilterThreshold = 2,
+        [Description("de.max_distance_coeff (default 2.0).")] double maxDistanceCoefficient = 2.0,
+        [Description("de.rounding_coeff (default 0.5).")] double roundingCoefficient = 0.5,
+        [Description("de.rounding_threshold (default 0 = no rounding).")] double roundingThreshold = 0.0)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        if (libraries is null)
+            throw new ArgumentException("libraries cannot be null", nameof(libraries));
+        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries))).ToList();
+        var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+        {
+            CorrectMismatches = correctMismatches,
+            DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
+            GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
+        };
+        var pairOptions = new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions
+        {
+            MinEdgeLengthForInsertSize = minEdgeLengthForInsertSize,
+            RawFilterThreshold = rawFilterThreshold,
+            MaxDistanceCoefficient = maxDistanceCoefficient,
+            RoundingCoefficient = roundingCoefficient,
+            RoundingThreshold = roundingThreshold,
+        };
+        global::Seqeron.Genomics.Alignment.SpadesPairInfoResult r;
+        try
+        {
+            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPairInfo(
+                reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, options, pairOptions);
+        }
+        catch (NotSupportedException e)
+        {
+            throw new ArgumentException(e.Message, nameof(reads), e);
+        }
+
+        return ToPairInfoDto(r);
+    }
+
+    private static SpadesPairInfoResultDto ToPairInfoDto(global::Seqeron.Genomics.Alignment.SpadesPairInfoResult r)
+        => new(
+            ToAssemblyDto(r.Assembly),
+            r.Edges.Select(e => new SpadesGraphEdgeDto(e.Id, e.Conjugate, e.Sequence, e.Length, e.Coverage)).ToArray(),
+            r.MinEdgeLengthForEstimation,
+            r.Libraries.Select(l => new SpadesLibraryPairInfoDto(
+                l.Library, l.Usable,
+                l.Estimate is null ? null : new SpadesInsertSizeDto(l.Estimate.Mean, l.Estimate.Deviation, l.Estimate.Median, l.Estimate.MedianAbsoluteDeviation,
+                    l.Estimate.LeftQuantile, l.Estimate.RightQuantile, l.Estimate.Distribution.OrderBy(kv => kv.Key).Select(kv => kv.Key).ToArray(),
+                    l.Estimate.Distribution.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToArray()),
+                l.TotalPairs, l.MappedPairs, l.NegativePairs, l.DistinctEdgePairs,
+                l.RawIndex.Select(p => new SpadesRawPairedPointDto(p.First, p.Second, p.Distance, p.Weight)).ToArray())).ToArray());
+
+    [McpServerTool(Name = "estimate_spades_distances", Title = "Assembly — SPAdes DistanceEstimation (Clustered + Scaffolding Paired Index)", ReadOnly = true)]
+    [Description("The DistanceEstimation stage of SPAdes (ablab/spades v3.15.5 projects/spades/distance_estimation.cpp, paired_info/{distance_estimation,pair_info_filters,pair_info_improver,split_path_constructor,smoothing_distance_estimation,data_divider,peak_finder,weights,pair_info_bounds,paired_info}, assembly_graph/paths/path_processor.hpp, configs/debruijn/distance_estimation.info) on the result of estimate_spades_pair_info: for every usable paired-end library the raw paired index is clustered on the lengths of the graph paths between the two edges (GraphDistanceFinder over a bounded PathProcessor: insert size + deviation - k - 2 upper bound, 3000-call limit; DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation, ties split in halves), clusters lighter than clustered_filter_threshold are removed (PairInfoWeightChecker), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT low-pass) is filled for edge pairs without a connecting path. Points are 32-bit floats compared with the 4-ULP math::eq of SPAdes; every index starts with (e, e, 0, 0) per edge (GraphPack::InitRRIndices). Verified: spades.log 'library index size' before/after the filters, 'Paired info stats' and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription (spades_de_oracle.py). Deviations: edge ids are the port's ids (SPAdes breaks ties between intersecting points of FillMissing by its own edge ids: the weight of such an added point can differ), the 16 thread chunks of FillMissing are one chunk, amb_de is not ported (off in every isolate configuration).")]
+    public static SpadesDistanceEstimationResultDto EstimateSpadesDistances(
+        [Description("Input reads of all libraries (non-ACGT read as A).")] string[] reads,
+        [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33].")] int[] kSizes,
+        [Description("Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}.")] SpadesLibraryInput[] libraries,
+        [Description("Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k.")] double? coverageBound = null,
+        [Description("Detected mean coverage; omitted = the model's mean.")] double? meanCoverage = null,
+        [Description("SPAdes --careful configuration (default false).")] bool careful = false,
+        [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
+        [Description("driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).")] bool kmerIndexEdgeOrder = true,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
+        [Description("gap_closer_enable (default true): the gap closer stages run with the libraries.")] bool gapCloserEnabled = true,
+        [Description("min_edge_length_for_is_count (default 0; 900 for --meta).")] int minEdgeLengthForInsertSize = 0,
+        [Description("de.raw_filter_threshold (default 2).")] int rawFilterThreshold = 2,
+        [Description("de.max_distance_coeff (default 2.0): the distance between a raw point and a path length is bounded by size_t(coeff * deviation).")] double maxDistanceCoefficient = 2.0,
+        [Description("de.rounding_coeff (default 0.5).")] double roundingCoefficient = 0.5,
+        [Description("de.rounding_threshold (default 0 = no rounding).")] double roundingThreshold = 0.0,
+        [Description("de.clustered_filter_threshold (default 2.0): lighter clustered points are removed.")] double clusteredFilterThreshold = 2.0,
+        [Description("de.linkage_distance_coeff (default 0.0): estimated distances closer than size_t(coeff * deviation) form one cluster.")] double linkageDistanceCoefficient = 0.0,
+        [Description("max_repeat_length (default 8000): edges at least that long take part in RemoveContradictional.")] int maxRepeatLength = 8000,
+        [Description("pe_params cluster_info (default true): also fill the scaffolding index.")] bool scaffoldingIndex = true,
+        [Description("Run the PairInfoImprover (default true).")] bool improvePairedInfo = true,
+        [Description("ade.threshold (default 80): maximal distance between two points of a scaffolding cluster.")] int smoothingThreshold = 80,
+        [Description("ade.delta_coeff (default 0.4).")] double smoothingDeltaCoefficient = 0.4,
+        [Description("ade.percentage (default 0.01): fraction of the data used for the baseline subtraction.")] double smoothingPercentage = 0.01,
+        [Description("ade.cutoff (default 3): lowest Fourier frequencies kept.")] int smoothingCutoff = 3,
+        [Description("ade.min_peak_points (default 3): a scaffolding cluster needs more points than this.")] int smoothingMinPeakPoints = 3)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        if (libraries is null)
+            throw new ArgumentException("libraries cannot be null", nameof(libraries));
+        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries))).ToList();
+        var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+        {
+            CorrectMismatches = correctMismatches,
+            DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
+            GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
+        };
+        var pairOptions = new global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions
+        {
+            MinEdgeLengthForInsertSize = minEdgeLengthForInsertSize,
+            RawFilterThreshold = rawFilterThreshold,
+            MaxDistanceCoefficient = maxDistanceCoefficient,
+            RoundingCoefficient = roundingCoefficient,
+            RoundingThreshold = roundingThreshold,
+        };
+        var deOptions = new global::Seqeron.Genomics.Alignment.SpadesDistanceEstimationOptions
+        {
+            ClusteredFilterThreshold = clusteredFilterThreshold,
+            LinkageDistanceCoefficient = linkageDistanceCoefficient,
+            MaxDistanceCoefficient = maxDistanceCoefficient,
+            MaxRepeatLength = maxRepeatLength,
+            ScaffoldingIndex = scaffoldingIndex,
+            ImprovePairedInfo = improvePairedInfo,
+            SmoothingThreshold = smoothingThreshold,
+            SmoothingDeltaCoefficient = smoothingDeltaCoefficient,
+            SmoothingPercentage = smoothingPercentage,
+            SmoothingCutoff = smoothingCutoff,
+            SmoothingMinPeakPoints = smoothingMinPeakPoints,
+        };
+        global::Seqeron.Genomics.Alignment.SpadesDistanceEstimationResult r;
+        try
+        {
+            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesDistances(
+                reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, options, pairOptions, deOptions);
+        }
+        catch (NotSupportedException e)
+        {
+            throw new ArgumentException(e.Message, nameof(reads), e);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new ArgumentException(e.Message, nameof(libraries), e);
+        }
+
+        static SpadesClusteredPointDto[] Points(IReadOnlyList<global::Seqeron.Genomics.Alignment.SpadesClusteredPoint> pts)
+            => pts.Select(p => new SpadesClusteredPointDto(p.First, p.Second, p.Distance, p.Weight, p.Variance)).ToArray();
+        return new SpadesDistanceEstimationResultDto(
+            ToPairInfoDto(r.PairInfo),
+            r.Libraries.Select(l => new SpadesLibraryDistancesDto(
+                l.Library, Points(l.Clustered), Points(l.Scaffolding),
+                l.ClusteredIndexSizeBeforeFilter, l.ClusteredIndexSizeAfterFilter, l.ScaffoldingIndexSizeBeforeFilter, l.ScaffoldingIndexSizeAfterFilter,
+                l.ImproverStats.Select(x => new SpadesImproverStatsDto(x.Missing, x.Contradictional)).ToArray(), l.ClusteredIndexSize)).ToArray());
+    }
+
+    [McpServerTool(Name = "estimate_spades_paths", Title = "Assembly — SPAdes RepeatResolution (PathExtend) Contigs and Scaffolds", ReadOnly = true)]
+    [Description("The RepeatResolution stage of SPAdes (ablab/spades v3.15.5 modules/path_extend/pipeline/{launcher,extenders_logic,launch_support}, path_extender.hpp + path_extenders.cpp, extension_chooser.hpp, weight_counter.hpp, ideal_pair_info.hpp, pe_resolver.cpp, overlap_remover.cpp, path_deduplicator.hpp, loop_traverser.cpp, gap_analyzer.cpp, overlap_analysis.hpp + ssw, scaffolder2015/path_polisher.cpp, assembly_graph/paths/bidirectional_path*, projects/spades/contig_output_stage.cpp, configs/debruijn/pe_params.info) for paired-end libraries on the result of estimate_spades_distances (scaffolding_mode old_pe_2015, base mode): seeds = canonical edges (longest first) grown in both directions by SimpleExtender per library (PathCoverWeightCounter on the clustered index, SimpleExtensionChooser: single_threshold 0.1, weight_threshold 0.5, priority_coeff 1.5, trivial / bulge / no-ideal-info / ambiguous exclusion), ScaffoldingPathExtender per library (scaffolding index, gap fixing by SSW local alignment then Hamming overlap), and the loop-resolving SimpleExtender; then Deduplicate, OverlapRemover (MarkOverlaps + PathSplitter), interstrand-bulge filter, uncovered edges, PathPolisher (DijkstraGapCloser), LoopTraverser and the finalisation again. scaffolds = final paths with N-filled gaps (scaffolds.fasta); contigs = scaffolds broken at gaps and deduplicated (contigs.fasta). Verified: final contigs.fasta and scaffolds.fasta of real spades 3.15.5 (--only-assembler) on the generated assemblies of the corpus, and an independent Python transcription (spades_pe_oracle.py, spades_ssw_oracle.py). Deviations: edge ids are the port's ids (ties SPAdes resolves by its own ids: order of equal-length paths, canonical edge of a pair, order of the outgoing edges), the coverage check of CombinedLoopEstimator (flanking coverage) is not available, long-read / contig libraries, the mate-pairs type (--mp, mapped by BWA-mem in SPAdes) and the non-base pipelines are not part of the stage. High-quality mate-pair libraries (libraries[].type = hq-mate-pairs, with at least one paired-end library; PairInfoCount neither filters nor rounds their raw index, DistanceEstimation and the gap closer skip them): the main unique-edge storage (edges >= max(2000, largest mate-pair insert size) with a coverage strictly within median x (1 +- 0.5) of the long edges, or x (1 +- 50) when the coverage of the long edges is not uniform), storages of decreasing length (step 300 down to 500), one mate-pair ScaffoldingPathExtender per library and storage (ExtensionChooser2015 over the raw index: from the last unique edge of the path the next unique edge confirmed by >= 2 pairs, graph-connected edges count twice, unique and best in both directions, gap >= k + 10, no gap joiners) with UsedUniqueStorage (a unique edge is used once), and the MatePairGapCloser in the path polisher; verified against real spades 3.15.5 (hq-mate-pairs) final contigs.fasta and scaffolds.fasta. Opt-in; assemble_de_bruijn_spades is unchanged.")]
+    public static SpadesPathExtendResultDto EstimateSpadesPaths(
+        [Description("Input reads of all libraries (non-ACGT read as A).")] string[] reads,
+        [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33].")] int[] kSizes,
+        [Description("Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end default|hq-mate-pairs)}.")] SpadesLibraryInput[] libraries,
+        [Description("Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k.")] double? coverageBound = null,
+        [Description("Detected mean coverage; omitted = the model's mean.")] double? meanCoverage = null,
+        [Description("SPAdes --careful configuration (default false).")] bool careful = false,
+        [Description("correct_mismatches (default true): MismatchCorrection after the last k.")] bool correctMismatches = true,
+        [Description("driver_iteration_settings (default true = spades.py).")] bool driverIterationSettings = true,
+        [Description("kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).")] bool kmerIndexEdgeOrder = true,
+        [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
+        [Description("gap_closer_enable (default true).")] bool gapCloserEnabled = true,
+        [Description("use_scaffolder + scaffolder.enabled (default true): scaffolding extender and loop traversal (stretches of N can still come from the loop resolver and the polisher).")] bool scaffolding = true,
+        [Description("extension_options.single_threshold (default 0.1).")] double singleThreshold = 0.1,
+        [Description("extension_options.weight_threshold (default 0.5).")] double weightThreshold = 0.5,
+        [Description("extension_options.priority_coeff (default 1.5).")] double priorityCoefficient = 1.5,
+        [Description("normalize_weight (default true).")] bool normalizeWeight = true,
+        [Description("scaffolder.cl_threshold (default 0).")] double clusterThreshold = 0.0,
+        [Description("scaffolder.var_coeff (default 3.0).")] double varianceCoefficient = 3.0,
+        [Description("scaffolder.use_la_gap_joiner (default true).")] bool useLocalAlignmentGapJoiner = true,
+        [Description("scaffolder.min_gap_score (default 0.7).")] double minGapScore = 0.7,
+        [Description("scaffolder.max_can_overlap (default 1.0).")] double maxCanOverlap = 1.0,
+        [Description("scaffolder.short_overlap (default 6).")] int shortOverlap = 6,
+        [Description("scaffolder.artificial_gap (default 10).")] int artificialGap = 10,
+        [Description("overlap_removal.enabled (default true).")] bool overlapRemoval = true,
+        [Description("avoid_rc_connections (default true).")] bool avoidReverseComplementConnections = true,
+        [Description("loop traversal (default true; needs scaffolding).")] bool loopTraversal = true,
+        [Description("Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile (of the mate-pair libraries as well).")] int? maxPolisherGap = null,
+        [Description("scaffolding2015.unique_length_upper_bound (default 2000): minimal length of the main unique-edge storage (mate-pair libraries only; raised to the largest mean insert size of the hq-mate-pair libraries).")] int uniqueLengthUpperBound = 2000,
+        [Description("scaffolding2015.unique_length_lower_bound (default 500): the shortest storage of the series of decreasing lengths.")] int uniqueLengthLowerBound = 500,
+        [Description("scaffolding2015.unique_length_step (default 300).")] int uniqueLengthStep = 300,
+        [Description("uniqueness_analyser.unique_coverage_variation (default 0.5).")] double uniqueCoverageVariation = 0.5,
+        [Description("uniqueness_analyser.enabled (default true).")] bool uniquenessAnalyser = true,
+        [Description("uniqueness_analyser.nonuniform_coverage_variation (default 50).")] double nonuniformCoverageVariation = 50,
+        [Description("uniqueness_analyser.uniformity_fraction_threshold (default 0.8).")] double uniformityFractionThreshold = 0.8,
+        [Description("scaffolding2015.relative_weight_cutoff (default 2.0).")] double relativeWeightCutoff = 2.0,
+        [Description("scaffolding2015.graph_connectivity_max_edges (default 200000).")] int graphConnectivityMaxEdges = 200000)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        if (libraries is null)
+            throw new ArgumentException("libraries cannot be null", nameof(libraries));
+        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries))).ToList();
+        var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+        {
+            CorrectMismatches = correctMismatches,
+            DriverIterationSettings = driverIterationSettings,
+            EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
+            KmerIndexSegments = kmerIndexSegments,
+            GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions { Enabled = gapCloserEnabled },
+        };
+        var peOptions = new global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions
+        {
+            Scaffolding = scaffolding,
+            SingleThreshold = singleThreshold,
+            WeightThreshold = weightThreshold,
+            PriorityCoefficient = priorityCoefficient,
+            NormalizeWeight = normalizeWeight,
+            ClusterThreshold = clusterThreshold,
+            VarianceCoefficient = varianceCoefficient,
+            UseLocalAlignmentGapJoiner = useLocalAlignmentGapJoiner,
+            MinGapScore = minGapScore,
+            MaxCanOverlap = maxCanOverlap,
+            ShortOverlap = shortOverlap,
+            ArtificialGap = artificialGap,
+            OverlapRemoval = overlapRemoval,
+            AvoidReverseComplementConnections = avoidReverseComplementConnections,
+            LoopTraversal = loopTraversal,
+            MaxPolisherGap = maxPolisherGap,
+            UniqueLengthUpperBound = uniqueLengthUpperBound,
+            UniqueLengthLowerBound = uniqueLengthLowerBound,
+            UniqueLengthStep = uniqueLengthStep,
+            UniqueCoverageVariation = uniqueCoverageVariation,
+            UniquenessAnalyser = uniquenessAnalyser,
+            NonuniformCoverageVariation = nonuniformCoverageVariation,
+            UniformityFractionThreshold = uniformityFractionThreshold,
+            RelativeWeightCutoff = relativeWeightCutoff,
+            GraphConnectivityMaxEdges = graphConnectivityMaxEdges,
+        };
+        global::Seqeron.Genomics.Alignment.SpadesPathExtendResult r;
+        try
+        {
+            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(
+                reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, options, null, null, peOptions);
+        }
+        catch (NotSupportedException e)
+        {
+            throw new ArgumentException(e.Message, nameof(reads), e);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new ArgumentException(e.Message, nameof(libraries), e);
+        }
+
+        static SpadesPathExtendPathDto[] Paths(IReadOnlyList<global::Seqeron.Genomics.Alignment.SpadesPathExtendPath> ps)
+            => ps.Select(p => new SpadesPathExtendPathDto(p.Edges.ToArray(), p.Gaps.ToArray(), p.Sequence, p.Coverage)).ToArray();
+        return new SpadesPathExtendResultDto(
+            r.Distances.PairInfo.Edges.Select(e => new SpadesGraphEdgeDto(e.Id, e.Conjugate, e.Sequence, e.Length, e.Coverage)).ToArray(),
+            Paths(r.Scaffolds), Paths(r.Contigs),
+            r.UniqueEdgeStorages.Select(u => new SpadesUniqueEdgeStorageDto(u.MinLength, u.Edges.ToArray())).ToArray());
     }
 
     [McpServerTool(Name = "correct_reads_bayes_hammer", Title = "Assembly — SPAdes BayesHammer Read Error Correction", ReadOnly = true)]
@@ -1396,7 +1735,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]
-    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. correctGraphLocally (localCorrection, default true) runs before every step. velvetNodeGraph (default: true for odd k) runs the whole stage on Velvet's node graph as shortReadPairs.c / scaffold.c / run2.c do (R9-WP1): read-order graph with per-node read starts, connection splay trees turned into lists once per round and updated in place (recenterNode, recenterLocalScaffold, absorbExtensionInScaffold, adjustShortReads), gap markers (N), renumbered nodes, dubious reads, -cov_cutoff (autoCoverageCutoff = auto), contigs = nodes of at least k k-mers; false = the earlier sequence model. Not modelled: projectFromLongRead in the Pebble scaffold, long reads (see resolve_repeats_with_long_reads), reference sequences; Velvet 1.2.10 has no max_gap parameter.")]
+    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. correctGraphLocally (localCorrection, default true) runs before every step. velvetNodeGraph (default: true for odd k) runs the whole stage on Velvet's node graph as shortReadPairs.c / scaffold.c / run2.c do (R9-WP1): read-order graph with per-node read starts, connection splay trees turned into lists once per round and updated in place (recenterNode, recenterLocalScaffold, absorbExtensionInScaffold, adjustShortReads), gap markers (N), renumbered nodes, dubious reads, -cov_cutoff (autoCoverageCutoff = auto), contigs = nodes of at least k k-mers; false = the earlier sequence model. Velvet's -reference sequences (references), -longPaired reads (longPairs, longInsertLength), -max_coverage and -conserveLong are modelled on the node graph (R13); the pair branch of projectFromLongRead and the long-read library count as one more Pebble round. Velvet 1.2.10 has no max_gap parameter. The multi-k driver velveth DIR m,M,s (kMax, kStep; k = m) assembles every hash length m, m+s, ... < M on its own as velvetg does on DIR_k (F1191). runReport returns velvetg's -exportFiltered contigs and -unused_reads usage (F1192).")]
     public static RepeatResolutionResult ResolveRepeatsWithReadPairs(
         [Description("Read pairs {read1, read2} as sequenced (FR).")] ReadPairDto[] pairs,
         [Description("k-mer size (>= 2, odd recommended).")] int k,
@@ -1420,12 +1759,61 @@ public class AlignmentTools
         [Description("Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed before Pebble.")] double coverageCutoff = 0,
         [Description("Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour).")] bool localCorrection = true,
         [Description("Run Pebble on Velvet's node graph (R9-WP1): the read-order graph with per-node read starts, the connection list built once per round and kept up to date while nodes are absorbed (recenterNode, absorbExtensionInScaffold), gap markers, renumbered nodes, dubious reads; false = the earlier sequence model; omitted = the node graph for an odd k, the earlier model for an even k (velveth needs an odd k); true with an even k throws.")] bool? velvetNodeGraph = null,
-        [Description("Velvet '-cov_cutoff auto' (cut-off = estimated coverage / 2) when coverageCutoff is 0 (default false).")] bool autoCoverageCutoff = false)
+        [Description("Velvet '-cov_cutoff auto' (cut-off = estimated coverage / 2) when coverageCutoff is 0 (default false).")] bool autoCoverageCutoff = false,
+        [Description("Velvet -coverage_mask (graphStats.c exportLongNodeSequence): on the node graph, regions of a contig covered by fewer than this many read positions (short-read markers of the node and its twin, long-read markers) are returned in lower case. Velvet's own default is 1; here 0 = off (default), contigs stay upper case.")] int coverageMask = 0,
+        [Description("Use the hash length velveth really uses (run.c): k above 31 is reduced to 31 and an even k is decremented, so the node graph exists for every k. Default false = k as given (an even k is then an error on the node graph).")] bool velvethHashLength = false,
+        [Description("Reads declared velveth -long (Velvet node graph only, odd k): unpaired long reads tracked as passage markers (no coverage, no read starts); readCoherentGraph (Rock Band) bridges unique nodes with them and Pebble projects their single-read connections. Numbered after the pair reads and extraReads.")] string[]? longReads = null,
+        [Description("Velvet -long_mult_cutoff (default 2): number of long reads that must connect two unique nodes.")] int longMultCutoff = 2,
+        [Description("Velvet -long_cov_cutoff (negative = off, default): nodes with long-read coverage per k-mer (integer quotient) below it are removed.")] double longCoverageCutoff = -1,
+        [Description("Reference sequences (velveth -reference; Velvet node graph only, odd k): the reads that map onto a reference once are annotated against it (splayTable.c), the reference stretches up to the last read-annotated position stay in the graph with passage markers whatever their read coverage, the cut-offs spare nodes that carry a reference marker, Tour Bus does not merge two parallel reference paths, removeLowArcs / removeLowCoverageReferenceNodes (run2.c) act when the cut-off is given. Non-ACGT characters are N runs that hide the k-mers around them from the reads.")] string[]? references = null,
+        [Description("Paired long reads {read1, read2} (velveth -longPaired; node graph only), numbered after longReads: Pebble projects the mates of their markers (projectFromLongRead) with the insert length longInsertLength; the library adds one Pebble round.")] ReadPairDto[]? longPairs = null,
+        [Description("Velvet -ins_length_long (> 0); omitted = estimated from the long pairs that lie on one node.")] double? longInsertLength = null,
+        [Description("Velvet -ins_length_long_sd (> 0); omitted = insert/10 or the estimated deviation.")] double? longInsertStdDev = null,
+        [Description("Velvet -max_coverage (>= 0; omitted = off): nodes whose coverage per k-mer (integer quotient) is above it are removed after the low-coverage removals (removeHighCoverageNodes).")] double? maxCoverage = null,
+        [Description("Velvet -conserveLong yes (default false): the pre-graph tips are not clipped and clipTipsHard keeps every node that carries a passage marker (long read or reference).")] bool conserveLong = false,
+        [Description("Multi-k driver `velveth DIR m,M,s` (run.c): with kMax set, k is the first hash length m and every k = m, m + step, ... below kMax (exclusive, at most 32) is assembled on its own as velvetg does on DIR_k; an even m is decremented, m above 31 is reduced to 31; node graph only. Contigs / counts of the result are those of the last hash length, the HashLengths list holds every one. Omitted = the single k (default).")] int? kMax = null,
+        [Description("Step s of the multi-k driver (needs kMax): default 2, a non-positive step is replaced by 2 and an odd one incremented (run.c).")] int? kStep = null,
+        [Description("velvetg -exportFiltered yes and -unused_reads yes (F1192; node graph only, not with kMax): the result carries a report with the sequences of the nodes the low- / high-coverage cut-offs removed (lowCoverageContigs.fa, highCoverageContigs.fa; nodes longer than the minimum contig k-mer length, gaps as N, node orientation) and the read usage (usedReadCount of the 'using u/n reads' line, the 1-based ids of UnusedReads.fa). Default false.")] bool runReport = false,
+        [Description("Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default false = the published guarded text. Node graph only.")] bool emulatePackagedVelvetgUnguardedRead = false,
+        [Description("velveth -strand_specific (F1250; node graph only): no k-mer is canonicalised, the second read of every pair is hashed as its reverse complement (splayTable.c double_strand = false), the reference k-mer table and velvetg's node k-mer table keep the strand as written. Default false.")] bool strandSpecific = false,
+        [Description("velveth -sam input (F1251; node graph only, needs references and referenceNames): the lines of a SAM file, read as readSAMFile does (names with /1 /2 from the flags, reverse-complemented 0x10 records, pairing by name, CIGAR-walked M lines). The SAM reads become the first reads and library 1 (its pairs when samPaired; insertLength / insertStdDev apply); pairs must then be empty.")] string[]? samLines = null,
+        [Description("velveth -bam input (F1251): the BAM file as base64, read as readBAMFile does; see samLines (not both).")] string? bamBase64 = null,
+        [Description("FASTA header lines of the -reference file (with or without the leading '>'): the names (or name:start-finish) the SAM / BAM reference names are matched against; the M lines carry the 1-based position of the header (same order as references).")] string[]? referenceNames = null,
+        [Description("The SAM / BAM file is declared -shortPaired (default false = -short): consecutive records with /1 /2 flags and one name form a pair.")] bool samPaired = false,
+        [Description("velvetg output files (F1252; node graph only, cleaned graph for Graph2; needs runReport): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false.")] bool exportFiles = false,
+        [Description("Reproduce the packaged velveth 1.2.10 (F1251): its addMapping writes snprintf(buffer, ..., \"%sM...\", buffer, ...) onto its own source and glibc keeps only the LAST M line of a read; default false = the published text, which accumulates the M lines of all CIGAR operations / merged records.")] bool emulatePackagedMappingOverlap = false)
     {
         if (pairs is null)
             throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        if ((samLines is not null || bamBase64 is not null) && (pairs.Length > 0 || velvetNodeGraph == false))
+            throw new ArgumentException("SAM / BAM input is library 1 itself (pairs must be empty) and is modelled on Velvet's node graph only", nameof(samLines));
+        if (samLines is not null && bamBase64 is not null)
+            throw new ArgumentException("Give either samLines or bamBase64", nameof(bamBase64));
+        if ((strandSpecific || samLines is not null || bamBase64 is not null) && velvetNodeGraph == false)
+            throw new ArgumentException("strandSpecific and SAM / BAM input are modelled on Velvet's node graph only (velvetNodeGraph true)", nameof(strandSpecific));
+        if (kStep is not null && kMax is null)
+            throw new ArgumentException("kStep needs kMax (the multi-k driver velveth m,M,s)", nameof(kStep));
+        if (kMax is not null && !velvetNodeGraph.GetValueOrDefault(true))
+            throw new ArgumentException("The multi-k driver is modelled on Velvet's node graph only (velvetNodeGraph true)", nameof(kMax));
+        if (emulatePackagedVelvetgUnguardedRead && velvetNodeGraph == false)
+            throw new ArgumentException("emulatePackagedVelvetgUnguardedRead is modelled on Velvet's node graph only (velvetNodeGraph true)", nameof(emulatePackagedVelvetgUnguardedRead));
+        if (runReport && (kMax is not null || velvetNodeGraph == false))
+            throw new ArgumentException("runReport is modelled on Velvet's node graph only (velvetNodeGraph true) and is not combined with the multi-k driver", nameof(runReport));
         var reads = new List<string>();
         var idx = new List<(int, int)>();
+        List<IReadOnlyList<(int ReferenceId, long Position)>?>? mappings = null;
+        if (samLines is not null || bamBase64 is not null)
+        {
+            var headers = (referenceNames ?? []).Select(h => h.TrimStart('>')).ToList();
+            using var bamStream = bamBase64 is null ? null : new MemoryStream(Convert.FromBase64String(bamBase64));
+            var parsed = bamStream is null
+                ? global::Seqeron.Genomics.Alignment.VelvetAlignmentReader.ReadSam(samLines!, headers, samPaired, strandSpecific, emulatePackagedMappingOverlap)
+                : global::Seqeron.Genomics.Alignment.VelvetAlignmentReader.ReadBam(bamStream, headers, samPaired, strandSpecific, emulatePackagedMappingOverlap);
+            reads.AddRange(parsed.Sequences);
+            idx.AddRange(parsed.Pairs);
+            mappings = parsed.Mappings.Select(m => (IReadOnlyList<(int ReferenceId, long Position)>?)m).ToList();
+        }
+
         foreach (var p in pairs)
         {
             reads.Add(p.Read1);
@@ -1452,11 +1840,50 @@ public class AlignmentTools
 
         if (extraReads is not null)
             reads.AddRange(extraReads);
+        if (mappings is not null)
+            while (mappings.Count < reads.Count)
+                mappings.Add(null);
+        global::Seqeron.Genomics.Alignment.PebbleLongReadLibrary? longLibrary = null;
+        if (longPairs is not null)
+        {
+            var allLong = new List<string>(longReads ?? []);
+            var longIdx = new List<(int, int)>();
+            foreach (var p in longPairs)
+            {
+                allLong.Add(p.Read1);
+                allLong.Add(p.Read2);
+                longIdx.Add((allLong.Count - 2, allLong.Count - 1));
+            }
+
+            longReads = allLong.ToArray();
+            longLibrary = new(longIdx, longInsertLength, longInsertStdDev);
+        }
+
+        if (kMax is not null)
+        {
+            var perK = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(
+                reads, libraries, k, kMax, kStep, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff,
+                localCorrection, autoCoverageCutoff, coverageMask, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings);
+            var entries = perK.Select(x =>
+            {
+                var st = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(x.Contigs, 0);
+                return new RepeatResolutionHashLength(x.K, x.Contigs.ToArray(), x.Contigs.Count, st.LongestContig, st.TotalLength);
+            }).ToArray();
+            var last = entries[^1];
+            return new RepeatResolutionResult(last.Contigs, last.ContigCount, last.LongestContig, last.TotalLength, entries);
+        }
+
+        if (exportFiles && !runReport)
+            throw new ArgumentException("exportFiles needs runReport", nameof(exportFiles));
+        var runReportObject = runReport ? new global::Seqeron.Genomics.Alignment.VelvetRunReport { ExportFiles = exportFiles, ReferenceHeaders = referenceNames?.ToList() } : null;
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
             reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection,
-            velvetNodeGraph, autoCoverageCutoff);
+            velvetNodeGraph, autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, runReportObject, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
-        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
+        var reportDto = runReportObject is null ? null : new VelvetRunReportDto(runReportObject.ReadCount, runReportObject.UsedReadCount, runReportObject.UnusedReadIds.ToArray(),
+            runReportObject.LowCoverageContigs.ToArray(), runReportObject.HighCoverageContigs.ToArray(),
+            runReportObject.StatsText, runReportObject.LastGraphText, runReportObject.Graph2Text, runReportObject.AmosText, runReportObject.AlignmentsText);
+        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength, null, reportDto);
     }
 
     private static global::Seqeron.Genomics.Alignment.ReadPairOrientation Orientation(bool sameStrand) =>
@@ -1467,18 +1894,23 @@ public class AlignmentTools
     public static RepeatResolutionResult ResolveRepeatsWithLongReads(
         [Description("Long reads that are tracked along the graph (Velvet velveth -long).")] string[] longReads,
         [Description("k-mer size (>= 2, odd recommended).")] int k,
-        [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov).")] double expectedCoverage,
+        [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = -exp_cov auto (estimated_cov; needs velvetNodeGraph).")] double? expectedCoverage = null,
         [Description("Optional short reads that contribute to the graph and its coverage (velveth -short).")] string[]? shortReads = null,
         [Description("Velvet -long_mult_cutoff (default 2): minimum number of long reads required to merge two nodes.")] int longMultCutoff = 2,
         [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0,
         [Description("Velvet -long_cov_cutoff: nodes with long-read coverage / length below it are removed before Rock Band (negative = off, default).")] double longCoverageCutoff = -1,
         [Description("Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed.")] double coverageCutoff = 0,
-        [Description("Run Velvet's graph cleaning first (tip clipping, Tour Bus, clipTipsHard; default false).")] bool cleanGraph = false)
+        [Description("Run Velvet's graph cleaning first (tip clipping, Tour Bus, clipTipsHard; default false).")] bool cleanGraph = false,
+        [Description("Run on Velvet's node graph with long-read passage markers (readCoherentGraph.c on the explicit graph, as velvetg does; followed by the single Pebble round of run2.c). Default false = the earlier unitig-string model. Needs an odd k (or velvethHashLength); use cleanGraph true for the whole of velvetg.")] bool velvetNodeGraph = false,
+        [Description("Velvet -cov_cutoff auto (cut-off = estimated coverage / 2) when coverageCutoff is 0; node graph only. Velvet also sets it when -exp_cov auto is used without -cov_cutoff.")] bool autoCoverageCutoff = false,
+        [Description("Velvet -coverage_mask (node graph only; default 0 = off): regions of a contig covered by fewer read positions are returned in lower case; long-read markers count.")] int coverageMask = 0,
+        [Description("Use the hash length velveth really uses (run.c: k above 31 -> 31, even k -> k-1); node graph only. Default false = k as given.")] bool velvethHashLength = false)
     {
         if (longReads is null)
             throw new ArgumentException("Long reads cannot be null", nameof(longReads));
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLongReads(
-            shortReads ?? Array.Empty<string>(), longReads, k, expectedCoverage, longMultCutoff, minContigLength, longCoverageCutoff, coverageCutoff, cleanGraph);
+            shortReads ?? Array.Empty<string>(), longReads, k, expectedCoverage, longMultCutoff, minContigLength, longCoverageCutoff, coverageCutoff, cleanGraph,
+            velvetNodeGraph, autoCoverageCutoff, coverageMask, velvethHashLength);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
     }

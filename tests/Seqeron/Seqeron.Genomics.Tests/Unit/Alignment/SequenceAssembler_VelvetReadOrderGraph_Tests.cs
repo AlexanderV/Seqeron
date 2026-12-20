@@ -2,7 +2,7 @@
 // preGraph.c (renumberPreNodes_pg), graphReConstruction.c (importPreGraph threading) feeding the explicit Tour Bus.
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R7-WP2 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Oracle: tools/review/oracles/B10/velvet_numbering_oracle.py (independent Python transcription of the C text), embedded as
-//         TestData/Assembly/velvet_readorder_oracle.jsonl (150 cases, seed 20261210).
+//         TestData/Assembly/velvet_readorder_oracle.jsonl.gz (150 cases, seed 20261210).
 
 using System.Reflection;
 using System.Text.Json;
@@ -13,36 +13,27 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_VelvetReadOrderGraph_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("velvet_readorder_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string corpus = "velvet_readorder_oracle.jsonl") => OracleData.ReadRows(corpus);
 
     private static List<string> Lines(JsonElement e) => e.EnumerateArray().Select(v => v.GetString()!).ToList();
 
-    private static VelvetReadGraphRun Run(JsonElement row) =>
+    private static VelvetReadGraphRun Run(JsonElement row, bool binary = false) =>
         RunVelvetReadGraphTourBus(
             Lines(row.GetProperty("reads")), row.GetProperty("k").GetInt32(), row.GetProperty("clip").GetBoolean(),
-            row.GetProperty("maxLen").GetInt32(), row.GetProperty("div").GetDouble(), row.GetProperty("gaps").GetInt32());
+            row.GetProperty("maxLen").GetInt32(), row.GetProperty("div").GetDouble(), row.GetProperty("gaps").GetInt32(), emulatePackagedVelvetgUnguardedRead: binary);
 
-    [Test]
-    public void ReadOrderGraph_NodesArcOrderCoverageAndTourBus_MatchTheCTranscription_150Cases()
+    /// <summary>default = the published text; binary = the packaged velvetg's unguarded slowToFastMapping[-1] read (F1190, opt-in).</summary>
+    [TestCase(false, "velvet_readorder_oracle.jsonl")]
+    [TestCase(true, "velvet_readorder_oracle_binary.jsonl")]
+    public void ReadOrderGraph_NodesArcOrderCoverageAndTourBus_MatchTheCTranscription_150Cases(bool binary, string corpus)
     {
-        var rows = Rows();
+        var rows = Rows(corpus);
         Assert.That(rows, Has.Count.GreaterThanOrEqualTo(150));
         int merged = 0, tightened = 0;
         foreach (var row in rows)
         {
             var exp = row.GetProperty("exp");
-            var got = Run(row);
+            var got = Run(row, binary);
             string where = row.GetProperty("genome").GetString()!;
             Assert.That(got.PreNodeCounts, Is.EqualTo(exp.GetProperty("preNodes").EnumerateArray().Select(v => v.GetInt32())), "pre-node counts: " + where);
             Assert.That(got.Initial, Is.EqualTo(Lines(exp.GetProperty("initial"))), "graph at importPreGraph (ids, descriptors, coverage, arc lists in order): " + where);

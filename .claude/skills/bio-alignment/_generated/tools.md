@@ -14,6 +14,7 @@
 | `assemble_de_bruijn_spades` | Alignment | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn_spades.md) |
 | `assemble_idba_ud` | Alignment | `SequenceAssembler.AssembleIdbaUd` | [doc](../../../../docs/mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | Alignment | `SequenceAssembler.AssembleOLC` | [doc](../../../../docs/mcp/tools/alignment/assemble_olc.md) |
+| `assemble_sga_asqg` | Alignment | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../../../docs/mcp/tools/alignment/assemble_sga_asqg.md) |
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
 | `blast_evalue` | Alignment | `BlastStatistics.SpougeEValue` | [doc](../../../../docs/mcp/tools/alignment/blast_evalue.md) |
@@ -38,6 +39,9 @@
 | `estimate_insert_size` | Alignment | `SequenceAssembler.EstimateInsertSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | Alignment | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | Alignment | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `estimate_spades_distances` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesDistances` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_distances.md) |
+| `estimate_spades_pair_info` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_pair_info.md) |
+| `estimate_spades_paths` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesPathExtend` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_paths.md) |
 | `find_adapter_match` | Alignment | `SequenceAssembler.FindAdapterMatch` | [doc](../../../../docs/mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | Alignment | `SequenceAssembler.FindAllOverlaps` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | Alignment | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps_gapped.md) |

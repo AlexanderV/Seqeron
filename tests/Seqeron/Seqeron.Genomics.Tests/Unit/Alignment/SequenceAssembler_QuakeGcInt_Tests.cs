@@ -6,7 +6,6 @@
 //         engine come from quake_oracle.py). Rows: quake_int_counts (24), quake_int_model (40, 14 of them R failures),
 //         quake_gc_model (14 k=7 spectra), quake_gc_correct (60), quake_int_correct (40).
 
-using System.Reflection;
 using System.Text.Json;
 using Seqeron.Genomics.Alignment;
 
@@ -15,18 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_QuakeGcInt_Tests
 {
-    private static List<JsonElement> Rows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string name) => OracleData.ReadRows(name);
 
     private static List<string> Strs(JsonElement e) => e.EnumerateArray().Select(x => x.GetString()!).ToList();
 

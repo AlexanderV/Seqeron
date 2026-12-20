@@ -1,0 +1,6 @@
+chain dna 100m full rc=0: RESULT: PASS
+libsais dna 100m full rc=0:   RESULT NO DIFFERENCE
+chain dna 100m core rc=0: RESULT: PASS
+libsais dna 100m core rc=0:   RESULT NO DIFFERENCE
+chain genome 100m full rc=0: RESULT: PASS
+chain genome 100m core rc=0: RESULT: PASS

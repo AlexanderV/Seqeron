@@ -7,7 +7,6 @@
 //         paired_info_buffer.hpp,concurrent_pair_info_buffer.hpp}, common/io/reads/orientation.hpp, configs/debruijn/config.info), read as text.
 // Oracle: tools/review/oracles/B10/spades_oracle.py (gen9; independent transcription: edge-object graph, canonical-(k+1)-mer tip index, symmetric paired index).
 
-using System.Reflection;
 using System.Text.Json;
 using Seqeron.Genomics.Alignment;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
@@ -17,18 +16,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_DeBruijnSpadesR9_Tests
 {
-    private static List<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
@@ -48,8 +36,10 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
     private static SpadesSimplificationOptions Options(JsonElement o, bool gapCloserEnabled = true)
     {
         var gc = GapCloser(o.GetProperty("gc"));
+        // DriverIterationSettings = false: the oracle (spades_oracle.py gen9, driver = False) runs the gap closer and the mismatch correction at every k; spades.py's per-k configuration (R10-WP13 F926) is the default
         return new SpadesSimplificationOptions
         {
+            DriverIterationSettings = false,
             CorrectMismatches = o.GetProperty("correctMismatches").GetBoolean(),
             ParallelBulgeRemover = o.GetProperty("parallel").GetBoolean(),
             BulgeBufferSize = o.GetProperty("bufSize").GetInt32(),
@@ -105,10 +95,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
             // without a paired library SPAdes skips the stage; with the stage disabled the library changes nothing either
             var noLibrary = Run(c, Options(o), null);
             Assert.That(noLibrary.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoLibrary")), $"row {rows} (no library)");
+            // gap_closer_enable false: the library changes nothing and the early tip clipper (if on) runs at every k (construction.cpp; the oracle value expectedNoGapCloser, F1221)
             var disabled = Run(c, Options(o, gapCloserEnabled: false), lib);
-            Assert.That(disabled.Contigs.ToArray(), Is.EqualTo(o.GetProperty("earlyTc").GetBoolean()
-                ? Run(c, Options(o), null).Contigs.ToArray()
-                : Strings(c, "expectedNoLibrary")), $"row {rows} (gap_closer_enable false)");
+            Assert.That(disabled.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoGapCloser")), $"row {rows} (gap_closer_enable false)");
             if (c.GetProperty("fires").GetInt32() > 0) fired++;
             if (!got.Contigs.SequenceEqual(noLibrary.Contigs)) changed++;
             if (c.GetProperty("ks").GetArrayLength() > 1) multiK++;
@@ -291,6 +280,9 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var lib = new SpadesPairedLibrary(100, 10);
         Assert.That(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, early, lib).Contigs,
             Is.EqualTo(AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, plain, lib).Contigs), "early clipper off while the gap closer is enabled");
+        // F1221: gap_closer_enable (not the presence of a library) gates the stage - the single k is the last k
+        Assert.That(SpadesEarlyTipClipperKs(new[] { 15 }, early), Is.Empty);
+        Assert.That(SpadesEarlyTipClipperKs(new[] { 15 }, early with { GapCloser = new SpadesGapCloserOptions { Enabled = false } }), Is.EqualTo(new[] { 15 }));
     }
 
     [Test]

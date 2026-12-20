@@ -11,15 +11,20 @@ public static partial class SequenceAssembler
     /// reads, <c>clipTipsHard</c>, <c>readCoherentGraph</c> (<c>isUniqueSolexa</c>, <c>renumberNodes</c>). Every <c>concatenateGraph</c> renumbers the nodes as Velvet's does.
     /// </summary>
     internal static VelvetPebbleInput PrepareVelvetPebbleGraph(
-        IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff)
+        IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff,
+        int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null,
+        double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, int minKmers = 0, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null)
     {
-        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph, 2L * k, out _, out _, readTracking: true);
+        var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph && !conserveLong, 2L * k, out _, out _, readTracking: true, longReadStart: longReadStart, references: references, options: options);
+        graph.EmulatePackagedUnguardedRead = emulatePackagedVelvetgUnguardedRead;
         if (cleanGraph)
         {
-            var tourBus = new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true };
+            var tourBus = new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong };
             tourBus.RunTourBus();
             graph.ConcatenateGraph(true);
-            new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true }.ClipTipsHard(2L * k);
+            new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong }.ClipTipsHard(2L * k);
+            if (report is { ExportFiles: true })
+                report.Graph2Text = graph.ExportGraphText(folded.Count, options?.DoubleStrand ?? true);
         }
 
         double cov = expectedCoverage ?? graph.EstimatedCoverage();
@@ -27,28 +32,19 @@ public static partial class SequenceAssembler
         if (cutoff <= 0 && autoCoverageCutoff)
             cutoff = graph.EstimatedCoverage() / 2;   // run2.c: estimated_cov / 2 either way, taken on this graph before the cut-off removal
         var dubious = new bool[folded.Count];
+        graph.RemovedNodeMinLength = minKmers;
+        graph.RemovedNodeSink = report?.LowCoverageContigs;
         graph.RemoveLowCoverageNodes(cutoff, true, dubious);
+        graph.RemoveLowLongCoverageNodes(longCoverageCutoff, dubious);
+        graph.RemovedNodeSink = report?.HighCoverageContigs;
+        graph.RemoveHighCoverageNodes(maxCoverage);   // run2.c: removeHighCoverageNodes (-max_coverage, negative = off)
+        graph.RemovedNodeSink = null;
         if (cleanGraph)
-            new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true }.ClipTipsHard(2L * k);
+            new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong }.ClipTipsHard(2L * k);
+        if (references is { Count: > 0 })
+            graph.RemoveLowArcs(cutoff);   // run2.c: removeLowArcs when the first read set is a reference
         if (cov > 0)
-        {
-            // readCoherentGraph: identifyUniqueNodes (isUniqueSolexa), renumberNodes
-            foreach (var node in graph.LiveNodes())
-            {
-                bool unique = false;
-                long length = node.Length;
-                if (length > 50)
-                {
-                    double density = node.Coverage / (double)length;
-                    double probability = 0.693147 / 2 + length / (2 * cov) * (cov * cov - density * density / 2);
-                    unique = probability > 5;
-                }
-
-                node.Unique = node.Twin.Unique = unique;
-            }
-
-            graph.RenumberNodes();
-        }
+            new VelvetReadCoherent(graph, folded, cov, longMultCutoff).Run();   // readCoherentGraph: identifyUniqueNodes, Rock Band over the long-read markers, renumberNodes
 
         return new VelvetPebbleInput(graph, cov, cutoff, dubious);
     }
@@ -61,41 +57,17 @@ public static partial class SequenceAssembler
     /// </summary>
     internal static IReadOnlyList<string> RunVelvetPebble(
         IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage, int minPairCount, double pairedExpFraction,
-        int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection)
+        int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection,
+        int coverageMask = 0, int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null,
+        PebbleLongReadLibrary? longLibrary = null, double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null)
     {
-        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff);
+        int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
+        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff, references, maxCoverage, conserveLong, report, minKmers, emulatePackagedVelvetgUnguardedRead, options);
         var graph = input.Graph;
+        VelvetPebble.Setup? setup = null;
         if (input.ExpectedCoverage > 0)
         {
-            var setup = new VelvetPebble.Setup
-            {
-                Categories = new int[folded.Count],
-                Mates = Enumerable.Repeat(-1, folded.Count).ToArray(),
-                Dubious = input.Dubious,
-                MinPairCount = minPairCount,
-                PairedExpFraction = pairedExpFraction,
-                SingleReads = singleReadConnections,
-                ForceJumps = scaffolding,
-                LocalCorrection = localCorrection,
-            };
-            for (int lib = 0; lib < libraries.Count; lib++)
-            {
-                var l = libraries[lib];
-                setup.Auto[lib] = l.InsertLength is null;
-                // run2.c: an unset insert length stays -1; a given one without deviation gets insert / 10 (Coordinate division)
-                setup.InsertLength[lib] = l.InsertLength is { } v ? (long)v : -1;
-                if (l.InsertLength is null)
-                    setup.InsertDeviation[lib] = -1;
-                else
-                    setup.InsertDeviation[lib] = l.InsertStdDev is { } sd ? (long)sd : (long)l.InsertLength.Value / 10;
-                setup.Shadow[lib] = l.MatePair;
-                foreach (var (a, b) in l.Pairs)
-                {
-                    setup.Mates[a] = b;
-                    setup.Mates[b] = a;
-                    setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;
-                }
-            }
+            setup = CreatePebbleSetup(folded, libraries, input, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, localCorrection, references?.Count ?? 0, longReadStart, longLibrary);
 
             // detachDubiousReads
             for (int index = 0; index < folded.Count; index++)
@@ -109,21 +81,98 @@ public static partial class SequenceAssembler
             }
 
             graph.ActivateGapMarkers();
-            int rounds = 1 + libraries.Count(l => l.Pairs.Count > 0);
+            int rounds = 1 + libraries.Count(l => l.Pairs.Count > 0) + (longLibrary is { Pairs.Count: > 0 } ? 1 : 0);   // run2.c: pebbleRounds += pairedCategories
             var pebble = new VelvetPebble(graph, setup);
             for (; rounds > 0; rounds--)
                 pebble.ExploitShortReadPairs();
         }
 
         graph.ConcatenateGraph(true);
-        int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
-        return ExportVelvetContigs(graph, minKmers);
+        if (references is { Count: > 0 })
+            graph.RemoveLowCoverageReferenceNodes(input.CoverageCutoff, longCoverageCutoff);   // run2.c: removeLowCoverageReferenceNodes after the final concatenateGraph
+        if (report != null)
+            CollectVelvetReadUsage(graph, minKmers, folded.Count, report);
+        if (report is { ExportFiles: true })
+        {
+            var exportSetup = setup ?? CreatePebbleSetup(folded, libraries, input, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, localCorrection, references?.Count ?? 0, longReadStart, longLibrary);
+            report.StatsText = graph.ExportStatsText(exportSetup.Categories);
+            report.LastGraphText = graph.ExportGraphText(folded.Count, options?.DoubleStrand ?? true);
+            report.AmosText = graph.ExportAmosText(folded, exportSetup.Categories, exportSetup.InsertLength, exportSetup.InsertDeviation, minKmers);
+            if (references is { Count: > 0 } && report.ReferenceHeaders is { } headers)
+                report.AlignmentsText = graph.ExportAlignmentsText(minKmers, VelvetReferenceCoordinate.FromFastaHeaders(headers));
+        }
+
+        return ExportVelvetContigs(graph, minKmers, coverageMask);
     }
 
-    /// <summary><c>exportLongNodeSequences</c>: the node texts (first k characters from the twin descriptor, the rest from the descriptor), N over the gap markers, strand-canonical, longest first.</summary>
-    internal static List<string> ExportVelvetContigs(VelvetGraph graph, int minKmers)
+    /// <summary>The <c>run2.c</c> read-set side of a Pebble run: categories (2 · library + 1 for a paired read), mates (<c>createReadPairingArray</c>), insert lengths and deviations (given ones; an unset one stays −1, a given one without deviation gets insert / 10).</summary>
+    private static VelvetPebble.Setup CreatePebbleSetup(
+        IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, VelvetPebbleInput input, int minPairCount, double pairedExpFraction, bool singleReadConnections, bool scaffolding,
+        bool localCorrection, int referenceCount, int longReadStart, PebbleLongReadLibrary? longLibrary)
+    {
+        var setup = new VelvetPebble.Setup
+        {
+            Categories = new int[folded.Count],
+            Mates = Enumerable.Repeat(-1, folded.Count).ToArray(),
+            Dubious = input.Dubious,
+            MinPairCount = minPairCount,
+            PairedExpFraction = pairedExpFraction,
+            SingleReads = singleReadConnections,
+            ForceJumps = scaffolding,
+            LocalCorrection = localCorrection,
+        };
+        int offset = referenceCount;
+        for (int lib = 0; lib < libraries.Count; lib++)
+        {
+            var l = libraries[lib];
+            setup.Auto[lib] = l.InsertLength is null;
+            // run2.c: an unset insert length stays -1; a given one without deviation gets insert / 10 (Coordinate division)
+            setup.InsertLength[lib] = l.InsertLength is { } v ? (long)v : -1;
+            if (l.InsertLength is null)
+                setup.InsertDeviation[lib] = -1;
+            else
+                setup.InsertDeviation[lib] = l.InsertStdDev is { } sd ? (long)sd : (long)l.InsertLength.Value / 10;
+            setup.Shadow[lib] = l.MatePair;
+            foreach (var (pairA, pairB) in l.Pairs)
+            {
+                int a = pairA + offset, b = pairB + offset;   // the library indexes the short reads, the references come first
+                setup.Mates[a] = b;
+                setup.Mates[b] = a;
+                setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;
+            }
+        }
+
+        // velveth -longPaired / velvetg -ins_length_long[_sd]: the long-read library is category 2 * CATEGORIES + 1, its insert length slot is CATEGORIES (an unset one is estimated like the others)
+        if (longLibrary != null)
+        {
+            const int lib = PebbleMaxLibraries;
+            setup.Auto[lib] = longLibrary.InsertLength is null;
+            setup.InsertLength[lib] = longLibrary.InsertLength is { } v ? (long)v : -1;
+            if (longLibrary.InsertLength is null)
+                setup.InsertDeviation[lib] = -1;
+            else
+                setup.InsertDeviation[lib] = longLibrary.InsertStdDev is { } sd ? (long)sd : (long)longLibrary.InsertLength.Value / 10;
+            foreach (var (pairA, pairB) in longLibrary.Pairs)
+            {
+                int a = longReadStart + pairA, b = longReadStart + pairB;
+                setup.Mates[a] = b;
+                setup.Mates[b] = a;
+                setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;
+            }
+        }
+
+        return setup;
+    }
+
+    /// <summary>
+    /// <c>exportLongNodeSequences</c>: the node texts (first k characters from the twin descriptor, the rest from the descriptor), N over the gap markers, strand-canonical, longest first.
+    /// With <paramref name="coverageMask"/> &gt; 0 and read tracking (<c>readStartsAreActivated</c>) the regions covered by fewer than that many reads are lower case (<c>-coverage_mask</c>,
+    /// <see cref="VelvetCoverageMask"/>; Velvet's default is 1, here 0 = off keeps the upper-case contigs of the earlier port); a contig is oriented by its upper-case text and its case mask follows it.
+    /// </summary>
+    internal static List<string> ExportVelvetContigs(VelvetGraph graph, int minKmers, int coverageMask = 0)
     {
         int k = graph.WordLength;
+        Func<int, bool>? referenceTest = graph.ReferenceCount > 0 ? graph.IsReference : null;
         var contigs = new List<string>();
         foreach (var node in graph.LiveNodes())
         {
@@ -131,6 +180,7 @@ public static partial class SequenceAssembler
                 continue;
             var chars = graph.ExpandNode(node).ToCharArray();
             var gap = graph.GetGap(node);
+            var mask = coverageMask > 0 && graph.ReadStartsActivated ? VelvetCoverageMask.CaseMask(FindLowCoverageRegions(graph, node, coverageMask, referenceTest), node.Length) : null;
             for (int position = k; position < chars.Length; position++)
             {
                 long index = position - k + 1;
@@ -138,11 +188,33 @@ public static partial class SequenceAssembler
                     gap = gap.Next;
                 if (gap != null && index >= gap.Position)
                     chars[position] = 'N';
+                else if (mask != null && mask[index - 1])
+                    chars[position] = char.ToLowerInvariant(chars[position]);
             }
 
-            contigs.Add(CanonicalKmer(new string(chars)));
+            contigs.Add(CanonicalMasked(new string(chars)));
         }
 
         return contigs.OrderByDescending(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The strand-canonical form of a text with case: the orientation is chosen on the upper-case letters (<see cref="CanonicalKmer"/>), the reverse complement keeps each position's case.</summary>
+    private static string CanonicalMasked(string text)
+    {
+        if (!text.Any(char.IsLower))
+            return CanonicalKmer(text);
+        string upper = text.ToUpperInvariant();
+        string canonical = CanonicalKmer(upper);
+        if (string.Equals(canonical, upper, StringComparison.Ordinal))
+            return text;
+        var reversed = new char[text.Length];
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[text.Length - 1 - i];
+            char comp = upper[text.Length - 1 - i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', var other => other };
+            reversed[i] = char.IsLower(c) ? char.ToLowerInvariant(comp) : comp;
+        }
+
+        return new string(reversed);
     }
 }

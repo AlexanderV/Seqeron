@@ -5,10 +5,9 @@
 // Sources: bowtie2 unique.h BowtieMapq2, scoring.h (--mp 6,2, --np 1), simple_func.h / scoring.h (--score-min L,-0.6,-0.6),
 //          aligner_seed_policy.cpp (--n-ceil L,0,0.15); samtools-depth.1 (-Q, -q); SAM v1 (QUAL, reverse-strand reads).
 // Oracles: verbatim C++ harness of BowtieMapq2 (TestData/Coverage/bowtie2_mapq2_reference.tsv) and pysam 0.24.1
-//          `samtools depth -a -Q -q` over a SAM carrying that MAPQ (TestData/Coverage/samtools_depth_oracle.jsonl).
+//          `samtools depth -a -Q -q` over a SAM carrying that MAPQ (TestData/Coverage/samtools_depth_oracle.jsonl.gz).
 
 using System.Globalization;
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -18,9 +17,7 @@ public class SequenceAssembler_CalculateCoverage_MapqQuality_Tests
 {
     private static IEnumerable<string> ResourceLines(string name)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(name);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

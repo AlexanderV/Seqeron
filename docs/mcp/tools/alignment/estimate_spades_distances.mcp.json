@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_spades_distances",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnSpadesDistances",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L105",
+  "description": "The DistanceEstimation stage of SPAdes (distance_estimation) on the result of estimate_spades_pair_info: per usable paired-end library the raw paired index is clustered on the graph path lengths between the two edges (GraphDistanceFinder over a bounded PathProcessor, DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation), lighter clusters are removed (PairInfoWeightChecker, clustered_filter_threshold 2), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length 8000, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT smoothing) is filled for the edge pairs without a connecting path. Verified against the spades.log counters ('library index size' before/after the filters, 'Paired info stats') and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Input reads of all libraries (non-ACGT read as A)."
+      },
+      "kSizes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]."
+      },
+      "libraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "insertSize": {
+              "type": "number"
+            },
+            "insertSizeDeviation": {
+              "type": "number"
+            },
+            "orientation": {
+              "type": "string",
+              "description": "fr (default), rf, ff or rr"
+            },
+            "readIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
+            }
+          },
+          "required": [
+            "insertSize"
+          ]
+        },
+        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}."
+      },
+      "coverageBound": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k."
+      },
+      "meanCoverage": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Detected mean coverage; omitted = the model's mean."
+      },
+      "careful": {
+        "type": "boolean",
+        "description": "SPAdes --careful configuration (default false)."
+      },
+      "correctMismatches": {
+        "type": "boolean",
+        "description": "correct_mismatches (default true): MismatchCorrection after the last k."
+      },
+      "driverIterationSettings": {
+        "type": "boolean",
+        "description": "driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k."
+      },
+      "kmerIndexEdgeOrder": {
+        "type": "boolean",
+        "description": "Number the initial edges like spades-core 3.15.5 (default true): id 2*i, i = position in the list built by iterating the k-mer index (segment XXH3_64bits(packed words) * segments >> 64, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence)."
+      },
+      "kmerIndexSegments": {
+        "type": "integer",
+        "description": "Number of k-mer index segments used with kmerIndexEdgeOrder (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads)."
+      },
+      "gapCloserEnabled": {
+        "type": "boolean",
+        "description": "gap_closer_enable (default true): the gap closer stages run with the libraries."
+      },
+      "minEdgeLengthForInsertSize": {
+        "type": "integer",
+        "description": "min_edge_length_for_is_count (default 0; 900 for --meta); the stage uses max(this, N50 of the edge lengths)."
+      },
+      "rawFilterThreshold": {
+        "type": "integer",
+        "description": "de.raw_filter_threshold (default 2): an edge pair needs more than this many read pairs; 0 = no filtering."
+      },
+      "maxDistanceCoefficient": {
+        "type": "number",
+        "description": "de.max_distance_coeff (default 2.0)."
+      },
+      "roundingCoefficient": {
+        "type": "number",
+        "description": "de.rounding_coeff (default 0.5)."
+      },
+      "roundingThreshold": {
+        "type": "number",
+        "description": "de.rounding_threshold (default 0 = no rounding)."
+      },
+      "clusteredFilterThreshold": {
+        "type": "number",
+        "description": "de.clustered_filter_threshold (default 2.0): lighter clustered points are removed."
+      },
+      "linkageDistanceCoefficient": {
+        "type": "number",
+        "description": "de.linkage_distance_coeff (default 0.0): estimated distances closer than size_t(coeff * deviation) form one cluster."
+      },
+      "maxRepeatLength": {
+        "type": "integer",
+        "description": "max_repeat_length (default 8000): edges at least that long take part in RemoveContradictional."
+      },
+      "scaffoldingIndex": {
+        "type": "boolean",
+        "description": "pe_params cluster_info (default true): also fill the scaffolding index."
+      },
+      "improvePairedInfo": {
+        "type": "boolean",
+        "description": "Run the PairInfoImprover (default true)."
+      },
+      "smoothingThreshold": {
+        "type": "integer",
+        "description": "ade.threshold (default 80): maximal distance between two points of a scaffolding cluster."
+      },
+      "smoothingDeltaCoefficient": {
+        "type": "number",
+        "description": "ade.delta_coeff (default 0.4)."
+      },
+      "smoothingPercentage": {
+        "type": "number",
+        "description": "ade.percentage (default 0.01): fraction of the data used for the baseline subtraction."
+      },
+      "smoothingCutoff": {
+        "type": "integer",
+        "description": "ade.cutoff (default 3): lowest Fourier frequencies kept."
+      },
+      "smoothingMinPeakPoints": {
+        "type": "integer",
+        "description": "ade.min_peak_points (default 3): a scaffolding cluster needs more points than this."
+      }
+    },
+    "required": [
+      "reads",
+      "kSizes",
+      "libraries"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "pairInfo": {
+        "type": "object",
+        "description": "The PairInfoCount result (as estimate_spades_pair_info): assembly, edges, minEdgeLengthForEstimation, libraries."
+      },
+      "libraries": {
+        "type": "array",
+        "description": "Per usable library: library, clustered [{first, second, distance, weight, variance}], scaffolding [same], clusteredIndexSizeBeforeFilter, clusteredIndexSizeAfterFilter, scaffoldingIndexSizeBeforeFilter, scaffoldingIndexSizeAfterFilter, improverStats [{missing, contradictional}] (two passes), clusteredIndexSize."
+      }
+    }
+  }
+}

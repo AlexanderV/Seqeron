@@ -49,7 +49,7 @@ internal sealed record SesaInputBinding(string Kind, long Bytes, string Sha256, 
             return $"the options of the ingest differ (the state: {Ingest}; this build: {now.Ingest})";
         }
         if (Bytes != now.Bytes) return $"its size differs: the file has {now.Bytes} bytes, the file that the build read had {Bytes} bytes";
-        if (!string.Equals(Sha256, now.Sha256, StringComparison.Ordinal)) return $"its content differs: the SHA-256 of the bytes that the first pass read is {now.Sha256[..16]}..., the build that left the state read {Sha256[..16]}... (the same size)";
+        if (!string.Equals(Sha256, now.Sha256, StringComparison.Ordinal)) return $"its content differs: the SHA-256 of the bytes that the first pass read is {now.Sha256[..16]}..., the build that left the state read {Sha256[..16]}... (the file has the same number of bytes)";
         return null;
     }
 }
@@ -58,4 +58,19 @@ internal sealed record SesaInputBinding(string Kind, long Bytes, string Sha256, 
 /// A resumable build with <see cref="SesaBuildOptions.RefuseOtherInput"/> found an intact state that is not of this FASTA file with these options (work package S2.17). Thrown before anything is deleted, created or written: the temporary container and the scratch
 /// of the earlier build are as they were. The message names the file, the field that differs and the way out.
 /// </summary>
-internal sealed class SesaResumeRefusedException(string message) : Exception(message);
+internal sealed class SesaResumeRefusedException : InvalidOperationException
+{
+    internal SesaResumeRefusedException()
+    {
+    }
+
+    internal SesaResumeRefusedException(string message)
+        : base(message)
+    {
+    }
+
+    internal SesaResumeRefusedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

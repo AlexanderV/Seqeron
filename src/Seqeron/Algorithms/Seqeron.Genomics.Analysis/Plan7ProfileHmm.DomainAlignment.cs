@@ -59,14 +59,12 @@ public sealed partial class Plan7ProfileHmm
         int n = sequence.Length;
         if (n == 0) return null;
         var details = new List<DomainDetail>();
-        FindDomainsCore(sequence, true, details);
+        var n2sc = new double[n + 2]; // ddef->n2sc: the region-wide values of multi-domain regions included
+        FindDomainsCore(sequence, true, details, n2sc);
         if (details.Count == 0) return null;
 
         double fwdsc = LocalForwardScore(sequence);
         double nullsc = NullOneScore(n);
-        var n2sc = new double[n + 2];
-        foreach (var d in details)
-            for (int p = 0; p < d.Null2LnPerPosition.Length; p++) n2sc[d.EnvelopeStart + p] = d.Null2LnPerPosition[p];
         double seqbias = LogSumExp(0.0, Math.Log(Null2Omega) + n2sc.Sum());
         double seqScore = (fwdsc - (nullsc + seqbias)) / Ln2;
         double biasNats = seqbias;
@@ -92,11 +90,9 @@ public sealed partial class Plan7ProfileHmm
 
     private DomainDetail BuildDomainDetail(
         ForwardBackward fe, int[] sub, int envStart, int ld, DomainEnvelope envelope,
-        double envsc, double domcorrection, double[] null2OddsLn)
+        double envsc, double domcorrection, double[] n2)
     {
         var (aliFrom, aliTo, hmmFrom, hmmTo, states, aseq) = OptimalAccuracyAlignment(fe, sub, ld, envStart);
-        var n2 = new double[ld];
-        for (int p = 1; p <= ld; p++) n2[p - 1] = sub[p] >= 0 ? null2OddsLn[sub[p]] : 0.0;
         var hit = new DomainHit(envelope, aliFrom, aliTo, hmmFrom, hmmTo, states, aseq);
         return new DomainDetail(hit, envsc, domcorrection, envStart, n2);
     }

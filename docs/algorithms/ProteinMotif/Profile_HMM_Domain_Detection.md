@@ -162,6 +162,7 @@ log-odds.
 - `Plan7ProfileHmm.LocalForwardBitScore(seq)`: local-multihit Forward bit score = HMMER `pre_score`.
 - `Plan7ProfileHmm.Null2BiasBits(seq)`: the null2 biased-composition correction in bits (HMMER `bias`).
 - `Plan7ProfileHmm.HmmSearchBitScore(seq)`: null2-corrected per-sequence bit score = `pre_score − bias`.
+  Whole-sequence-null2 approximation (within 0.1 bit of real hmmsearch 3.4 on 101 of 163 sequences). The score `hmmsearch` reports - and the one the BUSCO / profile-completeness callers use - is `SearchSequence(seq).BitScore` = `max(seq_score, sum_score)` with the null2 of the domain envelopes (`HmmSearchSequenceBitScore` and `SearchSequence`: 163 of 163 within 0.05 bit since R13, F1090-F1092; 153 of 163 before: the 10 residual rows of F983 were the null2 of multi-domain regions, see the ensemble null2 below).
 - `Plan7ProfileHmm.ViterbiPValue/MsvPValue/ForwardPValue(bits)`, `ViterbiEValue/ForwardEValue(bits, Z)`,
   and static `GumbelSurvival/ExponentialSurvival/EValue`: STATS-based significance (opt-in).
 - `ProteinMotifFinder.FindDomainsByHmm(seq, minBitScore)`: detect SH3/PDZ/WD40 (opt-in, bit-score only).
@@ -235,7 +236,7 @@ exact-substring search, so the repository suffix tree does not apply.
   ensemble (`link_spsamples`: ≥0.8 overlap of the smaller segment in seq+hmm, start/end within 4
   diagonals), keep clusters with posterior ≥0.25, take consensus endpoints (widest with frequency ≥
   `ceil(ninc·0.02)`), drop dominated clusters (≥0.8 mutual overlap), and rescore each consensus envelope
-  by the same null2-corrected per-domain path [31][34][35][36][37][38][39]. **Verified to hmmsearch
+  by the per-domain path [31][34][35][36][37][38][39]; **the null2 of such a region is the one `region_trace_ensemble` leaves in `ddef->n2sc`** (R13, F1090-F1092): per sampled trace and per sampled `B..E` domain `p7_Null2_ByTrace` (`impl_sse/null2.c`: usage of the emitting M / I states of the trace segment over the domain length, an insert counted on the match slot of its node as the SSE code does, odds `Σ_k usage_k/Ld · rfv`), residues outside the sampled domains +1 (the loop bound is `<= sqfrom`, so the first residue of a sampled domain counts as outside), `n2sc[pos] = ln(mean over the 200 samples)` over the whole region `i..j`; each envelope's `domcorrection` is the sum of that region-wide `n2sc` (`null2_is_done = TRUE`) and the sequence bias sums `n2sc` over all residues including those of the region outside every envelope. A single-domain region keeps the per-envelope `p7_Null2_ByExpectation`. The SSE sampler draws the E state in the **striped order** of the matrix (`impl_sse/stotrace.c` `select_e`: for each stripe q the match cells `k = r·Q+q+1`, r = 0..3, then the delete cells; Q = max(2, (M−1)/4+1)), not in node order as `generic_stotrace.c`; with that order the sampled traces, and so the n2sc, equal hmmsearch's (all 10 F983 rows: sequence score and every domain's score and bias within 0.05 bit). **Verified to hmmsearch
   (pyhmmer 0.12.1):** a closely-overlapping tandem-SH3 construct (two SH3 cores with the first truncated)
   splits into the **same overlapping envelopes** — trim=4 → 1-46 / 45-92; trim=12 → 1-37 / 37-84;
   trim=16 → 1-33 / 33-80 — envelope coordinates **exact**, per-domain scores within ~0.06 bits; the
@@ -256,7 +257,9 @@ exact-substring search, so the repository suffix tree does not apply.
   single-precision (`float`) Forward matrix and `esl_vec_FLogNorm`/`esl_rnd_FChoose` float arithmetic
   (this engine computes the Forward matrix in `double`). The consensus endpoints (a tally over 200
   samples) are robust to that difference, so coordinates match; per-sample trace-by-trace bit parity
-  is the residual.
+  is the residual. Measured (R13): on the 163 real hmmsearch 3.4 rows (including the 10 rows that were
+  outside tolerance before) the sequence score and every domain score are within 0.05 bit, so the residual
+  has no observable effect on this corpus.
 - **MSV / bias prefilters** are not reimplemented: they only gate which sequences reach the Forward
   stage; they do not change a reported hit's bit score, so they are not needed for score parity.
 - The full Pfam library beyond the three bundled (caller-supplied `.hmm`) profiles is out of scope.

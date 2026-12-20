@@ -15,7 +15,7 @@
 | 3 | SGA `SGVisitors.cpp` (`SGTransitiveReductionVisitor`, `SGTrimVisitor`, `SGSmoothingVisitor`), `SGSearch.cpp`, `assemble.cpp` | 2 | https://github.com/jts/sga (read 2026-12-03) |
 
 Evidence file: docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md. Algorithm doc: docs/algorithms/Assembly/String_Graph_Assembly.md.
-Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGraph/*.jsonl).
+Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGraph/*.jsonl.gz).
 
 ## 2. Test Classes and Tests
 
@@ -69,7 +69,7 @@ Default `MinContigLength` per assembler (F482): see ASSEMBLY-OLC-001.md R4-WP2 a
 
 ## R4-WP9d addendum (2026-12-05) — SGA FM-index overlap step and visitors (F610–F613)
 
-New test classes: `SequenceAssembler_FmIndex_Tests`, `SequenceAssembler_StringGraphVisitors_Tests`, fuzz `AssemblyFmIndexFuzzTests`; oracles `tools/review/oracles/B10/sga_fmindex_oracle.py`, `sga_visitors_oracle.py` (embedded `TestData/FmIndex/*.jsonl`).
+New test classes: `SequenceAssembler_FmIndex_Tests`, `SequenceAssembler_StringGraphVisitors_Tests`, fuzz `AssemblyFmIndexFuzzTests`; oracles `tools/review/oracles/B10/sga_fmindex_oracle.py`, `sga_visitors_oracle.py` (embedded `TestData/FmIndex/*.jsonl.gz`).
 
 | Test | Locks |
 |---|---|
@@ -92,7 +92,7 @@ Assumptions: SGA's `std::sort`/`std::unique` on equal left ranges and the visit 
 ## R6-WP2 addendum (F693-F695): SGA remodelling containment removal
 
 API: `ProcessSgaStringGraph(IReadOnlyList<SgaVertexInput>, IReadOnlyList<SgaOverlapInput>, SgaGraphOptions?, removeIdentical = false, removeContained = true)` -> `SgaGraphResult`; MCP `process_sga_string_graph`.
-Oracle: `tools/review/oracles/B10/sga_remodel_oracle.py` (150 graphs -> `sga_remodel_oracle.jsonl`).
+Oracle: `tools/review/oracles/B10/sga_remodel_oracle.py` (150 graphs -> `sga_remodel_oracle.jsonl.gz`).
 Tests (`Unit/Alignment/SequenceAssembler_StringGraphRemodel_R6WP2_Tests`): `ProcessSgaStringGraph_MatchesOracle_150Graphs`, `ProcessSgaStringGraph_Remodel_ReconnectsNeighboursOfARemovedContainedRead`, `ProcessSgaStringGraph_IdenticalVisitor_RemovesOneOfTwoIdenticalReads`, `ProcessSgaStringGraph_ArgumentAndDefaults`, `SgaCoordinateAlgebra_InferTransitiveOverlap_ThroughTheGraph`; fuzz `AssemblyR6Wp2FuzzTests.ProcessSgaStringGraph_RandomGraphs_HoldInvariants`; MCP `IdbaUdSgaToolsTests.ProcessSgaStringGraph_Binding_DelegatesToCore_AndRejectsNull`.
 Assumptions: vertex visit order = ascending id (SGA hash order unspecified); `std::sort` and `std::priority_queue` ties as libstdc++.
 
@@ -105,18 +105,23 @@ Assumptions: vertex visit order = ascending id (SGA hash order unspecified); `st
 
 ## R8-WP2 tests (2026-12-09): `Bigraph::simplify` on the graph model (F744)
 
-`SequenceAssembler_SgaSimplify_R8WP2_Tests`: `ProcessSgaStringGraph_Simplify_MatchesOracle_140Graphs` (`sga_simplify_oracle.jsonl`: 140 graphs, 447 merges; sequences, coverages, edges), `ProcessSgaStringGraph_Simplify_JoinsALinearChainIntoOneContig`, `ProcessSgaStringGraph_Simplify_KeepsBranchPointsAndRequiresNoContainment`. MCP `AssemblyToolsR8Wp2Tests.ProcessSgaAsqg_Simplify_DelegatesAndMergesTheChain`.
-`ProcessSgaStringGraph_Smoothing_MatchesOracle_140BubbleGraphs` (`sga_smooth_oracle.jsonl`, F745: 140 graphs, 82 with bubbles removed), `BubbleDivergenceDefaults_AreTheDoublesOfSgaFloatLiterals`.
+`SequenceAssembler_SgaSimplify_R8WP2_Tests`: `ProcessSgaStringGraph_Simplify_MatchesOracle_140Graphs` (`sga_simplify_oracle.jsonl.gz`: 140 graphs, 447 merges; sequences, coverages, edges), `ProcessSgaStringGraph_Simplify_JoinsALinearChainIntoOneContig`, `ProcessSgaStringGraph_Simplify_KeepsBranchPointsAndRequiresNoContainment`. MCP `AssemblyToolsR8Wp2Tests.ProcessSgaAsqg_Simplify_DelegatesAndMergesTheChain`.
+`ProcessSgaStringGraph_Smoothing_MatchesOracle_140BubbleGraphs` (`sga_smooth_oracle.jsonl.gz`, F745: 140 graphs, 82 with bubbles removed), `BubbleDivergenceDefaults_AreTheDoublesOfSgaFloatLiterals`.
 **Exact remainder:** the variant FASTA output of `SGSmoothingVisitor`; SGA's reversed antisense walk strings.
 
 ## R10 tests (2026-12-15): `aln_stdaln`, `-variants.fa`, `sga filter` (F816-F817)
 
-`SequenceAssembler_SgaStdAln_Tests`: `SgaStdAlnGlobal_MatchesOracle_410Pairs` (`sga_stdaln_oracle.jsonl`: score, CIGAR, columns, differences, gap lengths, aligned strings; 410 pairs incl. length differences beyond the band of 50), `SgaStdAlnGlobal_HandComputed_CigarColumnsDifferencesAndGaps` (7 pairs), `SgaStdAlnGlobal_ScoreFollowsBlastDnaParameters`, `SgaStdAlnGlobal_RejectsEmptyAndNull`, `SgaStdAlnGlobal_BandedAlignmentStillSpansLengthDifferenceBeyondTheBand`, `BubbleBranchWithinLimits_UsesTheStdAlnAlignment` (also the empty-interior shortcut); fuzz `AssemblySgaStdAlnFuzzTests.RandomPairs_ConsumeBothSequencesAndScoreTheirOwnAlignment`.
-`SequenceAssembler_SgaVariants_Tests`: `ProcessSgaStringGraph_VariantsFasta_MatchesOracle_140BubbleGraphs` (`sga_variants_oracle.jsonl`: record text, counts and contig sequences; 90 graphs with removed bubbles (78 simple, 16 complex; -d, -g and --max-indel varied)), `..._RecordGrammarAndNumbering`, `..._NoSmoothing_NoVariants`, `CppDouble_IsOstreamDefaultFormatting` (15 values).
-`SequenceAssembler_SgaFilter_Tests`: `SgaFilterReads_MatchesOracle_60ReadSets` (`sga_filter_oracle.jsonl`: verdicts, counts, both FASTA outputs; 4257 reads), `KmerCheck_NeedsMoreThanThresholdOccurrences_...`, `KmerCheck_CountsBothStrands_SumByDefault_MinimumWithKmerBothStrand`, `KmerCheck_ReadShorterThanKFails_...`, `DuplicateCheck_KeepsTheFirstOfEachGroup_AlsoReverseComplements`, `DuplicateCheck_SubstringsAreRemoved_FullLengthDuplicatesKeptWithSubstringOnly`, `DuplicateCheck_ClaimsTheGroupEvenWhenTheReadLaterFailsTheKmerCheck`, `LowComplexityCheck_MoreThanNinetyPercentOfOneBase_NotExactlyNinety`, `HomopolymerCheck_RemovesARunLengthSeenRarelyAgainstTheDominantLength`, `Output_PassFastaAndDiscardFastaWithSeqrank`, `SgaFilterReads_ValidatesInput`, `SgaFilterReads_Defaults_AreFilterCppDefaults`; fuzz `AssemblySgaFilterFuzzTests` (partition / determinism / strand symmetry; order independence of the k-mer check).
+`SequenceAssembler_SgaStdAln_Tests`: `SgaStdAlnGlobal_MatchesOracle_410Pairs` (`sga_stdaln_oracle.jsonl.gz`: score, CIGAR, columns, differences, gap lengths, aligned strings; 410 pairs incl. length differences beyond the band of 50), `SgaStdAlnGlobal_HandComputed_CigarColumnsDifferencesAndGaps` (7 pairs), `SgaStdAlnGlobal_ScoreFollowsBlastDnaParameters`, `SgaStdAlnGlobal_RejectsEmptyAndNull`, `SgaStdAlnGlobal_BandedAlignmentStillSpansLengthDifferenceBeyondTheBand`, `BubbleBranchWithinLimits_UsesTheStdAlnAlignment` (also the empty-interior shortcut); fuzz `AssemblySgaStdAlnFuzzTests.RandomPairs_ConsumeBothSequencesAndScoreTheirOwnAlignment`.
+`SequenceAssembler_SgaVariants_Tests`: `ProcessSgaStringGraph_VariantsFasta_MatchesOracle_140BubbleGraphs` (`sga_variants_oracle.jsonl.gz`: record text, counts and contig sequences; 90 graphs with removed bubbles (78 simple, 16 complex; -d, -g and --max-indel varied)), `..._RecordGrammarAndNumbering`, `..._NoSmoothing_NoVariants`, `CppDouble_IsOstreamDefaultFormatting` (15 values).
+`SequenceAssembler_SgaFilter_Tests`: `SgaFilterReads_MatchesOracle_60ReadSets` (`sga_filter_oracle.jsonl.gz`: verdicts, counts, both FASTA outputs; 4257 reads), `KmerCheck_NeedsMoreThanThresholdOccurrences_...`, `KmerCheck_CountsBothStrands_SumByDefault_MinimumWithKmerBothStrand`, `KmerCheck_ReadShorterThanKFails_...`, `DuplicateCheck_KeepsTheFirstOfEachGroup_AlsoReverseComplements`, `DuplicateCheck_SubstringsAreRemoved_FullLengthDuplicatesKeptWithSubstringOnly`, `DuplicateCheck_ClaimsTheGroupEvenWhenTheReadLaterFailsTheKmerCheck`, `LowComplexityCheck_MoreThanNinetyPercentOfOneBase_NotExactlyNinety`, `HomopolymerCheck_RemovesARunLengthSeenRarelyAgainstTheDominantLength`, `Output_PassFastaAndDiscardFastaWithSeqrank`, `SgaFilterReads_ValidatesInput`, `SgaFilterReads_Defaults_AreFilterCppDefaults`; fuzz `AssemblySgaFilterFuzzTests` (partition / determinism / strand symmetry; order independence of the k-mer check).
 MCP: `sga_filter_reads` (`SgaFilterReadsToolTests`), `variantsFasta` of `process_sga_string_graph` / `process_sga_asqg` (`SgaVariantsToolTests`).
 
 
 ## R10-WP10 tests (2026-12-15): real sga 0.10.15 (F891)
 
-`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.StringGraph_Contigs_EqualRealSgaAssemble` (4 cases of `assemblers_real_oracle.jsonl`). Evidence: `docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md` (R10-WP10).
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.StringGraph_Contigs_EqualRealSgaAssemble` (4 cases of `assemblers_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md` (R10-WP10).
+
+## R13 tests (2026-12-16): SGA hash order (F1070-F1072)
+
+`SequenceAssembler_SgaHashOrder_R13_Tests`: `LibstdcxxStringHash_EqualsStdHashOfString` (10 g++ 13 constants), `HashTable_IterationOrder_EqualsIndependentTranscription_40Sequences` (`sga_hash_table_oracle.jsonl.gz`), `HashTable_ClearKeepsBucketCount_InsertAfterEraseReusesTombstone`, `AssembleSgaAsqg_HashOrder_EqualsRealSgaAssemble_ByteForByte` (`sga_assemble_real_oracle.jsonl.gz`: 23 real assemblies, contigs / variants / graph byte-equal), `AssembleSgaAsqg_IdOrder_DiffersFromRealSga_ButNotInContigSet`, `AssembleSgaAsqg_RejectsNegativeRounds`. MCP: `AssembleSgaAsqgTests` (real 5-contig output in hash order, id-order control, default trim removes 160-base contigs, empty / malformed ASQG), `ToolRegistrationContractTests` (+ `assemble_sga_asqg`). Evidence: `docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md` R13.
+

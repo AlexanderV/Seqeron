@@ -1,0 +1,41 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SuffixTree.Core -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Core/bin/Release/net10.0/SuffixTree.Core.dll
+  SuffixTree -> <repo>/src/SuffixTree/Algorithms/SuffixTree/bin/Release/net10.0/SuffixTree.dll
+  SuffixTree.Persistent -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Persistent/bin/Release/net10.0/SuffixTree.Persistent.dll
+  SuffixTree.Esa -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/bin/Release/net10.0/SuffixTree.Esa.dll
+  SuffixTree.EmProto -> <repo>/apps/SuffixTree.EmProto/bin/Release/net10.0/SuffixTree.EmProto.dll
+  SuffixTree.EmProto.Tests -> <repo>/tests/SuffixTree/SuffixTree.EmProto.Tests/bin/Release/net10.0/SuffixTree.EmProto.Tests.dll
+Test run for <repo>/tests/SuffixTree/SuffixTree.EmProto.Tests/bin/Release/net10.0/SuffixTree.EmProto.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+/dev/shm/emproto-e6-39f5b49ae3ff4d22a6f32dd85a706a7b/bad/junk.bin is not a container that can be verified: not a SESA container: the magic bytes differ
+/dev/shm/emproto-e6-39f5b49ae3ff4d22a6f32dd85a706a7b/bad/missing.sesa is not a container that can be verified: Could not find file '/dev/shm/emproto-e6-39f5b49ae3ff4d22a6f32dd85a706a7b/bad/missing.sesa'.
+missing --prefix
+unknown unit in 'abc' (k, m or g)
+missing --n
+'/dev/shm/emproto-e6-f535a9c79af743b2bbdc7c95ad4e8e4c/ow/a.txt' exists (use --force to overwrite)
+missing --prefix
+# verify      0.0 s  check meta: Fail the metadata file does not exist (0.00 s)
+# verify      0.0 s  check files: Fail pk is missing; pk.meta is missing; sa is missing; lcp is missing; ovf is missing; cld is missing; stats is missing (0.00 s)
+# verify      0.0 s  check text: Skipped not run: the files or the metadata check failed (0.00 s)
+# verify      0.0 s  check sa_permutation: Skipped not run: the files or the metadata check failed (0.00 s)
+# verify      0.0 s  check sa_order: Skipped not run: the files or the metadata check failed (0.00 s)
+# verify      0.0 s  check lcp_values: Skipped not run: the files or the metadata check failed (0.00 s)
+# verify      0.0 s  check lcp_width: Skipped not run: the files or the metadata check failed (0.00 s)
+# verify      0.0 s  check stats: Skipped not run: the files or the metadata check failed (0.00 s)
+# verify      0.0 s  check child: Skipped not run: the files or the metadata check failed (0.00 s)
+# verify      0.0 s  check sha256: Fail pk: Could not find file '/dev/shm/emproto-e6-86826d3588074e0fb4ef6045422ac9a0/nothing.pk'.; sa: Could not find file '/dev/shm/emproto-e6-86826d3588074e0fb4ef6045422ac9a0/nothing.sa'.; lcp: Could not find file '/dev/shm/emproto-e6-86826d3588074e0fb4ef6045422ac9a0/nothing.lcp'.; ovf: Could not find file '/dev/shm/emproto-e6-86826d3588074e0fb4ef6045422ac9a0/nothing.ovf'.; stats: Could not find file '/dev/shm/emproto-e6-86826d3588074e0fb4ef6045422ac9a0/nothing.stats'.; pk.meta: Could not find file '/dev/shm/emproto-e6-86826d3588074e0fb4ef6045422ac9a0/nothing.pk.meta'.; cld: Could not find file '/dev/shm/emproto-e6-86826d3588074e0fb4ef6045422ac9a0/nothing.cld'. (0.00 s)
+missing --sa
+missing --text
+missing --text
+missing --out
+missing --text
+missing --out
+missing --text
+missing --scratch
+missing --isa
+missing --out
+missing --sa
+Results File: <out>/trx/emproto.trx
+
+Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 11 m 51 s - SuffixTree.EmProto.Tests.dll (net10.0)
