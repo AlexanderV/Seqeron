@@ -65,7 +65,7 @@ MUTANTS = [
     ('W38', 'a child as deep as its parent is damage', WT, '(childEll <= ell || childEll > n)', '(childEll < ell || childEll > n)'),
     ('W39', 'a child deeper than the text is damage', WT, '(childEll <= ell || childEll > n)', '(childEll <= ell || childEll >= n)'),
     ('W40', 'the depth of a child is checked for a container only', WT, 'if (mapped && (childEll <= ell || childEll > n)) throw', 'if (!mapped && (childEll <= ell || childEll > n)) throw'),
-    ('W41', 'the child that holds the minimum of its parent inherits it', WT, '            if ((ulong)(parentArg - a) <= (ulong)(b - a))\n', '            if (false)\n'),
+    ('W41', 'the child that holds the minimum of its parent inherits it', WT, '            if ((ulong)(parentArg - a) <= (ulong)(b - a))\n', '            if (parentArg == long.MinValue)\n'),
     ('W42', 'the minimum of the parent is inherited by a child that lies after it', WT, '(ulong)(parentArg - a) <= (ulong)(b - a)', 'parentArg >= a'),
     ('W43', 'the minimum of the parent is inherited by a child that lies before it', WT, '(ulong)(parentArg - a) <= (ulong)(b - a)', 'parentArg <= b'),
     ('W44', 'the inherited minimum is the parent\'s', WT, '                occ = parentOcc;\n                arg = parentArg;', '                occ = parentOcc;\n                arg = a;'),

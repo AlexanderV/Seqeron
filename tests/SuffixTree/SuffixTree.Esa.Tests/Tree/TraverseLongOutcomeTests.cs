@@ -167,7 +167,7 @@ public class TraverseLongOutcomeTests
             OracleSection section = SesaTestFile.Section(clean, kind);
             string name = kind == SesaFormat.KindLcp ? "lcp" : kind == SesaFormat.KindChild ? "child" : "sa";
             for (long b = 0; b < section.Length; b++)
-                foreach (byte value in new byte[] { 0, 1, 2, 3, 7, 12, 200, 255 })
+                foreach (byte value in new byte[] { 0, 1, 2, 3, 7, 10, 11, 12, 200, 255 })
                 {
                     if (clean[section.Offset + b] == value) continue;
                     byte[] image = (byte[])clean.Clone();
@@ -296,8 +296,21 @@ public class TraverseLongOutcomeTests
         SetI32(closer, sa + (4 * highRank), Entry(highRank) - 1);
         SesaTestFile.Reseal(closer);
 
+        // (5) the position n + 1: just above the text (the check at the leaf is at n, not at n + 1)
+        byte[] justAbove = (byte[])clean.Clone();
+        SetI32(justAbove, sa + (4 * 35), n + 1);
+        SesaTestFile.Reseal(justAbove);
+        // (6) the positions 1 and 7 both become 5: the sum of the squares is that of a permutation (1 + 49 = 25 + 25), the sum is not
+        int rankOf1 = Enumerable.Range(0, n + 1).First(r => Entry(r) == 1), rankOf7 = Enumerable.Range(0, n + 1).First(r => Entry(r) == 7);
+        byte[] squaresKept = (byte[])clean.Clone();
+        SetI32(squaresKept, sa + (4 * rankOf1), 5);
+        SetI32(squaresKept, sa + (4 * rankOf7), 5);
+        SesaTestFile.Reseal(squaresKept);
+
+        long fullEvents;
+        using (EsaSuffixTree cleanTree = SesaTestFile.FileTree(text, longEntry: true)) fullEvents = FullEvents(cleanTree);
         var table = new List<string>();
-        foreach ((string name, byte[] image, bool refuses) in new[] { ("a repeated position", twice, true), ("two entries exchanged", swapped, false), ("a position above n", above, true), ("two entries moved towards each other (the same sum)", closer, true) })
+        foreach ((string name, byte[] image, bool refuses) in new[] { ("a repeated position", twice, true), ("two entries exchanged", swapped, false), ("a position above n", above, true), ("two entries moved towards each other (the same sum)", closer, true), ("the position n + 1", justAbove, true), ("two positions that keep the squares and not the sum", squaresKept, true) })
         {
             using var dir = new TempDir();
             using EsaSuffixTree tree = SesaTestFile.OpenImage(dir, image);
@@ -306,6 +319,8 @@ public class TraverseLongOutcomeTests
             table.Add($"{name}: 32-bit {k32} after {c32} events, 64-bit {k64} after {c64} events");
             Assert.That(k64, Is.EqualTo(refuses ? "refused" : "accepted"), name);
             Assert.That(k64, Is.EqualTo(k32), name + ": the class of the outcome is the 32-bit one's");
+            if (name.StartsWith("a position above n", StringComparison.Ordinal) || name.StartsWith("the position n + 1", StringComparison.Ordinal))
+                Assert.That(c64, Is.LessThan(fullEvents), name + ": a position outside the text is refused where it is read, before the walk has ended");
         }
 
         TestContext.Out.WriteLine("T15: " + string.Join("; ", table));
@@ -428,22 +443,26 @@ public class TraverseLongScanTests
 [TestFixture]
 public class TraverseLongRereadTests
 {
-    private sealed class Rereading(IWideCells inner, Func<long, long, int, long?> inject, List<string>? events = null, Dictionary<(long, long), int>? atSecondRead = null) : IWideCells
+    private sealed class Rereading(IWideCells inner, Func<long, long, int, long?> inject, List<string>? events = null, Dictionary<(long, long), int>? atSecondRead = null, int readNumber = 2) : IWideCells
     {
         private readonly Dictionary<(long, long), int> _reads = [];
 
-        public long First(long lb, long rb, bool lastChild) => inner.First(lb, rb, lastChild);
+        public Func<long, long, bool, long?>? InjectFirst { get; init; }
+
+        public long First(long lb, long rb, bool lastChild) => InjectFirst?.Invoke(lb, rb, lastChild) ?? inner.First(lb, rb, lastChild);
 
         public long Next(long k, long rb)
         {
             long truth = inner.Next(k, rb);
             _reads[(k, rb)] = _reads.GetValueOrDefault((k, rb)) + 1;
-            if (events is not null && atSecondRead is not null && _reads[(k, rb)] == 2) atSecondRead[(k, rb)] = events.Count; // the events that the walk has reported when it reads the l-index again
+            if (events is not null && atSecondRead is not null && _reads[(k, rb)] == readNumber) atSecondRead[(k, rb)] = events.Count; // the events that the walk has reported when it reads the l-index again
             return inject(k, rb, _reads[(k, rb)]) ?? truth;
         }
 
         public long Depth(long first) => inner.Depth(first);
     }
+
+    private static void SetI32(byte[] image, long offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan((int)offset), value);
 
     private static (List<string> Events, Exception? Error) Run(EsaIndex index, Func<List<string>, IWideCells> cellsOf, int maxOpenFrames = WideTraversal.MaxOpenFrames)
     {
@@ -485,10 +504,23 @@ public class TraverseLongRereadTests
             var seen = new List<(long K, long Rb)>();
             var atSecondRead = new Dictionary<(long, long), int>();
             Run(index, events => new Rereading(cells, (k, rb, read) => { if (read == 1) seen.Add((k, rb)); return null; }, events, atSecondRead));
+            var atFirstRead = new Dictionary<(long, long), int>();
+            Run(index, events => new Rereading(cells, (k, rb, read) => null, events, atFirstRead, readNumber: 1));
             long n = index.TextLength;
             foreach ((long k, long rb) in seen)
                 foreach (long value in new[] { -1L, 0L, 1L, k - 1, k, k + 1, rb - 1, rb, rb + 1, n + 1, n + 7 })
                 {
+                    // the same value into the first read (the count of the children of the node): refused there when it cannot be an l-index
+                    (List<string> events1, Exception? error1) = Run(index, new Rereading(cells, (kk, rr, read) => kk == k && rr == rb && read == 1 ? value : null));
+                    bool impossible1 = value != -1 && (value <= k || value > rb);
+                    if (impossible1)
+                    {
+                        Assert.That(error1, Is.TypeOf<InvalidDataException>(), $"{text}: the first read of Next({k}, {rb}) gave {value}");
+                        Assert.That(events1, Is.EqualTo(clean.Take(atFirstRead[(k, rb)])), $"{text}: the first read of Next({k}, {rb}) gave {value}: refused where it is read");
+                        mustRefuse++;
+                        injections++;
+                    }
+
                     (List<string> events, Exception? error) = Run(index, new Rereading(cells, (kk, rr, read) => kk == k && rr == rb && read == 2 ? value : null));
                     injections++;
                     bool impossible = value != -1 && (value <= k || value > rb); // a next l-index of an interval that ends at rb lies in (k, rb], or is -1: the end of the chain
@@ -513,6 +545,28 @@ public class TraverseLongRereadTests
     }
 
     [Test]
+    public void AFirstLIndexThatCannotBeOneIsRefusedWhereItIsRead_BeforeTheNodeIsReported()
+    {
+        foreach (string text in new[] { "banana", "mississippi", StringFamilies.Random(50, 3, 52) })
+        {
+            EsaIndex index = EsaIndex.Build(text);
+            var cells = new ChildTableCells(index.Child, index.Lcp);
+            // the intervals whose first l-index is read, in order, and the events that the walk has reported when it reads each
+            var firsts = new List<(long Lb, long Rb, bool Last, int Events)>();
+            (List<string> clean, _) = Run(index, events => new Rereading(cells, (k, rb, read) => null) { InjectFirst = (lb, rb, last) => { firsts.Add((lb, rb, last, events.Count)); return null; } });
+            Assert.That(firsts, Is.Not.Empty);
+            foreach ((long lb, long rb, bool last, int count) in firsts)
+                foreach (long value in new[] { lb - 1, lb, rb + 1, index.TextLength + 3 })
+                {
+                    var injected = new Rereading(cells, (k, r, read) => null) { InjectFirst = (l, r, ls) => l == lb && r == rb && ls == last ? value : null };
+                    (List<string> events, Exception? error) = Run(index, injected);
+                    Assert.That(error, Is.TypeOf<InvalidDataException>(), $"{text}: the first l-index of [{lb}..{rb}] read as {value}");
+                    Assert.That(events, Is.EqualTo(clean.Take(count)), $"{text}: the first l-index of [{lb}..{rb}] read as {value}: refused where it is read");
+                }
+        }
+    }
+
+    [Test]
     public void TheStackOfOneFrame_WalksATreeWhoseDeepPathIsTheLastChild_AndRefusesOneThatIsNot()
     {
         foreach (string text in new[] { "ab", "a", "aaaa", "aaaaaaaaaa", StringFamilies.AbRepeat(20), "abab", "ba" })
@@ -533,6 +587,68 @@ public class TraverseLongRereadTests
         EsaIndex banana = EsaIndex.Build("banana");
         (_, Exception? tooDeep) = Run(banana, new ChildTableCells(banana.Child, banana.Lcp), maxOpenFrames: 1);
         Assert.That(tooDeep, Is.TypeOf<NotSupportedException>(), "banana has a first child that is internal: it needs a second frame");
+    }
+
+    [Test]
+    public void APositionAboveN_InAnInternalChildOfTheRoot_IsRefusedByTheScan_BeforeTheChildIsReported()
+    {
+        // 'i' = [1, 4] of mississippi is the first internal child of the root: the scan of its ranks finds the entry above n when the walk enters it, so the events are the root, the leaf of the terminator and the branch 'i' (five)
+        byte[] image = SesaTestFile.Image(LcpChildCase.Of("mississippi"));
+        long sa = SesaTestFile.Section(image, SesaFormat.KindSa).Offset;
+        SetI32(image, sa + (4 * 3), 40);
+        SesaTestFile.Reseal(image);
+        using var dir = new TempDir();
+        using EsaSuffixTree tree = SesaTestFile.OpenImage(dir, image);
+        var events = new List<string>();
+        Exception? e = Assert.Catch(() => tree.TraverseLong(new LongListVisitor(events)));
+        Assert.That(e, Is.TypeOf<InvalidDataException>());
+        Assert.That(events, Has.Count.EqualTo(5), "the scan refuses it before the child's node is reported: " + string.Join(" | ", events));
+        Assert.That(events[^1], Does.StartWith("E"));
+    }
+
+    private sealed class LongListVisitor(List<string> events) : ISuffixTreeLongVisitor
+    {
+        public void VisitNode(long startIndex, long endIndex, long leafCount, long childCount, long depth) => events.Add($"N {startIndex} {endIndex} {leafCount} {childCount} {depth}");
+
+        public void EnterBranch(int key) => events.Add($"E {key}");
+
+        public void ExitBranch() => events.Add("X");
+    }
+
+    [Test]
+    public void TheStackGrowsToItsBound_AndNotBeyondIt()
+    {
+        // a^100 b needs 100 frames. The stack starts at 64 frames. With the bound at 100 it grows to 100, with a bound far above it
+        // doubles to 128: the second run allocates 28 frames of 56 bytes more than the first, and the two differ in nothing else.
+        string text = new string('a', 100) + "b";
+        EsaIndex index = EsaIndex.Build(text);
+        WideTraversalReport report = index.TraverseLong(new LongStatsVisitor(new EventStats(index.TextLength)));
+        int cap = (int)report.PeakOpenFrames;
+        Assert.That(cap, Is.GreaterThan(64).And.LessThan(128), "the bound is between the first size of the stack and its double");
+
+        long Allocated(int bound)
+        {
+            var visitor = new LongStatsVisitor(new EventStats(index.TextLength));
+            index.TraverseLong(visitor, bound); // warm
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            index.TraverseLong(visitor, bound);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        long atTheBound = Allocated(cap);
+        long unbounded = Allocated(WideTraversal.MaxOpenFrames);
+        Assert.That(unbounded - atTheBound, Is.InRange(56L * (128 - cap) - 200, 56L * (128 - cap) + 200),
+            $"bound {cap}: {atTheBound} bytes; bound {WideTraversal.MaxOpenFrames}: {unbounded} bytes");
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void ABoundBelowOne_IsRefused_BeforeAnythingIsReported(int bound)
+    {
+        EsaIndex index = EsaIndex.Build("banana");
+        var stats = new EventStats(index.TextLength);
+        Assert.Throws<ArgumentOutOfRangeException>(() => index.TraverseLong(new LongStatsVisitor(stats), bound));
+        Assert.That(stats.Nodes + stats.Enters, Is.Zero);
     }
 
     [Test]

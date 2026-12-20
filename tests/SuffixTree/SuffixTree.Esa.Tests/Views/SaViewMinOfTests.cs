@@ -60,6 +60,36 @@ public unsafe class SaViewMinOfTests
     }
 
     [Test]
+    public void TheFirstRankOfAMinimumThatRepeats_AndTheLimit_AreRightAtEveryStoredForm()
+    {
+        // the minimum repeats (a damaged array): the first rank is returned; the largest entry is the one that the limit is compared with, wherever it lies
+        byte[] four = new byte[4 * 5];
+        uint[] fourValues = [9, 4, 2, 2, 7];
+        for (int i = 0; i < fourValues.Length; i++) BitConverter.TryWriteBytes(four.AsSpan(4 * i), fourValues[i]);
+        fixed (byte* p = four)
+        {
+            SaView view = SaView.FromMapped(p, 5, 4, isChecked: true);
+            Assert.That(Of(view, 0, 4, 9), Is.EqualTo((2L, 2L)), "4-byte entries: the first of two equal minima");
+            Assert.That(() => view.MinOf(0, 4, 8, out _), Throws.TypeOf<InvalidDataException>(), "4-byte entries: 9 is above 8, whatever the entries after it hold");
+            Assert.That(() => view.MinOf(1, 4, 6, out _), Throws.TypeOf<InvalidDataException>(), "4-byte entries: the largest entry of the range, the last one, is above 6");
+            Assert.That(Of(view, 1, 3, 4), Is.EqualTo((2L, 2L)));
+        }
+
+        long[] fiveValues = [9, 4, 2, 2, 7];
+        byte[] five = new byte[8 + (5 * fiveValues.Length)];
+        for (int i = 0; i < fiveValues.Length; i++) BitConverter.TryWriteBytes(five.AsSpan(5 * i), (ulong)fiveValues[i]);
+        fixed (byte* p = five)
+        {
+            SaView view = SaView.FromMapped(p, 5, 5, isChecked: true);
+            Assert.That(Of(view, 0, 4, 9), Is.EqualTo((2L, 2L)), "5-byte entries: the first of two equal minima");
+            Assert.That(() => view.MinOf(0, 4, 8, out _), Throws.TypeOf<InvalidDataException>(), "5-byte entries: 9 is above 8");
+            Assert.That(() => view.MinOf(1, 4, 6, out _), Throws.TypeOf<InvalidDataException>(), "5-byte entries: the largest entry of the range is above 6");
+        }
+
+        Assert.That(() => new SaView([9, 4, 2, 2, 7]).MinOf(1, 4, 6, out _), Throws.TypeOf<InvalidDataException>(), "an array: the largest entry of the range is above 6");
+    }
+
+    [Test]
     public void ARangeOutsideTheSection_IsInvalidData_AtAnyForm()
     {
         var view = new SaView(Entries);
