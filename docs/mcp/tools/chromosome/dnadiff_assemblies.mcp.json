@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.Dnadiff",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L310",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L324",
   "description": "MUMmer 4 dnadiff report of a query assembly against a reference: aligned sequences/bases, 1-to-1 and M-to-M alignment statistics with weighted AvgIdentity, breakpoints, relocations, translocations, inversions, insertions, SNPs and indels.",
   "inputSchema": {
     "type": "object",
@@ -80,6 +80,11 @@
         "type": "string",
         "description": "Second word of the delta header line of the report text (default 'query').",
         "default": "query"
+      },
+      "mummer323Format": {
+        "type": "boolean",
+        "description": "Report text only: use the MUMmer 3.23 dnadiff layout (every average and percentage with two decimals instead of four; default false = MUMmer 4).",
+        "default": false
       }
     },
     "required": [

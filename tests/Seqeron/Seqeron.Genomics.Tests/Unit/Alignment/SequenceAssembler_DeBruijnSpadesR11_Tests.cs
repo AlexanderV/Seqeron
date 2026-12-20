@@ -389,7 +389,7 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
     public void PairInfo_Arguments_AreValidated()
     {
         var reads = new List<string> { "ACGTACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACGTACGT" };
-        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpadesPairInfo(reads, null!, Array.Empty<SpadesPairedLibrary>()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpadesPairInfo(new List<string> { "ACGT" }, null, Array.Empty<SpadesPairedLibrary>()), "R16-WP10: kSizes = null is -k auto; reads of 21 bases or fewer leave no k");
         Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpadesPairInfo(reads, new[] { 11 }, null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpadesPairInfo(reads, new[] { 10 }, Array.Empty<SpadesPairedLibrary>()));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpadesPairInfo(reads, new[] { 11 }, new[] { new SpadesPairedLibrary(-1) }));

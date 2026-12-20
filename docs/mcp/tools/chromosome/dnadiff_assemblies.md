@@ -25,7 +25,7 @@ symbols (`AG`; `A.` = reference base missing in the query, `.T` = extra query ba
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.Dnadiff.cs#L310](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L310)
+- Source: [GenomeAssemblyAnalyzer.Dnadiff.cs#L324](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L324)
 
 ## Input Schema
 
@@ -40,6 +40,7 @@ symbols (`AG`; `A.` = reference base missing in the query, `.T` = extra query ba
 | `reportText` | boolean | No | Also return the text of dnadiff's `.report` file in `reportText` (MakeReport layout of dnadiff.pl; SNP/indel pair rows in the fixed order of the script's hash literal, Perl's own order is undefined). (default: false) |
 | `referenceName` | string | No | First word of the delta header line of the report text (default `reference`). |
 | `queryName` | string | No | Second word of the delta header line (default `query`). |
+| `mummer323Format` | boolean | No | Report text only: MUMmer 3.23 dnadiff layout (two decimals for every average and percentage instead of four; default false). |
 
 ## Output Schema
 
@@ -61,5 +62,5 @@ A 3000-bp reference and a query with one substituted base: `totalSnps = 1`, `tot
 
 ## References
 
-- [GenomeAssemblyAnalyzer.Dnadiff](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L310)
+- [GenomeAssemblyAnalyzer.Dnadiff](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L324)
 - Marcais G et al. 2018, PLoS Comput Biol 14:e1005944 (MUMmer4); mummer4/mummer `scripts/dnadiff.pl`, `src/tigr/show-coords.cc`, `show-snps.cc`, `show-diff.cc`.

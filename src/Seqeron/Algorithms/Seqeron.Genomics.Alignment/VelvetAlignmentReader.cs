@@ -58,7 +58,9 @@ public static class VelvetAlignmentReader
                 }
             }
 
-            _sorted = _array.OrderBy(c => c, Comparer<RefCoord>.Create(Compare)).ToArray();
+            // sortReferenceCoordinateTable: glibc qsort (merge sort). Under -strand_specific compareRefCoords is not a strict weak order, so the order of the table depends on the algorithm.
+            _sorted = _array.ToArray();
+            GlibcMergeSort.Sort(_sorted, Compare);
         }
 
         private int Compare(RefCoord a, RefCoord b)
@@ -169,23 +171,7 @@ public static class VelvetAlignmentReader
         }
 
         /// <summary><c>reverseComplementSequence</c>: reversed, A/C/G/T (either case) complemented, anything else becomes A.</summary>
-        private static string ReverseComplementC(string s)
-        {
-            var chars = new char[s.Length];
-            for (int i = 0; i < s.Length; i++)
-            {
-                chars[i] = s[s.Length - 1 - i] switch
-                {
-                    'A' or 'a' => 'T',
-                    'C' or 'c' => 'G',
-                    'G' or 'g' => 'C',
-                    'T' or 't' => 'A',
-                    _ => 'A',
-                };
-            }
-
-            return new string(chars);
-        }
+        private static string ReverseComplementC(string s) => SequenceExtensions.ReverseComplementAcgt(s, 'A', foldCase: true);
 
         /// <summary><c>velvetifySequence</c>: upper case ACGT, every other character N; a line end (or EOF byte) ends the string.</summary>
         private static string Velvetify(string s)
@@ -195,14 +181,14 @@ public static class VelvetAlignmentReader
             {
                 if (c is '\n' or '\r' or '￿' or 'ÿ')
                     break;
-                sb.Append(char.ToUpperInvariant(c) is 'A' or 'C' or 'G' or 'T' ? char.ToUpperInvariant(c) : 'N');
+                sb.Append(SequenceCase.ToUpperAscii(c) is 'A' or 'C' or 'G' or 'T' ? SequenceCase.ToUpperAscii(c) : 'N');
             }
 
             return sb.ToString();
         }
 
         /// <summary><c>computeSecondInPair</c> on the categories (only parity matters here): the pairs, with an unpaired odd read demoted by <paramref name="categories"/>'s caller already (the reader writes 0 for those).</summary>
-        private static List<(int, int)> SecondInPair(IReadOnlyList<int> categories)
+        internal static List<(int, int)> SecondInPair(IReadOnlyList<int> categories)
         {
             var cats = categories.ToArray();
             var second = new bool[cats.Length];
@@ -300,31 +286,70 @@ public static class VelvetAlignmentReader
         }
     }
 
-    /// <summary><c>readSAMFile</c>: <paramref name="lines"/> are the lines of the SAM file (header lines start with '@'), <paramref name="referenceHeaders"/> the FASTA header lines of the <c>-reference</c> file (no references: the reads are loaded, nothing maps), <paramref name="paired"/> = <c>-shortPaired</c> (category 1) instead of <c>-short</c>.</summary>
-    public static VelvetAlignmentReads ReadSam(IEnumerable<string> lines, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false, bool emulatePackagedMappingOverlap = false)
+    /// <summary><c>computeSecondInPair</c> on the categories of a read set: the mate pairs (read index of the first, of the second read) of the odd (paired) categories; an unpaired odd read is not part of a pair.</summary>
+    internal static List<(int, int)> PairsOfCategories(IReadOnlyList<int> categories) => Reader.SecondInPair(categories);
+
+    /// <summary>The size of the stack buffers of <c>readSAMFile</c> / <c>readBAMFile</c> (<c>char line[5000]</c>, <c>previous_seq[5000]</c>, <c>cigar[5000]</c>).</summary>
+    private const int FixedBufferSize = 5000;
+
+    /// <summary>
+    /// <c>readSAMFile</c>: <paramref name="lines"/> are the lines of the SAM file (header lines start with '@'), <paramref name="referenceHeaders"/> the FASTA header lines of the <c>-reference</c> file (no references: the reads are loaded, nothing maps),
+    /// <paramref name="paired"/> = <c>-shortPaired</c> (category 1) instead of <c>-short</c>. <paramref name="emulatePackagedFixedBuffers"/> (F1482, opt-in, default false = no limit on the line length): <c>readSAMFile</c> reads with
+    /// <c>fgets(line, 5000, file)</c>, so a record line of 4999 or more characters arrives in pieces of at most 4999 characters and every piece is parsed as a record of its own; the piece after the first has no tabs, <c>sscanf(strtok(NULL, ...))</c>
+    /// dereferences a null pointer and the real <c>velveth</c> dies with SIGSEGV. true throws <see cref="InvalidOperationException"/> at that point (and for a piece that reads as a record with a non-numeric position, whose <c>pos</c> is uninitialised in C).
+    /// </summary>
+    public static VelvetAlignmentReads ReadSam(IEnumerable<string> lines, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false, bool emulatePackagedMappingOverlap = false, bool emulatePackagedFixedBuffers = false)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(referenceHeaders);
         var reader = new Reader(referenceHeaders, paired, strandSpecific, emulatePackagedMappingOverlap);
         foreach (string raw in lines)
         {
-            if (raw.StartsWith('@'))
+            if (!emulatePackagedFixedBuffers)
+            {
+                ReadSamPiece(reader, raw, false);
                 continue;
-            // fgets keeps the line end, strtok collapses adjacent tabs
-            var t = (raw + "\n").Split('\t', StringSplitOptions.RemoveEmptyEntries);
-            if (t.Length < 4)
-                throw new FormatException("A SAM record needs at least the first four columns.");
-            if (t.Length < 10)
-                continue;   // "ignoring SAM record with too few fields"
-            string seq = t[9];
-            if (seq == "*")
-                continue;   // "ignoring SAM record with omitted SEQ field"
-            int flag = ParseCInteger(t[1]);
-            long pos = ParseCInteger(t[3]);
-            reader.Record(t[0], flag, t[2], pos, t[5], seq);
+            }
+
+            // fgets keeps the line end: the pieces of "raw\n", each of at most FixedBufferSize - 1 characters
+            string text = raw + "\n";
+            for (int start = 0; start < text.Length; start += FixedBufferSize - 1)
+                ReadSamPiece(reader, text.Substring(start, Math.Min(FixedBufferSize - 1, text.Length - start)), true);
         }
 
         return reader.Finish();
+    }
+
+    private static void ReadSamPiece(Reader reader, string raw, bool emulate)
+    {
+        if (raw.StartsWith('@'))
+            return;
+        // fgets keeps the line end, strtok collapses adjacent tabs
+        var t = (emulate ? raw : raw + "\n").Split('\t', StringSplitOptions.RemoveEmptyEntries);
+        if (t.Length < 4)
+        {
+            if (emulate)
+                throw new InvalidOperationException("The packaged velveth dies with a segmentation fault here: readSAMFile's fgets(line, 5000) split a record line of 4999 or more characters, and the next piece has no 4th tab-separated field (sscanf of a null pointer).");
+            throw new FormatException("A SAM record needs at least the first four columns.");
+        }
+
+        if (t.Length < 10)
+            return;   // "ignoring SAM record with too few fields"
+        string seq = t[9];
+        if (seq == "*")
+            return;   // "ignoring SAM record with omitted SEQ field"
+        int flag = ParseCInteger(t[1]);
+        long pos;
+        try
+        {
+            pos = ParseCInteger(t[3]);
+        }
+        catch (Exception e) when (emulate && e is FormatException or OverflowException)
+        {
+            throw new InvalidOperationException("The packaged velveth reads an uninitialised position: a piece of a split SAM line has a non-numeric 4th field.", e);
+        }
+
+        reader.Record(t[0], flag, t[2], pos, t[5], seq);
     }
 
     /// <summary>The <c>strtol(…, 0)</c> / <c>%lli</c> reading of a number: decimal, 0x hexadecimal or leading-0 octal.</summary>
@@ -344,8 +369,11 @@ public static class VelvetAlignmentReader
         return checked((int)(negative ? -v : v));
     }
 
-    /// <summary><c>readBAMFile</c>: <paramref name="bam"/> is the (BGZF compressed) BAM stream.</summary>
-    public static VelvetAlignmentReads ReadBam(Stream bam, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false, bool emulatePackagedMappingOverlap = false)
+    /// <summary>
+    /// <c>readBAMFile</c>: <paramref name="bam"/> is the (BGZF compressed) BAM stream. <paramref name="emulatePackagedFixedBuffers"/> (F1482, opt-in, default false = no limit): the record buffer grows, but <c>previous_seq[5000]</c> and
+    /// <c>cigar[5000]</c> do not; a read of 5000 or more bases or a CIGAR text of 5000 or more characters makes the fortified <c>strcpy</c> / <c>strcat</c> of the real <c>velveth</c> abort ("buffer overflow detected", SIGABRT); true throws <see cref="InvalidOperationException"/>.
+    /// </summary>
+    public static VelvetAlignmentReads ReadBam(Stream bam, IReadOnlyList<string> referenceHeaders, bool paired = false, bool strandSpecific = false, bool emulatePackagedMappingOverlap = false, bool emulatePackagedFixedBuffers = false)
     {
         ArgumentNullException.ThrowIfNull(bam);
         ArgumentNullException.ThrowIfNull(referenceHeaders);
@@ -413,7 +441,12 @@ public static class VelvetAlignmentReader
                 if ((packed & 0xf) >= ops.Length)
                     throw new FormatException("Unknown BAM CIGAR operation.");
                 cigar.Append(packed >> 4).Append(ops[(int)(packed & 0xf)]);
+                if (emulatePackagedFixedBuffers && cigar.Length >= FixedBufferSize)
+                    throw new InvalidOperationException("The packaged velveth aborts here (buffer overflow detected): the CIGAR text of a BAM record does not fit readBAMFile's cigar[5000].");
             }
+
+            if (emulatePackagedFixedBuffers && readLength >= FixedBufferSize)
+                throw new InvalidOperationException("The packaged velveth aborts here (buffer overflow detected): a BAM read of 5000 or more bases does not fit readBAMFile's previous_seq[5000].");
 
             int rawSeq = rawCigar + 4 * cigarLength;
             var seq = new StringBuilder(readLength);

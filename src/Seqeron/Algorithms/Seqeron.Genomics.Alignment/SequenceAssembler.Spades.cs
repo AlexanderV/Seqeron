@@ -8,6 +8,27 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 public sealed record SpadesSimplificationOptions
 {
+    /// <summary>
+    /// The option values of the config files that <c>spades.py</c> adds for <paramref name="mode"/> (and <c>careful_mda_mode.info</c> for <c>--sc --careful</c>); the engine-level values of the same files (tip / EC conditions, initial cleaning,
+    /// <c>final_br</c> parameters, bulge coverage) follow the <c>mode</c> argument of the assembly methods and the <c>careful</c> flag. <see cref="SpadesAssemblyMode.Default"/> and <see cref="SpadesAssemblyMode.Isolate"/>
+    /// return the SPAdes defaults (<c>isolate_mode.info</c> only includes <c>careful_mode.info</c>, which this port models as <c>careful: true</c>; the mode argument forces it).
+    /// <see cref="SpadesAssemblyMode.SingleCell"/>: <c>topology_simplif_enabled true</c>, <c>final_tc.condition { tc_lb 3.5, cb 100000, rctc 10000 }</c>, <c>final_br.enabled</c>, <c>rcc</c> (<c>coverage_gap 10</c>, <c>max_coverage_coeff 5</c>),
+    /// <c>cbr</c> and <c>her</c> (<c>unreliability_threshold 0.2</c>) enabled; with <paramref name="careful"/> <c>final_tc</c>, <c>final_br</c> and <c>cbr</c> are switched off again (<c>careful_mda_mode.info</c> has no <c>rcc</c> block: the component remover stays on).
+    /// </summary>
+    public static SpadesSimplificationOptions ForMode(SpadesAssemblyMode mode, bool careful = false)
+    {
+        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown assembly mode.");
+        if (mode != SpadesAssemblyMode.SingleCell) return new SpadesSimplificationOptions();
+        var mda = new SpadesSimplificationOptions
+        {
+            Topology = new SpadesTopologyOptions(), HiddenEcRemover = true, HiddenEcUnreliabilityThreshold = 0.2,
+            RelativeCoverageComponentRemover = true, RelativeCoverageComponentGap = 10.0, RelativeCoverageComponentMaxCoverageCoefficient = 5.0,
+        };
+        return careful
+            ? mda
+            : mda with { FinalTipClipperCondition = "{ tc_lb 3.5, cb 100000, rctc 10000 }", FinalBulgeRemover = true, ComplexBulgeRemover = true };
+    }
+
     /// <summary><c>simp.br.parallel</c> (true by default): the buffered <c>omnigraph::ParallelBulgeRemover</c>; false = the sequential <c>BulgeRemover</c>.</summary>
     public bool ParallelBulgeRemover { get; init; } = true;
 
@@ -218,30 +239,45 @@ public static partial class SequenceAssembler
     /// Implementation-defined orders of the reference (<c>std::sort</c> ties, hash order, edge ids) are fixed to (key, edge id).</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>
-    /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>).</param>
+    /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>); <c>null</c> = <c>-k auto</c>, the default of <c>spades.py</c> (<see cref="SpadesAutoKSizes"/> of the estimated read length, <see cref="SpadesEstimatedReadLength"/>; an explicit list is used as given, <see cref="SpadesDriverKSizes"/> applies the <c>k &lt; read length</c> rule of the driver).</param>
     /// <param name="coverageBound">Detected erroneous-connection coverage bound (<c>cb auto</c>/<c>icb auto</c>); <c>null</c> (default) = fitted by the k-mer coverage model per k, 0 = "model did not converge".</param>
     /// <param name="meanCoverage">Detected mean coverage; init cleaning runs only when ≥ 10 (<c>init_clean.activation_cov</c>); <c>null</c> (default) = the model's mean when it converged, otherwise 0.</param>
     /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; <c>correct_mismatches</c> is the separate <c>MismatchCorrection</c> stage).</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped from the result (0 = keep all edges, SPAdes' simplified contigs).</param>
     /// <param name="options">Further <c>simplification.info</c> options (parallel bulge remover, self-conjugate disruptor, coverage threshold); <c>null</c> = SPAdes defaults.</param>
     /// <param name="additionalPairedLibraries">Further paired-end libraries (<c>--pe2</c>, <c>--pe3</c>, ...), processed after <paramref name="pairedLibrary"/> in order: <c>GapClosing::run</c> loops over the libraries, clearing the tip paired index per library.</param>
+    /// <param name="mode"><c>--sc</c> / <c>--isolate</c> (<see cref="SpadesAssemblyMode"/>): the config files of the mode (<see cref="SpadesSimplificationOptions.ForMode"/> for the option values when <paramref name="options"/> is null; <c>--isolate</c> is <paramref name="careful"/>'s configuration and rejects <c>careful: true</c> like <c>spades.py</c>).</param>
+    /// <param name="coverageCutoff"><c>--cov-cutoff</c> (<see cref="SpadesCoverageCutoff"/>): <c>null</c> keeps <paramref name="options"/>' <see cref="SpadesSimplificationOptions.UseCoverageThreshold"/>; <c>off</c> / <c>auto</c> / a value override it.</param>
     /// <param name="pairedLibrary">A paired-end library over <paramref name="reads"/> (consecutive mates, or explicit pairs): activates the SPAdes <c>GapClosing</c> stage
     /// (<see cref="SpadesSimplificationOptions.GapCloser"/>: <c>early_gapcloser</c> before the initial cleaning and <c>late_gapcloser</c> after the simplification of every k); <c>null</c> = no
     /// paired library, the stage skips itself ("No paired-end libraries exist, skipping gap closer"). With a paired library and an enabled gap closer the early tip clipper stays off (<c>construction.cpp</c>: <c>!gap_closer_enable</c>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     public static AssemblyResult AssembleDeBruijnSpades(
-        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, double? coverageBound = null, double? meanCoverage = null,
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
-        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null)
-        => AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries).Result;
+        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        => AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
 
     private static (AssemblyResult Result, SpadesRun? Run) AssembleSpadesCore(
-        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage,
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage,
         bool careful, int minContigLength, SpadesSimplificationOptions? options, SpadesPairedLibrary? pairedLibrary,
-        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries)
+        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
     {
-        ArgumentNullException.ThrowIfNull(kSizes);
+        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown assembly mode.");
+        if (mode == SpadesAssemblyMode.Isolate)
+        {
+            if (careful) throw new ArgumentException("spades.py: you cannot specify --mismatch-correction or --careful in isolate mode (isolate_mode.info already is careful_mode.info).", nameof(careful));
+            careful = true;
+        }
+
+        options = ResolveSpadesOptions(options, mode, coverageCutoff, careful);
+        if (kSizes == null)
+        {
+            if (reads == null || reads.Count == 0) return (new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), null);
+            kSizes = ResolveSpadesKSizes(null, reads, CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads.Count), mode);
+        }
+
         if (kSizes.Count == 0)
             throw new ArgumentOutOfRangeException(nameof(kSizes), "At least one k size is required.");
         for (int i = 0; i < kSizes.Count; i++)
@@ -255,7 +291,6 @@ public static partial class SequenceAssembler
         if (coverageBound.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(coverageBound.Value);
         if (meanCoverage.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(meanCoverage.Value);
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
-        options ??= new SpadesSimplificationOptions();
         ArgumentNullException.ThrowIfNull(options.GapCloser);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.KmerIndexSegments, 1);
         if (options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex && kSizes[^1] > 127)
@@ -349,7 +384,7 @@ public static partial class SequenceAssembler
         foreach (string? read in reads)
             folded.Add(read == null ? string.Empty : FoldToAcgt(read));
 
-        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries);
+        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode);
         var contigs = run.Contigs;
 
         var kept = contigs.Where(c => c.Length >= minContigLength)
@@ -368,9 +403,9 @@ public static partial class SequenceAssembler
     /// </summary>
     private static SpadesRun RunSpadesIterations(
         IReadOnlyList<string> folded, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage, bool careful,
-        SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries)
+        SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default)
     {
-        var cfg = SpadesConfig.Create(careful, options);
+        var cfg = SpadesConfig.Create(careful, options, mode);
         var readPairs = BuildSpadesReadPairs(folded, libraries);
         var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
         int readLength = folded.Max(r => r.Length);
@@ -383,7 +418,8 @@ public static partial class SequenceAssembler
             bool last = i == kSizes.Count - 1;
             var counts = CountCanonicalKPlusOneMers(folded, kSizes[i]);
             double ecBound = coverageBound ?? 0, mean = meanCoverage ?? 0, trusted = 0;
-            if (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold)
+            // uneven_depth (--sc, mode mda): the threshold finder works on the graph (below); no coverage model, estimated mean and trusted bound stay 0
+            if (mode != SpadesAssemblyMode.SingleCell && (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold))
             {
                 var fit = FitSpadesKmerCoverageModel(BuildSpadesHistogram(counts), 0.05, 0.999, options.UseCoverageThreshold,
                     options.CoverageThreshold, averageReadLength, readLength, kSizes[i]);
@@ -400,6 +436,7 @@ public static partial class SequenceAssembler
             int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
             graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound,
                 options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0);
+            if (mode == SpadesAssemblyMode.SingleCell && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK);
             if (options.CorrectMismatches && (!driver || last))
                 graph.CorrectMismatches(folded);
@@ -435,15 +472,56 @@ public static partial class SequenceAssembler
         return counts;
     }
 
-    /// <summary><c>simplification.info</c> defaults (and the <c>careful_mode.info</c> overrides).</summary>
+    /// <summary>
+    /// <c>simplification.info</c> defaults with the config layers of <c>spades_iteration_stage.add_configs</c> applied in order: the mode file (<c>mda_mode.info</c> for <c>--sc</c>, <c>isolate_mode.info</c> = <c>careful_mode.info</c> for
+    /// <c>--isolate</c>) and then <c>careful_mode.info</c> / <c>careful_mda_mode.info</c> for <c>--careful</c>.
+    /// </summary>
+    /// <param name="TipConditions"><c>tc.condition</c> as (length coefficient of <c>tc_lb</c>, coverage bound or <c>null</c> = auto, <c>rctc</c> or <c>null</c>) clauses.</param>
+    /// <param name="EcTipCoefficient"><c>ec.condition</c>: <c>to_ec_lb c</c> (max EC length 2 · tip length(c) − 1) when non-null, else <c>ec_lb</c> of <paramref name="EcLengthBonus"/> (max EC length k + bonus).</param>
+    /// <param name="InitTipClipper"><c>init_clean.tip_condition</c> non-empty (<c>{ tc_lb 3.5, cb auto }</c>).</param>
+    /// <param name="InitEcRemover"><c>init_clean.ec_condition</c> non-empty (<c>{ ec_lb 10, cb 2.0 }</c>).</param>
+    /// <param name="FinalBrMaxCoverage"><c>final_br.max_coverage</c>.</param>
+    /// <param name="FinalBrRelativeCoverage"><c>final_br.max_relative_coverage</c>.</param>
     private sealed record SpadesConfig(
         double BrLengthCoefficient, int BrAdditive, double BrMaxCoverage, double BrRelativeCoverage, int BrMaxDelta,
         double BrRelativeDelta, int BrMaxEdges, int BrDijkstraLimit, bool InitEarlyOnly, double InitActivation, bool InitIer,
         SpadesSimplificationOptions Options)
     {
-        public static SpadesConfig Create(bool careful, SpadesSimplificationOptions options) => careful
-            ? new SpadesConfig(3.0, 100, 1000.0, 0.5, 3, 0.1, 1000, 3000, true, -1.0, false, options)
-            : new SpadesConfig(3.0, 100, 1000.0, 1.1, 3, 0.1, 1000, 3000, false, 10.0, true, options);
+        public (double Coefficient, double? CoverageBound, double? RelativeCoverage)[] TipConditions { get; init; } = DefaultTipConditions;
+        public double? EcTipCoefficient { get; init; } = 5.0;
+        public int EcLengthBonus { get; init; }
+        public bool InitTipClipper { get; init; } = true;
+        public bool InitEcRemover { get; init; } = true;
+        public double FinalBrMaxCoverage { get; init; } = 1000.0;
+        public double FinalBrRelativeCoverage { get; init; } = 1.1;
+
+        private static readonly (double, double?, double?)[] DefaultTipConditions = { (3.5, 1000000.0, 2.0), (10.0, null, null) };
+
+        public static SpadesConfig Create(bool careful, SpadesSimplificationOptions options, SpadesAssemblyMode mode = SpadesAssemblyMode.Default)
+        {
+            // isolate_mode.info = careful_mode.info (+ `mode isolate`, which changes nothing in the stages ported here: F1393)
+            if (mode == SpadesAssemblyMode.Isolate) careful = true;
+            var baseConfig = new SpadesConfig(3.0, 100, 1000.0, 1.1, 3, 0.1, 1000, 3000, false, 10.0, true, options);
+            if (mode == SpadesAssemblyMode.SingleCell)
+            {
+                // mda_mode.info: tc.condition one clause, ec.condition { ec_lb 30, icb auto }, final_br of its own (max_coverage 1e6, max_relative_coverage 1e5), init_clean: activation_cov -1, ier off, no tip / ec condition
+                baseConfig = baseConfig with
+                {
+                    InitActivation = -1.0, InitIer = false, InitTipClipper = false, InitEcRemover = false,
+                    TipConditions = new (double, double?, double?)[] { (3.5, 1000000.0, 2.0) },
+                    EcTipCoefficient = null, EcLengthBonus = 30,
+                    FinalBrMaxCoverage = 1000000.0, FinalBrRelativeCoverage = 100000.0,
+                };
+                // careful_mda_mode.info: br.max_relative_coverage 1.1 (as the base), init_clean early_it_only (activation -1, no ier, no conditions)
+                if (careful) baseConfig = baseConfig with { InitEarlyOnly = true };
+                return baseConfig;
+            }
+
+            // careful_mode.info: br.max_relative_coverage 0.5, init_clean early_it_only true, activation_cov -1, ier off, tip_condition "" and ec_condition "" (no initial tip clipper / EC remover, F1391)
+            return careful
+                ? baseConfig with { BrRelativeCoverage = 0.5, InitEarlyOnly = true, InitActivation = -1.0, InitIer = false, InitTipClipper = false, InitEcRemover = false }
+                : baseConfig;
+        }
     }
 
     private const double SpadesEps = 1e-10;
@@ -600,6 +678,59 @@ public static partial class SequenceAssembler
         public IEnumerable<int> EdgeIds => _edges.Keys.OrderBy(x => x);
         private bool Exists(int e) => _edges.ContainsKey(e);
 
+        /// <summary>
+        /// <c>GenomicInfoFiller::run</c> for <c>uneven_depth</c> (<c>mode mda</c>, i.e. <c>--sc</c>): <c>ErroneousConnectionThresholdFinder</c> (<c>ec_threshold_finder.hpp</c>) instead of the k-mer coverage model.
+        /// The histogram counts (by integer coverage) the edges of at most k + 1 (k-mer) length whose start has at least two outgoing and whose end at least two incoming edges, except
+        /// the two-edge bulge pattern <c>(v1[0] == v2[0] &amp;&amp; v1[1] == v2[1]) || v1[0] == v2[1]</c> (the reference's own expression, the second operand is a typo of the author; edges in id order);
+        /// the threshold is the first bucket position at which at least half of the bucket-wide weight windows rise (bucket width <c>(size_t)(0.3 * average + 5)</c>, <c>weight</c> triangular), else 0.1 of the average
+        /// edge coverage; the bound is <c>min(average, threshold)</c>. The estimated mean coverage and the trusted bound stay 0 (<c>--cov-cutoff</c> has no effect).
+        /// </summary>
+        public double UnevenDepthEcBound()
+        {
+            double cov = 0, length = 0;
+            foreach (int e in EdgeIds)
+            {
+                double l = Length(e);
+                cov += Cov(e) * l;
+                length += l;
+            }
+
+            double avg = length == 0 ? 0 : cov / length;
+            var hist = new SortedDictionary<long, long>();
+            foreach (int e in EdgeIds)
+            {
+                if (Length(e) > _k + 1) continue;
+                var v1 = Outs(St(e));
+                var v2 = Ins(En(e));
+                if (v1.Count < 2 || v2.Count < 2) continue;
+                bool eq = v1.Count == 2 && v2.Count == 2 && ((v1[0] == v2[0] && v1[1] == v2[1]) || v1[0] == v2[1]);
+                if (eq) continue;
+                long key = (long)Cov(e);
+                hist[key] = hist.GetValueOrDefault(key) + 1;
+            }
+
+            long bucket = (long)(0.3 * avg + 5);
+            long size = hist.Count != 0 ? hist.Keys.Max() + 1 : 0;
+            long Value(long arg) => hist.GetValueOrDefault(arg);
+            double Weight(long val)
+            {
+                double r = 0;
+                for (long i = 0; i < bucket && val + i < hist.Count; i++) r += Value(val + i) * Math.Min(i + 1, bucket - i);
+                return r;
+            }
+
+            double threshold = 0.1 * avg;
+            long cnt = 0;
+            for (long i = 1; i + bucket < size; i++)
+            {
+                if (Weight(i) > Weight(i - 1)) cnt++;
+                if (i > bucket && Weight(i - bucket) > Weight(i - bucket - 1)) cnt--;
+                if (2 * cnt >= bucket) { threshold = i; break; }
+            }
+
+            return Math.Min(avg, threshold);
+        }
+
         /// <summary>The first edge of every pair with its id, ascending by id (for tests of the numbering).</summary>
         public List<(int Id, string Seq)> InitialEdges()
             => _edges.Values.Where(e => e.Id <= e.Conj).OrderBy(e => e.Id).Select(e => (e.Id, e.Seq)).ToList();
@@ -706,7 +837,7 @@ public static partial class SequenceAssembler
             return result;
         }
 
-        private static char Comp(char c) => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' };
+        private static char Comp(char c) => SequenceExtensions.ComplementAcgt(c, 'A');
 
         // ------------------------------------------------------------ construction
         public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null, int kmerIndexSegments = 0)
@@ -1814,8 +1945,8 @@ public static partial class SequenceAssembler
             Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && SpadesLe(Cov(e), 1.0))).Run(true);
             if (initial)
             {
-                Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), ecBound, null))).Run(true);
-                Track(new EcRemover(this, k + 10, 2.0, false)).Run(true);
+                if (cfg.InitTipClipper) Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), ecBound, null))).Run(true);
+                if (cfg.InitEcRemover) Track(new EcRemover(this, k + 10, 2.0, false)).Run(true);
                 if (cfg.InitIer)
                 {
                     int ml = Math.Max(rl, 0);
@@ -1826,10 +1957,10 @@ public static partial class SequenceAssembler
             DetachAll();
             if (gapCloser is { } mid && mid.Options.BeforeSimplify)
                 CloseGaps(mid.Options, mid.Library);            // early_gapcloser (between RawSimplification and Simplification)
-            var tc = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
+            var tc = Track(new TipClipper(this, cfg.TipConditions.Select(c => (SpadesMaxTipLength(rl, k, c.Coefficient), c.CoverageBound ?? ecBound, c.RelativeCoverage)).ToArray()));
             var deadEnd = NewDeadEndClipper(cfg.Options.DeadEndCondition, rl, ecBound);
             var br = Track(NewBulgeRemover(cfg));
-            var ec = Track(new EcRemover(this, 2 * SpadesMaxTipLength(rl, k, 5.0) - 1, ecBound, true));
+            var ec = Track(new EcRemover(this, cfg.EcTipCoefficient is { } ecCoeff ? 2 * SpadesMaxTipLength(rl, k, ecCoeff) - 1 : k + cfg.EcLengthBonus, ecBound, true));
             int Composite(bool primary, double progress) => tc.Run(primary, progress) + (deadEnd?.Run(primary, progress) ?? 0) + br.Run(primary, progress) + ec.Run(primary, progress);
 
             for (int i = 0; i < 10; i++)
@@ -1858,12 +1989,13 @@ public static partial class SequenceAssembler
             }
 
             var cbr = cfg.Options.ComplexBulgeRemover ? NewComplexBulgeRemover(cfg.Options) : null;
-            var tc2 = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
+            var tc2 = Track(new TipClipper(this, cfg.TipConditions.Select(c => (SpadesMaxTipLength(rl, k, c.Coefficient), c.CoverageBound ?? ecBound, c.RelativeCoverage)).ToArray()));
             var finalTc = NewStringTipClipper(cfg.Options.FinalTipClipperCondition, rl, ecBound);
             var br2 = Track(NewBulgeRemover(cfg));
             // final_br / subspecies_br are separate configuration blocks: their parameters are the simplification.info defaults even under --careful
             var plain = SpadesConfig.Create(false, cfg.Options);
-            var finalBr = cfg.Options.FinalBulgeRemover ? Track(NewBulgeRemover(plain)) : null;
+            var finalConfig = plain with { BrMaxCoverage = cfg.FinalBrMaxCoverage, BrRelativeCoverage = cfg.FinalBrRelativeCoverage };
+            var finalBr = cfg.Options.FinalBulgeRemover ? Track(NewBulgeRemover(finalConfig)) : null;
             var subspeciesBr = cfg.Options.SubspeciesBulgeRemover ? Track(NewBulgeRemover(plain)) : null;
             var lcer = cfg.Options.LowCoverageEdgeRemover && rl > k
                 ? Track(NewLowCoverageEdgeRemover(cfg.Options.LowCoverageEdgeThreshold * (rl - k) / rl))

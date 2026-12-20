@@ -25,3 +25,10 @@ Source: `docs/Validation/review-2026-09/B10.md` "Cross-batch dedup requests" and
    find_edit_end_positions, frequent_kmers_with_mismatches, frequent_kmers_with_mismatches_and_revcomp, alignment_statistics, format_alignment,
    damerau_levenshtein_distance, semi_global_align, multiple_align, find_best_match, local_align, edit_alignment}.mcp.json`: the `#L` anchor no longer contains the method.
    Use `scripts/docs/sync_assembly_docref.py` (B10 script, reuses `sync_moltools_docref.py`) as the model: `--check` reports drift, `--fix` rewrites.
+
+## R16-WP1 additions (2026-12-16, verified at HEAD; B10 does not edit these files)
+
+7. **`Alignment/ApproximateMatcher.cs` ASCII folds (defect, 12 call sites).** Lines 62, 63, 151, 152, 225, 226, 251, 252, 298, 299, 1093, 1094 call
+   `ToUpperInvariant` on sequence characters (same class as item 1: U+017F reads as `S`, U+212A Kelvin sign). Replace with `SequenceCase.ToUpperAscii`; one differential test per site.
+8. **`Chromosome/ChromosomeAnalyzer.cs` folds (chromosome batch, 10 sites).** Lines 432, 442, 576, 767, 828, 889, 1085, 1166, 1320, 1378: `ToUpperInvariant` on sequences, same fix.
+

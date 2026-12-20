@@ -13,6 +13,8 @@ Single-cluster oracle (the multi-cluster fusion paths are covered by invariants 
 Usage: nucmer_extend_oracle.py gen   -> writes nucmer_extend_oracle.jsonl, delta_filter_oracle.jsonl next to this file
 """
 import ctypes, json, math, os, random, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from libstdcxx_sort import std_sort  # noqa: E402
 
 MIN = -(1 << 63)
 DELETE, INSERT, MATCH, START, NONE = 0, 1, 2, 3, 4
@@ -428,8 +430,12 @@ def delta_filter(aligns, opt):
         nodes = sorted({e['a']['ref' if side == 'R' else 'qry'] for e in es})
         for nid in nodes:
             edg = [e for e in es if e['a']['ref' if side == 'R' else 'qry'] == nid and e['good']]
-            # std::sort (lo asc, then ScoreLocal(len,idy) desc); stable for full ties
-            edg = sorted(edg, key=lambda e: (e[lo], -score_local(0, e[hi] - e[lo] + 1, 0, 0, e['idy'], 0)))
+            # std::sort (EdgeletQCmp_t / EdgeletRCmp_t: lo asc, then ScoreLocal(len,idy) desc): libstdc++ introsort for full ties
+            def _before(x, y):
+                if x[lo] != y[lo]:
+                    return x[lo] < y[lo]
+                return score_local(0, x[hi] - x[lo] + 1, 0, 0, x['idy'], 0) > score_local(0, y[hi] - y[lo] + 1, 0, 0, y['idy'], 0)
+            std_sort(edg, _before)
             n = len(edg)
             lis = [dict(used=False, a=None, score=0, diff=0, frm=-1) for _ in range(n)]
             allbest = []

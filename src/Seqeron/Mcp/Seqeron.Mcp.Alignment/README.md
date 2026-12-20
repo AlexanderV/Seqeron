@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **73 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **77 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (72)
+## Tools (77)
 
 | Tool | Description |
 |------|-------------|
@@ -27,6 +27,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `fit_spades_coverage_model` | SPAdes `KMerCoverageModel::Fit` / `GenomicInfoFiller`: EM fit of the (k+1)-mer coverage histogram (Nelder-Mead M step) giving ec_bound, mean coverage, low threshold, genome size. |
 | `correct_reads_bayes_hammer` | SPAdes BayesHammer read error correction (k = 21 quality-aware k-mer statistics, Hamming components, Bayesian subclustering, solid k-mer expansion, best-first correction; reads without a solid k-mer are dropped); `assemble_de_bruijn_spades` `bayesHammer` runs it before the assembly. |
 | `estimate_spades_pair_info` | SPAdes `PairInfoCount` stage on the final assembly graph: per paired-end library the mates are mapped on the edges (`BasicSequenceMapper`), the insert size is estimated from the pairs on one edge of length >= max(`min_edge_length_for_is_count`, N50) (mean/deviation, median/MAD, 80 % interval, histogram = `final.lib_data`) and the raw paired index (`LatePairedIndexFiller`, `raw_filter_threshold`, conjugate points) is returned; verified against the insert size block of real spades 3.15.5. |
+| `estimate_spades_distances` | SPAdes `DistanceEstimation` on the result of `estimate_spades_pair_info`: clustered paired index over graph path lengths, `PairInfoImprover`, and the scaffolding index (`SmoothingDistanceEstimator`). |
+| `estimate_spades_paths` | SPAdes `RepeatResolution` (PathExtend) on the result of `estimate_spades_distances`: `SimpleExtender` / `ScaffoldingPathExtender` per library, overlap removal, polishing, `contigs.fasta` and `scaffolds.fasta` (opt-in; incl. high-quality mate-pairs). |
 | `resolve_repeats_with_read_pairs` | Velvet Pebble read-pair repeat resolution on the de Bruijn graph (unique unitigs joined through repeats; single-read connections, `-scaffolding` N jumps, two libraries incl. mate-pair/same-strand orientation, optional pre-cleaning). |
 | `resolve_repeats_with_long_reads` | Velvet Rock Band long-read repeat resolution (`readCoherentGraph`: long reads tracked along unitigs, unique nodes joined through repeats; `-long_cov_cutoff`, optional pre-cleaning). |
 | `assemble_olc` | Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds,… |
@@ -92,4 +94,5 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `string_graph_stats` | SGA `SGGraphStatsVisitor`: vertices, edges, islands, tips, branching and simple vertices of a string graph. |
 | `process_sga_string_graph` | SGA ASQG load + `SGIdenticalRemoveVisitor` / `SGContainRemoveVisitor` with remodelling (`remodelVertexForExcision`, `computeRequiredOverlaps`). |
 | `process_sga_asqg` | Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): |
+| `assemble_sga_asqg` | The whole of `sga assemble` 0.10.15 on ASQG text from `sga overlap` (containment rounds, simplify, trim, smoothing, contig renaming; `hashOrder` follows the real program's vertex order). |
 | `sga_filter_reads` | `sga filter`: duplicate / substring removal, rare k-mer filter (k 27, x 3), optional homopolymer and low-complexity checks over the read set's FM-index; pass and discard FASTA. |

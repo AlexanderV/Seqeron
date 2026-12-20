@@ -18,7 +18,7 @@ MUMmer 4 promer alignment of assembly 2 (query) against assembly 1 (reference) i
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L169](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L169)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L170](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L170)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md) section 6.7
 
 ## Input Schema
@@ -56,6 +56,6 @@ MUMmer 4 promer alignment of assembly 2 (query) against assembly 1 (reference) i
 
 ## References
 
-- [GenomeAssemblyAnalyzer.PromerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L169)
+- [GenomeAssemblyAnalyzer.PromerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L170)
 - Sources: mummer4 `scripts/promer.pl`, `src/tigr/postpro.cc`, `src/tigr/mgaps_main.cc`, `include/mummer/sw_align.hh`, `include/mummer/sw_alignscore.hh`, `src/essaMEM/mummer.cpp`; oracle `tools/review/oracles/B10/promer_oracle.py` (160 cases).
 - [nucmer_align_assemblies](nucmer_align_assemblies.md), [promer_prepro](promer_prepro.md)

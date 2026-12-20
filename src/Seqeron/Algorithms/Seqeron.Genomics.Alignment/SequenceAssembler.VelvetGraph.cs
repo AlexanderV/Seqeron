@@ -1091,7 +1091,7 @@ public static partial class SequenceAssembler
 
         // ------------------------------------------------------------------------------------------------ export
 
-        private static char Complement(char c) => c is 'A' or 'C' or 'G' or 'T' ? SequenceExtensions.GetComplementBase(c) : c;
+        private static char Complement(char c) => SequenceExtensions.ComplementAcgt(c);
 
         /// <summary>
         /// The spelling of a node: position j of the first k-mer's prefix (j &lt; length) is the complement of the twin descriptor read backwards, the last
