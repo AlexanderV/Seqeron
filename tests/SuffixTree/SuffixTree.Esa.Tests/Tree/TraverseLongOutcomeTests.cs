@@ -365,3 +365,33 @@ public class TraverseLongOutcomeTests
         Assert.That(WideTraversal.MaxOpenFrames, Is.EqualTo(1 << 24));
     }
 }
+
+/// <summary>Work package S2.18, row T14 (b), reported and bounded loosely: the ranks of the suffix array that the scans for the leftmost occurrences read, per leaf, for texts of random letters, of a genome-like composition and of repeats.</summary>
+[TestFixture]
+public class TraverseLongScanTests
+{
+    [Test]
+    public void TheScansOfTheLeftmostOccurrences_ReadAFewTensOfRanksPerLeaf_AtMost()
+    {
+        var rows = new List<string>();
+        foreach ((string name, string text) in new[]
+        {
+            ("dna 200,000", StringFamilies.RandomDna(200_000, 41)),
+            ("random 2 letters 100,000", StringFamilies.Random(100_000, 2, 42)),
+            ("genome-like 200,000", TraverseLongTests.GenomeLike(200_000, 43)),
+            ("repeats of period 97, 100,000", StringFamilies.Periodic(100_000, 97, 44)),
+            ("a^100,000", new string('a', 100_000)),
+            ("(ab)^50,000", StringFamilies.AbRepeat(100_000)),
+            ("(a^100 b)*, 100,000", StringFamilies.AkB(100_000, 100)),
+        })
+        {
+            EsaIndex index = EsaIndex.Build(text);
+            WideTraversalReport report = index.TraverseLong(new LongStatsVisitor(new EventStats(index.TextLength)));
+            double perLeaf = report.ScannedRanks / (double)report.Leaves;
+            rows.Add($"{name}: {report.ScannedRanks:N0} ranks scanned for {report.Leaves:N0} leaves = {perLeaf:F1} a leaf, {report.PeakOpenFrames} open frames");
+            Assert.That(perLeaf, Is.LessThan(60), name);
+        }
+
+        TestContext.Out.WriteLine("T14 (b): " + string.Join("; ", rows));
+    }
+}
