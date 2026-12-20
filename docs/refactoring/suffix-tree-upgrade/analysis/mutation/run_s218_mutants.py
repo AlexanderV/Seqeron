@@ -3,7 +3,7 @@
 and the adapter), each run against the tests of the package. The method of S2.17 (analysis/mutation/run_s217_mutants.py): a worktree of the commit under test (made by the caller: `git worktree add --detach DIR COMMIT`), built once; for every mutant the
 text of one source file is replaced (the old text must occur exactly once), the test project is built (a build error is NOT a kill: the mutant is reported BUILD-FAIL and fixed), the tests run (`dotnet test --no-build --filter`), the file is restored.
 A mutant is KILLED when a test fails (or the run hangs past the timeout); it SURVIVES when every test passes. The equivalent mutants are argued in EQUIVALENT below; a survivor that is not argued is NOT MET.
-usage: python3 -I run_s218_mutants.py --worktree DIR --out table.tsv [--only W01,W02] [--timeout 600]
+usage: python3 -I run_s218_mutants.py --worktree DIR --out table.tsv [--only W01,W02] [--timeout 180]
 the table: id, what, file, result (killed / SURVIVED / equivalent-survived / BUILD-FAIL / APPLY-FAIL), the first failing test, seconds."""
 import os
 import re
@@ -19,7 +19,7 @@ IDX = ESA + 'EsaIndex.TraverseLong.cs'
 TREE = ESA + 'EsaSuffixTree.Diagnostics.cs'
 PROJECT = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
 # stage 1: the classes of the package (about 25 s); stage 2, only for a mutant that survives stage 1: the wider set of the traversal and the views
-FILTER = 'FullyQualifiedName~TraverseLongTests|FullyQualifiedName~TraverseLongOutcomeTests|FullyQualifiedName~TraverseGeneratedSelfTests|FullyQualifiedName~SaViewMinOfTests|FullyQualifiedName~TraverseGoldenTests'
+FILTER = 'FullyQualifiedName~TraverseLong|FullyQualifiedName~TraverseGeneratedSelfTests|FullyQualifiedName~SaViewMinOfTests|FullyQualifiedName~TraverseGoldenTests'
 FILTER2 = 'FullyQualifiedName~Esa.Tests.Views|FullyQualifiedName~WideIndexTests|FullyQualifiedName~EsaTraverseTests|FullyQualifiedName~SesaReaderIsolationTests|FullyQualifiedName~Esa.Tests.Api|FullyQualifiedName~Esa.Tests.Navigation'
 
 MUTANTS = [
@@ -148,11 +148,18 @@ EQUIVALENT = {}
 
 
 def sh(cmd, cwd, timeout):
+    """runs a command in a session of its own and, on a timeout, kills the whole session: a mutant that makes the walk loop forever leaves a test host that `dotnet test` does not stop, and it would go on burning a core for the rest of the audit"""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
-        return p.returncode, p.stdout + p.stderr
-    except subprocess.TimeoutExpired as e:
-        return -9, (e.stdout or b'').decode() if isinstance(e.stdout, bytes) else (e.stdout or '')
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, out
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, 9)
+        except ProcessLookupError:
+            pass
+        out, _ = p.communicate()
+        return -9, out or ''
 
 
 def main(argv):
@@ -162,7 +169,7 @@ def main(argv):
         return 2
     wt, out = opt['--worktree'], opt['--out']
     only = set(opt['--only'].split(',')) if '--only' in opt else None
-    timeout = int(opt.get('--timeout', '600'))
+    timeout = int(opt.get('--timeout', '180'))
     env_build = ['dotnet', 'build', PROJECT, '-c', 'Release', '--nologo', '-p:NuGetAudit=false', '-p:RunAnalyzers=false', '-p:EnforceCodeStyleInBuild=false']
     rc, text = sh(env_build, wt, 1800)
     if rc != 0:

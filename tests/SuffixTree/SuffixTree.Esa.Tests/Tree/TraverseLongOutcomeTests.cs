@@ -405,7 +405,7 @@ public class TraverseLongScanTests
 [TestFixture]
 public class TraverseLongRereadTests
 {
-    private sealed class Rereading(IWideCells inner, Func<long, long, int, long?> inject) : IWideCells
+    private sealed class Rereading(IWideCells inner, Func<long, long, int, long?> inject, List<string>? events = null, Dictionary<(long, long), int>? atSecondRead = null) : IWideCells
     {
         private readonly Dictionary<(long, long), int> _reads = [];
 
@@ -415,16 +415,17 @@ public class TraverseLongRereadTests
         {
             long truth = inner.Next(k, rb);
             _reads[(k, rb)] = _reads.GetValueOrDefault((k, rb)) + 1;
+            if (events is not null && atSecondRead is not null && _reads[(k, rb)] == 2) atSecondRead[(k, rb)] = events.Count; // the events that the walk has reported when it reads the l-index again
             return inject(k, rb, _reads[(k, rb)]) ?? truth;
         }
 
         public long Depth(long first) => inner.Depth(first);
     }
 
-    private static (List<string> Events, Exception? Error) Run(EsaIndex index, IWideCells cells, int maxOpenFrames = WideTraversal.MaxOpenFrames)
+    private static (List<string> Events, Exception? Error) Run(EsaIndex index, Func<List<string>, IWideCells> cellsOf, int maxOpenFrames = WideTraversal.MaxOpenFrames)
     {
-        var recorder = new TraverseRecorder();
         var events = new List<string>();
+        IWideCells cells = cellsOf(events);
         try
         {
             WideTraversal.Run(index.TextLength, PosSource.Of(index.Sa), cells, new EsaLetters(index.TextView), mapped: true, new LongTextVisitor(events), maxOpenFrames);
@@ -432,10 +433,11 @@ public class TraverseLongRereadTests
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException)
         {
-            _ = recorder;
             return (events, e);
         }
     }
+
+    private static (List<string> Events, Exception? Error) Run(EsaIndex index, IWideCells cells, int maxOpenFrames = WideTraversal.MaxOpenFrames) => Run(index, _ => cells, maxOpenFrames);
 
     private sealed class LongTextVisitor(List<string> events) : IWideTreeVisitor
     {
@@ -456,9 +458,10 @@ public class TraverseLongRereadTests
             var cells = new ChildTableCells(index.Child, index.Lcp);
             (List<string> clean, Exception? none) = Run(index, cells);
             Assert.That(none, Is.Null);
-            // the l-indices that the walk reads, found by a run that records them
+            // the l-indices that the walk reads, found by a run that records them, and the number of events that the walk has reported when it reads each of them the second time
             var seen = new List<(long K, long Rb)>();
-            Run(index, new Rereading(cells, (k, rb, read) => { if (read == 1) seen.Add((k, rb)); return null; }));
+            var atSecondRead = new Dictionary<(long, long), int>();
+            Run(index, events => new Rereading(cells, (k, rb, read) => { if (read == 1) seen.Add((k, rb)); return null; }, events, atSecondRead));
             long n = index.TextLength;
             foreach ((long k, long rb) in seen)
                 foreach (long value in new[] { -1L, 0L, 1L, k - 1, k, k + 1, rb - 1, rb, rb + 1, n + 1, n + 7 })
@@ -470,6 +473,7 @@ public class TraverseLongRereadTests
                     {
                         mustRefuse++;
                         Assert.That(error, Is.TypeOf<InvalidDataException>(), $"{text}: the second read of Next({k}, {rb}) gave {value}, which cannot be an l-index of that interval: the walk must refuse it");
+                        Assert.That(events, Is.EqualTo(clean.Take(atSecondRead[(k, rb)])), $"{text}: the second read of Next({k}, {rb}) gave {value}: the walk refuses it where it reads it, before the next child is entered");
                     }
                     else
                     {
