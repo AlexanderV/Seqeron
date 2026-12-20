@@ -679,4 +679,4 @@ public record ContrafoldPairDto(int Left, int Right, double Probability);
 public record ContrafoldPredictResultDto(string Mode, string Output, string Sequence, string? Structure, ContrafoldPairDto[]? Pairs);
 
 /// <summary>PRSS shuffle statistics of the FASTA package (ssearch36 / prss36): the Smith-Waterman score of the pair, the extreme-value fit of the shuffled scores and the printed lines.</summary>
-public record FastaShuffleSignificanceResult(int Score, int QueryLength, int LibraryLength, int Shuffles, double Lambda, double K, double ZScore, double BitScore, double EValue, string Matrix, int GapOpen, int GapExtend, int Seed, string StatisticsLine, string ScoreLine);
+public record FastaShuffleSignificanceResult(int Score, int QueryLength, int LibraryLength, int Shuffles, double Lambda, double K, double ZScore, double BitScore, double EValue, string Matrix, int GapOpen, int GapExtend, int Seed, string StatisticsLine, string ScoreLine, string Branch, int ZStatistics, int ShuffleWindow);

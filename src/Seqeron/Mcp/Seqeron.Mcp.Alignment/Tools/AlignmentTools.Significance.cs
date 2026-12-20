@@ -127,15 +127,17 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "fasta_shuffle_significance", Title = "FASTA ssearch36 / prss36 - Shuffle Statistics (Z-score, bits, E(1)) of a Protein Pair", ReadOnly = true)]
-    [Description("The PRSS procedure of the FASTA package as `ssearch36 -T 1 -q -k K -s MATRIX -f -OPEN -g -EXT query library` runs it for two sequences (prss36 is a link to ssearch36; EMBOSS 6.6.0 has no prss): the library protein is shuffled K + 1 times with the program's own Park-Miller generator seeded by the clock microsecond reading (usec % 65535, made odd), every shuffle is aligned to the query by Smith-Waterman (a gap of n residues costs open + n * extend), the K kept scores are fitted by maximum likelihood to an extreme-value distribution (Lambda, K) and the score of the unshuffled pair gets its Z-score (50 + 10 z), bit score and E(1). Returns the lines the program prints (`Statistics: (shuffled [K]) MLE statistics: Lambda= ..;  K=..` and ` s-w opt: .. Z-score: .. bits: .. E(1): ..`), exact for the 16 built-in matrices over 372 oracle rows. Refused (not approximated): fewer than 10 or more than 1000 shuffles, a library below 10 residues, shuffled scores spanning fewer than 10 points (the program then prints unscaled normal-distribution statistics).")]
+    [Description("The PRSS procedure of the FASTA package as `ssearch36 -T 1 -q -k K -s MATRIX -f -OPEN -g -EXT -z Z -v W query library` runs it for two sequences (prss36 is a link to ssearch36; EMBOSS 6.6.0 has no prss): the library protein is shuffled K + 1 times (window W > 0: only inside windows of W residues) with the program's own Park-Miller generator seeded by the clock microsecond reading (usec % 65535, made odd), every shuffle is aligned to the query by Smith-Waterman (a gap of n residues costs open + n * extend), and the kept scores give the statistics of the branch the program takes: maximum likelihood of an extreme-value distribution (Lambda, K; -z 1, 2, 4, 5), unscaled normal statistics (-z 0, and the fall-back for shuffled scores spanning fewer than 10 points or a failed fit) or the Altschul/Gish parameters (-z 3, and fewer than 10 shuffles; measured from the program for the 16 built-in matrices and gap pairs, 487 pairs for which the program prints nothing and scores with uninitialised memory are refused). The score of the unshuffled pair gets its Z-score (50 + 10 z), bit score and E(1). Returns the lines the program prints (`Statistics: (shuffled [K]) MLE statistics: Lambda= ..;  K=..` / `Unscaled statistics: mu= ..  var=..; Lambda= ..` / `Altschul/Gish params: n0: .. Lambda: .. K: .. H: ..` and ` s-w opt: .. Z-score: .. bits: .. E(1): ..`) and the branch; exact for the 16 built-in matrices over 1687 oracle rows. Refused (not approximated): DNA queries and libraries (R15-14d2), -z 6 and -z 11 .. 26 (R15-14d3), a gap pair without Altschul/Gish parameters, a matrix that is not built in (-z 3).")]
     public static FastaShuffleSignificanceResult FastaShuffleSignificance(
         [Description("Query protein sequence.")] string query,
         [Description("Library protein sequence (the one that is shuffled).")] string library,
         [Description("Built-in FASTA matrix: BL50 (default), BL62, BL80, P250, OPT5, VT200, VT160, P120, VT120, VT80, MD40, VT40, MD20, VT20, MD10, VT10.")] string matrix = "BL50",
         [Description("-f as a positive number: the gap open penalty (default 10; a gap of n residues costs open + n * extend).")] int gapOpen = 10,
         [Description("-g as a positive number: the gap extension penalty (default 2).")] int gapExtend = 2,
-        [Description("-k: the number of shuffles (10 - 1000, default 500).")] int shuffles = 500,
+        [Description("-k: the number of shuffles (default 500; fewer than 10 gives the Altschul/Gish parameters, more than 1000 is processed in the program's result-buffer order).")] int shuffles = 500,
         [Description("The microsecond field (0 - 999999) of the clock reading that seeds the program's generators; the program reads the real clock, so its result varies from run to run, here the seed is given (default 0).")] int microseconds = 0,
+        [Description("-z: 0 unscaled normal statistics, 1 regression on length (default; one library sequence: maximum likelihood), 2 maximum likelihood, 3 Altschul/Gish parameters, 4 and 5 as 1 for one library sequence.")] int zStatistics = 1,
+        [Description("-v: shuffle window in residues (0 = shuffle the whole sequence, default).")] int shuffleWindow = 0,
         CancellationToken cancellationToken = default)
     {
         using var cancelScope = global::Seqeron.Genomics.Alignment.SequenceAligner.BeginCancellationScope(cancellationToken);
@@ -145,7 +147,8 @@ public partial class AlignmentTools
             throw new ArgumentOutOfRangeException(nameof(microseconds), "microseconds must be between 0 and 999999.");
         var m = FastaBuiltInMatrices.Get(matrix);
         int seed = FastaShuffleStatistics.SeedFromMicroseconds(microseconds);
-        var e = FastaShuffleStatistics.Run(query, library, m, gapOpen, gapExtend, shuffles, seed, seed);
-        return new FastaShuffleSignificanceResult(e.Score, e.QueryLength, e.LibraryLength, e.Shuffles, e.Lambda, e.K, e.ZScore, e.BitScore, e.EValue, m.Name, gapOpen, gapExtend, seed, e.StatisticsLine, e.ScoreLine);
+        var options = new FastaShuffleStatistics.Options { Matrix = m, GapOpen = gapOpen, GapExtend = gapExtend, Shuffles = shuffles, ZFlag = zStatistics, Window = shuffleWindow };
+        var e = FastaShuffleStatistics.Run(query, library, options, seed, seed);
+        return new FastaShuffleSignificanceResult(e.Score, e.QueryLength, e.LibraryLength, e.Shuffles, e.Lambda, e.K, e.ZScore, e.BitScore, e.EValue, m.Name, gapOpen, gapExtend, seed, e.StatisticsLine, e.ScoreLine, e.Branch.ToString(), zStatistics, shuffleWindow);
     }
 }

@@ -35,9 +35,28 @@ public class FastaShuffleSignificanceToolTests
     [Test]
     public void FastaShuffleSignificance_RefusesWhatTheProgramDoesDifferently()
     {
-        Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(Query, "MKV"));
-        Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, shuffles: 5));
+        Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, zStatistics: 6));
+        Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, zStatistics: 11));
+        Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, "BL62", 1, 1, zStatistics: 3), "gap pair without Altschul/Gish parameters (valgrind: uninitialised memory)");
         Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, "BLOSUM45"));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, microseconds: 1000000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, shuffleWindow: -1));
+    }
+
+    [Test]
+    public void FastaShuffleSignificance_OtherBranches_AreReported()
+    {
+        // WP114e: fewer than 10 shuffles and -z 3 give the Altschul/Gish parameters, -z 0 the unscaled normal statistics, a library below 10 residues falls back to unscaled normal statistics
+        var few = AlignmentTools.FastaShuffleSignificance(Query, Library, shuffles: 5);
+        Assert.That((few.Branch, few.StatisticsLine), Is.EqualTo(("AltschulGish", few.StatisticsLine)));
+        Assert.That(few.StatisticsLine, Does.StartWith("Statistics: Altschul/Gish params: n0: 21 Lambda:"));
+        var z3 = AlignmentTools.FastaShuffleSignificance(Query, Library, zStatistics: 3);
+        Assert.That(z3.StatisticsLine, Is.EqualTo(few.StatisticsLine));
+        var z0 = AlignmentTools.FastaShuffleSignificance(Query, Library, zStatistics: 0);
+        Assert.That((z0.Branch, z0.ZStatistics), Is.EqualTo(("UnscaledNormal", 0)));
+        Assert.That(z0.StatisticsLine, Does.StartWith("Statistics: (shuffled [500]) Unscaled statistics: mu="));
+        var windowed = AlignmentTools.FastaShuffleSignificance(Query, Library, shuffleWindow: 5);
+        Assert.That(windowed.StatisticsLine, Does.StartWith("Statistics: (shuffled [500], win: 5)"));
+        Assert.That(windowed.ShuffleWindow, Is.EqualTo(5));
     }
 }
