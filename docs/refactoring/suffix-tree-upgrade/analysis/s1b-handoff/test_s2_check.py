@@ -19,7 +19,7 @@ CHECK = os.path.join(HERE, 's1b_check.py')
 CHECKS = ['files', 'meta', 'text', 'input', 'sa_permutation', 'sa_order', 'lcp_values', 'lcp_width', 'stats', 'child', 'sha256']
 SECTIONS = [('TEXT', 25_000_064), ('ALPHABET', 8), ('COUNTS', 32), ('SA', 400_000_004), ('CHILD', 400_000_004), ('PSI', 400_000_004), ('BUILD_INFO', 197), ('LCP', 100_000_001)]
 N = 100_000_000
-OPS = {op: {'checks': 100, 'mismatches': 0} for op in ('open', 'oracle', 'count', 'exists', 'locate', 'paging', 'enumerate', 'int32', 'lrs', 'descent', 'parent_child', 'suffix_link', 'suffixat', 'lcpat', 'rankof', 'lcp', 'lca', 'traverse', 'walk')}
+OPS = {op: {'checks': 100, 'mismatches': 0} for op in ('open', 'oracle', 'count', 'exists', 'locate', 'paging', 'enumerate', 'int32', 'lrs', 'descent', 'parent_child', 'suffix_link', 'suffixat', 'lcpat', 'rankof', 'lcp', 'lca', 'traverse', 'traverse64', 'walk')}
 CONT_SHA = 'a' * 64
 INPUT_SHA = 'b' * 64
 
@@ -33,7 +33,8 @@ def engine(n=N, **kw):
     e = {'status': 'ok', 'result': 'PASS', 'exit_code': 0, 'total': 1500, 'set_sha256': 'c' * 64, 'oracle_hits_total': 933, 'checks_total': 1_000_000, 'mismatches_total': 0, 'ops': copy.deepcopy(OPS),
          'support': {'Count': 'Native'}, 'header_node_count': 162_145_805,
          'traverse': {'status': 'ok', 'nodes': 162_145_805, 'leaves': n + 1, 'depth': 26} if n + 1 <= 2_147_483_647 else {'status': 'refused', 'nodes': None, 'leaves': None, 'depth': None},
-         'walk': {'mode': 'full', 'nodes': 162_145_805, 'leaves': n + 1, 'depth': 26, 'seconds': 100.0}, 'lrs': {'length': '26', 'header_depth': 26}, 'seconds': 200.0, 'own_rssanon_peak_mb': 150.0,
+         'traverse64': {'status': 'ok', 'nodes': 162_145_805, 'leaves': n + 1, 'depth': 26, 'edge_sum': 7_777_777_777, 'seconds': 50.0, 'note': ''},
+         'walk': {'mode': 'full', 'nodes': 162_145_805, 'leaves': n + 1, 'depth': 26, 'edge_sum': 7_777_777_777, 'seconds': 100.0}, 'lrs': {'length': '26', 'header_depth': 26}, 'seconds': 200.0, 'own_rssanon_peak_mb': 150.0,
          'independent': {'rssanon_peak_mb': 150.0}, 'first_mismatch': None}
     e.update(kw)
     return e
@@ -41,7 +42,7 @@ def engine(n=N, **kw):
 
 def run_entry(n=N, kind='dna', profile='full', reader='yes'):
     return {
-        'kind': kind, 'n': n, 'threads': 4, 'psi': profile == 'full', 'resume': False, 'fsync': True, 'stage': 's2', 'profile': profile, 'reader': reader, 'input_kind': 'text',
+        'kind': kind, 'n': n, 'threads': 4, 'psi': profile == 'full', 'resume': False, 'fsync': True, 'stage': 's2', 'profile': profile, 'reader': reader, 'input_kind': 'text', 'traverse64_requested': 'yes',
         'input': {'sha256': INPUT_SHA, 'generator': 's1b_gen', 'bytes': n},
         'build': {'exit_code': 0, 'attempts': [{'exit_code': 0, 'total_s': 17.0, 'wall_s': 17.1, 'skipped': '', 'rssanon_in_process_mb': 152.0, 'rssanon_external_mb': 153.0, 'samples': 170}],
                   'phases_s': {'scan': 1.0, 'pack': 2.0, 'ph1': 3.0, 'ph23': 9.0, 'ph45': 12.0, 'bwt': 1.5, 'psi': 1.0, 'crc': 0.3, 'seal': 0.1}, 'total_s_sum': 17.0, 'wall_s_sum': 17.1,
@@ -336,10 +337,90 @@ class EngineTests(Base):
         self.assertIn('walk switched off', out)
         self.failing(doctored(lambda r: r['engine']['walk'].__setitem__('mode', 'missing')), 'E1', 'walk mode')
 
+    # ---- S2.18: the whole tree in one call at 64 bits (EsaSuffixTree.TraverseLong) ---------------------------------------------------------------------------------------------------------------------------------
+
+    def test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so(self):
+        out = self.passing(form(), 'E1')
+        self.assertTrue(any('TraverseLong ok' in x and '162,145,805 nodes' in x for x in lines(out, 'PASS')), out)
+        out = self.passing(form(n=3_000_000_000), 'E1')   # above 2^31 the 32-bit Traverse is refused and the 64-bit one is what walks the tree
+        self.assertTrue(any('TraverseLong ok' in x for x in lines(out, 'PASS')), out)
+
+    def test_a_form_without_the_64_bit_traversal_fails_naming_it(self):
+        self.failing(doctored(lambda r: r['engine'].pop('traverse64')), 'E1', 'the 64-bit traversal has status None')
+        self.failing(doctored(lambda r: r['engine'].__setitem__('traverse64', {})), 'E1', 'has status None')
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('status', 'missing')), 'E1', 'status missing')
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('status', 'fail')), 'E1', 'status fail')
+        self.failing(doctored(lambda r: r['engine'].__setitem__('traverse64', 'ok')), 'E1', 'has status None')
+
+    def test_a_64_bit_traversal_that_is_ok_must_have_every_count_in_the_form(self):
+        for key in ('nodes', 'leaves', 'depth', 'edge_sum'):
+            with self.subTest(key=key):
+                self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__(key, None)), 'E1', f'traverse64.{key}')
+                self.failing(doctored(lambda r: r['engine']['traverse64'].pop(key)), 'E1', f'traverse64.{key}')
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('nodes', '162145805')), 'E1', 'traverse64.nodes')
+
+    def test_the_counts_of_the_64_bit_traversal_are_compared_with_the_header(self):
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('leaves', N)), 'E1', 'the 64-bit traversal saw 100000000 leaves')
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('nodes', 1)), 'E1', 'the 64-bit traversal saw 1 nodes')
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('depth', 25)), 'E1', 'header LRS depth is 26')
+        self.failing(doctored(lambda r: r['engine'].__setitem__('header_node_count', None)), 'E1', 'the 64-bit traversal cannot be compared')
+        self.failing(doctored(lambda r: r['engine']['lrs'].__setitem__('header_depth', None)), 'E1', 'the depth of the 64-bit traversal cannot be compared')
+
+    def test_the_64_bit_traversal_and_the_32_bit_one_must_agree_where_both_ran(self):
+        self.failing(doctored(lambda r: r['engine']['traverse'].__setitem__('depth', 25)), 'E1', 'and the 32-bit one')
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('depth', 25)), 'E1', 'disagree')
+        out = self.passing(doctored(lambda r: r['engine']['traverse'].update({'status': 'skipped', 'nodes': None, 'leaves': None, 'depth': None})), 'E1')
+        self.assertIn('TraverseLong ok', out)
+
+    def test_the_64_bit_traversal_and_the_full_walk_must_agree_in_everything_they_count(self):
+        for key in ('nodes', 'leaves', 'depth', 'edge_sum'):
+            with self.subTest(key=key):
+                self.failing(doctored(lambda r: r['engine']['walk'].__setitem__(key, 5)), 'E1')
+        self.failing(doctored(lambda r: r['engine']['traverse64'].__setitem__('edge_sum', 7_777_777_778)), 'E1', 'the full walk')
+        self.failing(doctored(lambda r: r['engine']['walk'].pop('edge_sum')), 'E1', 'walk.edge_sum')
+        self.failing(doctored(lambda r: r['engine']['walk'].__setitem__('edge_sum', None)), 'E1', 'no sum of the edges')
+        # where the walk was sampled or switched off there is no walk to compare with: the header still is
+        self.passing(doctored(lambda r: r['engine']['walk'].update({'mode': 'sample', 'edge_sum': None})), 'E1')
+        self.passing(doctored(lambda r: r['engine']['walk'].update({'mode': 'none', 'edge_sum': None})), 'E1')
+        self.failing(doctored(lambda r: (r['engine']['walk'].update({'mode': 'sample'}), r['engine']['traverse64'].__setitem__('nodes', 3))), 'E1', 'the 64-bit traversal saw 3 nodes')
+
+    def test_a_refusal_of_the_64_bit_traversal_is_accepted_only_for_a_tree_deeper_than_its_stack(self):
+        limit = (1 << 24) - 1
+        refused = lambda depth: (lambda r: (r['engine']['traverse64'].update({'status': 'refused', 'nodes': None, 'leaves': None, 'depth': None, 'edge_sum': None}), r['engine']['lrs'].update({'length': str(depth), 'header_depth': depth})))
+        self.failing(doctored(refused(26)), 'E1', 'cannot need more open levels')
+        self.failing(doctored(refused(limit - 1)), 'E1', 'cannot need more open levels')
+        out = self.passing(doctored(refused(limit)), 'E1')
+        self.assertIn('refused by name', out)
+        out = self.passing(doctored(refused(limit + 1)), 'E1')
+        self.assertIn('refused by name', out)
+        r = form()
+        eng = r['runs']['dna-n100000000']['engine']
+        eng['traverse64'].update({'status': 'refused'})
+        eng['lrs'].pop('header_depth')
+        self.failing(r, 'E1', 'cannot need more open levels')
+
+    def test_a_skip_of_the_64_bit_traversal_is_accepted_only_when_the_run_asked_for_it(self):
+        skipped = lambda r: r['engine']['traverse64'].update({'status': 'skipped', 'nodes': None, 'leaves': None, 'depth': None, 'edge_sum': None})
+        self.failing(doctored(skipped), 'E1', 'did not ask for that')
+        self.failing(doctored(lambda r: (skipped(r), r.pop('traverse64_requested'))), 'E1', 'did not ask for that')
+
+        def asked(r):
+            skipped(r)
+            r['traverse64_requested'] = 'no'
+        out = self.passing(doctored(asked), 'E1')
+        self.assertIn('switched off (--traverse64 no)', out)
+
+    def test_the_64_bit_traversal_is_a_gated_item_not_a_reported_one(self):
+        code, out = check(doctored(lambda r: r['engine']['traverse64'].__setitem__('nodes', 1)))
+        self.assertEqual(code, 1, out)
+
     def test_the_longest_repeated_substring_must_have_the_depth_of_the_header(self):
         self.failing(doctored(lambda r: r['engine']['lrs'].__setitem__('length', '25')), 'E1', 'longest repeated substring')
         self.failing(doctored(lambda r: r['engine']['lrs'].__setitem__('length', 'refused')), 'E1')
-        self.passing(doctored(lambda r: r['engine']['lrs'].update({'length': 'refused', 'header_depth': 1_073_741_792})), 'E1')
+        def deep(r):   # a header depth above the longest string: the LRS is refused by name; the 64-bit traversal and the walk count the same depth
+            r['engine']['lrs'].update({'length': 'refused', 'header_depth': 1_073_741_792})
+            r['engine']['traverse64']['depth'] = r['engine']['walk']['depth'] = r['engine']['traverse']['depth'] = 1_073_741_792
+        self.passing(doctored(deep), 'E1')
         self.failing(doctored(lambda r: r['engine']['lrs'].update({'length': 'refused', 'header_depth': 1_073_741_791})), 'E1')
 
     def test_the_two_oracles_must_have_run_the_same_set(self):
@@ -367,14 +448,21 @@ class EngineTests(Base):
 
     def test_the_header_node_count_is_optional_where_no_comparison_uses_it(self):
         # above 2^31 Traverse is refused by name and a walk over a sampled subtree has no total to compare: nothing needs the count
+        # (S2.18: the 64-bit traversal compares its nodes with the header, so it is switched off too, as the run asks for with --traverse64 no)
+        def off64(r):
+            r['engine']['traverse64'].update({'status': 'skipped', 'nodes': None, 'leaves': None, 'depth': None, 'edge_sum': None})
+            r['traverse64_requested'] = 'no'
+
         def none_needs_it(r):
             r['engine'].pop('header_node_count')
             r['engine']['walk'].update({'mode': 'sample', 'nodes': 7})
+            off64(r)
         self.passing(doctored(none_needs_it, n=3_000_000_000), 'E1')
         def skipped_and_sampled(r):
             r['engine'].pop('header_node_count')
             r['engine']['traverse'].__setitem__('status', 'skipped')
             r['engine']['walk'].update({'mode': 'none'})
+            off64(r)
         self.passing(doctored(skipped_and_sampled), 'E1')
 
     def test_a_query_step_that_ran_without_the_hash_of_its_set_or_its_hit_total_fails(self):

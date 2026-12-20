@@ -17,7 +17,8 @@ usage: s1b_check.py <form.json> [--reference reference_hashes.tsv] [--require-te
   A form of the S2 package (`form` = s2-handoff, version 2; work package S2.16) is judged by the same gates and by these (the table of what is GATED and what is REPORTED is printed by --gates):
   C1  the sections of the container: all of them hashed, the CRC-32C of every one checked by the Sections level, POS_WIDTH 4, PSI exactly in a Full container
   S2  the Structure level of the reader at any n up to 2^36 symbols: pass, its scratch in --work on the data volume and at most 12 bytes a symbol (14 above 2^32 - 4); R3 its RssAnon is REPORTED (WARN above n / 8 + 0.3 n + 100 MB)
-  E1  the production engine (OpenIndex) over the long surface: at least 1,500 queries and every operation checked against the oracle with 0 mismatches; Traverse refused by name above 2^31 symbols; the walk; the LRS; the same query set and oracle as the S1 step
+  E1  the production engine (OpenIndex) over the long surface: at least 1,500 queries and every operation checked against the oracle with 0 mismatches; Traverse refused by name above 2^31 symbols; the 64-bit traversal of the whole tree (S2.18: nodes,
+      leaves, depth and the sum of the edges, equal to the header and to the full walk; a refusal only for a tree whose LRS depth is at least 2^24 - 1; a skip only when the run asked for it); the walk; the LRS; the same query set and oracle as the S1 step
   L1  the suffix array and the LCP of the container against libsais in every entry (only when the maintainer step ran)
   R4  a run with Resume on and more than one attempt (S2.17: a kill, then the same command again): every later attempt reports whether it found the state (state_found) and which stages it kept (skipped); a form that lacks either FAILs naming the field
   F1  a FASTA run: the record table (format 1.1) equal to the FASTA's, the twin's sections equal; I3 the container, the input and every section equal the entry of reference_hashes_s2.tsv (--reference-s2 FILE); I4 the two tables agree
@@ -263,6 +264,7 @@ MAX_STRING = 1_073_741_791                 # IndexLimits.MaxString: the longest 
 FORM_VERSION_S2 = 2
 ENGINE_MIN_TOTAL = 1500                    # queries of the S1 set (300 present + 200 absent for each of three lengths)
 ENGINE_REQUIRED_OPS = ('count', 'exists', 'locate', 'paging', 'lrs', 'descent', 'suffixat', 'lcpat')
+TRAVERSE64_MAX_OPEN_FRAMES = 1 << 24      # WideTraversal.MaxOpenFrames: the frames that the 64-bit traversal holds; the open frames have strictly rising string depths, so a tree whose LRS depth is below this less one cannot need more
 SECTIONS_REQUIRED = ('TEXT', 'ALPHABET', 'COUNTS', 'SA', 'CHILD', 'LCP', 'BUILD_INFO')
 STRUCTURE_SCRATCH_BPS = 12                 # bytes of scratch a symbol of the Structure level (14 above 2^32 - 4 symbols)
 STRUCTURE_SCRATCH_BPS_WIDE = 14
@@ -474,10 +476,47 @@ def check_engine_s2(run, n, rep):
         notes.append('walk switched off')
     else:
         problems.append(f"walk mode {walk.get('mode')}")
+    lrs = eng.get('lrs') if isinstance(eng.get('lrs'), dict) else {}
+    # S2.18: the whole tree in one call at 64 bits. Its counts are in the form (a form without them FAILs), equal the header, the 32-bit Traverse where that ran and the full walk where there is one
+    t64 = eng.get('traverse64') if isinstance(eng.get('traverse64'), dict) else {}
+    s64 = t64.get('status')
+    if s64 == 'ok':
+        missing = [k for k in ('nodes', 'leaves', 'depth', 'edge_sum') if not num(t64.get(k))]
+        if missing:
+            problems.append('the 64-bit traversal ended ok but the form lacks its counts: ' + ', '.join('traverse64.' + k for k in missing))
+        else:
+            if t64['leaves'] != n + 1:
+                problems.append(f"the 64-bit traversal saw {t64['leaves']} leaves, the text has {n + 1} suffixes with the empty one")
+            if not num(eng.get('header_node_count')):
+                problems.append('the engine step recorded no node count of the header (header_node_count): the 64-bit traversal cannot be compared with it')
+            elif t64['nodes'] != eng['header_node_count']:
+                problems.append(f"the 64-bit traversal saw {t64['nodes']} nodes, the header says {eng['header_node_count']}")
+            if not num(lrs.get('header_depth')):
+                problems.append('the engine step recorded no LRS depth of the header (lrs.header_depth): the depth of the 64-bit traversal cannot be compared with it')
+            elif t64['depth'] != lrs['header_depth']:
+                problems.append(f"the deepest internal node of the 64-bit traversal has {t64['depth']} symbols, the header LRS depth is {lrs['header_depth']}")
+            if tstatus == 'ok' and (tr.get('nodes'), tr.get('leaves'), tr.get('depth')) != (t64['nodes'], t64['leaves'], t64['depth']):
+                problems.append(f"the 64-bit traversal ({t64['nodes']} nodes, {t64['leaves']} leaves, depth {t64['depth']}) and the 32-bit one ({tr.get('nodes')}, {tr.get('leaves')}, {tr.get('depth')}) disagree")
+            if walk.get('mode') == 'full':
+                if not num(walk.get('edge_sum')):
+                    problems.append('the full walk recorded no sum of the edges (walk.edge_sum): the 64-bit traversal cannot be compared with it')
+                elif (t64['nodes'], t64['leaves'], t64['depth'], t64['edge_sum']) != (walk.get('nodes'), walk.get('leaves'), walk.get('depth'), walk['edge_sum']):
+                    problems.append(f"the 64-bit traversal ({t64['nodes']} nodes, {t64['leaves']} leaves, depth {t64['depth']}, edges {t64['edge_sum']}) and the full walk ({walk.get('nodes')}, {walk.get('leaves')}, {walk.get('depth')}, {walk.get('edge_sum')}) disagree")
+    elif s64 == 'refused':
+        if not (num(lrs.get('header_depth')) and lrs['header_depth'] >= TRAVERSE64_MAX_OPEN_FRAMES - 1):
+            problems.append(f"the 64-bit traversal was refused, but the header LRS depth is {lrs.get('header_depth')}: below {TRAVERSE64_MAX_OPEN_FRAMES - 1} the tree cannot need more open levels than the traversal's stack holds")
+        else:
+            notes.append('the 64-bit traversal was refused by name (the tree is deeper than its stack)')
+    elif s64 == 'skipped':
+        if run.get('traverse64_requested') != 'no':
+            problems.append('the 64-bit traversal was skipped, but the run did not ask for that (--traverse64 no)')
+        else:
+            notes.append('the 64-bit traversal was switched off (--traverse64 no)')
+    else:
+        problems.append(f"the 64-bit traversal has status {s64}: the step recorded no counts of the whole tree (traverse64)")
     # S2.16b: a comparison needs its field. A field that is missing is a FAIL, not a comparison that is not made (the four silent skips of S2.16: a form without lrs, header_node_count, queries.set_sha256, queries.oracle_hits_total)
     if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):
         problems.append('the engine step recorded no node count of the header (header_node_count): Traverse and the walk cannot be compared with it')
-    lrs = eng.get('lrs') if isinstance(eng.get('lrs'), dict) else {}
     if lrs.get('length') is None or lrs.get('header_depth') is None:
         problems.append('the engine step recorded no longest repeated substring with the depth of the header (lrs.length and lrs.header_depth)')
     if str(lrs.get('length')) != str(lrs.get('header_depth')) and not (lrs.get('length') == 'refused' and num(lrs.get('header_depth')) and lrs['header_depth'] > MAX_STRING):
@@ -503,7 +542,7 @@ def check_engine_s2(run, n, rep):
         rep.line('FAIL', 'E1', '; '.join(problems))
     else:
         checks = sum(got.get('checks') or 0 for got in ops.values() if isinstance(got, dict))
-        rep.line('PASS', 'E1', f"the production engine (OpenIndex) answered {eng.get('total')} queries and {checks:,} checks over {len(ops)} operations equal to the oracle; Traverse {tstatus}, walk {walk.get('mode')} ({walk.get('nodes')} nodes), LRS {lrs.get('length')}" + (f" ({'; '.join(notes)})" if notes else ''))
+        rep.line('PASS', 'E1', f"the production engine (OpenIndex) answered {eng.get('total')} queries and {checks:,} checks over {len(ops)} operations equal to the oracle; Traverse {tstatus}, TraverseLong {s64}" + (f" ({t64.get('nodes'):,} nodes, depth {t64.get('depth'):,})" if s64 == 'ok' else '') + f", walk {walk.get('mode')} ({walk.get('nodes')} nodes), LRS {lrs.get('length')}" + (f" ({'; '.join(notes)})" if notes else ''))
     own = eng.get('independent') if isinstance(eng.get('independent'), dict) else {}
     if num(own.get('rssanon_peak_mb')):
         rep.line('PASS', 'E2', f"RssAnon of the engine step {own['rssanon_peak_mb']:.1f} MB, {eng.get('seconds')} s (REPORTED)")

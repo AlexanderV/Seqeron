@@ -77,9 +77,14 @@ import json, sys
 r = json.load(open(sys.argv[1]))['runs']['dna-n1000000']
 assert r['queries']['set_sha256'] == r['engine']['set_sha256'] and r['queries']['oracle_hits_total'] == r['engine']['oracle_hits_total'] and r['engine']['total'] == 1500
 assert r['engine']['walk']['mode'] == 'full' and r['engine']['traverse']['status'] == 'ok'
+# S2.18: the 64-bit traversal of the whole tree equals the walk by GetChildren (nodes, leaves, depth, the sum of the edges), the 32-bit Traverse and the header
+t, w, t32 = r['engine']['traverse64'], r['engine']['walk'], r['engine']['traverse']
+assert t['status'] == 'ok' and (t['nodes'], t['leaves'], t['depth'], t['edge_sum']) == (w['nodes'], w['leaves'], w['depth'], w['edge_sum']), (t, w)
+assert (t['nodes'], t['leaves'], t['depth']) == (t32['nodes'], t32['leaves'], t32['depth']) and t['nodes'] == r['engine']['header_node_count'] and t['leaves'] == 1_000_001 and t['edge_sum'] > 0, (t, t32)
+assert r['engine']['ops']['traverse64']['checks'] >= 5 and r['engine']['ops']['traverse64']['mismatches'] == 0
 assert all(v['mismatches'] == 0 and v['checks'] > 0 for k, v in r['engine']['ops'].items() if k in ('count', 'exists', 'locate', 'paging', 'lrs', 'descent', 'suffixat', 'lcpat'))
 PY
-expect "same set (SHA-256), same oracle total, every operation checked with 0 mismatches" $?
+expect "same set (SHA-256), same oracle total, every operation checked with 0 mismatches; the 64-bit traversal of the whole tree equals the walk, the 32-bit Traverse and the header (S2.18)" $?
 
 echo "5. the references are written twice and are equal byte for byte (dna and genome-like, Full and Core)"
 run chain --n 1m --kind dna --profile core
@@ -231,6 +236,37 @@ json.dump(f, open(sys.argv[1], 'w'))
 PY
 python3 -I "$HERE/s1b_check.py" "$D/form.json" --reference-s2 "$W/refs_first.tsv" --run dna-n1000000 > "$W/last.out" 2>&1; LAST_RC=$?
 expect "a doctored section hash against the table: exit 1" "$([ "$LAST_RC" = 1 ] && echo 0 || echo 1)"; has "FAIL.*I3"; expect "  and I3 says FAIL" $?
+run form; run check --run dna-n1000000 --run genome-n1000000 --run genome-n1000000-core --run fasta_multi-n1000000; expect "the real form passes again" "$LAST_RC"
+
+echo "10b. the 64-bit traversal in the form (S2.18): a doctored count, a missing section, a switch-off"
+run form
+python3 -I - "$D/form.json" <<'PY'
+import json, sys
+f = json.load(open(sys.argv[1])); r = f['runs']['dna-n1000000']
+r['engine']['traverse64']['nodes'] -= 1
+json.dump(f, open(sys.argv[1], 'w'))
+PY
+run check --run dna-n1000000; expect "a doctored count of the 64-bit traversal (one node fewer): exit 1" "$([ "$LAST_RC" = 1 ] && echo 0 || echo 1)"; has "FAIL.*E1.*64-bit traversal saw"; expect "  and E1 says FAIL, naming the traversal" $?
+run form
+python3 -I - "$D/form.json" <<'PY'
+import json, sys
+f = json.load(open(sys.argv[1])); r = f['runs']['dna-n1000000']
+r['engine']['traverse64']['edge_sum'] += 1
+json.dump(f, open(sys.argv[1], 'w'))
+PY
+run check --run dna-n1000000; expect "a doctored sum of the edges of the 64-bit traversal: exit 1 (the full walk does not agree)" "$([ "$LAST_RC" = 1 ] && echo 0 || echo 1)"; has "FAIL.*E1.*full walk"; expect "  and E1 says FAIL, naming the walk" $?
+run form
+python3 -I - "$D/form.json" <<'PY'
+import json, sys
+f = json.load(open(sys.argv[1])); r = f['runs']['dna-n1000000']
+del r['engine']['traverse64']
+json.dump(f, open(sys.argv[1], 'w'))
+PY
+run check --run dna-n1000000; expect "a form without the 64-bit traversal: exit 1" "$([ "$LAST_RC" = 1 ] && echo 0 || echo 1)"; has "FAIL.*E1.*64-bit traversal has status"; expect "  and E1 says FAIL" $?
+run form
+run chain --n 1m --kind dna --profile core --tag t64off --traverse64 no
+expect "chain --traverse64 no exits 0 and the checker passes" "$([ "$LAST_RC" = 0 ] && has 'RESULT: PASS' && echo 0 || echo 1)"
+has "switched off (--traverse64 no)"; expect "  and says that the traversal was switched off" $?
 run form; run check --run dna-n1000000 --run genome-n1000000 --run genome-n1000000-core --run fasta_multi-n1000000; expect "the real form passes again" "$LAST_RC"
 
 echo "11. the offline file list"
