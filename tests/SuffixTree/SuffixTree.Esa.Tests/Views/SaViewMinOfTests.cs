@@ -109,6 +109,8 @@ public unsafe class SaViewMinOfTests
     [Test]
     public void AnEntryAboveTheLimit_IsDamage_WhetherItIsTheMinimumOrNot()
     {
+        Assert.That(new SaView([0, 0]).MinOf(0, 1, 0, out long rankOfZero), Is.Zero, "the position 0 under the limit 0 is no damage");
+        Assert.That(rankOfZero, Is.Zero);
         var view = new SaView([5, 3, 9, 1, 7]);
         Assert.That(view.MinOf(0, 4, 9, out _), Is.EqualTo(1), "an entry equal to the limit is a position");
         Assert.That(() => view.MinOf(0, 4, 8, out _), Throws.TypeOf<InvalidDataException>(), "9 is above 8: the minimum is 1, the damage is the largest entry");

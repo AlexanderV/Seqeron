@@ -366,11 +366,11 @@ public class TraverseLongOutcomeTests
     {
         int n = 1 << 16;
         var rows = new List<string>();
-        foreach ((string name, string text) in new[] { ("a^n", new string('a', n)), ("(ab)^(n/2)", StringFamilies.AbRepeat(n)) })
+        foreach ((string name, string text, int frames) in new[] { ("a^n", new string('a', n), 1), ("(ab)^(n/2)", StringFamilies.AbRepeat(n), 2) })
         {
             (long peak, EventStats stats) = PeakFrames(text);
             rows.Add($"{name}: {peak} open frames for {stats.Nodes:N0} nodes");
-            Assert.That(peak, Is.LessThanOrEqualTo(4), name);
+            Assert.That(peak, Is.EqualTo(frames), name);
         }
 
         TestContext.Out.WriteLine("T14 (a): " + string.Join("; ", rows));
@@ -422,6 +422,7 @@ public class TraverseLongScanTests
         {
             EsaIndex index = EsaIndex.Build(text);
             WideTraversalReport report = index.TraverseLong(new LongStatsVisitor(new EventStats(index.TextLength)));
+            if (name.StartsWith("a^", StringComparison.Ordinal)) Assert.That(report.ScannedRanks, Is.EqualTo(index.TextLength), "a^n: the child of the root is scanned once and every deeper node inherits the minimum of its parent");
             double perLeaf = report.ScannedRanks / (double)report.Leaves;
             rows.Add($"{name}: {report.ScannedRanks:N0} ranks scanned for {report.Leaves:N0} leaves = {perLeaf:F1} a leaf, {report.PeakOpenFrames} open frames");
             Assert.That(perLeaf, Is.LessThan(60), name);
