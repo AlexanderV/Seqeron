@@ -105,6 +105,30 @@ public class GenomeAssemblyAnalyzer_PromerAlign_Tests
     }
 
     [Test]
+    public void PromerAlign_ClusterTieOrder_MatchesRealPromerBinary()
+    {
+        // R16-WP2 (A23-1): real MUMmer 3.23 promer (prepro | mummer | mgaps | postpro of promer.pl, apt `mummer`) on 40 tie-stress inputs (one reference of repeated
+        // coding blocks, a query holding every block in both orientations several times): many clusters of one synteny share the first reference start
+        // (different query frames) and, with more than 16 clusters, libstdc++ std::sort (introsort) orders them differently from a stable sort. The expected
+        // delta is the binary's own file (tools/review/oracles/B10/promer_real_oracle.py, PROMER_TIE=1 gen 31 40).
+        var rows = OracleData.ReadRows("promer_real_oracle.jsonl");
+        Assert.That(rows, Has.Count.EqualTo(40));
+        int manyClusters = 0;
+        foreach (var (c, i) in rows.Select((c, i) => (c, i)))
+        {
+            var refs = Recs(c.GetProperty("refs"));
+            var qrys = Recs(c.GetProperty("qrys"));
+            var opts = Opts(c.GetProperty("options"));
+            var got = PromerAlign(refs, qrys, opts);
+            Assert.That(FormatPromerDelta(got), Is.EqualTo(c.GetProperty("delta").GetString()), $"case {i}");
+            if (FindPromerClusters(refs, qrys, opts).Count > 16)
+                manyClusters++;
+        }
+
+        Assert.That(manyClusters, Is.GreaterThanOrEqualTo(35), "the introsort path (more than 16 clusters) is exercised");
+    }
+
+    [Test]
     public void PromerAlign_FrameRecoveredFromCoordinates_EqualsClusterFrame()
     {
         // show-coords recovers the frame from the delta coordinates (sA > eA = reverse, frame = 1 + (s + 2) % 3 on the forward strand):

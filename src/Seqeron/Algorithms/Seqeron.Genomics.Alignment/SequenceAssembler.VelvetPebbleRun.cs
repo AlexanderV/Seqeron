@@ -189,7 +189,7 @@ public static partial class SequenceAssembler
                 if (gap != null && index >= gap.Position)
                     chars[position] = 'N';
                 else if (mask != null && mask[index - 1])
-                    chars[position] = char.ToLowerInvariant(chars[position]);
+                    chars[position] = SequenceCase.ToLowerAscii(chars[position]);
             }
 
             contigs.Add(CanonicalMasked(new string(chars)));
@@ -201,9 +201,9 @@ public static partial class SequenceAssembler
     /// <summary>The strand-canonical form of a text with case: the orientation is chosen on the upper-case letters (<see cref="CanonicalKmer"/>), the reverse complement keeps each position's case.</summary>
     private static string CanonicalMasked(string text)
     {
-        if (!text.Any(char.IsLower))
+        if (!text.Any(char.IsAsciiLetterLower))
             return CanonicalKmer(text);
-        string upper = text.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(text);
         string canonical = CanonicalKmer(upper);
         if (string.Equals(canonical, upper, StringComparison.Ordinal))
             return text;
@@ -212,7 +212,7 @@ public static partial class SequenceAssembler
         {
             char c = text[text.Length - 1 - i];
             char comp = upper[text.Length - 1 - i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', var other => other };
-            reversed[i] = char.IsLower(c) ? char.ToLowerInvariant(comp) : comp;
+            reversed[i] = char.IsAsciiLetterLower(c) ? SequenceCase.ToLowerAscii(comp) : comp;
         }
 
         return new string(reversed);

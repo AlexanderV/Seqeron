@@ -195,8 +195,13 @@ public static partial class SequenceAssembler
     /// <param name="Mapq">Mapping quality (a pair shares the value of the pair summary).</param>
     /// <param name="TemplateLength">SAM TLEN (signed, 0 when the mates are not paired).</param>
     /// <param name="SamFlag">SAM FLAG.</param>
+    /// <param name="XsReported">Whether Bowtie 2 prints <c>XS:i</c> for this mate: false for a mate reported as unpaired inside a pair (<c>YT:Z:UP</c>; <c>SecondBestScore</c> then only feeds the MAPQ).</param>
     public readonly record struct MateAlignment(
-        int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int TemplateLength, int SamFlag);
+        int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int TemplateLength, int SamFlag, bool XsReported = true)
+    {
+        /// <summary>The <c>XS:i</c> value Bowtie 2 prints (<see cref="SecondBestScore"/> when <see cref="XsReported"/>, else null).</summary>
+        public int? XsScore => XsReported ? SecondBestScore : null;
+    }
 
     /// <summary>Result of <see cref="AlignReadPair"/>.</summary>
     /// <param name="Kind">Concordant, discordant or unpaired.</param>
@@ -492,6 +497,7 @@ public static partial class SequenceAssembler
         options.Validate();
         if (options.Heuristic is null) throw new ArgumentException("options: AlignReadPair requires ReadPlacementOptions.Heuristic (the Bowtie 2 heuristic search).");
         var h = options.Heuristic;
+        if (h.NoForward) throw new ArgumentException("options: Bowtie2SearchOptions.NoForward (--nofw) is a single-end option; AlignReadPair does not map it onto the mate orientation.");
         var ctx = new PlacementContext(reference, useSeedIndex: false);
         if (read1.Length < 1 || read2.Length < 1 || ctx.Upper.Length == 0) return null;
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
@@ -592,7 +598,10 @@ public static partial class SequenceAssembler
                 int offset = intervals[m] * roundi / nrounds[m];
                 if (offset > 0 && h.EffectiveSeedLength(local) + offset > sts[m].L) continue;
                 var hits = SeedHits(index, sts[m], h, offset, intervals[m], true);
-                if (hits.Count == 0) { done[m] = true; continue; }
+                // F1353: `done[mate] = true; break;` in bt2_search.cpp (both the "no seeds instantiated" and the "no seed alignments" exits): the BREAK leaves the mate loop of the round,
+                // so when the mate listed first has no seed hit the second mate gets no seeds in this round (real run: mate 2 of a pair whose mate 1 does not align is missed
+                // unless the extra seed round of -R 4 or a denser interval reaches it; 6 of 11 such pairs of the real corpus).
+                if (hits.Count == 0) { done[m] = true; break; }
                 shs[m] = hits;
             }
 
@@ -707,10 +716,20 @@ public static partial class SequenceAssembler
             int mq = BowtieMapq2(b.Score, sec, sts[m].L, o);
             int other = pair.Unp[1 - m].Count > 0 ? 0 : 0x8;
             int flag = 0x1 | (m == 0 ? 0x40 : 0x80) | (b.Reverse ? 0x10 : 0) | other;
-            res[m] = ToMate(b, sts[m], reference, sec, mq, 0, flag);
+            // F1352: no XS:i for a mate reported as unpaired inside a pair (sam.cpp: a mate that is part of a pair prints summ.bestUnchosenPScore, which is invalid for
+            // YT:Z:UP; 601/601 real UP mates carry no XS:i although MAPQ still uses the unpaired second-best score): SecondBestScore keeps the MAPQ input, XsReported = false
+            res[m] = ToMate(b, sts[m], reference, sec, mq, 0, flag) with { XsReported = false };
         }
 
         if (res[0] is null && res[1] is null) return null;
+        // F1351: when both mates are reported as unpaired alignments the real binary sets the mate-reverse bit (0x20) of each from the other mate's strand
+        // (SAM flag 97 / 145 / 81 / 161 for --no-discordant and non-unique mates), as for a pair.
+        if (res[0] is { } u1 && res[1] is { } u2)
+        {
+            res[0] = u1 with { SamFlag = u1.SamFlag | (u2.Reverse ? 0x20 : 0) };
+            res[1] = u2 with { SamFlag = u2.SamFlag | (u1.Reverse ? 0x20 : 0) };
+        }
+
         return new PairAlignment(PairAlignmentKind.Unpaired, res[0], res[1], null, null);
     }
 

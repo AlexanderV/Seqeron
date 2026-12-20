@@ -18,7 +18,7 @@ public static partial class SequenceAssembler
                 bool open = false;
                 for (int i = 0; i < raw.Length; i++)
                 {
-                    char c = char.ToUpperInvariant(raw[i]);
+                    char c = SequenceCase.ToUpperAscii(raw[i]);
                     if (c is 'A' or 'C' or 'G' or 'T')
                     {
                         open = false;
@@ -64,6 +64,67 @@ public static partial class SequenceAssembler
     internal readonly record struct VelvetReferenceMapping(int ReferenceId, int NodeId, long NodeStart, long ReferenceStart, long Length);
 
     /// <summary>
+    /// The sorted k-mer table of <c>kmerOccurenceTable.c</c> shared by the reference table of <c>splayTable.c</c> and the node k-mer table of <c>graphReConstruction.c</c>: entries sorted by k-mer
+    /// (stable, as <c>qsort</c> of glibc's merge sort), found by the binary search inside the acceleration bucket of the first 12 nucleotides (<c>newKmerOccurenceTable(24, k)</c>).
+    /// <c>sortKmerOccurenceTable</c> computes the run offsets one element behind, so the last element of the table never gets its offset: a group of equal k-mers at the very end of the table
+    /// loses its last occurrence, and <c>findKmerInKmerOccurenceTable</c> returns the first of a group except when its probe lands on that last element.
+    /// </summary>
+    private sealed class VelvetKmerOccurrenceTable
+    {
+        public readonly (string Kmer, int Seq, int Pos)[] Table;
+        public readonly int[] Offset;
+        private readonly int _prefix;
+
+        public VelvetKmerOccurrenceTable(IEnumerable<(string Kmer, int Seq, int Pos)> entries, int k)
+        {
+            _prefix = Math.Min(24, 2 * k) / 2;
+            Table = entries.OrderBy(e => e.Kmer, StringComparer.Ordinal).ToArray();
+            Offset = new int[Table.Length];
+            // sortKmerOccurenceTable: "for (index = 1; index < size; index++)" walks one element behind, so element size - 1 keeps offset 0
+            for (int j = 1; j <= Table.Length - 2; j++)
+                Offset[j] = Table[j].Kmer == Table[j - 1].Kmer ? Offset[j - 1] + 1 : 0;
+        }
+
+        private int LowerBound(string prefix, bool strict)
+        {
+            int lo = 0, hi = Table.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                int c = string.CompareOrdinal(Table[mid].Kmer, 0, prefix, 0, _prefix);
+                if (strict ? c <= 0 : c < 0)
+                    lo = mid + 1;
+                else
+                    hi = mid;
+            }
+
+            return lo;
+        }
+
+        /// <summary><c>findKmerInKmerOccurenceTable</c>: the index of the hit (the first of its group, or the last element of the table), -1 when absent.</summary>
+        public int Find(string kmer)
+        {
+            string prefix = kmer.Substring(0, _prefix);
+            int left = LowerBound(prefix, false), right = LowerBound(prefix, true);
+            while (true)
+            {
+                int middle = (right + left) / 2;
+                if (left >= right)
+                    return -1;
+                int diff = string.CompareOrdinal(Table[middle].Kmer, kmer);
+                if (diff == 0)
+                    return middle - Offset[middle];
+                if (left == middle)
+                    return -1;
+                if (diff > 0)
+                    right = middle;
+                else
+                    left = middle;
+            }
+        }
+    }
+
+    /// <summary>
     /// The reference k-mer table of <c>splayTable.c</c> (<c>kmerOccurenceTable.c</c>): every canonical k-mer of the references with its (signed reference id, k-mer index), sorted by k-mer
     /// (stable, as <c>qsort</c> of glibc's merge sort), found by the binary search inside the acceleration bucket of its first 12 nucleotides (<c>newKmerOccurenceTable(24, k)</c>). The text
     /// has two quirks that decide what a read sees: <c>sortKmerOccurenceTable</c> computes the run offsets one element behind, so the last element of the table never gets its offset
@@ -72,10 +133,10 @@ public static partial class SequenceAssembler
     /// </summary>
     private sealed class VelvetReferenceKmers
     {
-        private readonly (string Kmer, int Seq, int Pos)[] _table;
-        private readonly int[] _offset;
+        private readonly VelvetKmerOccurrenceTable _core;
+        private (string Kmer, int Seq, int Pos)[] _table => _core.Table;
+        private int[] _offset => _core.Offset;
         private readonly int _k;
-        private readonly int _prefix;
         private readonly bool _doubleStrand;
 
         /// <param name="doubleStrand">false = <c>velveth -strand_specific</c> (<c>table-&gt;double_strand</c>): the references are recorded as written (no canonical form), a read looks up its own strand (first of a pair) or its reverse complement (second of a pair).</param>
@@ -83,7 +144,6 @@ public static partial class SequenceAssembler
         {
             _doubleStrand = doubleStrand;
             _k = k;
-            _prefix = Math.Min(24, 2 * k) / 2;
             var entries = new List<(string Kmer, int Seq, int Pos)>();
             long allocated = 0;
             for (int sid = 1; sid <= references.Count; sid++)
@@ -97,11 +157,7 @@ public static partial class SequenceAssembler
             // and sorts in with the real entries (stable), so a read k-mer of poly-A / poly-T finds "reference 0" (printAnnotations then stops the read: "Forbidden k-mer").
             for (long i = entries.Count; i < allocated; i++)
                 entries.Add((new string('A', k), 0, 0));
-            _table = entries.OrderBy(e => e.Kmer, StringComparer.Ordinal).ToArray();
-            _offset = new int[_table.Length];
-            // sortKmerOccurenceTable: "for (index = 1; index < size; index++)" walks one element behind, so element size - 1 keeps offset 0
-            for (int j = 1; j <= _table.Length - 2; j++)
-                _offset[j] = _table[j].Kmer == _table[j - 1].Kmer ? _offset[j - 1] + 1 : 0;
+            _core = new VelvetKmerOccurrenceTable(entries, k);
         }
 
         /// <summary><c>countReferenceKmers</c> > 0: Velvet allocates the table only then.</summary>
@@ -144,43 +200,7 @@ public static partial class SequenceAssembler
             }
         }
 
-        private int LowerBound(string prefix, bool strict)
-        {
-            int lo = 0, hi = _table.Length;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-                int c = string.CompareOrdinal(_table[mid].Kmer, 0, prefix, 0, _prefix);
-                if (strict ? c <= 0 : c < 0)
-                    lo = mid + 1;
-                else
-                    hi = mid;
-            }
-
-            return lo;
-        }
-
-        /// <summary><c>findKmerInKmerOccurenceTable</c>: the index of the hit (the first of its group, or the last element of the table), -1 when absent.</summary>
-        private int Find(string canonical)
-        {
-            string prefix = canonical.Substring(0, _prefix);
-            int left = LowerBound(prefix, false), right = LowerBound(prefix, true);
-            while (true)
-            {
-                int middle = (right + left) / 2;
-                if (left >= right)
-                    return -1;
-                int diff = string.CompareOrdinal(_table[middle].Kmer, canonical);
-                if (diff == 0)
-                    return middle - _offset[middle];
-                if (left == middle)
-                    return -1;
-                if (diff > 0)
-                    right = middle;
-                else
-                    left = middle;
-            }
-        }
+        private int Find(string canonical) => _core.Find(canonical);
 
         /// <summary>The hit and its <c>getNextKmerOccurence</c> chain (the next element continues the run while its offset is not 0 and it is a recorded k-mer).</summary>
         private bool TryGet(string canonical, out List<(int Seq, int Pos)> occurrences)
