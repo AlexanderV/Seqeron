@@ -48,7 +48,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 7. `ImmuneAnalyzer.SolveLinearSystem` (`:1466`, Gaussian elimination, general matrix) vs the new canonical `StatisticsHelper.SolveSymmetricPositiveDefinite` (Cholesky, SPD only, throws/NaN for non-SPD):
    adoption only if the NNLS normal equations are SPD for every caller and a singular system is acceptable to fail loudly — a behaviour decision for B26; leave as is if not.
 
-## To the orchestrator (shared / generated / mirrored files B13 may not edit)
+## To the orchestrator — items 8–10 and 12 DONE 2026-12-21 (owner approval, commit e2e32fa3b); item 11 (wiki re-ingest) deferred by owner decision OD2
 
 8. **Apply `B13-orchestrator-handoff.patch`** (verified: `git apply --check` clean; with it applied `LimitationPolicy*` + MiRna context++ tests 115/0): retires the stale `MIRNA-CLEAVAGE-001` entry of
    `Core/LimitationPolicy.cs` (the 3p span is now taken on the opposite arm of the fold, F27; the method no longer calls `LimitationPolicy.Enforce`), rewrites the `MIRNA-TARGET-001` text (TA/SPS/SA are computed;
