@@ -3435,7 +3435,7 @@ public static partial class MiRnaAnalyzer
     /// <summary>
     /// Re-runs the documented training of the bundled classifier: builds the data set, standardises
     /// the training split by its mean and population standard deviation, and fits the ridge-penalised
-    /// logistic regression by Newton–Raphson (<see cref="FitRidgeLogisticRegression"/>).
+    /// logistic regression by Newton–Raphson (<see cref="StatisticsHelper.FitLogisticRegressionIrls(double[,], double[], double, int, int)"/>, objective (1/n)ℓ − (λ/2)‖w‖², bias unpenalised).
     /// </summary>
     internal static PreMiRnaLogisticModel TrainPreMiRnaClassifier()
     {
@@ -3460,85 +3460,20 @@ public static partial class MiRnaAnalyzer
                 z[i][j] = std[j] == 0 ? 0.0 : (x[i][j] - mean[j]) / std[j];
         }
 
-        var (bias, weights) = FitRidgeLogisticRegression(z, y.Take(nTrain).ToArray(), PreMiRnaRidgeLambda);
+        var design = new double[nTrain, d + 1];
+        var response = new double[nTrain];
+        for (int i = 0; i < nTrain; i++)
+        {
+            design[i, 0] = 1.0; // unpenalised intercept column
+            for (int j = 0; j < d; j++) design[i, j + 1] = z[i][j];
+            response[i] = y[i];
+        }
+
+        var fit = StatisticsHelper.FitLogisticRegressionIrls(design, response, PreMiRnaRidgeLambda, interceptColumn: 0);
+        double bias = fit.Coefficients[0];
+        double[] weights = fit.Coefficients.Skip(1).ToArray();
         return new PreMiRnaLogisticModel(bias, weights, mean, std);
     }
-
-    /// <summary>
-    /// Ridge-penalised logistic regression, maximising
-    /// ℓ(b0, b) = (1/n)·Σ_i [y_i log p_i + (1−y_i) log(1−p_i)] − (λ/2)·‖b‖² (intercept not penalised),
-    /// by Newton–Raphson / iteratively reweighted least squares (ESL §4.4.1) with step halving when a
-    /// full step does not increase ℓ (ESL: "step size halving will guarantee convergence"). Stops when
-    /// the largest parameter change is below 1e-13 (or after 200 iterations).
-    /// </summary>
-    internal static (double Bias, double[] Weights) FitRidgeLogisticRegression(double[][] x, int[] y, double lambda)
-    {
-        int n = x.Length, d = x[0].Length, m = d + 1;
-        var theta = new double[m]; // theta[0] = bias
-
-        double Objective(double[] t)
-        {
-            double ll = 0;
-            for (int i = 0; i < n; i++)
-            {
-                double eta = t[0];
-                for (int j = 0; j < d; j++) eta += t[j + 1] * x[i][j];
-                ll -= y[i] == 1 ? Softplus(-eta) : Softplus(eta); // log p or log(1−p)
-            }
-            double pen = 0;
-            for (int j = 1; j < m; j++) pen += t[j] * t[j];
-            return ll / n - 0.5 * lambda * pen;
-        }
-
-        double current = Objective(theta);
-        for (int iter = 0; iter < 200; iter++)
-        {
-            var grad = new double[m];
-            var info = new double[m, m]; // negative Hessian
-            for (int i = 0; i < n; i++)
-            {
-                double eta = theta[0];
-                for (int j = 0; j < d; j++) eta += theta[j + 1] * x[i][j];
-                double p = StatisticsHelper.Sigmoid(eta), w = p * (1 - p), r = y[i] - p;
-                for (int a = 0; a < m; a++)
-                {
-                    double xa = a == 0 ? 1.0 : x[i][a - 1];
-                    grad[a] += r * xa / n;
-                    for (int b = 0; b < m; b++)
-                        info[a, b] += w * xa * (b == 0 ? 1.0 : x[i][b - 1]) / n;
-                }
-            }
-            for (int j = 1; j < m; j++)
-            {
-                grad[j] -= lambda * theta[j];
-                info[j, j] += lambda;
-            }
-
-            double[] step = StatisticsHelper.SolveSymmetricPositiveDefinite(info, grad);
-            double scale = 1.0;
-            double[] trial = new double[m];
-            double next = double.NegativeInfinity;
-            for (int h = 0; h < 50; h++)
-            {
-                for (int a = 0; a < m; a++) trial[a] = theta[a] + scale * step[a];
-                next = Objective(trial);
-                if (next >= current) break;
-                scale *= 0.5;
-            }
-
-            double change = 0;
-            for (int a = 0; a < m; a++) change = Math.Max(change, Math.Abs(trial[a] - theta[a]));
-            if (next < current) break; // no ascent possible: at the optimum to machine precision
-            Array.Copy(trial, theta, m);
-            current = next;
-            if (change < 1e-13) break;
-        }
-
-        return (theta[0], theta.Skip(1).ToArray());
-    }
-
-    /// <summary>log(1 + e^x) without overflow.</summary>
-    private static double Softplus(double x) => x > 0 ? x + Math.Log(1 + Math.Exp(-x)) : Math.Log(1 + Math.Exp(x));
 
     // Decision threshold: 0.5 is the Bayes (minimum-error) cutoff of the fitted posterior under 0-1
     // loss (Hastie, Tibshirani & Friedman §2.4/§4.4). The posterior is calibrated to the training

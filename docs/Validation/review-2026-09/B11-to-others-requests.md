@@ -18,7 +18,7 @@ State at writing: branch `claude/stoic-maxwell-0olr2z`, HEAD 42e07480e.
    `Translator.FindOrfs` (getorf semantics; `GenomeAnnotator.FindOrfs` delegates to it, 66,000 cases vs getorf/Biopython, 0 mismatches). Delegate (or document and test the intended difference),
    MCP `find_open_reading_frames` (`AnalysisTools.cs:728`) stays a delegate. Also the B02 request: hard-coded stop codons (`GenomicAnalyzer.cs` ~413, ~506) → `GeneticCode.Standard.IsStopCodon`.
 
-## To B13 (miRNA) — optional
+## To B13 (miRNA) — DONE 2026-12-21 (B13 F53; ridge option added, private fitter deleted)
 3. `MiRnaAnalyzer.cs:3499` `FitRidgeLogisticRegression` is a second logistic Newton/IRLS fitter. `StatisticsHelper.FitLogisticRegressionIrls` (R `glm.fit` port, F57) reaches the same MLE at lambda = 0.
    Reuse requires adding a ridge option to the shared fitter (additive, `StatisticsHelper` is shared): then delete the private fitter. Not bit-identical in start values / stop rule: re-lock B13 expectations.
 

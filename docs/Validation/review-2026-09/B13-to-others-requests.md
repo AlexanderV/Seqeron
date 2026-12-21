@@ -37,12 +37,12 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
    (B13 bundles single-line trees to avoid it). Acceptance: whitespace (space/tab/CR/LF) allowed between all tokens (not inside unquoted labels), quoted labels keep their blanks, trees from `Tree.generic.txt` /
    `Tree.bin_*.txt` of TargetScan 7 parse unchanged; tests for each rule + the Biopython oracle on 50 random trees. B13 follow-up: none (its bundled trees stay valid).
 
-## To B15 (Disorder / Epigenetics) — `Analysis/DisorderPredictor.cs`
+## To B15 (Disorder / Epigenetics) — DONE 2026-12-21 (B15.md Post-completion) — `Analysis/DisorderPredictor.cs`
 
 5. `DisorderPredictor.cs:794` private `Reverse(string)` is a copy of the canonical `SequenceExtensions.ReverseSequence` (Core, public, null-guarded; added by B13 as the shared reverse).
    Caller switch, no behaviour change; run the DISORDER targeted tier.
 
-## To B26 (Oncology neoantigen / MHC) — `Oncology/MhcflurryAffinityPredictor.cs`, `Oncology/ImmuneAnalyzer.cs`
+## To B26 (Oncology neoantigen / MHC) — items 6 DONE 2026-12-21 (B26.md Post-completion), item 7 decision — `Oncology/MhcflurryAffinityPredictor.cs`, `Oncology/ImmuneAnalyzer.cs`
 
 6. `MhcflurryAffinityPredictor.cs:484` private `Sigmoid(double)` equals the new canonical `StatisticsHelper.Sigmoid` (Infrastructure, additive, tested against scipy `expit`). Caller switch, bit-identical for all x.
 7. `ImmuneAnalyzer.SolveLinearSystem` (`:1466`, Gaussian elimination, general matrix) vs the new canonical `StatisticsHelper.SolveSymmetricPositiveDefinite` (Cholesky, SPD only, throws/NaN for non-SPD):

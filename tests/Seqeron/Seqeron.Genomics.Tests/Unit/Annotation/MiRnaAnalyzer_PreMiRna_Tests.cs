@@ -1884,19 +1884,23 @@ public class MiRnaAnalyzer_PreMiRna_Tests
         });
     }
 
-    // CL16 — the fitter returns the maximum-likelihood estimate. Hand-solvable case: x = −1 with y = {0,0,1} and
+    // CL16 — the shared fitter (StatisticsHelper.FitLogisticRegressionIrls ridge overload) returns the maximum-likelihood estimate. Hand-solvable case: x = −1 with y = {0,0,1} and
     // x = +1 with y = {1,1,0}. The model is saturated, so the MLE reproduces the group frequencies:
     // σ(b0 − b) = 1/3 and σ(b0 + b) = 2/3 ⇒ b0 = 0, b = ln 2 (λ = 0). With λ > 0 the score equation
     // mean((y − p)·x) = λ·b holds at the returned b.
     [Test]
-    public void FitRidgeLogisticRegression_SaturatedCase_EqualsMle()
+    public void RidgeLogisticFit_SaturatedCase_EqualsMle()
     {
-        var x = new[] { new[] { -1.0 }, new[] { -1.0 }, new[] { -1.0 }, new[] { 1.0 }, new[] { 1.0 }, new[] { 1.0 } };
-        var y = new[] { 0, 0, 1, 1, 1, 0 };
-        var (b0, w) = FitRidgeLogisticRegression(x, y, 0.0);
-        var (rb0, rw) = FitRidgeLogisticRegression(x, y, 0.1);
+        var x = new[] { -1.0, -1.0, -1.0, 1.0, 1.0, 1.0 };
+        var y = new[] { 0.0, 0, 1, 1, 1, 0 };
+        var d = new double[6, 2];
+        for (int i = 0; i < 6; i++) { d[i, 0] = 1; d[i, 1] = x[i]; }
+        var mle = Seqeron.Genomics.Infrastructure.StatisticsHelper.FitLogisticRegressionIrls(d, y, 0.0);
+        var ridge = Seqeron.Genomics.Infrastructure.StatisticsHelper.FitLogisticRegressionIrls(d, y, 0.1);
+        double b0 = mle.Coefficients[0], rb0 = ridge.Coefficients[0];
+        double[] w = { mle.Coefficients[1] }, rw = { ridge.Coefficients[1] };
         double score = 0;
-        for (int i = 0; i < x.Length; i++) score += (y[i] - 1.0 / (1.0 + Math.Exp(-(rb0 + rw[0] * x[i][0])))) * x[i][0];
+        for (int i = 0; i < x.Length; i++) score += (y[i] - 1.0 / (1.0 + Math.Exp(-(rb0 + rw[0] * x[i])))) * x[i];
         Assert.Multiple(() =>
         {
             Assert.That(b0, Is.EqualTo(0.0).Within(1e-12), "symmetric data ⇒ zero intercept");
