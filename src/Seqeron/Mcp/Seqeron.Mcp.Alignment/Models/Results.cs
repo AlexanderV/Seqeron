@@ -409,6 +409,14 @@ public record BowtieMinScoreResult(int MinScore);
 public record AlignReadResult(
     bool Aligned, int Position, int ReferenceEnd, bool Reverse, string? Cigar, int Score, int? SecondBestScore, int Mapq, int Matches);
 
+/// <summary>One SAM record of <c>align_read_multi</c> (Bowtie 2 2.5.2 field semantics: AS, XS, MAPQ, XM, XO, XG, NM, MD:Z, ZS).</summary>
+public record ReportedAlignmentDto(
+    int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int Matches, bool IsPrimary, int SamFlag,
+    int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, long ReadSeed);
+
+/// <summary>All records Bowtie 2 reports for one read (<c>align_read_multi</c>); <c>Aligned = false</c> with an empty list when the read has no valid alignment.</summary>
+public record AlignReadMultiResult(bool Aligned, ReportedAlignmentDto[] Alignments);
+
 /// <summary>One mate of <c>align_read_pair</c>: alignment, XS (best unchosen score), pair MAPQ, SAM TLEN and FLAG.</summary>
 public record AlignReadPairMateDto(
     int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int TemplateLength, int SamFlag);

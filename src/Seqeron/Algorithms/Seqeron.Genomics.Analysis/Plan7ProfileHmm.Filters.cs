@@ -151,7 +151,7 @@ public sealed partial class Plan7ProfileHmm
         for (int i = 1; i <= n; i++)
         {
             int x = ResidueOf(sequence[i - 1]);
-            double eo0 = 1.0, eo1 = x < 0 ? 1.0 : compo[x] / HmmerAminoBackground[x];
+            double eo0 = 1.0, eo1 = x is < 0 or >= DegenerateFirst ? 1.0 : compo[x] / HmmerAminoBackground[x];
             double n0, n1;
             if (i == 1) { n0 = eo0 * pi[0]; n1 = eo1 * pi[1]; }
             else

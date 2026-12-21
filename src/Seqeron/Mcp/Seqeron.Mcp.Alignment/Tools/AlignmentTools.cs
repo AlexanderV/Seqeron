@@ -618,8 +618,26 @@ public class AlignmentTools
         [Description("Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true.")] bool explicitTourBus = true,
         [Description("Velvet node numbering by read order (velveth roadmaps, preGraphConstruction.c, concatenatedPreGraph.c, graphReConstruction.c): the explicit Tour Bus runs on Velvet's own graph of the reads, so node ids and arc-list order (the heap tie order and the starting strand) are the read-order ones; stretches of k-mers seen once at the end of a read have no pre-node there and stay as they are. False = the unitig graph (node pair j = j-th spelling in ordinal order). Used with explicitTourBus, double-stranded read arcs.")] bool readOrderNodeNumbering = true,
         [Description("Velvet keeps the assembly on its node graph after the Tour Bus (run2.c: concatenateGraph, clipTipsHard, -cov_cutoff = removeLowCoverageNodesAndDenounceDubiousReads, clipTipsHard) and reports the NODES as contigs (exportLongNodeSequences, expandNode), so arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are not lost. Default true (as Velvet, which has only this path since run2.c). False = the earlier route that re-enters through the k-mer set: those arcs are lost and node sequences are re-derived from k-mers, but the stretches of k-mers seen once at the end of a read (for which Velvet makes no node, so they are absent from true) are kept. Used for every read-order explicit Tour Bus assembly with odd k (F880; before it was used only when the Tour Bus merged at least one bubble, and every other assembly kept the stretches seen once at the end of a read that Velvet drops: real velvetg 1.2.10 equals this route on 90/90 generated assemblies, the earlier behaviour on 54/90).")] bool velvetNodeContigs = true,
-        [Description("Use the hash length velveth really uses (run.c): a kmerSize above 31 is reduced to 31 and an even one is decremented (\"Velvet can't work with even length k-mers ... We'll use k-1\"), the default minimum contig length 2k-1 follows the used k. Default false = kmerSize as given (an even k then uses the k-mer route).")] bool velvethHashLength = false)
+        [Description("Use the hash length velveth really uses (run.c): a kmerSize above 31 is reduced to 31 and an even one is decremented (\"Velvet can't work with even length k-mers ... We'll use k-1\"), the default minimum contig length 2k-1 follows the used k. Default false = kmerSize as given (an even k then uses the k-mer route).")] bool velvethHashLength = false,
+        [Description("Assembler: \"velvet\" (default; the Velvet-model options above apply) or \"abyss\" = the ABySS 2.3.7 `ABYSS` k-mer assembler (distinct k-mers, adjacency of every (k-1)-overlap, erosion of blunt ends, tip trimming, low-coverage contig removal, bubble popping, branch-point splitting); only kmerSize and the abyss* options are used then, contigs are reported once per strand pair in sorted order. Verified against the real binary (apt abyss 2.3.7).")] string engine = "velvet",
+        [Description("engine=abyss, ABYSS -e: erode ends of blunt contigs below this k-mer coverage; omitted = round(minCov) from the coverage histogram, 0 = off.")] int? abyssErode = null,
+        [Description("engine=abyss, ABYSS -E: erode k-mers below this coverage on either strand; omitted = 0 when minCov <= 2, else 1.")] int? abyssErodeStrand = null,
+        [Description("engine=abyss, ABYSS -t: longest tip trimmed; omitted = k, 0 = off.")] int? abyssTrimLength = null,
+        [Description("engine=abyss, ABYSS -c: remove contigs with mean k-mer coverage below this; omitted = minCov from the histogram, 0 = off.")] double? abyssCoverage = null,
+        [Description("engine=abyss, ABYSS --kc: remove k-mers seen fewer than this many times (default 0).")] int abyssKmerCoverage = 0,
+        [Description("engine=abyss, ABYSS -b: pop bubbles shorter than this many bases (must exceed k); omitted = 3k, 0 = off.")] int? abyssBubbleLength = null,
+        [Description("engine=abyss, ABYSS --SS: strand-specific assembly (no reverse-complement merging).")] bool abyssStrandSpecific = false)
     {
+        if (string.Equals(engine, "abyss", StringComparison.OrdinalIgnoreCase))
+        {
+            var a = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleAbyss(
+                reads ?? Array.Empty<string>(), kmerSize,
+                new global::Seqeron.Genomics.Alignment.AbyssAssemblyOptions(
+                    abyssErode, abyssErodeStrand, abyssTrimLength, abyssCoverage, abyssKmerCoverage, abyssBubbleLength, abyssStrandSpecific));
+            return ToAssemblyDto(a.Stats);
+        }
+        if (!string.Equals(engine, "velvet", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("engine must be \"velvet\" or \"abyss\".", nameof(engine));
         // minOverlap / minIdentity are overlap-graph parameters (OLC / string graph); the de Bruijn graph has no such knob.
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             KmerSize: kmerSize, MinContigLength: minContigLength);
@@ -2800,7 +2818,13 @@ public class AlignmentTools
         [Description("--tri (doTri, heuristic; default false): triangular instead of square mini-fills in the checkpointed backtrace.")] bool checkpointTriangles = false,
         [Description("Bowtie 2 preset (heuristic): 'very-fast', 'fast', 'sensitive' (default), 'very-sensitive', each also with the '-local' suffix (--very-fast-local ...); a preset without the suffix is mapped to its -local form when placementMode is 'local' (as --very-fast --local). Sets -D, -R, -L and -i; explicit seedLength / failStreak / reseeds / seedInterval override it.")] string? preset = null,
         [Description("-i as a Bowtie 2 function 'T,constant,coefficient' (T = C/L/S/G; missing parts keep the preset's values), e.g. 'C,6', 'L,3,0.1', 'S,1,0.5' (heuristic). Overrides seedIntervalCoefficient.")] string? seedInterval = null,
-        [Description("--nofw (heuristic): do not align the forward strand of the read (includeReverseComplement = false is --norc).")] bool noForward = false)
+        [Description("--nofw (heuristic): do not align the forward strand of the read (includeReverseComplement = false is --norc).")] bool noForward = false,
+        [Description("-N seed mismatches 0 (default) or 1 (heuristic): half-and-half one-mismatch seeds (Seed::oneMmSeeds).")] int seedMismatches = 0,
+        [Description("--dpad maximum gaps either side of the seed diagonal in the DP rectangle (heuristic; omit for 15).")] int? dpad = null,
+        [Description("-k report up to this many alignments (heuristic; the result is the primary alignment: -k switches the -M score tightening off and returns MAPQ 255 when no second alignment exists; use align_read_multi for all records). Omit for the default -M mode.")] int? reportLimit = null,
+        [Description("-a report all alignments (heuristic; the result is the primary alignment; see align_read_multi).")] bool reportAll = false,
+        [Description("false = --no-exact-upfront (heuristic): skip the exact end-to-end sweep (default true).")] bool exactUpFront = true,
+        [Description("false = --no-1mm-upfront (heuristic): skip the one-mismatch end-to-end search (default true).")] bool oneMismatchUpFront = true)
     {
         if (reference is null)
             throw new ArgumentException("Reference cannot be null", nameof(reference));
@@ -2812,7 +2836,8 @@ public class AlignmentTools
             placement = placement with
             {
                 Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, seedIntervalCoefficient, checkpointMinLength, checkpointPow2, checkpointTriangles,
-                    preset, seedInterval, noForward, placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local),
+                    preset, seedInterval, noForward, placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local,
+                    seedMismatches, reportLimit, reportAll, dpad, exactUpFront, oneMismatchUpFront),
             };
         var a = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignRead(
             reference, read, placement, includeReverseComplement, quality, phredOffset, readName);
@@ -2822,7 +2847,8 @@ public class AlignmentTools
     }
 
     private static global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions BuildHeuristic(int? seedLength, int? failStreak, int? reseeds, long globalSeed, double? intervalCoefficient = null,
-        int checkpointMinLength = 2000, int checkpointPow2 = 4, bool checkpointTriangles = false, string? preset = null, string? seedInterval = null, bool noForward = false, bool local = false)
+        int checkpointMinLength = 2000, int checkpointPow2 = 4, bool checkpointTriangles = false, string? preset = null, string? seedInterval = null, bool noForward = false, bool local = false,
+        int seedMismatches = 0, int? reportLimit = null, bool reportAll = false, int? dpad = null, bool exactUpFront = true, bool oneMismatchUpFront = true)
     {
         if (globalSeed is < 0 or > uint.MaxValue)
             throw new ArgumentException("globalSeed must be within [0, 4294967295].", nameof(globalSeed));
@@ -2841,7 +2867,65 @@ public class AlignmentTools
             CheckpointPow2 = checkpointPow2,
             CheckpointTriangles = checkpointTriangles,
             NoForward = noForward,
+            SeedMismatches = seedMismatches,
+            ReportLimit = reportAll ? null : reportLimit,
+            ReportAll = reportAll,
+            MaxHalf = dpad ?? basis.MaxHalf,
+            ExactUpFront = exactUpFront,
+            OneMismatchUpFront = oneMismatchUpFront,
         };
+    }
+
+    [McpServerTool(Name = "align_read_multi", Title = "Reads — Align One Read, All Reported Alignments (Bowtie 2 -k / -a)", ReadOnly = true)]
+    [Description("Aligns one read with the Bowtie 2 heuristic search and returns every SAM record Bowtie 2 2.5.2 reports for it, in SAM order. reportLimit = -k N (up to N alignments, the search stops at the N-th and the -M score tightening is off) or reportAll = -a (all alignments found, effort limits removed); with neither the default -M mode returns the single primary record. The records are ordered by descending score with equal-score streaks shuffled by the read's random stream (selectByScore); the first record is primary (flag 0 / 16), the others carry flag +256 and MAPQ 255. Per record: alignment score (AS:i), the score of the second-ranked alignment of the read (XS:i, the same on every record), MAPQ (BowtieMapq2 for the primary; 255 under -k / -a when the read has a single alignment), XM / XO / XG / NM, MD:Z and the per-read random seed (ZS:i of --show-rand-seed). seedMismatches = -N 0 / 1. aligned = false (empty list) when the read has no valid alignment. Single-end only. Compared field by field with the real bowtie2 2.5.2 (-p 1) on the frozen corpus of the R19b oracle (k / a, -N 1, --dpad, --gbar, --no-exact-upfront / --no-1mm-upfront).")]
+    public static AlignReadMultiResult AlignReadMulti(
+        [Description("Reference sequence (one record).")] string reference,
+        [Description("Read sequence.")] string read,
+        [Description("Also align the read's reverse complement (default true; false = --norc).")] bool includeReverseComplement = true,
+        [Description("Optional FASTQ quality string of the read (same length).")] string? quality = null,
+        [Description("ASCII offset of quality: 33 (default) or 64.")] int phredOffset = 33,
+        [Description("Read name for the per-read random seed (part before '/').")] string? readName = null,
+        [Description("-k: report up to this many alignments (>= 1). Omit for the default -M mode.")] int? reportLimit = null,
+        [Description("-a: report all alignments (overrides reportLimit).")] bool reportAll = false,
+        [Description("-N seed mismatches, 0 (default) or 1.")] int seedMismatches = 0,
+        [Description("--dpad (omit for 15).")] int? dpad = null,
+        [Description("Placement model: 'end-to-end' (default) or 'local' (--local).")] string placementMode = "end-to-end",
+        [Description("--rdg open penalty (default 5).")] int readGapOpen = 5,
+        [Description("--rdg extension (default 3).")] int readGapExtend = 3,
+        [Description("--rfg open penalty (default 5).")] int refGapOpen = 5,
+        [Description("--rfg extension (default 3).")] int refGapExtend = 3,
+        [Description("--mp maximum mismatch penalty (default 6).")] int maxMismatchPenalty = 6,
+        [Description("--mp minimum mismatch penalty (default 2).")] int minMismatchPenalty = 2,
+        [Description("--np (default 1).")] int nPenalty = 1,
+        [Description("--gbar (default 4).")] int gapBarrier = 4,
+        [Description("--ma (local only; default 2).")] int? matchBonus = null,
+        [Description("--score-min function 'T,constant,coefficient'; omit for the mode default.")] string? scoreMin = null,
+        [Description("--n-ceil function (see align_read); omit for L,0,0.15.")] string? nCeil = null,
+        [Description("--ignore-quals (default false).")] bool ignoreQuals = false,
+        [Description("-L seed length 1..32 (omit for the preset).")] int? seedLength = null,
+        [Description("-D (omit for the preset).")] int? failStreak = null,
+        [Description("-R (omit for the preset).")] int? reseeds = null,
+        [Description("--seed global random seed (default 0).")] long globalSeed = 0,
+        [Description("Bowtie 2 preset ('very-fast' .. 'very-sensitive', optionally with the -local suffix).")] string? preset = null,
+        [Description("-i as a function 'T,constant,coefficient'.")] string? seedInterval = null,
+        [Description("--nofw (default false).")] bool noForward = false,
+        [Description("false = --no-exact-upfront (default true).")] bool exactUpFront = true,
+        [Description("false = --no-1mm-upfront (default true).")] bool oneMismatchUpFront = true)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (read is null)
+            throw new ArgumentException("Read cannot be null", nameof(read));
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, null, nCeil, ignoreQuals)!;
+        placement = placement with
+        {
+            Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, null, 2000, 4, false, preset, seedInterval, noForward,
+                placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local, seedMismatches, reportLimit, reportAll, dpad, exactUpFront, oneMismatchUpFront),
+        };
+        var all = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignReadMulti(reference, read, placement, includeReverseComplement, quality, phredOffset, readName);
+        return new AlignReadMultiResult(all.Count > 0, all.Select(a => new ReportedAlignmentDto(a.Position, a.ReferenceEnd, a.Reverse, a.Cigar, a.Score, a.SecondBestScore, a.Mapq,
+            a.Matches, a.IsPrimary, a.SamFlag, a.Mismatches, a.GapOpens, a.GapExtensions, a.EditDistance, a.MdZ, a.ReadSeed)).ToArray());
     }
 
     [McpServerTool(Name = "align_read_pair", Title = "Reads — Align One Read Pair (Bowtie 2 heuristic, paired-end)", ReadOnly = true)]

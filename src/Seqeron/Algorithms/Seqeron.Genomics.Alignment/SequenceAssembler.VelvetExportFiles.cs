@@ -84,6 +84,17 @@ public static partial class SequenceAssembler
 
         private static string F6(double value) => value.ToString("F6", CultureInfo.InvariantCulture);
 
+        /// <summary>The arc counter <c>stats.txt</c> prints (F1653): <c>createAnalogousArc</c> of an arc into the node's own twin (a palindromic hairpin) adds the arc and its twin to the same list head and the counter twice, so the printed
+        /// number is the list length plus one per such self-twin arc (real velvetg 1.2.10: node of length 2 with the arcs -1 -> 6, -3 -> 6, 6 -> -6 prints out 2 in 2; <c>LastGraph</c> lists the one arc once).</summary>
+        private static int StatsArcCount(Node node)
+        {
+            int count = node.ArcCount;
+            for (var arc = node.FirstArc; arc != null; arc = arc.Next)
+                if (arc.Twin == arc)
+                    count++;
+            return count;
+        }
+
         /// <summary><c>displayGeneralStatistics</c> (<c>stats.txt</c>): per node id, length, out and in arcs, long-read coverage, short coverage and original coverage per category, number of markers, and the number of read starts per category (N/A without read tracking).</summary>
         public string ExportStatsText(IReadOnlyList<int> readCategories)
         {
@@ -99,7 +110,7 @@ public static partial class SequenceAssembler
                 var node = _nodes[id];
                 if (node == null)
                     continue;
-                sb.Append(id).Append('\t').Append(node.Length).Append('\t').Append(node.ArcCount).Append('\t').Append(node.Twin.ArcCount);
+                sb.Append(id).Append('\t').Append(node.Length).Append('\t').Append(StatsArcCount(node)).Append('\t').Append(StatsArcCount(node.Twin));
                 if (node.Length > 0)
                 {
                     sb.Append('\t').Append(F6(LongCoverage(node) / (double)node.Length));

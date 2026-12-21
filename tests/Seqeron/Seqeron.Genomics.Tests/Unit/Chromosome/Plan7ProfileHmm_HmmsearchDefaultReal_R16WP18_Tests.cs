@@ -9,11 +9,11 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests
 {
-    private sealed record Run(int Fam, string Config, JsonElement Seqs, JsonElement Doms, int NSeq, double DomZ, string[] Args);
+    internal sealed record Run(int Fam, string Config, JsonElement Seqs, JsonElement Doms, int NSeq, double DomZ, string[] Args);
 
-    private static (Dictionary<int, Plan7ProfileHmm> Hmms, Dictionary<int, List<(string, string)>> Targets, List<Run> Runs) Load()
+    internal static (Dictionary<int, Plan7ProfileHmm> Hmms, Dictionary<int, List<(string, string)>> Targets, List<Run> Runs) Load(string corpus = "hmmer_default_oracle.jsonl")
     {
-        using var stream = OracleData.Open("hmmer_default_oracle.jsonl");
+        using var stream = OracleData.Open(corpus);
         using var reader = new StreamReader(stream);
         var hmms = new Dictionary<int, Plan7ProfileHmm>();
         var targets = new Dictionary<int, List<(string, string)>>();
@@ -45,7 +45,7 @@ public class Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests
     internal static Plan7ProfileHmm.HmmSearchOptions OptionsOf(string[] a)
     {
         var o = new Plan7ProfileHmm.HmmSearchOptions();
-        double F1 = 0.02, F2 = 1e-3, F3 = 1e-5; bool bias = true, filt = true;
+        double F1 = 0.02, F2 = 1e-3, F3 = 1e-5; bool bias = true, filt = true, null2 = true;
         int i = 0;
         double V() => double.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture);
         for (; i < a.Length; i++)
@@ -66,6 +66,8 @@ public class Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests
                 case "--cut_tc": o = o with { Cutoff = Plan7ProfileHmm.ModelCutoff.Trusted }; break;
                 case "--cut_nc": o = o with { Cutoff = Plan7ProfileHmm.ModelCutoff.Noise }; break;
                 case "--nobias": bias = false; break;
+                case "--nonull2": null2 = false; break;
+                case "--max": filt = false; F1 = F2 = F3 = 1.0; bias = false; break;
                 case "--F1": F1 = V(); break;
                 case "--F2": F2 = V(); break;
                 case "--F3": F3 = V(); break;
@@ -73,13 +75,13 @@ public class Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests
             }
         }
 
-        return o with { Filters = new Plan7ProfileHmm.Plan7SearchOptions(filt, F1, F2, F3, bias) };
+        return o with { Filters = new Plan7ProfileHmm.Plan7SearchOptions(filt, F1, F2, F3, bias), Null2 = null2 };
     }
 
     // the text output prints E-values with 2 significant digits and scores with 0.1 resolution (score error 0.05 bit = 3.5 % in E)
     private static bool EClose(double got, double real) => real == 0 ? got < 1e-300 || got == 0 : Math.Abs(got - real) <= 0.12 * real + 1e-3 * double.Epsilon;
 
-    private static IEnumerable<string> Compare(Run run, Plan7ProfileHmm.HmmSearchResult res, out int hits, out int doms)
+    internal static IEnumerable<string> Compare(Run run, Plan7ProfileHmm.HmmSearchResult res, out int hits, out int doms)
     {
         var msgs = new List<string>();
         hits = 0; doms = 0;

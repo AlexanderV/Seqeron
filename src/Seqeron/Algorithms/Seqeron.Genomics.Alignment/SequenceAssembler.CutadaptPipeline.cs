@@ -1,0 +1,364 @@
+using System.Text.RegularExpressions;
+
+namespace Seqeron.Genomics.Alignment;
+
+// ASSEMBLY-TRIM-001 (B10 R19d, F1700-F1729) - the cutadapt read-processing pipeline for single-end and paired-end reads: unconditional cutting (-u/-U), --nextseq-trim,
+// quality trimming (-q/-Q), adapter removal (-a/-g/-b for read 1, -A/-G/-B for read 2, --pair-adapters), -l, --trim-n, and the filters in cutadapt's order
+// (-m, -M, --max-n, --max-ee, --discard-trimmed / --discard-untrimmed) with --pair-filter any|both|first.
+// Source (text of the installed apt package cutadapt 4.4, read only): cutadapt/cli.py PipelineMaker.make (modifier order, `-m`/`-M` length pairs, the untrimmed pair-filter
+// override), pipeline.py Pipeline._set_output / PairedEndPipeline (filter order), steps.py PairedEndFilter (pair modes), predicates.py (TooShort, TooLong, TooManyN,
+// TooManyExpectedErrors, DiscardTrimmed, DiscardUntrimmed), modifiers.py (UnconditionalCutter, QualityTrimmer, NextseqQualityTrimmer, AdapterCutter, PairedAdapterCutter,
+// Shortener, NEndTrimmer). Oracle: tools/review/oracles/B10/cutadapt44_paired_oracle.py (real cutadapt 4.4, outputs and --json read counts).
+// Not ported: --poly-a (4.4 and 5.2 differ, see F1364), --revcomp for pairs (cutadapt refuses it), demultiplexing and the untrimmed/too-short side outputs, renaming.
+public static partial class SequenceAssembler
+{
+    /// <summary>One sequencing read: name, bases and (for FASTQ) the quality characters.</summary>
+    /// <param name="Name">Read name (kept as is; used for the interleaved pairing check).</param>
+    /// <param name="Sequence">Bases.</param>
+    /// <param name="Quality">Quality characters (same length as <paramref name="Sequence"/>) or <c>null</c> for FASTA.</param>
+    public readonly record struct SequencingRead(string Name, string Sequence, string? Quality = null);
+
+    /// <summary>cutadapt <c>--pair-filter</c>: which reads of a pair must meet a filtering criterion for the pair to be discarded.</summary>
+    public enum CutadaptPairFilter
+    {
+        /// <summary>The pair is discarded if any read meets the criterion (default).</summary>
+        Any,
+        /// <summary>The pair is discarded if both reads meet it.</summary>
+        Both,
+        /// <summary>The pair is discarded if the first read meets it.</summary>
+        First,
+    }
+
+    /// <summary>Options of <see cref="RunCutadaptPipeline"/>; <c>*1</c> = read 1 (<c>-a -g -b -m -M -u -q</c>), <c>*2</c> = read 2 (<c>-A -G -B -U -Q</c> and the second part of <c>-m/-M</c>).</summary>
+    public sealed record CutadaptPipelineOptions
+    {
+        /// <summary>Adapters of read 1 (from <see cref="ParseAdapters"/> / <see cref="AdapterSpec"/>).</summary>
+        public IReadOnlyList<IAdapterSpec> Adapters1 { get; init; } = Array.Empty<IAdapterSpec>();
+        /// <summary>Adapters of read 2 (<c>-A -G -B</c>).</summary>
+        public IReadOnlyList<IAdapterSpec> Adapters2 { get; init; } = Array.Empty<IAdapterSpec>();
+        /// <summary><c>-e</c>.</summary>
+        public double ErrorRate { get; init; } = 0.1;
+        /// <summary><c>-O</c>.</summary>
+        public int MinOverlap { get; init; } = 3;
+        /// <summary><c>--times</c>.</summary>
+        public int Times { get; init; } = 1;
+        /// <summary><c>--no-indels</c> = false.</summary>
+        public bool Indels { get; init; } = true;
+        /// <summary><c>-N</c> = false.</summary>
+        public bool AdapterWildcards { get; init; } = true;
+        /// <summary><c>--match-read-wildcards</c>.</summary>
+        public bool ReadWildcards { get; init; }
+        /// <summary><c>--action</c> (trim, retain, mask, lowercase, none; crop is not combinable with pairs here).</summary>
+        public AdapterAction Action { get; init; } = AdapterAction.Trim;
+        /// <summary>cutadapt's k-mer pre-filter (default, as the tool).</summary>
+        public bool KmerHeuristic { get; init; } = true;
+        /// <summary><c>--pair-adapters</c>: the i-th adapter of read 1 is only used together with the i-th adapter of read 2; both must match.</summary>
+        public bool PairAdapters { get; init; }
+        /// <summary><c>-u</c> values (at most two, not both on the same end): positive = bases removed from the start of read 1, negative = from the end.</summary>
+        public IReadOnlyList<int> Cut1 { get; init; } = Array.Empty<int>();
+        /// <summary><c>-U</c> values for read 2.</summary>
+        public IReadOnlyList<int> Cut2 { get; init; } = Array.Empty<int>();
+        /// <summary><c>--nextseq-trim</c> cutoff (both reads).</summary>
+        public int? NextSeqTrim { get; init; }
+        /// <summary><c>-q FRONT,BACK</c> (read 1; a single value is BACK).</summary>
+        public (int Front, int Back)? QualityCutoff1 { get; init; }
+        /// <summary><c>-Q</c>; null = same as <see cref="QualityCutoff1"/> (cutadapt copies the read 1 trimmer).</summary>
+        public (int Front, int Back)? QualityCutoff2 { get; init; }
+        /// <summary><c>--quality-base</c>.</summary>
+        public int QualityBase { get; init; } = PhredAsciiOffset;
+        /// <summary><c>-l/--length</c>: keep the first N bases (N &lt; 0: the last |N|) of every read.</summary>
+        public int? Length { get; init; }
+        /// <summary><c>--trim-n</c>: remove flanking N.</summary>
+        public bool TrimN { get; init; }
+        /// <summary><c>-m</c>: minimum length of read 1 (single-end: the only one).</summary>
+        public int? MinLength1 { get; init; }
+        /// <summary><c>-m LEN1:LEN2</c> second value (null = no filter on read 2).</summary>
+        public int? MinLength2 { get; init; }
+        /// <summary><c>-M</c> for read 1.</summary>
+        public int? MaxLength1 { get; init; }
+        /// <summary><c>-M LEN1:LEN2</c> second value.</summary>
+        public int? MaxLength2 { get; init; }
+        /// <summary><c>--max-n</c>: a value &lt; 1 is a proportion of the read length, otherwise a count.</summary>
+        public double? MaxN { get; init; }
+        /// <summary><c>--max-ee</c>.</summary>
+        public double? MaxExpectedErrors { get; init; }
+        /// <summary><c>--discard-trimmed</c>.</summary>
+        public bool DiscardTrimmed { get; init; }
+        /// <summary><c>--discard-untrimmed</c>.</summary>
+        public bool DiscardUntrimmed { get; init; }
+        /// <summary><c>--pair-filter</c> (default any).</summary>
+        public CutadaptPairFilter PairFilter { get; init; } = CutadaptPairFilter.Any;
+    }
+
+    /// <summary>Read counts of <see cref="RunCutadaptPipeline"/> (pairs for paired input), as the <c>read_counts</c> of cutadapt's JSON report.</summary>
+    public sealed record CutadaptPipelineCounts(int Input, int Output, int WithAdapter1, int WithAdapter2, int TooShort, int TooLong, int TooManyN,
+        int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed);
+
+    /// <summary>Surviving reads (read 2 is <c>null</c> for single-end input) and the counts.</summary>
+    public sealed record CutadaptPipelineResult(IReadOnlyList<(SequencingRead Read1, SequencingRead? Read2)> Reads, CutadaptPipelineCounts Counts);
+
+    /// <summary>
+    /// Runs the cutadapt pipeline (see the file header for the order of the steps) over single-end reads (<paramref name="reads2"/> = null) or read pairs.
+    /// </summary>
+    /// <param name="reads1">Reads (read 1 of every pair).</param>
+    /// <param name="reads2">Read 2 of every pair, same count and order, or null for single-end input.</param>
+    /// <param name="options">Options; null = no processing.</param>
+    /// <exception cref="ArgumentException">Counts differ, <c>--pair-adapters</c> with unequal or no adapters / <c>--times</c> &gt; 1, read 2 options on single-end input, a bad cut specification, qualities missing for quality options, or a quality character below the base.</exception>
+    public static CutadaptPipelineResult RunCutadaptPipeline(IReadOnlyList<SequencingRead> reads1, IReadOnlyList<SequencingRead>? reads2, CutadaptPipelineOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(reads1);
+        var o = options ?? new CutadaptPipelineOptions();
+        bool paired = reads2 is not null;
+        if (paired && reads2!.Count != reads1.Count)
+            throw new ArgumentException("Read 1 and read 2 must contain the same number of reads.", nameof(reads2));
+        if (!paired && (o.Adapters2.Count > 0 || o.Cut2.Count > 0 || o.QualityCutoff2 is not null || o.MinLength2 is not null || o.MaxLength2 is not null))
+            throw new ArgumentException("Read 2 options (-A/-G/-B, -U, -Q, the second -m/-M length) need paired input.", nameof(options));
+        if (o.PairAdapters)
+        {
+            if (!paired) throw new ArgumentException("Option --pair-adapters can only be used when trimming paired-end reads.", nameof(options));
+            if (o.Times != 1) throw new ArgumentException("--pair-adapters cannot be used with --times", nameof(options));
+            if (o.Adapters1.Count != o.Adapters2.Count)
+                throw new ArgumentException($"--pair-adapters: The number of adapters to trim from R1 and R2 must be the same. Given: {o.Adapters1.Count} for R1, {o.Adapters2.Count} for R2", nameof(options));
+            if (o.Adapters1.Count == 0) throw new ArgumentException("--pair-adapters: No adapters given", nameof(options));
+            if (o.Action == AdapterAction.Crop) throw new ArgumentException("--pair-adapters: the 'crop' action is not available for pairs.", nameof(options));
+        }
+
+        CheckCuts(o.Cut1);
+        CheckCuts(o.Cut2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(o.Times, 1);
+        var c1 = o.Adapters1.Count > 0 ? CompileAdapters(o.Adapters1, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic) : null;
+        var c2 = o.Adapters2.Count > 0 ? CompileAdapters(o.Adapters2, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic) : null;
+        if (!o.PairAdapters && o.Action is AdapterAction.Retain or AdapterAction.Crop && o.Times > 1)
+            throw new ArgumentException("'retain' and 'crop' cannot be combined with times > 1");
+        var q1 = o.QualityCutoff1;
+        var q2 = o.QualityCutoff2 ?? (paired ? o.QualityCutoff1 : null);
+
+        // cli.py: when only one read has adapters, --discard-untrimmed looks at the pair as "both reads untrimmed"
+        var untrimmedMode = paired && (o.Adapters1.Count == 0 || o.Adapters2.Count == 0) && o.DiscardUntrimmed ? CutadaptPairFilter.Both : o.PairFilter;
+
+        int n = reads1.Count;
+        var output = new List<(SequencingRead, SequencingRead?)>();
+        int with1 = 0, with2 = 0, tooShort = 0, tooLong = 0, tooManyN = 0, tooManyEe = 0, discTrimmed = 0, discUntrimmed = 0;
+        for (int i = 0; i < n; i++)
+        {
+            var r1 = reads1[i];
+            var r2 = paired ? reads2![i] : default;
+            int m1 = 0, m2 = 0;
+            // modifiers in cutadapt order, each applied to read 1 then read 2
+            r1 = Cut(r1, o.Cut1);
+            if (paired) r2 = Cut(r2, o.Cut2);
+            if (o.NextSeqTrim is int ns)
+            {
+                r1 = NextSeq(r1, ns, o.QualityBase);
+                if (paired) r2 = NextSeq(r2, ns, o.QualityBase);
+            }
+
+            if (q1 is { } qa) r1 = QualityTrim(r1, qa.Front, qa.Back, o.QualityBase);
+            if (paired && q2 is { } qb) r2 = QualityTrim(r2, qb.Front, qb.Back, o.QualityBase);
+
+            if (o.PairAdapters)
+            {
+                var best = BestAdapterPair(c1!, c2!, r1.Sequence, r2.Sequence);
+                if (best is { } bp)
+                {
+                    r1 = ApplyOne(c1![bp], r1, o.Action, out _);
+                    r2 = ApplyOne(c2![bp], r2, o.Action, out _);
+                    m1 = m2 = 1;
+                    with1++; with2++;
+                }
+            }
+            else
+            {
+                if (c1 is not null) { r1 = AdapterCut(c1, r1, o, out m1); if (m1 > 0) with1++; }
+                if (paired && c2 is not null) { r2 = AdapterCut(c2, r2, o, out m2); if (m2 > 0) with2++; }
+            }
+
+            if (o.Length is int len)
+            {
+                r1 = Shorten(r1, len);
+                if (paired) r2 = Shorten(r2, len);
+            }
+
+            if (o.TrimN)
+            {
+                r1 = TrimFlankingN(r1);
+                if (paired) r2 = TrimFlankingN(r2);
+            }
+
+            // filters (pipeline.py _set_output): -m, -M, --max-n, --max-ee, --discard-trimmed, --discard-untrimmed; the first one that fires consumes the pair
+            if (Filtered(paired, o.PairFilter, o.MinLength1 is int a ? r1.Sequence.Length < a : null, paired && o.MinLength2 is int b ? r2.Sequence.Length < b : null)) { tooShort++; continue; }
+            if (Filtered(paired, o.PairFilter, o.MaxLength1 is int a2 ? r1.Sequence.Length > a2 : null, paired && o.MaxLength2 is int b2 ? r2.Sequence.Length > b2 : null)) { tooLong++; continue; }
+            if (o.MaxN is double maxN && Filtered(paired, o.PairFilter, TooManyN(r1.Sequence, maxN), paired ? TooManyN(r2.Sequence, maxN) : null)) { tooManyN++; continue; }
+            if (o.MaxExpectedErrors is double maxEe && r1.Quality is not null
+                && Filtered(paired, o.PairFilter, ExpectedErrors(r1.Quality) > maxEe, paired ? ExpectedErrors(r2.Quality ?? string.Empty) > maxEe : null)) { tooManyEe++; continue; }
+            if (o.DiscardTrimmed && Filtered(paired, o.PairFilter, m1 > 0, paired ? m2 > 0 : null)) { discTrimmed++; continue; }
+            if (o.DiscardUntrimmed && Filtered(paired, untrimmedMode, m1 == 0, paired ? m2 == 0 : null)) { discUntrimmed++; continue; }
+            output.Add((r1, paired ? r2 : null));
+        }
+
+        return new CutadaptPipelineResult(output, new CutadaptPipelineCounts(n, output.Count, with1, with2, tooShort, tooLong, tooManyN, tooManyEe, discTrimmed, discUntrimmed));
+    }
+
+    // steps.py PairedEndFilter: with both predicates 'any'/'both'/'first'; a missing predicate 2 (null) leaves the decision to read 1 and a missing predicate 1 to read 2.
+    private static bool Filtered(bool paired, CutadaptPairFilter mode, bool? p1, bool? p2)
+    {
+        if (!paired) return p1 == true;
+        if (p2 is null) return p1 == true;
+        if (p1 is null) return p2 == true;
+        return mode switch
+        {
+            CutadaptPairFilter.Any => p1.Value || p2.Value,
+            CutadaptPairFilter.Both => p1.Value && p2.Value,
+            _ => p1.Value,
+        };
+    }
+
+    private static void CheckCuts(IReadOnlyList<int> cuts)
+    {
+        if (cuts.Count > 2) throw new ArgumentException("You cannot remove bases from more than two ends.");
+        if (cuts.Count == 2 && (long)cuts[0] * cuts[1] > 0) throw new ArgumentException("You cannot remove bases from the same end twice.");
+    }
+
+    private static SequencingRead Cut(SequencingRead r, IReadOnlyList<int> cuts)
+    {
+        foreach (int c in cuts)
+        {
+            if (c > 0) r = SubRead(r, Math.Min(c, r.Sequence.Length), r.Sequence.Length);
+            else if (c < 0) r = SubRead(r, 0, Math.Max(0, r.Sequence.Length + c));
+        }
+
+        return r;
+    }
+
+    private static SequencingRead SubRead(SequencingRead r, int start, int stop)
+        => r with { Sequence = r.Sequence[start..stop], Quality = r.Quality?[start..stop] };
+
+    private static byte[] DecodeQualities(SequencingRead r, int qualityBase)
+    {
+        if (r.Quality is null) throw new ArgumentException($"Read '{r.Name}' has no qualities; quality options need FASTQ input.");
+        var d = new byte[r.Quality.Length];
+        for (int i = 0; i < d.Length; i++)
+        {
+            int q = r.Quality[i] - qualityBase;
+            if (q < 0 || q > 255) throw new ArgumentException($"Quality character at position {i} of read '{r.Name}' is below the quality base {qualityBase}.");
+            d[i] = (byte)q;
+        }
+
+        return d;
+    }
+
+    private static SequencingRead NextSeq(SequencingRead r, int cutoff, int qualityBase)
+        => SubRead(r, 0, NextSeqTrimIndex(r.Sequence, DecodeQualities(r, qualityBase), cutoff));
+
+    private static SequencingRead QualityTrim(SequencingRead r, int front, int back, int qualityBase)
+    {
+        var (start, stop) = QualityTrimIndex(DecodeQualities(r, qualityBase), front, back);
+        return SubRead(r, start, stop);
+    }
+
+    private static SequencingRead Shorten(SequencingRead r, int length)
+        => length >= 0 ? SubRead(r, 0, Math.Min(length, r.Sequence.Length)) : SubRead(r, Math.Max(0, r.Sequence.Length + length), r.Sequence.Length);
+
+    // modifiers.py NEndTrimmer: ^[Nn]+ and [Nn]+$
+    private static SequencingRead TrimFlankingN(SequencingRead r)
+    {
+        string s = r.Sequence;
+        int start = 0, stop = s.Length;
+        while (start < stop && s[start] is 'N' or 'n') start++;
+        while (stop > start && s[stop - 1] is 'N' or 'n') stop--;
+        return SubRead(r, start, stop);
+    }
+
+    private static SequencingRead AdapterCut(ICompiledAdapter[] adapters, SequencingRead r, CutadaptPipelineOptions o, out int matchCount)
+    {
+        var (sequence, matches, from, to) = RunRoundsWithInterval(adapters, r.Sequence, o.Times, o.Action);
+        matchCount = matches.Count;
+        // lowercase upper-cases the whole read first; the length never changes there, so the interval is the whole read
+        return r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] };
+    }
+
+    // modifiers.py PairedAdapterCutter._find_best_match_pair: the pair with the highest summed score, then the fewest summed errors, then the first
+    private static int? BestAdapterPair(ICompiledAdapter[] a1, ICompiledAdapter[] a2, string s1, string s2)
+    {
+        int? best = null;
+        int bestScore = 0, bestErrors = 0;
+        for (int i = 0; i < a1.Length; i++)
+        {
+            var m1 = a1[i].MatchRound(s1, i);
+            if (m1 is null) continue;
+            var m2 = a2[i].MatchRound(s2, i);
+            if (m2 is null) continue;
+            int score = m1.Value.Match.Score + m2.Value.Match.Score, errors = m1.Value.Match.Errors + m2.Value.Match.Errors;
+            if (best is null || score > bestScore || (score == bestScore && errors < bestErrors))
+            {
+                best = i; bestScore = score; bestErrors = errors;
+            }
+        }
+
+        return best;
+    }
+
+    private static SequencingRead ApplyOne(ICompiledAdapter adapter, SequencingRead r, AdapterAction action, out int matchCount)
+    {
+        var (sequence, matches, from, to) = RunRoundsWithInterval(new[] { adapter }, r.Sequence, 1, action);
+        matchCount = matches.Count;
+        return r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] };
+    }
+
+    // predicates.py TooManyN
+    private static bool TooManyN(string sequence, double cutoff)
+    {
+        int n = 0;
+        foreach (char c in sequence) if (c is 'N' or 'n') n++;
+        if (cutoff < 1.0) return sequence.Length != 0 && (double)n / sequence.Length > cutoff;
+        return n > cutoff;
+    }
+
+    // qualtrim.pyx expected_errors: sum of 10^(-Q/10) with dnaio's Phred+33 qualities
+    private static double ExpectedErrors(string quality)
+    {
+        double e = 0.0;
+        foreach (char c in quality) e += Math.Pow(10.0, -(c - 33) / 10.0);
+        return e;
+    }
+
+    /// <summary>
+    /// Splits an interleaved read list (cutadapt <c>--interleaved</c>: read 1 and read 2 of a pair follow each other) into the two read lists.
+    /// Names must match pairwise (dnaio <c>record_names_match</c>: the part before the first whitespace, a trailing <c>/1</c> or <c>/2</c> ignored).
+    /// </summary>
+    /// <exception cref="ArgumentException">Odd number of reads or names of a pair differ.</exception>
+    public static (IReadOnlyList<SequencingRead> Reads1, IReadOnlyList<SequencingRead> Reads2) DeinterleaveReads(IReadOnlyList<SequencingRead> interleaved)
+    {
+        ArgumentNullException.ThrowIfNull(interleaved);
+        if (interleaved.Count % 2 != 0) throw new ArgumentException("Interleaved input contains an odd number of reads.", nameof(interleaved));
+        var a = new List<SequencingRead>(interleaved.Count / 2);
+        var b = new List<SequencingRead>(interleaved.Count / 2);
+        for (int i = 0; i < interleaved.Count; i += 2)
+        {
+            if (PairBaseName(interleaved[i].Name) != PairBaseName(interleaved[i + 1].Name))
+                throw new ArgumentException($"Reads are improperly paired: '{interleaved[i].Name}' and '{interleaved[i + 1].Name}'.", nameof(interleaved));
+            a.Add(interleaved[i]);
+            b.Add(interleaved[i + 1]);
+        }
+
+        return (a, b);
+    }
+
+    /// <summary>Interleaves two read lists (read 1 of a pair, then read 2) for cutadapt's interleaved output.</summary>
+    public static IReadOnlyList<SequencingRead> InterleaveReads(IReadOnlyList<SequencingRead> reads1, IReadOnlyList<SequencingRead> reads2)
+    {
+        ArgumentNullException.ThrowIfNull(reads1);
+        ArgumentNullException.ThrowIfNull(reads2);
+        if (reads1.Count != reads2.Count) throw new ArgumentException("Read 1 and read 2 must contain the same number of reads.", nameof(reads2));
+        var result = new List<SequencingRead>(reads1.Count * 2);
+        for (int i = 0; i < reads1.Count; i++) { result.Add(reads1[i]); result.Add(reads2[i]); }
+        return result;
+    }
+
+    private static string PairBaseName(string name)
+    {
+        var m = Regex.Match(name, @"^\S*");
+        string w = m.Value;
+        return w.EndsWith("/1", StringComparison.Ordinal) || w.EndsWith("/2", StringComparison.Ordinal) ? w[..^2] : w;
+    }
+}
