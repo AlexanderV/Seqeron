@@ -226,8 +226,8 @@ internal static class MsCore
             l--;
             if (l == 0) { lo = 0; hi = n; d = 0; pd = 0; pos = n; lc = true; continue; }
             // the kernel (c2) of ADR-001 section 5 applied to the LOCUS: the interval of value t = l (already decremented) that holds Psi(lo) and Psi(hi); no explicit node, no rescan
-            int a = pack.Isa(pos + 1);
-            int b = lo == hi ? a : pack.Isa(sa[hi] + 1);
+            int a = (int)pack.Psi(lo, "ms");            // PSI of the first rank (ISA[SA[rank] + 1] in memory, the PSI section in place for a container)
+            int b = lo == hi ? a : (int)pack.Psi(hi, "ms");
             pyramid.Borders(a, b, l, out int left, out int right, out int lv, out int rv);
             lo = left; hi = right - 1; pd = Math.Max(lv, rv); lc = lv > rv; pos = sa[lo];
             d = lo == hi ? n - pos + 1 : lcp[child.FirstLIndex(lo, hi, lc)];
@@ -437,36 +437,54 @@ internal static class MsProbe
 
     // ================================================================================== M1 large, M2, M3, M4
 
-    private static EsaSuffixTree Build(string file, out byte[] text)
+    private static string _containerToDelete;
+
+    private static EsaSuffixTree Build(Opts o, out byte[] text)
     {
+        string file = o.Str("text"), backing = o.Str("backing", "mem");
         text = Util.LoadText(Util.DataFile(file));
         double t = Util.Now();
-        var tree = Util.BuildIndex(text);
+        EsaSuffixTree tree;
+        if (backing == "file")
+        {
+            string work = o.Str("work", Path.Combine(Util.Dir("SEQERON_BENCH_DIR", "/tmp/stbench"), "s30", "work"));
+            Directory.CreateDirectory(work);
+            _containerToDelete = Path.Combine(work, "ms.sesa");
+            EsaIndexBuilder.Build(IIndexInput.FromTextFile(Util.DataFile(file)), _containerToDelete, new EsaBuildOptions { Fsync = false });
+            tree = SuffixIndexFactory.OpenIndex(_containerToDelete);
+            Out.Hdr($"container of {file}: {text.Length} symbols built and opened in {Util.Now() - t:F1} s ({new FileInfo(_containerToDelete).Length / 1e6:F0} MB); RssAnon {Util.RssAnonMb():F0} MB");
+        }
+        else
+        {
+            tree = Util.BuildIndex(text);
+            Out.Hdr($"index of {file}: {text.Length} symbols built in {Util.Now() - t:F1} s; RssAnon {Util.RssAnonMb():F0} MB");
+        }
         EsaIndex index = tree.Index;
-        Out.Hdr($"index of {file}: {text.Length} symbols built in {Util.Now() - t:F1} s; RssAnon {Util.RssAnonMb():F0} MB");
         t = Util.Now();
-        _ = index.Navigation; // the navigation pack (ISA and the LCP pyramid) outside the timed region
-        Out.Hdr($"navigation pack built in {Util.Now() - t:F1} s; RssAnon {Util.RssAnonMb():F0} MB");
+        _ = index.Navigation; // the navigation pack (ISA or PSI in place, and the LCP pyramid) outside the timed region
+        Out.Hdr($"navigation pack built in {Util.Now() - t:F1} s; RssAnon {Util.RssAnonMb():F0} MB; backing {backing}");
         return tree;
     }
+
+    private static void Cleanup() { if (_containerToDelete != null) { try { File.Delete(_containerToDelete); } catch { } } }
 
     internal static int Large(Opts o)
     {
         string file = o.Str("text");
-        int reps = o.Int("reps", 5), m = o.Int("m", 2_000_000), mSmall = o.Int("m-desc01", 200_000);
-        using EsaSuffixTree tree = Build(file, out byte[] text);
+        int reps = o.Int("reps", 5), m = o.Int("m", 2_000_000), mSmall = o.Int("m-desc01", 200_000), dmain = o.Int("dm", m);
+        using EsaSuffixTree tree = Build(o, out byte[] text);
         EsaIndex index = tree.Index;
         EsaNavigator nav = index.CreateNavigator();
         EsaNavigationPack pack = index.Navigation;
-        string tag = file.Contains("100m") ? "1e8" : "1e7";
+        string tag = (file.Contains("100m") ? "1e8" : "1e7") + "-" + o.Str("backing", "mem");
         int bad = 0;
         var kinds = new (string name, char[] q, int dm)[]
         {
-            ("random", Util.RandomQuery(m, 1), m),
-            ("div1", Util.DivergedWindow(text, m, 0.01, 2, out _), m),
+            ("random", Util.RandomQuery(m, 1), dmain),
+            ("div1", Util.DivergedWindow(text, m, 0.01, 2, out _), dmain),
             ("div01", Util.DivergedWindow(text, m, 0.001, 3, out _), mSmall),
         };
-        Out.Hdr($"queries: random (seed 1), window with 1 % substitutions (seed 2), with 0.1 % (seed 3), {m} symbols; repeated descent on the first {mSmall} of the 0.1 % query; reps {reps} after 2 warm-up rounds");
+        Out.Hdr($"queries: random (seed 1), window with 1 % substitutions (seed 2), with 0.1 % (seed 3), {m} symbols; repeated descent on the first {dmain} starts of the first two and the first {mSmall} of the 0.1 % query; reps {reps} after 2 warm-up rounds");
         foreach (var (name, q, dm) in kinds)
         {
             var a = new int[q.Length]; var b = new int[q.Length]; var c = new int[q.Length];
@@ -517,6 +535,7 @@ internal static class MsProbe
         }
         Out.Row($"M1-large-{tag}", "differences in all", bad, "count");
         Out.Row($"M2-{tag}", "RssAnon at the end", Util.RssAnonMb(), "MB");
+        Cleanup();
         return bad == 0 ? 0 : 1;
     }
 
@@ -526,7 +545,7 @@ internal static class MsProbe
     {
         string file = o.Str("text");
         int reps = o.Int("reps", 7), m = o.Int("m", 2_000_000);
-        using EsaSuffixTree tree = Build(file, out byte[] text);
+        using EsaSuffixTree tree = Build(o, out byte[] text);
         EsaIndex index = tree.Index;
         EsaNavigator nav = index.CreateNavigator();
         char[] q = Util.DivergedWindow(text, m, 0.01, 2, out _);
@@ -541,7 +560,7 @@ internal static class MsProbe
             double x4 = Util.Seconds(() => { using var p = new MsPull(nav, q); long sum = 0; while (p.MoveNext()) sum += p.Current; guard += sum; });
             if (round >= 0) { t1.Add(x1 / m * 1e9); t2.Add(x2 / m * 1e9); t3.Add(x3 / m * 1e9); t4.Add(x4 / m * 1e9); }
         }
-        string tag = file.Contains("100m") ? "1e8" : "1e7";
+        string tag = (file.Contains("100m") ? "1e8" : "1e7") + "-" + o.Str("backing", "mem");
         Out.Row($"M5-{tag}", "1 array the caller owns (no sink) ns/symbol", Util.Median(t1), "ns", Util.Range(t1));
         Out.Row($"M5-{tag}", "2 struct sink (generic) ns/symbol", Util.Median(t2), "ns", Util.Range(t2));
         Out.Row($"M5-{tag}", "3 interface sink ns/symbol", Util.Median(t3), "ns", Util.Range(t3));
@@ -551,6 +570,7 @@ internal static class MsProbe
         Out.Row($"M5-{tag}", "4/1", Util.Median(t4) / Util.Median(t1), "ratio");
         Out.Row($"M5-{tag}", "bytes of an int[] ms for 1e7 / 1e8 / 3e9 query symbols", "4.0e7 / 4.0e8 / 1.2e10", "bytes", "arithmetic: 4 bytes per symbol (8 with long)");
         Out.Hdr("checksum guard " + guard);
+        Cleanup();
         return 0;
     }
 
@@ -560,7 +580,7 @@ internal static class MsProbe
     {
         string file = o.Str("text");
         int nReads = o.Int("reads", 20000), reps = o.Int("reps", 5), len = o.Int("len", 150), minLen = o.Int("minlen", 19), threads = o.Int("threads", 4);
-        using EsaSuffixTree tree = Build(file, out byte[] text);
+        using EsaSuffixTree tree = Build(o, out byte[] text);
         EsaIndex index = tree.Index;
         EsaNavigator nav = index.CreateNavigator();
         EsaNavigationPack pack = index.Navigation;
@@ -571,7 +591,7 @@ internal static class MsProbe
             reads[i] = Util.DivergedWindow(text, len, 0.01, 1000 + i, out _);
             strs[i] = new string(reads[i]);
         }
-        string tag = file.Contains("100m") ? "1e8" : "1e7";
+        string tag = (file.Contains("100m") ? "1e8" : "1e7") + "-" + o.Str("backing", "mem");
         long hitsA = 0, hitsB = 0, hitsC = 0, smemB = 0, smemA = 0;
         var lists = new List<double>[5]; for (int i = 0; i < 5; i++) lists[i] = new();
         for (int round = -1; round < reps; round++)
@@ -623,6 +643,7 @@ internal static class MsProbe
             Out.Row($"M7-{tag}", $"({variant}) reads/s at {threads} threads (all)", nReads / Util.Median(tt), "reads/s", Util.Range(tt.Select(x => nReads / x).ToList()));
         }
         Out.Row($"M7-{tag}", "RssAnon at the end", Util.RssAnonMb(), "MB");
+        Cleanup();
         return 0;
     }
 }

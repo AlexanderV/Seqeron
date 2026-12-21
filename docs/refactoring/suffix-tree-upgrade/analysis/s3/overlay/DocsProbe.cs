@@ -22,6 +22,7 @@ namespace SuffixTree.Esa.S3Probe;
 internal static class DocsProbe
 {
     private const byte Sep = (byte)'#';
+    private static int _alpha = 4; // the size of the alphabet without the separator: the base of the logarithm that picks a pattern length for a wanted interval size
 
     internal static int Run(Opts o)
     {
@@ -40,8 +41,10 @@ internal static class DocsProbe
             Out.Hdr($"---- r = {r}");
             var (sep, starts) = MakeCollection(text, r, 100 + r);
             double t0 = Util.Now();
-            using EsaSuffixTree tree = Util.BuildIndex(sep);
-            Out.Hdr($"index of {sep.Length} symbols (5 letters) built in {Util.Now() - t0:F1} s; RssAnon {Util.RssAnonMb():F0} MB");
+            int letters = sep.Distinct().Count();
+            _alpha = Math.Max(2, letters - 1);
+            using EsaSuffixTree tree = letters <= PackedDnaText.MaxLetters ? Util.BuildIndex(sep) : EsaSuffixTreeFactory.CreateEsa(new string(sep.Select(b => (char)b).ToArray()));
+            Out.Hdr($"index of {sep.Length} symbols ({letters} letters) built in {Util.Now() - t0:F1} s; RssAnon {Util.RssAnonMb():F0} MB");
             EsaIndex index = tree.Index;
             int[] sa = index.Sa.Array;
             int w = Math.Max(1, 32 - BitOperations.LeadingZeroCount((uint)(r - 1)));
@@ -175,7 +178,7 @@ internal static class DocsProbe
         var rng = new Random(seed);
         var res = new List<(int, int)>();
         int n = sepText.Length;
-        int k = Math.Max(1, (int)Math.Round(Math.Log(n / (double)target, 4)));
+        int k = Math.Max(1, (int)Math.Round(Math.Log(n / (double)target, _alpha)));
         int tries = 0;
         while (res.Count < how && tries++ < 4000)
         {
@@ -316,7 +319,7 @@ internal static class DocsProbe
             int tries = 0;
             while (items.Count < 40 && tries++ < 20000)
             {
-                int k = Math.Max(1, (int)Math.Round(Math.Log(n / (double)target, 4))) + rng.Next(-1, 2);
+                int k = Math.Max(1, (int)Math.Round(Math.Log(n / (double)target, _alpha))) + rng.Next(-1, 2);
                 int at = rng.Next(0, n - Math.Max(1, k));
                 var pat = new char[Math.Max(1, k)]; bool ok = true;
                 for (int i = 0; i < pat.Length; i++) { pat[i] = (char)sepText[at + i]; if (pat[i] == '#') ok = false; }
