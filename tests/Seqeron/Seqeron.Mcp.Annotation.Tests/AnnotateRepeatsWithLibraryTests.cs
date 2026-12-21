@@ -28,7 +28,7 @@ public class AnnotateRepeatsWithLibraryTests
     [TearDown]
     public void TearDown() => Directory.Delete(_dir, true);
 
-    private string Query()
+    private static string Query()
     {
         var r = new Random(5);
         string left = new string(Enumerable.Range(0, 300).Select(_ => "ACGT"[r.Next(4)]).ToArray());
@@ -58,7 +58,8 @@ public class AnnotateRepeatsWithLibraryTests
         Assert.Multiple(() =>
         {
             Assert.That(result.LibraryFamilies, Is.EqualTo(2));
-            Assert.That(result.Hits, Has.Count.EqualTo(core.Count).And.EqualTo(1));
+            Assert.That(result.Hits, Has.Count.EqualTo(1));
+            Assert.That(core, Has.Count.EqualTo(1));
             var h = result.Hits[0];
             Assert.That((h.Name, h.RepeatClass, h.Family, h.Label), Is.EqualTo(("FamA", "SINE", "Alu", "SINE/Alu")));
             Assert.That(h.Strand, Is.EqualTo("-"));

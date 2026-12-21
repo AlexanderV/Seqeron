@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "annotate_repeats_with_library",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "RepeatLibraryAnnotator.AnnotateRepeats",
+  "docRef": "Seqeron.Genomics.Annotation/RepeatLibraryAnnotator.cs#L142",
+  "description": "Annotate interspersed repeats against a locally downloaded repeat-consensus library (Dfam-RepeatMasker.lib or Dfam EMBL, optionally gzip; nothing is bundled or downloaded). Both strands; k-mer seeds + affine-gap Smith-Waterman-Gotoh; hits >= minScore with cross_match masklevel overlap resolution. Documented analogue of RepeatMasker, not RepeatMasker.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "dnaSequence": {
+        "type": "string",
+        "description": "DNA sequence to annotate (case-insensitive)",
+        "minLength": 1
+      },
+      "libraryPath": {
+        "type": "string",
+        "description": "Path to the repeat library file; must exist",
+        "minLength": 1
+      },
+      "minScore": {
+        "type": "integer",
+        "description": "Minimum Smith-Waterman-Gotoh score (>= 1)",
+        "minimum": 1,
+        "default": 225
+      },
+      "match": {
+        "type": "integer",
+        "description": "Match score (> 0)",
+        "default": 9
+      },
+      "mismatch": {
+        "type": "integer",
+        "description": "Mismatch score",
+        "default": -12
+      },
+      "gapOpen": {
+        "type": "integer",
+        "description": "Gap-open score (gap of length k scores gapOpen + k*gapExtend)",
+        "default": -25
+      },
+      "gapExtend": {
+        "type": "integer",
+        "description": "Gap-extend score",
+        "default": -5
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "Seed k-mer length",
+        "minimum": 4,
+        "maximum": 12,
+        "default": 11
+      },
+      "minSeedHits": {
+        "type": "integer",
+        "description": "Minimum seeds per candidate region",
+        "minimum": 1,
+        "default": 2
+      },
+      "maskLevel": {
+        "type": "integer",
+        "description": "cross_match -masklevel",
+        "minimum": 0,
+        "maximum": 101,
+        "default": 80
+      }
+    },
+    "required": [
+      "dnaSequence",
+      "libraryPath"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "libraryFamilies": {
+        "type": "integer",
+        "description": "Consensuses read from the library"
+      },
+      "hits": {
+        "type": "array",
+        "description": "Annotated repeat copies ordered by start",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "repeatClass": {
+              "type": "string"
+            },
+            "family": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "accession": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer",
+              "description": "0-based inclusive"
+            },
+            "end": {
+              "type": "integer",
+              "description": "0-based exclusive"
+            },
+            "strand": {
+              "type": "string",
+              "enum": [
+                "+",
+                "-"
+              ]
+            },
+            "score": {
+              "type": "integer"
+            },
+            "percentIdentity": {
+              "type": "number"
+            },
+            "libraryStart": {
+              "type": "integer"
+            },
+            "libraryEnd": {
+              "type": "integer"
+            },
+            "libraryLength": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name",
+            "repeatClass",
+            "label",
+            "start",
+            "end",
+            "strand",
+            "score",
+            "percentIdentity",
+            "libraryStart",
+            "libraryEnd",
+            "libraryLength"
+          ]
+        }
+      }
+    },
+    "required": [
+      "libraryFamilies",
+      "hits"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "libraryPath cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Repeat library file not found"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Reverse-strand copy of a library consensus",
+      "input": {
+        "dnaSequence": "<300 bp flank + reverse complement of the 150-bp AluDemo consensus + 300 bp flank>",
+        "libraryPath": "lib.fa"
+      },
+      "output": {
+        "libraryFamilies": 1,
+        "hits": [
+          {
+            "name": "AluDemo",
+            "repeatClass": "SINE",
+            "family": "Alu",
+            "accession": null,
+            "label": "SINE/Alu",
+            "start": 300,
+            "end": 450,
+            "strand": "-",
+            "score": 1350,
+            "percentIdentity": 100.0,
+            "libraryStart": 0,
+            "libraryEnd": 150,
+            "libraryLength": 150
+          }
+        ]
+      }
+    }
+  ]
+}

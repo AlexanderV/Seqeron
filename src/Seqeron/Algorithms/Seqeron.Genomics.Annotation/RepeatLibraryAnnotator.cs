@@ -188,7 +188,7 @@ public static class RepeatLibraryAnnotator
         int covered = 0;
         for (int p = r.QueryStart; p < r.QueryEnd; p++)
             if (bestAt[p] >= needed) covered++;
-        return o.MaskLevel == 100 ? covered == length : covered * 100.0 >= o.MaskLevel * (double)length;
+        return o.MaskLevel == 100 ? covered == length : covered * 100.0 > o.MaskLevel * (double)length;
     }
 
     private static void Validate(RepeatAnnotationOptions o)
@@ -210,6 +210,8 @@ public static class RepeatLibraryAnnotator
         if (o.Scoring.Match <= 0)
             throw new ArgumentOutOfRangeException(nameof(o), "Scoring.Match must be positive");
     }
+
+    private const int MaxWindowExpansions = 4;
 
     private readonly record struct Seed(int Diagonal, int QueryPos, int ConsensusPos);
 
@@ -328,14 +330,32 @@ public static class RepeatLibraryAnnotator
         string query, RepeatConsensus consensus, string oriented, char strand,
         int cmin, int cmax, int dmin, int dmax, RepeatAnnotationOptions o, List<RepeatLibraryHit> output)
     {
-        int cs = Math.Max(0, cmin - o.WindowPadding);
-        int ce = Math.Min(oriented.Length, cmax + o.WindowPadding);
-        int qs = Math.Max(0, cs + dmin - o.Bandwidth);
-        int qe = Math.Min(query.Length, ce + dmax + o.Bandwidth);
-        if (qe <= qs || ce <= cs) return;
+        // The window is the seeded core plus WindowPadding; an alignment that reaches a window edge which is not a
+        // sequence end is re-run with doubled padding (at most MaxWindowExpansions times, within MaxAlignmentCells),
+        // so that unseeded flanks and gaps between seed clusters of a diverged copy are not cut off.
+        int pad = o.WindowPadding;
+        AlignmentResult aln;
+        int cs, ce, qs, qe;
+        int attempt = 0;
+        while (true)
+        {
+            cs = Math.Max(0, cmin - pad);
+            ce = Math.Min(oriented.Length, cmax + pad);
+            qs = Math.Max(0, cs + dmin - o.Bandwidth);
+            qe = Math.Min(query.Length, ce + dmax + o.Bandwidth);
+            if (qe <= qs || ce <= cs) return;
 
-        var aln = SequenceAligner.LocalAlignAffine(
-            oriented.Substring(cs, ce - cs), query.Substring(qs, qe - qs), o.Scoring);
+            aln = SequenceAligner.LocalAlignAffine(
+                oriented.Substring(cs, ce - cs), query.Substring(qs, qe - qs), o.Scoring);
+            if (aln.StartPosition1 < 0 || aln.Score < o.MinScore) break;
+
+            bool touchesEdge =
+                (aln.StartPosition1 == 0 && cs > 0) || (aln.EndPosition1 + 1 == ce - cs && ce < oriented.Length) ||
+                (aln.StartPosition2 == 0 && qs > 0) || (aln.EndPosition2 + 1 == qe - qs && qe < query.Length);
+            long nextCells = (ce - cs + 2L * Math.Max(pad, 1)) * (qe - qs + 2L * Math.Max(pad, 1));
+            if (!touchesEdge || ++attempt > MaxWindowExpansions || nextCells > o.MaxAlignmentCells) break;
+            pad = Math.Max(pad, 1) * 2;
+        }
         if (aln.Score < o.MinScore || aln.StartPosition1 < 0) return;
 
         int matches = 0;
