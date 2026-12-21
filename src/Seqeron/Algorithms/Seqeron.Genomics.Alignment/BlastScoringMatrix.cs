@@ -52,6 +52,22 @@ public sealed class BlastScoringMatrix
     /// <summary><c>BLAST_GetSuggestedWindowSize</c>: the default <c>-window_size</c> of the matrix.</summary>
     public int SuggestedWindow { get; }
 
+    /// <summary>
+    /// The gap costs <c>blastp</c> uses with this matrix when <c>-gapopen</c> / <c>-gapextend</c> are not given but <c>-matrix</c> is
+    /// (<c>BLAST_GetProteinGapExistenceExtendParams</c>: the row of the table of the matrix flagged <c>BLAST_MATRIX_BEST</c>).
+    /// </summary>
+    public (int Open, int Extend) DefaultGapCosts => Name switch
+    {
+        "BLOSUM45" => (14, 2),
+        "BLOSUM50" => (13, 2),
+        "BLOSUM80" => (10, 1),
+        "BLOSUM90" => (10, 1),
+        "PAM30" => (9, 1),
+        "PAM70" => (10, 1),
+        "PAM250" => (14, 2),
+        _ => (11, 1),
+    };
+
     /// <summary>The names of all supported matrices.</summary>
     public static IReadOnlyList<string> Names { get; } = ["BLOSUM45", "BLOSUM50", "BLOSUM62", "BLOSUM80", "BLOSUM90", "PAM30", "PAM70", "PAM250"];
 

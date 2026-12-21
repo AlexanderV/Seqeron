@@ -111,6 +111,25 @@ public static class BlastCompositionAdjustment
         return k < 0 ? XChar : k;
     }
 
+    /// <summary>The 28 x 28 score matrix of <c>sbp-&gt;matrix</c> in NCBIstdaa order (null = BLOSUM62); the gap character scores are never used.</summary>
+    public static int[,] StdAaMatrix(BlastScoringMatrix? matrix)
+    {
+        var source = (matrix ?? BlastScoringMatrix.Get(null)).ExtendedScores;
+        var index = new int[AlphabetSize];
+        for (int i = 0; i < AlphabetSize; i++)
+        {
+            char c = StdAaLetters[i];
+            int k = ProteinAligner.Labels.IndexOf(c);
+            index[i] = k >= 0 ? k : c switch { 'U' => 24, 'O' => 25, 'J' => 26, _ => -1 };
+        }
+
+        var result = new int[AlphabetSize, AlphabetSize];
+        for (int i = 0; i < AlphabetSize; i++)
+            for (int j = 0; j < AlphabetSize; j++)
+                result[i, j] = index[i] < 0 || index[j] < 0 ? -16384 : source[index[i], index[j]];
+        return result;
+    }
+
     /// <summary>NCBIstdaa codes of a protein string.</summary>
     public static byte[] Encode(string protein)
     {

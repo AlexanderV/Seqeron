@@ -66,11 +66,19 @@ public static class BlastProteinSearch
     /// <param name="LowercaseMasking"><c>-lcase_masking</c>: lowercase query residues are masked.</param>
     /// <param name="MaxTargetSeqs"><c>-max_target_seqs</c>.</param>
     /// <param name="MaxHsps"><c>-max_hsps</c> (0 = unlimited).</param>
+    /// <param name="QueryCoverageHspPercent"><c>-qcov_hsp_perc</c>: HSPs covering less of the query are dropped (0 = off, at most 100).</param>
+    /// <param name="CullingLimit"><c>-culling_limit</c>: at most that many HSPs may cover any query position (0 = off); excludes the best-hit options.</param>
+    /// <param name="BestHitOverhang"><c>-best_hit_overhang</c> (0 .. 0.5 exclusive; null = off, or 0.1 when only the score edge is given).</param>
+    /// <param name="BestHitScoreEdge"><c>-best_hit_score_edge</c> (0 .. 0.5 exclusive; null = off, or 0.1 when only the overhang is given).</param>
+    /// <param name="SubjectBestHit"><c>-subject_besthit</c>: drops the HSPs of a subject whose query range lies inside that of a better one (range difference 3).</param>
+    /// <param name="SmithWatermanTraceback"><c>-use_sw_tback</c>: the traceback is the Smith-Waterman realignment of the composition-adjustment code.</param>
+    /// <param name="PerSubjectStatistics"><c>-subject</c> mode: every subject is its own database (length, one sequence) for the statistics and the cut-off score.</param>
     public readonly record struct Options(BlastCompositionAdjustment.Mode CompositionBasedStatistics = BlastCompositionAdjustment.Mode.Conditional,
         double EValue = 10.0, int GapOpen = 11, int GapExtend = 1, int? Threshold = null, int? Window = null, int WordSize = BlastProteinSearch.WordSize, string Matrix = BlastScoringMatrix.DefaultName,
         double XDropUngap = BlastProteinExtension.UngappedXDropBits, double XDropGap = BlastProteinExtension.GappedXDropBits, double XDropGapFinal = BlastProteinExtension.FinalXDropBits,
         bool Ungapped = false, long DatabaseSize = 0, long SearchSpace = 0, SegOptions? Seg = null, bool SoftMasking = false, bool LowercaseMasking = false,
-        int MaxTargetSeqs = 500, int MaxHsps = 0);
+        int MaxTargetSeqs = 500, int MaxHsps = 0, double QueryCoverageHspPercent = 0, int CullingLimit = 0, double? BestHitOverhang = null, double? BestHitScoreEdge = null,
+        bool SubjectBestHit = false, bool SmithWatermanTraceback = false, bool PerSubjectStatistics = false);
 
     // the letters of the engine: ARNDCQEGHILKMFPSTWYVBZX* and U (scored as C), O (as X), J (leucine or isoleucine); the tblastn table of B10 uses the first 24 only
     private const string EngineLetters = "ARNDCQEGHILKMFPSTWYVBZX*UOJ";
@@ -231,9 +239,13 @@ public static class BlastProteinSearch
     }
 
     /// <summary>
-    /// <c>blastp -db</c> of one query against the subjects (the database length is the sum of their lengths, or <c>-dbsize</c>): every HSP with its
+    /// <c>blastp -db</c> of one query against the subjects (the database length is the sum of their lengths, or <c>-dbsize</c>; with
+    /// <see cref="Options.PerSubjectStatistics"/> every subject is its own database, as <c>-subject</c> searches it): every HSP with its
     /// score, bit score and E-value under the requested options, subjects ordered by their best E-value as
-    /// the report orders them and the HSPs of a subject by <see cref="BlastProteinExtension.CompareByScore"/>.
+    /// the report orders them and the HSPs of a subject by <see cref="BlastProteinExtension.CompareByScore"/>. The stages are those of the program:
+    /// the preliminary gapped stage per subject, the preliminary HSP writer (the collector, <c>-culling_limit</c> or <c>-best_hit_*</c>), the traceback
+    /// (or the composition-based redo / Smith-Waterman traceback), the post-traceback pipe of the same filters, the E-value order and
+    /// <c>-max_hsps</c>, <c>-qcov_hsp_perc</c>, <c>-subject_besthit</c>.
     /// </summary>
     public static List<Hit> Search(string query, IReadOnlyList<(string Id, string Sequence)> database, Options? searchOptions = null)
     {
@@ -250,6 +262,16 @@ public static class BlastProteinSearch
             throw new ArgumentException("Composition-adjusted searches are not supported with an ungapped search (use -comp_based_stats 0).", nameof(searchOptions));
         if (options.WordSize is < 2 or > 7)
             throw new NotSupportedException("Only word sizes 2 .. 7 are supported.");
+        if (options.QueryCoverageHspPercent is < 0 or > 100)
+            throw new ArgumentException("-qcov_hsp_perc must be between 0 and 100.", nameof(searchOptions));
+        if (options.CullingLimit < 0)
+            throw new ArgumentException("-culling_limit must be 0 or more.", nameof(searchOptions));
+        if (options.BestHitOverhang is { } overhang && (overhang <= 0 || overhang >= 0.5))
+            throw new ArgumentException("-best_hit_overhang must be above 0 and below 0.5.", nameof(searchOptions));
+        if (options.BestHitScoreEdge is { } edge && (edge <= 0 || edge >= 0.5))
+            throw new ArgumentException("-best_hit_score_edge must be above 0 and below 0.5.", nameof(searchOptions));
+        if (options.CullingLimit > 0 && (options.BestHitOverhang is not null || options.BestHitScoreEdge is not null))
+            throw new ArgumentException("-culling_limit excludes -best_hit_overhang and -best_hit_score_edge.", nameof(searchOptions));
         int threshold = options.Threshold ?? matrix.SuggestedThreshold;
         int window = options.Window ?? matrix.SuggestedWindow;
         var mode = options.CompositionBasedStatistics;
@@ -287,63 +309,317 @@ public static class BlastProteinSearch
         string matrixName = matrix.Name;
         var stats = BlastStatistics.GetProteinGappedParameters(matrixName, options.GapOpen, options.GapExtend);
         var spouge = BlastStatistics.GetProteinSpougeParameters(matrixName, options.GapOpen, options.GapExtend);
-        long dbLength = 0;
+        long totalLength = 0;
         foreach (var s in database)
-            dbLength += s.Sequence.Length;
-        if (options.DatabaseSize > 0)
-            dbLength = options.DatabaseSize;
-        dbLength = Math.Max(dbLength, 1);
+            totalLength += s.Sequence.Length;
         // BlastHitSavingParametersUpdate: comp_based_stats 2 / 3 stretch the E-value of the cut-off score and of the preliminary reap by 5.
         double stretch = mode is BlastCompositionAdjustment.Mode.Conditional or BlastCompositionAdjustment.Mode.Unconditional ? 5.0 : 1.0;
-        var ps = BlastProteinExtension.ComputeParameters(m, 0, dbLength, options.EValue, false, BlastUngappedKarlin.Compute(q, matrix), stretch,
-            BlastProteinExtension.BlastSeqSrcMinLength, options.GapOpen, options.GapExtend, matrix, options.XDropUngap, options.XDropGap, options.XDropGapFinal, options.WordSize, options.SearchSpace);
-        // blastp with E-value <= 10: approximate score-only gapped extension while the best ungapped HSP is below 0.68 of the cut-off
-        ps = ps with { RestrictedAlign = options.EValue <= BlastProteinExtension.RestrictedAlignmentWorstEValue };
-        // -searchsp: E-value = searchsp · e^(−λS + ln K) of the gapped block (BLAST_KarlinStoE_simple), no finite-size correction
         long searchSpace = options.SearchSpace;
-        double EValueOf(double score, int subjectLength, double lambda) => searchSpace > 0
+        // a -subject search: the cut-off subject length is the shortest subject (s_MultiSeqGetMinLength, at least BLAST_SEQSRC_MINLENGTH)
+        long minSubjectLength = Math.Max(database.Count == 0 ? 0 : database.Min(x => x.Sequence.Length), BlastProteinExtension.BlastSeqSrcMinLength);
+        var ungappedBlock = BlastUngappedKarlin.Compute(q, matrix);
+        // The parameters of a subject: a database search uses one set (cut-off subject length BLAST_SEQSRC_MINLENGTH = 10, database length), a -subject search (BLAST_OneSubjectUpdateParameters)
+        // one set per subject, the subject as its own database (length of the subject, one sequence).
+        SubjectParameters ParametersFor(int subjectLength)
+        {
+            long dbLength = Math.Max(options.DatabaseSize > 0 ? options.DatabaseSize : totalLength, 1);
+            long cutoffSubject = options.PerSubjectStatistics ? minSubjectLength : BlastProteinExtension.BlastSeqSrcMinLength;
+            var ps = BlastProteinExtension.ComputeParameters(m, 0, dbLength, options.EValue, false, ungappedBlock, stretch, cutoffSubject, options.GapOpen, options.GapExtend, matrix,
+                options.XDropUngap, options.XDropGap, options.XDropGapFinal, options.WordSize, searchSpace);
+            // blastp with E-value <= 10: approximate score-only gapped extension while the best ungapped HSP is below 0.68 of the cut-off
+            ps = ps with { RestrictedAlign = options.EValue <= BlastProteinExtension.RestrictedAlignmentWorstEValue };
+            return new SubjectParameters(ps, dbLength);
+        }
+        SubjectParameters? shared = options.PerSubjectStatistics ? null : ParametersFor(0);
+        // -searchsp: E-value = searchsp * e^(-lambda * S + ln K) of the gapped block (BLAST_KarlinStoE_simple), no finite-size correction
+        double EValueOf(double score, int subjectLength, double lambda, long dbLength) => searchSpace > 0
             ? searchSpace * Math.Exp((-lambda * score) + Math.Log(stats.K))
             : BlastStatistics.SpougeEValue(score, spouge, m, subjectLength, dbLength);
         var seeds = SeedFinder(q.ToUpperInvariant(), threshold, options.WordSize, matrix, lookupMask);
-        var found = new List<(int Order, string Id, double BestE, List<Hit> Hits)>();
+        double prelimE = options.EValue * (searchSpace > 0 ? 1.0 : stretch);
+
+        // ---- stage 1: the preliminary gapped stage of every subject (blast_engine.c), in database order
+        var prelims = new List<PrelimList>();
         for (int k = 0; k < database.Count; k++)
         {
             var (id, subject) = database[k];
             if (subject.Length < options.WordSize)
                 continue;
+            var sp = shared ?? ParametersFor(subject.Length);
             const int frame = 1;
-            var prelim = BlastProteinExtension.PreliminaryFrame(q, subject, frame, seeds(subject.ToUpperInvariant()), window, ps, options.GapOpen, options.GapExtend);
-            if (prelim.Count == 0)
+            var found = BlastProteinExtension.PreliminaryFrame(q, subject, frame, seeds(subject.ToUpperInvariant()), window, sp.Ps, options.GapOpen, options.GapExtend);
+            if (found.Count == 0)
                 continue;
-            // s_Blast_HSPListReapByPrelimEvalue
-            double prelimE = options.EValue * (searchSpace > 0 ? 1.0 : stretch);
-            prelim = [.. prelim.Where(h => EValueOf(h.Score, subject.Length, stats.Lambda) <= prelimE)];
-            if (prelim.Count == 0)
-                continue;
+            // Blast_HSPListSortByScore, then s_Blast_HSPListReapByPrelimEvalue
+            BlastProteinExtension.StableSort(found, BlastProteinExtension.CompareByScore);
+            // the prelim engine (s_BlastSearchEngineCore) removes the HSPs inside the widened query range of a better one of the subject before anything is stored
+            if (options.SubjectBestHit && found.Count > 1)
+                found = [.. BlastHspFilters.SubjectBestHit(found.Select(h => (h.QStart, h.QEnd)).ToList()).Select(i => found[i])];
+            var list = new List<PrelimHsp>();
+            foreach (var h in found)
+            {
+                double e = EValueOf(h.Score, subject.Length, stats.Lambda, sp.DbLength);
+                if (e <= prelimE)
+                    list.Add(new PrelimHsp(h, e));
+            }
+            if (list.Count > 0)
+                prelims.Add(new PrelimList(k, id, subject, sp, list));
+        }
+
+        // ---- stage 1b: the preliminary HSP writer
+        prelims = ApplyPrelimWriter(prelims, options, m, mode != BlastCompositionAdjustment.Mode.None);
+
+        // ---- stage 2: the traceback (or the composition-based redo) of every subject that is left
+        var results = new List<(int Order, string Id, double BestE, List<Hit> Hits)>();
+        // -use_sw_tback: Blast_RedoAlignmentCore keeps the redone subjects in a heap (BlastCompo_Heap) that also decides whether a Smith-Waterman search of a subject is worth it
+        var heap = options.SmithWatermanTraceback ? new CompoHeap(Math.Max(options.MaxTargetSeqs, 1), InclusionEValue) : null;
+        foreach (var pl in prelims)
+        {
+            var sp = pl.Parameters;
+            var prelim = pl.Hsps.Select(x => x.Hsp).ToList();
             var hits = new List<Hit>();
+            if (heap is not null)
+            {
+                if (heap.EarlyTermination(pl.Hsps.Min(x => x.EValue)))
+                    continue;
+                long swSearchSpace = searchSpace > 0 ? searchSpace : EffectiveSearchSpace(stats, m, sp.DbLength, database.Count);
+                var redone = Redo(q, pl.Subject, prelim, stats, spouge, sp.DbLength, options, sp.Ps, matrix, searchSpace, upper,
+                    new BlastCompositionRedo.SmithWatermanSettings(stats.K, swSearchSpace, options.EValue, (e, score) => heap.WouldInsert(e, score, pl.Order)));
+                if (redone.Hits.Count > 0)
+                    heap.Insert(redone.BestEValue, redone.BestScore, pl.Order, (pl.Id, redone.Hits.Select(x => ToHit(pl.Id, x.Hsp, x.EValue, stats)).ToList()));
+                continue;
+            }
+
             if (mode != BlastCompositionAdjustment.Mode.None)
             {
-                foreach (var (h, e) in Redo(q, subject, prelim, stats, spouge, dbLength, options, ps, matrix, searchSpace, upper))
-                    hits.Add(ToHit(id, h, e, stats));
+                foreach (var (h, e) in Redo(q, pl.Subject, prelim, stats, spouge, sp.DbLength, options, sp.Ps, matrix, searchSpace, upper, null).Hits)
+                    hits.Add(ToHit(pl.Id, h, e, stats));
             }
             else
             {
-                foreach (var h in BlastProteinExtension.Traceback(q, prelim, ps, options.GapOpen, options.GapExtend, upper))
+                foreach (var h in BlastProteinExtension.Traceback(q, prelim, sp.Ps, options.GapOpen, options.GapExtend, upper))
                 {
-                    double e = EValueOf(h.Score, subject.Length, stats.Lambda);
+                    double e = EValueOf(h.Score, pl.Subject.Length, stats.Lambda, sp.DbLength);
                     if (e <= options.EValue)
-                        hits.Add(ToHit(id, h, e, stats));
+                        hits.Add(ToHit(pl.Id, h, e, stats));
                 }
             }
+            if (hits.Count > 0)
+                results.Add((pl.Order, pl.Id, hits.Min(x => x.EValue), hits));
+        }
+
+        if (heap is not null)
+        {
+            foreach (var r in heap.Records)
+                results.Add((r.SubjectIndex, r.Payload.Id, r.Payload.Hits.Min(x => x.EValue), r.Payload.Hits));
+        }
+
+        return Conclude(results, options, m);
+    }
+
+    // CSetupFactory::CreateHspWriter: best hit (without overhang), culling (limit + 3 above one), or the collector (the best prelim_hitlist_size subjects)
+    private static List<PrelimList> ApplyPrelimWriter(List<PrelimList> prelims, Options options, int queryLength, bool compositionBased)
+    {
+        int prelimHitlistSize = PrelimHitlistSize(Math.Max(options.MaxTargetSeqs, 1), compositionBased);
+        if (options.BestHitOverhang is not null || options.BestHitScoreEdge is not null)
+        {
+            double scoreEdge = options.BestHitScoreEdge ?? BlastHspFilters.BestHitScoreEdgeDefault;
+            return PrunePrelim(RegroupPrelim(prelims, BlastHspFilters.BestHit(PrelimStream(prelims), queryLength, 0.0, scoreEdge)), prelimHitlistSize);
+        }
+
+        if (options.CullingLimit > 0)
+        {
+            int cullingMax = options.CullingLimit > 1 ? options.CullingLimit + 3 : options.CullingLimit;
+            return RegroupPrelim(prelims, BlastHspFilters.Culling(PrelimStream(prelims), queryLength, cullingMax));
+        }
+
+        return PrunePrelim(prelims, prelimHitlistSize);
+    }
+
+    // Blast_RunTracebackSearch after the traceback of every subject: the hit list keeps the best hitlist_size subjects, the post-traceback pipe (the same
+    // filters with the real limits, HSPs of a subject by E-value), the E-value order of the subjects, s_FilterBlastResults.
+    private static List<Hit> Conclude(List<(int Order, string Id, double BestE, List<Hit> Hits)> results, Options options, int queryLength)
+    {
+        int hitlistSize = Math.Max(options.MaxTargetSeqs, 1);
+        var kept = SortSubjects(results).Take(hitlistSize).ToList();
+        bool bestHit = options.BestHitOverhang is not null || options.BestHitScoreEdge is not null;
+        if (bestHit || options.CullingLimit > 0)
+        {
+            var stream = new List<BlastHspFilters.Item<Hit>>();
+            foreach (var f in kept)
+            {
+                var byEValue = f.Hits.OrderBy(h => h.EValue).ToList();
+                stream.AddRange(byEValue.Select(h => HitItem(f.Order, h)));
+            }
+
+            var survivors = bestHit
+                ? BlastHspFilters.BestHit(stream, queryLength, options.BestHitOverhang ?? BlastHspFilters.BestHitOverhangDefault, options.BestHitScoreEdge ?? BlastHspFilters.BestHitScoreEdgeDefault)
+                : BlastHspFilters.Culling(stream, queryLength, options.CullingLimit);
+            kept = SortSubjects(RegroupResults(kept, survivors));
+        }
+
+        return FinishResults(kept, options, queryLength, bestHit || options.CullingLimit > 0);
+    }
+
+    private sealed record SubjectParameters(BlastProteinExtension.Parameters Ps, long DbLength);
+
+    private sealed record PrelimHsp(BlastProteinExtension.Hsp Hsp, double EValue);
+
+    private sealed record PrelimList(int Order, string Id, string Subject, SubjectParameters Parameters, List<PrelimHsp> Hsps);
+
+    /// <summary><c>GetPrelimHitlistSize</c> (blast_hits.c): 1050 subjects for a composition-based search with the default list, else twice the list (10 at least, list + 50 at most).</summary>
+    internal static int PrelimHitlistSize(int hitlistSize, bool compositionBased)
+    {
+        if (compositionBased)
+            return hitlistSize <= 500 ? 1050 : (hitlistSize * 2) + 50;
+        return Math.Min(Math.Max(2 * hitlistSize, 10), hitlistSize + 50);
+    }
+
+    private static IEnumerable<BlastHspFilters.Item<PrelimHsp>> PrelimStream(List<PrelimList> prelims)
+    {
+        foreach (var pl in prelims)
+            foreach (var h in pl.Hsps)
+                yield return new BlastHspFilters.Item<PrelimHsp>(h, pl.Order, h.Hsp.QStart, h.Hsp.QEnd, h.Hsp.Score, h.Hsp.SStart, h.EValue);
+    }
+
+    // the survivors of a preliminary filter back into per-subject lists (sorted by score again, as the writers' Final does)
+    private static List<PrelimList> RegroupPrelim(List<PrelimList> before, List<BlastHspFilters.Item<PrelimHsp>> survivors)
+    {
+        var bySubject = new Dictionary<int, List<PrelimHsp>>();
+        foreach (var s in survivors)
+        {
+            if (!bySubject.TryGetValue(s.SubjectId, out var list))
+                bySubject[s.SubjectId] = list = [];
+            list.Add(s.Payload);
+        }
+        var result = new List<PrelimList>();
+        foreach (var pl in before)
+        {
+            if (!bySubject.TryGetValue(pl.Order, out var list))
+                continue;
+            BlastProteinExtension.StableSort(list, (a, b) => BlastProteinExtension.CompareByScore(a.Hsp, b.Hsp));
+            result.Add(pl with { Hsps = list });
+        }
+        return result;
+    }
+
+    // the collector (Blast_HitListUpdate): the best prelim_hitlist_size subjects in the order of s_EvalueCompareHSPLists
+    private static List<PrelimList> PrunePrelim(List<PrelimList> lists, int size)
+    {
+        if (lists.Count <= size)
+            return lists;
+        var ordered = new List<PrelimList>(lists);
+        ordered.Sort((a, b) => CompareLists(a.Hsps.Min(x => x.EValue), a.Hsps[0].Hsp.Score, a.Order, b.Hsps.Min(x => x.EValue), b.Hsps[0].Hsp.Score, b.Order));
+        var keep = new HashSet<int>(ordered.Take(size).Select(x => x.Order));
+        return [.. lists.Where(x => keep.Contains(x.Order))];
+    }
+
+    private static BlastHspFilters.Item<Hit> HitItem(int order, Hit h) =>
+        new(h, order, h.QueryStart - 1, h.QueryEnd, h.Score, h.SubjectStart - 1, h.EValue);
+
+    private static List<(int Order, string Id, double BestE, List<Hit> Hits)> RegroupResults(List<(int Order, string Id, double BestE, List<Hit> Hits)> before, List<BlastHspFilters.Item<Hit>> survivors)
+    {
+        var bySubject = new Dictionary<int, List<Hit>>();
+        foreach (var s in survivors)
+        {
+            if (!bySubject.TryGetValue(s.SubjectId, out var list))
+                bySubject[s.SubjectId] = list = [];
+            list.Add(s.Payload);
+        }
+        var result = new List<(int Order, string Id, double BestE, List<Hit> Hits)>();
+        foreach (var f in before)
+        {
+            if (!bySubject.TryGetValue(f.Order, out var list))
+                continue;
+            BlastProteinExtension.StableSort(list, CompareReportedScore);
+            result.Add((f.Order, f.Id, list.Min(x => x.EValue), list));
+        }
+        return result;
+    }
+
+    // the order in which the HSPs of a subject are reported: E-value ascending, then the printed score descending, subject start ascending, subject end descending,
+    // query start ascending, query end descending
+    private static int CompareDisplay(Hit x, Hit y)
+    {
+        int c = x.EValue.CompareTo(y.EValue);
+        return c != 0 ? c : CompareReportedScore(x, y);
+    }
+
+    // the Final of the culling and best-hit writers sorts the HSPs of a subject by Blast_HSPListSortByScore: the reported (normalised) score, then subject start
+    // ascending, subject end descending, query start ascending, query end descending (the composition-adjusted ties of the scaled score are lost)
+    private static int CompareReportedScore(Hit x, Hit y)
+    {
+        int c = y.Score.CompareTo(x.Score);
+        if (c != 0) return c;
+        c = x.SubjectStart.CompareTo(y.SubjectStart);
+        if (c != 0) return c;
+        c = y.SubjectEnd.CompareTo(x.SubjectEnd);
+        if (c != 0) return c;
+        c = x.QueryStart.CompareTo(y.QueryStart);
+        return c != 0 ? c : y.QueryEnd.CompareTo(x.QueryEnd);
+    }
+
+    // s_EvalueCompareHSPLists: best E-value (two values below 1e-180 are equal), then the score of the first HSP (higher first), then the ordinal id, higher first
+    private static int CompareLists(double bestA, int scoreA, int orderA, double bestB, int scoreB, int orderB)
+    {
+        const double epsilon = 1.0e-180;
+        if (!(bestA < epsilon && bestB < epsilon))
+        {
+            if (bestA < bestB) return -1;
+            if (bestA > bestB) return 1;
+        }
+        if (scoreA != scoreB) return scoreA > scoreB ? -1 : 1;
+        return orderB.CompareTo(orderA);
+    }
+
+    /// <summary>
+    /// What <c>s_FilterBlastResults</c> and the final pruning do after the hit list is in E-value order: <c>-max_hsps</c> keeps the first HSPs of every subject,
+    /// <c>-qcov_hsp_perc</c> deletes the HSPs whose query coverage (percent of the query length, 0.5 added below 99) is under the limit and the subjects left
+    /// without an HSP, <c>-subject_besthit</c> deletes the HSPs inside the widened query range of an earlier HSP. The order of the subjects is not recomputed.
+    /// </summary>
+    private static List<Hit> FinishResults(List<(int Order, string Id, double BestE, List<Hit> Hits)> subjects, Options options, int queryLength, bool displayByEValue)
+    {
+        var result = new List<Hit>();
+        foreach (var f in subjects)
+        {
+            var hits = f.Hits;
             if (options.MaxHsps > 0 && hits.Count > options.MaxHsps)
                 hits = hits.GetRange(0, options.MaxHsps);
-            if (hits.Count > 0)
-                found.Add((k, id, hits.Min(x => x.EValue), hits));
+            if (options.QueryCoverageHspPercent > 0)
+            {
+                hits = [.. hits.Where(h => !(Coverage(h, queryLength) < options.QueryCoverageHspPercent))];
+                // s_FilterBlastResults frees the HSP list of a subject left without an HSP and then hands the same (freed) pointer to Blast_HSPListSubjectBestHit:
+                // valgrind reports an invalid read of the freed list (B09 WP114h F501), the answer depends on the freed memory
+                if (hits.Count == 0 && options.SubjectBestHit)
+                    throw new NotSupportedException("-qcov_hsp_perc with -subject_besthit: blastp 2.12.0 reads the freed HSP list of a subject whose HSPs were all removed by the coverage filter (undefined behaviour).");
+            }
+
+            if (options.SubjectBestHit && hits.Count > 1)
+            {
+                var keep = BlastHspFilters.SubjectBestHit(hits.Select(h => (h.QueryStart - 1, h.QueryEnd)).ToList());
+                hits = [.. keep.Select(i => hits[i])];
+            }
+            // after a post-traceback filter the list is in the order of its Final (reported score, then positions: the max_hsps cut and the coverage test
+            // saw that order); the HSPs of a subject are reported by E-value
+            if (displayByEValue)
+                hits = [.. hits.OrderBy(h => h, Comparer<Hit>.Create(CompareDisplay))];
+            // s_BlastHSP2SeqAlign (blast_seqalign.cpp): an HSP whose printed score is 0 yields no alignment and is not reported
+            result.AddRange(hits.Where(h => h.Score != 0));
         }
-        var result = new List<Hit>();
-        foreach (var f in SortSubjects(found).Take(Math.Max(options.MaxTargetSeqs, 1)))
-            result.AddRange(f.Hits);
         return result;
+    }
+
+    // Blast_HSPGetQueryCoverage
+    private static double Coverage(Hit h, int queryLength)
+    {
+        double pct = 0;
+        if (queryLength > 0)
+        {
+            pct = 100.0 * (h.QueryEnd - (h.QueryStart - 1)) / queryLength;
+            if (pct < 99)
+                pct += 0.5;
+        }
+        return pct;
     }
 
     /// <summary>
@@ -353,18 +629,7 @@ public static class BlastProteinSearch
     private static List<(int Order, string Id, double BestE, List<Hit> Hits)> SortSubjects(List<(int Order, string Id, double BestE, List<Hit> Hits)> found)
     {
         var list = new List<(int Order, string Id, double BestE, List<Hit> Hits)>(found);
-        list.Sort((a, b) =>
-        {
-            const double epsilon = 1.0e-180;
-            if (!(a.BestE < epsilon && b.BestE < epsilon))
-            {
-                if (a.BestE < b.BestE) return -1;
-                if (a.BestE > b.BestE) return 1;
-            }
-            int sa = a.Hits[0].Score, sb = b.Hits[0].Score;
-            if (sa != sb) return sa > sb ? -1 : 1;
-            return b.Order.CompareTo(a.Order);
-        });
+        list.Sort((a, b) => CompareLists(a.BestE, a.Hits[0].Score, a.Order, b.BestE, b.Hits[0].Score, b.Order));
         return list;
     }
 
@@ -559,37 +824,41 @@ public static class BlastProteinSearch
         var ps = new BlastProteinExtension.Parameters(xInit, cutoff, 0, 0, cutoff, matrix.ExtendedScores, options.WordSize);
         var seeds = SeedFinder(q.ToUpperInvariant(), threshold, options.WordSize, matrix, lookupMask);
         byte[] counted = BlastProteinExtension.Codes(unmaskedQuery);
-        var found = new List<(int Order, string Id, double BestE, List<Hit> Hits)>();
+        var prelims = new List<PrelimList>();
         for (int k = 0; k < database.Count; k++)
         {
             var (id, subject) = database[k];
             if (subject.Length < options.WordSize)
                 continue;
             var hsps = BlastProteinExtension.UngappedHsps(q, subject, 1, seeds(subject.ToUpperInvariant()), window, ps);
-            if (hsps.Count == 0)
-                continue;
             // Blast_HSPListGetEvalues (no sum statistics: the C++ API creates the hit-saving options of a gapped search, whose do_sum_stats is off,
             // and -ungapped does not turn it on): E = effective search space * e^(-lambda * S + ln K)
-            var eValues = new double[hsps.Count];
-            for (int i = 0; i < hsps.Count; i++)
-                eValues[i] = effSearchSpace * Math.Exp((-u.Lambda * hsps[i].Score) + u.LogK);
-            var hits = new List<Hit>();
-            for (int i = 0; i < hsps.Count; i++)
+            var list = new List<PrelimHsp>();
+            foreach (var h in hsps)
             {
-                if (eValues[i] > options.EValue)
-                    continue;
-                BlastProteinExtension.Tally(hsps[i], counted, matrix.ExtendedScores);
-                hits.Add(ToHit(id, hsps[i], eValues[i], kbp));
+                double e = effSearchSpace * Math.Exp((-u.Lambda * h.Score) + u.LogK);
+                if (e <= options.EValue)
+                    list.Add(new PrelimHsp(h, e));
             }
-            if (options.MaxHsps > 0 && hits.Count > options.MaxHsps)
-                hits = hits.GetRange(0, options.MaxHsps);
-            if (hits.Count > 0)
-                found.Add((k, id, hits.Min(x => x.EValue), hits));
+
+            if (list.Count > 0)
+                prelims.Add(new PrelimList(k, id, subject, new SubjectParameters(ps, dbLength), list));
         }
-        var result = new List<Hit>();
-        foreach (var f in SortSubjects(found).Take(Math.Max(options.MaxTargetSeqs, 1)))
-            result.AddRange(f.Hits);
-        return result;
+
+        var found = new List<(int Order, string Id, double BestE, List<Hit> Hits)>();
+        foreach (var pl in ApplyPrelimWriter(prelims, options, m, false))
+        {
+            var hits = new List<Hit>();
+            foreach (var (h, e) in pl.Hsps)
+            {
+                BlastProteinExtension.Tally(h, counted, matrix.ExtendedScores);
+                hits.Add(ToHit(pl.Id, h, e, kbp));
+            }
+
+            found.Add((pl.Order, pl.Id, hits.Min(x => x.EValue), hits));
+        }
+
+        return Conclude(found, options, m);
     }
 
     /// <summary>
@@ -603,19 +872,21 @@ public static class BlastProteinSearch
 
     // Blast_RedoAlignmentCore for one subject (blast_kappa.c): realign every preliminary HSP with the composition-adjusted scaled matrix,
     // remove contained HSPs, give E-values from the scaled scores, keep those at or below the E-value cut-off and normalise the scores.
-    private static List<(BlastProteinExtension.Hsp Hsp, double EValue)> Redo(string query, string subject, List<BlastProteinExtension.Hsp> prelim,
+    private static RedoResult Redo(string query, string subject, List<BlastProteinExtension.Hsp> prelim,
         BlastStatistics.Parameters stats, BlastStatistics.SpougeParameters spouge, long dbLength, Options options, BlastProteinExtension.Parameters ps,
-        BlastScoringMatrix matrix, long searchSpace, string unmaskedQuery)
+        BlastScoringMatrix matrix, long searchSpace, string unmaskedQuery, BlastCompositionRedo.SmithWatermanSettings? smithWaterman)
     {
         var result = new List<(BlastProteinExtension.Hsp, double)>();
         int m = query.Length;
-        int scale = BlastCompositionRedo.ScalingFactor;
+        int scale = options.CompositionBasedStatistics == BlastCompositionAdjustment.Mode.None ? 1 : BlastCompositionRedo.ScalingFactor;
         var proteins = new Dictionary<int, string> { [prelim[0].Frame] = subject };
         var settings = new BlastCompositionRedo.Settings(options.CompositionBasedStatistics, stats.Lambda, ps.GappedCutoff, false, options.GapOpen, options.GapExtend,
             TranslatedSubject: false, Matrix: matrix, FinalXDropBits: options.XDropGapFinal, ExtensionFinalXDrop: ps.FinalXDrop);
-        var aligned = BlastCompositionRedo.RedoOneMatch(query, prelim, proteins, settings);
+        var aligned = smithWaterman is null
+            ? BlastCompositionRedo.RedoOneMatch(query, prelim, proteins, settings)
+            : BlastCompositionRedo.RedoOneMatchSmithWaterman(query, prelim, subject, settings, smithWaterman);
         if (aligned.Count == 0)
-            return result;
+            return new RedoResult(result, double.MaxValue, 0);
         aligned.Sort((x, y) =>
         {
             int c = y.ScaledScore.CompareTo(x.ScaledScore);
@@ -635,18 +906,104 @@ public static class BlastProteinSearch
                 ? searchSpace * Math.Exp((-(stats.Lambda / scale) * aligned[i].ScaledScore) + Math.Log(stats.K))
                 : BlastStatistics.SpougeEValue(aligned[i].ScaledScore / (double)scale, spouge, m, subject.Length, dbLength);
         if (eValues.Min() > options.EValue)
-            return result;
+            return new RedoResult(result, double.MaxValue, 0);
         byte[] q = BlastProteinExtension.Codes(unmaskedQuery);
+        double bestE = double.MaxValue;
+        int bestScore = 0;
         for (int i = 0; i < aligned.Count; i++)
         {
             if (eValues[i] > options.EValue)
                 continue;
+            if (result.Count == 0)
+                bestScore = aligned[i].ScaledScore;
+            bestE = Math.Min(bestE, eValues[i]);
             var h = aligned[i].Hsp;
             double x = aligned[i].ScaledScore / (double)scale;
             h.Score = (int)(x + (x >= 0 ? 0.5 : -0.5));
             BlastProteinExtension.Tally(h, q, ps.ScoreMatrix);
             result.Add((h, eValues[i]));
         }
-        return result;
+
+        return new RedoResult(result, bestE, bestScore);
+    }
+
+    private sealed record RedoResult(List<(BlastProteinExtension.Hsp Hsp, double EValue)> Hits, double BestEValue, int BestScore);
+
+    /// <summary><c>PSI_INCLUSION_ETHRESH</c>: <c>Blast_RedoAlignmentCore</c> keeps every redone subject with an E-value up to it, whatever the size of the list.</summary>
+    private const double InclusionEValue = 0.002;
+
+    // BLAST_ComputeLengthAdjustment and the effective search space of the query context (BLAST_CalcEffLengths)
+    private static long EffectiveSearchSpace(BlastStatistics.Parameters stats, int queryLength, long dbLength, long sequences)
+    {
+        int adjustment = BlastStatistics.ComputeLengthAdjustment(stats, queryLength, dbLength, sequences);
+        long effectiveDb = dbLength - (sequences * adjustment);
+        if (effectiveDb <= 0)
+            effectiveDb = 1;
+        return effectiveDb * (queryLength - adjustment);
+    }
+
+    /// <summary><c>BlastCompo_Heap</c> (compo_heap.c): the redone subjects of one query, the worst one is replaced once the list holds <c>heapThreshold</c> subjects, unless both are below <c>ecutoff</c>.</summary>
+    private sealed class CompoHeap(int threshold, double ecutoff)
+    {
+        public sealed record Record(double BestEValue, int BestScore, int SubjectIndex, (string Id, List<Hit> Hits) Payload);
+
+        private readonly List<Record> _records = [];
+
+        public IReadOnlyList<Record> Records => _records;
+
+        private double WorstEValue => _records.Count == 0 ? 0.0 : _records.Max(r => r.BestEValue);
+
+        // s_CompoHeapRecordCompare: a is worse than b
+        private static bool Worse(Record a, Record b)
+        {
+            int c = a.BestEValue.CompareTo(b.BestEValue);
+            if (c == 0)
+                c = b.BestScore.CompareTo(a.BestScore);
+            if (c == 0)
+                c = b.SubjectIndex.CompareTo(a.SubjectIndex);
+            return c > 0;
+        }
+
+        private Record Root()
+        {
+            var root = _records[0];
+            foreach (var r in _records)
+            {
+                if (Worse(r, root))
+                    root = r;
+            }
+
+            return root;
+        }
+
+        // BlastCompo_EarlyTermination for one query
+        public bool EarlyTermination(double evalue) => _records.Count >= threshold && WorstEValue <= ecutoff && evalue > 5 * ecutoff;
+
+        public bool WouldInsert(double evalue, int score, int subjectIndex)
+        {
+            if (_records.Count < threshold || evalue <= ecutoff || evalue < WorstEValue)
+                return true;
+            return Worse(Root(), new Record(evalue, score, subjectIndex, default));
+        }
+
+        // BlastCompo_HeapInsert: the record joins unless it is the worse one when the list is full (it then replaces the worst)
+        public void Insert(double evalue, int score, int subjectIndex, (string Id, List<Hit> Hits) payload)
+        {
+            var record = new Record(evalue, score, subjectIndex, payload);
+            if (!WouldInsert(evalue, score, subjectIndex))
+                return;
+            if (_records.Count < threshold || (evalue <= ecutoff && WorstEValue <= ecutoff))
+            {
+                _records.Add(record);
+                return;
+            }
+
+            var root = Root();
+            if (Worse(root, record))
+            {
+                _records.Remove(root);
+                _records.Add(record);
+            }
+        }
     }
 }

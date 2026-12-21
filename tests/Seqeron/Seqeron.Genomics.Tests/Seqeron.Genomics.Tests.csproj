@@ -219,6 +219,9 @@
     <EmbeddedResource Include="TestData\Alignment\blastp_matrix_oracle_cases.tsv.gz" />
     <EmbeddedResource Include="TestData\Alignment\blastp_options_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Alignment\blastp_options_oracle_cases.tsv.gz" />
+    <!-- B09 WP114h (F499-F504, R15-14g): blastp 2.12.0 over -task blastp-short / blastp-fast, -qcov_hsp_perc, -culling_limit, -best_hit_*, -subject_besthit, -use_sw_tback, -query_loc, -subject, several queries, -parse_deflines (14 groups x 320 cases): scripts/alignment/generate_blastp_more_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\blastp_more_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\blastp_more_oracle_cases.tsv.gz" />
     <!-- B09 WP114 (R15-14a): the PRSS procedure of FASTA 36.3.8i (ssearch36 -T 1 under libfaketime with a fractional frozen second); scripts/alignment/generate_prss_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_options_oracle.jsonl.gz" />

@@ -185,6 +185,104 @@ public static class BlastCompositionRedo
         return [.. results.Select(r => new Aligned { Hsp = r.Result!, Frame = r.Frame, ScaledScore = r.Score, Rule = r.Rule })];
     }
 
+    /// <summary>What <c>Blast_RedoOneMatchSmithWaterman</c> needs besides the settings of the redo.</summary>
+    /// <param name="K">The Karlin-Altschul <c>K</c> of the gapped block (<c>kbp-&gt;logK</c> = ln K).</param>
+    /// <param name="SearchSpace">The effective search space of the query context (<c>eff_search_space</c>).</param>
+    /// <param name="CutoffEValue"><c>params-&gt;cutoff_e</c>: the E-value cut-off (<c>-evalue</c>).</param>
+    /// <param name="WouldInsert"><c>BlastCompo_HeapWouldInsert</c> of the hits kept so far, called with the E-value and the (scaled) score of the first alignment.</param>
+    public sealed record SmithWatermanSettings(double K, double SearchSpace, double CutoffEValue, Func<double, int, bool>? WouldInsert = null);
+
+    /// <summary>
+    /// <c>Blast_RedoOneMatchSmithWaterman</c> for the preliminary HSPs of one protein subject (<c>-use_sw_tback</c>): one window over the whole subject
+    /// (SEG-filtered under composition-based statistics, matrix adjusted to the pair), then the best local alignment of the window by Smith-Waterman,
+    /// re-aligned by a forward X-drop extension (<c>s_NewAlignmentUsingXdrop</c>); while the window holds more than one preliminary HSP the best
+    /// alignment that avoids the ranges already used is added as long as its Karlin-Altschul E-value is below the cut-off.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The X-drop extension returns no alignment: blastp stops with "Traceback failed".</exception>
+    public static List<Aligned> RedoOneMatchSmithWaterman(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim, string subjectProtein, Settings settings,
+        SmithWatermanSettings significance)
+    {
+        var results = new List<Aligned>();
+        if (prelim.Count == 0) return results;
+        bool adjust = settings.Mode != BlastCompositionAdjustment.Mode.None;
+        int scale = adjust ? ScalingFactor : 1;
+        byte[] queryData = BlastCompositionAdjustment.Encode(query);
+        for (int i = 0; i < queryData.Length; i++)
+            if (queryData[i] == BlastCompositionAdjustment.Selenocysteine) queryData[i] = BlastCompositionAdjustment.CChar;
+        var queryComposition = BlastCompositionAdjustment.ReadComposition(BlastCompositionAdjustment.Encode(query));
+        double lambdaScaled = settings.GappedLambda / scale;
+        int open = (int)Math.Round(settings.GapOpen * (double)scale, MidpointRounding.AwayFromZero);
+        int ext = (int)Math.Round(settings.GapExtend * (double)scale, MidpointRounding.AwayFromZero);
+        int xdrop = (int)Math.Max(settings.FinalXDropBits * Math.Log(2) / lambdaScaled, settings.ExtensionFinalXDrop);
+        int qLen = query.Length;
+
+        // the window: every preliminary HSP, the best (s_AlignmentCmp) first
+        var aligns = prelim.Select(h => new Align
+        {
+            Score = h.Score * scale, QStart = h.QStart, QEnd = h.QEnd, SStart = h.SStart, SEnd = h.SEnd, Frame = h.Frame, Source = h,
+        }).ToList();
+        BlastProteinExtension.StableSort(aligns, CompareAlign);
+        var best = aligns[0];
+
+        byte[] subject = BlastCompositionAdjustment.Encode(subjectProtein);
+        var matrix = new int[BlastCompositionAdjustment.AlphabetSize, BlastCompositionAdjustment.AlphabetSize];
+        var rule = BlastCompositionAdjustment.Rule.DontAdjust;
+        if (adjust)
+        {
+            bool nearIdentical = PreliminaryTestNearIdentical(best, qLen, settings.GappedLambda);
+            if (!(nearIdentical && TestNearIdentical(subject, 0, queryData, CreateWordArray(queryData), best)))
+                BlastSeg.MaskSequence(subject, 0, subject.Length);
+            var info = BlastCompositionAdjustment.CreateMatrixInfo(ScalingFactor, settings.Matrix);
+            var workspace = new BlastCompositionAdjustment.Workspace(settings.Matrix);
+            var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject);
+            int failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length, info, settings.Mode,
+                BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out rule, out _);
+            if (failed != 0) return results;
+        }
+        else
+        {
+            matrix = BlastCompositionAdjustment.StdAaMatrix(settings.Matrix);
+        }
+
+        var forbidden = new BlastSmithWaterman.ForbiddenRanges(qLen);
+        bool significant;
+        do
+        {
+            var (swScore, matchEnd, queryEnd) = BlastSmithWaterman.ScoreOnly(subject, queryData, matrix, open, ext, forbidden);
+            double e = significance.SearchSpace * Math.Exp(-(lambdaScaled * swScore) + Math.Log(significance.K));
+            significant = e < significance.CutoffEValue;
+            if (results.Count == 0)
+                significant = significant && (significance.WouldInsert?.Invoke(e, swScore) ?? true);
+            if (!significant) break;
+
+            var (_, matchStart, queryStart) = BlastSmithWaterman.FindStart(subject, queryData, matrix, open, ext, matchEnd, queryEnd, swScore, forbidden);
+            // s_SWFindFinalEndsUsingXdrop: the X-drop doubles (at most twice) while the extension scores less than the Smith-Waterman alignment
+            int drop = xdrop, tries = 0, score, qExtent, sExtent;
+            List<(byte Op, int Count)> script;
+            do
+            {
+                score = BlastProteinExtension.AlignForward(matrix, queryData, queryStart, queryEnd - queryStart + 1, subject, matchStart, matchEnd - matchStart + 1,
+                    drop, open, ext, out qExtent, out sExtent, out script);
+                drop *= 2;
+                tries++;
+            }
+            while (score < swScore && tries < 3);
+            if (script.Count == 0)
+                throw new NotSupportedException("BLAST engine error: Traceback failed (the Smith-Waterman alignment has no X-drop extension; blastp stops with the same message).");
+
+            int qStop = queryStart + qExtent, sStop = matchStart + sExtent;
+            var h = new BlastProteinExtension.Hsp
+            {
+                Score = score, QStart = queryStart, QEnd = qStop, SStart = matchStart, SEnd = sStop, Frame = best.Frame, Subject = prelim[0].Subject, Script = script,
+            };
+            results.Add(new Aligned { Hsp = h, Frame = best.Frame, ScaledScore = score, Rule = rule });
+            if (prelim.Count > 1)
+                forbidden.Push(queryStart, qStop, matchStart, sStop);
+        }
+        while (significant && prelim.Count > 1);
+        return results;
+    }
+
     // s_AlignmentCmp: score desc, match start asc, match end desc, query start asc, query end desc
     private static int CompareAlign(Align a, Align b)
     {

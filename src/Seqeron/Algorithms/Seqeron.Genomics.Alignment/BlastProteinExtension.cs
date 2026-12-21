@@ -372,7 +372,7 @@ public static class BlastProteinExtension
     /// query residue code in extension order, <paramref name="b"/>(k) the (k+1)-th subject residue code.
     /// Returns the best score; <paramref name="aOffset"/>/<paramref name="bOffset"/> the residues consumed; ops from the far end to the anchor.
     /// </summary>
-    private static int AlignEx(Func<int, int> a, Func<int, int> b, int M, int N, int xdrop, int gapOpen, int gapExtend,
+    internal static int AlignEx(Func<int, int> a, Func<int, int> b, int M, int N, int xdrop, int gapOpen, int gapExtend,
         bool traceback, out int aOffset, out int bOffset, out List<byte>? ops, int[,]? scoreMatrix = null)
     {
         var matrix = scoreMatrix ?? Matrix;
@@ -872,6 +872,30 @@ public static class BlastProteinExtension
             else h.Script.Add((all[i], 1));
         }
         return h;
+    }
+
+    /// <summary>
+    /// The forward X-drop extension with traceback of <c>s_SWFindFinalEndsUsingXdrop</c> (<c>ALIGN_EX</c> from the start of a Smith-Waterman alignment): the
+    /// first <paramref name="m"/> residues of <paramref name="q"/> from <paramref name="qStart"/> against the first <paramref name="n"/> of <paramref name="s"/>
+    /// from <paramref name="sStart"/>, all as NCBIstdaa codes. Returns the score and the residues consumed; the script is in alignment order.
+    /// </summary>
+    internal static int AlignForward(int[,] matrix, byte[] q, int qStart, int m, byte[] s, int sStart, int n, int xdrop, int open, int ext,
+        out int qExtent, out int sExtent, out List<(byte Op, int Count)> script)
+    {
+        int score = AlignEx(i => q[qStart + i - 1], k => s[sStart + k], m, n, xdrop, open, ext, true, out qExtent, out sExtent, out var ops, matrix);
+        script = [];
+        if (ops is not null)
+        {
+            for (int i = ops.Count - 1; i >= 0; i--)
+            {
+                if (script.Count > 0 && script[^1].Op == ops[i])
+                    script[^1] = (ops[i], script[^1].Count + 1);
+                else
+                    script.Add((ops[i], 1));
+            }
+        }
+
+        return score;
     }
 
     // ---------------- list-level operations ----------------

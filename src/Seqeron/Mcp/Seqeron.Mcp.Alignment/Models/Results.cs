@@ -54,8 +54,22 @@ public record AlignmentZScoreResult(int Score, double Mean, double StandardDevia
 /// <param name="Columns">Alignment length.</param>
 public record BlastpHspDto(string SubjectId, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd, int Score, double BitScore, double EValue, int Identities, int Positives, int Columns);
 
-/// <summary>Result of <c>blastp_significance</c>: the HSPs blastp reports under one -comp_based_stats mode.</summary>
-public record BlastpSignificanceResult(BlastpHspDto[] Hsps, int Count, int CompositionBasedStatistics, double EValueThreshold, int GapOpen, int GapExtend, long DatabaseLength, string Matrix = "BLOSUM62", bool Ungapped = false);
+/// <summary>One reported HSP of a FASTA / <c>-subject</c> run of <c>blastp_significance</c> with the identifiers of its subject.</summary>
+/// <param name="HitId"><c>Hit_id</c> as the XML report prints it.</param>
+/// <param name="HitDef"><c>Hit_def</c>.</param>
+/// <param name="HitAccession"><c>Hit_accession</c>.</param>
+/// <param name="Hsp">The HSP (query coordinates of the whole query, also under <c>-query_loc</c>; <c>SubjectId</c> repeats <c>HitId</c>).</param>
+public record BlastpHitDto(string HitId, string HitDef, string HitAccession, BlastpHspDto Hsp);
+
+/// <summary>The result of one query of <c>blastp_significance</c> (<c>Iteration_query-ID</c>, <c>-def</c>, <c>-len</c>) with its HSPs in report order.</summary>
+/// <param name="QueryId"><c>Iteration_query-ID</c>.</param>
+/// <param name="QueryDef"><c>Iteration_query-def</c>.</param>
+/// <param name="QueryLength"><c>Iteration_query-len</c> (the searched range under <c>-query_loc</c>).</param>
+/// <param name="Hits">The HSPs.</param>
+public record BlastpIterationDto(string QueryId, string QueryDef, int QueryLength, BlastpHitDto[] Hits);
+
+/// <summary>Result of <c>blastp_significance</c>: the HSPs blastp reports under one -comp_based_stats mode. <c>Iterations</c> (FASTA input, <c>-subject</c>, <c>-query_loc</c>, <c>-parse_deflines</c>) holds one entry per query; <c>Hsps</c> then lists the HSPs of all queries.</summary>
+public record BlastpSignificanceResult(BlastpHspDto[] Hsps, int Count, int CompositionBasedStatistics, double EValueThreshold, int GapOpen, int GapExtend, long DatabaseLength, string Matrix = "BLOSUM62", bool Ungapped = false, BlastpIterationDto[]? Iterations = null);
 
 /// <summary>One HSP of <c>tblastn_sum_statistics</c>: the E-value of its linked set and the size of that set (0: dropped by the pre-link E-value filter).</summary>
 /// <param name="EValue">E-value (-1 marks an HSP dropped by the pre-link filter).</param>
