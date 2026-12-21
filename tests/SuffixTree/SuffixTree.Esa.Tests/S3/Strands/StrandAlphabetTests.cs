@@ -74,6 +74,7 @@ public class StrandAlphabetTests
         var span = Assert.Throws<ArgumentException>(() => StrandAlphabet.Dna.ReverseComplement("ACXGZ".AsSpan(), destination));
         Assert.That(span!.Message, Does.Contain("'X'").And.Contain("index 2"));
         Assert.That(StrandAlphabet.Dna.TryReverseComplement("ACXGZ".AsSpan(), destination), Is.False);
+        Assert.That(StrandAlphabet.Dna.TryReverseComplement("XCGTA".AsSpan(), destination), Is.False, "a bad letter at index 0");
         Assert.That(StrandAlphabet.Dna.TryReverseComplement("ACGTN".AsSpan(), destination), Is.True);
         Assert.That(new string(destination), Is.EqualTo("NACGT"));
     }
@@ -165,8 +166,21 @@ public class StrandAlphabetTests
         Assert.That(oneWay!.Message, Does.Contain("'A'").And.Contain("'T'"), "the letter and its partner");
         var notBack = Assert.Throws<ArgumentException>(() => StrandAlphabet.Create(new Dictionary<char, char> { ['A'] = 'T', ['T'] = 'C', ['C'] = 'A' }));
         Assert.That(notBack!.Message, Does.Contain("'A'").And.Contain("'T'"));
+        Assert.Throws<ArgumentException>(() => StrandAlphabet.Create(new Dictionary<char, char> { ['\0'] = 'a' }), "a letter whose partner has no entry, also when the letter is NUL");
         Assert.Throws<ArgumentNullException>(() => StrandAlphabet.Create(null!));
         Assert.That(StrandAlphabet.Create(new Dictionary<char, char>()).TryComplement('A', out _), Is.False, "an empty table is an involution that complements nothing");
+    }
+
+    [Test]
+    public void ACustomAlphabet_MayComplementALetterToNul()
+    {
+        StrandAlphabet nul = StrandAlphabet.Create(new Dictionary<char, char> { ['a'] = '\0', ['\0'] = 'a' });
+        Assert.That(nul.TryComplement('a', out char c), Is.True);
+        Assert.That(c, Is.EqualTo('\0'));
+        Assert.That(nul.Complement('a'), Is.EqualTo('\0'));
+        Assert.That(nul.ReverseComplement("a\0"), Is.EqualTo("a\0"), "reversed, a\0 reads \0a, and each letter is complemented: \0 to a, a to \0");
+        Assert.That(nul.ReverseComplement("aa"), Is.EqualTo("\0\0"));
+        Assert.That(nul.TryComplement('b', out _), Is.False);
     }
 
     [Test]

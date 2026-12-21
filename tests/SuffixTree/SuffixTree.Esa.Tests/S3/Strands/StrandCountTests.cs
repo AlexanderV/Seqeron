@@ -204,6 +204,21 @@ public class StrandCountTests
     }
 
     [Test]
+    public void APatternOfTwoMillionLetters_IsComplementedThroughThePool_NotOnTheStack()
+    {
+        string text = new('A', 2_000_100);
+        using EsaSuffixTree tree = StrandSupport.Memory(text);
+        string pattern = new('A', 2_000_000);
+        Assert.That(tree.LongCount(pattern, StrandMode.Forward, StrandAlphabet.Dna), Is.EqualTo(101));
+        Assert.That(tree.LongCount(pattern, StrandMode.Reverse, StrandAlphabet.Dna), Is.Zero, "the reverse complement is T x 2,000,000, which the text does not hold");
+        Assert.That(tree.LongCount(pattern, StrandMode.Both, StrandAlphabet.Dna), Is.EqualTo(101));
+        Assert.That(tree.Exists(pattern, StrandMode.Both, StrandAlphabet.Dna), Is.True);
+        Assert.That(tree.Locate(pattern, StrandMode.Both, StrandAlphabet.Dna, 100, new StrandHit[5]), Is.EqualTo(1));
+        using EsaSuffixTree both = StrandSupport.Memory(new string('A', 1_000_100) + new string('T', 1_000_100));
+        Assert.That(both.LongCount(new string('A', 1_000_000), StrandMode.Both, StrandAlphabet.Dna), Is.EqualTo(202));
+    }
+
+    [Test]
     public void TheExtensionMembers_CallOnTheInterface_AndOnTheTree()
     {
         using EsaSuffixTree tree = StrandSupport.Memory("AACGTT");

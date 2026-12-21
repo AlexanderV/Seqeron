@@ -7,7 +7,7 @@ namespace SuffixTree.Esa.Tests.S3.Strands;
 /// <summary>
 /// S3.2, G4 and the registered row R5 (measurement; [Explicit], listed in <c>skips.tsv</c>): the strand queries add no resident anonymous memory. Over an opened container of 10^8 symbols, the peak of <c>RssAnon</c> (a
 /// sampler thread, every 10 ms) during 10^6 count queries on <see cref="StrandMode.Both"/> is within 5 MB of the peak during the same 10^6 queries on <see cref="StrandMode.Forward"/>; the two arms alternate twice in the process
-/// (the second pair is the null of the first). The container is built by the public builder from <c>dna_100m.txt</c> unless <c>S32_CONTAINER_1E8</c> names an existing one (the script of the row builds it once).
+/// (the second pair is the null of the first). The container is built by the public builder from <c>dna_100m.txt</c> unless <c>S32_CONTAINER_1E8</c> names a path: an existing container there is used, and a missing one is built there once and kept (the script of the row sets it, so that three processes build once).
 /// Needs <c>SEQERON_BENCH_DIR</c> with <c>data/dna_100m.txt</c>.
 /// </summary>
 [TestFixture]
@@ -20,11 +20,11 @@ public class StrandMemoryTests
 
     private static string Container(string work)
     {
-        string? existing = Environment.GetEnvironmentVariable("S32_CONTAINER_1E8");
-        if (!string.IsNullOrEmpty(existing) && File.Exists(existing)) return existing;
+        string? kept = Environment.GetEnvironmentVariable("S32_CONTAINER_1E8");
         string? dir = Environment.GetEnvironmentVariable("SEQERON_BENCH_DIR");
+        if (!string.IsNullOrEmpty(kept) && File.Exists(kept)) return kept;
         if (string.IsNullOrEmpty(dir)) Assert.Ignore("SEQERON_BENCH_DIR is not set");
-        string target = Path.Combine(work, "dna_100m.sesa");
+        string target = string.IsNullOrEmpty(kept) ? Path.Combine(work, "dna_100m.sesa") : kept;
         EsaIndexBuilder.Build(IIndexInput.FromTextFile(Path.Combine(dir!, "data", "dna_100m.txt")), target, new EsaBuildOptions { Threads = 4, Fsync = false });
         return target;
     }

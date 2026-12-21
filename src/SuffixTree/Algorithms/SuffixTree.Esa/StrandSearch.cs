@@ -95,24 +95,28 @@ public static partial class StrandSearch
     {
         Validate(index, mode, alphabet);
         ArgumentOutOfRangeException.ThrowIfNegative(skip);
-        long textLength = index.TextLength;
         char[]? rented = null;
         Span<char> stack = stackalloc char[mode != StrandMode.Forward && pattern.Length <= StackLetters ? pattern.Length : 0];
         try
         {
             ReadOnlySpan<char> reverse = mode == StrandMode.Forward ? default : ReverseOf(pattern, stack, ref rented, alphabet);
-            if (hits.IsEmpty) return 0;
+            if (hits.IsEmpty)
+            {
+                _ = index.TextLength;                                                              // an empty span touches the index all the same: a disposed index throws
+                return 0;
+            }
+
             int written = 0;
             long reverseSkip = skip;
             if (mode != StrandMode.Reverse)
             {
-                written = LocateStrand(index, pattern, Strand.Forward, textLength, skip, hits);
+                written = LocateStrand(index, pattern, Strand.Forward, skip, hits);
                 if (mode == StrandMode.Forward || written == hits.Length) return written;
                 long forwardCount = written > 0 || skip == 0 ? skip + written : index.LongCount(pattern);
                 reverseSkip = Math.Max(0, skip - forwardCount);
             }
 
-            return written + LocateStrand(index, reverse, Strand.Reverse, textLength, reverseSkip, hits[written..]);
+            return written + LocateStrand(index, reverse, Strand.Reverse, reverseSkip, hits[written..]);
         }
         finally
         {
@@ -125,7 +129,7 @@ public static partial class StrandSearch
     /// are <see cref="long"/>s; they are written into the first eighth of the span itself (<see cref="MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>: a hit is four longs wide) and widened in place from the last to the first,
     /// so that no buffer is needed and a page of any length is one call of the index. Hit <c>i</c> occupies the longs <c>4i .. 4i + 3</c>, and a position that is still to be read, <c>j &lt; i</c>, lies below <c>4i</c>.
     /// </summary>
-    private static int LocateStrand(ISuffixIndexSearch index, ReadOnlySpan<char> searched, Strand strand, long textLength, long skip, Span<StrandHit> hits)
+    private static int LocateStrand(ISuffixIndexSearch index, ReadOnlySpan<char> searched, Strand strand, long skip, Span<StrandHit> hits)
     {
         int length = searched.Length;
         int total = 0;
@@ -135,17 +139,33 @@ public static partial class StrandSearch
             int take = Math.Min(rest.Length, ChunkHits);
             Span<long> positions = MemoryMarshal.Cast<StrandHit, long>(rest)[..take];
             int got = index.Locate(searched, skip + total, positions);
-            for (int i = got - 1; i >= 0; i--)
-            {
-                long p = positions[i];
-                rest[i] = new StrandHit(strand, p, length, strand == Strand.Forward ? p : textLength - (p + length));
-            }
-
+            if (got > 0) Widen(positions[..got], rest[..got], strand, strand == Strand.Forward ? 0 : index.TextLength, length);
             total += got;
             if (got < take) break;
         }
 
         return total;
+    }
+
+    /// <summary>Widens <paramref name="positions"/> (the first longs of the memory of <paramref name="hits"/>) to hits, from the last to the first.</summary>
+    private static void Widen(Span<long> positions, Span<StrandHit> hits, Strand strand, long textLength, int length)
+    {
+        if (strand == Strand.Forward)
+        {
+            for (int i = hits.Length - 1; i >= 0; i--)
+            {
+                long p = positions[i];
+                hits[i] = new StrandHit(Strand.Forward, p, length, p);
+            }
+
+            return;
+        }
+
+        for (int i = hits.Length - 1; i >= 0; i--)
+        {
+            long p = positions[i];
+            hits[i] = new StrandHit(Strand.Reverse, p, length, textLength - (p + length));
+        }
     }
 
     /// <summary>The reverse complement of <paramref name="pattern"/> into <paramref name="stack"/>, or into a pooled array (returned through <paramref name="rented"/>) when it does not fit; a letter without a complement is refused by name.</summary>

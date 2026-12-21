@@ -1,0 +1,16 @@
+size 10m: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  count_both_over_forward              median 2.023  min 1.940  max 2.070   per process 2.070 1.940 2.023
+  count_null                           median 1.044  min 1.023  max 1.051   per process 1.051 1.023 1.044
+  locate_pages64_both_over_forward     median 1.076  min 0.964  max 1.112   per process 0.964 1.076 1.112
+  locate_pages64_null                  median 0.996  min 0.885  max 1.439   per process 0.885 0.996 1.439
+  locate_whole_both_over_forward       median 2.645  min 1.942  max 2.646   per process 2.645 2.646 1.942
+  locate_whole_null                    median 0.971  min 0.847  max 1.022   per process 0.971 1.022 0.847
+  answersEqual ['True', 'True', 'True']  load ['2.40', '1.51', '1.19']
+size 100m: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  count_both_over_forward              median 1.906  min 1.881  max 2.664   per process 2.664 1.906 1.881
+  count_null                           median 0.971  min 0.858  max 1.285   per process 1.285 0.858 0.971
+  locate_pages64_both_over_forward     median 1.114  min 1.071  max 1.321   per process 1.071 1.114 1.321
+  locate_pages64_null                  median 1.252  min 0.968  max 1.339   per process 0.968 1.339 1.252
+  locate_whole_both_over_forward       median 3.442  min 3.241  max 3.511   per process 3.241 3.442 3.511
+  locate_whole_null                    median 0.959  min 0.953  max 0.986   per process 0.959 0.953 0.986
+  answersEqual ['True', 'True', 'True']  load ['1.66', '1.24', '1.09']
