@@ -6,13 +6,13 @@
  "stability": "stable",
  "methodId": "AlignmentSignificance.BlastpSignificance",
  "docRef": "Seqeron.Genomics.Alignment/AlignmentSignificance.Blast.cs",
- "description": "Every HSP that NCBI BLAST+ 2.12 `blastp -db -seg no -soft_masking false -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3` reports for one protein query against subject proteins (BLOSUM62), with the score, bit score and E-value exactly as blastp prints them (byte for byte over 1 280 pair/mode oracle cases). Mode 0 = no adjustment (the E-value of local_align_affine significance=true), 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix, so the score changes for compositionally biased pairs. The database length is the sum of the subject lengths. Gap costs: BLOSUM62 existence 11/10/9/12/13 with extension 1, or 11/10/9/8/7/6 with extension 2. Subjects are `id:SEQUENCE` strings.",
+ "description": "Every HSP that NCBI BLAST+ 2.12 `blastp -db -matrix M -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3 [-seg ..] [-soft_masking ..] [-lcase_masking] [-word_size W] [-threshold T] [-window_size N] [-dbsize D] [-searchsp S] [-xdrop_ungap/-xdrop_gap/-xdrop_gap_final X] [-ungapped] [-max_target_seqs N] [-max_hsps N]` reports for one protein query against subject proteins, with the score, bit score and E-value exactly as blastp prints them (byte for byte over the oracle of the installed program: BLOSUM62 comp_based_stats 0-3, BLOSUM45/50/62/80/90 and PAM30/70/250 with the gap costs of the NCBI table, and every option above varied one family at a time). Mode 0 = no adjustment, 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix. -ungapped (mode 0 only, as the program) reports the ungapped HSPs with plain Karlin-Altschul E-values (no sum statistics). Word sizes 6 and 7 use the compressed-alphabet lookup of the program. -searchsp replaces the finite-size correction by the Karlin-Altschul E-value of that search space; -dbsize changes the database length of the statistics only. The default database length is the sum of the subject lengths. Query lowercase letters are masked only with lcaseMasking. Subjects are `id:SEQUENCE` strings.",
  "inputSchema": {
   "type": "object",
   "properties": {
    "query": {
     "type": "string",
-    "description": "Query protein sequence."
+    "description": "Query protein sequence (lowercase letters are masked when lcaseMasking is true)."
    },
    "subjects": {
     "type": "array",
@@ -40,6 +40,78 @@
     "type": "integer",
     "description": "-gapextend (positive BLAST convention, default 1).",
     "default": 1
+   },
+   "matrix": {
+    "type": "string",
+    "description": "-matrix: BLOSUM62 (default), BLOSUM45, BLOSUM50, BLOSUM80, BLOSUM90, PAM30, PAM70 or PAM250; the gap costs must be one of the NCBI table of the matrix (unless ungapped).",
+    "default": "BLOSUM62"
+   },
+   "wordSize": {
+    "type": "integer",
+    "description": "-word_size, 2 to 7 (default 3; 6 and 7 use the compressed-alphabet lookup).",
+    "default": 3
+   },
+   "threshold": {
+    "type": "integer",
+    "description": "-threshold: neighbouring-word score (default: 11 for BLOSUM62, 14 BLOSUM45, 12 BLOSUM80, 16 PAM30, 14 PAM70; the program's value of the matrix when omitted)."
+   },
+   "windowSize": {
+    "type": "integer",
+    "description": "-window_size: two-hit window, 0 = one-hit mode (default: 40 for BLOSUM62, 60 BLOSUM45, 25 BLOSUM80, 15 PAM30, 20 PAM70; the program's value of the matrix when omitted)."
+   },
+   "xdropUngap": {
+    "type": "number",
+    "description": "-xdrop_ungap in bits (default 7).",
+    "default": 7
+   },
+   "xdropGap": {
+    "type": "number",
+    "description": "-xdrop_gap in bits (default 15).",
+    "default": 15
+   },
+   "xdropGapFinal": {
+    "type": "number",
+    "description": "-xdrop_gap_final in bits (default 25).",
+    "default": 25
+   },
+   "ungapped": {
+    "type": "boolean",
+    "description": "-ungapped: report ungapped HSPs (needs compBasedStats 0).",
+    "default": false
+   },
+   "dbSize": {
+    "type": "integer",
+    "description": "-dbsize: database length used for the statistics (0 = the real length).",
+    "default": 0
+   },
+   "searchSpace": {
+    "type": "integer",
+    "description": "-searchsp: effective search space (0 = computed by the program's rule).",
+    "default": 0
+   },
+   "seg": {
+    "type": "string",
+    "description": "-seg: null or `no` (default) none, `yes` = `12 2.2 2.5`, or `window locut hicut` (e.g. `12 2.2 2.5`)."
+   },
+   "softMasking": {
+    "type": "boolean",
+    "description": "-soft_masking: masks only hide words from the lookup table (default false = masked query residues become X).",
+    "default": false
+   },
+   "lcaseMasking": {
+    "type": "boolean",
+    "description": "-lcase_masking: mask the lowercase residues of the query.",
+    "default": false
+   },
+   "maxTargetSeqs": {
+    "type": "integer",
+    "description": "-max_target_seqs (default 500).",
+    "default": 500
+   },
+   "maxHsps": {
+    "type": "integer",
+    "description": "-max_hsps per subject (0 = unlimited, default).",
+    "default": 0
    }
   },
   "required": [
@@ -70,6 +142,12 @@
    },
    "databaseLength": {
     "type": "integer"
+   },
+   "matrix": {
+    "type": "string"
+   },
+   "ungapped": {
+    "type": "boolean"
    }
   },
   "required": [
@@ -89,7 +167,7 @@
   },
   {
    "code": 1002,
-   "message": "compBasedStats outside 0-3 / gap costs without a BLOSUM62 statistics row"
+   "message": "compBasedStats outside 0-3 / unknown matrix / gap costs without a statistics row of the matrix / seg not no, yes or window locut hicut / -ungapped with compBasedStats 1-3 / word size outside 2-7"
   }
  ],
  "examples": [
@@ -103,6 +181,21 @@
     "compBasedStats": 2
    },
    "output": "one HSP, score 72 (mode 0: 250), E-value 2.6644e-06, as blastp 2.12.0"
+  },
+  {
+   "name": "PAM30, unconditional adjustment, gap 14 / 2",
+   "input": {
+    "query": "TKAYNVRK...",
+    "subjects": [
+     "s1:WWTRSAGI..."
+    ],
+    "compBasedStats": 3,
+    "eValue": 1,
+    "gapOpen": 14,
+    "gapExtend": 2,
+    "matrix": "PAM30"
+   },
+   "output": "one HSP, query 16-81, subject 13-89, score 165, bit score 82.11, E-value 1.21223e-21, 45 identities, 48 positives, as blastp 2.12.0"
   }
  ]
 }

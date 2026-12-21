@@ -55,7 +55,7 @@ public record AlignmentZScoreResult(int Score, double Mean, double StandardDevia
 public record BlastpHspDto(string SubjectId, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd, int Score, double BitScore, double EValue, int Identities, int Positives, int Columns);
 
 /// <summary>Result of <c>blastp_significance</c>: the HSPs blastp reports under one -comp_based_stats mode.</summary>
-public record BlastpSignificanceResult(BlastpHspDto[] Hsps, int Count, int CompositionBasedStatistics, double EValueThreshold, int GapOpen, int GapExtend, long DatabaseLength);
+public record BlastpSignificanceResult(BlastpHspDto[] Hsps, int Count, int CompositionBasedStatistics, double EValueThreshold, int GapOpen, int GapExtend, long DatabaseLength, string Matrix = "BLOSUM62", bool Ungapped = false);
 
 /// <summary>One HSP of <c>tblastn_sum_statistics</c>: the E-value of its linked set and the size of that set (0: dropped by the pre-link E-value filter).</summary>
 /// <param name="EValue">E-value (-1 marks an HSP dropped by the pre-link filter).</param>

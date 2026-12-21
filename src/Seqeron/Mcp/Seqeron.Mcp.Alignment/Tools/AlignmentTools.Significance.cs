@@ -60,15 +60,30 @@ public partial class AlignmentTools
         return new AlignmentZScoreResult(score, mean, sd, z, shuffles, seed);
     }
 
-    [McpServerTool(Name = "blastp_significance", Title = "BLAST+ blastp — Score, Bit Score and E-value of Every HSP (comp_based_stats 0-3)", ReadOnly = true)]
-    [Description("Every HSP that NCBI BLAST+ 2.12 `blastp -db -seg no -soft_masking false -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3` reports for one protein query against subject proteins (BLOSUM62), with the score, bit score and E-value exactly as blastp prints them (byte for byte over 1 280 pair/mode oracle cases). Mode 0 = no adjustment (the E-value of local_align_affine significance=true), 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix, so the score changes for compositionally biased pairs. The database length is the sum of the subject lengths. Gap costs: BLOSUM62 existence 11/10/9/12/13 with extension 1, or 11/10/9/8/7/6 with extension 2. Subjects are `id:SEQUENCE` strings.")]
+    [McpServerTool(Name = "blastp_significance", Title = "BLAST+ blastp — Score, Bit Score and E-value of Every HSP (matrices, comp_based_stats 0-3, search options)", ReadOnly = true)]
+    [Description("Every HSP that NCBI BLAST+ 2.12 `blastp -db -matrix M -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3 [-seg ..] [-soft_masking ..] [-lcase_masking] [-word_size W] [-threshold T] [-window_size N] [-dbsize D] [-searchsp S] [-xdrop_ungap/-xdrop_gap/-xdrop_gap_final X] [-ungapped] [-max_target_seqs N] [-max_hsps N]` reports for one protein query against subject proteins, with the score, bit score and E-value exactly as blastp prints them (byte for byte over the oracle of the installed program: BLOSUM62 comp_based_stats 0-3, BLOSUM45/50/62/80/90 and PAM30/70/250 with the gap costs of the NCBI table, and every option above varied one family at a time). Mode 0 = no adjustment, 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix. -ungapped (mode 0 only, as the program) reports the ungapped HSPs with plain Karlin-Altschul E-values (no sum statistics). Word sizes 6 and 7 use the compressed-alphabet lookup of the program. -searchsp replaces the finite-size correction by the Karlin-Altschul E-value of that search space; -dbsize changes the database length of the statistics only. The default database length is the sum of the subject lengths. Query lowercase letters are masked only with lcaseMasking. Subjects are `id:SEQUENCE` strings.")]
     public static BlastpSignificanceResult BlastpSignificance(
-        [Description("Query protein sequence.")] string query,
+        [Description("Query protein sequence (lowercase letters are masked when lcaseMasking is true).")] string query,
         [Description("Subject proteins as `id:SEQUENCE` strings (the database; its length is the sum of their lengths).")] string[] subjects,
         [Description("-comp_based_stats: 0 none, 1 scale the matrix, 2 conditional adjustment (default), 3 unconditional adjustment.")] int compBasedStats = 2,
         [Description("-evalue threshold (default 10).")] double eValue = 10,
         [Description("-gapopen (positive BLAST convention, default 11).")] int gapOpen = 11,
         [Description("-gapextend (positive BLAST convention, default 1).")] int gapExtend = 1,
+        [Description("-matrix: BLOSUM62 (default), BLOSUM45, BLOSUM50, BLOSUM80, BLOSUM90, PAM30, PAM70 or PAM250; the gap costs must be one of the NCBI table of the matrix (unless ungapped).")] string matrix = "BLOSUM62",
+        [Description("-word_size, 2 to 7 (default 3; 6 and 7 use the compressed-alphabet lookup).")] int wordSize = 3,
+        [Description("-threshold: neighbouring-word score (default: 11 for BLOSUM62, 14 BLOSUM45, 12 BLOSUM80, 16 PAM30, 14 PAM70; the program's value of the matrix when omitted).")] int? threshold = null,
+        [Description("-window_size: two-hit window, 0 = one-hit mode (default: 40 for BLOSUM62, 60 BLOSUM45, 25 BLOSUM80, 15 PAM30, 20 PAM70; the program's value of the matrix when omitted).")] int? windowSize = null,
+        [Description("-xdrop_ungap in bits (default 7).")] double xdropUngap = 7,
+        [Description("-xdrop_gap in bits (default 15).")] double xdropGap = 15,
+        [Description("-xdrop_gap_final in bits (default 25).")] double xdropGapFinal = 25,
+        [Description("-ungapped: report ungapped HSPs (needs compBasedStats 0).")] bool ungapped = false,
+        [Description("-dbsize: database length used for the statistics (0 = the real length).")] long dbSize = 0,
+        [Description("-searchsp: effective search space (0 = computed by the program's rule).")] long searchSpace = 0,
+        [Description("-seg: null or `no` (default) none, `yes` = `12 2.2 2.5`, or `window locut hicut` (e.g. `12 2.2 2.5`).")] string? seg = null,
+        [Description("-soft_masking: masks only hide words from the lookup table (default false = masked query residues become X).")] bool softMasking = false,
+        [Description("-lcase_masking: mask the lowercase residues of the query.")] bool lcaseMasking = false,
+        [Description("-max_target_seqs (default 500).")] int maxTargetSeqs = 500,
+        [Description("-max_hsps per subject (0 = unlimited, default).")] int maxHsps = 0,
         CancellationToken cancellationToken = default)
     {
         using var cancelScope = global::Seqeron.Genomics.Alignment.SequenceAligner.BeginCancellationScope(cancellationToken);
@@ -84,10 +99,30 @@ public partial class AlignmentTools
                 throw new ArgumentException($"Subject '{s}' is not of the form id:SEQUENCE.", nameof(subjects));
             db.Add((s[..i], s[(i + 1)..].ToUpperInvariant()));
         }
+        if (compBasedStats is < 0 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(compBasedStats), "compBasedStats must be 0, 1, 2 or 3.");
 
-        var hits = AlignmentSignificance.BlastpSignificance(query, db, compBasedStats, eValue, gapOpen, gapExtend);
+        var options = new BlastProteinSearch.Options((BlastCompositionAdjustment.Mode)compBasedStats, eValue, gapOpen, gapExtend, threshold, windowSize, wordSize,
+            string.IsNullOrWhiteSpace(matrix) ? BlastScoringMatrix.DefaultName : matrix.Trim().ToUpperInvariant(), xdropUngap, xdropGap, xdropGapFinal, ungapped, dbSize, searchSpace,
+            ParseSeg(seg), softMasking, lcaseMasking, maxTargetSeqs, maxHsps);
+        var hits = AlignmentSignificance.BlastpSignificance(query, db, options);
         var dto = hits.Select(h => new BlastpHspDto(h.SubjectId, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, h.BitScore, h.EValue, h.Identities, h.Positives, h.Columns)).ToArray();
-        return new BlastpSignificanceResult(dto, dto.Length, compBasedStats, eValue, gapOpen, gapExtend, db.Sum(x => (long)x.Sequence.Length));
+        return new BlastpSignificanceResult(dto, dto.Length, compBasedStats, eValue, gapOpen, gapExtend, db.Sum(x => (long)x.Sequence.Length), options.Matrix, ungapped);
+    }
+
+    private static BlastProteinSearch.SegOptions? ParseSeg(string? seg)
+    {
+        if (string.IsNullOrWhiteSpace(seg) || seg.Trim().Equals("no", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (seg.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase))
+            return new BlastProteinSearch.SegOptions();
+        var f = seg.Split([' ', ',', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        if (f.Length != 3 || !int.TryParse(f[0], System.Globalization.NumberStyles.Integer, ci, out int window)
+            || !double.TryParse(f[1], System.Globalization.NumberStyles.Float, ci, out double locut)
+            || !double.TryParse(f[2], System.Globalization.NumberStyles.Float, ci, out double hicut))
+            throw new ArgumentException($"seg '{seg}' is not `no`, `yes` or `window locut hicut`.", nameof(seg));
+        return new BlastProteinSearch.SegOptions(window, locut, hicut);
     }
 
     [McpServerTool(Name = "tblastn_sum_statistics", Title = "BLAST+ tblastn — Sum Statistics of Several HSPs of One Subject", ReadOnly = true)]
