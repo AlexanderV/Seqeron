@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.FoldMiRnaDuplex",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L690",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L673",
   "description": "Minimum-free-energy miRNA·target duplex (RNAduplex / duplexfold model, Turner 2004): structure, base pairs and free energy.",
   "inputSchema": {
     "type": "object",

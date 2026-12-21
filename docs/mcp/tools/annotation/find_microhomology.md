@@ -21,7 +21,7 @@ break-induced replication / end-joining.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1269](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1269)
+- Source: [StructuralVariantAnalyzer.cs#L1282](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1282)
 
 ## Input Schema
 

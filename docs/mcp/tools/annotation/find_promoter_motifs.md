@@ -25,7 +25,7 @@ reported. For pairs with strand and spacer use `find_sigma70_promoters`; for a f
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L1138](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1138)
+- Source: [GenomeAnnotator.cs#L959](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L959)
 
 ## Input Schema
 

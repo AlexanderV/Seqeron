@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.ClassifyPreMiRna",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3650",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3540",
   "description": "In-repo ridge-logistic classifier of natural pre-miRNA vs dinucleotide-shuffled background (not a published classifier).",
   "inputSchema": {
     "type": "object",

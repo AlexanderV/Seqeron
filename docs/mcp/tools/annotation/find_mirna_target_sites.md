@@ -23,7 +23,7 @@ no fitted score (0). Only sites at or above `minScore` are returned.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L157](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L157)
+- Source: [MiRnaAnalyzer.cs#L240](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L240)
 
 ## Input Schema
 

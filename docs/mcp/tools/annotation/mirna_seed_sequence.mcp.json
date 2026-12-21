@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.GetSeedSequence",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L96",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L134",
   "description": "Extract the canonical seed region (positions 2-8) from a miRNA sequence.",
   "inputSchema": {
     "type": "object",

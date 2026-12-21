@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 516 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 621 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 541 | 541 |
-| Schema+Binding tests | 541 | 541 |
-| Docs (.md + .mcp.json) | 541 | 541 |
+| Gold-standard binding | 621 | 621 |
+| Schema+Binding tests | 621 | 621 |
+| Docs (.md + .mcp.json) | 621 | 621 |
 
 ## Per-server summary
 
@@ -20,12 +20,12 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 77 | 77/77 | 77/77 | 77/77 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 139 | 139/139 | 139/139 | 139/139 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
-| MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
+| MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
 | Population | Seqeron.Mcp.Population | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 77 tools
+### Alignment (Seqeron.Mcp.Alignment) — 79 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -221,6 +221,8 @@
 | 75 | `assemble_sga_asqg` | ☑ | ☑ | ☑ |
 | 76 | `estimate_spades_distances` | ☑ | ☑ | ☑ |
 | 77 | `estimate_spades_paths` | ☑ | ☑ | ☑ |
+| 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
+| 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 139 tools
 
@@ -599,7 +601,7 @@
 | 18 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
 | 19 | `taxonomic_profile` | ☑ | ☑ | ☑ |
 
-### MolTools (Seqeron.Mcp.MolTools) — 56 tools
+### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -659,6 +661,9 @@
 | 54 | `sticky_cutters` | ☑ | ☑ | ☑ |
 | 55 | `three_prime_stability` | ☑ | ☑ | ☑ |
 | 56 | `validate_probe` | ☑ | ☑ | ☑ |
+| 57 | `find_pattern_occurrences` | ☑ | ☑ | ☑ |
+| 58 | `find_sites_custom_enzyme` | ☑ | ☑ | ☑ |
+| 59 | `restriction_digest_custom_enzyme` | ☑ | ☑ | ☑ |
 
 ### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 13 tools
 

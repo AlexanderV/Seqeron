@@ -28,7 +28,7 @@ negative start, an end before the start or the interval `[0, 0)` is rejected. Th
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L900](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L900)
+- Source: [GenomeAnnotator.cs#L787](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L787)
 
 ## Input Schema
 

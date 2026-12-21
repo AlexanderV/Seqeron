@@ -18,7 +18,7 @@ Port of `targetscan_70_context_scores.pl` with the `Agarwal_2015_parameters.txt`
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L1137](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1137)
+- Source: [MiRnaAnalyzer.cs#L1122](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1122)
 
 ## Input Schema
 

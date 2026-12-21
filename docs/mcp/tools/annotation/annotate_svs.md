@@ -28,7 +28,7 @@ impact is then classified:
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1135)
+- Source: [StructuralVariantAnalyzer.cs#L1149](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1149)
 
 ## Input Schema
 

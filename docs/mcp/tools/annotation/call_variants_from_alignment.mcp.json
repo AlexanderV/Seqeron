@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.CallVariantsFromAlignment",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L41",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L63",
   "description": "Detect variants directly from two already-aligned sequences (gaps encoded as '-'), without re-aligning.",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.CalculateMfeIndex",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2726",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2699",
   "description": "Minimal folding free energy index of Zhang et al. (2006): MFEI = AMFE/(G+C)%, AMFE = 100*|MFE|/length.",
   "inputSchema": {
     "type": "object",

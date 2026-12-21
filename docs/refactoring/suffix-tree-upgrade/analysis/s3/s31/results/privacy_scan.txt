@@ -1,0 +1,4 @@
+S3.1 row R12: privacy_scan.sh c2044fcf6 STAGED, run on the staged final commit (the net added lines of every file that the package's commits touched; merges excluded).
+patterns (built at run time from fragments, not listed here): the git user name and e-mail, the owner part of the remote URL, the account directory as a path, the home-directory prefix, the checkout path, the scratch and temporary directories, the model words, the account-style session names, the path of the brief, e-mail addresses.
+files of the package's commits: 51; hits: 0
+files outside docs/refactoring/suffix-tree-upgrade and tests/SuffixTree/SuffixTree.Esa.Tests: 0

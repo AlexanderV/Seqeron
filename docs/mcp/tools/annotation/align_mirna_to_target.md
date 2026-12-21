@@ -23,7 +23,7 @@ case-insensitive and DNA `T` is treated as RNA `U`.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L364](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L364)
+- Source: [MiRnaAnalyzer.cs#L448](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L448)
 
 ## Input Schema
 

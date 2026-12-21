@@ -9,7 +9,7 @@ sources:
   - docs/algorithms/Extended_Annotation/Coding_Potential_Calculation.md
   - docs/Validation/reports/ANNOT-CODING-001.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-09
 updated: 2026-12-21
 graph:

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.GetReverseComplement",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L297",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L405",
   "description": "Reverse-complement of an RNA sequence (A↔U, G↔C, unknown bases → N).",
   "inputSchema": {
     "type": "object",

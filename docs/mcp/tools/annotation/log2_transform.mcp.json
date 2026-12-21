@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.Log2Transform",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L237",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L232",
   "description": "Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data).",
   "inputSchema": {
     "type": "object",

@@ -21,7 +21,7 @@ deletions together, filtering out substitutions. Insertions use the gap sentinel
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L169](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L169)
+- Source: [VariantCaller.cs#L204](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L204)
 
 ## Input Schema
 

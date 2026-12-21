@@ -1,0 +1,25 @@
+S3.1 row R10: the scope of every diff row, by PATH and by the package's own commits (start c2044fcf6).
+own non-merge commits (git log --no-merges --grep='^ST-S3: S3.1' c2044fcf6..HEAD):
+  0bdf61ce9 ST-S3: S3.1 audit attempt 2 (D28, D30, T09 resolved) and a mixed-case k-common comparison for D36
+  898bb7c2c ST-S3: S3.1 mutation audit: 73 mutants, the runner, the first table; two tests added after it
+  bdb98c3f5 ST-S3: S3.1 test plan of S3.2 - S3.10 (row R11)
+  2b4177ea3 ST-S3: S3.1 generator pins, golden vectors (241,092 bytes, 9 files) and their independent check
+  2c47b7ece ST-S3: S3.1 definitions, twins, loaders and generators (green: 78 tests, 0 differences)
+  15c5251ba ST-S3: S3.1 tests of the twins and of the loaders, written first (red: the oracle types do not exist yet)
+  402deee7e ST-S3: S3.1 pre-registered rows (before any code or measurement)
+merges of other sessions' commits (explicit message, both trailers): 1427da1aa 883edc0b3
+
+lines of src and apps over the own commits (git diff-tree -p of each, summed): 0
+files of the own commits outside docs/refactoring/suffix-tree-upgrade/ and tests/SuffixTree/SuffixTree.Esa.Tests/: 0
+csproj, API snapshot (Api/public_api_*.txt) and props files of the own commits: 0  (the list of csproj lines added is empty)
+files of the own commits under tests/SuffixTree/SuffixTree.Esa.Tests/: 22  (the folder S3/ and skips.tsv)
+files of the own commits outside tests/ and analysis/s3/s31/ but under docs/refactoring/suffix-tree-upgrade/:
+  docs/refactoring/suffix-tree-upgrade/PROGRESS-S3.md
+  docs/refactoring/suffix-tree-upgrade/analysis/ci/test_skip_accounting.py
+grep gate: git grep -nw 'Tick\|beforeRemove\|afterOpen\|EsaBuildSeam\|BuildWith' -- src apps prints 0 lines
+
+for the record, the literal ranges (they contain other sessions' commits that the merge rule brought in):
+  git diff c2044fcf6 HEAD -- src apps:   912 lines (2 files changed, 415 insertions(+), 278 deletions(-))
+  git diff c2044fcf6 HEAD -- src/SuffixTree tests/SuffixTree/SuffixTree.Esa.Tests/Api apps/SuffixTree.Esa.Bench apps/SuffixTree.PerfHarness:   0 lines
+  files of that literal range under src/ and apps/: src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs 
+(taken before the last commit of the package, which adds result files and the hand-off text under docs/refactoring/suffix-tree-upgrade/ only: nothing under src, apps or tests)

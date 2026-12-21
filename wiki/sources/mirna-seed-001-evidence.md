@@ -5,10 +5,10 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-SEED-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-SEED-001-Evidence.md
-source_commit: 989c8a14c92271602bfd8ee10f709009b73178b3
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-09
 created: 2026-07-09
-updated: 2026-07-09
+updated: 2026-12-21
 ---
 
 # Evidence: MIRNA-SEED-001
@@ -23,6 +23,8 @@ ingested unit of the MiRNA family** and one instance of the templated per-algori
 The unit validates canonical **seed extraction** (positions 2-8, 7 nt), the normalised `MiRna`
 record, and **exact-seed family equality** — the seed being the primary determinant of animal target
 recognition and the input to the sibling pairing/target units.
+
+> Review update (B13 F1-F4, F43, F45): `FindSimilarMiRnas` and `GroupBySeedFamily` skip seedless miRNAs, seed comparison is case- and T/U-insensitive (TargetScan `targetscan_70.pl`), `GenerateSeedVariants` dedups and drops the dead `includeWobble` flag. Synthesis in [[seed-sequence-analysis]]; findings in `docs/Validation/review-2026-09/B13.md`.
 
 ## What this file records
 

@@ -1,0 +1,33 @@
+S3.1 row R1, commit 2: the tests of the twins and of the loaders, written against type names that do not exist yet. The build of the test project at this commit FAILS.
+command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release   (head 402deee7e + the six test files of tests/SuffixTree/SuffixTree.Esa.Tests/S3/)
+result: 0 Warning(s), 27 distinct Error(s) (27 lines of the build output after de-duplication); error codes: CS0246 x 27
+the compiler stops at the declaration-level errors: the names used inside method bodies (MatchingStatisticsByDefinition, SuffixAutomatonMs, SmemByDefinition, StrandsByDefinition, StrandsTwin, IupacTwin, CollectionsByDefinition, CollectionsTwin, MummerCorpus, MummerReplay, NucoptsSeeding, S3Cases, S3Seeds, S31Report, ...) are reported once these types exist.
+missing types named by the errors: CollectionCase, CollectionLayout, DocHit, KCommonResult, MgapsRow, OracleHit, OracleStrandMode, QueryCase, QueryInterval, StrandCase, StrandMatch, Tally
+
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(16,31): error CS0246: The type or namespace name 'CollectionLayout' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(99,35): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(99,48): error CS0246: The type or namespace name 'CollectionCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(126,46): error CS0246: The type or namespace name 'DocHit' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(171,36): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(171,49): error CS0246: The type or namespace name 'CollectionCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(225,38): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(225,51): error CS0246: The type or namespace name 'CollectionCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(242,32): error CS0246: The type or namespace name 'KCommonResult' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(282,39): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/CollectionTests.cs(282,52): error CS0246: The type or namespace name 'CollectionCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/MummerCorpusTests.cs(17,34): error CS0246: The type or namespace name 'MgapsRow' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/MummerCorpusTests.cs(15,34): error CS0246: The type or namespace name 'MgapsRow' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/S3ExhaustiveTests.cs(15,51): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/S3ExhaustiveTests.cs(22,32): error CS0246: The type or namespace name 'QueryCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/SmemTests.cs(12,46): error CS0246: The type or namespace name 'QueryInterval' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/SmemTests.cs(75,36): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/SmemTests.cs(75,49): error CS0246: The type or namespace name 'QueryCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(13,46): error CS0246: The type or namespace name 'OracleHit' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(179,36): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(179,49): error CS0246: The type or namespace name 'StrandCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(204,49): error CS0246: The type or namespace name 'StrandMatch' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(249,39): error CS0246: The type or namespace name 'Tally' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(249,52): error CS0246: The type or namespace name 'StrandCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(268,72): error CS0246: The type or namespace name 'StrandCase' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(268,86): error CS0246: The type or namespace name 'OracleStrandMode' could not be found
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/StrandTests.cs(268,34): error CS0246: The type or namespace name 'StrandMatch' could not be found

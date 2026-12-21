@@ -18,7 +18,7 @@ Finds the single contiguous miRNA·target duplex of minimum free energy (RNAdupl
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L690](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L690)
+- Source: [MiRnaAnalyzer.cs#L673](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L673)
 
 ## Input Schema
 
