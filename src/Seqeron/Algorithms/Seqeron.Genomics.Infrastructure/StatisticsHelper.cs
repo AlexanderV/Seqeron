@@ -520,6 +520,123 @@ namespace Seqeron.Genomics.Infrastructure
             return new LogisticRegressionFit(beta, dev, iteration, converged);
         }
 
+        /// <summary>
+        /// Ridge (L2)-penalised binary logistic regression (logit link, unit weights). With <c>ridgeLambda = 0</c> this is
+        /// exactly <see cref="FitLogisticRegressionIrls"/> (R <c>glm.fit</c> port, same results and rank-deficiency
+        /// exception). With <c>ridgeLambda &gt; 0</c> it maximises
+        /// <c>ℓ(β)/n − (λ/2)·Σ_{j ≠ interceptColumn} β_j²</c>, where ℓ is the binomial log-likelihood: the column
+        /// <paramref name="interceptColumn"/> (the intercept) is NOT penalised, every other column is. This is
+        /// Hastie, Tibshirani &amp; Friedman, <i>The Elements of Statistical Learning</i> 2nd ed., §4.4.4 (L2-penalised
+        /// logistic regression; Newton–Raphson / IRLS of §4.4.1 with step halving, "step size halving will guarantee
+        /// convergence") and equals scikit-learn <c>LogisticRegression(penalty='l2', C = 1/(λ·n), fit_intercept=True)</c>
+        /// on the design without the intercept column (sklearn minimises <c>½‖w‖² + C·Σ loss</c> ⇔ maximises
+        /// <c>ℓ/n − (1/(2·C·n))‖w‖²</c>, so λ = 1/(C·n)). The objective is strictly concave in the penalised coefficients, so
+        /// the optimum is unique (and finite even for separable data or collinear penalised columns). Start θ = 0;
+        /// each Newton step <c>(XᵀWX/n + λ·P)·δ = Xᵀ(y − μ)/n − λ·P·β</c> (P = diag(1 except the intercept)) is halved
+        /// (≤ 50 times) until the objective does not decrease; stops when the largest coefficient change is &lt; 1e−13 or
+        /// no ascent is possible (or after <paramref name="maxIterations"/>, default 200).
+        /// </summary>
+        /// <param name="x">Design matrix (n × p), the intercept as an explicit column.</param>
+        /// <param name="y">Binary response (length n); a value &gt; 0.5 counts as 1.</param>
+        /// <param name="ridgeLambda">Penalty λ ≥ 0 in the objective above (finite).</param>
+        /// <param name="interceptColumn">Index of the unpenalised column (default 0); −1 penalises every column.</param>
+        /// <param name="maxIterations">Newton iteration limit (default 200).</param>
+        /// <returns>The coefficients; <c>Deviance</c> is −2·ℓ (unpenalised) at the solution.</returns>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="x"/> has no rows or its row count differs from <c>y.Length</c>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="ridgeLambda"/> is negative or not finite; <paramref name="interceptColumn"/> is outside [−1, p).</exception>
+        /// <exception cref="InvalidOperationException">The Hessian is singular (λ = 0 with a rank-deficient design, or collinear unpenalised columns).</exception>
+        public static LogisticRegressionFit FitLogisticRegressionIrls(double[,] x, double[] y, double ridgeLambda, int interceptColumn = 0, int maxIterations = 200)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            if (!double.IsFinite(ridgeLambda) || ridgeLambda < 0)
+                throw new ArgumentOutOfRangeException(nameof(ridgeLambda), ridgeLambda, "The ridge penalty must be finite and non-negative.");
+            int n = y.Length, p = x.GetLength(1);
+            if (n == 0 || x.GetLength(0) != n)
+                throw new ArgumentException("The design matrix must have one row per response value (and at least one).", nameof(x));
+            if (interceptColumn < -1 || interceptColumn >= p)
+                throw new ArgumentOutOfRangeException(nameof(interceptColumn), interceptColumn, "Must be −1 or a column index of x.");
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
+            if (ridgeLambda == 0)
+                return FitLogisticRegressionIrls(x, y);
+
+            double Eta(double[] t, int i)
+            {
+                double e = 0;
+                for (int j = 0; j < p; j++) e += t[j] * x[i, j];
+                return e;
+            }
+
+            double Log1pExp(double v) => v > 0 ? v + Math.Log(1 + Math.Exp(-v)) : Math.Log(1 + Math.Exp(v));
+
+            double LogLikelihood(double[] t)
+            {
+                double ll = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    double e = Eta(t, i);
+                    ll -= y[i] > 0.5 ? Log1pExp(-e) : Log1pExp(e);
+                }
+                return ll;
+            }
+
+            double Objective(double[] t)
+            {
+                double pen = 0;
+                for (int j = 0; j < p; j++) if (j != interceptColumn) pen += t[j] * t[j];
+                return LogLikelihood(t) / n - 0.5 * ridgeLambda * pen;
+            }
+
+            var theta = new double[p];
+            double current = Objective(theta);
+            int iteration = 0;
+            bool converged = false;
+            while (iteration < maxIterations)
+            {
+                iteration++;
+                var grad = new double[p];
+                var info = new double[p, p];
+                for (int i = 0; i < n; i++)
+                {
+                    double mu = Sigmoid(Eta(theta, i)), w = mu * (1 - mu), r = (y[i] > 0.5 ? 1.0 : 0.0) - mu;
+                    for (int a = 0; a < p; a++)
+                    {
+                        grad[a] += r * x[i, a] / n;
+                        for (int b = 0; b < p; b++) info[a, b] += w * x[i, a] * x[i, b] / n;
+                    }
+                }
+                for (int j = 0; j < p; j++)
+                {
+                    if (j == interceptColumn) continue;
+                    grad[j] -= ridgeLambda * theta[j];
+                    info[j, j] += ridgeLambda;
+                }
+
+                if (!TrySolveSymmetricPositiveDefinite(info, grad, 0.0, out var step))
+                    throw new InvalidOperationException("The penalised logistic Hessian is singular (collinear unpenalised columns).");
+
+                double scale = 1.0, next = double.NegativeInfinity;
+                var trial = new double[p];
+                for (int h = 0; h < 50; h++)
+                {
+                    for (int a = 0; a < p; a++) trial[a] = theta[a] + scale * step[a];
+                    next = Objective(trial);
+                    if (next >= current) break;
+                    scale *= 0.5;
+                }
+
+                double change = 0;
+                for (int a = 0; a < p; a++) change = Math.Max(change, Math.Abs(trial[a] - theta[a]));
+                if (next < current) { converged = true; break; } // no ascent possible: optimum to machine precision
+                Array.Copy(trial, theta, p);
+                current = next;
+                if (change < 1e-13) { converged = true; break; }
+            }
+
+            return new LogisticRegressionFit(theta, -2 * LogLikelihood(theta), iteration, converged);
+        }
+
         /// <summary>R <c>logit_linkinv</c> (family.c): η &lt; −30 → ε/(1+ε), η &gt; 30 → 1/(1+ε), else e^η/(1+e^η).</summary>
         public static double LogitInverse(double eta)
         {

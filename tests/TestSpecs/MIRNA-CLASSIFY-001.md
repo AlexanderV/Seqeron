@@ -46,7 +46,7 @@ R: probability ∈ [0,1]; D: deterministic; threshold split positive/negative
 |----|------|--------|
 | CL1+ | `BasePairingPropensity` = 32/72 for hsa-mir-21 | dP = \|bp\|/L (Schultes 1999; Ng & Mishra 2007) |
 | CL15 | `TrainPreMiRnaClassifier` reproduces the bundled constants (1e-12) and scikit-learn (1e-8) | sklearn 1.9.1 LogisticRegression(C = 1/(1e-3·45)) |
-| CL16 | `FitRidgeLogisticRegression` saturated case: b0 = 0, b = ln 2; ridge score equation | hand derivation |
+| CL16 | shared ridge fitter (`StatisticsHelper.FitLogisticRegressionIrls`, ridge overload) saturated case: b0 = 0, b = ln 2; ridge score equation | hand derivation |
 | CL17 | `DinucleotideShuffle` scripted draws = uShuffle 1.1.2 output (3 cases) | `ushuffle.c` + replay randfunc |
 | CL18 | low-acceptance graph `A500 G A500 C` not returned unshuffled | uniform: P(input) = 1/999 |
 | CL19 | uniform over the 612 valid sequences of `ACGUGUCAGGAUCC` (χ² < 724.75) | Python Eulerian enumeration + scipy χ² |
