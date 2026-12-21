@@ -1,0 +1,91 @@
+S3.1: the S31-* lines that the tests of the package print (test output stored in the .trx) in the DEFAULT stage of analysis/ci/run_package_end_policy.sh on the final code head 0bdf61ce9, 2026-12-21 14:51 - 15:17.
+S3 tests in the trx: 95, not passed: 10, sum of durations 17.0 s
+dotnet test summary: Passed!  - Failed:     0, Passed: 15089, Skipped:    39, Total: 15128, Duration: 26 m 13 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+S31-COVERAGE family=collection/cut cases=100 distinct=100 canonicalLength=25..432
+S31-COVERAGE family=collection/cut-empty cases=100 distinct=100 canonicalLength=34..421
+S31-COVERAGE family=collection/independent cases=100 distinct=100 canonicalLength=24..257
+S31-COVERAGE family=collection/many cases=100 distinct=100 canonicalLength=479..1854
+S31-COVERAGE family=collection/tiny cases=100 distinct=100 canonicalLength=9..39
+S31-COVERAGE family=larger/text cases=100 distinct=100 canonicalLength=149..4852
+S31-COVERAGE family=query/Empty cases=100 distinct=99 canonicalLength=4..103
+S31-COVERAGE family=query/OneLetter cases=100 distinct=100 canonicalLength=4..104
+S31-COVERAGE family=query/Random cases=100 distinct=100 canonicalLength=12..168
+S31-COVERAGE family=query/TextItself cases=100 distinct=100 canonicalLength=3..201
+S31-COVERAGE family=query/TextReversed cases=100 distinct=99 canonicalLength=3..203
+S31-COVERAGE family=query/Window10Percent cases=100 distinct=100 canonicalLength=7..178
+S31-COVERAGE family=query/Window1Percent cases=100 distinct=100 canonicalLength=5..174
+S31-COVERAGE family=strand/iupac cases=100 distinct=100 canonicalLength=11..182
+S31-COVERAGE family=strand/palindromic cases=100 distinct=100 canonicalLength=14..172
+S31-COVERAGE family=strand/plain-dna cases=100 distinct=100 canonicalLength=10..182
+S31-COVERAGE family=strand/refused cases=100 distinct=100 canonicalLength=14..182
+S31-COVERAGE family=strand/repeat cases=100 distinct=100 canonicalLength=11..183
+S31-COVERAGE family=strand/rna cases=100 distinct=100 canonicalLength=11..190
+S31-COVERAGE family=text/AllSame cases=100 distinct=62 canonicalLength=0..99
+S31-COVERAGE family=text/Alternating cases=100 distinct=65 canonicalLength=0..100
+S31-COVERAGE family=text/DeBruijn cases=100 distinct=65 canonicalLength=1..100
+S31-COVERAGE family=text/Fibonacci cases=100 distinct=66 canonicalLength=1..100
+S31-COVERAGE family=text/Random2 cases=100 distinct=98 canonicalLength=1..100
+S31-COVERAGE family=text/Random20 cases=100 distinct=99 canonicalLength=0..100
+S31-COVERAGE family=text/Random4 cases=100 distinct=100 canonicalLength=1..98
+S31-COVERAGE family=text/RepeatRich cases=100 distinct=99 canonicalLength=1..100
+S31-COVERAGE family=text/ThueMorse cases=100 distinct=61 canonicalLength=0..100
+S31-COVERAGE stream=collection cases=6000 r=1..299 withAnEmptyDocument=1868 families=5
+S31-COVERAGE stream=larger cases=90 maxText=2982 maxQuery=2000
+S31-COVERAGE stream=query cases=6000 families=9 alphabetSizes=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20 textLength=0..100 queryLength=0..100 emptyQueries=879 oneLetterQueries=1021 emptyTexts=52 queryLongerThanText=384 textItself=1137
+S31-COVERAGE stream=strand cases=6000 palindromicTexts=1030 palindromicPatterns=1637 rna=1000 textsWithIupac=1789 withALetterWithoutComplement=1000 textLength=0..101
+S31-PIN family=collection/cut seed=0x53335F31 first100=bf804929dab585bb8635e03b84f8d15122f854a7332f0318847f48946ce3e723
+S31-PIN family=collection/cut-empty seed=0x53335F31 first100=d0416cf6922280c2416d8b60da045b48d20d992f0099ec0746e7c3f1c74de5be
+S31-PIN family=collection/independent seed=0x53335F31 first100=f64fc8a4072876ab7701d5b5119734de223bee1aecb35216cb9b3bf268669774
+S31-PIN family=collection/many seed=0x53335F31 first100=c67d9889da111345cf088bc41f13af46096533c392529574bdc0e80ea4cc40a2
+S31-PIN family=collection/tiny seed=0x53335F31 first100=145dd17ca5214a305f7f8448e2699c0782f3a4eff747d485e5d322a60cd09464
+S31-PIN family=larger/text seed=0x53335F31 first100=7afd96c84b1ddc1714a8b281ba7f4a6fa8bedfd91fca599a29b550d26a2e2168
+S31-PIN family=query/Empty seed=0x53335F31 first100=5f25f370b3e9cfbc483e1827e41f94edf556f4ae4ed07e2203a1bf2be819202e
+S31-PIN family=query/OneLetter seed=0x53335F31 first100=f0354e4ed34c6c2ba5ecac9e41b1fa1cf9b39b7dfacb8c0ad87f887edd2df3c3
+S31-PIN family=query/Random seed=0x53335F31 first100=a8dce09d9b1bbf8b9d57dc006ac758ea406e380ff2040f34bc1b249d03cd552b
+S31-PIN family=query/TextItself seed=0x53335F31 first100=d8f0c2db4dabcd807d3ada6376bea351bc1012c3cc55c3bef7bc6dc2e309c69a
+S31-PIN family=query/TextReversed seed=0x53335F31 first100=ffd5360ec77e16aa06da1ad47ba3a3d5f08e30a5810d115c412a813ea6cc01dd
+S31-PIN family=query/Window10Percent seed=0x53335F31 first100=8d2ed3ae58da83cd1714185e87473bfe911672d185548104fdf78ce7a9454ea6
+S31-PIN family=query/Window1Percent seed=0x53335F31 first100=9b0b2262acbe3e64cfa13c50b93be60740fd799e19b0d8bda5b373d020af3eea
+S31-PIN family=strand/iupac seed=0x53335F31 first100=bb2a32ee316dc90e1c43d396be6d2ecac47a4b83b53ec74db9aa47a3c43abcb0
+S31-PIN family=strand/palindromic seed=0x53335F31 first100=c4e6a36c212bc31c90e61620b452160fcc1e0d4ecc77fc5abbd11cd90c1be09f
+S31-PIN family=strand/plain-dna seed=0x53335F31 first100=6ead7b8321e32111bdb8b884c8cb9068df912ee72679b2c9d454771380739a96
+S31-PIN family=strand/refused seed=0x53335F31 first100=673367e72c726bb33f542adff8b7eafbbffb63eacea20f02464629c9393bc04b
+S31-PIN family=strand/repeat seed=0x53335F31 first100=0520c7cbd8eb6daa3aa30e356ba764ffe960a8c2053076d8e132f0af28377efe
+S31-PIN family=strand/rna seed=0x53335F31 first100=c5ab9ef67561ef641ed00ad50ee59a62389f529d97b076a92f50b82c4cb97717
+S31-PIN family=text/AllSame seed=0x53335F31 first100=34f344fea8ccce385afd7188b53f686bf3dc17a68d6ed62b25de78cf7cd67881
+S31-PIN family=text/Alternating seed=0x53335F31 first100=427b0bc98e91037afdbb5db50cb008bb20b5ba6474264e0c55556f1f473b2aed
+S31-PIN family=text/DeBruijn seed=0x53335F31 first100=0e24e4f05d40ed2003a46c0f276fb76b80f6cde1db908913b987c66e3d73cdfc
+S31-PIN family=text/Fibonacci seed=0x53335F31 first100=5e3bf23449f98b3014ae81824a0346671b3967ca50d5e6f5c8f83a542c31c3aa
+S31-PIN family=text/Random2 seed=0x53335F31 first100=439189f5000e648b34d7a3a3941cab764e9751dc0091170b3699fc3f0ea0cae6
+S31-PIN family=text/Random20 seed=0x53335F31 first100=c53045239f1a3e3dc7b37aa32246ef5187b7c1d71898002326eb41c560deb565
+S31-PIN family=text/Random4 seed=0x53335F31 first100=b3e006dbe850c2571643e9dd6479076b8c0fc2c585ef7fd8f82ff2b6ec8cb945
+S31-PIN family=text/RepeatRich seed=0x53335F31 first100=a3bb7c26a355b752b92bffbd283c459dc47505cf641b341db229804c3b123710
+S31-PIN family=text/ThueMorse seed=0x53335F31 first100=8a7c8a3365f9414da3ae04fd4168d1701eaf200d7b58123619efdabe02b340dd
+S31-REPORT definition=D1_ms stage=default cases=6000 texts=6000 queries=6000 positions=1884830 differences=0
+S31-REPORT definition=D1_ms_(larger) stage=default cases=24 texts=24 queries=24 positions=36172 differences=0
+S31-REPORT definition=D2_smem stage=default cases=6000 texts=6000 queries=6000 positions=206172 differences=0
+S31-REPORT definition=D3a_complement_/_rc stage=default cases=12000 texts=12000 queries=0 positions=315225 differences=0
+S31-REPORT definition=D3b_strand_hits stage=default cases=18000 texts=18000 queries=18000 positions=153636 differences=0
+S31-REPORT definition=D3c_strand_matches stage=default cases=54000 texts=54000 queries=54000 positions=5423148 differences=0
+S31-REPORT definition=D4a_layout_/_DocumentOf stage=default cases=12000 texts=12000 queries=0 positions=2308309 differences=0
+S31-REPORT definition=D4b_hits_/_listing_/_counting stage=default cases=54000 texts=54000 queries=54000 positions=5364700 differences=0
+S31-REPORT definition=D4c_border_filter stage=default cases=18000 texts=18000 queries=18000 positions=1268690 differences=0
+S31-REPORT definition=D4d differential=FindLongestCommonSubstrings stage=default (q, collection) pairs=1886 differences=0
+S31-REPORT definition=D4d_k-common stage=default cases=12000 texts=92780 queries=0 positions=274350 differences=0
+S31-REPORT loader=mgaps clusterLines=2423 exact=2276 trimmedSubIntervals=147
+S31-REPORT loader=mgaps rows=200 forward=2030 reverse=1055 rowsWithReverse=140 clusters=491 modes=-maxmatch:70,-mum:64,-mumreference:66
+S31-REPORT loader=others nucopts=60 tools=40 dnadiff=50 nucoptsAlignments=224 toolsCoordsRuns=1472 dnadiffReturnCodes=0
+S31-REPORT row=R4 oracle=FindMaximalExactMatchesByDefinition/FindMaximalUniqueMatchesByDefinition rowsEqual=200 of 200 forwardMatches=2030 reverseMatches=1055 tolerance=none
+S31-REPORT row=R4 oracle=diagonal-run twin rowsEqual=200 of 200
+S31-REPORT row=R4-nucopts rows=60 rowsWithAlignments=49 alignments=224 seededByAnAnchor=224 rowsAllSeeded=49 anchorsByDefinition=602; the corpus records the final delta (clustering and postnuc extension), not the anchors: no row is reproducible from the definitions alone
+S31-REPORT vectors file=collection_border.jsonl cases=111 bytes=49397
+S31-REPORT vectors file=collection_hits.jsonl cases=115 bytes=28748
+S31-REPORT vectors file=collection_kcommon.jsonl cases=113 bytes=17381
+S31-REPORT vectors file=collection_map.jsonl cases=116 bytes=43960
+S31-REPORT vectors file=complement.jsonl cases=116 bytes=8117
+S31-REPORT vectors file=ms.jsonl cases=114 bytes=24675
+S31-REPORT vectors file=smem.jsonl cases=112 bytes=11091
+S31-REPORT vectors file=strand.jsonl cases=115 bytes=21992
+S31-REPORT vectors file=strand_matches.jsonl cases=111 bytes=35731
+S31-REPORT vectors files=9 totalBytes=241092

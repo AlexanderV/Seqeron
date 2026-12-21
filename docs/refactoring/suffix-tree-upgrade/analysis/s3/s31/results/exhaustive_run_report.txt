@@ -1,0 +1,14 @@
+S3.1 row R2 / R9: the Exhaustive category of the package (S3ExhaustiveTests, 9 tests) run once on the final code head 0bdf61ce9, 2026-12-21, after the package-end stages.
+command: dotnet test tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~SuffixTree.Esa.Tests.S3.S3ExhaustiveTests" --logger "console;verbosity=detailed"   (the same set is selected by --filter Category=Exhaustive, with the other fixtures of that category)
+result: Total tests: 9, Passed: 9, Total time: 3.4685 Minutes; wall clock 3m29.092s
+streams: 100,000 generated inputs per definition (enumerated strings of two and three letters first for D1 and D2, then the stream of the seed 0x53335F32; the larger family 120 cases for D1); a case below is one comparison (a strand stream case is compared in 3 modes, a collection in 2 forms or 3 patterns x 3 modes)
+
+S31-REPORT definition=D1_ms stage=exhaustive cases=147146 texts=147146 queries=147146 positions=32503539 differences=0
+S31-REPORT definition=D2_smem stage=exhaustive cases=147026 texts=147026 queries=147026 positions=3777052 differences=0
+S31-REPORT definition=D3a_complement_/_rc stage=exhaustive cases=200000 texts=200000 queries=0 positions=5248937 differences=0
+S31-REPORT definition=D3b_strand_hits stage=exhaustive cases=300000 texts=300000 queries=300000 positions=2578038 differences=0
+S31-REPORT definition=D3c_strand_matches stage=exhaustive cases=900000 texts=900000 queries=900000 positions=91634784 differences=0
+S31-REPORT definition=D4a_layout_/_DocumentOf stage=exhaustive cases=200000 texts=200000 queries=0 positions=38551484 differences=0
+S31-REPORT definition=D4b_hits_/_listing_/_counting stage=exhaustive cases=900000 texts=900000 queries=900000 positions=92626796 differences=0
+S31-REPORT definition=D4c_border_filter stage=exhaustive cases=300000 texts=300000 queries=300000 positions=21818456 differences=0
+S31-REPORT definition=D4d_k-common stage=exhaustive cases=200000 texts=1544506 queries=0 positions=4576644 differences=0
