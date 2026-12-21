@@ -257,6 +257,8 @@
 | ☑ | ONCO-SV-001 | Oncology | 3 | [Evidence](docs/Evidence/ONCO-SV-001-Evidence.md) | [TestSpec](tests/TestSpecs/ONCO-SV-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs) |
 | ☑ | ONCO-EXPR-001 | Oncology | 3 | [Evidence](docs/Evidence/ONCO-EXPR-001-Evidence.md) | [TestSpec](tests/TestSpecs/ONCO-EXPR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_IdentifyOutlierGenes_Tests.cs) |
 | ☑ | RNA-ACCESS-001 | RnaStructure | 2 | McCaskill (1990), RNAplfold/Bernhart (2006) | [TestSpec](tests/TestSpecs/RNA-ACCESS-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/RnaSecondaryStructure_UnpairedProbabilities_Tests.cs) |
+| ☑ | RNA-PKPREDICT-001 | RnaStructure | 3 | Reeder & Giegerich (2004) pknotsRG, Rivas & Eddy (1999) | [TestSpec](tests/TestSpecs/RNA-PKPREDICT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_PredictStructurePseudoknot_Tests.cs) |
+| ☑ | RNA-PKRECURSIVE-001 | RnaStructure | 3 | Reeder & Giegerich (2004) pknotsRG (recursive csr-PK) | [TestSpec](tests/TestSpecs/RNA-PKRECURSIVE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_PredictStructurePseudoknotRecursive_Tests.cs) |
 | ☑ | PROTMOTIF-HMM-001 | ProteinMotif | 4 | Eddy (1998, 2011) HMMER/Plan7, Pfam | [TestSpec](tests/TestSpecs/PROTMOTIF-HMM-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDomainsByHmm_Tests.cs) |
 | ☑ | PRIMER-NNTM-001 | MolTools | 2 | SantaLucia (1998), Allawi & SantaLucia (1997), Owczarzy (2004/2008), Bommarito (2000) | [TestSpec](tests/TestSpecs/PRIMER-NNTM-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/PrimerDesigner_NearestNeighborTm_Tests.cs) |
 | ☑ | PRIMER-HAIRPIN-001 | MolTools | 2 | SantaLucia (1998), SantaLucia & Hicks (2004), UNAFold DNA params | [TestSpec](tests/TestSpecs/PRIMER-HAIRPIN-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/PrimerDesigner_HairpinTm_Tests.cs) |
@@ -3447,7 +3449,8 @@ See RNA-PAIR-001 Evidence/TestSpec.
 |-------|-------|-----|
 | `CalculatePartitionFunction(sequence, basePairEnergy, temperature)` | RnaSecondaryStructure | McCaskill partition function Z + base-pair probabilities |
 | `CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature)` | RnaSecondaryStructure | Boltzmann structure probability `p = exp(−βE)/Z` |
-| `GenerateRandomRna(length[, random], gcContent)` | RnaSecondaryStructure | Random RNA generation (seeded overload deterministic) |
+| `GenerateRandomRna(length[, random], gcContent)` | RnaSecondaryStructure | Random RNA generation (seeded overload deterministic; gcContent validated in [0,1]) |
+| `CalculatePartitionFunction(sequence, minLoopSize, temperature, cancellationToken)` | RnaSecondaryStructure | NNDB/Turner McCaskill inside/outside Z, pair and unpaired probabilities (MCP `rna_partition_function`, `rna_structure_probability`, `generate_random_rna`) |
 
 > **Conflict note (external evidence wins):** the original checklist listed the canonical
 > as `CalculateStructureProbability(sequence)`, but the implemented API takes energies, not
@@ -5004,6 +5007,10 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | `CalculateFoldChange` | TRANS-DIFF-001 |
 | `CalculateFPKM` | TRANS-EXPR-001 |
 | `CalculateFreeEnergy` | RNA-ENERGY-001 |
+| `CalculateLoopEnergy` | RNA-ENERGY-001 |
+| `CalculateWindowMfe` | RNA-MFE-001 |
+| `PredictStructurePseudoknot` / `PredictStructurePseudoknotRecursive` | RNA-PKPREDICT-001 / RNA-PKRECURSIVE-001 |
+| `MinimumPseudoknotLayers` / `AssignMinimumPseudoknotLayers` | RNA-PSEUDOKNOT-001 |
 | `CalculateFst` | POP-FST-001 |
 | `CalculateGcContent` | SEQ-GC-001 |
 | `CalculateGcFraction` | SEQ-GC-001 |
@@ -5532,7 +5539,7 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 | **Evidence** | McCaskill (1990), RNAplfold/Bernhart (2006) |
 | **Source** | `RnaSecondaryStructure.cs` |
 
-**Methods:** `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`
+**Methods:** `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`, `CalculateRegionOpeningEnergy`, `CalculateWindowedPartition`, `CalculateWindowedUnpairedProbabilities` (RNAplfold W/L/u; MCP `rna_region_accessibility`, `rna_windowed_accessibility`)
 
 **Tests:** `RnaSecondaryStructure_UnpairedProbabilities_Tests.cs`
 
