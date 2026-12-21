@@ -41,6 +41,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "error_correct_reads_quake",
         "estimate_quake_cutoff",
         "estimate_gap_size",
+        "abyss_distance_est",
+        "abyss_contiguity_stats",
         "estimate_insert_size",
         "find_all_overlaps",
         "find_all_overlaps_gapped",

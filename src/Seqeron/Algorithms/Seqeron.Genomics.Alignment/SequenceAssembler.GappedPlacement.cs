@@ -224,6 +224,13 @@ public static partial class SequenceAssembler
         /// </summary>
         public static ReadPlacementOptions Ungapped { get; } = new() { Mode = PlacementMode.Ungapped };
 
+        /// <summary>
+        /// Whole-read exact placement (minimum alignment score 0), the model of Bowtie 1 <c>-v 0</c> that SSPACE-Basic maps with by default (<c>bowtie -v $gaps -m 1</c>, <c>-g 0</c>); pair it
+        /// with <c>uniqueOnly</c> (<c>-m 1</c>) in <see cref="PlaceReadPairs"/> / <see cref="BuildScaffoldLinksFromPairs"/>. Against the real sspace 2.1.1 it gives the same links and gaps on
+        /// every frozen run (R16-WP8); the Bowtie 2 end-to-end default also places reads with mismatches and so counts pairs SSPACE does not.
+        /// </summary>
+        public static ReadPlacementOptions Bowtie1Exact { get; } = new() { ScoreMin = new BowtieFunction('C', 0, 0) };
+
         /// <summary>Bowtie 2 <c>--local</c> defaults (<c>--ma 2</c>, <c>--score-min G,20,8</c>).</summary>
         public static ReadPlacementOptions Local { get; } = new() { Mode = PlacementMode.Local };
 
