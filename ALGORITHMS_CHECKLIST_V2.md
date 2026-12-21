@@ -1824,12 +1824,12 @@
 | Method | Class | Type |
 |-------|-------|-----|
 | `FindTargetSites(mRna, miRna, minScore)` | MiRnaAnalyzer | Canonical |
-| `ScoreTargetSite(site)` | MiRnaAnalyzer | Scoring |
+| `ScoreTargetSiteGrimson(...)` | MiRnaAnalyzer | Scoring (TargetScan 5.0 / Grimson 2007 context score; `TargetSite.Score` = −ContextScore) |
 
 **Site Types:**
 - [x] 8mer, 7mer-m8, 7mer-A1, 6mer
 - [x] Offset 6mer (positions 3-8)
-- [ ] Supplementary pairing
+- [x] 3′-supplementary pairing — a Grimson/TargetScan context term inside the site Score (3P score), not a site class; `TargetSiteType.Supplementary` removed (B13 F37/F45)
 - [x] ~~Centered sites~~ (removed per TargetScan 8.0 / McGeary 2019)
 
 ---
@@ -5807,7 +5807,7 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 |-------|-------|
 | **Canonical** | `PredictDroshaDicerCleavage` |
 | **Area** | MiRNA |
-| **Status** | ☑ Complete (Stage A ✅ PASS / Stage B 🟡 PASS-WITH-NOTES — CLEAN; 3p linear-geometry approximation documented) |
+| **Status** | ☑ Complete (Stage A ✅ PASS / Stage B 🟡 PASS-WITH-NOTES — CLEAN; B13 review: fold-based cut, 3p on the opposite arm (miRDeep2 find_star), F27–F30) |
 | **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) |
 | **Source** | `MiRnaAnalyzer.cs` |
 

@@ -227,31 +227,20 @@ public static class LimitationCatalog
                 Category: LimitationCategory.Scope,
                 MinimumMode: LimitationMode.Permissive,
                 Branch: "full context++ score (one or more optional inputs not supplied)",
-                Summary: "The context++ score is PARTIAL: one or more features (TA_3UTR / SPS / PCT / Len_ORF / " +
-                         "ORF-8mer) were not supplied, so ContextScorePartial is not the full Agarwal (2015) " +
-                         "context++ score (see OmittedFeatures).",
-                RelatedTo: "TargetScan's compiled SPS table, the per-family PCT sigmoid parameters, and a default " +
-                           "transcriptome are citation-required / not bundled.",
-                Workaround: "Supply the missing inputs via ContextPlusPlusInputs: derive TA_3UTR with " +
-                            "ComputeTa3Utr(miRna, 3'UTR set); provide SPS, ORF features, and a PctConservation " +
-                            "(alignment + tree + sigmoid parameters) for PCT. With every feature supplied " +
-                            "OmittedFeatures is empty and the full score is returned. Or use TargetScan directly. " +
-                            "Permissive returns the partial score with OmittedFeatures listed.",
+                Summary: "The context++ score is PARTIAL: one or more features (PCT / Len_ORF / ORF-8mer) were " +
+                         "not supplied, so ContextScorePartial is not the full Agarwal (2015) context++ score " +
+                         "(see OmittedFeatures). TA_3UTR / SPS (bundled TargetScan table) and SA (RNAplfold " +
+                         "-W 80 -L 40) are computed by default.",
+                RelatedTo: "PCT needs multi-species 3'UTR alignment evidence (species carrying the site; the " +
+                           "TargetScan trees and sigmoid parameters are bundled); Len_ORF / ORF8m need the ORF " +
+                           "sequence of the transcript, neither of which a single miRNA + 3'UTR provides.",
+                Workaround: "Supply the missing inputs via ContextPlusPlusInputs: OrfSequence (or OrfLength + " +
+                            "Orf8mCount) and a PctConservation (species with the site; the bundled TargetScan " +
+                            "tree bin and per-family sigmoid parameters are used when none are given; or " +
+                            "ScoreTargetScanConservation from an alignment). With every feature supplied " +
+                            "OmittedFeatures is empty and the full score is returned. Permissive returns the " +
+                            "partial score with OmittedFeatures listed.",
                 ReportPath: "docs/Validation/reports/MIRNA-TARGET-001.md"),
-
-            new LimitationInfo(
-                Id: "MIRNA-CLEAVAGE-001",
-                Category: LimitationCategory.Scope,
-                MinimumMode: LimitationMode.Permissive,
-                Branch: "3p-arm (miRNA*/star) cleavage boundary",
-                Summary: "The opposite-arm (3p / star) boundary is a linear 2-nt-3'-overhang approximation, not the " +
-                         "exact miRBase-annotated cut; only the 5p Drosha/Dicer cut reproduces miRBase exactly.",
-                RelatedTo: "miRBase mature boundaries encode the dominant sequencing-read cut sites, not a " +
-                           "deterministic fold + fixed-overhang rule.",
-                Workaround: "Supply the miRBase mature-3p coordinates (MIMAT) or small-RNA-seq read pileups to define " +
-                            "the star arm. The 5p mature / Drosha cut is exact and available. Permissive returns the " +
-                            "approximate 3p span.",
-                ReportPath: "docs/Validation/reports/MIRNA-CLEAVAGE-001.md"),
 
             // ── correct-but-incomplete / narrower-contract group (allowed in Moderate, blocked in Strict) ──
 
