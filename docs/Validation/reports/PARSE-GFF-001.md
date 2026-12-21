@@ -117,3 +117,6 @@ palindromic checks (per TestSpec). 55 tests pass.
   with the 0-based conversion isolated in `ExtractSequence`; percent-decode applied after the
   structural split; case-sensitivity and version detection correct.
 - **End state: CLEAN.** No code changed. Filtered suite: 55 passed / 0 failed.
+
+## Addendum (B11 F70, 2026-12-21, owner-authorised B20 work package)
+The "lenient column count" and "strand stored as first char" notes above are closed: GFF3 parsing is now spec-complete (nine columns, strand / phase / start / end / score validated, values verbatim, value lists, percent-decoding, `##FASTA` stop) and exposed as `GffParser.TryParseGff3Line` / `ParseGff3`; the writer uses the spec encoder (`FormatGff3Line`, `EncodeGff3Field`, `EncodeGff3Seqid`), writes `.` for an empty attribute column and no UTF-8 BOM. GTF / GFF2 keep the historical lenient reading. Oracles: gt gff3validator 1,444 / 1,500 agree (56 explained), gffutils 0 unexplained differences. See `docs/algorithms/FileIO/GFF_Parsing.md` 5.2.1 and `docs/Validation/review-2026-09/B20.md` "Done by B11 (owner-authorised) F70".

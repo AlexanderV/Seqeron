@@ -77,6 +77,26 @@
 
 ---
 
+### B11 F70 additions (spec-complete GFF3 line parser / encoder)
+
+File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_Gff3Line_Tests.cs`:
+
+| ID | Test group | Source |
+|----|-----------|--------|
+| F70-01 | `TryParse_SpecExampleLine_AllColumns` | GFF3 v1.26 example line |
+| F70-02 | `TryParse_MalformedLine_IsRejected` (17 cases: 8/10 columns, start 0 / negative / start > end, score, strand, phase, repeated tag, no `=`, empty value / tag) | spec; gt gff3validator |
+| F70-03 | strand `+ - . ?`, phase 0/1/2, CDS with `.` phase, zero-length feature, float scores | spec |
+| F70-04 | culture invariance (de-DE) of score / phase | - |
+| F70-05 | B11 repro `ID=c<TAB>ID=evil` | B11.md / B20.md |
+| F70-06 | values not trimmed, tags trimmed; multi-value list; percent-decoding of every reserved set; `%2541` decoded once; `.`/empty column 9; trailing `;` | spec column 9; gffutils |
+| F70-07 | `##FASTA` and `>` stop; malformed lines skipped; CRLF/null entries; `ParseGff3` ignores `##gff-version 2`; null argument; GTF stays lenient; `Parent=a%2Cb` not split | spec; B20 contract |
+| F70-08 | encoder: `EncodeGff3Field`, `EncodeGff3Seqid` table, round trip with value lists, hand-built record, stale `AttributeValues`, control characters never break columns, invalid fields throw, `WriteToStream` spec encoding, `WriteToFile` without BOM | spec |
+| F70-09 | oracle: `gt gff3validator` agreement on 11 decisive lines + writer output validated by gt (ignored when `gt` is not installed) | GenomeTools 1.6.5 |
+
+Changed existing tests (old behaviour pinned, now spec behaviour): `FileIoFuzzTests` `ParseGff_NegativeCoordinate_Skipped`, `ParseGff_StartGreaterThanEnd_Skipped`, `ParseGff_InvalidStrand_SkippedNoCrash`, `ParseGff_MalformedAttributes_HandledDeterministicallyNoCrash`, `ParseFileGff_ValidGff3_ParsesToCorrectFeatures` (8-column row now rejected in GFF3 mode).
+
+---
+
 ## Coverage Classification
 
 ### Classification Summary

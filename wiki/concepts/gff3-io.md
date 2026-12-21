@@ -23,6 +23,8 @@ graph:
 
 # GFF3 I/O — annotation-layer lightweight parser/exporter
 
+> **Updated 2026-12-21 (B11 F70).** The line parser and the encoder now live in the FileIO `GffParser` (`TryParseGff3Line`, `ParseGff3`, `FormatGff3Line`, `EncodeGff3Field`, `EncodeGff3Seqid`; see [[gff-parsing]]); `GenomeAnnotator.ParseGff3` / `ToGff3` are thin adapters (feature_n ids, coordinate conversion, CDS phase, ID/product order) and the private copy is deleted. Behaviour and the 94 tests are unchanged.
+
 > **Updated 2026-11-25 (B11 F8–F10).** `ParseGff3` keeps multi-valued attributes (`AttributeValues`) and seqid/source, stops at `##FASTA`, skips spec-invalid lines (≠ 9 columns, bad start/end/strand/phase), no value trimming; `ToGff3` writes spec-valid GFF3 (seqid/tag/control-char percent-encoding, CDS phase per gene, no duplicate ID/product, multi-value export, rejects bad strand/empty intervals). Lossless-roundtrip remarks below that predate this are historical.
 
 
