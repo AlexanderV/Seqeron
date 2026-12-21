@@ -1,0 +1,4 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+S08	Locate: a negative skip is not refused	StrandSearch.cs	killed	1	no	ANegativeSkip_IsRefused_AlsoForAnAbsentPattern_AnEmptySpanWritesNothing_ASkipBeyondTheCountWritesNothing	20
+S17	Locate: the stack buffer is taken for any length (the pool is not used)	StrandSearch.cs	killed	1	no	run failed	15
+S18	LongCount: the stack buffer is taken for any length	StrandSearch.cs	killed	1	no	run failed	14
