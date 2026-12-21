@@ -5,9 +5,9 @@ tags: [file-io, algorithm]
 sources:
   - docs/algorithms/FileIO/VCF_Parsing.md
   - docs/Evidence/PARSE-VCF-001-Evidence.md
-source_commit: a8fa2abd35e44fbdff855a9649086c90dcbb8179
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-13
-updated: 2026-07-13
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to

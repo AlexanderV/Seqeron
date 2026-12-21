@@ -8,9 +8,9 @@ sources:
   - docs/Validation/reports/ANNOT-PROM-001.md
   - docs/algorithms/Annotation/Promoter_Detection.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: a09bfdc920f71aff0c0a092b9d4a3b44edbf4372
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-10
-updated: 2026-12-03
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: alternative_to

@@ -6,9 +6,9 @@ sources:
   - docs/algorithms/FileIO/BED_Parsing.md
   - docs/Evidence/PARSE-BED-001-Evidence.md
   - docs/Validation/reports/ANNOT-GFF-001.md
-source_commit: 1edb4d1fcb74936366d343cafa919645c6555e45
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-10
-updated: 2026-07-13
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
