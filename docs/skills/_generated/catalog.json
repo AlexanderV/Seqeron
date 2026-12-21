@@ -1540,6 +1540,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1287"
   },
   {
+    "tool": "annotate_repeats_with_library",
+    "server": "Annotation",
+    "methodId": "RepeatLibraryAnnotator.AnnotateRepeats",
+    "docPath": "docs/mcp/tools/annotation/annotate_repeats_with_library.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/RepeatLibraryAnnotator.cs"
+  },
+  {
     "tool": "annotate_svs",
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.AnnotateSVs",

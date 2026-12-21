@@ -57,6 +57,7 @@
 | cpat_coding_probability | Annotation | GenomeAnnotator.PredictCodingProbability | Annotation/GenomeAnnotator.cs#L2028 | 0/0 | – | – | Build-Ready |
 | find_repetitive_elements | Annotation | GenomeAnnotator.FindRepetitiveElements | Annotation/GenomeAnnotator.cs#L2216 | 0/0 | – | – | Build-Ready |
 | classify_repeat | Annotation | GenomeAnnotator.ClassifyRepeat | Annotation/GenomeAnnotator.cs#L2278 | 0/0 | – | – | Build-Ready |
+| annotate_repeats_with_library | Annotation | RepeatLibraryAnnotator.AnnotateRepeats | Annotation/RepeatLibraryAnnotator.cs#L142 | 0/0 | – | – | Build-Ready |
 | cpat_train | Annotation | GenomeAnnotator.CpatModel.Train | Annotation/GenomeAnnotator.cs#L1821 | 0/0 | – | – | Build-Ready |
 | codon_usage | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2396 | 0/0 | – | – | Build-Ready |
 | pooled_rscu | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2449 | 0/0 | – | – | Build-Ready |

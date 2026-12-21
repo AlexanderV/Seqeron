@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **130 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **131 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -23,6 +23,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `analyze_target_context` | Compute AU content and positional context score around a miRNA target site within an mRNA. |
 | `annotate_histone_modifications` | Annotate intervals with predicted chromatin state from a histone mark and signal level. |
 | `annotate_regulatory_elements` | Find regulatory regions overlapping a variant. |
+| `annotate_repeats_with_library` | Annotate interspersed repeats against a user-supplied Dfam / RepeatMasker consensus library file (both strands, Smith-Waterman-Gotoh). |
 | `annotate_svs` | Annotate structural variants with overlapping genes and exons and a coarse functional impact (HIGH / MODERATE / MODIFIER / LOW). |
 | `annotate_variant_on_transcripts` | VEP-like annotation: predict consequence, impact, codon/AA change, SIFT/PolyPhen for one variant against transcripts. |
 | `annotate_variants` | Call and annotate all variants between reference and query (effect + Ti/Tv classification). |
