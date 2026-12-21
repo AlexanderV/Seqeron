@@ -18,7 +18,7 @@ Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L187](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L187)
+- Source: [GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L205](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L205)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

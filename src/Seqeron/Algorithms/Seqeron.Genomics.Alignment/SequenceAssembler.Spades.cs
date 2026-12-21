@@ -1173,27 +1173,23 @@ public static partial class SequenceAssembler
         /// </summary>
         private List<int> CorrectMergePath(List<int> path)
         {
-            for (int i = 0; i < path.Count; i++)
+            int self = path.FindIndex(e => Conj(e) == e);
+            if (self < 0) return path;
+            List<int> result;
+            int center = self;
+            if (self < path.Count - 1 - self)
             {
-                if (Conj(path[i]) != path[i]) continue;
-                List<int> result;
-                if (i < path.Count - 1 - i)
-                {
-                    result = new List<int>();
-                    for (int j = 0; j < path.Count; j++) result.Add(Conj(path[path.Count - 1 - j]));
-                    i = path.Count - 1 - i;
-                }
-                else
-                {
-                    result = new List<int>(path);
-                }
-
-                int size = 2 * i + 1;
-                for (int j = result.Count; j < size; j++) result.Add(Conj(result[size - 1 - j]));
-                return result;
+                result = path.Select(Conj).Reverse().ToList();
+                center = path.Count - 1 - self;
+            }
+            else
+            {
+                result = new List<int>(path);
             }
 
-            return path;
+            int size = 2 * center + 1;
+            for (int j = result.Count; j < size; j++) result.Add(Conj(result[size - 1 - j]));
+            return result;
         }
 
         /// <summary>

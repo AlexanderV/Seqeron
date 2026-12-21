@@ -128,12 +128,23 @@ public class Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests
         Assert.That(runs, Has.Count.EqualTo(96));
         var all = new List<string>();
         int hits = 0, doms = 0;
-        foreach (var run in runs)
+        var caches = hmms.Keys.ToDictionary(f => f, _ => (IDictionary<string, Plan7ProfileHmm.SequenceHit>)new Dictionary<string, Plan7ProfileHmm.SequenceHit>());
+        // one worker per family (the cache of a family is not shared); the runs of a family stay sequential
+        var perFamily = runs.GroupBy(r => r.Fam).ToList();
+        var results = new List<(List<string> Msgs, int H, int D)>[perFamily.Count];
+        Parallel.For(0, perFamily.Count, fi =>
         {
-            var res = hmms[run.Fam].HmmSearch(targets[run.Fam], OptionsOf(run.Args));
-            all.AddRange(Compare(run, res, out int h, out int d));
-            hits += h; doms += d;
-        }
+            var list = new List<(List<string>, int, int)>();
+            foreach (var run in perFamily[fi])
+            {
+                var res = hmms[run.Fam].HmmSearch(targets[run.Fam], OptionsOf(run.Args), caches[run.Fam]);
+                list.Add((Compare(run, res, out int h, out int d).ToList(), h, d));
+            }
+
+            results[fi] = list;
+        });
+        foreach (var fam in results)
+            foreach (var (m, h, d) in fam) { all.AddRange(m); hits += h; doms += d; }
 
         TestContext.Out.WriteLine($"runs {runs.Count} compared hits {hits} domains {doms} mismatches {all.Count}\n" + string.Join("\n", all.Take(80)));
         Assert.That(hits, Is.GreaterThan(3000));

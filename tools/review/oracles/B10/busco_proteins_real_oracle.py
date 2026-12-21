@@ -110,19 +110,24 @@ def make_proteome(models, ids, rng, pid, coords=False):
                 'chimera', [b, b2])
         else:
             add(walk(m, rng), 'complete', [b])
-    # special encodings: identical copies (score ties), residues outside the 20 letters, lower case, a terminal stop
+    # special encodings: identical copies (score ties), residues outside the 20 letters (X B Z J: expected-score degeneracies; U O: one-to-one degeneracies), lower case, a terminal stop
     for b in rng.sample(ids, min(4, len(ids))):
         m = models[b]
         s0 = walk(m, rng, beta=3.0)
-        form = rng.choice(['identical', 'ambig', 'lower', 'stop'])
+        form = rng.choice(['identical', 'ambig', 'unusual', 'lower', 'stop'])
         if form == 'identical':
             add(s0, 'identical', [b])
             add(s0, 'identical', [b])
         elif form == 'ambig':
             t = list(s0)
             for _ in range(rng.randint(1, 4)):
-                t[rng.randrange(len(t))] = rng.choice('XBZUJO')
+                t[rng.randrange(len(t))] = rng.choice('XBZJ')
             add(''.join(t), 'ambig', [b])
+        elif form == 'unusual':  # U (scored as C) and O (scored as K) only
+            t = list(s0)
+            for _ in range(rng.randint(1, 4)):
+                t[rng.randrange(len(t))] = rng.choice('UO')
+            add(''.join(t), 'unusual', [b])
         elif form == 'lower':
             add(s0.lower(), 'lower', [b])
         else:

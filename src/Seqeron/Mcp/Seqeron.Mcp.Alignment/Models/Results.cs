@@ -174,7 +174,7 @@ public record BayesHammerResultDto(
     long TotalNucleotides,
     int Iterations);
 
-/// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages.</summary>
+/// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages. With layout "sga" the contigs are in <c>-contigs.fa</c> order on the SGA strand, <c>ContigIds</c> are the <c>contig-N</c> names and <c>VariantsFasta</c> is <c>-variants.fa</c>; "compact-unitig" leaves them null.</summary>
 public record StringGraphResultDto(
     string[] Contigs,
     int TotalReads,
@@ -194,7 +194,10 @@ public record StringGraphResultDto(
     int SuperRepeatReads = 0,
     int DuplicateEdges = 0,
     string? InputStats = null,
-    string? FinalStats = null);
+    string? FinalStats = null,
+    string? Layout = null,
+    string[]? ContigIds = null,
+    string? VariantsFasta = null);
 
 /// <summary>A pair of read indices (identical or reverse-complement-identical reads).</summary>
 public record ReadPairIndexDto(int Read, int Other);

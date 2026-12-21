@@ -90,32 +90,43 @@ public class SequenceAssembler_Cutadapt44Real_Tests
                 NextSeqCutoff = o.GetProperty("nextseq").ValueKind == JsonValueKind.Null ? null : o.GetProperty("nextseq").GetInt32(),
                 TrimPolyATail = o.GetProperty("polyA").GetBoolean(),
             };
-            var got = TrimReads(input, opts);
-            var want = c.GetProperty("expected").EnumerateArray().Where(e => e.GetProperty("kept").GetBoolean()).ToList();
-            reads += input.Count;
+            // MinLength 0 gives one trimmed read per input; the -m filter is then applied (and checked) per read, so a read that 4.4 drops
+            // only because of its extra short poly-A tail difference is attributed to that difference
+            var all = TrimReads(input, opts with { MinLength = 0 });
+            var kept = TrimReads(input, opts);
             string ctx = string.Join(' ', c.GetProperty("args").EnumerateArray().Select(a => a.GetString()));
-            if (got.Count != want.Count)
-            {
-                failures.Add($"{ctx}: {got.Count} reads kept, cutadapt {want.Count}");
-                continue;
-            }
-
+            int minLength = opts.MinLength;
+            Assert.That(kept.Count, Is.EqualTo(all.Count(r => r.Sequence.Length >= minLength)), $"{ctx}: -m filter");
+            var want = c.GetProperty("expected").EnumerateArray().ToList();
+            reads += input.Count;
             for (int i = 0; i < want.Count; i++)
             {
-                string wantSeq = want[i].GetProperty("seq").GetString()!, wantQual = want[i].GetProperty("qual").GetString()!;
-                if (got[i].Sequence == wantSeq && got[i].Quality == wantQual)
+                string wantSeq = want[i].GetProperty("seq").GetString() ?? "", wantQual = want[i].GetProperty("qual").GetString() ?? "";
+                bool wantKept = want[i].GetProperty("kept").GetBoolean();
+                var mine = all[i];
+                bool same = wantKept ? mine.Sequence == wantSeq && mine.Quality == wantQual && mine.Sequence.Length >= minLength : mine.Sequence.Length < minLength;
+                if (same)
                     continue;
                 // documented 4.4 -> 5.2 difference (CHANGES v4.5: "A poly-A tail is only removed if it is at least three nucleotides long"):
-                // 4.4 also removes a 1- or 2-base tail "A"/"AA"; the port is the 5.2 behaviour. Anything else is a failure.
-                if (o.GetProperty("polyA").GetBoolean() && got[i].Sequence.Length - wantSeq.Length is 1 or 2
-                    && got[i].Sequence.StartsWith(wantSeq, StringComparison.Ordinal) && got[i].Sequence[wantSeq.Length..].All(ch => ch == 'A')
-                    && got[i].Quality.StartsWith(wantQual, StringComparison.Ordinal))
+                // 4.4 also removes a 1- or 2-base tail "A"/"AA" (and then may apply -m to the shorter read); the port is the 5.2 behaviour.
+                bool polyA = o.GetProperty("polyA").GetBoolean();
+                bool delta;
+                if (wantKept)
+                {
+                    int extra = mine.Sequence.Length - wantSeq.Length;
+                    delta = polyA && extra is 1 or 2 && mine.Sequence.StartsWith(wantSeq, StringComparison.Ordinal)
+                        && mine.Sequence[wantSeq.Length..].All(ch => ch == 'A') && mine.Quality.StartsWith(wantQual, StringComparison.Ordinal);
+                }
+                else
+                    delta = polyA && mine.Sequence.EndsWith('A') && mine.Sequence.Length >= minLength && mine.Sequence.Length - 2 < minLength;
+
+                if (delta)
                 {
                     shortTails++;
                     continue;
                 }
 
-                failures.Add($"{ctx}: {want[i].GetProperty("name").GetString()} got {got[i].Sequence}, cutadapt {wantSeq}");
+                failures.Add($"{ctx}: {want[i].GetProperty("name").GetString()} got {mine.Sequence}, cutadapt {(wantKept ? wantSeq : "(dropped)")}");
             }
         }
 

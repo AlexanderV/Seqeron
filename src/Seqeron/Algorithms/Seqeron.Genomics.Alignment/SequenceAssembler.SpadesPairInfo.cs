@@ -100,8 +100,7 @@ public static partial class SequenceAssembler
     /// and the raw paired index is filled (<c>LatePairedIndexFiller</c>: for every pair of mapped edges the point <c>(read distance + end2 − start1 + mapped1.start − mapped2.end, weight)</c>, weight 1 when the pair of edges
     /// (or its conjugate) is linked by more than <see cref="SpadesPairInfoOptions.RawFilterThreshold"/> read pairs (<c>DEFilter</c>), the point and its conjugate point stored together).
     /// The assembly parameters are those of <see cref="AssembleDeBruijnSpades"/>.
-    /// <para><b>Declared deviations:</b> the counting Bloom filter of <c>DEFilter</c> (2-bit counters, hashed) is an exact counter here (the reference can only over-count on hash collisions);
-    /// "Edge pairs" is the exact number of distinct edge pairs (the reference logs a HyperLogLog estimate that only sizes that filter); a library whose reads are all shorter than k is mapped by SPAdes
+    /// <para><b>Declared deviations:</b> "Edge pairs" is the HyperLogLog estimate of <c>hll::hll&lt;24&gt;</c> (sparse registers; the estimate equals the reference one because the linear-counting branch depends only on the zero-register count); the <c>DEFilter</c> is the counting Bloom filter of the reference (<see cref="SpadesPairHashing"/>, XXH3 of the edge ids), so collisions over-count exactly as in the reference when the edge ids are the reference ids; a library whose reads are all shorter than k is mapped by SPAdes
     /// with BWA-mem (<c>ChooseProperMapper</c>) which is not ported: <see cref="NotSupportedException"/>.</para>
     /// </summary>
     /// <param name="reads">Reads of all libraries (non-ACGT folded to A as in <see cref="AssembleDeBruijnSpades"/>).</param>
@@ -185,7 +184,7 @@ public static partial class SequenceAssembler
             var mapped = new List<(List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length)>(readPairs.Pairs.Count);
             long total = 0, counted = 0, negative = 0;
             var hist = new SortedDictionary<int, long>();
-            var distinct = new HashSet<(int, int)>();
+            var hll = new SpadesPairHashing.HyperLogLog();
             foreach (var (r1, r2) in readPairs.Pairs)
             {
                 var path1 = MapSequence(r1, k1, index);
@@ -194,7 +193,7 @@ public static partial class SequenceAssembler
                 total++;
                 foreach (var a in path1)
                     foreach (var b in path2)
-                        distinct.Add((a.edge, b.edge));
+                        hll.Add(SpadesPairHashing.EdgePairHash(a.edge, b.edge));
                 // InsertSizeCounter::ProcessPairedRead (GetLeftOffset/GetRightOffset are 0: no trimmed reads)
                 if (path1.Count == 1 && path2.Count == 1 && path1[0].edge == path2[0].edge && Length(path1[0].edge) >= edgeLengthThreshold)
                 {
@@ -213,28 +212,27 @@ public static partial class SequenceAssembler
                 }
             }
 
+            long distinctEdgePairs = (long)hll.Cardinality();      // "Edge pairs": the HyperLogLog estimate (size_t cast)
             var empty = Array.Empty<SpadesRawPairedPoint>();
             if (counted == 0)
-                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinctEdgePairs, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
             var estimate = EstimateInsertSize(hist);
             if (estimate.Median < _k + 2 || estimate.Distribution.Count == 0)
-                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinct.Count, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
+                return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinctEdgePairs, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
 
-            // DEFilter: (e1, e2) and (conj e2, conj e1) of every combination of mapped edges (counting Bloom filter -> exact counter)
-            Dictionary<(int, int), int>? filter = null;
+            // DEFilter: (e1, e2) and (conj e2, conj e1) of every combination of mapped edges, counted by the counting Bloom filter of 12 * "Edge pairs" 2-bit cells
+            SpadesPairHashing.CountingBloomFilter? filter = null;
             if (o.RawFilterThreshold > 0 && library.Type == SpadesLibraryType.PairedEnd)       // "Only filter paired-end libraries" (pair_info_count.cpp)
             {
-                filter = new Dictionary<(int, int), int>();
+                filter = new SpadesPairHashing.CountingBloomFilter(12UL * (ulong)distinctEdgePairs);
                 foreach (var (p1, p2, _) in mapped)
                 {
                     foreach (var a in p1)
                     {
                         foreach (var b in p2)
                         {
-                            var direct = (a.edge, b.edge);
-                            filter[direct] = filter.GetValueOrDefault(direct) + 1;
-                            var conjugate = (_edges[b.edge].Conj, _edges[a.edge].Conj);
-                            filter[conjugate] = filter.GetValueOrDefault(conjugate) + 1;
+                            filter.Add(a.edge, b.edge);
+                            filter.Add(_edges[b.edge].Conj, _edges[a.edge].Conj);
                         }
                     }
                 }
@@ -249,7 +247,7 @@ public static partial class SequenceAssembler
                 {
                     foreach (var b in p2)
                     {
-                        double weight = filter == null || filter.GetValueOrDefault((a.edge, b.edge)) > o.RawFilterThreshold ? 1.0 : 0.0;
+                        double weight = filter == null || filter.Lookup(a.edge, b.edge) > o.RawFilterThreshold ? 1.0 : 0.0;
                         if (!(weight > 0.0)) continue;
                         // PairedRead::distance() = corrected_insert_size() - second.size() (paired_read.hpp), the insert being (size_t) mean_insert_size (F1000)
                         long kmerDistance = (long)readDistance - read2Length + b.initEnd - a.initStart;
@@ -265,7 +263,7 @@ public static partial class SequenceAssembler
             foreach (var ((e1, e2), h) in raw.OrderBy(x => x.Key.Item1).ThenBy(x => x.Key.Item2))
                 foreach (var (d, w) in h)
                     points.Add(new SpadesRawPairedPoint(e1, e2, d, w));
-            return new SpadesLibraryPairInfo(libraryIndex, true, estimate, total, counted, negative, distinct.Count, points) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
+            return new SpadesLibraryPairInfo(libraryIndex, true, estimate, total, counted, negative, distinctEdgePairs, points) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
         }
 
         /// <summary><c>PairedBufferBase::Add</c>: the point of (e1, e2) and, in gap-normalised form (<c>d − length(e1)</c>), the point of the conjugate pair (conj e2, conj e1); a self-conjugate pair gets the point twice.</summary>

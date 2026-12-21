@@ -20,7 +20,7 @@ Single thread; the k-mer index order is the ascending 2-bit order (reference: pe
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L121)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.5)
 
 ## Input Schema

@@ -57,6 +57,10 @@
       "maxBubbleIndelLength": {
         "type": "integer",
         "description": "--max-indel maximum cumulative gap length (default 20). (default: 20)"
+      },
+      "hashOrder": {
+        "type": "boolean",
+        "description": "Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention)."
       }
     },
     "required": []

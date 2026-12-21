@@ -50,7 +50,7 @@ public class SequenceAssembler_BayesHammerLibrariesReal_R16WP12_Tests
         int rows = 0, readsChecked = 0, changed = 0, dropped = 0;
         foreach (var row in Load())
         {
-            var result = CorrectReadsBayesHammer(row.Libs.Select(ToLibrary).ToList(), Hammer);
+            var result = CorrectReadsBayesHammerLibraries(row.Libs.Select(ToLibrary).ToList(), Hammer);
             Assert.That(result, Has.Count.EqualTo(row.Libs.Count));
             for (int li = 0; li < row.Libs.Count; li++)
             {
@@ -65,18 +65,18 @@ public class SequenceAssembler_BayesHammerLibrariesReal_R16WP12_Tests
                     if (left.Count != res.LeftReads.Count) { bad.Add($"{tag}: pairs {res.LeftReads.Count} vs {left.Count}"); continue; }
                     for (int i = 0; i < left.Count; i++)
                     {
-                        if (left[i].Seq != res.LeftReads[i] || right[i].Seq != res.RightReads[i]) bad.Add($"{tag} pair {i}");
+                        if (left[i].Seq != res.PaddedLeftReads[i] || right[i].Seq != res.PaddedRightReads[i]) bad.Add($"{tag} pair {i}");
                         if (left[i].Name != $"l{li}p{res.PairIndices[i]}/1") bad.Add($"{tag} pair {i}: index {res.PairIndices[i]} vs {left[i].Name}");
                     }
 
-                    if (!unp.Select(x => x.Seq).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(res.SingleReads.OrderBy(x => x, StringComparer.Ordinal))) bad.Add($"{tag}: unpaired {res.SingleReads.Count} vs {unp.Count}");
+                    if (!unp.Select(x => x.Seq).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(res.PaddedSingleReads.OrderBy(x => x, StringComparer.Ordinal))) bad.Add($"{tag}: unpaired {res.SingleReads.Count} vs {unp.Count}");
                     readsChecked += 2 * lib.Recs.Count;
                     dropped += 2 * lib.Recs.Count - 2 * left.Count - unp.Count;
                 }
                 else
                 {
                     var single = row.Corrected.Single(kv => Regex.IsMatch(kv.Key, $@"^l{li}_s\.")).Value;
-                    if (!single.Select(x => x.Seq).SequenceEqual(res.SingleReads)) bad.Add($"{tag}: single {res.SingleReads.Count} vs {single.Count}");
+                    if (!single.Select(x => x.Seq).SequenceEqual(res.PaddedSingleReads)) bad.Add($"{tag}: single {res.SingleReads.Count} vs {single.Count}");
                     readsChecked += lib.Recs.Count;
                     dropped += lib.Recs.Count - single.Count;
                 }

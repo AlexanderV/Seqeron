@@ -454,7 +454,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_string_graph", Title = "Assembly — String Graph (Myers)", ReadOnly = true)]
-    [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).")]
+    [Description("Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from reads to contigs, byte for byte the output of sga preprocess -p 0, sga index, sga overlap -m (minOverlap) -e (1 - minIdentity) and sga assemble 0.10.15 (-x tipRounds, -l minTipLength, -b bubbleRounds, -d/-g/--max-indel, -r, --max-edges; reads shorter than 40 bases or with an ambiguous base are dropped as sga preprocess does): contigs in -contigs.fa order on the SGA strand with contig-N ids and the -variants.fa text; contigs of a bubble whose branches tie in coverage depend on heap-address order in the real program (std::set of search-node pointers) and follow the creation order here. Layout 'compact-unitig' (single-strand graphs, allowIndels, or on request) is the earlier route: Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).")]
     public static StringGraphResultDto AssembleStringGraph(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length to accept (bp). Default null = 45, SGA overlap -m (DEFAULT_MIN_OVERLAP).")] int? minOverlap = null,
@@ -483,7 +483,9 @@ public class AlignmentTools
         [Description("overlapMethod = fm-index and minIdentity < 1: SGA overlap -l seed length (0 = computed so that every overlap within the error rate is found).")] int fmSeedLength = 0,
         [Description("overlapMethod = fm-index: SGA overlap -s seed stride (0 = the seed length).")] int fmSeedStride = 0,
         [Description("overlapMethod = fm-index and minIdentity < 1: abort the search of a read with more live seeds than this (-1 = never).")] int fmMaxSeeds = -1,
-        [Description("SGA SGDuplicateVisitor (default true, as sga assemble's loader): of several edges of a vertex in one direction to the same neighbour vertex keep only the shortest, with twins.")] bool removeDuplicateEdges = true)
+        [Description("SGA SGDuplicateVisitor (default true, as sga assemble's loader): of several edges of a vertex in one direction to the same neighbour vertex keep only the shortest, with twins. compact-unitig layout only.")] bool removeDuplicateEdges = true,
+        [Description("Contig layout: 'sga' (the real program: sga preprocess -p 0, sga overlap, sga assemble with its vertex hash order, step order, contig-N naming and strand; double-stranded and ungapped only) or 'compact-unitig' (the earlier compact-graph unitig route; single-strand and gapped graphs). Default null = sga, except compact-unitig when includeReverseComplement is false or allowIndels is true. With sga, fuzz, cumulativeIndelLength, maxBubbleWalks, maxBubbleDistance and removeDuplicateEdges have no sga assemble switch and must keep their defaults, and overlapMethod / fmIrreducibleOnly are fixed (sga overlap, irreducible overlaps).")] string? layout = null,
+        [Description("layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read.")] string[]? readIds = null)
     {
         var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
         if (scoring is not null && !allowIndels)
@@ -510,14 +512,44 @@ public class AlignmentTools
             FmSeedStride = fmSeedStride,
             FmMaxSeeds = fmMaxSeeds,
             RemoveDuplicateEdges = removeDuplicateEdges,
+            Layout = ParseStringGraphLayout(layout),
+            ReadIds = readIds,
         };
+        var resolved = options.Layout ?? (includeReverseComplement && !allowIndels
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphLayout.Sga
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphLayout.CompactUnitig);
+        if (resolved == global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphLayout.Sga)
+        {
+            if (!includeReverseComplement)
+                throw new ArgumentException("layout 'sga' is double-stranded (sga has no single-strand mode); use layout 'compact-unitig'.", nameof(includeReverseComplement));
+            if (allowIndels)
+                throw new ArgumentException("layout 'sga' has no gapped overlaps (sga overlap is ungapped); use layout 'compact-unitig'.", nameof(allowIndels));
+            var sga = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleSgaStringGraph(reads ?? Array.Empty<string>(), p, options);
+            var sdto = ToAssemblyDto(sga.Result);
+            var ss = sga.Summary;
+            return new StringGraphResultDto(sdto.Contigs, sdto.TotalReads, sdto.AssembledReads, sdto.N50, sdto.LongestContig, sdto.TotalLength,
+                ss.ContainedReads, ss.OverlapEdges, ss.EdgesAfterReduction, ss.TipReads, ss.Bubbles, ss.BubbleReads, ss.Unitigs,
+                ss.ComplexBubbles, ss.SmallRepeatEdges, ss.SuperRepeatReads, ss.DuplicateEdges, null, null,
+                "sga", sga.Sga.Contigs.Where(c => c.Sequence.Length >= (minContigLength ?? 0)).Select(c => c.Id).ToArray(), sga.Sga.VariantsFasta);
+        }
+
         var (r, s) = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleStringGraphWithSummary(
             reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring, options);
         var dto = ToAssemblyDto(r);
         return new StringGraphResultDto(dto.Contigs, dto.TotalReads, dto.AssembledReads, dto.N50, dto.LongestContig, dto.TotalLength,
             s.ContainedReads, s.OverlapEdges, s.EdgesAfterReduction, s.TipReads, s.Bubbles, s.BubbleReads, s.Unitigs,
-            s.ComplexBubbles, s.SmallRepeatEdges, s.SuperRepeatReads, s.DuplicateEdges, s.InputStats?.ToString(), s.FinalStats?.ToString());
+            s.ComplexBubbles, s.SmallRepeatEdges, s.SuperRepeatReads, s.DuplicateEdges, s.InputStats?.ToString(), s.FinalStats?.ToString(),
+            "compact-unitig");
     }
+
+    private static global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphLayout? ParseStringGraphLayout(string? value)
+        => value is null ? null : value.Trim().ToLowerInvariant() switch
+        {
+            "" or "auto" => null,
+            "sga" => global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphLayout.Sga,
+            "compact-unitig" or "compactunitig" or "compact" => global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphLayout.CompactUnitig,
+            _ => throw new ArgumentException("layout must be 'sga' or 'compact-unitig'.", nameof(value)),
+        };
 
     private static global::Seqeron.Genomics.Alignment.SequenceAssembler.OverlapMethod ParseOverlapMethod(string? value)
         => (value ?? "suffix-array").Trim().ToLowerInvariant() switch
@@ -1078,7 +1110,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "process_sga_string_graph", Title = "Assembly — SGA Containment Removal with Remodelling", ReadOnly = true)]
-    [Description("Loads an SGA string graph from ASQG records (vertices with sequences, overlaps with match intervals) as SGUtil::loadASQG does (twin edge pairs, containment edges, super repeats above maxEdges, SGDuplicateVisitor) and runs SGA's containment visitors (jts/sga master SGVisitors.cpp, SGAlgorithms.cpp, StringGraph/RemovalAlgorithm.cpp): removeIdentical = SGIdenticalRemoveVisitor (a contained vertex with an identical-sequence containment neighbour is deleted without remodelling); removeContained = while (hasContainment) SGContainRemoveVisitor: for each contained vertex, unless the graph has transitive edges (hasTransitive) or is in exact mode, the edges the neighbours need once the vertex is gone are added first (remodelVertexForExcision: computeRequiredOverlaps = findPotentialOverlaps through the deleted vertex's edges with the error rate checked on the sequences + eliminateReachableEdges with isOverlapTransitive/inferTransitiveOverlap, shortest edge first), then the vertex and its edges are deleted. errorRate is rounded to single precision as SGA stores it. Vertices are visited in ascending id order (SGA: hash order). Returns the remaining vertices with their adjacency lists in SGA order. simplify = true adds sga assemble's Bigraph::simplify step after the small-repeat resolution (every unbranched chain of vertices is merged into one: Bigraph::merge, Vertex::merge appends or prepends the Edge::getLabel of the end vertex and adds its coverage, Edge::join / extend move the end vertex's other edges onto the merged vertex with Match::inverseTranslate, vertices visited in id order); the vertex sequences and coverages (uint16, 1 per read) of the result are then the contigs, and the containment flag must be clear (removeContained = true). smoothingRounds > 0 adds the SGSmoothingVisitor rounds of sga assemble --bubble (after the first simplify, followed by a second simplify; from every vertex with several edges in a direction the breadth-first SGSearch::findVariantWalks looks for 2-10 walks that rejoin at one vertex within 5000 bases and can be removed cleanly, the walk with the highest internal coverage is kept, the others are removed when their gap-aligned interior stays within maxBubbleDivergence / maxBubbleGapDivergence / maxBubbleIndelLength (cumulative gap length); removed bubbles are counted as simple (2 walks) or complex); the default thresholds are the doubles of SGA's float literals 0.05f / 0.01f, so a gap fraction of exactly 0.01 is rejected. The interiors of the walks are aligned with SGA's aln_stdaln (Thirdparty/stdaln.c: banded global alignment, BLAST DNA parameters, band 50) in SGA's string orientation (an antisense walk is spelled right to left). variantsFasta is the text of the -variants.fa file of sga assemble --bubble: per removed bubble (numbered variant-N over all rounds) the kept walk as \">variant-N/0 length\" and every removed walk as \">variant-N/i IGD:<gap fraction> ITD:<difference fraction> MID: <gap length> InternalCigar:<stdaln CIGAR> length\" with the full walk sequence in 80-column lines (figures printed as C++ ostream doubles, 6 significant digits); empty when smoothingRounds is 0 or no bubble was removed.")]
+    [Description("Loads an SGA string graph from ASQG records (vertices with sequences, overlaps with match intervals) as SGUtil::loadASQG does (twin edge pairs, containment edges, super repeats above maxEdges, SGDuplicateVisitor) and runs SGA's containment visitors (jts/sga master SGVisitors.cpp, SGAlgorithms.cpp, StringGraph/RemovalAlgorithm.cpp): removeIdentical = SGIdenticalRemoveVisitor (a contained vertex with an identical-sequence containment neighbour is deleted without remodelling); removeContained = while (hasContainment) SGContainRemoveVisitor: for each contained vertex, unless the graph has transitive edges (hasTransitive) or is in exact mode, the edges the neighbours need once the vertex is gone are added first (remodelVertexForExcision: computeRequiredOverlaps = findPotentialOverlaps through the deleted vertex's edges with the error rate checked on the sequences + eliminateReachableEdges with isOverlapTransitive/inferTransitiveOverlap, shortest edge first), then the vertex and its edges are deleted. errorRate is rounded to single precision as SGA stores it. Vertices are visited in the bucket order of SGA's sparse_hash_map (hashOrder = true, default; hashOrder = false: ascending id order, the earlier convention). Returns the remaining vertices with their adjacency lists in SGA order. simplify = true adds sga assemble's Bigraph::simplify step after the small-repeat resolution (every unbranched chain of vertices is merged into one: Bigraph::merge, Vertex::merge appends or prepends the Edge::getLabel of the end vertex and adds its coverage, Edge::join / extend move the end vertex's other edges onto the merged vertex with Match::inverseTranslate, vertices visited in id order); the vertex sequences and coverages (uint16, 1 per read) of the result are then the contigs, and the containment flag must be clear (removeContained = true). smoothingRounds > 0 adds the SGSmoothingVisitor rounds of sga assemble --bubble (after the first simplify, followed by a second simplify; from every vertex with several edges in a direction the breadth-first SGSearch::findVariantWalks looks for 2-10 walks that rejoin at one vertex within 5000 bases and can be removed cleanly, the walk with the highest internal coverage is kept, the others are removed when their gap-aligned interior stays within maxBubbleDivergence / maxBubbleGapDivergence / maxBubbleIndelLength (cumulative gap length); removed bubbles are counted as simple (2 walks) or complex); the default thresholds are the doubles of SGA's float literals 0.05f / 0.01f, so a gap fraction of exactly 0.01 is rejected. The interiors of the walks are aligned with SGA's aln_stdaln (Thirdparty/stdaln.c: banded global alignment, BLAST DNA parameters, band 50) in SGA's string orientation (an antisense walk is spelled right to left). variantsFasta is the text of the -variants.fa file of sga assemble --bubble: per removed bubble (numbered variant-N over all rounds) the kept walk as \">variant-N/0 length\" and every removed walk as \">variant-N/i IGD:<gap fraction> ITD:<difference fraction> MID: <gap length> InternalCigar:<stdaln CIGAR> length\" with the full walk sequence in 80-column lines (figures printed as C++ ostream doubles, 6 significant digits); empty when smoothingRounds is 0 or no bubble was removed.")]
     public static SgaGraphResultDto ProcessSgaStringGraph(
         [Description("Vertices {id, sequence, substringContained} (unique ids).")] SgaVertexInputDto[] vertices,
         [Description("Overlaps {id1, id2, start1, end1, length1, start2, end2, length2, isReverse, numDiffs} in file order (match intervals inclusive, 0-based).")] SgaOverlapInputDto[] overlaps,
@@ -1094,7 +1126,8 @@ public class AlignmentTools
         [Description("sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 0 = off, SGA default 3).")] int smoothingRounds = 0,
         [Description("-d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f).")] double maxBubbleDivergence = 0.05f,
         [Description("-g maximum fraction of gap columns (default 0.01f).")] double maxBubbleGapDivergence = 0.01f,
-        [Description("--max-indel maximum cumulative gap length (default 20).")] int maxBubbleIndelLength = 20)
+        [Description("--max-indel maximum cumulative gap length (default 20).")] int maxBubbleIndelLength = 20,
+        [Description("Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention).")] bool hashOrder = true)
     {
         if (vertices is null)
             throw new ArgumentException("Vertices cannot be null", nameof(vertices));
@@ -1105,7 +1138,7 @@ public class AlignmentTools
             overlaps.Select(o => new global::Seqeron.Genomics.Alignment.SgaOverlapInput(
                 o.Id1, o.Id2, o.Start1, o.End1, o.Length1, o.Start2, o.End2, o.Length2, o.IsReverse, o.NumDiffs)).ToList(),
             new global::Seqeron.Genomics.Alignment.SgaGraphOptions(errorRate, minOverlap, hasTransitive, exactMode, loadMinOverlap, maxEdges, Simplify: simplify,
-                SmoothingRounds: smoothingRounds, MaxBubbleDivergence: maxBubbleDivergence, MaxBubbleGapDivergence: maxBubbleGapDivergence, MaxBubbleIndelLength: maxBubbleIndelLength),
+                SmoothingRounds: smoothingRounds, MaxBubbleDivergence: maxBubbleDivergence, MaxBubbleGapDivergence: maxBubbleGapDivergence, MaxBubbleIndelLength: maxBubbleIndelLength, HashOrder: hashOrder),
             removeIdentical, removeContained);
         return new SgaGraphResultDto(
             r.Vertices.Select(v => new SgaVertexDto(v.Id, v.Contained,
@@ -1166,14 +1199,15 @@ public class AlignmentTools
         [Description("sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 0 = off, SGA default 3).")] int smoothingRounds = 0,
         [Description("-d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f).")] double maxBubbleDivergence = 0.05f,
         [Description("-g maximum fraction of gap columns (default 0.01f).")] double maxBubbleGapDivergence = 0.01f,
-        [Description("--max-indel maximum cumulative gap length (default 20).")] int maxBubbleIndelLength = 20)
+        [Description("--max-indel maximum cumulative gap length (default 20).")] int maxBubbleIndelLength = 20,
+        [Description("Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program); false = ascending id order (the earlier convention).")] bool hashOrder = true)
     {
         if (string.IsNullOrWhiteSpace(asqg))
             throw new ArgumentException("ASQG text cannot be empty", nameof(asqg));
         global::Seqeron.Genomics.Alignment.SgaAsqgRun r;
         try
         {
-            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.ProcessSgaAsqg(asqg, minOverlap, maxEdges, exactMode, removeIdentical, removeContained, resolveSmallRepeatLength, simplify, smoothingRounds, maxBubbleDivergence, maxBubbleGapDivergence, maxBubbleIndelLength);
+            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.ProcessSgaAsqg(asqg, minOverlap, maxEdges, exactMode, removeIdentical, removeContained, resolveSmallRepeatLength, simplify, smoothingRounds, maxBubbleDivergence, maxBubbleGapDivergence, maxBubbleIndelLength, hashOrder);
         }
         catch (FormatException e)
         {
@@ -1188,7 +1222,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_sga_asqg", Title = "Assembly — SGA assemble 0.10.15 on ASQG (contig order and strand of the real program)", ReadOnly = true)]
-    [Description("The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text from sga overlap: loadASQG (-m, --max-edges), the containment rounds (--exact is the 0.10.15 default: no remodelling), Bigraph::simplify, trimRounds (-x, default 10) rounds of SGTrimVisitor(-l trimLength, default 300), the optional --resolve-small step, simplify, smoothingRounds (-b, default 3) rounds of SGSmoothingVisitor and a last simplify, Bigraph::renameVertices(\"contig-\") and SGFastaVisitor (\">id length 0\", then the sequence). sga assemble has no SGContigVisitor: the contigs are the merged vertices; SGWalk is used by the smoothing visitor only. With hashOrder (default true) the vertices are kept in the bucket order of google::sparse_hash_map<string, Vertex*, std::hash<string>> (sparsehashtable.h: 32 initial buckets, quadratic probing, 80 % enlarge threshold, tombstones kept until the next rehash, clear() keeps the bucket count; std::hash<string> = libstdc++ _Hash_bytes with seed 0xc70f6907), so every visitor, simplify (which vertex absorbs which, hence the strand of a contig), sweepVertices, renameVertices and the contig output follow the order of the real program: contigs.fa, variants.fa and graph.asqg are byte-equal to the real sga 0.10.15 on 23 generated assemblies (ASQG from sga overlap; 60/60 contigs and graph files on the wider run). hashOrder = false keeps ascending id order (earlier convention of process_sga_asqg), which gives the same contig set but not necessarily the real order or strand. The compact-unitig route of assemble_string_graph stays the default for reads; this tool is the opt-in faithful route for an ASQG graph.")]
+    [Description("The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text from sga overlap: loadASQG (-m, --max-edges), the containment rounds (--exact is the 0.10.15 default: no remodelling), Bigraph::simplify, trimRounds (-x, default 10) rounds of SGTrimVisitor(-l trimLength, default 300), the optional --resolve-small step, simplify, smoothingRounds (-b, default 3) rounds of SGSmoothingVisitor and a last simplify, Bigraph::renameVertices(\"contig-\") and SGFastaVisitor (\">id length 0\", then the sequence). sga assemble has no SGContigVisitor: the contigs are the merged vertices; SGWalk is used by the smoothing visitor only. With hashOrder (default true) the vertices are kept in the bucket order of google::sparse_hash_map<string, Vertex*, std::hash<string>> (sparsehashtable.h: 32 initial buckets, quadratic probing, 80 % enlarge threshold, tombstones kept until the next rehash, clear() keeps the bucket count; std::hash<string> = libstdc++ _Hash_bytes with seed 0xc70f6907), so every visitor, simplify (which vertex absorbs which, hence the strand of a contig), sweepVertices, renameVertices and the contig output follow the order of the real program: contigs.fa, variants.fa and graph.asqg are byte-equal to the real sga 0.10.15 on 23 generated assemblies (ASQG from sga overlap; 60/60 contigs and graph files on the wider run). hashOrder = false keeps ascending id order (earlier convention of process_sga_asqg), which gives the same contig set but not necessarily the real order or strand. assemble_string_graph (layout sga, the default) runs this route from reads (sga preprocess + sga overlap first); this tool is the same route on an ASQG graph you supply.")]
     public static SgaAssembleDto AssembleSgaAsqg(
         [Description("ASQG file text (sga overlap output, tab-separated records).")] string asqg,
         [Description("sga assemble -m: overlaps with a smaller match are not loaded (default 0).")] int minOverlap = 0,
@@ -1303,7 +1337,7 @@ public class AlignmentTools
         [Description("gap_closer.before_raw_simplify (default true): early_gapcloser before the initial cleaning; exclusive with gapCloserBeforeSimplify.")] bool gapCloserBeforeRawSimplify = true,
         [Description("gap_closer.before_simplify (default false): early_gapcloser between the initial cleaning and the simplification cycle.")] bool gapCloserBeforeSimplify = false,
         [Description("gap_closer.after_simplify (default true): late_gapcloser after the simplification cycle.")] bool gapCloserAfterSimplify = true,
-        [Description("Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. Not combinable with bayesHammer.")] SpadesLibraryInput[]? additionalLibraries = null,
+        [Description("Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. With bayesHammer every library is corrected jointly (one global k-mer index, as spades-hammer over all --pe/-s files) and the libraries must not share a read (give readIndices).")] SpadesLibraryInput[]? additionalLibraries = null,
         [Description("driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike.")] bool driverIterationSettings = true,
         [Description("kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).")] bool kmerIndexEdgeOrder = true,
         [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
@@ -1318,8 +1352,6 @@ public class AlignmentTools
         var extraLibraries = additionalLibraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(additionalLibraries))).ToList();
         if (extraLibraries is { Count: > 0 } && library is null)
             throw new ArgumentException("additionalLibraries need the first library (pairedInsertSize).", nameof(additionalLibraries));
-        if (bayesHammer && extraLibraries is { Count: > 0 })
-            throw new ArgumentException("additionalLibraries cannot be combined with bayesHammer (BayesHammer here corrects one library).", nameof(additionalLibraries));
 
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
@@ -1407,26 +1439,36 @@ public class AlignmentTools
             if (library is null)
                 return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrected(
                     reads ?? Array.Empty<string>(), qualities, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff));
-            // BayesHammer on the library (left/right mates + the reads of no pair as single reads), the corrected pairs are forwarded to the assembly
+            // BayesHammer over ALL libraries at once (one global k-mer index, as spades-hammer): every paired library = its left/right mates, the reads of no pair = one single-end library;
+            // the corrected pairs of every library are forwarded to the assembly
             var all = reads ?? Array.Empty<string>();
-            var pairList = library.Pairs ?? Enumerable.Range(0, all.Length / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
             var used = new HashSet<int>();
-            foreach (var (a, b) in pairList)
+            var hammerLibraries = new List<global::Seqeron.Genomics.Alignment.SpadesHammerLibrary>();
+            string?[]? Quality(IEnumerable<int> idx) => qualities is null ? null : idx.Select(i => i < qualities.Length ? qualities[i] : null).ToArray();
+            foreach (var lib in new[] { library }.Concat(extraLibraries ?? new List<global::Seqeron.Genomics.Alignment.SpadesPairedLibrary>()))
             {
-                if (a < 0 || b < 0 || a >= all.Length || b >= all.Length)
-                    throw new ArgumentException("pairedReadIndices refers to a read that does not exist.", nameof(pairedReadIndices));
-                if (a == b || !used.Add(a) || !used.Add(b))
-                    throw new ArgumentException("pairedReadIndices must not use a read twice when bayesHammer is true.", nameof(pairedReadIndices));
+                var pairList = lib.Pairs ?? Enumerable.Range(0, all.Length / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
+                foreach (var (a, b) in pairList)
+                {
+                    if (a < 0 || b < 0 || a >= all.Length || b >= all.Length)
+                        throw new ArgumentException("A library refers to a read that does not exist.", nameof(pairedReadIndices));
+                    if (a == b || !used.Add(a) || !used.Add(b))
+                        throw new ArgumentException("The libraries must not use a read twice when bayesHammer is true.", nameof(pairedReadIndices));
+                }
+
+                var leftIdx = pairList.Select(p => p.Item1).ToList();
+                var rightIdx = pairList.Select(p => p.Item2).ToList();
+                hammerLibraries.Add(new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(
+                    new global::Seqeron.Genomics.Alignment.BayesHammerLibrary(leftIdx.Select(i => all[i]).ToArray(), Quality(leftIdx), rightIdx.Select(i => all[i]).ToArray(), Quality(rightIdx)),
+                    lib with { Pairs = null }));
             }
 
-            string?[]? Quality(IEnumerable<int> idx) => qualities is null ? null : idx.Select(i => i < qualities.Length ? qualities[i] : null).ToArray();
-            var leftIdx = pairList.Select(p => p.Item1).ToList();
-            var rightIdx = pairList.Select(p => p.Item2).ToList();
             var singleIdx = Enumerable.Range(0, all.Length).Where(i => !used.Contains(i)).ToList();
-            return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrectedPaired(
-                leftIdx.Select(i => all[i]).ToArray(), Quality(leftIdx), rightIdx.Select(i => all[i]).ToArray(), Quality(rightIdx), kSizes,
-                library with { Pairs = null }, singleIdx.Select(i => all[i]).ToArray(), Quality(singleIdx), hammerOptions,
-                coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff));
+            if (singleIdx.Count > 0)
+                hammerLibraries.Add(new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(new global::Seqeron.Genomics.Alignment.BayesHammerLibrary(
+                    Array.Empty<string>(), null, Array.Empty<string>(), null, singleIdx.Select(i => all[i]).ToArray(), Quality(singleIdx))));
+            return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrectedLibraries(
+                hammerLibraries, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff));
         }
 
         return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(

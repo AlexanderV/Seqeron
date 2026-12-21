@@ -47,7 +47,8 @@ public class SequenceAssembler_AdapterTrimmingLinked_Tests
             Func<IReadOnlyList<AdapterTrimmedRead>> run = () => TrimAdapters(new[] { c.GetProperty("read").GetString()! }, build(),
                 o.GetProperty("errorRate").GetDouble(), o.GetProperty("minOverlap").GetInt32(), o.GetProperty("times").GetInt32(),
                 o.GetProperty("indels").GetBoolean(), o.GetProperty("adapterWildcards").GetBoolean(), o.GetProperty("readWildcards").GetBoolean(),
-                ActionOf(o.GetProperty("action").GetString()!), o.GetProperty("revcomp").GetBoolean());
+                ActionOf(o.GetProperty("action").GetString()!), o.GetProperty("revcomp").GetBoolean(),
+                kmerHeuristic: false);   // plain-aligner transcription oracle; the real-binary class (Cutadapt44Real) covers cutadapt's k-mer pre-filter
             if (c.TryGetProperty("error", out _))
             {
                 Assert.Catch<ArgumentException>(() => run(), context);
