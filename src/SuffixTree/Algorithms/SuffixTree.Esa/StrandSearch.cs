@@ -137,7 +137,7 @@ public static partial class StrandSearch
         {
             Span<StrandHit> rest = hits[total..];
             int take = Math.Min(rest.Length, ChunkHits);
-            Span<long> positions = MemoryMarshal.Cast<StrandHit, long>(rest)[..take];
+            Span<long> positions = MemoryMarshal.Cast<StrandHit, long>(rest[..take])[..take];
             int got = index.Locate(searched, skip + total, positions);
             if (got > 0) Widen(positions[..got], rest[..got], strand, strand == Strand.Forward ? 0 : index.TextLength, length);
             total += got;
