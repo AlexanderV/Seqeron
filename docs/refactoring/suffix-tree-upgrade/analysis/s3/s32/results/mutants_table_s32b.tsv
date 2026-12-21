@@ -1,0 +1,23 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+E01	Strand.Reverse has the value 2 (the snapshot and the coordinates read 0 and 1)	Strand.cs	killed	1	no	TheFieldsAreWide_FromTheStart	36
+E02	Strand.Forward has the value 1	Strand.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheFieldsAreWide_FromTheStart (+17)	33
+E03	StrandMode.Both has the value 3	Strand.cs	killed	1	no	TheFieldsAreWide_FromTheStart	26
+E04	StrandMode.Reverse has the value 5	Strand.cs	killed	1	no	TheFieldsAreWide_FromTheStart	26
+S08	Locate: a negative skip is not refused	StrandSearch.cs	killed	1	no	ANegativeSkip_IsRefused_AlsoForAnAbsentPattern_AnEmptySpanWritesNothing_ASkipBeyondTheCountWritesNothing	25
+S17	Locate: the stack buffer is taken for any length (the pool is not used)	StrandSearch.cs	killed	1	no	run failed	15
+S18	LongCount: the stack buffer is taken for any length	StrandSearch.cs	killed	1	no	run failed	15
+S22	LocateStrand: the second chunk of a long page restarts at the skip	StrandSearch.cs	killed	1	no	ALongPagePastTheInternalChunk_IsOneCallsAnswer	18
+S23	LocateStrand: a full chunk ends the page (<= for <)	StrandSearch.cs	killed	1	no	ALongPagePastTheInternalChunk_IsOneCallsAnswer	19
+S24	LocateStrand: the reverse strand start reads a text length of 0	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+7)	22
+S25	LocateStrand: the reverse strand start reads a text length that is one short	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+7)	22
+S26	Widen: the forward hits are widened first to last (the position that is still to be read is overwritten)	StrandSearch.cs	killed	1	yes	EdgeCase_APalindrome_IsCountedTwice;ALongPagePastTheInternalChunk_IsOneCallsAnswer;EverySkipAndEverySpanLength_EqualsOneCall("ACGTACGTTACGACGTAACGTT","ACG") (+10)	24
+S27	Widen: the reverse hits are widened first to last	StrandSearch.cs	killed	1	yes	ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;ALongPagePastTheInternalChunk_IsOneCallsAnswer;EverySkipAndEverySpanLength_EqualsOneCall("ACGTACGTTACGACGTAACGTT","ACG") (+8)	22
+S28	Widen: the first forward hit is not widened (> 0 for >= 0)	StrandSearch.cs	killed	1	yes	TheExtensionMembers_CallOnTheInterface_AndOnTheTree;ALongPagePastTheInternalChunk_IsOneCallsAnswer;EverySkipAndEverySpanLength_EqualsOneCall("ACGTACGTTACGACGTAACGTT","ACG") (+10)	18
+S29	Widen: the first reverse hit is not widened	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+13)	19
+S30	Widen: the reverse coordinate n - (p + m) loses the length	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+6)	23
+S31	Widen: the reverse coordinate is off by one	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+7)	23
+S32	Widen: the reverse coordinate is the text position (the coordinate dropped)	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+7)	22
+S33	Widen: the hit has the length 0	StrandSearch.cs	killed	1	yes	TheExtensionMembers_CallOnTheInterface_AndOnTheTree;ALongPagePastTheInternalChunk_IsOneCallsAnswer;Locate_EqualsOracle_HitsStrandsAndCoordinates(False) (+4)	23
+S34	Widen: the branches are exchanged (the strand that is Forward gets the reverse numbers)	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+9)	19
+S35	Widen: the reverse hits are labelled Forward	StrandSearch.cs	killed	1	yes	KnownAnswers_OfAHit_AndOfAMatch;ReverseStrandPosition_AndForwardQueryStart_EqualTheOracle;TheExtensionMembers_CallOnTheInterface_AndOnTheTree (+9)	19
+S36	ReverseOf: the pooled array is used whole (its tail is read as letters of the pattern)	StrandSearch.cs	killed	1	no	APatternOfTwoMillionLetters_IsComplementedThroughThePool_NotOnTheStack	19
