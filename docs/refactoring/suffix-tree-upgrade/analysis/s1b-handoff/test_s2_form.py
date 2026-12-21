@@ -32,7 +32,7 @@ def sampler(rss=150.0, total=2_000_000_000, scratch=1_200_000_000, source='proc'
 def make_run(data, label='dna-n1000000', tag='', psi=True, kind='dna', n=N, structure_rc=0, verify_rc=0, sections_rc=0, queries_rc=0, engine_rc=0, libsais=False, fasta=False, plan=True, in_work=True, sections=None):
     r = os.path.join(data, 'runs', label)
     put(os.path.join(r, 'run.json'), json.dumps({'kind': kind, 'n': n, 'threads': 4, 'psi': psi, 'resume': False, 'fsync': True, 'tag': tag}))
-    put(os.path.join(r, 'run.s2.json'), json.dumps({'stage': 's2', 'profile': 'full' if psi else 'core', 'reader': 'yes', 'walk': 'auto', 'input_kind': 'fasta' if fasta else 'text',
+    put(os.path.join(r, 'run.s2.json'), json.dumps({'stage': 's2', 'profile': 'full' if psi else 'core', 'reader': 'yes', 'walk': 'auto', 'traverse64': 'yes', 'input_kind': 'fasta' if fasta else 'text',
                                                     'fasta': {'name': 'g.fa', 'bytes': 1_016_751, 'record_table': True} if fasta else None}))
     put(os.path.join(r, 'input.sums'), f'n={n}\nsha256={"ab" * 32}\ngenerator=test\n')
     put(os.path.join(r, 'container.sha256'), f'{"cd" * 32}  13267521\n')
@@ -56,7 +56,9 @@ def make_run(data, label='dna-n1000000', tag='', psi=True, kind='dna', n=N, stru
     rows = ['R\tengine\te_status\tok\t\tx', 'R\tengine\te_result\tPASS\t\tx', 'R\tengine\te_total\t1500\tqueries\tx', 'R\tengine\te_set_sha256\t' + 'ee' * 32 + '\t\tx', 'R\tengine\te_oracle_hits_total\t933\toccurrences\tx',
             'R\tengine\te_checks_total\t3000\tchecks\tx', 'R\tengine\te_mismatches_total\t0\tmismatches\tx', 'R\tengine\te_container\tn 1000000, POS_WIDTH 4, format minor 0, header node count 1622961, LRS depth 18 at rank 216576\t\tx',
             'R\tengine\te_traverse_status\tok\t\tx', 'R\tengine\te_traverse_nodes\t1622961\tnodes\tx', 'R\tengine\te_traverse_leaves\t1000001\tnodes\tx', 'R\tengine\te_traverse_depth\t18\tsymbols\tx',
-            'R\tengine\te_walk_mode\tfull\t\tx', 'R\tengine\te_walk_nodes\t1622961\tnodes\tx', 'R\tengine\te_walk_leaves\t1000001\tnodes\tx', 'R\tengine\te_walk_depth\t18\tsymbols\tx', 'R\tengine\te_walk_s\t0.25\ts\tx',
+            'R\tengine\te_traverse64_status\tok\t\tx', 'R\tengine\te_traverse64_nodes\t1622961\tnodes\tx', 'R\tengine\te_traverse64_leaves\t1000001\tnodes\tx', 'R\tengine\te_traverse64_depth\t18\tsymbols\tx',
+            'R\tengine\te_traverse64_edge_sum\t23456789\tsymbols\tx', 'R\tengine\te_traverse64_s\t0.5\ts\tx',
+            'R\tengine\te_walk_mode\tfull\t\tx', 'R\tengine\te_walk_nodes\t1622961\tnodes\tx', 'R\tengine\te_walk_leaves\t1000001\tnodes\tx', 'R\tengine\te_walk_depth\t18\tsymbols\tx', 'R\tengine\te_walk_edge_sum\t23456789\tsymbols\tx', 'R\tengine\te_walk_s\t0.25\ts\tx',
             'R\tengine\te_lrs_length\t18\tsymbols\tx', 'R\tengine\te_lrs_header_depth\t18\tsymbols\tx', 'R\tengine\te_seconds\t0.7\ts\tx', 'R\tengine\te_rssanon_peak_mb\t33.5\tMB\tx', 'R\tengine\te_support_SuffixLink\tDegraded\t\tx',
             'R\tengine\te_mismatch\tcount: query 3\t\tx']
     for op in ops:
@@ -176,12 +178,33 @@ class FormTests(unittest.TestCase):
         self.assertEqual(e['header_node_count'], 1622961)
         self.assertEqual(e['traverse'], {'status': 'ok', 'nodes': 1622961, 'leaves': 1000001, 'depth': 18})
         self.assertEqual((e['walk']['mode'], e['walk']['nodes'], e['walk']['leaves']), ('full', 1622961, 1000001))
+        # S2.18: the 64-bit traversal of the whole tree and the sum of the edges of the walk are read as the checker needs them
+        self.assertEqual({k: e['traverse64'][k] for k in ('status', 'nodes', 'leaves', 'depth', 'edge_sum', 'seconds')}, {'status': 'ok', 'nodes': 1622961, 'leaves': 1000001, 'depth': 18, 'edge_sum': 23456789, 'seconds': 0.5})
+        self.assertEqual(e['walk']['edge_sum'], 23456789)
         self.assertEqual(e['lrs'], {'length': '18', 'header_depth': 18})
         self.assertEqual(e['set_sha256'], 'ee' * 32)
         self.assertEqual(e['support'], {'SuffixLink': 'Degraded'})
         self.assertEqual(e['independent']['rssanon_peak_mb'], 420.0)
         self.assertEqual(e['own_rssanon_peak_mb'], 33.5)
         self.assertEqual(e['first_mismatch'], 'x')
+
+    def test_the_64_bit_traversal_that_the_run_switched_off_or_that_was_refused_is_told_with_its_note(self):
+        r = make_run(self.data)
+        rows = open(os.path.join(r, 'engine.out')).read().splitlines()
+        rows = [x for x in rows if '\te_traverse64_' not in x] + ['R\tengine\te_traverse64_status\tskipped\t\t--traverse64 no', 'R\tengine\te_traverse64_s\t0.0\ts\tx']
+        put(os.path.join(r, 'engine.out'), '\n'.join(rows) + '\n')
+        put(os.path.join(r, 'run.s2.json'), json.dumps({'stage': 's2', 'profile': 'full', 'reader': 'yes', 'walk': 'auto', 'traverse64': 'no', 'input_kind': 'text', 'fasta': None}))
+        run = self.run_of()
+        self.assertEqual(run['traverse64_requested'], 'no')
+        self.assertEqual((run['engine']['traverse64']['status'], run['engine']['traverse64']['nodes'], run['engine']['traverse64']['note']), ('skipped', None, '--traverse64 no'))
+        rows = [x for x in rows if '\te_traverse64_' not in x] + ['R\tengine\te_traverse64_status\trefused\t\tthe traversal of this tree needs more than 16777216 open levels']
+        put(os.path.join(r, 'engine.out'), '\n'.join(rows) + '\n')
+        self.assertIn('16777216 open levels', self.run_of()['engine']['traverse64']['note'])
+
+    def test_a_run_that_does_not_say_whether_it_asked_for_the_64_bit_traversal_asked_for_it(self):
+        r = make_run(self.data)
+        put(os.path.join(r, 'run.s2.json'), json.dumps({'stage': 's2', 'profile': 'full', 'reader': 'yes', 'walk': 'auto', 'input_kind': 'text', 'fasta': None}))
+        self.assertEqual(self.run_of()['traverse64_requested'], 'yes')
 
     def test_an_engine_step_that_was_not_run(self):
         r = make_run(self.data)

@@ -18,7 +18,7 @@ The cluster half of MUMmer 4 promer (promer --nodelta, postpro -d): the mgaps cl
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L139](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L139)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L140](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L140)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md) section 6.7
 
 ## Input Schema
@@ -52,5 +52,5 @@ The cluster half of MUMmer 4 promer (promer --nodelta, postpro -d): the mgaps cl
 
 ## References
 
-- [GenomeAssemblyAnalyzer.FindPromerClusters](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L139)
+- [GenomeAssemblyAnalyzer.FindPromerClusters](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L140)
 - Sources: mummer4 `src/tigr/mgaps_main.cc`, `mgaps.hh`, `src/tigr/postpro.cc` (`flushSyntenys`); oracle `promer_oracle.py`.

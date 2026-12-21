@@ -1,0 +1,96 @@
+# attempt 1 of the 93 mutants of the S2 branches of s1b_check.py (run_mutants.py); killed = a unit test of test_s2_check.py or test_s1b_check.py failed, errored or timed out
+id	what	line	result	first failing test	seconds
+M01	C1: POS_WIDTH other than 4 is a fault	354	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	5.6
+M02	C1: PSI is required in a Full container	345	killed	test_s2_check.py: test_the_core_and_full_entries_are_kept_apart	6.6
+M03	C1: a Core container must not have PSI	352	killed	test_s2_check.py: test_the_core_and_full_entries_are_kept_apart	6.6
+M04	C1: a failed sections level is a fault	348	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	5.3
+M05	C1: sections not run is incomplete	341	killed	test_s2_check.py: test_sections_not_hashed_is_incomplete	6.2
+M06	S2: above 2^36 the structure level is not applicable	369	killed	test_s2_check.py: test_the_limit_of_the_structure_level_is_inclusive	6.3
+M07	S2: the scratch must be in --work	373	killed	test_s2_check.py: test_a_form_that_does_not_say_where_the_scratch_was_fails	6.6
+M08	S2: the scratch bound is inclusive	378	killed	test_s2_check.py: test_the_scratch_bound_is_inclusive	6.5
+M09	R3: a memory above the model is a warning	387	killed	test_s2_check.py: test_a_memory_exactly_at_the_model_is_no_warning	6.6
+M10	the scratch bound is 14 bytes above 2^32 - 4	332	killed	test_s2_check.py: test_the_scratch_bound_is_12_bytes_a_symbol_and_14_above_two_to_the_32_minus_4	6.5
+M11	the memory model has 100 MB of base	272	killed	test_s2_check.py: test_a_clean_s2_form_passes_and_says_s2	6.3
+M12	Q1: at least 500 queries	419	killed	test_s2_check.py: test_too_few_queries_fail	6.6
+M13	Q1: a query cut from the text that the oracle does not find	423	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	5.9
+M14	E1: at least 1500 queries	443	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	6.6
+M15	E1: every required operation was checked at least once	448	killed	test_s2_check.py: test_every_required_operation_must_have_been_checked	8.2
+M16	E1: an operation with a mismatch	450	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	5.6
+M17	E1: Traverse is refused when n + 1 does not fit an int	455	killed	test_s2_check.py: test_traverse_is_refused_exactly_when_n_plus_one_does_not_fit_an_int	8.0
+M18	E1: Traverse sees n + 1 leaves	459	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	6.9
+M19	E1: the walk finds n + 1 leaves	471	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	6.9
+M20	E1: the walk visits the header's number of nodes	469	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	6.9
+M21	E1: an LRS that is refused needs a depth above the longest string	522	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	9.3
+M22	E1: the two steps ran the same set	537	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	7.4
+M23	E1: the two oracles count the same occurrences	539	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	7.0
+M24	W1: a peak above the plan is a fault	559	killed	test_s2_check.py: test_a_pre_flight_that_under_counted_the_disk_fails	9.7
+M25	W2: reported from 5x10^8 symbols	563	killed	test_s2_check.py: test_everything_reported_can_be_absurd_and_the_result_is_still_pass	9.7
+M26	W2: a plan more than 25 % above the peak	563	killed	test_s2_check.py: test_a_plan_far_above_the_measurement_is_reported_from_5_to_the_8	8.6
+M27	I3: the container hash equals the reference	577	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	9.1
+M28	I3: the container size equals the reference	579	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	10.2
+M29	I3: the input text equals the reference	581	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	9.7
+M30	I3: every section hash equals the reference	584	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	10.5
+M31	I3: the libsais SA hash equals the reference	587	killed	test_s2_check.py: test_the_libsais_hash_of_the_run_is_compared_with_the_table	11.4
+M32	L1: an SA or LCP entry that differs is a fault	604	killed	test_s2_check.py: test_every_difference_is_a_fail	10.6
+M33	L1: the comparison covers n entries of both	602	killed	test_s2_check.py: test_every_difference_is_a_fail	11.4
+M34	L1: both hashes equal	606	killed	test_s2_check.py: test_every_difference_is_a_fail	11.0
+M35	F1: a container with a record table is format 1.1	630	killed	test_s2_check.py: test_a_clean_fasta_run_passes	9.4
+M36	F1: without a record table the format is 1.0	635	killed	test_s2_check.py: test_without_a_record_table_the_container_must_equal_the_twin_byte_for_byte	8.4
+M37	F1: the record table is requested unless the run says no	621	killed	test_s2_check.py: test_a_clean_fasta_run_passes	8.7
+M38	F1: the twin's DOCMAP is left out of the comparison	641	killed	test_s2_check.py: test_the_twin_every_section_but_docmap_must_equal	9.7
+M39	F1: without a record table the container equals the twin	645	killed	test_s2_check.py: test_without_a_record_table_the_container_must_equal_the_twin_byte_for_byte	10.1
+M40	PC1: below 0.97 over 30 or more processes is a warning	730	killed	test_s2_check.py: test_thirty_processes_are_enough_for_the_warning_and_twenty_nine_are_not	11.6
+M41	Q1: a switched-off query set is not applicable	413	killed	test_s2_check.py: test_a_query_step_whose_status_is_there_is_judged_as_before	12.5
+M42	Q1: a query set that was asked for and did not run is incomplete	415	killed	test_s2_check.py: test_a_query_step_whose_status_is_there_is_judged_as_before	10.8
+M43	Q1: not_run without a form of queries is the only switch	412	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	9.1
+M44	E1: Traverse or a full walk need the header node count (a form without it fails)	518	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	7.9
+M45	E1: Traverse that ran needs the header node count	518	killed	test_s2_check.py: test_a_form_without_the_header_node_count_fails_where_traverse_or_the_walk_compare_with_it	12.1
+M46	E1: a full walk needs the header node count	518	killed	test_s2_check.py: test_a_form_without_the_header_node_count_fails_where_traverse_or_the_walk_compare_with_it	15.3
+M47	E1: a header node count that is not a number is missing	518	killed	test_s2_check.py: test_a_form_without_the_header_node_count_fails_where_traverse_or_the_walk_compare_with_it	12.7
+M48	E1: an lrs object needs its length and its header depth	520	killed	test_s2_check.py: test_an_lrs_object_without_its_length_or_its_header_depth_fails	11.0
+M49	E1: an lrs object with a length is not missing	520	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	9.4
+M50	E1: the S1 query step that ran is compared with the engine	527	killed	test_s2_check.py: test_a_query_step_that_ran_without_the_hash_of_its_set_or_its_hit_total_fails	10.7
+M51	E1: the S1 query step must have recorded the hash of its set	529	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	9.7
+M52	E1: the S1 query step must have recorded the occurrences of its oracle	531	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	9.8
+M53	E1: the occurrence total must be a number	531	killed	test_s2_check.py: test_a_query_step_that_ran_without_the_hash_of_its_set_or_its_hit_total_fails	13.3
+M54	E1: a switched-off query set is said so on the engine line	533	killed	test_s2_check.py: test_the_two_oracles_are_not_compared_where_the_query_set_was_switched_off_and_the_line_says_so	12.7
+M55	E1: a query step that did not run is said so on the engine line	535	killed	test_s2_check.py: test_where_the_query_set_was_asked_for_and_did_not_run_the_run_is_incomplete_and_the_engine_line_says_what_was_not_compared	11.9
+M56	Q1: a query step without a status cannot be told to have run	408	killed	test_s2_check.py: test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too	10.5
+M57	E1: a query step without a status cannot be compared with the engine	525	killed	test_s2_check.py: test_a_query_step_without_its_status_fails_naming_the_field_also_when_the_hash_of_its_set_is_gone_too	8.8
+M58	R4: only a run with Resume on is judged	662	killed	test_s2_check.py: test_a_form_whose_resumed_attempt_lacks_what_the_resume_reports_fails_naming_the_field	7.6
+M59	R4: a run of one attempt has nothing to report	662	killed	test_s2_check.py: test_a_run_of_one_attempt_or_without_resume_has_no_such_line	8.3
+M60	R4: the attempts after the first are judged, not the first	665	killed	test_s2_check.py: test_an_attempt_that_ended_before_it_could_report_is_not_judged_and_the_one_that_finished_is	7.4
+M61	R4: an attempt that reports no state_found is a fault	671	killed	test_s2_check.py: test_a_form_whose_resumed_attempt_lacks_what_the_resume_reports_fails_naming_the_field	8.6
+M62	R4: an attempt that reports no skipped list is a fault	674	killed	test_s2_check.py: test_a_form_whose_resumed_attempt_lacks_what_the_resume_reports_fails_naming_the_field	10.6
+M63	R4: a stage that the builder has no name for is a fault	678	killed	test_s2_check.py: test_a_kept_stage_that_the_builder_has_no_name_for_fails	9.3
+M64	R4: the kept stages are in the order of the build	681	killed	test_s2_check.py: test_a_kept_stage_that_the_builder_has_no_name_for_fails	8.7
+M65	R4: an attempt that found no state cannot have kept a stage	683	killed	test_s2_check.py: test_a_kept_stage_that_the_builder_has_no_name_for_fails	7.7
+M66	R4: a fault is a FAIL	692	killed	test_s2_check.py: test_a_form_whose_resumed_attempt_lacks_what_the_resume_reports_fails_naming_the_field	6.8
+M67	R4: ranks are a stage that a build may keep	653	killed	test_s2_check.py: test_every_stage_that_a_build_records_is_a_name_that_may_be_kept	6.8
+M68	R4: psi is a stage that a build may keep	653	killed	test_s2_check.py: test_every_stage_that_a_build_records_is_a_name_that_may_be_kept	7.1
+M69	R4: the stages are named in the order of the build	653	killed	test_s2_check.py: test_every_attempt_after_the_first_is_judged	8.0
+M70	R4: the line says what an attempt kept	687	killed	test_s2_check.py: test_a_resumed_attempt_that_reports_what_it_found_and_kept_passes_and_says_so	7.3
+M71	R4: a state that was found and kept nothing is said so	690	killed	test_s2_check.py: test_a_state_that_was_found_and_could_not_be_used_keeps_nothing_and_passes	6.8
+M72	R4: an attempt that ended before it reported is not judged	666	killed	test_s2_check.py: test_a_form_whose_resumed_attempt_lacks_what_the_resume_reports_fails_naming_the_field	6.5
+M73	R4: an attempt that ended early is said so	668	killed	test_s2_check.py: test_an_attempt_that_ended_before_it_could_report_is_not_judged_and_the_one_that_finished_is	7.6
+M74	E1: a 64-bit traversal that is ok needs its counts in the form	485	killed	test_s2_check.py: test_a_64_bit_traversal_that_is_ok_must_have_every_count_in_the_form	5.1
+M75	E1: the 64-bit traversal needs the edge sum too	484	killed	test_s2_check.py: test_a_64_bit_traversal_that_is_ok_must_have_every_count_in_the_form	7.1
+M76	E1: the 64-bit traversal sees n + 1 leaves	488	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	5.3
+M77	E1: the 64-bit traversal sees the header's number of nodes	492	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	5.0
+M78	E1: the 64-bit traversal needs the header node count	490	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	5.3
+M79	E1: the deepest node of the 64-bit traversal is the header's LRS depth	496	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	6.4
+M80	E1: the 64-bit traversal needs the header LRS depth	494	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	6.0
+M81	E1: the 64-bit and the 32-bit traversal agree where both ran	498	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	6.0
+M82	E1: the 32-bit comparison is made where Traverse ran, not where it was skipped	498	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	9.4
+M83	E1: the full walk is compared with the 64-bit traversal	503	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	7.6
+M84	E1: the comparison with the walk includes the edge sum	503	killed	test_s2_check.py: test_the_64_bit_traversal_and_the_full_walk_must_agree_in_everything_they_count	11.2
+M85	E1: a full walk needs its edge sum in the form	501	killed	test_s2_check.py: test_a_clean_form_passes_with_the_64_bit_traversal_and_says_so	9.1
+M86	E1: a refusal of the 64-bit traversal needs a tree as deep as its stack	506	killed	test_s2_check.py: test_a_refusal_of_the_64_bit_traversal_is_accepted_only_for_a_tree_deeper_than_its_stack	10.5
+M87	E1: the stack of the 64-bit traversal is 2^24 frames	267	killed	test_s2_check.py: test_a_refusal_of_the_64_bit_traversal_is_accepted_only_for_a_tree_deeper_than_its_stack	8.5
+M88	E1: the refusal rule is one less than the stack	506	killed	test_s2_check.py: test_a_refusal_of_the_64_bit_traversal_is_accepted_only_for_a_tree_deeper_than_its_stack	10.4
+M89	E1: a skip of the 64-bit traversal needs the run's request	511	killed	test_s2_check.py: test_a_skip_of_the_64_bit_traversal_is_accepted_only_when_the_run_asked_for_it	9.4
+M90	E1: a status that is neither ok, refused nor skipped is a fault	515	killed	test_s2_check.py: test_a_form_without_the_64_bit_traversal_fails_naming_it	9.0
+M91	E1: a refusal is said on the engine line	509	killed	test_s2_check.py: test_a_refusal_of_the_64_bit_traversal_is_accepted_only_for_a_tree_deeper_than_its_stack	11.1
+M92	E1: a skip that the run asked for is said on the engine line	514	killed	test_s2_check.py: test_a_skip_of_the_64_bit_traversal_is_accepted_only_when_the_run_asked_for_it	12.0
+M93	E1: a 64-bit traversal that is ok needs the header node count where the full walk does	518	killed	test_s2_check.py: test_a_form_without_the_header_node_count_fails_where_traverse_or_the_walk_compare_with_it	11.9
+# 93 mutants, 93 killed, 0 survived

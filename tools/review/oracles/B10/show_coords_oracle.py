@@ -5,8 +5,7 @@ A transcription of the C++ text read via curl (nothing downloaded was compiled o
 the expected stdout is computed here. Float arithmetic follows C (every float operation rounded to binary32, double expressions rounded to float on
 assignment), printf formats come from Python's %-operator (exact binary value, round-half-even), rand()/srand() are the libc ones (ctypes).
 
-std::sort: unstable in C++; the generator keeps every sorted range <= 16 elements when keys may tie (libstdc++ then runs a stable insertion sort) and
-uses unique keys otherwise, so Python's stable sort is the oracle.
+std::sort: libstdc++ introsort (libstdcxx_sort.std_sort), so ties order as in a gcc build at any size.
 
 usage: show_coords_oracle.py <out.jsonl> <seed> <sw_alignscore.hh> <translate.hh>
 """
@@ -14,7 +13,11 @@ import ctypes
 import json
 import random
 import struct
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from libstdcxx_sort import std_sort  # noqa: E402
 
 LIBC = ctypes.CDLL(None)
 LIBC.srand.argtypes = [ctypes.c_uint]
@@ -177,9 +180,9 @@ def show_coords(text, opt, date='Jan 01 2000'):
     if isLAS:
         flag_las(stats, isWLAS)
     if isSortByReference:
-        stats.sort(key=lambda s: (s.IdA.encode(), s.sA, s.IdB.encode(), s.sB))
+        std_sort(stats, lambda x, y: (x.IdA.encode(), x.sA, x.IdB.encode(), x.sB) < (y.IdA.encode(), y.sA, y.IdB.encode(), y.sB))
     elif isSortByQuery:
-        stats.sort(key=lambda s: (s.IdB.encode(), s.sB, s.IdA.encode(), s.sA))
+        std_sort(stats, lambda x, y: (x.IdB.encode(), x.sB, x.IdA.encode(), x.sA) < (y.IdB.encode(), y.sB, y.IdA.encode(), y.sA))
     if isShowWarnings:
         gen_warnings(stats)
     if isAnnotateOverlaps:
@@ -304,7 +307,9 @@ def simplify(stats, isBrief, isKnockout):
             if isBrief:
                 e.FrameA = e.FrameB = 1
             sep += 1
-        stats[sp:sep] = sorted(stats[sp:sep], key=lambda s: s.sA)  # stable == insertion sort of <= 16 elements
+        part = stats[sp:sep]
+        std_sort(part, lambda x, y: x.sA < y.sA)
+        stats[sp:sep] = part
         while sp < sep:
             p = stats[sp]
             if p.sA >= 0:
@@ -379,7 +384,7 @@ def flag_las(stats, isWLAS):
             a.wpoint = False
             a.asi = e
             las.append(a)
-        las.sort(key=lambda x: x.asi.sA)
+        std_sort(las, lambda x, y: x.asi.sA < y.asi.sA)
         n = len(las)
         for i in range(n):
             for j in range(i):

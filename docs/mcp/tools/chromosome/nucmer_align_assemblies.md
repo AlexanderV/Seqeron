@@ -14,11 +14,11 @@ MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): 
 
 ## Description
 
-Per query record, the clusters of every reference record are sorted by their first reference start and extended as `merge_syntenys::extendClusters`: consecutive matches of a cluster are joined by MUMmer's anti-diagonal affine-gap aligner (match +3, mismatch -7, gap open -10, extend -7, break length `-b` 200, nodes more than 3*`-b` below the best are trimmed); each cluster end is extended towards the closest/best neighbouring cluster or as far as the score allows (`optimize = false` = `--nooptimize`: stop at the sequence end); alignments reaching a neighbour are fused; shadowed clusters are removed (`simplify = false` = `--nosimplify`). Error counts come from `parseDelta`. Coordinates are 1-based inclusive, `queryStart > queryEnd` = reverse strand; `identity` = (total - errors)/total*100 with total = |referenceEnd - referenceStart| + 1 + number of negative deltas. Non-ACGT symbols never seed anchors; `--maxmatch` is not offered. Port of mummer4/mummer `src/tigr/postnuc.cc`, `sw_align.cc`, `delta.cc`, `delta-filter.cc` (Marcais et al. 2018, PLoS Comput Biol 14:e1005944).
+Per query record, the clusters of every reference record are sorted by their first reference start (libstdc++ `std::sort`, so equal starts order as in the binary; verified against real MUMmer 3.23) and extended as `merge_syntenys::extendClusters`: consecutive matches of a cluster are joined by MUMmer's anti-diagonal affine-gap aligner (match +3, mismatch -7, gap open -10, extend -7, break length `-b` 200, nodes more than 3*`-b` below the best are trimmed); each cluster end is extended towards the closest/best neighbouring cluster or as far as the score allows (`optimize = false` = `--nooptimize`: stop at the sequence end); alignments reaching a neighbour are fused; shadowed clusters are removed (`simplify = false` = `--nosimplify`). Error counts come from `parseDelta`. Coordinates are 1-based inclusive, `queryStart > queryEnd` = reverse strand; `identity` = (total - errors)/total*100 with total = |referenceEnd - referenceStart| + 1 + number of negative deltas. Non-ACGT symbols never seed anchors; `--maxmatch` is not offered. Port of mummer4/mummer `src/tigr/postnuc.cc`, `sw_align.cc`, `delta.cc`, `delta-filter.cc` (Marcais et al. 2018, PLoS Comput Biol 14:e1005944).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L157](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L157)
+- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L159](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L159)
 - Algorithm doc: [Assembly_Comparison.md](../../algorithms/Assembly/Assembly_Comparison.md) section 6.4
 
 ## Input Schema
@@ -66,5 +66,5 @@ Per query record, the clusters of every reference record are sorted by their fir
 
 ## References
 
-- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L157)
+- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L159)
 - [find_syntenic_blocks_assemblies](find_syntenic_blocks_assemblies.md)

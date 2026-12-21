@@ -209,7 +209,7 @@ def environment_section(data):
 
 # ---- S2.16 begin: the S2 part of the form -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 FORM_VERSION_S2 = 2
-ENGINE_OPS = ['open', 'oracle', 'count', 'exists', 'locate', 'paging', 'enumerate', 'int32', 'lrs', 'descent', 'parent_child', 'suffix_link', 'suffixat', 'lcpat', 'rankof', 'lcp', 'lca', 'traverse', 'walk']
+ENGINE_OPS = ['open', 'oracle', 'count', 'exists', 'locate', 'paging', 'enumerate', 'int32', 'lrs', 'descent', 'parent_child', 'suffix_link', 'suffixat', 'lcpat', 'rankof', 'lcp', 'lca', 'traverse', 'traverse64', 'walk']
 
 
 def sections_section(runroot):
@@ -268,7 +268,10 @@ def engine_section(runroot):
             'set_sha256': (r.get('e_set_sha256') or ('',))[0], 'oracle_hits_total': value(r, 'e_oracle_hits_total', int), 'checks_total': value(r, 'e_checks_total', int), 'mismatches_total': value(r, 'e_mismatches_total', int),
             'ops': ops, 'support': support, 'header_node_count': num(m.group(1), int) if m else None,
             'traverse': {'status': (r.get('e_traverse_status') or ('missing',))[0], 'nodes': value(r, 'e_traverse_nodes', int), 'leaves': value(r, 'e_traverse_leaves', int), 'depth': value(r, 'e_traverse_depth', int)},
-            'walk': {'mode': (r.get('e_walk_mode') or ('missing',))[0], 'nodes': value(r, 'e_walk_nodes', int), 'leaves': value(r, 'e_walk_leaves', int), 'depth': value(r, 'e_walk_depth', int), 'seconds': value(r, 'e_walk_s')},
+            # S2.18: the whole tree in one call at 64 bits (EsaSuffixTree.TraverseLong), whatever the size; the message of a refusal is in the notes of the status row
+            'traverse64': {'status': (r.get('e_traverse64_status') or ('missing',))[0], 'nodes': value(r, 'e_traverse64_nodes', int), 'leaves': value(r, 'e_traverse64_leaves', int), 'depth': value(r, 'e_traverse64_depth', int),
+                           'edge_sum': value(r, 'e_traverse64_edge_sum', int), 'seconds': value(r, 'e_traverse64_s'), 'note': (r.get('e_traverse64_status') or ('', '', ''))[2]},
+            'walk': {'mode': (r.get('e_walk_mode') or ('missing',))[0], 'nodes': value(r, 'e_walk_nodes', int), 'leaves': value(r, 'e_walk_leaves', int), 'depth': value(r, 'e_walk_depth', int), 'edge_sum': value(r, 'e_walk_edge_sum', int), 'seconds': value(r, 'e_walk_s')},
             'lrs': {'length': (r.get('e_lrs_length') or ('missing',))[0], 'header_depth': value(r, 'e_lrs_header_depth', int)},
             'seconds': value(r, 'e_seconds'), 'own_rssanon_peak_mb': value(r, 'e_rssanon_peak_mb'), 'independent': sampler_numbers(runroot, 'engine'), 'first_mismatch': mism[0][2] if mism else None}
 
@@ -325,6 +328,7 @@ def s2_extend(run, runroot, meta):
     run['profile'] = s2.get('profile') or ('full' if meta.get('psi', True) else 'core')
     run['reader'] = s2.get('reader', 'yes')
     run['queries_requested'] = s2.get('queries', 'yes') != 'no'
+    run['traverse64_requested'] = s2.get('traverse64', 'yes')   # S2.18: 'no' is the only way for the engine step to skip the 64-bit traversal, and the checker accepts a skip for nothing else
     run['input_kind'] = s2.get('input_kind', 'text')
     run['sections'] = sections_section(runroot)
     run['structure'] = structure_s2(runroot, run.get('structure') or {'status': 'not_run'})

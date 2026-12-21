@@ -1,0 +1,12 @@
+# S2.18 row T11, the first run (after the first production change; attempt 1): the Release build with the repository's own analyzers (TreatWarningsAsErrors, AnalysisLevel latest-all, SonarAnalyzer), no -p:RunAnalyzers=false
+# head: the working tree of the first production commit of the package (the files WideTraversal.cs, ISuffixTreeLongVisitor.cs, EsaIndex.TraverseLong.cs, PosSource.cs, SaView.cs, EsaSuffixTree.Diagnostics.cs and the tests)
+## dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:27.18
+## dotnet build apps/SuffixTree.Esa.Bench/SuffixTree.Esa.Bench.csproj -c Release
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.06

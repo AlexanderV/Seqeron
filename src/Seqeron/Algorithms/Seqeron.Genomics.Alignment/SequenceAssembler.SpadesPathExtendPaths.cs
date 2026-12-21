@@ -44,13 +44,7 @@ public static partial class SequenceAssembler
             public static string ConjVertex(string v) => ReverseComplement(v);
             public IEnumerable<int> CanonicalEdges() => Edges.Where(e => e <= Conj(e));
             public List<int> EdgesBetween(string u, string v) => Outgoing(u).Where(e => End(e) == v).ToList();
-            private static string ReverseComplement(string s)
-            {
-                var c = new char[s.Length];
-                for (int i = 0; i < s.Length; i++)
-                    c[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => 'N' };
-                return new string(c);
-            }
+            private static string ReverseComplement(string s) => SequenceExtensions.ReverseComplementAcgt(s, 'N');
         }
 
         /// <summary><c>path_extend::Gap</c>: distance, nucleotides trimmed from the previous / current edge, finality flag, optional filling sequence.</summary>
@@ -190,13 +184,7 @@ public static partial class SequenceAssembler
             void IPathListener.FrontRemoved(int e, PePath p) { }
             void IPathListener.BackRemoved(int e, PePath p) => PopFront();
 
-            private static string Rc(string s)
-            {
-                var c = new char[s.Length];
-                for (int i = 0; i < s.Length; i++)
-                    c[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => 'N' };
-                return new string(c);
-            }
+            private static string Rc(string s) => SequenceExtensions.ReverseComplementAcgt(s, 'N');
 
             public int FindFirst(int e) => Edges.IndexOf(e);
             public int FindLast(int e) => Edges.LastIndexOf(e);

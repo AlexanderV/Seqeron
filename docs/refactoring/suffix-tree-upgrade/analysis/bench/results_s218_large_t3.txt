@@ -1,0 +1,22 @@
+# S2.18 row T3: the 64-bit traversal over the generated sections of the closed forms (category LargeTraverse, explicit; TraverseGeneratedLargeTests; no build, no container). Every cell: the traversal equals the closed form (nodes, leaves, internal nodes with the root, the deepest internal node = the LRS depth, enters = exits = nodes - 1) and the walk by the children of the long navigator over the same readers (nodes, leaves, internal, deepest, the sum of all edge lengths): the test passed
+# machine: 4 vCPU, 15 GB; the cells ran two at a time, not timed rows. The walk lines say the walk's own peak stack (2 entries for a^n: the pending siblings)
+T3 a^2147483658: traversal 4,294,967,317 nodes, 2,147,483,659 leaves, 2,147,483,658 internal, deepest 2,147,483,657, edge sum 4,294,967,317, peak open frames 1, ranks scanned 2,147,483,658, 80 s
+T3 a^2147483658: walk by the children 4,294,967,317 nodes, 2,147,483,659 leaves, 2,147,483,658 internal, deepest 2,147,483,657, edge sum 4,294,967,317, peak stack 2, 68 s
+LARGE-REPORT test=PowerOfA_AtTwoTo31Plus10 outcome=Passed seconds=148.05 rss_anon_start_mb=117.2 rss_anon_peak_mb=187.8 disk_mb=0.00 nominal_gb=0.00
+exit 0 seconds 151
+
+T3 a^4294967306: traversal 8,589,934,613 nodes, 4,294,967,307 leaves, 4,294,967,306 internal, deepest 4,294,967,305, edge sum 8,589,934,613, peak open frames 1, ranks scanned 4,294,967,306, 159 s
+T3 a^4294967306: walk by the children 8,589,934,613 nodes, 4,294,967,307 leaves, 4,294,967,306 internal, deepest 4,294,967,305, edge sum 8,589,934,613, peak stack 2, 133 s
+LARGE-REPORT test=PowerOfA_AtTwoTo32Plus10 outcome=Passed seconds=291.87 rss_anon_start_mb=120.0 rss_anon_peak_mb=197.6 disk_mb=0.00 nominal_gb=0.00
+exit 0 seconds 295
+
+T3 (ab)^1073741829: traversal 4,294,967,316 nodes, 2,147,483,659 leaves, 2,147,483,657 internal, deepest 2,147,483,656, edge sum 6,442,450,974, peak open frames 2, ranks scanned 2,147,483,658, 212 s
+T3 (ab)^1073741829: walk by the children 4,294,967,316 nodes, 2,147,483,659 leaves, 2,147,483,657 internal, deepest 2,147,483,656, edge sum 6,442,450,974, peak stack 3, 182 s
+LARGE-REPORT test=AbRepeat_AtTwoTo31Plus10 outcome=Passed seconds=393.54 rss_anon_start_mb=118.0 rss_anon_peak_mb=200.9 disk_mb=0.00 nominal_gb=0.00
+exit 0 seconds 396
+
+T3 (a^1000 b)* n=2147483658: traversal 4,294,966,996 nodes, 2,147,483,659 leaves, 2,147,483,337 internal, deepest 2,147,482,657, edge sum 2,151,777,625,317, peak open frames 1001, ranks scanned 4,290,676,320, 209 s
+T3 (a^1000 b)* n=2147483658: walk by the children 4,294,966,996 nodes, 2,147,483,659 leaves, 2,147,483,337 internal, deepest 2,147,482,657, edge sum 2,151,777,625,317, peak stack 1002, 181 s
+LARGE-REPORT test=PeriodicA1000B_AtTwoTo31Plus10 outcome=Passed seconds=389.63 rss_anon_start_mb=117.3 rss_anon_peak_mb=196.2 disk_mb=0.00 nominal_gb=0.00
+exit 0 seconds 391
+

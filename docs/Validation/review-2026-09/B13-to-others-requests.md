@@ -11,7 +11,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 
 ## To B12 (RNA structure) — `Analysis/RnaSecondaryStructure*.cs`
 
-1. **Public all-window MFE read-out (performance, ~60×).** B13's default pre-miRNA detector `MiRnaAnalyzer.FindPreMiRnaHairpins` (`MiRnaAnalyzer.cs` ~2563,
+1. **[DONE 2026-12-20: B12 F39 `CalculateWindowMfe`, consumed by B13 F51]** **Public all-window MFE read-out (performance, ~60×).** B13's default pre-miRNA detector `MiRnaAnalyzer.FindPreMiRnaHairpins` (`MiRnaAnalyzer.cs` ~2563,
    `FindPreMiRnaHairpinsByMfe` ~2772) folds every window of length `minLen..maxLen` starting at each position independently with
    `CalculateMfeStructure` (≈ 20 ms per 55–120-nt window; ~3000 windows ≈ 1 min for a 150-nt input even with PLINQ at `:2793`).
    The MFE of every window starting at `i` is a read-out of ONE O(W³) fill of the Zuker V/WM tables for `[i, i+Wmax)` (the tables of the shorter windows
@@ -21,7 +21,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
    Acceptance: exact equality with the per-window canonical fold on ≥ 1000 random windows (incl. windows at both ends, N/T input) and ViennaRNA `RNA.fold` on the same
    windows within the existing RNA-STRUCT-001 tolerance; speed-up measured. B13 then replaces the per-window loop (and drops PLINQ, keeping `useConsecutiveScreen` as a
    documented option); B13 follow-up WP is prepared (see B13.md "Resume plan").
-2. **Public positional interior/bulge loop evaluator (removes the last duplicated logic in B13).** `MiRnaAnalyzer.DuplexLoopEnergy` (`MiRnaAnalyzer.cs:610`, used at `:576` and `:742`)
+2. **[DONE 2026-12-20: B12 WP-I `CalculateLoopEnergy`, consumed by B13 F51]** **Public positional interior/bulge loop evaluator (removes the last duplicated logic in B13).** `MiRnaAnalyzer.DuplexLoopEnergy` (`MiRnaAnalyzer.cs:610`, used at `:576` and `:742`)
    evaluates a loop between two helix pairs of a two-strand duplex through the public char-based kernels (`CalculateInternalLoopEnergy`, `CalculateBulgeLoopEnergy`) and carries a
    4-line copy of the NNDB 1-nt-bulge state count (degeneracy: number of identical bases next to the bulged base) that `TurnerModel.InteriorTerm` (`RnaSecondaryStructure.cs:~1352`) also contains.
    Request: expose the state count (e.g. make `CalculateBulgeLoopEnergy`'s `numStates` optional: `null` = derive from the neighbouring bases, as the MFE recursion does) or a public

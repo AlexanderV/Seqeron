@@ -282,7 +282,7 @@ public static partial class GenomeAssemblyAnalyzer
             foreach (var rec in selected)
             {
                 string geneId = $"{rec.QueryName}|{rec.ContigId}:{rec.TargetStart}-{rec.TargetEnd}|{rec.Strand}";
-                string aa = rec.Translation.ToUpperInvariant();
+                string aa = SequenceCase.ToUpperAscii(rec.Translation);
                 if (aa.Length > BuscoMiniprotMaxProteinLength) aa = aa[..BuscoMiniprotMaxProteinLength];
                 int stop = stopSource == BuscoStopCodonSource.BuscoColumn17 ? rec.DistStart : rec.StopCodons;
                 genes.Add(new BuscoMiniprotGene(geneId, busco, rec.QueryName, rec.ContigId, rec.TargetStart, rec.TargetEnd, rec.Strand, rec.Cds, aa,

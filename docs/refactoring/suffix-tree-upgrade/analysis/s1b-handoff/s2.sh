@@ -21,7 +21,7 @@
 #   s2.sh filelist                                   the offline check of the image's file list with the static closure of the published projects, as the wrapper's filelist does (needs the repository checkout)
 #   s2.sh tests <set>... | form | check | status | clean   as s1b.sh (form and check read the S2 runs)
 # options (anywhere): --data DIR  --kind K (genome)  --n N (decimal suffixes k m g)  --profile full|core (full)  --tag T  --resume auto|on|off (auto: on from 10^9)  --threads T (4)  --fsync true|false (true)  --reader yes|no (yes)
-#   --queries yes|no (yes)  --walk auto|full|sample|none (auto)  --walk-limit NODES (10^9)  --rebuild  --kill-after SECONDS  --dry-run  --force-disk  --interval-ms MS (sampler, 100)  --keep-text  --input-fasta FILE  --twin auto|yes|no  --procs N
+#   --queries yes|no (yes)  --walk auto|full|sample|none (auto)  --walk-limit NODES (10^9)  --traverse64 yes|no (yes: the 64-bit traversal of the whole tree in the engine step)  --rebuild  --kill-after SECONDS  --dry-run  --force-disk  --interval-ms MS (sampler, 100)  --keep-text  --input-fasta FILE  --twin auto|yes|no  --procs N
 # exit codes: 0 ok, 2 usage, 3 refused (pre-flight, disk), 4 a step failed, 5 (s2.sh fasta) the state of an interrupted build is not of this FASTA with these options: refused, nothing touched. The chain always ends with the form and the checker, also after a failure.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -34,7 +34,7 @@ BENCH=${S1B_BENCH:-/opt/s1b/bin/bench/SuffixTree.Esa.Bench.dll}
 EMPROTO=${S1B_EMPROTO:-/opt/s1b/bin/emproto/SuffixTree.EmProto.dll}
 ENGINE=${S2_ENGINE:-/opt/s1b/bin/enginegate/EngineGate.dll}
 SRC=${S1B_SRC:-/src}
-KIND=genome; N=; TAG=; PROFILE=full; RESUME=auto; THREADS=4; FSYNC=true; READER=yes; QUERIES=yes; WALK=auto; WALK_LIMIT=1000000000; REBUILD=0; KILL_AFTER=; DRY=0; FORCE_DISK=0; KEEP_TEXT=0
+KIND=genome; N=; TAG=; PROFILE=full; RESUME=auto; THREADS=4; FSYNC=true; READER=yes; QUERIES=yes; WALK=auto; WALK_LIMIT=1000000000; TRAVERSE64=yes; REBUILD=0; KILL_AFTER=; DRY=0; FORCE_DISK=0; KEEP_TEXT=0
 INTERVAL=${S1B_INTERVAL_MS:-100}; HEARTBEAT=${S1B_HEARTBEAT:-30}; FASTA=; RECORD_TABLE=true; TWIN=auto; PROCS=60; KINDS=dna,genome; PROFILES=full,core; OUT=; SOURCE=; FILTER=; POS=(); ALL=0; MERGE=0; CHECK_RUNS=()
 CMD=${1:-help}; [ $# -gt 0 ] && shift
 while [ $# -gt 0 ]; do
@@ -51,6 +51,7 @@ while [ $# -gt 0 ]; do
     --queries) QUERIES=$2; shift 2 ;;
     --walk) WALK=$2; shift 2 ;;
     --walk-limit) WALK_LIMIT=$2; shift 2 ;;
+    --traverse64) TRAVERSE64=$2; shift 2 ;;
     --interval-ms) INTERVAL=$2; shift 2 ;;
     --kill-after) KILL_AFTER=$2; shift 2 ;;
     --input-fasta) FASTA=$2; shift 2 ;;
@@ -102,7 +103,7 @@ write_s2_json() { # the S2 part of the run's description: the form reads it with
   mkdir -p "$RUN"
   local fa="null"
   [ -n "$FASTA" ] && fa=$(printf '{"name": "%s", "bytes": %s, "record_table": %s}' "$(json_escape "$(basename "$FASTA")")" "$(fsize "$FASTA")" "$RECORD_TABLE")
-  printf '{"stage": "s2", "profile": "%s", "reader": "%s", "queries": "%s", "walk": "%s", "input_kind": "%s", "fasta": %s}\n' "$PROFILE" "$READER" "$QUERIES" "$WALK" "$([ -n "$FASTA" ] && echo fasta || echo text)" "$fa" > "$RUN/run.s2.json"
+  printf '{"stage": "s2", "profile": "%s", "reader": "%s", "queries": "%s", "walk": "%s", "traverse64": "%s", "input_kind": "%s", "fasta": %s}\n' "$PROFILE" "$READER" "$QUERIES" "$WALK" "$TRAVERSE64" "$([ -n "$FASTA" ] && echo fasta || echo text)" "$fa" > "$RUN/run.s2.json"
 }
 
 # run_sampled NAME -- COMMAND...   runs a command under the independent sampler (RssAnon of the process and the disk of the work directory: the container and the scratch); the files are $RUN/NAME.{out,err,rc,series.tsv,sampler.json}
@@ -250,13 +251,13 @@ cmd_queries() {
 
 cmd_engine() {
   setup_run
-  step "the production engine over the long surface (OpenIndex): count, exists, locate with paging, Traverse, LRS, navigation, SuffixAt / LcpAt / Lcp / Lca against the oracle (walk $WALK)"
-  if [ "$DRY" = 1 ]; then echo "+ dotnet $ENGINE $WORK/out.sesa $TEXT --walk $WALK --walk-limit $WALK_LIMIT --label $LBL   (under s1b_sampler.py)"; return 0; fi
+  step "the production engine over the long surface (OpenIndex): count, exists, locate with paging, Traverse, TraverseLong (the whole tree at 64 bits), LRS, navigation, SuffixAt / LcpAt / Lcp / Lca against the oracle (walk $WALK, traverse64 $TRAVERSE64)"
+  if [ "$DRY" = 1 ]; then echo "+ dotnet $ENGINE $WORK/out.sesa $TEXT --walk $WALK --walk-limit $WALK_LIMIT --traverse64 $TRAVERSE64 --label $LBL   (under s1b_sampler.py)"; return 0; fi
   [ -f "$WORK/out.sesa" ] || die "no container for $LBL"
   [ -f "$ENGINE" ] || { echo "the engine program $ENGINE is not here" >&2; return 4; }
   local t0 rc; t0=$(now_s)
-  run_sampled engine -- dotnet "$ENGINE" "$WORK/out.sesa" "$TEXT" --walk "$WALK" --walk-limit "$WALK_LIMIT" --label "$LBL"; rc=$?
-  awk -F'\t' '$1 == "R" && $3 ~ /^e_(total|set_sha256|oracle_hits_total|open_s|lrs_length|lrs_header_depth|traverse_status|walk_mode|walk_nodes|walk_s|checks_total|mismatches_total|rssanon_peak_mb|seconds|result|mismatch)$/ { printf "  %-22s %s %s\n", $3, $4, substr($6, 1, 140) }' "$RUN/engine.out"
+  run_sampled engine -- dotnet "$ENGINE" "$WORK/out.sesa" "$TEXT" --walk "$WALK" --walk-limit "$WALK_LIMIT" --traverse64 "$TRAVERSE64" --label "$LBL"; rc=$?
+  awk -F'\t' '$1 == "R" && $3 ~ /^e_(total|set_sha256|oracle_hits_total|open_s|lrs_length|lrs_header_depth|traverse_status|traverse64_status|traverse64_nodes|traverse64_depth|traverse64_s|walk_mode|walk_nodes|walk_s|checks_total|mismatches_total|rssanon_peak_mb|seconds|result|mismatch)$/ { printf "  %-22s %s %s\n", $3, $4, substr($6, 1, 140) }' "$RUN/engine.out"
   echo "  exit code $rc in $(( $(now_s) - t0 )) s"
   [ "$rc" = 0 ] || { tail -3 "$RUN/engine.err" >&2; return 4; }
 }
@@ -332,7 +333,7 @@ cmd_scale500() {
   for k in "${kinds[@]}"; do
     for p in "${profiles[@]}"; do
       echo; echo "######## scale500: $k, $p, n = 500000000"
-      local args=(chain --n 500000000 --kind "$k" --profile "$p" --data "$DATA" --reader "$READER" --walk "$WALK")
+      local args=(chain --n 500000000 --kind "$k" --profile "$p" --data "$DATA" --reader "$READER" --walk "$WALK" --traverse64 "$TRAVERSE64")
       [ -n "$TAG" ] && args+=(--tag "$TAG")
       [ "$p" = full ] && [ "$k" = dna ] && args+=(--resume on)
       [ "$DRY" = 1 ] && args+=(--dry-run)

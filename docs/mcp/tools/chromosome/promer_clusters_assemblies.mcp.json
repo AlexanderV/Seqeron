@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindPromerClusters",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L139",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L140",
   "description": "The cluster half of MUMmer 4 promer (promer --nodelta, postpro -d): the mgaps clusters of protein matches between the six-frame translations of assembly 2 (query) and assembly 1 (reference), split per reference record and frame pair and sorted by first reference start, as the .cluster file lists them. Items give the amino-acid matches (1-based starts in the frame translation); clusterText is the .cluster file text (DNA starts, lengths x 3, gaps). Frames are +1..+3 / -1..-3. Same options and defaults as promer_align_assemblies.",
   "inputSchema": {
     "type": "object",

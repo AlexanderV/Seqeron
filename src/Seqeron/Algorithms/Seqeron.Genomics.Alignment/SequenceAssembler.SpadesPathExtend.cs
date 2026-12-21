@@ -10,6 +10,10 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 public sealed record SpadesPathExtendOptions
 {
+    /// <summary>The <c>pe.params</c> block of the config files of <paramref name="mode"/>: <c>--sc</c> (<c>mda_mode.info</c>) sets <c>extension_options.single_threshold 0.3</c> and <c>weight_threshold 0.6</c>; the other modes keep the defaults.</summary>
+    public static SpadesPathExtendOptions ForMode(SpadesAssemblyMode mode)
+        => mode == SpadesAssemblyMode.SingleCell ? new SpadesPathExtendOptions { SingleThreshold = 0.3, WeightThreshold = 0.6 } : new SpadesPathExtendOptions();
+
     /// <summary><c>use_scaffolder</c> and <c>scaffolder.enabled</c> (true): the scaffolding extender over the scaffolding index (<c>SmoothingDistanceEstimator</c>) joins path ends with gaps or overlaps; false = no scaffolding extender and no loop traversal (stretches of N can still come from the loop resolver of tandem repeats and from the polisher).</summary>
     public bool Scaffolding { get; init; } = true;
 
@@ -361,20 +365,38 @@ public static partial class SequenceAssembler
         }
 
         // ContigWriter::OutputPaths: by length, then by coverage (math::gr), std::sort
-        list.Sort(static (a, b) =>
-        {
-            if (a.Sequence.Length != b.Sequence.Length) return b.Sequence.Length.CompareTo(a.Sequence.Length);
-            if (XMath.Gr(a.Coverage, b.Coverage)) return -1;
-            return XMath.Gr(b.Coverage, a.Coverage) ? 1 : 0;
-        });
+        LibstdcxxSort.Sort(list, static (a, b) =>
+            a.Sequence.Length != b.Sequence.Length ? a.Sequence.Length > b.Sequence.Length : XMath.Gr(a.Coverage, b.Coverage));
         return list;
     }
 
-    /// <summary><see cref="AssembleDeBruijnSpadesDistances"/> followed by <see cref="ExtendSpadesPaths"/>: reads to the contigs and scaffolds of the SPAdes <c>RepeatResolution</c> stage (opt-in; <see cref="AssembleDeBruijnSpades"/> is unchanged).</summary>
+    /// <summary>
+    /// <see cref="AssembleDeBruijnSpadesDistances"/> followed by <see cref="ExtendSpadesPaths"/>: reads to the contigs and scaffolds of the SPAdes <c>RepeatResolution</c> stage (opt-in; <see cref="AssembleDeBruijnSpades"/> is unchanged).
+    /// <paramref name="disableRepeatResolution"/> is <c>spades.py --disable-rr</c> (<c>rr_enable false</c>): the pair info, distance estimation and path extension stages do not run, <c>contigs.fasta</c> is <c>before_rr.fasta</c> (the
+    /// canonical edges of the simplified graph, one single-edge path each, in edge id order) and there is no <c>scaffolds.fasta</c>; the extension options are then not used.
+    /// </summary>
+    /// <param name="mode"><c>--sc</c> / <c>--isolate</c>: see <see cref="AssembleDeBruijnSpades"/>; <paramref name="pathExtendOptions"/>, <paramref name="distanceOptions"/> and <paramref name="pairOptions"/> default to the presets of the mode.</param>
+    /// <param name="coverageCutoff"><c>--cov-cutoff</c>: see <see cref="AssembleDeBruijnSpades"/>.</param>
+    /// <param name="disableRepeatResolution"><c>--disable-rr</c>.</param>
     public static SpadesPathExtendResult AssembleDeBruijnSpadesPathExtend(
-        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,
         SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null, SpadesDistanceEstimationOptions? distanceOptions = null,
-        SpadesPathExtendOptions? pathExtendOptions = null)
-        => ExtendSpadesPaths(AssembleDeBruijnSpadesDistances(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, distanceOptions), pathExtendOptions);
+        SpadesPathExtendOptions? pathExtendOptions = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
+        bool disableRepeatResolution = false)
+    {
+        ArgumentNullException.ThrowIfNull(libraries);
+        if (mode == SpadesAssemblyMode.SingleCell && libraries.Any(l => l.Type == SpadesLibraryType.HighQualityMatePairs))
+            throw new NotSupportedException("--sc selects scaffolding_mode old (mda_mode.info), under which spades-core scaffolds hq-mate-pair libraries with the old scaffolder (sm_old); only paired-end libraries are ported for --sc (real spades 3.15.5: contigs and scaffolds differ from scaffolding_mode old_pe_2015 on 22 of 22 mate-pair rows, none of 33 paired-end rows).");
+        if (disableRepeatResolution)
+        {
+            var info = AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff);
+            var contigs = info.Edges.Where(e => e.Id <= e.Conjugate)
+                .Select(e => new SpadesPathExtendPath(new[] { e.Id }, new[] { 0 }, e.Sequence, e.Coverage)).ToList();
+            return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(info, Array.Empty<SpadesLibraryDistances>()), Array.Empty<SpadesPathExtendPath>(), contigs);
+        }
+
+        return ExtendSpadesPaths(AssembleDeBruijnSpadesDistances(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, distanceOptions, mode, coverageCutoff),
+            pathExtendOptions ?? SpadesPathExtendOptions.ForMode(mode));
+    }
 }

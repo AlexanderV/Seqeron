@@ -14,6 +14,29 @@ internal abstract class PosSource
     /// <exception cref="InvalidDataException">The index is outside the section (a checked reader).</exception>
     internal abstract long this[long index] { get; }
 
+    /// <summary>
+    /// The smallest element of <c>[lo..hi]</c> (inclusive) and a rank at which it lies (S2.18: the leftmost occurrence of an interval of the suffix array); an element above <paramref name="limit"/> (a position outside the text) is damage.
+    /// The generic form reads the elements one by one; a view of a container reads its entries in one tight loop.
+    /// </summary>
+    /// <exception cref="InvalidDataException">An element is above <paramref name="limit"/>, or the range is outside the section.</exception>
+    internal virtual long MinOf(long lo, long hi, long limit, out long rank)
+    {
+        long min = long.MaxValue;
+        rank = lo;
+        for (long i = lo; i <= hi; i++)
+        {
+            long v = this[i];
+            if ((ulong)v > (ulong)limit) SaViewErrors.OutsideText(v);
+            if (v < min)
+            {
+                min = v;
+                rank = i;
+            }
+        }
+
+        return min;
+    }
+
     /// <summary>The elements of a suffix-array-shaped view.</summary>
     internal static PosSource Of(SaView view) => new ViewSource(view);
 
@@ -26,6 +49,8 @@ internal abstract class PosSource
         internal override long Count => view.Length;
 
         internal override long this[long index] => view[index];
+
+        internal override long MinOf(long lo, long hi, long limit, out long rank) => view.MinOf(lo, hi, limit, out rank);
     }
 
     private sealed class ReaderSource<TPos>(TPos reader) : PosSource

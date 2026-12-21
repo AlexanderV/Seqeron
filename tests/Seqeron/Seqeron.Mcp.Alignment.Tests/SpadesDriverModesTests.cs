@@ -1,0 +1,119 @@
+using NUnit.Framework;
+using Seqeron.Mcp.Alignment.Tools;
+using Core = Seqeron.Genomics.Alignment;
+
+namespace Seqeron.Mcp.Alignment.Tests;
+
+/// <summary>
+/// MCP binding of the spades.py driver options (R16-WP10, F1390-F1399): <c>kSizes</c> omitted = <c>-k auto</c>, <c>mode</c> = default | sc | isolate, <c>coverageCutoff</c> = off | auto | value and
+/// <c>disableRepeatResolution</c> delegate to <see cref="Core.SequenceAssembler"/>; the values themselves are locked against the real binary in the Genomics tests
+/// (<c>SequenceAssembler_SpadesDriverModes_R16WP10_Tests</c>).
+/// </summary>
+[TestFixture]
+public class SpadesDriverModesTests
+{
+    private static string Rc(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+
+    /// <summary>Paired reads of a 1500-base genome with 2 % substitutions (mates 2i, 2i + 1 of a 300-base fragment).</summary>
+    private static string[] PairedReads(int seed, int rl = 100)
+    {
+        var rng = new Random(seed);
+        string g = new(Enumerable.Range(0, 1500).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        string Noisy(string r) => new(r.Select(c => rng.NextDouble() < 0.02 ? "ACGT".Replace(c.ToString(), "")[rng.Next(3)] : c).ToArray());
+        var reads = new List<string>();
+        for (int i = 0; i < 160; i++)
+        {
+            int s = rng.Next(0, g.Length - 300);
+            reads.Add(Noisy(g.Substring(s, rl)));
+            reads.Add(Noisy(Rc(g.Substring(s + 300 - rl, rl))));
+        }
+
+        return reads.ToArray();
+    }
+
+    [Test]
+    public void KSizesOmitted_IsTheDriverAutoList()
+    {
+        var reads = PairedReads(1);
+        var tool = AlignmentTools.AssembleDeBruijnSpades(reads);
+        var core = Core.SequenceAssembler.AssembleDeBruijnSpades(reads, [21, 33, 55]);
+        Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(reads, null).Contigs, Is.EqualTo(core.Contigs));
+        // 150-base reads: the list gains 77
+        var longReads = PairedReads(2, 150);
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(longReads).Contigs, Is.EqualTo(Core.SequenceAssembler.AssembleDeBruijnSpades(longReads, [21, 33, 55, 77]).Contigs));
+        // --sc keeps the short list
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(longReads, mode: "sc").Contigs,
+            Is.EqualTo(Core.SequenceAssembler.AssembleDeBruijnSpades(longReads, [21, 33, 55], mode: Core.SpadesAssemblyMode.SingleCell).Contigs));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(["ACGTACGTACGTACGTACGT"]));
+    }
+
+    [Test]
+    public void Mode_DelegatesToTheCorePresets()
+    {
+        var reads = PairedReads(3);
+        foreach (var (name, mode) in new[] { ("sc", Core.SpadesAssemblyMode.SingleCell), ("isolate", Core.SpadesAssemblyMode.Isolate), ("default", Core.SpadesAssemblyMode.Default) })
+        {
+            var tool = AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], mode: name);
+            var core = Core.SequenceAssembler.AssembleDeBruijnSpades(reads, [21, 33], mode: mode);
+            Assert.That(tool.Contigs, Is.EqualTo(core.Contigs), name);
+        }
+
+        var sc = AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], careful: true, mode: "sc");
+        Assert.That(sc.Contigs, Is.EqualTo(Core.SequenceAssembler.AssembleDeBruijnSpades(reads, [21, 33], careful: true, mode: Core.SpadesAssemblyMode.SingleCell).Contigs), "careful_mda_mode.info layer");
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], mode: "isolate").Contigs, Is.EqualTo(AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], careful: true).Contigs), "isolate_mode.info = careful_mode.info");
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], careful: true, mode: "isolate"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], mode: "meta"));
+    }
+
+    [Test]
+    public void CoverageCutoff_DelegatesToTheCore()
+    {
+        var reads = PairedReads(4);
+        foreach (string text in new[] { "off", "auto", "3", "7.5" })
+        {
+            var tool = AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], coverageCutoff: text);
+            var core = Core.SequenceAssembler.AssembleDeBruijnSpades(reads, [21, 33], coverageCutoff: Core.SpadesCoverageCutoff.Parse(text));
+            Assert.That(tool.Contigs, Is.EqualTo(core.Contigs), text);
+        }
+
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], coverageCutoff: "-1"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [21, 33], coverageCutoff: "high"));
+    }
+
+    [Test]
+    public void PathExtendTool_DisableRepeatResolution_AndSingleCellPreset()
+    {
+        var reads = PairedReads(5);
+        var libs = new[] { new SpadesLibraryInput(300, 20) };
+        var coreLib = new[] { new Core.SpadesPairedLibrary(300, 20) };
+        var noRr = AlignmentTools.EstimateSpadesPaths(reads, [21, 33], libs, disableRepeatResolution: true);
+        var core = Core.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, [21, 33], coreLib, disableRepeatResolution: true);
+        Assert.That(noRr.Scaffolds, Is.Empty);
+        Assert.That(noRr.Contigs.Select(c => c.Sequence), Is.EqualTo(core.Contigs.Select(c => c.Sequence)));
+        Assert.That(noRr.Contigs.All(c => c.Edges.Length == 1), Is.True);
+
+        var sc = AlignmentTools.EstimateSpadesPaths(reads, null, libs, mode: "sc");
+        var coreSc = Core.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, null, coreLib, mode: Core.SpadesAssemblyMode.SingleCell);
+        Assert.That(sc.Contigs.Select(c => c.Sequence), Is.EqualTo(coreSc.Contigs.Select(c => c.Sequence)));
+        Assert.That(sc.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreSc.Scaffolds.Select(c => c.Sequence)));
+
+        var mp = new SpadesLibraryInput(3000, 200, "rf", null, "hq-mate-pairs");
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(reads, [21, 33], [libs[0], mp], mode: "sc"), "--sc selects scaffolding_mode old for mate pairs (not ported)");
+    }
+
+    [Test]
+    public void PairInfoAndDistanceTools_TakeTheModePreset()
+    {
+        var reads = PairedReads(6);
+        var libs = new[] { new SpadesLibraryInput(300, 20) };
+        var coreLib = new[] { new Core.SpadesPairedLibrary(300, 20) };
+        var pi = AlignmentTools.EstimateSpadesPairInfo(reads, null, libs, mode: "sc");
+        var corePi = Core.SequenceAssembler.AssembleDeBruijnSpadesPairInfo(reads, null, coreLib, mode: Core.SpadesAssemblyMode.SingleCell);
+        Assert.That(pi.Edges.Select(e => e.Sequence), Is.EqualTo(corePi.Edges.Select(e => e.Sequence)));
+        Assert.That(pi.Libraries[0].RawIndex.Length, Is.EqualTo(corePi.Libraries[0].RawIndex.Count), "raw_filter_threshold 0 under --sc");
+        var de = AlignmentTools.EstimateSpadesDistances(reads, null, libs, coverageCutoff: "auto");
+        var coreDe = Core.SequenceAssembler.AssembleDeBruijnSpadesDistances(reads, null, coreLib, coverageCutoff: Core.SpadesCoverageCutoff.Auto);
+        Assert.That(de.PairInfo.Edges.Select(e => e.Sequence), Is.EqualTo(coreDe.PairInfo.Edges.Select(e => e.Sequence)));
+    }
+}

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.FindPreMiRnaHairpins",
   "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2549",
-  "description": "Identify pre-miRNA hairpin candidates: default MFE-fold detection (~20 ms per window; Turner 2004) or, for long inputs, the fast consecutive-pairing screen (useConsecutiveScreen=true).",
+  "description": "Identify pre-miRNA hairpin candidates: default MFE-fold detection (Turner 2004; all windows from one banded fill, MFEI screen before traceback) or the optional consecutive-pairing screen (useConsecutiveScreen=true).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,7 +14,7 @@
       "minHairpinLength": { "type": "integer", "description": "Minimum hairpin length (nt)", "default": 55 },
       "maxHairpinLength": { "type": "integer", "description": "Maximum hairpin length (nt)", "default": 120 },
       "matureLength": { "type": "integer", "description": "Mature miRNA length (nt)", "default": 22 },
-      "useConsecutiveScreen": { "type": "boolean", "description": "false (default) = MFE-fold detection; true = fast consecutive-pairing screen for long inputs (no bulges)", "default": false },
+      "useConsecutiveScreen": { "type": "boolean", "description": "false (default) = MFE-fold detection; true = consecutive-pairing screen (no bulges)", "default": false },
       "minMfei": { "type": "number", "description": "MFEI threshold of the default mode (Zhang 2006); ignored when useConsecutiveScreen=true", "default": 0.85 }
     },
     "required": ["sequence"]

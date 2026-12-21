@@ -104,7 +104,7 @@ public class SequenceAssembler_DeBruijnSpades_Tests
     [Test]
     public void AssembleDeBruijnSpades_ArgumentValidation()
     {
-        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(["ACGTACGT"], null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(["ACGTACGT"], null), "R16-WP10: kSizes = null is -k auto; reads of 21 bases or fewer leave no k");
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(["ACGT"], []));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(["ACGT"], [4]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(["ACGT"], [1]));
