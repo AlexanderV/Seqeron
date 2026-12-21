@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ST-S3 work package S3-0: the console program of the measurement commands of analysis/s3. It is built INSIDE A COPY of the head's sources (scripts/build_probe.sh copies this file,
+    Program.cs and the overlay sources next to the git-archive of src/SuffixTree), never inside the repository's own tree. The overlay sources are compiled into the copy of SuffixTree.Esa
+    so that they can read its internal types; nothing in the repository's src, tests or apps is changed. The analyzers of the repository stay on for the copy of SuffixTree.Esa (the
+    overlay files switch their own warnings off); this executable has none, as the S2 measurement programs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>S3Probe</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <RunAnalyzers>false</RunAnalyzers>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Algorithms\SuffixTree.Esa\SuffixTree.Esa.csproj" />
+  </ItemGroup>
+
+</Project>
