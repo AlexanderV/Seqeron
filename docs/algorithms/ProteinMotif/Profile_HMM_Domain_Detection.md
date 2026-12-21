@@ -203,8 +203,16 @@ exact-substring search, so the repository suffix tree does not apply.
   in `RunHmmerFilters` / `SearchSequence(sequence, options)`: MSV P <= F1 (0.02), bias-filtered MSV P <= F1, Viterbi P <= F2 (1e-3; skipped
   when the MSV P is already <= F2), Forward against the filter null P <= F3 (1e-5); thresholds from the STATS lines, `Plan7SearchOptions.Max` = `--max`.
   The plain `SearchSequence(sequence)` is unchanged (no filters). The generic float routines stand in for the 8/16-bit SIMD `p7_MSVFilter` /
-  `p7_ViterbiFilter` (a borderline P-value can differ from the binary; no `hmmsearch` binary was available as oracle). Oracle
-  `plan7_filters_oracle.py` (150/150).
+  `p7_ViterbiFilter` (a borderline P-value can differ from the binary). Oracle `plan7_filters_oracle.py` (150/150); against the real
+  `hmmsearch` 3.4 the cascade lists exactly the same targets in every configuration measured (R16-WP18: 96 runs, see the `HmmSearch` bullet below).
+- **`hmmsearch` thresholds over a target set (R16-WP18, F1530-F1534):** `Plan7ProfileHmm.HmmSearch(targets, HmmSearchOptions)` = `p7_Pipeline` per target (filter cascade, `SearchSequence`)
+  + `p7_tophits_Threshold`: `-E`/`-T` (sequence reporting), `--domE`/`--domT`, `--incE`/`--incT`, `--incdomE`/`--incdomT`, `-Z`/`--domZ`, `--cut_ga`/`--cut_tc`/`--cut_nc`
+  (`GatheringCutoff`/`TrustedCutoff`/`NoiseCutoff` parsed from the two numbers of the GA/TC/NC lines; absent line = HMMER's "bit thresholds unavailable" error), `--F1/--F2/--F3`, `--nobias`.
+  Z = number of targets, domZ = number of reported sequences (`p7_ZSETBY_NTARGETS`), E-value = `P x Z`, c-Evalue = `P x domZ`, i-Evalue = `P x Z`; with a model cutoff the domain
+  thresholds apply to the bit score and a domain is included even when its sequence is not (`p7_Pipeline`), otherwise a domain is included only inside an included sequence.
+  Oracle `hmmer_default_oracle.py` (real hmmsearch 3.4, no `--max`, bias filter on, default filter cascade): 8 families x 80 targets (homologs, fragments, flanked, 2- and 3-domain,
+  biased composition) x 12 option sets = 96 runs: **4517 reported sequences and 7108 reported domains, 0 differences** in the reported set, sequence score / bias / E-value, domain
+  score / bias / c-Evalue / i-Evalue / envelope / alignment / HMM coordinates, '!'/'?' flag and domZ (`Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests`).
 - **Opt-in HMMER `hmmsearch`-parity layer** (defaults unchanged): the **local-multihit** Forward
   score (occupancy-weighted local entry `t(B→M_k)=occ[k]/Σ occ[i]·(M−i+1)`, local exit `esc=0` for
   all k, multihit E→{C,J} split `−ln 2`, length config `pmove=(2+nj)/(L+2+nj)`), scored against

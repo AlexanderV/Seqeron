@@ -350,3 +350,16 @@ Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R13 addendum). Algo
 
 `Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests`: `SearchSequence_F983Rows_ReachHmmsearch` (the ten rows: sequence score, every domain's score and bias within 0.051 bit), `MultidomainRegion_EnsembleNull2_DiffersFromEnvelopeExpectation` (f0_t36: 0.33 vs 1.3 bit); the counts `EXPECTED_OK` / `EXPECTED_SEARCH_OK` / `EXPECTED_DOM` raised from 153 / 153 / 154 to 163. Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` R13.
 
+## R16-WP9 tests (2026-12-21): BUSCO protein mode vs real `busco -m proteins` 5.5.0 (F1385-F1389)
+
+Oracle: `tools/review/oracles/B10/busco_proteins_real_oracle.py` (apt busco 5.5.0-2, hmmer 3.4, bacteria_odb10 subset); corpora `TestData/Profile/busco_proteins_real_profiles.jsonl.gz`, `busco_proteins_real_oracle.jsonl.gz`.
+
+`GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests`: `Busco5_ProteinMode_EqualsRealBusco_ClassesGenesAndScores_144ProfileCalls`, `Busco5_ProteinMode_SummaryCountsEqualRealFullTable`, `UnusualResidues_UAndO_ScoreAsCAndK`, `DomtblScore_RoundsToOneDecimalAsPrinted` (4 cases), `ReleaseRowHandling_SingleRow1To80_FragmentIn5_CompleteIn6`, `Busco5_RepeatedDomainRows_AreSummed`, `Busco5_OverlappingCoordinateIds_LowerScoreRemoved`, `Busco5_NonOverlappingOrOtherSequenceIds_StayDuplicated`, `Busco5_UnparsableIds_SkipOverlapFiltering`, `Busco5_IdenticalCoordinatesAndScores_RemoveBoth_StaggeredStartKeepsTheFirst`, `Busco5_RequiresOdb10AndProteinMode`, `AssessProfileProteinCompleteness_InvalidInput_Throws`.
+Fuzz (`BuscoProteinsFuzzTests`): `AssessProfileProteinCompleteness_RandomProteomes_CountsConsistent_ForBothReleases`, `Busco5_RandomCoordinateIds_NeverCrash_AndKeepAtMostTheInput`.
+MCP (`AssemblyToolsR3Wp4bTests`): `ClassifyProfileDomainRows_Release_SelectsTheRowHandlingOfBusco5Or6`.
+Open: F1389 (X/B/Z/J expected-score degeneracies; the real-run test allows 5 bits for genes containing them).
+
+## R16-WP18 tests (2026-12-21): real hmmsearch 3.4 without `--max` (F1530-F1534)
+
+`Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests.HmmSearch_AllConfigurations_MatchHmmsearch`: 96 runs (8 families x 12 option sets: default, -E, -T / --domT / --incT / --incdomT, --incE / --incdomE, -Z / --domZ, --cut_ga, --cut_tc, --cut_nc, --nobias, --F1/--F2/--F3 loose and tight) of `Plan7ProfileHmm.HmmSearch` against the parsed real text output: reported sequence set, domZ, score / bias / E-value, every reported domain (coordinates exact, score / bias 0.051, c-Evalue, i-Evalue, `!` / `?`); 4517 sequences, 7108 domains, 0 differences. Oracle `hmmer_default_oracle.py`; Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R16-WP18).
+
