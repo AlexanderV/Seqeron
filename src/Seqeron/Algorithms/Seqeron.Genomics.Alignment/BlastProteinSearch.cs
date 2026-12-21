@@ -73,12 +73,17 @@ public static class BlastProteinSearch
     /// <param name="SubjectBestHit"><c>-subject_besthit</c>: drops the HSPs of a subject whose query range lies inside that of a better one (range difference 3).</param>
     /// <param name="SmithWatermanTraceback"><c>-use_sw_tback</c>: the traceback is the Smith-Waterman realignment of the composition-adjustment code.</param>
     /// <param name="PerSubjectStatistics"><c>-subject</c> mode: every subject is its own database (length, one sequence) for the statistics and the cut-off score.</param>
+    /// <param name="UnifiedPValues"><c>-comp_based_stats &lt;n&gt;u</c>: the E-values of the composition-adjusted redo combine the p-value of the alignment with the composition p-value of the pair (needs composition statistics 1 - 3).</param>
+    /// <param name="NextQueryLength">With <paramref name="UnifiedPValues"/>: the length of the query whose context follows the searched query's in the run (null for the last query). <c>blast_kappa.c</c> reads the
+    /// context at <c>context_index</c> after its loop over the frames, i.e. that of the NEXT query (<c>s_HitlistEvaluateAndPurge</c> / <c>s_AdjustEvaluesForComposition</c>); behind the last query it is
+    /// a read past the end of the context array (valgrind: invalid read, 16 bytes after a block of size 32), so the E-values of the last query of a run depend on heap garbage (undefined behaviour,
+    /// F505) and the search throws <see cref="NotSupportedException"/> as soon as that context would be read.</param>
     public readonly record struct Options(BlastCompositionAdjustment.Mode CompositionBasedStatistics = BlastCompositionAdjustment.Mode.Conditional,
         double EValue = 10.0, int GapOpen = 11, int GapExtend = 1, int? Threshold = null, int? Window = null, int WordSize = BlastProteinSearch.WordSize, string Matrix = BlastScoringMatrix.DefaultName,
         double XDropUngap = BlastProteinExtension.UngappedXDropBits, double XDropGap = BlastProteinExtension.GappedXDropBits, double XDropGapFinal = BlastProteinExtension.FinalXDropBits,
         bool Ungapped = false, long DatabaseSize = 0, long SearchSpace = 0, SegOptions? Seg = null, bool SoftMasking = false, bool LowercaseMasking = false,
         int MaxTargetSeqs = 500, int MaxHsps = 0, double QueryCoverageHspPercent = 0, int CullingLimit = 0, double? BestHitOverhang = null, double? BestHitScoreEdge = null,
-        bool SubjectBestHit = false, bool SmithWatermanTraceback = false, bool PerSubjectStatistics = false);
+        bool SubjectBestHit = false, bool SmithWatermanTraceback = false, bool PerSubjectStatistics = false, bool UnifiedPValues = false, int? NextQueryLength = null);
 
     // the letters of the engine: ARNDCQEGHILKMFPSTWYVBZX* and U (scored as C), O (as X), J (leucine or isoleucine); the tblastn table of B10 uses the first 24 only
     private const string EngineLetters = "ARNDCQEGHILKMFPSTWYVBZX*UOJ";
@@ -372,8 +377,12 @@ public static class BlastProteinSearch
         // ---- stage 2: the traceback (or the composition-based redo) of every subject that is left
         var results = new List<(int Order, string Id, double BestE, List<Hit> Hits)>();
         // -use_sw_tback: Blast_RedoAlignmentCore keeps the redone subjects in a heap (BlastCompo_Heap) that also decides whether a Smith-Waterman search of a subject is worth it
-        var heap = options.SmithWatermanTraceback ? new CompoHeap(Math.Max(options.MaxTargetSeqs, 1), InclusionEValue) : null;
-        foreach (var pl in prelims)
+        // (the unified p-values of -comp_based_stats <n>u use it as well: it keeps the subjects by their composition-adjusted E-value, the Smith-Waterman pre-check compares the unadjusted E-value of the new alignment with it)
+        var heap = options.SmithWatermanTraceback || options.UnifiedPValues ? new CompoHeap(Math.Max(options.MaxTargetSeqs, 1), InclusionEValue) : null;
+        // (-subject runs every subject as its own search, there is no hit list to order) the redo of a database reads the matches in the order of the hit list (Blast_HSPListsSortByEvalue of the stream: best E-value, the score of the first HSP, the ordinal id)
+        var redoOrder = heap is null || options.PerSubjectStatistics ? prelims : prelims.OrderBy(x => x, Comparer<PrelimList>.Create((a, b) =>
+            CompareLists(a.Hsps.Min(x => x.EValue), a.Hsps[0].Hsp.Score, a.Order, b.Hsps.Min(x => x.EValue), b.Hsps[0].Hsp.Score, b.Order))).ToList();
+        foreach (var pl in redoOrder)
         {
             var sp = pl.Parameters;
             var prelim = pl.Hsps.Select(x => x.Hsp).ToList();
@@ -382,9 +391,14 @@ public static class BlastProteinSearch
             {
                 if (heap.EarlyTermination(pl.Hsps.Min(x => x.EValue)))
                     continue;
-                long swSearchSpace = searchSpace > 0 ? searchSpace : EffectiveSearchSpace(stats, m, sp.DbLength, database.Count);
-                var redone = Redo(q, pl.Subject, prelim, stats, spouge, sp.DbLength, options, sp.Ps, matrix, searchSpace, upper,
-                    new BlastCompositionRedo.SmithWatermanSettings(stats.K, swSearchSpace, options.EValue, (e, score) => heap.WouldInsert(e, score, pl.Order)));
+                BlastCompositionRedo.SmithWatermanSettings? sw = null;
+                if (options.SmithWatermanTraceback)
+                {
+                    long swSearchSpace = searchSpace > 0 ? searchSpace : EffectiveSearchSpace(stats, m, sp.DbLength, database.Count);
+                    sw = new BlastCompositionRedo.SmithWatermanSettings(stats.K, swSearchSpace, options.EValue, (e, score) => heap.WouldInsert(e, score, pl.Order));
+                }
+
+                var redone = Redo(q, pl.Subject, prelim, stats, spouge, sp.DbLength, database.Count, options, sp.Ps, matrix, searchSpace, upper, sw);
                 if (redone.Hits.Count > 0)
                     heap.Insert(redone.BestEValue, redone.BestScore, pl.Order, (pl.Id, redone.Hits.Select(x => ToHit(pl.Id, x.Hsp, x.EValue, stats)).ToList()));
                 continue;
@@ -392,7 +406,7 @@ public static class BlastProteinSearch
 
             if (mode != BlastCompositionAdjustment.Mode.None)
             {
-                foreach (var (h, e) in Redo(q, pl.Subject, prelim, stats, spouge, sp.DbLength, options, sp.Ps, matrix, searchSpace, upper, null).Hits)
+                foreach (var (h, e) in Redo(q, pl.Subject, prelim, stats, spouge, sp.DbLength, database.Count, options, sp.Ps, matrix, searchSpace, upper, null).Hits)
                     hits.Add(ToHit(pl.Id, h, e, stats));
             }
             else
@@ -458,7 +472,8 @@ public static class BlastProteinSearch
             kept = SortSubjects(RegroupResults(kept, survivors));
         }
 
-        return FinishResults(kept, options, queryLength, bestHit || options.CullingLimit > 0);
+        // with the unified p-values many HSPs of a subject share one E-value (the combined p-value saturates): the filters above saw them in the order of the redo (scaled score), the report sorts them by E-value, score and position
+        return FinishResults(kept, options, queryLength, bestHit || options.CullingLimit > 0 || options.UnifiedPValues);
     }
 
     private sealed record SubjectParameters(BlastProteinExtension.Parameters Ps, long DbLength);
@@ -873,7 +888,7 @@ public static class BlastProteinSearch
     // Blast_RedoAlignmentCore for one subject (blast_kappa.c): realign every preliminary HSP with the composition-adjusted scaled matrix,
     // remove contained HSPs, give E-values from the scaled scores, keep those at or below the E-value cut-off and normalise the scores.
     private static RedoResult Redo(string query, string subject, List<BlastProteinExtension.Hsp> prelim,
-        BlastStatistics.Parameters stats, BlastStatistics.SpougeParameters spouge, long dbLength, Options options, BlastProteinExtension.Parameters ps,
+        BlastStatistics.Parameters stats, BlastStatistics.SpougeParameters spouge, long dbLength, long dbSequences, Options options, BlastProteinExtension.Parameters ps,
         BlastScoringMatrix matrix, long searchSpace, string unmaskedQuery, BlastCompositionRedo.SmithWatermanSettings? smithWaterman)
     {
         var result = new List<(BlastProteinExtension.Hsp, double)>();
@@ -881,10 +896,21 @@ public static class BlastProteinSearch
         int scale = options.CompositionBasedStatistics == BlastCompositionAdjustment.Mode.None ? 1 : BlastCompositionRedo.ScalingFactor;
         var proteins = new Dictionary<int, string> { [prelim[0].Frame] = subject };
         var settings = new BlastCompositionRedo.Settings(options.CompositionBasedStatistics, stats.Lambda, ps.GappedCutoff, false, options.GapOpen, options.GapExtend,
-            TranslatedSubject: false, Matrix: matrix, FinalXDropBits: options.XDropGapFinal, ExtensionFinalXDrop: ps.FinalXDrop);
+            TranslatedSubject: false, Matrix: matrix, FinalXDropBits: options.XDropGapFinal, ExtensionFinalXDrop: ps.FinalXDrop, UnifiedPValues: options.UnifiedPValues);
+        double compositionPValue;
         var aligned = smithWaterman is null
-            ? BlastCompositionRedo.RedoOneMatch(query, prelim, proteins, settings)
-            : BlastCompositionRedo.RedoOneMatchSmithWaterman(query, prelim, subject, settings, smithWaterman);
+            ? BlastCompositionRedo.RedoOneMatch(query, prelim, proteins, settings, out compositionPValue)
+            : BlastCompositionRedo.RedoOneMatchSmithWaterman(query, prelim, subject, settings, smithWaterman, out compositionPValue);
+        // s_HitlistEvaluateAndPurge: the E-values of the subject combine the alignment p-value with the composition p-value of the pair (s_AdjustEvaluesForComposition); that function reads the
+        // query context at context_index (one past the frame loop = the next query's) even for an empty list of alignments
+        bool unifiedAdjustment = options.UnifiedPValues && compositionPValue >= 0 && compositionPValue <= 1;
+        int nextQueryLength = 0;
+        if (unifiedAdjustment)
+        {
+            nextQueryLength = options.NextQueryLength ?? throw new NotSupportedException(
+                "undefined behaviour: blastp 2.12.0 -comp_based_stats <n>u reads the query context after the last query of the run (out of the array, valgrind: invalid read), so the E-values of the last query depend on heap garbage.");
+        }
+
         if (aligned.Count == 0)
             return new RedoResult(result, double.MaxValue, 0);
         aligned.Sort((x, y) =>
@@ -905,6 +931,15 @@ public static class BlastProteinSearch
             eValues[i] = searchSpace > 0
                 ? searchSpace * Math.Exp((-(stats.Lambda / scale) * aligned[i].ScaledScore) + Math.Log(stats.K))
                 : BlastStatistics.SpougeEValue(aligned[i].ScaledScore / (double)scale, spouge, m, subject.Length, dbLength);
+        if (unifiedAdjustment)
+        {
+            int lengthAdjustment = nextQueryLength > 0 ? BlastStatistics.ComputeLengthAdjustment(stats, nextQueryLength, dbLength, dbSequences) : 0;
+            long effectiveSearchSpace = searchSpace;
+            if (effectiveSearchSpace <= 0)
+                effectiveSearchSpace = nextQueryLength > 0 ? EffectiveSearchSpace(stats, nextQueryLength, dbLength, dbSequences) : 0;
+            BlastUnifiedPValues.AdjustEValues(eValues, compositionPValue, nextQueryLength, subject.Length, lengthAdjustment, effectiveSearchSpace);
+        }
+
         if (eValues.Min() > options.EValue)
             return new RedoResult(result, double.MaxValue, 0);
         byte[] q = BlastProteinExtension.Codes(unmaskedQuery);

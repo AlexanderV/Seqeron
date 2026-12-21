@@ -497,13 +497,13 @@ def main():
     case_lines = ["case\tgroup\tkind\toptions\tmode\tstatus\tmessage\tdeterministic\tdb_num\tdb_len\thsp_len\teff_space\tkappa\tlambda\tentropy\tqueries\tsubjects\titerations"]
     nondet = refused = dbrefused = 0
     for idx, group, kind, o, queries, subjects, mode, status, msg, rows, iters, st, same in results:
-        if not same:
+        if same == "0" or same is False:
             nondet += 1
         if status == "refused":
             refused += 1
         if status == "dbrefused":
             dbrefused += 1
-        case_lines.append("\t".join([str(idx), group, kind, format_options(o), mode, status, msg if status != "ok" else "", "1" if same else "0"]
+        case_lines.append("\t".join([str(idx), group, kind, format_options(o), mode, status, msg if status != "ok" else "", same if isinstance(same, str) else ("1" if same else "0")]
                                     + [st.get(t, "") for t in ("db-num", "db-len", "hsp-len", "eff-space", "kappa", "lambda", "entropy")]
                                     + [json.dumps(queries, separators=(",", ":")), json.dumps(subjects, separators=(",", ":")), json.dumps(iters, separators=(",", ":"))]))
         for row in rows:

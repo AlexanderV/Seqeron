@@ -29,9 +29,10 @@ public static class BlastCompositionRedo
     /// <param name="Matrix">The start matrix of the adjustment (null = BLOSUM62).</param>
     /// <param name="FinalXDropBits"><c>-xdrop_gap_final</c> in bits (<c>options-&gt;gap_x_dropoff_final</c>).</param>
     /// <param name="ExtensionFinalXDrop"><c>extendParams-&gt;gap_x_dropoff_final</c>, the unscaled final X-drop in raw score; the redo drop-off is the larger of it and the bits converted with the scaled λ.</param>
+    /// <param name="UnifiedPValues"><c>-comp_based_stats &lt;n&gt;u</c> (<c>compositionTestIndex</c> &gt; 0): <c>Blast_AdjustScores</c> computes the composition p-value of the pair.</param>
     public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics,
         int GapOpen = ProteinAligner.DefaultGapOpen, int GapExtend = ProteinAligner.DefaultGapExtend, bool TranslatedSubject = true,
-        BlastScoringMatrix? Matrix = null, double FinalXDropBits = BlastProteinExtension.FinalXDropBits, int ExtensionFinalXDrop = 0);
+        BlastScoringMatrix? Matrix = null, double FinalXDropBits = BlastProteinExtension.FinalXDropBits, int ExtensionFinalXDrop = 0, bool UnifiedPValues = false);
 
     /// <summary>One alignment realigned with the adjusted matrix (absolute 0-based coordinates in the translated frame, exclusive ends).</summary>
     public sealed class Aligned
@@ -62,8 +63,17 @@ public static class BlastCompositionRedo
     /// </summary>
     public static List<Aligned> RedoOneMatch(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim,
         IReadOnlyDictionary<int, string> frameProteins, Settings settings)
+        => RedoOneMatch(query, prelim, frameProteins, settings, out _);
+
+    /// <summary>
+    /// <see cref="RedoOneMatch(string, IReadOnlyList{BlastProteinExtension.Hsp}, IReadOnlyDictionary{int, string}, Settings)"/> that also returns <c>pvalueForThisPair</c>: the composition p-value
+    /// of the last <c>Blast_AdjustScores</c> call that reached the p-value (-1 when there was none, or <see cref="Settings.UnifiedPValues"/> is off).
+    /// </summary>
+    public static List<Aligned> RedoOneMatch(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim,
+        IReadOnlyDictionary<int, string> frameProteins, Settings settings, out double compositionPValue)
     {
         var results = new List<Align>();
+        compositionPValue = -1;
         if (prelim.Count == 0) return [];
         byte[] queryData = BlastCompositionAdjustment.Encode(query);
         for (int i = 0; i < queryData.Length; i++)
@@ -158,7 +168,7 @@ public static class BlastCompositionRedo
                                 inAlign.SStart - window.Begin, inAlign.SEnd - window.Begin);
                         var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject.AsSpan(left, right - left));
                         failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length,
-                            info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out rule, out _);
+                            info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, settings.UnifiedPValues, ref compositionPValue, out rule, out _);
                         numAdjustments++;
                     }
                     if (failed == 0)
@@ -201,8 +211,17 @@ public static class BlastCompositionRedo
     /// <exception cref="NotSupportedException">The X-drop extension returns no alignment: blastp stops with "Traceback failed".</exception>
     public static List<Aligned> RedoOneMatchSmithWaterman(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim, string subjectProtein, Settings settings,
         SmithWatermanSettings significance)
+        => RedoOneMatchSmithWaterman(query, prelim, subjectProtein, settings, significance, out _);
+
+    /// <summary>
+    /// <see cref="RedoOneMatchSmithWaterman(string, IReadOnlyList{BlastProteinExtension.Hsp}, string, Settings, SmithWatermanSettings)"/> that also returns the composition p-value of the pair
+    /// (<see cref="Settings.UnifiedPValues"/>; -1 when there is none).
+    /// </summary>
+    public static List<Aligned> RedoOneMatchSmithWaterman(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim, string subjectProtein, Settings settings,
+        SmithWatermanSettings significance, out double compositionPValue)
     {
         var results = new List<Aligned>();
+        compositionPValue = -1;
         if (prelim.Count == 0) return results;
         bool adjust = settings.Mode != BlastCompositionAdjustment.Mode.None;
         int scale = adjust ? ScalingFactor : 1;
@@ -236,7 +255,7 @@ public static class BlastCompositionRedo
             var workspace = new BlastCompositionAdjustment.Workspace(settings.Matrix);
             var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject);
             int failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length, info, settings.Mode,
-                BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out rule, out _);
+                BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, settings.UnifiedPValues, ref compositionPValue, out rule, out _);
             if (failed != 0) return results;
         }
         else

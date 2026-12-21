@@ -25,6 +25,31 @@ public sealed record BlastpArguments
     /// <summary><c>-comp_based_stats</c> (0 - 3; default 2; the program reads the first digit only, any other first digit means 0).</summary>
     public int? CompBasedStats { get; init; }
 
+    /// <summary>
+    /// <c>-comp_based_stats</c> as the text of the command line (it overrides <see cref="CompBasedStats"/>): the program reads the first character (<c>0 F f</c> none, <c>1</c>, <c>D d 2 T t</c> conditional,
+    /// <c>3</c>; any other first character means none) and the second character: <c>u</c> or <c>U</c> switches the unified p-values on when composition statistics are on (<see cref="UnifiedPValues"/>).
+    /// </summary>
+    public string? CompBasedStatsText { get; init; }
+
+    /// <summary><c>-comp_based_stats &lt;n&gt;u</c>: unified p-values (the second character of the option text; no effect when the first character selects no composition statistics).</summary>
+    public bool UnifiedPValues { get; init; }
+
+    /// <summary>The mode and the unified p-value switch of the text of <c>-comp_based_stats</c> (blastp: <c>s_SetCompositionBasedStats</c>).</summary>
+    public static (int Mode, bool UnifiedPValues) ParseCompBasedStats(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.StartsWith('-'))
+            throw new ArgumentException("-comp_based_stats: a value starting with '-' is read as an option.");
+        int mode = text.Length == 0 ? 0 : text[0] switch
+        {
+            '1' => 1,
+            'D' or 'd' or '2' or 'T' or 't' => 2,
+            '3' => 3,
+            _ => 0,
+        };
+        return (mode, mode != 0 && text.Length > 1 && (text[1] is 'u' or 'U'));
+    }
+
     /// <summary><c>-evalue</c> (default 10).</summary>
     public double? EValue { get; init; }
 
@@ -119,10 +144,22 @@ public sealed record BlastpArguments
             throw new ArgumentException("-evalue must be greater than zero (blastp: \"expect value or cutoff score must be greater than zero\").");
         // the program reads the first character of the -comp_based_stats text only (0 F f: none, 1: Hybrid, D d 2 T t: matrix adjustment, 3: forced full) and treats any other
         // first character as "none" (so 4 and 5 are accepted and run without an adjustment); a negative number is not a value but an unknown option
-        int comp = CompBasedStats ?? 2;
-        if (comp < 0)
-            throw new ArgumentException("-comp_based_stats must not be negative.");
-        comp = comp.ToString(CultureInfo.InvariantCulture)[0] is var first and >= '1' and <= '3' ? first - '0' : 0;
+        int comp;
+        bool unified = UnifiedPValues;
+        if (CompBasedStatsText is not null)
+        {
+            (comp, bool textUnified) = ParseCompBasedStats(CompBasedStatsText);
+            unified |= textUnified;
+        }
+        else
+        {
+            comp = CompBasedStats ?? 2;
+            if (comp < 0)
+                throw new ArgumentException("-comp_based_stats must not be negative.");
+            comp = comp.ToString(CultureInfo.InvariantCulture)[0] is var first and >= '1' and <= '3' ? first - '0' : 0;
+        }
+
+        unified &= comp != 0;
         if (Threshold is < 0)
             throw new ArgumentException("-threshold must be 0 or more.");
         if (Threshold == 0)
@@ -159,7 +196,7 @@ public sealed record BlastpArguments
 
         return new BlastProteinSearch.Options((BlastCompositionAdjustment.Mode)comp, EValue ?? 10.0, GapOpen ?? open, GapExtend ?? extend, threshold, WindowSize, wordSize, matrix.Name,
             XDropUngap ?? BlastProteinExtension.UngappedXDropBits, XDropGap ?? BlastProteinExtension.GappedXDropBits, XDropGapFinal ?? BlastProteinExtension.FinalXDropBits,
-            Ungapped, DbSize, SearchSpace, Seg, SoftMasking, LowercaseMasking, MaxTargetSeqs ?? 500, MaxHsps ?? 0, qcov, CullingLimit ?? 0, overhang, edge, SubjectBestHit, UseSwTback);
+            Ungapped, DbSize, SearchSpace, Seg, SoftMasking, LowercaseMasking, MaxTargetSeqs ?? 500, MaxHsps ?? 0, qcov, CullingLimit ?? 0, overhang, edge, SubjectBestHit, UseSwTback, UnifiedPValues: unified);
 
     }
 
@@ -197,7 +234,8 @@ public sealed record BlastpRow(string HitId, string HitDef, string HitAccession,
 /// <param name="QueryDef"><c>Iteration_query-def</c>.</param>
 /// <param name="QueryLength"><c>Iteration_query-len</c> (the length of the searched range under <c>-query_loc</c>).</param>
 /// <param name="Rows">The HSPs in report order.</param>
-public sealed record BlastpIteration(string QueryId, string QueryDef, int QueryLength, IReadOnlyList<BlastpRow> Rows);
+/// <param name="Undefined">True when the program's result for this query is undefined (it reads memory behind its query-context array, see <see cref="BlastProteinSearch.Options.NextQueryLength"/>): <paramref name="Rows"/> is empty and means nothing.</param>
+public sealed record BlastpIteration(string QueryId, string QueryDef, int QueryLength, IReadOnlyList<BlastpRow> Rows, bool Undefined = false);
 
 /// <summary>
 /// <c>blastp</c> of FASTA queries against a database (<c>-db</c>: one database of all subjects) or a FASTA file (<c>-subject</c>: every subject is its own database)
@@ -205,12 +243,24 @@ public sealed record BlastpIteration(string QueryId, string QueryDef, int QueryL
 /// </summary>
 public static class BlastpRun
 {
-    /// <summary>Runs the queries.</summary>
+    /// <summary>Runs the queries; refuses (<see cref="NotSupportedException"/>) a run in which the program's result is undefined for a query (see <see cref="RunDefined"/>).</summary>
     /// <param name="queries">Query deflines (without the leading '&gt;') and sequences.</param>
     /// <param name="subjects">Subject deflines and sequences.</param>
     /// <param name="subjectMode"><c>-subject</c> (true) or <c>-db</c> (false, a database made without <c>-parse_seqids</c>).</param>
     /// <param name="arguments">The command line.</param>
     public static List<BlastpIteration> Run(IReadOnlyList<(string Defline, string Sequence)> queries, IReadOnlyList<(string Defline, string Sequence)> subjects, bool subjectMode, BlastpArguments arguments)
+    {
+        var result = RunDefined(queries, subjects, subjectMode, arguments);
+        if (result.Any(i => i.Undefined))
+            throw new NotSupportedException("undefined behaviour: blastp 2.12.0 -comp_based_stats <n>u reads the query context after the last query of the run (out of the array, valgrind: invalid read), so the E-values of the last query depend on heap garbage; use RunDefined to get the other queries.");
+        return result;
+    }
+
+    /// <summary>
+    /// Runs the queries and marks (<see cref="BlastpIteration.Undefined"/>) a query whose result the program does not define: with unified p-values (<c>-comp_based_stats &lt;n&gt;u</c>) <c>blast_kappa.c</c>
+    /// adjusts the E-values of query k with the context of query k + 1, which for the last query of the run is memory behind the context array. The other queries are answered as the program answers them.
+    /// </summary>
+    public static List<BlastpIteration> RunDefined(IReadOnlyList<(string Defline, string Sequence)> queries, IReadOnlyList<(string Defline, string Sequence)> subjects, bool subjectMode, BlastpArguments arguments)
     {
         ArgumentNullException.ThrowIfNull(queries);
         ArgumentNullException.ThrowIfNull(subjects);
@@ -242,8 +292,8 @@ public static class BlastpRun
 
         var database = subjects.Select((s, k) => (k.ToString(CultureInfo.InvariantCulture), s.Sequence)).ToList();
 
-        var result = new List<BlastpIteration>();
-        bool emptyRange = false;
+        // the query ranges: a query whose range starts beyond its end + 1 is dropped from the run (no context), the others are the contexts of the run in order
+        var ranges = new List<(int Index, string Query, int Offset, bool Empty)>();
         for (int k = 0; k < queries.Count; k++)
         {
             string query = queries[k].Sequence;
@@ -251,14 +301,11 @@ public static class BlastpRun
             if (arguments.QueryLoc is { } loc)
             {
                 var (start, stop) = BlastpArguments.ParseQueryLoc(loc, query.Length);
-                // blastp 2.12.0: a query whose range starts beyond its end + 1 is dropped without an iteration (labels keep the original index);
-                // a range starting right after the end gives an iteration of length 0 without hits ("Sequence contains no data")
                 if (start > query.Length + 1)
                     continue;
                 if (start == query.Length + 1)
                 {
-                    emptyRange = true;
-                    result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, 0, []));
+                    ranges.Add((k, string.Empty, 0, true));
                     continue;
                 }
 
@@ -266,8 +313,36 @@ public static class BlastpRun
                 offset = start - 1;
             }
 
+            ranges.Add((k, query, offset, false));
+        }
+
+        var result = new List<BlastpIteration>();
+        bool emptyRange = false;
+        for (int r = 0; r < ranges.Count; r++)
+        {
+            var (k, query, offset, empty) = ranges[r];
+            if (empty)
+            {
+                emptyRange = true;
+                result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, 0, []));
+                continue;
+            }
+
+            // blastp 2.12.0 with unified p-values reads the context of the next query of the run (none behind the last)
+            var searchOptions = options with { NextQueryLength = r + 1 < ranges.Count ? ranges[r + 1].Query.Length : null };
             var rows = new List<BlastpRow>();
-            foreach (var h in BlastProteinSearch.Search(query, database, options))
+            List<BlastProteinSearch.Hit> hits;
+            try
+            {
+                hits = BlastProteinSearch.Search(query, database, searchOptions);
+            }
+            catch (NotSupportedException e) when (options.UnifiedPValues && r + 1 == ranges.Count && e.Message.StartsWith("undefined behaviour", StringComparison.Ordinal))
+            {
+                result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, query.Length, [], Undefined: true));
+                continue;
+            }
+
+            foreach (var h in hits)
             {
                 var id = subjectIds[int.Parse(h.SubjectId, CultureInfo.InvariantCulture)];
                 rows.Add(new BlastpRow(id.FastaId, id.Title, id.Accession, h with { QueryStart = h.QueryStart + offset, QueryEnd = h.QueryEnd + offset }));

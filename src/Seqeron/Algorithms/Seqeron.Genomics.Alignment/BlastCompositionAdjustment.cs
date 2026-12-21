@@ -31,9 +31,9 @@ public static class BlastCompositionAdjustment
     private static readonly int[] AlphaConvert =
         [-1, 0, -1, 4, 3, 6, 13, 7, 8, 9, 11, 10, 12, 2, 14, 5, 1, 15, 16, 19, 17, -1, 18, -1, -1, -1, -1, -1];
 
-    private const double LambdaErrorTolerance = 0.0000001;
-    private const double LambdaFunctionTolerance = 0.00001;
-    private const int LambdaIterationLimit = 100;
+    internal const double LambdaErrorTolerance = 0.0000001;
+    internal const double LambdaFunctionTolerance = 0.00001;
+    internal const int LambdaIterationLimit = 100;
     private const double CompoAdjustErrTolerance = 0.00000001;
     private const int CompoAdjustIterationLimit = 2000;
     private const double MaximumXScore = -1.0;
@@ -701,22 +701,36 @@ public static class BlastCompositionAdjustment
     }
 
     /// <summary>
-    /// <c>Blast_AdjustScores</c> (no unified p-value, <c>compositionTestIndex</c> 0, as tblastn): chooses the rule and fills
+    /// <c>Blast_AdjustScores</c> without unified p-values (<c>compositionTestIndex</c> 0, as tblastn): chooses the rule and fills
     /// <paramref name="matrix"/>. Returns 0 on success, 1 if either sequence has no standard residue, &lt; 0 on error.
     /// </summary>
     public static int AdjustScores(int[,] matrix, Composition query, int queryLength, Composition subject, int subjectLength,
         MatrixInfo matrixInfo, Mode mode, int rePseudocounts, Workspace nr, out Rule rule, out double lambdaRatio)
+    {
+        double pValue = -1;
+        return AdjustScores(matrix, query, queryLength, subject, subjectLength, matrixInfo, mode, rePseudocounts, nr, false, ref pValue, out rule, out lambdaRatio);
+    }
+
+    /// <summary>
+    /// <c>Blast_AdjustScores</c> with the unified p-value switch of <c>blastp -comp_based_stats &lt;n&gt;u</c> (<c>compositionTestIndex</c> &gt; 0): the λ of the pair of compositions
+    /// under BLOSUM62 gives the composition p-value (<paramref name="compositionPValue"/>, left untouched when either sequence has no standard residue, as the program leaves
+    /// <c>pvalueForThisPair</c>), and the λ ratio of the scaling fall-back is no longer capped at 1.
+    /// </summary>
+    public static int AdjustScores(int[,] matrix, Composition query, int queryLength, Composition subject, int subjectLength,
+        MatrixInfo matrixInfo, Mode mode, int rePseudocounts, Workspace nr, bool unifiedP, ref double compositionPValue, out Rule rule, out double lambdaRatio)
     {
         rule = Rule.DontAdjust;
         lambdaRatio = 1.0;
         if (query.NumTrueAminoAcids == 0 || subject.NumTrueAminoAcids == 0) return 1;
         var permutedQuery = new double[TrueAa];
         var permutedMatch = new double[TrueAa];
-        if (mode != Mode.ScaleMatrix)
+        if (unifiedP || mode != Mode.ScaleMatrix)
         {
             GatherLetterProbs(permutedQuery, query.Prob);
             GatherLetterProbs(permutedMatch, subject.Prob);
         }
+        if (unifiedP)
+            compositionPValue = BlastUnifiedPValues.CompositionPValue(BlastUnifiedPValues.PairLambda(permutedQuery, permutedMatch));
         rule = mode == Mode.ScaleMatrix
             ? Rule.ScaleOldMatrix
             : ChooseMatrixAdjustRule(queryLength, subjectLength, permutedQuery, permutedMatch, mode, matrixInfo.Matrix);
@@ -729,7 +743,7 @@ public static class BlastCompositionAdjustment
             if (status <= 0) return status;
         }
         rule = Rule.ScaleOldMatrix;
-        lambdaRatio = CompositionBasedStats(matrix, matrixInfo, query.Prob, subject.Prob, 0);
+        lambdaRatio = CompositionBasedStats(matrix, matrixInfo, query.Prob, subject.Prob, unifiedP ? 1 : 0);
         return 0;
     }
 
