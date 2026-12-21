@@ -772,3 +772,22 @@ Oracle: real spades 3.15.5 (`spades_modes_real.py`, `spades_r16_modes_real.jsonl
 | Changed: `AssembleDeBruijnSpades_ArgumentValidation`, `PairInfo_Arguments_AreValidated`, MCP `SpadesAssemblyTests` null-`kSizes` asserts | null `kSizes` = `-k auto` (was an exception) |
 
 Fuzz (`AssemblySpadesDriverModesFuzzTests`, 3): random reads with `-k auto` / modes / cutoffs (invariants, determinism, isolate = careful), `--disable-rr` equals the graph edges, `--sc` + mate-pair library and isolate + careful rejected. MCP (`SpadesDriverModesTests`, 5): omitted `kSizes`, `mode`, `coverageCutoff`, `disableRepeatResolution`, pair-info / distance presets delegate to the core.
+
+## R18a tests (2026-12-21): SPAdes graph leftovers (F1400-F1403)
+
+| Test (`SequenceAssembler_DeBruijnSpadesR18a_Tests`) | Asserts |
+|---|---|
+| `SelfConjugateHairpin_Row0_GraphEqualsRealBeforeRr_ContigsAndScaffoldsEqual` | real seed 103 `multi` row 7: `before_rr`, `contigs.fasta`, `scaffolds.fasta` equal; edge lengths 22, 22, 23, 23, 24, 300, 4545, 4612, 4916, 5141, 5398, 5600, 6001 (F1400) |
+| `BloomCollisionRows_GraphAndPathExtendEqualRealBinary` (2 rows) | real seed 201 `long` row 3 and seed 202 `short` row 11: `before_rr`, `contigs.fasta`, `scaffolds.fasta`, "Edge pairs" and the clustered index size (68) equal (F1401/F1402) |
+| `ExactCounterWould_DropTheCollidingPair_SoTheBloomFilterMatters` | the clustered index of the row changes when the raw filter is off |
+| `Xxh3SeededEightBytes_EqualsTranscription` (6 vectors) | `XXH3_64bits_withSeed` of 8 bytes equals `spades_hash_oracle.py` (F1402) |
+| `CountingBloomFilterAndHll_EqualTranscription` | Bloom lookups of 20 pairs and the HLL estimate of 120 pairs equal the transcription |
+| `CountingBloomFilter_SaturatesAtThree_AndNeverUnderCounts` | 2-bit saturation, cell 0 guard |
+
+Oracle corpora regenerated after F1400 (`spades_oracle.py regen`): `r5`, `r5_extras`, `r5_hec`, `r6_{ctc,mismatch,red,topology}`, `r7_{cbr,mfec,rcc}`, `r9_gapcloser`. Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R18a). **Open (DOABLE):** F1403 (id allocation parity), `use_coordinated_coverage`, SSW-vs-Hamming real row, scaffold graph output.
+
+## R16-WP12 tests (2026-12-21): BayesHammer over several libraries, real spades.py with hammer (F1420-F1424)
+
+`SequenceAssembler_BayesHammerLibrariesReal_R16WP12_Tests` (corpus `spades_hammer_libs_real.jsonl.gz`, 52 datasets of 2-3 libraries): `CorrectedReads_OfEveryLibrary_MatchRealHammer` (15602 reads: pairs, unpaired mates, single reads and the N padding equal the real corrected FASTQ of every library; at least 40 rows), `HammerPipeline_OfSeveralLibraries_MatchesRealBeforeRr` (52/52 `before_rr.fasta` of `spades.py` with hammer; hammer on != off in 40 rows, never equal to the `--only-assembler` output), `OnlyAssembler_OfSeveralLibraries_MatchesRealBeforeRrWithoutHammer` (52/52).
+MCP `BayesHammerTests`: `AssembleSpades_BayesHammerDefault_FollowsTheDriver` (qualities given = hammer on, `false` = `--only-assembler`, FASTA = off), `AssembleSpades_SeveralLibraries_AreCorrectedJointly` (`additionalLibraries` + qualities equals `AssembleDeBruijnSpadesCorrectedLibraries`; a read in two libraries throws). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R16-WP12).
+

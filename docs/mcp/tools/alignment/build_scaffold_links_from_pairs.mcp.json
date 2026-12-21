@@ -57,6 +57,10 @@
       "uniqueOnly": {
         "type": "boolean",
         "description": "Bowtie -m 1: only uniquely placed mates (default true)."
+      },
+      "placement": {
+        "type": "string",
+        "description": "Placement model: 'bowtie2' (default, Bowtie 2 end-to-end score model, reads with mismatches are placed) or 'bowtie1-exact' (whole-read exact matches only = SSPACE's default bowtie -v 0; reproduces the links and gaps of the real sspace 2.1.1 on every frozen run)."
       }
     },
     "required": [

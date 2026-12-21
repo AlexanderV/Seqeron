@@ -496,7 +496,9 @@ def find_blocks_inexact(w, bwt, rbwt, flags, min_overlap, er, seed_len, seed_str
         contained = [b for b in working if b.olen == ln]
         ol_list.extend(b for b in working if b.olen != ln)
         for b in contained:
-            b.ranges = update_r(b.ranges, '$', b.ext_bwt(bwt, rbwt))
+            # terminateContainedBlocks uses the class members (m_pBWT, m_pRevBWT), not this call's arguments, which are swapped for the target-reverse searches:
+            # getExtensionBWT(m_pBWT, m_pRevBWT) = (m_pBWT if targetRev else m_pRevBWT) = this call's second argument in every case (R16-WP16, F1500)
+            b.ranges = update_r(b.ranges, '$', rbwt)
         ct_list.extend(contained)
     return not fail
 

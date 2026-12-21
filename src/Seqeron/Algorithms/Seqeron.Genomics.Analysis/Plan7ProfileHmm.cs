@@ -59,6 +59,18 @@ public sealed partial class Plan7ProfileHmm
     /// <summary>Pfam gathering threshold GA1 (per-sequence bit score), or <c>null</c> if absent.</summary>
     public double? GatheringThreshold { get; }
 
+    /// <summary>A per-sequence and per-domain bit-score cutoff pair of a GA / TC / NC profile line.</summary>
+    public readonly record struct BitCutoff(double Sequence, double Domain);
+
+    /// <summary>GA gathering cutoffs (sequence, domain) of the profile, or <c>null</c> (<c>hmmsearch --cut_ga</c>).</summary>
+    public BitCutoff? GatheringCutoff { get; private init; }
+
+    /// <summary>TC trusted cutoffs, or <c>null</c> (<c>hmmsearch --cut_tc</c>).</summary>
+    public BitCutoff? TrustedCutoff { get; private init; }
+
+    /// <summary>NC noise cutoffs, or <c>null</c> (<c>hmmsearch --cut_nc</c>).</summary>
+    public BitCutoff? NoiseCutoff { get; private init; }
+
     /// <summary>
     /// E-value calibration parameters from the profile's <c>STATS LOCAL …</c> lines, or <c>null</c>
     /// if the profile is not calibrated (HMMER User's Guide v3.4: "All three lines or none of them
@@ -136,6 +148,7 @@ public sealed partial class Plan7ProfileHmm
         int length = -1;
         bool amino = false;
         double? ga1 = null;
+        BitCutoff? ga = null, tc = null, nc = null;
         // STATS LOCAL <MSV|VITERBI|FORWARD> <location> <slope>. null until a line is seen.
         double? msvMu = null, msvLambda = null;
         double? vitMu = null, vitLambda = null;
@@ -157,10 +170,11 @@ public sealed partial class Plan7ProfileHmm
                 case "LENG": length = int.Parse(Rest(line), CultureInfo.InvariantCulture); break;
                 case "ALPH": amino = string.Equals(Rest(line), "amino", StringComparison.OrdinalIgnoreCase); break;
                 case "GA":
-                    var gaToks = Rest(line).TrimEnd(';').Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
-                    if (gaToks.Length >= 1 && double.TryParse(gaToks[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var ga))
-                        ga1 = ga;
+                    ga = ParseCutoff(Rest(line));
+                    ga1 = ga?.Sequence ?? FirstNumber(Rest(line));
                     break;
+                case "TC": tc = ParseCutoff(Rest(line)); break;
+                case "NC": nc = ParseCutoff(Rest(line)); break;
                 case "STATS":
                     // STATS LOCAL <distribution> <location> <slope> (HMMER User's Guide v3.4, file format).
                     var sToks = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -245,7 +259,30 @@ public sealed partial class Plan7ProfileHmm
                 fwdTau.Value, fwdLambda!.Value);
 
         return new Plan7ProfileHmm(name, accession, description, length, ga1, stats,
-            matchEmissionLn, insertEmissionLn, transitionLn, backgroundLn);
+            matchEmissionLn, insertEmissionLn, transitionLn, backgroundLn)
+        {
+            GatheringCutoff = ga,
+            TrustedCutoff = tc,
+            NoiseCutoff = nc,
+        };
+    }
+
+    // GA / TC / NC line: "<sequence cutoff> <domain cutoff>;" (HMMER User's Guide, HMM file format). A line with one value gives the domain cutoff the same value is NOT assumed
+    // (HMMER requires two values), so a single value yields no cutoff.
+    private static double? FirstNumber(string text)
+    {
+        var t = text.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        return t.Length >= 1 && double.TryParse(t[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    private static BitCutoff? ParseCutoff(string text)
+    {
+        var t = text.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        if (t.Length >= 2 &&
+            double.TryParse(t[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var a) &&
+            double.TryParse(t[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var b))
+            return new BitCutoff(a, b);
+        return null;
     }
 
     /// <summary>Loads one of the bundled CC0 Pfam profiles embedded in this assembly.</summary>
@@ -1871,6 +1908,10 @@ public sealed partial class Plan7ProfileHmm
         Array.Fill(idx, -1);
         for (int i = 0; i < AminoAlphabet.Length; i++)
             idx[AminoAlphabet[i] - 'A'] = i;
+        // Easel esl_alphabet.c create_amino: unusual residues are one-to-one degeneracies, selenocysteine U is scored as C and pyrrolysine O as K
+        // (the expected score and the averaged null2 odds of a one-member degeneracy are those of the member).
+        idx['U' - 'A'] = idx['C' - 'A'];
+        idx['O' - 'A'] = idx['K' - 'A'];
         return idx;
     }
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.Scaffold",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2437",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2447",
   "description": "Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) the AGP unknown gap of 100. A link with a positive stdDev may interleave (zipper) two paths (Huson Algorithm 5.2) under the happy/unhappy test; transitiveReduction applies Huson §2.3 first. A negative gap whose -gapSize bases do not agree exactly is first aligned with the ABySS gapped overlap alignment (alignOverlaps, default true; matches >= minAlignedOverlap and matches/columns >= minAlignedIdentity) and merged with the column consensus (mismatch = IUPAC union, gap column lower case) before the unknown-size gap is emitted.",
   "inputSchema": {
     "type": "object",
@@ -63,6 +63,14 @@
         "type": "boolean",
         "description": "ABySS MergeContigs: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case n, remove that character and retry (default true).",
         "default": true
+      },
+      "abyssKmer": {
+        "type": "integer",
+        "description": "k-mer size of an ABySS assembly (>= 2). When given, every join is spelled exactly as ABySS 2.3.7 MergeContigs spells the path 'A mN B' with m = gap + k - 1 (k-1 merge window, createConsensus, chomp-n retry, alignOverlap fallback, else one n; the bases that overlap the lower-case ambiguous node come out lower case; paths are read in the direction of their links). Default null = the generic -d window collapse."
+      },
+      "sspaceMinOverlap": {
+        "type": "integer",
+        "description": "SSPACE -n minimum overlap (>= 1; the tool's default is 15). When given, every join is spelled as SSPACE-Basic's mergeContigs: a positive estimate is that many N; for an estimate <= 0 the number is ignored and the last 50 bases of the previous contig are searched in the first 50 bases of the next one (shortened from the left down to this many bases, then up to ten times from the right); a hit within the first ten bases merges the contigs on it (overlap in lower case), otherwise one n joins them. Cannot be combined with abyssKmer. Default null = the generic -d window collapse."
       }
     },
     "required": [

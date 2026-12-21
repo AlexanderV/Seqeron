@@ -295,7 +295,8 @@ passes the `ReadPairPlacement`s to `BuildScaffoldLinks` (all its parameters keep
 that alignment has no second-best alignment (`uniqueOnly`; false = best score, ties to the lower contig). `PlaceReadPairs` exposes the
 placement step (reference footprint `Position..ReferenceEnd`, mate bases on the contig's forward strand for the duplicate-pair filter).
 Deviation: the mapper is the repository's Bowtie 2 score model, not Bowtie 1 `-v`; for a zero-edit `ScoreMin` it is the same set of
-alignments. Oracle `tools/review/oracles/B10/readpairs_oracle.py` (brute-force Hamming placement + `-m 1` + the SSPACE transcription): 34/34 cases identical.
+alignments (`ReadPlacementOptions.Bowtie1Exact`, R16-WP8: the real sspace 2.1.1 gives the same links and gaps on every frozen run with it; the default Bowtie 2 model
+placed 2 extra pairs on the first case, 44 links against SSPACE's 42, and differed on 69 of 80 runs; §5.11). Oracle `tools/review/oracles/B10/readpairs_oracle.py` (brute-force Hamming placement + `-m 1` + the SSPACE transcription): 34/34 cases identical.
 
 ### 5.4 Deviations and Assumptions
 
@@ -383,3 +384,45 @@ strictly better in 323). Implemented since R2-WP7 (A19-16 c): ABySS's retry afte
 (`do { ao = tail(seq); o = createConsensus(ao, bo); if (o) merge } while (chomp(seq, 'n'))`; the chomped characters stay removed;
 `Scaffold(..., chompTrailingN = true)`, MCP `scaffold_contigs.chompTrailingN`; oracle `scaffold_chomp_oracle.py`, 240 cases). Not implemented:
 ambiguity codes beyond the 15 IUPAC DNA codes.
+
+### 5.10 ABySS 2.3.7 real-binary parity (R16-WP7, A23-4)
+
+Oracle: the apt `abyss` 2.3.7 binaries (`DistanceEst`, `abyss-fixmate`, `abyss-scaffold`, `MergeContigs`, `abyss-fac`) run on generated genomes,
+contigs and bwa / bowtie2 mapped pairs; the C# output equals the real stdout / merged sequence byte for byte on every frozen run (88 + 600 + 400 + chain
+layouts; corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz`, oracles `tools/review/oracles/B10/abyss_*_real_oracle.py`; Evidence R16-WP7).
+
+- **DistanceEst** (`SequenceAssembler.EstimateAbyssDistances`, `FormatAbyssDistances`; MCP `abyss_distance_est`): ABySS does not use the GapEst / BESST model of §5.5
+  (that stays `EstimateGapSize`). It cleans the library histogram (negate for reverse-forward, drop negative sizes, noise, outliers beyond Q1 − 20 IQR / Q3 + 20 IQR and
+  the outer 0.01%), builds the empirical PMF (count / n, floor 1 / n), and for every seed contig (≥ `-s`) and neighbour estimates the distance from the de-duplicated
+  provisional fragments by the maximum of a Hann-smoothed log-likelihood Σ n·log f(x + θ) − N·log c(θ) (c = Σ f(i)·w(i − θ), w the triangle-with-flat-top window of the
+  two contig lengths, integer θ, `-l` shortening the contigs by l − 1 and forward-reverse fragments by 2(l − 1)) or by the population-minus-sample mean / median.
+  Pairs are the samples that fit the PMF, the standard deviation is σ/√pairs; an alignment shorter than `-l` counts as unmapped; forcing the orientation opposite to
+  the library empties the histogram and leaves only the seed lines, as the original does.
+- **abyss-fac** (`CalculateAbyssContiguity`, `FormatAbyssContiguity`; MCP `abyss_contiguity_stats`): ACGT-only lengths, `-s` filter, N50 = smallest length whose *ascending*
+  cumulative length reaches ceil(½·sum) in single precision (so {10, 5, 5} gives 5 where QUAST's `CalculateStats` gives 10), L50 counts ties, N75 / N25, E-size, NG50 / LG50,
+  `--trim-masked`, `--count-ambig`, the chastity filter and the `12.7e6` engineering notation.
+- **MergeContigs** (`Scaffold(…, abyssKmer: k)`; MCP `scaffold_contigs.abyssKmer`): the path `A mN B` with m = gap + k − 1 is spelled exactly as the original does: the ambiguous
+  node (`n` when m < k, `N` otherwise) and a k − 1 base window merged by `createConsensus` (lower case marks the bases that overlapped the `n` node, so a negative or zero
+  gap lower-cases bases of the next contig), the chomp-`n` retry that first eats the ambiguous node, then `alignOverlap` (a literal port of `smith_waterman.cpp` including its
+  non-Gotoh back-pointer gap extension and libstdc++'s `std::sort` order of equal scores) and finally `n` + the contig; the reverse complement keeps the case. The generic
+  `Scaffold` (no `abyssKmer`) keeps collapsing a −d window with the exact-optimum `OverlapAlignment` (AGP-style output); the real run shows it agrees with ABySS only when the
+  window agrees exactly and differs in case, in the chomp expansion (ABySS shifts the k − 1 window across the ambiguous node) and in ties of the overlap alignment.
+- **abyss-scaffold**: on chain layouts `DistanceEst → abyss-scaffold → MergeContigs` equals the port DistanceEst → links → `Scaffold(abyssKmer)`; learned rules: path N count =
+  max(d, `--min-gap` (50)) + k − 1, a distance below −(k − 1) is dropped by abyss-scaffold, a gap of 0 prints no N and lower-cases the first k − 1 bases of the next contig.
+  Branching graphs (`--complex`, `--SS`, `-n A-B:S`) and `PathOverlap` / `PathConsensus` / `MergePaths` are not yet compared with the real binaries.
+
+### 5.11 SSPACE-Basic 2.1.1 real-binary parity (R16-WP8, A23-8)
+
+Oracle: apt `sspace` 2.1.1+dfsg-7 (Perl, with apt `bowtie` 1.3.1) run on 20 generated genomes (2-5 contigs, gaps 20-300, 30% reversed, error-free FR and RF libraries,
+260-680 pairs) x 4 option sets (`-k`, `-a`, `-z`); frozen in `TestData/Assembly/sspace_real_oracle.jsonl.gz` (`tools/review/oracles/B10/sspace_real_oracle.py`). The Perl source
+(`SSPACE_Basic_v2.0.pl`, `bin/PairingAndScaffolding.pl`) ships in the package and was read as text.
+
+- **Links** (`BuildScaffoldLinks` / `BuildScaffoldLinksFromPairs`): with `ReadPlacementOptions.Bowtie1Exact` (whole-read exact matches, `-m 1`; MCP `build_scaffold_links_from_pairs`
+  `placement: "bowtie1-exact"`) the link set (contig ends, orientations, link counts, truncated-mean gaps) equals SSPACE's `.final.evidence` on all 80 runs. `-z` drops the short contigs and
+  SSPACE renumbers the rest (tig1, tig2, ...), the port keeps the input indices.
+- **Contig merging** (`Scaffold(…, sspaceMinOverlap: n)`; MCP `scaffold_contigs.sspaceMinOverlap`): SSPACE does not collapse a negative estimate by its value. For an estimate ≤ 0 it takes the last
+  50 bases of the previous contig, shortens them from the left down to `-n` bases (then up to 10 times from the right) until they occur in the first 50 bases of the next contig, and merges
+  when that occurrence starts within the first 10 bases (the overlap is written in lower case); otherwise one `n` joins the contigs. A positive estimate is that many `N`. The generic collapse
+  (§2.2, §5.9) differs: it trusts the estimate (a -2 estimate collapses a 2-base overlap, SSPACE keeps the contigs and 1 `n` unless a ≥ 15-base overlap is found by sequence). Equal to the real
+  `.final.scaffolds.fasta` on all 78 comparable runs (strand-independent; the real tool also leaves the short `-z` contigs out of the scaffolds file).
+- Defaults are unchanged: the Bowtie 2 end-to-end placement and the generic collapse remain the defaults of the library functions; the SSPACE behaviours are selected by `Bowtie1Exact` and `sspaceMinOverlap`.

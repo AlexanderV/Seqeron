@@ -25,11 +25,11 @@ public class AssemblyReferenceDefaultsTests
         var sixty = new[] { g[..120], g[60..] };      // 60-base overlap >= 45
         Assert.Multiple(() =>
         {
-            Assert.That(AlignmentTools.AssembleStringGraph(thirty, minTipLength: 0).Contigs, Has.Length.EqualTo(2));
-            Assert.That(AlignmentTools.AssembleStringGraph(thirty, minOverlap: 20, minIdentity: 0.9, minContigLength: 100, minTipLength: 0).Contigs, Has.Length.EqualTo(1),
+            Assert.That(AlignmentTools.AssembleStringGraph(thirty, minTipLength: 0, layout: "compact-unitig").Contigs, Has.Length.EqualTo(2));
+            Assert.That(AlignmentTools.AssembleStringGraph(thirty, minOverlap: 20, minIdentity: 0.9, minContigLength: 100, minTipLength: 0, layout: "compact-unitig").Contigs, Has.Length.EqualTo(1),
                 "the former 20 / 0.9 / 100 stay reachable explicitly");
-            Assert.That(AlignmentTools.AssembleStringGraph(sixty, minTipLength: 0).Contigs, Has.Length.EqualTo(1));
-            Assert.That(AlignmentTools.AssembleStringGraph(new[] { g[..30] }, minTipLength: 0).Contigs, Has.Length.EqualTo(1), "no minimum contig length (sga assemble)");
+            Assert.That(AlignmentTools.AssembleStringGraph(sixty, minTipLength: 0, layout: "compact-unitig").Contigs, Has.Length.EqualTo(1));
+            Assert.That(AlignmentTools.AssembleStringGraph(new[] { g[..30] }, minTipLength: 0, layout: "compact-unitig").Contigs, Has.Length.EqualTo(1), "no minimum contig length (sga assemble)");
         });
     }
 

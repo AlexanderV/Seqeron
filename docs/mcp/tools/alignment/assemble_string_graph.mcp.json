@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleStringGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L346",
-  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, tip removal (default 300), optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default; duplicate-edge removal (SGDuplicateVisitor), optional SGA FM-index overlap detection (overlapMethod = fm-index) and SGGraphStatsVisitor lines of the input and final graph.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L394",
+  "description": "Assemble reads with a string graph. Default layout 'sga': the real SGA pipeline (sga preprocess -p 0, sga index, sga overlap -m -e, sga assemble 0.10.15: irreducible FM-index overlaps in the real ED order, containment rounds, simplify, tip trimming, small-repeat resolution, bubble smoothing with -variants.fa, vertex hash order, contig-N naming and strand); double-stranded and ungapped; where the real sga overlap exits on a substring read (run sga rmdup) the duplicate / substring reads are removed first and the overlap step runs again; a bubble whose branches tie in coverage (or has three or more branches) follows the creation order of the walks, the real program orders them by heap address. Layout 'compact-unitig' (single-strand graphs, allowIndels, or on request): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up on the compact graph, unitig layout with majority-vote consensus, duplicate-edge removal (SGDuplicateVisitor), optional SGA FM-index overlap detection and SGGraphStatsVisitor lines.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -54,7 +54,7 @@
       },
       "fuzz": {
         "type": "integer",
-        "description": "Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0.",
+        "description": "Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0. (compact-unitig layout only: no sga assemble switch.)",
         "default": 10
       },
       "minTipLength": {
@@ -89,17 +89,17 @@
       },
       "cumulativeIndelLength": {
         "type": "boolean",
-        "description": "true (default, SGA): the compared indel length is the total number of gap columns of the alignment (SGSmoothingVisitor accumulates gapLength); false = longest single indel run.",
+        "description": "true (default, SGA): the compared indel length is the total number of gap columns of the alignment (SGSmoothingVisitor accumulates gapLength); false = longest single indel run. (compact-unitig layout only: no sga assemble switch.)",
         "default": true
       },
       "maxBubbleWalks": {
         "type": "integer",
-        "description": "Most branches of a bubble (SGA MAX_WALKS).",
+        "description": "Most branches of a bubble (SGA MAX_WALKS). (compact-unitig layout only: no sga assemble switch.)",
         "default": 10
       },
       "maxBubbleDistance": {
         "type": "integer",
-        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE).",
+        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE). (compact-unitig layout only: no sga assemble switch.)",
         "default": 5000
       },
       "smallRepeatResolveLength": {
@@ -114,12 +114,12 @@
       },
       "overlapMethod": {
         "type": "string",
-        "description": "Overlap detection: 'suffix-array' (default) or 'fm-index' (SGA's FM-index search over A/C/G/T reads; same edges with identity 1.0; not with allowIndels).",
+        "description": "Overlap detection: 'suffix-array' (default) or 'fm-index' (SGA's FM-index search over A/C/G/T reads; same edges with identity 1.0; not with allowIndels). (compact-unitig layout only; fixed with sga.)",
         "default": "suffix-array"
       },
       "fmIrreducibleOnly": {
         "type": "boolean",
-        "description": "overlapMethod = fm-index only: keep only irreducible overlaps like sga overlap.",
+        "description": "overlapMethod = fm-index only: keep only irreducible overlaps like sga overlap. (compact-unitig layout only; fixed with sga.)",
         "default": false
       },
       "fmSeedLength": {
@@ -139,8 +139,16 @@
       },
       "removeDuplicateEdges": {
         "type": "boolean",
-        "description": "SGA SGDuplicateVisitor: keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.",
+        "description": "SGA SGDuplicateVisitor: keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (compact-unitig layout only: no sga assemble switch.)",
         "default": true
+      },
+      "layout": {
+        "type": "string",
+        "description": "'sga' (default for double-stranded ungapped graphs): the real SGA pipeline; 'compact-unitig': the earlier compact-graph unitig route (default when includeReverseComplement is false or allowIndels is true). With sga, fuzz, cumulativeIndelLength, maxBubbleWalks, maxBubbleDistance and removeDuplicateEdges have no sga assemble switch and must keep their defaults; overlapMethod / fmIrreducibleOnly are fixed (sga overlap, irreducible overlaps)."
+      },
+      "readIds": {
+        "type": "array",
+        "description": "layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read."
       }
     },
     "required": [
@@ -152,7 +160,7 @@
     "properties": {
       "contigs": {
         "type": "array",
-        "description": "Unitig contigs (each contig/reverse-complement pair once)."
+        "description": "Contigs: layout sga = in -contigs.fa order on the SGA strand; compact-unitig = unitig contigs (each contig/reverse-complement pair once)."
       },
       "totalReads": {
         "type": "integer",
@@ -160,7 +168,7 @@
       },
       "assembledReads": {
         "type": "integer",
-        "description": "Reads placed (as layout members or contained reads) in a reported contig."
+        "description": "Reads in a reported contig (sga: summed contig coverage = reads merged into contigs; compact-unitig: reads placed as layout members or contained reads)."
       },
       "n50": {
         "type": "number",
@@ -176,15 +184,15 @@
       },
       "containedReads": {
         "type": "integer",
-        "description": "Reads removed as contained in another read."
+        "description": "Reads removed as contained in another read (sga: SGContainRemoveVisitor / SGIdenticalRemoveVisitor; reads dropped by sga preprocess are not counted)."
       },
       "overlapEdges": {
         "type": "integer",
-        "description": "Dovetail edges of the oriented overlap graph (a twin pair counts twice)."
+        "description": "Dovetail edges of the oriented overlap graph (a twin pair counts twice). (sga: ED records of sga overlap)"
       },
       "edgesAfterReduction": {
         "type": "integer",
-        "description": "Edges left after Myers' transitive reduction."
+        "description": "Edges left after Myers' transitive reduction. (sga: the same ED records: sga overlap writes irreducible overlaps)"
       },
       "tipReads": {
         "type": "integer",
@@ -225,6 +233,18 @@
       "finalStats": {
         "type": "string",
         "description": "SGA SGGraphStatsVisitor line of the final compacted graph."
+      },
+      "layout": {
+        "type": "string",
+        "description": "Layout used: 'sga' or 'compact-unitig'."
+      },
+      "contigIds": {
+        "type": "array",
+        "description": "layout = sga: the contig-N ids of -contigs.fa (same order as contigs); null with compact-unitig."
+      },
+      "variantsFasta": {
+        "type": "string",
+        "description": "layout = sga: text of -variants.fa (kept walk variant-N/0 and removed walks variant-N/i with IGD/ITD/MID/InternalCigar); null with compact-unitig."
       }
     },
     "required": [
@@ -251,11 +271,15 @@
     {
       "code": 4002,
       "message": "The overlap scoring options apply only with allowIndels = true; a score is not finite, or gapOpen / gapExtend > 0"
+    },
+    {
+      "code": 4003,
+      "message": "layout 'sga' with includeReverseComplement = false or allowIndels = true, an unknown layout, or an option without an sga assemble switch (fuzz, cumulativeIndelLength, maxBubbleWalks, maxBubbleDistance, removeDuplicateEdges) with layout sga"
     }
   ],
   "examples": [
     {
-      "name": "Opposite-strand reads",
+      "name": "Opposite-strand reads (compact-unitig layout)",
       "input": {
         "reads": [
           "ATGGCGTGCA",
@@ -263,7 +287,8 @@
         ],
         "minOverlap": 4,
         "minIdentity": 1.0,
-        "minContigLength": 1
+        "minContigLength": 1,
+        "layout": "compact-unitig"
       },
       "output": {
         "contigs": [
@@ -284,6 +309,47 @@
         "complexBubbles": 0,
         "smallRepeatEdges": 0,
         "superRepeatReads": 0
+      }
+    },
+    {
+      "name": "Seven reads of a 400-base genome, one on the opposite strand (default sga layout; real sga 0.10.15 gives the same contig)",
+      "input": {
+        "reads": [
+          "AGACTTTCAAAGATATGCTGGGTAGAGGTCGAGGTTATTATTTGTTACCAATTCTCATTGTGTTTCGGAACTTGCGTTTTAGGTATGTCTTAGTGACTCT",
+          "GGGAATCACCATTCCTTATTAGGAACGGATCGAGGACTGCCTTGGTATTTAGAGTCACTAAGACATACCTAAAACGCAAGTTCCGAAACACAATGAGAAT",
+          "AAATACCAAGGCAGTCCTCGATCCGTTCCTAATAAGGAATGGTGATTCCCTGTCATACCAATCTACCCCCTGTTATGCGCGTTTGTCGTTAGACCAATGT",
+          "TGTCATACCAATCTACCCCCTGTTATGCGCGTTTGTCGTTAGACCAATGTCAGCGCAGCGGCAGATCAAGCAGGAGGCGGAATGTAAACAGAAGGTATGC",
+          "CAGCGCAGCGGCAGATCAAGCAGGAGGCGGAATGTAAACAGAAGGTATGCTTAGGTGGATAGGGAGTGAGCAACAAACGGATCGTTTCTCCCATGCCAAG",
+          "TTAGGTGGATAGGGAGTGAGCAACAAACGGATCGTTTCTCCCATGCCAAGTTGGCACAGGGAACTACCTGCGGCGGTTTGCCTCTAGTACAGGGCAACGA",
+          "TTGGCACAGGGAACTACCTGCGGCGGTTTGCCTCTAGTACAGGGCAACGATTCAACTGGGACCGGGGCTCATTGCACGCCAAAGAGGCCCCAGTAATGGA"
+        ],
+        "minOverlap": 45
+      },
+      "output": {
+        "contigs": [
+          "AGACTTTCAAAGATATGCTGGGTAGAGGTCGAGGTTATTATTTGTTACCAATTCTCATTGTGTTTCGGAACTTGCGTTTTAGGTATGTCTTAGTGACTCTAAATACCAAGGCAGTCCTCGATCCGTTCCTAATAAGGAATGGTGATTCCCTGTCATACCAATCTACCCCCTGTTATGCGCGTTTGTCGTTAGACCAATGTCAGCGCAGCGGCAGATCAAGCAGGAGGCGGAATGTAAACAGAAGGTATGCTTAGGTGGATAGGGAGTGAGCAACAAACGGATCGTTTCTCCCATGCCAAGTTGGCACAGGGAACTACCTGCGGCGGTTTGCCTCTAGTACAGGGCAACGATTCAACTGGGACCGGGGCTCATTGCACGCCAAAGAGGCCCCAGTAATGGA"
+        ],
+        "totalReads": 7,
+        "assembledReads": 7,
+        "n50": 400,
+        "longestContig": 400,
+        "totalLength": 400,
+        "containedReads": 0,
+        "overlapEdges": 6,
+        "edgesAfterReduction": 6,
+        "tipReads": 0,
+        "bubbles": 0,
+        "bubbleReads": 0,
+        "unitigs": 1,
+        "complexBubbles": 0,
+        "smallRepeatEdges": 0,
+        "superRepeatReads": 0,
+        "duplicateEdges": 0,
+        "layout": "sga",
+        "contigIds": [
+          "contig-0"
+        ],
+        "variantsFasta": ""
       }
     }
   ]

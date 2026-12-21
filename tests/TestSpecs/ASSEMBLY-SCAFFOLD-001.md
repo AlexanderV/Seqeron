@@ -322,3 +322,23 @@ Tests (`SequenceAssembler_HusonBiconnected_Tests`): `TransitiveReduction_Biconne
 
 `-scaffolding` N jumps, second / mate-pair libraries and same-strand orientation of the de Bruijn Pebble port are specified in ASSEMBLY-DBG-001 (R4-WP7b/c/d addendum; tests `SequenceAssembler_PebbleExtensions_Tests`). The contig-level SSPACE scaffolding of this unit is unchanged.
 
+
+## R16-WP7 addendum (2026-12-21): ABySS 2.3.7 real-binary parity (A23-4)
+
+Behaviour added (additive, defaults unchanged): `Scaffold(..., abyssKmer: k)` (literal port of ABySS `MergeContigs` joins: ambiguous node, `createConsensus` with lower-case mask, chomp-`n`, `alignOverlap` with libstdc++ sort order, case-keeping reverse complement, reading along the links), `SequenceAssembler.EstimateAbyssDistances` / `FormatAbyssDistances` / `ParseAbyssHistogram` (ABySS `DistanceEst`: empirical-PMF maximum likelihood, `--mean`, `--median`, `-l`, `-q`, `--mind/--maxd`, `--fr/--rf`) and `CalculateAbyssContiguity` / `FormatAbyssContiguity` (`abyss-fac`); MCP `abyss_distance_est`, `abyss_contiguity_stats`. `Scaffold` (MergeContigs semantics) and `CalculateStats` are unchanged and are now locked against the real binaries.
+Tests (`Unit/Alignment`):
+- `SequenceAssembler_AbyssDistanceEstReal_Tests`: `EstimateAbyssDistances_MatchesRealDistanceEst_Stdout_AllRuns` (88 real runs, byte-equal `.dist` text), `DistanceEstToScaffold_ChainLayouts_MatchRealAbyssScaffoldAndMergeContigs` (DistanceEst -> abyss-scaffold -> MergeContigs vs port estimates -> links -> `Scaffold`, two `--min-gap` values), `EstimateAbyssDistances_AlignmentOrderDoesNotMatter`, `EstimateAbyssDistances_InvalidArguments_Throw`, `ParseAbyssHistogram_ReadsSizeCountLines`;
+- `SequenceAssembler_AbyssFacReal_Tests`: `CalculateAbyssContiguity_MatchesRealAbyssFac_AllRuns` (600 real runs), `..._N50_AscendingRule_DiffersFromQuastAtExactHalf`, `..._CountsOnlyAcgt_AndTrimsMaskedEnds`, `..._Empty_AndInvalid`;
+- `SequenceAssembler_AbyssMergeContigsReal_Tests`: `Scaffold_AbyssKmer_MatchesRealMergeContigs_PathsWithAmbiguousNodes` (400 real runs, byte-equal; the generic collapse matched 83 of them): exact / substituted / IUPAC / N / lower-case / indel / garbage overlap windows, trailing-n chomp, reversed contigs, 2-3 contig chains).
+MCP (`Seqeron.Mcp.Alignment.Tests/AbyssToolsTests`): `AbyssDistanceEst_Binding_MatchesRealDistanceEst_Mle`, `..._Median_...`, `..._ContigNames_...`, `..._InvalidArguments_Throw`, `AbyssContiguityStats_Binding_MatchesRealAbyssFac`, `..._GenomeSizeChastityAndMasking`.
+Oracles: `tools/review/oracles/B10/abyss_distanceest_real_oracle.py`, `abyss_fac_real_oracle.py`, `abyss_mergecontigs_real_oracle.py` (corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz`). Not covered: PathOverlap / PathConsensus / MergePaths, branching graphs of abyss-scaffold (see Evidence).
+
+Fuzz (`Fuzzing/AssemblyAbyssSspaceFuzzTests`, 3): `EstimateAbyssDistances_RandomPairs_AreDeterministicOrderIndependentAndBounded`, `CalculateAbyssContiguity_RandomSets_KeepTheOrderInvariants`, `Scaffold_AbyssKmerAndSspaceSpellings_RandomChains_AreDeterministicAndKeepTheContigs`.
+MCP (`Seqeron.Mcp.Alignment.Tests/AbyssToolsTests`, +2 R16 tests): `ScaffoldContigs_AbyssKmer_SpellsTheNegativeGapLikeMergeContigs`, `ScaffoldContigs_SspaceMinOverlap_MergesOnTheFoundOverlap_AndRejectsBothRules`; `ToolRegistrationContractTests` lists `abyss_distance_est`, `abyss_contiguity_stats`.
+
+## R16-WP8 addendum (2026-12-21): SSPACE-Basic 2.1.1 real-binary parity (A23-8)
+
+Behaviour added (additive, defaults unchanged): `ReadPlacementOptions.Bowtie1Exact` (SSPACE `bowtie -v 0 -m 1`), `Scaffold(..., sspaceMinOverlap: n)` (SSPACE `mergeContigs`: sequence-overlap merge for estimates ≤ 0, lower-case overlap, `n` otherwise); MCP `build_scaffold_links_from_pairs.placement` (`bowtie2` | `bowtie1-exact`), `scaffold_contigs.sspaceMinOverlap`.
+Tests (`Unit/Alignment/SequenceAssembler_SspaceReal_Tests`, 3): `BuildScaffoldLinksFromPairs_MatchesRealSspaceEvidence` (80 real runs: links, orientations, counts, gaps; `-z` renumbering), `BuildScaffoldLinksFromPairs_ThenScaffold_MatchesRealSspaceScaffolds` (78 byte-equal scaffolds), `BuildScaffoldLinksFromPairs_DefaultBowtie2Placement_CountsMorePairsThanSspace_OnCase0` (locks the documented deviation: 42 real vs more with the Bowtie 2 default).
+MCP (`AbyssToolsTests`): `BuildScaffoldLinksFromPairs_Placement_Bowtie1Exact_MatchesSspaceCounting_AndRejectsUnknownModels`.
+Oracle: `tools/review/oracles/B10/sspace_real_oracle.py` (corpus `TestData/Assembly/sspace_real_oracle.jsonl.gz`). Not covered: contig extension (`-x 1`), several libraries, `-g > 0`, repeat edges (see Evidence).

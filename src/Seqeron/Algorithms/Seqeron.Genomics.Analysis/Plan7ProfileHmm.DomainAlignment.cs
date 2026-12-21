@@ -205,11 +205,19 @@ public sealed partial class Plan7ProfileHmm
         for (int z = z1; z <= z2; z++)
         {
             var (st, _, i) = trace[z];
-            if (st == sM) { states.Append('M'); aseq.Append(AminoAlphabet[sub[i]]); }
-            else if (st == sI) { states.Append('I'); aseq.Append(SequenceCase.ToLowerAscii(AminoAlphabet[sub[i]])); }
+            if (st == sM) { states.Append('M'); aseq.Append(AlignedResidue(sub[i])); }
+            else if (st == sI) { states.Append('I'); aseq.Append(SequenceCase.ToLowerAscii(AlignedResidue(sub[i]))); }
             else if (st == sD) { states.Append('D'); aseq.Append('-'); }
         }
         return (trace[z1].I + envStart - 1, trace[z2].I + envStart - 1, trace[z1].K, trace[z2].K, states.ToString(), aseq.ToString());
+    }
+
+    // Residue letter of a digital code in the alignment display: a residue outside the 20 amino acids (digital code -1: X, B, J, Z, O, U) has no
+    // alphabet letter here and is shown as 'X' (the nonresidue '*' as '*') (HMMER shows the input letter; the display text is not used by any scoring).
+    private static char AlignedResidue(int code)
+    {
+        if (code >= 0) return AminoAlphabet[code];
+        return code == NonResidue ? '*' : 'X';
     }
 
     private static int ArgMaxFirst(double[] v)
