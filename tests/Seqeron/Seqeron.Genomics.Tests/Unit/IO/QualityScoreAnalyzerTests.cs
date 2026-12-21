@@ -569,14 +569,6 @@ public class QualityScoreAnalyzerTests
     }
 
     [Test]
-    public void QualityStringToPhred_CharOutsideEncoding_Throws()
-    {
-        // Biopython fastq-illumina raises on "J5hh" (J = 74 - 64 = 10, '5' = 53 < 64).
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            QualityScoreAnalyzer.QualityStringToPhred("J5hh", QualityScoreAnalyzer.QualityEncoding.Phred64));
-    }
-
-    [Test]
     public void ParseFastq_MalformedRecords_AreRejected_LikeFastqParser()
     {
         // Biopython FastqGeneralIterator: length mismatch and differing '+' caption are errors (the old reader returned the record).

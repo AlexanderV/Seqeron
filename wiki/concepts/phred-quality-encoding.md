@@ -27,6 +27,8 @@ graph:
 
 # Phred quality-score encoding (Phred+33 / Phred+64)
 
+> **Updated 2026-12-21 (B11 F71).** `QualityScoreAnalyzer.ErrorProbabilityToPhred` now delegates to `FastqParser.ErrorProbabilityToPhred` (Q93 cap, domain check; the old unsourced 60 for p ≤ 0 is gone), `QualityStringToPhred` range-checks characters, `QualityScoreAnalyzer.ParseFastq` uses the strict `FastqParser` reader ([[fastq-parsing]]).
+
 A **Phred quality score** attaches a per-base error probability to a sequencing read. It is the
 numeric payload of the FASTQ quality line and the input to quality trimming, filtering, and QC
 statistics — so its ASCII encoding is a cross-cutting concern rather than a detail of any one

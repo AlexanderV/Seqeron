@@ -269,3 +269,5 @@ contained those letters; RepeatMasker instead screens the query *for* library el
 - IR arms are exact reverse complements (within `k` mismatches for imperfect IRs).
 - Reported spans are half-open `[start, end)` (the worked example `ATTCGATTCGATTCG` → unit
   `ATTCG`, 3 copies, span `[0, 15)`).
+
+See also [[repeat-library-annotation]] for annotation against a user-supplied Dfam / RepeatMasker library (F69; nothing embedded or downloaded).

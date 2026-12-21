@@ -20,6 +20,8 @@ graph:
 
 # VCF parsing (FileIO VcfParser — 8 fixed columns + FORMAT/genotype samples, variant classification + Ti/Tv)
 
+> **Updated 2026-12-21 (B11 F71).** `VcfParser.WriteToFile` no longer writes a UTF-8 byte-order mark (htslib / pysam 0.24.1 rejects a BOM-prefixed VCF as not VCF/BCF); same defect as the FASTQ writer (PARSE-FASTQ-001 F10, [[fastq-parsing]]); GFF: [[gff3-io]].
+
 **VCF (Variant Call Format)** is the tab-delimited text format for genomic variation exchange: a
 `##`-prefixed metadata **header** section followed by a data section carrying **one record per
 variant locus**. Each data row has **eight fixed columns** (`CHROM` / `POS` / `ID` / `REF` / `ALT` /

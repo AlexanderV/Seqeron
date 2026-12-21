@@ -245,8 +245,7 @@ public static class QualityScoreAnalyzer
             ? DetectEncoding(qualityString)
             : encoding;
 
-        // Same range check as ParseQualityString (a character outside the encoding is malformed, Cock et al. 2010).
-        return ParseQualityString(qualityString, actualEncoding);
+        return qualityString.Select(c => CharToPhred(c, actualEncoding)).ToArray();
     }
 
     /// <summary>

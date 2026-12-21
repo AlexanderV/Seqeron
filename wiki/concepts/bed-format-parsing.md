@@ -21,6 +21,8 @@ graph:
 
 # BED format parsing (0-based half-open intervals)
 
+> **Updated 2026-12-21 (B11 F71).** `BedParser.WriteToFile` no longer writes a UTF-8 byte-order mark (a BOM becomes part of the first contig name); same defect as the FASTQ writer (PARSE-FASTQ-001 F10, [[fastq-parsing]]); GFF: [[gff3-io]].
+
 **BED** (Browser Extensible Data) is the UCSC tab-delimited format for genomic **intervals** —
 each line is one feature on a chromosome. Parsing it correctly hinges on one non-obvious fact:
 BED coordinates are **0-based, half-open**. This is the anchor page for Seqeron's file-parsing
