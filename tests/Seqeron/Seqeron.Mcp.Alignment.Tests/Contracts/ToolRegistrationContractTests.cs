@@ -44,6 +44,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "abyss_distance_est",
         "abyss_contiguity_stats",
         "abyss_fixmate",
+        "abyss_path_overlap",
         "sspace_scaffold",
         "estimate_insert_size",
         "find_all_overlaps",

@@ -90,4 +90,40 @@ public class VelvetR19cToolsTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 21, null, null, null, kMax: 25, readFiles: files), "not with the multi-k driver");
         Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 21, null, null, null, readFiles: [new VelvetReadFileDto(B(Fasta(["ACGT"], "x")), "fasta", 8)]), "category 8");
     }
+
+    /// <summary>R20d F1990: a -reference file behind a read stops velveth: the reads behind it are threaded (the long read still lies on a node), the graph is the one of the reads before it.</summary>
+    [Test]
+    public void ReadFiles_LateReference_StopsTheHashing_ButTheReadsBehindItAreThreaded()
+    {
+        var shorts = Shorts();
+        var plain = AlignmentTools.ResolveRepeatsWithReadPairs([], 21, null, null, null, cleanGraph: true, runReport: true, exportFiles: true, readFiles: [new VelvetReadFileDto(B(Fasta(shorts, "s")), "fasta", 0)]);
+        var late = AlignmentTools.ResolveRepeatsWithReadPairs([], 21, null, null, null, cleanGraph: true, runReport: true, exportFiles: true, readFiles:
+        [
+            new VelvetReadFileDto(B(Fasta(shorts, "s")), "fasta", 0),
+            new VelvetReadFileDto(B(Fasta([Genome[..400]], "ref")), "fasta", 6),
+            new VelvetReadFileDto(B(Fasta([LongReads()[0]], "l")), "fasta", 4),
+        ]);
+        static int LongNb(string stats) => stats.Split('\n').Skip(1).Where(l => l.Length > 0).Sum(l => int.Parse(l.Split('\t')[9]));
+        Assert.Multiple(() =>
+        {
+            Assert.That(late.Contigs, Is.EqualTo(plain.Contigs), "the long read behind the late reference adds no k-mer");
+            Assert.That(late.Report!.ReadCount, Is.EqualTo(shorts.Count + 2));
+            Assert.That(LongNb(plain.Report!.StatsText!), Is.EqualTo(0));
+            Assert.That(LongNb(late.Report!.StatsText!), Is.GreaterThanOrEqualTo(1), "the long read is threaded");
+        });
+    }
+
+    /// <summary>R20d F1993: a -short2 file (category 2) is library 2 without pairs: its reads count in short2_nb of stats.txt.</summary>
+    [Test]
+    public void ReadFiles_Short2File_BelongsToLibrary2()
+    {
+        var shorts = Shorts();
+        var first = shorts.Take(40).ToList();
+        var second = shorts.Skip(40).Take(40).ToList();
+        var r = AlignmentTools.ResolveRepeatsWithReadPairs([], 21, null, null, null, cleanGraph: true, runReport: true, exportFiles: true, readFiles:
+            [new VelvetReadFileDto(B(Fasta(first, "s")), "fasta", 0), new VelvetReadFileDto(B(Fasta(second, "t")), "fasta", 2)]);
+        static int Column(string stats, int c) => stats.Split('\n').Skip(1).Where(l => l.Length > 0).Sum(l => (int)double.Parse(l.Split('\t')[c], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.That(Column(r.Report!.StatsText!, 11), Is.GreaterThan(0), "short2_nb");
+        Assert.That(Column(r.Report!.StatsText!, 10), Is.GreaterThan(0), "short1_nb");
+    }
 }

@@ -322,13 +322,13 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R10-WP18). The F862 "O
 `SequenceAssembler_Bowtie2RealRound2_R16WP4_Tests` (oracle `tools/review/oracles/B10/bowtie2_real_round2_oracle.py`, frozen `bowtie2_real_round2_oracle.jsonl.gz`; `regen_bowtie2_corpora.py` re-runs it):
 - `SingleEnd_AllOptionSets_EqualRealBinary` (5,100 FASTQ rows over 52 option sets, end-to-end and local: quality-aware `--mp`, `--ignore-quals`, `--np`, `--n-ceil` forms, `--rdg/--rfg/--gbar`, `--score-min`, `--ma`, `-L`, `-i` C/L/S/G, `-D/-R`, `--seed`, `--norc`, `--nofw`, `--trim5/--trim3`, `--phred64`, the eight presets: POS, CIGAR, AS, XS, MAPQ, strand all equal).
 - `PairedEnd_AllOptionSets_EqualRealBinary` (2,112 pairs over 22 option sets: `-I/-X`, `--fr/--rf/--ff`, `--no-mixed`, `--no-discordant`, `--dovetail`, `--no-contain`, `--no-overlap`, `--local`, presets; both mates' FLAG, POS, CIGAR, AS, XS, MAPQ, TLEN equal).
-- `Corpus_CoversTheOptionMatrix`, `F1350_NCeil_C1_IsLinearInTheRealBinary`, `F1353_MateWithoutSeedHits_EndsTheRoundForTheOtherMate` (9 pairs; -R 4 reaches mate 2), `F1351_F1352_UnpairedMatesOfAPair_HaveMateStrandFlagAndNoXs`, `Preset_FollowsPresetsCpp` (9 cases), `ParseInterval_KeepsPresetPartsForMissingTokens` (5), `IntervalFunction_ReplacesTheSqrtForm_AndNoForwardIsSingleEndOnly`.
+- `Corpus_CoversTheOptionMatrix`, `F1350_NCeil_C1_IsLinearInTheRealBinary`, `F1353_MateWithoutSeedHits_EndsTheRoundForTheOtherMate` (9 pairs; -R 4 reaches mate 2), `F1351_F1352_UnpairedMatesOfAPair_HaveMateStrandFlagAndNoXs`, `Preset_FollowsPresetsCpp` (9 cases), `ParseInterval_KeepsPresetPartsForMissingTokens` (5), `IntervalFunction_ReplacesTheSqrtForm_AndNoForwardForPairsIsAccepted (R20c: pairs now accept --nofw)`.
 `SequenceAssembler_Bowtie2NCeil_R7WP3_Tests`: `ParseNCeil_FollowsArgNCeil` / `ParseNCeil_RejectsTooManyOrBadTokens` / `NCeilValue_ClampsAtZero_AndConstantIgnoresLength` follow the real parse (`C,5` = `L,C,5` = constant 0, coefficient 5: the earlier expectations were a transcription error, F1350).
 `AssemblyBowtie2Round2FuzzTests`: `AlignRead_RandomOptions_AreDeterministicAndWellFormed` (300 random option sets, deterministic, CIGAR consumes the read), `AlignReadPair_RandomOptions_FlagsAndXsFollowTheKind` (250 pairs).
 Transcription corpora re-frozen for F1353 (`bowtie2_pairs_oracle` 8 rows, `bowtie2_pairs_local_oracle` 6 rows, `bowtie2_nceil_oracle` 1 row) after the break fix in `align_pair` and the `--n-ceil` parse; `regen_bowtie2_corpora.py` reproduces all 19 transcription corpora byte for byte (the F860 normalisation is now in `bowtie2_heuristic_oracle.py`, the two hand-baselined rows `tie2_25` / `loc7_61` are no longer hand edits).
 Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R16-WP4).
 
-**Open (DOABLE, measured against the real binary, not implemented):** `--nofw` for pairs, `-d` (bowtie2 2.5.5), `--score-min` with fewer than three tokens, paired `-k` / `-a`. (`-k N` / `-a`, `-N 1`, `--no-1mm-upfront` / `--no-exact-upfront` were closed in R19b, below.)
+**Open (DOABLE, measured against the real binary, not implemented):** `-d` (bowtie2 2.5.5), `--score-min` with fewer than three tokens. (`--nofw` for pairs and paired `-k` / `-a` closed in R20c, below.) (`-k N` / `-a`, `-N 1`, `--no-1mm-upfront` / `--no-exact-upfront` were closed in R19b, below.)
 
 
 ## R19b tests (2026-12-21): Bowtie 2 `-k` / `-a`, `-N 1`, `--dpad`, `--gbar`, up-front flags (F1356-F1358, F1600-F1604)
@@ -341,3 +341,15 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R16-WP4).
 - `ReportLimit_RejectsInvalidValues` (`-k 0`, `-N 2`, a missing heuristic), `ReportLimit_PairedReads_AreRejected`.
 MCP (`AssemblyToolsR19bTests`): `AlignReadMulti_ReportsEveryAlignmentWithSecondaryFlagsAndMapq255`, `AlignReadMulti_ReportLimitOne_StopsAtFirstAlignment_AndMapq255WhenSingle`, `AlignReadMulti_DefaultMode_ReturnsThePrimaryOnly`, `AlignRead_SeedMismatchDpadAndUpFrontOptions_ReachTheSearch`; `ToolRegistrationContractTests` lists `align_read_multi`.
 Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R19b).
+
+
+## R20c tests (2026-12-21): Bowtie 2 paired `-k` / `-a`, `--nofw` / `--norc` for pairs, pair options on the full record, XN:i (F1900-F1913)
+
+`SequenceAssembler_Bowtie2RealR20c_Tests` (oracle `tools/review/oracles/B10/bowtie2_real_r20c_oracle.py`, frozen `bowtie2_real_r20c_oracle.jsonl.gz` through `OracleData`; real `bowtie2` 2.5.2, `-p 1 --reorder --show-rand-seed`): every aligned record of both mates is compared in order and field by field (mate, FLAG, POS, MAPQ, CIGAR, PNEXT, TLEN, AS, XS, YS, XM, XO, XG, NM, MD, ZS, YT; XN where stated), unmapped records by count.
+- `PairedK_EndToEnd_EqualsRealBinary` (5,616 pair rows), `PairedK_Local_EqualsRealBinary` (1,944): `-k 1/2/3/5/10`, `-a`, `--no-mixed`, `--no-discordant`, `-I/-X`, `--ff`, `--no-contain`, `--dovetail`, `-N 1`, `--ignore-quals`, `--nofw`, `--norc`, `--very-sensitive`.
+- `PairOptions_FullRecord_EqualsRealBinary` (6,048), `PairOptions_Local_FullRecord_EqualsRealBinary` (2,160): `-I/-X`, `--no-mixed`, `--no-discordant`, `--no-contain`, `--no-overlap`, `--dovetail`, `--ff`, `--rf`.
+- `PairNoForwardNoReverse_EqualsRealBinary` (2,160): `--nofw`, `--norc`, both, with `--ff`, `--rf`, `--no-mixed`, `-I/-X`, `--local`.
+- `PairOverNReference_EqualsRealBinary` (960 pair rows, XN compared), `SingleEndOverNReference_FullRecordWithXn_EqualsRealBinary` (2,200 rows, the 440 `--local -N 1` rows are the open F1913).
+- `AlignReadPair_WithReportLimit_PointsAtAlignReadPairMulti`, `AlignReadPairMulti_NoAlignment_ReturnsEmpty`.
+MCP: `AssemblyToolsR20cTests` (`align_read_pair` `reportLimit` / `reportAll` / `noForward` / `noReverse` / `seedMismatches`, `records`; `align_read_multi` `referenceNs`).
+Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R20c).

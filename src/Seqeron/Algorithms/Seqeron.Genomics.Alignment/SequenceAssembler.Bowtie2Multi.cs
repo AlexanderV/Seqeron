@@ -32,15 +32,15 @@ public static partial class SequenceAssembler
     /// <param name="ReadSeed"><c>ZS:i</c> (printed by <c>--show-rand-seed</c>): the per-read pseudo-random seed (<see cref="Bowtie2ReadSeed"/>).</param>
     public sealed record ReportedAlignment(
         int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int Matches, bool IsPrimary, int SamFlag,
-        int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, uint ReadSeed)
+        int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, uint ReadSeed, int ReferenceNs = 0)
     {
-        /// <summary>The optional SAM fields in the order of <c>sam.cpp</c> (<c>AS XS XN XM XO XG NM MD [ZS] YT</c>); <c>XN</c> is 0 unless the reference window holds non-ACGT characters (not modelled: 0).</summary>
+        /// <summary>The optional SAM fields in the order of <c>sam.cpp</c> (<c>AS XS XN XM XO XG NM MD [ZS] YT</c>); <c>XN</c> = <see cref="ReferenceNs"/>.</summary>
         public string OptionalFields(bool showRandSeed = false)
         {
             var sb = new StringBuilder();
             sb.Append("AS:i:").Append(Score);
             if (SecondBestScore is { } xs) sb.Append("\tXS:i:").Append(xs);
-            sb.Append("\tXN:i:0\tXM:i:").Append(Mismatches).Append("\tXO:i:").Append(GapOpens).Append("\tXG:i:").Append(GapExtensions)
+            sb.Append("\tXN:i:").Append(ReferenceNs).Append("\tXM:i:").Append(Mismatches).Append("\tXO:i:").Append(GapOpens).Append("\tXG:i:").Append(GapExtensions)
                 .Append("\tNM:i:").Append(EditDistance).Append("\tMD:Z:").Append(MdZ);
             if (showRandSeed) sb.Append("\tZS:i:").Append(ReadSeed);
             sb.Append("\tYT:Z:UU");
@@ -80,10 +80,22 @@ public static partial class SequenceAssembler
             var (xm, xo, xg, md) = SamTags(hit, hit.Reverse ? outcome.Rc : outcome.Read, ctx.Upper);
             int flag = (hit.Reverse ? 16 : 0) | (i == 0 ? 0 : 256);
             res.Add(new ReportedAlignment(hit.RefStart, hit.RefEnd, hit.Reverse, hit.Cigar, hit.Score, outcome.SecondBest, i == 0 ? outcome.Mapq : 255, hit.Matches,
-                i == 0, flag, xm, xo, xg, xm + xg, md, outcome.Seed));
+                i == 0, flag, xm, xo, xg, xm + xg, md, outcome.Seed, ReferenceNs(ctx.Upper, hit.RefStart, hit.RefEnd)));
         }
 
         return res;
+    }
+
+    /// <summary>
+    /// <c>XN:i</c> (R20c, F1905): ambiguous reference characters under the alignment (<c>BtBranchTracer::trySolution</c> counts the edits whose reference character is N, <c>SwAligner</c>
+    /// the reference cells <c>&gt; 15</c> between the first and the last aligned column): every N of the aligned reference span is a mismatch or deleted column, so both equal this count.
+    /// </summary>
+    private static int ReferenceNs(string reference, int start, int end)
+    {
+        int n = 0;
+        for (int i = start; i < end; i++)
+            if (!IsUnambiguousBase(reference[i])) n++;
+        return n;
     }
 
     /// <summary><c>XM</c>, <c>XO</c>, <c>XG</c> and <c>MD:Z</c> of an alignment (<c>sam.cpp</c> <c>printAlignedOptFlags</c>, <c>StackedAln::buildMdz</c>): soft-clipped read bases are not part of the alignment.</summary>

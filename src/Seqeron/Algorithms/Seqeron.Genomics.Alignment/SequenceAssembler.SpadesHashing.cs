@@ -10,7 +10,7 @@ public static partial class SequenceAssembler
     /// <c>XXH3_64bits_withSeed</c> of the 8-byte edge id, the <c>hll::hll_with_hasher</c> (precision 24) that estimates the number of edge pairs ("Edge pairs") and the
     /// <c>bf::counting_bloom_filter</c> (2-bit saturating counters, 3 hashes, 12 cells per estimated edge pair) whose over-counts on hash collisions let a raw point survive
     /// the <c>raw_filter_threshold</c> that an exact counter would drop. The hash of an edge is its integer id (<c>EdgeId::hash() = id_</c>: the port's id + <see cref="IdBias"/>), so the filter is deterministic and equals
-    /// the reference whenever the port's edge ids equal the reference ids (<see cref="SpadesEdgeIdOrder.KmerIndex"/>; the id allocation is exact when the real final ids are the compacted 3, 5, 7, ...).
+    /// the reference whenever the port's edge ids equal the reference ids (<see cref="SpadesEdgeIdOrder.KmerIndex"/>; the id allocation follows the reference: <c>ReclaimingIdDistributor</c> with <c>clear_state()</c> at every pipeline stage and the real <c>SplitEdge</c> / <c>GlueEdges</c> sequence of the bulge remover, F1403).
     /// </summary>
     internal static class SpadesPairHashing
     {
