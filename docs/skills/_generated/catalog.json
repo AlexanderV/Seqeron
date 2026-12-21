@@ -25,7 +25,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssPathOverlap",
     "docPath": "docs/mcp/tools/alignment/abyss_path_overlap.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathOverlap.cs#L53"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathOverlap.cs#L48"
   },
   {
     "tool": "align_read",
@@ -46,7 +46,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AlignReadPair",
     "docPath": "docs/mcp/tools/alignment/align_read_pair.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L487"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L499"
   },
   {
     "tool": "alignment_statistics",
@@ -515,7 +515,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
     "docPath": "docs/mcp/tools/alignment/resolve_repeats_with_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L94"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L100"
   },
   {
     "tool": "scaffold_contigs",
