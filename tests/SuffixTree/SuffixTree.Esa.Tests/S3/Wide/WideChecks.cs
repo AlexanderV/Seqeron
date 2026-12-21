@@ -84,7 +84,7 @@ internal static class WideChecks
 
         if (!same) t.Differ($"{label}: all distinct");
         List<(long Query, List<long> Text)> expectedEnds = WideRun.IntLcsEnds(tree, c.Query);
-        foreach (WideVariant v in new[] { WideVariant.Narrow, WideVariant.Long })
+        foreach (WideVariant v in tree.Index.IsNarrow ? new[] { WideVariant.Narrow, WideVariant.Long } : new[] { WideVariant.Long })
         {
             (LcsSummary first, LcsListSink sink) = WideRun.Lcs(tree, other, v);
             t.Count(0, 0, 2 + sink.Ends.Count);
