@@ -20,7 +20,7 @@ pairing.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L340](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L340)
+- Source: [MiRnaAnalyzer.cs#L429](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L429)
 
 ## Input Schema
 

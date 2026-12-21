@@ -21,7 +21,7 @@ an empty allele → `Complex`.
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L196](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L196)
+- Source: [VariantAnnotator.cs#L192](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L192)
 
 ## Input Schema
 

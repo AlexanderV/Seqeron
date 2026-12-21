@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictImprintedGenes",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1094",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1088",
   "description": "Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences.",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.AnnotateVariants",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L318",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L362",
   "description": "Call every variant between a reference and a query DNA sequence and annotate each with a protein-level effect (when the reference is a coding sequence) and a Ti/Tv mutation-type classification.",
   "inputSchema": {
     "type": "object",

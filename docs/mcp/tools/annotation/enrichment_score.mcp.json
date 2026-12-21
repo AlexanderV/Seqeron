@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateEnrichmentScore",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L697",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L695",
   "description": "Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list.",
   "inputSchema": {
     "type": "object",

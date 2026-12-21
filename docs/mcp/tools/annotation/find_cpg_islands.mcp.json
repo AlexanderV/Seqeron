@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindCpGIslands",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L297",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L294",
   "description": "Identify CpG islands using Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E).",
   "inputSchema": {
     "type": "object",

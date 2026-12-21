@@ -19,7 +19,7 @@ stabilizes the variance of count-like expression data.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L237](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L237)
+- Source: [TranscriptomeAnalyzer.cs#L232](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L232)
 
 ## Input Schema
 

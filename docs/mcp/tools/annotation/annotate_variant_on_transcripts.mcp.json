@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.AnnotateVariant",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L266",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L262",
   "description": "VEP-like annotation of a single variant against one or more transcript models: predicts the most severe consequence, its impact level, codon/amino-acid change, and (for missense) SIFT/PolyPhen scores.",
   "inputSchema": {
     "type": "object",

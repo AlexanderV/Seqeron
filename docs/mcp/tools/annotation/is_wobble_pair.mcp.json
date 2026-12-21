@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.IsWobblePair",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L340",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L429",
   "description": "Test whether two bases form a G-U wobble pair.",
   "inputSchema": {
     "type": "object",

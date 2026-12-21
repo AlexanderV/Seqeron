@@ -22,7 +22,7 @@ does not change the selection today.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1252](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1252)
+- Source: [StructuralVariantAnalyzer.cs#L1265](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1265)
 
 ## Input Schema
 

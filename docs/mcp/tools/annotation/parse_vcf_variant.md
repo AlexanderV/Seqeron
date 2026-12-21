@@ -28,7 +28,7 @@ is purely allele-length based:
 ## Core Documentation Reference
 
 - Source: [VariantAnnotator.cs#L1469](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1469)
-- Classification: [VariantAnnotator.cs#L196](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L196)
+- Classification: [VariantAnnotator.cs#L192](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L192)
 
 ## Input Schema
 

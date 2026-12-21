@@ -28,7 +28,7 @@ Variant `position` is 0-based in the reference.
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L318](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L318)
+- Source: [VariantCaller.cs#L362](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L362)
 
 ## Input Schema
 

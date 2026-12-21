@@ -20,7 +20,7 @@ are uncorrelated.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1084](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1084)
+- Source: [TranscriptomeAnalyzer.cs#L1082](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1082)
 
 ## Input Schema
 

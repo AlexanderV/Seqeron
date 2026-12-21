@@ -20,7 +20,7 @@ Classifies a single-nucleotide variant by base-change class. A substitution betw
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L184](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L184)
+- Source: [VariantCaller.cs#L220](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L220)
 
 ## Input Schema
 

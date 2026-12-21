@@ -19,7 +19,7 @@ Keeps structural variants whose quality is at least `minQuality`, whose supporti
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1114)
+- Source: [StructuralVariantAnalyzer.cs#L1128](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1128)
 
 ## Input Schema
 

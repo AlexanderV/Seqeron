@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.IsConservedByBranchLength",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2450",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2419",
   "description": "TargetScan 'Conserved' call: Bls ≥ the site-type threshold (human or mouse tree).",
   "inputSchema": {
     "type": "object",
