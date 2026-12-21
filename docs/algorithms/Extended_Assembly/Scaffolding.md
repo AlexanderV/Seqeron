@@ -282,7 +282,7 @@ minContigLength = 0, insertSizeError = sd/insert, maximumLikelihoodGaps = false,
 index, `f` before `r`, is taken; Perl's rvalue auto-vivification of empty partner entries is not modelled (an accident of the script that
 only matters when A → Y and Y → A links coexist); a zero `space` in `estimateLinksPerGap` (division by zero that stops SSPACE) is taken as 1;
 SSPACE maps reads itself (Bowtie) and only the two contig ends within insert + 200 bases, which the explicit placement and the `d ≥ min_allowed`
-rule make equivalent; contig extension (`-x`), multiple libraries and iterative library rounds are not part of the link builder.
+rule make equivalent; contig extension (`-x`), multiple libraries and iterative library rounds are not part of the link builder (they are `RunSspace`, §5.12).
 Oracle: `tools/review/oracles/B10/sspace_links_oracle.py` (line-by-line transcription; 20 000/20 000 random and genome-simulated cases identical).
 
 ### 5.7.1 Read pairs to links end to end (R1-WP27b, A2-6a)
@@ -409,7 +409,7 @@ layouts; corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz`, oracles `tool
   window agrees exactly and differs in case, in the chomp expansion (ABySS shifts the k − 1 window across the ambiguous node) and in ties of the overlap alignment.
 - **abyss-scaffold**: on chain layouts `DistanceEst → abyss-scaffold → MergeContigs` equals the port DistanceEst → links → `Scaffold(abyssKmer)`; learned rules: path N count =
   max(d, `--min-gap` (50)) + k − 1, a distance below −(k − 1) is dropped by abyss-scaffold, a gap of 0 prints no N and lower-cases the first k − 1 bases of the next contig.
-  Branching graphs (`--complex`, `--SS`, `-n A-B:S`) and `PathOverlap` / `PathConsensus` / `MergePaths` are not yet compared with the real binaries.
+  Branching graphs (`--complex`, `--SS`, `-n A-B:S`) and `PathOverlap` / `PathConsensus` / `MergePaths` are not yet compared with the real binaries (hand-off `B10-R19f-handoff.md`); `abyss-fixmate` is §5.13.
 
 ### 5.11 SSPACE-Basic 2.1.1 real-binary parity (R16-WP8, A23-8)
 
@@ -426,3 +426,40 @@ Oracle: apt `sspace` 2.1.1+dfsg-7 (Perl, with apt `bowtie` 1.3.1) run on 20 gene
   (§2.2, §5.9) differs: it trusts the estimate (a -2 estimate collapses a 2-base overlap, SSPACE keeps the contigs and 1 `n` unless a ≥ 15-base overlap is found by sequence). Equal to the real
   `.final.scaffolds.fasta` on all 78 comparable runs (strand-independent; the real tool also leaves the short `-z` contigs out of the scaffolds file).
 - Defaults are unchanged: the Bowtie 2 end-to-end placement and the generic collapse remain the defaults of the library functions; the SSPACE behaviours are selected by `Bowtie1Exact` and `sspaceMinOverlap`.
+
+### 5.12 SSPACE-Basic 2.1.1: contig extension, several libraries, `-g`, edge mapping, repeat decisions, summary statistics (R19f, F1780-F1788)
+
+Oracle: apt `sspace` 2.1.1+dfsg-7 and `bowtie` 1.3.1, 5 corpora x >= 90 real runs (`TestData/Assembly/sspace_{ext,gap,multi,repeat,edge}_real_oracle.jsonl.gz`,
+`tools/review/oracles/B10/sspace_features_real_oracle.py`); the Perl source (`SSPACE_Basic_v2.0.pl`, `bin/ExtendOrFormatContigs.pl`, `bin/readLibFiles.pl`, `bin/PairingAndScaffolding.pl`) ships in the package and was read as text.
+New API (additive, no default changed): `ExtendContigsSspace`, `PlaceReadPairsSspace`, `BuildScaffoldLinksWithStatistics`, `RunSspace`; MCP `sspace_scaffold`, `build_scaffold_links_from_pairs` `placement: "sspace"` + `maxMismatches`.
+
+- **Contig extension** (`-x 1`; `-m -o -r -t`, `-g`, `-u`; `ExtendContigsSspace`). Reads of every library (a pair with an `N` in either mate is dropped, both mates used) and the unpaired reads that `bowtie -v g` does not align to the contigs
+  (either strand) are stored with their reverse complements keyed by their first 10 bases. A contig of at least 16 bases and `-m` is extended to the right and then, on its reverse complement, to the left:
+  `span` runs from `min(contig, longest unmapped read) - 1` down to `-m`; the reads that start with the last `span` bases vote for the bases of their overhang (weight = number of copies of the read);
+  position by position the consensus continues while the votes reach `-o` and the best base is strictly more frequent than the second and holds at least `-r` of the votes (a tie at the top ends it);
+  the new bases are accepted only when a read that lies inside the extended end carries them (those reads and their reverse complements are deleted from the table, their count and bases feed `read` / `cov`);
+  when nothing more is found the contig is trimmed by one base and the extension restarts, `-t` times (the trimmed bases stay trimmed, also on contigs that do not grow; a contig of 16 bases is not trimmed).
+  Headers: `extcontig{n}|size{len}|read{reads}|cov{bases/len, 2 decimals}|seed:{name}` or `contig{n}|size{len}|read0|cov0.00|seed:{name}`, `n` 1-based.
+  Equal to the real `.extendedcontigs.fasta` (sequence and header) on all 160 runs (112 `-g 0` runs, 65 with `-t > 0`; 48 runs with `-g 1..3` and noisy reads) and to the counters of the summary file (unmapped reads used, contigs extended).
+  Positions beyond twice the contig length that are seen by a single base make the Perl loop skip the position without stopping (only one base in the sorted list); the port keeps that.
+- **`-z` with `-x 1`.** `FormatContigs` reads the global input file, not the extended one: with `-z > 0` SSPACE scaffolds the filtered *original* contigs and the extension only appears in `.extendedcontigs.fasta` (28 runs). Reproduced by `RunSspace`.
+- **Mapping with `-g` and edges** (`PlaceReadPairsSspace`). `bowtie -v g -m 1` is an exhaustive Hamming search (no gaps, no qualities) over both strands: a read is used when exactly one (contig, strand, offset) is valid,
+  a palindromic read counts twice. Only the first and last `insert*(1+error)+200` bases of a contig longer than `2*that + 100` are indexed (joined by `NNN`; reads cannot span it, uniqueness is judged on the edges);
+  far-edge offsets are re-based to the contig by `StoreResults` (with its floating-point offset, kept as `ReadPairPlacement.Shift`; all 112 edge runs and the `insert * (1 + error)` values of the corpora are integral, so the fractional branch is
+  transcribed but not exercised by an oracle). A pair with an `N` is removed before mapping; the duplicate-pair filter compares the reads as sequenced (`seq1:seq2` and its reverse complement) and runs before the same-contig test.
+  The earlier `Bowtie1Exact` placement (whole contigs) equals SSPACE on the chain and repeat corpora but is exact only for `-g 0` and long contigs without repeats between their middle and edges (measured in the Evidence).
+- **Several libraries** (`RunSspace`): library by library; the scaffolds of one library (seed = longest contig first, written with the seed forward, overlaps lower case, `n` / `N` gaps) are the contigs of the next;
+  a library name equal to the previous one is skipped as in the script. 90 runs (2-3 libraries: FR 300, FR 900, RF 2500) equal the real `.final.scaffolds.fasta` and the per-library summary counters.
+- **Repeats and branching graphs** (`BuildScaffoldLinks`, unchanged): 96 runs of a collapsed repeat contig between 2-3 unique flank pairs (56 with "repeated edges" > 0, `-k` 2/3/5, `-a` 0.2-1.0) equal the real scaffolds, so the
+  `determineRepeats` / `establishLink` / `computeLayout` transcription needs no change; where Perl's result depends on hash order (equal link counts, equal gaps) the lower contig index is still taken (no run in the corpora hits such a tie).
+- **Read-pair statistics** (`BuildScaffoldLinksWithStatistics`): "Assembled pairs", the pairs inside one contig that satisfy / violate the distance window or the logic, the pairs across contigs that satisfy / violate it,
+  "based on n pairs", the mean (integer part) and the median insert size, "single reads found on contigs" and "pairs used / total pairs": equal to the real `.summaryfile.txt` on every run of the five corpora.
+
+### 5.13 ABySS 2.3.7 `abyss-fixmate` (R19f, F1745-F1746)
+
+`AbyssFixMate(samLines, AbyssFixMateOptions)` / MCP `abyss_fixmate` is a port of `ParseAligns/abyss-fixmate.cc` with `SAMRecord::fixMate`, `CigarCoord` and `Histogram` (source read as text, tag 2.3.7): alignments are paired by read name,
+the mate fields and the fragment size (`isize` = the mate's target position at the query start minus its own, extrapolated through the CIGAR soft / hard clips, 0 when the mate is unmapped; an unaligned mate takes its mate's position)
+are set, pairs on different contigs get the smaller mapping quality and are the standard output, same-contig opposite-strand pairs go to the histogram (`isize` of the forward read) and the `-s` file, `-c` gives the physical coverage in wiggle format;
+`-l`, `--qname`, `--all` are supported. Equal to the real binary on 240 runs of 60 generated SAM files (stdout, `-s`, `-h`, `-c`, counters; mateless alignments of `--all` in the binary's hash order are compared as a set).
+Not modelled: the binary's progress output, the `--db` options, and the order of mateless alignments with `--all`.
+

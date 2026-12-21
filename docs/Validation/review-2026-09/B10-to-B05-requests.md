@@ -7,3 +7,12 @@
 - `Plan7ProfileHmm.cs`: `Parse` now reads the two numbers of the `GA`, `TC` and `NC` header lines (`GatheringCutoff`, `TrustedCutoff`, `NoiseCutoff`, record `BitCutoff(Sequence, Domain)`); `GatheringThreshold` (GA1) keeps its meaning.
 - New `Plan7ProfileHmm.HmmSearch.cs`: `HmmSearch(targets, HmmSearchOptions)` = `p7_Pipeline` per target (the existing filter cascade + `SearchSequence`) followed by `p7_tophits_Threshold`: `-E -T --domE --domT --incE --incT --incdomE --incdomT -Z --domZ --cut_ga --cut_tc --cut_nc`, Z = number of targets, domZ = number of reported sequences, c-Evalue = P x domZ, i-Evalue = P x Z, '!'/'?' inclusion flags. The `DomainEnvelope.IndependentEValue` field keeps its documented "Z = 1" meaning.
 - Oracle `tools/review/oracles/B10/hmmer_default_oracle.py`, corpus `TestData/Assembly/hmmer_default_oracle.jsonl.gz`, test `Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests` (Genomics.Tests, `Unit/Chromosome`).
+
+## R19d (F1389, F1630-F1639, real hmmsearch 3.4 / busco 5.5.0)
+
+Additive edits in `Plan7ProfileHmm*` (keep them when B05 re-reviews the folder):
+- `Plan7ProfileHmm.cs`: residue codes 20..23 for the degenerate letters B, J, Z, X (`DegenerateFirst`, `DegenMembers`; U and O still map to C and K); `EmissionLogOddsHmmer` / `EmissionLogOdds` return `ExpectedLogOdds` (Easel `esl_abc_FExpectScVec`: member log-odds weighted by the background) for them; `Null2LnOf` / `Null2OddsOf` average the member null2 odds without weights (`esl_abc_FAvgScVec`) in `SeqBias`, the envelope null2, the multi-domain region sum; instance field `_backgroundProb`; `doNull2` parameter through `FindDomainsCore` / `AddEnvelope` / `RescoreEnvelope` / `RegionTraceEnsemble` (`--nonull2`).
+- `Plan7ProfileHmm.Filters.cs`: `BiasFilterOdds` (degenerate emission odds of the bias filter HMM, `esl_hmm_Configure`).
+- `Plan7ProfileHmm.DomainAlignment.cs`: `SearchSequence(sequence, bool null2 = true)`; `AlignedResidue` shows B/J/Z/X.
+- `Plan7ProfileHmm.HmmSearch.cs`: `HmmSearchOptions.Null2` (default true); the domain cache key carries the flag.
+Tests: `Plan7ProfileHmm_HmmsearchDegenerateReal_R19d_Tests` (corpus `hmmer_degenerate_oracle.jsonl.gz`, 104 real runs). Open item for B05 (F1630): with `--max` weak biased sequences (about -3 bits) open a region in the port that hmmsearch 3.4 does not open (6 sequences in 3 of 8 families; independent of degenerate letters).

@@ -224,7 +224,7 @@ public static partial class SequenceAssembler
         /// <c>SwAligner::align</c> + <c>nextAlignment</c> (local) as a lazy sequence; see <see cref="NextAlignments"/>. The fill and the candidate list are made
         /// once for <paramref name="minsc"/> (the value at the DP); each candidate is compared with <paramref name="minscNow"/>.
         /// </summary>
-        public IEnumerable<GappedHit> Alignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd)
+        public IEnumerable<GappedHit> Alignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd, DpProbe? probe = null)
         {
             var (saturated, lastSol, vmax, colMax) = Scan(true, minsc);
             if (saturated) (_, lastSol, vmax, colMax) = Scan(false, minsc); // 16-bit kernel
@@ -255,6 +255,7 @@ public static partial class SequenceAssembler
                 }
             }
 
+            if (probe is not null) probe.Found = cands.Count > 0;
             cands.Sort((a, b) =>
             {
                 if (a.Score != b.Score) return b.Score.CompareTo(a.Score);

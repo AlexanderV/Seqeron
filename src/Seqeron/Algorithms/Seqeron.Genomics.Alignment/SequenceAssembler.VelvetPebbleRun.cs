@@ -59,7 +59,8 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage, int minPairCount, double pairedExpFraction,
         int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection,
         int coverageMask = 0, int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null,
-        PebbleLongReadLibrary? longLibrary = null, double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null)
+        PebbleLongReadLibrary? longLibrary = null, double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null,
+        int[]? shortSlot = null, int[]? longSlot = null)
     {
         int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
         var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff, references, maxCoverage, conserveLong, report, minKmers, emulatePackagedVelvetgUnguardedRead, options);
@@ -67,7 +68,7 @@ public static partial class SequenceAssembler
         VelvetPebble.Setup? setup = null;
         if (input.ExpectedCoverage > 0)
         {
-            setup = CreatePebbleSetup(folded, libraries, input, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, localCorrection, references?.Count ?? 0, longReadStart, longLibrary);
+            setup = CreatePebbleSetup(folded, libraries, input, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, localCorrection, references?.Count ?? 0, longReadStart, longLibrary, shortSlot, longSlot);
 
             // detachDubiousReads
             for (int index = 0; index < folded.Count; index++)
@@ -94,7 +95,7 @@ public static partial class SequenceAssembler
             CollectVelvetReadUsage(graph, minKmers, folded.Count, report);
         if (report is { ExportFiles: true })
         {
-            var exportSetup = setup ?? CreatePebbleSetup(folded, libraries, input, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, localCorrection, references?.Count ?? 0, longReadStart, longLibrary);
+            var exportSetup = setup ?? CreatePebbleSetup(folded, libraries, input, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, localCorrection, references?.Count ?? 0, longReadStart, longLibrary, shortSlot, longSlot);
             report.StatsText = graph.ExportStatsText(exportSetup.Categories);
             report.LastGraphText = graph.ExportGraphText(folded.Count, options?.DoubleStrand ?? true);
             report.AmosText = graph.ExportAmosText(folded, exportSetup.Categories, exportSetup.InsertLength, exportSetup.InsertDeviation, minKmers);
@@ -108,7 +109,7 @@ public static partial class SequenceAssembler
     /// <summary>The <c>run2.c</c> read-set side of a Pebble run: categories (2 · library + 1 for a paired read), mates (<c>createReadPairingArray</c>), insert lengths and deviations (given ones; an unset one stays −1, a given one without deviation gets insert / 10).</summary>
     private static VelvetPebble.Setup CreatePebbleSetup(
         IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, VelvetPebbleInput input, int minPairCount, double pairedExpFraction, bool singleReadConnections, bool scaffolding,
-        bool localCorrection, int referenceCount, int longReadStart, PebbleLongReadLibrary? longLibrary)
+        bool localCorrection, int referenceCount, int longReadStart, PebbleLongReadLibrary? longLibrary, int[]? shortSlot = null, int[]? longSlot = null)
     {
         var setup = new VelvetPebble.Setup
         {
@@ -135,7 +136,7 @@ public static partial class SequenceAssembler
             setup.Shadow[lib] = l.MatePair;
             foreach (var (pairA, pairB) in l.Pairs)
             {
-                int a = pairA + offset, b = pairB + offset;   // the library indexes the short reads, the references come first
+                int a = shortSlot is null ? pairA + offset : shortSlot[pairA], b = shortSlot is null ? pairB + offset : shortSlot[pairB];   // the library indexes the short reads, the references come first
                 setup.Mates[a] = b;
                 setup.Mates[b] = a;
                 setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;
@@ -154,7 +155,7 @@ public static partial class SequenceAssembler
                 setup.InsertDeviation[lib] = longLibrary.InsertStdDev is { } sd ? (long)sd : (long)longLibrary.InsertLength.Value / 10;
             foreach (var (pairA, pairB) in longLibrary.Pairs)
             {
-                int a = longReadStart + pairA, b = longReadStart + pairB;
+                int a = longSlot is null ? longReadStart + pairA : longSlot[pairA], b = longSlot is null ? longReadStart + pairB : longSlot[pairB];
                 setup.Mates[a] = b;
                 setup.Mates[b] = a;
                 setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;

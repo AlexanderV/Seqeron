@@ -52,20 +52,22 @@ public sealed partial class Plan7ProfileHmm
     /// <c>bias</c> from the per-residue null2 of the domain envelopes, and <c>sum_score</c> is the reconstruction from
     /// the domains with <c>envsc − domcorrection &gt; 0</c>.
     /// </summary>
+    /// <param name="sequence">Target residues.</param>
+    /// <param name="null2"><c>false</c> = <c>hmmsearch --nonull2</c>: no biased-composition correction (bias 0 in sequence and domain scores).</param>
     /// <returns>The hit, or <c>null</c> when no domain is found (HMMER then reports nothing).</returns>
-    public SequenceHit? SearchSequence(string sequence)
+    public SequenceHit? SearchSequence(string sequence, bool null2 = true)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         int n = sequence.Length;
         if (n == 0) return null;
         var details = new List<DomainDetail>();
         var n2sc = new double[n + 2]; // ddef->n2sc: the region-wide values of multi-domain regions included
-        FindDomainsCore(sequence, true, details, n2sc);
+        FindDomainsCore(sequence, true, details, n2sc, null2);
         if (details.Count == 0) return null;
 
         double fwdsc = LocalForwardScore(sequence);
         double nullsc = NullOneScore(n);
-        double seqbias = LogSumExp(0.0, Math.Log(Null2Omega) + n2sc.Sum());
+        double seqbias = null2 ? LogSumExp(0.0, Math.Log(Null2Omega) + n2sc.Sum()) : 0.0; // --nonull2: seqbias = 0
         double seqScore = (fwdsc - (nullsc + seqbias)) / Ln2;
         double biasNats = seqbias;
 
@@ -79,7 +81,7 @@ public sealed partial class Plan7ProfileHmm
                 sumBias += d.DomCorrectionNats;
             }
         }
-        double sumBiasLog = LogSumExp(0.0, Math.Log(Null2Omega) + sumBias);
+        double sumBiasLog = null2 ? LogSumExp(0.0, Math.Log(Null2Omega) + sumBias) : 0.0;
         sum += (n - ld) * Math.Log((double)n / (n + UnalignedDenomOffset));
         double sumScore = (sum - (nullsc + sumBiasLog)) / Ln2;
         if (ld > 0 && sumScore > seqScore) { seqScore = sumScore; biasNats = sumBiasLog; }
@@ -216,6 +218,7 @@ public sealed partial class Plan7ProfileHmm
     // alphabet letter here and is shown as 'X' (the nonresidue '*' as '*') (HMMER shows the input letter; the display text is not used by any scoring).
     private static char AlignedResidue(int code)
     {
+        if (code >= DegenerateFirst) return "BJZX"[code - DegenerateFirst];
         if (code >= 0) return AminoAlphabet[code];
         return code == NonResidue ? '*' : 'X';
     }

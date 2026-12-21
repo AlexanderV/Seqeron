@@ -328,4 +328,16 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R10-WP18). The F862 "O
 Transcription corpora re-frozen for F1353 (`bowtie2_pairs_oracle` 8 rows, `bowtie2_pairs_local_oracle` 6 rows, `bowtie2_nceil_oracle` 1 row) after the break fix in `align_pair` and the `--n-ceil` parse; `regen_bowtie2_corpora.py` reproduces all 19 transcription corpora byte for byte (the F860 normalisation is now in `bowtie2_heuristic_oracle.py`, the two hand-baselined rows `tie2_25` / `loc7_61` are no longer hand edits).
 Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R16-WP4).
 
-**Open (DOABLE, measured against the real binary, not implemented):** `-k N` / `-a` multi-report (first line differs in ~50 % of reads: MAPQ 255, different search stop, secondary lines), `-N 1` seed mismatches (17/90 reads differ), `--nofw` for pairs, `--no-1mm-upfront` / `--no-exact-upfront` flags (0 differences on 90 reads), `-d` (bowtie2 2.5.5), `--score-min` with fewer than three tokens.
+**Open (DOABLE, measured against the real binary, not implemented):** `--nofw` for pairs, `-d` (bowtie2 2.5.5), `--score-min` with fewer than three tokens, paired `-k` / `-a`. (`-k N` / `-a`, `-N 1`, `--no-1mm-upfront` / `--no-exact-upfront` were closed in R19b, below.)
+
+
+## R19b tests (2026-12-21): Bowtie 2 `-k` / `-a`, `-N 1`, `--dpad`, `--gbar`, up-front flags (F1356-F1358, F1600-F1604)
+
+`SequenceAssembler_Bowtie2RealR19b_Tests` (oracle `tools/review/oracles/B10/bowtie2_real_r19b_oracle.py`, frozen `bowtie2_real_r19b_oracle.jsonl.gz` through `OracleData`; real `bowtie2` 2.5.2, `-p 1 --reorder --show-rand-seed`): every record of every read is compared in order and field by field (FLAG, POS, MAPQ, CIGAR, AS, XS, XM, XO, XG, NM, MD, ZS, YT):
+- `KReporting_EndToEnd_EqualsRealBinary`, `KReporting_Local_EqualsRealBinary`, `KReporting_WithSeedMismatch_EqualsRealBinary` (8,100 rows, 27 option sets: `-k 1/2/3/4/5/6/10`, `-a`, with `--ignore-quals`, `-N 1`, presets, `--score-min`, `--nofw/--norc`, `-L`, `-D/-R`, `--mp`, `--rdg/--rfg`, `--ma`; end-to-end and local).
+- `SeedMismatch1_EndToEnd_EqualsRealBinary`, `SeedMismatch1_Local_EqualsRealBinary` (4,490 rows, 19 option sets: `-N 1` with `-L`, `-i`, `-D/-R`, presets, `--ignore-quals`, `--nofw/--norc`, `--seed`, `--local`, `--ma`).
+- `Dpad_EqualsRealBinary` (1,320 rows, `--dpad` 0-30, end-to-end and local, gaps of 1-8 bases), `GapBarrier_EqualsRealBinary` (880 rows), `UpFrontFlags_EqualRealBinary` (1,110 rows), `BaseOptions_FullRecord_EqualRealBinary` (1,100 rows: `-L`, `-i`, `--ignore-quals`, `--nofw`, `--norc`, `--local` with the full record).
+- `PairedEnd_SeedMismatchAndUpFrontFlags_EqualRealBinary` (768 pairs, 8 option sets: `-N 1`, `--local -N 1`, up-front flags, `--dpad`, `--gbar`; both mates' FLAG, POS, CIGAR, AS, XS, MAPQ, TLEN).
+- `ReportLimit_RejectsInvalidValues` (`-k 0`, `-N 2`, a missing heuristic), `ReportLimit_PairedReads_AreRejected`.
+MCP (`AssemblyToolsR19bTests`): `AlignReadMulti_ReportsEveryAlignmentWithSecondaryFlagsAndMapq255`, `AlignReadMulti_ReportLimitOne_StopsAtFirstAlignment_AndMapq255WhenSingle`, `AlignReadMulti_DefaultMode_ReturnsThePrimaryOnly`, `AlignRead_SeedMismatchDpadAndUpFrontOptions_ReachTheSearch`; `ToolRegistrationContractTests` lists `align_read_multi`.
+Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R19b).

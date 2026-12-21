@@ -262,8 +262,10 @@ public static partial class SequenceAssembler
     private static (AssemblyResult Result, SpadesRun? Run) AssembleSpadesCore(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage,
         bool careful, int minContigLength, SpadesSimplificationOptions? options, SpadesPairedLibrary? pairedLibrary,
-        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
     {
+        var trustedContigs = ValidateContigLibraries(contigLibraries);
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown assembly mode.");
         if (mode == SpadesAssemblyMode.Isolate)
         {
@@ -384,7 +386,7 @@ public static partial class SequenceAssembler
         foreach (string? read in reads)
             folded.Add(read == null ? string.Empty : FoldToAcgt(read));
 
-        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode);
+        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode, trustedContigs);
         var contigs = run.Contigs;
 
         var kept = contigs.Where(c => c.Length >= minContigLength)
@@ -403,12 +405,14 @@ public static partial class SequenceAssembler
     /// </summary>
     private static SpadesRun RunSpadesIterations(
         IReadOnlyList<string> folded, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage, bool careful,
-        SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default)
+        SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default,
+        IReadOnlyList<string>? trustedContigs = null)
     {
         var cfg = SpadesConfig.Create(careful, options, mode);
         var readPairs = BuildSpadesReadPairs(folded, libraries);
+        folded = SpadesConstructionReads(folded, libraries);        // the reads of the graph-constructable libraries only (not of `--mp` libraries)
         var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
-        int readLength = folded.Max(r => r.Length);
+        int readLength = folded.Count == 0 ? 0 : folded.Max(r => r.Length);
         int nonEmpty = folded.Count(r => r.Length > 0);
         double averageReadLength = nonEmpty == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
         IReadOnlyList<string> contigs = Array.Empty<string>();
@@ -434,7 +438,7 @@ public static partial class SequenceAssembler
             bool gapCloserEnabledK = SpadesGapCloserEnabledAt(options, i, kSizes);
             var gapCloserK = gapCloser is { } && gapCloserEnabledK ? gapCloser : null;
             int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
-            graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound,
+            graph = SpadesGraph.Build(kSizes[i], counts, trustedContigs is { Count: > 0 } ? contigs.Concat(trustedContigs).ToList() : contigs, earlyBound,
                 options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0);
             if (mode == SpadesAssemblyMode.SingleCell && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK);

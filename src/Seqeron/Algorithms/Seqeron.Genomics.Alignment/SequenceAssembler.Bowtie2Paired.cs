@@ -498,6 +498,7 @@ public static partial class SequenceAssembler
         if (options.Heuristic is null) throw new ArgumentException("options: AlignReadPair requires ReadPlacementOptions.Heuristic (the Bowtie 2 heuristic search).");
         var h = options.Heuristic;
         if (h.NoForward) throw new ArgumentException("options: Bowtie2SearchOptions.NoForward (--nofw) is a single-end option; AlignReadPair does not map it onto the mate orientation.");
+        if (h.KMode) throw new ArgumentException("options: Bowtie2SearchOptions.ReportLimit / ReportAll (-k / -a) are single-end options in this port (AlignReadMulti); paired -k / -a reporting is not implemented.");
         var ctx = new PlacementContext(reference, useSeedIndex: false);
         if (read1.Length < 1 || read2.Length < 1 || ctx.Upper.Length == 0) return null;
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
@@ -547,7 +548,7 @@ public static partial class SequenceAssembler
         for (int m = 0; m < 2; m++)
         {
             if (!filt[m] || done[m] || pair.Rep.DoneWithMate(m)) continue;
-            bool acgt = AllAcgt(sts[m].Read);
+            bool acgt = h.ExactUpFront && AllAcgt(sts[m].Read);
             var fwr = acgt ? index.Range(sts[m].Read) : (0, 0);
             var rcr = acgt ? index.Range(sts[m].Rc) : (0, 0);
             exact[m] = [(true, fwr), (false, rcr)];
@@ -571,7 +572,7 @@ public static partial class SequenceAssembler
         var mm1s = new List<(bool Fw, int Lo, int Hi, int Score)>?[2];
         for (int m = 0; m < 2; m++)
         {
-            if (!filt[m] || done[m]) continue;
+            if (!filt[m] || done[m] || !h.OneMismatchUpFront) continue;
             mm1s[m] = OneMismatchHits(index, sts[m], true, options.NPenalty);
             foreach (var x in mm1s[m]!) nelt[m] += x.Hi - x.Lo;
         }
@@ -609,9 +610,11 @@ public static partial class SequenceAssembler
             for (int m = 0; m < 2; m++)
             {
                 if (shs[m] is null) continue;
+                var counted = new HashSet<(bool, int)>();
                 foreach (var hit in shs[m]!)
                 {
-                    double n = hit.Size;
+                    if (!counted.Add((hit.Fw, hit.OffIdx))) continue; // uniquenessFactor sums over seed positions / strands (QVal), not over ranges
+                    double n = hit.QSize;
                     uniq[m] += 1.0 / (n * n);
                 }
             }
@@ -634,8 +637,9 @@ public static partial class SequenceAssembler
                 if (!done[m] && hs is not null)
                 {
                     long tot = 0;
-                    foreach (var x in hs) tot += x.Size;
-                    if (tot / hs.Count < h.SeedBoostThreshold) done[m] = true;
+                    var groupsSeen = new HashSet<(bool, int)>();
+                    foreach (var x in hs) { tot += x.Size; groupsSeen.Add((x.Fw, x.OffIdx)); }
+                    if (tot / groupsSeen.Count < h.SeedBoostThreshold) done[m] = true;
                 }
             }
         }

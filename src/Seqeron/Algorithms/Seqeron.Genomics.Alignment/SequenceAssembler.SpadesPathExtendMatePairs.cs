@@ -154,8 +154,15 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------------ connection conditions
+        /// <summary><c>ConnectionCondition</c> as <c>ExtensionChooser2015</c> uses it: the unique edges connected with an edge (edge -> weight, ordered by edge id) and the median gap of a connection.</summary>
+        internal interface IConnectionCondition
+        {
+            SortedDictionary<int, double> ConnectedWith(int e, UniqueStorage storage);
+            int GetMedianGap(int e1, int e2);
+        }
+
         /// <summary><c>PairedLibConnectionCondition(graph, lib, lib_index, min_read_count = 0)</c> (the mate-pair connection condition).</summary>
-        internal sealed class PairedLibConnectionCondition
+        internal sealed class PairedLibConnectionCondition : IConnectionCondition
         {
             private readonly PeGraph _g;
             private readonly PeLib _lib;
@@ -255,13 +262,13 @@ public static partial class SequenceAssembler
             private const int AbsoluteWeightThreshold = 2;
             private const double GraphConnectionBonus = 2;
             private readonly PeGraph _g;
-            private readonly PairedLibConnectionCondition _lib;
+            private readonly IConnectionCondition _lib;
             private readonly UniqueStorage _unique;
             private readonly double _relativeWeightThreshold;
             private readonly AssemblyGraphConnectionCondition _graphCondition;
             private readonly bool _useGraphConnectivity;
 
-            public ExtensionChooser2015(PeGraph g, PairedLibConnectionCondition lib, UniqueStorage unique, double relativeThreshold, bool useGraphConnectivity)
+            public ExtensionChooser2015(PeGraph g, IConnectionCondition lib, UniqueStorage unique, double relativeThreshold, bool useGraphConnectivity)
             {
                 _g = g; _lib = lib; _unique = unique; _relativeWeightThreshold = relativeThreshold; _useGraphConnectivity = useGraphConnectivity;
                 _graphCondition = new AssemblyGraphConnectionCondition(g, 2L * unique.MinLength, unique);

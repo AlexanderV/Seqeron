@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 
 /// <summary>
 /// Fuzz tests for ASSEMBLY-DBG-001 R11-WP13 (SPAdes PairInfoCount, several libraries, driver configuration): random paired libraries over random genomes plus junk reads
-/// (N, empty, short, odd counts, random orientations, explicit pairs) never throw except the documented <see cref="NotSupportedException"/> (reads shorter than k) and argument errors;
+/// (N, empty, short, odd counts, random orientations, explicit pairs) never throw except the documented <see cref="NotSupportedException"/> (unsupported driver combinations) and argument errors;
 /// the raw index is conjugate-symmetric (a point of (e1, e2) at d has the point of (conj e2, conj e1) at d - |e1| + |e2| with the same weight), weights are positive,
 /// the insert size histogram sums to the counted pairs, mean lies within the histogram, the result is deterministic and the assembly part equals <c>AssembleDeBruijnSpades</c>.
 /// </summary>
