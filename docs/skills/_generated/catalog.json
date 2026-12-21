@@ -14,11 +14,25 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92"
   },
   {
+    "tool": "abyss_fixmate",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssFixMate",
+    "docPath": "docs/mcp/tools/alignment/abyss_fixmate.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFixMate.cs"
+  },
+  {
     "tool": "align_read",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AlignRead",
     "docPath": "docs/mcp/tools/alignment/align_read.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L302"
+  },
+  {
+    "tool": "align_read_multi",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AlignReadMulti",
+    "docPath": "docs/mcp/tools/alignment/align_read_multi.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Multi.cs"
   },
   {
     "tool": "align_read_pair",
@@ -525,6 +539,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs#L68"
   },
   {
+    "tool": "sspace_scaffold",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.RunSspace",
+    "docPath": "docs/mcp/tools/alignment/sspace_scaffold.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SspacePipeline.cs"
+  },
+  {
     "tool": "string_graph_stats",
     "server": "Alignment",
     "methodId": "SequenceAssembler.GetStringGraphStats",
@@ -551,6 +572,13 @@
     "methodId": "SequenceAssembler.TrimAdapters",
     "docPath": "docs/mcp/tools/alignment/trim_adapters.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L208"
+  },
+  {
+    "tool": "trim_read_pairs",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.RunCutadaptPipeline",
+    "docPath": "docs/mcp/tools/alignment/trim_read_pairs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs"
   },
   {
     "tool": "alphabet_pwm_score_pvalue",

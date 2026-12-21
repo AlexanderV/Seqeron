@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L78",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L94",
   "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported; for an odd k the stage runs on Velvet's node graph (persistent connection list, gap markers, dubious reads, -cov_cutoff auto), velvetNodeGraph=false selects the earlier sequence model. The multi-k driver `velveth DIR m,M,s` (kMax, kStep) assembles every hash length on its own (F1191). runReport returns the -exportFiltered contigs and the -unused_reads usage (F1192).",
   "inputSchema": {
     "type": "object",
@@ -201,11 +201,15 @@
       },
       "readFiles": {
         "type": "array",
-        "description": "velveth read files (F1483; node graph; replaces pairs / extraReads / SAM / BAM): the command-line files in order, each {contentBase64, format (fasta, fastq, raw, raw.gz, auto; gzip content of fasta / fastq is detected), category (0 = -short, 1 = -shortPaired), mateBase64 (the right file of -separate; omitted = -interleaved)}; read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do, category 1 forms library 1."
+        "description": "velveth read files (F1483, F1651; node graph; replaces pairs / extraReads / SAM / BAM): the command-line files in order, each {contentBase64, format (fasta, fastq, raw, raw.gz, auto = -fmtAuto: plain, gzip or bzip2 FastA / FastQ; gzip content of fasta / fastq is detected), category (0 = -short, 1 = -shortPaired, 2 = -short2, 3 = -shortPaired2, 4 = -long, 5 = -longPaired, 6 = -reference), mateBase64 (the right file of -separate; omitted = -interleaved)}; read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do. With categories 0 and 1 only the reads become the first reads and category 1 forms library 1; with any other category the files are the whole read set in command-line order (F1652; pairs, extraReads, longReads, longPairs, references, pairs2 must be empty): short reads (1 = library 1, 3 = library 2), long reads (5 = the -longPaired library: longInsertLength / longInsertStdDev), leading -reference files as references; a -reference file behind another read is a sequence without k-mers (exact only when no read follows it; otherwise an open difference to velveth)."
       },
       "emulatePackagedFixedBuffers": {
         "type": "boolean",
         "description": "Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): a SAM record line of 4999 or more characters makes it die with SIGSEGV (fgets(line, 5000)), a BAM read or CIGAR text of 5000 or more makes it abort (previous_seq[5000], cigar[5000]); true throws InvalidOperationException; default false = no limit."
+      },
+      "emulatePackagedBzip2ForkFlush": {
+        "type": "boolean",
+        "description": "Reproduce the bzip2 fork flush of the packaged velveth 1.2.10 (F1650; readFiles with a bzip2 auto file): velveth opens the bzip2 file through a forked child that flushes its copy of the stdio buffer of the Sequences file once more, so the last (written bytes mod 4096) bytes appear twice; velvetg then reads longer / duplicated reads, or stops with \"Irregular sequence file\" (InvalidOperationException) when the copy starts inside a header line. Default false = every read once."
       }
     },
     "required": [

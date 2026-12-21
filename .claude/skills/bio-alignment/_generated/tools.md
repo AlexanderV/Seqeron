@@ -8,7 +8,9 @@
 |------|--------|-----------|-----|
 | `abyss_contiguity_stats` | Alignment | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../../../docs/mcp/tools/alignment/abyss_contiguity_stats.md) |
 | `abyss_distance_est` | Alignment | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../../../docs/mcp/tools/alignment/abyss_distance_est.md) |
+| `abyss_fixmate` | Alignment | `SequenceAssembler.AbyssFixMate` | [doc](../../../../docs/mcp/tools/alignment/abyss_fixmate.md) |
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
+| `align_read_multi` | Alignment | `SequenceAssembler.AlignReadMulti` | [doc](../../../../docs/mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | Alignment | `SequenceAssembler.AlignReadPair` | [doc](../../../../docs/mcp/tools/alignment/align_read_pair.md) |
 | `alignment_statistics` | Alignment | `SequenceAligner.CalculateStatistics` | [doc](../../../../docs/mcp/tools/alignment/alignment_statistics.md) |
 | `assemble_de_bruijn` | Alignment | `SequenceAssembler.AssembleDeBruijn` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn.md) |
@@ -81,10 +83,12 @@
 | `semi_global_align` | Alignment | `SequenceAligner.SemiGlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
 | `sga_filter_reads` | Alignment | `SequenceAssembler.SgaFilterReads` | [doc](../../../../docs/mcp/tools/alignment/sga_filter_reads.md) |
+| `sspace_scaffold` | Alignment | `SequenceAssembler.RunSspace` | [doc](../../../../docs/mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |
 | `transitive_reduce_links` | Alignment | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | Alignment | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | Alignment | `SequenceAssembler.TrimAdapters` | [doc](../../../../docs/mcp/tools/alignment/trim_adapters.md) |
+| `trim_read_pairs` | Alignment | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../../../docs/mcp/tools/alignment/trim_read_pairs.md) |
 | `calculate_similarity` | Core | `GenomicAnalyzer.CalculateSimilarity` | [doc](../../../../docs/mcp/tools/core/calculate_similarity.md) |
 | `count_approximate_occurrences` | Core | `ApproximateMatcher.CountApproximateOccurrences` | [doc](../../../../docs/mcp/tools/core/count_approximate_occurrences.md) |
 | `edit_distance` | Core | `ApproximateMatcher.EditDistance` | [doc](../../../../docs/mcp/tools/core/edit_distance.md) |

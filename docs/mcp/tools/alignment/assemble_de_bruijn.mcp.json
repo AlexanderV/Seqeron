@@ -91,6 +91,41 @@
       "velvethHashLength": {
         "type": "boolean",
         "description": "Use the hash length velveth really uses (run.c): kmerSize above 31 -> 31, even -> k-1; the default minimum contig length 2k-1 follows the used k. Default false = kmerSize as given."
+      },
+      "engine": {
+        "type": "string",
+        "description": "Assembler: \"velvet\" (default; the Velvet-model options apply) or \"abyss\" = the ABySS 2.3.7 ABYSS k-mer assembler (distinct k-mers, adjacency of every (k-1)-overlap, erosion of blunt ends, tip trimming, low-coverage contig removal, bubble popping, branch-point splitting). Only kmerSize and the abyss* options are used then; contigs are reported once per strand pair, sorted. Verified against the real binary (apt abyss 2.3.7) on 150 generated read sets and 36 abyss-pe libraries.",
+        "default": "velvet"
+      },
+      "abyssErode": {
+        "type": "integer",
+        "description": "engine=abyss, ABYSS -e: erode ends of blunt contigs below this k-mer coverage; omitted = round(minCov) from the coverage histogram, 0 = off."
+      },
+      "abyssErodeStrand": {
+        "type": "integer",
+        "description": "engine=abyss, ABYSS -E: erode k-mers below this coverage on either strand; omitted = 0 when minCov <= 2, else 1."
+      },
+      "abyssTrimLength": {
+        "type": "integer",
+        "description": "engine=abyss, ABYSS -t: longest tip trimmed; omitted = k, 0 = off."
+      },
+      "abyssCoverage": {
+        "type": "number",
+        "description": "engine=abyss, ABYSS -c: remove contigs with mean k-mer coverage below this; omitted = minCov from the histogram, 0 = off."
+      },
+      "abyssKmerCoverage": {
+        "type": "integer",
+        "description": "engine=abyss, ABYSS --kc: remove k-mers seen fewer than this many times.",
+        "default": 0
+      },
+      "abyssBubbleLength": {
+        "type": "integer",
+        "description": "engine=abyss, ABYSS -b: pop bubbles shorter than this many bases (must exceed k); omitted = 3k, 0 = off."
+      },
+      "abyssStrandSpecific": {
+        "type": "boolean",
+        "description": "engine=abyss, ABYSS --SS: strand-specific assembly (no reverse-complement merging).",
+        "default": false
       }
     },
     "required": [

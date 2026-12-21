@@ -1,0 +1,119 @@
+# trim_read_pairs
+
+The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts. Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), demultiplexing and the side outputs. Validated against cutadapt 4.4: 201 runs, >= 500 read pairs per feature, 0 differences.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `trim_read_pairs` |
+| **Method ID** | `SequenceAssembler.RunCutadaptPipeline` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts. Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), demultiplexing and the side outputs. Validated against cutadapt 4.4: 201 runs, >= 500 read pairs per feature, 0 differences.
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L107](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L107)
+- Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `reads1` | array | Yes | Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true): objects {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee. |
+| `reads2` | array | No | Reads of read 2, same count and order as reads1; omit for single-end or interleaved input. |
+| `interleaved` | boolean | No | cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records; the output is interleaved too. (default: false) |
+| `adapters1` | array | No | Read 1 adapters as cutadapt options, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC notation as in trim_adapters). |
+| `adapters2` | array | No | Read 2 adapters as cutadapt options, each '-A SPEC', '-G SPEC' or '-B SPEC'. |
+| `adapterFiles` | array | No | {path, content} FASTA texts for the file: notation. |
+| `errorRate` | number | No | Maximum error rate (cutadapt -e). (default: 0.1) |
+| `minOverlap` | integer | No | Minimum overlap (cutadapt -O). (default: 3) |
+| `times` | integer | No | Adapter removal rounds per read (--times); must be 1 with pairAdapters. (default: 1) |
+| `indels` | boolean | No | Allow indels (false = --no-indels). (default: true) |
+| `adapterWildcards` | boolean | No | IUPAC codes in adapters (false = -N). (default: true) |
+| `readWildcards` | boolean | No | IUPAC codes in reads (--match-read-wildcards). (default: false) |
+| `action` | string | No | cutadapt --action: trim (default), retain, mask, lowercase or none. |
+| `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true = the real tool). (default: true) |
+| `pairAdapters` | boolean | No | cutadapt --pair-adapters: equal numbers of read 1 and read 2 adapters, the i-th pair must match together (best pair by summed score, then fewest summed errors). (default: false) |
+| `cut1` | array | No | cutadapt -u values for read 1 (at most two, not on the same end): positive = from the start, negative = from the end. |
+| `cut2` | array | No | cutadapt -U values for read 2. |
+| `nextSeqTrim` | integer | No | cutadapt --nextseq-trim cutoff (both reads). |
+| `qualityCutoff1` | string | No | cutadapt -q for read 1: 'BACK' or 'FRONT,BACK'. |
+| `qualityCutoff2` | string | No | cutadapt -Q for read 2 (default: the same as -q; '0' = none). |
+| `qualityBase` | integer | No | cutadapt --quality-base. (default: 33) |
+| `length` | integer | No | cutadapt -l: keep the first N bases of every read (negative: the last |N|). |
+| `trimN` | boolean | No | cutadapt --trim-n: remove flanking N. (default: false) |
+| `minLength` | string | No | cutadapt -m: 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty). |
+| `maxLength` | string | No | cutadapt -M, same notation. |
+| `maxN` | number | No | cutadapt --max-n: < 1 = fraction of the read length, otherwise a count. |
+| `maxExpectedErrors` | number | No | cutadapt --max-ee. |
+| `discardTrimmed` | boolean | No | cutadapt --discard-trimmed. (default: false) |
+| `discardUntrimmed` | boolean | No | cutadapt --discard-untrimmed. (default: false) |
+| `pairFilter` | string | No | cutadapt --pair-filter: any (default), both or first. |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reads1[]` | object | Surviving read 1 records `{name, sequence, quality}`; for `interleaved` input the interleaved output (read 1, read 2, ...). |
+| `reads2[]` | object | Surviving read 2 records; `null` for single-end or interleaved input. |
+| `counts` | object | `input`, `output`, `withAdapter1`, `withAdapter2`, `tooShort`, `tooLong`, `tooManyN`, `tooManyExpectedErrors`, `discardedTrimmed`, `discardedUntrimmed` (pairs for paired input; the `read_counts` of cutadapt's JSON report). |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 4001 | reads1 is null |
+| 4002 | interleaved together with reads2; read 1/2 count mismatch or odd interleaved list; names of an interleaved pair differ; adapter option not `-a/-g/-b` (read 1) or `-A/-G/-B` (read 2); `--pair-adapters` without pairs, with unequal adapter counts or with `times` > 1; read 2 options for single-end input; more than two `cut` values or two on one end; quality options without qualities; malformed cutadapt adapter notation |
+
+## Examples
+
+### Example 1: paired reads, adapters on both reads, `--pair-filter=both` (real cutadapt 4.4)
+
+**Tool Call:**
+```json
+{
+  "tool": "trim_read_pairs",
+  "arguments": {
+    "reads1": [
+      {"name": "a/1", "sequence": "ACGTACGTAGATCGGAAGAGC", "quality": "IIIIIIIIIIIIIIIIIIIII"},
+      {"name": "b/1", "sequence": "NNNNACGTTTTT", "quality": "IIIIIIIIIIII"}
+    ],
+    "reads2": [
+      {"name": "a/2", "sequence": "GGGTTTAAAC", "quality": "IIIIIIIIII"},
+      {"name": "b/2", "sequence": "ACGTACGTA", "quality": "IIIIIIIII"}
+    ],
+    "adapters1": ["-a AGATCGGAAGAGC"],
+    "adapters2": ["-A TTT"],
+    "minLength": "5",
+    "pairFilter": "both"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "reads1": [
+    {"name": "a/1", "sequence": "ACGTACGT", "quality": "IIIIIIII"},
+    {"name": "b/1", "sequence": "NNNNACGTTTTT", "quality": "IIIIIIIIIIII"}
+  ],
+  "reads2": [
+    {"name": "a/2", "sequence": "GGG", "quality": "III"},
+    {"name": "b/2", "sequence": "ACGTACGTA", "quality": "IIIIIIIII"}
+  ],
+  "counts": {"input": 2, "output": 2, "withAdapter1": 1, "withAdapter2": 1, "tooShort": 0, "tooLong": 0, "tooManyN": 0, "tooManyExpectedErrors": 0, "discardedTrimmed": 0, "discardedUntrimmed": 0}
+}
+```
+
+With `--pair-filter=any` (the default) pair `a` is dropped as too short (read 2 has 3 bases), with `both` only a pair in which both reads are shorter than 5 is.
+
+## References
+
+- cutadapt 4.4 `cli.py` (`PipelineMaker.make`), `pipeline.py`, `steps.py`, `predicates.py`, `modifiers.py` (read as text from the installed apt package). Oracle: `tools/review/oracles/B10/cutadapt44_paired_oracle.py` (real cutadapt 4.4, 201 runs, outputs and `--json` read counts); test `SequenceAssembler_CutadaptPairedReal_R19d_Tests`.
+- [trim_adapters](trim_adapters.md), [quality_trim_reads](quality_trim_reads.md)

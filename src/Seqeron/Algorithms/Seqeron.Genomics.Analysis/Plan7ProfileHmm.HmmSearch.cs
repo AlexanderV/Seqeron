@@ -25,10 +25,11 @@ public sealed partial class Plan7ProfileHmm
     /// <param name="DomZ">Fixed domain search space (<c>--domZ</c>); null = number of reported sequences.</param>
     /// <param name="Cutoff">Model cutoff (<c>--cut_ga</c> / <c>--cut_tc</c> / <c>--cut_nc</c>): T = incT = sequence cutoff, domT = incdomT = domain cutoff.</param>
     /// <param name="Filters">Filter cascade (<c>--F1 --F2 --F3 --nobias --max</c>).</param>
+    /// <param name="Null2">false = <c>--nonull2</c> (no biased-composition score correction).</param>
     public sealed record HmmSearchOptions(
         double E = 10.0, double? T = null, double DomE = 10.0, double? DomT = null,
         double IncE = 0.01, double? IncT = null, double IncDomE = 0.01, double? IncDomT = null,
-        double? Z = null, double? DomZ = null, ModelCutoff Cutoff = ModelCutoff.None, Plan7SearchOptions? Filters = null);
+        double? Z = null, double? DomZ = null, ModelCutoff Cutoff = ModelCutoff.None, Plan7SearchOptions? Filters = null, bool Null2 = true);
 
     /// <summary>One domain of a <see cref="HmmSearchHit"/> with its E-values and flags.</summary>
     /// <param name="Hit">Envelope, alignment and null2-corrected score of the domain.</param>
@@ -88,11 +89,12 @@ public sealed partial class Plan7ProfileHmm
         {
             if (!RunHmmerFilters(seq, filters).Passed) continue;
             SequenceHit? hit;
-            if (domainCache is not null && domainCache.TryGetValue(seq, out var cached)) hit = cached;
+            string key = o.Null2 ? seq : "\0nonull2\0" + seq; // the cache holds scores, which depend on null2
+            if (domainCache is not null && domainCache.TryGetValue(key, out var cached)) hit = cached;
             else
             {
-                hit = SearchSequence(seq);
-                if (hit is not null && domainCache is not null) domainCache[seq] = hit;
+                hit = SearchSequence(seq, o.Null2);
+                if (hit is not null && domainCache is not null) domainCache[key] = hit;
             }
 
             if (hit is null) continue;

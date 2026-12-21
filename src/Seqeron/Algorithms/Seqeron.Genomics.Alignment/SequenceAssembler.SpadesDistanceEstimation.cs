@@ -109,8 +109,8 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,
         SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null, SpadesDistanceEstimationOptions? distanceOptions = null,
-        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
-        => EstimateSpadesDistances(AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff), distanceOptions ?? SpadesDistanceEstimationOptions.ForMode(mode));
+        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        => EstimateSpadesDistances(AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff, contigLibraries), distanceOptions ?? SpadesDistanceEstimationOptions.ForMode(mode));
 
     #region math::eq / ls / le / gr / ge (common/math/xmath.h)
 

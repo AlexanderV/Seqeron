@@ -23,8 +23,11 @@ public enum SpadesLibraryType
     PairedEnd,
     /// <summary><c>hq-mate-pairs</c> (<c>--hqmp1-*</c>): graph construction and the same read mapper as paired-end, but the raw paired index is neither filtered nor rounded
     /// (<c>pair_info_count.cpp</c>: "Only filter paired-end libraries"), DistanceEstimation and the gap closer skip it (<c>type() == PairedEnd</c>), PathExtend uses the raw index through the
-    /// mate-pair scaffolding extender (<c>ExtensionChooser2015</c> over the unique-edge storages) and the <c>MatePairGapCloser</c>. A library of the type <c>mate-pairs</c> (<c>--mp1-*</c>) is mapped by SPAdes with BWA-mem and is not supported.</summary>
-    HighQualityMatePairs
+    /// mate-pair scaffolding extender (<c>ExtensionChooser2015</c> over the unique-edge storages) and the <c>MatePairGapCloser</c>.</summary>
+    HighQualityMatePairs,
+    /// <summary><c>mate-pairs</c> (<c>--mp1-*</c>): as <see cref="HighQualityMatePairs"/> for the pair-info and PathExtend stages, but the reads are mapped by the BWA-mem mapper (<c>pair_info_count.cpp ChooseProperMapper</c>: "Mapping mate-pairs using BWA-mem
+    /// mapper", <see cref="BwaMemIndex"/>) and are not graph-constructable: they take no part in the k-mer counting, the read length of the dataset, the coverage model or the mismatch correction of the graph.</summary>
+    MatePairs
 }
 
 /// <summary>
@@ -77,6 +80,34 @@ public static partial class SequenceAssembler
     #region SPAdes GapCloser (GapCloserPairedIndexFiller + GapCloser)
 
     /// <summary>The mate pairs of a paired library as sequences on one strand (the reads after the <c>OrientationChanger</c>).</summary>
+    /// <summary><c>is_graph_constructable</c>: the reads that take part in the graph construction, the coverage model, the read length and the mismatch correction: every read except those that belong to mate-pair (<c>--mp</c>) libraries only.</summary>
+    private static IReadOnlyList<string> SpadesConstructionReads(IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries)
+    {
+        if (!libraries.Any(l => l.Type == SpadesLibraryType.MatePairs)) return reads;
+        var inMate = new bool[reads.Count];
+        var inOther = new bool[reads.Count];
+        foreach (var l in libraries)
+        {
+            var target = l.Type == SpadesLibraryType.MatePairs ? inMate : inOther;
+            if (l.Pairs == null)
+            {
+                for (int i = 0; i < reads.Count; i++) target[i] = true;
+            }
+            else
+            {
+                foreach (var (a, b) in l.Pairs) { target[a] = true; target[b] = true; }
+            }
+        }
+
+        var kept = new List<string>(reads.Count);
+        for (int i = 0; i < reads.Count; i++)
+            if (!inMate[i] || inOther[i]) kept.Add(reads[i]);
+        return kept;
+    }
+
+    /// <summary><c>SequencingLibrary::is_mate_pair</c>: hq-mate-pairs and mate-pairs.</summary>
+    internal static bool IsSpadesMatePair(SpadesLibraryType type) => type is SpadesLibraryType.HighQualityMatePairs or SpadesLibraryType.MatePairs;
+
     private sealed record SpadesReadPairs(IReadOnlyList<(string First, string Second)> Pairs, SpadesLibraryType Type = SpadesLibraryType.PairedEnd);
 
     /// <summary>The libraries of one assembly call, validated: the first <paramref name="pairedLibrary"/> followed by <paramref name="additionalPairedLibraries"/> (the order of <c>--pe1</c>, <c>--pe2</c>, ...).</summary>

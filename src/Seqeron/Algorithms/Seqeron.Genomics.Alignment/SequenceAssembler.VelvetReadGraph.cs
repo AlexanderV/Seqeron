@@ -692,7 +692,7 @@ public static partial class SequenceAssembler
                 if (read.Length < k)
                     continue;
                 bool isReference = readId <= referenceCount;
-                bool isLong = readId > longReadStart;
+                bool isLong = options?.IsLong is { } longMask ? longMask[readId - 1] : readId > longReadStart;
                 bool markers = isReference || isLong;
                 var pile = readTracking && !markers ? new HashSet<VelvetGraph.Node>() : null;
                 var annotations = roadmaps != null && !isReference ? roadmaps[readId - 1] : null;

@@ -13,6 +13,22 @@ public enum ReadPairOrientation
     SameStrand
 }
 
+/// <summary>The kind of one sequence of the <c>Sequences</c> file in command-line order (<see cref="SequenceAssembler.ResolveRepeatsWithLibraries"/> <c>readOrder</c>, F1652).</summary>
+public enum VelvetReadKind
+{
+    /// <summary>A read of <c>reads</c> (<c>-short</c> / <c>-shortPaired</c> / <c>-shortPaired2</c>).</summary>
+    Short,
+
+    /// <summary>A read of <c>longReads</c> (<c>-long</c> / <c>-longPaired</c>).</summary>
+    Long,
+
+    /// <summary>A sequence of <c>references</c>; these must come first (a leading <c>-reference</c> file).</summary>
+    Reference,
+
+    /// <summary>A <c>-reference</c> sequence that follows another read: <c>velveth</c> / <c>velvetg</c> neither hash nor map it (probed with the real binary: the stats, contigs and graph equal those without the file, only the sequence count and the numbering of the later reads differ), so it is a sequence without k-mers.</summary>
+    LateReference,
+}
+
 /// <summary>
 /// A short-read library for <see cref="SequenceAssembler.ResolveRepeatsWithLibraries"/>
 /// (Velvet read category: <c>-shortPaired</c> / <c>-shortPaired2</c>, <c>-ins_length[2]</c>, <c>-ins_length[2]_sd</c>, <c>-shortMatePaired[2]</c>).
@@ -116,7 +132,8 @@ public static partial class SequenceAssembler
         bool autoCoverageCutoff = false, int coverageMask = 0, bool velvethHashLength = false,
         IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1, IReadOnlyList<string>? references = null,
         PebbleLongReadLibrary? longReadLibrary = null, double? maxCoverage = null, bool conserveLong = false, VelvetRunReport? report = null,
-        bool emulatePackagedVelvetgUnguardedRead = false, bool strandSpecific = false, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings = null)
+        bool emulatePackagedVelvetgUnguardedRead = false, bool strandSpecific = false, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings = null,
+        IReadOnlyList<VelvetReadKind>? readOrder = null)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
@@ -188,15 +205,54 @@ public static partial class SequenceAssembler
             folded.AddRange(longReads!.Select(r => r == null ? string.Empty : FoldToAcgt(r)));
         }
 
-        // velveth -reference: the reference sequences come first in the read set (splayTable.c refuses a reference after another read); the pair indices keep addressing `reads`
+        // velveth -reference: the reference sequences come first in the read set (splayTable.c does not treat a reference after another read as one: VelvetReadKind.LateReference); the pair indices keep addressing `reads`
         VelvetReferences? velvetReferences = null;
+        int[]? shortSlot = null, longSlot = null;
+        bool[]? longMask = null;
         if (references is { Count: > 0 })
         {
             if (velvetGraph == false || (velvetGraph is null && k % 2 == 0))
                 throw new ArgumentException("Reference sequences (velveth -reference) are modelled on Velvet's node graph only (odd k, velvetGraph true).", nameof(references));
             velvetReferences = VelvetReferences.FromRaw(references.Select(r => r ?? string.Empty).ToList());
-            folded.InsertRange(0, references.Select(r => r == null ? string.Empty : FoldToAcgt(r)));
-            longReadStart += references.Count;
+            if (readOrder is null)
+            {
+                folded.InsertRange(0, references.Select(r => r == null ? string.Empty : FoldToAcgt(r)));
+                longReadStart += references.Count;
+            }
+        }
+
+        if (readOrder is not null)
+        {
+            // F1652: the sequences in the order of the command line (read ids are file order); the pair indices of the libraries address `reads` / `longReads`, shortSlot / longSlot map them to the sequence index
+            if (velvetGraph == false || (velvetGraph is null && k % 2 == 0))
+                throw new ArgumentException("readOrder is modelled on Velvet's node graph only (odd k, velvetGraph true).", nameof(readOrder));
+            int shortCount = reads.Count, longCount = longReads?.Count ?? 0, referenceCount = references?.Count ?? 0;
+            if (readOrder.Count(x => x == VelvetReadKind.Short) != shortCount || readOrder.Count(x => x == VelvetReadKind.Long) != longCount || readOrder.Count(x => x == VelvetReadKind.Reference) != referenceCount)
+                throw new ArgumentException("readOrder must hold one Short per read, one Long per long read and one Reference per reference.", nameof(readOrder));
+            if (readOrder.Take(referenceCount).Any(x => x != VelvetReadKind.Reference))
+                throw new ArgumentException("The references come first in the read set (a -reference file after another read is a LateReference).", nameof(readOrder));
+            var shortsFolded = folded.Take(shortCount).ToList();
+            var longsFolded = folded.Skip(shortCount).ToList();
+            folded = [];
+            shortSlot = new int[shortCount];
+            longSlot = new int[longCount];
+            var mask = new List<bool>();
+            int si = 0, li = 0, ri = 0;
+            foreach (var kind in readOrder)
+            {
+                switch (kind)
+                {
+                    case VelvetReadKind.Short: shortSlot[si] = folded.Count; folded.Add(shortsFolded[si++]); break;
+                    case VelvetReadKind.Long: longSlot[li] = folded.Count; folded.Add(longsFolded[li++]); break;
+                    case VelvetReadKind.Reference: folded.Add(FoldToAcgt(references![ri++] ?? string.Empty)); break;
+                    default: folded.Add(string.Empty); break;
+                }
+
+                mask.Add(kind == VelvetReadKind.Long);
+            }
+
+            longMask = mask.ToArray();
+            longReadStart = int.MaxValue;
         }
 
         VelvetReadOptions? readOptions = null;
@@ -208,8 +264,8 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("One mapping list (or null) per read is needed.", nameof(readMappings));
         }
 
-        if ((strandSpecific || readMappings != null || libraries.Count > 1) && (velvetGraph ?? k % 2 == 1))
-            readOptions = MakeVelvetReadOptions(libraries, longReadLibrary, readMappings, strandSpecific, velvetReferences?.Count ?? 0, longReadStart, folded.Count);
+        if ((strandSpecific || readMappings != null || libraries.Count > 1 || readOrder != null) && (velvetGraph ?? k % 2 == 1))
+            readOptions = MakeVelvetReadOptions(libraries, longReadLibrary, readMappings, strandSpecific, velvetReferences?.Count ?? 0, longReadStart, folded.Count, shortSlot, longSlot, longMask);
 
         if ((maxCoverage != null || conserveLong || longReadLibrary != null) && (velvetGraph == false || (velvetGraph is null && k % 2 == 0)))
             throw new ArgumentException("-max_coverage, -conserveLong and -longPaired are modelled on Velvet's node graph only (odd k, velvetGraph true).", nameof(maxCoverage));
@@ -219,7 +275,7 @@ public static partial class SequenceAssembler
             if (k % 2 == 0)
                 throw new ArgumentOutOfRangeException(nameof(k), k, "The Velvet node graph needs an odd k (a palindromic k-mer would be its own reverse complement); velveth itself decrements an even k (run.c) - pass velvethHashLength: true for that.");
             return RunVelvetPebble(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
-                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff, velvetReferences, longReadLibrary, maxCoverage ?? -1, conserveLong, report, emulatePackagedVelvetgUnguardedRead, readOptions);
+                cleanGraph, coverageCutoff, autoCoverageCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff, velvetReferences, longReadLibrary, maxCoverage ?? -1, conserveLong, report, emulatePackagedVelvetgUnguardedRead, readOptions, shortSlot, longSlot);
         }
 
         double cov;
@@ -247,8 +303,10 @@ public static partial class SequenceAssembler
     /// <summary>The <see cref="VelvetReadOptions"/> of a read set: second reads of the pairs (<paramref name="strandSpecific"/>) and the mappings shifted behind the <paramref name="referenceCount"/> references.</summary>
     internal static VelvetReadOptions MakeVelvetReadOptions(
         IReadOnlyList<PebbleLibrary> libraries, PebbleLongReadLibrary? longReadLibrary, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings,
-        bool strandSpecific, int referenceCount, int longReadStart, int totalCount)
+        bool strandSpecific, int referenceCount, int longReadStart, int totalCount, int[]? shortSlot = null, int[]? longSlot = null, bool[]? longMask = null)
     {
+        int Short(int i) => shortSlot is null ? referenceCount + i : shortSlot[i];
+        int Long(int i) => longSlot is null ? longReadStart + i : longSlot[i];
         bool[]? second = null;
         if (strandSpecific)
         {
@@ -256,10 +314,10 @@ public static partial class SequenceAssembler
             second = new bool[totalCount];
             foreach (var lib in libraries)
                 foreach (var (_, b) in lib.Pairs)
-                    second[referenceCount + b] = true;
+                    second[Short(b)] = true;
             if (longReadLibrary != null)
                 foreach (var (_, b) in longReadLibrary.Pairs)
-                    second[longReadStart + b] = true;
+                    second[Long(b)] = true;
         }
 
         IReadOnlyList<(int, int)>[]? maps = null;
@@ -270,7 +328,7 @@ public static partial class SequenceAssembler
                 maps[i] = [];
             for (int i = 0; i < readMappings.Count; i++)
                 if (readMappings[i] is { Count: > 0 } list)
-                    maps[referenceCount + i] = list.Select(m => (m.ReferenceId, checked((int)m.Position))).ToList();
+                    maps[Short(i)] = list.Select(m => (m.ReferenceId, checked((int)m.Position))).ToList();
             maps[^1] = [];   // splayTable.c stores a read's mapping count only when the next header line arrives: the last read of the set never has one
         }
 
@@ -280,10 +338,10 @@ public static partial class SequenceAssembler
             library = new int[totalCount];
             for (int lib = 0; lib < libraries.Count; lib++)
                 foreach (var (a, b) in libraries[lib].Pairs)
-                    library[referenceCount + a] = library[referenceCount + b] = lib;
+                    library[Short(a)] = library[Short(b)] = lib;
         }
 
-        return new VelvetReadOptions(second, maps, library);
+        return new VelvetReadOptions(second, maps, library, longMask);
     }
 
     /// <summary>The short-read markers (<c>ShortReadMarker</c>: position and offset of the read's first k-mer on the node) of the unitig graph of <paramref name="reads"/> (test hook).</summary>

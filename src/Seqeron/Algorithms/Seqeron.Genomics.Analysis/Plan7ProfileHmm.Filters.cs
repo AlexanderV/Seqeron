@@ -8,7 +8,7 @@ namespace Seqeron.Genomics.Analysis;
 // Differences from the binary (documented): HMMER runs the SIMD filters p7_MSVFilter (8-bit, scale 3/ln2, final "-3.0" instead of
 // the exact N/C/J loop costs) and p7_ViterbiFilter (16-bit), which approximate the generic float routines used here (the generic
 // p7_GMSV / p7_GViterbi are the reference implementations the SIMD code is tested against); a borderline P-value can differ.
-// Residues outside the 20 amino letters score 0 (odds 1), as in the rest of this class.
+// Degenerate letters B, J, Z, X score as the background-weighted expectation of their members (R19d, F1389); the nonresidue and unknown letters score 0 (odds 1).
 public sealed partial class Plan7ProfileHmm
 {
     /// <summary>Thresholds of the HMMER filter cascade (<c>hmmsearch --F1 --F2 --F3 --max --nobias</c>).</summary>
@@ -151,7 +151,7 @@ public sealed partial class Plan7ProfileHmm
         for (int i = 1; i <= n; i++)
         {
             int x = ResidueOf(sequence[i - 1]);
-            double eo0 = 1.0, eo1 = x < 0 ? 1.0 : compo[x] / HmmerAminoBackground[x];
+            double eo0 = 1.0, eo1 = BiasFilterOdds(compo, x);
             double n0, n1;
             if (i == 1) { n0 = eo0 * pi[0]; n1 = eo1 * pi[1]; }
             else
@@ -217,5 +217,22 @@ public sealed partial class Plan7ProfileHmm
     {
         ArgumentNullException.ThrowIfNull(options);
         return RunHmmerFilters(sequence, options).Passed ? SearchSequence(sequence) : null;
+    }
+
+    // Emission odds of the biased-composition state of the filter HMM relative to the null state (esl_hmm.c esl_hmm_Configure with fq = bg->f): compo[x] / bg[x]
+    // for a residue; for a degenerate code Σ_{y in degen(x)} compo[y] / Σ_{y in degen(x)} bg[y] (X = 1 over the 20 residues' sums, B = D|N, J = I|L, Z = Q|E);
+    // the nonresidue and unknown letters score 1 (the null state's odds are 1 for every code).
+    private static double BiasFilterOdds(double[] compo, int code)
+    {
+        if (code < 0) return 1.0;
+        if (code < DegenerateFirst) return compo[code] / HmmerAminoBackground[code];
+        double num = 0.0, den = 0.0;
+        foreach (int y in DegenMembers[code - DegenerateFirst])
+        {
+            num += compo[y];
+            den += HmmerAminoBackground[y];
+        }
+
+        return num / den;
     }
 }

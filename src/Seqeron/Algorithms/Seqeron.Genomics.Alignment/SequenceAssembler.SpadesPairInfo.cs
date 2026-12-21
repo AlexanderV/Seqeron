@@ -86,7 +86,11 @@ public sealed record SpadesPairInfoOptions
 /// <param name="MinEdgeLengthForEstimation">The edge length bound of the insert size estimation ("Min edge length for estimation").</param>
 /// <param name="Libraries">One entry per library, in input order.</param>
 public sealed record SpadesPairInfoResult(
-    SequenceAssembler.AssemblyResult Assembly, IReadOnlyList<SpadesGraphEdge> Edges, int MinEdgeLengthForEstimation, IReadOnlyList<SpadesLibraryPairInfo> Libraries);
+    SequenceAssembler.AssemblyResult Assembly, IReadOnlyList<SpadesGraphEdge> Edges, int MinEdgeLengthForEstimation, IReadOnlyList<SpadesLibraryPairInfo> Libraries)
+{
+    /// <summary>The contig libraries (<c>--trusted-contigs</c>) mapped on the final graph (<c>HybridLibrariesAligning</c>); their library indices follow the paired libraries. Empty without a contig library.</summary>
+    public IReadOnlyList<SpadesContigLibraryPaths> ContigLibraries { get; init; } = Array.Empty<SpadesContigLibraryPaths>();
+}
 
 public static partial class SequenceAssembler
 {
@@ -100,8 +104,9 @@ public static partial class SequenceAssembler
     /// and the raw paired index is filled (<c>LatePairedIndexFiller</c>: for every pair of mapped edges the point <c>(read distance + end2 − start1 + mapped1.start − mapped2.end, weight)</c>, weight 1 when the pair of edges
     /// (or its conjugate) is linked by more than <see cref="SpadesPairInfoOptions.RawFilterThreshold"/> read pairs (<c>DEFilter</c>), the point and its conjugate point stored together).
     /// The assembly parameters are those of <see cref="AssembleDeBruijnSpades"/>.
-    /// <para><b>Declared deviations:</b> "Edge pairs" is the HyperLogLog estimate of <c>hll::hll&lt;24&gt;</c> (sparse registers; the estimate equals the reference one because the linear-counting branch depends only on the zero-register count); the <c>DEFilter</c> is the counting Bloom filter of the reference (<see cref="SpadesPairHashing"/>, XXH3 of the edge ids), so collisions over-count exactly as in the reference when the edge ids are the reference ids; a library whose reads are all shorter than k is mapped by SPAdes
-    /// with BWA-mem (<c>ChooseProperMapper</c>) which is not ported: <see cref="NotSupportedException"/>.</para>
+    /// <para><b>Declared deviations:</b> "Edge pairs" is the HyperLogLog estimate of <c>hll::hll&lt;24&gt;</c> (sparse registers; the estimate equals the reference one because the linear-counting branch depends only on the zero-register count); the <c>DEFilter</c> is the counting Bloom filter of the reference (<see cref="SpadesPairHashing"/>, XXH3 of the edge ids), so collisions over-count exactly as in the reference when the edge ids are the reference ids; a library of type <see cref="SpadesLibraryType.MatePairs"/> and a paired-end library whose reads are all shorter than k are
+    /// mapped with the BWA-mem mapper (<c>ChooseProperMapper</c>: <see cref="BwaMemIndex"/> over the canonical edges, one <c>lrand48</c> value per aligned read as in the process of <c>spades-core</c>; reference ties between identical edge
+    /// sequences follow the port's edge order).</para>
     /// </summary>
     /// <param name="reads">Reads of all libraries (non-ACGT folded to A as in <see cref="AssembleDeBruijnSpades"/>).</param>
     /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3.</param>
@@ -113,14 +118,16 @@ public static partial class SequenceAssembler
     /// <param name="pairOptions">Pair info options; <c>null</c> = SPAdes defaults of <paramref name="mode"/> (<see cref="SpadesPairInfoOptions.ForMode"/>).</param>
     /// <param name="mode">See <see cref="AssembleDeBruijnSpades"/> (<c>--sc</c> / <c>--isolate</c>).</param>
     /// <param name="coverageCutoff">See <see cref="AssembleDeBruijnSpades"/> (<c>--cov-cutoff</c>).</param>
+    /// <param name="contigLibraries"><c>--trusted-contigs</c> libraries (opt-in): their k-mers join the graph of every k and the contigs are mapped on the final graph (<see cref="SpadesPairInfoResult.ContigLibraries"/>); <c>--untrusted-contigs</c> throws <see cref="NotSupportedException"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="libraries"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or options.</exception>
-    /// <exception cref="NotSupportedException">A library with reads shorter than k (BWA-mem mapper).</exception>
+    /// <exception cref="NotSupportedException">A contig library of type <see cref="SpadesContigLibraryType.Untrusted"/> (the sensitive aligner is not ported).</exception>
     public static SpadesPairInfoResult AssembleDeBruijnSpadesPairInfo(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,
         SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null,
-        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
     {
         ArgumentNullException.ThrowIfNull(libraries);
         pairOptions ??= SpadesPairInfoOptions.ForMode(mode);
@@ -129,7 +136,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MaxDistanceCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingThreshold);
-        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff);
+        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries);
         if (run == null)
             return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>());
 
@@ -137,9 +144,15 @@ public static partial class SequenceAssembler
         var edges = graph.PairInfoEdges();
         int threshold = Math.Max(pairOptions.MinEdgeLengthForInsertSize, graph.NxEdgeLength(50));
         var infos = new List<SpadesLibraryPairInfo>();
+        var random = new BwaLrand48();       // the lrand48 stream of the process: one value per read the BWA-mem mapper aligns
+        var bwa = new Lazy<SpadesBwaMapper>(() => new SpadesBwaMapper(edges.Count == 0 ? null : new SpadesDeGraph(edges), random));        // the BWAIndex of ChooseProperMapper
         for (int li = 0; li < libraries.Count; li++)
-            infos.Add(graph.CountPairInfo(li, libraries[li], run.ReadPairs![li], threshold, pairOptions));
-        return new SpadesPairInfoResult(assembly, edges, threshold, infos);
+            infos.Add(graph.CountPairInfo(li, libraries[li], run.ReadPairs![li], threshold, pairOptions, bwa));
+        var contigPaths = new List<SpadesContigLibraryPaths>();
+        for (int ci = 0; contigLibraries != null && ci < contigLibraries.Count; ci++)
+            contigPaths.Add(new SpadesContigLibraryPaths(libraries.Count + ci, contigLibraries[ci].Type,
+                graph.MapTrustedContigs(contigLibraries[ci].Contigs.SelectMany(PreprocessContig).ToList())));
+        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths };
     }
 
     private sealed partial class SpadesGraph
@@ -171,25 +184,34 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>One library of <c>PairInfoCount::run</c>: <c>CollectLibInformation</c>, the <c>DEFilter</c> pass and the <c>LatePairedIndexFiller</c> pass.</summary>
-        public SpadesLibraryPairInfo CountPairInfo(int libraryIndex, SpadesPairedLibrary library, SpadesReadPairs readPairs, int edgeLengthThreshold, SpadesPairInfoOptions o)
+        public SpadesLibraryPairInfo CountPairInfo(int libraryIndex, SpadesPairedLibrary library, SpadesReadPairs readPairs, int edgeLengthThreshold, SpadesPairInfoOptions o, Lazy<SpadesBwaMapper> bwaMapper)
         {
             int k1 = _k + 1;
             int maxReadLength = readPairs.Pairs.Count == 0 ? 0 : readPairs.Pairs.Max(p => Math.Max(p.First.Length, p.Second.Length));
             long totalNucleotides = readPairs.Pairs.Sum(p => (long)p.First.Length + p.Second.Length);
-            if (readPairs.Pairs.Count > 0 && maxReadLength < _k)
-                throw new NotSupportedException($"Library {libraryIndex}: reads shorter than k ({maxReadLength} < {_k}) are mapped by SPAdes with BWA-mem (pair_info_count.cpp ChooseProperMapper), which is not ported.");
-
+            // ChooseProperMapper: mate-pair libraries and paired-end libraries of reads shorter than k are mapped with the BWA-mem mapper (the SPAdes pass over the library maps every pair again for each stage)
+            bool useBwa = library.Type == SpadesLibraryType.MatePairs || (maxReadLength < _k && library.Type == SpadesLibraryType.PairedEnd);
             var index = BuildEdgeIndex();
             NormalizeKmerMap();
-            var mapped = new List<(List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length)>(readPairs.Pairs.Count);
+            List<(List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length)> MapPairs()
+            {
+                var list = new List<(List<(int, int, int, int, int)>, List<(int, int, int, int, int)>, int)>(readPairs.Pairs.Count);
+                foreach (var (r1, r2) in readPairs.Pairs)
+                {
+                    var p1 = useBwa ? bwaMapper.Value.AlignSequence(r1) : MapSequence(r1, k1, index);
+                    var p2 = useBwa ? bwaMapper.Value.AlignSequence(r2) : MapSequence(r2, k1, index);
+                    list.Add((p1, p2, r2.Length));
+                }
+
+                return list;
+            }
+
+            var mapped = MapPairs();
             long total = 0, counted = 0, negative = 0;
             var hist = new SortedDictionary<int, long>();
             var hll = new SpadesPairHashing.HyperLogLog();
-            foreach (var (r1, r2) in readPairs.Pairs)
+            foreach (var (path1, path2, read2Length) in mapped)
             {
-                var path1 = MapSequence(r1, k1, index);
-                var path2 = MapSequence(r2, k1, index);
-                mapped.Add((path1, path2, r2.Length));
                 total++;
                 foreach (var a in path1)
                     foreach (var b in path2)
@@ -199,7 +221,7 @@ public static partial class SequenceAssembler
                 {
                     int start1 = path1[0].mapStart - path1[0].initStart;
                     int start2 = path2[0].mapStart - path2[0].initStart;
-                    int insert = start2 - start1 + r2.Length;
+                    int insert = start2 - start1 + read2Length;
                     if (insert > 0)
                     {
                         hist[insert] = hist.GetValueOrDefault(insert) + 1;
@@ -225,7 +247,7 @@ public static partial class SequenceAssembler
             if (o.RawFilterThreshold > 0 && library.Type == SpadesLibraryType.PairedEnd)       // "Only filter paired-end libraries" (pair_info_count.cpp)
             {
                 filter = new SpadesPairHashing.CountingBloomFilter(12UL * (ulong)distinctEdgePairs);
-                foreach (var (p1, p2, _) in mapped)
+                foreach (var (p1, p2, _) in useBwa ? MapPairs() : mapped)         // the DEFilter pass maps the library again
                 {
                     foreach (var a in p1)
                     {
@@ -241,7 +263,7 @@ public static partial class SequenceAssembler
             uint roundThreshold = filter == null ? 0u : (uint)Math.Min(o.MaxDistanceCoefficient * estimate.Deviation * o.RoundingCoefficient, o.RoundingThreshold);
             int readDistance = (int)(long)estimate.Mean;       // paired_binary_readers(..., (size_t) data.mean_insert_size, ...)
             var raw = new Dictionary<(int, int), SortedDictionary<int, double>>();
-            foreach (var (p1, p2, read2Length) in mapped)
+            foreach (var (p1, p2, read2Length) in useBwa ? MapPairs() : mapped)        // the paired-index pass maps the library once more
             {
                 foreach (var a in p1)
                 {

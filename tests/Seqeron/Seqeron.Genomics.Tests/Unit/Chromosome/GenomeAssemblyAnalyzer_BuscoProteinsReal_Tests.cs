@@ -16,7 +16,6 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests
 {
-    private const string Letters20 = "ACDEFGHIKLMNPQRSTVWY";
     private static IReadOnlyList<BuscoProfile>? _profiles;
 
     internal static IReadOnlyList<BuscoProfile> Profiles => _profiles ??= OracleData.ReadRows("busco_proteins_real_profiles.jsonl")
@@ -40,12 +39,11 @@ public class GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests
 
     private static List<(string, string)> Proteins(JsonElement c) => c.GetProperty("proteins").EnumerateArray().Select(p => (p[0].GetString()!, p[1].GetString()!)).ToList();
 
-    // Classes, gene sets and best scores of one proteome against the frozen full_table.tsv. Scores are exact for proteins made of the 20 letters (one-decimal
-    // domtblout value); a gene containing X, B, Z or J is compared within 5 bits (ambiguity-code expected scores of hmmsearch are not ported, F1389).
+    // Classes, gene sets and best scores of one proteome against the frozen full_table.tsv. Scores are exact (one-decimal domtblout value), also for genes that contain
+    // X, B, Z or J (R19d, F1389: hmmsearch scores them as the background-weighted expectation of the member log-odds, esl_abc_FExpectScVec).
     private static (int Bad, int Total) Compare(JsonElement c, ProfileCompletenessReport rep)
     {
         var byId = rep.Calls.ToDictionary(x => x.ProfileId);
-        var seqOf = Proteins(c).ToDictionary(p => p.Item1, p => p.Item2);
         int bad = 0, total = 0;
         foreach (var g in c.GetProperty("full_table").EnumerateArray().GroupBy(r => r.GetProperty("busco").GetString()!))
         {
@@ -58,8 +56,7 @@ public class GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests
             if (ok && want != BuscoProfileClass.Missing)
             {
                 double wantScore = rows.Max(r => r.GetProperty("score").GetDouble());
-                bool degenerate = wantGenes.Any(n => seqOf[n].ToUpperInvariant().Any(ch => ch != '*' && !Letters20.Contains(ch)));
-                ok = Math.Abs(got.BestScore - wantScore) <= (degenerate ? 5.0 : 1e-9);
+                ok = Math.Abs(got.BestScore - wantScore) <= 1e-9;
             }
             if (!ok) { bad++; TestContext.Out.WriteLine($"case {c.GetProperty("case").GetInt32()} {g.Key}: want {want} [{string.Join(",", wantGenes)}] got {got.Class} [{string.Join(",", got.GeneIds)}] score {got.BestScore}"); }
         }
