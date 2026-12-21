@@ -117,6 +117,16 @@ public class CollectionTests
             else if (separator is { } sep && layout.Text[p] != sep) { tally.Differ($"{c}: position {p} has no document and is not a separator"); break; }
         }
 
+        for (int k = 0; k < layout.Count; k++)
+        {
+            foreach (long o in new[] { 0L, layout.Lengths[k] - 1L, layout.Lengths[k], layout.Lengths[k] + 1L })
+            {
+                bool twinValid = CollectionsTwin.IsLetterOfDocument(twinStarts, layout.Lengths, k, o);
+                bool defValid = !Refuses(() => CollectionsByDefinition.PositionOf(layout, k, o));
+                if (twinValid != defValid) tally.Differ($"{c}: PositionOf({k}, {o}) is {(defValid ? "accepted" : "refused")} and the binary search says {(twinValid ? "a letter" : "no letter")}");
+            }
+        }
+
         string[]? back = separator is { } s2 ? CollectionsTwin.SplitAtSeparator(layout.Text, s2, layout.Count) : null;
         if (back is not null && !back.SequenceEqual(c.Documents)) tally.Differ($"{c}: the text does not split back into the documents");
     }
@@ -168,11 +178,29 @@ public class CollectionTests
         Assert.That(tally.Cases, Is.GreaterThanOrEqualTo(5000));
     }
 
+    private static bool Refuses(Action action)
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
     internal static void CheckHits(Tally tally, CollectionCase c)
     {
         CollectionLayout layout = CollectionsByDefinition.Build(c.Documents, '#');
         foreach (string pattern in c.Patterns)
         {
+            string withSeparator = pattern + '#';
+            if (!Refuses(() => CollectionsByDefinition.Hits(layout, withSeparator, OracleStrandMode.Forward, null))
+                || !Refuses(() => CollectionsTwin.HitsByTheSeparatedText(layout, withSeparator, OracleStrandMode.Forward, OracleAlphabet.Dna)))
+                tally.Differ($"{c} '{withSeparator}': a pattern that holds the separator is not refused by both");
+
             foreach (OracleStrandMode mode in Enum.GetValues<OracleStrandMode>())
             {
                 IReadOnlyList<DocHit> a = CollectionsByDefinition.Hits(layout, pattern, mode, OracleAlphabet.Dna);
@@ -263,6 +291,17 @@ public class CollectionTests
         KCommonResult mixed = CollectionsByDefinition.KCommon(["aaa", "", "aa"]);
         Assert.That(mixed.Lengths.Skip(1), Is.EqualTo(new[] { 3, 2, 0 }), "the empty document holds no non-empty string, so q = 3 has none");
         Assert.Throws<ArgumentException>(() => CollectionsByDefinition.KCommon([]));
+    }
+
+    [Test]
+    public void KCommon_SortsTheSubstringsOrdinal_NotByCulture()
+    {
+        // ordinal: 'B' (66) < 'a' (97), so "Ba" < "aB"; a culture-sensitive comparison puts "aB" first. Added after the first pass of the audit (mutant D36 survived).
+        KCommonResult r = CollectionsByDefinition.KCommon(["aB", "Ba"]);
+        Assert.That(r.Lengths.Skip(1), Is.EqualTo(new[] { 2, 1 }));
+        Assert.That(r.Substrings[1], Is.EqualTo(new[] { "Ba", "aB" }));
+        Assert.That(r.Substrings[2], Is.EqualTo(new[] { "B", "a" }));
+        Assert.That(CollectionsTwin.KCommonByLength(["aB", "Ba"]).FirstDifference(r), Is.Null);
     }
 
     [Test]
