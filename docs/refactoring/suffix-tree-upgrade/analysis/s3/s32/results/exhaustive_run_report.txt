@@ -1,0 +1,14 @@
+# S3.2 row R2 / R9: the lines S32-REPORT of the Exhaustive stage of the package-end list on the final head (3818cd2cd), read from the .trx (--filter Category=Exhaustive: the fixtures of S2, S3.1 and this package; StrandExhaustiveTests is one of them); 10^5 cases per alphabet, each on all three modes in memory, and every tenth case over a container.
+S32-REPORT definition=count-exists stage=exhaustive alphabet=Dna backing=container cases=40000 patterns=30000 values=90000 differences=0
+S32-REPORT definition=count-exists stage=exhaustive alphabet=Dna backing=memory cases=393308 patterns=300000 values=879924 differences=0
+S32-REPORT definition=count-exists stage=exhaustive alphabet=Rna backing=container cases=40000 patterns=30000 values=90000 differences=0
+S32-REPORT definition=count-exists stage=exhaustive alphabet=Rna backing=memory cases=400000 patterns=300000 values=900000 differences=0
+S32-REPORT definition=locate stage=exhaustive alphabet=Dna backing=container cases=30000 patterns=30000 values=319908 differences=0
+S32-REPORT definition=locate stage=exhaustive alphabet=Dna backing=memory cases=286616 patterns=286616 values=2963336 differences=0
+S32-REPORT definition=locate stage=exhaustive alphabet=Rna backing=container cases=30000 patterns=30000 values=259398 differences=0
+S32-REPORT definition=locate stage=exhaustive alphabet=Rna backing=memory cases=300000 patterns=300000 values=2517372 differences=0
+S32-REPORT definition=matches stage=exhaustive alphabet=Dna backing=container cases=90000 patterns=90000 values=11346984 differences=0
+S32-REPORT definition=matches stage=exhaustive alphabet=Dna backing=memory cases=900000 patterns=900000 values=93359280 differences=0
+S32-REPORT definition=matches stage=exhaustive alphabet=Rna backing=container cases=90000 patterns=90000 values=8069464 differences=0
+S32-REPORT definition=matches stage=exhaustive alphabet=Rna backing=memory cases=900000 patterns=900000 values=81537232 differences=0
+# {'passed': 97} tests under SuffixTree.Esa.Tests.S3.Strands: 6 results, 46.0 s

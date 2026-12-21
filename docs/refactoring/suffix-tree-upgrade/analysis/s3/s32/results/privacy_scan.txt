@@ -1,0 +1,3 @@
+# S3.2 row R11: analysis/s3/s32/privacy_scan.sh a3bee2159 (the NET added lines of the files that the package's own non-merge commits touched, 13 patterns built at run time), on the head ecd398d21, after the record commit; the scan of the staged state before it read the same.
+files of the package's commits: 64; hits: 0
+files outside docs/refactoring/suffix-tree-upgrade and tests/SuffixTree/SuffixTree.Esa.Tests: 6

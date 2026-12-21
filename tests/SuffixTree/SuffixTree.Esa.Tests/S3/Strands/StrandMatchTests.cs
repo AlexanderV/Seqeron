@@ -52,6 +52,9 @@ public class StrandMatchTests
         }
 
         Assert.Throws<ArgumentNullException>(() => tree.FindMaximalExactMatches(null!, 3, StrandMode.Both, StrandAlphabet.Dna));
+        Assert.Throws<ArgumentNullException>(() => StrandSearch.FindMaximalExactMatches(null!, "ACG", 3, StrandMode.Both, StrandAlphabet.Dna));
+        Assert.Throws<ArgumentNullException>(() => StrandSearch.FindMaximalUniqueMatches(null!, "ACG", 3, StrandMode.Both, StrandAlphabet.Dna));
+        Assert.Throws<ArgumentOutOfRangeException>(() => tree.FindMaximalUniqueMatches("ACG", 3, (StrandMode)9, StrandAlphabet.Dna));
         Assert.Throws<ArgumentNullException>(() => tree.FindMaximalExactMatches("ACG", 3, StrandMode.Both, null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.FindMaximalExactMatches("ACG", 3, (StrandMode)9, StrandAlphabet.Dna));
     }

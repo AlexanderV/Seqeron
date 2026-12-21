@@ -204,6 +204,39 @@ public class StrandCountTests
     }
 
     [Test]
+    public void APatternOfTwoMillionLetters_IsComplementedThroughThePool_NotOnTheStack()
+    {
+        string text = new('A', 2_000_100);
+        using EsaSuffixTree tree = StrandSupport.Memory(text);
+        string pattern = new('A', 2_000_000);
+        Assert.That(tree.LongCount(pattern, StrandMode.Forward, StrandAlphabet.Dna), Is.EqualTo(101));
+        Assert.That(tree.LongCount(pattern, StrandMode.Reverse, StrandAlphabet.Dna), Is.Zero, "the reverse complement is T x 2,000,000, which the text does not hold");
+        Assert.That(tree.LongCount(pattern, StrandMode.Both, StrandAlphabet.Dna), Is.EqualTo(101));
+        Assert.That(tree.Exists(pattern, StrandMode.Both, StrandAlphabet.Dna), Is.True);
+        Assert.That(tree.Locate(pattern, StrandMode.Both, StrandAlphabet.Dna, 100, new StrandHit[5]), Is.EqualTo(1));
+        using EsaSuffixTree both = StrandSupport.Memory(new string('A', 1_000_100) + new string('T', 1_000_100));
+        Assert.That(both.LongCount(new string('A', 1_000_000), StrandMode.Both, StrandAlphabet.Dna), Is.EqualTo(202));
+    }
+
+    [Test]
+    public void APatternOfTwelveMillionLetters_IsComplementedThroughThePool_NotOnTheStack()
+    {
+        // 24 MB of letters: far above any stack, so a reverse complement built there would end the process; the text is short, so the pattern is absent and the search ends at once
+        using EsaSuffixTree tree = StrandSupport.Memory("AACGTT");
+        string pattern = new('A', 12_000_000);
+        foreach (StrandMode mode in Enum.GetValues<StrandMode>())
+        {
+            Assert.That(tree.LongCount(pattern, mode, StrandAlphabet.Dna), Is.Zero, mode.ToString());
+            Assert.That(tree.Exists(pattern, mode, StrandAlphabet.Dna), Is.False, mode.ToString());
+            Assert.That(tree.Locate(pattern, mode, StrandAlphabet.Dna, 0, new StrandHit[2]), Is.Zero, mode.ToString());
+        }
+
+        string refused = new string('A', 11_999_999) + "X";
+        var ex = Assert.Throws<ArgumentException>(() => tree.LongCount(refused, StrandMode.Both, StrandAlphabet.Dna));
+        Assert.That(ex!.Message, Does.Contain("'X'").And.Contain("index 11999999"));
+    }
+
+    [Test]
     public void TheExtensionMembers_CallOnTheInterface_AndOnTheTree()
     {
         using EsaSuffixTree tree = StrandSupport.Memory("AACGTT");
@@ -228,5 +261,6 @@ public class StrandCountTests
         Assert.Throws<ObjectDisposedException>(() => tree.LongCount("A", StrandMode.Both, StrandAlphabet.Dna));
         Assert.Throws<ObjectDisposedException>(() => tree.Exists("A", StrandMode.Forward, StrandAlphabet.Dna));
         Assert.Throws<ObjectDisposedException>(() => tree.Locate("A", StrandMode.Both, StrandAlphabet.Dna, 0, new StrandHit[1]));
+        Assert.Throws<ObjectDisposedException>(() => tree.Locate("A", StrandMode.Forward, StrandAlphabet.Dna, 0, Span<StrandHit>.Empty), "an empty span touches the index all the same");
     }
 }

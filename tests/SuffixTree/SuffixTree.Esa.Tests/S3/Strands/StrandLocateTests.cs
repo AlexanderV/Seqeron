@@ -147,6 +147,8 @@ public class StrandLocateTests
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, -1, new StrandHit[4]));
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("TTTT", StrandMode.Forward, StrandAlphabet.Dna, -1, new StrandHit[4]), "also when the pattern is absent");
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("ACG", StrandMode.Reverse, StrandAlphabet.Dna, long.MinValue, new StrandHit[4]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, -1, Span<StrandHit>.Empty), "also for an empty span, which touches no hit");
+        Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate(string.Empty, StrandMode.Forward, StrandAlphabet.Dna, -7, Span<StrandHit>.Empty));
         Assert.That(tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, 0, Span<StrandHit>.Empty), Is.Zero);
         Assert.Throws<ArgumentException>(() => tree.Locate("ACX", StrandMode.Both, StrandAlphabet.Dna, 0, Array.Empty<StrandHit>()), "an empty span still refuses a letter without a complement");
         Assert.That(tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, 4, hits), Is.Zero, "the count is 4 (2 forward, 2 reverse)");
@@ -183,14 +185,19 @@ public class StrandLocateTests
     [Test]
     public void ALongPagePastTheInternalChunk_IsOneCallsAnswer()
     {
-        // more hits than one chunk of the implementation holds: a pattern of one letter in a text of 3,000 letters
-        string text = string.Concat(Enumerable.Repeat("ACGT", 750));
+        // 1.1 million hits per strand: more than the 2^20 hits that one call of the index widens at a time, so the answer is taken in chunks, and a page of it may start in any of them
+        string text = string.Concat(Enumerable.Repeat("AT", 1_100_000));
         using EsaSuffixTree tree = StrandSupport.Memory(text);
-        StrandHit[] whole = Whole(tree, "A", StrandMode.Both, StrandAlphabet.Dna);
-        Assert.That(whole, Has.Length.EqualTo(1500), "750 A on the forward strand, 750 on the reverse (the T of the text)");
-        var half = new StrandHit[700];
-        Assert.That(tree.Locate("A", StrandMode.Both, StrandAlphabet.Dna, 400, half), Is.EqualTo(700));
-        Assert.That(half, Is.EqualTo(whole.Skip(400).Take(700)));
-        Assert.That(whole.Select(h => h.TextStart).Distinct().Count(), Is.EqualTo(1500), "a position of A and a position of T are different text positions");
+        var whole = new StrandHit[2_200_000 + 5];
+        Assert.That(tree.Locate("A", StrandMode.Both, StrandAlphabet.Dna, 0, whole), Is.EqualTo(2_200_000));
+        IReadOnlyList<OracleHit> oracle = StrandsByDefinition.Locate(text, "A", OracleStrandMode.Both, OracleAlphabet.Dna);
+        Assert.That(StrandSupport.Compare(whole.AsSpan(0, 2_200_000), oracle), Is.Null);
+        foreach ((long skip, int length) in new[] { (0L, 1_200_000), (1_000_000L, 100_000), (1_048_500L, 200), (1_099_500L, 1_000), (1_100_000L, 1_100_000), (2_199_999L, 10) })
+        {
+            var page = new StrandHit[length];
+            int n = tree.Locate("A", StrandMode.Both, StrandAlphabet.Dna, skip, page);
+            Assert.That(n, Is.EqualTo((int)Math.Min(length, 2_200_000 - skip)), $"skip {skip} length {length}");
+            Assert.That(page.AsSpan(0, n).SequenceEqual(whole.AsSpan((int)skip, n)), Is.True, $"skip {skip} length {length}");
+        }
     }
 }
