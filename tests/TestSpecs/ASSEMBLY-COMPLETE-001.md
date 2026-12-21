@@ -359,3 +359,7 @@ Fuzz (`BuscoProteinsFuzzTests`): `AssessProfileProteinCompleteness_RandomProteom
 MCP (`AssemblyToolsR3Wp4bTests`): `ClassifyProfileDomainRows_Release_SelectsTheRowHandlingOfBusco5Or6`.
 Open: F1389 (X/B/Z/J expected-score degeneracies; the real-run test allows 5 bits for genes containing them).
 
+## R16-WP18 tests (2026-12-21): real hmmsearch 3.4 without `--max` (F1530-F1534)
+
+`Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests.HmmSearch_AllConfigurations_MatchHmmsearch`: 96 runs (8 families x 12 option sets: default, -E, -T / --domT / --incT / --incdomT, --incE / --incdomE, -Z / --domZ, --cut_ga, --cut_tc, --cut_nc, --nobias, --F1/--F2/--F3 loose and tight) of `Plan7ProfileHmm.HmmSearch` against the parsed real text output: reported sequence set, domZ, score / bias / E-value, every reported domain (coordinates exact, score / bias 0.051, c-Evalue, i-Evalue, `!` / `?`); 4517 sequences, 7108 domains, 0 differences. Oracle `hmmer_default_oracle.py`; Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R16-WP18).
+

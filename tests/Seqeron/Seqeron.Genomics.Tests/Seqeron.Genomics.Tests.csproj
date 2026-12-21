@@ -44,6 +44,7 @@
     <EmbeddedResource Include="TestData\Assembly\abyss_distanceest_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_fac_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_mergecontigs_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sspace_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_dnbinom_mu_R_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_lowcov_nlslm_R_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl.gz" />

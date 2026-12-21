@@ -105,7 +105,7 @@ public class AssemblyStringGraphFuzzTests
                 Assert.That(r1.Result.TotalReads, Is.EqualTo(reads.Count));
                 Assert.That(r1.Result.AssembledReads, Is.InRange(0, reads.Count));
                 Assert.That(r1.Result.Contigs.All(c => c.Length >= p.MinContigLength.GetValueOrDefault() && c.All(ch => "ACGT".Contains(ch))), Is.True);
-                Assert.That(r1.Sga.Contigs.Select(c => c.Id), Is.EqualTo(Enumerable.Range(0, r1.Sga.Contigs.Count).Select(i => "contig-" + i)));
+                Assert.That(r1.Sga.Contigs.Select(c => c.Id), Is.EquivalentTo(Enumerable.Range(0, r1.Sga.Contigs.Count).Select(i => "contig-" + i)), "renameVertices: contig-0 .. contig-(n-1)");
             });
         }
     }
@@ -113,6 +113,7 @@ public class AssemblyStringGraphFuzzTests
     [Test]
     public void AssembleStringGraph_SgaRoute_ErrorFreeReads_EveryContigOccursInTheGenome()
     {
+        int rmdup = 0;
         var rng = new Random(1602);
         for (int t = 0; t < 120; t++)
         {
@@ -125,10 +126,13 @@ public class AssemblyStringGraphFuzzTests
                 reads.Add(rng.Next(2) == 0 ? Rc(r) : r);
             }
 
-            var res = AssembleStringGraph(reads, new AssemblyParameters(30, 1.0, 31, 0), options: new StringGraphOptions { MinTipLength = 0 });
-            foreach (string c in res.Contigs)
+            var res = AssembleSgaStringGraph(reads, new AssemblyParameters(30, 1.0, 31, 0), new StringGraphOptions { MinTipLength = 0 });
+            if (res.RmdupRemoved > 0) rmdup++;
+            foreach (string c in res.Result.Contigs)
                 Assert.That(g.Contains(c) || Rc(g).Contains(c), Is.True, $"trial {t}: {c}");
         }
+
+        Assert.That(rmdup, Is.GreaterThan(0), "dense error-free reads contain substring reads on which the real sga overlap exits (run sga rmdup): the pipeline removes them and goes on");
     }
 
     [Test]

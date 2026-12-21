@@ -34,6 +34,7 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 | `minAlignedIdentity` | number | No | Minimum identity matches/columns of the gapped overlap alignment (ABySS `minIdentity`). (default: 0.9) |
 | `combinatorialConstraints` | boolean | No | Huson et al. 2002 §6 combinatorial constraints (default false): when a link with stdDev > 0 guides the merge of two paths, the placement of the active path is chosen within the 3σ window of the guide's distance so that unselected mate-edges to the target path (active contig before/after contig X, Fig. 4 a-b) and mate-edge pairs through a third path (Fig. 4 c-d; orientation parity checked) are satisfied; the guide's exact distance wins ties and when there is no constraint. |
 | `chompTrailingN` | boolean | No | ABySS MergeContigs: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case n, remove that character and retry (default true). |
+| `abyssKmer` | integer | No | k-mer size of an ABySS assembly (>= 2). When given, every join is spelled exactly as ABySS 2.3.7 MergeContigs spells the path `A mN B` with m = gap + k - 1 (k-1 merge window, createConsensus, chomp-n retry, alignOverlap fallback, else one `n`; the bases that overlap the lower-case ambiguous node come out lower case; paths are read in the direction of their links). Default null = the generic -d window collapse. |
 
 ## Output Schema
 

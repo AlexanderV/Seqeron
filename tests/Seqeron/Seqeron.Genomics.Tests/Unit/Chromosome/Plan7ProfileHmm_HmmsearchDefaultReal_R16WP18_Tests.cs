@@ -150,4 +150,68 @@ public class Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests
         Assert.That(hits, Is.GreaterThan(3000));
         Assert.That(all, Is.Empty);
     }
+
+    /// <summary>GA / TC / NC carry two numbers each (<c>p7_pli_NewModelThresholds</c>: sequence cutoff, domain cutoff); a profile without the requested line fails like hmmsearch ("bit thresholds unavailable").</summary>
+    [Test]
+    public void Cutoffs_AreParsedFromTheTwoNumbers_AndAMissingLineThrows()
+    {
+        using var stream = OracleData.Open("hmmer_default_oracle.jsonl");
+        using var reader = new StreamReader(stream);
+        string? text = null;
+        string? line;
+        while (text is null && (line = reader.ReadLine()) is not null)
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (doc.RootElement.GetProperty("kind").GetString() == "hmm") text = doc.RootElement.GetProperty("text").GetString()!;
+        }
+
+        var hmm = Plan7ProfileHmm.Parse(text!);
+        Assert.That(hmm.GatheringCutoff, Is.Not.Null);
+        Assert.That(hmm.TrustedCutoff!.Value.Sequence, Is.GreaterThanOrEqualTo(hmm.GatheringCutoff!.Value.Sequence));
+        Assert.That(hmm.NoiseCutoff!.Value.Sequence, Is.LessThanOrEqualTo(hmm.GatheringCutoff.Value.Sequence));
+        Assert.That(hmm.GatheringThreshold, Is.EqualTo(hmm.GatheringCutoff.Value.Sequence));
+
+        var noGa = Plan7ProfileHmm.Parse(string.Join("\n", text!.Split('\n').Where(l => !l.StartsWith("GA ", StringComparison.Ordinal))));
+        Assert.That(noGa.GatheringCutoff, Is.Null);
+        Assert.Throws<InvalidOperationException>(() => noGa.HmmSearch(new[] { ("t", "ACDEFGHIKLMNPQRSTVWY") }, new Plan7ProfileHmm.HmmSearchOptions(Cutoff: Plan7ProfileHmm.ModelCutoff.Gathering)));
+        var uncalibrated = Plan7ProfileHmm.Parse(string.Join("\n", text!.Split('\n').Where(l => !l.StartsWith("STATS ", StringComparison.Ordinal))));
+        Assert.Throws<InvalidOperationException>(() => uncalibrated.HmmSearch(new[] { ("t", "ACDEFGHIKLMNPQRSTVWY") }));
+        Assert.That(hmm.HmmSearch(Array.Empty<(string, string)>()).Hits, Is.Empty);
+    }
+
+    /// <summary>Fuzz: random thresholds on the real targets never throw, a larger E / a smaller T reports a superset, inclusion implies reporting, and every domain E-value equals P x domZ / Z.</summary>
+    [Test]
+    public void RandomThresholds_AreMonotone_AndConsistent()
+    {
+        var (hmms, targets, _) = Load();
+        var rng = new Random(1618);
+        var cache = new Dictionary<string, Plan7ProfileHmm.SequenceHit>();
+        var tg = targets[0].Take(30).ToList();
+        for (int trial = 0; trial < 12; trial++)
+        {
+            double e1 = Math.Pow(10, rng.Next(-8, 3)), e2 = e1 * rng.Next(2, 50);
+            double d1 = Math.Pow(10, rng.Next(-8, 3)), d2 = d1 * rng.Next(2, 50);
+            var small = hmms[0].HmmSearch(tg, new Plan7ProfileHmm.HmmSearchOptions(E: e1, DomE: d1), cache);
+            var large = hmms[0].HmmSearch(tg, new Plan7ProfileHmm.HmmSearchOptions(E: e2, DomE: d2), cache);
+            Assert.That(small.Hits.Select(h => h.Name).Except(large.Hits.Select(h => h.Name)), Is.Empty, "larger E reports a superset");
+            Assert.That(large.DomZ, Is.EqualTo(large.Hits.Count));
+            foreach (var h in large.Hits)
+            {
+                Assert.That(double.IsNaN(h.EValue), Is.False);
+                Assert.That(h.EValue, Is.LessThanOrEqualTo(e2));
+                foreach (var d in h.Domains)
+                {
+                    if (d.Included) Assert.That(d.Reported && h.Included);
+                    if (d.Reported) Assert.That(d.ConditionalEValue, Is.LessThanOrEqualTo(d2));
+                    Assert.That(d.ConditionalEValue * large.Z, Is.EqualTo(d.IndependentEValue * large.DomZ).Within(1e-9 * Math.Max(1.0, d.IndependentEValue * large.DomZ)));
+                }
+            }
+
+            double t1 = rng.Next(-5, 60), t2 = t1 + rng.Next(1, 30);
+            var low = hmms[0].HmmSearch(tg, new Plan7ProfileHmm.HmmSearchOptions(T: t1, DomT: 0), cache);
+            var high = hmms[0].HmmSearch(tg, new Plan7ProfileHmm.HmmSearchOptions(T: t2, DomT: 0), cache);
+            Assert.That(high.Hits.Select(h => h.Name).Except(low.Hits.Select(h => h.Name)), Is.Empty, "a larger T reports a subset");
+            Assert.That(high.Hits.All(h => h.Hit.BitScore >= t2 - 1e-4));
+        }
+    }
 }

@@ -7,6 +7,7 @@ usage:  python3 -I spades_hash_oracle.py vectors      prints the xxh3 vectors us
 import math, struct, sys
 
 M64 = (1 << 64) - 1
+ID_BIAS = 3        # graph_core.hpp IdStorage: id = index of the reclaiming map + 3; EdgeId::hash() = id
 SECRET = bytes([0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c, 0xf7, 0x21, 0xad, 0x1c, 0xde, 0xd4, 0x6d, 0xe9, 0x83, 0x90, 0x97, 0xdb])
 
 
@@ -36,7 +37,7 @@ class Bloom:
         self.c = [0] * self.cells
 
     def digest(self, a, b, i):
-        return xxh3_8(a, ((b * i) & M64) ^ i)
+        return xxh3_8(a + ID_BIAS, (((b + ID_BIAS) * i) & M64) ^ i)
 
     def add(self, a, b):
         for i in range(3):
@@ -78,4 +79,4 @@ if __name__ == '__main__':
         for a, c in pairs:
             b.add(a, c)
         print([b.lookup(a, c) for a, c in pairs[:20]])
-        print(round(hll_cardinality([xxh3_8(a, c) for a, c in pairs]), 6))
+        print(round(hll_cardinality([xxh3_8(a + ID_BIAS, c + ID_BIAS) for a, c in pairs]), 6))

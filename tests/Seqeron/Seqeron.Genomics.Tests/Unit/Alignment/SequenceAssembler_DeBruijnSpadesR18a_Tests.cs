@@ -1,6 +1,6 @@
 // ASSEMBLY-DBG-001 R18a (F1400-F1419) - SPAdes graph and PathExtend leftovers (real spades 3.15.5 as oracle).
 //  F1400: CompressVertex of a path that contains a self-conjugate edge (ObservableGraph::CorrectMergePath) - the hairpin left by a read error is one self-conjugate edge, not three edges.
-//  F1402: the raw-pair filter of pair_info_count.cpp (XXH3_64bits_withSeed of the edge ids, hll<24> estimate of "Edge pairs", counting Bloom filter of 2-bit cells).
+//  F1401/F1402: the raw-pair filter of pair_info_count.cpp (XXH3_64bits_withSeed of the edge ids, hll<24> estimate of "Edge pairs", counting Bloom filter of 2-bit cells).
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R18a addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Source: ablab/spades tag v3.15.5 assembler/src (common/assembly_graph/core/observable_graph.hpp CorrectMergePath/MergePath/EdgesToDelete, graph_core.hpp CanCompressVertex, projects/spades/pair_info_count.cpp,
 //         common/adt/{bf,hll}.hpp, ext/include/xxh/xxhash.h), read as text.
@@ -68,19 +68,34 @@ public class SequenceAssembler_DeBruijnSpadesR18a_Tests
         Assert.That(CanonicalSorted(res.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(CanonicalSorted(row.GetProperty("scaffolds").EnumerateArray().Select(x => x.GetString()!))), "scaffolds.fasta");
     }
 
-    // ------------------------------------------------------------------ F1401 (open rows, pinned so that a fix flips them deliberately)
+    // ------------------------------------------------------------------ F1401 / F1402
     [TestCase(1, "long201")]
     [TestCase(2, "short202")]
-    public void OpenRows_GraphEqualsRealBeforeRr_PathExtendDiffersUntilF1401(int index, string source)
+    public void BloomCollisionRows_GraphAndPathExtendEqualRealBinary(int index, string source)
     {
-        // The graph stage (before_rr.fasta) equals the real binary; the final contigs/scaffolds do not: the real binary's clustered paired index has two more points
-        // ("Start filtering; library index size: 68" against the port's 66) for these rows - the DistanceEstimation/PairInfoCount difference is open (F1401).
+        // Seed 201 `long` row 3 and seed 202 `short` row 11: the real counting Bloom filter of DEFilter lets one raw edge pair (seen once or twice) pass `raw_filter_threshold`
+        // (clustered index 68 / 62 against the exact counter's 66 / 60), which changes the PathExtend result; with the filter ported (edge id + 3 hashed by XXH3) the rows are equal.
         var row = R11.ResourceRows("spades_r18a_graph_real.jsonl")[index];
         Assert.That(row.GetProperty("source").GetString(), Does.StartWith(source));
         var (dist, res) = Run(row);
         Assert.That(CanonicalSorted(dist.PairInfo.Assembly.Contigs), Is.EqualTo(CanonicalSorted(row.GetProperty("beforeRr").EnumerateArray().Select(x => x.GetString()!))), "before_rr.fasta");
-        Assert.That(CanonicalSorted(res.Contigs.Select(c => c.Sequence)), Is.Not.EqualTo(CanonicalSorted(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!))),
-            "F1401: when this starts to pass the open DistanceEstimation difference is fixed - move the row to the equality test");
+        Assert.That(CanonicalSorted(res.Contigs.Select(c => c.Sequence)), Is.EqualTo(CanonicalSorted(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!))), "contigs.fasta");
+        Assert.That(CanonicalSorted(res.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(CanonicalSorted(row.GetProperty("scaffolds").EnumerateArray().Select(x => x.GetString()!))), "scaffolds.fasta");
+        var paired = dist.Libraries[0];
+        Assert.That(paired.ClusteredIndexSizeBeforeFilter, Is.EqualTo(row.GetProperty("log").GetProperty("index_sizes")[0][0].GetInt32()), "Start filtering; library index size");
+        Assert.That(dist.PairInfo.Libraries[0].DistinctEdgePairs, Is.EqualTo(row.GetProperty("log").GetProperty("edge_pairs")[0].GetInt64()), "Edge pairs");
+    }
+
+    [Test]
+    public void ExactCounterWould_DropTheCollidingPair_SoTheBloomFilterMatters()
+    {
+        // the same row with the raw filter disabled differs from the real index size, and with the exact counter semantics (threshold 2, no collision) the index has 66 points: here
+        // the filtered library of the Bloom port has the real 68; so removing the filter changes the clustered index of the row
+        var row = R11.ResourceRows("spades_r18a_graph_real.jsonl")[1];
+        var libs = Libs(row);
+        var withFilter = AssembleDeBruijnSpadesDistances(R11.Reads(row), R11.Ks(row), libs, null, null, false, KmerIndexOptions);
+        var noFilter = AssembleDeBruijnSpadesDistances(R11.Reads(row), R11.Ks(row), libs, null, null, false, KmerIndexOptions, new SpadesPairInfoOptions { RawFilterThreshold = 0 });
+        Assert.That(noFilter.Libraries[0].ClusteredIndexSizeBeforeFilter, Is.Not.EqualTo(withFilter.Libraries[0].ClusteredIndexSizeBeforeFilter));
     }
 
     // ------------------------------------------------------------------ F1402
@@ -99,7 +114,7 @@ public class SequenceAssembler_DeBruijnSpadesR18a_Tests
         var pairs = Enumerable.Range(0, 120).Select(i => (First: 2 * (i % 17) + 1, Second: 2 * (i % 13) + 3 * (i / 17))).ToList();
         var filter = new SpadesPairHashing.CountingBloomFilter(12 * 40);
         foreach (var (a, b) in pairs) filter.Add(a, b);
-        Assert.That(pairs.Take(20).Select(p => filter.Lookup(p.First, p.Second)), Is.EqualTo(new[] { 1, 2, 2, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 2 }));
+        Assert.That(pairs.Take(20).Select(p => filter.Lookup(p.First, p.Second)), Is.EqualTo(new[] { 1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2 }));
         var hll = new SpadesPairHashing.HyperLogLog();
         foreach (var (a, b) in pairs) hll.Add(SpadesPairHashing.EdgePairHash(a, b));
         Assert.That(hll.Cardinality(), Is.EqualTo(120.000429).Within(1e-6));

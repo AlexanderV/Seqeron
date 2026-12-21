@@ -63,6 +63,10 @@
         "type": "boolean",
         "description": "ABySS MergeContigs: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case n, remove that character and retry (default true).",
         "default": true
+      },
+      "abyssKmer": {
+        "type": "integer",
+        "description": "k-mer size of an ABySS assembly (>= 2). When given, every join is spelled exactly as ABySS 2.3.7 MergeContigs spells the path 'A mN B' with m = gap + k - 1 (k-1 merge window, createConsensus, chomp-n retry, alignOverlap fallback, else one n; the bases that overlap the lower-case ambiguous node come out lower case; paths are read in the direction of their links). Default null = the generic -d window collapse."
       }
     },
     "required": [

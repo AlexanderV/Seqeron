@@ -218,8 +218,9 @@ public class SequenceAssembler_SgaPipeline_R16WP16_Tests
         Assert.That(none.TotalReads, Is.EqualTo(2));
         string read = "ACGTTGCAAGCTTCGATCGGATCCAGTTAGCCTAGGATTCGA";   // 42 bases, no overlap partner: one contig, no minimum contig length
         var noTips = new StringGraphOptions { MinTipLength = 0 };
-        var one = AssembleStringGraph(new[] { read, "acgttgcaagcttcgatcggatccagttagcctaggattcga" }, options: noTips);
-        Assert.That(one.Contigs, Has.Count.EqualTo(1), "an identical (lower-case) duplicate is a contained read");
+        var dup = new[] { read, "acgttgcaagcttcgatcggatccagttagcctaggattcga" };
+        Assert.That(AssembleStringGraph(dup, new AssemblyParameters(30, 1.0, null, null), options: noTips).Contigs, Has.Count.EqualTo(1), "real sga -m 30: an identical (lower-case) duplicate is a containment edge");
+        Assert.That(AssembleStringGraph(dup, options: noTips).Contigs, Has.Count.EqualTo(2), "real sga -m 45: reads shorter than -m are not searched at all, both stay (two contig-N of 42 bases)");
         Assert.That(AssembleStringGraph(new[] { read, read.ToLowerInvariant() }).Contigs, Is.Empty, "the default -l 300 removes an island shorter than 300 bases");
         Assert.That(AssembleStringGraph(new[] { read }, new AssemblyParameters(MinContigLength: 100), options: noTips).Contigs, Is.Empty);
         Assert.Throws<ArgumentException>(() => AssembleStringGraph(new string[] { read, null! }));
