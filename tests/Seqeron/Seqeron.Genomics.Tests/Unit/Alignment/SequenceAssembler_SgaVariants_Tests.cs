@@ -22,7 +22,7 @@ public class SequenceAssembler_SgaVariants_Tests
         var os = c.GetProperty("overlaps").EnumerateArray().Select(o => new SgaOverlapInput(
             o[0].GetString()!, o[1].GetString()!, o[2].GetInt32(), o[3].GetInt32(), o[4].GetInt32(), o[5].GetInt32(), o[6].GetInt32(), o[7].GetInt32(), o[8].GetBoolean(), o[9].GetInt32())).ToList();
         var opt = new SgaGraphOptions(c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), false, false, 0, 128, SmoothingRounds: rounds ?? c.GetProperty("rounds").GetInt32(),
-            MaxBubbleDivergence: c.GetProperty("maxdiv").GetDouble(), MaxBubbleGapDivergence: c.GetProperty("maxgapdiv").GetDouble(), MaxBubbleIndelLength: c.GetProperty("maxindel").GetInt32());
+            MaxBubbleDivergence: c.GetProperty("maxdiv").GetDouble(), MaxBubbleGapDivergence: c.GetProperty("maxgapdiv").GetDouble(), MaxBubbleIndelLength: c.GetProperty("maxindel").GetInt32(), HashOrder: false);
         return ProcessSgaStringGraph(vs, os, opt, false, true);
     }
 
@@ -108,7 +108,7 @@ public class SequenceAssembler_SgaVariants_Tests
     public void ProcessSgaStringGraph_NoSmoothing_NoVariants()
     {
         var c = SequenceAssembler_IdbaContigGraph_Tests.ResourceRows("sga_variants_oracle.jsonl").First(r => r.GetProperty("exp").GetProperty("variants").GetString()!.Length > 0);
-        var opt = new SgaGraphOptions(0, c.GetProperty("minOverlap").GetInt32(), false, false, 0, 128, Simplify: true);
+        var opt = new SgaGraphOptions(0, c.GetProperty("minOverlap").GetInt32(), false, false, 0, 128, Simplify: true, HashOrder: false);
         var vs = c.GetProperty("vertices").EnumerateArray().Select(v => new SgaVertexInput(v[0].GetString()!, v[1].GetString()!, v[2].GetBoolean())).ToList();
         var os = c.GetProperty("overlaps").EnumerateArray().Select(o => new SgaOverlapInput(
             o[0].GetString()!, o[1].GetString()!, o[2].GetInt32(), o[3].GetInt32(), o[4].GetInt32(), o[5].GetInt32(), o[6].GetInt32(), o[7].GetInt32(), o[8].GetBoolean(), o[9].GetInt32())).ToList();

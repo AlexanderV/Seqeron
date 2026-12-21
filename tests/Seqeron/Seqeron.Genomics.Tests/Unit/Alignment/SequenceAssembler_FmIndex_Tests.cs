@@ -323,7 +323,7 @@ public class SequenceAssembler_FmIndex_Tests
 
             var p = new AssemblyParameters(rng.Next(8, 20), 1.0, 31, 0);
             bool rc = rng.Next(4) != 0;
-            var baseOpt = new StringGraphOptions { MinTipLength = rng.Next(0, 2) * 40 };
+            var baseOpt = new StringGraphOptions { Layout = StringGraphLayout.CompactUnitig, MinTipLength = rng.Next(0, 2) * 40 };
             var (sa, saSummary) = AssembleStringGraphWithSummary(reads, p, rc, false, null, baseOpt);
             var (fm, fmSummary) = AssembleStringGraphWithSummary(reads, p, rc, false, null, baseOpt with { OverlapMethod = OverlapMethod.FmIndex });
             Assert.That(fm.Contigs, Is.EqualTo(sa.Contigs), $"set {t}");
@@ -349,7 +349,7 @@ public class SequenceAssembler_FmIndex_Tests
             foreach (bool irr in new[] { false, true })
             {
                 var result = AssembleStringGraph(reads, new AssemblyParameters(30, 1.0, 31, 0), true, false, null,
-                    new StringGraphOptions { MinTipLength = 0, OverlapMethod = OverlapMethod.FmIndex, FmIrreducibleOnly = irr });
+                    new StringGraphOptions { Layout = StringGraphLayout.CompactUnitig, MinTipLength = 0, OverlapMethod = OverlapMethod.FmIndex, FmIrreducibleOnly = irr });
                 Assert.That(result.Contigs.Select(c => c == g || c == Rc(g)), Is.EqualTo(new[] { true }), $"genome {t} irr={irr}");
             }
         }
@@ -366,7 +366,7 @@ public class SequenceAssembler_FmIndex_Tests
     [Test]
     public void AssembleStringGraph_FmIndexMethod_WithIndels_Throws()
         => Assert.Throws<ArgumentException>(() => AssembleStringGraph(new[] { "ACGTACGTAC", "GTACGTACGT" },
-            new AssemblyParameters(5, 1.0, 31, 0), true, true, null, new StringGraphOptions { OverlapMethod = OverlapMethod.FmIndex }));
+            new AssemblyParameters(5, 1.0, 31, 0), true, true, null, new StringGraphOptions { Layout = StringGraphLayout.CompactUnitig, OverlapMethod = OverlapMethod.FmIndex }));
 
     [Test]
     public void FindOverlapsFmIndex_ArgumentValidation()

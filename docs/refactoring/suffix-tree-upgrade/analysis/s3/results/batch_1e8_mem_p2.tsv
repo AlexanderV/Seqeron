@@ -1,0 +1,28 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.97 0.96 0.99
+# command batch --text dna_100m.txt --backing mem --work work
+# host cores 4; runtime 10.0.14; server GC False; load 0.97
+# index of 100000000 symbols built in 12.6 s; RssAnon 1029 MB
+# 100000 patterns of 20 and 8 letters (seed 5); reps 7; RssAnon before the loops 1041 MB
+R	M17-1e8-mem	LongCount(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-mem	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-mem	TryFind(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-mem	CountOccurrences(string) bytes per call	0	B	[0..0] median of 5 over 20000 calls
+R	M13-1e8-mem	count 20-mers queries/s at 1 thread	296134	q/s	[2.8898E+05..4.2375E+05] reps 7
+R	M13-1e8-mem	count 20-mers queries/s at 2 threads	601105	q/s	[5.019E+05..8.6742E+05]
+R	M13-1e8-mem	count 20-mers queries/s at 4 threads	1.16171E+06	q/s	[9.4998E+05..1.249E+06]
+R	M13-1e8-mem	count 20-mers factor 2 threads	2.02984	x	T(1) / T(2)
+R	M13-1e8-mem	count 20-mers factor 4 threads	3.92293	x	T(1) / T(4); gate number 3.5
+R	M13-1e8-mem	count 20-mers us per query at 1 thread	3.37685	us	
+R	M13-1e8-mem	count 20-mers answers equal across thread counts	1	bool	
+R	M13-1e8-mem	locate 8-mers queries/s at 1 thread	837092	q/s	[8.0548E+05..8.8954E+05] reps 7
+R	M13-1e8-mem	locate 8-mers queries/s at 2 threads	1.70775E+06	q/s	[1.6436E+06..1.902E+06]
+R	M13-1e8-mem	locate 8-mers queries/s at 4 threads	3.29918E+06	q/s	[3.1034E+06..3.8209E+06]
+R	M13-1e8-mem	locate 8-mers factor 2 threads	2.0401	x	T(1) / T(2)
+R	M13-1e8-mem	locate 8-mers factor 4 threads	3.94124	x	T(1) / T(4); gate number 3.5
+R	M13-1e8-mem	locate 8-mers us per query at 1 thread	1.19461	us	
+R	M13-1e8-mem	locate 8-mers answers equal across thread counts	1	bool	
+R	M13-1e8-mem	RssAnon at the end	1049.37	MB	
+# exit code 0
+# load average after the job 1.06 0.99 1.00
+# done

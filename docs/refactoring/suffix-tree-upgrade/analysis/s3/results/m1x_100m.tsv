@@ -1,0 +1,27 @@
+# probe built from the head a0a3867c8856f9cd0a890d05deeef4b8e6c8707c
+# load average before the job 1.41 1.05 1.02
+# command ms --text dna_100m.txt --reps 0 --m 3400000 --dm 3400000 --m-desc01 3400000
+# host cores 4; runtime 10.0.14; server GC False; load 1.41
+# index of dna_100m.txt: 100000000 symbols built in 14.7 s; RssAnon 1029 MB
+# navigation pack built in 2.0 s; RssAnon 1442 MB; backing mem
+# queries: random (seed 1), window with 1 % substitutions (seed 2), with 0.1 % (seed 3), 3400000 symbols; repeated descent on the first 3400000 starts of the first two and the first 3400000 of the 0.1 % query; reps 0 after 2 warm-up rounds
+R	M1-large-1e8-mem	random positions A-B	3400000	count	
+R	M1-large-1e8-mem	random positions A-C	3400000	count	
+R	M1-large-1e8-mem	random diff A-B	0	count	
+R	M1-large-1e8-mem	random diff A-C	0	count	
+R	M2-1e8-mem	random mean ms	13.2037	symbols	
+R	M1-large-1e8-mem	div1 positions A-B	3400000	count	
+R	M1-large-1e8-mem	div1 positions A-C	3400000	count	
+R	M1-large-1e8-mem	div1 diff A-B	0	count	
+R	M1-large-1e8-mem	div1 diff A-C	0	count	
+R	M2-1e8-mem	div1 mean ms	100.405	symbols	
+R	M1-large-1e8-mem	div01 positions A-B	3400000	count	
+R	M1-large-1e8-mem	div01 positions A-C	3400000	count	
+R	M1-large-1e8-mem	div01 diff A-B	0	count	
+R	M1-large-1e8-mem	div01 diff A-C	0	count	
+R	M2-1e8-mem	div01 mean ms	1025.45	symbols	
+R	M1-large-1e8-mem	differences in all	0	count	
+R	M2-1e8-mem	RssAnon at the end	1590.31	MB	
+# exit code 0
+# load average after the job 1.09 1.04 1.01
+# done

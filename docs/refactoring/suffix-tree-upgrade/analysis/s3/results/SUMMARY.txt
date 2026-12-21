@@ -1,0 +1,674 @@
+# SUMMARY of analysis/s3/results (median [min..max] over the processes; n = number of processes)
+
+## batch_1e7_file  (3 process(es): batch_1e7_file_p1.tsv, batch_1e7_file_p2.tsv, batch_1e7_file_p3.tsv)
+M17-1e7-file	LongCount(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-file	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-file	TryFind(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-file	CountOccurrences(string) bytes per call	0 [0..0]	B	n=3
+M13-1e7-file	count 20-mers queries/s at 1 thread	1.02895e+06 [692371..1.12907e+06]	q/s	n=3
+M13-1e7-file	count 20-mers queries/s at 2 threads	1.36153e+06 [1.34902e+06..1.36278e+06]	q/s	n=3
+M13-1e7-file	count 20-mers queries/s at 4 threads	2.4514e+06 [2.18285e+06..2.61167e+06]	q/s	n=3
+M13-1e7-file	count 20-mers factor 2 threads	1.31106 [1.20589..1.96828]	x	n=3
+M13-1e7-file	count 20-mers factor 4 threads	2.53819 [1.93332..3.54058]	x	n=3
+M13-1e7-file	count 20-mers us per query at 1 thread	0.971864 [0.885686..1.44431]	us	n=3
+M13-1e7-file	count 20-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e7-file	locate 8-mers queries/s at 1 thread	1.57972e+06 [925895..1.60395e+06]	q/s	n=3
+M13-1e7-file	locate 8-mers queries/s at 2 threads	1.87248e+06 [1.8386e+06..3.16074e+06]	q/s	n=3
+M13-1e7-file	locate 8-mers queries/s at 4 threads	3.64557e+06 [3.45334e+06..5.81214e+06]	q/s	n=3
+M13-1e7-file	locate 8-mers factor 2 threads	1.97059 [1.18532..1.98576]	x	n=3
+M13-1e7-file	locate 8-mers factor 4 threads	3.62363 [2.30772..3.72974]	x	n=3
+M13-1e7-file	locate 8-mers us per query at 1 thread	0.633022 [0.623459..1.08004]	us	n=3
+M13-1e7-file	locate 8-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e7-file	RssAnon at the end	41.5867 [41.5744..41.6973]	MB	n=3
+
+## batch_1e7_mem  (3 process(es): batch_1e7_mem_p1.tsv, batch_1e7_mem_p2.tsv, batch_1e7_mem_p3.tsv)
+M17-1e7-mem	LongCount(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-mem	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-mem	TryFind(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-mem	CountOccurrences(string) bytes per call	0 [0..0]	B	n=3
+M13-1e7-mem	count 20-mers queries/s at 1 thread	1.08842e+06 [1.00657e+06..1.15789e+06]	q/s	n=3
+M13-1e7-mem	count 20-mers queries/s at 2 threads	2.01097e+06 [1.34672e+06..2.13731e+06]	q/s	n=3
+M13-1e7-mem	count 20-mers queries/s at 4 threads	2.78396e+06 [2.59339e+06..3.19692e+06]	q/s	n=3
+M13-1e7-mem	count 20-mers factor 2 threads	1.96367 [1.16308..1.99784]	x	n=3
+M13-1e7-mem	count 20-mers factor 4 threads	2.55779 [2.23976..3.17604]	x	n=3
+M13-1e7-mem	count 20-mers us per query at 1 thread	0.918759 [0.86364..0.993469]	us	n=3
+M13-1e7-mem	count 20-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e7-mem	locate 8-mers queries/s at 1 thread	1.44033e+06 [907769..1.64449e+06]	q/s	n=3
+M13-1e7-mem	locate 8-mers queries/s at 2 threads	2.90236e+06 [1.77351e+06..3.05076e+06]	q/s	n=3
+M13-1e7-mem	locate 8-mers queries/s at 4 threads	3.53332e+06 [3.43992e+06..3.75464e+06]	q/s	n=3
+M13-1e7-mem	locate 8-mers factor 2 threads	1.95371 [1.85514..2.01506]	x	n=3
+M13-1e7-mem	locate 8-mers factor 4 threads	2.45312 [2.28317..3.78943]	x	n=3
+M13-1e7-mem	locate 8-mers us per query at 1 thread	0.694283 [0.608092..1.1016]	us	n=3
+M13-1e7-mem	locate 8-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e7-mem	RssAnon at the end	126.345 [126.325..126.345]	MB	n=3
+
+## batch_1e7_mem_sorted  (3 process(es): batch_1e7_mem_sorted_p1.tsv, batch_1e7_mem_sorted_p2.tsv, batch_1e7_mem_sorted_p3.tsv)
+M17-1e7-mem-sorted	LongCount(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-mem-sorted	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-mem-sorted	TryFind(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e7-mem-sorted	CountOccurrences(string) bytes per call	0 [0..0]	B	n=3
+M13-1e7-mem-sorted	count 20-mers queries/s at 1 thread	1.74344e+06 [1.6672e+06..1.95711e+06]	q/s	n=3
+M13-1e7-mem-sorted	count 20-mers queries/s at 2 threads	3.16571e+06 [2.91807e+06..3.80929e+06]	q/s	n=3
+M13-1e7-mem-sorted	count 20-mers queries/s at 4 threads	5.63302e+06 [4.14709e+06..7.17854e+06]	q/s	n=3
+M13-1e7-mem-sorted	count 20-mers factor 2 threads	1.81578 [1.75028..1.94639]	x	n=3
+M13-1e7-mem-sorted	count 20-mers factor 4 threads	3.37874 [2.37868..3.66793]	x	n=3
+M13-1e7-mem-sorted	count 20-mers us per query at 1 thread	0.573578 [0.510957..0.599809]	us	n=3
+M13-1e7-mem-sorted	count 20-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e7-mem-sorted	locate 8-mers queries/s at 1 thread	3.09975e+06 [2.71153e+06..3.35751e+06]	q/s	n=3
+M13-1e7-mem-sorted	locate 8-mers queries/s at 2 threads	5.92745e+06 [5.12348e+06..6.51752e+06]	q/s	n=3
+M13-1e7-mem-sorted	locate 8-mers queries/s at 4 threads	8.89627e+06 [7.62873e+06..1.11235e+07]	q/s	n=3
+M13-1e7-mem-sorted	locate 8-mers factor 2 threads	1.91223 [1.88951..1.94118]	x	n=3
+M13-1e7-mem-sorted	locate 8-mers factor 4 threads	2.81344 [2.64966..3.58851]	x	n=3
+M13-1e7-mem-sorted	locate 8-mers us per query at 1 thread	0.322606 [0.29784..0.368795]	us	n=3
+M13-1e7-mem-sorted	locate 8-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e7-mem-sorted	RssAnon at the end	126.456 [126.349..126.484]	MB	n=3
+
+## batch_1e8_file  (3 process(es): batch_1e8_file_p1.tsv, batch_1e8_file_p2.tsv, batch_1e8_file_p3.tsv)
+M17-1e8-file	LongCount(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e8-file	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0 [0..0]	B	n=3
+M17-1e8-file	TryFind(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e8-file	CountOccurrences(string) bytes per call	0 [0..0]	B	n=3
+M13-1e8-file	count 20-mers queries/s at 1 thread	407552 [315407..443592]	q/s	n=3
+M13-1e8-file	count 20-mers queries/s at 2 threads	626608 [620037..911111]	q/s	n=3
+M13-1e8-file	count 20-mers queries/s at 4 threads	1.18771e+06 [1.18057e+06..1.7546e+06]	q/s	n=3
+M13-1e8-file	count 20-mers factor 2 threads	1.98667 [1.52137..2.05394]	x	n=3
+M13-1e8-file	count 20-mers factor 4 threads	3.76565 [2.89673..3.95544]	x	n=3
+M13-1e8-file	count 20-mers us per query at 1 thread	2.45368 [2.25432..3.17051]	us	n=3
+M13-1e8-file	count 20-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e8-file	locate 8-mers queries/s at 1 thread	576025 [554666..576396]	q/s	n=3
+M13-1e8-file	locate 8-mers queries/s at 2 threads	1.1067e+06 [1.01771e+06..1.14308e+06]	q/s	n=3
+M13-1e8-file	locate 8-mers queries/s at 4 threads	2.05213e+06 [1.92177e+06..2.3055e+06]	q/s	n=3
+M13-1e8-file	locate 8-mers factor 2 threads	1.92004 [1.76678..2.06084]	x	n=3
+M13-1e8-file	locate 8-mers factor 4 threads	3.69976 [3.33627..3.99985]	x	n=3
+M13-1e8-file	locate 8-mers us per query at 1 thread	1.73604 [1.73492..1.80289]	us	n=3
+M13-1e8-file	locate 8-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e8-file	RssAnon at the end	134.623 [133.718..135.029]	MB	n=3
+
+## batch_1e8_mem  (3 process(es): batch_1e8_mem_p1.tsv, batch_1e8_mem_p2.tsv, batch_1e8_mem_p3.tsv)
+M17-1e8-mem	LongCount(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e8-mem	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0 [0..0]	B	n=3
+M17-1e8-mem	TryFind(ReadOnlySpan<char>) bytes per call	0 [0..0]	B	n=3
+M17-1e8-mem	CountOccurrences(string) bytes per call	0 [0..0]	B	n=3
+M13-1e8-mem	count 20-mers queries/s at 1 thread	325129 [296134..430434]	q/s	n=3
+M13-1e8-mem	count 20-mers queries/s at 2 threads	601105 [566784..846268]	q/s	n=3
+M13-1e8-mem	count 20-mers queries/s at 4 threads	1.16171e+06 [1.04464e+06..1.52753e+06]	q/s	n=3
+M13-1e8-mem	count 20-mers factor 2 threads	1.96608 [1.74326..2.02984]	x	n=3
+M13-1e8-mem	count 20-mers factor 4 threads	3.54882 [3.213..3.92293]	x	n=3
+M13-1e8-mem	count 20-mers us per query at 1 thread	3.07571 [2.32324..3.37685]	us	n=3
+M13-1e8-mem	count 20-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e8-mem	locate 8-mers queries/s at 1 thread	854915 [837092..856714]	q/s	n=3
+M13-1e8-mem	locate 8-mers queries/s at 2 threads	1.63145e+06 [1.16022e+06..1.70775e+06]	q/s	n=3
+M13-1e8-mem	locate 8-mers queries/s at 4 threads	2.70397e+06 [2.3756e+06..3.29918e+06]	q/s	n=3
+M13-1e8-mem	locate 8-mers factor 2 threads	1.90832 [1.35427..2.0401]	x	n=3
+M13-1e8-mem	locate 8-mers factor 4 threads	3.16285 [2.77292..3.94124]	x	n=3
+M13-1e8-mem	locate 8-mers us per query at 1 thread	1.16971 [1.16725..1.19461]	us	n=3
+M13-1e8-mem	locate 8-mers answers equal across thread counts	1 [1..1]	bool	n=3
+M13-1e8-mem	RssAnon at the end	1049.37 [1049.29..1049.4]	MB	n=3
+
+## corpus  (1 process(es): corpus.tsv)
+M15	rows	200	count	n=1
+M15	rows that differ	0	count	n=1
+M15	forward-strand matches compared	2030	count	n=1
+M15	reverse-strand matches compared	1055	count	n=1
+
+## docs_1e7  (3 process(es): docs_1e7_p1.tsv, docs_1e7_p2.tsv, docs_1e7_p3.tsv)
+M8-1e7-r24	DA bits per symbol	5 [5..5]	bits	n=3
+M8-1e7-r24	DA bytes	6.25002e+06 [6.25002e+06..6.25002e+06]	bytes	n=3
+M8-1e7-r24	DA build ns/symbol	20.291 [18.9227..21.2563]	ns	n=3
+M8-1e7-r24	DA build seconds	0.202911 [0.189227..0.212564]	s	n=3
+M8-1e7-r24	sampled ranks that differ	0 [0..0]	count	n=3
+M8-1e7-r24	RssAnon added by the pass	22.0447 [22.0406..22.0529]	MB	n=3
+M9-1e7-r24	binary search on the starts ns/lookup	16.8704 [16.6016..18.6552]	ns	n=3
+M9-1e7-r24	rank bitvector ns/lookup	10.5152 [10.4048..12.1086]	ns	n=3
+M9-1e7-r24	binary search / bitvector	1.59557 [1.54065..1.60438]	ratio	n=3
+M9-1e7-r24	bitvector bytes per symbol	0.13282 [0.13282..0.13282]	B/symbol	n=3
+M9-1e7-r24	starts bytes	96 [96..96]	bytes	n=3
+M9-1e7-r24	checksums equal	1 [1..1]	bool	n=3
+M10-1e7-r24	size ~10 intervals 20 occurrences 180: slice+starts ns/occurrence	14.1221 [13.6612..15.2333]	ns	n=3
+M10-1e7-r24	size ~10: DA scan ns/occurrence	13.2388 [12.8556..13.2944]	ns	n=3
+M10-1e7-r24	size ~10: slice+starts / DA scan	1.06672 [1.02759..1.18496]	ratio	n=3
+M10-1e7-r24	size ~1000 intervals 20 occurrences 12324: slice+starts ns/occurrence	17.9572 [17.2343..18.1937]	ns	n=3
+M10-1e7-r24	size ~1000: DA scan ns/occurrence	2.92113 [2.8339..2.92413]	ns	n=3
+M10-1e7-r24	size ~1000: slice+starts / DA scan	6.14105 [6.08149..6.22831]	ratio	n=3
+M10-1e7-r24	size ~100000 intervals 20 occurrences 3125072: slice+starts ns/occurrence	16.8084 [16.6453..16.8399]	ns	n=3
+M10-1e7-r24	size ~100000: DA scan ns/occurrence	1.27672 [1.24452..1.31194]	ns	n=3
+M10-1e7-r24	size ~100000: slice+starts / DA scan	13.0375 [12.8119..13.5312]	ratio	n=3
+M11-1e7-r24	colour counting build seconds	0.261605 [0.249376..0.267494]	s	n=3
+M11-1e7-r24	colour counting ns/symbol	26.1604 [24.9376..26.7494]	ns	n=3
+M11-1e7-r24	count bits per rank (dense, at the first l-index)	5 [5..5]	bits	n=3
+M11-1e7-r24	dense array bytes	6.25002e+06 [6.25002e+06..6.25002e+06]	bytes	n=3
+M11-1e7-r24	stack peak frames	15 [15..15]	count	n=3
+M11-1e7-r24	RssAnon added beyond the arrays (stack, last[r])	0.172504 [0.168408..0.1766]	MB	n=3
+M11-1e7-r24	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	129.9 [126.95..182.375]	ns	n=3
+M11-1e7-r24	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.03863 [1.99542..2.96788]	ns	n=3
+M11-1e7-r24	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	1385.92 [1295.1..1703.15]	ns	n=3
+M11-1e7-r24	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.88285 [1.79693..2.75915]	ns	n=3
+M11-1e7-r24	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	221069 [216899..222325]	ns	n=3
+M11-1e7-r24	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.19388 [2.01985..2.21442]	ns	n=3
+M11-1e7-r24	stored count != brute count (sampled patterns)	0 [0..0]	count	n=3
+M8-1e7-r1000	DA bits per symbol	10 [10..10]	bits	n=3
+M8-1e7-r1000	DA bytes	1.25013e+07 [1.25013e+07..1.25013e+07]	bytes	n=3
+M8-1e7-r1000	DA build ns/symbol	49.8661 [49.7485..50.1465]	ns	n=3
+M8-1e7-r1000	DA build seconds	0.498711 [0.497534..0.501515]	s	n=3
+M8-1e7-r1000	sampled ranks that differ	0 [0..0]	count	n=3
+M8-1e7-r1000	RssAnon added by the pass	37.5235 [37.5235..37.5235]	MB	n=3
+M9-1e7-r1000	binary search on the starts ns/lookup	47.4216 [45.9074..50.1773]	ns	n=3
+M9-1e7-r1000	rank bitvector ns/lookup	10.808 [10.7084..11.8349]	ns	n=3
+M9-1e7-r1000	binary search / bitvector	4.28704 [4.23977..4.38765]	ratio	n=3
+M9-1e7-r1000	bitvector bytes per symbol	0.13282 [0.13282..0.13282]	B/symbol	n=3
+M9-1e7-r1000	starts bytes	4000 [4000..4000]	bytes	n=3
+M9-1e7-r1000	checksums equal	1 [1..1]	bool	n=3
+M10-1e7-r1000	size ~10 intervals 20 occurrences 200: slice+starts ns/occurrence	57.15 [55.74..63.6899]	ns	n=3
+M10-1e7-r1000	size ~10: DA scan ns/occurrence	17.26 [16.1849..19.635]	ns	n=3
+M10-1e7-r1000	size ~10: slice+starts / DA scan	3.31112 [3.2437..3.44395]	ratio	n=3
+M10-1e7-r1000	size ~1000 intervals 20 occurrences 12203: slice+starts ns/occurrence	51.0948 [51.0524..51.7227]	ns	n=3
+M10-1e7-r1000	size ~1000: DA scan ns/occurrence	7.53634 [7.52348..7.57756]	ns	n=3
+M10-1e7-r1000	size ~1000: slice+starts / DA scan	6.78574 [6.77979..6.82577]	ratio	n=3
+M10-1e7-r1000	size ~100000 intervals 20 occurrences 3123475: slice+starts ns/occurrence	46.6306 [46.4886..47.9566]	ns	n=3
+M10-1e7-r1000	size ~100000: DA scan ns/occurrence	1.4034 [1.39694..1.407]	ns	n=3
+M10-1e7-r1000	size ~100000: slice+starts / DA scan	33.2788 [33.1418..34.1717]	ratio	n=3
+M11-1e7-r1000	colour counting build seconds	0.270056 [0.2673..0.33707]	s	n=3
+M11-1e7-r1000	colour counting ns/symbol	27.0029 [26.7274..33.7037]	ns	n=3
+M11-1e7-r1000	count bits per rank (dense, at the first l-index)	10 [10..10]	bits	n=3
+M11-1e7-r1000	dense array bytes	1.25013e+07 [1.25013e+07..1.25013e+07]	bytes	n=3
+M11-1e7-r1000	stack peak frames	15 [15..15]	count	n=3
+M11-1e7-r1000	RssAnon added beyond the arrays (stack, last[r])	-12.5013 [-12.5013..-12.5013]	MB	n=3
+M11-1e7-r1000	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	141.475 [136.125..158.7]	ns	n=3
+M11-1e7-r1000	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.89293 [1.86715..2.12455]	ns	n=3
+M11-1e7-r1000	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	4042.55 [3950.2..4266.35]	ns	n=3
+M11-1e7-r1000	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.02313 [1.97688..2.17618]	ns	n=3
+M11-1e7-r1000	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	210153 [209385..210812]	ns	n=3
+M11-1e7-r1000	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.05977 [1.91755..2.09052]	ns	n=3
+M11-1e7-r1000	stored count != brute count (sampled patterns)	0 [0..0]	count	n=3
+M8-1e7-r100000	DA bits per symbol	17 [17..17]	bits	n=3
+M8-1e7-r100000	DA bytes	2.14625e+07 [2.14625e+07..2.14625e+07]	bytes	n=3
+M8-1e7-r100000	DA build ns/symbol	89.4913 [88.8695..101.785]	ns	n=3
+M8-1e7-r100000	DA build seconds	0.903862 [0.897581..1.02803]	s	n=3
+M8-1e7-r100000	sampled ranks that differ	0 [0..0]	count	n=3
+M8-1e7-r100000	RssAnon added by the pass	30.593 [30.593..30.593]	MB	n=3
+M9-1e7-r100000	binary search on the starts ns/lookup	85.3089 [84.7954..88.2401]	ns	n=3
+M9-1e7-r100000	rank bitvector ns/lookup	11.6787 [11.1502..14.6915]	ns	n=3
+M9-1e7-r100000	binary search / bitvector	7.26071 [6.00622..7.65088]	ratio	n=3
+M9-1e7-r100000	bitvector bytes per symbol	0.13282 [0.13282..0.13282]	B/symbol	n=3
+M9-1e7-r100000	starts bytes	400000 [400000..400000]	bytes	n=3
+M9-1e7-r100000	checksums equal	1 [1..1]	bool	n=3
+M10-1e7-r100000	size ~10 intervals 20 occurrences 183: slice+starts ns/occurrence	102.973 [102.612..112.519]	ns	n=3
+M10-1e7-r100000	size ~10: DA scan ns/occurrence	22.8797 [22.1475..24.5956]	ns	n=3
+M10-1e7-r100000	size ~10: slice+starts / DA scan	4.57476 [4.48484..4.6494]	ratio	n=3
+M10-1e7-r100000	size ~1000 intervals 20 occurrences 11660: slice+starts ns/occurrence	91.9466 [86.7484..114.418]	ns	n=3
+M10-1e7-r100000	size ~1000: DA scan ns/occurrence	3.8289 [3.79177..10.3009]	ns	n=3
+M10-1e7-r100000	size ~1000: slice+starts / DA scan	22.6562 [11.1076..24.249]	ratio	n=3
+M10-1e7-r100000	size ~100000 intervals 20 occurrences 3063211: slice+starts ns/occurrence	92.0726 [91.2667..99.1396]	ns	n=3
+M10-1e7-r100000	size ~100000: DA scan ns/occurrence	6.08671 [5.8667..6.44623]	ns	n=3
+M10-1e7-r100000	size ~100000: slice+starts / DA scan	15.3795 [14.9944..15.6941]	ratio	n=3
+M11-1e7-r100000	colour counting build seconds	0.299576 [0.29615..0.319543]	s	n=3
+M11-1e7-r100000	colour counting ns/symbol	29.661 [29.3218..31.6379]	ns	n=3
+M11-1e7-r100000	count bits per rank (dense, at the first l-index)	17 [17..17]	bits	n=3
+M11-1e7-r100000	dense array bytes	2.14625e+07 [2.14625e+07..2.14625e+07]	bytes	n=3
+M11-1e7-r100000	stack peak frames	15 [15..15]	count	n=3
+M11-1e7-r100000	RssAnon added beyond the arrays (stack, last[r])	0.000528 [0.000528..0.000528]	MB	n=3
+M11-1e7-r100000	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	187.125 [185.375..198.9]	ns	n=3
+M11-1e7-r100000	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.88932 [1.84773..1.88957]	ns	n=3
+M11-1e7-r100000	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	1583.27 [1569.47..1594.53]	ns	n=3
+M11-1e7-r100000	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.88842 [1.8608..1.9277]	ns	n=3
+M11-1e7-r100000	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	904312 [891522..926221]	ns	n=3
+M11-1e7-r100000	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.82837 [2.48818..2.85207]	ns	n=3
+M11-1e7-r100000	stored count != brute count (sampled patterns)	0 [0..0]	count	n=3
+
+## docs_1e8  (3 process(es): docs_1e8_p1.tsv, docs_1e8_p2.tsv, docs_1e8_p3.tsv)
+M8-1e8-r24	DA bits per symbol	5 [5..5]	bits	n=3
+M8-1e8-r24	DA bytes	6.25e+07 [6.25e+07..6.25e+07]	bytes	n=3
+M8-1e8-r24	DA build ns/symbol	19.5667 [19.397..19.9215]	ns	n=3
+M8-1e8-r24	DA build seconds	1.95668 [1.9397..1.99215]	s	n=3
+M8-1e8-r24	sampled ranks that differ	0 [0..0]	count	n=3
+M8-1e8-r24	RssAnon added by the pass	191.701 [191.697..191.705]	MB	n=3
+M9-1e8-r24	binary search on the starts ns/lookup	16.8441 [15.8377..19.7206]	ns	n=3
+M9-1e8-r24	rank bitvector ns/lookup	11.1504 [10.7953..16.3346]	ns	n=3
+M9-1e8-r24	binary search / bitvector	1.46709 [1.20729..1.51063]	ratio	n=3
+M9-1e8-r24	bitvector bytes per symbol	0.132813 [0.132813..0.132813]	B/symbol	n=3
+M9-1e8-r24	starts bytes	96 [96..96]	bytes	n=3
+M9-1e8-r24	checksums equal	1 [1..1]	bool	n=3
+M10-1e8-r24	size ~10 intervals 20 occurrences 170: slice+starts ns/occurrence	14.5411 [14.253..16.1118]	ns	n=3
+M10-1e8-r24	size ~10: DA scan ns/occurrence	13.3883 [13.3411..15.2471]	ns	n=3
+M10-1e8-r24	size ~10: slice+starts / DA scan	1.06459 [1.05671..1.08995]	ratio	n=3
+M10-1e8-r24	size ~1000 intervals 20 occurrences 30643: slice+starts ns/occurrence	16.8102 [16.7682..16.8382]	ns	n=3
+M10-1e8-r24	size ~1000: DA scan ns/occurrence	1.91698 [1.90494..1.94393]	ns	n=3
+M10-1e8-r24	size ~1000: slice+starts / DA scan	8.76909 [8.62592..8.83924]	ratio	n=3
+M10-1e8-r24	size ~100000 intervals 20 occurrences 1954941: slice+starts ns/occurrence	16.5427 [16.4989..17.439]	ns	n=3
+M10-1e8-r24	size ~100000: DA scan ns/occurrence	1.26166 [1.26132..1.2916]	ns	n=3
+M10-1e8-r24	size ~100000: slice+starts / DA scan	13.1118 [13.0806..13.5018]	ratio	n=3
+M10-1e8-r24	size ~10000000 intervals 20 occurrences 124990046: slice+starts ns/occurrence	17.6963 [17.1771..18.008]	ns	n=3
+M10-1e8-r24	size ~10000000: DA scan ns/occurrence	1.24068 [1.2334..2.0058]	ns	n=3
+M10-1e8-r24	size ~10000000: slice+starts / DA scan	13.9266 [8.82259..14.5146]	ratio	n=3
+M11-1e8-r24	colour counting build seconds	2.50823 [2.42694..2.60631]	s	n=3
+M11-1e8-r24	colour counting ns/symbol	25.0823 [24.2694..26.0631]	ns	n=3
+M11-1e8-r24	count bits per rank (dense, at the first l-index)	5 [5..5]	bits	n=3
+M11-1e8-r24	dense array bytes	6.25e+07 [6.25e+07..6.25e+07]	bytes	n=3
+M11-1e8-r24	stack peak frames	16 [16..16]	count	n=3
+M11-1e8-r24	RssAnon added beyond the arrays (stack, last[r])	0.160584 [0.156488..0.160584]	MB	n=3
+M11-1e8-r24	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	134.625 [133.875..134.825]	ns	n=3
+M11-1e8-r24	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.94427 [1.93615..2.00485]	ns	n=3
+M11-1e8-r24	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	2699.67 [2650.25..2715.62]	ns	n=3
+M11-1e8-r24	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.86053 [1.82698..2.31112]	ns	n=3
+M11-1e8-r24	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	137177 [130456..140549]	ns	n=3
+M11-1e8-r24	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.09305 [2.05253..2.5461]	ns	n=3
+M11-1e8-r24	stored count != brute count (sampled patterns)	0 [0..0]	count	n=3
+M8-1e8-r1000	DA bits per symbol	10 [10..10]	bits	n=3
+M8-1e8-r1000	DA bytes	1.25001e+08 [1.25001e+08..1.25001e+08]	bytes	n=3
+M8-1e8-r1000	DA build ns/symbol	51.5005 [50.8217..52.5409]	ns	n=3
+M8-1e8-r1000	DA build seconds	5.1501 [5.08223..5.25415]	s	n=3
+M8-1e8-r1000	sampled ranks that differ	0 [0..0]	count	n=3
+M8-1e8-r1000	RssAnon added by the pass	374.993 [374.993..374.997]	MB	n=3
+M9-1e8-r1000	binary search on the starts ns/lookup	53.6665 [45.2526..55.1825]	ns	n=3
+M9-1e8-r1000	rank bitvector ns/lookup	21.7579 [18.9337..23.8603]	ns	n=3
+M9-1e8-r1000	binary search / bitvector	2.2492 [2.07983..2.91451]	ratio	n=3
+M9-1e8-r1000	bitvector bytes per symbol	0.132813 [0.132813..0.132813]	B/symbol	n=3
+M9-1e8-r1000	starts bytes	4000 [4000..4000]	bytes	n=3
+M9-1e8-r1000	checksums equal	1 [1..1]	bool	n=3
+M10-1e8-r1000	size ~10 intervals 20 occurrences 203: slice+starts ns/occurrence	55.9064 [54.4729..57.995]	ns	n=3
+M10-1e8-r1000	size ~10: DA scan ns/occurrence	16.1133 [15.9951..16.6355]	ns	n=3
+M10-1e8-r1000	size ~10: slice+starts / DA scan	3.40561 [3.36067..3.59921]	ratio	n=3
+M10-1e8-r1000	size ~1000 intervals 20 occurrences 30445: slice+starts ns/occurrence	50.3724 [49.9012..50.6965]	ns	n=3
+M10-1e8-r1000	size ~1000: DA scan ns/occurrence	6.45502 [6.40923..6.59172]	ns	n=3
+M10-1e8-r1000	size ~1000: slice+starts / DA scan	7.78583 [7.69093..7.80361]	ratio	n=3
+M10-1e8-r1000	size ~100000 intervals 20 occurrences 1953637: slice+starts ns/occurrence	46.9018 [46.8427..47.5136]	ns	n=3
+M10-1e8-r1000	size ~100000: DA scan ns/occurrence	1.472 [1.47049..1.50983]	ns	n=3
+M10-1e8-r1000	size ~100000: slice+starts / DA scan	31.8954 [31.0251..32.2784]	ratio	n=3
+M10-1e8-r1000	size ~10000000 intervals 20 occurrences 124984115: slice+starts ns/occurrence	49.3048 [47.9681..49.8171]	ns	n=3
+M10-1e8-r1000	size ~10000000: DA scan ns/occurrence	1.3824 [1.32368..1.46259]	ns	n=3
+M10-1e8-r1000	size ~10000000: slice+starts / DA scan	35.6662 [34.0609..36.2383]	ratio	n=3
+M11-1e8-r1000	colour counting build seconds	2.74303 [2.737..2.78974]	s	n=3
+M11-1e8-r1000	colour counting ns/symbol	27.43 [27.3698..27.8971]	ns	n=3
+M11-1e8-r1000	count bits per rank (dense, at the first l-index)	10 [10..10]	bits	n=3
+M11-1e8-r1000	dense array bytes	1.25001e+08 [1.25001e+08..1.25001e+08]	bytes	n=3
+M11-1e8-r1000	stack peak frames	16 [16..16]	count	n=3
+M11-1e8-r1000	RssAnon added beyond the arrays (stack, last[r])	0.020944 [0.012752..0.02504]	MB	n=3
+M11-1e8-r1000	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	179 [158.525..223.725]	ns	n=3
+M11-1e8-r1000	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.2147 [1.93258..3.49913]	ns	n=3
+M11-1e8-r1000	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	10270.6 [9407.95..10662.9]	ns	n=3
+M11-1e8-r1000	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.29295 [1.9051..2.3918]	ns	n=3
+M11-1e8-r1000	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	136246 [135506..141782]	ns	n=3
+M11-1e8-r1000	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.10837 [1.94622..2.38205]	ns	n=3
+M11-1e8-r1000	stored count != brute count (sampled patterns)	0 [0..0]	count	n=3
+M8-1e8-r100000	DA bits per symbol	17 [17..17]	bits	n=3
+M8-1e8-r100000	DA bytes	2.12713e+08 [2.12713e+08..2.12713e+08]	bytes	n=3
+M8-1e8-r100000	DA build ns/symbol	91.1333 [89.9602..98.8292]	ns	n=3
+M8-1e8-r100000	DA build seconds	9.12244 [9.00502..9.8928]	s	n=3
+M8-1e8-r100000	sampled ranks that differ	0 [0..0]	count	n=3
+M8-1e8-r100000	RssAnon added by the pass	427.622 [427.618..427.622]	MB	n=3
+M9-1e8-r100000	binary search on the starts ns/lookup	84.7086 [81.1417..109.937]	ns	n=3
+M9-1e8-r100000	rank bitvector ns/lookup	21.3661 [18.0627..21.6612]	ns	n=3
+M9-1e8-r100000	binary search / bitvector	3.9106 [3.79769..6.0864]	ratio	n=3
+M9-1e8-r100000	bitvector bytes per symbol	0.132813 [0.132813..0.132813]	B/symbol	n=3
+M9-1e8-r100000	starts bytes	400000 [400000..400000]	bytes	n=3
+M9-1e8-r100000	checksums equal	1 [1..1]	bool	n=3
+M10-1e8-r100000	size ~10 intervals 20 occurrences 164: slice+starts ns/occurrence	124.945 [100.957..150.787]	ns	n=3
+M10-1e8-r100000	size ~10: DA scan ns/occurrence	30.7439 [21.9817..30.7927]	ns	n=3
+M10-1e8-r100000	size ~10: slice+starts / DA scan	4.59278 [4.05763..4.9046]	ratio	n=3
+M10-1e8-r100000	size ~1000 intervals 20 occurrences 30342: slice+starts ns/occurrence	100.208 [86.3391..110.743]	ns	n=3
+M10-1e8-r100000	size ~1000: DA scan ns/occurrence	5.78304 [2.87232..6.09492]	ns	n=3
+M10-1e8-r100000	size ~1000: slice+starts / DA scan	18.1698 [17.3279..30.059]	ratio	n=3
+M10-1e8-r100000	size ~100000 intervals 20 occurrences 1947338: slice+starts ns/occurrence	111.516 [92.8457..133.625]	ns	n=3
+M10-1e8-r100000	size ~100000: DA scan ns/occurrence	8.60778 [7.10175..8.61898]	ns	n=3
+M10-1e8-r100000	size ~100000: slice+starts / DA scan	13.0736 [12.9385..15.5237]	ratio	n=3
+M10-1e8-r100000	size ~10000000 intervals 20 occurrences 124873106: slice+starts ns/occurrence	94.8646 [93.6139..96.4852]	ns	n=3
+M10-1e8-r100000	size ~10000000: DA scan ns/occurrence	2.04455 [1.99502..2.3222]	ns	n=3
+M10-1e8-r100000	size ~10000000: slice+starts / DA scan	46.3988 [40.3126..48.363]	ratio	n=3
+M11-1e8-r100000	colour counting build seconds	3.2847 [3.18512..3.56998]	s	n=3
+M11-1e8-r100000	colour counting ns/symbol	32.8142 [31.8194..35.6642]	ns	n=3
+M11-1e8-r100000	count bits per rank (dense, at the first l-index)	17 [17..17]	bits	n=3
+M11-1e8-r100000	dense array bytes	2.12713e+08 [2.12713e+08..2.12713e+08]	bytes	n=3
+M11-1e8-r100000	stack peak frames	16 [16..16]	count	n=3
+M11-1e8-r100000	RssAnon added beyond the arrays (stack, last[r])	-212.725 [-212.725..-212.725]	MB	n=3
+M11-1e8-r100000	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	210.375 [203.475..213.975]	ns	n=3
+M11-1e8-r100000	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.88637 [1.84213..2.02352]	ns	n=3
+M11-1e8-r100000	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	3738.48 [3707.28..6329.5]	ns	n=3
+M11-1e8-r100000	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.46305 [1.91145..2.8935]	ns	n=3
+M11-1e8-r100000	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	738170 [679294..920504]	ns	n=3
+M11-1e8-r100000	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.3 [2.27398..4.66905]	ns	n=3
+M11-1e8-r100000	stored count != brute count (sampled patterns)	0 [0..0]	count	n=3
+
+## docs_build_1e8  (1 process(es): docs_build_1e8.tsv)
+M12b-1e8	build without separator (4 letters, 2 bits) s	10.9264	s	n=1
+M12b-1e8	build with 999 separators (5 letters, 3 bits) s	9.8801	s	n=1
+M12b-1e8	with / without	0.904242	ratio	n=1
+M12b-1e8	packed text bytes per symbol	0.25 / 0.375	B/symbol
+
+## docs_cross_1e7  (1 process(es): docs_cross_1e7.tsv)
+M12a-1e7-r1000	length 4, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count
+M12a-1e7-r1000	length 4, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count
+M12a-1e7-r1000	length 4, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count
+M12a-1e7-r1000	length 8, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 3285 / 0 / 0	count
+M12a-1e7-r1000	length 8, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 3387 / 0 / 0	count
+M12a-1e7-r1000	length 8, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count
+M12a-1e7-r1000	length 12, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 26 / 0 / 0	count
+M12a-1e7-r1000	length 12, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 20 / 13 / 0	count
+M12a-1e7-r1000	length 12, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 18242 / 0	count
+M12a-1e7-r1000	length 16, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e7-r1000	length 16, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e7-r1000	length 16, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33269 / 0	count
+M12a-1e7-r1000	length 20, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e7-r1000	length 20, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e7-r1000	length 20, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33333 / 0	count
+M12b-1e7	build without separator (4 letters, 2 bits) s	0.945504	s	n=1
+M12b-1e7	build with 999 separators (5 letters, 3 bits) s	0.943242	s	n=1
+M12b-1e7	with / without	0.997608	ratio	n=1
+M12b-1e7	packed text bytes per symbol	0.25 / 0.375	B/symbol
+
+## docs_cross_prot  (1 process(es): docs_cross_prot.tsv)
+M12a-1e6-r50000	length 4, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 19904 / 0 / 0	count
+M12a-1e6-r50000	length 4, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 19659 / 87 / 0	count
+M12a-1e6-r50000	length 4, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 137 / 0	count
+M12a-1e6-r50000	length 6, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 117 / 0 / 0	count
+M12a-1e6-r50000	length 6, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 122 / 121 / 0	count
+M12a-1e6-r50000	length 6, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 32929 / 0	count
+M12a-1e6-r50000	length 8, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e6-r50000	length 8, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e6-r50000	length 8, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33332 / 0	count
+M12a-1e6-r50000	length 12, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e6-r50000	length 12, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count
+M12a-1e6-r50000	length 12, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33333 / 0	count
+
+## docs_prot  (1 process(es): docs_prot.tsv)
+M8-1e6-r50000	DA bits per symbol	16	bits	n=1
+M8-1e6-r50000	DA bytes	2.10001e+06	bytes	n=1
+M8-1e6-r50000	DA build ns/symbol	78.8704	ns	n=1
+M8-1e6-r50000	DA build seconds	0.0828139	s	n=1
+M8-1e6-r50000	sampled ranks that differ	0	count	n=1
+M8-1e6-r50000	RssAnon added by the pass	8.88422	MB	n=1
+M9-1e6-r50000	binary search on the starts ns/lookup	87.3973	ns	n=1
+M9-1e6-r50000	rank bitvector ns/lookup	10.6191	ns	n=1
+M9-1e6-r50000	binary search / bitvector	8.23023	ratio	n=1
+M9-1e6-r50000	bitvector bytes per symbol	0.132884	B/symbol	n=1
+M9-1e6-r50000	starts bytes	200000	bytes	n=1
+M9-1e6-r50000	checksums equal	1	bool	n=1
+M10-1e6-r50000	size ~10 intervals 20 occurrences 138: slice+starts ns/occurrence	51.4275	ns	n=1
+M10-1e6-r50000	size ~10: DA scan ns/occurrence	15.4638	ns	n=1
+M10-1e6-r50000	size ~10: slice+starts / DA scan	3.32566	ratio	n=1
+M10-1e6-r50000	size ~1000	no pattern found	-
+M10-1e6-r50000	size ~100000 intervals 20 occurrences 1002801: slice+starts ns/occurrence	81.6406	ns	n=1
+M10-1e6-r50000	size ~100000: DA scan ns/occurrence	5.76826	ns	n=1
+M10-1e6-r50000	size ~100000: slice+starts / DA scan	14.1534	ratio	n=1
+M11-1e6-r50000	colour counting build seconds	0.0171638	s	n=1
+M11-1e6-r50000	colour counting ns/symbol	16.3465	ns	n=1
+M11-1e6-r50000	count bits per rank (dense, at the first l-index)	16	bits	n=1
+M11-1e6-r50000	dense array bytes	2.10001e+06	bytes	n=1
+M11-1e6-r50000	stack peak frames	6	count	n=1
+M11-1e6-r50000	RssAnon added beyond the arrays (stack, last[r])	0.398552	MB	n=1
+M11-1e6-r50000	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	101.375	ns	n=1
+M11-1e6-r50000	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.85167	ns	n=1
+M11-1e6-r50000	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	280683	ns	n=1
+M11-1e6-r50000	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.11083	ns	n=1
+M11-1e6-r50000	stored count != brute count (sampled patterns)	0	count	n=1
+
+## forms_1e7  (3 process(es): forms_1e7_p1.tsv, forms_1e7_p2.tsv, forms_1e7_p3.tsv)
+M5-1e7-mem	1 array the caller owns (no sink) ns/symbol	534.11 [529.023..622.711]	ns	n=3
+M5-1e7-mem	2 struct sink (generic) ns/symbol	560.196 [502.609..660.471]	ns	n=3
+M5-1e7-mem	3 interface sink ns/symbol	570.162 [444.526..572.036]	ns	n=3
+M5-1e7-mem	4 pull (IEnumerator) ns/symbol	690.12 [593.253..822.47]	ns	n=3
+M5-1e7-mem	2/1	1.05893 [0.941021..1.06064]	ratio	n=3
+M5-1e7-mem	3/1	0.918622 [0.832274..1.07776]	ratio	n=3
+M5-1e7-mem	4/1	1.30452 [1.11073..1.32079]	ratio	n=3
+M5-1e7-mem	bytes of an int[] ms for 1e7 / 1e8 / 3e9 query symbols	4.0e7 / 4.0e8 / 1.2e10	bytes
+
+## m1x_100m  (1 process(es): m1x_100m.tsv)
+M1-large-1e8-mem	random positions A-B	3.4e+06	count	n=1
+M1-large-1e8-mem	random positions A-C	3.4e+06	count	n=1
+M1-large-1e8-mem	random diff A-B	0	count	n=1
+M1-large-1e8-mem	random diff A-C	0	count	n=1
+M2-1e8-mem	random mean ms	13.2037	symbols	n=1
+M1-large-1e8-mem	div1 positions A-B	3.4e+06	count	n=1
+M1-large-1e8-mem	div1 positions A-C	3.4e+06	count	n=1
+M1-large-1e8-mem	div1 diff A-B	0	count	n=1
+M1-large-1e8-mem	div1 diff A-C	0	count	n=1
+M2-1e8-mem	div1 mean ms	100.405	symbols	n=1
+M1-large-1e8-mem	div01 positions A-B	3.4e+06	count	n=1
+M1-large-1e8-mem	div01 positions A-C	3.4e+06	count	n=1
+M1-large-1e8-mem	div01 diff A-B	0	count	n=1
+M1-large-1e8-mem	div01 diff A-C	0	count	n=1
+M2-1e8-mem	div01 mean ms	1025.45	symbols	n=1
+M1-large-1e8-mem	differences in all	0	count	n=1
+M2-1e8-mem	RssAnon at the end	1590.31	MB	n=1
+
+## m1x_10m  (1 process(es): m1x_10m.tsv)
+M1-large-1e7-mem	random positions A-B	3.4e+06	count	n=1
+M1-large-1e7-mem	random positions A-C	3.4e+06	count	n=1
+M1-large-1e7-mem	random diff A-B	0	count	n=1
+M1-large-1e7-mem	random diff A-C	0	count	n=1
+M2-1e7-mem	random mean ms	11.5443	symbols	n=1
+M1-large-1e7-mem	div1 positions A-B	3.4e+06	count	n=1
+M1-large-1e7-mem	div1 positions A-C	3.4e+06	count	n=1
+M1-large-1e7-mem	div1 diff A-B	0	count	n=1
+M1-large-1e7-mem	div1 diff A-C	0	count	n=1
+M2-1e7-mem	div1 mean ms	100.209	symbols	n=1
+M1-large-1e7-mem	div01 positions A-B	3.4e+06	count	n=1
+M1-large-1e7-mem	div01 positions A-C	3.4e+06	count	n=1
+M1-large-1e7-mem	div01 diff A-B	0	count	n=1
+M1-large-1e7-mem	div01 diff A-C	0	count	n=1
+M2-1e7-mem	div01 mean ms	1025.43	symbols	n=1
+M1-large-1e7-mem	differences in all	0	count	n=1
+M2-1e7-mem	RssAnon at the end	269.017	MB	n=1
+
+## ms_1e7_mem  (3 process(es): ms_1e7_mem_p1.tsv, ms_1e7_mem_p2.tsv, ms_1e7_mem_p3.tsv)
+M1-large-1e7-mem	random positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e7-mem	random positions A-C	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e7-mem	random diff A-B	0 [0..0]	count	n=3
+M1-large-1e7-mem	random diff A-C	0 [0..0]	count	n=3
+M2-1e7-mem	random mean ms	11.5436 [11.5436..11.5436]	symbols	n=3
+M2-1e7-mem	random A links ns/symbol	632.789 [585.327..742.493]	ns	n=3
+M2-1e7-mem	random B locus ns/symbol	521.249 [483.295..592.797]	ns	n=3
+M2-1e7-mem	random C descent ns/symbol	1402.99 [1381.58..1540.52]	ns	n=3
+M2-1e7-mem	random A' links ns/symbol (null)	621.773 [592.759..673.829]	ns	n=3
+M2-1e7-mem	random C/A	2.21715 [2.07479..2.36035]	ratio	n=3
+M2-1e7-mem	random null A'/A	0.982592 [0.907522..1.0127]	ratio	n=3
+M3-1e7-mem	random A/B	1.21399 [1.21112..1.25252]	ratio	n=3
+M4-1e7-mem	random A rate	1.58031 [1.34681..1.70845]	M symbols/s	n=3
+M4-1e7-mem	random B rate	1.91847 [1.68692..2.06913]	M symbols/s	n=3
+M4-1e7-mem	random A time of 3e9 symbols	0.527324 [0.487772..0.618744]	h	n=3
+M2-1e7-mem	random public anchors walk ns/symbol	539.004 [412.524..735.65]	ns	n=3
+M1-large-1e7-mem	div1 positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e7-mem	div1 positions A-C	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e7-mem	div1 diff A-B	0 [0..0]	count	n=3
+M1-large-1e7-mem	div1 diff A-C	0 [0..0]	count	n=3
+M2-1e7-mem	div1 mean ms	100.644 [100.644..100.644]	symbols	n=3
+M2-1e7-mem	div1 A links ns/symbol	478.256 [443.109..581.621]	ns	n=3
+M2-1e7-mem	div1 B locus ns/symbol	192.549 [181.413..214.972]	ns	n=3
+M2-1e7-mem	div1 C descent ns/symbol	1806.64 [1709.07..1968.7]	ns	n=3
+M2-1e7-mem	div1 A' links ns/symbol (null)	514.947 [399.06..561.984]	ns	n=3
+M2-1e7-mem	div1 C/A	3.57355 [3.38485..4.07719]	ratio	n=3
+M2-1e7-mem	div1 null A'/A	0.885365 [0.834406..1.26827]	ratio	n=3
+M3-1e7-mem	div1 A/B	2.63629 [2.06125..3.02065]	ratio	n=3
+M4-1e7-mem	div1 A rate	2.09093 [1.71933..2.25678]	M symbols/s	n=3
+M4-1e7-mem	div1 B rate	5.19349 [4.65178..5.5123]	M symbols/s	n=3
+M4-1e7-mem	div1 A time of 3e9 symbols	0.398547 [0.369258..0.484684]	h	n=3
+M2-1e7-mem	div1 public anchors walk ns/symbol	442.221 [345.736..532.871]	ns	n=3
+M1-large-1e7-mem	div01 positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e7-mem	div01 positions A-C	200000 [200000..200000]	count	n=3
+M1-large-1e7-mem	div01 diff A-B	0 [0..0]	count	n=3
+M1-large-1e7-mem	div01 diff A-C	0 [0..0]	count	n=3
+M2-1e7-mem	div01 mean ms	1060.83 [1060.83..1060.83]	symbols	n=3
+M2-1e7-mem	div01 A links ns/symbol	430.58 [422.456..453.751]	ns	n=3
+M2-1e7-mem	div01 B locus ns/symbol	154.856 [105.591..202.043]	ns	n=3
+M2-1e7-mem	div01 C descent ns/symbol	5381.35 [5348.05..5680.12]	ns	n=3
+M2-1e7-mem	div01 A' links ns/symbol (null)	427.487 [400.1..451.178]	ns	n=3
+M2-1e7-mem	div01 C/A	12.5181 [12.4206..12.7383]	ratio	n=3
+M2-1e7-mem	div01 null A'/A	0.994328 [0.929213..1.01191]	ratio	n=3
+M3-1e7-mem	div01 A/B	2.72806 [2.24581..4.07782]	ratio	n=3
+M4-1e7-mem	div01 A rate	2.32245 [2.20385..2.36711]	M symbols/s	n=3
+M4-1e7-mem	div01 B rate	6.45763 [4.94943..9.47055]	M symbols/s	n=3
+M4-1e7-mem	div01 A time of 3e9 symbols	0.358816 [0.352046..0.378126]	h	n=3
+M2-1e7-mem	div01 public anchors walk ns/symbol	432.397 [406.303..452.168]	ns	n=3
+M1-large-1e7-mem	differences in all	0 [0..0]	count	n=3
+M2-1e7-mem	RssAnon at the end	242.319 [242.319..242.389]	MB	n=3
+
+## ms_1e8_file  (3 process(es): ms_1e8_file_p1.tsv, ms_1e8_file_p2.tsv, ms_1e8_file_p3.tsv)
+M1-large-1e8-file	random positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e8-file	random positions A-C	400000 [400000..400000]	count	n=3
+M1-large-1e8-file	random diff A-B	0 [0..0]	count	n=3
+M1-large-1e8-file	random diff A-C	0 [0..0]	count	n=3
+M2-1e8-file	random mean ms	13.2039 [13.2039..13.2039]	symbols	n=3
+M2-1e8-file	random A links ns/symbol	993.722 [865.822..1071.26]	ns	n=3
+M2-1e8-file	random B locus ns/symbol	817.563 [742.723..839.28]	ns	n=3
+M2-1e8-file	random C descent ns/symbol	3118.96 [2705.39..3319.43]	ns	n=3
+M2-1e8-file	random A' links ns/symbol (null)	989.17 [909.561..1056.05]	ns	n=3
+M2-1e8-file	random C/A	2.91148 [2.72248..3.83385]	ratio	n=3
+M2-1e8-file	random null A'/A	1.06272 [0.849056..1.14246]	ratio	n=3
+M3-1e8-file	random A/B	1.21547 [1.16574..1.27641]	ratio	n=3
+M4-1e8-file	random A rate	1.00632 [0.933479..1.15497]	M symbols/s	n=3
+M4-1e8-file	random B rate	1.22315 [1.1915..1.3464]	M symbols/s	n=3
+M4-1e8-file	random A time of 3e9 symbols	0.828102 [0.721518..0.892718]	h	n=3
+M2-1e8-file	random public anchors walk ns/symbol	893.842 [837.661..972.53]	ns	n=3
+M1-large-1e8-file	div1 positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e8-file	div1 positions A-C	400000 [400000..400000]	count	n=3
+M1-large-1e8-file	div1 diff A-B	0 [0..0]	count	n=3
+M1-large-1e8-file	div1 diff A-C	0 [0..0]	count	n=3
+M2-1e8-file	div1 mean ms	100.831 [100.831..100.831]	symbols	n=3
+M2-1e8-file	div1 A links ns/symbol	837.605 [736.343..886.126]	ns	n=3
+M2-1e8-file	div1 B locus ns/symbol	293.832 [264.098..353.643]	ns	n=3
+M2-1e8-file	div1 C descent ns/symbol	2846.15 [2701.87..3825.56]	ns	n=3
+M2-1e8-file	div1 A' links ns/symbol (null)	796.22 [747.32..849.89]	ns	n=3
+M2-1e8-file	div1 C/A	3.66931 [3.21191..4.56725]	ratio	n=3
+M2-1e8-file	div1 null A'/A	1.01467 [0.843356..1.08132]	ratio	n=3
+M3-1e8-file	div1 A/B	2.78814 [2.3685..3.01576]	ratio	n=3
+M4-1e8-file	div1 A rate	1.19388 [1.12851..1.35806]	M symbols/s	n=3
+M4-1e8-file	div1 B rate	3.40331 [2.82771..3.78647]	M symbols/s	n=3
+M4-1e8-file	div1 A time of 3e9 symbols	0.698005 [0.613619..0.738438]	h	n=3
+M2-1e8-file	div1 public anchors walk ns/symbol	956.379 [933.64..1012.61]	ns	n=3
+M1-large-1e8-file	div01 positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e8-file	div01 positions A-C	50000 [50000..50000]	count	n=3
+M1-large-1e8-file	div01 diff A-B	0 [0..0]	count	n=3
+M1-large-1e8-file	div01 diff A-C	0 [0..0]	count	n=3
+M2-1e8-file	div01 mean ms	1060.86 [1060.86..1060.86]	symbols	n=3
+M2-1e8-file	div01 A links ns/symbol	734.865 [715.811..1021.58]	ns	n=3
+M2-1e8-file	div01 B locus ns/symbol	279.221 [212.77..296.843]	ns	n=3
+M2-1e8-file	div01 C descent ns/symbol	8367.24 [7560.84..9046.82]	ns	n=3
+M2-1e8-file	div01 A' links ns/symbol (null)	839.789 [695.131..982.954]	ns	n=3
+M2-1e8-file	div01 C/A	10.5626 [8.85574..11.3861]	ratio	n=3
+M2-1e8-file	div01 null A'/A	0.97111 [0.962192..1.14278]	ratio	n=3
+M3-1e8-file	div01 A/B	3.36425 [2.63184..3.44147]	ratio	n=3
+M4-1e8-file	div01 A rate	1.36079 [0.978879..1.39702]	M symbols/s	n=3
+M4-1e8-file	div01 B rate	3.5814 [3.36878..4.69992]	M symbols/s	n=3
+M4-1e8-file	div01 A time of 3e9 symbols	0.612387 [0.596509..0.851314]	h	n=3
+M2-1e8-file	div01 public anchors walk ns/symbol	958.069 [699.094..1036.94]	ns	n=3
+M1-large-1e8-file	differences in all	0 [0..0]	count	n=3
+M2-1e8-file	RssAnon at the end	209.961 [207.864..212.382]	MB	n=3
+
+## ms_1e8_mem  (3 process(es): ms_1e8_mem_p1.tsv, ms_1e8_mem_p2.tsv, ms_1e8_mem_p3.tsv)
+M1-large-1e8-mem	random positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e8-mem	random positions A-C	400000 [400000..400000]	count	n=3
+M1-large-1e8-mem	random diff A-B	0 [0..0]	count	n=3
+M1-large-1e8-mem	random diff A-C	0 [0..0]	count	n=3
+M2-1e8-mem	random mean ms	13.2039 [13.2039..13.2039]	symbols	n=3
+M2-1e8-mem	random A links ns/symbol	1023.54 [973.034..1036.46]	ns	n=3
+M2-1e8-mem	random B locus ns/symbol	816.93 [758.028..836.023]	ns	n=3
+M2-1e8-mem	random C descent ns/symbol	2906.98 [2874.15..3066.47]	ns	n=3
+M2-1e8-mem	random A' links ns/symbol (null)	1032.15 [907.619..1040.32]	ns	n=3
+M2-1e8-mem	random C/A	2.80804 [2.80472..3.15145]	ratio	n=3
+M2-1e8-mem	random null A'/A	0.995846 [0.886742..1.06915]	ratio	n=3
+M3-1e8-mem	random A/B	1.26872 [1.2243..1.28364]	ratio	n=3
+M4-1e8-mem	random A rate	0.976997 [0.964823..1.02771]	M symbols/s	n=3
+M4-1e8-mem	random B rate	1.22409 [1.19614..1.31921]	M symbols/s	n=3
+M4-1e8-mem	random A time of 3e9 symbols	0.852953 [0.810861..0.863717]	h	n=3
+M2-1e8-mem	random public anchors walk ns/symbol	800.722 [746.465..949.268]	ns	n=3
+M1-large-1e8-mem	div1 positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e8-mem	div1 positions A-C	400000 [400000..400000]	count	n=3
+M1-large-1e8-mem	div1 diff A-B	0 [0..0]	count	n=3
+M1-large-1e8-mem	div1 diff A-C	0 [0..0]	count	n=3
+M2-1e8-mem	div1 mean ms	100.831 [100.831..100.831]	symbols	n=3
+M2-1e8-mem	div1 A links ns/symbol	817.669 [717.612..837.142]	ns	n=3
+M2-1e8-mem	div1 B locus ns/symbol	358.338 [302.576..365.662]	ns	n=3
+M2-1e8-mem	div1 C descent ns/symbol	3244.33 [3033.67..3448.89]	ns	n=3
+M2-1e8-mem	div1 A' links ns/symbol (null)	819.504 [766.135..851.445]	ns	n=3
+M2-1e8-mem	div1 C/A	4.11984 [3.96778..4.22745]	ratio	n=3
+M2-1e8-mem	div1 null A'/A	1.01709 [1.00224..1.06762]	ratio	n=3
+M3-1e8-mem	div1 A/B	2.23613 [2.00261..2.76672]	ratio	n=3
+M4-1e8-mem	div1 A rate	1.22299 [1.19454..1.39351]	M symbols/s	n=3
+M4-1e8-mem	div1 B rate	2.79066 [2.73477..3.30496]	M symbols/s	n=3
+M4-1e8-mem	div1 A time of 3e9 symbols	0.681391 [0.59801..0.697618]	h	n=3
+M2-1e8-mem	div1 public anchors walk ns/symbol	738.869 [717.679..835.749]	ns	n=3
+M1-large-1e8-mem	div01 positions A-B	2e+06 [2e+06..2e+06]	count	n=3
+M1-large-1e8-mem	div01 positions A-C	50000 [50000..50000]	count	n=3
+M1-large-1e8-mem	div01 diff A-B	0 [0..0]	count	n=3
+M1-large-1e8-mem	div01 diff A-C	0 [0..0]	count	n=3
+M2-1e8-mem	div01 mean ms	1060.86 [1060.86..1060.86]	symbols	n=3
+M2-1e8-mem	div01 A links ns/symbol	695.281 [673.406..716.393]	ns	n=3
+M2-1e8-mem	div01 B locus ns/symbol	260.751 [248.618..276.235]	ns	n=3
+M2-1e8-mem	div01 C descent ns/symbol	8320.84 [8299.57..8566.65]	ns	n=3
+M2-1e8-mem	div01 A' links ns/symbol (null)	750.268 [704.733..825.632]	ns	n=3
+M2-1e8-mem	div01 C/A	11.9676 [11.5852..12.7214]	ratio	n=3
+M2-1e8-mem	div01 null A'/A	1.04729 [1.01359..1.22605]	ratio	n=3
+M3-1e8-mem	div01 A/B	2.59342 [2.58256..2.79658]	ratio	n=3
+M4-1e8-mem	div01 A rate	1.43827 [1.39588..1.48499]	M symbols/s	n=3
+M4-1e8-mem	div01 B rate	3.83507 [3.62011..4.02223]	M symbols/s	n=3
+M4-1e8-mem	div01 A time of 3e9 symbols	0.579401 [0.561172..0.596994]	h	n=3
+M2-1e8-mem	div01 public anchors walk ns/symbol	704.861 [613.72..752.925]	ns	n=3
+M1-large-1e8-mem	differences in all	0 [0..0]	count	n=3
+M2-1e8-mem	RssAnon at the end	1523.35 [1523.28..1523.35]	MB	n=3
+
+## ms_self  (1 process(es): ms_self.tsv)
+M1-small	texts	2000	count	n=1
+M1-small	queries	12000	count	n=1
+M1-small	positions	836805	count	n=1
+M1-small	diff A-brute	0	count	n=1
+M1-small	diff A-B	0	count	n=1
+M1-small	diff A-C	0	count	n=1
+
+## reads_1e8  (3 process(es): reads_1e8_p1.tsv, reads_1e8_p2.tsv, reads_1e8_p3.tsv)
+M7-1e8-mem	(a) production MEM (minLength 19) reads/s/thread	6188.18 [5826.23..6535.39]	reads/s	n=3
+M7-1e8-mem	(b) production anchors reads/s/thread	12385.9 [11141.3..14079.9]	reads/s	n=3
+M7-1e8-mem	(c) locus walk + SMEM rule reads/s/thread	17060.1 [16361.6..19535.8]	reads/s	n=3
+M7-1e8-mem	(d) link walk + SMEM rule reads/s/thread	7209.84 [5754.4..7411.49]	reads/s	n=3
+M7-1e8-mem	(c)/(a)	2.92816 [2.50354..3.15695]	ratio	n=3
+M7-1e8-mem	MEMs per read (a)	1.9435 [1.9435..1.9435]	count	n=3
+M7-1e8-mem	anchors per read (b)	1.91165 [1.91165..1.91165]	count	n=3
+M7-1e8-mem	SMEMs per read (c) / (d)	1.91 / 1.91	count
+M7-1e8-mem	(a) reads/s at 4 threads (all)	19941.6 [19620.1..20259.6]	reads/s	n=3
+M7-1e8-mem	(c) reads/s at 4 threads (all)	54278.6 [54083.4..60274]	reads/s	n=3
+M7-1e8-mem	RssAnon at the end	1572.86 [1572.85..1572.99]	MB	n=3
+
+## smem  (1 process(es): smem.tsv)
+M6	cases	100000	count	n=1
+M6	intervals (definition)	334812	count	n=1
+M6	cases where definition != rule on ms	0	count	n=1
+M6	cases where definition != MEM list	0	count	n=1
+M6	cases where rule on ms != MEM list	0	count	n=1
+
+## strand_1e7  (3 process(es): strand_1e7_p1.tsv, strand_1e7_p2.tsv, strand_1e7_p3.tsv)
+M14-1e7	count 20-mers forward only queries/s (1 thread)	568815 [559652..778146]	q/s	n=3
+M14-1e7	count 20-mers both strands (pattern + revcomp) queries/s	316877 [287853..399921]	q/s	n=3
+M14-1e7	(a) both / forward, count	1.94423 [1.79507..1.94575]	ratio	n=3
+M14-1e7	null forward'/forward	0.989447 [0.725383..1.0034]	ratio	n=3
+M14-1e7	locate 8-mers forward only patterns/s	1.12137e+06 [742306..1.14179e+06]	q/s	n=3
+M14-1e7	locate 8-mers both strands patterns/s	545749 [374920..568385]	q/s	n=3
+M14-1e7	(b) both / forward, locate	2.00883 [1.9799..2.05474]	ratio	n=3
+M14-1e7	answers: forward / both (checksums)	100000 / 100006	-
+M14-1e7	(d) reverse complement of a 32-letter pattern by a table	28.4178 [28.0483..28.9494]	ns	n=3
+M14-1e7	(c) in-memory build of T (4 letters) s	0.971159 [0.733216..0.992135]	s	n=3
+M14-1e7	(c) in-memory build of T + '#' + revcomp(T) (5 letters, 2n + 1 symbols) s	1.82991 [1.58805..2.15137]	s	n=3
+M14-1e7	(c) time of the two-strand index over the one-strand index	2.16587 [1.88425..2.16843]	ratio	n=3
+M14-1e7	(c) in-memory bytes per symbol of T: 10.0 (S1 gate), of the two-strand index per symbol of T	20 [20..20]	B/symbol	n=3
+
+## strand_1e8  (3 process(es): strand_1e8_p1.tsv, strand_1e8_p2.tsv, strand_1e8_p3.tsv)
+M14-1e8	count 20-mers forward only queries/s (1 thread)	297469 [296097..358664]	q/s	n=3
+M14-1e8	count 20-mers both strands (pattern + revcomp) queries/s	148984 [148241..168326]	q/s	n=3
+M14-1e8	(a) both / forward, count	1.9974 [1.99666..2.13077]	ratio	n=3
+M14-1e8	null forward'/forward	0.99844 [0.884787..1.00072]	ratio	n=3
+M14-1e8	locate 8-mers forward only patterns/s	542320 [538343..774575]	q/s	n=3
+M14-1e8	locate 8-mers both strands patterns/s	275313 [268903..403500]	q/s	n=3
+M14-1e8	(b) both / forward, locate	1.96983 [1.91964..2.002]	ratio	n=3
+M14-1e8	answers: forward / both (checksums)	100007 / 100023	-
+M14-1e8	(d) reverse complement of a 32-letter pattern by a table	24.8453 [23.5186..26.4357]	ns	n=3
+
+## decision rules, per process
+M2 ms_1e7_mem: C/A on the 1 % query per process [3.38, 4.08, 3.57]: rule >= 3.0 -> MET
+M3 ms_1e7_mem: A/B on the 1 % query per process [3.02, 2.06, 2.64]: rule >= 1.15 in every process (the rule is read at 1e8) -> B
+M4 ms_1e7_mem: A rate on the 1 % query per process [1.72, 2.26, 2.09] M symbols/s
+M4 ms_1e7_mem: B rate on the 1 % query per process [5.19, 4.65, 5.51] M symbols/s
+M2 ms_1e8_file: C/A on the 1 % query per process [4.57, 3.67, 3.21]: rule >= 3.0 -> MET
+M3 ms_1e8_file: A/B on the 1 % query per process [2.37, 2.79, 3.02]: rule >= 1.15 in every process (the rule is read at 1e8) -> B
+M4 ms_1e8_file: A rate on the 1 % query per process [1.19, 1.36, 1.13] M symbols/s
+M4 ms_1e8_file: B rate on the 1 % query per process [2.83, 3.79, 3.4] M symbols/s
+M2 ms_1e8_mem: C/A on the 1 % query per process [4.23, 3.97, 4.12]: rule >= 3.0 -> MET
+M3 ms_1e8_mem: A/B on the 1 % query per process [2.0, 2.24, 2.77]: rule >= 1.15 in every process (the rule is read at 1e8) -> B
+M4 ms_1e8_mem: A rate on the 1 % query per process [1.39, 1.22, 1.19] M symbols/s
+M4 ms_1e8_mem: B rate on the 1 % query per process [2.79, 2.73, 3.3] M symbols/s

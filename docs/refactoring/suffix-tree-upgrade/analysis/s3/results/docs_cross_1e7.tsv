@@ -1,0 +1,27 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.85 0.97 0.99
+# command docs --text dna_10m.txt --r 1000 --what cross,build --reps 3
+# host cores 4; runtime 10.0.14; server GC False; load 0.85
+# text dna_10m.txt: 10000000 symbols; r = 1000; what = cross,build
+R	M12a-1e7-r1000	length 4, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count	
+R	M12a-1e7-r1000	length 4, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count	
+R	M12a-1e7-r1000	length 4, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count	
+R	M12a-1e7-r1000	length 8, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 3285 / 0 / 0	count	
+R	M12a-1e7-r1000	length 8, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 3387 / 0 / 0	count	
+R	M12a-1e7-r1000	length 8, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 0 / 0	count	
+R	M12a-1e7-r1000	length 12, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 26 / 0 / 0	count	
+R	M12a-1e7-r1000	length 12, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 20 / 13 / 0	count	
+R	M12a-1e7-r1000	length 12, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 18242 / 0	count	
+R	M12a-1e7-r1000	length 16, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e7-r1000	length 16, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e7-r1000	length 16, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33269 / 0	count	
+R	M12a-1e7-r1000	length 20, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e7-r1000	length 20, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e7-r1000	length 20, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33333 / 0	count	
+R	M12b-1e7	build without separator (4 letters, 2 bits) s	0.945504	s	[0.92598..0.97033] reps 3
+R	M12b-1e7	build with 999 separators (5 letters, 3 bits) s	0.943242	s	[0.91737..0.94987]
+R	M12b-1e7	with / without	0.997608	ratio	rule: <= 1.05
+R	M12b-1e7	packed text bytes per symbol	0.25 / 0.375	B/symbol	2 bits against 3 bits (arithmetic of the TEXT section rule)
+# exit code 0
+# load average after the job 1.00 0.99 1.00
+# done

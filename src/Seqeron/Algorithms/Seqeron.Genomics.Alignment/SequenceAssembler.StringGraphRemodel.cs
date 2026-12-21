@@ -33,7 +33,7 @@ public sealed record SgaOverlapInput(
 /// <param name="MaxBubbleDivergence"><c>-d</c> (<c>maxBubbleDivergence = 0.05f</c>, the double of the float literal).</param>
 /// <param name="MaxBubbleGapDivergence"><c>-g</c> (<c>maxBubbleGapDivergence = 0.01f</c>).</param>
 /// <param name="MaxBubbleIndelLength"><c>--max-indel</c> (default 20; compared with the cumulative gap length as <c>SGSmoothingVisitor::visit</c> does).</param>
-/// <param name="HashOrder">Vertices are kept in the bucket order of SGA's <c>google::sparse_hash_map&lt;string, Vertex*, std::hash&lt;string&gt;&gt;</c> (<see cref="SequenceAssembler"/> <c>SgaHashVertexTable</c>) instead of ascending id order: every visitor, <c>simplify</c>, <c>sweepVertices</c>, <c>renameVertices</c> and the written ASQG/FASTA then follow the order of the real <c>sga assemble</c> (default false = id order, the earlier convention).</param>
+/// <param name="HashOrder">Vertices are kept in the bucket order of SGA's <c>google::sparse_hash_map&lt;string, Vertex*, std::hash&lt;string&gt;&gt;</c> (<see cref="SequenceAssembler"/> <c>SgaHashVertexTable</c>) instead of ascending id order: every visitor, <c>simplify</c>, <c>sweepVertices</c>, <c>renameVertices</c> and the written ASQG/FASTA then follow the order of the real <c>sga assemble</c> (default true; false = ascending id order, the earlier convention).</param>
 /// <param name="FullAssemble">Run the steps in the order of <c>assemble.cpp</c> (<c>assemble()</c>): containment rounds, <c>simplify</c>, <c>-x</c> trim rounds of <c>SGTrimVisitor(-l)</c>, small-repeat resolution, <c>simplify</c>, smoothing rounds, <c>simplify</c>, <c>renameVertices</c> (default false: the earlier order, small repeats before the first simplify and no trimming).</param>
 /// <param name="TrimRounds">With <paramref name="FullAssemble"/>: <c>-x</c> (default 10).</param>
 /// <param name="TrimLength">With <paramref name="FullAssemble"/>: <c>-l</c> (default 300): a vertex with no edge in a direction (or no edge at all) shorter than this is removed.</param>
@@ -43,7 +43,7 @@ public sealed record SgaGraphOptions(
     double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = false, int LoadMinOverlap = 0, int MaxEdges = 128,
     bool? HasContainmentHeader = null, int ResolveSmallRepeatLength = 0, bool Simplify = false,
     int SmoothingRounds = 0, double MaxBubbleDivergence = 0.05f, double MaxBubbleGapDivergence = 0.01f, int MaxBubbleIndelLength = 20,
-    bool HashOrder = false, bool FullAssemble = false, int TrimRounds = 10, int TrimLength = 300, string? RenamePrefix = "contig-");
+    bool HashOrder = true, bool FullAssemble = false, int TrimRounds = 10, int TrimLength = 300, string? RenamePrefix = "contig-");
 
 /// <summary>An edge as seen from its start vertex (<c>Edge</c> in SGA's <c>Bigraph</c>).</summary>
 /// <param name="To">End vertex id.</param>
@@ -73,9 +73,11 @@ public sealed record SgaVertexRecord(string Id, bool Contained, IReadOnlyList<Sg
 /// <param name="ComplexBubblesRemoved"><c>SGSmoothingVisitor</c>: bubbles of 3-10 walks removed.</param>
 /// <param name="VariantsFasta">Text of the <c>-variants.fa</c> file <c>sga assemble --bubble</c> writes: per removed bubble the kept walk as <c>variant-N/0</c> and every removed walk as
 /// <c>variant-N/i IGD:.. ITD:.. MID: .. InternalCigar:..</c> (empty when smoothing is off or nothing was removed).</param>
+/// <param name="TipReads">Reads (summed vertex coverage) removed by <c>SGTrimVisitor</c> over all trim rounds (0 when not run).</param>
+/// <param name="BubbleReads">Reads (summed vertex coverage) removed with the collapsed bubble branches by <c>SGSmoothingVisitor</c>.</param>
 public sealed record SgaGraphResult(
     IReadOnlyList<SgaVertexRecord> Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved,
-    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0, string VariantsFasta = "");
+    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0, string VariantsFasta = "", int TipReads = 0, int BubbleReads = 0);
 
 public static partial class SequenceAssembler
 {
@@ -1108,6 +1110,8 @@ public static partial class SequenceAssembler
                         v.Color = SgColor.Black;
             }
 
+            foreach (var v in _vertices.Values())
+                if (v.Color == SgColor.Black) TipReads += v.Coverage;
             SweepVertices();
         }
 
@@ -1260,7 +1264,7 @@ public static partial class SequenceAssembler
             }
         }
 
-        public int SimpleBubbles, ComplexBubbles;
+        public int SimpleBubbles, ComplexBubbles, TipReads, BubbleReads;
 
         /// <summary>The <c>-variants.fa</c> of the <c>SGSmoothingVisitor</c> object (shared by all rounds).</summary>
         public readonly SgaVariantLog Variants = new();
@@ -1307,6 +1311,7 @@ public static partial class SequenceAssembler
             {
                 if (!red[u])
                     continue;
+                BubbleReads += vs[u].Coverage;
                 foreach (var e in vs[u].Edges.ToList())
                     e.End.Edges.Remove(e.Twin);
                 vs[u].Edges.Clear();
@@ -1320,7 +1325,7 @@ public static partial class SequenceAssembler
         public SgaGraphResult ToResult(int rounds, int identical, int contained, int dups) =>
             new(_vertices.Values().Select(v => new SgaVertexRecord(v.Id, v.Contained,
                 v.Edges.Select(e => new SgaEdgeRecord(e.End.Id, e.Antisense, e.Reverse, e.MatchCoord.Start, e.MatchCoord.End, e.MatchCoord.SeqLen)).ToList(), v.Seq, v.Coverage)).ToList(),
-                HasContainment, rounds, identical, contained, dups, SimpleBubbles, ComplexBubbles, Variants.Text);
+                HasContainment, rounds, identical, contained, dups, SimpleBubbles, ComplexBubbles, Variants.Text, TipReads, BubbleReads);
     }
 
     #endregion

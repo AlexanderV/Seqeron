@@ -121,9 +121,9 @@ internal static class Util
         return b;
     }
 
-    internal static string Dir(string key, string d) => Environment.GetEnvironmentVariable(key) ?? d;
+    internal static string Dir(string key, string d) => Environment.GetEnvironmentVariable(key) ?? d ?? throw new InvalidOperationException("set " + key);
 
-    internal static string DataFile(string name) => Path.Combine(Dir("SEQERON_BENCH_DIR", "/tmp/stbench"), "data", name);
+    internal static string DataFile(string name) => Path.Combine(Dir("SEQERON_BENCH_DIR", null), "data", name);
 
     /// <summary>The index of a DNA text in memory through the public packed-text path (the text is not a string).</summary>
     internal static EsaSuffixTree BuildIndex(ReadOnlySpan<byte> text)

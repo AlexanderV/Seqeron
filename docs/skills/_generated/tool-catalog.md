@@ -4,10 +4,12 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (77 tools)
+## Alignment (79 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `abyss_contiguity_stats` | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../mcp/tools/alignment/abyss_contiguity_stats.md) |
+| `abyss_distance_est` | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../mcp/tools/alignment/abyss_distance_est.md) |
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
 | `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
 | `alignment_statistics` | `SequenceAligner.CalculateStatistics` | [doc](../../mcp/tools/alignment/alignment_statistics.md) |

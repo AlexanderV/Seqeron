@@ -75,9 +75,9 @@ public class FmIndexToolsTests
     public void AssembleStringGraph_FmIndexOption_GivesTheSameContigs_AndReportsStats()
     {
         var reads = Reads();
-        var sa = AlignmentTools.AssembleStringGraph(reads, 6, 1.0, 1, minTipLength: 0);
-        var fm = AlignmentTools.AssembleStringGraph(reads, 6, 1.0, 1, minTipLength: 0, overlapMethod: "fm-index");
-        var fmIrr = AlignmentTools.AssembleStringGraph(reads, 6, 1.0, 1, minTipLength: 0, overlapMethod: "fm-index", fmIrreducibleOnly: true);
+        var sa = AlignmentTools.AssembleStringGraph(reads, 6, 1.0, 1, minTipLength: 0, layout: "compact-unitig");
+        var fm = AlignmentTools.AssembleStringGraph(reads, 6, 1.0, 1, minTipLength: 0, overlapMethod: "fm-index", layout: "compact-unitig");
+        var fmIrr = AlignmentTools.AssembleStringGraph(reads, 6, 1.0, 1, minTipLength: 0, overlapMethod: "fm-index", fmIrreducibleOnly: true, layout: "compact-unitig");
         Assert.Multiple(() =>
         {
             Assert.That(fm.Contigs, Is.EqualTo(sa.Contigs));

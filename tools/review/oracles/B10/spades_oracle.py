@@ -304,13 +304,25 @@ class Graph:
             return False
         return True
 
+    def correct_merge_path(self, path):     # ObservableGraph::CorrectMergePath: a path with a self-conjugate edge is completed symmetrically
+        for i in range(len(path)):
+            if self.conj(path[i]) != path[i]:
+                continue
+            if i < len(path) - 1 - i:
+                result = [self.conj(path[len(path) - 1 - j]) for j in range(len(path))]
+                i = len(path) - 1 - i
+            else:
+                result = list(path)
+            size = 2 * i + 1
+            for j in range(len(result), size):
+                result.append(self.conj(result[size - 1 - j]))
+            return result
+        return path
+
     def compress(self, v):
         if not self.can_compress(v):
             return
-        e1, e2 = self.ins(v)[0], self.outs(v)[0]
-        if self.conj(e1) == e1 or self.conj(e2) == e2 or self.conj(e1) == e2:
-            return
-        self.merge(e1, e2)
+        self.merge_path(self.correct_merge_path([self.ins(v)[0], self.outs(v)[0]]))
 
     def flank_cov(self, e):                 # FlankingCoverage::CoverageOfStart
         return self.E[e]['fl'] / min(self.length(e), FLANK_RANGE)
@@ -327,17 +339,25 @@ class Graph:
                 break
         return acc
 
-    def merge(self, e1, e2):
+    def merge_path(self, path):             # MergePath: EdgesToDelete keeps one edge of every conjugate pair
         k = self.k
-        d1, d2 = self.E[e1], self.E[e2]
-        fa = self.merge_flank([e1, e2])
-        fb = self.merge_flank([self.conj(e2), self.conj(e1)])
-        n = self.add_pair(d1['s'], d2['e'], d1['seq'] + d2['seq'][k:], d1['raw'] + d2['raw'], fa, fb)
-        self.fire_delete(e1)
-        self.fire_delete(e2)
+        d = [self.E[e] for e in path]
+        fa = self.merge_flank(path)
+        fb = self.merge_flank([self.conj(e) for e in reversed(path)])
+        seq = d[0]['seq'] + ''.join(x['seq'][k:] for x in d[1:])
+        n = self.add_pair(d[0]['s'], d[-1]['e'], seq, sum(x['raw'] for x in d), fa, fb)
+        to_delete = [path[0]]
+        for e in path[1:]:
+            if self.conj(e) not in to_delete:
+                to_delete.append(e)
+        for e in to_delete:
+            self.fire_delete(e)
         self.fire_add(n)
-        self.unlink_pair(e1)
-        self.unlink_pair(e2)
+        for e in to_delete:
+            self.unlink_pair(e)
+
+    def merge(self, e1, e2):
+        self.merge_path([e1, e2])
 
     def remove_isolated_or_compress(self, v):
         if not self.out.get(v) and not self.inc.get(v):

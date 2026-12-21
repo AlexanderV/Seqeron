@@ -92,6 +92,19 @@ public class AssemblyToolsR3Wp4bTests
     }
 
     [Test]
+    public void ClassifyProfileDomainRows_Release_SelectsTheRowHandlingOfBusco5Or6()
+    {
+        // mean 48, sigma 4: a single row hmm 1-40 is size 40 in BUSCO 6.1.0 (zeta 2.0, complete) and 39 in BUSCO 5.5.0 (hmm_to - hmm_from; zeta 2.25, fragment)
+        var rows = new[] { Profile("P1", new HmmerDomainRowInput("g", 100, 50, 60, 1, 40, 1, 100)) };
+        Assert.That(ChromosomeTools.ClassifyProfileDomainRows(rows, proteinsMode: true).Calls[0].Class, Is.EqualTo("Single"));
+        Assert.That(ChromosomeTools.ClassifyProfileDomainRows(rows, proteinsMode: true, release: "busco6").Calls[0].Class, Is.EqualTo("Single"));
+        Assert.That(ChromosomeTools.ClassifyProfileDomainRows(rows, proteinsMode: true, release: "busco5").Calls[0].Class, Is.EqualTo("Fragmented"));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.ClassifyProfileDomainRows(rows, proteinsMode: true, release: "busco4"));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.ClassifyProfileDomainRows(rows, proteinsMode: false, release: "busco5"));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.ClassifyProfileDomainRows(rows, proteinsMode: true, datasetVersion: "odb12", release: "busco5"));
+    }
+
+    [Test]
     public void ClassifyProfileDomainRows_InvalidArguments_Throw()
     {
         Assert.Throws<ArgumentException>(() => ChromosomeTools.ClassifyProfileDomainRows(null!));

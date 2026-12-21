@@ -1,0 +1,15 @@
+# M16: what can be run here against MUMmer (the programs of the real MUMmer 3.23 are NOT installed; the recorded outputs are the oracle)
+# probe/test head: a0a3867c8
+R	M16	command -v	mummer=none nucmer=none mgaps=none show-coords=none
+# genomics rc=0
+# persistent rc=0
+# esa rc=0
+# finished
+# dotnet test, Release, filters:
+# GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests (7 tests: the 200 mgaps rows, the 60 nucmer option rows, the 40 tool rows and the 50 dnadiff rows are asserted by count inside)
+# Passed!  - Failed:     0, Passed:     7, Skipped:     0, Total:     7, Duration: 885 ms - Seqeron.Genomics.Tests.dll (net10.0)
+# MaximalMatchParityTests of SuffixTree.Persistent.Tests
+# Passed!  - Failed:     0, Passed:     6, Skipped:     0, Total:     6, Duration: 1 s - SuffixTree.Persistent.Tests.dll (net10.0)
+# MaximalMatchParityTests, MaximalMatchTests, EsaMatchingTests of SuffixTree.Esa.Tests
+# Passed!  - Failed:     0, Passed:    86, Skipped:     0, Total:    86, Duration: 7 s - SuffixTree.Esa.Tests.dll (net10.0)
+# done

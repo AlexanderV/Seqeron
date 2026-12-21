@@ -1,0 +1,28 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.92 0.97 0.99
+# command batch --text dna_10m.txt --backing mem --work work
+# host cores 4; runtime 10.0.14; server GC False; load 0.92
+# index of 10000000 symbols built in 0.8 s; RssAnon 106 MB
+# 100000 patterns of 20 and 8 letters (seed 5); reps 7; RssAnon before the loops 118 MB
+R	M17-1e7-mem	LongCount(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem	TryFind(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem	CountOccurrences(string) bytes per call	0	B	[0..0] median of 5 over 20000 calls
+R	M13-1e7-mem	count 20-mers queries/s at 1 thread	1.00657E+06	q/s	[9.6496E+05..1.0333E+06] reps 7
+R	M13-1e7-mem	count 20-mers queries/s at 2 threads	2.01097E+06	q/s	[1.9446E+06..2.0852E+06]
+R	M13-1e7-mem	count 20-mers queries/s at 4 threads	3.19692E+06	q/s	[2.5632E+06..3.5103E+06]
+R	M13-1e7-mem	count 20-mers factor 2 threads	1.99784	x	T(1) / T(2)
+R	M13-1e7-mem	count 20-mers factor 4 threads	3.17604	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-mem	count 20-mers us per query at 1 thread	0.993469	us	
+R	M13-1e7-mem	count 20-mers answers equal across thread counts	1	bool	
+R	M13-1e7-mem	locate 8-mers queries/s at 1 thread	1.44033E+06	q/s	[7.4731E+05..1.5349E+06] reps 7
+R	M13-1e7-mem	locate 8-mers queries/s at 2 threads	2.90236E+06	q/s	[1.7076E+06..3.0839E+06]
+R	M13-1e7-mem	locate 8-mers queries/s at 4 threads	3.53332E+06	q/s	[2.7225E+06..5.8965E+06]
+R	M13-1e7-mem	locate 8-mers factor 2 threads	2.01506	x	T(1) / T(2)
+R	M13-1e7-mem	locate 8-mers factor 4 threads	2.45312	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-mem	locate 8-mers us per query at 1 thread	0.694283	us	
+R	M13-1e7-mem	locate 8-mers answers equal across thread counts	1	bool	
+R	M13-1e7-mem	RssAnon at the end	126.345	MB	
+# exit code 0
+# load average after the job 0.92 0.97 1.00
+# done

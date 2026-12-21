@@ -2430,6 +2430,16 @@ public static partial class SequenceAssembler
     /// <param name="minAlignedIdentity">Minimum matches/columns of that alignment (ABySS <c>minIdentity</c>, default 0.9).</param>
     /// <param name="chompTrailingN">ABySS <c>MergeContigs</c>: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case <c>n</c>, remove that character and retry (default true).</param>
     /// <param name="combinatorialConstraints">Apply Huson et al. §6 combinatorial constraints (mate-edges to the target path or through a third path) to place the active path within the 3σ window of a σ-carrying guiding edge (default false).</param>
+    /// <param name="abyssKmer">When given, every join is spelled exactly as ABySS 2.3.7 <c>MergeContigs</c> spells the path <c>A mN B</c> with <c>m = gap + k − 1</c>
+    /// (the ambiguous node is <c>n</c> for m &lt; k, <c>N</c> otherwise; the next contig is merged over a k − 1 window with <c>createConsensus</c>,
+    /// the chomp-<c>n</c> retry and the <c>alignOverlap</c> fallback; a failed merge appends one <c>n</c> and the contig; the bases of the next contig that
+    /// overlap the lower-case ambiguous node come out lower case, a zero gap lower-cases the first k − 1 bases, a gap below −(k − 1) is not expressible and
+    /// uses <paramref name="unknownGapLength"/>). The reading direction of a path follows its links (Contig1 before Contig2) instead of the more-forward-contigs
+    /// rule. Verified against the real binary on 400 paths. Default null keeps the generic −d-window collapse described above.</param>
+    /// <param name="sspaceMinOverlap">When given (SSPACE <c>-n</c>, default 15 in the tool), every join is spelled as SSPACE-Basic's <c>mergeContigs</c>: a positive estimate is that many
+    /// <c>N</c>; for an estimate ≤ 0 the number is ignored and the last 50 bases of the previous contig are searched in the first 50 bases of the next one (shortened from the left down to this
+    /// many bases, then up to ten times from the right); a hit within the first ten bases merges the contigs on it (the overlap in lower case), otherwise one <c>n</c> joins them.
+    /// Cannot be combined with <paramref name="abyssKmer"/>. Verified against the real sspace 2.1.1 scaffolds. Default null keeps the generic collapse.</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.StdDev"/> negative or not finite, <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
@@ -2444,11 +2454,17 @@ public static partial class SequenceAssembler
         int minAlignedOverlap = DefaultMinAlignedOverlap,
         double minAlignedIdentity = DefaultMinAlignedIdentity,
         bool combinatorialConstraints = false,
-        bool chompTrailingN = true)
+        bool chompTrailingN = true,
+        int? abyssKmer = null,
+        int? sspaceMinOverlap = null)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
         ArgumentOutOfRangeException.ThrowIfLessThan(unknownGapLength, 1);
+        if (abyssKmer is { } kk) ArgumentOutOfRangeException.ThrowIfLessThan(kk, 2);
+        if (sspaceMinOverlap is { } so) ArgumentOutOfRangeException.ThrowIfLessThan(so, 1);
+        if (abyssKmer is not null && sspaceMinOverlap is not null)
+            throw new ArgumentException("abyssKmer and sspaceMinOverlap select different merge rules; give only one.", nameof(sspaceMinOverlap));
         ValidateOverlapThresholds(minAlignedOverlap, minAlignedIdentity);
         RequireNoNullReads(contigs, nameof(contigs));
         for (int i = 0; i < links.Count; i++)
@@ -2480,6 +2496,7 @@ public static partial class SequenceAssembler
         // End node e = 2·contig + (0 = 5′/left, 1 = 3′/right). partner[e] = joined end node or −1.
         var partner = new int[2 * n];
         var joinGap = new int[2 * n];
+        var joinForward = new bool[2 * n];            // end node = the exit end of the link's Contig1 (the join was made in this reading direction)
         Array.Fill(partner, -1);
         var parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
@@ -2516,6 +2533,7 @@ public static partial class SequenceAssembler
             partner[exit] = entry;
             partner[entry] = exit;
             joinGap[exit] = joinGap[entry] = link.GapSize;
+            joinForward[exit] = true;
             parent[r1] = r2;
         }
 
@@ -2530,11 +2548,30 @@ public static partial class SequenceAssembler
             int forward = path.Count(p => !p.Reversed);
             bool flip = 2 * forward < path.Count
                 || (2 * forward == path.Count && path.First(p => p.Contig == lowest).Reversed);
+            if (abyssKmer is not null && path.Count > 1)
+            {
+                // MergeContigs spells the path in the direction of its links: flip when more joins were made against the reading direction.
+                int along = 0, against = 0;
+                for (int pi = 1; pi < path.Count; pi++)
+                {
+                    if (joinForward[path[pi - 1].EntryEnd ^ 1]) along++; else against++;
+                }
+
+                flip = against > along;
+            }
+
             if (flip) path = ReverseScaffoldPath(path);
 
             foreach (var p in path) placed[p.Contig] = true;
-            scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength,
-                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null, chompTrailingN));
+            var aligned = alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : ((int, double)?)null;
+            string spelled;
+            if (abyssKmer is { } kmer)
+                spelled = SpellScaffoldAbyss(path, contigs, joinGap, gapCharacter, unknownGapLength, aligned, kmer);
+            else if (sspaceMinOverlap is { } minTigOverlap)
+                spelled = SpellScaffoldSspace(path, contigs, joinGap, gapCharacter, minTigOverlap);
+            else
+                spelled = SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength, aligned, chompTrailingN);
+            scaffolds.Add(spelled);
         }
 
         return scaffolds;

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AssessProfileCompleteness",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L187",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L206",
   "description": "Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (the hmmsearch filter cascade MSV / bias filter / Viterbi / Forward with the F1 0.02, F2 1e-3, F3 1e-5 defaults, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO's default genome mode instead maps the lineage proteins to the genome with miniprot and searches the translated hits: assess_busco_genome_completeness), and classified by a port of BUSCO hmmer.py with the length rule of datasetVersion (odb10 default: score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment; odb12: matched length >= 0.8 x profile length; odb12.2: target length window from the median and scaled MAD; then duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.",
   "inputSchema": {
     "type": "object",

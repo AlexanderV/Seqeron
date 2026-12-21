@@ -37,6 +37,7 @@ Both mates of every pair are placed on the contigs with the Bowtie 2 end-to-end 
 | `maximumLikelihoodGaps` | boolean | No | GapEst ML gap (default false). |
 | `reportStdDev` | boolean | No | `stdDev = insertStdDev / sqrt(links)` (default false). |
 | `uniqueOnly` | boolean | No | Bowtie `-m 1` (default true). |
+| `placement` | string | No | Placement model: 'bowtie2' (default, Bowtie 2 end-to-end score model, reads with mismatches are placed) or 'bowtie1-exact' (whole-read exact matches only = SSPACE's default bowtie -v 0; reproduces the links and gaps of the real sspace 2.1.1 on every frozen run). |
 
 ## Output Schema
 

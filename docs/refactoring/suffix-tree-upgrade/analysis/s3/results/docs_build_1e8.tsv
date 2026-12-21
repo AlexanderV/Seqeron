@@ -1,0 +1,12 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.92 0.98 0.99
+# command docs --text dna_100m.txt --r 1000 --what build --reps 3
+# host cores 4; runtime 10.0.14; server GC False; load 0.92
+# text dna_100m.txt: 100000000 symbols; r = 1000; what = build
+R	M12b-1e8	build without separator (4 letters, 2 bits) s	10.9264	s	[10.647..11.552] reps 3
+R	M12b-1e8	build with 999 separators (5 letters, 3 bits) s	9.8801	s	[9.687..12.388]
+R	M12b-1e8	with / without	0.904242	ratio	rule: <= 1.05
+R	M12b-1e8	packed text bytes per symbol	0.25 / 0.375	B/symbol	2 bits against 3 bits (arithmetic of the TEXT section rule)
+# exit code 0
+# load average after the job 0.98 0.99 1.00
+# done

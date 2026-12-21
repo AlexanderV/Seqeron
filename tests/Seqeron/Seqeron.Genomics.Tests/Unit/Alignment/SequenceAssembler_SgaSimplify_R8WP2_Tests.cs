@@ -23,7 +23,7 @@ public class SequenceAssembler_SgaSimplify_R8WP2_Tests
             var os = c.GetProperty("overlaps").EnumerateArray().Select(o => new SgaOverlapInput(
                 o[0].GetString()!, o[1].GetString()!, o[2].GetInt32(), o[3].GetInt32(), o[4].GetInt32(), o[5].GetInt32(), o[6].GetInt32(), o[7].GetInt32(), o[8].GetBoolean(), o[9].GetInt32())).ToList();
             var opt = new SgaGraphOptions(c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), c.GetProperty("hasTransitive").GetBoolean(),
-                c.GetProperty("exact").GetBoolean(), c.GetProperty("loadMinOverlap").GetInt32(), c.GetProperty("maxEdges").GetInt32(), Simplify: true);
+                c.GetProperty("exact").GetBoolean(), c.GetProperty("loadMinOverlap").GetInt32(), c.GetProperty("maxEdges").GetInt32(), Simplify: true, HashOrder: false);
             var got = ProcessSgaStringGraph(vs, os, opt, false, true);
             var exp = c.GetProperty("exp");
             var ev = exp.GetProperty("vertices").EnumerateArray().ToList();
@@ -73,7 +73,7 @@ public class SequenceAssembler_SgaSimplify_R8WP2_Tests
             var vs = c.GetProperty("vertices").EnumerateArray().Select(v => new SgaVertexInput(v[0].GetString()!, v[1].GetString()!, v[2].GetBoolean())).ToList();
             var os = c.GetProperty("overlaps").EnumerateArray().Select(o => new SgaOverlapInput(
                 o[0].GetString()!, o[1].GetString()!, o[2].GetInt32(), o[3].GetInt32(), o[4].GetInt32(), o[5].GetInt32(), o[6].GetInt32(), o[7].GetInt32(), o[8].GetBoolean(), o[9].GetInt32())).ToList();
-            var opt = new SgaGraphOptions(c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), false, false, 0, 128, SmoothingRounds: c.GetProperty("rounds").GetInt32());
+            var opt = new SgaGraphOptions(c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), false, false, 0, 128, SmoothingRounds: c.GetProperty("rounds").GetInt32(), HashOrder: false);
             var got = ProcessSgaStringGraph(vs, os, opt, false, true);
             var exp = c.GetProperty("exp");
             var ev = exp.GetProperty("vertices").EnumerateArray().ToList();
@@ -135,9 +135,9 @@ public class SequenceAssembler_SgaSimplify_R8WP2_Tests
             new("A", "B", 10, 29, 30, 0, 19, 30, false),
             new("B", "C", 15, 29, 30, 0, 14, 30, false),
         };
-        var plain = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5), removeContained: true);
+        var plain = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, HashOrder: false), removeContained: true);
         Assert.That(plain.Vertices, Has.Count.EqualTo(3));
-        var res = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, Simplify: true), removeContained: true);
+        var res = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, Simplify: true, HashOrder: false), removeContained: true);
         Assert.That(res.Vertices, Has.Count.EqualTo(1));
         Assert.That(res.Vertices[0].Id, Is.EqualTo("A"));
         Assert.That(res.Vertices[0].Sequence, Is.EqualTo(g[0..55]));
@@ -157,11 +157,11 @@ public class SequenceAssembler_SgaSimplify_R8WP2_Tests
             new("A", "B", 10, 29, 30, 0, 19, 30, false),
             new("A", "C", 10, 29, 30, 0, 19, 30, false),
         };
-        var res = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, Simplify: true), removeContained: true);
+        var res = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, Simplify: true, HashOrder: false), removeContained: true);
         Assert.That(res.Vertices.Select(v => v.Id), Is.EqualTo(new[] { "A", "B", "C" }));
         Assert.That(res.Vertices.All(v => v.Coverage == 1));
         // simplify asserts !hasContainment: with the containment rounds off and a contained read flagged, SGA aborts.
         var flagged = new List<SgaVertexInput> { new("A", g[0..30]), new("B", g[10..40], true) };
-        Assert.Throws<InvalidOperationException>(() => ProcessSgaStringGraph(flagged, [], new SgaGraphOptions(0.0, 5, Simplify: true), removeContained: false));
+        Assert.Throws<InvalidOperationException>(() => ProcessSgaStringGraph(flagged, [], new SgaGraphOptions(0.0, 5, Simplify: true, HashOrder: false), removeContained: false));
     }
 }

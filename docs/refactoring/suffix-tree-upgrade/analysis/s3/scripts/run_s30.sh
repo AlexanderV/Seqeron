@@ -58,4 +58,6 @@ for p in 1 2 3; do job batch_1e7_mem_sorted_p$p batch --text dna_10m.txt --backi
 for p in 1 2 3; do job strand_1e8_p$p strand --text dna_100m.txt --reps 7; done
 # added after the run (rows of the container-backed index; see PROGRESS-S3.md "rows added after the run")
 for p in 1 2 3; do job ms_1e8_file_p$p ms --text dna_100m.txt --backing file --reps 5 --dm 400000 --m-desc01 50000 --work "$WORK/work"; done
+# the extra run of row M1 (the registered 10^7 query symbols in all per size, each query 3.4 x 10^6 symbols, the three algorithms on every start; no timing): started with the program of a second build
+for sz in 10m 100m; do job m1x_$sz ms --text dna_$sz.txt --reps 0 --m 3400000 --dm 3400000 --m-desc01 3400000; done
 echo "all jobs done"

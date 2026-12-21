@@ -343,12 +343,11 @@
       },
       "bayesHammer": {
         "type": "boolean",
-        "description": "Run BayesHammer (correct_reads_bayes_hammer) before the assembly (default false = spades-core).",
-        "default": false
+        "description": "Run BayesHammer (correct_reads_bayes_hammer) before the assembly. Omitted = as spades.py: on when qualities are given (FASTQ), off without qualities (FASTA = --only-assembler); false = --only-assembler. All libraries are corrected jointly (one k-mer index)."
       },
       "qualities": {
         "type": "array",
-        "description": "Phred quality strings, one per read (bayesHammer only; omitted = constant 40)."
+        "description": "Phred quality strings, one per read (used by BayesHammer, which is on by default when qualities are given; omitted = constant 40)."
       },
       "qualityOffset": {
         "type": "integer",
@@ -441,7 +440,7 @@
             "insertSize"
           ]
         },
-        "description": "Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices?} (--pe2, --pe3, ...); the gap closer runs once per library in order. Needs pairedInsertSize; not combinable with bayesHammer."
+        "description": "Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices?} (--pe2, --pe3, ...); the gap closer runs once per library in order. Needs pairedInsertSize. With BayesHammer on, the libraries are corrected jointly and must not share a read (give readIndices)."
       },
       "driverIterationSettings": {
         "type": "boolean",

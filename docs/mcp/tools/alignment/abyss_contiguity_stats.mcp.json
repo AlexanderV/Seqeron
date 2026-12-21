@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_contiguity_stats",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.CalculateAbyssContiguity",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFac.cs#L44",
+  "description": "ABySS 2.3.7 abyss-fac contiguity statistics (n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum, optional LG50 / NG50), byte-for-byte equal to the real binary.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array<string>",
+        "description": "Sequences (FASTA records without headers)."
+      },
+      "minLength": {
+        "type": "integer",
+        "description": "Ignore sequences shorter than this (-s, default 500)."
+      },
+      "genomeSize": {
+        "type": "integer",
+        "description": "Expected genome size for NG50 / LG50 (-G, 0 = disabled)."
+      },
+      "countAmbiguous": {
+        "type": "boolean",
+        "description": "Count every residue, not only ACGT (--count-ambig)."
+      },
+      "trimMasked": {
+        "type": "boolean",
+        "description": "Trim lower-case residues from both ends first (--trim-masked)."
+      },
+      "comments": {
+        "type": "array<string>",
+        "description": "FASTA header comments parallel to `sequences` (chastity filter)."
+      },
+      "chastity": {
+        "type": "boolean",
+        "description": "Discard records whose comment is N:Y:... (default true)."
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "count": {
+        "type": "integer",
+        "description": "n: sequences read."
+      },
+      "countAtLeastMin": {
+        "type": "integer",
+        "description": "n:minLength."
+      },
+      "l50": {
+        "type": "integer",
+        "description": "Sequences with length >= N50."
+      },
+      "min": {
+        "type": "integer",
+        "description": "Shortest counted sequence."
+      },
+      "n75": {
+        "type": "integer",
+        "description": "N75."
+      },
+      "n50": {
+        "type": "integer",
+        "description": "N50 (ascending rule)."
+      },
+      "n25": {
+        "type": "integer",
+        "description": "N25."
+      },
+      "eSize": {
+        "type": "integer",
+        "description": "E-size."
+      },
+      "max": {
+        "type": "integer",
+        "description": "Longest sequence."
+      },
+      "sum": {
+        "type": "integer",
+        "description": "Total length."
+      },
+      "lG50": {
+        "type": "integer",
+        "description": "LG50 (genome size given)."
+      },
+      "nG50": {
+        "type": "integer",
+        "description": "NG50 (genome size given)."
+      },
+      "text": {
+        "type": "string",
+        "description": "The abyss-fac table (header and row)."
+      }
+    }
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: sequences null, comments not parallel to sequences"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: minLength or genomeSize negative"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "sequences": [
+          "AAAAAAAAAA",
+          "CCCCC",
+          "GGGGG"
+        ],
+        "minLength": 1
+      },
+      "output": {
+        "count": 3,
+        "countAtLeastMin": 3,
+        "l50": 3,
+        "min": 5,
+        "n75": 5,
+        "n50": 5,
+        "n25": 10,
+        "eSize": 7,
+        "max": 10,
+        "sum": 20,
+        "text": "n\tn:1\tL50\tmin\tN75\tN50\tN25\tE-size\tmax\tsum\tname\n3\t3\t3\t5\t5\t5\t10\t7\t10\t20\t-\n"
+      }
+    }
+  ]
+}

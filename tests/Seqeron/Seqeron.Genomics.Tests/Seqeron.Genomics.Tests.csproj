@@ -49,6 +49,10 @@
     <EmbeddedResource Include="TestData\Coverage\gapped_cover_oracle.jsonl.gz" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_distanceest_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_fac_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_mergecontigs_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sspace_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_dnbinom_mu_R_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_lowcov_nlslm_R_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl.gz" />
@@ -83,13 +87,26 @@
     <EmbeddedResource Include="TestData\Assembly\trf_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-COMPLETE-001 (B10 R10-WP11, F900-F909): real hmmsearch 3.4 values (tools/review/oracles/B10/hmmer_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\hmmer_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\hmmer_default_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_hammer_libs_real.jsonl.gz" />
     <!-- ASSEMBLY-DBG/OLC/STRINGGRAPH/COMPARE (B10 R10-WP8..11, F870-F899): velvet 1.2.10, idba_ud 1.1.3, sga 0.10.15, spades 3.15.5, nucmer 3.23 outputs (tools/review/oracles/B10/assemblers_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\assemblers_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R13, F1070-F1072): real sga 0.10.15 assemble output on its own ASQG (tools/review/oracles/B10/sga_assemble_real_oracle.py) and the sparse_hash_map bucket-order transcription (sga_hash_table_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\sga_assemble_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sga_hash_table_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R16-WP16, F1500-F1509): raw reads -> real sga 0.10.15 preprocess/index/overlap/assemble (ASQG, contigs, variants, graph; tools/review/oracles/B10/sga_pipeline_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\sga_pipeline_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R16-WP16, B14, F1505): real sga 0.10.15 filter -t 1 (pass / discard ids with seqrank; tools/review/oracles/B10/sga_filter_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\sga_filter_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R10-WP11, F902): real bwa 0.7.17 aln -q trimmed lengths (tools/review/oracles/B10/bwa_trim_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\bwa_trim_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-TRIM-001 (B10 R17-WP6, A23-7): real cutadapt 4.4 (apt) adapter / quality corpora (tools/review/oracles/B10/cutadapt44_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\cutadapt44_real_adapters.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\cutadapt44_real_quality.jsonl.gz" />
+    <!-- KmerAnalyzer (B10 R17-WP5, A23-9): real jellyfish 2.3.1 / KMC 3.2.4 k-mer tables (tools/review/oracles/B10/kmer_counters_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\kmer_counters_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-GAPS-001 / STATS (B10 R17-WP5, A23-9): real seqtk 1.4 gap / comp (tools/review/oracles/B10/seqtk_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\seqtk_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_local_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_tri_oracle.jsonl.gz" />
@@ -140,6 +157,8 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r15_driver_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_mp_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_mp_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-DBG-001 R18a (F1400-F1419): real spades 3.15.5 rows (tools/review/oracles/B10/spades_mp_real.py pack): self-conjugate compression (F1400) and the open PathExtend rows (F1401). -->
+    <EmbeddedResource Include="TestData\Assembly\spades_r18a_graph_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_filter_real.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 R16-WP10 (F1390-F1399): real spades 3.15.5 rows of the driver options k auto, cov-cutoff, sc, isolate, disable-rr (tools/review/oracles/B10/spades_modes_real.py, kinds preset 16031 24, careful 16035 8, autok 16032 26, cov 16023 16, norr 16034 10, concatenated in this order). -->
     <EmbeddedResource Include="TestData\Assembly\spades_r16_modes_real.jsonl.gz" />

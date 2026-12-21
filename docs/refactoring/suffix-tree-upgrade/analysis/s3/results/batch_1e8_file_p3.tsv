@@ -1,0 +1,28 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 1.74 1.31 1.12
+# command batch --text dna_100m.txt --backing file --work work
+# host cores 4; runtime 10.0.14; server GC False; load 1.74
+# container of 100000000 symbols built and opened in 18.0 s (1325 MB); RssAnon 120 MB
+# 100000 patterns of 20 and 8 letters (seed 5); reps 7; RssAnon before the loops 132 MB
+R	M17-1e8-file	LongCount(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-file	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-file	TryFind(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-file	CountOccurrences(string) bytes per call	0	B	[0..0] median of 5 over 20000 calls
+R	M13-1e8-file	count 20-mers queries/s at 1 thread	407552	q/s	[2.9041E+05..4.5282E+05] reps 7
+R	M13-1e8-file	count 20-mers queries/s at 2 threads	620037	q/s	[5.1404E+05..9.3546E+05]
+R	M13-1e8-file	count 20-mers queries/s at 4 threads	1.18057E+06	q/s	[1.0878E+06..1.2931E+06]
+R	M13-1e8-file	count 20-mers factor 2 threads	1.52137	x	T(1) / T(2)
+R	M13-1e8-file	count 20-mers factor 4 threads	2.89673	x	T(1) / T(4); gate number 3.5
+R	M13-1e8-file	count 20-mers us per query at 1 thread	2.45368	us	
+R	M13-1e8-file	count 20-mers answers equal across thread counts	1	bool	
+R	M13-1e8-file	locate 8-mers queries/s at 1 thread	554666	q/s	[4.6255E+05..9.012E+05] reps 7
+R	M13-1e8-file	locate 8-mers queries/s at 2 threads	1.14308E+06	q/s	[9.4823E+05..1.2269E+06]
+R	M13-1e8-file	locate 8-mers queries/s at 4 threads	2.05213E+06	q/s	[1.7528E+06..2.3665E+06]
+R	M13-1e8-file	locate 8-mers factor 2 threads	2.06084	x	T(1) / T(2)
+R	M13-1e8-file	locate 8-mers factor 4 threads	3.69976	x	T(1) / T(4); gate number 3.5
+R	M13-1e8-file	locate 8-mers us per query at 1 thread	1.80289	us	
+R	M13-1e8-file	locate 8-mers answers equal across thread counts	1	bool	
+R	M13-1e8-file	RssAnon at the end	135.029	MB	
+# exit code 0
+# load average after the job 1.45 1.28 1.11
+# done

@@ -1,0 +1,21 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 1.03 1.19 0.84
+# command strand --text dna_10m.txt --reps 7
+# host cores 4; runtime 10.0.14; server GC False; load 1.03
+# index of 10000000 symbols built in 1.1 s; RssAnon 106 MB
+R	M14-1e7	count 20-mers forward only queries/s (1 thread)	568815	q/s	[5.4926E+05..7.9599E+05] reps 7
+R	M14-1e7	count 20-mers both strands (pattern + revcomp) queries/s	316877	q/s	[2.8455E+05..3.9131E+05]
+R	M14-1e7	(a) both / forward, count	1.79507	ratio	registered number: between 1.8 and 2.2
+R	M14-1e7	null forward'/forward	0.725383	ratio	
+R	M14-1e7	locate 8-mers forward only patterns/s	1.12137E+06	q/s	[6.7351E+05..1.1468E+06]
+R	M14-1e7	locate 8-mers both strands patterns/s	545749	q/s	
+R	M14-1e7	(b) both / forward, locate	2.05474	ratio	registered number: <= 2.2
+R	M14-1e7	answers: forward / both (checksums)	100000 / 100006	-	locate 6400000 / 12800000
+R	M14-1e7	(d) reverse complement of a 32-letter pattern by a table	28.4178	ns	[28.08..29.44] 2x10^6 per repeat, guard 861000000
+R	M14-1e7	(c) in-memory build of T (4 letters) s	0.733216	s	[0.72152..0.74941] 3 repeats
+R	M14-1e7	(c) in-memory build of T + '#' + revcomp(T) (5 letters, 2n + 1 symbols) s	1.58805	s	[1.5879..1.6001]
+R	M14-1e7	(c) time of the two-strand index over the one-strand index	2.16587	ratio	
+R	M14-1e7	(c) in-memory bytes per symbol of T: 10.0 (S1 gate), of the two-strand index per symbol of T	20	B/symbol	arithmetic: the arrays are n + 1 entries each, so 2n + 2 entries; RssAnon sampled after the builds: 924 / 922 MB
+# exit code 0
+# load average after the job 1.02 1.18 0.84
+# done
