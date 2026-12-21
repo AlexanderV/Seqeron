@@ -1,3 +1,5 @@
+using SuffixTree.Esa.Tests.TestSupport;
+
 namespace SuffixTree.Esa.Tests.S3.Wide;
 
 /// <summary>S3.3, registered row R3, first half: the closed forms of <see cref="PeriodicOracle"/> against the by-definition code and against the 64-bit walk over a real index, at n up to a few hundred, for the three families and queries of every kind.</summary>
@@ -45,7 +47,7 @@ public class WideLargeSelfTests
                     tm.Count(1, 1, definition.Count);
                     if (WideRun.Diff(definition, closed) is { } d) tm.Differ($"{t} {name} min {min}: {d}");
                     MemSummary s = PeriodicOracle.Summary(groups);
-                    if (s.Count != definition.Count || s.SumText != definition.Sum(m => (Int128)m.PositionInText) || s.SumQuery != definition.Sum(m => (Int128)m.PositionInQuery) || s.SumLength != definition.Sum(m => (Int128)m.Length)
+                    if (s.Count != definition.Count || s.SumText != definition.Aggregate((Int128)0, (a, m) => a + m.PositionInText) || s.SumQuery != definition.Aggregate((Int128)0, (a, m) => a + m.PositionInQuery) || s.SumLength != definition.Aggregate((Int128)0, (a, m) => a + m.Length)
                         || !s.First.SequenceEqual(definition.Take(16)) || !s.Last.SequenceEqual(definition.TakeLast(16)))
                         tm.Differ($"{t} {name} min {min}: the summary of the groups differs from the definition's list");
                 }
@@ -62,7 +64,7 @@ public class WideLargeSelfTests
                 foreach (LcsGroup e in ends)
                 {
                     var group = distinct.FirstOrDefault(g => g.PositionsInOther.Contains(e.Query));
-                    if (group.PositionsInText is null || group.PositionsInText.Count != e.Count || group.PositionsInText.Sum(p => (Int128)p) != e.SumText || group.PositionsInText.Min() != e.MinText || group.PositionsInText.Max() != e.MaxText)
+                    if (group.PositionsInText is null || group.PositionsInText.Count != e.Count || group.PositionsInText.Aggregate((Int128)0, (a, p) => a + p) != e.SumText || group.PositionsInText.Min() != e.MinText || group.PositionsInText.Max() != e.MaxText)
                         tl.Differ($"{t} {name}: the text positions of the end {e.Query}");
                 }
             }

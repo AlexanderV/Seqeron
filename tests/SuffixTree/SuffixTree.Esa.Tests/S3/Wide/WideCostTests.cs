@@ -1,3 +1,4 @@
+using ProductMatch = SuffixTree.Esa.StrandMatch;
 using System.Diagnostics;
 using System.Globalization;
 using SuffixTree.Esa.Tests.TestSupport;
@@ -23,7 +24,7 @@ internal struct StrandChecksumSink : IStrandMatchSink
     internal long Count;
     internal long Checksum;
 
-    public void Add(in StrandMatch match)
+    public void Add(in ProductMatch match)
     {
         Count++;
         Checksum += (match.TextStart * 31) + (match.QueryStart * 17) + match.Length;

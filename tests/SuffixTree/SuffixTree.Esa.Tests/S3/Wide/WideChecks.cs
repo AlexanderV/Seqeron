@@ -152,7 +152,7 @@ internal static class WideChecks
             catch (ArgumentException e) { refusal = e.Message; }
 
             try { s32 = kind == 0 ? tree.FindMaximalExactMatches(c.Query, c.MinLength, mode, alphabet) : tree.FindMaximalUniqueMatches(c.Query, c.MinLength, mode, alphabet, u); }
-            catch (ArgumentException e) { if (refusal is not null && e.Message != refusal) t.Differ($"{c} {om} {where}: the refusal differs from the S3.2 member's: {refusal} against {e.Message}"); }
+            catch (ArgumentException e) { if (refusal is not null && WithoutParameter(e.Message) != WithoutParameter(refusal)) t.Differ($"{c} {om} {where}: the refusal differs from the S3.2 member's: {refusal} against {e.Message}"); }
 
             t.Count(1, 1, (4L * (oracle?.Count ?? 0)) + 1);
             if ((oracle is null) != (product is null) || (product is null) != (s32 is null))
@@ -166,6 +166,13 @@ internal static class WideChecks
             if (!expected.SequenceEqual(Key(product!))) t.Differ($"{c} {om} kind {kind} {where}: {string.Join(' ', product!)} against the oracle {string.Join(' ', expected)}");
             if (!Key(s32!).SequenceEqual(Key(product!))) t.Differ($"{c} {om} kind {kind} {where}: the S3.2 member differs from the 64-bit one");
         }
+    }
+
+    /// <summary>The text of a refusal without the name of the parameter that the framework appends (the S3.2 member names its own parameter, the 64-bit one its own).</summary>
+    internal static string WithoutParameter(string message)
+    {
+        int at = message.IndexOf(" (Parameter", StringComparison.Ordinal);
+        return at < 0 ? message : message[..at];
     }
 
     /// <summary>The cases of one alphabet, as the strand tests of S3.2 draw them.</summary>

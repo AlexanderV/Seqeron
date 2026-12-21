@@ -1,4 +1,5 @@
 using System.Globalization;
+using SuffixTree.Esa.Tests.TestSupport;
 
 namespace SuffixTree.Esa.Tests.S3.Wide;
 

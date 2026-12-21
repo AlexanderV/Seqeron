@@ -3,11 +3,6 @@ namespace SuffixTree.Esa.Tests.S3.Wide;
 /// <summary>A navigator that presents every text position of an index shifted by a constant above 2^32 (a text position, a leaf, an occurrence), so that the default stage reaches the part of the engine that holds a text position wider than 32 bits.</summary>
 internal readonly struct ShiftedNavigator(NarrowWideNavigator inner, long shift) : IWideNavigator<EsaNode>
 {
-    private struct Collect(List<long> list) : ILeafVisitor
-    {
-        public readonly void Leaf(long position) => list.Add(position);
-    }
-
     public EsaNode Root => inner.Root;
 
     public EsaNode NullNode => inner.NullNode;
@@ -28,20 +23,16 @@ internal readonly struct ShiftedNavigator(NarrowWideNavigator inner, long shift)
 
     public void GetChildren(EsaNode node, List<EsaNode> children) => inner.GetChildren(node, children);
 
-    public void VisitLeaves<TVisitor>(EsaNode node, ref TVisitor visitor)
-        where TVisitor : struct, ILeafVisitor
-    {
-        var leaves = new List<long>();
-        var collect = new Collect(leaves);
-        inner.VisitLeaves(node, ref collect);
-        foreach (long p in leaves) visitor.Leaf(p + shift);
-    }
+    public long FirstLeafRank(EsaNode node) => inner.FirstLeafRank(node);
+
+    public long LastLeafRank(EsaNode node) => inner.LastLeafRank(node);
+
+    public long LeafAt(long rank) => inner.LeafAt(rank) + shift;
 
     public long FindAnyLeafPosition(EsaNode node) => inner.FindAnyLeafPosition(node) is var p && p >= 0 ? p + shift : p;
 
     public long OccurrenceOf(EsaNode node) => inner.OccurrenceOf(node) + shift;
 
-    public long LeafCount(EsaNode node) => inner.LeafCount(node);
 }
 
 /// <summary>

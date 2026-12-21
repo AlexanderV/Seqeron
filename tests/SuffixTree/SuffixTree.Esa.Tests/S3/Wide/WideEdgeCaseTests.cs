@@ -119,7 +119,7 @@ public class WideEdgeCaseTests
             var ours = Assert.Throws<ArgumentException>(() => tree.FindMaximalExactMatchesToList("ACGTX".AsSpan(), 3, mode, StrandAlphabet.Dna));
             var theirs = Assert.Throws<ArgumentException>(() => tree.FindMaximalExactMatches("ACGTX", 3, mode, StrandAlphabet.Dna));
             Assert.That(ours!.Message, Does.Contain("'X'").And.Contain("U+0058").And.Contain("index 4"));
-            Assert.That(ours.Message, Is.EqualTo(theirs!.Message));
+            Assert.That(WideChecks.WithoutParameter(ours.Message), Is.EqualTo(WideChecks.WithoutParameter(theirs!.Message)));
             var refused = new StrandListSink([]);
             Assert.Throws<ArgumentException>(() => { var s = new StrandListSink([]); tree.FindMaximalUniqueMatches("aCGT".AsSpan(), 2, mode, StrandAlphabet.Dna, MumUniqueness.Both, ref s); });
             Assert.That(refused.List, Is.Empty);

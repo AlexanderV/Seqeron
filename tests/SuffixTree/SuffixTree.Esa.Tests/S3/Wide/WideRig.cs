@@ -3,9 +3,11 @@ using SuffixTree.Esa.Tests.Large;
 namespace SuffixTree.Esa.Tests.S3.Wide;
 
 /// <summary>A sink that summarises the events of the longest-common-substring pass: per end, the count, the sum, the least and the greatest of the text positions that follow it.</summary>
-internal sealed class LcsSummarySink : ILcsSink
+internal readonly struct LcsSummarySink : ILcsSink
 {
     internal List<(long Query, long Length, long Announced, long Count, Int128 Sum, long Min, long Max)> Ends { get; } = [];
+
+    public LcsSummarySink() => Ends = [];
 
     public void QueryOccurrence(long queryPosition, long length, long textOccurrences) => Ends.Add((queryPosition, length, textOccurrences, 0, 0, long.MaxValue, long.MinValue));
 

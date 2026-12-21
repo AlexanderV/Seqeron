@@ -43,36 +43,59 @@ internal readonly struct LcsListSink(List<(long Query, long Length, long Announc
     public void TextOccurrence(long textPosition) => texts[^1].Add(textPosition);
 }
 
-/// <summary>A sink that counts and sums (what the matches at 2^31 symbols are compared by): the count, the sums of the three fields, the first and the last 16 matches.</summary>
-internal sealed class SummarySink : IMatchSink
+/// <summary>A sink that counts and sums (what the matches at 2^31 symbols are compared by): the count, the sums of the three fields, the first and the last 16 matches. A struct over a state object, so that it is a sink like the others.</summary>
+internal readonly struct SummarySink : IMatchSink
 {
-    private readonly Queue<WideMatch> _last = new();
+    private readonly State _state;
 
-    internal long Count { get; private set; }
+    public SummarySink() => _state = new State();
 
-    internal Int128 SumText { get; private set; }
+    internal long Count => _state.Count;
 
-    internal Int128 SumQuery { get; private set; }
+    internal Int128 SumText => _state.SumText;
 
-    internal Int128 SumLength { get; private set; }
+    internal Int128 SumQuery => _state.SumQuery;
 
-    internal List<WideMatch> First { get; } = [];
+    internal Int128 SumLength => _state.SumLength;
 
-    internal IReadOnlyCollection<WideMatch> Last => _last;
+    internal List<WideMatch> First => _state.First;
 
-    public void Add(long textPosition, long queryPosition, long length)
+    internal IReadOnlyCollection<WideMatch> Last => _state.Last;
+
+    public void Add(long textPosition, long queryPosition, long length) => _state.Add(textPosition, queryPosition, length);
+
+    public override string ToString() => _state.ToString();
+
+    private sealed class State
     {
-        Count++;
-        SumText += textPosition;
-        SumQuery += queryPosition;
-        SumLength += length;
-        var m = new WideMatch(textPosition, queryPosition, length);
-        if (First.Count < 16) First.Add(m);
-        _last.Enqueue(m);
-        if (_last.Count > 16) _last.Dequeue();
-    }
+        private readonly Queue<WideMatch> _last = new();
 
-    public override string ToString() => $"count={Count} sumText={SumText} sumQuery={SumQuery} sumLength={SumLength} first={string.Join(' ', First)} last={string.Join(' ', _last)}";
+        internal long Count { get; private set; }
+
+        internal Int128 SumText { get; private set; }
+
+        internal Int128 SumQuery { get; private set; }
+
+        internal Int128 SumLength { get; private set; }
+
+        internal List<WideMatch> First { get; } = [];
+
+        internal IReadOnlyCollection<WideMatch> Last => _last;
+
+        internal void Add(long textPosition, long queryPosition, long length)
+        {
+            Count++;
+            SumText += textPosition;
+            SumQuery += queryPosition;
+            SumLength += length;
+            var m = new WideMatch(textPosition, queryPosition, length);
+            if (First.Count < 16) First.Add(m);
+            _last.Enqueue(m);
+            if (_last.Count > 16) _last.Dequeue();
+        }
+
+        public override string ToString() => $"count={Count} sumText={SumText} sumQuery={SumQuery} sumLength={SumLength} first={string.Join(' ', First)} last={string.Join(' ', _last)}";
+    }
 }
 
 /// <summary>The glue of the tests of work package S3.3: the `int` code and the three instantiations of the 64-bit code behind one signature each, the stream, the streams of cases, the printed line of the registered rows (<c>S33-REPORT</c>).</summary>
