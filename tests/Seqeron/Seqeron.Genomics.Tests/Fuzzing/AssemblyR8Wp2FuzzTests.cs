@@ -92,7 +92,7 @@ public class AssemblyR8Wp2FuzzTests
             }
 
             SgaGraphResult res = null!;
-            var opt = new SgaGraphOptions(0.0, 10, Simplify: true, SmoothingRounds: rng.Next(0, 4));
+            var opt = new SgaGraphOptions(0.0, 10, Simplify: true, SmoothingRounds: rng.Next(0, 4), HashOrder: false);
             try { res = ProcessSgaStringGraph(vs, os, opt, rng.Next(2) == 0, true); }
             catch (InvalidOperationException) { continue; } // SGA assertion failure (e.g. an invalid coordinate)
             graphs++;
