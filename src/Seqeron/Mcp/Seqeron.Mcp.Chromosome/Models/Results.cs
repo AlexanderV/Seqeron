@@ -266,3 +266,7 @@ public record ShowCoordsToolResult(string Text, IReadOnlyList<ShowCoordsRowItem>
 
 /// <summary>Result of <c>show_aligns</c>: the stdout text and the stderr warnings.</summary>
 public record ShowAlignsToolResult(string Text, IReadOnlyList<string> Warnings);
+
+// ===== R20b: show-tiling =====
+/// <summary>Result of <c>show_tiling</c>: stdout text, the placed contigs in output order and the contents of the <c>-t</c> / <c>-u</c> / <c>-p</c> files.</summary>
+public record ShowTilingToolResult(string Text, IReadOnlyList<SourceGa.ShowTilingTile> Tiles, string ContigList, string Unusable, string? PseudoMolecule);

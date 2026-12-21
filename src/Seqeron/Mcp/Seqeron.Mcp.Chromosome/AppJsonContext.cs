@@ -114,6 +114,8 @@ namespace Seqeron.Mcp.Chromosome;
 [JsonSerializable(typeof(WindowMaskerCountsResult))]
 [JsonSerializable(typeof(ReferenceAlignmentsResult))]
 [JsonSerializable(typeof(ShowSnpsResult))]
+[JsonSerializable(typeof(ShowTilingToolResult))]
+[JsonSerializable(typeof(GenomeAssemblyAnalyzer.ShowTilingTile))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.SnpRecord))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.QuastMisassemblyEvent))]
 [JsonSerializable(typeof(BuscoScoreCutoff))]
