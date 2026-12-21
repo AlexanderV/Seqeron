@@ -138,8 +138,8 @@ public class CollectionTests
     [Test]
     public void TheReverseOffset_IsTheDocumentLengthMinusOffsetPlusLength()
     {
-        CollectionLayout c = CollectionsByDefinition.Build(["AACGTT", "GG", "CCCG"], '#');
-        Assert.That(Hits(CollectionsByDefinition.Hits(c, "ACG", OracleStrandMode.Both, OracleAlphabet.Dna)), Is.EqualTo("F(0,1/1) R(0,2/1) R(2,1/0)"));
+        CollectionLayout c = CollectionsByDefinition.Build(["AACGTT", "GG", "CGTA"], '#');
+        Assert.That(Hits(CollectionsByDefinition.Hits(c, "ACG", OracleStrandMode.Both, OracleAlphabet.Dna)), Is.EqualTo("F(0,1/1) R(0,2/1) R(2,0/1)"));
     }
 
     [Test]
