@@ -75,7 +75,7 @@ public class SequenceAssembler_SspaceReal_Tests
         foreach (var row in rows)
         {
             var c = Load(row);
-            var placements = PlaceReadPairs(c.Contigs, c.Pairs);
+            var placements = PlaceReadPairs(c.Contigs, c.Pairs, ReadPlacementOptions.Bowtie1Exact);
             var lengths = c.Contigs.Select(x => x.Length).ToList();
             foreach (var run in row.GetProperty("runs").EnumerateArray())
             {
@@ -86,11 +86,13 @@ public class SequenceAssembler_SspaceReal_Tests
                 var links = BuildScaffoldLinks(lengths, placements, c.Insert, 0, k, a, c.Orientation, z, c.Error);
                 var got = links.Select(Canon).OrderBy(x => x).ToList();
                 var exp = new List<((int, bool), (int, bool), int, int)>();
+                // -z drops the short contigs and SSPACE renumbers the remaining ones (tig1, tig2, ...) in input order.
+                var kept = Enumerable.Range(0, c.Contigs.Count).Where(i => c.Contigs[i].Length >= z).ToList();
                 if (ev is not null)
                     foreach (var sc in Evidence(ev))
                         for (int i = 0; i + 1 < sc.Count; i++)
                         {
-                            var l = new ScaffoldLink(sc[i].Contig, sc[i + 1].Contig, sc[i].Gap, sc[i].Reversed, sc[i + 1].Reversed, sc[i].Links);
+                            var l = new ScaffoldLink(kept[sc[i].Contig], kept[sc[i + 1].Contig], sc[i].Gap, sc[i].Reversed, sc[i + 1].Reversed, sc[i].Links);
                             exp.Add(Canon(l));
                         }
                 exp.Sort();
@@ -113,15 +115,16 @@ public class SequenceAssembler_SspaceReal_Tests
         foreach (var row in rows)
         {
             var c = Load(row);
-            var placements = PlaceReadPairs(c.Contigs, c.Pairs);
+            var placements = PlaceReadPairs(c.Contigs, c.Pairs, ReadPlacementOptions.Bowtie1Exact);
             var lengths = c.Contigs.Select(x => x.Length).ToList();
             foreach (var run in row.GetProperty("runs").EnumerateArray())
             {
                 var o = run.GetProperty("options");
                 if (run.GetProperty("scaffolds").ValueKind == JsonValueKind.Null) continue;
                 var links = BuildScaffoldLinks(lengths, placements, c.Insert, 0, o.GetProperty("k").GetInt32(), o.GetProperty("a").GetDouble(), c.Orientation, o.GetProperty("z").GetInt32(), c.Error);
-                // -z removes the short contigs from the scaffolding, SSPACE still reports them as singleton scaffolds.
-                var got = Scaffold(c.Contigs, links, unknownGapLength: 1).Select(Canonical).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                // -z removes the short contigs from the output altogether (the port reports every contig, a short one as a singleton scaffold).
+                int z = o.GetProperty("z").GetInt32();
+                var got = Scaffold(c.Contigs, links, sspaceMinOverlap: 15).Where(x => x.Length >= z).Select(Canonical).OrderBy(x => x, StringComparer.Ordinal).ToList();
                 var exp = run.GetProperty("scaffolds").EnumerateArray().Select(s => Canonical(s[1].GetString()!)).OrderBy(x => x, StringComparer.Ordinal).ToList();
                 runs++;
                 if (!got.SequenceEqual(exp))
@@ -129,5 +132,20 @@ public class SequenceAssembler_SspaceReal_Tests
             }
         }
         Assert.That(mismatches, Is.Empty, $"{mismatches.Count}/{runs} differ:\n" + string.Join("\n", mismatches.Take(10)));
+    }
+
+    /// <summary>
+    /// The documented deviation (ASSEMBLY-SCAFFOLD-001): the Bowtie 2 end-to-end placement counts pairs whose reads match with mismatches, SSPACE (Bowtie 1 <c>-v 0 -m 1</c>) does not.
+    /// Measured on the first case of the corpus (real: 42 links, gap 128; Bowtie 2 model: 44 links, gap 129).
+    /// </summary>
+    [Test]
+    public void BuildScaffoldLinksFromPairs_DefaultBowtie2Placement_CountsMorePairsThanSspace_OnCase0()
+    {
+        var row = OracleData.ReadRows("sspace_real_oracle.jsonl")[0];
+        var c = Load(row);
+        var viaDefault = BuildScaffoldLinksFromPairs(c.Contigs, c.Pairs, c.Insert, 0, 5, 0.7, c.Orientation, 0, c.Error);
+        var viaExact = BuildScaffoldLinks(c.Contigs.Select(x => x.Length).ToList(), PlaceReadPairs(c.Contigs, c.Pairs, ReadPlacementOptions.Bowtie1Exact), c.Insert, 0, 5, 0.7, c.Orientation, 0, c.Error);
+        Assert.That(viaExact.Single().Weight, Is.EqualTo(42));
+        Assert.That(viaDefault.Single().Weight, Is.GreaterThan(42));
     }
 }

@@ -808,7 +808,8 @@ public class AlignmentTools
         [Description("Minimum identity matches/columns of the gapped overlap alignment (ABySS minIdentity, default 0.9).")] double minAlignedIdentity = 0.9,
         [Description("Huson et al. 2002 §6 combinatorial constraints (default false): when a link with stdDev > 0 guides the merge of two paths, the placement of the active path is chosen within the 3σ window of the guide's distance so that unselected mate-edges to the target path (active contig before/after contig X, Fig. 4 a-b) and mate-edge pairs through a third path (Fig. 4 c-d; orientation parity checked) are satisfied; the guide's exact distance wins ties and when there is no constraint.")] bool combinatorialConstraints = false,
         [Description("ABySS MergeContigs: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case n, remove that character and retry (default true).")] bool chompTrailingN = true,
-        [Description("k-mer size of an ABySS assembly (>= 2). When given, every join is spelled exactly as ABySS 2.3.7 MergeContigs spells the path 'A mN B' with m = gap + k - 1: the next contig is merged over a k-1 window (createConsensus, chomp-n retry, alignOverlap fallback, else one n); the bases of the next contig that overlap the lower-case ambiguous node come out lower case; a gap below -(k-1) uses unknownGapLength; paths are read in the direction of their links. Default null = the generic -d window collapse.")] int? abyssKmer = null)
+        [Description("k-mer size of an ABySS assembly (>= 2). When given, every join is spelled exactly as ABySS 2.3.7 MergeContigs spells the path 'A mN B' with m = gap + k - 1: the next contig is merged over a k-1 window (createConsensus, chomp-n retry, alignOverlap fallback, else one n); the bases of the next contig that overlap the lower-case ambiguous node come out lower case; a gap below -(k-1) uses unknownGapLength; paths are read in the direction of their links. Default null = the generic -d window collapse.")] int? abyssKmer = null,
+        [Description("SSPACE -n minimum overlap (>= 1; the tool's default is 15). When given, every join is spelled as SSPACE-Basic's mergeContigs: a positive estimate is that many N; for an estimate <= 0 the number is ignored and the last 50 bases of the previous contig are searched in the first 50 bases of the next one (shortened from the left down to this many bases, then up to ten times from the right); a hit within the first ten bases merges the contigs on it (overlap in lower case), otherwise one n joins them. Cannot be combined with abyssKmer. Default null = the generic -d window collapse.")] int? sspaceMinOverlap = null)
     {
         if (unknownGapLength < 1)
             throw new ArgumentOutOfRangeException(nameof(unknownGapLength), unknownGapLength, "unknownGapLength must be >= 1.");
@@ -827,7 +828,7 @@ public class AlignmentTools
 
         var scaffolds = global::Seqeron.Genomics.Alignment.SequenceAssembler.Scaffold(
             contigs, srcLinks, gapCharacter[0], unknownGapLength, transitiveReduction,
-            alignOverlaps, minAlignedOverlap, minAlignedIdentity, combinatorialConstraints, chompTrailingN, abyssKmer);
+            alignOverlaps, minAlignedOverlap, minAlignedIdentity, combinatorialConstraints, chompTrailingN, abyssKmer, sspaceMinOverlap);
 
         var arr = new string[scaffolds.Count];
         for (int i = 0; i < scaffolds.Count; i++)

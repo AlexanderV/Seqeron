@@ -112,4 +112,31 @@ public class AbyssToolsTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.AbyssContiguityStats(seqs, comments: new string?[] { null }));
         Assert.Throws<ArgumentException>(() => AlignmentTools.AbyssContiguityStats(null!));
     }
+
+    [Test]
+    public void ScaffoldContigs_AbyssKmer_SpellsTheNegativeGapLikeMergeContigs()
+    {
+        // contigs overlap by 5 bases; path "A 15N B" with k = 21 (m = gap + k - 1 = 15): the 15 bases of B that overlapped the ambiguous node come out lower case.
+        string genome = "ACGTTGCAAGCTTAGGCATCGATTCGGATCCATGCAATGGCTAGCTTACGGATCAAGCTTGCCGATAC";
+        string a = genome[..40], b = genome[35..];
+        var link = new ContigLinkInput(0, 1, -5);
+        var r = AlignmentTools.ScaffoldContigs(new[] { a, b }, new[] { link }, "N", 1, abyssKmer: 21);
+        Assert.That(r.Scaffolds, Has.Length.EqualTo(1));
+        Assert.That(r.Scaffolds[0].ToUpperInvariant(), Is.EqualTo(genome));
+        Assert.That(r.Scaffolds[0][35..40], Is.EqualTo(genome[35..40]));
+        Assert.That(r.Scaffolds[0][40..55], Is.EqualTo(genome[40..55].ToLowerInvariant()));
+        Assert.That(r.Scaffolds[0][55..], Is.EqualTo(genome[55..]));
+    }
+
+    [Test]
+    public void ScaffoldContigs_SspaceMinOverlap_MergesOnTheFoundOverlap_AndRejectsBothRules()
+    {
+        string genome = "ACGTTGCAAGCTTAGGCATCGATTCGGATCCATGCAATGGCTAGCTTACGGATCAAGCTTGCCGATAC";
+        string a = genome[..40], b = genome[20..];                    // 20 bases overlap, the estimate (-3) is ignored by SSPACE
+        var link = new ContigLinkInput(0, 1, -3);
+        var r = AlignmentTools.ScaffoldContigs(new[] { a, b }, new[] { link }, "N", 1, sspaceMinOverlap: 15);
+        Assert.That(r.Scaffolds[0].ToUpperInvariant(), Is.EqualTo(genome));
+        Assert.That(r.Scaffolds[0][20..40], Is.EqualTo(genome[20..40].ToLowerInvariant()));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.ScaffoldContigs(new[] { a, b }, new[] { link }, "N", 1, abyssKmer: 21, sspaceMinOverlap: 15));
+    }
 }

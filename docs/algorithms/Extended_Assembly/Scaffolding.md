@@ -383,3 +383,29 @@ strictly better in 323). Implemented since R2-WP7 (A19-16 c): ABySS's retry afte
 (`do { ao = tail(seq); o = createConsensus(ao, bo); if (o) merge } while (chomp(seq, 'n'))`; the chomped characters stay removed;
 `Scaffold(..., chompTrailingN = true)`, MCP `scaffold_contigs.chompTrailingN`; oracle `scaffold_chomp_oracle.py`, 240 cases). Not implemented:
 ambiguity codes beyond the 15 IUPAC DNA codes.
+
+### 5.10 ABySS 2.3.7 real-binary parity (R16-WP7, A23-4)
+
+Oracle: the apt `abyss` 2.3.7 binaries (`DistanceEst`, `abyss-fixmate`, `abyss-scaffold`, `MergeContigs`, `abyss-fac`) run on generated genomes,
+contigs and bwa / bowtie2 mapped pairs; the C# output equals the real stdout / merged sequence byte for byte on every frozen run (88 + 600 + 400 + chain
+layouts; corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz`, oracles `tools/review/oracles/B10/abyss_*_real_oracle.py`; Evidence R16-WP7).
+
+- **DistanceEst** (`SequenceAssembler.EstimateAbyssDistances`, `FormatAbyssDistances`; MCP `abyss_distance_est`): ABySS does not use the GapEst / BESST model of §5.5
+  (that stays `EstimateGapSize`). It cleans the library histogram (negate for reverse-forward, drop negative sizes, noise, outliers beyond Q1 − 20 IQR / Q3 + 20 IQR and
+  the outer 0.01%), builds the empirical PMF (count / n, floor 1 / n), and for every seed contig (≥ `-s`) and neighbour estimates the distance from the de-duplicated
+  provisional fragments by the maximum of a Hann-smoothed log-likelihood Σ n·log f(x + θ) − N·log c(θ) (c = Σ f(i)·w(i − θ), w the triangle-with-flat-top window of the
+  two contig lengths, integer θ, `-l` shortening the contigs by l − 1 and forward-reverse fragments by 2(l − 1)) or by the population-minus-sample mean / median.
+  Pairs are the samples that fit the PMF, the standard deviation is σ/√pairs; an alignment shorter than `-l` counts as unmapped; forcing the orientation opposite to
+  the library empties the histogram and leaves only the seed lines, as the original does.
+- **abyss-fac** (`CalculateAbyssContiguity`, `FormatAbyssContiguity`; MCP `abyss_contiguity_stats`): ACGT-only lengths, `-s` filter, N50 = smallest length whose *ascending*
+  cumulative length reaches ceil(½·sum) in single precision (so {10, 5, 5} gives 5 where QUAST's `CalculateStats` gives 10), L50 counts ties, N75 / N25, E-size, NG50 / LG50,
+  `--trim-masked`, `--count-ambig`, the chastity filter and the `12.7e6` engineering notation.
+- **MergeContigs** (`Scaffold(…, abyssKmer: k)`; MCP `scaffold_contigs.abyssKmer`): the path `A mN B` with m = gap + k − 1 is spelled exactly as the original does: the ambiguous
+  node (`n` when m < k, `N` otherwise) and a k − 1 base window merged by `createConsensus` (lower case marks the bases that overlapped the `n` node, so a negative or zero
+  gap lower-cases bases of the next contig), the chomp-`n` retry that first eats the ambiguous node, then `alignOverlap` (a literal port of `smith_waterman.cpp` including its
+  non-Gotoh back-pointer gap extension and libstdc++'s `std::sort` order of equal scores) and finally `n` + the contig; the reverse complement keeps the case. The generic
+  `Scaffold` (no `abyssKmer`) keeps collapsing a −d window with the exact-optimum `OverlapAlignment` (AGP-style output); the real run shows it agrees with ABySS only when the
+  window agrees exactly and differs in case, in the chomp expansion (ABySS shifts the k − 1 window across the ambiguous node) and in ties of the overlap alignment.
+- **abyss-scaffold**: on chain layouts `DistanceEst → abyss-scaffold → MergeContigs` equals the port DistanceEst → links → `Scaffold(abyssKmer)`; learned rules: path N count =
+  max(d, `--min-gap` (50)) + k − 1, a distance below −(k − 1) is dropped by abyss-scaffold, a gap of 0 prints no N and lower-cases the first k − 1 bases of the next contig.
+  Branching graphs (`--complex`, `--SS`, `-n A-B:S`) and `PathOverlap` / `PathConsensus` / `MergePaths` are not yet compared with the real binaries.
