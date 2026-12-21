@@ -4,7 +4,7 @@
 # median over the processes of the ratios with their min and max (aggregate_cost.py). Needs SEQERON_BENCH_DIR with data/dna_10m.txt and data/dna_100m.txt, and a built test project.
 #   usage: run_cost.sh <results dir> [processes (default 3)]
 set -u
-export PATH="$PATH:${DOTNET_ROOT:-/root/.dotnet}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_gcServer=0
+export PATH="$PATH:${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_gcServer=0
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../../../../../.." && pwd)
 OUT=${1:?results dir}; N=${2:-3}

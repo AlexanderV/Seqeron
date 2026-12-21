@@ -4,7 +4,7 @@
 # open the existing container (the figures of the row). Needs SEQERON_BENCH_DIR with data/dna_100m.txt, a built test project and about 2 GB of disk for the container.
 #   usage: run_memory.sh <results dir> <container path> [processes after the build (default 3)]
 set -u
-export PATH="$PATH:${DOTNET_ROOT:-/root/.dotnet}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_gcServer=0
+export PATH="$PATH:${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_gcServer=0
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../../../../../.." && pwd)
 OUT=${1:?results dir}; export S32_CONTAINER_1E8=${2:?container path}; N=${3:-3}
