@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.FindSimilarMiRnas",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2679",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3879",
   "description": "Find miRNAs in a database whose seed region is within `maxMismatches` Hamming distance of a query miRNA.",
   "inputSchema": {
     "type": "object",

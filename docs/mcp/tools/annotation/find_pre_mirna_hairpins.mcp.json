@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.FindPreMiRnaHairpins",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2549",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2523",
   "description": "Identify pre-miRNA hairpin candidates: default MFE-fold detection (Turner 2004; all windows from one banded fill, MFEI screen before traceback) or the optional consecutive-pairing screen (useConsecutiveScreen=true).",
   "inputSchema": {
     "type": "object",

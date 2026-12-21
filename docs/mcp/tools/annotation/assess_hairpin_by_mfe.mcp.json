@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.AssessHairpinByMfe",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2834",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2802",
   "description": "Assess one candidate as a pre-miRNA hairpin from its real MFE fold: single hairpin, >= 16 bp, 3-25 nt loop, MFEI >= 0.85.",
   "inputSchema": {
     "type": "object",

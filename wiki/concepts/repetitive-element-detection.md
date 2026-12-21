@@ -20,9 +20,9 @@ sources:
   - docs/algorithms/RnaStructure/Inverted_Repeats.md
   - docs/Validation/reports/GENOMIC-REPEAT-001.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8b85d3b5496273e86f3be2eef7f720a6ce7a257b
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-09
-updated: 2026-11-25
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
@@ -269,3 +269,5 @@ contained those letters; RepeatMasker instead screens the query *for* library el
 - IR arms are exact reverse complements (within `k` mismatches for imperfect IRs).
 - Reported spans are half-open `[start, end)` (the worked example `ATTCGATTCGATTCG` → unit
   `ATTCG`, 3 copies, span `[0, 15)`).
+
+See also [[repeat-library-annotation]] for annotation against a user-supplied Dfam / RepeatMasker library (F69; nothing embedded or downloaded).

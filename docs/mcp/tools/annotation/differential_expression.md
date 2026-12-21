@@ -21,7 +21,7 @@ Regulation is **Upregulated** (positive log2FC), **Downregulated** (negative), o
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L254](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L254)
+- Source: [TranscriptomeAnalyzer.cs#L249](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L249)
 
 ## Input Schema
 

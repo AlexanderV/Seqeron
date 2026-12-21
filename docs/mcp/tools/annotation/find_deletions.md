@@ -21,7 +21,7 @@ reference `position`, and `type` `Deletion`. Substitutions and insertions are fi
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L161](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L161)
+- Source: [VariantCaller.cs#L196](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L196)
 
 ## Input Schema
 

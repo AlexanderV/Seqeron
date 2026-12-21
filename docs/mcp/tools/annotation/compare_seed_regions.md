@@ -21,7 +21,7 @@ predicted to regulate an overlapping set of targets (a seed family).
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L124](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L124)
+- Source: [MiRnaAnalyzer.cs#L175](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L175)
 
 ## Input Schema
 

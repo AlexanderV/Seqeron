@@ -9,7 +9,7 @@ sources:
   - docs/Evidence/ANNOT-REPEATLIB-001-Evidence.md
   - tests/TestSpecs/ANNOT-REPEATLIB-001.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8c6d9381dc2f1b6fcfe25a17942d85177eb39e3f
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-12-21
 updated: 2026-12-21
 ---

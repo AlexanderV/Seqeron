@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.AnalyzeDifferentialExpression",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L254",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L249",
   "description": "Run a simple two-group differential-expression analysis using log2 fold change, t-test p-values, and Benjamini–Hochberg FDR correction.",
   "inputSchema": {
     "type": "object",

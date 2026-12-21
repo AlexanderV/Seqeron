@@ -22,7 +22,7 @@ sequences yield no variants.
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L27](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L27)
+- Source: [VariantCaller.cs#L40](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L40)
 
 ## Input Schema
 

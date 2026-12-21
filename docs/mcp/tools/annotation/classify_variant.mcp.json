@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.ClassifyVariant",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L196",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L192",
   "description": "Classify a (ref, alt) allele pair as SNV / Insertion / Deletion / MNV / Indel / Complex.",
   "inputSchema": {
     "type": "object",

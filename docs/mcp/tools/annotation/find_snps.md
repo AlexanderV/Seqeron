@@ -21,7 +21,7 @@ and the corresponding `queryPosition`. Identical sequences yield no SNPs.
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L117](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L117)
+- Source: [VariantCaller.cs#L147](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L147)
 
 ## Input Schema
 

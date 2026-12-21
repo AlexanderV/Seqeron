@@ -20,7 +20,7 @@ changes **IncreasedSkipping**; each event also carries the condition-2 PSI as it
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L974](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L974)
+- Source: [TranscriptomeAnalyzer.cs#L972](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L972)
 
 ## Input Schema
 

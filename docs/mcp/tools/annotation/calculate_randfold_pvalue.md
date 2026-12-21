@@ -20,7 +20,7 @@ randfold dinucleotide mode (`randfold -d`; Bonnet, Wuyts, Rouzé & Van de Peer 2
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3707](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3707)
+- Source: [MiRnaAnalyzer.cs#L3597](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3597)
 
 ## Input Schema
 
