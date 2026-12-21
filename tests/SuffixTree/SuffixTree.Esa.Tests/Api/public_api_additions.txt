@@ -8,6 +8,8 @@
 [SuffixTree.Esa] C SuffixTree.Esa.EsaBuildOptions()
 [SuffixTree.Esa] C SuffixTree.Esa.EsaBuildProgress(SuffixTree.Esa.EsaBuildPhase Phase, System.Double Fraction, System.TimeSpan Elapsed)
 [SuffixTree.Esa] C SuffixTree.Esa.FastaOptions()
+[SuffixTree.Esa] C SuffixTree.Esa.StrandHit(SuffixTree.Esa.Strand Strand, System.Int64 TextStart, System.Int32 Length, System.Int64 StrandStart)
+[SuffixTree.Esa] C SuffixTree.Esa.StrandMatch(SuffixTree.Esa.Strand Strand, System.Int64 TextStart, System.Int64 QueryStart, System.Int32 Length, System.Int64 ForwardQueryStart)
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Bwt : SuffixTree.Esa.EsaBuildPhase = 6 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Checksums : SuffixTree.Esa.EsaBuildPhase = 9 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Create : SuffixTree.Esa.EsaBuildPhase = 1 const
@@ -38,6 +40,13 @@
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxUkkonenText : System.Int64 = 1073741823 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.PackHeapLimit : System.Int64 = 268435456 const
 [SuffixTree.Esa] F SuffixTree.Esa.PackedDnaText.MaxLetters : System.Int32 = 8 const
+[SuffixTree.Esa] F SuffixTree.Esa.Strand.Forward : SuffixTree.Esa.Strand = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.Strand.Reverse : SuffixTree.Esa.Strand = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.Strand.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.StrandMode.Both : SuffixTree.Esa.StrandMode = 2 const
+[SuffixTree.Esa] F SuffixTree.Esa.StrandMode.Forward : SuffixTree.Esa.StrandMode = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.StrandMode.Reverse : SuffixTree.Esa.StrandMode = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.StrandMode.value__ : System.Int32
 [SuffixTree.Esa] I SuffixTree.Esa.EsaBuildOptions : System.IEquatable`1[SuffixTree.Esa.EsaBuildOptions]
 [SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.IComparable
 [SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.IConvertible
@@ -59,6 +68,16 @@
 [SuffixTree.Esa] I SuffixTree.Esa.FastaRecords : System.IFormattable
 [SuffixTree.Esa] I SuffixTree.Esa.FastaRecords : System.ISpanFormattable
 [SuffixTree.Esa] I SuffixTree.Esa.PackedDnaText : System.IDisposable
+[SuffixTree.Esa] I SuffixTree.Esa.Strand : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.Strand : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.Strand : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.Strand : System.ISpanFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.StrandHit : System.IEquatable`1[SuffixTree.Esa.StrandHit]
+[SuffixTree.Esa] I SuffixTree.Esa.StrandMatch : System.IEquatable`1[SuffixTree.Esa.StrandMatch]
+[SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.ISpanFormattable
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.<Clone>$() : SuffixTree.Esa.EsaBuildOptions
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.Equals(SuffixTree.Esa.EsaBuildOptions other) : System.Boolean
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.Equals(System.Object obj) : System.Boolean virtual
@@ -97,6 +116,27 @@
 [SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.OpenContainer(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.PackedDnaText static
 [SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Pack(System.ReadOnlySpan`1[System.Byte] text) : SuffixTree.Esa.PackedDnaText static
 [SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Pack(System.ReadOnlySpan`1[System.Char] text) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.StrandAlphabet.Complement(System.Char letter) : System.Char
+[SuffixTree.Esa] M SuffixTree.Esa.StrandAlphabet.Create(System.Collections.Generic.IReadOnlyDictionary`2[System.Char,System.Char] complements, System.String name = null) : SuffixTree.Esa.StrandAlphabet static
+[SuffixTree.Esa] M SuffixTree.Esa.StrandAlphabet.ReverseComplement(System.ReadOnlySpan`1[System.Char] source, System.Span`1[System.Char] destination) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.StrandAlphabet.ReverseComplement(System.String s) : System.String
+[SuffixTree.Esa] M SuffixTree.Esa.StrandAlphabet.TryComplement(System.Char letter, out System.Char complement) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.StrandAlphabet.TryReverseComplement(System.ReadOnlySpan`1[System.Char] source, System.Span`1[System.Char] destination) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.StrandHit.Deconstruct(out SuffixTree.Esa.Strand Strand, out System.Int64 TextStart, out System.Int32 Length, out System.Int64 StrandStart) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.StrandHit.Equals(SuffixTree.Esa.StrandHit other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.StrandHit.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.StrandHit.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.StrandHit.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.StrandMatch.Deconstruct(out SuffixTree.Esa.Strand Strand, out System.Int64 TextStart, out System.Int64 QueryStart, out System.Int32 Length, out System.Int64 ForwardQueryStart) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.StrandMatch.Equals(SuffixTree.Esa.StrandMatch other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.StrandMatch.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.StrandMatch.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.StrandMatch.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.StrandSearch.Exists(SuffixTree.Indexing.ISuffixIndexSearch index, System.ReadOnlySpan`1[System.Char] pattern, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet) : System.Boolean static
+[SuffixTree.Esa] M SuffixTree.Esa.StrandSearch.FindMaximalExactMatches(SuffixTree.ISuffixTreeAnalysis tree, System.String query, System.Int32 minLength, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet) : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.StrandMatch] static
+[SuffixTree.Esa] M SuffixTree.Esa.StrandSearch.FindMaximalUniqueMatches(SuffixTree.ISuffixTreeAnalysis tree, System.String query, System.Int32 minLength, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.StrandMatch] static
+[SuffixTree.Esa] M SuffixTree.Esa.StrandSearch.Locate(SuffixTree.Indexing.ISuffixIndexSearch index, System.ReadOnlySpan`1[System.Char] pattern, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet, System.Int64 skip, System.Span`1[SuffixTree.Esa.StrandHit] hits) : System.Int32 static
+[SuffixTree.Esa] M SuffixTree.Esa.StrandSearch.LongCount(SuffixTree.Indexing.ISuffixIndexSearch index, System.ReadOnlySpan`1[System.Char] pattern, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet) : System.Int64 static
 [SuffixTree.Esa] M SuffixTree.Esa.SuffixIndexFactory.OpenIndex(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.EsaSuffixTree static
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.ChildCodec : System.Nullable`1[SuffixTree.Esa.EsaChildCodec] { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.Fsync : System.Boolean { get init }
@@ -153,6 +193,18 @@
 [SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Item(System.Int64 index) : System.Char { get }
 [SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Length : System.Int64 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Letters : System.ReadOnlySpan`1[System.Char] { get }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandAlphabet.Dna : SuffixTree.Esa.StrandAlphabet { get } static
+[SuffixTree.Esa] P SuffixTree.Esa.StrandAlphabet.Name : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandAlphabet.Rna : SuffixTree.Esa.StrandAlphabet { get } static
+[SuffixTree.Esa] P SuffixTree.Esa.StrandHit.Length : System.Int32 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandHit.Strand : SuffixTree.Esa.Strand { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandHit.StrandStart : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandHit.TextStart : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandMatch.ForwardQueryStart : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandMatch.Length : System.Int32 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandMatch.QueryStart : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandMatch.Strand : SuffixTree.Esa.Strand { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.StrandMatch.TextStart : System.Int64 { get init }
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildOptions : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildPhase : enum
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildProgress : struct readonly
@@ -168,3 +220,9 @@
 [SuffixTree.Esa] T SuffixTree.Esa.IndexLimit : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.IndexLimits : class static
 [SuffixTree.Esa] T SuffixTree.Esa.PackedDnaText : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.Strand : enum
+[SuffixTree.Esa] T SuffixTree.Esa.StrandAlphabet : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.StrandHit : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.StrandMatch : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.StrandMode : enum
+[SuffixTree.Esa] T SuffixTree.Esa.StrandSearch : class static

@@ -88,9 +88,9 @@ public class StrandCostTests
         long sf = 0, sb = 0;
         for (int round = -WarmUp; round < Rounds; round++)
         {
-            double a = Seconds(() => { long s = 0; foreach (char[] p in p20) s += tree.LongCount(p); sf = s; });
-            double b = Seconds(() => { long s = 0; foreach (char[] p in p20) s += tree.LongCount(p, StrandMode.Both, dna); sb = s; });
-            double a2 = Seconds(() => { long s = 0; foreach (char[] p in p20) s += tree.LongCount(p); sf = s; });
+            double a = Seconds(() => { long s = 0; foreach (char[] p in p20) { s += tree.LongCount(p); } sf = s; });
+            double b = Seconds(() => { long s = 0; foreach (char[] p in p20) { s += tree.LongCount(p, StrandMode.Both, dna); } sb = s; });
+            double a2 = Seconds(() => { long s = 0; foreach (char[] p in p20) { s += tree.LongCount(p); } sf = s; });
             double c = Seconds(() => { long s = 0; foreach (char[] p in p8) s += tree.Locate(p, 0, page); });
             double d = Seconds(() => { long s = 0; foreach (char[] p in p8) s += tree.Locate(p, StrandMode.Both, dna, 0, hits); });
             double c2 = Seconds(() => { long s = 0; foreach (char[] p in p8) s += tree.Locate(p, 0, page); });

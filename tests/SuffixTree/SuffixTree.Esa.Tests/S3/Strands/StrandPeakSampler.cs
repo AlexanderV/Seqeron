@@ -11,6 +11,7 @@ internal sealed class PeakSampler : IDisposable
     private readonly Thread _thread;
     private readonly Lock _gate = new();
     private volatile bool _running;
+    private volatile bool _disposed;
     private double _peakMb = -1;
     private long _samples;
 
@@ -38,7 +39,7 @@ internal sealed class PeakSampler : IDisposable
 
     private void Loop()
     {
-        while (true)
+        while (!_disposed)
         {
             if (_running)
             {
@@ -75,5 +76,9 @@ internal sealed class PeakSampler : IDisposable
         }
     }
 
-    public void Dispose() => _running = false;
+    public void Dispose()
+    {
+        _running = false;
+        _disposed = true;
+    }
 }
