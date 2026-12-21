@@ -19,7 +19,7 @@ primary determinant of miRNA target specificity (Bartel 2009). The sequence must
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L96](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L96)
+- Source: [MiRnaAnalyzer.cs#L134](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L134)
 
 ## Input Schema
 

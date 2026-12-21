@@ -55,9 +55,15 @@ public static class CollectionsTwin
         return false;
     }
 
-    /// <summary>The hits by a scan of the separated text, each position mapped by the binary search.</summary>
+    /// <summary>The twin of the validity of <c>PositionOf</c>: an offset is a letter of the document exactly when the binary search over the starts maps <c>start + offset</c> back to (document, offset).</summary>
+    public static bool IsLetterOfDocument(long[] starts, int[] lengths, int document, long offset)
+        => document >= 0 && document < starts.Length && offset >= 0 && TryDocumentOfByBinarySearch(starts, lengths, starts[document] + offset, out int d, out long o) && d == document && o == offset;
+
+    /// <summary>The hits by a scan of the separated text, each position mapped by the binary search; an empty pattern and a pattern that holds the separator are refused.</summary>
     public static IReadOnlyList<DocHit> HitsByTheSeparatedText(CollectionLayout layout, string pattern, OracleStrandMode mode, OracleAlphabet alphabet)
     {
+        if (pattern.Length == 0) throw new ArgumentException("The pattern is empty.", nameof(pattern));
+        if (layout.Separator is { } separator && pattern.Contains(separator)) throw new ArgumentException($"The pattern holds the separator letter '{separator}'.", nameof(pattern));
         bool rna = alphabet.Name == "Rna";
         string text = string.Join(layout.Separator is { } s ? s.ToString() : string.Empty, layout.Documents);
         long[] starts = Starts(layout.Documents, layout.Separator);

@@ -155,4 +155,59 @@ public class AbyssToolsTests
         Assert.That(r.Links[0].GapSize, Is.InRange(95, 105));
         Assert.Throws<ArgumentException>(() => AlignmentTools.BuildScaffoldLinksFromPairs(contigs, pairs, 400, 0, 5, 0.7, "FR", 0, 0.25, placement: "bowtie9"));
     }
+
+    [Test]
+    public void AbyssFixMate_Binding_MatchesRealAbyssFixmate()
+    {
+        // real abyss-fixmate -h h -s same in.sam: histogram "347 1", same file = the proper pair with the 3S47M reverse read
+        var r = AlignmentTools.AbyssFixMate(new[]
+        {
+            "@SQ\tSN:c1\tLN:1000", "@SQ\tSN:c2\tLN:900",
+            "q1/1\t0\tc1\t100\t30\t50M\t*\t0\t0\tACGTACGTAC\tIIIIIIIIII\tNM:i:0", "q1/2\t16\tc1\t400\t40\t3S47M\t*\t0\t0\tACGTACGTAC\tIIIIIIIIII",
+            "q2/1\t0\tc1\t100\t30\t50M\t*\t0\t0\tAC\tII", "q2/2\t16\tc2\t300\t20\t50M\t*\t0\t0\tAC\tII",
+            "q3/1\t4\t*\t0\t0\t*\t*\t0\t0\tAC\tII", "q3/2\t0\tc2\t10\t20\t50M\t*\t0\t0\tAC\tII",
+        });
+        Assert.That(r.HistogramText, Is.EqualTo("347\t1\n"));
+        Assert.That(r.Output, Is.EqualTo(new[] { "@SQ\tSN:c1\tLN:1000", "@SQ\tSN:c2\tLN:900", "*\t97\tc1\t100\t20\t50M\tc2\t300\t250\t*\t*", "*\t145\tc2\t300\t20\t50M\tc1\t100\t-250\t*\t*" }));
+        Assert.That(r.Same, Is.EqualTo(new[] { "@SQ\tSN:c1\tLN:1000", "@SQ\tSN:c2\tLN:900", "*\t99\tc1\t100\t30\t50M\t=\t400\t347\t*\t*", "*\t147\tc1\t400\t40\t3S47M\t=\t100\t-347\t*\t*" }));
+        Assert.That((r.Stats.Singleton, r.Stats.Fr, r.Stats.Different, r.Stats.Total), Is.EqualTo((1, 1, 1, 3)));
+        Assert.That(r.Error, Is.Null);
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AbyssFixMate(null!));
+    }
+
+    [Test]
+    public void SspaceScaffold_Binding_ExtendsAndScaffoldsLikeRunSspace_AndRejectsBadInput()
+    {
+        var rng = new Random(5);
+        string g = new(Enumerable.Range(0, 1800).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        string Rc(string x) => new(x.Reverse().Select(c => "TGCA"["ACGT".IndexOf(c)]).ToArray());
+        var contigs = new[] { g[..600], g[640..1300] };
+        var pairs = Enumerable.Range(0, 160).Select(i => { string f = g.Substring(rng.Next(0, 1400), 300); return new ReadPairDto(f[..80], Rc(f)[..80]); }).ToArray();
+        var lib = new SspaceLibraryDto("lib1", pairs, 300, 0.25);
+        var r = AlignmentTools.SspaceScaffold(contigs, new[] { lib }, extend: true, extensionMinOverlap: 20, extensionMinReads: 3, minLinks: 2);
+        Assert.That(r.ExtendedContigs, Has.Length.EqualTo(2));
+        Assert.That(r.ExtendedContigs![0].Extended, Is.True);
+        Assert.That(r.ExtendedContigs[0].Header, Does.StartWith("extcontig1|size"));
+        Assert.That(r.Libraries, Has.Length.EqualTo(1));
+        Assert.That(r.Libraries[0].Library, Is.EqualTo("lib1"));
+        var direct = Seqeron.Genomics.Alignment.SequenceAssembler.RunSspace(contigs, new[] { new Seqeron.Genomics.Alignment.SspaceLibrary("lib1", pairs.Select(p => (p.Read1, p.Read2)).ToList(), 300, 0.25) },
+            new Seqeron.Genomics.Alignment.SspaceOptions(true, new Seqeron.Genomics.Alignment.SspaceExtensionOptions(20, 3), 0, 0, 2));
+        Assert.That(r.Scaffolds, Is.EqualTo(direct.Scaffolds));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.SspaceScaffold(contigs, new[] { new SspaceLibraryDto("l", pairs, 300, 0.25, "XX") }));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.SspaceScaffold(null!, new[] { lib }));
+    }
+
+    [Test]
+    public void BuildScaffoldLinksFromPairs_PlacementSspace_UsesTheEdgeMappingAndMismatches()
+    {
+        var rng = new Random(78);
+        string g = new(Enumerable.Range(0, 1500).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        string Rc(string x) => new(x.Reverse().Select(c => "TGCA"["ACGT".IndexOf(c)]).ToArray());
+        var contigs = new[] { g[..600], g[700..] };
+        var pairs = Enumerable.Range(0, 21).Select(i => { string f = g.Substring(400 + 5 * i, 400); string a = f[..100]; return new ReadPairDto(i % 3 == 0 ? a[..50] + (a[50] == 'A' ? 'C' : 'A') + a[51..] : a, Rc(f)[..100]); }).ToArray();
+        var exact = AlignmentTools.BuildScaffoldLinksFromPairs(contigs, pairs, 400, 0, 5, 0.7, "FR", 0, 0.25, placement: "sspace");
+        var mm1 = AlignmentTools.BuildScaffoldLinksFromPairs(contigs, pairs, 400, 0, 5, 0.7, "FR", 0, 0.25, placement: "sspace", maxMismatches: 1);
+        Assert.That(exact.Links.Single().Weight, Is.EqualTo(14));   // the 7 pairs with a mismatching mate 1 do not map with -v 0
+        Assert.That(mm1.Links.Single().Weight, Is.EqualTo(21));
+    }
 }

@@ -22,7 +22,7 @@ probe count. Segments with fewer than `minProbes` probes are dropped.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L716](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L716)
+- Source: [StructuralVariantAnalyzer.cs#L731](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L731)
 
 ## Input Schema
 

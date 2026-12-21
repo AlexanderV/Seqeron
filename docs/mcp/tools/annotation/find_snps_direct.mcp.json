@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.FindSnpsDirect",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L125",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L176",
   "description": "Detect SNPs by direct positional comparison without alignment. Inputs must be pre-aligned and of equal length (unequal lengths are rejected); bases compare case-insensitively and gap columns are not SNPs.",
   "inputSchema": {
     "type": "object",

@@ -32,7 +32,7 @@ calls are unchanged.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2549](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2549)
+- Source: [MiRnaAnalyzer.cs#L2523](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2523)
 
 ## Input Schema
 

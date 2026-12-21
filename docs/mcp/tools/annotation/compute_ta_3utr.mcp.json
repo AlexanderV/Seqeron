@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.ComputeTa3Utr",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1358",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1343",
   "description": "TA_3UTR (target-site abundance) of a miRNA seed over a set of 3′UTRs: site count N and log10(N).",
   "inputSchema": {
     "type": "object",

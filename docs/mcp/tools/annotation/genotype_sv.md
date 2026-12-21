@@ -21,7 +21,7 @@ Quality is capped at 99. Zero total reads yields the missing genotype **./.** wi
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1206](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1206)
+- Source: [StructuralVariantAnalyzer.cs#L1220](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1220)
 
 ## Input Schema
 

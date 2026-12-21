@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1137",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1122",
   "description": "TargetScan 7 context++ score (Agarwal et al. 2015) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site with every feature contribution.",
   "inputSchema": {
     "type": "object",

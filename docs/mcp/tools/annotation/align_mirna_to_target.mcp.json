@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.AlignMiRnaToTarget",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L364",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L448",
   "description": "Align a miRNA against a target sequence and compute duplex statistics (matches, mismatches, G-U wobbles, gaps, free energy).",
   "inputSchema": {
     "type": "object",

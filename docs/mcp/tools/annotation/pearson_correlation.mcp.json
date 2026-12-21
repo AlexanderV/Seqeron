@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculatePearsonCorrelation",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1084",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1082",
   "description": "Compute the Pearson product-moment correlation coefficient between two expression vectors of equal length.",
   "inputSchema": {
     "type": "object",

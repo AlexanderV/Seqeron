@@ -1,0 +1,28 @@
+size 10m: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  forward_count_us                     median 1.096  min 1.079  max 1.176   per process 1.176 1.079 1.096
+  forward_locate_page64_us             median 0.797  min 0.732  max 0.805   per process 0.805 0.732 0.797
+  count_both_over_forward              median 1.968  min 1.958  max 1.999   per process 1.958 1.968 1.999
+  count_null                           median 0.968  min 0.959  max 1.019   per process 0.968 0.959 1.019
+  locate_pages64_both_over_forward     median 1.072  min 0.986  max 1.117   per process 1.072 1.117 0.986
+  locate_pages64_null                  median 0.961  min 0.875  max 1.025   per process 0.961 1.025 0.875
+  locate_two_slices_over_forward       median 2.214  min 2.176  max 2.372   per process 2.214 2.372 2.176
+  locate_two_raw_calls_over_forward    median 2.047  min 1.980  max 2.746   per process 1.980 2.047 2.746
+  locate_whole_both_over_forward       median 2.456  min 2.204  max 2.672   per process 2.672 2.456 2.204
+  locate_whole_both_over_forward_same_type median 2.041  min 1.977  max 2.242   per process 2.242 1.977 2.041
+  locate_whole_forward_product_over_interface median 1.192  min 1.080  max 1.243   per process 1.192 1.243 1.080
+  locate_whole_null                    median 0.949  min 0.948  max 1.025   per process 1.025 0.948 0.949
+  answersEqual ['True', 'True', 'True']  load ['0.56', '0.86', '0.96']
+size 100m: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  forward_count_us                     median 2.150  min 2.100  max 2.761   per process 2.761 2.150 2.100
+  forward_locate_page64_us             median 1.071  min 1.056  max 1.933   per process 1.933 1.056 1.071
+  count_both_over_forward              median 2.008  min 1.921  max 2.022   per process 2.022 1.921 2.008
+  count_null                           median 1.048  min 0.960  max 1.261   per process 1.261 0.960 1.048
+  locate_pages64_both_over_forward     median 1.004  min 0.952  max 1.025   per process 1.025 1.004 0.952
+  locate_pages64_null                  median 0.931  min 0.846  max 0.962   per process 0.962 0.931 0.846
+  locate_two_slices_over_forward       median 1.968  min 1.920  max 2.091   per process 2.091 1.968 1.920
+  locate_two_raw_calls_over_forward    median 1.799  min 1.776  max 2.002   per process 2.002 1.799 1.776
+  locate_whole_both_over_forward       median 3.680  min 2.985  max 4.224   per process 2.985 4.224 3.680
+  locate_whole_both_over_forward_same_type median 2.044  min 1.885  max 2.099   per process 1.885 2.044 2.099
+  locate_whole_forward_product_over_interface median 1.754  min 1.584  max 2.067   per process 1.584 2.067 1.754
+  locate_whole_null                    median 1.089  min 0.971  max 1.094   per process 0.971 1.089 1.094
+  answersEqual ['True', 'True', 'True']  load ['0.82', '0.95', '1.02']

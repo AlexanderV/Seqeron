@@ -1,0 +1,11 @@
+# S3.2 row R8: the Release build with the repository's own analyzers at the first commit that holds code (the tree of the green commit).
+# attempt 1 (working tree, before the commit): the product build read 2 errors (IDE0005 unnecessary using, S1121 assignment in an expression), the test build 6 errors (NUnit2009, S2681 x 3, S1994, S2190): all in my own new files, repaired, none suppressed.
+# attempt 2, the tree of the commit, with --no-incremental (every file compiled and analysed again):
+# dotnet build src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj -c Release --no-incremental
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:18.27
+# dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-incremental
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:01:12.96

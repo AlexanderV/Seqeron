@@ -18,7 +18,7 @@ MFEI = AMFE / (G+C)% with AMFE = 100*|MFE| / length (Zhang, Pan, Cox, Cobb & And
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2726](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2726)
+- Source: [MiRnaAnalyzer.cs#L2699](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2699)
 
 ## Input Schema
 

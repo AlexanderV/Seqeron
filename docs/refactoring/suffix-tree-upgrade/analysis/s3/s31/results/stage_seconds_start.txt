@@ -1,0 +1,25 @@
+S3.1 row R9: the default stage on the START head (code of c2044fcf6; the checked-out head 402deee7e differs from it by PROGRESS-S3.md only), before any code of the package.
+command: analysis/ci/run_package_end_policy.sh <out dir> build default   (one stage at a time, idle machine, build server shut down first)
+
+progress.log:
+13:20:13 chain start head 402deee7 stages build default
+13:20:13 S build
+13:21:35 build rc=0
+13:21:35 S default
+13:48:15 default rc=0
+13:48:16 skips default rc=0
+13:48:16 ALLDONE
+
+dotnet test summary line:
+Passed!  - Failed:     0, Passed: 15004, Skipped:    39, Total: 15043, Duration: 26 m 33 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+skip accounting:
+### Skip accounting (default build)
+- results in the run: 16300
+- executed: 15004
+- skipped (ignore rows of the list): 39
+- explicit, not selected: 1257
+- unlisted skips: 0
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1257 explicit not selected)
+
+stage seconds (from progress.log): build 82 s (13:20:13 -> 13:21:35), default 1600 s (13:21:35 -> 13:48:15)

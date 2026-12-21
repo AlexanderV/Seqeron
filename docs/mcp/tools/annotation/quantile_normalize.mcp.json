@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.QuantileNormalize",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L175",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L170",
   "description": "Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution.",
   "inputSchema": {
     "type": "object",

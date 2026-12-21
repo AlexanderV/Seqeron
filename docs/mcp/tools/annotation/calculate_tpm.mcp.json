@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateTPM",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L112",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L107",
   "description": "Compute Transcripts-Per-Million (TPM) and FPKM normalized expression values from per-gene raw counts and gene lengths.",
   "inputSchema": {
     "type": "object",

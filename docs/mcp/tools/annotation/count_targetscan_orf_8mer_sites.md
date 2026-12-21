@@ -18,7 +18,7 @@ Gap characters ('-', '.') are removed, T is read as U, and reverse_complement(se
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2049](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2049)
+- Source: [MiRnaAnalyzer.cs#L2018](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2018)
 
 ## Input Schema
 

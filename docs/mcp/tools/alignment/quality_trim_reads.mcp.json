@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.QualityTrimReads",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3857",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3897",
   "description": "Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding (auto-detected when phredOffset is omitted), cutadapt --nextseq-trim and --poly-a, trimmed qualities returned, dropping reads shorter than minLength after trimming.",
   "inputSchema": {
     "type": "object",
@@ -55,6 +55,36 @@
         "type": "boolean",
         "description": "Trim a poly-T head (poly_a_trim_index revcomp; read-2 variant of --poly-a).",
         "default": false
+      },
+      "method": {
+        "type": "string",
+        "description": "'cutadapt' (default) or 'seqtk_trimfq' = `seqtk trimfq` (Phred error-probability trimming: the maximum-scoring segment of the running sum s += trimfqErrorRate - 10^(-Q/10), Q floored at 3; a segment shorter than trimfqMinLength is replaced by the best window of that length). In seqtk mode only reads, phredOffset and the trimfq* / trimLeft / trimRight / retainLength options apply; reads are never dropped.",
+        "default": "cutadapt"
+      },
+      "trimfqErrorRate": {
+        "type": "number",
+        "description": "seqtk trimfq -q (default 0.05).",
+        "default": 0.05
+      },
+      "trimfqMinLength": {
+        "type": "integer",
+        "description": "seqtk trimfq -l: maximally trim down to this many bases (default 30).",
+        "default": 30
+      },
+      "trimLeft": {
+        "type": "integer",
+        "description": "seqtk trimfq -b: bases cut from the left; any non-zero trimLeft / trimRight / retainLength switches the quality rule off.",
+        "default": 0
+      },
+      "trimRight": {
+        "type": "integer",
+        "description": "seqtk trimfq -e: bases cut from the right.",
+        "default": 0
+      },
+      "retainLength": {
+        "type": "integer",
+        "description": "seqtk trimfq -L: keep at most this many bases from the 5' end after trimLeft.",
+        "default": 0
       }
     },
     "required": [

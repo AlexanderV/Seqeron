@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.CanPair",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L326",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L422",
   "description": "Test whether two RNA bases can pair (Watson-Crick A-U, G-C, or G-U wobble).",
   "inputSchema": {
     "type": "object",

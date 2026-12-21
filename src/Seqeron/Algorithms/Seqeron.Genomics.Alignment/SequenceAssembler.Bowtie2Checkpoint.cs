@@ -155,7 +155,7 @@ public static partial class SequenceAssembler
 
         // ---- gather (alignGatherEE8/EE16/Loc8/Loc16) and nextAlignment
 
-        public IEnumerable<GappedHit> Alignments(bool reverse, int minsc, Func<int> minscNow, int cap, Bowtie2RandomSource rnd)
+        public IEnumerable<GappedHit> Alignments(bool reverse, int minsc, Func<int> minscNow, int cap, Bowtie2RandomSource rnd, DpProbe? probe = null)
         {
             var cands = new List<(int Score, int Row, int Col)>();
             bool sse8;
@@ -220,6 +220,7 @@ public static partial class SequenceAssembler
                 if (vmax == 0 || vmax < minsc) yield break;
             }
 
+            if (probe is not null) probe.Found = cands.Count > 0;
             cands.Sort((a, b) =>
             {
                 if (a.Score != b.Score) return b.Score.CompareTo(a.Score);

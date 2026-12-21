@@ -1,0 +1,39 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S32-MEM arm=Forward peakRssAnonMb=149.7 samples=311 sum=1000109 queries=1000000
+S32-MEM arm=Both peakRssAnonMb=154.3 samples=491 sum=1000206 queries=1000000
+S32-MEM arm=Forward peakRssAnonMb=156.4 samples=213 sum=1000109 queries=1000000
+S32-MEM arm=Both peakRssAnonMb=162.1 samples=571 sum=1000206 queries=1000000
+S32-MEM forwardPeakMb=156.4 bothPeakMb=162.1 differenceMb=5.8 limitMb=5
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Failed RssAnon_IsUnchanged_ByTheStrandQueries [19 s]
+  Error Message:
+     the peak during the strand queries, against the peak during the forward queries (MB)
+Assert.That(both - forward, Is.LessThanOrEqualTo(WithinMb))
+  Expected: less than or equal to 5.0d
+  But was:  5.7589760000000183d
+
+  Stack Trace:
+     at SuffixTree.Esa.Tests.S3.Strands.StrandMemoryTests.RssAnon_IsUnchanged_ByTheStrandQueries() in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Strands/StrandMemoryTests.cs:line 85
+
+1)    at SuffixTree.Esa.Tests.S3.Strands.StrandMemoryTests.RssAnon_IsUnchanged_ByTheStrandQueries() in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Strands/StrandMemoryTests.cs:line 85
+
+
+  Standard Output Messages:
+ S32-MEM arm=Forward peakRssAnonMb=149.7 samples=311 sum=1000109 queries=1000000
+ S32-MEM arm=Both peakRssAnonMb=154.3 samples=491 sum=1000206 queries=1000000
+ S32-MEM arm=Forward peakRssAnonMb=156.4 samples=213 sum=1000109 queries=1000000
+ S32-MEM arm=Both peakRssAnonMb=162.1 samples=571 sum=1000206 queries=1000000
+ S32-MEM forwardPeakMb=156.4 bothPeakMb=162.1 differenceMb=5.8 limitMb=5
+
+
+
+Test Run Failed.
+Total tests: 1
+     Failed: 1
+ Total time: 21.0320 Seconds

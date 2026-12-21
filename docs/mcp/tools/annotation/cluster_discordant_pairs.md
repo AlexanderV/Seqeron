@@ -21,7 +21,7 @@ Translocation).
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L300](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L300)
+- Source: [StructuralVariantAnalyzer.cs#L305](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L305)
 
 ## Input Schema
 

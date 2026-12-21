@@ -20,7 +20,7 @@ used to derive a miRNA seed's target pattern (e.g. let-7a seed `GAGGUAG` → `CU
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L297](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L297)
+- Source: [MiRnaAnalyzer.cs#L405](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L405)
 
 ## Input Schema
 

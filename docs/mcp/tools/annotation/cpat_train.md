@@ -37,7 +37,7 @@ the number of transcripts).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L1821](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1821)
+- Source: [GenomeAnnotator.cs#L1644](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1644)
 
 ## Input Schema
 

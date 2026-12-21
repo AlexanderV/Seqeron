@@ -1,0 +1,2 @@
+id	what	file	result	stage	killed by a twin comparison	failing tests (first three)	seconds
+D36	k-common: the substrings are sorted by culture, not ordinal	CollectionsByDefinition.cs	killed	1	yes	KCommon_EqualsTheByLengthTwin_OnTheGeneratedCollections;KCommon_SortsTheSubstringsOrdinal_NotByCulture	26

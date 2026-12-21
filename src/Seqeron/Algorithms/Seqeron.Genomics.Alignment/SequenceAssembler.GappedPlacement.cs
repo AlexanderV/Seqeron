@@ -517,6 +517,16 @@ public static partial class SequenceAssembler
     // ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>One alignment: strand, reference span, operations (in reference orientation) and score.</summary>
+    /// <summary>
+    /// Out-parameter of the Bowtie 2 DP enumerators: <see cref="Found"/> is the return value of <c>SwAligner::align()</c> (a candidate cell with score at least the minimum exists),
+    /// which <c>extendSeeds</c> counts as a DP success (<c>nDpFail = 0</c>) even when every backtrace from the candidates is then rejected (core diagonals, redundant start cell, N ceiling).
+    /// Set before the first alignment is yielded.
+    /// </summary>
+    private sealed class DpProbe
+    {
+        public bool Found;
+    }
+
     private sealed class GappedHit
     {
         public bool Reverse;
@@ -630,7 +640,7 @@ public static partial class SequenceAssembler
         /// reaching a marked cell fails the attempt (a popped branch cell is marked too, so the branch stack never helps); a path touching no core diagonal
         /// (<paramref name="corel"/>..<paramref name="corer"/> of <c>col - row + triml</c>) or with more than <paramref name="nCeil"/> N columns is rejected.
         /// </summary>
-        public IEnumerable<GappedHit> BowtieAlignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd)
+        public IEnumerable<GappedHit> BowtieAlignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd, DpProbe? probe = null)
         {
             int gbar = _o.GapBarrier, rdgO = _o.ReadGapOpen + _o.ReadGapExtend, rdgE = _o.ReadGapExtend;
             int rfgO = _o.RefGapOpen + _o.RefGapExtend, rfgE = _o.RefGapExtend, nPen = _o.NPenalty;
@@ -641,6 +651,7 @@ public static partial class SequenceAssembler
                 if (sc > Unreachable / 2 && sc >= minsc) cands.Add((sc, j));
             }
 
+            if (probe is not null) probe.Found = cands.Count > 0; // SwAligner::align() = !btncand_.empty(): a candidate cell >= minsc exists, whether or not a backtrace later succeeds
             cands.Sort((a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : b.Col.CompareTo(a.Col));
             var reported = new HashSet<long>();
             int n = 0;

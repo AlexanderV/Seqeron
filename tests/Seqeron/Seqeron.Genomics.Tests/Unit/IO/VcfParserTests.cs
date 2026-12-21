@@ -1174,4 +1174,24 @@ chr1	100	.	A	G	99	PASS	.	GT	0/1	1/1	0/0";
     }
 
     #endregion
+
+    #region Writer: no byte-order mark
+
+    [Test]
+    public void WriteToFile_NoByteOrderMark_FirstBytesAreFileformat()
+    {
+        // Oracle: pysam 0.24.1 (htslib) raises "is it VCF/BCF format?" on a BOM-prefixed file and reads the same file without BOM.
+        var (_, records) = VcfParser.ParseWithHeader(SimpleVcf);
+        string path = Path.Combine(Path.GetTempPath(), $"vcf-nobom-{Guid.NewGuid():N}.vcf");
+        try
+        {
+            VcfParser.WriteToFile(path, records);
+            var bytes = File.ReadAllBytes(path);
+            Assert.That(bytes.Take(3), Is.Not.EqualTo(new byte[] { 0xEF, 0xBB, 0xBF }));
+            Assert.That(System.Text.Encoding.ASCII.GetString(bytes, 0, 13), Is.EqualTo("##fileformat="));
+        }
+        finally { File.Delete(path); }
+    }
+
+    #endregion
 }

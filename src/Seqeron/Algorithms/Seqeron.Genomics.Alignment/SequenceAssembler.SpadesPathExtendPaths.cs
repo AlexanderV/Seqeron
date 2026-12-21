@@ -367,6 +367,9 @@ public static partial class SequenceAssembler
             public List<PePath> Covering(int e) => _m.TryGetValue(e, out var d) ? d.Values.Select(v => v.P).OrderBy(p => p.Id).ToList() : new List<PePath>();
             public List<(PePath P, int N)> EdgePaths(int e) => _m.TryGetValue(e, out var d) ? d.Values.ToList() : new List<(PePath, int)>();
             public int CoverageOf(int e) => _m.TryGetValue(e, out var d) ? d.Count : 0;
+
+            /// <summary><c>GraphCoverageMap::size()</c>: the number of edges that ever carried a path.</summary>
+            public int EdgeCount => _m.Count;
             public bool IsCovered(PePath p) => p.Edges.All(e => CoverageOf(e) > 0);
         }
 

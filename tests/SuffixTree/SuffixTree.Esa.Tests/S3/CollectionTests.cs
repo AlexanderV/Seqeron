@@ -79,6 +79,19 @@ public class CollectionTests
         Assert.That(CollectionsByDefinition.Build(["ab", "c#d"], '|').Text, Is.EqualTo("ab|c#d"), "the separator is a parameter");
     }
 
+    // added by the orchestrator's verification of S3.1: a mutant that refused the separator only from offset 1 on survived the package's own audit
+    [TestCase("#ab", 0)]
+    [TestCase("a#b", 1)]
+    [TestCase("ab#", 2)]
+    [TestCase("#", 0)]
+    public void ASeparatorAtAnyOffsetOfADocument_IsRefusedWithItsOffset(string document, int offset)
+    {
+        var inside = Assert.Throws<ArgumentException>(() => CollectionsByDefinition.Build(["x", document, "y"], '#'));
+        Assert.That(inside!.Message, Does.Contain("document 1").And.Contain($"offset {offset}"));
+        var alone = Assert.Throws<ArgumentException>(() => CollectionsByDefinition.Build([document], '#'));
+        Assert.That(alone!.Message, Does.Contain("document 0").And.Contain($"offset {offset}"));
+    }
+
     [Test]
     public void TheDocumentMap_EqualsItsTwin_AndRoundTrips_OnTheGeneratedCollections()
     {
@@ -115,6 +128,16 @@ public class CollectionTests
                 if (layout.Text[p] != c.Documents[da][(int)oa]) { tally.Differ($"{c}: the letter at {p} is not the letter of its document"); break; }
             }
             else if (separator is { } sep && layout.Text[p] != sep) { tally.Differ($"{c}: position {p} has no document and is not a separator"); break; }
+        }
+
+        for (int k = 0; k < layout.Count; k++)
+        {
+            foreach (long o in new[] { 0L, layout.Lengths[k] - 1L, layout.Lengths[k], layout.Lengths[k] + 1L })
+            {
+                bool twinValid = CollectionsTwin.IsLetterOfDocument(twinStarts, layout.Lengths, k, o);
+                bool defValid = !Refuses(() => CollectionsByDefinition.PositionOf(layout, k, o));
+                if (twinValid != defValid) tally.Differ($"{c}: PositionOf({k}, {o}) is {(defValid ? "accepted" : "refused")} and the binary search says {(twinValid ? "a letter" : "no letter")}");
+            }
         }
 
         string[]? back = separator is { } s2 ? CollectionsTwin.SplitAtSeparator(layout.Text, s2, layout.Count) : null;
@@ -168,11 +191,29 @@ public class CollectionTests
         Assert.That(tally.Cases, Is.GreaterThanOrEqualTo(5000));
     }
 
+    private static bool Refuses(Action action)
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
     internal static void CheckHits(Tally tally, CollectionCase c)
     {
         CollectionLayout layout = CollectionsByDefinition.Build(c.Documents, '#');
         foreach (string pattern in c.Patterns)
         {
+            string withSeparator = pattern + '#';
+            if (!Refuses(() => CollectionsByDefinition.Hits(layout, withSeparator, OracleStrandMode.Forward, null))
+                || !Refuses(() => CollectionsTwin.HitsByTheSeparatedText(layout, withSeparator, OracleStrandMode.Forward, OracleAlphabet.Dna)))
+                tally.Differ($"{c} '{withSeparator}': a pattern that holds the separator is not refused by both");
+
             foreach (OracleStrandMode mode in Enum.GetValues<OracleStrandMode>())
             {
                 IReadOnlyList<DocHit> a = CollectionsByDefinition.Hits(layout, pattern, mode, OracleAlphabet.Dna);
@@ -266,6 +307,17 @@ public class CollectionTests
     }
 
     [Test]
+    public void KCommon_SortsTheSubstringsOrdinal_NotByCulture()
+    {
+        // ordinal: 'B' (66) < 'a' (97), so "Ba" < "aB"; a culture-sensitive comparison puts "aB" first. Added after the first pass of the audit (mutant D36 survived).
+        KCommonResult r = CollectionsByDefinition.KCommon(["aB", "Ba"]);
+        Assert.That(r.Lengths.Skip(1), Is.EqualTo(new[] { 2, 1 }));
+        Assert.That(r.Substrings[1], Is.EqualTo(new[] { "Ba", "aB" }));
+        Assert.That(r.Substrings[2], Is.EqualTo(new[] { "B", "a" }));
+        Assert.That(CollectionsTwin.KCommonByLength(["aB", "Ba"]).FirstDifference(r), Is.Null);
+    }
+
+    [Test]
     public void KCommon_EqualsTheByLengthTwin_OnTheGeneratedCollections()
     {
         var tally = new Tally();
@@ -287,6 +339,13 @@ public class CollectionTests
         tally.Count(docs.Length, 0, a.Lengths.Length + a.Substrings.Sum(s => (long)s.Length));
         string? d = a.FirstDifference(b);
         if (d is not null) tally.Differ($"{c}: {d}");
+
+        // the same documents with lower-case and upper-case letters mixed (A -> a, G -> g, N -> n): the ordinal order of the substrings differs from the order of any culture
+        string[] mixed = [.. docs.Select(x => string.Concat(x.Select(ch => ch switch { 'A' => 'a', 'G' => 'g', 'N' => 'n', _ => ch })))];
+        KCommonResult am = CollectionsByDefinition.KCommon(mixed);
+        string? dm = am.FirstDifference(CollectionsTwin.KCommonByLength(mixed));
+        tally.Count(mixed.Length, 0, am.Lengths.Length + am.Substrings.Sum(x => (long)x.Length));
+        if (dm is not null) tally.Differ($"{c} (mixed case): {dm}");
     }
 
     [Test]

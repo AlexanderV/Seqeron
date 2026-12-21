@@ -128,7 +128,7 @@ public class QualityScoreAnalyzerTests
     [Test]
     public void ErrorProbabilityToPhred_EdgeCases()
     {
-        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(0), Is.EqualTo(60));
+        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(0), Is.EqualTo(93));
         Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(1), Is.EqualTo(0));
     }
 
@@ -552,6 +552,28 @@ public class QualityScoreAnalyzerTests
     {
         string masked = QualityScoreAnalyzer.MaskLowQualityBases("", "");
         Assert.That(masked, Is.EqualTo(""));
+    }
+
+    #endregion
+
+    #region B20 leftovers: shared cap / strict reader (B11 package)
+
+    [Test]
+    public void ErrorProbabilityToPhred_TinyProbability_CappedAtQ93_AndDomainChecked()
+    {
+        // Biopython 1.88 Bio.SeqIO.QualityIO caps written Sanger qualities at 93; -10 log10(1e-10) = 100.
+        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(1e-10), Is.EqualTo(93));
+        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(1e-9), Is.EqualTo(90));
+        Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ErrorProbabilityToPhred(1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ErrorProbabilityToPhred(double.NaN));
+    }
+
+    [Test]
+    public void ParseFastq_MalformedRecords_AreRejected_LikeFastqParser()
+    {
+        // Biopython FastqGeneralIterator: length mismatch and differing '+' caption are errors (the old reader returned the record).
+        Assert.Throws<FormatException>(() => QualityScoreAnalyzer.ParseFastq(new[] { "@r", "ACGT", "+", "II" }).ToList());
+        Assert.Throws<FormatException>(() => QualityScoreAnalyzer.ParseFastq(new[] { "@r", "ACGT", "+other", "IIII" }).ToList());
     }
 
     #endregion

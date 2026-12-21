@@ -18,13 +18,13 @@ public enum VelvetReadFormat
     /// <summary><c>-raw.gz</c>: one sequence per line, read with <c>gzgets</c> (plain files pass through).</summary>
     RawGz,
 
-    /// <summary><c>-fmtAuto</c>: plain, else gzip (<c>pigz</c> / <c>gunzip</c>), the first character decides FASTA ('&gt;') or FASTQ ('@').</summary>
+    /// <summary><c>-fmtAuto</c>: plain, else gzip (<c>pigz</c> / <c>gunzip</c>), else bzip2 (<c>pbunzip2</c> / <c>bunzip2</c>, <see cref="VelvetBzip2"/>), the first character decides FASTA ('&gt;') or FASTQ ('@').</summary>
     Auto,
 }
 
 /// <summary>
 /// One read file of a <c>velveth</c> command line: <see cref="Content"/> is the file (possibly gzip-compressed), <see cref="Category"/> the category flag in force
-/// (0 = <c>-short</c>, 1 = <c>-shortPaired</c>, 2 / 3 = <c>-short2</c> / <c>-shortPaired2</c>), <see cref="RightMate"/> the second file of <c>-separate</c> (left file = <see cref="Content"/>); null = <c>-interleaved</c>
+/// (0 = <c>-short</c>, 1 = <c>-shortPaired</c>, 2 / 3 = <c>-short2</c> / <c>-shortPaired2</c>, 4 = <c>-long</c>, 5 = <c>-longPaired</c>, 6 = <c>-reference</c>; the numbers of <c>CATEGORIES</c> = 2, F1651), <see cref="RightMate"/> the second file of <c>-separate</c> (left file = <see cref="Content"/>); null = <c>-interleaved</c>
 /// (the default: the two reads of a pair follow each other in the one file).
 /// </summary>
 public sealed record VelvetReadFile(byte[] Content, VelvetReadFormat Format = VelvetReadFormat.Fasta, int Category = 0, byte[]? RightMate = null);
@@ -36,19 +36,43 @@ public sealed record VelvetReadFile(byte[] Content, VelvetReadFormat Format = Ve
 /// </summary>
 public sealed record VelvetReadSet(IReadOnlyList<string> Names, IReadOnlyList<string> Sequences, IReadOnlyList<int> Categories, IReadOnlyList<(int Read1, int Read2)> Pairs)
 {
+    /// <summary>
+    /// Text the packaged <c>velveth</c> writes twice (F1650, <see cref="VelvetReadFiles.Read"/> with <c>emulatePackagedBzip2ForkFlush</c>): per entry, the number of reads written before a bzip2 <c>-fmtAuto</c> file was opened and the
+    /// tail of the stdio buffer of the <c>Sequences</c> file that the forked decompressor child flushed once more. Empty by default.
+    /// </summary>
+    public IReadOnlyList<(int ReadsBefore, string Text)> ForkFlushInsertions { get; init; } = [];
+
     /// <summary>The <c>Sequences</c> file <c>velveth</c> writes (text mode): <c>&gt;name TAB index TAB category</c>, the sequence in lines of 60 (a sequence whose length is a multiple of 60, an empty one included, is followed by an empty line, as <c>writeSequence</c>'s <c>start &lt;= strlen</c> loop writes it).</summary>
     public string SequencesFileText()
     {
         var sb = new StringBuilder();
-        for (int i = 0; i < Names.Count; i++)
+        for (int i = 0; i <= Names.Count; i++)
         {
-            sb.Append('>').Append(Names[i]).Append('\t').Append(i + 1).Append('\t').Append(Categories[i]).Append('\n');
-            string seq = Sequences[i];
-            for (int start = 0; start <= seq.Length; start += 60)
-                sb.Append(seq, start, Math.Min(60, seq.Length - start)).Append('\n');
+            foreach (var (readsBefore, text) in ForkFlushInsertions)
+                if (readsBefore == i)
+                    sb.Append(text);
+            if (i < Names.Count)
+                AppendRead(sb, i);
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>The <c>Sequences</c> text of the reads before read <paramref name="count"/> as written without any fork-flush insertion.</summary>
+    internal string LogicalTextBefore(int count)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < count; i++)
+            AppendRead(sb, i);
+        return sb.ToString();
+    }
+
+    private void AppendRead(StringBuilder sb, int i)
+    {
+        sb.Append('>').Append(Names[i]).Append('\t').Append(i + 1).Append('\t').Append(Categories[i]).Append('\n');
+        string seq = Sequences[i];
+        for (int start = 0; start <= seq.Length; start += 60)
+            sb.Append(seq, start, Math.Min(60, seq.Length - start)).Append('\n');
     }
 }
 
@@ -56,16 +80,29 @@ public sealed record VelvetReadSet(IReadOnlyList<string> Names, IReadOnlyList<st
 public static class VelvetReadFiles
 {
     /// <summary>Reads the files in command-line order (the read order of the <c>Sequences</c> file).</summary>
-    public static VelvetReadSet Read(IEnumerable<VelvetReadFile> files)
+    /// <param name="files">The files of the command line.</param>
+    /// <param name="emulatePackagedBzip2ForkFlush">F1650, opt-in (default false = the published text, which writes every read once): the packaged <c>velveth</c> 1.2.10 opens a bzip2 <c>-fmtAuto</c> file through a forked child
+    /// that exits without <c>_exit</c> and so flushes its copy of the stdio buffer of the <c>Sequences</c> file once more. The file then holds the last (written bytes mod 4096) bytes twice, at the point where the bzip2 file is
+    /// opened (probed with the real binary: 5 / 40 / 100 / 560 raw reads before one bzip2 FastA file, gzip and plain files never do it); the cut is usually inside a read, so <see cref="ReadSequencesFileText"/> then reads a longer read and duplicated reads.</param>
+    public static VelvetReadSet Read(IEnumerable<VelvetReadFile> files, bool emulatePackagedBzip2ForkFlush = false)
     {
         ArgumentNullException.ThrowIfNull(files);
         var names = new List<string>();
         var sequences = new List<string>();
         var categories = new List<int>();
+        var insertions = new List<(int, string)>();
         foreach (var file in files)
         {
-            if (file.Category is < 0 or > 3)
-                throw new ArgumentOutOfRangeException(nameof(files), "Category must be 0..3 (-short, -shortPaired, -short2, -shortPaired2).");
+            if (emulatePackagedBzip2ForkFlush && file.Format == VelvetReadFormat.Auto && VelvetBzip2.LooksLikeBzip2(file.Content))
+            {
+                string written = new VelvetReadSet(names, sequences, categories, []).LogicalTextBefore(names.Count);
+                int pending = written.Length % 4096;
+                if (pending > 0)
+                    insertions.Add((names.Count, written[^pending..]));
+            }
+
+            if (file.Category is < 0 or > 6)
+                throw new ArgumentOutOfRangeException(nameof(files), "Category must be 0..6 (-short, -shortPaired, -short2, -shortPaired2, -long, -longPaired, -reference).");
             bool paired = file.Category % 2 == 1;
             if (file.RightMate is not null && !paired)
                 throw new ArgumentException("A right mate file (-separate) belongs to a paired category.", nameof(files));
@@ -91,7 +128,7 @@ public static class VelvetReadFiles
             }
         }
 
-        return new VelvetReadSet(names, sequences, categories, VelvetAlignmentReader.PairsOfCategories(categories));
+        return new VelvetReadSet(names, sequences, categories, VelvetAlignmentReader.PairsOfCategories(categories)) { ForkFlushInsertions = insertions };
     }
 
     /// <summary><c>gzopen</c> / <c>gzgets</c>: a gzip stream (magic 1f 8b) is inflated, anything else passes through unchanged.</summary>
@@ -106,7 +143,7 @@ public static class VelvetReadFiles
         return output.ToArray();
     }
 
-    /// <summary><c>openFileAuto</c>: plain file whose first character is '&gt;' or '@', else the gzip decompressors (<c>pigz</c>, <c>gunzip</c>); bzip2 (<c>pbunzip2</c>, <c>bunzip2</c>) is not available in the .NET base library.</summary>
+    /// <summary><c>openFileAuto</c>: plain file whose first character is '&gt;' or '@', else the gzip decompressors (<c>pigz</c>, <c>gunzip</c>); bzip2 through <see cref="VelvetBzip2"/>.</summary>
     private static byte[] OpenAuto(byte[] content)
     {
         if (content.Length > 0 && content[0] is (byte)'>' or (byte)'@')
@@ -117,9 +154,20 @@ public static class VelvetReadFiles
             if (inflated.Length > 0 && inflated[0] is (byte)'>' or (byte)'@')
                 return inflated;
         }
-        else if (content.Length >= 3 && content[0] == 'B' && content[1] == 'Z' && content[2] == 'h')
+        else if (VelvetBzip2.LooksLikeBzip2(content))
         {
-            throw new NotSupportedException("bzip2-compressed read files need an external decompressor (pbunzip2 / bunzip2); only plain and gzip files are read.");
+            byte[] decompressed;
+            try
+            {
+                decompressed = VelvetBzip2.Decompress(content);
+            }
+            catch (InvalidDataException)
+            {
+                throw new FormatException("Unable to open file in auto mode (corrupt bzip2 data).");
+            }
+
+            if (decompressed.Length > 0 && decompressed[0] is (byte)'>' or (byte)'@')
+                return decompressed;
         }
 
         throw new FormatException("Unable to open file in auto mode (neither plain, nor gzip-compressed FastA / FastQ).");
@@ -290,8 +338,8 @@ public static class VelvetReadFiles
         }
     }
 
-    /// <summary><c>importReadSet</c>: the reads and categories of a text <c>Sequences</c> file (what <c>velvetg</c> reads; <c>-reuse_Sequences</c> skips the read files and uses it as it is). The M lines of mapped reads are skipped; a read whose header length plus sequence length exceeds 32767 ends the program ("longer than limit", LONGSEQUENCES), as the counting pass of <c>importReadSet</c> also adds the header line.</summary>
-    public static (IReadOnlyList<string> Sequences, IReadOnlyList<int> Categories, IReadOnlyList<(int Read1, int Read2)> Pairs) ReadSequencesFileText(string text)
+    /// <summary><c>importReadSet</c>: the reads and categories of a text <c>Sequences</c> file (what <c>velvetg</c> reads; <c>-reuse_Sequences</c> skips the read files and uses it as it is). <paramref name="refuseIrregular"/> (F1650, for the text of <see cref="VelvetReadFiles.Read"/> with <c>emulatePackagedBzip2ForkFlush</c>): a sequence line with a character other than A, C, G, T, N ends the program with "Irregular sequence file" (the real <c>velvetg</c> does when the duplicated buffer tail starts inside a header line; 8 of 140 probed rows). The M lines of mapped reads are skipped; a read whose header length plus sequence length exceeds 32767 ends the program ("longer than limit", LONGSEQUENCES), as the counting pass of <c>importReadSet</c> also adds the header line.</summary>
+    public static (IReadOnlyList<string> Sequences, IReadOnlyList<int> Categories, IReadOnlyList<(int Read1, int Read2)> Pairs) ReadSequencesFileText(string text, bool refuseIrregular = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         var sequences = new List<string>();
@@ -313,6 +361,8 @@ public static class VelvetReadFiles
             }
             else if (!line.StartsWith('M') && current is not null)
             {
+                if (refuseIrregular && line.Any(c => c is not ('A' or 'C' or 'G' or 'T' or 'N')))
+                    throw new InvalidOperationException("Irregular sequence file: are you sure your Sequence and Roadmap file come from the same source?");
                 current.Append(line);
                 counted += line.Length;
                 if (counted > short.MaxValue)

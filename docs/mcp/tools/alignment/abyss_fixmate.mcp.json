@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_fixmate",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssFixMate",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFixMate.cs#L129",
+  "description": "ABySS 2.3.7 abyss-fixmate: mate fields, fragment sizes and the fragment-size histogram from a SAM stream, equal to the real binary.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samLines": {
+        "type": "array",
+        "description": "SAM lines (header lines starting with @ are copied; columns 1-9 are read)."
+      },
+      "minAlign": {
+        "type": "integer",
+        "description": "-l (default 1): a shorter alignment counts as unmapped."
+      },
+      "keepQname": {
+        "type": "boolean",
+        "description": "--qname: keep the read names (default *)."
+      },
+      "printAll": {
+        "type": "boolean",
+        "description": "--all: print every pair and the mateless alignments (default only pairs on different contigs)."
+      }
+    },
+    "required": [
+      "samLines"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "output": {
+        "type": "array",
+        "description": "Standard output of the binary: header lines, then the pairs on different contigs (every pair, then the mateless alignments with printAll)."
+      },
+      "same": {
+        "type": "array",
+        "description": "The -s file: header lines and the properly paired records."
+      },
+      "histogram": {
+        "type": "array",
+        "description": "Fragment-size histogram bins {size, count} (the input of abyss_distance_est)."
+      },
+      "histogramText": {
+        "type": "string",
+        "description": "The -h file text (size TAB count lines)."
+      },
+      "coverage": {
+        "type": "array",
+        "description": "The -c physical-coverage wiggle file."
+      },
+      "stats": {
+        "type": "object",
+        "description": "mateless, unaligned, singleton, fr, rf, ff, different, total (the binary's standard-error report)."
+      },
+      "error": {
+        "type": "string",
+        "description": "Set where the binary exits with status 1 (all reads mateless; forward-forward majority)."
+      }
+    },
+    "required": [
+      "output",
+      "same",
+      "histogram",
+      "histogramText",
+      "coverage",
+      "stats"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: samLines is null"
+    },
+    {
+      "message": "FormatException: unparsable record or invalid CIGAR"
+    },
+    {
+      "message": "InvalidOperationException: duplicate read ID"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Soft-clipped FR pair",
+      "input": {
+        "samLines": [
+          "@SQ\tSN:c1\tLN:1000",
+          "q1/1\t0\tc1\t100\t30\t50M\t*\t0\t0\tAC\tII",
+          "q1/2\t16\tc1\t400\t40\t3S47M\t*\t0\t0\tAC\tII"
+        ]
+      }
+    }
+  ]
+}
