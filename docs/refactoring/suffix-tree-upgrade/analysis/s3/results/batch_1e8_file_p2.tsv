@@ -1,0 +1,28 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 2.02 1.27 1.10
+# command batch --text dna_100m.txt --backing file --work work
+# host cores 4; runtime 10.0.14; server GC False; load 2.02
+# container of 100000000 symbols built and opened in 20.8 s (1325 MB); RssAnon 120 MB
+# 100000 patterns of 20 and 8 letters (seed 5); reps 7; RssAnon before the loops 132 MB
+R	M17-1e8-file	LongCount(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-file	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-file	TryFind(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e8-file	CountOccurrences(string) bytes per call	0	B	[0..0] median of 5 over 20000 calls
+R	M13-1e8-file	count 20-mers queries/s at 1 thread	315407	q/s	[2.9399E+05..4.4821E+05] reps 7
+R	M13-1e8-file	count 20-mers queries/s at 2 threads	626608	q/s	[6.0379E+05..6.3938E+05]
+R	M13-1e8-file	count 20-mers queries/s at 4 threads	1.18771E+06	q/s	[9.7177E+05..1.277E+06]
+R	M13-1e8-file	count 20-mers factor 2 threads	1.98667	x	T(1) / T(2)
+R	M13-1e8-file	count 20-mers factor 4 threads	3.76565	x	T(1) / T(4); gate number 3.5
+R	M13-1e8-file	count 20-mers us per query at 1 thread	3.17051	us	
+R	M13-1e8-file	count 20-mers answers equal across thread counts	1	bool	
+R	M13-1e8-file	locate 8-mers queries/s at 1 thread	576396	q/s	[5.4939E+05..5.9464E+05] reps 7
+R	M13-1e8-file	locate 8-mers queries/s at 2 threads	1.1067E+06	q/s	[9.3267E+05..1.23E+06]
+R	M13-1e8-file	locate 8-mers queries/s at 4 threads	2.3055E+06	q/s	[1.8347E+06..2.4265E+06]
+R	M13-1e8-file	locate 8-mers factor 2 threads	1.92004	x	T(1) / T(2)
+R	M13-1e8-file	locate 8-mers factor 4 threads	3.99985	x	T(1) / T(4); gate number 3.5
+R	M13-1e8-file	locate 8-mers us per query at 1 thread	1.73492	us	
+R	M13-1e8-file	locate 8-mers answers equal across thread counts	1	bool	
+R	M13-1e8-file	RssAnon at the end	134.623	MB	
+# exit code 0
+# load average after the job 1.89 1.33 1.12
+# done

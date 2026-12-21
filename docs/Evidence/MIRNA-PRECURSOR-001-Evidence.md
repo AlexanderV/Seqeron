@@ -544,7 +544,7 @@ penalised) — scikit-learn `LogisticRegression(C = 1/(λ·n))`.
 > MFE folder (re-derived bit-exactly by a numpy transcription on the tree before 0409ca9). After B12 changed
 > the folder, 61 of the 65 training MFEs moved, so the constants were no longer the fit of the documented
 > procedure. The trainer is now in `MiRnaAnalyzer.cs` (`BuildPreMiRnaTrainingSet`, `TrainPreMiRnaClassifier`,
-> `FitRidgeLogisticRegression`) and a unit test re-derives the bundled constants.
+> `StatisticsHelper.FitLogisticRegressionIrls` ridge overload, shared with CPAT) and a unit test re-derives the bundled constants.
 
 ---
 

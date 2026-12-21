@@ -1,0 +1,60 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.91 1.01 0.91
+# command ms --text dna_100m.txt --reps 5 --dm 400000 --m-desc01 50000
+# host cores 4; runtime 10.0.14; server GC False; load 0.91
+# index of dna_100m.txt: 100000000 symbols built in 12.6 s; RssAnon 1029 MB
+# navigation pack built in 1.8 s; RssAnon 1442 MB; backing mem
+# queries: random (seed 1), window with 1 % substitutions (seed 2), with 0.1 % (seed 3), 2000000 symbols; repeated descent on the first 400000 starts of the first two and the first 50000 of the 0.1 % query; reps 5 after 2 warm-up rounds
+R	M1-large-1e8-mem	random positions A-B	2000000	count	
+R	M1-large-1e8-mem	random positions A-C	400000	count	
+R	M1-large-1e8-mem	random diff A-B	0	count	
+R	M1-large-1e8-mem	random diff A-C	0	count	
+R	M2-1e8-mem	random mean ms	13.2039	symbols	
+R	M2-1e8-mem	random A links ns/symbol	973.034	ns	[771.72..1055.5]
+R	M2-1e8-mem	random B locus ns/symbol	758.028	ns	[671.88..860.36]
+R	M2-1e8-mem	random C descent ns/symbol	3066.47	ns	[2606..3237.4] on 400000 starts
+R	M2-1e8-mem	random A' links ns/symbol (null)	1040.32	ns	[754.27..1060.8]
+R	M2-1e8-mem	random C/A	3.15145	ratio	descent time over suffix-link time
+R	M2-1e8-mem	random null A'/A	1.06915	ratio	
+R	M3-1e8-mem	random A/B	1.28364	ratio	production links over locus walk
+R	M4-1e8-mem	random A rate	1.02771	M symbols/s	
+R	M4-1e8-mem	random B rate	1.31921	M symbols/s	
+R	M4-1e8-mem	random A time of 3e9 symbols	0.810861	h	
+R	M2-1e8-mem	random public anchors walk ns/symbol	746.465	ns	[726.45..759.03] (end-indexed walk of the production code, minLength = int.MaxValue)
+R	M1-large-1e8-mem	div1 positions A-B	2000000	count	
+R	M1-large-1e8-mem	div1 positions A-C	400000	count	
+R	M1-large-1e8-mem	div1 diff A-B	0	count	
+R	M1-large-1e8-mem	div1 diff A-C	0	count	
+R	M2-1e8-mem	div1 mean ms	100.831	symbols	
+R	M2-1e8-mem	div1 A links ns/symbol	717.612	ns	[590.59..842.42]
+R	M2-1e8-mem	div1 B locus ns/symbol	358.338	ns	[250.58..372.27]
+R	M2-1e8-mem	div1 C descent ns/symbol	3033.67	ns	[2389.6..3368.8] on 400000 starts
+R	M2-1e8-mem	div1 A' links ns/symbol (null)	766.135	ns	[601.45..854.86]
+R	M2-1e8-mem	div1 C/A	4.22745	ratio	descent time over suffix-link time
+R	M2-1e8-mem	div1 null A'/A	1.06762	ratio	
+R	M3-1e8-mem	div1 A/B	2.00261	ratio	production links over locus walk
+R	M4-1e8-mem	div1 A rate	1.39351	M symbols/s	
+R	M4-1e8-mem	div1 B rate	2.79066	M symbols/s	
+R	M4-1e8-mem	div1 A time of 3e9 symbols	0.59801	h	
+R	M2-1e8-mem	div1 public anchors walk ns/symbol	738.869	ns	[714.63..765.76] (end-indexed walk of the production code, minLength = int.MaxValue)
+R	M1-large-1e8-mem	div01 positions A-B	2000000	count	
+R	M1-large-1e8-mem	div01 positions A-C	50000	count	
+R	M1-large-1e8-mem	div01 diff A-B	0	count	
+R	M1-large-1e8-mem	div01 diff A-C	0	count	
+R	M2-1e8-mem	div01 mean ms	1060.86	symbols	
+R	M2-1e8-mem	div01 A links ns/symbol	716.393	ns	[637.72..803.65]
+R	M2-1e8-mem	div01 B locus ns/symbol	276.235	ns	[201.54..285.23]
+R	M2-1e8-mem	div01 C descent ns/symbol	8299.57	ns	[7740.6..8527.6] on 50000 starts
+R	M2-1e8-mem	div01 A' links ns/symbol (null)	750.268	ns	[723.23..799.22]
+R	M2-1e8-mem	div01 C/A	11.5852	ratio	descent time over suffix-link time
+R	M2-1e8-mem	div01 null A'/A	1.04729	ratio	
+R	M3-1e8-mem	div01 A/B	2.59342	ratio	production links over locus walk
+R	M4-1e8-mem	div01 A rate	1.39588	M symbols/s	
+R	M4-1e8-mem	div01 B rate	3.62011	M symbols/s	
+R	M4-1e8-mem	div01 A time of 3e9 symbols	0.596994	h	
+R	M2-1e8-mem	div01 public anchors walk ns/symbol	613.72	ns	[574.84..680.94] (end-indexed walk of the production code, minLength = int.MaxValue)
+R	M1-large-1e8-mem	differences in all	0	count	
+R	M2-1e8-mem	RssAnon at the end	1523.35	MB	
+# exit code 0
+# load average after the job 1.01 1.02 0.93
+# done

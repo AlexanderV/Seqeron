@@ -41,6 +41,8 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(List<RepeatLibraryEntry>))]
 [JsonSerializable(typeof(RepeatLibraryEntry[]))]
 [JsonSerializable(typeof(ClassifyRepeatResult))]
+[JsonSerializable(typeof(AnnotateRepeatsWithLibraryResult))]
+[JsonSerializable(typeof(RepeatLibraryHitDto))]
 [JsonSerializable(typeof(CpatTrainResult))]
 [JsonSerializable(typeof(FindRepetitiveElementsResult))]
 [JsonSerializable(typeof(CodonUsageResult))]

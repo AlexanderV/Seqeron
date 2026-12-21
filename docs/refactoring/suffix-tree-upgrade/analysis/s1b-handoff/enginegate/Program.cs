@@ -11,11 +11,14 @@ using SuffixTree.Indexing;
 
 // The engine step of the S2 hand-off package (work package S2.16). See EngineGate.csproj for what it is and why it lives here.
 //   EngineGate <container> <text file> [--seed 20261122] [--lengths 12,20,32] [--present 300] [--absent 200] [--cap 1000] [--nav 60] [--ranks 1000] [--pairs 200] [--subtrees 40] [--subtree-max 2000000]
-//              [--walk auto|full|sample|none] [--walk-limit 1000000000] [--traverse auto|yes|no] [--label L]
+//              [--walk auto|full|sample|none] [--walk-limit 1000000000] [--traverse auto|yes|no] [--traverse64 yes|no] [--label L]
 // Opens the container with SuffixIndexFactory.OpenIndex (Header validation, Checked access), builds the query set of the S1 step (HandoffQuerySet: the same seed, lengths and counts give the same set and the same set SHA-256),
 // adds the queries of its own (the longest repeated substring, the prefixes that name the subtrees it walks), runs ONE rolling-hash pass over the text (the oracle: exact counts and the first <cap> positions), and compares.
 // Nothing is materialised: pages of at most 65,536 positions, one block of text, a bounded stack. Rows go to stdout as `R<TAB>engine<TAB>metric<TAB>value<TAB>unit<TAB>notes`; exit code 0 = every answer equals the oracle
 // (or is the documented refusal), 3 = a mismatch or an unexpected exception, 2 = usage.
+// S2.18: the whole tree is also walked in ONE call by the 64-bit traversal of the long surface (EsaSuffixTree.TraverseLong, a visitor whose numbers are long), whatever the size of the container (up to 2^36 symbols): nodes, leaves, the deepest
+// internal node and the sum of all edge lengths, compared with the header (nodes, LRS depth, n + 1 leaves) and, where the walk by GetChildren is full, with the walk (the independent oracle). The traversal holds no table of n entries (a stack of at most
+// the tree's height, 2^24 frames at most; a tree that needs more is refused by name and reported as `refused`).
 static class Program
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -213,12 +216,38 @@ static class Program
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ the counting visitor of TraverseLong (64-bit events, S2.18)
+    private sealed class StatsVisitor64(long textLength) : ISuffixTreeLongVisitor
+    {
+        internal long Nodes, Leaves, Internal, MaxInternalDepth, EdgeSum, Enters, Exits;
+
+        public void VisitNode(long startIndex, long endIndex, long leafCount, long childCount, long depth)
+        {
+            Nodes++;
+            if (endIndex == -1)
+            {
+                Leaves++;
+                EdgeSum += textLength - startIndex + 1; // the suffix and its terminator, less the depth of the parent (startIndex = suffix start + parent depth)
+                return;
+            }
+
+            Internal++;
+            EdgeSum += endIndex - startIndex;
+            long strDepth = depth + (endIndex - startIndex);
+            if (strDepth > MaxInternalDepth) MaxInternalDepth = strDepth;
+        }
+
+        public void EnterBranch(int key) => Enters++;
+
+        public void ExitBranch() => Exits++;
+    }
+
     // ------------------------------------------------------------------------------------------------ main
     private static int Main(string[] args)
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: EngineGate <container> <text file> [--seed S] [--lengths 12,20,32] [--present 300] [--absent 200] [--cap 1000] [--nav 60] [--ranks 1000] [--pairs 200] [--subtrees 40] [--subtree-max 2000000] [--walk auto|full|sample|none] [--walk-limit N] [--traverse auto|yes|no] [--label L]");
+            Console.Error.WriteLine("usage: EngineGate <container> <text file> [--seed S] [--lengths 12,20,32] [--present 300] [--absent 200] [--cap 1000] [--nav 60] [--ranks 1000] [--pairs 200] [--subtrees 40] [--subtree-max 2000000] [--walk auto|full|sample|none] [--walk-limit N] [--traverse auto|yes|no] [--traverse64 yes|no] [--label L]");
             return 2;
         }
         string container = args[0], textPath = args[1];
@@ -231,12 +260,12 @@ static class Program
         int navCount = int.Parse(o.GetValueOrDefault("nav", "60"), Inv), rankCount = int.Parse(o.GetValueOrDefault("ranks", "1000"), Inv), pairCount = int.Parse(o.GetValueOrDefault("pairs", "200"), Inv);
         int subtrees = int.Parse(o.GetValueOrDefault("subtrees", "40"), Inv);
         long subtreeMax = long.Parse(o.GetValueOrDefault("subtree-max", "2000000"), Inv), walkLimit = long.Parse(o.GetValueOrDefault("walk-limit", "1000000000"), Inv);
-        string walkMode = o.GetValueOrDefault("walk", "auto"), traverseMode = o.GetValueOrDefault("traverse", "auto");
+        string walkMode = o.GetValueOrDefault("walk", "auto"), traverseMode = o.GetValueOrDefault("traverse", "auto"), traverse64Mode = o.GetValueOrDefault("traverse64", "yes");
         long wall = Stopwatch.GetTimestamp();
         using var rss = new OwnRss();
         try
         {
-            return Run(container, textPath, seed, lengths, present, absent, cap, navCount, rankCount, pairCount, subtrees, subtreeMax, walkLimit, walkMode, traverseMode, wall, rss);
+            return Run(container, textPath, seed, lengths, present, absent, cap, navCount, rankCount, pairCount, subtrees, subtreeMax, walkLimit, walkMode, traverseMode, traverse64Mode, wall, rss);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -246,7 +275,7 @@ static class Program
         }
     }
 
-    private static int Run(string container, string textPath, ulong seed, int[] lengths, int present, int absent, int cap, int navCount, int rankCount, int pairCount, int subtrees, long subtreeMax, long walkLimit, string walkMode, string traverseMode, long wall, OwnRss rss)
+    private static int Run(string container, string textPath, ulong seed, int[] lengths, int present, int absent, int cap, int navCount, int rankCount, int pairCount, int subtrees, long subtreeMax, long walkLimit, string walkMode, string traverseMode, string traverse64Mode, long wall, OwnRss rss)
     {
         using SafeFileHandle cf = File.OpenHandle(container, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using SafeFileHandle tf = File.OpenHandle(textPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -378,7 +407,9 @@ static class Program
 
         Navigation(tree, files, baseSet, oracle, support, layout, navCount, rankCount, pairCount, seed, n);
         TraverseStatistics(tree, layout, n, traverseMode);
-        Walk(tree, files, layout, queries, oracle, subtreeQueries, walkMode, walkLimit, n, support);
+        Wide64? wide = Traverse64Statistics(tree, layout, n, traverse64Mode);
+        WalkResult? fullWalk = Walk(tree, files, layout, queries, oracle, subtreeQueries, walkMode, walkLimit, n, support);
+        CompareTraversalWithWalk(wide, fullWalk);
 
         // the report
         foreach (string op in Checks.Keys.Union(Mismatches.Keys))
@@ -676,13 +707,78 @@ static class Program
         Row("e_traverse_s", Sec(t), "s");
     }
 
+    // ------------------------------------------------------------------------------------------------ TraverseLong (S2.18): the whole tree in one call, at 64 bits, at any size
+    private sealed record Wide64(long Nodes, long Leaves, long Internal, long Depth, long EdgeSum);
+
+    /// <summary>
+    /// Walks the whole tree with the 64-bit visitor and compares the counts with the header: the nodes (the header's node count), the leaves (n + 1), the deepest internal node (the header's LRS depth), and the enters and exits (one each for every node but the root).
+    /// The traversal holds a stack of at most the height of the tree and no table of n entries; a tree that needs more than its 2^24 frames is <see cref="NotSupportedException"/> by name: the status is then `refused` with the message, and the checker accepts it
+    /// only for a tree whose LRS depth is at least 2^24 - 1 (fewer open levels cannot occur below that depth).
+    /// </summary>
+    private static Wide64? Traverse64Statistics(EsaSuffixTree tree, Layout layout, long n, string mode)
+    {
+        long t = Stopwatch.GetTimestamp();
+        string status;
+        string note = "";
+        Wide64? result = null;
+        if (mode == "no")
+        {
+            status = "skipped";
+            note = "--traverse64 no";
+        }
+        else
+        {
+            var v = new StatsVisitor64(n);
+            try
+            {
+                tree.TraverseLong(v);
+                Expect("traverse64", v.Nodes == layout.Nodes, () => $"TraverseLong visited {v.Nodes} nodes, the header says {layout.Nodes}");
+                Expect("traverse64", v.Leaves == n + 1, () => $"TraverseLong visited {v.Leaves} leaves, the text has {n + 1} suffixes with the empty one");
+                Expect("traverse64", v.MaxInternalDepth == layout.LrsDepth, () => $"the deepest internal node of TraverseLong has {v.MaxInternalDepth} symbols, the header LRS depth is {layout.LrsDepth}");
+                Expect("traverse64", v.Enters == v.Nodes - 1 && v.Exits == v.Enters, () => $"TraverseLong entered {v.Enters} and left {v.Exits} branches for {v.Nodes} nodes");
+                status = "ok";
+                result = new Wide64(v.Nodes, v.Leaves, v.Internal, v.MaxInternalDepth, v.EdgeSum);
+                Row("e_traverse64_nodes", v.Nodes, "nodes");
+                Row("e_traverse64_leaves", v.Leaves, "nodes");
+                Row("e_traverse64_depth", v.MaxInternalDepth, "symbols");
+                Row("e_traverse64_edge_sum", v.EdgeSum, "symbols");
+            }
+            catch (NotSupportedException e)
+            {
+                status = "refused";
+                note = e.Message.Replace('\t', ' ').Replace('\n', ' ');
+            }
+            catch (Exception e) when (e is InvalidDataException)
+            {
+                Unexpected("traverse64", e);
+                status = "fail";
+                note = e.Message.Replace('\t', ' ').Replace('\n', ' ');
+            }
+        }
+
+        Row("e_traverse64_status", status, "", note);
+        Row("e_traverse64_s", Sec(t), "s");
+        return result;
+    }
+
+    /// <summary>Where both the 64-bit traversal and the full walk by GetChildren ran, they are two independent walks of the same tree and must agree on everything they count.</summary>
+    private static void CompareTraversalWithWalk(Wide64? wide, WalkResult? walk)
+    {
+        if (wide is null || walk is null) return;
+        Expect("traverse64", wide.Nodes == walk.Nodes, () => $"TraverseLong visited {wide.Nodes} nodes, the walk by GetChildren {walk.Nodes}");
+        Expect("traverse64", wide.Leaves == walk.Leaves, () => $"TraverseLong visited {wide.Leaves} leaves, the walk {walk.Leaves}");
+        Expect("traverse64", wide.Internal == walk.Internal, () => $"TraverseLong visited {wide.Internal} internal nodes, the walk {walk.Internal}");
+        Expect("traverse64", wide.Depth == walk.MaxDepth, () => $"the deepest internal node of TraverseLong has {wide.Depth} symbols, the walk's has {walk.MaxDepth}");
+        Expect("traverse64", wide.EdgeSum == walk.EdgeSum, () => $"the edges of TraverseLong add up to {wide.EdgeSum} symbols, the walk's to {walk.EdgeSum}");
+    }
+
     // ------------------------------------------------------------------------------------------------ the walk over the long navigation members: the whole tree, or the subtrees that the oracle counted
-    private sealed record WalkResult(long Nodes, long Leaves, long Internal, long MaxDepth, long Checks, long Bad);
+    private sealed record WalkResult(long Nodes, long Leaves, long Internal, long MaxDepth, long Checks, long Bad, long EdgeSum);
 
     /// <summary>Walks the subtree of an explicit node through the long navigation members. The hot loop keeps plain counters (no closure per check); a failed check writes its detail and counts.</summary>
     private static WalkResult WalkSubtree(EsaSuffixTree tree, IndexLocus top, bool deep)
     {
-        long nodes = 0, leaves = 0, internalNodes = 0, maxDepth = 0, checks = 0, bad = 0, visited = 0;
+        long nodes = 0, leaves = 0, internalNodes = 0, maxDepth = 0, checks = 0, bad = 0, visited = 0, edges = 0;
         var stack = new Stack<IndexLocus>();
         stack.Push(top);
         var buf = new IndexLocus[1024];
@@ -722,6 +818,7 @@ static class Program
             {
                 IndexLocus c = buf[i];
                 sum += tree.Count(c);
+                edges += c.Length - node.Length;
                 int first = tree.EdgeSymbol(c, 0);
                 checks++;
                 if (!(c.Length > node.Length && c.Lo >= node.Lo && c.Hi <= node.Hi && first > previous)) Bad($"child {c} of {node}: depth, range or order of the first symbols ({previous} then {first}) is wrong");
@@ -740,7 +837,7 @@ static class Program
             if (sum != count) Bad($"the counts of the children of {node} sum to {sum}, the node has {count}");
         }
 
-        return new WalkResult(nodes, leaves, internalNodes, maxDepth, checks, bad);
+        return new WalkResult(nodes, leaves, internalNodes, maxDepth, checks, bad, edges);
     }
 
     private static void AddWalk(WalkResult w)
@@ -749,14 +846,15 @@ static class Program
         if (w.Bad > 0) Mismatches["walk"] = Mismatches.GetValueOrDefault("walk") + w.Bad;
     }
 
-    private static void Walk(EsaSuffixTree tree, Files files, Layout layout, IReadOnlyList<HandoffQuery> queries, ScanResult oracle, List<(int Index, IndexLocus Locus, int Length)> subtrees, string mode, long limit, long n, Dictionary<IndexOperation, IndexSupport> support)
+    private static WalkResult? Walk(EsaSuffixTree tree, Files files, Layout layout, IReadOnlyList<HandoffQuery> queries, ScanResult oracle, List<(int Index, IndexLocus Locus, int Length)> subtrees, string mode, long limit, long n, Dictionary<IndexOperation, IndexSupport> support)
     {
         long t = Stopwatch.GetTimestamp();
         bool full = mode == "full" || (mode == "auto" && layout.Nodes <= limit);
+        WalkResult? fullResult = null;
         if (mode == "none")
         {
             Row("e_walk_mode", "none", "", "--walk none");
-            return;
+            return null;
         }
 
         if (full)
@@ -770,6 +868,8 @@ static class Program
             Row("e_walk_nodes", w.Nodes, "nodes");
             Row("e_walk_leaves", w.Leaves, "nodes");
             Row("e_walk_depth", w.MaxDepth, "symbols");
+            Row("e_walk_edge_sum", w.EdgeSum, "symbols");
+            fullResult = w;
         }
         else
         {
@@ -791,5 +891,6 @@ static class Program
         }
 
         Row("e_walk_s", Sec(t), "s");
+        return fullResult;
     }
 }

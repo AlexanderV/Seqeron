@@ -109,6 +109,66 @@ internal readonly unsafe struct SaView
         }
     }
 
+    /// <summary>
+    /// The smallest entry of the ranks <c>[lo..hi]</c> and a rank at which it lies, one loop over the stored entries (S2.18: the leftmost occurrence of an interval); an entry above <paramref name="limit"/> is a position outside the text.
+    /// The range is always checked (it is a bulk read).
+    /// </summary>
+    /// <exception cref="InvalidDataException">The range is outside the section, or an entry is above <paramref name="limit"/>.</exception>
+    internal long MinOf(long lo, long hi, long limit, out long rank)
+    {
+        if (lo < 0 || hi < lo || hi >= Count) ThrowOutside(hi < lo ? lo : hi);
+        ulong min = ulong.MaxValue, max = 0;
+        long at = lo;
+        if (_array is not null)
+        {
+            int[] array = _array;
+            for (long i = lo; i <= hi; i++)
+            {
+                ulong v = (ulong)array[i]; // an entry of an array is a position (not negative: a negative one is a huge number here and damage)
+                if (v < min)
+                {
+                    min = v;
+                    at = i;
+                }
+
+                if (v > max) max = v;
+            }
+        }
+        else if ((Flags & FiveBytes) != 0)
+        {
+            for (long i = lo; i <= hi; i++)
+            {
+                ulong v = Load40(i);
+                if (v < min)
+                {
+                    min = v;
+                    at = i;
+                }
+
+                if (v > max) max = v;
+            }
+        }
+        else
+        {
+            uint* entries = (uint*)_pointer;
+            for (long i = lo; i <= hi; i++)
+            {
+                ulong v = entries[i];
+                if (v < min)
+                {
+                    min = v;
+                    at = i;
+                }
+
+                if (v > max) max = v;
+            }
+        }
+
+        if (max > (ulong)limit) SaViewErrors.OutsideText((long)max);
+        rank = at;
+        return (long)min;
+    }
+
     /// <summary>The same read, always bounded in both modes (the contract's).</summary>
     /// <exception cref="InvalidDataException">The rank is outside <c>0..n</c>.</exception>
     internal long At(long rank)
@@ -207,6 +267,11 @@ internal static class SaViewErrors
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Outside(long index, long count) =>
         throw new InvalidDataException($"the suffix array is read at rank {index}, but the section has {count} entries: the file is damaged");
+
+    /// <summary>A suffix array entry above the length of the text: not a position.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static void OutsideText(long value) =>
+        throw new InvalidDataException($"the suffix array holds the position {value}, which is outside the text: the file is damaged");
 }
 
 /// <summary>

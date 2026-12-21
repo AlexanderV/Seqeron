@@ -78,4 +78,21 @@ public sealed partial class EsaSuffixTree
         using ReadScope scope = Enter();
         _index.Traverse(visitor);
     }
+
+    /// <summary>
+    /// Walks the whole tree with a visitor whose numbers are 64-bit (work package S2.18): the events of <see cref="Traverse(ISuffixTreeVisitor)"/>, in the same order and with the same fields, for a tree of any size that the long surface opens (the 32-bit
+    /// <c>Traverse</c> refuses a text above 2^31 symbols by name, because its visitor cannot be told <c>n + 1</c> leaves). The walk is iterative and holds no table of n entries: a stack of at most the height of the tree (at most 2^24 frames of 56 bytes,
+    /// <c>NotSupportedException</c> beyond), the pages of the container that it reads, and a few counters. A visitor that throws, or cancels by throwing <see cref="OperationCanceledException"/>, ends the walk with its own exception and leaves the tree usable.
+    /// </summary>
+    /// <param name="visitor">The visitor.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="visitor"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The tree is disposed.</exception>
+    /// <exception cref="InvalidDataException">The container is damaged where the walk reads it (a position named twice in the suffix array is found at the end of the walk).</exception>
+    /// <exception cref="NotSupportedException">The tree is deeper than the walk's stack.</exception>
+    public void TraverseLong(ISuffixTreeLongVisitor visitor)
+    {
+        using ReadScope scope = Enter();
+        ArgumentNullException.ThrowIfNull(visitor);
+        _index.TraverseLong(new LongVisitorAdapter(visitor));
+    }
 }

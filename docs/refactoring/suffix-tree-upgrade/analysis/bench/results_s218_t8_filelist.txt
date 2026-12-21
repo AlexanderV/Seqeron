@@ -1,0 +1,3 @@
+image file list: 11335 tracked files, 924 in the build context, 4 COPY sources, 3 published project(s), 20 files used by the scripts, 2 image target(s)
+static closure (analysis/e8/check_docker_context.py --static-only): ok
+RESULT: OK

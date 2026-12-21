@@ -1,0 +1,13 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 1.33 1.26 0.84
+# command smem --cases 100000
+# host cores 4; runtime 10.0.14; server GC False; load 1.33
+# M6: 100000 cases (seed 6; 10000 adversarial), 334812 supermaximal intervals in the definition's sets
+R	M6	cases	100000	count	
+R	M6	intervals (definition)	334812	count	
+R	M6	cases where definition != rule on ms	0	count	
+R	M6	cases where definition != MEM list	0	count	
+R	M6	cases where rule on ms != MEM list	0	count	
+# exit code 0
+# load average after the job 1.28 1.25 0.84
+# done

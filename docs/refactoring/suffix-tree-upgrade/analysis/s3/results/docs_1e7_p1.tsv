@@ -1,0 +1,116 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 1.35 1.08 1.02
+# command docs --text dna_10m.txt --r 24,1000,100000 --what da,docof,list,dc
+# host cores 4; runtime 10.0.14; server GC False; load 1.35
+# text dna_10m.txt: 10000000 symbols; r = 24,1000,100000; what = da,docof,list,dc
+# ---- r = 24
+# index of 10000023 symbols (5 letters) built in 0.9 s; RssAnon 117 MB
+R	M8-1e7-r24	DA bits per symbol	5	bits	ceil(log2 r)
+R	M8-1e7-r24	DA bytes	6250024	bytes	0.625 B/symbol
+R	M8-1e7-r24	DA build ns/symbol	18.9227	ns	[18.8..18.948] reps 3
+R	M8-1e7-r24	DA build seconds	0.189227	s	
+R	M8-1e7-r24	sampled ranks that differ	0	count	1,000,000 sampled
+R	M8-1e7-r24	RssAnon added by the pass	22.0529	MB	the array itself is the output
+R	M9-1e7-r24	binary search on the starts ns/lookup	16.6016	ns	[16.552..16.762] 10^7 random positions, 5 repeats
+R	M9-1e7-r24	rank bitvector ns/lookup	10.4048	ns	[10.394..10.467]
+R	M9-1e7-r24	binary search / bitvector	1.59557	ratio	
+R	M9-1e7-r24	bitvector bytes per symbol	0.13282	B/symbol	
+R	M9-1e7-r24	starts bytes	96	bytes	
+R	M9-1e7-r24	checksums equal	1	bool	105181125 / 105181125
+R	M10-1e7-r24	size ~10 intervals 20 occurrences 180: slice+starts ns/occurrence	14.1221	ns	[13.05..30.561]
+R	M10-1e7-r24	size ~10: DA scan ns/occurrence	13.2388	ns	[13.145..14.433]
+R	M10-1e7-r24	size ~10: slice+starts / DA scan	1.06672	ratio	distinct documents equal: True
+R	M10-1e7-r24	size ~1000 intervals 20 occurrences 12324: slice+starts ns/occurrence	17.2343	ns	[17.052..21.141]
+R	M10-1e7-r24	size ~1000: DA scan ns/occurrence	2.8339	ns	[2.7544..3.2584]
+R	M10-1e7-r24	size ~1000: slice+starts / DA scan	6.08149	ratio	distinct documents equal: True
+R	M10-1e7-r24	size ~100000 intervals 20 occurrences 3125072: slice+starts ns/occurrence	16.6453	ns	[16.544..16.687]
+R	M10-1e7-r24	size ~100000: DA scan ns/occurrence	1.27672	ns	[1.2362..1.2903]
+R	M10-1e7-r24	size ~100000: slice+starts / DA scan	13.0375	ratio	distinct documents equal: True
+R	M11-1e7-r24	colour counting build seconds	0.249376	s	[0.24747..0.25128] reps 2
+R	M11-1e7-r24	colour counting ns/symbol	24.9376	ns	
+R	M11-1e7-r24	count bits per rank (dense, at the first l-index)	5	bits	ceil(log2 (r + 1))
+R	M11-1e7-r24	dense array bytes	6250024	bytes	0.625 B/symbol; sparse over internal nodes only: about 0.62 x that plus a rank directory
+R	M11-1e7-r24	stack peak frames	15	count	
+R	M11-1e7-r24	RssAnon added beyond the arrays (stack, last[r])	0.172504	MB	approximate: includes the DA of M8 when it was built in this process
+R	M11-1e7-r24	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	126.95	ns	[125.65..407.45] 40 patterns, mean interval 10, guard 1615614
+R	M11-1e7-r24	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.03863	ns	[2.0089..2.816]
+R	M11-1e7-r24	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	1295.1	ns	[1119.6..1462.5] 40 patterns, mean interval 613, guard 5525520
+R	M11-1e7-r24	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.79693	ns	[1.7787..2.7491]
+R	M11-1e7-r24	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	216899	ns	[2.1538E+05..2.3409E+05] 40 patterns, mean interval 156361, guard 5765760
+R	M11-1e7-r24	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.01985	ns	[1.9415..2.2261]
+R	M11-1e7-r24	stored count != brute count (sampled patterns)	0	count	of 120 checked
+# ---- r = 1000
+# index of 10000999 symbols (5 letters) built in 1.1 s; RssAnon 351 MB
+R	M8-1e7-r1000	DA bits per symbol	10	bits	ceil(log2 r)
+R	M8-1e7-r1000	DA bytes	12501264	bytes	1.250 B/symbol
+R	M8-1e7-r1000	DA build ns/symbol	50.1465	ns	[49.665..50.45] reps 3
+R	M8-1e7-r1000	DA build seconds	0.501515	s	
+R	M8-1e7-r1000	sampled ranks that differ	0	count	1,000,000 sampled
+R	M8-1e7-r1000	RssAnon added by the pass	37.5235	MB	the array itself is the output
+R	M9-1e7-r1000	binary search on the starts ns/lookup	47.4216	ns	[47.283..47.481] 10^7 random positions, 5 repeats
+R	M9-1e7-r1000	rank bitvector ns/lookup	10.808	ns	[10.586..10.83]
+R	M9-1e7-r1000	binary search / bitvector	4.38765	ratio	
+R	M9-1e7-r1000	bitvector bytes per symbol	0.13282	B/symbol	
+R	M9-1e7-r1000	starts bytes	4000	bytes	
+R	M9-1e7-r1000	checksums equal	1	bool	4988088190 / 4988088190
+R	M10-1e7-r1000	size ~10 intervals 20 occurrences 200: slice+starts ns/occurrence	57.15	ns	[55.315..63.715]
+R	M10-1e7-r1000	size ~10: DA scan ns/occurrence	17.26	ns	[16.385..18.625]
+R	M10-1e7-r1000	size ~10: slice+starts / DA scan	3.31112	ratio	distinct documents equal: True
+R	M10-1e7-r1000	size ~1000 intervals 20 occurrences 12203: slice+starts ns/occurrence	51.7227	ns	[50.337..53.881]
+R	M10-1e7-r1000	size ~1000: DA scan ns/occurrence	7.57756	ns	[7.4946..7.7023]
+R	M10-1e7-r1000	size ~1000: slice+starts / DA scan	6.82577	ratio	distinct documents equal: True
+R	M10-1e7-r1000	size ~100000 intervals 20 occurrences 3123475: slice+starts ns/occurrence	46.6306	ns	[46.509..53.456]
+R	M10-1e7-r1000	size ~100000: DA scan ns/occurrence	1.407	ns	[1.4027..2.0736]
+R	M10-1e7-r1000	size ~100000: slice+starts / DA scan	33.1418	ratio	distinct documents equal: True
+R	M11-1e7-r1000	colour counting build seconds	0.33707	s	[0.33006..0.34408] reps 2
+R	M11-1e7-r1000	colour counting ns/symbol	33.7037	ns	
+R	M11-1e7-r1000	count bits per rank (dense, at the first l-index)	10	bits	ceil(log2 (r + 1))
+R	M11-1e7-r1000	dense array bytes	12501264	bytes	1.250 B/symbol; sparse over internal nodes only: about 0.62 x that plus a rank directory
+R	M11-1e7-r1000	stack peak frames	15	count	
+R	M11-1e7-r1000	RssAnon added beyond the arrays (stack, last[r])	-12.5013	MB	approximate: includes the DA of M8 when it was built in this process
+R	M11-1e7-r1000	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	158.7	ns	[143.55..172.9] 40 patterns, mean interval 9, guard 2138136
+R	M11-1e7-r1000	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.12455	ns	[2.049..2.7116]
+R	M11-1e7-r1000	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	4266.35	ns	[4073.8..4618.6] 40 patterns, mean interval 609, guard 91477386
+R	M11-1e7-r1000	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.17618	ns	[2.1327..2.7304]
+R	M11-1e7-r1000	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	209385	ns	[2.0473E+05..2.1253E+05] 40 patterns, mean interval 156227, guard 238840602
+R	M11-1e7-r1000	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.91755	ns	[1.9022..1.9533]
+R	M11-1e7-r1000	stored count != brute count (sampled patterns)	0	count	of 120 checked
+# ---- r = 100000
+# index of 10099999 symbols (5 letters) built in 1.1 s; RssAnon 540 MB
+R	M8-1e7-r100000	DA bits per symbol	17	bits	ceil(log2 r)
+R	M8-1e7-r100000	DA bytes	21462512	bytes	2.125 B/symbol
+R	M8-1e7-r100000	DA build ns/symbol	101.785	ns	[101.44..103.11] reps 3
+R	M8-1e7-r100000	DA build seconds	1.02803	s	
+R	M8-1e7-r100000	sampled ranks that differ	0	count	1,000,000 sampled
+R	M8-1e7-r100000	RssAnon added by the pass	30.593	MB	the array itself is the output
+R	M9-1e7-r100000	binary search on the starts ns/lookup	88.2401	ns	[87.035..95.637] 10^7 random positions, 5 repeats
+R	M9-1e7-r100000	rank bitvector ns/lookup	14.6915	ns	[11.014..16.441]
+R	M9-1e7-r100000	binary search / bitvector	6.00622	ratio	
+R	M9-1e7-r100000	bitvector bytes per symbol	0.13282	B/symbol	
+R	M9-1e7-r100000	starts bytes	400000	bytes	
+R	M9-1e7-r100000	checksums equal	1	bool	500291697201 / 500291697201
+R	M10-1e7-r100000	size ~10 intervals 20 occurrences 183: slice+starts ns/occurrence	102.973	ns	[102.22..109.64]
+R	M10-1e7-r100000	size ~10: DA scan ns/occurrence	22.1475	ns	[20.781..25.104]
+R	M10-1e7-r100000	size ~10: slice+starts / DA scan	4.6494	ratio	distinct documents equal: True
+R	M10-1e7-r100000	size ~1000 intervals 20 occurrences 11660: slice+starts ns/occurrence	91.9466	ns	[88.47..104.44]
+R	M10-1e7-r100000	size ~1000: DA scan ns/occurrence	3.79177	ns	[3.6836..7.9593]
+R	M10-1e7-r100000	size ~1000: slice+starts / DA scan	24.249	ratio	distinct documents equal: True
+R	M10-1e7-r100000	size ~100000 intervals 20 occurrences 3063211: slice+starts ns/occurrence	92.0726	ns	[91.514..100.92]
+R	M10-1e7-r100000	size ~100000: DA scan ns/occurrence	5.8667	ns	[5.8091..7.515]
+R	M10-1e7-r100000	size ~100000: slice+starts / DA scan	15.6941	ratio	distinct documents equal: True
+R	M11-1e7-r100000	colour counting build seconds	0.299576	s	[0.28583..0.31332] reps 2
+R	M11-1e7-r100000	colour counting ns/symbol	29.661	ns	
+R	M11-1e7-r100000	count bits per rank (dense, at the first l-index)	17	bits	ceil(log2 (r + 1))
+R	M11-1e7-r100000	dense array bytes	21462512	bytes	2.125 B/symbol; sparse over internal nodes only: about 0.62 x that plus a rank directory
+R	M11-1e7-r100000	stack peak frames	15	count	
+R	M11-1e7-r100000	RssAnon added beyond the arrays (stack, last[r])	0.000528	MB	approximate: includes the DA of M8 when it was built in this process
+R	M11-1e7-r100000	size ~10: listing + mark ns/query (distinct documents of the interval from DA)	198.9	ns	[183.27..1244.8] 40 patterns, mean interval 9, guard 2138136
+R	M11-1e7-r100000	size ~10: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.84773	ns	[1.8402..1.8898]
+R	M11-1e7-r100000	size ~1000: listing + mark ns/query (distinct documents of the interval from DA)	1569.47	ns	[1464.5..2342.1] 40 patterns, mean interval 578, guard 138011874
+R	M11-1e7-r100000	size ~1000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	1.88842	ns	[1.8264..1.8942]
+R	M11-1e7-r100000	size ~100000: listing + mark ns/query (distinct documents of the interval from DA)	926221	ns	[9.0512E+05..9.2904E+05] 40 patterns, mean interval 153146, guard 14464814364
+R	M11-1e7-r100000	size ~100000: stored count read ns/query (hot: the same cells again and again, a cold read is one cache miss; the node of the pattern is found by the same descent for both and is not timed)	2.48818	ns	[2.3172..3.191]
+R	M11-1e7-r100000	stored count != brute count (sampled patterns)	0	count	of 120 checked
+# exit code 0
+# load average after the job 1.29 1.09 1.02
+# done

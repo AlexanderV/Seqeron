@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "GenomeAnnotator.PredictGenes",
   "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L522",
-  "description": "Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.",
+  "description": "Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model; Metagenomic: Prodigal's -p meta procedure with the library's built-in clean-room models (trained on RefSeq genomes; no training on the input, works on short contigs of any length; the model with the best gene-model score inside Prodigal's GC window decides, genes carry partial (left/right end incomplete) and model attributes, translationTable is ignored because it is the model's). The other Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -30,9 +30,10 @@
         "enum": [
           "LongestOrf",
           "ProdigalScore",
-          "ProdigalDynamicProgramming"
+          "ProdigalDynamicProgramming",
+          "Metagenomic"
         ],
-        "description": "Start selection: LongestOrf (default), ProdigalScore (Prodigal start score per stop) or ProdigalDynamicProgramming (Prodigal gene model; needs >= 20000 nt)",
+        "description": "Start selection: LongestOrf (default), ProdigalScore (Prodigal start score per stop), ProdigalDynamicProgramming (Prodigal gene model; needs >= 20000 nt) or Metagenomic (Prodigal -p meta procedure with built-in models; any contig length)",
         "default": "LongestOrf"
       },
       "translationTable": {

@@ -1,0 +1,129 @@
+# S2.18 row T13: the package-end list (analysis/ci/run_package_end_policy.sh <out dir>) on the head 103b04647 (the code and the tests of the package; the record that follows is a text), one stage at a time on an idle machine, started 23:32 UTC, ended 01:51 UTC. Attempt 1 stopped at its first stage (see the end of this file); this is attempt 2.
+
+## progress.log
+23:32:59 chain start head 103b0464 stages python workflow build default persistent emproto exhaustive fuzz harness harness2 large checked
+23:32:59 S python
+23:33:00 python rc=0
+23:33:00 S workflow
+23:33:00 workflow rc=0
+23:33:00 S build
+23:34:14 build rc=0
+23:34:14 S default
+23:59:40 default rc=0
+23:59:41 skips default rc=0
+23:59:41 S persistent
+00:00:01 persistent rc=0
+00:00:01 S emproto
+00:13:11 emproto rc=0
+00:13:11 S exhaustive
+00:28:29 exhaustive rc=0
+00:28:29 S fuzz
+00:41:26 fuzz rc=0
+00:41:26 S harness
+00:54:22 harness seed 20261220 rc=0
+00:54:22 S harness2
+01:07:34 harness seed 20261221 rc=0
+01:07:34 S large
+01:22:35 large rc=0
+01:22:35 large summary rc=0
+01:22:35 S checked
+01:23:40 build checked rc=0
+01:51:18 checked rc=0
+01:51:19 skips checked rc=0
+01:51:19 ALLDONE
+
+## python
+...............................................................
+----------------------------------------------------------------------
+Ran 63 tests in 0.838s
+
+OK
+
+## workflow
+all checks hold
+
+## build (Release)
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SuffixTree.Core -> src/SuffixTree/Algorithms/SuffixTree.Core/bin/Release/net10.0/SuffixTree.Core.dll
+  SuffixTree -> src/SuffixTree/Algorithms/SuffixTree/bin/Release/net10.0/SuffixTree.dll
+  SuffixTree.Persistent -> src/SuffixTree/Algorithms/SuffixTree.Persistent/bin/Release/net10.0/SuffixTree.Persistent.dll
+  SuffixTree.Esa -> src/SuffixTree/Algorithms/SuffixTree.Esa/bin/Release/net10.0/SuffixTree.Esa.dll
+  SuffixTree.Esa.Tests -> tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:14.29
+
+## skip accounting, default
+### Skip accounting (default build)
+
+- results in the run: 16300
+- executed: 15004
+- skipped (ignore rows of the list): 39
+- explicit, not selected: 1257
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1257 explicit not selected)
+
+## build (checked)
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SuffixTree.Core -> src/SuffixTree/Algorithms/SuffixTree.Core/bin/Release/net10.0/SuffixTree.Core.dll
+  SuffixTree.Persistent -> src/SuffixTree/Algorithms/SuffixTree.Persistent/bin/Release/net10.0/SuffixTree.Persistent.dll
+  SuffixTree -> src/SuffixTree/Algorithms/SuffixTree/bin/Release/net10.0/SuffixTree.dll
+  SuffixTree.Esa -> src/SuffixTree/Algorithms/SuffixTree.Esa/bin/Release/net10.0/SuffixTree.Esa.dll
+  SuffixTree.Esa.Tests -> tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:04.59
+
+## skip accounting, checked
+### Skip accounting (checked build)
+
+- results in the run: 16300
+- executed: 15023
+- skipped (ignore rows of the list): 20
+- explicit, not selected: 1257
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1257 explicit not selected)
+
+## default (the summary line of the run)
+Passed!  - Failed:     0, Passed: 15004, Skipped:    39, Total: 15043, Duration: 25 m 20 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## persistent (the summary line of the run)
+Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 11 s - SuffixTree.Persistent.Tests.dll (net10.0)
+
+## emproto (the summary line of the run)
+Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 12 m 50 s - SuffixTree.EmProto.Tests.dll (net10.0)
+
+## exhaustive (the summary line of the run)
+Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 15 m 15 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## fuzz (the summary line of the run)
+Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 12 m 55 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## harness (the summary line of the run)
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 12 m 53 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## harness2 (the summary line of the run)
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 13 m 9 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## large (the summary line of the run)
+Passed!  - Failed:     0, Passed:   434, Skipped:     0, Total:   434, Duration: 14 m 58 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## checked (the summary line of the run)
+Passed!  - Failed:     0, Passed: 15023, Skipped:    20, Total: 15043, Duration: 27 m 32 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## harness: the first and the last line of the report of each seed (the full reports are not kept: small files only)
+report.txt: 108 lines; first: full differential fuzz: master seed 20261220, 773.9 s, 216764 cases, 0 failure(s)
+report2.txt: 108 lines; first: full differential fuzz: master seed 20261221, 789.6 s, 222887 cases, 0 failure(s)
+
+## attempt 1 (kept): the stage python failed at once
+FAIL: test_the_committed_list_has_the_skips_of_the_default_run (test_skip_accounting.TheList.test_the_committed_list_has_the_skips_of_the_default_run) -> the pinned number of explicit-class rows of the skip list (58) did not know the row that this package added to skips.tsv for TraverseGeneratedLargeTests (59); the pin and its message were updated deliberately (103b04647), the run restarted from the first stage

@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 77 | 77/77 | 77/77 | 77/77 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 139 | 139/139 | 139/139 | 139/139 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
@@ -365,7 +365,7 @@
 | 137 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
 | 138 | `windowed_complexity` | ☑ | ☑ | ☑ |
 | 139 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 130 tools
+### Annotation (Seqeron.Mcp.Annotation) — 131 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -499,6 +499,7 @@
 | 128 | `triplet_svm_decision_value` | ☑ | ☑ | ☑ |
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
+| 131 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 

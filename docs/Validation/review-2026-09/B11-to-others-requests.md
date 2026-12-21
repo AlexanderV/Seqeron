@@ -18,7 +18,7 @@ State at writing: branch `claude/stoic-maxwell-0olr2z`, HEAD 42e07480e.
    `Translator.FindOrfs` (getorf semantics; `GenomeAnnotator.FindOrfs` delegates to it, 66,000 cases vs getorf/Biopython, 0 mismatches). Delegate (or document and test the intended difference),
    MCP `find_open_reading_frames` (`AnalysisTools.cs:728`) stays a delegate. Also the B02 request: hard-coded stop codons (`GenomicAnalyzer.cs` ~413, ~506) → `GeneticCode.Standard.IsStopCodon`.
 
-## To B13 (miRNA) — optional
+## To B13 (miRNA) — DONE 2026-12-21 (B13 F53; ridge option added, private fitter deleted)
 3. `MiRnaAnalyzer.cs:3499` `FitRidgeLogisticRegression` is a second logistic Newton/IRLS fitter. `StatisticsHelper.FitLogisticRegressionIrls` (R `glm.fit` port, F57) reaches the same MLE at lambda = 0.
    Reuse requires adding a ridge option to the shared fitter (additive, `StatisticsHelper` is shared): then delete the private fitter. Not bit-identical in start values / stop rule: re-lock B13 expectations.
 
@@ -29,7 +29,7 @@ State at writing: branch `claude/stoic-maxwell-0olr2z`, HEAD 42e07480e.
 5. Global roll-ups: Annotation tool count (~130) in `README.md`, `docs/mcp/README.md`, `MCP_STATUS.md` header; `scripts/skills/gen-catalog.py` `EXPECTED_COUNTS`; `.claude/skills/bio-alignment/_generated/*` staleness; run `sync-github-skills.py`.
 
 ## To the owner (decisions only the owner can make; not defects, not blocked by another batch)
-6. Licence: Prodigal `-p meta` needs the pre-trained tables from `metagenomic.c` (GPLv3 data, library is MIT); CPAT prebuilt hexamer/logit tables (GPL v2+); RepeatMasker matrices / Dfam (data licences).
-   Same class as the B13 licence request. If the owner accepts the licence for a data-only embed, each is a small work package (embed + oracle against the real tool already in the container).
+6. Licence (RESOLVED 2026-12-21 by clean-room models, owner decision): Prodigal `-p meta` and CPAT's prebuilt Human tables are no longer needed. B11 F66 ships `CpatModel.BuiltIn("human")` (trained by the library on GENCODE v50; held-out AUC 0.9849 vs CPAT 0.9851, cutoff 0.38966 derived from our data) and B11 F67 ships `StartSelection.Metagenomic` / `PredictGenesMetagenomic` with 49 models trained on RefSeq genomes (held-out stop-match F1 0.9459 vs `prodigal -p meta` 0.9426, start+stop 0.8519 vs 0.8398); the GPL tables/code are used only as test oracles, never copied. No satellite library was needed (`B11-gpl-satellite-handoff.md` was not written). Dfam DECIDED (B11 F69, owner decision 2026-12-21): not embedded (too large); the user passes the path of a local `Dfam-RepeatMasker.lib` / Dfam EMBL and `RepeatLibraryAnnotator` / MCP `annotate_repeats_with_library` annotate against it (nothing downloaded by library code; measured against blastn and a Smith-Waterman oracle, RepeatMasker itself not runnable here). Still open for the owner: RepeatMasker's own matrices (OSL-2.1 data, scope), (CPAT mouse and fly models: shipped by F68 with the same pipeline, held-out AUC 0.9849 vs 0.9850 and 0.9895 vs 0.9864; zebrafish measured, AUC 0.9449 vs 0.9549, outside the 0.01 criterion, not shipped).
+   Same class as the B13 licence request.
 7. U12 operating point (F63): default donor > 7.0 and branch > 0.75 bits is the cross-validation point (sensitivity 94.0%, 2 FP / 30,000). Raw donor×acceptor scans keep decoys (HBB: 12 pairs);
    the stricter donor > 9 / branch > 6 setting gives 78.9% sensitivity. Choose default or leave as is (the thresholds are already caller-overridable).

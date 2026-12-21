@@ -1,0 +1,28 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 1.24 1.24 1.10
+# command batch --text dna_10m.txt --backing mem --sorted --work work
+# host cores 4; runtime 10.0.14; server GC False; load 1.24
+# index of 10000000 symbols built in 1.1 s; RssAnon 106 MB
+# 100000 patterns of 20 and 8 letters (seed 5), sorted; reps 7; RssAnon before the loops 118 MB
+R	M17-1e7-mem-sorted	LongCount(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem-sorted	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem-sorted	TryFind(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem-sorted	CountOccurrences(string) bytes per call	0	B	[0..0] median of 5 over 20000 calls
+R	M13-1e7-mem-sorted	count 20-mers queries/s at 1 thread	1.74344E+06	q/s	[1.6424E+06..1.7822E+06] reps 7
+R	M13-1e7-mem-sorted	count 20-mers queries/s at 2 threads	3.16571E+06	q/s	[2.4908E+06..3.4519E+06]
+R	M13-1e7-mem-sorted	count 20-mers queries/s at 4 threads	4.14709E+06	q/s	[3.4296E+06..5.9294E+06]
+R	M13-1e7-mem-sorted	count 20-mers factor 2 threads	1.81578	x	T(1) / T(2)
+R	M13-1e7-mem-sorted	count 20-mers factor 4 threads	2.37868	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-mem-sorted	count 20-mers us per query at 1 thread	0.573578	us	
+R	M13-1e7-mem-sorted	count 20-mers answers equal across thread counts	1	bool	
+R	M13-1e7-mem-sorted	locate 8-mers queries/s at 1 thread	3.09975E+06	q/s	[2.8667E+06..3.4976E+06] reps 7
+R	M13-1e7-mem-sorted	locate 8-mers queries/s at 2 threads	5.92745E+06	q/s	[5.5884E+06..6.3026E+06]
+R	M13-1e7-mem-sorted	locate 8-mers queries/s at 4 threads	1.11235E+07	q/s	[6.7577E+06..1.2171E+07]
+R	M13-1e7-mem-sorted	locate 8-mers factor 2 threads	1.91223	x	T(1) / T(2)
+R	M13-1e7-mem-sorted	locate 8-mers factor 4 threads	3.58851	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-mem-sorted	locate 8-mers us per query at 1 thread	0.322606	us	
+R	M13-1e7-mem-sorted	locate 8-mers answers equal across thread counts	1	bool	
+R	M13-1e7-mem-sorted	RssAnon at the end	126.456	MB	
+# exit code 0
+# load average after the job 1.22 1.24 1.10
+# done

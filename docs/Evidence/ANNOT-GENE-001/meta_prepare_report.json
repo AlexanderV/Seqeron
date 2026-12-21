@@ -1,0 +1,27 @@
+{
+ "classes": [
+  [
+   1000,
+   200
+  ],
+  [
+   3000,
+   67
+  ],
+  [
+   10000,
+   20
+  ],
+  [
+   50000,
+   4
+  ]
+ ],
+ "contig_manifest.tsv": "ff9f4c53a17445a90387ab992cbb1fb8ebe769e2eeb97f796d57ddb532dce01d",
+ "genome_manifest.tsv": "ab0e85958ce9ed2b12b4f21f80ec2dc26225992707d7916512de8b2e71bcce9d",
+ "heldout_contigs.fa": "cfb2c40dc53bcdc6fa547bfd4e5d269d567001cc35e70947b891fa27fe8e7f5c",
+ "heldout_genomes.fa": "2f1baf7739cdbfbb83d0eaa67d015e11698455cf78f381f25ac4665dfef1f754",
+ "heldout_genomes_truth.tsv": "e00f69e406872f770f0d098219ca1248f9b0edeeabfb1600c4024ef1c690df4c",
+ "heldout_truth.tsv": "a4f90795a4665e2170b524afdd921ad4c98014765ca458629ce66eec6d4e7cc5",
+ "seed": 20261221
+}

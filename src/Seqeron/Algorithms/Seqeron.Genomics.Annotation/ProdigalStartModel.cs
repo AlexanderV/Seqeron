@@ -33,6 +33,15 @@ public enum StartSelection
     /// by Prodigal's final start adjustment. The gene set is Prodigal's (minimum 90 nt incl. stop), not the ORF set.
     /// </summary>
     ProdigalDynamicProgramming = 2,
+
+    /// <summary>
+    /// Prodigal's metagenomic procedure (<c>-p meta</c>): the sequence is annotated with each of the library's built-in
+    /// metagenomic models (<see cref="GenomeAnnotator.BuiltInMetagenomicModels"/>) whose GC content is within Prodigal's GC window, and the
+    /// model with the best dynamic-programming path score decides the gene set. No training on the input, so short contigs work; the
+    /// translation table is that of the chosen model (the <c>translationTable</c> argument is ignored). Clean-room models trained by this
+    /// library on RefSeq genomes, not Prodigal's pre-trained tables (see <c>Data/prodigal_meta_models.LICENSE.md</c>).
+    /// </summary>
+    Metagenomic = 3,
 }
 
 /// <summary>
@@ -45,7 +54,7 @@ public enum StartSelection
 /// <see cref="GenomeAnnotator.ClassifyRbsStart"/>) are bins 1,2,3,6,10-13,15,16,20-27; the 5/6-mers with one mismatch
 /// are bins 2-5,7-9,14,17-19. <see cref="BinWeights"/>[b] is the clamped natural-log odds of bin b.
 /// </remarks>
-public sealed class RbsModel
+public sealed partial class RbsModel
 {
     internal RbsModel(double gc, double[] bias, double[] typeWt, double[] rbsWt, double[,] upsComp, double[]? geneDc,
         bool usesSd, double[] rbsReal, double[] rbsBackground, double[] typeReal, double[]? motWt = null, double noMot = 0.0, int translationTable = 11)
@@ -212,7 +221,7 @@ public static partial class GenomeAnnotator
 /// published algorithm; the formulas and constants (bin definitions, scoring, weights) are the specification.
 /// Sequence encoding follows Prodigal: A=0, G=1, C=2, T=3 (complement = 3 - x), non-ACGT = C.
 /// </summary>
-internal static class ProdigalEngine
+internal static partial class ProdigalEngine
 {
     private const int STOP = 3;
     private const int MinGene = 90, MinEdgeGene = 60, MaxSamOvlp = 60, OperDist = 60;
@@ -1405,7 +1414,7 @@ internal static class ProdigalEngine
     }
 
     // ------------------------------------------------------------------ node scoring
-    private static void ScoreNodes(Seq q, List<Node> nod, Training t)
+    private static void ScoreNodes(Seq q, List<Node> nod, Training t, bool meta = false)
     {
         int nn = nod.Count, slen = q.Len;
         RawCodingScore(q, nod, t);
@@ -1470,12 +1479,64 @@ internal static class ProdigalEngine
                 if (n.Uscore > 0) n.Uscore *= posf;
                 if (n.Tscore > 0) n.Tscore *= posf;
             }
+            if (meta) n.Cscore = MetaCodingScore(slen, edgeGene, n.Cscore, n.Ndx, n.StopVal);
+
             n.Sscore = n.Tscore + n.Rscore + n.Uscore;
-            if (n.Cscore < 0.0)
+            if (meta)
+            {
+                (n.Sscore, n.Uscore) = MetaStartScore(slen, n.Edge, edgeGene, n.Cscore, n.Ndx, n.StopVal, t.StWt, n.Sscore, n.Uscore);
+            }
+            else if (n.Cscore < 0.0)
             {
                 if (edgeGene > 0 && n.Edge == 0) n.Sscore -= t.StWt;
                 else n.Sscore -= 0.5;
             }
+        }
+    }
+
+    /// <summary>
+    /// Prodigal <c>score_nodes</c> coding penalisation of metagenomic fragments (<c>is_meta = 1</c>, slen &lt; 3000): an internal gene
+    /// (<paramref name="edgeGene"/> = 0) whose coding score is below 5 or which is shorter than 120 nt loses
+    /// <c>META_PEN (7.5) * max(0, (3000 - slen) / 2700)</c>. Prodigal 2.6.3 writes the length test as <c>abs(ndx - stop_val &lt; 120)</c>, i.e. the
+    /// truth value of <c>ndx - stop_val &lt; 120</c> (always true on the forward strand, where ndx &lt; stop_val); reproduced as written because
+    /// the reference is the oracle.
+    /// </summary>
+    internal static double MetaCodingScore(int slen, int edgeGene, double cscore, int ndx, int stopVal) =>
+        slen < 3000 && edgeGene == 0 && (cscore < 5.0 || ndx - stopVal < 120)
+            ? cscore - MetaPenalty * Math.Max(0.0, (3000 - slen) / 2700.0)
+            : cscore;
+
+    /// <summary>
+    /// Start-score rules of <c>score_nodes</c> after the coding penalisation, metagenomic mode (the non-metagenomic rule is
+    /// <c>cscore &lt; 0: sscore -= st_wt</c> for a start that is not an edge but whose gene runs off an edge, else <c>sscore -= 0.5</c>).
+    /// <c>cscore &lt; 0</c>: gene with an edge end and a real start: <c>-= st_wt</c> when slen &gt; 1500, else <c>-= 10.31 - 0.004 slen</c>;
+    /// a short fragment (slen &lt; 3000) edge start longer than 5 sqrt(slen): start and upstream scores zeroed; otherwise <c>-= 0.5</c>.
+    /// <c>0 &lt;= cscore &lt; 5</c>, ndx - stop_val &lt; 120 (same precedence quirk as above) and a negative start score: <c>-= st_wt</c>.
+    /// </summary>
+    internal static (double Sscore, double Uscore) MetaStartScore(int slen, int edge, int edgeGene, double cscore, int ndx, int stopVal, double stWt, double sscore, double uscore)
+    {
+        if (cscore < 0.0)
+        {
+            if (edgeGene > 0 && edge == 0) return (slen > 1500 ? sscore - stWt : sscore - (10.31 - 0.004 * slen), uscore);
+            if (slen < 3000 && edge == 1)
+                return Math.Abs(ndx - stopVal) >= Math.Sqrt(slen) * 5.0 ? (0.0, 0.0) : (sscore, uscore);
+            return (sscore - 0.5, uscore);
+        }
+
+        return cscore < 5.0 && ndx - stopVal < 120 && sscore < 0.0 ? (sscore - stWt, uscore) : (sscore, uscore);
+    }
+
+    private const double MetaPenalty = 7.5;
+
+    /// <summary>Prodigal <c>reset_node_scores</c>: clears every score and trace field but keeps the node structure and its edge flag.</summary>
+    private static void ResetNodeScores(List<Node> nod)
+    {
+        foreach (var n in nod)
+        {
+            Array.Clear(n.StarPtr); Array.Clear(n.GcScore); Array.Clear(n.Rbs);
+            n.Score = n.Cscore = n.Sscore = n.Rscore = n.Tscore = n.Uscore = 0.0;
+            n.Traceb = -1; n.Tracef = -1; n.OvMark = -1; n.Elim = 0; n.GcBias = 0;
+            n.MotNdx = 0; n.MotLen = 0; n.MotSpacer = 0; n.MotSpacendx = 0; n.MotScore = 0.0;
         }
     }
 
@@ -1731,7 +1792,7 @@ internal static class ProdigalEngine
         return new ScoredGenome { Q = q, T = t, Nodes = nodes, StartByKey = map };
     }
 
-    internal readonly record struct DpGene(int Start, int End, char Strand, int StartType, double Cscore, double Sscore, double Rscore, double Tscore, double Uscore, int RbsBin);
+    internal readonly record struct DpGene(int Start, int End, char Strand, int StartType, double Cscore, double Sscore, double Rscore, double Tscore, double Uscore, int RbsBin, bool LeftPartial = false, bool RightPartial = false);
 
     internal static List<DpGene> RunDp(string genome, RbsModel? model, int table = 11)
     {
@@ -1741,13 +1802,19 @@ internal static class ProdigalEngine
         EliminateBadGenes(sg.Nodes, ipath, sg.T);
         var genes = AddGenes(sg.Nodes, ipath);
         TweakFinalStarts(genes, sg.Nodes, sg.T);
+        return ToDpGenes(genes, sg.Nodes, sg.T);
+    }
+
+    private static List<DpGene> ToDpGenes(List<PGene> genes, List<Node> nodes, Training t)
+    {
         var res = new List<DpGene>();
         foreach (var g in genes)
         {
-            var s = sg.Nodes[g.StartNdx]; var e = sg.Nodes[g.StopNdx];
-            int bin = PickBin(sg.T.RbsWt, s.Rbs[0], s.Rbs[1]);
-            if (s.Strand == 1) res.Add(new DpGene(s.Ndx, e.Ndx + 2, '+', s.Type, s.Cscore, s.Sscore, s.Rscore, s.Tscore, s.Uscore, bin));
-            else res.Add(new DpGene(e.Ndx - 2, s.Ndx, '-', s.Type, s.Cscore, s.Sscore, s.Rscore, s.Tscore, s.Uscore, bin));
+            var s = nodes[g.StartNdx]; var e = nodes[g.StopNdx];
+            int bin = PickBin(t.RbsWt, s.Rbs[0], s.Rbs[1]);
+            // Partial ends (Prodigal "<" / ">"): a start node with Edge = 1 has no start codon, a stop node with Edge = 1 no stop codon.
+            if (s.Strand == 1) res.Add(new DpGene(s.Ndx, e.Ndx + 2, '+', s.Type, s.Cscore, s.Sscore, s.Rscore, s.Tscore, s.Uscore, bin, s.Edge == 1, e.Edge == 1));
+            else res.Add(new DpGene(e.Ndx - 2, s.Ndx, '-', s.Type, s.Cscore, s.Sscore, s.Rscore, s.Tscore, s.Uscore, bin, e.Edge == 1, s.Edge == 1));
         }
         return res;
     }

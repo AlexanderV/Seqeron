@@ -25,7 +25,7 @@ exactly as CPAT `kmer_ratio`.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L1204](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1204)
+- Source: [GenomeAnnotator.cs#L1219](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1219)
 
 ## Input Schema
 

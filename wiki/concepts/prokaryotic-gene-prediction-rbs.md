@@ -10,7 +10,7 @@ sources:
   - docs/Validation/review-2026-09/B11.md
 source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-10
-updated: 2026-11-25
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
@@ -35,6 +35,7 @@ graph:
 
 # Prokaryotic gene prediction & Shine-Dalgarno RBS detection
 
+> **Updated 2026-12-21 (B11 F67).** Prodigal metagenomic mode with clean-room models: `StartSelection.Metagenomic` / `GenomeAnnotator.PredictGenesMetagenomic` (MCP `predict_genes.startSelection = Metagenomic`). 49 built-in models trained by `TrainRbsModel` on RefSeq genomes (not Prodigal's GPLv3 tables), Prodigal's GC window + best-path-score selection + short-fragment scoring (`META_PEN`); held-out stop-match F1 0.9459 vs `prodigal -p meta` 0.9426, start+stop 0.8519 vs 0.8398 (4,656 contigs, 16 genomes); provenance `Data/prodigal_meta_models.LICENSE.md`.
 > **Updated 2026-11-25 (B11 F4–F6, F44).** Shine–Dalgarno search includes the GGAG sub-motif and reports one maximal SD hit per site (F4, F5); `PredictGenes` emits one gene per stop codon, longest-ORF start by default (F6).
 > Opt-in Prodigal V2.6.3 model (F44): `TrainRbsModel`, `RbsScoreMode.LogOdds` (28-bin motif/spacer log-odds trained on the input genome, ≥ 20000 nt) and `StartSelection.ProdigalScore` / `ProdigalDynamicProgramming` — 4314/4314 genes identical to Prodigal. Default score stays `motif length / 6`. ORFs now come from `Translator` (F41).
 > Prodigal translation tables 1-25 (`translationTable`, Prodigal `-g`; stops from `GeneticCode`, Prodigal's own start subset per table, table 24 stops at TGA as Prodigal does) and multi-record input (training on the `TTAATTAATTAA`-joined concatenation, per-record gene calls with record index) added by B11 F55 (R2-8): `-t` training files bit-identical and gene sets identical to `prodigal -g N` / multi-record FASTA (Evidence R2-8).

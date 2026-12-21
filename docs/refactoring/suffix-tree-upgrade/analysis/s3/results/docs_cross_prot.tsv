@@ -1,0 +1,20 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.92 0.98 0.99
+# command docs --text prot_1m.txt --r 50000 --what cross
+# host cores 4; runtime 10.0.14; server GC False; load 0.92
+# text prot_1m.txt: 1000000 symbols; r = 50000; what = cross
+R	M12a-1e6-r50000	length 4, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 19904 / 0 / 0	count	
+R	M12a-1e6-r50000	length 4, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 19659 / 87 / 0	count	
+R	M12a-1e6-r50000	length 4, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 137 / 0	count	
+R	M12a-1e6-r50000	length 6, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 117 / 0 / 0	count	
+R	M12a-1e6-r50000	length 6, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 122 / 121 / 0	count	
+R	M12a-1e6-r50000	length 6, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 32929 / 0	count	
+R	M12a-1e6-r50000	length 8, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e6-r50000	length 8, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e6-r50000	length 8, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33332 / 0	count	
+R	M12a-1e6-r50000	length 12, window in one record: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e6-r50000	length 12, random string: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 0 / 0 / 0	count	
+R	M12a-1e6-r50000	length 12, window over a border: patterns / wrong counts / of them present only across a border / skipped (count > 100000)	33333 / 33333 / 33333 / 0	count	
+# exit code 0
+# load average after the job 0.92 0.98 0.99
+# done

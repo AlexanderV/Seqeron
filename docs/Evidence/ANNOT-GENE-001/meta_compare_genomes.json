@@ -1,0 +1,776 @@
+{
+ "ours": {
+  "all": {
+   "exact": {
+    "f1": 0.8572146067318434,
+    "n_pred": 58166,
+    "n_truth": 57315,
+    "precision": 0.8509438503593164,
+    "recall": 0.8635784698595481,
+    "tp_pred": 49496,
+    "tp_truth": 49496
+   },
+   "stop": {
+    "f1": 0.954200258051108,
+    "n_pred": 58166,
+    "n_truth": 57315,
+    "precision": 0.9472200254444177,
+    "recall": 0.9612841315536945,
+    "tp_pred": 55096,
+    "tp_truth": 55096
+   }
+  },
+  "all_excluding": {
+   "exact": {
+    "f1": 0.8550574910558839,
+    "n_pred": 52458,
+    "n_truth": 52080,
+    "precision": 0.8519768195508788,
+    "recall": 0.8581605222734255,
+    "tp_pred": 44693,
+    "tp_truth": 44693
+   },
+   "excluded": [
+    "Bacillus anthracis"
+   ],
+   "stop": {
+    "f1": 0.9556716218025982,
+    "n_pred": 52458,
+    "n_truth": 52080,
+    "precision": 0.9522284494262077,
+    "recall": 0.9591397849462365,
+    "tp_pred": 49952,
+    "tp_truth": 49952
+   }
+  },
+  "genome": {
+   "Acinetobacter baumannii GCF_009035845.1": {
+    "exact": {
+     "f1": 0.9080054274084124,
+     "n_pred": 3687,
+     "n_truth": 3683,
+     "precision": 0.9075128831027935,
+     "recall": 0.9084985066521857,
+     "tp_pred": 3346,
+     "tp_truth": 3346
+    },
+    "stop": {
+     "f1": 0.9823609226594302,
+     "n_pred": 3687,
+     "n_truth": 3683,
+     "precision": 0.9818280444806076,
+     "recall": 0.9828943795818627,
+     "tp_pred": 3620,
+     "tp_truth": 3620
+    }
+   },
+   "Bacillus anthracis str. 'Ames Ancestor' GCF_000008445.1": {
+    "exact": {
+     "f1": 0.8778214383624235,
+     "n_pred": 5708,
+     "n_truth": 5235,
+     "precision": 0.8414505956552207,
+     "recall": 0.9174785100286533,
+     "tp_pred": 4803,
+     "tp_truth": 4803
+    },
+    "stop": {
+     "f1": 0.9401443845380609,
+     "n_pred": 5708,
+     "n_truth": 5235,
+     "precision": 0.9011913104414856,
+     "recall": 0.9826170009551098,
+     "tp_pred": 5144,
+     "tp_truth": 5144
+    }
+   },
+   "Bdellovibrio bacteriovorus HD100 GCF_000196175.1": {
+    "exact": {
+     "f1": 0.8593947923997185,
+     "n_pred": 3555,
+     "n_truth": 3550,
+     "precision": 0.8587904360056259,
+     "recall": 0.86,
+     "tp_pred": 3053,
+     "tp_truth": 3053
+    },
+    "stop": {
+     "f1": 0.9908515130190008,
+     "n_pred": 3555,
+     "n_truth": 3550,
+     "precision": 0.9901547116736991,
+     "recall": 0.9915492957746479,
+     "tp_pred": 3520,
+     "tp_truth": 3520
+    }
+   },
+   "Bordetella pertussis GCF_004008975.1": {
+    "exact": {
+     "f1": 0.8266595716376214,
+     "n_pred": 3891,
+     "n_truth": 3626,
+     "precision": 0.7985093806219481,
+     "recall": 0.8568670711527855,
+     "tp_pred": 3107,
+     "tp_truth": 3107
+    },
+    "stop": {
+     "f1": 0.9450578688306505,
+     "n_pred": 3891,
+     "n_truth": 3626,
+     "precision": 0.912875867386276,
+     "recall": 0.9795918367346939,
+     "tp_pred": 3552,
+     "tp_truth": 3552
+    }
+   },
+   "Burkholderia pseudomallei GCF_030297255.1": {
+    "exact": {
+     "f1": 0.8229061553985872,
+     "n_pred": 5794,
+     "n_truth": 6098,
+     "precision": 0.8444943044528823,
+     "recall": 0.8023942276156116,
+     "tp_pred": 4893,
+     "tp_truth": 4893
+    },
+    "stop": {
+     "f1": 0.9315506222670703,
+     "n_pred": 5794,
+     "n_truth": 6098,
+     "precision": 0.9559889540904384,
+     "recall": 0.9083306001967858,
+     "tp_pred": 5539,
+     "tp_truth": 5539
+    }
+   },
+   "Chloroflexus aurantiacus J-10-fl GCF_000018865.1": {
+    "exact": {
+     "f1": 0.8524629944188304,
+     "n_pred": 4203,
+     "n_truth": 4039,
+     "precision": 0.8358315488936474,
+     "recall": 0.8697697449863828,
+     "tp_pred": 3513,
+     "tp_truth": 3513
+    },
+    "stop": {
+     "f1": 0.9386071341907304,
+     "n_pred": 4203,
+     "n_truth": 4039,
+     "precision": 0.9202950273614086,
+     "recall": 0.957662787818767,
+     "tp_pred": 3868,
+     "tp_truth": 3868
+    }
+   },
+   "Francisella tularensis subsp. novicida D9876 GCF_000833355.1": {
+    "exact": {
+     "f1": 0.9247863247863247,
+     "n_pred": 1775,
+     "n_truth": 1735,
+     "precision": 0.9143661971830986,
+     "recall": 0.9354466858789625,
+     "tp_pred": 1623,
+     "tp_truth": 1623
+    },
+    "stop": {
+     "f1": 0.984045584045584,
+     "n_pred": 1775,
+     "n_truth": 1735,
+     "precision": 0.9729577464788732,
+     "recall": 0.9953890489913545,
+     "tp_pred": 1727,
+     "tp_truth": 1727
+    }
+   },
+   "Haloferax volcanii DS2 GCF_000025685.1": {
+    "exact": {
+     "f1": 0.8689829437776374,
+     "n_pred": 4016,
+     "n_truth": 3899,
+     "precision": 0.8563247011952191,
+     "recall": 0.8820210310335984,
+     "tp_pred": 3439,
+     "tp_truth": 3439
+    },
+    "stop": {
+     "f1": 0.9680353758686039,
+     "n_pred": 4016,
+     "n_truth": 3899,
+     "precision": 0.9539342629482072,
+     "recall": 0.9825596306745319,
+     "tp_pred": 3831,
+     "tp_truth": 3831
+    }
+   },
+   "Klebsiella pneumoniae subsp. pneumoniae HS11286 GCF_000240185.1": {
+    "exact": {
+     "f1": 0.8288320198352962,
+     "n_pred": 5524,
+     "n_truth": 5769,
+     "precision": 0.8472121650977552,
+     "recall": 0.8112324492979719,
+     "tp_pred": 4680,
+     "tp_truth": 4680
+    },
+    "stop": {
+     "f1": 0.9503232090675638,
+     "n_pred": 5524,
+     "n_truth": 5769,
+     "precision": 0.9713975380159305,
+     "recall": 0.9301438724215635,
+     "tp_pred": 5366,
+     "tp_truth": 5366
+    }
+   },
+   "Lactiplantibacillus plantarum GCF_009913655.1": {
+    "exact": {
+     "f1": 0.8867764386352062,
+     "n_pred": 2962,
+     "n_truth": 2929,
+     "precision": 0.8818365968939905,
+     "recall": 0.891771935814271,
+     "tp_pred": 2612,
+     "tp_truth": 2612
+    },
+    "stop": {
+     "f1": 0.9791206925819046,
+     "n_pred": 2962,
+     "n_truth": 2929,
+     "precision": 0.9736664415935179,
+     "recall": 0.9846363946739501,
+     "tp_pred": 2884,
+     "tp_truth": 2884
+    }
+   },
+   "Legionella pneumophila GCF_001941585.1": {
+    "exact": {
+     "f1": 0.8798261741601203,
+     "n_pred": 3002,
+     "n_truth": 2981,
+     "precision": 0.8767488341105929,
+     "recall": 0.8829251928882925,
+     "tp_pred": 2632,
+     "tp_truth": 2632
+    },
+    "stop": {
+     "f1": 0.9797760320909242,
+     "n_pred": 3002,
+     "n_truth": 2981,
+     "precision": 0.9763491005996002,
+     "recall": 0.9832271049983227,
+     "tp_pred": 2931,
+     "tp_truth": 2931
+    }
+   },
+   "Methanobrevibacter smithii ATCC 35061 GCF_000016525.1": {
+    "exact": {
+     "f1": 0.9046136427964903,
+     "n_pred": 1785,
+     "n_truth": 1748,
+     "precision": 0.8952380952380953,
+     "recall": 0.914187643020595,
+     "tp_pred": 1598,
+     "tp_truth": 1598
+    },
+    "stop": {
+     "f1": 0.9793376733654117,
+     "n_pred": 1785,
+     "n_truth": 1748,
+     "precision": 0.969187675070028,
+     "recall": 0.9897025171624714,
+     "tp_pred": 1730,
+     "tp_truth": 1730
+    }
+   },
+   "Mycoplasma mycoides subsp. capri GCF_018389705.1": {
+    "exact": {
+     "f1": 0.945321992709599,
+     "n_pred": 833,
+     "n_truth": 813,
+     "precision": 0.9339735894357744,
+     "recall": 0.956949569495695,
+     "tp_pred": 778,
+     "tp_truth": 778
+    },
+    "stop": {
+     "f1": 0.9817739975698663,
+     "n_pred": 833,
+     "n_truth": 813,
+     "precision": 0.9699879951980792,
+     "recall": 0.993849938499385,
+     "tp_pred": 808,
+     "tp_truth": 808
+    }
+   },
+   "Nitrosopumilus maritimus SCM1 GCF_000018465.1": {
+    "exact": {
+     "f1": 0.8248175182481751,
+     "n_pred": 1910,
+     "n_truth": 1926,
+     "precision": 0.8282722513089005,
+     "recall": 0.8213914849428868,
+     "tp_pred": 1582,
+     "tp_truth": 1582
+    },
+    "stop": {
+     "f1": 0.9775808133472368,
+     "n_pred": 1910,
+     "n_truth": 1926,
+     "precision": 0.981675392670157,
+     "recall": 0.9735202492211839,
+     "tp_pred": 1875,
+     "tp_truth": 1875
+    }
+   },
+   "Nostoc punctiforme PCC 73102 GCF_000020025.1": {
+    "exact": {
+     "f1": 0.8229897463572584,
+     "n_pred": 7473,
+     "n_truth": 7351,
+     "precision": 0.8162719122173157,
+     "recall": 0.82981907223507,
+     "tp_pred": 6100,
+     "tp_truth": 6100
+    },
+    "stop": {
+     "f1": 0.9268753372908796,
+     "n_pred": 7473,
+     "n_truth": 7351,
+     "precision": 0.9193095142513047,
+     "recall": 0.9345667256155625,
+     "tp_pred": 6870,
+     "tp_truth": 6870
+    }
+   },
+   "Streptococcus pneumoniae GCF_001457635.1": {
+    "exact": {
+     "f1": 0.8726450640542577,
+     "n_pred": 2048,
+     "n_truth": 1933,
+     "precision": 0.84814453125,
+     "recall": 0.8986032074495602,
+     "tp_pred": 1737,
+     "tp_truth": 1737
+    },
+    "stop": {
+     "f1": 0.9198693795528762,
+     "n_pred": 2048,
+     "n_truth": 1933,
+     "precision": 0.89404296875,
+     "recall": 0.9472322814278323,
+     "tp_pred": 1831,
+     "tp_truth": 1831
+    }
+   }
+  },
+  "len_0": {
+   "exact": {
+    "f1": 0.8572146067318434,
+    "n_pred": 58166,
+    "n_truth": 57315,
+    "precision": 0.8509438503593164,
+    "recall": 0.8635784698595481,
+    "tp_pred": 49496,
+    "tp_truth": 49496
+   },
+   "stop": {
+    "f1": 0.954200258051108,
+    "n_pred": 58166,
+    "n_truth": 57315,
+    "precision": 0.9472200254444177,
+    "recall": 0.9612841315536945,
+    "tp_pred": 55096,
+    "tp_truth": 55096
+   }
+  }
+ },
+ "prodigal": {
+  "all": {
+   "exact": {
+    "f1": 0.8495078807901439,
+    "n_pred": 58917,
+    "n_truth": 57315,
+    "precision": 0.8379584839689733,
+    "recall": 0.8613800924714298,
+    "tp_pred": 49370,
+    "tp_truth": 49370
+   },
+   "stop": {
+    "f1": 0.9528012939637964,
+    "n_pred": 58917,
+    "n_truth": 57315,
+    "precision": 0.9398475821918971,
+    "recall": 0.9661170723196371,
+    "tp_pred": 55373,
+    "tp_truth": 55373
+   }
+  },
+  "all_excluding": {
+   "exact": {
+    "f1": 0.8549863589265855,
+    "n_pred": 53117,
+    "n_truth": 52080,
+    "precision": 0.8466404352655459,
+    "recall": 0.8634984639016897,
+    "tp_pred": 44971,
+    "tp_truth": 44971
+   },
+   "excluded": [
+    "Bacillus anthracis"
+   ],
+   "stop": {
+    "f1": 0.9549892107189367,
+    "n_pred": 53117,
+    "n_truth": 52080,
+    "precision": 0.9456671122239584,
+    "recall": 0.9644969278033794,
+    "tp_pred": 50231,
+    "tp_truth": 50231
+   }
+  },
+  "genome": {
+   "Acinetobacter baumannii GCF_009035845.1": {
+    "exact": {
+     "f1": 0.8958695361582676,
+     "n_pred": 3798,
+     "n_truth": 3683,
+     "precision": 0.882306477093207,
+     "recall": 0.9098560955742601,
+     "tp_pred": 3351,
+     "tp_truth": 3351
+    },
+    "stop": {
+     "f1": 0.9766074054270819,
+     "n_pred": 3798,
+     "n_truth": 3683,
+     "precision": 0.9618220115850448,
+     "recall": 0.9918544664675536,
+     "tp_pred": 3653,
+     "tp_truth": 3653
+    }
+   },
+   "Bacillus anthracis str. 'Ames Ancestor' GCF_000008445.1": {
+    "exact": {
+     "f1": 0.7972813774354327,
+     "n_pred": 5800,
+     "n_truth": 5235,
+     "precision": 0.758448275862069,
+     "recall": 0.840305635148042,
+     "tp_pred": 4399,
+     "tp_truth": 4399
+    },
+    "stop": {
+     "f1": 0.9319438151336656,
+     "n_pred": 5800,
+     "n_truth": 5235,
+     "precision": 0.886551724137931,
+     "recall": 0.9822349570200573,
+     "tp_pred": 5142,
+     "tp_truth": 5142
+    }
+   },
+   "Bdellovibrio bacteriovorus HD100 GCF_000196175.1": {
+    "exact": {
+     "f1": 0.8601999155286498,
+     "n_pred": 3553,
+     "n_truth": 3550,
+     "precision": 0.859836757669575,
+     "recall": 0.8605633802816901,
+     "tp_pred": 3055,
+     "tp_truth": 3055
+    },
+    "stop": {
+     "f1": 0.9908489370688441,
+     "n_pred": 3553,
+     "n_truth": 3550,
+     "precision": 0.9904306220095693,
+     "recall": 0.9912676056338028,
+     "tp_pred": 3519,
+     "tp_truth": 3519
+    }
+   },
+   "Bordetella pertussis GCF_004008975.1": {
+    "exact": {
+     "f1": 0.8269460283781991,
+     "n_pred": 3915,
+     "n_truth": 3626,
+     "precision": 0.7964240102171136,
+     "recall": 0.8599007170435742,
+     "tp_pred": 3118,
+     "tp_truth": 3118
+    },
+    "stop": {
+     "f1": 0.9447022941254476,
+     "n_pred": 3915,
+     "n_truth": 3626,
+     "precision": 0.9098339719029375,
+     "recall": 0.9823496966354109,
+     "tp_pred": 3562,
+     "tp_truth": 3562
+    }
+   },
+   "Burkholderia pseudomallei GCF_030297255.1": {
+    "exact": {
+     "f1": 0.8250924991590985,
+     "n_pred": 5794,
+     "n_truth": 6098,
+     "precision": 0.8467380048325854,
+     "recall": 0.8045260741226632,
+     "tp_pred": 4906,
+     "tp_truth": 4906
+    },
+    "stop": {
+     "f1": 0.9325597040026908,
+     "n_pred": 5794,
+     "n_truth": 6098,
+     "precision": 0.9570245081118398,
+     "recall": 0.9093145293538866,
+     "tp_pred": 5545,
+     "tp_truth": 5545
+    }
+   },
+   "Chloroflexus aurantiacus J-10-fl GCF_000018865.1": {
+    "exact": {
+     "f1": 0.8518832505752695,
+     "n_pred": 4218,
+     "n_truth": 4039,
+     "precision": 0.8338074917022286,
+     "recall": 0.870760089130973,
+     "tp_pred": 3517,
+     "tp_truth": 3517
+    },
+    "stop": {
+     "f1": 0.9371442412498485,
+     "n_pred": 4218,
+     "n_truth": 4039,
+     "precision": 0.9172593646277857,
+     "recall": 0.9579103738549146,
+     "tp_pred": 3869,
+     "tp_truth": 3869
+    }
+   },
+   "Francisella tularensis subsp. novicida D9876 GCF_000833355.1": {
+    "exact": {
+     "f1": 0.9183963605345465,
+     "n_pred": 1782,
+     "n_truth": 1735,
+     "precision": 0.9062850729517397,
+     "recall": 0.930835734870317,
+     "tp_pred": 1615,
+     "tp_truth": 1615
+    },
+    "stop": {
+     "f1": 0.9815183394938868,
+     "n_pred": 1782,
+     "n_truth": 1735,
+     "precision": 0.9685746352413019,
+     "recall": 0.9948126801152738,
+     "tp_pred": 1726,
+     "tp_truth": 1726
+    }
+   },
+   "Haloferax volcanii DS2 GCF_000025685.1": {
+    "exact": {
+     "f1": 0.8601530164304528,
+     "n_pred": 4074,
+     "n_truth": 3899,
+     "precision": 0.841678939617084,
+     "recall": 0.8794562708386766,
+     "tp_pred": 3429,
+     "tp_truth": 3429
+    },
+    "stop": {
+     "f1": 0.9645052050671015,
+     "n_pred": 4074,
+     "n_truth": 3899,
+     "precision": 0.9437898870888561,
+     "recall": 0.9861502949474225,
+     "tp_pred": 3845,
+     "tp_truth": 3845
+    }
+   },
+   "Klebsiella pneumoniae subsp. pneumoniae HS11286 GCF_000240185.1": {
+    "exact": {
+     "f1": 0.8299512627381479,
+     "n_pred": 5516,
+     "n_truth": 5769,
+     "precision": 0.8489847715736041,
+     "recall": 0.8117524700988039,
+     "tp_pred": 4683,
+     "tp_truth": 4683
+    },
+    "stop": {
+     "f1": 0.9517058041648206,
+     "n_pred": 5516,
+     "n_truth": 5769,
+     "precision": 0.9735315445975344,
+     "recall": 0.9308372334893396,
+     "tp_pred": 5370,
+     "tp_truth": 5370
+    }
+   },
+   "Lactiplantibacillus plantarum GCF_009913655.1": {
+    "exact": {
+     "f1": 0.8906964921199797,
+     "n_pred": 2972,
+     "n_truth": 2929,
+     "precision": 0.8842530282637954,
+     "recall": 0.897234551041311,
+     "tp_pred": 2628,
+     "tp_truth": 2628
+    },
+    "stop": {
+     "f1": 0.9788171496356549,
+     "n_pred": 2972,
+     "n_truth": 2929,
+     "precision": 0.971736204576043,
+     "recall": 0.9860020484807102,
+     "tp_pred": 2888,
+     "tp_truth": 2888
+    }
+   },
+   "Legionella pneumophila GCF_001941585.1": {
+    "exact": {
+     "f1": 0.8761620185922975,
+     "n_pred": 3043,
+     "n_truth": 2981,
+     "precision": 0.867236279986855,
+     "recall": 0.8852733981885273,
+     "tp_pred": 2639,
+     "tp_truth": 2639
+    },
+    "stop": {
+     "f1": 0.9784196547144755,
+     "n_pred": 3043,
+     "n_truth": 2981,
+     "precision": 0.9684521853434112,
+     "recall": 0.9885944313988595,
+     "tp_pred": 2947,
+     "tp_truth": 2947
+    }
+   },
+   "Methanobrevibacter smithii ATCC 35061 GCF_000016525.1": {
+    "exact": {
+     "f1": 0.9029892836999436,
+     "n_pred": 1798,
+     "n_truth": 1748,
+     "precision": 0.8904338153503893,
+     "recall": 0.915903890160183,
+     "tp_pred": 1601,
+     "tp_truth": 1601
+    },
+    "stop": {
+     "f1": 0.9763113367174281,
+     "n_pred": 1798,
+     "n_truth": 1748,
+     "precision": 0.9627363737486095,
+     "recall": 0.9902745995423341,
+     "tp_pred": 1731,
+     "tp_truth": 1731
+    }
+   },
+   "Mycoplasma mycoides subsp. capri GCF_018389705.1": {
+    "exact": {
+     "f1": 0.9514563106796117,
+     "n_pred": 835,
+     "n_truth": 813,
+     "precision": 0.9389221556886228,
+     "recall": 0.964329643296433,
+     "tp_pred": 784,
+     "tp_truth": 784
+    },
+    "stop": {
+     "f1": 0.9805825242718447,
+     "n_pred": 835,
+     "n_truth": 813,
+     "precision": 0.9676646706586827,
+     "recall": 0.993849938499385,
+     "tp_pred": 808,
+     "tp_truth": 808
+    }
+   },
+   "Nitrosopumilus maritimus SCM1 GCF_000018465.1": {
+    "exact": {
+     "f1": 0.8362877997914495,
+     "n_pred": 1910,
+     "n_truth": 1926,
+     "precision": 0.8397905759162304,
+     "recall": 0.8328141225337488,
+     "tp_pred": 1604,
+     "tp_truth": 1604
+    },
+    "stop": {
+     "f1": 0.9796663190823774,
+     "n_pred": 1910,
+     "n_truth": 1926,
+     "precision": 0.9837696335078534,
+     "recall": 0.9755970924195223,
+     "tp_pred": 1879,
+     "tp_truth": 1879
+    }
+   },
+   "Nostoc punctiforme PCC 73102 GCF_000020025.1": {
+    "exact": {
+     "f1": 0.830176182275798,
+     "n_pred": 7747,
+     "n_truth": 7351,
+     "precision": 0.808958306441203,
+     "recall": 0.8525370697864236,
+     "tp_pred": 6267,
+     "tp_truth": 6267
+    },
+    "stop": {
+     "f1": 0.9289972181745926,
+     "n_pred": 7747,
+     "n_truth": 7351,
+     "precision": 0.9052536465728669,
+     "recall": 0.9540198612433682,
+     "tp_pred": 7013,
+     "tp_truth": 7013
+    }
+   },
+   "Streptococcus pneumoniae GCF_001457635.1": {
+    "exact": {
+     "f1": 0.8664224664224663,
+     "n_pred": 2162,
+     "n_truth": 1933,
+     "precision": 0.820536540240518,
+     "recall": 0.9177444386963269,
+     "tp_pred": 1774,
+     "tp_truth": 1774
+    },
+    "stop": {
+     "f1": 0.9162393162393163,
+     "n_pred": 2162,
+     "n_truth": 1933,
+     "precision": 0.8677150786308974,
+     "recall": 0.9705121572684946,
+     "tp_pred": 1876,
+     "tp_truth": 1876
+    }
+   }
+  },
+  "len_0": {
+   "exact": {
+    "f1": 0.8495078807901439,
+    "n_pred": 58917,
+    "n_truth": 57315,
+    "precision": 0.8379584839689733,
+    "recall": 0.8613800924714298,
+    "tp_pred": 49370,
+    "tp_truth": 49370
+   },
+   "stop": {
+    "f1": 0.9528012939637964,
+    "n_pred": 58917,
+    "n_truth": 57315,
+    "precision": 0.9398475821918971,
+    "recall": 0.9661170723196371,
+    "tp_pred": 55373,
+    "tp_truth": 55373
+   }
+  }
+ }
+}

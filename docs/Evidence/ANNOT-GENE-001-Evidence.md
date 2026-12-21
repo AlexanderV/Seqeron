@@ -146,3 +146,39 @@ Bins (score, class): (6,2)→1 (6,3)→2 (8/9,3)→3 (6,1)→6 (11/12/14,3)→10
 Implementation `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/ProdigalStartModel.cs` (+ API in `GenomeAnnotator.cs`); tests
 `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/GenomeAnnotator_ProdigalStart_Tests.cs`; oracle data `TestData/Prodigal/*` (150 kb slice of U00096.2,
 Prodigal training weights and gene set); MCP `find_ribosome_binding_sites.scoreMode`, `predict_genes.startSelection`.
+
+
+## Metagenomic mode with clean-room models (B11 F67, 2026-12-21)
+
+Owner decision: replace the BLOCKED Prodigal `-p meta` (pre-trained GPLv3 tables in `metagenomic.c`) by models trained by this library on public RefSeq genomes and compare with
+`/usr/bin/prodigal -p meta` (2.6.3) as an oracle only. Opened (spec only, `raw.githubusercontent.com/hyattpd/Prodigal` v2.6.3, neutral User-Agent): `main.c` (metagenomic loop: node lists per
+translation table, GC window `low = 0.88495 gc - 0.0102337` (<= 0.65) / `high = 0.86596 gc + 0.1131991` (>= 0.35), `reset_node_scores`, the model with `nodes[ipath].score > max_score` (initial -100)
+wins), `node.c` (`score_nodes` with `is_meta`: coding penalty `META_PEN = 7.5 * max(0, (3000 - slen) / 2700)` for internal genes with cscore < 5 or short, the `cscore < 0` branches
+`10.31 - 0.004 slen`, `sqrt(slen) * 5`), `node.h` (`META_PEN`), `metagenomic.h` (`NUM_META` 50), `sequence.c` (gc = G or C / length). Not opened / not used: `metagenomic.c` (the tables).
+One Prodigal 2.6.3 quirk is reproduced as written because the binary is the oracle: the length tests are `abs(ndx - stop_val < 120)` (precedence: the truth value of `ndx - stop_val < 120`, always true on the forward strand).
+
+Implementation: `StartSelection.Metagenomic`, `GenomeAnnotator.PredictGenesMetagenomic`, `BuiltInMetagenomicModels`, `RbsModel.ToModelText` / `ParseModels` (every training field round-trips exactly), `ProdigalEngine.RunMeta`,
+`MetaCodingScore` / `MetaStartScore` / `MetaGcWindow`; models `Data/prodigal_meta_models.txt.gz` (49 genomes, 3.87 MB text, 1.70 MB gzip embedded), provenance, accessions and sha256 in `Data/prodigal_meta_models.LICENSE.md`.
+Training: the existing `TrainRbsModel(records, table)` (Prodigal training, bit-identical to `prodigal -t`), 1-11 s per genome, 49 RefSeq complete genomes (43 bacteria, 6 archaea, GC 25-72 %, three Mollicutes with translation table 4),
+chosen before any measurement; ordered by table then GC.
+
+Held-out benchmark (`docs/Evidence/ANNOT-GENE-001/meta_*.py`, `meta_driver/`): 16 complete RefSeq genomes of 16 genera that are not in the training set (GC 24-68 %, 3 archaea), RefSeq CDS (pseudo/partial excluded) as truth;
+4,656 contigs sampled with seed 20261221 (1, 3, 10, 50 kb; 200 kb per class per genome; truth = CDS fully inside; predictions touching a contig end ignored) and the 33 whole replicons.
+
+| set | metric | `prodigal -p meta` | built-in models | difference |
+|---|---|---|---|---|
+| contigs: 8,518 CDS | stop-match F1 (P / R) | 0.9426 (0.9349 / 0.9505) | 0.9459 (0.9417 / 0.9502) | +0.0033 |
+| | start+stop F1 (P / R) | 0.8398 (0.8329 / 0.8468) | 0.8519 (0.8481 / 0.8557) | +0.0121 |
+| replicons: 57,315 CDS | stop-match F1 (P / R) | 0.9528 (0.9398 / 0.9661) | 0.9542 (0.9472 / 0.9613) | +0.0014 |
+| | start+stop F1 (P / R) | 0.8495 (0.8380 / 0.8614) | 0.8572 (0.8509 / 0.8636) | +0.0077 |
+| contigs / replicons without B. anthracis (same genus as training B. subtilis) | stop F1 | 0.9446 / 0.9550 | 0.9464 / 0.9557 | +0.0018 / +0.0007 |
+| | start+stop F1 | 0.8450 / 0.8550 | 0.8512 / 0.8551 | +0.0062 / +0.0001 |
+
+By contig class (stop / exact F1), Prodigal vs built-in: 1 kb 0.8481 / 0.7432 vs 0.8527 / 0.7669; 3 kb 0.9383 / 0.8319 vs 0.9441 / 0.8441; 10 kb 0.9565 / 0.8554 vs 0.9576 / 0.8640; 50 kb 0.9589 / 0.8576 vs 0.9621 / 0.8695.
+Per genome (contigs, stop F1 Prodigal / built-in): A. baumannii 0.9720 / 0.9757, B. anthracis 0.9162 / 0.9395 (exact 0.7705 / 0.8605), Bdellovibrio 0.9843 / 0.9817, B. pertussis 0.9235 / 0.9228, B. pseudomallei 0.9164 / 0.9141,
+Chloroflexus 0.9171 / 0.9226, Francisella 0.9683 / 0.9684, Haloferax 0.9431 / 0.9517, K. pneumoniae 0.9042 / 0.9006, L. plantarum 0.9647 / 0.9732, Legionella 0.9686 / 0.9695, M. smithii 0.9604 / 0.9620,
+M. mycoides 0.9713 / 0.9711, Nitrosopumilus 0.9689 / 0.9703, Nostoc 0.8972 / 0.9037, S. pneumoniae 0.8994 / 0.8999 (full table in `meta_compare_contigs.json`).
+Success criterion (owner): stop-match F1 within 0.03 and start-match F1 within 0.05 of Prodigal meta: **met** (not worse on any aggregate). Honest limits: Prodigal's training genomes are not published (a held-out genome can be closer to
+one of Prodigal's bins); truth is the RefSeq annotation (PGAP), not experiment; contigs are cut from complete genomes; the models are the Prodigal training output of whole genomes (no chimeric / multi-genome training).
+Unit oracles: the metagenomic branches of `score_nodes` and the GC window against an independent Python transcription of `node.c` / `main.c` (23 cases), end-to-end equality with the single-genome DP of F44 for slen >= 3000
+(4314/4314 = Prodigal V2.6.3 on the E. coli slice), exact model round trip, model selection invariants.

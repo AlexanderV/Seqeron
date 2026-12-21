@@ -15,6 +15,14 @@
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
+    <!-- ANNOT-CODING-001 (B11 F66): 3000 CPAT training feature rows (GENCODE v50, one gene per row) on which |eta| exceeds 30 in the IRLS
+         (R logit_mu_eta = DBL_EPSILON there): the mu.eta regression fixture. -->
+    <EmbeddedResource Include="TestData\Cpat\irls_large_eta_fixture.tsv" />
+    <!-- ANNOT-CODING-001 (B11 F66): CPAT 3.0.5 oracle rows for CpatModel.BuiltIn("human") on 9 held-out GENCODE v50 transcripts. -->
+    <EmbeddedResource Include="TestData\Cpat\builtin_human_oracle.tsv" />
+    <!-- ANNOT-CODING-001 (B11 F68): the same for CpatModel.BuiltIn("mouse") (GENCODE vM39) and BuiltIn("fly") (Ensembl 116 BDGP6.54), 9 held-out transcripts each. -->
+    <EmbeddedResource Include="TestData\Cpat\builtin_mouse_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Cpat\builtin_fly_oracle.tsv" />
     <!-- SPLICE-PREDICT-001 (B11 A3): Ensembl REST GRCh38 gene windows (HBB, TP53, CFTR exons 2-5) with annotated coding introns. -->
     <EmbeddedResource Include="TestData\Splicing\ensembl_genes.tsv" />
     <EmbeddedResource Include="TestData\Splicing\ensembl_tp53_utr.tsv" />

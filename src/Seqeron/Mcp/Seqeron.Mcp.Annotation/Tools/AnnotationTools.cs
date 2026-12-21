@@ -7,7 +7,7 @@ namespace Seqeron.Mcp.Annotation.Tools;
 /// MCP tools for genome annotation (ORFs, gene prediction, GFF3, motifs, repeats, codon usage).
 /// </summary>
 [McpServerToolType]
-public class AnnotationTools
+public partial class AnnotationTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private AnnotationTools() { }
@@ -96,19 +96,19 @@ public class AnnotationTools
 
     /// <summary>Predict gene annotations from DNA using ORF-based heuristics.</summary>
     [McpServerTool(Name = "predict_genes", Title = "Annotation — Predict Genes", ReadOnly = true)]
-    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
+    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model; Metagenomic: Prodigal's -p meta procedure with the library's built-in clean-room models (trained on RefSeq genomes; no training on the input, works on short contigs of any length; the model with the best gene-model score inside Prodigal's GC window decides, genes carry partial (left/right end incomplete) and model attributes, translationTable is ignored because it is the model's). The other Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
     public static PredictGenesResult PredictGenes(
         [Description("DNA sequence to annotate")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minOrfLength = 100,
         [Description("Gene identifier prefix")] string prefix = "gene",
-        [Description("Start selection: LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming")] string startSelection = "LongestOrf",
+        [Description("Start selection: LongestOrf (default), ProdigalScore, ProdigalDynamicProgramming or Metagenomic")] string startSelection = "LongestOrf",
         [Description("Prodigal translation table (-g): NCBI tables 1-25 except 7, 8, 17-20 (default 11)")] int translationTable = 11,
         [Description("Further records of a multi-record input (dnaSequence is record 0); null/empty = single sequence")] IReadOnlyList<string>? additionalRecords = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
         if (!Enum.TryParse<StartSelection>(startSelection, ignoreCase: true, out var selection) || !Enum.IsDefined(selection))
-            throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore or ProdigalDynamicProgramming", nameof(startSelection));
+            throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore, ProdigalDynamicProgramming or Metagenomic", nameof(startSelection));
 
         if (additionalRecords is { Count: > 0 })
         {
@@ -233,30 +233,47 @@ public class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. Requires the hexamer tables and logistic coefficients of a CPAT model (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364).")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
-        [Description("Coding hexamer table: 6-mer -> frequency")] IReadOnlyDictionary<string, double> codingHexamerFrequencies,
-        [Description("Non-coding hexamer table: 6-mer -> frequency (same units)")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies,
-        [Description("Logistic intercept")] double intercept,
-        [Description("Coefficient of transcript length")] double mrnaLengthCoefficient,
-        [Description("Coefficient of ORF length")] double orfLengthCoefficient,
-        [Description("Coefficient of the Fickett score")] double fickettCoefficient,
-        [Description("Coefficient of the hexamer score")] double hexamerCoefficient,
-        [Description("Coding-probability cutoff (e.g. 0.364 for CPAT Human)")] double codingProbabilityCutoff,
+        [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
+        [Description("Non-coding hexamer table: 6-mer -> frequency, same units (omit with builtInModel)")] IReadOnlyDictionary<string, double>? noncodingHexamerFrequencies = null,
+        [Description("Logistic intercept (omit with builtInModel)")] double? intercept = null,
+        [Description("Coefficient of transcript length (omit with builtInModel)")] double? mrnaLengthCoefficient = null,
+        [Description("Coefficient of ORF length (omit with builtInModel)")] double? orfLengthCoefficient = null,
+        [Description("Coefficient of the Fickett score (omit with builtInModel)")] double? fickettCoefficient = null,
+        [Description("Coefficient of the hexamer score (omit with builtInModel)")] double? hexamerCoefficient = null,
+        [Description("Coding-probability cutoff, e.g. 0.364 for CPAT Human (omit with builtInModel)")] double? codingProbabilityCutoff = null,
         [Description("Also search the antisense strand (CPAT --antisense)")] bool searchAntisense = false,
         [Description("Number of longest ORF candidates scored (CPAT --top-orf, default 5)")] int topOrfCount = 5,
         [Description("ORFs must be longer than this many nt (CPAT --min-orf, default 75)")] int minOrfLength = 75,
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
-        [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false)
+        [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
+        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var model = new GenomeAnnotator.CpatModel(codingHexamerFrequencies, noncodingHexamerFrequencies,
-            intercept, mrnaLengthCoefficient, orfLengthCoefficient, fickettCoefficient, hexamerCoefficient,
-            codingProbabilityCutoff);
+        bool anyExplicit = codingHexamerFrequencies is not null || noncodingHexamerFrequencies is not null || intercept is not null
+            || mrnaLengthCoefficient is not null || orfLengthCoefficient is not null || fickettCoefficient is not null
+            || hexamerCoefficient is not null || codingProbabilityCutoff is not null;
+        GenomeAnnotator.CpatModel model;
+        if (builtInModel is not null)
+        {
+            if (anyExplicit) throw new ArgumentException("Give builtInModel or the explicit model values, not both.", nameof(builtInModel));
+            model = GenomeAnnotator.CpatModel.BuiltIn(builtInModel);
+        }
+        else
+        {
+            if (codingHexamerFrequencies is null || noncodingHexamerFrequencies is null || intercept is null || mrnaLengthCoefficient is null
+                || orfLengthCoefficient is null || fickettCoefficient is null || hexamerCoefficient is null || codingProbabilityCutoff is null)
+                throw new ArgumentException("Give builtInModel or all of: both hexamer tables, intercept, the four coefficients and the cutoff.", nameof(builtInModel));
+            model = new GenomeAnnotator.CpatModel(codingHexamerFrequencies, noncodingHexamerFrequencies,
+                intercept.Value, mrnaLengthCoefficient.Value, orfLengthCoefficient.Value, fickettCoefficient.Value, hexamerCoefficient.Value,
+                codingProbabilityCutoff.Value);
+        }
+
         var options = new GenomeAnnotator.CpatOptions { SearchAntisense = searchAntisense, TopOrfCount = topOrfCount, MinOrfLength = minOrfLength };
         if (startCodons is not null) options = options with { StartCodons = startCodons };
         if (stopCodons is not null) options = options with { StopCodons = stopCodons };
