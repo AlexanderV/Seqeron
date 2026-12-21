@@ -50,7 +50,7 @@
             },
             "type": {
               "type": "string",
-              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
+              "description": "paired-end (default), hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well) or mate-pairs (--mp: as hq-mate-pairs, but the reads are mapped by the BWA-mem mapper and do not build the graph)"
             }
           },
           "required": [
@@ -214,6 +214,28 @@
       "disableRepeatResolution": {
         "type": "boolean",
         "description": "spades.py --disable-rr (rr_enable false): no pair info, distance estimation or path extension; the contigs are before_rr.fasta (the canonical simplified graph edges, one single-edge path each, edge id order), there are no scaffolds. Default false."
+      },
+      "contigLibraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "trusted-contigs (default); untrusted-contigs is not supported"
+            }
+          },
+          "required": [
+            "contigs"
+          ]
+        },
+        "description": "Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc."
       }
     },
     "required": [

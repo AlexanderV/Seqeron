@@ -32,7 +32,7 @@ Points and weights are 32-bit floats compared with the 4-ULP `math::eq` of SPAde
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
 | `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
-| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`)}`. |
+| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`\|`mate-pairs`)}`. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
 | `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
@@ -58,6 +58,7 @@ Points and weights are 32-bit floats compared with the 4-ULP `math::eq` of SPAde
 | `smoothingMinPeakPoints` | integer | No | `ade.min_peak_points` (default 3). |
 | `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
 | `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
+| `contigLibraries` | array<object> | No | Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc. |
 
 ## Output Schema
 
@@ -70,5 +71,5 @@ Points and weights are 32-bit floats compared with the 4-ULP `math::eq` of SPAde
 
 | Code | Message |
 |------|---------|
-| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); NotSupportedException (paths): `mode: sc` with an `hq-mate-pairs` library (`--sc` selects `scaffolding_mode old`, not ported); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported); a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
+| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); NotSupportedException (paths): `mode: sc` with an `hq-mate-pairs` library (`--sc` selects `scaffolding_mode old`, not ported); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
 | — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range, negative options |

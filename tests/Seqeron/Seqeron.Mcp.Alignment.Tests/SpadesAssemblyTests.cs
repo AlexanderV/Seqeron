@@ -296,7 +296,9 @@ public class SpadesAssemblyTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], null!));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "fr", [0, 1, 2])]));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr.Select(r => r[..30]).ToArray(), [41], [new SpadesLibraryInput(300)]), "reads shorter than k need BWA-mem");
+        // R19a: a paired-end library of reads shorter than k is mapped by the BWA-mem mapper (no graph here: the reads give no (k+1)-mer, the library is unusable)
+        var shortReads = AlignmentTools.EstimateSpadesPairInfo(arr.Select(r => r[..30]).ToArray(), [41], [new SpadesLibraryInput(300)]);
+        Assert.That(shortReads.Libraries.Single().Usable, Is.False);
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [20], [new SpadesLibraryInput(300)]));
         Assert.That(AlignmentTools.EstimateSpadesPairInfo([], [21], [new SpadesLibraryInput(300)]).Libraries, Is.Empty);
     }
@@ -414,7 +416,46 @@ public class SpadesAssemblyTests
         var none = AlignmentTools.EstimateSpadesPaths(arr, [21], inputs, 0.0, 0.0, uniqueLengthUpperBound: 90000, uniquenessAnalyser: false);
         Assert.That(none.UniqueEdgeStorages![0].Edges, Is.Empty);
         // validation
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[0], new SpadesLibraryInput(3000, 100, "rf", mp.ToArray(), "mate-pairs")], 0.0, 0.0));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[0], new SpadesLibraryInput(3000, 100, "rf", mp.ToArray(), "mate-pair")], 0.0, 0.0), "unknown library type");
+        // R19a: the mate-pairs library type (--mp) is mapped with the BWA-mem mapper and its reads do not build the graph; the extension is the hq-mate-pairs one over the same raw index
+        var viaBwa = AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[0], new SpadesLibraryInput(3000, 100, "rf", mp.ToArray(), "mate-pairs")], 0.0, 0.0);
+        Assert.That(viaBwa.UniqueEdgeStorages, Is.Not.Null.And.Not.Empty);
+        var coreBwa = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(arr, [21], libs.Select((l, i) => i == 1 ? l with { Type = global::Seqeron.Genomics.Alignment.SpadesLibraryType.MatePairs } : l).ToList(), 0.0, 0.0, false,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex });
+        Assert.That(viaBwa.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreBwa.Scaffolds.Select(c => c.Sequence)));
+        Assert.That(viaBwa.Contigs.Select(c => c.Sequence), Is.EqualTo(coreBwa.Contigs.Select(c => c.Sequence)));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[1]], 0.0, 0.0), "a mate-pair library without a paired-end library");
+    }
+
+    [Test]
+    public void EstimateSpadesPairInfo_ContigLibraries_BindsAndMapsTheContigs()
+    {
+        var rng = new Random(5);
+        string g = Rand(rng, 1500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        for (int s = 0; s + 300 <= 1500; s += 3) { reads.Add(g.Substring(s, 100)); reads.Add(Rc(g.Substring(s + 200, 100))); }
+        var arr = reads.ToArray();
+        var contig = g.Substring(100, 1200);
+        var tool = AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig])]);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPairInfo(arr, [21], [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(300, 10)], 0.0, 0.0,
+            contigLibraries: [new global::Seqeron.Genomics.Alignment.SpadesContigLibrary([contig])]);
+        Assert.That(tool.ContigLibraries, Is.Not.Null);
+        var lib = tool.ContigLibraries!.Single();
+        Assert.That(lib.Library, Is.EqualTo(1));
+        Assert.That(lib.Type, Is.EqualTo("trusted-contigs"));
+        Assert.That(lib.Paths.Select(p => p.Edges), Is.EqualTo(core.ContigLibraries.Single().Paths.Select(p => p.Edges.ToArray())));
+        Assert.That(lib.Paths, Is.Not.Empty);
+        Assert.That(AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0).ContigLibraries, Is.Null);
+        // the type is parsed; untrusted contigs and pacbio-like libraries are aligned by the sensitive aligner (not ported)
+        Assert.That(AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "trusted")]).ContigLibraries, Is.Not.Null);
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "untrusted-contigs")]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "pacbio")]));
+        // paths: the contig library adds the long-read unique-edge storage
+        var paths = AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig])]);
+        Assert.That(paths.UniqueEdgeStorages, Has.Length.EqualTo(2));
+        Assert.That(AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0).UniqueEdgeStorages, Is.Empty);
+        var dist = AlignmentTools.EstimateSpadesDistances(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig])]);
+        Assert.That(dist.PairInfo.ContigLibraries, Is.Not.Null);
     }
 }

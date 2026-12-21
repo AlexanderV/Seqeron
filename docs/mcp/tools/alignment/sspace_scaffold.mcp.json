@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sspace_scaffold",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.RunSspace",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SspacePipeline.cs",
+  "description": "SSPACE-Basic 2.1.1 as a whole, verified against the real `sspace` + `bowtie` 1.3.1 on more than 80 runs per feature (R19f): optional contig extension (`-x 1`; `-m -o -r -t -g -u`), then every library in turn (mapping with `bowtie -v -g -m 1` on contig edges only, `-k` / `-a` repeat decisions, merging with `-n`), the scaffolds of one library being the contigs of the next, plus the read-pair statistics of the summary file (satisfied / unsatisfied pairs, mean and median insert size).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Contig sequences (non-empty)."
+      },
+      "libraries": {
+        "type": "array",
+        "description": "Libraries in library-file order: {name, pairs[{read1, read2}], insertSize, insertSizeError (0-1), orientation FR|RF|FF|RR}."
+      },
+      "extend": {
+        "type": "boolean",
+        "description": "SSPACE -x 1: extend the contigs with the unmapped reads first (default false)."
+      },
+      "extensionMinOverlap": {
+        "type": "integer",
+        "description": "SSPACE -m (10-50, default 32)."
+      },
+      "extensionMinReads": {
+        "type": "integer",
+        "description": "SSPACE -o (>= 1, default 20)."
+      },
+      "extensionMinBaseRatio": {
+        "type": "number",
+        "description": "SSPACE -r (0-1, default 0.9)."
+      },
+      "extensionMaxTrim": {
+        "type": "integer",
+        "description": "SSPACE -t (default 0)."
+      },
+      "maxMismatches": {
+        "type": "integer",
+        "description": "SSPACE -g (0-3): Bowtie -v for the extension and the pairing (default 0)."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "SSPACE -z (default 0); with extend SSPACE then scaffolds the filtered original contigs."
+      },
+      "minLinks": {
+        "type": "integer",
+        "description": "SSPACE -k (default 5)."
+      },
+      "maxLinkRatio": {
+        "type": "number",
+        "description": "SSPACE -a in [0, 1] (default 0.7)."
+      },
+      "minContigOverlap": {
+        "type": "integer",
+        "description": "SSPACE -n (default 15)."
+      },
+      "unpairedReads": {
+        "type": "array",
+        "description": "SSPACE -u: unpaired reads for the extension."
+      }
+    },
+    "required": [
+      "contigs",
+      "libraries"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scaffolds": {
+        "type": "array",
+        "description": "Final scaffolds (.final.scaffolds.fasta), seed contig (longest) first; overlaps lower case, unknown gaps n, estimated gaps N."
+      },
+      "extendedContigs": {
+        "type": "array",
+        "description": ".extendedcontigs.fasta records {header, sequence, reads, coverage, extended} (null without extend)."
+      },
+      "unmappedReads": {
+        "type": "integer",
+        "description": "Reads used for the extension (null without extend)."
+      },
+      "contigsWithN": {
+        "type": "integer",
+        "description": "Contigs containing N/X."
+      },
+      "contigsExtended": {
+        "type": "integer",
+        "description": "Contigs that grew."
+      },
+      "libraries": {
+        "type": "array",
+        "description": "Per library: library, readsAligned, pairsFound, pairsUsed, the satisfied / unsatisfied pair counters of the SSPACE summary file, insertSizePairs, meanInsertSize, medianInsertSize and the links."
+      }
+    },
+    "required": [
+      "scaffolds",
+      "libraries"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: contigs or libraries null, a library without name or pairs, orientation not FR/RF/FF/RR"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: extensionMinOverlap outside 10-50, extensionMinReads < 1, extensionMinBaseRatio outside [0, 1], maxMismatches outside 0-3, insertSize <= 0, insertSizeError outside [0, 1]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Placeholder shape",
+      "input": {
+        "contigs": [
+          "<contig 0>",
+          "<contig 1>"
+        ],
+        "libraries": [
+          {
+            "name": "lib1",
+            "pairs": [
+              {
+                "read1": "<mate 1>",
+                "read2": "<mate 2>"
+              }
+            ],
+            "insertSize": 400,
+            "insertSizeError": 0.25,
+            "orientation": "FR"
+          }
+        ],
+        "extend": true,
+        "extensionMinOverlap": 25,
+        "extensionMinReads": 3,
+        "minLinks": 2
+      }
+    }
+  ]
+}
