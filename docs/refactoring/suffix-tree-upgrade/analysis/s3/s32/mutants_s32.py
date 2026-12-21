@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""S3.2, row R7: the hand-made single-site mutants of the new code of the strand layer (the list; the runner is run_s32_mutants.py).
+Every mutant is one text replacement in one source file (the old text must occur exactly once), a plausible bug: a coordinate dropped or turned, a palindrome counted once, a table entry swapped,
+the skip applied to one strand only, a refusal that does not come before the search, the forward query coordinate, the uniqueness mode on the reverse strand, the span length ignored, the pool not returned.
+(id, what, file, old text, new text). EQUIVALENT: the mutants that no test can tell from the code, each with its argument."""
+
+SA = 'src/SuffixTree/Algorithms/SuffixTree.Esa/StrandAlphabet.cs'
+SS = 'src/SuffixTree/Algorithms/SuffixTree.Esa/StrandSearch.cs'
+SM = 'src/SuffixTree/Algorithms/SuffixTree.Esa/StrandSearch.Matches.cs'
+ST = 'src/SuffixTree/Algorithms/SuffixTree.Esa/Strand.cs'
+
+MUTANTS = [
+    # ------------------------------------------------------------------ the enums
+    ('E01', 'Strand.Reverse has the value 2 (the snapshot and the coordinates read 0 and 1)', ST, '    Reverse = 1,\n}\n\n/// <summary>The strands that a search', '    Reverse = 2,\n}\n\n/// <summary>The strands that a search'),
+    ('E02', 'Strand.Forward has the value 1', ST, '    Forward = 0,\n\n    /// <summary>The reverse complement of the text', '    Forward = 1,\n\n    /// <summary>The reverse complement of the text'),
+    ('E03', 'StrandMode.Both has the value 3', ST, '    Both = 2,', '    Both = 3,'),
+    ('E04', 'StrandMode.Reverse has the value 5', ST, '    Reverse = 1,\n\n    /// <summary>Both:', '    Reverse = 5,\n\n    /// <summary>Both:'),
+    # ------------------------------------------------------------------ the alphabet: the tables
+    ('A01', 'Dna: R pairs with M and K with Y (the pairs of R / Y and K / M crossed)', SA, '"AT CG RY KM BV DH SS WW NN"', '"AT CG RM KY BV DH SS WW NN"'),
+    ('A02', 'Dna: B pairs with H and D with V', SA, '"AT CG RY KM BV DH SS WW NN"', '"AT CG RY KM BH DV SS WW NN"'),
+    ('A03', 'Dna: S pairs with W (S and W are self-complementary)', SA, '"AT CG RY KM BV DH SS WW NN"', '"AT CG RY KM BV DH SW WS NN"'),
+    ('A04', 'Dna: N has no complement', SA, '"AT CG RY KM BV DH SS WW NN"', '"AT CG RY KM BV DH SS WW"'),
+    ('A05', 'Rna: T in place of U (A pairs with T)', SA, '"AU CG RY KM BV DH SS WW NN"', '"AT CG RY KM BV DH SS WW NN"'),
+    ('A06', 'Rna: C pairs with itself and G has none', SA, '"AU CG RY KM BV DH SS WW NN"', '"AU CC RY KM BV DH SS WW NN"'),
+    ('A07', 'Dna: D pairs with itself and H has none', SA, '"AT CG RY KM BV DH SS WW NN"', '"AT CG RY KM BV DD SS WW NN"'),
+    # ------------------------------------------------------------------ the alphabet: the table and the lookup
+    ('A08', 'the lookup reads one past the table (<= for <)', SA, 'letter < _table.Length ? _table[letter] : -1', 'letter <= _table.Length ? _table[letter] : -1'),
+    ('A09', 'a letter above the table complements to NUL instead of having none', SA, 'letter < _table.Length ? _table[letter] : -1', 'letter < _table.Length ? _table[letter] : 0'),
+    ('A10', 'Create: the entry-exists check of the involution is skipped', SA, 'if (!complements.TryGetValue(entry.Value, out char back))', 'if (!complements.TryGetValue(entry.Value, out char back) & false)'),
+    ('A11', 'Create: the maps-back check of the involution is skipped', SA, 'if (back != entry.Key)', 'if (false & back != entry.Key)'),
+    ('A12', 'Create: the table is one entry too small for the largest letter', SA, 'size = Math.Max(size, Math.Max(entry.Key, entry.Value) + 1);', 'size = Math.Max(size, Math.Max(entry.Key, entry.Value));'),
+    ('A13', 'Create: the table is sized by the minimum instead of the maximum', SA, 'size = Math.Max(size, Math.Max(entry.Key, entry.Value) + 1);', 'size = Math.Min(size, Math.Max(entry.Key, entry.Value) + 1);'),
+    ('A14', 'Create: every letter complements to itself', SA, 'table[entry.Key] = entry.Value;', 'table[entry.Key] = entry.Key;'),
+    ('A15', 'Create: the table starts at 0 instead of -1 (a letter without an entry complements to NUL)', SA, 'Array.Fill(table, -1);', 'Array.Fill(table, 0);'),
+    ('A16', 'Create: the unnamed alphabet has the empty name', SA, 'name ?? "Custom"', 'name ?? string.Empty'),
+    ('A17', 'Create: a null table is not refused', SA, '        ArgumentNullException.ThrowIfNull(complements);\n', ''),
+    ('A18', 'TryComplement: a letter without a complement returns the 0xFFFF that the -1 casts to', SA, "complement = c < 0 ? '\\0' : (char)c;", 'complement = (char)c;'),
+    ('A19', 'TryComplement: a complement of NUL is taken for none (> for >=)', SA, 'return c >= 0;', 'return c > 0;'),
+    ('A20', 'TryComplement: always true', SA, 'return c >= 0;', 'return true;'),
+    ('A21', 'Complement: a complement of NUL is taken for none', SA, 'return c >= 0 ? (char)c : throw', 'return c > 0 ? (char)c : throw'),
+    ('A22', 'Complement: the message gives the code in decimal', SA, '(U+{(int)letter:X4}) has no complement in the', '(U+{(int)letter}) has no complement in the'),
+    ('A23', 'Refused: the index in the message is one too many', SA, 'at index {index} has no complement', 'at index {index + 1} has no complement'),
+    ('A24', 'ReverseComplement (span): a bad letter at index 0 is not refused (> for >=)', SA, 'if (bad >= 0) throw Refused(source[bad], bad, nameof(source));', 'if (bad > 0) throw Refused(source[bad], bad, nameof(source));'),
+    ('A25', 'TryReverseComplement: a bad letter at index 0 is taken for success (<= for <)', SA, '=> Translate(source, destination) < 0;', '=> Translate(source, destination) <= 0;'),
+    ('A26', 'ReverseComplement (string): the pre-check misses the last letter', SA, 'for (int i = 0; i < s.Length; i++)\n        {\n            if (Lookup(s[i]) < 0) throw Refused(s[i], i, nameof(s));', 'for (int i = 0; i < s.Length - 1; i++)\n        {\n            if (Lookup(s[i]) < 0) throw Refused(s[i], i, nameof(s));'),
+    ('A27', 'ReverseComplement (string): the empty string gives null', SA, 'return s.Length == 0 ? string.Empty :', 'return s.Length == 0 ? null! :'),
+    ('A28', 'Translate: a destination of exactly the right length is refused (<= for <)', SA, 'if (destination.Length < n) throw', 'if (destination.Length <= n) throw'),
+    ('A29', 'Translate: the letters are complemented but not reversed', SA, 'destination[n - 1 - i] = (char)c;', 'destination[i] = (char)c;'),
+    ('A30', 'Translate: the letters are reversed but the complement is the letter itself', SA, 'destination[n - 1 - i] = (char)c;', 'destination[n - 1 - i] = source[i];'),
+    ('A31', 'Translate: the last letter is not translated', SA, 'for (int i = 0; i < n; i++)\n        {\n            int c = Lookup(source[i]);', 'for (int i = 0; i < n - 1; i++)\n        {\n            int c = Lookup(source[i]);'),
+    ('A32', 'Translate: a letter without a complement ends the scan as success', SA, 'if (c < 0) return i;', 'if (c < 0) return -1;'),
+    # ------------------------------------------------------------------ the search: count and exists
+    ('S01', 'LongCount: Both counts the reverse strand only', SS, '            return mode == StrandMode.Reverse ? count : count + index.LongCount(pattern);', '            return count;'),
+    ('S02', 'LongCount: Reverse counts both strands', SS, '            return mode == StrandMode.Reverse ? count : count + index.LongCount(pattern);', '            return count + index.LongCount(pattern);'),
+    ('S03', 'LongCount: the reverse count is the count of the pattern itself (a palindrome counted once, in effect: no reverse complement is searched)', SS, '            long count = index.LongCount(reverse);', '            long count = index.LongCount(pattern);'),
+    ('S04', 'Exists: Forward is true for every pattern (>= for >)', SS, '        if (mode == StrandMode.Forward) return index.LongCount(pattern) > 0;', '        if (mode == StrandMode.Forward) return index.LongCount(pattern) >= 0;'),
+    ('S05', 'Exists: Reverse looks at the forward strand', SS, '            if (mode == StrandMode.Reverse) return index.LongCount(reverse) > 0;', '            if (mode == StrandMode.Reverse) return index.LongCount(pattern) > 0;'),
+    ('S06', 'Exists: Both needs both strands (&& for ||)', SS, '            return index.LongCount(pattern) > 0 || index.LongCount(reverse) > 0;', '            return index.LongCount(pattern) > 0 && index.LongCount(reverse) > 0;'),
+    ('S07', 'Exists: Both looks at the reverse strand only', SS, '            return index.LongCount(pattern) > 0 || index.LongCount(reverse) > 0;', '            return index.LongCount(reverse) > 0;'),
+    # ------------------------------------------------------------------ the search: locate
+    ('S08', 'Locate: a negative skip is not refused', SS, '        ArgumentOutOfRangeException.ThrowIfNegative(skip);\n', ''),
+    ('S09', 'Locate: an empty span does not touch the index (a disposed index is not noticed)', SS, '_ = index.TextLength;', '_ = 0;'),
+    ('S10', 'Locate: the skip of the Reverse mode is ignored', SS, '            long reverseSkip = skip;', '            long reverseSkip = 0;'),
+    ('S11', 'Locate: Both skips the forward strand (the forward phase is only for Forward)', SS, '            if (mode != StrandMode.Reverse)\n            {\n                written = LocateStrand', '            if (mode == StrandMode.Forward)\n            {\n                written = LocateStrand'),
+    ('S12', 'Locate: Forward does not stop after its own hits (it goes on to a reverse phase with no reverse pattern)', SS, 'if (mode == StrandMode.Forward || written == hits.Length) return written;', 'if (written == hits.Length) return written;'),
+    ('S13', 'Locate: the forward count for the skip of the second strand forgets the skip', SS, 'long forwardCount = written > 0 || skip == 0 ? skip + written : index.LongCount(pattern);', 'long forwardCount = written > 0 || skip == 0 ? written : index.LongCount(pattern);'),
+    ('S14', 'Locate: the skip of the second strand is not clamped at 0', SS, 'reverseSkip = Math.Max(0, skip - forwardCount);', 'reverseSkip = skip - forwardCount;'),
+    ('S15', 'Locate: the second strand overwrites the first (the span is not advanced)', SS, 'reverse, Strand.Reverse, reverseSkip, hits[written..]);', 'reverse, Strand.Reverse, reverseSkip, hits);'),
+    ('S16', 'Locate: Both searches the empty pattern on the reverse strand (the complement is skipped for Both)', SS, 'ReadOnlySpan<char> reverse = mode == StrandMode.Forward ? default : ReverseOf', 'ReadOnlySpan<char> reverse = mode != StrandMode.Reverse ? default : ReverseOf'),
+    ('S17', 'Locate: the stack buffer is taken for any length (the pool is not used)', SS, 'stackalloc char[mode != StrandMode.Forward && pattern.Length <= StackLetters ? pattern.Length : 0];', 'stackalloc char[mode != StrandMode.Forward ? pattern.Length : 0];'),
+    ('S18', 'LongCount: the stack buffer is taken for any length', SS, '        Span<char> stack = stackalloc char[pattern.Length <= StackLetters ? pattern.Length : 0];\n        try\n        {\n            ReadOnlySpan<char> reverse = ReverseOf(pattern, stack, ref rented, alphabet);\n            long count', '        Span<char> stack = stackalloc char[pattern.Length];\n        try\n        {\n            ReadOnlySpan<char> reverse = ReverseOf(pattern, stack, ref rented, alphabet);\n            long count'),
+    ('S19', 'LongCount: the pooled array is not returned', SS, '            Return(rented);\n        }\n    }\n\n    /// <summary>Whether', '            _ = rented;\n        }\n    }\n\n    /// <summary>Whether'),
+    ('S20', 'Exists: the pooled array is not returned', SS, '            Return(rented);\n        }\n    }\n\n    /// <summary>\n    /// Lazy, paged locate', '            _ = rented;\n        }\n    }\n\n    /// <summary>\n    /// Lazy, paged locate'),
+    ('S21', 'Locate: the pooled array is not returned', SS, '            Return(rented);\n        }\n    }\n\n    /// <summary>\n    /// Fills', '            _ = rented;\n        }\n    }\n\n    /// <summary>\n    /// Fills'),
+    # ------------------------------------------------------------------ the page: the chunks and the widening
+    ('S22', 'LocateStrand: the second chunk of a long page restarts at the skip', SS, 'index.Locate(searched, skip + total, positions);', 'index.Locate(searched, skip, positions);'),
+    ('S23', 'LocateStrand: a full chunk ends the page (<= for <)', SS, '            if (got < take) break;', '            if (got <= take) break;'),
+    ('S24', 'LocateStrand: the reverse strand start reads a text length of 0', SS, 'strand == Strand.Forward ? 0 : index.TextLength, length);', 'strand == Strand.Forward ? 0 : 0, length);'),
+    ('S25', 'LocateStrand: the reverse strand start reads a text length that is one short', SS, 'strand == Strand.Forward ? 0 : index.TextLength, length);', 'strand == Strand.Forward ? 0 : index.TextLength - 1, length);'),
+    ('S26', 'Widen: the forward hits are widened first to last (the position that is still to be read is overwritten)', SS, '            for (int i = hits.Length - 1; i >= 0; i--)\n            {\n                long p = positions[i];\n                hits[i] = new StrandHit(Strand.Forward', '            for (int i = 0; i < hits.Length; i++)\n            {\n                long p = positions[i];\n                hits[i] = new StrandHit(Strand.Forward'),
+    ('S27', 'Widen: the reverse hits are widened first to last', SS, '        for (int i = hits.Length - 1; i >= 0; i--)\n        {\n            long p = positions[i];\n            hits[i] = new StrandHit(Strand.Reverse', '        for (int i = 0; i < hits.Length; i++)\n        {\n            long p = positions[i];\n            hits[i] = new StrandHit(Strand.Reverse'),
+    ('S28', 'Widen: the first forward hit is not widened (> 0 for >= 0)', SS, '            for (int i = hits.Length - 1; i >= 0; i--)\n            {\n                long p = positions[i];\n                hits[i] = new StrandHit(Strand.Forward', '            for (int i = hits.Length - 1; i > 0; i--)\n            {\n                long p = positions[i];\n                hits[i] = new StrandHit(Strand.Forward'),
+    ('S29', 'Widen: the first reverse hit is not widened', SS, '        for (int i = hits.Length - 1; i >= 0; i--)\n        {\n            long p = positions[i];\n            hits[i] = new StrandHit(Strand.Reverse', '        for (int i = hits.Length - 1; i > 0; i--)\n        {\n            long p = positions[i];\n            hits[i] = new StrandHit(Strand.Reverse'),
+    ('S30', 'Widen: the reverse coordinate n - (p + m) loses the length', SS, 'textLength - (p + length));', 'textLength - p);'),
+    ('S31', 'Widen: the reverse coordinate is off by one', SS, 'textLength - (p + length));', 'textLength - (p + length) - 1);'),
+    ('S32', 'Widen: the reverse coordinate is the text position (the coordinate dropped)', SS, 'new StrandHit(Strand.Reverse, p, length, textLength - (p + length));', 'new StrandHit(Strand.Reverse, p, length, p);'),
+    ('S33', 'Widen: the hit has the length 0', SS, 'new StrandHit(Strand.Forward, p, length, p);', 'new StrandHit(Strand.Forward, p, 0, p);'),
+    ('S34', 'Widen: the branches are exchanged (the strand that is Forward gets the reverse numbers)', SS, '        if (strand == Strand.Forward)\n        {\n            for', '        if (strand == Strand.Reverse)\n        {\n            for'),
+    ('S35', 'Widen: the reverse hits are labelled Forward', SS, 'new StrandHit(Strand.Reverse, p, length, textLength - (p + length));', 'new StrandHit(Strand.Forward, p, length, textLength - (p + length));'),
+    ('S36', 'ReverseOf: the pooled array is used whole (its tail is read as letters of the pattern)', SS, 'Span<char> destination = (rented is null ? stack : rented)[..pattern.Length];', 'Span<char> destination = (rented is null ? stack : rented);'),
+    # ------------------------------------------------------------------ the validation
+    ('V01', 'Validate: a null index is not refused', SS, '        ArgumentNullException.ThrowIfNull(index);\n        ArgumentNullException.ThrowIfNull(alphabet);\n        ValidateMode(mode);', '        ArgumentNullException.ThrowIfNull(alphabet);\n        ValidateMode(mode);'),
+    ('V02', 'Validate: a null alphabet is not refused', SS, '        ArgumentNullException.ThrowIfNull(index);\n        ArgumentNullException.ThrowIfNull(alphabet);\n        ValidateMode(mode);', '        ArgumentNullException.ThrowIfNull(index);\n        ValidateMode(mode);'),
+    ('V03', 'Validate: the mode is not checked', SS, '        ArgumentNullException.ThrowIfNull(alphabet);\n        ValidateMode(mode);', '        ArgumentNullException.ThrowIfNull(alphabet);'),
+    ('V04', 'ValidateMode: no mode is refused', SS, 'if (mode is not (StrandMode.Forward or StrandMode.Reverse or StrandMode.Both))', 'if (mode < 0)'),
+    # ------------------------------------------------------------------ the matches of a query
+    ('M01', 'Matches: Reverse does not complement the query (the reverse walk gets no query)', SM, 'string? reverseQuery = mode == StrandMode.Forward ? null : alphabet.ReverseComplement(query);', 'string? reverseQuery = mode == StrandMode.Both ? alphabet.ReverseComplement(query) : null;'),
+    ('M02', 'Matches: Reverse also walks the forward query', SM, '= mode == StrandMode.Reverse ? [] : Walk(tree, query, minLength, uniqueness);', '= mode == StrandMode.Forward ? [] : Walk(tree, query, minLength, uniqueness);'),
+    ('M03', 'Matches: an empty answer is a new list (allocates)', SM, '        if (forward.Count + reverse.Count == 0) return [];\n', ''),
+    ('M04', 'Matches: the forward query start of a forward match is 0', SM, 'matches.Add(new StrandMatch(Strand.Forward, r, q, len, q));', 'matches.Add(new StrandMatch(Strand.Forward, r, q, len, 0));'),
+    ('M05', 'Matches: the forward query coordinate L - (q + len) loses the length', SM, 'query.Length - ((long)q + len)', 'query.Length - q'),
+    ('M06', 'Matches: the forward query coordinate forgets L', SM, 'query.Length - ((long)q + len)', '((long)q + len)'),
+    ('M07', 'Matches: the forward query coordinate has the sign of the length turned', SM, 'query.Length - ((long)q + len)', 'query.Length - ((long)q - len)'),
+    ('M08', 'Matches: the reverse walk runs over the query instead of its reverse complement', SM, 'reverseQuery is null ? [] : Walk(tree, reverseQuery, minLength, uniqueness);', 'reverseQuery is null ? [] : Walk(tree, query, minLength, uniqueness);'),
+    ('M09', 'Matches: the MUM uniqueness mode of the reverse walk is Reference', SM, 'Walk(tree, reverseQuery, minLength, uniqueness);', 'Walk(tree, reverseQuery, minLength, uniqueness is null ? null : MumUniqueness.Reference);'),
+    ('M10', 'Matches: MUM and MEM exchanged', SM, 'uniqueness is { } u ? tree.FindMaximalUniqueMatches(query, minLength, u) : tree.FindMaximalExactMatches(query, minLength);', 'uniqueness is { } u ? tree.FindMaximalExactMatches(query, minLength) : tree.FindMaximalUniqueMatches(query, minLength, MumUniqueness.Both);'),
+    ('M11', 'Matches: the reverse matches are labelled Forward', SM, 'matches.Add(new StrandMatch(Strand.Reverse,', 'matches.Add(new StrandMatch(Strand.Forward,'),
+    ('M12', 'Matches: the forward matches are put in front in reverse order', SM, 'matches.Add(new StrandMatch(Strand.Forward, r, q, len, q));', 'matches.Insert(0, new StrandMatch(Strand.Forward, r, q, len, q));'),
+    ('M13', 'Matches: a null tree is not refused', SM, '        ArgumentNullException.ThrowIfNull(tree);\n', ''),
+    ('M14', 'Matches: a null alphabet is not refused', SM, '        ArgumentNullException.ThrowIfNull(alphabet);\n', ''),
+    ('M15', 'Matches: the mode is not checked', SM, '        ValidateMode(mode);\n', ''),
+    ('M16', 'Matches: the query is complemented for Forward as well (a letter without a complement is refused on the strand that needs none)', SM, 'string? reverseQuery = mode == StrandMode.Forward ? null : alphabet.ReverseComplement(query);', 'string? reverseQuery = alphabet.ReverseComplement(query);'),
+]
+
+MUTANTS += [
+    # ------------------------------------------------------------------ the mutants that are expected to be equivalent (run like the others; a kill would mean that they are not)
+    ('Q01', 'the minimum table size is 64 instead of 128', SA, 'private const int MinimumTable = 128;', 'private const int MinimumTable = 64;'),
+    ('Q02', 'Create: the table is sized by the key alone', SA, 'Math.Max(entry.Key, entry.Value) + 1', 'entry.Key + 1'),
+    ('Q03', 'Create: the table is filled by the partner (value to key)', SA, 'table[entry.Key] = entry.Value;', 'table[entry.Value] = entry.Key;'),
+    ('Q04', 'ReverseComplement (string): no special case for the empty string', SA, 'return s.Length == 0 ? string.Empty : string.Create(', 'return string.Create('),
+    ('Q05', 'Locate: a full forward page of Both goes on to a reverse phase', SS, 'if (mode == StrandMode.Forward || written == hits.Length) return written;', 'if (mode == StrandMode.Forward) return written;'),
+    ('Q06', 'Locate: the count of the forward strand is read whenever the skip is not 0', SS, 'written > 0 || skip == 0 ? skip + written', 'written > 0 && skip == 0 ? skip + written'),
+    ('Q07', 'LocateStrand: the loop ends on an empty chunk instead of a short one', SS, '            if (got < take) break;', '            if (got == 0) break;'),
+    ('Q08', 'LocateStrand: the chunk is the whole rest of the span', SS, 'int take = Math.Min(rest.Length, ChunkHits);', 'int take = rest.Length;'),
+    ('Q09', 'ReverseOf: a pattern as long as the stack buffer goes to the pool', SS, 'if (pattern.Length > stack.Length) rented', 'if (pattern.Length >= stack.Length) rented'),
+    ('Q10', 'the stack buffer holds 8 letters instead of 256', SS, 'private const int StackLetters = 256;', 'private const int StackLetters = 8;'),
+    ('Q11', 'Matches: a null query is not refused here', SM, '        ArgumentNullException.ThrowIfNull(query);\n', ''),
+    ('Q12', 'Matches: the list has no capacity hint', SM, 'new List<StrandMatch>(forward.Count + reverse.Count)', 'new List<StrandMatch>()'),
+]
+
+# the mutants that cannot be told from the code by any test, each with its argument
+EQUIVALENT = {
+    'Q01': 'the table is -1 above its largest letter whatever its size: a letter in [64, 128) above the largest key has no complement either way',
+    'Q02': 'the pairs are symmetric (the involution is checked), so the largest value is also a key: the key alone sizes the table',
+    'Q03': 'the pairs are symmetric: filling by the partner writes the same set of entries',
+    'Q04': 'string.Create of length 0 returns string.Empty',
+    'Q05': 'a full forward page makes LocateStrand run on an empty span, which returns 0 without a call of the index',
+    'Q06': 'the forward count is the same number by either branch (skip + written when the page was not full; the count is read when written is 0 and skip is not): only the number of LongCount calls differs',
+    'Q07': 'after a short chunk the next call writes 0 and ends the loop: one more call of the index, the same hits',
+    'Q08': 'take only bounds the length of the cast view (2^20 hits): a longer page is taken in one call instead of chunks, the same hits (the 2.2-million-hit test takes it either way)',
+    'Q09': 'a pattern as long as the stack buffer uses the pool instead: the same reverse complement, and after warm-up the same 0 bytes',
+    'Q10': 'a smaller stack buffer sends more patterns to the pool: the same reverse complement, 0 bytes after warm-up',
+    'Q11': 'a null query throws ArgumentNullException on every path: from the string overload of ReverseComplement (Reverse, Both) or from the existing walk (Forward)',
+    'Q12': 'the capacity of a list is a hint: the contents are the same',
+}

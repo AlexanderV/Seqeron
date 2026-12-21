@@ -126,8 +126,8 @@ public static partial class StrandSearch
 
     /// <summary>
     /// Fills <paramref name="hits"/> with the hits of <paramref name="searched"/> (the pattern, or its reverse complement) from the hit number <paramref name="skip"/> of that strand on. The positions that the interface writes
-    /// are <see cref="long"/>s; they are written into the first eighth of the span itself (<see cref="MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>: a hit is four longs wide) and widened in place from the last to the first,
-    /// so that no buffer is needed and a page of any length is one call of the index. Hit <c>i</c> occupies the longs <c>4i .. 4i + 3</c>, and a position that is still to be read, <c>j &lt; i</c>, lies below <c>4i</c>.
+    /// are <see cref="long"/>s; they are written into the first quarter of the span itself (<see cref="MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>: a hit is four longs wide) and widened in place from the last to the first,
+    /// so that no buffer is needed and a page of any length is one call of the index (a page above 2^20 hits is taken in chunks). Hit <c>i</c> occupies the longs <c>4i .. 4i + 3</c>, and a position that is still to be read, <c>j &lt; i</c>, lies below <c>4i</c>.
     /// </summary>
     private static int LocateStrand(ISuffixIndexSearch index, ReadOnlySpan<char> searched, Strand strand, long skip, Span<StrandHit> hits)
     {

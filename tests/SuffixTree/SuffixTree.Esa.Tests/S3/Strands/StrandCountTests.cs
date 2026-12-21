@@ -243,5 +243,6 @@ public class StrandCountTests
         Assert.Throws<ObjectDisposedException>(() => tree.LongCount("A", StrandMode.Both, StrandAlphabet.Dna));
         Assert.Throws<ObjectDisposedException>(() => tree.Exists("A", StrandMode.Forward, StrandAlphabet.Dna));
         Assert.Throws<ObjectDisposedException>(() => tree.Locate("A", StrandMode.Both, StrandAlphabet.Dna, 0, new StrandHit[1]));
+        Assert.Throws<ObjectDisposedException>(() => tree.Locate("A", StrandMode.Forward, StrandAlphabet.Dna, 0, Span<StrandHit>.Empty), "an empty span touches the index all the same");
     }
 }

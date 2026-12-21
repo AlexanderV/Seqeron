@@ -1,8 +1,8 @@
-Test run for /home/user/Seqeron/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
 A total of 1 test files matched the specified pattern.
-/home/user/Seqeron/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
 NUnit Adapter 4.6.0.0: Test execution started
-Running selected tests in /home/user/Seqeron/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
    NUnit3TestExecutor discovered 2 of 2 NUnit test cases using Current Discovery mode, Explicit run
 S32-COST size=10m count_both_over_forward=1.940 count_null=1.023 locate_pages64_both_over_forward=1.076 locate_pages64_null=0.996 locate_whole_both_over_forward=2.646 locate_whole_null=1.022 answersEqual=True rounds=7 patterns=100000 load=1.51
 S32-COST size=100m count_both_over_forward=1.906 count_null=0.858 locate_pages64_both_over_forward=1.114 locate_pages64_null=1.339 locate_whole_both_over_forward=3.442 locate_whole_null=0.953 answersEqual=True rounds=7 patterns=100000 load=1.24

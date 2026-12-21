@@ -66,11 +66,12 @@ public class StrandMemoryTests
             using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(container);
             Assert.That(tree.TextLength, Is.EqualTo(100_000_000));
             using var sampler = new PeakSampler();
-            if (PeakSampler.ReadMb() < 0) Assert.Inconclusive("RssAnon is not readable on this platform");
+            if (sampler.ReadMb() < 0) Assert.Inconclusive("RssAnon is not readable on this platform");
             Arm(tree, windows, StrandMode.Forward);                                             // touch the pages once, so that the arms start alike
             var peaks = new List<(string Arm, double Peak, long Samples, long Sum)>();
             foreach (StrandMode mode in new[] { StrandMode.Forward, StrandMode.Both, StrandMode.Forward, StrandMode.Both })
             {
+                GC.Collect();                                                                   // the arms start from the same heap
                 sampler.Start();
                 long sum = Arm(tree, windows, mode);
                 (double peak, long samples) = sampler.Stop();
