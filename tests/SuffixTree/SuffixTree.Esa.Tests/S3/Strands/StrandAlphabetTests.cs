@@ -40,8 +40,9 @@ public class StrandAlphabetTests
     {
         Assert.That(StrandAlphabet.Dna.Name, Is.EqualTo("Dna"));
         Assert.That(StrandAlphabet.Rna.Name, Is.EqualTo("Rna"));
-        Assert.That(StrandAlphabet.Dna, Is.SameAs(StrandAlphabet.Dna));
-        Assert.That(StrandAlphabet.Rna, Is.Not.SameAs(StrandAlphabet.Dna));
+        StrandAlphabet first = StrandAlphabet.Dna;
+        Assert.That(StrandAlphabet.Dna, Is.SameAs(first));
+        Assert.That(StrandAlphabet.Rna, Is.Not.SameAs(first));
     }
 
     [TestCase('a')]

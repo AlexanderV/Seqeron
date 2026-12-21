@@ -118,12 +118,15 @@ public class StrandLocateTests
                 int pageLength = 1 + (int)(c.Index % 5);
                 var collected = new List<StrandHit>();
                 var page = new StrandHit[pageLength];
-                for (long skip = 0; ; skip += pageLength)
+                long skip = 0;
+                int n;
+                do
                 {
-                    int n = tree.Locate(c.Pattern, StrandMode.Both, alphabet, skip, page);
+                    n = tree.Locate(c.Pattern, StrandMode.Both, alphabet, skip, page);
                     collected.AddRange(page.Take(n));
-                    if (n < pageLength) break;
+                    skip += pageLength;
                 }
+                while (n == pageLength);
 
                 tally.Count(1, 1, collected.Count);
                 string? difference = StrandSupport.Compare([.. collected], oracle);
