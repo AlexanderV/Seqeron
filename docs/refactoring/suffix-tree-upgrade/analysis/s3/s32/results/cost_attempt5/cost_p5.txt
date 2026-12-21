@@ -1,0 +1,30 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 2 of 2 NUnit test cases using Current Discovery mode, Explicit run
+S32-COST size=10m count_both_over_forward=2.015 count_null=1.019 locate_pages64_both_over_forward=1.032 locate_pages64_null=0.983 forward_count_us=1.607 forward_locate_page64_us=1.191 locate_two_slices_over_forward=2.020 locate_two_raw_calls_over_forward=1.975 locate_whole_both_over_forward=2.194 locate_whole_both_over_forward_same_type=2.047 locate_whole_forward_product_over_interface=1.072 locate_whole_null=0.990 answersEqual=True rounds=11 patterns=100000 load=1.10
+S32-COST size=100m count_both_over_forward=2.028 count_null=1.029 locate_pages64_both_over_forward=0.996 locate_pages64_null=0.924 forward_count_us=2.423 forward_locate_page64_us=1.267 locate_two_slices_over_forward=2.035 locate_two_raw_calls_over_forward=1.857 locate_whole_both_over_forward=3.438 locate_whole_both_over_forward_same_type=2.240 locate_whole_forward_product_over_interface=1.535 locate_whole_null=0.992 answersEqual=True rounds=11 patterns=100000 load=1.03
+
+  Passed BothOverForward_Count_InTheBand_At1e7_And1e8 [1 m 37 s]
+  Standard Output Messages:
+ S32-COST size=10m count_both_over_forward=2.015 count_null=1.019 locate_pages64_both_over_forward=1.032 locate_pages64_null=0.983 forward_count_us=1.607 forward_locate_page64_us=1.191 locate_two_slices_over_forward=2.020 locate_two_raw_calls_over_forward=1.975 locate_whole_both_over_forward=2.194 locate_whole_both_over_forward_same_type=2.047 locate_whole_forward_product_over_interface=1.072 locate_whole_null=0.990 answersEqual=True rounds=11 patterns=100000 load=1.10
+ S32-COST size=100m count_both_over_forward=2.028 count_null=1.029 locate_pages64_both_over_forward=0.996 locate_pages64_null=0.924 forward_count_us=2.423 forward_locate_page64_us=1.267 locate_two_slices_over_forward=2.035 locate_two_raw_calls_over_forward=1.857 locate_whole_both_over_forward=3.438 locate_whole_both_over_forward_same_type=2.240 locate_whole_forward_product_over_interface=1.535 locate_whole_null=0.992 answersEqual=True rounds=11 patterns=100000 load=1.03
+
+
+S32-COST size=10m count_both_over_forward=2.015 count_null=1.019 locate_pages64_both_over_forward=1.032 locate_pages64_null=0.983 forward_count_us=1.607 forward_locate_page64_us=1.191 locate_two_slices_over_forward=2.020 locate_two_raw_calls_over_forward=1.975 locate_whole_both_over_forward=2.194 locate_whole_both_over_forward_same_type=2.047 locate_whole_forward_product_over_interface=1.072 locate_whole_null=0.990 answersEqual=True rounds=11 patterns=100000 load=1.03
+S32-COST size=100m count_both_over_forward=2.028 count_null=1.029 locate_pages64_both_over_forward=0.996 locate_pages64_null=0.924 forward_count_us=2.423 forward_locate_page64_us=1.267 locate_two_slices_over_forward=2.035 locate_two_raw_calls_over_forward=1.857 locate_whole_both_over_forward=3.438 locate_whole_both_over_forward_same_type=2.240 locate_whole_forward_product_over_interface=1.535 locate_whole_null=0.992 answersEqual=True rounds=11 patterns=100000 load=1.03
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed BothOverForward_Locate_AtMost2_2_At1e7_And1e8 [< 1 ms]
+  Standard Output Messages:
+ S32-COST size=10m count_both_over_forward=2.015 count_null=1.019 locate_pages64_both_over_forward=1.032 locate_pages64_null=0.983 forward_count_us=1.607 forward_locate_page64_us=1.191 locate_two_slices_over_forward=2.020 locate_two_raw_calls_over_forward=1.975 locate_whole_both_over_forward=2.194 locate_whole_both_over_forward_same_type=2.047 locate_whole_forward_product_over_interface=1.072 locate_whole_null=0.990 answersEqual=True rounds=11 patterns=100000 load=1.03
+ S32-COST size=100m count_both_over_forward=2.028 count_null=1.029 locate_pages64_both_over_forward=0.996 locate_pages64_null=0.924 forward_count_us=2.423 forward_locate_page64_us=1.267 locate_two_slices_over_forward=2.035 locate_two_raw_calls_over_forward=1.857 locate_whole_both_over_forward=3.438 locate_whole_both_over_forward_same_type=2.240 locate_whole_forward_product_over_interface=1.535 locate_whole_null=0.992 answersEqual=True rounds=11 patterns=100000 load=1.03
+
+
+
+Test Run Successful.
+Total tests: 2
+     Passed: 2
+ Total time: 1.6391 Minutes

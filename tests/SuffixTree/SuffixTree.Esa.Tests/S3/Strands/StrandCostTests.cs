@@ -7,7 +7,7 @@ namespace SuffixTree.Esa.Tests.S3.Strands;
 /// S3.2, G2 and the registered row R3 (measurement; [Explicit], listed in <c>skips.tsv</c>): the cost of the second strand on the benchmark texts of 10^7 and 10^8 symbols, in memory, by the protocol of S3-0 M14: 10^5 patterns of
 /// 20 letters for the count, 10^5 patterns of 8 letters with pages of 64 for locate, 7 rounds after 2 warm-up rounds, the forward arm (the existing member of the interface), the both arm (<see cref="StrandMode.Both"/>, one call) and the
 /// null (the forward arm again) alternating in every round; <c>analysis/s3/s32/run_cost.sh</c> runs this test in 3 fresh processes and takes the median of the process medians. Needs <c>SEQERON_BENCH_DIR</c>
-/// with <c>data/dna_10m.txt</c> and <c>data/dna_100m.txt</c>; <c>S32_COST_SIZES</c> (default <c>10m,100m</c>) selects the sizes.
+/// with <c>data/dna_10m.txt</c> and <c>data/dna_100m.txt</c>; <c>S32_COST_SIZES</c> (default <c>10m,100m</c>) selects the sizes and <c>S32_COST_ROUNDS</c> (default 7) the number of timed rounds.
 /// </summary>
 [TestFixture]
 [Category("Measurement")]
@@ -15,7 +15,7 @@ namespace SuffixTree.Esa.Tests.S3.Strands;
 public class StrandCostTests
 {
     private const int Patterns = 100_000;
-    private const int Rounds = 7;
+    private static int Rounds => int.TryParse(Environment.GetEnvironmentVariable("S32_COST_ROUNDS"), out int rounds) && rounds > 0 ? rounds : 7;
     private const int WarmUp = 2;
 
     private sealed record Figures(string Size, double CountUs, double LocateUs, double CountRatio, double CountNull, double LocateRatio, double LocateNull, double TwoSlicesRatio, double RawTwoSlicesRatio, double LocateWholeRatio, double LocateWholeSameType, double ProductOverInterface, double LocateWholeNull, bool AnswersEqual);

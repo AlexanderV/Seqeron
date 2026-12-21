@@ -126,8 +126,11 @@ public static partial class StrandSearch
 
     /// <summary>
     /// Fills <paramref name="hits"/> with the hits of <paramref name="searched"/> (the pattern, or its reverse complement) from the hit number <paramref name="skip"/> of that strand on. The positions that the interface writes
-    /// are <see cref="long"/>s; they are written into the first quarter of the span itself (<see cref="MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>: a hit is four longs wide) and widened in place from the last to the first,
-    /// so that no buffer is needed and a page of any length is one call of the index (a page above 2^20 hits is taken in chunks). Hit <c>i</c> occupies the longs <c>4i .. 4i + 3</c>, and a position that is still to be read, <c>j &lt; i</c>, lies below <c>4i</c>.
+    /// are <see cref="long"/>s; they are written into the first third of the span itself (<see cref="MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>: a <see cref="StrandHit"/> is 24 bytes, three longs wide) and widened in place
+    /// from the last to the first, so that no buffer is needed and a page of any length is one call of the index (a page above 2^20 hits is taken in chunks).
+    /// <b>Why the widening in place is sound:</b> hit <c>i</c> occupies the bytes <c>24i .. 24i + 23</c>; a position that is still to be read, <c>j &lt; i</c>, lies at the bytes <c>8j .. 8j + 7</c>, and
+    /// <c>8j + 8 &lt;= 8i &lt;= 24i</c>, so the write of hit <c>i</c> (and of every hit above it, which lies higher still) never reaches it; position <c>i</c> itself is read into a local before hit <c>i</c> is written.
+    /// The argument needs only that the size of a hit is a multiple of 8 bytes and at least 8, which a test pins (and the layout of <see cref="StrandHit"/> is allowed to be any such size).
     /// </summary>
     private static int LocateStrand(ISuffixIndexSearch index, ReadOnlySpan<char> searched, Strand strand, long skip, Span<StrandHit> hits)
     {
@@ -147,7 +150,7 @@ public static partial class StrandSearch
         return total;
     }
 
-    /// <summary>Widens <paramref name="positions"/> (the first longs of the memory of <paramref name="hits"/>) to hits, from the last to the first.</summary>
+    /// <summary>Widens <paramref name="positions"/> (the first longs of the memory of <paramref name="hits"/>) to hits, from the last to the first (the argument is the one of <see cref="LocateStrand"/>: a hit is 24 bytes, a position still to be read lies below it).</summary>
     private static void Widen(Span<long> positions, Span<StrandHit> hits, Strand strand, long textLength, int length)
     {
         if (strand == Strand.Forward)
