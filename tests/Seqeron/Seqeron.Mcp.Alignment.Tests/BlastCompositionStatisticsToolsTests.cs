@@ -7,7 +7,9 @@ namespace Seqeron.Mcp.Alignment.Tests;
 /// B09 WP114 (F491, R15-14): <c>blastp_significance</c> and <c>tblastn_sum_statistics</c>. Truth: NCBI BLAST+ 2.12.0 (<c>blastp -db -seg no -soft_masking false -comp_based_stats 0|1|2|3</c>) on a
 /// composition-biased generated pair (219 x 230 residues, gap 11 / 1): the oracle row of the library test (TestData/Alignment/blastp_cbs_oracle.tsv.gz, 1 280 pair-mode cases byte for byte);
 /// B09 WP114c (F498): the matrix and option parameters against rows of blastp_matrix_oracle / blastp_options_oracle (7 680 cases);
-/// B09 WP114h (F504): the task, coverage, culling, best-hit, Smith-Waterman, query-range, subject-FASTA and defline parameters against rows of blastp_more_oracle (4 480 cases).
+/// B09 WP114h (F504): the task, coverage, culling, best-hit, Smith-Waterman, query-range, subject-FASTA and defline parameters against rows of blastp_more_oracle (4 480 cases);
+/// B09 WP114i (F505 - F512): <c>-comp_based_stats 2u</c> (unified p-values; the last query of a run is undefined) and the typed identifiers / bare accessions of <c>-parse_deflines</c> against rows of
+/// blastp_unified_oracle (2 560 cases) and blastp_identifier_oracle (6 400 cases).
 /// </summary>
 [TestFixture]
 public class BlastCompositionStatisticsToolsTests
@@ -215,5 +217,53 @@ public class BlastCompositionStatisticsToolsTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.BlastpSignificance(Query, [Subject], eValue: 0));
         Assert.Throws<NotSupportedException>(() => AlignmentTools.BlastpSignificance(Query, [Subject], compBasedStats: 0, ungapped: true, useSwTback: true));
         Assert.Throws<ArgumentException>(() => AlignmentTools.BlastpSignificance(Query, [Subject], fastaSubjects: "no defline"));
+    }
+
+    private const string UnifiedQuery1 = "VDIRMMVVMMMGMVYMKYMVHVMYVCDVKVGGGVVVVDGVMYVSVPYVGVVGGMVMGVPLMMGLMGVVVDVVMDADMMGGPYVMMMVVYVYVKVMMVYGGMVMMYMMVVMMVGVVYVVYRGHMMHMMMVGMRMMGMYMVVVGGVYGLYYVTVYMVVMAYYMMMYVGNGQVYVNLVMYMVNVYLYGRGWVYVGGVVVNMVYMLYMDMDNVMYMVVMVFVV";
+    private const string UnifiedQuery2 = "VDIRMMVVMMMGMVYMKYMVHVMYVCDVKVGGGVVVVDGVMYVSVPYVGVVGGMVMGVPLMMGLMGVVVDVVMDADMMGGPYVMMMVVYVYVKVMMVYGGMVMMYMMVVMMVGVVYVVYRGH";
+    private const string UnifiedSubject = "DTTEDEDEEEAEGTAGITTTGIAIIIDSDSQDITSGIETTETKIIDTITDTAEYIDTTHGDITQADDAQPAIGEDDTNVGIEATTPTTATCHIIEAIIGAIIDGDTTAIIEEAGWTAMMGLMGVVVDVVMDADMMGGAVVCMMVVYVYVKVMMVYGMWMMYMVVMFVNGVEPVNYREMGHMMMVGMRMTRTAETIDGTIEESEEDTFITIEETTTEIDIEDYETTDG";
+
+    [Test]
+    public void BlastpSignificance_UnifiedPValues_EqualsBlastp_AndTheLastQueryIsUndefined()
+    {
+        // blastp -comp_based_stats 2u -parse_deflines -subject: q1 gets the unified E-value 1.5211e-06 (2.66e-06 without u); the E-values of q1 use the context of q2, q2 has no next context (valgrind: invalid read) = undefined
+        var r = AlignmentTools.BlastpSignificance(string.Empty, [], subjectMode: true, parseDeflines: true, compBasedStatsText: "2u",
+            fastaQueries: $">q1 first\n{UnifiedQuery1}\n>q2 second\n{UnifiedQuery2}\n", fastaSubjects: $">s1 subject one\n{UnifiedSubject}\n");
+        Assert.That(r.UnifiedPValues, Is.True);
+        Assert.That(r.CompositionBasedStatistics, Is.EqualTo(2));
+        var first = r.Iterations![0];
+        Assert.That((first.QueryId, first.QueryDef, first.QueryLength, first.Undefined), Is.EqualTo(("q1", "first", 219, false)));
+        AssertHsp(first.Hits[0].Hsp, (57, 151, 114, 206, 72, 60, 65, 95), 32.3426, 1.5211e-06);
+        var last = r.Iterations![1];
+        Assert.That((last.QueryId, last.Undefined, last.Hits), Is.EqualTo(("q2", true, Array.Empty<BlastpHitDto>())));
+        Assert.That(r.Hsps.All(h => h.EValue < 10), Is.True);
+
+        // without the second character the same run is defined and uses the plain composition E-value
+        var plain = AlignmentTools.BlastpSignificance(string.Empty, [], subjectMode: true, parseDeflines: true, compBasedStatsText: "2",
+            fastaQueries: $">q1 first\n{UnifiedQuery1}\n>q2 second\n{UnifiedQuery2}\n", fastaSubjects: $">s1 subject one\n{UnifiedSubject}\n");
+        Assert.That(plain.UnifiedPValues, Is.False);
+        Assert.That(plain.Iterations!.Select(i => i.Undefined), Is.All.False);
+        Assert.That(plain.Iterations![0].Hits[0].Hsp.EValue, Is.EqualTo(2.6644e-06).Within(2.6644e-06 * 1e-4));
+    }
+
+    [Test]
+    public void BlastpSignificance_TypedIdentifiers_EqualBlastp()
+    {
+        // patent, third-party and numeric identifier types of -parse_deflines (blastp 2.12.0): label, Hit_id (all identifiers of the best-ranked one, gi first), accession, TPA marker in the title
+        var r = AlignmentTools.BlastpSignificance(string.Empty, [], subjectMode: true, parseDeflines: true, compBasedStats: 0,
+            fastaQueries: $">pat|US|123|4 patent query\n{UnifiedQuery1}\n", fastaSubjects: $">gi|7|tpg|BK000001.1|NAME third party\n{UnifiedSubject}\n>bbs|9 numeric\n{UnifiedSubject}\n");
+        var it = r.Iterations!.Single();
+        Assert.That((it.QueryId, it.QueryDef), Is.EqualTo(("US123_4", "patent query")));
+        Assert.That((it.Hits[0].HitId, it.Hits[0].HitDef, it.Hits[0].HitAccession, it.Hits[0].Hsp.Score), Is.EqualTo(("bbs|9", "numeric", "9", 250)));
+        var tpa = it.Hits.First(h => h.HitId.StartsWith("gi|7", StringComparison.Ordinal));
+        Assert.That((tpa.HitId, tpa.HitDef, tpa.HitAccession, tpa.Hsp.Score), Is.EqualTo(("gi|7|tpg|BK000001.1|NAME", "TPA: third party", "BK000001", 221)), "tpg is a nucleotide accession: the subject letters that are no nucleotide code are dropped");
+    }
+
+    [Test]
+    public void BlastpSignificance_RefusesTheIdentifiersTheProgramRefuses()
+    {
+        Assert.Throws<ArgumentException>(() => AlignmentTools.BlastpSignificance(string.Empty, [], subjectMode: true, parseDeflines: true, fastaQueries: $">bbs|-5 x\n{UnifiedQuery1}\n", fastaSubjects: $">s1\n{UnifiedSubject}\n"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.BlastpSignificance(string.Empty, [], subjectMode: true, parseDeflines: true, fastaQueries: $">gim|5 x\n{UnifiedQuery1}\n", fastaSubjects: $">s1\n{UnifiedSubject}\n"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.BlastpSignificance(Query, [Subject], compBasedStatsText: ""));
     }
 }

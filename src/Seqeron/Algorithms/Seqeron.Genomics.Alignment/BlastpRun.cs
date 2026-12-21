@@ -256,6 +256,15 @@ public static class BlastpRun
         return result;
     }
 
+    // the XML writer of the program fails (message on stderr, a truncated report) at a title with a character above 255: the whole run is refused
+    private static void RequirePrintable(BlastDefline.Parsed id)
+    {
+        if (id.UnprintableTitle)
+            throw new ArgumentException($"The title of '{id.FastaId}' holds a character reference above 255: the XML writer of the program fails at it.");
+    }
+
+    private static string DropNonNucleotideLetters(string sequence) => new(sequence.Where(c => "ABCDGHKMNRSTUVWYabcdghkmnrstuvwy".Contains(c, StringComparison.Ordinal)).ToArray());
+
     /// <summary>
     /// Runs the queries and marks (<see cref="BlastpIteration.Undefined"/>) a query whose result the program does not define: with unified p-values (<c>-comp_based_stats &lt;n&gt;u</c>) <c>blast_kappa.c</c>
     /// adjusts the E-values of query k with the context of query k + 1, which for the last query of the run is memory behind the context array. The other queries are answered as the program answers them.
@@ -268,35 +277,72 @@ public static class BlastpRun
         var options = arguments.ToOptions() with { PerSubjectStatistics = subjectMode };
         // identifiers first: a defline the program cannot read refuses the whole run
         var subjectIds = new List<BlastDefline.Parsed>();
+        int generatedSubjects = 0;
         for (int k = 0; k < subjects.Count; k++)
         {
             var (defline, _) = subjects[k];
             if (!subjectMode)
-                subjectIds.Add(new BlastDefline.Parsed($"gnl|BL_ORD_ID|{k}", $"gnl|BL_ORD_ID|{k}", k.ToString(CultureInfo.InvariantCulture), defline));
+                subjectIds.Add(new BlastDefline.Parsed($"gnl|BL_ORD_ID|{k}", $"gnl|BL_ORD_ID|{k}", k.ToString(CultureInfo.InvariantCulture), BlastDefline.DatabaseTitle(defline)));
             else if (arguments.ParseDeflines)
-                subjectIds.Add(BlastDefline.Parse(defline));
+            {
+                var parsed = BlastDefline.Parse(defline, generatedSubjects + 1, true);
+                generatedSubjects += parsed.Generated ? 1 : 0;
+                subjectIds.Add(parsed);
+            }
             else
                 subjectIds.Add(BlastDefline.UnparsedSubject(defline, k + 1));
         }
 
         var queryIds = new List<BlastDefline.Parsed>();
+        int generatedQueries = 0;
         for (int k = 0; k < queries.Count; k++)
-            queryIds.Add(arguments.ParseDeflines ? BlastDefline.Parse(queries[k].Defline) : BlastDefline.Unparsed(queries[k].Defline, $"Query_{k + 1}"));
+        {
+            if (!arguments.ParseDeflines)
+            {
+                queryIds.Add(BlastDefline.Unparsed(queries[k].Defline, $"Query_{k + 1}"));
+                continue;
+            }
+
+            var parsed = BlastDefline.Parse(queries[k].Defline, generatedQueries + 1, false);
+            generatedQueries += parsed.Generated ? 1 : 0;
+            queryIds.Add(parsed);
+        }
+
+        // a query whose defline holds an identifier twice is left out of the run by the program; with no query left it refuses
+        if (queryIds.Any(i => i.Duplicate))
+        {
+            queries = queries.Where((_, k) => !queryIds[k].Duplicate).ToList();
+            queryIds.RemoveAll(i => i.Duplicate);
+            if (queries.Count == 0)
+                throw new ArgumentException("Empty CBlastQueryVector");
+        }
+
+        if (queryIds[0].Unresolved)
+            throw new ArgumentException($"Cannot resolve {queryIds[0].FastaId}: unknown");
+        if (!subjectMode && queryIds.Any(i => i.Unresolved))
+            throw new ArgumentException("DB contains no accession info.");
+
         // a subject that shares its identifier with a query (or another subject) is printed by the program from the other sequence (its title, its residues in the identity count): not modelled
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in queryIds.Concat(subjectMode ? subjectIds : []))
         {
-            if (!seen.Add(id.FastaId))
-                throw new NotSupportedException($"The sequence identifier '{id.FastaId}' occurs twice among the queries and subjects; the program then reports the other sequence's title and residues.");
+            foreach (string key in id.Keys ?? [id.FastaId.ToLowerInvariant()])
+            {
+                if (!seen.Add(key))
+                    throw new NotSupportedException($"The sequence identifier '{key}' occurs twice among the queries and subjects; the program then reports the other sequence's title and residues.");
+            }
         }
 
-        var database = subjects.Select((s, k) => (k.ToString(CultureInfo.InvariantCulture), s.Sequence)).ToList();
+        // a nucleotide identifier makes the sequence a nucleotide one (CFastaReader::xSetSeqMol): the letters that are no nucleotide code are dropped and the rest is searched as protein (not in a makeblastdb database)
+        var queryList = queries.Select((q, k) => (q.Defline, queryIds[k].Molecule == BlastMolecule.Nucleotide ? DropNonNucleotideLetters(q.Sequence) : q.Sequence)).ToList();
+        var subjectList = subjects.Select((s, k) => (s.Defline, subjectMode && subjectIds[k].Molecule == BlastMolecule.Nucleotide ? DropNonNucleotideLetters(s.Sequence) : s.Sequence)).ToList();
+        var database = subjectList.Select((s, k) => (k.ToString(CultureInfo.InvariantCulture), s.Item2)).ToList();
 
         // the query ranges: a query whose range starts beyond its end + 1 is dropped from the run (no context), the others are the contexts of the run in order
         var ranges = new List<(int Index, string Query, int Offset, bool Empty)>();
-        for (int k = 0; k < queries.Count; k++)
+        for (int k = 0; k < queryList.Count; k++)
         {
-            string query = queries[k].Sequence;
+            string query = queryList[k].Item2;
             int offset = 0;
             if (arguments.QueryLoc is { } loc)
             {
@@ -324,7 +370,15 @@ public static class BlastpRun
             if (empty)
             {
                 emptyRange = true;
+                RequirePrintable(queryIds[k]);
                 result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, 0, []));
+                continue;
+            }
+
+            RequirePrintable(queryIds[k]);
+            if (queryIds[k].Unresolved)
+            {
+                result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, query.Length, []));
                 continue;
             }
 
@@ -345,6 +399,7 @@ public static class BlastpRun
             foreach (var h in hits)
             {
                 var id = subjectIds[int.Parse(h.SubjectId, CultureInfo.InvariantCulture)];
+                RequirePrintable(id);
                 rows.Add(new BlastpRow(id.FastaId, id.Title, id.Accession, h with { QueryStart = h.QueryStart + offset, QueryEnd = h.QueryEnd + offset }));
             }
 

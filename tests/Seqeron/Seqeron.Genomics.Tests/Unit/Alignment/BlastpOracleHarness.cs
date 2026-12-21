@@ -48,8 +48,37 @@ internal sealed class BlastpOracleHarness
 
     private static (string, string)[] Pairs(string json) => JsonSerializer.Deserialize<string[][]>(json)!.Select(x => (x[0], x[1])).ToArray();
 
-    private static string Expected(string[] r) =>
-        string.Join("\t", r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], G6(double.Parse(r[10], CultureInfo.InvariantCulture)), G6(double.Parse(r[11], CultureInfo.InvariantCulture)), r[12], r[13], r[14]);
+    // the identifier oracle writes a TAB, line break or backslash of an identifier, definition or accession with a backslash escape (generate_blastp_identifier_oracle.py)
+    private static string Unescape(string x, bool escaped)
+    {
+        if (!escaped || !x.Contains('\\', StringComparison.Ordinal))
+            return x;
+        var sb = new System.Text.StringBuilder(x.Length);
+        bool escape = false;
+        foreach (char c in x)
+        {
+            if (escape)
+            {
+                sb.Append(c switch { 't' => '\t', 'n' => '\n', 'r' => '\r', _ => c });
+                escape = false;
+            }
+            else if (c == '\\')
+            {
+                escape = true;
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        if (escape)
+            sb.Append('\\');
+        return sb.ToString();
+    }
+
+    private static string Expected(string[] r, bool escaped) =>
+        string.Join("\t", r[1], Unescape(r[2], escaped), Unescape(r[3], escaped), Unescape(r[4], escaped), r[5], r[6], r[7], r[8], r[9], G6(double.Parse(r[10], CultureInfo.InvariantCulture)), G6(double.Parse(r[11], CultureInfo.InvariantCulture)), r[12], r[13], r[14]);
 
     /// <summary>Loads the corpus of the embedded resources <c>{resource}.tsv</c> and <c>{resource}_cases.tsv</c>.</summary>
     public static BlastpOracleHarness Load(string resource)
@@ -57,8 +86,9 @@ internal sealed class BlastpOracleHarness
         var cases = ReadTable($"{resource}_cases.tsv")
             .Select(c => new Case(int.Parse(c[0], CultureInfo.InvariantCulture), c[1], c[3], c[4] == "subject", c[5], c[7], Pairs(c[15]), Pairs(c[16]), JsonSerializer.Deserialize<string[][]>(c[17])!))
             .ToList();
+        bool escaped = resource.Contains("identifier", StringComparison.Ordinal);
         var hsps = ReadTable($"{resource}.tsv");
-        var rows = hsps.GroupBy(r => int.Parse(r[0], CultureInfo.InvariantCulture)).ToDictionary(g => g.Key, g => g.Select(Expected).ToList());
+        var rows = hsps.GroupBy(r => int.Parse(r[0], CultureInfo.InvariantCulture)).ToDictionary(g => g.Key, g => g.Select(r => Expected(r, escaped)).ToList());
         return new BlastpOracleHarness(cases, rows, hsps.Count);
     }
 

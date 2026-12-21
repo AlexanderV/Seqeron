@@ -7,7 +7,7 @@ the program and must be refused or removed), `output-differs` (valgrind-run stdo
 4 bytes behind the array of query contexts (the block of BlastQueryInfoNew) = the proof of the undefined behaviour that the oracle of WP114i excludes (the output of the LAST query of such a run is undefined, the iterations before
 it are the same under valgrind and plain).
 Selection: every STEP-th case of the file (default 100) plus EVERY case that is refused by the program, refused by makeblastdb or listed with --cases.
-Usage: python3 -I scripts/alignment/valgrind_blastp_more_oracle.py CASES.tsv.gz [STEP] [--cases 12,34] > classification.tsv        (needs BLAST+ 2.12.0 and valgrind; CASES is a relative path)
+Usage: python3 -I scripts/alignment/valgrind_blastp_more_oracle.py CASES.tsv.gz [STEP] [--cases 12,34] [--shard K/N] > classification.tsv        (needs BLAST+ 2.12.0 and valgrind; CASES is a relative path)
 Writes only into a temporary directory; prints one row per case: case, group, status, classification, valgrind error count."""
 import gzip
 import importlib.util
@@ -22,6 +22,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("gen", os.path.join(HERE, "generate_blastp_more_oracle.py"))
 gen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gen)
+
+if len(sys.argv) > 1 and "identifier" in os.path.basename(sys.argv[1]):
+    # the identifier oracle reads the output as bytes (latin-1: the entities of the titles decode to single Latin-1 characters)
+    spec_id = importlib.util.spec_from_file_location("ident", os.path.join(HERE, "generate_blastp_identifier_oracle.py"))
+    ident = importlib.util.module_from_spec(spec_id)
+    spec_id.loader.exec_module(ident)
+    gen.run_blastp = ident.run_blastp
 
 
 VALGRIND_LINE = re.compile(r"^==\d+==")
@@ -71,10 +78,15 @@ def main():
         raise SystemExit("refused: the cases path must be relative (no absolute path, no .., no ~)")
     step = 100
     extra = set()
+    shard = (0, 1)
     i = 1
     while i < len(args):
         if args[i] == "--cases":
             extra = set(args[i + 1].split(","))
+            i += 2
+        elif args[i] == "--shard":
+            k, n = args[i + 1].split("/")
+            shard = (int(k), int(n))
             i += 2
         else:
             step = int(args[i])
@@ -85,6 +97,8 @@ def main():
         idx, group, _kind, opts, mode, status = r[0], r[1], r[2], r[3], r[4], r[5]
         if not (int(idx) % step == 0 or status in ("refused", "dbrefused") or idx in extra):
             continue
+        if int(idx) % shard[1] != shard[0]:
+            continue  # --shard K/N: this process takes the selected cases whose number is K modulo N
         queries = [tuple(x) for x in json.loads(r[15])]
         subjects = [tuple(x) for x in json.loads(r[16])]
         o = parse_options(opts)
@@ -110,6 +124,8 @@ def main():
             finally:
                 gen.subprocess.run = original
             run = seen[0]
+            if isinstance(run.stdout, bytes):
+                run = ident._Out(run)
             errors = sum(1 for line in run.stderr.splitlines() if VALGRIND_LINE.match(line))  # every valgrind line starts with ==pid==
             # a report of valgrind itself (the program's own "Invalid specification of ..." messages are not one)
             memory_error = run.returncode == 9 or VALGRIND_REPORT.search(run.stderr) is not None

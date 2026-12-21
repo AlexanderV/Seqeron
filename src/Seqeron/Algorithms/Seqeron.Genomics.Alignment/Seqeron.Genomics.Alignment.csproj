@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- B09 WP114i (F507): the numeric ranges of the accession table of blastp 2.12.0 that change the identifier type; written by scripts/alignment/generate_blast_accession_table.py -->
+    <EmbeddedResource Include="BlastAccessionSpecials.bin" LogicalName="Seqeron.Genomics.Alignment.BlastAccessionSpecials.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
     <InternalsVisibleTo Include="Seqeron.Genomics.Analysis" />
     <InternalsVisibleTo Include="Seqeron.Genomics.Chromosome" />

@@ -110,8 +110,8 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
     }
 
     /// <summary>
-    /// The engine declines (NotSupportedException) what the program answers but the engine does not reproduce: identifier types it does not model (patent, TPA, GIIM, bbs / bbm and bare accessions of
-    /// the toolkit's table: owner decision of B09 WP114h) and the cases in which blastp reads freed memory (valgrind-proven undefined behaviour, F501).
+    /// The engine declines (NotSupportedException) the cases in which blastp reads freed memory (valgrind-proven undefined behaviour, F501). The identifier types that WP114h declined (patent, TPA, GIIM, bbs / bbm
+    /// and bare accessions) are modelled since B09 WP114i (F507 ff.), so no case of this corpus is declined for its identifiers any more.
     /// </summary>
     private static string? DeclinedKind(Exception e) =>
         e is not NotSupportedException ? null
@@ -204,7 +204,7 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
     private const int CorpusRows = 27563;
     private const int CorpusRefused = 219;
     private const int CorpusDbRefused = 0;
-    private const int CorpusDeclinedIdentifier = 9;
+    private const int CorpusDeclinedIdentifier = 0;
     private const int CorpusDeclinedUndefined = 42;
 
     private static readonly string[] Groups =
@@ -237,14 +237,14 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
     }
 
     [Test]
-    public void IdentifierTypesTheEngineDoesNotModel_AreDeclinedNotGuessed()
+    public void IdentifierTypesOfWp114h_AreMatchedSinceWp114i()
     {
-        // the program answers these (patent, TPA, bbs and bare accessions of the accession table); the engine declines instead of printing a guessed identifier
+        // the program answers these (patent, TPA, bbs and bare accessions of the accession table); the engine reproduces them (F507 ff.)
         var (failures, identifier, undefined) = CompareAll(Data.Value, Data.Value.Cases.Where(c => c.Group == "refusals"));
         Assert.That(failures, Is.Empty);
         Assert.That((identifier, undefined), Is.EqualTo((CorpusDeclinedIdentifier, 0)));
-        Assert.Throws<NotSupportedException>(() => BlastDefline.Parse("pat|US|123|4 x"));
-        Assert.Throws<NotSupportedException>(() => BlastDefline.Parse("XP_123456 x"));
+        Assert.That(BlastDefline.Parse("pat|US|123|4 x").Label, Is.EqualTo("US123_4"));
+        Assert.That(BlastDefline.Parse("XP_123456 x").FastaId, Is.EqualTo("ref|XP_123456|"));
     }
 
     // ---------------------------------------------------------------- the pieces
@@ -367,7 +367,7 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
         Assert.That(BlastDefline.Parse("sp|P12345.2|NAME_HUMAN x").Label, Is.EqualTo("P12345.2"));
         Assert.Throws<ArgumentException>(() => BlastDefline.Parse("|x"));
         Assert.Throws<ArgumentException>(() => BlastDefline.Parse("gi|abc"));
-        Assert.Throws<NotSupportedException>(() => BlastDefline.Parse("bbs|1"));
+        Assert.That(BlastDefline.Parse("bbs|1").Label, Is.EqualTo("1"));
     }
 
     [Test]

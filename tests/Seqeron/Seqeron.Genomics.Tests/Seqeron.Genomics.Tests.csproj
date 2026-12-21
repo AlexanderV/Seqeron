@@ -225,6 +225,9 @@
     <!-- B09 WP114i (F505, R15-14h): blastp 2.12.0 -comp_based_stats <n>u unified p-values (8 groups x 320 cases): scripts/alignment/generate_blastp_unified_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\blastp_unified_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Alignment\blastp_unified_oracle_cases.tsv.gz" />
+    <!-- B09 WP114i (F507 ff., WP114h leftover L1): the identifiers and titles of blastp 2.12.0 -parse_deflines (typed identifiers bbs bbm gim gibbsq nat pat pgp tpg tpe tpd, the classic types, bare accessions; 20 groups x 320 cases): scripts/alignment/generate_blastp_identifier_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\blastp_identifier_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\blastp_identifier_oracle_cases.tsv.gz" />
     <!-- B09 WP114 (R15-14a): the PRSS procedure of FASTA 36.3.8i (ssearch36 -T 1 under libfaketime with a fractional frozen second); scripts/alignment/generate_prss_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_options_oracle.jsonl.gz" />

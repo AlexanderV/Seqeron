@@ -61,7 +61,7 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "blastp_significance", Title = "BLAST+ blastp — Score, Bit Score and E-value of Every HSP (matrices, comp_based_stats 0-3, tasks, search options)", ReadOnly = true)]
-    [Description("Every HSP that NCBI BLAST+ 2.12 `blastp [-task blastp|blastp-short|blastp-fast] -db|-subject -matrix M -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3 [-seg ..] [-soft_masking ..] [-lcase_masking] [-word_size W] [-threshold T] [-window_size N] [-dbsize D] [-searchsp S] [-xdrop_ungap/-xdrop_gap/-xdrop_gap_final X] [-ungapped] [-max_target_seqs N] [-max_hsps N] [-qcov_hsp_perc P] [-culling_limit N] [-best_hit_overhang F] [-best_hit_score_edge F] [-subject_besthit] [-use_sw_tback] [-query_loc A-B] [-parse_deflines]` reports for protein queries against subject proteins, with the score, bit score and E-value exactly as blastp prints them (byte for byte over the oracle of the installed program: BLOSUM62 comp_based_stats 0-3, BLOSUM45/50/62/80/90 and PAM30/70/250 with the gap costs of the NCBI table, and every option above varied one family at a time and together). Mode 0 = no adjustment, 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix. Without gap costs, word size and threshold the program's values apply (task presets: blastp-short = PAM30, 9/1, word size 2, no filters; blastp-fast = word size 6, threshold 21; -matrix alone = the gap costs of the matrix). -use_sw_tback replaces the X-drop traceback by the Smith-Waterman realignment of the composition-adjustment code (and stops with the program's own `Traceback failed` where the program does). -ungapped (mode 0 only, as the program) reports the ungapped HSPs with plain Karlin-Altschul E-values (no sum statistics). Word sizes 6 and 7 use the compressed-alphabet lookup of the program. -searchsp replaces the finite-size correction by the Karlin-Altschul E-value of that search space; -dbsize changes the database length of the statistics only. The default database length is the sum of the subject lengths. Query lowercase letters are masked only with lcaseMasking. Subjects are `id:SEQUENCE` strings, or FASTA text (fastaSubjects) with real deflines; fastaQueries runs several queries (each is searched independently, as the program does); subjectMode = `-subject FASTA` (every subject is its own database for the cut-off, the E-value uses the total length). parseDeflines reads the sequence identifiers as `-parse_deflines` does (accessions, gi, sp|, pdb|, gnl|, lcl|); the accession-table guesses of bare identifiers and the identifier types bbs/bbm/gim/nat/pat/pgp/tpg/tpe/tpd are refused, not guessed.")]
+    [Description("Every HSP that NCBI BLAST+ 2.12 `blastp [-task blastp|blastp-short|blastp-fast] -db|-subject -matrix M -evalue E -gapopen G -gapextend X -comp_based_stats 0|1|2|3[u] [-seg ..] [-soft_masking ..] [-lcase_masking] [-word_size W] [-threshold T] [-window_size N] [-dbsize D] [-searchsp S] [-xdrop_ungap/-xdrop_gap/-xdrop_gap_final X] [-ungapped] [-max_target_seqs N] [-max_hsps N] [-qcov_hsp_perc P] [-culling_limit N] [-best_hit_overhang F] [-best_hit_score_edge F] [-subject_besthit] [-use_sw_tback] [-query_loc A-B] [-parse_deflines]` reports for protein queries against subject proteins, with the score, bit score and E-value exactly as blastp prints them (byte for byte over the oracle of the installed program: BLOSUM62 comp_based_stats 0-3, BLOSUM45/50/62/80/90 and PAM30/70/250 with the gap costs of the NCBI table, and every option above varied one family at a time and together). Mode 0 = no adjustment, 1 = scaled matrix, 2 = conditional composition-based adjustment (the blastp default), 3 = unconditional adjustment; modes 1-3 realign every preliminary HSP with the composition-adjusted matrix. Without gap costs, word size and threshold the program's values apply (task presets: blastp-short = PAM30, 9/1, word size 2, no filters; blastp-fast = word size 6, threshold 21; -matrix alone = the gap costs of the matrix). -use_sw_tback replaces the X-drop traceback by the Smith-Waterman realignment of the composition-adjustment code (and stops with the program's own `Traceback failed` where the program does). -ungapped (mode 0 only, as the program) reports the ungapped HSPs with plain Karlin-Altschul E-values (no sum statistics). Word sizes 6 and 7 use the compressed-alphabet lookup of the program. -searchsp replaces the finite-size correction by the Karlin-Altschul E-value of that search space; -dbsize changes the database length of the statistics only. The default database length is the sum of the subject lengths. Query lowercase letters are masked only with lcaseMasking. Subjects are `id:SEQUENCE` strings, or FASTA text (fastaSubjects) with real deflines; fastaQueries runs several queries (each is searched independently, as the program does); subjectMode = `-subject FASTA` (every subject is its own database for the cut-off, the E-value uses the total length). parseDeflines reads the sequence identifiers as `-parse_deflines` does: every typed form (lcl, gnl, gi, bbs, bbm, gim, gb, emb, dbj, tpg, tpe, tpd, ref, sp, tr, pir, prf, gpp, nat, pat, pgp, pdb), chains of identifiers with the program's choice of the best one, bare accessions (the accession table was measured from the program: the type of the accession decides the tag and whether the letters that are no nucleotide code are dropped), ranges `id:from-to`, and the title clean-up (TPA prefixes, entities, punctuation, the defaults). compBasedStatsText `2u` / `1u` / `3u` = `-comp_based_stats <n>u` (unified p-values): the last query of the run is undefined in the program (it reads memory behind its query-context array), so it is reported with undefined = true.")]
     public static BlastpSignificanceResult BlastpSignificance(
         [Description("Query protein sequence (lowercase letters are masked when lcaseMasking is true). Ignored when fastaQueries is given.")] string query,
         [Description("Subject proteins as `id:SEQUENCE` strings (the database; its length is the sum of their lengths). Ignored when fastaSubjects is given.")] string[] subjects,
@@ -94,6 +94,7 @@ public partial class AlignmentTools
         [Description("-query_loc `start-stop` (1-based, inclusive): search that range of every query; coordinates stay those of the whole query.")] string? queryLoc = null,
         [Description("-subject mode: the subjects are a FASTA file, every subject is its own database for the cut-off score (the E-value uses their total length).")] bool subjectMode = false,
         [Description("-parse_deflines: read the sequence identifiers of the deflines (the identifiers are then those of the NCBI sequence-id grammar).")] bool parseDeflines = false,
+        [Description("-comp_based_stats as the program reads its text, in place of compBasedStats: the first character is the mode (0 F f none, 1, 2 D d T t, 3), a second character u or U switches the unified p-values on (`2u`, `3U`; the E-values of the composition-adjusted alignments are then combined with the alignment p-value). With unified p-values the program reads the context of the NEXT query for every query, and behind the last query of a run that is memory it does not own: the last query of a run is then reported as undefined (its iteration has undefined = true and no hits), so give at least two queries.")] string? compBasedStatsText = null,
         [Description("The queries as FASTA text (`>defline` lines and sequences); several queries are searched independently.")] string? fastaQueries = null,
         [Description("The subjects as FASTA text (`>defline` lines and sequences), in place of subjects.")] string? fastaSubjects = null,
         CancellationToken cancellationToken = default)
@@ -123,6 +124,8 @@ public partial class AlignmentTools
 
         if (compBasedStats is < 0 or > 3)
             throw new ArgumentOutOfRangeException(nameof(compBasedStats), "compBasedStats must be 0, 1, 2 or 3.");
+        if (compBasedStatsText is not null && compBasedStatsText.Length == 0)
+            throw new ArgumentException("compBasedStatsText must not be empty.", nameof(compBasedStatsText));
 
         var arguments = new BlastpArguments
         {
@@ -131,6 +134,7 @@ public partial class AlignmentTools
             GapOpen = gapOpen,
             GapExtend = gapExtend,
             CompBasedStats = compBasedStats,
+            CompBasedStatsText = compBasedStatsText,
             EValue = eValue,
             WordSize = wordSize,
             Threshold = threshold,
@@ -156,25 +160,26 @@ public partial class AlignmentTools
             ParseDeflines = parseDeflines,
         };
         var options = arguments.ToOptions();
+        int reportedMode = compBasedStatsText is null ? compBasedStats : BlastpArguments.ParseCompBasedStats(compBasedStatsText).Mode;
         long databaseLength = fastaDb?.Sum(x => (long)x.Sequence.Length) ?? db.Sum(x => (long)x.Sequence.Length);
 
-        bool fastaRun = subjectMode || parseDeflines || queryLoc is not null || fastaQueries is not null || fastaSubjects is not null;
+        bool fastaRun = subjectMode || parseDeflines || arguments.UnifiedPValues || options.UnifiedPValues || queryLoc is not null || fastaQueries is not null || fastaSubjects is not null;
         if (!fastaRun)
         {
             var hits = AlignmentSignificance.BlastpSignificance(query, db, options);
             var dto = hits.Select(h => new BlastpHspDto(h.SubjectId, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, h.BitScore, h.EValue, h.Identities, h.Positives, h.Columns)).ToArray();
-            return new BlastpSignificanceResult(dto, dto.Length, compBasedStats, eValue, options.GapOpen, options.GapExtend, databaseLength, options.Matrix, ungapped);
+            return new BlastpSignificanceResult(dto, dto.Length, reportedMode, eValue, options.GapOpen, options.GapExtend, databaseLength, options.Matrix, ungapped);
         }
 
         var queries = fastaQueries is null ? [(string.Empty, query)] : ParseFasta(fastaQueries, nameof(fastaQueries));
         if (queries.Count == 0)
             throw new ArgumentException("fastaQueries holds no sequence.", nameof(fastaQueries));
         var subjectList = fastaDb ?? db.Select(x => (x.Id, x.Sequence)).ToList();
-        var iterations = BlastpRun.Run(queries, subjectList, subjectMode, arguments);
+        var iterations = BlastpRun.RunDefined(queries, subjectList, subjectMode, arguments);
         var iterationDtos = iterations.Select(it => new BlastpIterationDto(it.QueryId, it.QueryDef, it.QueryLength,
-            [.. it.Rows.Select(r => new BlastpHitDto(r.HitId, r.HitDef, r.HitAccession, new BlastpHspDto(r.HitId, r.Hsp.QueryStart, r.Hsp.QueryEnd, r.Hsp.SubjectStart, r.Hsp.SubjectEnd, r.Hsp.Score, r.Hsp.BitScore, r.Hsp.EValue, r.Hsp.Identities, r.Hsp.Positives, r.Hsp.Columns)))])).ToArray();
+            [.. it.Rows.Select(r => new BlastpHitDto(r.HitId, r.HitDef, r.HitAccession, new BlastpHspDto(r.HitId, r.Hsp.QueryStart, r.Hsp.QueryEnd, r.Hsp.SubjectStart, r.Hsp.SubjectEnd, r.Hsp.Score, r.Hsp.BitScore, r.Hsp.EValue, r.Hsp.Identities, r.Hsp.Positives, r.Hsp.Columns)))], it.Undefined)).ToArray();
         var all = iterationDtos.SelectMany(x => x.Hits).Select(h => h.Hsp).ToArray();
-        return new BlastpSignificanceResult(all, all.Length, compBasedStats, eValue, options.GapOpen, options.GapExtend, databaseLength, options.Matrix, ungapped, iterationDtos);
+        return new BlastpSignificanceResult(all, all.Length, reportedMode, eValue, options.GapOpen, options.GapExtend, databaseLength, options.Matrix, ungapped, iterationDtos, options.UnifiedPValues);
     }
 
     // FASTA text: '>' lines are deflines (without the '>'), the lines below are the residues (spaces and digits-free), several sequences allowed

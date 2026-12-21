@@ -66,10 +66,11 @@ public record BlastpHitDto(string HitId, string HitDef, string HitAccession, Bla
 /// <param name="QueryDef"><c>Iteration_query-def</c>.</param>
 /// <param name="QueryLength"><c>Iteration_query-len</c> (the searched range under <c>-query_loc</c>).</param>
 /// <param name="Hits">The HSPs.</param>
-public record BlastpIterationDto(string QueryId, string QueryDef, int QueryLength, BlastpHitDto[] Hits);
+/// <param name="Undefined">True when the program's answer for this query is undefined (unified p-values: the last query of a run; <c>Hits</c> is then empty and means nothing).</param>
+public record BlastpIterationDto(string QueryId, string QueryDef, int QueryLength, BlastpHitDto[] Hits, bool Undefined = false);
 
 /// <summary>Result of <c>blastp_significance</c>: the HSPs blastp reports under one -comp_based_stats mode. <c>Iterations</c> (FASTA input, <c>-subject</c>, <c>-query_loc</c>, <c>-parse_deflines</c>) holds one entry per query; <c>Hsps</c> then lists the HSPs of all queries.</summary>
-public record BlastpSignificanceResult(BlastpHspDto[] Hsps, int Count, int CompositionBasedStatistics, double EValueThreshold, int GapOpen, int GapExtend, long DatabaseLength, string Matrix = "BLOSUM62", bool Ungapped = false, BlastpIterationDto[]? Iterations = null);
+public record BlastpSignificanceResult(BlastpHspDto[] Hsps, int Count, int CompositionBasedStatistics, double EValueThreshold, int GapOpen, int GapExtend, long DatabaseLength, string Matrix = "BLOSUM62", bool Ungapped = false, BlastpIterationDto[]? Iterations = null, bool UnifiedPValues = false);
 
 /// <summary>One HSP of <c>tblastn_sum_statistics</c>: the E-value of its linked set and the size of that set (0: dropped by the pre-link E-value filter).</summary>
 /// <param name="EValue">E-value (-1 marks an HSP dropped by the pre-link filter).</param>
