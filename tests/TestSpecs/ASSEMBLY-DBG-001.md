@@ -805,6 +805,13 @@ MCP `VelvetR19cToolsTests`: `ReadFiles_ReferenceShortAndLong_DelegateToTheCoreIn
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R19c).
 
 
+## R20d tests (2026-12-21): the open Velvet rows closed, evidence rows (F1990-F1993, F2010-F2011)
+
+`SequenceAssembler_VelvetR19c_Tests` (changed): `References_EqualRealVelvetg` (110/110, was "except reference21"), `SamBamReads_EqualRealVelvet` (110/110, was "except nine paired rows"), `ReferenceBehindAnotherRead_EqualsRealVelvet` (110/110, was 5/110), `LateReference_StopsTheHashing_ButTheReadsBehindItAreThreaded` (160 reads, a late reference, a long read behind it: contigs equal the run without it, `long_nb` 1 against 0), `UnpairedReadOfLibrary2_CountsForLibrary2` (40 unpaired reads: `short2_nb` up, `short1_nb` down, bad index refused).
+`SequenceAssembler_VelvetR20d_Tests` (corpora `velvet_r20d_*_real_oracle.jsonl.gz`, runner `VelvetR19cRunner`): `Corpora_HaveTheDocumentedShape`, `SeveralReferenceSequences_EqualRealVelvetg` (151/151 incl. the 26-read minimal `reference21min`), `LateReferences_EqualRealVelvetg` (110/110), `SamBamReads_EqualRealVelvetg` (160/160), `EvenHashLengths_EqualRealVelvetg` (230/230), `RockBandRoutes_NodeRouteEqualsRealVelvetg_StringRouteMostlyDoesNot` (node 236 / 240, string 13 / 240; evidence only).
+MCP `VelvetR19cToolsTests` unchanged (`readFiles` documentation of the late reference updated). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R20d).
+
+
 ## R19a tests (2026-12-21): SPAdes contig libraries and the BWA-MEM mapper behind `--mp` (F1430-F1479)
 
 | Test (`BwaMem_R19a_Tests`, corpus `bwa_mem_real.jsonl`, oracle `bwa_mem_real_oracle.py` = real `bwa mem -a -Y`) | Asserts |
@@ -832,3 +839,15 @@ Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R19c).
 
 MCP `SpadesAssemblyTests` (`Seqeron.Mcp.Alignment.Tests`): `EstimateSpadesPairInfo_Binding_DelegatesToCore` (library of reads shorter than k now returns an unusable library), `EstimateSpadesPaths_*` (`mate-pairs` type delegates to the core, unknown type throws), `EstimateSpadesPairInfo_ContigLibraries_BindsAndMapsTheContigs` (trusted contigs map, type parsing, untrusted / pacbio rejected, paths storages, distances).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R19a). **Open (DOABLE):** F1434 (`GAligner`: `--pacbio` / `--nanopore` / `--sanger` / `--untrusted-contigs`, `HybridGapCloser`), F1454 (`canonical_edges` order for BWA ties, `--mp` without paired-end library, CIGAR output).
+
+
+## R20a tests (2026-12-21): the SPAdes edge ids (F1403) and the long-read aligner hand-off (F1434)
+
+| Test (`SequenceAssembler_DeBruijnSpadesR20a_Tests`; corpus `spades_r20a_edgeids_real.jsonl`, 35 rows of the real spades 3.15.5, oracle `tools/review/oracles/B10/spades_edgeids_real.py`) | Asserts |
+|---|---|
+| `FinalEdgeIds_RealBinaryRows_EqualTheGfaSegmentIds` | `SpadesFinalEdgeIds` (the final graph of the last k with the real `EdgeId::int_id()` = map index + 3) equals the segment names of `assembly_graph_after_simplification.gfa` on every edge of every row (long / short / tangle genomes, k lists 21 .. 21,33,55, read errors 0 - 0.4 %, one paired-end library with the gap closer); corpus guards: at least 25 rows whose real ids are not the compact 3, 5, 7, ..., at least 8 rows with several k |
+| `GapCloserChain_IsMergedByOneMergePath_Row3132` | seed 3132 (`tangle`, k = 25): the gap closer's new edge and its two neighbours are merged by one `MergePath` (`CompressAllVertices`, `Compressor::CompressWithoutChecks`): final id 31, not 33 |
+| `BloomFilterCounters_RealBinaryRows_EqualTheLog_AndRow3250DependsOnTheIds` | `Edge pairs` and `Start filtering; library index size` of every corpus row equal the real log; row 3250 (`short`, k = 21): index size 62 (the ids of before F1403 gave 64: the counting Bloom filter hashes the ids) |
+
+Oracle numbers outside the corpus (private scans, not stored): ids equal on 120 further generated assemblies (seeds 301-340, three modes) and on 210 assemblies of seeds 1-70; the old allocation differed on 35 of the first 60; counters of 200 `--hqmp` assemblies (seeds 201, 202) equal.
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R20a). **Open (DOABLE):** F1434 (`GAligner` and `HybridGapCloser`, hand-off file `docs/Validation/review-2026-09/B10-R20a-galigner-handoff.md`).

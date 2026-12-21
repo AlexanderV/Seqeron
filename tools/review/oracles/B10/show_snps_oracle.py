@@ -6,8 +6,12 @@ SNPs, indels, N, IUPAC symbols, reverse alignments, overlapping alignments) with
 as JSON lines:  show_snps_oracle.py gen <seed0> <count> > show_snps_cases.jsonl
 Source opened: raw.githubusercontent.com/mummer4/mummer master src/tigr/show-snps.cc, delta.cc, include/mummer/delta.hh."""
 import json
+import os
 import random
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from libstdcxx_sort import std_sort
 
 # tigrinc.cc IUPAC complement / bit table (lower case, as Read_String lower-cases)
 COMP = {'a': 't', 't': 'a', 'c': 'g', 'g': 'c', 'r': 'y', 'y': 'r', 's': 's', 'w': 'w', 'm': 'k', 'k': 'm', 'b': 'v', 'v': 'b',
@@ -210,10 +214,12 @@ def show_snps(delta_text, ref_fa, qry_fa, o):
             if (not o.get('C', False) or (s['conR'] == 0 and s['conQ'] == 0)) and \
                     (not o.get('I', False) or (s['cR'] != '.' and s['cQ'] != '.')):
                 allsnps.append(s)
+    # main(): collected in graph order (reference nodes by id, edges / edgelets in delta order), then std::sort (libstdc++ order of equal keys, R20b)
+    allsnps.sort(key=lambda s: s['e']['idR'].encode())  # stable: std::map<string> order of the reference nodes
     if sortq:
-        allsnps.sort(key=lambda s: (s['e']['idQ'].encode(), s['pQ'], s['e']['idR'].encode(), s['pR']))
+        std_sort(allsnps, lambda a, b: (a['e']['idQ'].encode(), a['pQ'], a['e']['idR'].encode(), a['pR']) < (b['e']['idQ'].encode(), b['pQ'], b['e']['idR'].encode(), b['pR']))
     else:
-        allsnps.sort(key=lambda s: (s['e']['idR'].encode(), s['pR'], s['e']['idQ'].encode(), s['pQ']))
+        std_sort(allsnps, lambda a, b: (a['e']['idR'].encode(), a['pR'], a['e']['idQ'].encode(), a['pQ']) < (b['e']['idR'].encode(), b['pR'], b['e']['idQ'].encode(), b['pQ']))
 
     conflict = not o.get('C', False)
     out = []

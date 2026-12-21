@@ -425,7 +425,7 @@ public record AlignReadResult(
 /// <summary>One SAM record of <c>align_read_multi</c> (Bowtie 2 2.5.2 field semantics: AS, XS, MAPQ, XM, XO, XG, NM, MD:Z, ZS).</summary>
 public record ReportedAlignmentDto(
     int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int Matches, bool IsPrimary, int SamFlag,
-    int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, long ReadSeed);
+    int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, long ReadSeed, int ReferenceNs = 0);
 
 /// <summary>All records Bowtie 2 reports for one read (<c>align_read_multi</c>); <c>Aligned = false</c> with an empty list when the read has no valid alignment.</summary>
 public record AlignReadMultiResult(bool Aligned, ReportedAlignmentDto[] Alignments);
@@ -436,7 +436,12 @@ public record AlignReadPairMateDto(
 
 /// <summary>Result of <c>align_read_pair</c>: kind concordant / discordant / unpaired; <c>Aligned = false</c> when nothing aligns.</summary>
 public record AlignReadPairResult(
-    bool Aligned, string? Kind, AlignReadPairMateDto? Mate1, AlignReadPairMateDto? Mate2, int? PairScore, int? SecondBestPairScore);
+    bool Aligned, string? Kind, AlignReadPairMateDto? Mate1, AlignReadPairMateDto? Mate2, int? PairScore, int? SecondBestPairScore, PairReportedAlignmentDto[]? Records = null);
+
+/// <summary>One SAM record of a pair under <c>-k</c> / <c>-a</c> (<c>align_read_pair</c> <c>records</c>; Bowtie 2 2.5.2 semantics, see <c>SequenceAssembler.PairReportedAlignment</c>).</summary>
+public record PairReportedAlignmentDto(
+    int Mate, int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int? MateScore, int Mapq, int TemplateLength, int SamFlag, int MatePosition,
+    string Kind, bool IsPrimary, int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, int ReferenceNs, long ReadSeed);
 
 /// <summary>Read pairs with both mates placed on the contigs (reference footprint, mate bases on the contig's forward strand).</summary>
 public record ReadPairPlacementsResult(ReadPairPlacementDto[] Placements);
@@ -537,3 +542,9 @@ public record AbyssFixMateStatsDto(int Mateless, int Unaligned, int Singleton, i
 /// <summary>Result of <c>abyss_fixmate</c> (R19f): stdout lines, the properly paired records, the fragment-size histogram (bins and <c>abyss-fixmate -h</c> text), the physical coverage and the counters; <c>Error</c> is set where the binary exits with status 1.</summary>
 public record AbyssFixMateResultDto(
     string[] Output, string[] Same, AbyssHistogramBin[] Histogram, string HistogramText, string[] Coverage, AbyssFixMateStatsDto Stats, string? Error);
+
+/// <summary>One path written by <c>abyss_path_overlap</c> (id and the space-separated nodes).</summary>
+public record AbyssPathDto(string Id, string Path);
+
+/// <summary>Result of <c>abyss_path_overlap</c> (R20c): the written paths, the contigs removed by <c>trim</c> and the number of trim rounds.</summary>
+public record AbyssPathOverlapResultDto(AbyssPathDto[] Paths, string[] RepeatContigs, int OverlapRounds, string Graph);

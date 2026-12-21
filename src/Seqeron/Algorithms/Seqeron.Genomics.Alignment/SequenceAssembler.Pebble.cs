@@ -25,7 +25,12 @@ public enum VelvetReadKind
     /// <summary>A sequence of <c>references</c>; these must come first (a leading <c>-reference</c> file).</summary>
     Reference,
 
-    /// <summary>A <c>-reference</c> sequence that follows another read: <c>velveth</c> / <c>velvetg</c> neither hash nor map it (probed with the real binary: the stats, contigs and graph equal those without the file, only the sequence count and the numbering of the later reads differ), so it is a sequence without k-mers.</summary>
+    /// <summary>
+    /// A <c>-reference</c> sequence that follows another read. <c>velveth</c> (<c>splayTable.c</c>, <c>inputSequenceIntoSplayTable</c> loop) counts only the LEADING references; when it reaches a reference behind a read it prints
+    /// "Reference sequence placed after a non-reference read!" and <c>exit(0)</c>s, so the roadmap file ends there: this sequence and every sequence behind it are neither hashed nor part of the pre-graph (F1990). <c>velvetg</c>
+    /// still reads them from the <c>Sequences</c> file and threads them through the graph (a long read behind it still lies on its nodes and counts in <c>long_nb</c>; short reads still add coverage), the late reference itself
+    /// is a sequence without k-mers. Verified on 110 + 110 real rows.
+    /// </summary>
     LateReference,
 }
 
@@ -38,8 +43,9 @@ public enum VelvetReadKind
 /// <param name="InsertStdDev">Fragment length standard deviation &gt; 0 (<c>-ins_length_sd</c>); <c>null</c> = Velvet's default insert/10 (integer division) for a given insert length, the estimated deviation for an estimated one.</param>
 /// <param name="MatePair">Velvet <c>-shortMatePaired yes</c> ("shadow" library): its pairs are projected in a separate pass after the paired-end connections and skipped where a clean, supported connection in the opposite orientation exists; the library joins the Pebble rounds from its own round on.</param>
 /// <param name="Orientation">Read orientation of the library (see <see cref="ReadPairOrientation"/>).</param>
+/// <param name="UnpairedReads">Indices into the read list of reads of this library that have no mate (F1993: a <c>-short2</c> read, or the lone last read of an odd <c>-shortPaired2</c> run): velvetg takes their library from the read category, so their coverage and the <c>stats.txt</c> read counts belong to this library, they just are never projected. null / empty = none.</param>
 public sealed record PebbleLibrary(IReadOnlyList<(int Read1, int Read2)> Pairs, double? InsertLength, double? InsertStdDev,
-    bool MatePair = false, ReadPairOrientation Orientation = ReadPairOrientation.ForwardReverse);
+    bool MatePair = false, ReadPairOrientation Orientation = ReadPairOrientation.ForwardReverse, IReadOnlyList<int>? UnpairedReads = null);
 
 /// <summary>
 /// The paired long reads of <see cref="SequenceAssembler.ResolveRepeatsWithLibraries"/> (<c>velveth -longPaired</c>, <c>velvetg -ins_length_long</c> / <c>-ins_length_long_sd</c>; Velvet category
@@ -170,6 +176,10 @@ public static partial class SequenceAssembler
             foreach (var (a, b) in lib.Pairs)
                 if (a < 0 || b < 0 || a >= reads.Count || b >= reads.Count || a == b)
                     throw new ArgumentOutOfRangeException(nameof(libraries), "Pair indices must address two different reads.");
+            if (lib.UnpairedReads != null)
+                foreach (int u in lib.UnpairedReads)
+                    if (u < 0 || u >= reads.Count)
+                        throw new ArgumentOutOfRangeException(nameof(libraries), "UnpairedReads indices must address reads.");
         }
 
         if (longReadLibrary != null)
@@ -205,10 +215,11 @@ public static partial class SequenceAssembler
             folded.AddRange(longReads!.Select(r => r == null ? string.Empty : FoldToAcgt(r)));
         }
 
-        // velveth -reference: the reference sequences come first in the read set (splayTable.c does not treat a reference after another read as one: VelvetReadKind.LateReference); the pair indices keep addressing `reads`
+        // velveth -reference: the reference sequences come first in the read set (splayTable.c stops hashing at a reference after another read, F1990: VelvetReadKind.LateReference, VelvetReadOptions.HashedCount); the pair indices keep addressing `reads`
         VelvetReferences? velvetReferences = null;
         int[]? shortSlot = null, longSlot = null;
         bool[]? longMask = null;
+        int? hashedCount = null;
         if (references is { Count: > 0 })
         {
             if (velvetGraph == false || (velvetGraph is null && k % 2 == 0))
@@ -253,6 +264,8 @@ public static partial class SequenceAssembler
 
             longMask = mask.ToArray();
             longReadStart = int.MaxValue;
+            int firstLate = readOrder.ToList().IndexOf(VelvetReadKind.LateReference);
+            hashedCount = firstLate < 0 ? null : firstLate;   // F1990
         }
 
         VelvetReadOptions? readOptions = null;
@@ -265,7 +278,7 @@ public static partial class SequenceAssembler
         }
 
         if ((strandSpecific || readMappings != null || libraries.Count > 1 || readOrder != null) && (velvetGraph ?? k % 2 == 1))
-            readOptions = MakeVelvetReadOptions(libraries, longReadLibrary, readMappings, strandSpecific, velvetReferences?.Count ?? 0, longReadStart, folded.Count, shortSlot, longSlot, longMask);
+            readOptions = MakeVelvetReadOptions(libraries, longReadLibrary, readMappings, strandSpecific, velvetReferences?.Count ?? 0, longReadStart, folded.Count, shortSlot, longSlot, longMask, hashedCount);
 
         if ((maxCoverage != null || conserveLong || longReadLibrary != null) && (velvetGraph == false || (velvetGraph is null && k % 2 == 0)))
             throw new ArgumentException("-max_coverage, -conserveLong and -longPaired are modelled on Velvet's node graph only (odd k, velvetGraph true).", nameof(maxCoverage));
@@ -303,7 +316,7 @@ public static partial class SequenceAssembler
     /// <summary>The <see cref="VelvetReadOptions"/> of a read set: second reads of the pairs (<paramref name="strandSpecific"/>) and the mappings shifted behind the <paramref name="referenceCount"/> references.</summary>
     internal static VelvetReadOptions MakeVelvetReadOptions(
         IReadOnlyList<PebbleLibrary> libraries, PebbleLongReadLibrary? longReadLibrary, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings,
-        bool strandSpecific, int referenceCount, int longReadStart, int totalCount, int[]? shortSlot = null, int[]? longSlot = null, bool[]? longMask = null)
+        bool strandSpecific, int referenceCount, int longReadStart, int totalCount, int[]? shortSlot = null, int[]? longSlot = null, bool[]? longMask = null, int? hashedCount = null)
     {
         int Short(int i) => shortSlot is null ? referenceCount + i : shortSlot[i];
         int Long(int i) => longSlot is null ? longReadStart + i : longSlot[i];
@@ -337,11 +350,16 @@ public static partial class SequenceAssembler
         {
             library = new int[totalCount];
             for (int lib = 0; lib < libraries.Count; lib++)
+            {
                 foreach (var (a, b) in libraries[lib].Pairs)
                     library[Short(a)] = library[Short(b)] = lib;
+                if (libraries[lib].UnpairedReads is { } unpaired)
+                    foreach (int u in unpaired)
+                        library[Short(u)] = lib;
+            }
         }
 
-        return new VelvetReadOptions(second, maps, library, longMask);
+        return new VelvetReadOptions(second, maps, library, longMask, hashedCount);
     }
 
     /// <summary>The short-read markers (<c>ShortReadMarker</c>: position and offset of the read's first k-mer on the node) of the unitig graph of <paramref name="reads"/> (test hook).</summary>

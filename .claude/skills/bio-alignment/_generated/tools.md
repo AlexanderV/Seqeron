@@ -9,6 +9,7 @@
 | `abyss_contiguity_stats` | Alignment | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../../../docs/mcp/tools/alignment/abyss_contiguity_stats.md) |
 | `abyss_distance_est` | Alignment | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../../../docs/mcp/tools/alignment/abyss_distance_est.md) |
 | `abyss_fixmate` | Alignment | `SequenceAssembler.AbyssFixMate` | [doc](../../../../docs/mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_path_overlap` | Alignment | `SequenceAssembler.AbyssPathOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_overlap.md) |
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | Alignment | `SequenceAssembler.AlignReadMulti` | [doc](../../../../docs/mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | Alignment | `SequenceAssembler.AlignReadPair` | [doc](../../../../docs/mcp/tools/alignment/align_read_pair.md) |

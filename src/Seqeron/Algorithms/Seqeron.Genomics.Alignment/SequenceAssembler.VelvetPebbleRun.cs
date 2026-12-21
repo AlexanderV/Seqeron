@@ -23,6 +23,7 @@ public static partial class SequenceAssembler
             tourBus.RunTourBus();
             graph.ConcatenateGraph(true);
             new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong }.ClipTipsHard(2L * k);
+            graph.SortAllArcs();   // run2.c: exportGraph(Graph2) after correctGraph sorts the arc lists in place (F1992), also when the file is not wanted
             if (report is { ExportFiles: true })
                 report.Graph2Text = graph.ExportGraphText(folded.Count, options?.DoubleStrand ?? true);
         }
@@ -141,6 +142,10 @@ public static partial class SequenceAssembler
                 setup.Mates[b] = a;
                 setup.Categories[a] = setup.Categories[b] = 2 * lib + 1;
             }
+
+            if (l.UnpairedReads != null)
+                foreach (int u in l.UnpairedReads)
+                    setup.Categories[shortSlot is null ? u + offset : shortSlot[u]] = 2 * lib;   // a read without mate keeps its library (category / 2) but is never paired
         }
 
         // velveth -longPaired / velvetg -ins_length_long[_sd]: the long-read library is category 2 * CATEGORIES + 1, its insert length slot is CATEGORIES (an unset one is estimated like the others)

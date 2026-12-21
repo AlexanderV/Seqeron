@@ -21,11 +21,11 @@ N/X wildcards are no SNP. Each record has [P1]/[P2] positions (forward-strand co
 nearest neighbouring record or alignment end in the sorted sequence: reference by default, query with `sortByQuery`), [DIST] (distance to the
 nearest sequence end), the [R]/[Q] counters of other alignments covering the position, the frames (1 / -1) and, with `context`, the surrounding
 symbols (`-` beyond a sequence end). Flags: `-C` `omitAmbiguous`, `-I` `omitIndels`, `-q` `sortByQuery`, `-x` `context`, `-l` `showLength`,
-`-T` `tabular`, `-H` `noHeader`. QUAST 4.6.3 reads this output (`show-snps -S -T -H`); `dnadiff_assemblies` uses `-rlTHC`.
+`-T` `tabular`, `-H` `noHeader`. The final order of equal records (same positions in two alignments) is the libstdc++ `std::sort` order of the binary. With `deltaText` of a PROMER delta the records are amino acid differences (F1871). QUAST 4.6.3 reads this output (`show-snps -S -T -H`); `dnadiff_assemblies` uses `-rlTHC`.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.QuastSnps.cs#L99](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L99)
+- Source: [GenomeAssemblyAnalyzer.QuastSnps.cs#L106](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L106)
 - Algorithm: [Assembly_Comparison.md](../../../algorithms/Assembly/Assembly_Comparison.md) section 6.6
 
 ## Input Schema
@@ -43,6 +43,7 @@ symbols (`-` beyond a sequence end). Flags: `-C` `omitAmbiguous`, `-I` `omitInde
 | `tabular` | boolean | No | `-T`. |
 | `noHeader` | boolean | No | `-H`. |
 | `minMatch`, `minCluster`, `maxGap` | integer | No | nucmer `-l` (20), `-c` (65), `-g` (90) when alignments are computed. |
+| `deltaText` | string | No | Delta file text (NUCMER or PROMER, e.g. the delta of `nucmer_align_assemblies` / `promer_align_assemblies`): the alignments are read from it (`alignments`, `minMatch`, `minCluster`, `maxGap` are ignored) and the text header carries its two paths. A PROMER delta reports the amino acid substitutions of the translated frames: [P1] / [P2] are the nucleotide positions of the codon start, [SUB] the amino acids, [FRM] 1..3 / -1..-3, no IUPAC rule (equal to the MUMmer 3.23 `show-snps` on 2640 real promer runs). |
 
 ## Output Schema
 

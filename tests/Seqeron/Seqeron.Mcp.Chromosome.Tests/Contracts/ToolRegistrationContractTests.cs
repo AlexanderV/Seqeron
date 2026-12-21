@@ -77,6 +77,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "assess_busco_genome_completeness",
         "show_coords",
         "show_aligns",
+        "show_tiling",
         "find_orf_segments",
         "format_delta",
         "format_agp",

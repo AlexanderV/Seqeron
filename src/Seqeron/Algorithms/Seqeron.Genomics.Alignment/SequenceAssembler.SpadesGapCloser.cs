@@ -254,8 +254,7 @@ public static partial class SequenceAssembler
                 }
             }
 
-            foreach (string v in _out.Keys.Concat(_in.Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
-                Compress(v);
+            CompressAllVertices();
         }
 
         /// <summary><c>PrepareTipMap</c>: every edge that leads into a dead end maps to itself; walking backwards over the edges that are the only continuation of their start vertex, up to <paramref name="maxDist"/>.</summary>
