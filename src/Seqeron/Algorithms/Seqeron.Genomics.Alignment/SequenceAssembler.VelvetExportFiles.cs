@@ -12,6 +12,42 @@ public static partial class SequenceAssembler
         /// coverage per category, the node text and the twin text), the <c>ARC</c> lines (each node's arcs and its twin's, stable-sorted by destination id), the <c>SEQ</c> blocks of the long-read / reference markers and the
         /// <c>NR</c> blocks of the read starts (node ids −N … N, every read as id, position, offset).
         /// </summary>
+        /// <summary>
+        /// <c>sortNodeArcs</c> (<c>graph.c</c>): the arc list of <paramref name="owner"/> in order of increasing destination id (stable merge sort), in place. <c>exportGraph</c> does this to the graph for every node and its twin,
+        /// so the <c>Graph2</c> export that <c>velvetg</c> always writes after <c>correctGraph</c> fixes the arc order the Pebble candidate choice (<c>pathIsClear</c>: the first of equally good arcs wins) sees (F1992).
+        /// </summary>
+        internal static void SortArcs(Node owner)
+        {
+            var arcs = new List<Arc>();
+            for (var arc = owner.FirstArc; arc != null; arc = arc.Next)
+                arcs.Add(arc);
+            if (arcs.Count == 0)
+                return;
+            arcs = arcs.OrderBy(a => a.Destination.Id).ToList();
+            Arc? previous = null;
+            foreach (var arc in arcs)
+            {
+                arc.Previous = previous;
+                if (previous != null)
+                    previous.Next = arc;
+                previous = arc;
+            }
+
+            previous!.Next = null;
+            owner.FirstArc = arcs[0];
+        }
+
+        /// <summary><see cref="SortArcs"/> on every node and twin of the graph (the arc part of <c>exportGraph</c>).</summary>
+        internal void SortAllArcs()
+        {
+            for (int id = 1; id <= NodeCount; id++)
+                if (_nodes[id] is { } node)
+                {
+                    SortArcs(node);
+                    SortArcs(node.Twin);
+                }
+        }
+
         public string ExportGraphText(int sequenceCount, bool doubleStranded)
         {
             var sb = new StringBuilder();
@@ -34,10 +70,8 @@ public static partial class SequenceAssembler
                     continue;
                 foreach (var owner in new[] { node, node.Twin })
                 {
-                    var arcs = new List<Arc>();
+                    SortArcs(owner);   // sortNodeArcs: exportGraph sorts the arc lists of the graph itself (F1992)
                     for (var arc = owner.FirstArc; arc != null; arc = arc.Next)
-                        arcs.Add(arc);
-                    foreach (var arc in arcs.OrderBy(a => a.Destination.Id))   // arcMergeSort: stable
                     {
                         int origin = -arc.Twin.Destination.Id, destination = arc.Destination.Id;
                         if (Math.Abs(destination) < Math.Abs(origin) || (origin == destination && origin < 0))

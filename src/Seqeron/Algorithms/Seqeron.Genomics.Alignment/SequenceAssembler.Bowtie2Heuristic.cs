@@ -130,6 +130,12 @@ public static partial class SequenceAssembler
         public bool NoForward { get; init; }
 
         /// <summary>
+        /// <c>--norc</c> as a search option (R20c, F1905): used by <see cref="SequenceAssembler.AlignReadPair"/> / <see cref="SequenceAssembler.AlignReadPairMulti"/>, where <c>--nofw</c> / <c>--norc</c>
+        /// are applied to each mate through its orientation (<c>nofw[0] = mate1fw ? gNofw : gNorc</c>, ...). Single-end calls use the <c>includeReverseComplement</c> argument.
+        /// </summary>
+        public bool NoReverse { get; init; }
+
+        /// <summary>
         /// <c>-k</c> (R19b-WP, F1356): report up to this many distinct alignments per read (<c>ReportingParams::khits</c>, <c>mhits = 0</c>: the <c>-M</c> mode is off, so no <c>--tighten</c>
         /// score raising and no 50-alignment stop; the search ends as soon as <c>k</c> alignments are found). Per-read limits grow by <c>(k-1)·{10 (-D streak), 20 (-extends, DPs, ungapped)}</c>
         /// (<c>maxStreakIncr</c>, <c>maxItersIncr</c> of <c>bt2_search.cpp</c>). null = the default <c>-M 50</c> mode. Mutually exclusive with <see cref="ReportAll"/> (<c>-a</c> overrides, as in the real tool).
@@ -161,6 +167,7 @@ public static partial class SequenceAssembler
         internal int EffIterations => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, MaxIterations + (long)((ReportLimit ?? 1) - 1) * 20);
         internal int EffDynamicPrograms => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, MaxDynamicPrograms + (long)((ReportLimit ?? 1) - 1) * 20);
         internal int EffUngapped => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, MaxUngapped + (long)((ReportLimit ?? 1) - 1) * 20);
+        internal int EffMateStreak => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, 10 + (long)((ReportLimit ?? 1) - 1) * 10);
         internal int EffFailStreak => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, FailStreak + (long)((ReportLimit ?? 1) - 1) * 10);
 
         /// <summary><c>--tighten</c>: 0 off, 1, 2 or 3 (default 3) raise the minimum score after each alignment found.</summary>
@@ -530,6 +537,8 @@ public static partial class SequenceAssembler
         public bool Local;
         /// <summary><c>--nofw</c>: the forward strand of the read is not aligned (single-end search).</summary>
         public bool NoFw;
+        /// <summary><c>--norc</c> for one mate of a pair (<c>norc[mate]</c> of <c>bt2_search.cpp</c>); the single-end path uses the <c>bothStrands</c> argument instead.</summary>
+        public bool NoRc;
         public int FailStreak;
         public HeuristicPair? Pair;
         public int Mate;
@@ -711,7 +720,7 @@ public static partial class SequenceAssembler
         for (int strand = 0; strand < (bothStrands ? 2 : 1); strand++)
         {
             bool fw = strand == 0;
-            if (fw && st.NoFw) continue;
+            if (fw && st.NoFw || !fw && st.NoRc) continue;
             char[] q = (fw ? st.Read : st.Rc).ToCharArray();
             var pens = fw ? st.PenFw : st.PenRc;
             for (int pass = 0; pass < 2; pass++)
@@ -859,7 +868,7 @@ public static partial class SequenceAssembler
                 if (st.Pair is not null)
                 {
                     if (eeFail >= st.FailStreak) return ExtendResult.SoftLimit; // eeMode && prm.nEeFail >= maxEeStreak
-                    if (mateStreaks[si] >= 10) { sp.Rand.SetDone(); break; }      // mateStreaks_[i] >= maxMateStreak: this range is done
+                    if (mateStreaks[si] >= h.EffMateStreak) { sp.Rand.SetDone(); break; }      // mateStreaks_[i] >= maxMateStreak: this range is done
                 }
 
                 st.ExIters++;
@@ -941,7 +950,7 @@ public static partial class SequenceAssembler
         for (int fwi = 0; fwi < (bothStrands ? 2 : 1); fwi++)
         {
             bool fw = fwi == 0;
-            if (fw && st.NoFw) continue;
+            if (fw && st.NoFw || !fw && st.NoRc) continue;
             for (int i = 0; i < nseeds; i++)
             {
                 int depth = i * per + off;
@@ -1254,7 +1263,7 @@ public static partial class SequenceAssembler
                         // extendSeedsPaired: perfect score and hard limits first, then the streak limits, then the per-range mate streak
                         if (dpFail >= st.FailStreak) return ExtendResult.SoftLimit;
                         if (ugFail >= st.FailStreak) return ExtendResult.SoftLimit;
-                        if (mateStreaks[spi] >= 10) { sp.Rand.SetDone(); break; }
+                        if (mateStreaks[spi] >= h.EffMateStreak) { sp.Rand.SetDone(); break; }
                     }
 
                     st.ExIters++;

@@ -768,7 +768,7 @@ public class ChromosomeTools
     // ===== R4-WP6 (A21-27a): MUMmer show-snps =====
 
     [McpServerTool(Name = "show_snps_assemblies", Title = "Assembly — MUMmer show-snps (SNPs and indels from the nucmer delta)", ReadOnly = true)]
-    [Description("MUMmer 4 show-snps of the nucmer alignments of assembly 2 (query) to assembly 1 (reference): every substitution (IUPAC-compatible differences and N are no SNP), deletion (query column '.') and insertion (reference column '.') of the delta-encoded alignments with positions, [BUFF] (distance to the nearest neighbouring event / alignment end in the sorted sequence), [DIST] (distance to the sequence ends), [R]/[Q] multiple-coverage counters, frames and optional context; flags -C -I -q -x -l -T -H as show-snps. Alignments are computed with the nucmer pipeline (anchor extension) unless supplied as nucmer_align_assemblies records. Returns the typed records and the show-snps text.")]
+    [Description("MUMmer 4 show-snps of the nucmer alignments of assembly 2 (query) to assembly 1 (reference): every substitution (IUPAC-compatible differences and N are no SNP), deletion (query column '.') and insertion (reference column '.') of the delta-encoded alignments with positions, [BUFF] (distance to the nearest neighbouring event / alignment end in the sorted sequence), [DIST] (distance to the sequence ends), [R]/[Q] multiple-coverage counters, frames and optional context; flags -C -I -q -x -l -T -H as show-snps. Alignments are computed with the nucmer pipeline (anchor extension) unless supplied as nucmer_align_assemblies records or as a delta file text (deltaText); a PROMER delta text gives the amino acid substitutions of the translated frames ([P1] / [P2] are the nucleotide positions of the codon start, [SUB] the amino acids, [FRM] 1..3 / -1..-3; no IUPAC rule), equal to the MUMmer 3.23 show-snps on the real promer corpus. Returns the typed records and the show-snps text.")]
     public static ShowSnpsResult ShowSnpsAssemblies(
         [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
@@ -782,7 +782,8 @@ public class ChromosomeTools
         [Description("-H: no header in the text.")] bool noHeader = false,
         [Description("nucmer minimum exact match length (-l; default 20) when alignments are computed.")] int minMatch = 20,
         [Description("nucmer minimum cluster length (-c; default 65).")] int minCluster = 65,
-        [Description("nucmer maximum gap between clustered anchors (-g; default 90).")] int maxGap = 90)
+        [Description("nucmer maximum gap between clustered anchors (-g; default 90).")] int maxGap = 90,
+        [Description("Optional delta file text (NUCMER or PROMER, e.g. the delta of nucmer_align_assemblies / promer_align_assemblies): the alignments are read from it, alignments / minMatch / minCluster / maxGap are ignored, and the text header carries its two paths. A PROMER delta gives amino acid SNPs.")] string? deltaText = null)
     {
         if (assembly1 is null)
             throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
@@ -797,13 +798,26 @@ public class ChromosomeTools
 
         var refs = assembly1.Select(s => (s.Id, s.Sequence)).ToList();
         var qry = assembly2.Select(s => (s.Id, s.Sequence)).ToList();
-        IReadOnlyList<SourceGa.NucmerAlignment> alns = alignments
-            ?? SourceGa.NucmerAlign(refs, qry, new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap });
         var options = new SourceGa.ShowSnpsOptions
         {
             OmitAmbiguous = omitAmbiguous, OmitIndels = omitIndels, SortByQuery = sortByQuery, Context = context,
             ShowLength = showLength, Tabular = tabular, NoHeader = noHeader,
         };
+        if (!string.IsNullOrWhiteSpace(deltaText))
+        {
+            try
+            {
+                var (deltaSnps, deltaTextOut) = SourceGa.ShowSnpsOfDelta(SourceGa.ParseDeltaFile(deltaText), refs, qry, options);
+                return new ShowSnpsResult(deltaSnps.ToList(), deltaTextOut);
+            }
+            catch (FormatException e)
+            {
+                throw new ArgumentException(e.Message, nameof(deltaText), e);
+            }
+        }
+
+        IReadOnlyList<SourceGa.NucmerAlignment> alns = alignments
+            ?? SourceGa.NucmerAlign(refs, qry, new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap });
         var snps = SourceGa.ShowSnps(alns, refs, qry, options);
         return new ShowSnpsResult(snps.ToList(), SourceGa.FormatShowSnps(snps, options, "reference", "query"));
     }
@@ -1754,7 +1768,7 @@ public class ChromosomeTools
         [Description("-m: space between markers (default 10, 0 disables).")] int markerWidth = 10,
         [Description("-c: colour bases with ANSI escape codes.")] bool colorize = false,
         [Description("-x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80.")] int matrixType = 2,
-        [Description("Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11 (default false = 4.0.1).")] bool mummer323Layout = false)
+        [Description("Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11, and for a PROMER delta the match line is printed between the reference and the query line (default false = 4.0.1).")] bool mummer323Layout = false)
     {
         if (string.IsNullOrWhiteSpace(deltaText))
             throw new ArgumentException("Delta text cannot be empty", nameof(deltaText));
@@ -1772,6 +1786,51 @@ public class ChromosomeTools
             return new(r.Text, r.Warnings);
         }
         catch (Exception e) when (e is FormatException or InvalidDataException)
+        {
+            throw new ArgumentException(e.Message, nameof(deltaText), e);
+        }
+    }
+
+    // ===== R20b: MUMmer show-tiling =====
+
+    [McpServerTool(Name = "show_tiling", Title = "Assembly — show-tiling of a nucmer/promer delta file", ReadOnly = true)]
+    [Description("MUMmer show-tiling: predicts the tiling path of the query contigs of a delta file on the reference sequences. The alignments of a contig are clustered per reference and strand (longest consistent subset, -g maximum gap), the reference with the best clustered coverage and identity wins when it passes -v (minimum coverage: nucmer sum of the alignments, promer extent of the syntenic region), -V (coverage difference to the runner-up) and -i (identity), the whole contig is projected on the reference (start = S1 - (Q1 - 1); the tile may overhang the reference ends) and overlapping tiles are resolved into one path (-c circular reference allows tiles that span the origin). Output columns: start in ref, end in ref, gap to the next tile, contig length, coverage, identity, orientation, id; printAlignments (-a) lists the tiled alignment regions, xml (-x) the contig-link XML. Also returned: the TIGR contig list (-t), the unusable contigs' alignments (-u) and, when query sequences are given, the 60-column pseudo molecule (-p). Defaults (nucmer / promer): -g 1000 / -1, -i 90 / 55, -v 95 / 50, -V 10 / 30, -l 1. The implementation is a port of show-tiling.cc (v4.0.1 text) fitted to the MUMmer 3.23 binary on 9,620 real runs; -R places repeats with the glibc rand() seeded by randomSeed (the binary seeds with the time).")]
+    public static ShowTilingToolResult ShowTiling(
+        [Description("Delta file text (NUCMER or PROMER): 'refPath queryPath', the data type, then '>ref query lenR lenQ' records.")] string deltaText,
+        [Description("Query contigs (id, DNA) for the pseudo molecule (-p); omitted = no pseudo molecule.")] IReadOnlyList<NamedSequence>? query = null,
+        [Description("-a: print the alignment regions of the tiled contigs instead of the tiling path.")] bool printAlignments = false,
+        [Description("-c: the references are circular; tiled contigs may span the origin.")] bool circular = false,
+        [Description("-x: print the XML contig-linking information (lower priority than printAlignments).")] bool xml = false,
+        [Description("-g: maximum gap between clustered alignments, -1 = infinity (nucmer default 1000, promer -1).")] long? maxGap = null,
+        [Description("-i: minimum percent identity to tile, 0..100 (nucmer 90, promer 55).")] double? minIdentity = null,
+        [Description("-l: minimum contig length to report (>= -1; default 1).")] long minContigLength = 1,
+        [Description("-v: minimum contig coverage to tile, 0..100 (nucmer 95, promer 50).")] double? minCoverage = null,
+        [Description("-V: minimum coverage difference between clusters, 0..100 (nucmer 10, promer 30).")] double? minCoverageDifference = null,
+        [Description("-R: place repetitive contigs in a random copy location with the glibc rand() seeded by this value (implies -V 0); omitted = deterministic.")] uint? randomSeed = null,
+        [Description("DATE of the -x output (ctime layout 'Mon Dec 21 15:43:06 2026'); default now.")] string? xmlDate = null,
+        [Description("PARAMETERS of the -x output (the argv of the binary); default reconstructed from the options.")] string? commandLine = null)
+    {
+        if (string.IsNullOrWhiteSpace(deltaText))
+            throw new ArgumentException("Delta text cannot be empty", nameof(deltaText));
+        DateTime? date = null;
+        if (xmlDate is not null)
+        {
+            if (!DateTime.TryParseExact(xmlDate, "ddd MMM d HH:mm:ss yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var parsed))
+                throw new ArgumentException("xmlDate must look like 'Mon Dec 21 15:43:06 2026'", nameof(xmlDate));
+            date = parsed;
+        }
+
+        try
+        {
+            var r = SourceGa.ShowTiling(deltaText, query?.Select(s => (s.Id, s.Sequence)).ToList(), new SourceGa.ShowTilingOptions
+            {
+                PrintAlignments = printAlignments, Circular = circular, PrintXml = xml, MaxGap = maxGap, MinIdentity = minIdentity, MinContigLength = minContigLength,
+                MinCoverage = minCoverage, MinCoverageDifference = minCoverageDifference, RandomSeed = randomSeed, XmlDate = date, CommandLine = commandLine,
+            });
+            return new(r.Text, r.Tiles, r.ContigList, r.Unusable, r.PseudoMolecule);
+        }
+        catch (FormatException e)
         {
             throw new ArgumentException(e.Message, nameof(deltaText), e);
         }

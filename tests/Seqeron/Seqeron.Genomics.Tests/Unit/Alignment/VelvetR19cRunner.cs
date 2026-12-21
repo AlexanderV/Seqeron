@@ -91,7 +91,7 @@ internal static class VelvetR19cRunner
             var refs0 = new List<string>();
             foreach (var f in row.GetProperty("files").EnumerateArray().Where(f => f.GetProperty("flag").GetString() == "-reference"))
                 refs0.AddRange(FastaSequences(Convert.FromBase64String(f.GetProperty("b64").GetString()!)));
-            set = new VelvetReadSet(refs0.Select((_, i) => refHeaders[i]).Concat(names).ToList(), refs0.Concat(seqs).ToList(), refs0.Select(_ => 6).Concat(cats).ToList(), pairs);
+            set = new VelvetReadSet(refs0.Select((_, i) => refHeaders[i]).Concat(names).ToList(), refs0.Concat(seqs).ToList(), refs0.Select(_ => 6).Concat(cats).ToList(), pairs.Select(p => (p.Item1 + refs0.Count, p.Item2 + refs0.Count)).ToList());   // F1991: the pairs index the reads behind the references
         }
 
         string? expectedSeqs = row.GetProperty("seqs").GetString();
@@ -168,11 +168,14 @@ internal static class VelvetR19cRunner
         var longPairs = all.Pairs.Where(p => all.Categories[p.Read1] == 5).Select(p => (longPos[p.Read1], longPos[p.Read2])).ToList();
 
         var vg = row.GetProperty("vg");
+        // F1993: a -short2 read or the lone last read of an odd -shortPaired2 run belongs to library 2 through its category (coverage category, stats.txt counts) without a mate
+        var pairedGlobal = all.Pairs.SelectMany(p => new[] { p.Read1, p.Read2 }).ToHashSet();
+        var unpaired2 = shortIdx.Where(g => all.Categories[g] is 2 or 3 && !pairedGlobal.Contains(g)).Select(g => shortPos[g]).ToList();
         var libs = new List<PebbleLibrary>();
-        if (lib1.Count > 0 || lib2.Count > 0)
+        if (lib1.Count > 0 || lib2.Count > 0 || unpaired2.Count > 0)
             libs.Add(new PebbleLibrary(lib1, Num(vg, "ins1"), Num(vg, "sd1")));
-        if (lib2.Count > 0)
-            libs.Add(new PebbleLibrary(lib2, Num(vg, "ins2"), Num(vg, "sd2")));
+        if (lib2.Count > 0 || unpaired2.Count > 0)
+            libs.Add(new PebbleLibrary(lib2, Num(vg, "ins2"), Num(vg, "sd2"), UnpairedReads: unpaired2));
 
         PebbleLongReadLibrary? longLib = longPairs.Count > 0 ? new PebbleLongReadLibrary(longPairs, Num(vg, "ins_long"), Num(vg, "sd_long")) : null;
         var expCov = vg.GetProperty("exp_cov");

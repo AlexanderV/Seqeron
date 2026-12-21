@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ShowSnps",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L99",
-  "description": "MUMmer 4 show-snps of the nucmer alignments of a query assembly to a reference: substitutions, insertions and deletions with positions, buffer, distance, multiple-coverage counters, frames and context, plus the show-snps text.",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L106",
+  "description": "MUMmer 4 show-snps of the nucmer alignments of assembly 2 (query) to assembly 1 (reference): every substitution (IUPAC-compatible differences and N are no SNP), deletion (query column '.') and insertion (reference column '.') of the delta-encoded alignments with positions, [BUFF] (distance to the nearest neighbouring event / alignment end in the sorted sequence), [DIST] (distance to the sequence ends), [R]/[Q] multiple-coverage counters, frames and optional context; flags -C -I -q -x -l -T -H as show-snps. Alignments are computed with the nucmer pipeline (anchor extension) unless supplied as nucmer_align_assemblies records or as a delta file text (deltaText); a PROMER delta text gives the amino acid substitutions of the translated frames ([P1] / [P2] are the nucleotide positions of the codon start, [SUB] the amino acids, [FRM] 1..3 / -1..-3; no IUPAC rule), equal to the MUMmer 3.23 show-snps on the real promer corpus. Returns the typed records and the show-snps text.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -86,6 +86,10 @@
       },
       "maxGap": {
         "type": "integer"
+      },
+      "deltaText": {
+        "type": "string",
+        "description": "Optional delta file text (NUCMER or PROMER): the alignments are read from it (alignments / minMatch / minCluster / maxGap ignored), the text header carries its two paths; a PROMER delta gives amino acid SNPs. (default: )"
       }
     },
     "required": [

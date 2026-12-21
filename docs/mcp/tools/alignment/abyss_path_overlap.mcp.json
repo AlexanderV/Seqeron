@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_path_overlap",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssPathOverlap",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathOverlap.cs#L53",
+  "description": "ABySS 2.3.7 PathOverlap on a contig adjacency graph (ADJ) and a path file: finds paths that overlap by whole contigs and adds them to the graph (overlap), assembles unambiguously overlapping paths (assemble, --SS) or trims the overlapping contigs from the path ends (trim); paths, repeat contigs and the -g graph equal the real binary on 960 generated cases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "adj": {
+        "type": "string",
+        "description": "Contig adjacency graph in ADJ format (one line per contig: 'name length coverage TAB ; out edges of + TAB ; in edges')."
+      },
+      "paths": {
+        "type": "string",
+        "description": "Path file text: one 'id TAB node node ...' line per path (nodes name+, name-, nN)."
+      },
+      "mode": {
+        "type": "string",
+        "description": "'overlap' (default), 'assemble' or 'trim'. (default: \"overlap\")"
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS: only edges between forward vertices are assembled. (default: false)"
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size: the default edge distance is -(k-1); a gap node nN counts n + k - 1 bases. (default: 25)"
+      }
+    },
+    "required": [
+      "adj",
+      "paths"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "description": "Written paths {id, path}, in output order."
+      },
+      "repeatContigs": {
+        "type": "array",
+        "description": "Contigs removed by trim (the -r file), sorted by contig index."
+      },
+      "overlapRounds": {
+        "type": "integer",
+        "description": "Number of 'Found N overlaps' rounds of trim."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The graph that -g writes, in ADJ format (path vertices with summed length / coverage; overlap edges with distance -(overlap length))."
+      }
+    },
+    "required": [
+      "paths",
+      "repeatContigs",
+      "overlapRounds",
+      "graph"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: null input, unknown mode, not an ADJ file, unknown contig name, or a path whose consecutive nodes are not an edge of the graph (the real binary aborts with 'no edge')"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Trim two paths overlapping at contig 1",
+      "input": {
+        "adj": "0 50 100\t; 1+\t; \n1 60 100\t; 2+\t; 0+\n2 70 100\t;\t; 1+\n",
+        "paths": "9\t0+ 1+\n10\t1+ 2+\n",
+        "mode": "trim"
+      }
+    }
+  ]
+}
