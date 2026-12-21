@@ -244,3 +244,8 @@ Class `SequenceAssembler_AdapterTrimmingLinked_Tests` (Unit/Alignment): `TrimAda
 ## R10-WP11 tests (2026-12-15): real bwa aln -q (F902)
 
 `SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.BwaTrim_TrimmedLengths_EqualRealBwaAln` (300 reads x Q 10 / 20 / 30 = 900 trimmed lengths; oracle `tools/review/oracles/B10/bwa_trim_real_oracle.py`, frozen `bwa_trim_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md` (R10-WP11).
+
+## R17-WP6 tests (2026-12-21): real cutadapt 4.4 (F1362-F1365)
+
+`SequenceAssembler_Cutadapt44Real_Tests.TrimAdapters_MatchesRealCutadapt44_On400GeneratedOptionSets` (400 option sets x 12 reads = 4800 reads, sequence + reverse-complement flag + per-round errors / start / stop / adapter number against the real `--info-file`; corpus `cutadapt44_real_adapters.jsonl.gz`) and `TrimReads_MatchesRealCutadapt44_QualityNextSeqPolyAMinLength` (150 x 25 reads; `cutadapt44_real_quality.jsonl.gz`; the only tolerated difference is the documented v4.5 short poly-A tail rule). The k-mer pre-filter is covered by the two reads quoted in the Evidence (`-b` read inside the adapter, `-g X...` 5' insertion) inside the first corpus. Oracle: `tools/review/oracles/B10/cutadapt44_real_oracle.py`. Evidence: `docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md` (R17-WP6 addendum). MCP: `trim_adapters` / `find_adapter_match` option `kmerHeuristic`.
+
