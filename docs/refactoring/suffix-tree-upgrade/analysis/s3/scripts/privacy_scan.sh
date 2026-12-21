@@ -13,8 +13,8 @@ add() { [ -n "${1:-}" ] && pats+=("$1"); return 0; }
 add "$(git config user.name || true)"
 add "$(git config user.email || true)"
 add "$(git remote get-url origin 2>/dev/null | sed -E 's#.*[:/]([^/]+)/[^/]+(\.git)?$#\1#' || true)"
-add "$(basename "$HOME")"
-add "$(whoami)"
+add "/$(basename "$HOME")/"   # the account directory as a PATH (the bare word, "root" for example, is also a tree term)
+add "/home/"
 add "$REPO"
 c1=cla; c2=ude; s1=scratch; s2=pad; t1=tm; t2=p; add "/$t1$t2/$c1$c2"; add "$s1$s2"
 m1=son; m2=net; add "$m1$m2"; o1=op; o2=us; add "$o1$o2"; h1=hai; h2=ku; add "$h1$h2"; f1=fab; f2=le; add "$f1$f2"
