@@ -32,7 +32,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 
 ## To B16 (Phylogenetics / PopGen) — `Phylogenetics/PhylogeneticAnalyzer.cs`
 
-4. **`ParseNewick` rejects interior whitespace.** `PhylogeneticAnalyzer.cs:677` (`ParseNewick`, ~720 first-character check): `"(A:1, (B:2,C:3):1);"` throws `FormatException`; Biopython 1.88 (`Phylo.read(..., "newick")`)
+4. **[DONE 2026-12-21 by B13 itself in B16's file, B13 F52; B16.md "Post-completion changes"]** **`ParseNewick` rejects interior whitespace.** `PhylogeneticAnalyzer.cs:677` (`ParseNewick`, ~720 first-character check): `"(A:1, (B:2,C:3):1);"` throws `FormatException`; Biopython 1.88 (`Phylo.read(..., "newick")`)
    reads it (3 leaves) and the PHYLIP Newick format allows blanks between tokens and multi-line trees. All TargetScan tree files contain blanks/newlines, so callers must strip them first
    (B13 bundles single-line trees to avoid it). Acceptance: whitespace (space/tab/CR/LF) allowed between all tokens (not inside unquoted labels), quoted labels keep their blanks, trees from `Tree.generic.txt` /
    `Tree.bin_*.txt` of TargetScan 7 parse unchanged; tests for each rule + the Biopython oracle on 50 random trees. B13 follow-up: none (its bundled trees stay valid).

@@ -108,7 +108,7 @@ Underscore `_` in unquoted labels is converted to blank (PHYLIP convention).
 
 | Case | Description | Source |
 |------|-------------|--------|
-| Whitespace | Allowed anywhere except in unquoted names/numbers | Wikipedia Notes |
+| Whitespace | Allowed anywhere except in unquoted names/numbers (PHYLIP: blanks, tabs, newlines between tokens; multi-line trees) | Wikipedia Notes; Felsenstein newicktree.html; implemented in `ParseNewick` (B13 F52), oracle Biopython 1.88 |
 | Underscore → blank | Underscore in unquoted string becomes blank | Wikipedia Notes |
 | Single quotes | String can be quoted with single quotes | Wikipedia Notes |
 | Nested comments | Comments in `[]` allowed in some dialects | Wikipedia Notes |
@@ -171,7 +171,7 @@ Based on current implementation (`PhylogeneticAnalyzer.cs`):
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
 | Binary trees only | Wikipedia: `BranchSet → Branch \| Branch "," BranchSet` supports N children | UPGMA/NJ produce bifurcating trees |
-| No quoted names | Olsen: `quoted_label ==> ' string '` | Out of scope |
+| Quoted labels (parse only) | Olsen: `quoted_label ==> ' string '` | Parsed since B13 F52 (`''` = literal quote, inner blanks kept); serializer never quotes |
 | No `[]` comments | Wikipedia Notes: comments in square brackets | Out of scope |
 | No underscore→blank | PHYLIP: underscore convention | Out of scope |
 | F4 precision | Spec imposes no precision limit | Adequate for UPGMA/NJ; ±0.00005 |
