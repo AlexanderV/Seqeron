@@ -254,3 +254,18 @@ Files: `GenomeAnnotator_FickettScore_Tests.cs`, `GenomeAnnotator_CpatCodingProba
 | C-T7 | stop-codon option honoured; table round trip; argument contract | as stated | design |
 
 File: `GenomeAnnotator_CpatTraining_Tests.cs`. MCP (B11 F51, R2-4c): `cpat_train(codingTranscripts[], noncodingTranscripts[], codingCds[], noncodingHexamerSequences[]?, startCodons?, stopCodons?, minOrfLength = 30)` delegates to `BuildHexamerTable` + `Train` + `ToHexamerTable` and returns table lines, coefficients, cutoff, deviance, iterations, converged, Se/Sp and sample counts; `Seqeron.Mcp.Annotation.Tests/CpatTrainTests.cs` (4 cases: equals the library, equals the F42 R glm / CPAT 3.0.5 oracle values, table round trip through `ParseHexamerTable`, stop-codon option). `cpat_coding_probability` still takes a ready model. (This replaces the earlier statement that no MCP tool exists.)
+
+### 8.4 Built-in clean-room human model — `CpatModel.BuiltIn`, `BuiltInNames`, `ToModelText`, `ParseModel` (F66)
+
+| ID | Test | Expected | Evidence |
+|---|---|---|---|
+| C-B1 | coefficients and cutoff of `BuiltIn("human")` | R `make_logitModel` glm on the same training set (1e-9..1e-12); TG-ROC 0.389663335297573 (Python over R `predict`) | R / Python |
+| C-B2 | tables: 4,096 rows, sums 1, spot cells | `make_hexamer_tab` output | CPAT |
+| C-B3 | 8 held-out transcripts + 1 no-ORF | `cpat` CLI with the model's table and an R-fitted logit: ORF strand/frame/start/end/length exact, Fickett/Hexamer 1e-12, probability 1e-11 | `cpat` |
+| C-B4 | name case-insensitive / trimmed; unknown / null name | `ArgumentException` listing names / `ArgumentNullException` | design |
+| C-B5 | `ToModelText` -> `ParseModel` round trip; small model; malformed input | exact doubles; `FormatException` | design |
+| C-B6 | MCP `cpat_coding_probability(builtInModel)` | same best ORF/probability; both / neither / missing value -> `ArgumentException` | wrapper delegates |
+| C-B7 | `FitLogisticRegressionIrls` with |eta| > 30 iterates (`StatisticsHelper_LogisticIrls_Tests`) | R glm: 10 iterations, deviance 1067.321389491201 | R |
+
+Files: `GenomeAnnotator_CpatBuiltInModel_Tests.cs`, `CodingPotentialTests.cs` (MCP), `StatisticsHelper_LogisticIrls_Tests.cs`.
+

@@ -38,6 +38,46 @@ public class StatisticsHelper_LogisticIrls_Tests
     }
 
     [Test]
+    public void FitLogisticRegressionIrls_LargeEta_UsesRMuEtaEpsilon()
+    {
+        // 3000 CPAT feature rows (Label ~ mRNA + ORF + Fickett + Hexamer; GENCODE v50, see Evidence) on which iterates reach |eta| > 30,
+        // where R logit_mu_eta returns DBL_EPSILON (not e^-|eta|/(1+e^-|eta|)^2). R 4.x glm(): 10 iterations, converged,
+        // deviance 1067.321389491201. The old max(..., eps) form did not converge in 25 iterations (deviance 36259.9).
+        var rows = LoadFixture();
+        var x = new double[rows.Count, 5];
+        var y = new double[rows.Count];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            x[i, 0] = 1;
+            for (int j = 0; j < 4; j++) x[i, j + 1] = rows[i][j];
+            y[i] = rows[i][4];
+        }
+
+        var fit = StatisticsHelper.FitLogisticRegressionIrls(x, y);
+        Assert.That(fit.Iterations, Is.EqualTo(10));
+        Assert.That(fit.Converged, Is.True);
+        Assert.That(fit.Deviance, Is.EqualTo(1067.321389491201).Within(1e-8));
+        Assert.That(fit.Coefficients[0], Is.EqualTo(-5.31813078914551606857).Within(1e-8));
+        Assert.That(fit.Coefficients[1], Is.EqualTo(-0.00016111010257475696).Within(1e-11));
+        Assert.That(fit.Coefficients[2], Is.EqualTo(0.00667742280028631001).Within(1e-10));
+        Assert.That(fit.Coefficients[3], Is.EqualTo(1.84291039161759329090).Within(1e-8));
+        Assert.That(fit.Coefficients[4], Is.EqualTo(5.22704974602043748177).Within(1e-8));
+    }
+
+    private static List<double[]> LoadFixture()
+    {
+        var asm = typeof(StatisticsHelper_LogisticIrls_Tests).Assembly;
+        using Stream stream = asm.GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Cpat.irls_large_eta_fixture.tsv")!;
+        using var reader = new StreamReader(stream);
+        var rows = new List<double[]>();
+        reader.ReadLine(); // header: mRNA ORF Fickett Hexamer Label
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+            rows.Add(line.Split('\t').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+        return rows;
+    }
+
+    [Test]
     public void FitLogisticRegressionIrls_MaxIterations_MatchesRGlmMaxit()
     {
         // R glm.control(maxit = 2): not converged after 2 iterations, with these intermediate iterates.

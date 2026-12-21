@@ -528,6 +528,8 @@ public static partial class GenomeAnnotator
         int translationTable = 11)
     {
         ProdigalEngine.CodonRules.For(translationTable);
+        if (startSelection == StartSelection.Metagenomic)
+            return PredictGenesMetagenomic(dnaSequence, prefix).Genes;
         if (startSelection == StartSelection.ProdigalDynamicProgramming)
             return PredictGenesProdigalDp(dnaSequence, prefix, model, translationTable);
 
@@ -569,7 +571,7 @@ public static partial class GenomeAnnotator
     {
         var list = RequireRecords(records);
         ProdigalEngine.CodonRules.For(translationTable);
-        if (startSelection != StartSelection.LongestOrf)
+        if (startSelection is not (StartSelection.LongestOrf or StartSelection.Metagenomic))
             model = ProdigalEngine.ResolveRecordModel(list, model, translationTable);
         return PredictRecords(list, minOrfLength, prefix, startSelection, model, translationTable);
     }
@@ -606,9 +608,15 @@ public static partial class GenomeAnnotator
         return best ?? group.MaxBy(o => o.End - o.Start);
     }
 
-    private static IEnumerable<GeneAnnotation> PredictGenesProdigalDp(string dnaSequence, string prefix, RbsModel? model, int translationTable)
+    private static IEnumerable<GeneAnnotation> PredictGenesProdigalDp(string dnaSequence, string prefix, RbsModel? model, int translationTable) =>
+        EmitDpGenes(ProdigalEngine.RunDp(dnaSequence, model, translationTable), dnaSequence, prefix, translationTable, partialAndModel: null);
+
+    /// <summary>
+    /// Converts Prodigal gene-model genes to annotations. <paramref name="partialAndModel"/> (metagenomic mode) adds the
+    /// <c>partial</c> (left/right end incomplete, Prodigal "&lt;" / "&gt;") and <c>model</c> attributes; null leaves the attribute set unchanged.
+    /// </summary>
+    private static IEnumerable<GeneAnnotation> EmitDpGenes(IEnumerable<ProdigalEngine.DpGene> genes, string dnaSequence, string prefix, int translationTable, string? partialAndModel)
     {
-        var genes = ProdigalEngine.RunDp(dnaSequence, model, translationTable);
         var rules = ProdigalEngine.CodonRules.For(translationTable);
         var code = rules.Code;
         int geneCount = 0;
@@ -620,6 +628,21 @@ public static partial class GenomeAnnotator
             // An initiating codon is translated as Met (Prodigal / getorf convention, as in FindOrfs).
             string protein = 'M' + Translator.Translate(cds, code, 0, false, false).Sequence[1..];
             if (protein[^1] != '*' && rules.IsStopCodon(cds[^3..])) protein = protein[..^1] + '*';
+            var attributes = new Dictionary<string, string>
+            {
+                ["protein_length"] = protein.TrimEnd('*').Length.ToString(),
+                ["translation"] = protein,
+                ["start_codon"] = cds[..3],
+                ["cscore"] = g.Cscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                ["sscore"] = g.Sscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                ["rbs_bin"] = g.RbsBin.ToString(),
+            };
+            if (partialAndModel is not null)
+            {
+                attributes["partial"] = (g.LeftPartial ? "1" : "0") + (g.RightPartial ? "1" : "0");
+                attributes["model"] = partialAndModel;
+            }
+
             yield return new GeneAnnotation(
                 GeneId: $"{prefix}_{geneCount:D4}",
                 Start: g.Start,
@@ -627,15 +650,7 @@ public static partial class GenomeAnnotator
                 Strand: g.Strand,
                 Type: "CDS",
                 Product: "hypothetical protein",
-                Attributes: new Dictionary<string, string>
-                {
-                    ["protein_length"] = protein.TrimEnd('*').Length.ToString(),
-                    ["translation"] = protein,
-                    ["start_codon"] = cds[..3],
-                    ["cscore"] = g.Cscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-                    ["sscore"] = g.Sscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-                    ["rbs_bin"] = g.RbsBin.ToString(),
-                });
+                Attributes: attributes);
         }
     }
 
@@ -1491,9 +1506,10 @@ public static partial class GenomeAnnotator
     /// </summary>
     /// <remarks>
     /// CPAT's prebuilt Human/Mouse/Fly/Zebrafish tables and models are distributed under the GNU
-    /// GPL (CPAT <c>LICENSE.txt</c>) and are therefore not bundled with this MIT library; load
-    /// them with <see cref="ParseHexamerTable"/> and the coefficients printed by
-    /// <c>coef(mylogit)</c> (the Human values are listed in the ANNOT-CODING-001 Evidence).
+    /// GPL (CPAT <c>LICENSE.txt</c>) and are therefore not bundled with this MIT library. The library
+    /// ships its own clean-room model instead (<see cref="BuiltIn"/>), trained with <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
+    /// on openly licensed data; CPAT's own tables can still be loaded with <see cref="ParseHexamerTable"/> and the
+    /// coefficients printed by <c>coef(mylogit)</c> (the Human values are listed in the ANNOT-CODING-001 Evidence).
     /// </remarks>
     public sealed class CpatModel
     {
@@ -1605,6 +1621,91 @@ public static partial class GenomeAnnotator
             foreach (string kmer in CodingHexamerFrequencies.Keys.Where(NoncodingHexamerFrequencies.ContainsKey).OrderBy(k => k, StringComparer.Ordinal))
                 lines.Add($"{kmer}\t{PythonFloat(CodingHexamerFrequencies[kmer])}\t{PythonFloat(NoncodingHexamerFrequencies[kmer])}");
             return lines;
+        }
+
+        private const string ModelResourcePrefix = "Seqeron.Genomics.Annotation.Data.cpat_";
+        private const string ModelResourceSuffix = "_model.txt";
+
+        /// <summary>Names accepted by <see cref="BuiltIn"/> (models trained by this library on openly licensed data).</summary>
+        public static IReadOnlyList<string> BuiltInNames { get; } = Array.AsReadOnly(new[] { "human" });
+
+        /// <summary>
+        /// Loads a built-in CPAT model by name (case-insensitive): <c>human</c>, trained by <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
+        /// on GENCODE v50 human protein-coding and lncRNA transcripts (open access). The model is clean-room: it contains none of
+        /// the GPL CPAT prebuilt tables; provenance, licence, sizes and held-out accuracy are in <c>Data/cpat_human_model.LICENSE.md</c>.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is not one of <see cref="BuiltInNames"/>.</exception>
+        public static CpatModel BuiltIn(string name)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            string key = BuiltInNames.FirstOrDefault(n => string.Equals(n, name.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"Unknown CPAT built-in model '{name}'; available: {string.Join(", ", BuiltInNames)}.", nameof(name));
+            string resource = ModelResourcePrefix + key + ModelResourceSuffix;
+            using Stream stream = typeof(CpatModel).Assembly.GetManifestResourceStream(resource)
+                ?? throw new InvalidOperationException($"Embedded CPAT model '{resource}' was not found.");
+            using var reader = new StreamReader(stream);
+            var lines = new List<string>();
+            string? line;
+            while ((line = reader.ReadLine()) is not null) lines.Add(line);
+            return ParseModel(lines);
+        }
+
+        private static readonly string[] ModelCoefficientNames = { "intercept", "mrna_length", "orf_length", "fickett", "hexamer", "cutoff" };
+
+        /// <summary>
+        /// Writes the whole model (coefficients, cutoff and the <see cref="ToHexamerTable"/> rows) in the text format
+        /// <see cref="ParseModel"/> reads: <c>#</c> comment lines, <c>@coefficients</c> (name TAB value, shortest round-trip),
+        /// then <c>@hexamers</c> followed by the CPAT hexamer-table rows.
+        /// </summary>
+        public IReadOnlyList<string> ToModelText()
+        {
+            double[] values = { Intercept, MrnaLengthCoefficient, OrfLengthCoefficient, FickettCoefficient, HexamerCoefficient, CodingProbabilityCutoff };
+            var lines = new List<string> { "@coefficients" };
+            for (int i = 0; i < values.Length; i++) lines.Add($"{ModelCoefficientNames[i]}\t{PythonFloat(values[i])}");
+            lines.Add("@hexamers");
+            lines.AddRange(ToHexamerTable());
+            return lines;
+        }
+
+        /// <summary>Parses the <see cref="ToModelText"/> format (blank and <c>#</c> lines skipped).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+        /// <exception cref="FormatException">A section or coefficient is missing, repeated or malformed.</exception>
+        public static CpatModel ParseModel(IEnumerable<string> lines)
+        {
+            ArgumentNullException.ThrowIfNull(lines);
+            var coefficients = new Dictionary<string, double>(StringComparer.Ordinal);
+            var hexamerLines = new List<string>();
+            string? section = null;
+            foreach (string raw in lines)
+            {
+                string line = raw.TrimEnd();
+                if (line.Length == 0 || line[0] == '#') continue;
+                if (line[0] == '@')
+                {
+                    section = line.Substring(1).Trim();
+                    if (section != "coefficients" && section != "hexamers")
+                        throw new FormatException($"Unknown CPAT model section '{section}'.");
+                    continue;
+                }
+
+                if (section == "coefficients")
+                {
+                    string[] parts = line.Split('\t');
+                    if (parts.Length != 2 || !ModelCoefficientNames.Contains(parts[0]) || coefficients.ContainsKey(parts[0]))
+                        throw new FormatException($"Bad CPAT model coefficient row '{line}'.");
+                    coefficients[parts[0]] = double.Parse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                else if (section == "hexamers") hexamerLines.Add(line);
+                else throw new FormatException("CPAT model row before a section header.");
+            }
+
+            foreach (string name in ModelCoefficientNames)
+                if (!coefficients.ContainsKey(name)) throw new FormatException($"CPAT model has no '{name}' coefficient.");
+            if (hexamerLines.Count == 0) throw new FormatException("CPAT model has no hexamer rows.");
+
+            var (coding, noncoding) = ParseHexamerTable(hexamerLines);
+            return new CpatModel(coding, noncoding, coefficients["intercept"], coefficients["mrna_length"], coefficients["orf_length"],
+                coefficients["fickett"], coefficients["hexamer"], coefficients["cutoff"]);
         }
 
         private static string PythonFloat(double value)

@@ -126,7 +126,7 @@ Implements `FrameKmer.kmer_ratio` frame-0 path verbatim [2]. The `coding == 0 &&
 
 **Intentionally simplified:** none.
 
-**Not bundled (licence):** CPAT's prebuilt organism hexamer tables / logit models are GNU GPL v2+ (CPAT `LICENSE.txt`) and cannot be shipped in this MIT library; load them with `CpatModel.ParseHexamerTable` and the coefficients listed in the Evidence (§10).
+**Not bundled (licence):** CPAT's prebuilt organism hexamer tables / logit models are GNU GPL v2+ (CPAT `LICENSE.txt`) and cannot be shipped in this MIT library. The library instead ships its own clean-room human model (`CpatModel.BuiltIn("human")`, trained by `CpatModel.Train` on GENCODE v50, held-out AUC 0.9849 vs CPAT 0.9851; Evidence F66); CPAT's tables can still be loaded with `CpatModel.ParseHexamerTable` and the coefficients listed in the Evidence (§10).
 
 ### 5.4 Deviations and Assumptions
 
@@ -215,6 +215,6 @@ Cpat)`, `CalculateCodingPotential(orf, coding, noncoding)`. (3) Probability `1/(
 Start > End. The CPAT ORF scanner differs from `FindOrfs` (which reports every nested ATG/GTG/TTG start and only
 stop-terminated ORFs), so it is a separate private scanner; reverse complement uses the canonical
 `DnaSequence.GetReverseComplementString`. Model tables are user-supplied (`CpatModel.ParseHexamerTable` reads CPAT's
-`*_Hexamer.tsv`); CPAT's prebuilt models are GPL and not bundled. Cross-checked against the `cpat` CLI on 8 000 human test
+`*_Hexamer.tsv`); CPAT's prebuilt models are GPL and not bundled; `CpatModel.BuiltIn("human")` loads the library's own model (trained on GENCODE v50, cutoff 0.38966, `ToModelText`/`ParseModel` text format; provenance in `Data/cpat_human_model.LICENSE.md`). Cross-checked against the `cpat` CLI on 8 000 human test
 transcripts (all ORF rows and best ORFs identical, probability rel. diff ≤ 9.3e-14) — Evidence.
 

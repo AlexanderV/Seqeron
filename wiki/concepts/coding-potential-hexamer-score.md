@@ -11,7 +11,7 @@ sources:
   - docs/Validation/review-2026-09/B11.md
 source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-09
-updated: 2026-11-25
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
@@ -24,6 +24,7 @@ graph:
 
 # Coding potential (CPAT hexamer usage-bias score)
 
+> **Updated 2026-12-21 (B11 F66).** Built-in clean-room human CPAT model `CpatModel.BuiltIn("human")` (trained by `CpatModel.Train` on GENCODE v50, open access; MCP `cpat_coding_probability.builtInModel`): held-out AUC 0.9849 vs CPAT Human 0.9851, cutoff 0.38966 derived from our training data; the GPL CPAT tables stay unbundled (oracle only). Training on real data exposed and fixed an IRLS `logit_mu_eta` defect (|eta| > 30 uses DBL_EPSILON as R) in `StatisticsHelper.FitLogisticRegressionIrls`.
 > **Updated 2026-11-25 (B11 F11–F13, F42).** No scorable hexamer → score `−1` (CPAT's sentinel, not 0). Added: Fickett TESTCODE (1982 and CPAT tables; MCP `fickett_score`, `fickett_scan` = EMBOSS tcode window scan) and the full CPAT coding probability (ORF finder + logistic model; MCP `cpat_coding_probability`), plus `CpatModel.Train` (Wang 2013 hexamer table + logit fit). CPAT's prebuilt tables are GPL and not bundled. MCP `cpat_train` exposes the training (F51, `BuildHexamerTable` + `Train` + `ToHexamerTable`); the IRLS logistic fit and hexamer counting now call `StatisticsHelper.SolveSymmetricPositiveDefinite` / `KmerAnalyzer.CountKmers` with the F42 oracle unchanged (F46).
 
 

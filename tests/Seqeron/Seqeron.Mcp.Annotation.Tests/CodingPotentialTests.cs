@@ -103,6 +103,40 @@ public class CodingPotentialTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FickettScan(seq, windowSize: 100));
     }
 
+    // GENCODE v50 held-out transcript ENST00000646158.1 (501 nt); CPAT 3.0.5 cpat CLI with the hexamer table of the built-in model and an
+    // R make_logitModel glm of the same training set: best ORF + 1..501 (501 nt), Fickett 1.1654, Hexamer 0.26273384059353, probability 0.813600835423126.
+    private const string BuiltInOracleTranscript =
+        "ATGCACGGAGCCCCCCGGCTGACCTTTCCCTGTGCCAGTGAGTACCTGTGGCATGCAAGGGAGAAAGCCTATCAGGACCACAGGAGAAAGGTCCAGAGCGCCCAGCCGCTGGTAGACACCCGCGCCCCGCTGACGTTCCGCCATCTCCACCTGAAACTCAAGAGGCTGAAGCTGGAGGAGGAACGGCTCTCCGTCATCGAGAGGGACAACCGCCTGCTCCTGGAGAAGGTGGCCTCTGTCATGAGGACCAGGGGACAGACTGACAGCAAAAACAACTCCAAGCACAGGAGTCTGCACAGGGGGAAGAGAGAACAGGAACTTCGCAGAGTGCGGAAGAAAACACGGCCATTCTGGAAGGAATCACACACTCAGAACCATGGTATGGAGCTCAAAGGTGGTGTGAAGACTGGGGCAGGGCTGAGAAGTCCCGGGTGCTGGTGTGGAATCTCCCTGGAGACAGCAGATACGCCTAGCAAAAAGCAGGAAGTGAAACTGGATTAG";
+
+    [Test]
+    public void CpatCodingProbability_BuiltInModel_DelegatesToLibraryModel()
+    {
+        var r = AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, builtInModel: "human");
+        var best = r.Candidates[r.BestIndex];
+        Assert.Multiple(() =>
+        {
+            Assert.That((best.Strand, best.Frame, best.Start, best.End, best.OrfLength), Is.EqualTo(("+", 1, 1, 501, 501)));
+            Assert.That(best.FickettScore, Is.EqualTo(1.1654).Within(1e-12));
+            Assert.That(best.HexamerScore, Is.EqualTo(0.26273384059353).Within(1e-12));
+            Assert.That(best.CodingProbability, Is.EqualTo(0.813600835423126).Within(1e-11));
+            Assert.That(best.IsCoding, Is.True, "cutoff 0.38966");
+        });
+        var library = Seqeron.Genomics.Annotation.GenomeAnnotator.PredictCodingProbabilityWithBest(
+            BuiltInOracleTranscript, Seqeron.Genomics.Annotation.GenomeAnnotator.CpatModel.BuiltIn("human"));
+        Assert.That(best.CodingProbability, Is.EqualTo(library.Candidates[library.BestIndex].CodingProbability));
+    }
+
+    [Test]
+    public void CpatCodingProbability_BuiltInModel_ArgumentContract()
+    {
+        var table = new Dictionary<string, double> { ["AAAAAA"] = 1 };
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, builtInModel: "mouse"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, intercept: 1, builtInModel: "human"));   // both
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript));                                         // neither
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, table, table, 0, 0, 0, 0, 0));          // cutoff missing
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability("", builtInModel: "human"));
+    }
+
     [Test]
     public void CpatCodingProbability_DelegatesAndReportsBest()
     {

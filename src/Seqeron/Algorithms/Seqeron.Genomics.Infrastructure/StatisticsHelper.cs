@@ -452,7 +452,7 @@ namespace Seqeron.Genomics.Infrastructure
         /// Binary logistic regression (logit link, unit weights) by iteratively reweighted least squares, a port of
         /// R <c>glm.fit(family = binomial(link = "logit"))</c>: start <c>mustart = (y + 0.5)/2</c>, <c>eta = logit(mu)</c>;
         /// each iteration forms <c>z = eta + (y − mu)/mu.eta</c>, <c>w = mu.eta²/(mu(1 − mu))</c> with
-        /// <c>mu.eta = max(e^−|η|/(1 + e^−|η|)², DBL_EPSILON)</c>, solves the weighted least squares <c>z ~ X</c>, sets
+        /// <c>mu.eta = e^−|η|/(1 + e^−|η|)²</c> (DBL_EPSILON when |η| &gt; 30, R <c>logit_mu_eta</c>), solves the weighted least squares <c>z ~ X</c>, sets
         /// <c>eta = Xβ</c>, <c>mu = </c> R <c>logit_linkinv</c> (η clamped at ±30 to ε/(1+ε) and 1/(1+ε)), and computes
         /// <c>dev = Σ −2·ln(mu or 1 − mu)</c>; stops when <c>|dev − devold|/(|dev| + 0.1) &lt; epsilon</c> (R: 1e−8) or
         /// after <c>maxIterations</c> (R: 25). The weighted least squares uses column-scaled normal equations solved by
@@ -495,8 +495,9 @@ namespace Seqeron.Genomics.Infrastructure
                 var w = new double[n];
                 for (int i = 0; i < n; i++)
                 {
+                    // R logit_mu_eta (family.c): DBL_EPSILON for |eta| > 30, else e^eta/(1+e^eta)^2.
                     double t = Math.Exp(-Math.Abs(eta[i]));
-                    double muEta = Math.Max(t / ((1 + t) * (1 + t)), DblEpsilon);
+                    double muEta = Math.Abs(eta[i]) > 30 ? DblEpsilon : t / ((1 + t) * (1 + t));
                     double variance = mu[i] * (1 - mu[i]);
                     z[i] = eta[i] + (y[i] - mu[i]) / muEta;
                     w[i] = muEta * muEta / variance;

@@ -19,14 +19,14 @@ Finds CPAT ORF candidates (start ATG, stops TAG/TAA/TGA by default; ORF length i
 kept), scores each with transcript length, ORF length, Fickett TESTCODE (CPAT table set) and hexamer score, and returns
 the logistic probability `1/(1+e^-η)`, η = intercept + Σ coefficient·feature. `isCoding` = probability ≥ cutoff.
 `bestIndex` points at the highest-probability candidate (or the longest with `bestByLength`), -1 when none.
-The model (hexamer tables + coefficients) is supplied by the caller: CPAT's prebuilt models are GPL and not bundled.
+The model is either the built-in clean-room human model (`builtInModel: "human"`, trained by this library on GENCODE v50, cutoff 0.38966; held-out AUC 0.9849 vs CPAT 0.9851) or supplied by the caller (hexamer tables + coefficients): CPAT's prebuilt models are GPL and not bundled.
 CPAT Human: intercept −7.8284881840360567, mRNA −5.4831277888113823e-05, ORF 0.011187815405519514,
 Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364 (tables: CPAT `Human_Hexamer.tsv`).
 Coordinates follow CPAT: 1-based; antisense ORFs have `start > end`.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L1927](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1927) — `PredictCodingProbability`
+- Source: [GenomeAnnotator.cs#L2028](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2028) — `PredictCodingProbability`
 - Algorithm: [Coding_Potential_Calculation.md §10](../../../algorithms/Extended_Annotation/Coding_Potential_Calculation.md)
 
 ## Input Schema
@@ -34,9 +34,10 @@ Coordinates follow CPAT: 1-based; antisense ORFs have `start > end`.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | Transcript DNA |
-| `codingHexamerFrequencies` / `noncodingHexamerFrequencies` | object | Yes | 6-mer → frequency |
-| `intercept`, `mrnaLengthCoefficient`, `orfLengthCoefficient`, `fickettCoefficient`, `hexamerCoefficient` | number | Yes | `coef(mylogit)` |
-| `codingProbabilityCutoff` | number | Yes | in [0, 1] |
+| `builtInModel` | string | No | built-in model name (`human`, case-insensitive); replaces all nine model values below (giving both is an error) |
+| `codingHexamerFrequencies` / `noncodingHexamerFrequencies` | object | Yes unless `builtInModel` | 6-mer → frequency |
+| `intercept`, `mrnaLengthCoefficient`, `orfLengthCoefficient`, `fickettCoefficient`, `hexamerCoefficient` | number | Yes unless `builtInModel` | `coef(mylogit)` |
+| `codingProbabilityCutoff` | number | Yes unless `builtInModel` | in [0, 1] |
 | `searchAntisense` | boolean | No | default false |
 | `topOrfCount` | integer | No | default 5 |
 | `minOrfLength` | integer | No | default 75 |
@@ -55,7 +56,7 @@ Coordinates follow CPAT: 1-based; antisense ORFs have `start > end`.
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
-| 1001 | invalid coefficients / cutoff / options |
+| 1001 | invalid coefficients / cutoff / options; unknown `builtInModel`; `builtInModel` together with explicit model values, or neither / an incomplete explicit model |
 
 ## See Also
 

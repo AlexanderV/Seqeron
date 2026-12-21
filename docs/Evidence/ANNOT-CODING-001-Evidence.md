@@ -211,7 +211,7 @@
 
 (Cutoff files pair Human 0.364, Mouse 0.44, fly 0.39, zebrafish 0.381.) The prebuilt hexamer tables are **not bundled**: CPAT's
 `LICENSE.txt` is GNU GPL v2+ (the `pyproject.toml` classifier says MIT — conflicting; the licence file governs), and this library
-is MIT — the same reason B04 does not ship TRF's AGPL table. Users load them with `CpatModel.ParseHexamerTable`.
+is MIT — the same reason B04 does not ship TRF's AGPL table. Users load them with `CpatModel.ParseHexamerTable`. (Superseded for the Human case by the clean-room built-in model, F66 below: the library now ships its own model trained on open data and uses CPAT only as an oracle.)
 
 ### Oracle cross-check (Stage B)
 
@@ -256,3 +256,40 @@ The IRLS follows `glm.fit` (start mu = (y + 0.5)/2, eta = logit(mu), R `logit_li
 ## MCP exposure of the training procedure (B11 F51, R2-4c, 2026-12)
 
 `cpat_train` (MCP annotation server) delegates to `CpatModel.BuildHexamerTable` + `Train` + `ToHexamerTable`; no new numerical claim - its test reproduces the F42 R `glm` / CPAT 3.0.5 oracle values on the embedded synthetic sets (intercept -4.5133790317038329, deviance 17.373176228178064, 6 iterations, cutoff 0.64722981501159438).
+
+
+## Built-in clean-room human model (B11 F66, 2026-12-21)
+
+Owner decision: replace the BLOCKED prebuilt GPL tables by a model **trained by the library** (`CpatModel.Train`, F42/F57) on openly licensed data, compared with CPAT only as a test oracle.
+Data: GENCODE human release 50 (open access; sha256, URLs, licence statement and attribution in `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/Data/cpat_human_model.LICENSE.md`),
+fetched with User-Agent `Seqeron-review/1.0`. Scripts: `docs/Evidence/ANNOT-CODING-001/cpat_prepare.py` (selection + gene-level split), `cpat_driver/` (train / score),
+`cpat_compare.py` (held-out comparison); reports `cpat_prepare_report.json`, `cpat_train_report.json`, `cpat_compare.json`.
+
+Data selection: 348,035 of 382,428 protein-coding transcripts have a complete annotated CDS (ATG ... stop, length % 3 = 0, no internal stop); one transcript per gene (longest CDS) -> 22,613 coding genes;
+197,195 lncRNA transcripts, one per gene (longest) -> 37,560 genes. Gene-level hash split (first 4 bytes of sha256(salt + gene id) % 5 = 0 held out): train 18,079 coding genes + 18,079 lncRNA transcripts (equal class sizes as CPAT; subsampled by sha256 order),
+held-out 4,534 coding + 7,437 lncRNA genes, no isoform family on both sides.
+
+**Defect found by training on real data (fixed, F66).** `StatisticsHelper.FitLogisticRegressionIrls` (F57) stopped at the 25-iteration limit without converging on the 35,948-row training matrix (deviance 13,389.8)
+while R `glm` converged in 9 iterations (11,640.3). Cause: for |eta| > 30 R's C `logit_mu_eta` returns DBL_EPSILON, but the port used `max(e^-|eta|/(1+e^-|eta|)^2, eps)` (9.4e-14 at |eta| = 30 .. 36), which makes the weights differ whenever an iterate leaves ±30
+(the CPAT mRNA-length feature reaches 1e5 nt). Fixed to R's rule. After the fix: intercept -5.9732411696002465 vs R -5.9732411696001435, deviance 11640.297297290728 vs 11640.3 (R prints 6 digits), 9 iterations, converged; hexamer tables byte-identical to `make_hexamer_tab`.
+Regression test: 3,000 training feature rows (`TestData/Cpat/irls_large_eta_fixture.tsv`), R `glm`: 10 iterations, deviance 1067.321389491201, coefficients to 1e-8; the old formula did not converge (deviance 36,259.9).
+
+Model: intercept -5.9732411696002465, mRNA -9.889567490563859e-05, ORF 0.006905388641431353, Fickett 2.272432625259244, hexamer 5.284719547189085;
+cutoff (TG-ROC on the training probabilities, derived by us) **0.38966** (training sensitivity 0.94856, specificity 0.94857; independent Python TG-ROC over R `predict()` output: 0.389663335297573).
+
+### Held-out comparison with CPAT 3.0.5 (oracle only, nothing copied)
+
+Held-out set: 4,534 coding + 7,437 lncRNA transcripts; the CPAT Human model (`Human_Hexamer.tsv` + `Human_logitModel.RData`, run through the `cpat` CLI) and the built-in model score the best ORF (CPAT defaults); 439 transcripts without an ORF > 75 nt in both tools are scored 0.
+
+| Quantity | CPAT Human 3.0.5 | Built-in human (F66) |
+|---|---|---|
+| AUC (best-ORF probability) | 0.98509 | 0.98490 (difference -0.00019, paired bootstrap 95% CI -0.00049..+0.00011, 2,000 resamples, seed 20261221) |
+| Cutoff | 0.364 (CPAT docs, TG-ROC on CPAT's training data) | 0.38966 (TG-ROC on our training data) |
+| Sensitivity / specificity at own cutoff | 0.979 / 0.892 | 0.952 / 0.946 |
+| Accuracy at own cutoff | 0.9249 | 0.9485 |
+| Spearman / Pearson between the two probabilities (11,532 with an ORF in both) | 0.9957 / 0.9823 | |
+| Call agreement | 95.6% at each own cutoff; 95.9% when both use 0.364 | |
+
+Success criterion (owner): AUC within 0.01 of CPAT and a data-derived cutoff: **met** (0.0002). Honest caveats: (1) CPAT's training transcripts are not published; if they overlap GENCODE v50 genes CPAT's AUC is optimistic, ours is clean by construction; (2) the human model is human-only (mouse/fly/zebrafish: not shipped, `BuiltInNames` = human);
+(3) GENCODE lncRNA contains transcripts later reclassified, so the labels are annotation labels, not ground truth.
+Unit oracle (`GenomeAnnotator_CpatBuiltInModel_Tests`): 8 held-out transcripts + 1 without ORF run through `cpat` with our hexamer table and an R `make_logitModel` fit of the same training set (strand/frame/start/end/length exact, Fickett/Hexamer 1e-12, probability 1e-11).

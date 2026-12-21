@@ -1,0 +1,40 @@
+{
+ "held_out_mod": 5,
+ "input_sha256": {
+  "gencode.v50.lncRNA_transcripts.fa.gz": "0f49f602b9536a15beb9a159cd5b947468872e10944fb689e378ea458ef0e027",
+  "gencode.v50.pc_transcripts.fa.gz": "ed3bcd295a39e97f22a5f2b200d6c46c54ca95c3739b614c06ebde7575e316a1"
+ },
+ "lnc_bad_chars": 0,
+ "lnc_records": 197195,
+ "outputs": {
+  "test_coding_mrna": {
+   "bytes": 16192346,
+   "records": 4534,
+   "sha256": "90e60b440b21efe9135a2e1d717c242436ce1152a8ed956ad5d67a8c4eb1d86b"
+  },
+  "test_noncoding": {
+   "bytes": 10095828,
+   "records": 7437,
+   "sha256": "7208dc1b7c536bf1792e06b6ea81c439e652f7f99ff9840c0eeeb8d603fce87a"
+  },
+  "train_coding_cds": {
+   "bytes": 31968132,
+   "records": 18079,
+   "sha256": "88412ca6827ebc334218dde9c943e8efeec517e59f7acc0f29fed97610dfebf1"
+  },
+  "train_coding_mrna": {
+   "bytes": 64506058,
+   "records": 18079,
+   "sha256": "dbefce9ca3fd91d3f6ead5459d7627f3a4e6e346c9703e20d8dd118d4e72e193"
+  },
+  "train_noncoding": {
+   "bytes": 23733496,
+   "records": 18079,
+   "sha256": "684edc56070c5271d631d8d70bca455a660dfdd5ec27574e52603110ff1f4436"
+  }
+ },
+ "pc_complete_cds": 348035,
+ "pc_records": 382428,
+ "salt": "seqeron-cpat-human-v1:",
+ "train_noncoding_before_subsample": 30123
+}

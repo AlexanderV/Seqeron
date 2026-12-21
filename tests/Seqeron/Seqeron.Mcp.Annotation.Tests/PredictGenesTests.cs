@@ -127,4 +127,44 @@ public class PredictGenesTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.PredictGenes(CreateMinimalOrf(100), minOrfLength: 50,
             startSelection: "ProdigalDynamicProgramming", additionalRecords: new[] { CreateMinimalOrf(100) }));
     }
+
+    // Seeded coding-like contig: 12 ORFs of 120 codons (ATG + 118 sense codons from a fixed GC-balanced codon pool + TAA) separated by short spacers.
+    private static string MetaContig()
+    {
+        string[] pool = { "GCT", "GAA", "AAA", "CTG", "GGT", "ATT", "GTT", "ACC", "CAG", "GAT", "CGT", "AAC", "TTC", "TCT", "CCG", "GAC" };
+        var rng = new Random(20261221);
+        var sb = new System.Text.StringBuilder();
+        for (int g = 0; g < 12; g++)
+        {
+            sb.Append("TTGACATTATAAGGAGGAAC");
+            sb.Append("ATG");
+            for (int i = 0; i < 118; i++) sb.Append(pool[rng.Next(pool.Length)]);
+            sb.Append("TAA");
+        }
+        return sb.ToString();
+    }
+
+    [Test]
+    public void PredictGenes_Metagenomic_DelegatesToLibraryMetagenomicProcedure()
+    {
+        string seq = MetaContig();
+        var viaTool = AnnotationTools.PredictGenes(seq, startSelection: "Metagenomic");
+        var library = GenomeAnnotator.PredictGenesMetagenomic(seq).Genes;
+        Assert.That(viaTool.Genes.Select(g => (g.Start, g.End, g.Strand)), Is.EqualTo(library.Select(g => (g.Start, g.End, g.Strand))));
+        Assert.That(viaTool.Genes, Is.Not.Empty);
+        Assert.That(viaTool.Genes.All(g => g.Attributes.ContainsKey("partial") && g.Attributes.ContainsKey("model")), Is.True);
+        // translationTable is ignored (the model's table applies), no training on the input: short input is fine
+        Assert.That(AnnotationTools.PredictGenes(seq, startSelection: "metagenomic", translationTable: 4).Genes.Count, Is.EqualTo(viaTool.Genes.Count));
+    }
+
+    [Test]
+    public void PredictGenes_Metagenomic_AdditionalRecords_ArePredictedIndependently()
+    {
+        string a = MetaContig(), b = MetaContig().Substring(0, 1800);
+        var result = AnnotationTools.PredictGenes(a, startSelection: "Metagenomic", additionalRecords: new[] { b });
+        var first = GenomeAnnotator.PredictGenesMetagenomic(a).Genes;
+        var second = GenomeAnnotator.PredictGenesMetagenomic(b).Genes;
+        Assert.That(result.RecordIndices, Is.EqualTo(Enumerable.Repeat(0, first.Count).Concat(Enumerable.Repeat(1, second.Count))));
+        Assert.That(result.Genes.Select(g => (g.Start, g.End)), Is.EqualTo(first.Concat(second).Select(g => (g.Start, g.End))));
+    }
 }

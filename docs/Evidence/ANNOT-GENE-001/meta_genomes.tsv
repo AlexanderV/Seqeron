@@ -1,0 +1,66 @@
+role	query	accession	category	organism	ftp
+train	Mycoplasmoides genitalium	GCF_040556925.1	reference genome	Mycoplasmoides genitalium	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/040/556/925/GCF_040556925.1_ASM4055692v1/
+train	Mycoplasmoides pneumoniae	GCF_900660465.1	reference genome	Mycoplasmoides pneumoniae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/900/660/465/GCF_900660465.1_50648_A01-3/
+train	Ureaplasma parvum	GCF_000019345.1	reference genome	Ureaplasma parvum serovar 3 str. ATCC 27815	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/019/345/GCF_000019345.1_ASM1934v1/
+train	Buchnera aphidicola	GCF_000007365.1	reference genome	Buchnera aphidicola str. Sg (Schizaphis graminum)	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/007/365/GCF_000007365.1_ASM736v1/
+train	Borreliella burgdorferi	GCF_002151505.1	reference genome	Borreliella burgdorferi	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/151/505/GCF_002151505.1_ASM215150v1/
+train	Clostridioides difficile	GCF_018885085.1	reference genome	Clostridioides difficile	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/018/885/085/GCF_018885085.1_ASM1888508v1/
+train	Staphylococcus aureus subsp. aureus NCTC 8325	GCF_000013425.1	reference genome	Staphylococcus aureus subsp. aureus NCTC 8325	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/013/425/GCF_000013425.1_ASM1342v1/
+train	Bacillus subtilis subsp. subtilis str. 168	GCF_000009045.1	reference genome	Bacillus subtilis subsp. subtilis str. 168	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/045/GCF_000009045.1_ASM904v1/
+train	Listeria monocytogenes EGD-e	GCF_000196035.1	reference genome	Listeria monocytogenes EGD-e	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/196/035/GCF_000196035.1_ASM19603v1/
+train	Lactococcus lactis	GCF_003176835.1	reference genome	Lactococcus lactis subsp. lactis	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/003/176/835/GCF_003176835.1_ASM317683v1/
+train	Enterococcus faecalis	GCF_000007785.1	na	Enterococcus faecalis V583	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/007/785/GCF_000007785.1_ASM778v1/
+train	Haemophilus influenzae	GCF_020736045.1	reference genome	Haemophilus influenzae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/020/736/045/GCF_020736045.1_ASM2073604v1/
+train	Vibrio cholerae	GCF_008369605.1	reference genome	Vibrio cholerae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/008/369/605/GCF_008369605.1_ASM836960v1/
+train	Escherichia coli str. K-12 substr. MG1655	GCF_000005845.2	reference genome	Escherichia coli str. K-12 substr. MG1655	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/845/GCF_000005845.2_ASM584v2/
+train	Yersinia pestis CO92	GCF_000009065.1	reference genome	Yersinia pestis CO92	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/065/GCF_000009065.1_ASM906v1/
+train	Pseudomonas aeruginosa PAO1	GCF_000006765.1	reference genome	Pseudomonas aeruginosa PAO1	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/006/765/GCF_000006765.1_ASM676v1/
+train	Xanthomonas campestris	GCF_013388375.1	reference genome	Xanthomonas campestris pv. raphani	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/013/388/375/GCF_013388375.1_ASM1338837v1/
+train	Neisseria meningitidis	GCF_022869645.1	reference genome	Neisseria meningitidis	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/022/869/645/GCF_022869645.1_ASM2286964v1/
+train	Helicobacter pylori	GCF_003050665.1	reference genome	Helicobacter pylori	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/003/050/665/GCF_003050665.1_ASM305066v1/
+train	Campylobacter jejuni subsp. jejuni NCTC 11168	GCF_000009085.1	reference genome	Campylobacter jejuni subsp. jejuni NCTC 11168 = ATCC 700819	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/085/GCF_000009085.1_ASM908v1/
+train	Bacteroides thetaiotaomicron	GCF_014131755.1	reference genome	Bacteroides thetaiotaomicron	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/014/131/755/GCF_014131755.1_ASM1413175v1/
+train	Flavobacterium johnsoniae	GCF_000016645.1	reference genome	Flavobacterium johnsoniae UW101	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/016/645/GCF_000016645.1_ASM1664v1/
+train	Chlamydia trachomatis	GCF_000008725.1	reference genome	Chlamydia trachomatis D/UW-3/CX	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/725/GCF_000008725.1_ASM872v1/
+train	Treponema pallidum	GCF_000008605.1	na	Treponema pallidum subsp. pallidum str. Nichols	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/605/GCF_000008605.1_ASM860v1/
+train	Synechocystis	GCF_000009725.1	na	Synechocystis sp. PCC 6803	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/725/GCF_000009725.1_ASM972v1/
+train	Prochlorococcus marinus	GCF_000015665.1	reference genome	Prochlorococcus marinus str. MIT 9515	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/015/665/GCF_000015665.1_ASM1566v1/
+train	Rhodopseudomonas palustris	GCF_016584445.1	reference genome	Rhodopseudomonas palustris	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/016/584/445/GCF_016584445.1_ASM1658444v1/
+train	Caulobacter vibrioides	GCF_000022005.1	reference genome	Caulobacter vibrioides NA1000	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/022/005/GCF_000022005.1_ASM2200v1/
+train	Sinorhizobium meliloti	GCF_000006965.1	na	Sinorhizobium meliloti 1021	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/006/965/GCF_000006965.1_ASM696v1/
+train	Rickettsia prowazekii	GCF_000277165.1	reference genome	Rickettsia prowazekii str. Chernikova	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/277/165/GCF_000277165.1_ASM27716v1/
+train	Myxococcus xanthus	GCF_000012685.1	reference genome	Myxococcus xanthus DK 1622	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/012/685/GCF_000012685.1_ASM1268v1/
+train	Geobacter sulfurreducens	GCF_000007985.2	reference genome	Geobacter sulfurreducens PCA	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/007/985/GCF_000007985.2_ASM798v2/
+train	Streptomyces coelicolor	GCF_000203835.1	na	Streptomyces coelicolor A3(2)	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/203/835/GCF_000203835.1_ASM20383v1/
+train	Mycobacterium tuberculosis	GCF_000195955.2	reference genome	Mycobacterium tuberculosis H37Rv	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/GCF_000195955.2_ASM19595v2/
+train	Corynebacterium glutamicum	GCF_000011325.1	reference genome	Corynebacterium glutamicum ATCC 13032	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/011/325/GCF_000011325.1_ASM1132v1/
+train	Deinococcus radiodurans	GCF_020546685.1	reference genome	Deinococcus radiodurans R1 = ATCC 13939 = DSM 20539	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/020/546/685/GCF_020546685.1_ASM2054668v1/
+train	Thermus thermophilus	GCF_000008125.1	na	Thermus thermophilus HB27	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/125/GCF_000008125.1_ASM812v1/
+train	Thermotoga maritima	GCF_000230655.2	reference genome	Thermotoga maritima MSB8	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/230/655/GCF_000230655.2_ASM23065v3/
+train	Aquifex aeolicus	GCF_000008625.1	reference genome	Aquifex aeolicus VF5	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/625/GCF_000008625.1_ASM862v1/
+train	Bifidobacterium longum	GCF_000196555.1	reference genome	Bifidobacterium longum subsp. longum JCM 1217	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/196/555/GCF_000196555.1_ASM19655v1/
+train	Fusobacterium nucleatum	GCF_019552005.1	reference genome	Fusobacterium nucleatum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/019/552/005/GCF_019552005.1_ASM1955200v1/
+train	Akkermansia muciniphila	GCF_009731575.1	reference genome	Akkermansia muciniphila	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/009/731/575/GCF_009731575.1_ASM973157v1/
+train	Chlorobaculum tepidum	GCF_000006985.1	reference genome	Chlorobaculum tepidum TLS	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/006/985/GCF_000006985.1_ASM698v1/
+train	Methanocaldococcus jannaschii	GCF_000091665.1	reference genome	Methanocaldococcus jannaschii DSM 2661	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/091/665/GCF_000091665.1_ASM9166v1/
+train	Methanosarcina acetivorans	GCF_000007345.1	reference genome	Methanosarcina acetivorans C2A	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/007/345/GCF_000007345.1_ASM734v1/
+train	Halobacterium salinarum	GCF_004799605.1	reference genome	Halobacterium salinarum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/004/799/605/GCF_004799605.1_ASM479960v1/
+train	Sulfolobus acidocaldarius	GCF_000012285.1	reference genome	Sulfolobus acidocaldarius DSM 639	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/012/285/GCF_000012285.1_ASM1228v1/
+train	Pyrococcus furiosus	GCF_008245085.1	reference genome	Pyrococcus furiosus DSM 3638	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/008/245/085/GCF_008245085.1_ASM824508v1/
+train	Thermococcus kodakarensis	GCF_000009965.1	reference genome	Thermococcus kodakarensis KOD1	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/965/GCF_000009965.1_ASM996v1/
+heldout	Mycoplasma mycoides	GCF_018389705.1	reference genome	Mycoplasma mycoides subsp. capri	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/018/389/705/GCF_018389705.1_ASM1838970v1/
+heldout	Acinetobacter baumannii	GCF_009035845.1	reference genome	Acinetobacter baumannii	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/009/035/845/GCF_009035845.1_ASM903584v1/
+heldout	Klebsiella pneumoniae	GCF_000240185.1	reference genome	Klebsiella pneumoniae subsp. pneumoniae HS11286	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/240/185/GCF_000240185.1_ASM24018v2/
+heldout	Burkholderia pseudomallei	GCF_030297255.1	reference genome	Burkholderia pseudomallei	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/030/297/255/GCF_030297255.1_ASM3029725v1/
+heldout	Streptococcus pneumoniae	GCF_001457635.1	reference genome	Streptococcus pneumoniae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/001/457/635/GCF_001457635.1_NCTC7465/
+heldout	Legionella pneumophila	GCF_001941585.1	reference genome	Legionella pneumophila	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/001/941/585/GCF_001941585.1_ASM194158v1/
+heldout	Francisella tularensis	GCF_000833355.1	reference genome	Francisella tularensis subsp. novicida D9876	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/833/355/GCF_000833355.1_ASM83335v1/
+heldout	Bordetella pertussis	GCF_004008975.1	reference genome	Bordetella pertussis	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/004/008/975/GCF_004008975.1_ASM400897v1/
+heldout	Bdellovibrio bacteriovorus	GCF_000196175.1	reference genome	Bdellovibrio bacteriovorus HD100	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/196/175/GCF_000196175.1_ASM19617v1/
+heldout	Chloroflexus aurantiacus	GCF_000018865.1	reference genome	Chloroflexus aurantiacus J-10-fl	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/018/865/GCF_000018865.1_ASM1886v1/
+heldout	Nostoc punctiforme	GCF_000020025.1	reference genome	Nostoc punctiforme PCC 73102	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/020/025/GCF_000020025.1_ASM2002v1/
+heldout	Methanobrevibacter smithii	GCF_000016525.1	reference genome	Methanobrevibacter smithii ATCC 35061	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/016/525/GCF_000016525.1_ASM1652v1/
+heldout	Haloferax volcanii	GCF_000025685.1	reference genome	Haloferax volcanii DS2	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/025/685/GCF_000025685.1_ASM2568v1/
+heldout	Nitrosopumilus maritimus	GCF_000018465.1	reference genome	Nitrosopumilus maritimus SCM1	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/018/465/GCF_000018465.1_ASM1846v1/
+heldout	Lactiplantibacillus plantarum	GCF_009913655.1	reference genome	Lactiplantibacillus plantarum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/009/913/655/GCF_009913655.1_ASM991365v1/
+heldout	Bacillus anthracis	GCF_000008445.1	reference genome	Bacillus anthracis str. 'Ames Ancestor'	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/445/GCF_000008445.1_ASM844v1/
