@@ -22,6 +22,8 @@ The Seqeron column of the matrix was re-scored on 2026-11-23 (1b.11, `analysis/r
 
 **S9 was added by the owner on 2026-12-21** (the answer "Додати S9" to the question whether to add a package that moves the consumers of the Ukkonen tree to the ESA backend; the question and the reasons are in the session of that day). S9 follows S8; S7 stays last. Scope, gate and the two questions that it leaves to the owner are in the section "S9" below.
 
+**S3-0 (2026-12-21):** design, measurement and plan of stage S3 are done and verified: `adr/ADR-006-both-strands-ms-seeds-collections-batch.md` (decisions O-S3-1 .. O-S3-12 and section 15), `PROGRESS-S3.md` (12 packages S3.1 - S3.12, 68 h of implementer raw, 102 - 136 h with the calibration of the campaign, 16 - 18 packages expected), `analysis/s3` (measurement programs and raw numbers).
+
 Evidence: [COMPETITOR_MATRIX.md](COMPETITOR_MATRIX.md) (13 tools x 24 properties and x 81 functions, sourced per cell),
 [BENCHMARK.md](BENCHMARK.md) (measurements on one machine), `analysis/` (data, scripts, hand-off package).
 
@@ -118,7 +120,7 @@ Scope: public `ms[]` (matching statistics) API; SMEM and seed generation; revers
 coordinate mapping; generalized index over many texts with document id/offset mapping, document listing/counting, k-common substrings; public nucmer-style chaining of matches;
 batch query API (many patterns per call, parallel).
 Oracle: definitions by brute force (`...ByDefinition` implementations already exist for MEM/MUM/LCS), MUMmer 3.23 parity already established for forward strand, extended to reverse strand
-(`mummer -b`/`-r`). Gate: all oracle tests identical; batch of 10^5 queries scales >= 3.5x on 4 threads.
+(`mummer -b`/`-r`; S3-0: the reverse strand through the query side reproduces 200 of 200 recorded rows with 1,055 reverse-strand matches, the recorded corpora are the oracle, no binary is installed). Gate: all oracle tests identical; batch of 10^5 queries scales >= 3.5x on 4 threads (S3-0, 2026-12-21: the existing single-query path measures 3.2 - 4.3 at 4 threads on batches of >= 10^6 queries and the VM itself 3.5 - 4.1, so the number stays; ADR-006 section 15).
 
 ### S4 - Approximate and degenerate search on the index (cost 3)
 
@@ -207,6 +209,7 @@ So "on average better than all" holds with the core set (+0.32 and +41 pp); the 
 2. S5: >= 8 thread speed-up evidence (C15 level 3).
 3. libsais64 / libdivsufsort at 1 Gbp, sdsl `cst_sct3` at >= 20 Mbp, BWA `-a is`, ropebwt3 / r-index / grlBWT on a repeat-rich multi-genome input (`analysis/bench/HANDOFF.md` section 3).
 4. Out-of-core (index larger than RAM) run of the persistent tree.
+5. S3: MEM / MUM / ms[] at >= 3x10^9 symbols through the 64-bit copies (containers that carry the RMQ section) and the batch scaling on >= 8 threads (S3.11).
 Scripts: `analysis/bench/handoff_package.tar.gz`; results must not be merged into `bench.tsv` without a different host tag.
 
 ## 7. Decisions needed from the owner
