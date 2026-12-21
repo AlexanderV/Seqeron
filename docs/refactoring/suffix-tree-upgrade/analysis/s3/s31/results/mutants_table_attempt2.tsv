@@ -1,0 +1,5 @@
+id	what	file	result	stage	killed by a twin comparison	failing tests (first three)	seconds
+D28	PositionOf: the offset equal to the length is accepted	CollectionsByDefinition.cs	killed	1	yes	PositionsOutsideTheText_AndOffsetsOutsideADocument_AreRefused;TheDocumentMap_EqualsItsTwin_AndRoundTrips_OnTheGeneratedCollections	24
+D30	hits: the separator in a pattern is no longer refused (for the patterns that matter)	CollectionsByDefinition.cs	killed	1	yes	EdgeCase_TheSeparatorInAPattern_IsRefusedByName;TheHits_ListingAndCounting_EqualTheirTwins_OnTheGeneratedCollections	23
+D36	k-common: the substrings are sorted by culture, not ordinal	CollectionsByDefinition.cs	killed	1	no	KCommon_SortsTheSubstringsOrdinal_NotByCulture	23
+T09	strand twin: a word that occurs twice is unique (<= 1 for == 1)	StrandTwins.cs	equivalent-survived	2	-		183

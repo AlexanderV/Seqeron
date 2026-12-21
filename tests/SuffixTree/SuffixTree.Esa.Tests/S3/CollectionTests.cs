@@ -326,6 +326,13 @@ public class CollectionTests
         tally.Count(docs.Length, 0, a.Lengths.Length + a.Substrings.Sum(s => (long)s.Length));
         string? d = a.FirstDifference(b);
         if (d is not null) tally.Differ($"{c}: {d}");
+
+        // the same documents with lower-case and upper-case letters mixed (A -> a, G -> g, N -> n): the ordinal order of the substrings differs from the order of any culture
+        string[] mixed = [.. docs.Select(x => string.Concat(x.Select(ch => ch switch { 'A' => 'a', 'G' => 'g', 'N' => 'n', _ => ch })))];
+        KCommonResult am = CollectionsByDefinition.KCommon(mixed);
+        string? dm = am.FirstDifference(CollectionsTwin.KCommonByLength(mixed));
+        tally.Count(mixed.Length, 0, am.Lengths.Length + am.Substrings.Sum(x => (long)x.Length));
+        if (dm is not null) tally.Differ($"{c} (mixed case): {dm}");
     }
 
     [Test]
