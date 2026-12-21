@@ -1049,18 +1049,16 @@ public sealed partial class Plan7ProfileHmm
         if (clusterOverlapping && IsMultidomainRegion(etot, btot, i, j))
         {
             var (clusters, regionN2sc) = RegionTraceEnsemble(dsq, n, i, j, doNull2);
-            if (clusters.Count > 0)
-            {
-                // region_trace_ensemble leaves ddef->n2sc[i..j] = ln(mean over the sampled traces of the null2 odds) (p7_Null2_ByTrace); the
-                // envelopes are then rescored with null2_is_done = TRUE, i.e. their domcorrection is the sum of that region-wide n2sc.
-                if (n2sc != null)
-                    for (int p = i; p <= j; p++) n2sc[p] = regionN2sc[p - i];
-                // Each cluster's consensus seq coords (i2..j2) become an envelope (rescore_isolated_domain).
-                foreach (var (i2, j2) in clusters)
-                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details, n2sc, regionN2sc, i, doNull2));
-                return;
-            }
-            // Degenerate ensemble (no significant cluster): fall back to the whole region as one envelope.
+            // region_trace_ensemble leaves ddef->n2sc[i..j] = ln(mean over the sampled traces of the null2 odds) (p7_Null2_ByTrace) whether or not a cluster is significant; the
+            // envelopes are then rescored with null2_is_done = TRUE, i.e. their domcorrection is the sum of that region-wide n2sc.
+            if (n2sc != null)
+                for (int p = i; p <= j; p++) n2sc[p] = regionN2sc[p - i];
+            // Each cluster's consensus seq coords (i2..j2) become an envelope (rescore_isolated_domain). F2000: a region whose ensemble has no cluster of posterior >= min_posterior yields NO envelope
+            // (the loop of p7_domaindef_ByPosteriorHeuristics runs nc = 0 times; p7_Pipeline then returns at nenvelopes == 0), where this code used to fall back to the whole region as one envelope:
+            // the weakly scoring biased sequences hmmsearch --max does not report (F1630).
+            foreach (var (i2, j2) in clusters)
+                result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details, n2sc, regionN2sc, i, doNull2));
+            return;
         }
 
         result.Add(RescoreEnvelope(dsq, n, i, j, nullsc, details, n2sc, null, 0, doNull2));

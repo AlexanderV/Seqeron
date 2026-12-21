@@ -334,6 +334,7 @@ public static partial class SequenceAssembler
         /// </summary>
         private static List<List<Annotation>> Roadmaps(IReadOnlyList<string> reads, int k, VelvetReferences? references = null, VelvetReadOptions? options = null)
         {
+            reads = HashedPrefix(reads, options);
             var table = new Dictionary<string, (int Sequence, int Coordinate)>(StringComparer.Ordinal);
             var result = new List<List<Annotation>>(reads.Count);
             int referenceCount = references?.Count ?? 0;
@@ -416,9 +417,14 @@ public static partial class SequenceAssembler
             return result;
         }
 
+        /// <summary>The sequences velveth hashed (<see cref="VelvetReadOptions.HashedCount"/>): the later ones of the read set have no roadmap and no pre-graph node.</summary>
+        private static IReadOnlyList<string> HashedPrefix(IReadOnlyList<string> reads, VelvetReadOptions? options)
+            => options?.HashedCount is { } hashed && hashed < reads.Count ? reads.Take(hashed).ToList() : reads;
+
         /// <summary><c>newPreGraph_pg</c>: insertion markers, pre-node creation in read order, marker conversion, arcs by walking every read.</summary>
         private static VelvetReadGraphBuilder BuildPreGraph(IReadOnlyList<string> reads, int k, VelvetReferences? references = null, VelvetReadOptions? options = null)
         {
+            reads = HashedPrefix(reads, options);
             var roadmaps = Roadmaps(reads, k, references, options);
             int referenceCount = references?.Count ?? 0;
             int n = reads.Count;
@@ -695,7 +701,7 @@ public static partial class SequenceAssembler
                 bool isLong = options?.IsLong is { } longMask ? longMask[readId - 1] : readId > longReadStart;
                 bool markers = isReference || isLong;
                 var pile = readTracking && !markers ? new HashSet<VelvetGraph.Node>() : null;
-                var annotations = roadmaps != null && !isReference ? roadmaps[readId - 1] : null;
+                var annotations = roadmaps != null && !isReference && readId <= roadmaps.Count ? roadmaps[readId - 1] : null;
                 int annotationCount = annotations?.Count ?? 0, annotationIndex = 0, annotatedKmers = 0, uniqueIndex = 0, referenceIndex = 0;
                 VelvetGraph.Node? node = null, previous = null;
                 VelvetGraph.Marker? marker = null, previousMarker = null;

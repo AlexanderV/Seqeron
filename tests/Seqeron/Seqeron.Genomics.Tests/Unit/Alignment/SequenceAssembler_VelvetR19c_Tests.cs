@@ -1,6 +1,7 @@
 // B10 R19c (F1640-F1669): the Velvet read categories and velvetg options against the REAL velveth / velvetg 1.2.10 (apt package velvet 1.2.10+dfsg1-8; CATEGORIES = 2): -long, -longPaired, -reference (also the
 // command-line order of the files), the read file formats (-fasta.gz, -fastq, -raw, -fmtAuto with gzip and bzip2), -sam / -bam input, the bzip2 fork flush of the packaged velveth, and the velvetg options
-// (-long_mult_cutoff, -long_cov_cutoff, -min_pair_count, -cov_cutoff, -exp_cov, -ins_length[2][_sd], -ins_length_long[_sd], -min_contig_lgth, -coverage_mask).
+// (-long_mult_cutoff, -long_cov_cutoff, -min_pair_count, -cov_cutoff, -exp_cov, -ins_length[2][_sd], -ins_length_long[_sd], -min_contig_lgth, -coverage_mask). R20d (F1990-F1993): every one of the 770 rows is now equal
+// (a late -reference stops velveth, the Runner's -sam pairs, the arc order after Graph2).
 // Oracle: tools/review/oracles/B10/velvet_r19c_real_oracle.py; frozen corpora velvet_r19c_{long,longpaired,reference,formats,sam,latequirk,forkflush}_real_oracle.jsonl (110 rows each). Every row is a complete velveth + velvetg run: the Sequences file
 // (formats, forkflush, sam byte for byte, the others by SHA-256), stats.txt (byte for byte), LastGraph and Graph2 (SHA-256) and contigs.fa (strand-canonical).
 
@@ -18,12 +19,6 @@ public class SequenceAssembler_VelvetR19c_Tests
 
     private static string Describe(string feature) =>
         string.Join("; ", Rows(feature).Select(r => (Name: r.GetProperty("name").GetString(), Diff: VelvetR19cRunner.Diff(r))).Where(x => x.Diff.Count > 0).Select(x => x.Name + ": " + string.Join(",", x.Diff)));
-
-    /// <summary>The 9 -shortPaired -sam / -bam rows (of 64 paired ones) whose Pebble result differs from real velvetg (the 46 single-read rows are all equal): open, frozen as expected differences.</summary>
-    private static readonly string[] OpenSamRows = ["sam7", "sam19", "sam30", "sam33", "sam45", "sam50", "sam53", "sam63", "sam84"];
-
-    /// <summary>The 5 of 110 rows with a -reference behind another read AND a read behind it that velvetg handles like the real one (the reference is a sequence without k-mers there); the other 105 are open.</summary>
-    private static readonly string[] EqualLateReferenceRows = ["latequirk27", "latequirk39", "latequirk53", "latequirk76", "latequirk90"];
 
     [Test]
     public void Corpora_HaveTheDocumentedShape()
@@ -54,9 +49,9 @@ public class SequenceAssembler_VelvetR19c_Tests
     [Test]
     public void LongPairedReads_EqualRealVelvetg() => Assert.That(Describe("longpaired"), Is.Empty);
 
-    /// <summary>F1642: -reference (exact, partial, reverse strand, two sequences, diverged) with short, paired and long reads, the reference first or last on the command line: 109 of 110 rows equal; the one open row differs in the text of one node.</summary>
+    /// <summary>F1642 / F1992: -reference (exact, partial, reverse strand, two sequences, diverged) with short, paired and long reads, the reference first or last on the command line: all 110 rows equal (row reference21, two overlapping reference sequences, needed the arc order that exportGraph leaves behind).</summary>
     [Test]
-    public void References_EqualRealVelvetg_ExceptOneOpenRow() => Assert.That(Differing("reference"), Is.EqualTo(new[] { "reference21" }));
+    public void References_EqualRealVelvetg() => Assert.That(Describe("reference"), Is.Empty);
 
     /// <summary>F1643-F1645: -fasta / -fasta.gz / -fastq / -fastq.gz / -raw / -raw.gz / -fmtAuto (plain, gzip, bzip2), -separate, two libraries, every category, any file order with the reference first or last: Sequences file byte for byte and the velvetg outputs on all 110 rows.</summary>
     [Test]
@@ -66,17 +61,13 @@ public class SequenceAssembler_VelvetR19c_Tests
     [Test]
     public void Bzip2ForkFlush_EqualRealVelvet() => Assert.That(Describe("forkflush"), Is.Empty);
 
-    /// <summary>F1646: -sam / -bam input with a -reference: reads, categories and M lines equal on all 110 rows; the velvetg result equals real on the 46 single-read rows and 55 of 64 paired ones; the 9 others are open.</summary>
+    /// <summary>F1646 / F1991: -sam / -bam input with a -reference: reads, categories, M lines and the velvetg result equal on all 110 rows (the 9 formerly open paired rows were a defect of this test's pair indices, which must skip the reference sequences).</summary>
     [Test]
-    public void SamBamReads_EqualRealVelvet_ExceptNineOpenPairedRows()
-    {
-        Assert.That(Differing("sam"), Is.EqualTo(OpenSamRows));
-        Assert.That(Rows("sam").Where(r => !r.GetProperty("paired").GetBoolean()).All(r => VelvetR19cRunner.Diff(r).Count == 0), Is.True);
-    }
+    public void SamBamReads_EqualRealVelvet() => Assert.That(Describe("sam"), Is.Empty);
 
-    /// <summary>F1652: a -reference file that follows another read (velveth hashes no roadmap for it or for the reads behind it): the port models it as a sequence without k-mers, which is exact for 5 of 110 rows; 105 differ (open, frozen).</summary>
+    /// <summary>F1652 / F1990: a -reference file that follows another read: velveth stops hashing at it (exit 0, "Reference sequence placed after a non-reference read!"), the sequences from there on have no ROADMAP block and no pre-graph node, velvetg only threads them through the graph: all 110 rows equal.</summary>
     [Test]
-    public void ReferenceBehindAnotherRead_IsAnOpenDifference() => Assert.That(Rows("latequirk").Select(r => r.GetProperty("name").GetString()!).Except(Differing("latequirk")), Is.EqualTo(EqualLateReferenceRows));
+    public void ReferenceBehindAnotherRead_EqualsRealVelvet() => Assert.That(Describe("latequirk"), Is.Empty);
 
     /// <summary>F1654: evidence for the Rock Band default (not flipped): on the 20 single-library -long rows with an odd k the node route equals real velvetg on all of them, the default unitig-string route on none (with the F954 corpus: 30/30 vs 2/30).</summary>
     [Test]
@@ -174,6 +165,58 @@ public class SequenceAssembler_VelvetR19c_Tests
                 readOrder: [VelvetReadKind.Short, VelvetReadKind.Reference, VelvetReadKind.Short]), "the references come first");
         });
     }
+
+    /// <summary>F1990: the sequences behind a late -reference are not hashed but still threaded through the graph (the real run: 384 short reads hashed, the reference stops velveth, 16 long reads behind it still count as long reads of the node).</summary>
+    [Test]
+    public void LateReference_StopsTheHashing_ButTheReadsBehindItAreThreaded()
+    {
+        var reads = new List<string>();
+        var rng = new Random(5);
+        string genome = new(Enumerable.Range(0, 400).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        for (int i = 0; i < 160; i++)
+            reads.Add(genome.Substring(rng.Next(0, 360), 40));
+        var longs = new List<string> { genome.Substring(20, 300) };
+        var order = Enumerable.Repeat(VelvetReadKind.Short, reads.Count).Append(VelvetReadKind.LateReference).Append(VelvetReadKind.Long).ToList();
+        var report = new VelvetRunReport { ExportFiles = true };
+        var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, cleanGraph: true, longReads: longs, report: report, readOrder: order);
+        var hashedOnly = new VelvetRunReport { ExportFiles = true };
+        var reference = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, cleanGraph: true, report: hashedOnly);
+        Assert.Multiple(() =>
+        {
+            Assert.That(contigs, Is.EqualTo(reference), "the long read behind the late reference adds no k-mer to the graph");
+            Assert.That(report.ReadCount, Is.EqualTo(reads.Count + 2));
+            Assert.That(SumColumn(report.StatsText!, 9), Is.GreaterThanOrEqualTo(1), "long_nb: the long read is threaded onto the nodes");
+            Assert.That(SumColumn(hashedOnly.StatsText!, 9), Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>F1993: a read of library 2 without a mate (-short2, the lone last read of an odd -shortPaired2 run) belongs to library 2 through its category: its coverage and the stats.txt counts are library 2's.</summary>
+    [Test]
+    public void UnpairedReadOfLibrary2_CountsForLibrary2()
+    {
+        var rng = new Random(9);
+        string genome = new(Enumerable.Range(0, 500).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        var reads = Enumerable.Range(0, 120).Select(_ => genome.Substring(rng.Next(0, 460), 40)).ToList();
+        var lib1 = Enumerable.Range(0, 20).Select(i => (2 * i, 2 * i + 1)).ToList();
+        var lib2 = Enumerable.Range(20, 20).Select(i => (2 * i, 2 * i + 1)).ToList();
+        var unpaired = Enumerable.Range(80, 40).ToList();
+        string Stats(IReadOnlyList<int>? extra)
+        {
+            var report = new VelvetRunReport { ExportFiles = true };
+            SequenceAssembler.ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(lib1, 200, 20), new PebbleLibrary(lib2, 300, 30, UnpairedReads: extra)], 21, 20, cleanGraph: true, report: report);
+            return report.StatsText!;
+        }
+
+        string without = Stats(null), with = Stats(unpaired);
+        Assert.Multiple(() =>
+        {
+            Assert.That(SumColumn(with, 11), Is.GreaterThan(SumColumn(without, 11)), "short2_nb counts the 40 unpaired reads");
+            Assert.That(SumColumn(with, 10), Is.LessThan(SumColumn(without, 10)), "and short1_nb no longer does");
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(lib1, 200, 20, UnpairedReads: [999])], 21, 20));
+        });
+    }
+
+    private static int SumColumn(string statsText, int column) => statsText.Split('\n').Skip(1).Where(l => l.Length > 0).Sum(l => (int)double.Parse(l.Split('\t')[column], System.Globalization.CultureInfo.InvariantCulture));
 
     private static string Sha(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
 }

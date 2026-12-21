@@ -173,7 +173,9 @@ log-odds.
   multi-domain envelope decomposition — returns one `DomainEnvelope` (env coords + null2-corrected
   bit score + i-Evalue) per domain. `clusterOverlapping` (default `true`) resolves a region flagged
   multi-domain by the `rt3` test via stochastic-traceback clustering (`region_trace_ensemble`); set
-  `false` to keep the prior behaviour (such a region emitted as a single envelope).
+  `false` to keep the prior behaviour (such a region emitted as a single envelope). A region whose
+  ensemble holds no cluster of posterior >= 0.25 yields no envelope, as in hmmsearch (F2000; `nc = 0`
+  in `p7_domaindef_ByPosteriorHeuristics`, the sequence is then not reported).
 - `ProteinMotifFinder.FindDomainEnvelopes(seq[, minBitScore])` / `FindDomainEnvelopes(seq, accession)`:
   decompose a protein into per-domain envelope hits against the bundled / one named profile.
 
