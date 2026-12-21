@@ -36,8 +36,8 @@ public class SequenceAssembler_AbyssFacReal_Tests
                 int minLength = o.Contains("-s") ? int.Parse(o[o.IndexOf("-s") + 1]) : 500;
                 long genome = o.Contains("-G") ? long.Parse(o[o.IndexOf("-G") + 1]) : 0;
                 var c = CalculateAbyssContiguity(recs, minLength, genome, o.Contains("--count-ambig"), o.Contains("--trim-masked"), !o.Contains("--no-chastity"));
-                string got = FormatAbyssContiguity(c, minLength, "x.fa");
                 string exp = run.GetProperty("stdout").GetString()!;
+                string got = FormatAbyssContiguity(c, minLength, exp.TrimEnd('\n').Split('\t')[^1]); // the name column is the temporary file path of the real run
                 if (got != exp) mismatches.Add($"case {row.GetProperty("case")} {string.Join(' ', o)}\n  exp {exp.Replace("\n", "|")}\n  got {got.Replace("\n", "|")}");
                 runs++;
             }

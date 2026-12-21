@@ -377,7 +377,7 @@
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L543 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn | Alignment | SequenceAssembler.AssembleDeBruijn | Alignment/SequenceAssembler.cs#L352 | 0/0 | – | – | Build-Ready |
 | assemble_olc | Alignment | SequenceAssembler.AssembleOLC | Alignment/SequenceAssembler.cs#L230 | 0/0 | – | – | Build-Ready |
-| assemble_string_graph | Alignment | SequenceAssembler.AssembleStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L387 | 0/0 | – | – | Build-Ready |
+| assemble_string_graph | Alignment | SequenceAssembler.AssembleStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L394 | 0/0 | – | – | Build-Ready |
 | assembly_stats | Alignment | SequenceAssembler.CalculateStats | Alignment/SequenceAssembler.cs#L1438 | 0/0 | – | – | Build-Ready |
 | bowtie_mapq2 | Alignment | SequenceAssembler.BowtieMapq2 | Alignment/SequenceAssembler.cs#L3342 | 0/0 | – | – | Build-Ready |
 | build_de_bruijn_graph | Alignment | SequenceAssembler.BuildDeBruijnGraph | Alignment/SequenceAssembler.cs#L1151 | 0/0 | – | – | Build-Ready |
@@ -432,12 +432,12 @@
 | fit_spades_coverage_model | Alignment | SequenceAssembler.FitSpadesKmerCoverageModel | Alignment/SequenceAssembler.SpadesCoverageModel.cs | 0/0 | – | – | Build-Ready |
 | assemble_idba_ud | Alignment | SequenceAssembler.AssembleIdbaUd | Alignment/SequenceAssembler.IdbaScaffold.cs | 0/0 | – | – | Build-Ready |
 | correct_reads_bayes_hammer | Alignment | SequenceAssembler.CorrectReadsBayesHammer | Alignment/SequenceAssembler.BayesHammer.cs | 0/0 | – | – | Build-Ready |
-| estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L120 | 0/0 | – | – | Build-Ready |
+| estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L119 | 0/0 | – | – | Build-Ready |
 | estimate_spades_distances | Alignment | SequenceAssembler.AssembleDeBruijnSpadesDistances | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L108 | 0/0 | – | – | Build-Ready |
-| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L385 | 0/0 | – | – | Build-Ready |
+| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L381 | 0/0 | – | – | Build-Ready |
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
-| process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L171 | 0/0 | – | – | Build-Ready |
-| assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L202 | 0/0 | – | – | Build-Ready |
+| process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L172 | 0/0 | – | – | Build-Ready |
+| assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L203 | 0/0 | – | – | Build-Ready |
 | sga_filter_reads | Alignment | SequenceAssembler.SgaFilterReads | Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_multik | Alignment | SequenceAssembler.AssembleDeBruijnMultiK | Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_spades | Alignment | SequenceAssembler.AssembleDeBruijnSpades | Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L256 | 0/0 | – | – | Build-Ready |
@@ -508,8 +508,8 @@
 | filter_by_length | Chromosome | GenomeAssemblyAnalyzer.FilterByLength | GenomeAssemblyAnalyzer.cs#L3313 | 0/0 | – | – | Build-Ready |
 | find_gaps | Chromosome | GenomeAssemblyAnalyzer.FindGaps | GenomeAssemblyAnalyzer.cs#L733 | 0/0 | – | – | Build-Ready |
 | find_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.FindReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209 | 0/0 | – | – | Build-Ready |
-| parse_busco_score_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L106 | 0/0 | – | – | Build-Ready |
-| parse_busco_length_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L124 | 0/0 | – | – | Build-Ready |
+| parse_busco_score_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L107 | 0/0 | – | – | Build-Ready |
+| parse_busco_length_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L125 | 0/0 | – | – | Build-Ready |
 | agp_component_type_of | Chromosome | GenomeAssemblyAnalyzer.AgpComponentTypeOf | GenomeAssemblyAnalyzer.cs#L761 | 0/0 | – | – | Build-Ready |
 | analyze_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293 | 0/0 | – | – | Build-Ready |
 | find_heterochromatin_regions | Chromosome | ChromosomeAnalyzer.FindHeterochromatinRegions | ChromosomeAnalyzer.cs#L583 | 0/0 | – | – | Build-Ready |
@@ -529,8 +529,8 @@
 | repeat_content | Chromosome | GenomeAssemblyAnalyzer.CalculateRepeatContent | GenomeAssemblyAnalyzer.cs#L2524 | 0/0 | – | – | Build-Ready |
 | sort_by_length | Chromosome | GenomeAssemblyAnalyzer.SortByLength | GenomeAssemblyAnalyzer.cs#L3334 | 0/0 | – | – | Build-Ready |
 | align_protein_to_window | Chromosome | GenomeAssemblyAnalyzer.AlignProteinToWindow | GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101 | 0/0 | – | – | Build-Ready |
-| classify_profile_domain_rows | Chromosome | GenomeAssemblyAnalyzer.ClassifyProfileDomainRows | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L373 | 0/0 | – | – | Build-Ready |
-| find_orf_segments | Chromosome | GenomeAssemblyAnalyzer.FindOrfSegments | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L294 | 0/0 | – | – | Build-Ready |
+| classify_profile_domain_rows | Chromosome | GenomeAssemblyAnalyzer.ClassifyProfileDomainRows | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L374 | 0/0 | – | – | Build-Ready |
+| find_orf_segments | Chromosome | GenomeAssemblyAnalyzer.FindOrfSegments | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L295 | 0/0 | – | – | Build-Ready |
 | format_agp | Chromosome | GenomeAssemblyAnalyzer.FormatAgp | GenomeAssemblyAnalyzer.Agp.cs#L53 | 0/0 | – | – | Build-Ready |
 | format_delta | Chromosome | GenomeAssemblyAnalyzer.FormatDelta | GenomeAssemblyAnalyzer.Dnadiff.cs#L460 | 0/0 | – | – | Build-Ready |
 | promer_align_assemblies | Chromosome | GenomeAssemblyAnalyzer.PromerAlign | GenomeAssemblyAnalyzer.Promer.cs#L170 | 0/0 | – | – | Build-Ready |
@@ -544,7 +544,7 @@
 | windowmasker_counts | Chromosome | GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts | GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L389 | 0/0 | – | – | Build-Ready |
 | convert_windowmasker_counts | Chromosome | GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts | GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L746 | 0/0 | – | – | Build-Ready |
 | assess_busco_genome_completeness | Chromosome | GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.BuscoGenome.cs#L343 | 0/0 | – | – | Build-Ready |
-| assess_profile_completeness | Chromosome | GenomeAssemblyAnalyzer.AssessProfileCompleteness | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L205 | 0/0 | – | – | Build-Ready |
+| assess_profile_completeness | Chromosome | GenomeAssemblyAnalyzer.AssessProfileCompleteness | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L206 | 0/0 | – | – | Build-Ready |
 | assess_protein_completeness | Chromosome | GenomeAssemblyAnalyzer.AssessProteinCompleteness | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L77 | 0/0 | – | – | Build-Ready |
 | assess_spliced_protein_completeness | Chromosome | GenomeAssemblyAnalyzer.AssessSplicedProteinCompleteness | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L524 | 0/0 | – | – | Build-Ready |
 | compare_assemblies_minhash | Chromosome | GenomeAssemblyAnalyzer.CompareAssembliesMinHash | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MinHashSketch.cs#L63 | 0/0 | – | – | Build-Ready |

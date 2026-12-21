@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L121",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L130",
   "description": "SPAdes BayesHammer read error correction (k = 21 quality-aware k-mer statistics, Hamming components, Bayesian subclustering, solid k-mer expansion, best-first read correction); drops reads without a solid k-mer.",
   "inputSchema": {
     "type": "object",

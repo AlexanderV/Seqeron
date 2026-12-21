@@ -13,7 +13,7 @@ public class SequenceAssembler_AbyssMergeContigsReal_Tests
 {
     private static string Rc(string s)
     {
-        const string from = "ACGTRYMKBDHVNacgtrymkbdhvn", to = "TGCAYRKMVHDBNtgcayrkmvhdbn";
+        const string from = "ACGTRYMKBDHVNWSacgtrymkbdhvnws", to = "TGCAYRKMVHDBNWStgcayrkmvhdbnws";
         var a = s.Reverse().Select(c => to[from.IndexOf(c)]).ToArray();
         return new string(a);
     }

@@ -322,3 +322,13 @@ Tests (`SequenceAssembler_HusonBiconnected_Tests`): `TransitiveReduction_Biconne
 
 `-scaffolding` N jumps, second / mate-pair libraries and same-strand orientation of the de Bruijn Pebble port are specified in ASSEMBLY-DBG-001 (R4-WP7b/c/d addendum; tests `SequenceAssembler_PebbleExtensions_Tests`). The contig-level SSPACE scaffolding of this unit is unchanged.
 
+
+## R16-WP7 addendum (2026-12-21): ABySS 2.3.7 real-binary parity (A23-4)
+
+Behaviour added (additive, defaults unchanged): `SequenceAssembler.EstimateAbyssDistances` / `FormatAbyssDistances` / `ParseAbyssHistogram` (ABySS `DistanceEst`: empirical-PMF maximum likelihood, `--mean`, `--median`, `-l`, `-q`, `--mind/--maxd`, `--fr/--rf`) and `CalculateAbyssContiguity` / `FormatAbyssContiguity` (`abyss-fac`); MCP `abyss_distance_est`, `abyss_contiguity_stats`. `Scaffold` (MergeContigs semantics) and `CalculateStats` are unchanged and are now locked against the real binaries.
+Tests (`Unit/Alignment`):
+- `SequenceAssembler_AbyssDistanceEstReal_Tests`: `EstimateAbyssDistances_MatchesRealDistanceEst_Stdout_AllRuns` (88 real runs, byte-equal `.dist` text), `DistanceEstToScaffold_ChainLayouts_MatchRealAbyssScaffoldAndMergeContigs` (DistanceEst -> abyss-scaffold -> MergeContigs vs port estimates -> links -> `Scaffold`, two `--min-gap` values), `EstimateAbyssDistances_AlignmentOrderDoesNotMatter`, `EstimateAbyssDistances_InvalidArguments_Throw`, `ParseAbyssHistogram_ReadsSizeCountLines`;
+- `SequenceAssembler_AbyssFacReal_Tests`: `CalculateAbyssContiguity_MatchesRealAbyssFac_AllRuns` (600 real runs), `..._N50_AscendingRule_DiffersFromQuastAtExactHalf`, `..._CountsOnlyAcgt_AndTrimsMaskedEnds`, `..._Empty_AndInvalid`;
+- `SequenceAssembler_AbyssMergeContigsReal_Tests`: `Scaffold_MatchesRealMergeContigs_PathsWithAmbiguousNodes` (400 real runs: exact / substituted / IUPAC / N / lower-case / indel / garbage overlap windows, trailing-n chomp, reversed contigs, 2-3 contig chains).
+MCP (`Seqeron.Mcp.Alignment.Tests/AbyssToolsTests`): `AbyssDistanceEst_Binding_MatchesRealDistanceEst_Mle`, `..._Median_...`, `..._ContigNames_...`, `..._InvalidArguments_Throw`, `AbyssContiguityStats_Binding_MatchesRealAbyssFac`, `..._GenomeSizeChastityAndMasking`.
+Oracles: `tools/review/oracles/B10/abyss_distanceest_real_oracle.py`, `abyss_fac_real_oracle.py`, `abyss_mergecontigs_real_oracle.py` (corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz`). Not covered: PathOverlap / PathConsensus / MergePaths, branching graphs of abyss-scaffold (see Evidence).

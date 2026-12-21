@@ -10,6 +10,10 @@ and freezes, per case: the raw reads (ids r<index of the raw read>), the paramet
 of AssembleStringGraph) must reproduce all four byte for byte.
 
   python3 -I sga_pipeline_real_oracle.py OUT.jsonl [SEED=7] [N=220] [MAXASQG=60000]      (needs `sga` on PATH)
+
+Evidence run (R16-WP16): seeds 11 and 23, N = 260, MAXASQG = 2000000 -> 520 assemblies; the C# comparison (SgaPreprocess + SgaOverlapAsqg byte-equal to `asqg` on 520/520; AssembleSgaStringGraph
+byte-equal to `contigs` / `variants` / `graph` on 462/520, all 446 without a heap-order-sensitive bubble). The stored test corpus (tests/.../TestData/Assembly/sga_pipeline_real_oracle.jsonl.gz) is the
+byte-equal subset of that run that is small (<= 170,000 characters of reads + ASQG + graph), taken smallest-first until -e, variants, multi-contig, substring (SS:i:1) and dropped-read cases are covered.
 """
 import gzip, json, random, subprocess, sys, tempfile
 

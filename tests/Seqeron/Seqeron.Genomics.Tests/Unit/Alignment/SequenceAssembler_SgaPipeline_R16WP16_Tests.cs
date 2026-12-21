@@ -136,7 +136,7 @@ public class SequenceAssembler_SgaPipeline_R16WP16_Tests
         var rng = new Random(3);
         string g = new(Enumerable.Range(0, 140).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
         string a = g[..80], b = g[40..120], c = g[70..];
-        var res = FindOverlapsFmIndex(new[] { a, b, c, g[..30] }, 30, 0.0, new FmOverlapOptions { IrreducibleOnly = true });
+        var res = FindOverlapsFmIndex(new[] { a, b, c, g[..25] }, 30, 0.0, new FmOverlapOptions { IrreducibleOnly = true });
         Assert.That(res.Hits!.Any(h => h.Query == 3), Is.False, "a read shorter than -m returns at once (OverlapAlgorithm::overlapRead)");
         Assert.That(res.Hits!.Where(h => h.Query == 0 && !h.QueryRev && !h.TargetRev).Select(h => (h.Target, h.OverlapLength)), Is.EquivalentTo(new[] { (1, 40) }));
         Assert.That(res.IsSubstring[3], Is.False, "no substring check for a read shorter than -m");
@@ -217,9 +217,11 @@ public class SequenceAssembler_SgaPipeline_R16WP16_Tests
         Assert.That(none.Contigs, Is.Empty, "reads shorter than 40 or with an ambiguous base are dropped by sga preprocess");
         Assert.That(none.TotalReads, Is.EqualTo(2));
         string read = "ACGTTGCAAGCTTCGATCGGATCCAGTTAGCCTAGGATTCGA";   // 42 bases, no overlap partner: one contig, no minimum contig length
-        var one = AssembleStringGraph(new[] { read, "acgttgcaagcttcgatcggatccagttagcctaggattcga" });
+        var noTips = new StringGraphOptions { MinTipLength = 0 };
+        var one = AssembleStringGraph(new[] { read, "acgttgcaagcttcgatcggatccagttagcctaggattcga" }, options: noTips);
         Assert.That(one.Contigs, Has.Count.EqualTo(1), "an identical (lower-case) duplicate is a contained read");
-        Assert.That(AssembleStringGraph(new[] { read }, new AssemblyParameters(MinContigLength: 100)).Contigs, Is.Empty);
+        Assert.That(AssembleStringGraph(new[] { read, read.ToLowerInvariant() }).Contigs, Is.Empty, "the default -l 300 removes an island shorter than 300 bases");
+        Assert.That(AssembleStringGraph(new[] { read }, new AssemblyParameters(MinContigLength: 100), options: noTips).Contigs, Is.Empty);
         Assert.Throws<ArgumentException>(() => AssembleStringGraph(new string[] { read, null! }));
     }
 

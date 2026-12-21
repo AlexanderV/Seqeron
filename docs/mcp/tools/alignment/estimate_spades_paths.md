@@ -89,5 +89,5 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 ## Source
 
-- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L385)
+- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L381)
 - Test spec: `tests/TestSpecs/ASSEMBLY-DBG-001.md`

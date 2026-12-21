@@ -77,6 +77,62 @@ public class BayesHammerTests
         Assert.That(off.Contigs, Is.EqualTo(coreOff.Contigs), "default = spades-core, no correction");
     }
 
+    /// <summary>R16-WP12 (F1420-F1424): spades.py runs BayesHammer unless --only-assembler and accepts FASTQ only: the default (bayesHammer omitted) is on when qualities are given, off without; false = --only-assembler.</summary>
+    [Test]
+    public void AssembleSpades_BayesHammerDefault_FollowsTheDriver()
+    {
+        var (reads, quals) = Library(9, true);
+        var explicitOn = AlignmentTools.AssembleDeBruijnSpades(reads, [21], bayesHammer: true, qualities: quals, qualityOffset: 33);
+        var byDefault = AlignmentTools.AssembleDeBruijnSpades(reads, [21], qualities: quals, qualityOffset: 33);
+        Assert.That(byDefault.Contigs, Is.EqualTo(explicitOn.Contigs), "qualities given: hammer runs by default");
+        var coreOff = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [21]);
+        var onlyAssembler = AlignmentTools.AssembleDeBruijnSpades(reads, [21], bayesHammer: false, qualities: quals, qualityOffset: 33);
+        Assert.That(onlyAssembler.Contigs, Is.EqualTo(coreOff.Contigs), "--only-assembler");
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(reads, [21]).Contigs, Is.EqualTo(coreOff.Contigs), "FASTA input: no hammer");
+    }
+
+    /// <summary>R16-WP12: several libraries with BayesHammer are corrected jointly (one k-mer index) and assembled with every paired library; equals the core call.</summary>
+    [Test]
+    public void AssembleSpades_SeveralLibraries_AreCorrectedJointly()
+    {
+        var rng = new Random(790);
+        string g = Rand(rng, 500);
+        string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        var reads = new List<string>();
+        void Add(int s, int t) { reads.Add(g.Substring(s, 50)); reads.Add(Rc(g.Substring(t - 50, 50))); }
+        for (int s = 0; s + 100 <= 250; s += 5) Add(s, s + 100);
+        for (int s = 238; s + 100 <= 500; s += 5) Add(s, s + 100);
+        reads.Add(g.Substring(100, 50));
+        var arr = reads.ToArray();
+        var quals = arr.Select(r => (string?)new string('I', r.Length)).ToArray();
+        int pairs = (arr.Length - 1) / 2, half = pairs / 2;
+        int[] first = Enumerable.Range(0, half).SelectMany(i => new[] { 2 * i, 2 * i + 1 }).ToArray();
+        int[] second = Enumerable.Range(half, pairs - half).SelectMany(i => new[] { 2 * i, 2 * i + 1 }).ToArray();
+        var tool = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, qualities: quals, qualityOffset: 33, pairedInsertSize: 150, pairedInsertSizeDeviation: 15,
+            pairedReadIndices: first, additionalLibraries: [new SpadesLibraryInput(150, 15, "FR", second)]);
+        global::Seqeron.Genomics.Alignment.BayesHammerLibrary Lib(int[] idx, bool single = false)
+        {
+            if (single) return new(Array.Empty<string>(), null, Array.Empty<string>(), null, idx.Select(i => arr[i]).ToArray(), idx.Select(i => quals[i]).ToArray());
+            var l = idx.Where((_, i) => i % 2 == 0).ToArray();
+            var r = idx.Where((_, i) => i % 2 == 1).ToArray();
+            return new(l.Select(i => arr[i]).ToArray(), l.Select(i => quals[i]).ToArray(), r.Select(i => arr[i]).ToArray(), r.Select(i => quals[i]).ToArray());
+        }
+
+        var pl = new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(150, 15);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrectedLibraries(
+            new[]
+            {
+                new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(Lib(first), pl),
+                new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(Lib(second), pl),
+                new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(Lib(new[] { arr.Length - 1 }, true)),
+            }, [15], new global::Seqeron.Genomics.Alignment.BayesHammerOptions { QualityOffset = 33 }, 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false });
+        Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
+        Assert.That(tool.Contigs, Is.Not.Empty);
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], bayesHammer: true, pairedInsertSize: 150, pairedReadIndices: first,
+            additionalLibraries: [new SpadesLibraryInput(150, 15, "FR", first)]), "a read in two libraries");
+    }
+
     [Test]
     public void InvalidInput_Throws()
     {

@@ -48,13 +48,13 @@ public class SequenceAssembler_Asqg_R7WP3_Tests
             });
             int resolve = c.GetProperty("resolveSmallRepeatLength").GetInt32();
             bool ri = c.GetProperty("removeIdentical").GetBoolean(), rc = c.GetProperty("removeContained").GetBoolean();
-            var run = SequenceAssembler.ProcessSgaAsqg(text, load, maxEdges, exact, ri, rc, resolve);
+            var run = SequenceAssembler.ProcessSgaAsqg(text, load, maxEdges, exact, ri, rc, resolve, hashOrder: false);
             string written = c.GetProperty("written").GetString()!;
             Assert.That(run.Asqg, Is.EqualTo(written), "written ASQG");
             if (resolve > 0)
             {
                 resolveCases++;
-                if (SequenceAssembler.ProcessSgaAsqg(text, load, maxEdges, exact, ri, rc).Asqg != written) resolveChanged++;
+                if (SequenceAssembler.ProcessSgaAsqg(text, load, maxEdges, exact, ri, rc, hashOrder: false).Asqg != written) resolveChanged++;
             }
 
             // the graph result agrees with the records written
@@ -88,7 +88,7 @@ public class SequenceAssembler_Asqg_R7WP3_Tests
     public void WrittenHeader_ErrorRate_FormatsLikeCxxFloatOutput(string er, string expected)
     {
         string asqg = $"HT\tVN:i:1\tER:f:{er}\tOL:i:5\tTE:i:1\nVT\ta\tACGTACGTAC\n";
-        var run = SequenceAssembler.ProcessSgaAsqg(asqg);
+        var run = SequenceAssembler.ProcessSgaAsqg(asqg, hashOrder: false);
         Assert.That(run.Asqg.Split('\n')[0], Is.EqualTo($"HT\tVN:i:1\tER:f:{expected}\tOL:i:5\tCN:i:0\tTE:i:1"));
     }
 

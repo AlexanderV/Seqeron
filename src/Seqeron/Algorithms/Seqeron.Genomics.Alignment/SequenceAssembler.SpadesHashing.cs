@@ -9,8 +9,8 @@ public static partial class SequenceAssembler
     /// The three hashing structures of the SPAdes <c>PairInfoCount</c> raw-pair filter (<c>pair_info_count.cpp</c>, <c>adt/bf.hpp</c>, <c>adt/hll.hpp</c>, <c>ext/include/xxh/xxhash.h</c>, tag v3.15.5):
     /// <c>XXH3_64bits_withSeed</c> of the 8-byte edge id, the <c>hll::hll_with_hasher</c> (precision 24) that estimates the number of edge pairs ("Edge pairs") and the
     /// <c>bf::counting_bloom_filter</c> (2-bit saturating counters, 3 hashes, 12 cells per estimated edge pair) whose over-counts on hash collisions let a raw point survive
-    /// the <c>raw_filter_threshold</c> that an exact counter would drop. The hash of an edge is its integer id (<c>EdgeId::hash() = id_</c>), so the filter is deterministic and equals
-    /// the reference whenever the port's edge ids equal the reference ids (<see cref="SpadesEdgeIdOrder.KmerIndex"/>).
+    /// the <c>raw_filter_threshold</c> that an exact counter would drop. The hash of an edge is its integer id (<c>EdgeId::hash() = id_</c>: the port's id + <see cref="IdBias"/>), so the filter is deterministic and equals
+    /// the reference whenever the port's edge ids equal the reference ids (<see cref="SpadesEdgeIdOrder.KmerIndex"/>; the id allocation is exact when the real final ids are the compacted 3, 5, 7, ...).
     /// </summary>
     internal static class SpadesPairHashing
     {
@@ -34,7 +34,9 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>EdgePairHash</c> of <c>EdgePairCounterFiller</c>: <c>XXH3_64bits_withSeed(&amp;first.hash(), 8, second.hash())</c>.</summary>
-        internal static ulong EdgePairHash(int first, int second) => Xxh3Seeded((ulong)first, (ulong)second);
+        /// <summary><c>ObservableGraph::ID_BIAS</c>: the edge ids of SPAdes are the index of the reclaiming id map plus 3 (<c>IdStorage</c>), the hash of an edge is that id.</summary>
+        internal const int IdBias = 3;
+        internal static ulong EdgePairHash(int first, int second) => Xxh3Seeded((ulong)(first + IdBias), (ulong)(second + IdBias));
 
         /// <summary><c>hll::hll&lt;24&gt;</c>: 2^24 registers (kept sparse here; the estimate only needs the zero-register count in the linear-counting range, the harmonic sum otherwise).</summary>
         internal sealed class HyperLogLog
@@ -83,7 +85,7 @@ public static partial class SequenceAssembler
                 _data = new ulong[(_cells * Width + 63) / 64];
             }
 
-            private static ulong Digest(int first, int second, int i) => Xxh3Seeded((ulong)first, ((ulong)second * (ulong)i) ^ (ulong)i);
+            private static ulong Digest(int first, int second, int i) => Xxh3Seeded((ulong)(first + IdBias), ((ulong)(second + IdBias) * (ulong)i) ^ (ulong)i);
 
             public void Add(int first, int second)
             {

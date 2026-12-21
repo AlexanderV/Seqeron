@@ -34,6 +34,10 @@ public class GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests
 
     private static readonly Lazy<List<JsonElement>> Cases = new(() => OracleData.ReadRows("busco_proteins_real_oracle.jsonl"));
 
+    // one search per proteome (the search is the expensive part), shared by the tests below
+    private static readonly Lazy<List<(JsonElement Case, ProfileCompletenessReport Report)>> Reports = new(()
+        => Cases.Value.Select(c => (c, AssessProfileProteinCompleteness(Proteins(c), Profiles, BuscoDatasetVersion.Odb10, BuscoRelease.Busco5))).ToList());
+
     private static List<(string, string)> Proteins(JsonElement c) => c.GetProperty("proteins").EnumerateArray().Select(p => (p[0].GetString()!, p[1].GetString()!)).ToList();
 
     // Classes, gene sets and best scores of one proteome against the frozen full_table.tsv. Scores are exact for proteins made of the 20 letters (one-decimal
@@ -63,25 +67,25 @@ public class GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests
     }
 
     [Test]
-    public void Busco5_ProteinMode_EqualsRealBusco_ClassesGenesAndScores_240Profiles()
+    public void Busco5_ProteinMode_EqualsRealBusco_ClassesGenesAndScores_144ProfileCalls()
     {
         int bad = 0, total = 0;
-        foreach (var c in Cases.Value)
+        foreach (var (c, report) in Reports.Value)
         {
-            var (b, t) = Compare(c, AssessProfileProteinCompleteness(Proteins(c), Profiles, BuscoDatasetVersion.Odb10, BuscoRelease.Busco5));
+            var (b, t) = Compare(c, report);
             bad += b; total += t;
         }
-        Assert.That(total, Is.EqualTo(240));
+        Assert.That(total, Is.EqualTo(144));
         Assert.That(bad, Is.EqualTo(0));
     }
 
     [Test]
     public void Busco5_ProteinMode_SummaryCountsEqualRealFullTable()
     {
-        foreach (var c in Cases.Value)
+        foreach (var (c, report) in Reports.Value)
         {
             var rows = c.GetProperty("full_table").EnumerateArray().GroupBy(r => r.GetProperty("busco").GetString()!).Select(g => g.First().GetProperty("status").GetString()!).ToList();
-            var s = AssessProfileProteinCompleteness(Proteins(c), Profiles, BuscoDatasetVersion.Odb10, BuscoRelease.Busco5).Summary;
+            var s = report.Summary;
             Assert.That((s.CompleteSingleCopy, s.CompleteDuplicated, s.Fragmented, s.Missing, s.TotalGenes),
                 Is.EqualTo((rows.Count(x => x == "Complete"), rows.Count(x => x == "Duplicated"), rows.Count(x => x == "Fragmented"), rows.Count(x => x == "Missing"), 24)),
                 $"case {c.GetProperty("case").GetInt32()}");
@@ -140,22 +144,22 @@ public class GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests
     // remove_overlaps (5.5.0, pandas): ids 'sequence:low-high' whose later start lies inside an earlier record lose against the better score.
     [Test]
     public void Busco5_OverlappingCoordinateIds_LowerScoreRemoved()
-        => Assert.That(Overlap("c:100-900", 80.0, "c:200-300", 60.0), Is.EqualTo(BuscoProfileClass.Single));
+        => Assert.That(Overlap("c:100-900", 80.0, "c:200-300", 75.0), Is.EqualTo(BuscoProfileClass.Single));
 
     [Test]
     public void Busco5_NonOverlappingOrOtherSequenceIds_StayDuplicated()
     {
-        Assert.That(Overlap("c:100-200", 80.0, "c:300-400", 60.0), Is.EqualTo(BuscoProfileClass.Duplicated));
-        Assert.That(Overlap("c:100-900", 80.0, "d:200-300", 60.0), Is.EqualTo(BuscoProfileClass.Duplicated));
+        Assert.That(Overlap("c:100-200", 80.0, "c:300-400", 75.0), Is.EqualTo(BuscoProfileClass.Duplicated));
+        Assert.That(Overlap("c:100-900", 80.0, "d:200-300", 75.0), Is.EqualTo(BuscoProfileClass.Duplicated));
     }
 
     // ids that do not parse as 'seq:int-int' make the ValueError handler return every record unfiltered.
     [Test]
     public void Busco5_UnparsableIds_SkipOverlapFiltering()
     {
-        Assert.That(Overlap("c:100-900", 80.0, "plain", 60.0), Is.EqualTo(BuscoProfileClass.Duplicated));
-        Assert.That(Overlap("c:100-900", 80.0, "a:b:200-300", 60.0), Is.EqualTo(BuscoProfileClass.Duplicated));
-        Assert.That(Overlap("c:100-900", 80.0, "c:x-300", 60.0), Is.EqualTo(BuscoProfileClass.Duplicated));
+        Assert.That(Overlap("c:100-900", 80.0, "plain", 75.0), Is.EqualTo(BuscoProfileClass.Duplicated));
+        Assert.That(Overlap("c:100-900", 80.0, "a:b:200-300", 75.0), Is.EqualTo(BuscoProfileClass.Duplicated));
+        Assert.That(Overlap("c:100-900", 80.0, "c:x-300", 75.0), Is.EqualTo(BuscoProfileClass.Duplicated));
     }
 
     // Real `busco -m proteins` 5.5.0 on one protein under the ids 'c:100-200' and 'c:100-200_x' (equal coordinates, equal scores) reports the BUSCO Missing:

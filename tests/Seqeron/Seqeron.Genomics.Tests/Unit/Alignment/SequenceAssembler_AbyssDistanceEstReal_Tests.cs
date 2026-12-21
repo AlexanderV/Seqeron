@@ -63,7 +63,7 @@ public class SequenceAssembler_AbyssDistanceEstReal_Tests
 
     private static string Rc(string s)
     {
-        const string from = "ACGTRYMKBDHVNacgtrymkbdhvn", to = "TGCAYRKMVHDBNtgcayrkmvhdbn";
+        const string from = "ACGTRYMKBDHVNWSacgtrymkbdhvnws", to = "TGCAYRKMVHDBNWStgcayrkmvhdbnws";
         return new string(s.Reverse().Select(c => to[from.IndexOf(c)]).ToArray());
     }
 
@@ -106,7 +106,13 @@ public class SequenceAssembler_AbyssDistanceEstReal_Tests
                 Assert.That(links.Any(l => l.GapSize == 0), Is.False, "a zero gap is the AGP unknown-size convention, not an ABySS clamp result");
                 var got = Scaffold(contigs, links, unknownGapLength: 1).Select(Canonical).OrderBy(x => x, StringComparer.Ordinal).ToList();
                 var exp = real.GetProperty("merged").EnumerateArray().Select(m => Canonical(m[1].GetString()!)).OrderBy(x => x, StringComparer.Ordinal).ToList();
-                Assert.That(got, Is.EqualTo(exp), $"case {row.GetProperty("case")} min-gap {minGap}: {real.GetProperty("path").GetString()}");
+                if (!got.SequenceEqual(exp))
+                {
+                    string g = got.Count == exp.Count ? got.Zip(exp, (a, b) => a == b ? null : (a, b)).First(t => t is not null)!.Value.a : got[0];
+                    string e = got.Count == exp.Count ? got.Zip(exp, (a, b) => a == b ? null : (a, b)).First(t => t is not null)!.Value.b : exp[0];
+                    int at = Enumerable.Range(0, Math.Min(g.Length, e.Length)).FirstOrDefault(i => g[i] != e[i], Math.Min(g.Length, e.Length));
+                    Assert.Fail($"case {row.GetProperty("case")} min-gap {minGap}: {real.GetProperty("path").GetString()} scaffolds {got.Count}/{exp.Count} lengths {g.Length}/{e.Length} first difference at {at}: got ...{g.Substring(Math.Max(0, at - 30), Math.Min(80, g.Length - Math.Max(0, at - 30)))} exp ...{e.Substring(Math.Max(0, at - 30), Math.Min(80, e.Length - Math.Max(0, at - 30)))}");
+                }
                 variants++;
                 checkedScaffolds += exp.Count;
             }

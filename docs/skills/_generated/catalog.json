@@ -1,5 +1,19 @@
 [
   {
+    "tool": "abyss_contiguity_stats",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.CalculateAbyssContiguity",
+    "docPath": "docs/mcp/tools/alignment/abyss_contiguity_stats.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFac.cs#L44"
+  },
+  {
+    "tool": "abyss_distance_est",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.EstimateAbyssDistances",
+    "docPath": "docs/mcp/tools/alignment/abyss_distance_est.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92"
+  },
+  {
     "tool": "align_read",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AlignRead",
@@ -60,14 +74,14 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleSgaAsqg",
     "docPath": "docs/mcp/tools/alignment/assemble_sga_asqg.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L202"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L203"
   },
   {
     "tool": "assemble_string_graph",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleStringGraph",
     "docPath": "docs/mcp/tools/alignment/assemble_string_graph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L346"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L394"
   },
   {
     "tool": "assembly_stats",
@@ -158,7 +172,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
     "docPath": "docs/mcp/tools/alignment/correct_reads_bayes_hammer.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L130"
   },
   {
     "tool": "count_qmers",
@@ -256,7 +270,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.FindAdapterMatch",
     "docPath": "docs/mcp/tools/alignment/find_adapter_match.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L306"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L309"
   },
   {
     "tool": "find_all_overlaps",
@@ -312,7 +326,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.FindOverlapsFmIndex",
     "docPath": "docs/mcp/tools/alignment/find_overlaps_fm_index.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1133"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1146"
   },
   {
     "tool": "find_with_edits",
@@ -438,14 +452,14 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ProcessSgaAsqg",
     "docPath": "docs/mcp/tools/alignment/process_sga_asqg.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L171"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L172"
   },
   {
     "tool": "process_sga_string_graph",
     "server": "Alignment",
     "methodId": "SequenceAssembler.ProcessSgaStringGraph",
     "docPath": "docs/mcp/tools/alignment/process_sga_string_graph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L107"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L109"
   },
   {
     "tool": "protein_local_align",
@@ -529,14 +543,14 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.TransitiveReduceStringGraph",
     "docPath": "docs/mcp/tools/alignment/transitive_reduce_string_graph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L135"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L165"
   },
   {
     "tool": "trim_adapters",
     "server": "Alignment",
     "methodId": "SequenceAssembler.TrimAdapters",
     "docPath": "docs/mcp/tools/alignment/trim_adapters.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L206"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L208"
   },
   {
     "tool": "alphabet_pwm_score_pvalue",
@@ -2503,7 +2517,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AssessProfileCompleteness",
     "docPath": "docs/mcp/tools/chromosome/assess_profile_completeness.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L187"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L206"
   },
   {
     "tool": "assess_protein_completeness",
@@ -2538,7 +2552,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ClassifyProfileDomainRows",
     "docPath": "docs/mcp/tools/chromosome/classify_profile_domain_rows.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L304"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L374"
   },
   {
     "tool": "compare_assemblies",
@@ -2664,7 +2678,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindOrfSegments",
     "docPath": "docs/mcp/tools/chromosome/find_orf_segments.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L233"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L295"
   },
   {
     "tool": "find_protein_marker_hits",
@@ -2811,14 +2825,14 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs",
     "docPath": "docs/mcp/tools/chromosome/parse_busco_length_cutoffs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L106"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L125"
   },
   {
     "tool": "parse_busco_score_cutoffs",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs",
     "docPath": "docs/mcp/tools/chromosome/parse_busco_score_cutoffs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L88"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L107"
   },
   {
     "tool": "predict_g_bands",
