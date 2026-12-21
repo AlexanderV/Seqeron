@@ -11,7 +11,7 @@ from scipy.stats import rankdata, spearmanr, pearsonr
 
 
 def ids(path):
-    return [l[1:].split()[0] for l in open(path) if l.startswith(">")]
+    return [l[1:].split()[0].upper() for l in open(path) if l.startswith(">")]   # CPAT upper-cases sequence ids (FBtr -> FBTR)
 
 
 def auc(y, p):
@@ -29,10 +29,10 @@ def main():
     cp, ou = {}, {}
     for i, l in enumerate(open(cpat_f)):
         if i == 0: continue
-        f = l.rstrip("\n").split("\t"); cp[f[0]] = float(f[10])
+        f = l.rstrip("\n").split("\t"); cp[f[0].upper()] = float(f[10])
     for l in open(ours_f):
         f = l.rstrip("\n").split("\t")
-        if f[1] != "NA": ou[f[0]] = float(f[1])
+        if f[1] != "NA": ou[f[0].upper()] = float(f[1])
     pc = np.array([cp.get(k, 0.0) for k in order]); po = np.array([ou.get(k, 0.0) for k in order])
     both = np.array([(k in cp) and (k in ou) for k in order])
     res = {"n_coding": len(coding), "n_noncoding": len(noncoding), "no_orf_cpat": int(sum(k not in cp for k in order)),

@@ -126,11 +126,40 @@ public class CodingPotentialTests
         Assert.That(best.CodingProbability, Is.EqualTo(library.Candidates[library.BestIndex].CodingProbability));
     }
 
+    // F68: held-out transcripts ENSMUST00000031531.15 (GENCODE vM39) and FBtr0072880|FBgn0052304 (Ensembl 116 BDGP6.54); CPAT 3.0.5 cpat CLI with the hexamer table of the
+    // built-in model and an R make_logitModel glm of the same training set.
+    private const string MouseOracleTranscript = "ACCGGAAGTTCTCGCCGGGACTTCTGCTAAACCATTGCTGGCTTAGTTGCTCCCTGAAACCGCTTTCTGGCGCTGCTGGTGGGGTGAGCGCTGGTTGCCGAGGGTTTCGGTCCCAACTGCTGTCAGTAGTGATCCAGCCATCCCCAGTCCTGCGCCGTCGGGGCTCCCCGCCTCCGCTGAAGAACGGGACCATGGAAGACAAACCACTGGTAGTATCTAAACAGAAGACAGAAGTGGTGTGCGGTGTGCCCACCCAGGTGGTCTGCACGGCCTTCAGCAGCCACATCCTAGTTGTGGTGACCCAGTTCGGGAAGATGGGTACGCTAGTGTCCTTGGAGCCCAGCAATGTGGCCAATGACATCAGCAAGCCAGTGCTCACCACGAGAGTCCTCCTCGGGCAGGACGAGCCTCTCATCCATGTCTTTGCAAAGAACCTGGTAGCATTTGTGTCGCAAGAAGCAGGAAACAGAGCCGTCCTGCTGGCCATGGCTGTGAAAGACAAGAGCATGGAGAGGCTCAAGGCATTGAAGGAAGTGATCCGGCTGTGCCAGGTGTGGTGACCTGCCGTTAGCAGTGCCAGACACAGACGTATGGACGCTCGGTGAGCGGGGCCTTTGAGACCCATCTTTCCAGCGCCAGGAGAGAGCTCATTCCAGGGCCTTTAGTCCTCAAAGCTGGAAACAGCACTCAAGTCTCAGGGACTCTCCCTGCGTGGCTACTGTGTTCTGCCTTGGGCACTGGAGCGGGGCTGGGCTGCAGCAGCTGCATCCACTGAGTGGAAATGAGCGGCCGGTTATGAGGACAAGTAATCCTGGGTGTGCAGGAGCACTTGTGGGAAGATTTTTTTATTAAAAATAAATCTAAAGTACTTGGCTGGCCTTCTCAGTGA";
+    private const string FlyOracleTranscript = "AAAGTTTGCAACATGGATTCATCTCGCCTGATTATCTGCCTCCTAACTTTTCTGTTGTTTCAAACGGGAAAAGGGTTGGGGAACGGCAGTTATCTGGAGCTCAGATTGGATGCAGCTGCTGAATCCTGTCCAGATGATTACTACTTTAACGAAACTATCCAAGCCTGCGTATCTACAGACACTACCAGCTGTACCAATCACCAAATCGGCAAATGTCCGATGGCCACAGAAATGGACGAGTTTTGCGTGTGCAAAGATAAGCACCTTCAGATCTGGAAATGCCCTGAAGGAACCTACTTCGATGCCAACCGATTGGTCTGCCGGGTGGGAAGCGTTGAGTGCCAGGACGATTATACTCCATCCCCATGTCCTAACAGCACGGCAAGCGATGTCTTCTGCCTCTGCATCGATGGCAAATGGCATCTTAACTACTGTCCAACGGGCTTTACCTTTGATGACGAGCTGCAGATTTGCCTGAACACAGGATCTGATGACGACGAGTTGCCCAGTTCGTCTGGAAAGTGCCAGCGGCTTGGATTGTTTGGTGATCCCGCTGACTGCTCTGGGTACTATCATTGTCGCGAAAAGGGCAGTGATATTGAGTATTTCAGATGCTCGGTAGGAACCATCTTCAATCTAATTTCCTTTGCGTGCGTTACTGGAACTTGTTGACCCAACATATTATAGTTATTGTAGCTAGCCTATCTTGGAATAAAACTGATTAAAACTGATT";
+
+    [Test]
+    public void CpatCodingProbability_BuiltInMouseAndFly_DelegateToLibraryModels()
+    {
+        foreach (var (name, seq, orf, fick, hex, prob) in new[]
+        {
+            ("mouse", MouseOracleTranscript, 369, 1.2278, 0.368772180446481, 0.816348033956784),
+            ("fly", FlyOracleTranscript, 660, 0.8728, 0.107326665327202, 0.93416974225235),
+        })
+        {
+            var r = AnnotationTools.CpatCodingProbability(seq, builtInModel: name);
+            var best = r.Candidates[r.BestIndex];
+            Assert.Multiple(() =>
+            {
+                Assert.That(best.OrfLength, Is.EqualTo(orf), name);
+                Assert.That(best.FickettScore, Is.EqualTo(fick).Within(1e-12), name);
+                Assert.That(best.HexamerScore, Is.EqualTo(hex).Within(1e-12), name);
+                Assert.That(best.CodingProbability, Is.EqualTo(prob).Within(1e-11), name);
+            });
+            var library = Seqeron.Genomics.Annotation.GenomeAnnotator.PredictCodingProbabilityWithBest(
+                seq, Seqeron.Genomics.Annotation.GenomeAnnotator.CpatModel.BuiltIn(name));
+            Assert.That(best.CodingProbability, Is.EqualTo(library.Candidates[library.BestIndex].CodingProbability), name);
+        }
+    }
+
     [Test]
     public void CpatCodingProbability_BuiltInModel_ArgumentContract()
     {
         var table = new Dictionary<string, double> { ["AAAAAA"] = 1 };
-        Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, builtInModel: "mouse"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, builtInModel: "zebrafish"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, intercept: 1, builtInModel: "human"));   // both
         Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript));                                         // neither
         Assert.Throws<ArgumentException>(() => AnnotationTools.CpatCodingProbability(BuiltInOracleTranscript, table, table, 0, 0, 0, 0, 0));          // cutoff missing
