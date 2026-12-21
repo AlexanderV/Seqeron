@@ -1,0 +1,14 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 1.36 1.26 0.84
+# command ms-self --cases 2000
+# host cores 4; runtime 10.0.14; server GC False; load 1.36
+# M1 small: 2000 texts (seed 1), 12000 queries, 836805 positions compared
+R	M1-small	texts	2000	count	
+R	M1-small	queries	12000	count	
+R	M1-small	positions	836805	count	
+R	M1-small	diff A-brute	0	count	
+R	M1-small	diff A-B	0	count	
+R	M1-small	diff A-C	0	count	
+# exit code 0
+# load average after the job 1.33 1.26 0.84
+# done

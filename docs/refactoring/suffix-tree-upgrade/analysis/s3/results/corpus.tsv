@@ -1,0 +1,12 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 1.18 1.23 0.84
+# command corpus --file mummer_suite_mgaps_real_oracle.jsonl.gz
+# host cores 4; runtime 10.0.14; server GC False; load 1.18
+# M15: 200 rows of the recorded corpus (-mumreference 66, -mum 64, -maxmatch 70)
+R	M15	rows	200	count	
+R	M15	rows that differ	0	count	
+R	M15	forward-strand matches compared	2030	count	
+R	M15	reverse-strand matches compared	1055	count	in 140 rows
+# exit code 0
+# load average after the job 1.18 1.23 0.84
+# done

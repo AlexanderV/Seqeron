@@ -447,7 +447,7 @@ internal static class MsProbe
         EsaSuffixTree tree;
         if (backing == "file")
         {
-            string work = o.Str("work", Path.Combine(Util.Dir("SEQERON_BENCH_DIR", "/tmp/stbench"), "s30", "work"));
+            string work = o.Str("work", Path.Combine(Util.Dir("SEQERON_BENCH_DIR", null), "s30", "work"));
             Directory.CreateDirectory(work);
             _containerToDelete = Path.Combine(work, "ms.sesa");
             EsaIndexBuilder.Build(IIndexInput.FromTextFile(Util.DataFile(file)), _containerToDelete, new EsaBuildOptions { Fsync = false });
@@ -505,7 +505,7 @@ internal static class MsProbe
             bad += (int)(dAB + dAC);
             // ---- timing: A, B, C, A (null) alternately
             var tA = new List<double>(); var tB = new List<double>(); var tC = new List<double>(); var tA2 = new List<double>();
-            for (int round = -2; round < reps; round++)
+            for (int round = reps > 0 ? -2 : 0; round < reps; round++) // reps = 0: the equality checks only (row M1, the extra run), no timing
             {
                 double x1 = Util.Seconds(() => { var s = new ArraySink { A = a }; MsCore.WalkLinks(ref nav, qs, ref s); });
                 double x2 = Util.Seconds(() => { var s = new ArraySink { A = b }; MsCore.WalkLocus(index, ref nav, pack, qs, ref s); });
@@ -513,6 +513,8 @@ internal static class MsProbe
                 double x4 = Util.Seconds(() => { var s = new ArraySink { A = a }; MsCore.WalkLinks(ref nav, qs, ref s); });
                 if (round >= 0) { tA.Add(x1 / q.Length * 1e9); tB.Add(x2 / q.Length * 1e9); tC.Add(x3 / dm * 1e9); tA2.Add(x4 / q.Length * 1e9); }
             }
+            if (reps > 0)
+            {
             Out.Row($"M2-{tag}", $"{name} A links ns/symbol", Util.Median(tA), "ns", Util.Range(tA));
             Out.Row($"M2-{tag}", $"{name} B locus ns/symbol", Util.Median(tB), "ns", Util.Range(tB));
             Out.Row($"M2-{tag}", $"{name} C descent ns/symbol", Util.Median(tC), "ns", Util.Range(tC) + $" on {dm} starts");
@@ -532,6 +534,7 @@ internal static class MsProbe
                 if (round >= 0) tP.Add(x / q.Length * 1e9);
             }
             Out.Row($"M2-{tag}", $"{name} public anchors walk ns/symbol", Util.Median(tP), "ns", Util.Range(tP) + " (end-indexed walk of the production code, minLength = int.MaxValue)");
+            }
         }
         Out.Row($"M1-large-{tag}", "differences in all", bad, "count");
         Out.Row($"M2-{tag}", "RssAnon at the end", Util.RssAnonMb(), "MB");

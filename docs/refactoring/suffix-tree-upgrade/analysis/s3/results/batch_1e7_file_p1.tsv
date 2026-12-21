@@ -1,0 +1,28 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.85 0.95 0.99
+# command batch --text dna_10m.txt --backing file --work work
+# host cores 4; runtime 10.0.14; server GC False; load 0.85
+# container of 10000000 symbols built and opened in 3.0 s (133 MB); RssAnon 26 MB
+# 100000 patterns of 20 and 8 letters (seed 5); reps 7; RssAnon before the loops 38 MB
+R	M17-1e7-file	LongCount(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-file	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-file	TryFind(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-file	CountOccurrences(string) bytes per call	0	B	[0..0] median of 5 over 20000 calls
+R	M13-1e7-file	count 20-mers queries/s at 1 thread	1.02895E+06	q/s	[6.3756E+05..1.115E+06] reps 7
+R	M13-1e7-file	count 20-mers queries/s at 2 threads	1.34902E+06	q/s	[1.2339E+06..2.1522E+06]
+R	M13-1e7-file	count 20-mers queries/s at 4 threads	2.61167E+06	q/s	[2.1954E+06..2.7474E+06]
+R	M13-1e7-file	count 20-mers factor 2 threads	1.31106	x	T(1) / T(2)
+R	M13-1e7-file	count 20-mers factor 4 threads	2.53819	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-file	count 20-mers us per query at 1 thread	0.971864	us	
+R	M13-1e7-file	count 20-mers answers equal across thread counts	1	bool	
+R	M13-1e7-file	locate 8-mers queries/s at 1 thread	1.57972E+06	q/s	[1.4579E+06..1.676E+06] reps 7
+R	M13-1e7-file	locate 8-mers queries/s at 2 threads	1.87248E+06	q/s	[1.8119E+06..3.2082E+06]
+R	M13-1e7-file	locate 8-mers queries/s at 4 threads	3.64557E+06	q/s	[2.7471E+06..3.8029E+06]
+R	M13-1e7-file	locate 8-mers factor 2 threads	1.18532	x	T(1) / T(2)
+R	M13-1e7-file	locate 8-mers factor 4 threads	2.30772	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-file	locate 8-mers us per query at 1 thread	0.633022	us	
+R	M13-1e7-file	locate 8-mers answers equal across thread counts	1	bool	
+R	M13-1e7-file	RssAnon at the end	41.5744	MB	
+# exit code 0
+# load average after the job 0.86 0.96 0.99
+# done

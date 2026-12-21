@@ -20,7 +20,7 @@ internal static class BatchProbe
     {
         string file = o.Str("text"), backing = o.Str("backing", "mem");
         int reps = o.Int("reps", 7), nq = o.Int("queries", 100_000);
-        string work = o.Str("work", Path.Combine(Util.Dir("SEQERON_BENCH_DIR", "/tmp/stbench"), "s30", "work"));
+        string work = o.Str("work", Path.Combine(Util.Dir("SEQERON_BENCH_DIR", null), "s30", "work"));
         Directory.CreateDirectory(work);
         string path = Util.DataFile(file);
         byte[] text = Util.LoadText(path);
