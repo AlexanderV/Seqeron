@@ -5,10 +5,10 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-TARGET-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-TARGET-001-Evidence.md
-source_commit: aa11631f0f0b525bc218f877ce18b6e69d373542
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-09
 created: 2026-07-09
-updated: 2026-07-09
+updated: 2026-12-21
 ---
 
 # Evidence: MIRNA-TARGET-001
@@ -24,6 +24,8 @@ The unit validates the **antiparallel seed-complement scan** (the reverse comple
 positions 2-8 is sought on the mRNA), classification into the **Bartel/TargetScan hierarchy**
 (8mer > 7mer-m8 > 7mer-A1 > 6mer, plus offset 6mer), and the fully source-traced **context++**
 regression scorer.
+
+> Review update (B13 F5-F7, F37-F39, F50): the heuristic score is replaced by the TargetScan 5.0 (Grimson 2007) context score (400/401 kit rows), the duplex window is upstream of the seed, accessibility is real RNAplfold -W 80 -L 40 -u, and the bundled TargetScan tables (TA/SPS, PCT) remove the caller-supplied context++ inputs. The simplification entries below are superseded; see [[mirna-target-site-prediction]] and [[targetscan-context-scoring]].
 
 ## What this file records
 
