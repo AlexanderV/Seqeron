@@ -1237,4 +1237,23 @@ chr1	248946422	248956422	chr1_3prime_telomere	0	-";
     }
 
     #endregion
+
+    #region Writer: no byte-order mark
+
+    [Test]
+    public void WriteToFile_NoByteOrderMark_FirstByteIsChromName()
+    {
+        // Oracle: pysam 0.24.1 (htslib tabix BED reader) fails to decode the contig of a BOM-prefixed first line (0xEF).
+        string path = Path.Combine(Path.GetTempPath(), $"bed-nobom-{Guid.NewGuid():N}.bed");
+        try
+        {
+            BedParser.WriteToFile(path, BedParser.Parse(SimpleBed3), BedParser.BedFormat.BED3);
+            var bytes = File.ReadAllBytes(path);
+            Assert.That(bytes.Take(3), Is.Not.EqualTo(new byte[] { 0xEF, 0xBB, 0xBF }));
+            Assert.That(System.Text.Encoding.ASCII.GetString(bytes, 0, 4), Is.EqualTo("chr1"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    #endregion
 }

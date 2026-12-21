@@ -245,7 +245,8 @@ public static class QualityScoreAnalyzer
             ? DetectEncoding(qualityString)
             : encoding;
 
-        return qualityString.Select(c => CharToPhred(c, actualEncoding)).ToArray();
+        // Same range check as ParseQualityString (a character outside the encoding is malformed, Cock et al. 2010).
+        return ParseQualityString(qualityString, actualEncoding);
     }
 
     /// <summary>
@@ -362,14 +363,12 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Converts error probability to Phred score.
+    /// Converts error probability to Phred score: Q = round(-10 log10 p), capped at Q93 (Phred+33 maximum, Cock et al. 2010;
+    /// p = 0 gives 93, like Biopython). Delegates to <see cref="FastqParser.ErrorProbabilityToPhred"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the probability is NaN or outside [0, 1].</exception>
     public static int ErrorProbabilityToPhred(double errorProbability)
-    {
-        if (errorProbability <= 0) return 60; // Max practical quality
-        if (errorProbability >= 1) return 0;
-        return (int)Math.Round(-10 * Math.Log10(errorProbability));
-    }
+        => FastqParser.ErrorProbabilityToPhred(errorProbability);
 
     /// <summary>
     /// Calculates comprehensive quality statistics for a quality string.
@@ -702,37 +701,22 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Parses FASTQ format text into records.
+    /// Parses FASTQ format text into records with the strict reader of <see cref="FastqParser"/>.
     /// </summary>
+    /// <exception cref="FormatException">Thrown (during enumeration) when a record is malformed.</exception>
     public static IEnumerable<FastqRecord> ParseFastq(IEnumerable<string> lines)
     {
-        using var enumerator = lines.GetEnumerator();
+        ArgumentNullException.ThrowIfNull(lines);
+        return ParseFastqCore(lines);
+    }
 
-        while (enumerator.MoveNext())
-        {
-            string headerLine = enumerator.Current;
-            if (string.IsNullOrWhiteSpace(headerLine) || !headerLine.StartsWith('@'))
-                continue;
-
-            // Parse header
-            string header = headerLine.Substring(1);
-            string id = header.Split([' ', '\t'], StringSplitOptions.None)[0];
-            string? description = header.Contains(' ') ? header.Substring(header.IndexOf(' ') + 1) : null;
-
-            // Sequence line
-            if (!enumerator.MoveNext()) yield break;
-            string sequence = enumerator.Current;
-
-            // Plus line
-            if (!enumerator.MoveNext()) yield break;
-            // Skip the '+' line
-
-            // Quality line
-            if (!enumerator.MoveNext()) yield break;
-            string quality = enumerator.Current;
-
-            yield return new FastqRecord(id, sequence, quality, description);
-        }
+    private static IEnumerable<FastqRecord> ParseFastqCore(IEnumerable<string> lines)
+    {
+        // One FASTQ reader: FastqParser (Biopython FastqGeneralIterator semantics, strict). Phred+33 decoding only
+        // validates the quality range; the quality string is returned verbatim.
+        foreach (var r in FastqParser.Parse(string.Join('\n', lines), FastqParser.QualityEncoding.Phred33))
+            yield return new FastqRecord(r.Id, r.Sequence, r.QualityString,
+                r.Description.Length == 0 ? null : r.Description);
     }
 
     /// <summary>
