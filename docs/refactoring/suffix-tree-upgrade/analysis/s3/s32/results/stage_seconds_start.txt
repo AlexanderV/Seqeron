@@ -1,0 +1,23 @@
+# S3.2 row R9: the default stage on the START head (a3bee2159), a clean worktree, policy stages build default, nothing else running (the baseline of the stage seconds).
+# analysis/ci/run_package_end_policy.sh <out dir> build default  (REPO = the worktree)
+18:11:56 chain start head a3bee215 stages build default
+18:11:56 S build
+18:13:13 build rc=0
+18:13:13 S default
+18:33:01 default rc=1
+18:33:02 skips default rc=0
+18:33:02 ALLDONE
+
+Failed!  - Failed:     1, Passed: 15092, Skipped:    39, Total: 15132, Duration: 19 m 42 s - SuffixTree.Esa.Tests.dll (net10.0)
+the default stage: 18:13:13 - 18:33:01 = 1188 s
+
+the one failed test of this run (a start-head test, not a test of this package):
+     managed bytes retained: 8.943 B/char (SA 4 + LCP 1 + CHILD 4)
+  But was:  8943240
+  Expected: in range (8990000,9030000)
+  Failed TheIndexOfAPackedText_RetainsNineAndAQuarterBytesPerSymbol_WithTheSourceReleased [264 ms]
+run alone on the same build, 3 times: Passed (3 of 3). It measures the retained managed bytes (GC.GetTotalMemory) of an index, 8.943 against 8.99 - 9.03 B per symbol: a flake of the start head that this package neither causes nor investigates; it is a finding for the orchestrator
+
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1267 explicit not selected)

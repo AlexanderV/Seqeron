@@ -219,6 +219,24 @@ public class StrandCountTests
     }
 
     [Test]
+    public void APatternOfTwelveMillionLetters_IsComplementedThroughThePool_NotOnTheStack()
+    {
+        // 24 MB of letters: far above any stack, so a reverse complement built there would end the process; the text is short, so the pattern is absent and the search ends at once
+        using EsaSuffixTree tree = StrandSupport.Memory("AACGTT");
+        string pattern = new('A', 12_000_000);
+        foreach (StrandMode mode in Enum.GetValues<StrandMode>())
+        {
+            Assert.That(tree.LongCount(pattern, mode, StrandAlphabet.Dna), Is.Zero, mode.ToString());
+            Assert.That(tree.Exists(pattern, mode, StrandAlphabet.Dna), Is.False, mode.ToString());
+            Assert.That(tree.Locate(pattern, mode, StrandAlphabet.Dna, 0, new StrandHit[2]), Is.Zero, mode.ToString());
+        }
+
+        string refused = new string('A', 11_999_999) + "X";
+        var ex = Assert.Throws<ArgumentException>(() => tree.LongCount(refused, StrandMode.Both, StrandAlphabet.Dna));
+        Assert.That(ex!.Message, Does.Contain("'X'").And.Contain("index 11999999"));
+    }
+
+    [Test]
     public void TheExtensionMembers_CallOnTheInterface_AndOnTheTree()
     {
         using EsaSuffixTree tree = StrandSupport.Memory("AACGTT");
