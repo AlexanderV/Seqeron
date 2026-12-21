@@ -79,6 +79,19 @@ public class CollectionTests
         Assert.That(CollectionsByDefinition.Build(["ab", "c#d"], '|').Text, Is.EqualTo("ab|c#d"), "the separator is a parameter");
     }
 
+    // added by the orchestrator's verification of S3.1: a mutant that refused the separator only from offset 1 on survived the package's own audit
+    [TestCase("#ab", 0)]
+    [TestCase("a#b", 1)]
+    [TestCase("ab#", 2)]
+    [TestCase("#", 0)]
+    public void ASeparatorAtAnyOffsetOfADocument_IsRefusedWithItsOffset(string document, int offset)
+    {
+        var inside = Assert.Throws<ArgumentException>(() => CollectionsByDefinition.Build(["x", document, "y"], '#'));
+        Assert.That(inside!.Message, Does.Contain("document 1").And.Contain($"offset {offset}"));
+        var alone = Assert.Throws<ArgumentException>(() => CollectionsByDefinition.Build([document], '#'));
+        Assert.That(alone!.Message, Does.Contain("document 0").And.Contain($"offset {offset}"));
+    }
+
     [Test]
     public void TheDocumentMap_EqualsItsTwin_AndRoundTrips_OnTheGeneratedCollections()
     {
