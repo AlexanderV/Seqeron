@@ -5,10 +5,10 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-PAIR-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-PAIR-001-Evidence.md
-source_commit: da06ef5590c4a92834125cfd650b942f61f9b586
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-09
 created: 2026-07-09
-updated: 2026-07-09
+updated: 2026-12-21
 ---
 
 # Evidence: MIRNA-PAIR-001
@@ -23,6 +23,8 @@ concept is [[rna-base-pairing]]. [[test-unit-registry]] tracks the unit.
 The unit validates the **shared RNA base-pairing rules** — Watson-Crick (A-U, G-C) plus the single
 standard RNA **G-U wobble** — which the concept documents as a primitive reusable by RNA
 secondary-structure work as well as miRNA targeting.
+
+> Review update (B13 F11-F14, F31): `AlignMiRnaToTarget.FreeEnergy` is the full NNDB Turner 2004 duplex energy (the stacking-only simplification is superseded), `FoldMiRnaDuplex` adds the RNAduplex-model gapped MFE duplex, and reverse complement / pairing delegate to the canonical IUPAC-aware helpers. See [[rna-base-pairing]].
 
 ## What this file records
 

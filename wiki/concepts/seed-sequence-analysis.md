@@ -6,12 +6,15 @@ mcp_tools:
   - compare_seed_regions
   - group_by_seed_family
   - mirna_seed_sequence
+  - find_similar_mirnas
+  - generate_seed_variants
 sources:
   - docs/Evidence/MIRNA-SEED-001-Evidence.md
   - docs/algorithms/MiRNA/Seed_Sequence_Analysis.md
-source_commit: 989c8a14c92271602bfd8ee10f709009b73178b3
+  - docs/Validation/review-2026-09/B13.md
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 created: 2026-07-09
-updated: 2026-07-09
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
@@ -86,6 +89,18 @@ positions, `Mismatches` = count of unequal positions **plus any seed-length diff
 - **Self-comparison → 0 mismatches; completely different seeds → mismatches = seed length (7).**
 - **Empty seed short-circuit:** if either stored seed is empty, the result is zeroed
   (`Matches = 0`, `Mismatches = 0`, `IsSameFamily = false`) rather than a partial comparison.
+
+## 4. Review changes (B13 F1-F4, F43, F45)
+
+- **Seedless entries are excluded.** `FindSimilarMiRnas` counts mismatches by `CompareSeedRegions`
+  (Hamming plus length difference) and skips empty seeds (before, `let7a` matched a 3-nt miRNA with 0
+  mismatches). `GroupBySeedFamily` no longer groups seedless miRNAs into family `""`.
+- **Normalised comparison.** Seed comparison and grouping upper-case and convert T to U (TargetScan
+  `targetscan_70.pl` does the same), so DNA lower-case `gaggtag` equals `GAGGUAG`. Null arguments throw
+  `ArgumentNullException`.
+- **`GenerateSeedVariants(seed)`** yields the 1 + 3 x 7 = 22 distinct single-substitution seeds of a 7-nt
+  seed. The `includeWobble` overload and the MCP parameter were removed: no source defines wobble
+  variants of a seed (Bartel 2009 G:U tolerance is a pairing rule).
 
 ## Invariants and edge cases
 
