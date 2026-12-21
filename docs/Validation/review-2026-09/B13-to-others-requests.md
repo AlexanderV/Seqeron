@@ -32,7 +32,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 
 ## To B16 (Phylogenetics / PopGen) — `Phylogenetics/PhylogeneticAnalyzer.cs`
 
-4. **`ParseNewick` rejects interior whitespace.** `PhylogeneticAnalyzer.cs:677` (`ParseNewick`, ~720 first-character check): `"(A:1, (B:2,C:3):1);"` throws `FormatException`; Biopython 1.88 (`Phylo.read(..., "newick")`)
+4. **[DONE 2026-12-21 by B13 itself in B16's file, B13 F52; B16.md "Post-completion changes"]** **`ParseNewick` rejects interior whitespace.** `PhylogeneticAnalyzer.cs:677` (`ParseNewick`, ~720 first-character check): `"(A:1, (B:2,C:3):1);"` throws `FormatException`; Biopython 1.88 (`Phylo.read(..., "newick")`)
    reads it (3 leaves) and the PHYLIP Newick format allows blanks between tokens and multi-line trees. All TargetScan tree files contain blanks/newlines, so callers must strip them first
    (B13 bundles single-line trees to avoid it). Acceptance: whitespace (space/tab/CR/LF) allowed between all tokens (not inside unquoted labels), quoted labels keep their blanks, trees from `Tree.generic.txt` /
    `Tree.bin_*.txt` of TargetScan 7 parse unchanged; tests for each rule + the Biopython oracle on 50 random trees. B13 follow-up: none (its bundled trees stay valid).
@@ -48,7 +48,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 7. `ImmuneAnalyzer.SolveLinearSystem` (`:1466`, Gaussian elimination, general matrix) vs the new canonical `StatisticsHelper.SolveSymmetricPositiveDefinite` (Cholesky, SPD only, throws/NaN for non-SPD):
    adoption only if the NNLS normal equations are SPD for every caller and a singular system is acceptable to fail loudly — a behaviour decision for B26; leave as is if not.
 
-## To the orchestrator (shared / generated / mirrored files B13 may not edit)
+## To the orchestrator — items 8–10 and 12 DONE 2026-12-21 (owner approval, commit e2e32fa3b); item 11 (wiki re-ingest) deferred by owner decision OD2
 
 8. **Apply `B13-orchestrator-handoff.patch`** (verified: `git apply --check` clean; with it applied `LimitationPolicy*` + MiRna context++ tests 115/0): retires the stale `MIRNA-CLEAVAGE-001` entry of
    `Core/LimitationPolicy.cs` (the 3p span is now taken on the opposite arm of the fold, F27; the method no longer calls `LimitationPolicy.Enforce`), rewrites the `MIRNA-TARGET-001` text (TA/SPS/SA are computed;

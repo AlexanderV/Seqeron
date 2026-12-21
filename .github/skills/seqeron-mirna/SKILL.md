@@ -98,28 +98,24 @@ units** — so the ⚠ Envelope section below is the point of the skill.
 
 ### (e) Pre-miRNA hairpin detection
 1. **[MCP]** `find_pre_mirna_hairpins`(sequence, minHairpinLength?=55, maxHairpinLength?=120, matureLength?=22) → `hairpins[{start,end,sequence,matureSequence,starSequence,structure,freeEnergy}]`. (`.FindPreMiRnaHairpins`)
-- ⚠ **MIRNA-CLEAVAGE-001** (star-arm span) **and** **MIRNA-PRECURSOR-001** (no read-support score). See Envelope.
+- Default = MFE fold per window (Ambros ≥16 bp, Bartel loop 3–25, Zhang MFEI ≥ 0.85; bulged real pre-miRNAs such as hsa-mir-21 are found); `useConsecutiveScreen: true` = the old consecutive-pairing screen. Mature/star are arm-dominant stem ends (star by the miRDeep2 2-nt-overhang rule), not an annotated guide/passenger call — use `predict_drosha_dicer_cleavage` for processing coordinates. ⚠ **MIRNA-PRECURSOR-001** (no read-support score). See Envelope.
 
-## ⚠ Envelope — THREE guarded units (STOP rules)
+## ⚠ Envelope — guarded units (STOP rules)
 
 Authoritative source: [`docs/Validation/LIMITATIONS.md`](../../../docs/Validation/LIMITATIONS.md).
 Do not raise `LimitationPolicy` to force output (bio-rigor rule 2) — STOP and report + name the alternative.
 
 - **MIRNA-TARGET-001** — MinimumMode **`Permissive`** (guarded; throws in Strict & Moderate).
-  **Scope limit:** a full **context++ score is not produced out-of-the-box** — `find_mirna_target_sites`
-  gives site type + pairing only; `analyze_target_context` gives a *partial* AU+position proxy.
-  `TA_3UTR`, `PCT`, `SPS`, `Len_ORF`, `ORF8m` are all **caller-supplied** (no default transcriptome /
-  TargetScan sigmoid tables are bundled). **STOP rule:** if asked for a *TargetScan-grade context++
-  score*, either supply a 3'UTR set (then `ComputeTa3Utr` derives `TA_3UTR`) + alignment/tree/sigmoid
-  params for `PCT` + `SPS`/ORF features, **or** report the limitation and name TargetScan — do not
-  present the partial score as context++.
-- **MIRNA-CLEAVAGE-001** — MinimumMode **`Permissive`** (guarded; throws in Strict & Moderate).
-  **Scope limit:** the 5p Drosha/Dicer cut reproduces miRBase exactly, but the **miRNA\*(3p)/star-arm
-  boundary** returned by `find_pre_mirna_hairpins`/cleavage is an *approximate* linear 2-nt-3′-overhang
-  offset, not the miRBase-annotated span (real boundaries encode dominant sequencing-read cut sites).
-  **STOP rule:** if the exact star-arm coordinates matter, **supply the miRBase mature-3p (MIMAT)
-  coordinates or small-RNA-seq read pileups**, or report the limitation — do not treat the offset span
-  as the true annotation.
+  **Scope limit:** a *full* context++ score needs inputs a single miRNA + 3'UTR cannot provide. `TA_3UTR` / `SPS`
+  (bundled TargetScan table), the PCT sigmoid parameters and trees (bundled) and `SA` (RNAplfold -W 80 -L 40) are
+  computed by default; **PCT evidence** (species carrying the site — or `score_targetscan_conservation` from an
+  alignment) and **Len_ORF / ORF8m** (the transcript's ORF sequence) are the only inputs you must supply.
+  `find_mirna_target_sites` score = TargetScan 5.0 (Grimson 2007) context score. **STOP rule:** if asked for a
+  *TargetScan-grade context++ score* without PCT / ORF inputs, supply them or report the limitation and name
+  TargetScan — do not present the partial score as context++.
+- **MIRNA-CLEAVAGE-001** — **no longer guarded.** `predict_drosha_dicer_cleavage` folds the hairpin, measures ~11 bp
+  from the (caller-supplied) basal junction (Han 2006) and takes the 3p product on the opposite arm (miRDeep2
+  2-nt-overhang rule); offsets vs miRBase on 5 pri-miRNAs are a few nt (B13.md F27). Basal junction is a caller input.
 - **MIRNA-PRECURSOR-001** — **documented-only, no runtime guard** (nothing throws; the shortfall is
   undetectable per call). **Scope limit:** the **read-stacking / read-support score** of miRDeep2 is
   **not implemented** (the closed-form log-odds is only in a gated 2008 supplement + GPL source).
@@ -160,7 +156,7 @@ Caveat: alpha software; not for clinical use — independently validate before r
   [`MiRNA_Target_Pairing.md`](../../../docs/algorithms/MiRNA/MiRNA_Target_Pairing.md) ·
   [`Pre_miRNA_Detection.md`](../../../docs/algorithms/MiRNA/Pre_miRNA_Detection.md)
 - **Operating envelope / guarded units:** [`LIMITATIONS.md`](../../../docs/Validation/LIMITATIONS.md)
-  (MIRNA-TARGET-001, MIRNA-CLEAVAGE-001, MIRNA-PRECURSOR-001)
+  (MIRNA-TARGET-001, MIRNA-PRECURSOR-001)
 - **Cross-cutting:** [`bio-rigor`](../bio-rigor/SKILL.md) (rigor guardrail) ·
   [`seqeron-discovery`](../seqeron-discovery/SKILL.md) (tool lookup) ·
   [`bio-annotation`](../bio-annotation/SKILL.md) (parent — it name-drops the miRNA row; route here) ·

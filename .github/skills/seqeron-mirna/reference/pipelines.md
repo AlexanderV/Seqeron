@@ -55,11 +55,11 @@ Caveat: alpha.
 
 ### STOP rule (MIRNA-TARGET-001)
 
-If the task asks for a **TargetScan-grade context++ score** (or `TA_3UTR`, `PCT`, `SPS`, `Len_ORF`,
-`ORF8m`), the library does **not** produce it out-of-the-box (no default transcriptome / TargetScan
-sigmoid tables bundled; the guarded branch throws below `Permissive`). Either:
-- supply a **3'UTR set** (then `ComputeTa3Utr` derives `TA_3UTR`), the **alignment + tree + published
-  per-family sigmoid parameters** for `PCT`, and `SPS` / ORF features yourself; **or**
+If the task asks for a **TargetScan-grade context++ score** (without PCT evidence or the ORF sequence), the library produces only the partial score
+(TA/SPS table, PCT parameters/trees and SA are bundled/computed; the guarded branch throws below `Permissive`). Either:
+- supply the **PCT evidence** (species carrying the site, or a multi-species UTR alignment →
+  `find_targetscan_site_groups` / `score_targetscan_conservation`) and the transcript's **ORF sequence**
+  (`Len_ORF` / `ORF8m`); `TA_3UTR` / `SPS` / PCT parameters + trees / `SA` need no input; **or**
 - **STOP** and report the limitation, naming **TargetScan** as the reference —
   do not present the partial score as context++. Do not raise `LimitationPolicy` to force a number.
 Source: [`../../../../docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md).
@@ -74,7 +74,7 @@ Source: [`../../../../docs/Validation/LIMITATIONS.md`](../../../../docs/Validati
 4. **[MCP]** `generate_seed_variants`(seedSequence) → original + `3L` single substitutions (enumerate near-seed patterns).
 
 - **[C# API]** `.GroupBySeedFamily` · `.CompareSeedRegions` · `.FindSimilarMiRnas` · `.GenerateSeedVariants`.
-- No guarded unit — exact string logic. `generate_seed_variants` `includeWobble` is reserved (no effect yet).
+- No guarded unit — exact string logic. `generate_seed_variants` the former `includeWobble` parameter was removed.
 
 ```
 Provenance
@@ -108,25 +108,19 @@ Caveat: alpha; freeEnergy is Turner 2004 NN over consecutive paired positions.
 1. **[MCP]** `find_pre_mirna_hairpins`(sequence, minHairpinLength=55, maxHairpinLength=120, matureLength=22) → `hairpins[{start,end,sequence,matureSequence,starSequence,structure,freeEnergy}]`.
 
 - **[C# API]** `MiRnaAnalyzer.FindPreMiRnaHairpins(...)`.
-- Simplified **consecutive-pairing** model — real pre-miRNAs with internal bulges may not be detected.
+- Default = MFE fold per window (bulged real pre-miRNAs are found); `useConsecutiveScreen: true` selects the old consecutive-pairing screen.
 - For a **structural** hairpin/stem-loop question (not miRNA biogenesis), route to
   [`seqeron-rna-structure`](../../seqeron-rna-structure/SKILL.md) (`find_stem_loops`, `predict_rna_structure`).
 
 ```
 Provenance
 1) find_pre_mirna_hairpins(sequence,minHairpinLength=55,maxHairpinLength=120,matureLength=22) → hairpins[{start,end,matureSequence,starSequence,structure,freeEnergy}]
-Envelope: MIRNA-CLEAVAGE-001 (star-arm span approximate) + MIRNA-PRECURSOR-001 (no read-support score).
+Envelope: MIRNA-PRECURSOR-001 (no read-support score).
 Caveat: alpha.
 ```
 
-### STOP rules (MIRNA-CLEAVAGE-001, MIRNA-PRECURSOR-001)
+### STOP rules (MIRNA-PRECURSOR-001)
 
-- **MIRNA-CLEAVAGE-001** (guarded, MinimumMode `Permissive`): the 5p Drosha/Dicer cut reproduces
-  miRBase exactly, but the **miRNA\*(3p) / star-arm boundary** is an approximate linear 2-nt-3′-overhang
-  offset — miRBase mature boundaries encode dominant sequencing-read cut sites, which folding + a fixed
-  overhang does not recover. If exact star-arm coordinates matter, **supply the miRBase mature-3p (MIMAT)
-  coordinates or small-RNA-seq read pileups**, or STOP and report the limitation. Do not present the
-  offset span as the miRBase annotation, and do not raise `LimitationPolicy` to force output.
 - **MIRNA-PRECURSOR-001** (documented-only, no runtime guard — nothing throws): the **read-stacking /
   read-support score** of miRDeep2 is **not implemented** (closed-form log-odds only in a gated 2008
   supplement + GPL miRDeep2 source). `find_pre_mirna_hairpins` returns a *structural* candidate, not a
