@@ -23,8 +23,15 @@ public static class BlastCompositionRedo
     /// <param name="GappedLambda">Unscaled gapped λ (BLOSUM62 11/1: 0.267).</param>
     /// <param name="CutoffScoreMin">Hit-saving <c>cutoff_score_min</c> (unscaled), used when <paramref name="SumStatistics"/> is on; otherwise the cut-off is 1.</param>
     /// <param name="SumStatistics"><c>do_sum_stats</c>.</param>
+    /// <param name="GapOpen"><c>-gapopen</c>.</param>
+    /// <param name="GapExtend"><c>-gapextend</c>.</param>
+    /// <param name="TranslatedSubject">True for a translated subject (windows of +-200 residues around every HSP); false for a protein subject (one window).</param>
+    /// <param name="Matrix">The start matrix of the adjustment (null = BLOSUM62).</param>
+    /// <param name="FinalXDropBits"><c>-xdrop_gap_final</c> in bits (<c>options-&gt;gap_x_dropoff_final</c>).</param>
+    /// <param name="ExtensionFinalXDrop"><c>extendParams-&gt;gap_x_dropoff_final</c>, the unscaled final X-drop in raw score; the redo drop-off is the larger of it and the bits converted with the scaled λ.</param>
     public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics,
-        int GapOpen = ProteinAligner.DefaultGapOpen, int GapExtend = ProteinAligner.DefaultGapExtend, bool TranslatedSubject = true);
+        int GapOpen = ProteinAligner.DefaultGapOpen, int GapExtend = ProteinAligner.DefaultGapExtend, bool TranslatedSubject = true,
+        BlastScoringMatrix? Matrix = null, double FinalXDropBits = BlastProteinExtension.FinalXDropBits, int ExtensionFinalXDrop = 0);
 
     /// <summary>One alignment realigned with the adjusted matrix (absolute 0-based coordinates in the translated frame, exclusive ends).</summary>
     public sealed class Aligned
@@ -63,13 +70,13 @@ public static class BlastCompositionRedo
             if (queryData[i] == BlastCompositionAdjustment.Selenocysteine) queryData[i] = BlastCompositionAdjustment.CChar;
         var queryComposition = BlastCompositionAdjustment.ReadComposition(BlastCompositionAdjustment.Encode(query));
         ulong[] queryWords = CreateWordArray(queryData);
-        var info = BlastCompositionAdjustment.CreateMatrixInfo(ScalingFactor);
-        var workspace = new BlastCompositionAdjustment.Workspace();
+        var info = BlastCompositionAdjustment.CreateMatrixInfo(ScalingFactor, settings.Matrix);
+        var workspace = new BlastCompositionAdjustment.Workspace(settings.Matrix);
         var matrix = new int[BlastCompositionAdjustment.AlphabetSize, BlastCompositionAdjustment.AlphabetSize];
         double lambdaScaled = settings.GappedLambda / ScalingFactor;
         int open = (int)Math.Round(settings.GapOpen * (double)ScalingFactor, MidpointRounding.AwayFromZero);
         int ext = (int)Math.Round(settings.GapExtend * (double)ScalingFactor, MidpointRounding.AwayFromZero);
-        int xdrop = (int)Math.Max(BlastProteinExtension.FinalXDropBits * Math.Log(2) / lambdaScaled, 0);
+        int xdrop = (int)Math.Max(settings.FinalXDropBits * Math.Log(2) / lambdaScaled, settings.ExtensionFinalXDrop);
         int cutoffS = settings.SumStatistics ? settings.CutoffScoreMin * ScalingFactor : 1;
         int qLen = query.Length;
 

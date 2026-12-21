@@ -43,27 +43,43 @@ public static class BlastUngappedKarlin
     /// (<c>sbp->ambiguous_res</c>) and are not counted. Returns <see cref="Standard"/> when the parameters cannot be computed
     /// (empty query or non-negative expected score).
     /// </summary>
-    public static Block Compute(string query)
+    public static Block Compute(string query) => Compute(query, null);
+
+    /// <summary>The ungapped block of the standard composition of a matrix: the first row of its NCBI table (BLOSUM62: λ 0.3176, K 0.134, H 0.4012).</summary>
+    public static Block StandardFor(BlastScoringMatrix? matrix)
+    {
+        if (matrix is null || matrix.Name == BlastScoringMatrix.DefaultName)
+            return Standard;
+        var p = BlastStatistics.GetProteinUngappedParameters(matrix.Name);
+        return new Block(p.Lambda, p.K, p.H);
+    }
+
+    /// <summary><see cref="Compute(string)"/> for any <see cref="BlastScoringMatrix"/> (null = BLOSUM62).</summary>
+    public static Block Compute(string query, BlastScoringMatrix? matrix)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var comp = new double[20];
+        var standard = StandardFor(matrix);
+        // BlastResCompStr: every residue is counted except the ambiguous X (protein: BLAST_ScoreSetAmbigRes(sbp, 'X')), so B, Z, U, O, J and the stop symbol
+        // take part in the composition of the query; the standard composition of the other side has the 20 standard letters only
+        var comp = new double[27];
         double total = 0;
         foreach (char ch in query)
         {
-            int i = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(ch));
-            if (i is >= 0 and < 20) { comp[i]++; total++; }
+            int i = ExtendedLetters.IndexOf(SequenceCase.ToUpperAscii(ch));
+            if (i >= 0 && i != XLetter) { comp[i]++; total++; }
         }
-        if (total == 0) return Standard;
+        if (total == 0) return standard;
 
         // BlastScoreFreqCalc: score distribution of (query residue, background residue).
-        const int lo = -4, hi = 11;
+        var (lo, hi) = ScoreRange(matrix);
         var sprob = new double[hi - lo + 1];
-        for (int a = 0; a < 20; a++)
+        var extended = (matrix ?? BlastScoringMatrix.Get(null)).ExtendedScores;
+        for (int a = 0; a < 27; a++)
+        {
+            if (comp[a] == 0) continue;
             for (int b = 0; b < 20; b++)
-            {
-                int s = ProteinAligner.Score(ProteinAligner.Labels[a], ProteinAligner.Labels[b]);
-                sprob[s - lo] += comp[a] / total * Background[b];
-            }
+                sprob[extended[a, b] - lo] += comp[a] / total * Background[b];
+        }
         double scoreSum = 0;
         int obsMin = int.MinValue, obsMax = int.MinValue;
         for (int s = lo; s <= hi; s++)
@@ -79,15 +95,35 @@ public static class BlastUngappedKarlin
             sprob[s - lo] /= scoreSum;
             avg += s * sprob[s - lo];
         }
-        if (avg >= 0 || obsMin >= 0 || obsMax <= 0) return Standard;
+        if (avg >= 0 || obsMin >= 0 || obsMax <= 0) return standard;
 
         double P(int s) => sprob[s - lo];
         double lambda = LambdaNR(P, obsMin, obsMax);
-        if (lambda < 0) return Standard;
+        if (lambda < 0) return standard;
         double h = LtoH(P, obsMin, obsMax, lambda);
-        if (h < 0) return Standard;
+        if (h < 0) return standard;
         double k = LHtoK(P, obsMin, obsMax, avg, lambda, h);
-        return k < 0 ? Standard : new Block(lambda, k, h);
+        return k < 0 ? standard : new Block(lambda, k, h);
+    }
+
+    /// <summary>Score of the i-th and j-th standard amino acid (order of <see cref="ProteinAligner.Labels"/>) in a matrix (null = BLOSUM62).</summary>
+    internal static int Score(BlastScoringMatrix? matrix, int a, int b)
+        => (matrix ?? BlastScoringMatrix.Get(null)).Scores[a, b];
+
+    private const string ExtendedLetters = "ARNDCQEGHILKMFPSTWYVBZX*UOJ";
+    private const int XLetter = 22;
+
+    /// <summary>The smallest and largest score of the whole matrix (<c>BlastScoreBlkMaxScoreSet</c>; BLOSUM62: -4 and 11).</summary>
+    internal static (int Lo, int Hi) ScoreRange(BlastScoringMatrix? matrix)
+    {
+        int lo = int.MaxValue, hi = int.MinValue;
+        var scores = (matrix ?? BlastScoringMatrix.Get(null)).ExtendedScores;
+        foreach (int s in scores)
+        {
+            if (s < lo) lo = s;
+            if (s > hi) hi = s;
+        }
+        return (lo, hi);
     }
 
     /// <summary>Greatest common divisor (non-negative; Gcd(0, 0) = 0) via the BCL <see cref="System.Numerics.BigInteger.GreatestCommonDivisor"/>.</summary>

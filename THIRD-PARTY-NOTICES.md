@@ -345,6 +345,7 @@ Mash also distributes kseq.h (MIT, Genome Research Ltd), MurmurHash3 (public dom
 - Used for: Behaviour of dustmasker (SequenceComplexity.Dustmasker.cs), the ORFfinder length rules and the BLAST statistical parameters (Karlin-Altschul tables).
 - Copyright: National Center for Biotechnology Information (United States Government work)
 - Licence: Public domain notice
+- WP114c (B09): the blastp score matrices (BLOSUM45/50/62/80/90, PAM30/70/250: 27 x 27 scores) are numbers measured from the installed program (`blastp -ungapped -comp_based_stats 0`); the joint probabilities, background frequencies and frequency ratios of the same matrices are NCBI data tables (public domain, same source as the Karlin-Altschul tables); the generators (`scripts/alignment/measure_blast_matrices.py`, `generate_blast_matrix_data.py`) commit no NCBI source text. The error function the BLAST+ 2.12 library uses inside the Spouge E-value is a rational approximation of the Boost.Math family (Boost Software License 1.0, a permissive licence that needs no notice for numbers); `BlastErfC.cs` holds its coefficients as measured from the installed library's data section, not Boost source text.
 
                                      PUBLIC DOMAIN NOTICE
                         National Center for Biotechnology Information

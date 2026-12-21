@@ -214,6 +214,11 @@
     <!-- B09 WP114 (F491, R15-14): NCBI BLAST+ 2.12.0 blastp -comp_based_stats 0/1/2/3 on 320 generated protein pairs (11 BLOSUM62 gap-cost pairs): every HSP with score, bit score, E-value; scripts/alignment/generate_blastp_cbs_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\blastp_cbs_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Alignment\blastp_cbs_oracle_pairs.tsv.gz" />
+    <!-- B09 WP114c (F496-F4xx, R15-14b/R15-14c): blastp 2.12.0 over the seven matrices beyond BLOSUM62 (2 240 cases) and over the options of the first oracle never varied (17 groups x 320 cases): scripts/alignment/generate_blastp_options_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\blastp_matrix_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\blastp_matrix_oracle_cases.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\blastp_options_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\blastp_options_oracle_cases.tsv.gz" />
     <!-- B09 WP114 (R15-14a): the PRSS procedure of FASTA 36.3.8i (ssearch36 -T 1 under libfaketime with a fractional frozen second); scripts/alignment/generate_prss_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_options_oracle.jsonl.gz" />

@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>composition_adjustment.c</c> (<c>Blast_ReadAaComposition</c>, <c>Blast_GetCompositionRange</c>, <c>Blast_CompositionBasedStats</c>,
 /// <c>Blast_CompositionMatrixAdj</c>, <c>Blast_AdjustScores</c>, <c>s_ScaleSquareMatrix</c>, <c>s_ScoresStdAlphabet</c>, ...),
 /// <c>compo_mode_condition.c</c> (<c>Blast_ChooseMatrixAdjustRule</c>), <c>optimize_target_freq.c</c> (<c>Blast_OptimizeTargetFrequencies</c>)
-/// and <c>nlm_linear_algebra.c</c> (Cholesky factor/solve, <c>Nlm_EuclideanNorm</c>, <c>Nlm_StepBound</c>), BLOSUM62 only.
+/// and <c>nlm_linear_algebra.c</c> (Cholesky factor/solve, <c>Nlm_EuclideanNorm</c>, <c>Nlm_StepBound</c>) for every matrix of <see cref="BlastScoringMatrix"/> (BLOSUM45 / 50 / 62 / 80 / 90, PAM30 / 70 / 250: scores, joint probabilities, background and frequency ratios of the NCBI tables, WP114c).
 /// All residues use the NCBIstdaa alphabet (28 letters; <see cref="FromLabel"/> converts from <see cref="ProteinAligner.Labels"/>).
 /// </summary>
 public static class BlastCompositionAdjustment
@@ -73,6 +73,9 @@ public static class BlastCompositionAdjustment
         public int[,] StartMatrix { get; } = new int[AlphabetSize, AlphabetSize];
         public double[,] StartFreqRatios { get; } = new double[AlphabetSize, AlphabetSize];
         public double UngappedLambda { get; set; }
+
+        /// <summary>The matrix the adjustment starts from (null = BLOSUM62).</summary>
+        public BlastScoringMatrix? Matrix { get; set; }
     }
 
     /// <summary><c>Blast_CompositionWorkspace</c>: BLOSUM62 joint probabilities and their marginals.</summary>
@@ -84,12 +87,16 @@ public static class BlastCompositionAdjustment
         public double[,] MatFinal { get; } = new double[TrueAa, TrueAa];
 
         /// <summary><c>Blast_CompositionWorkspaceInit</c> for BLOSUM62 (<c>Blast_GetJointProbsForMatrix</c>).</summary>
-        public Workspace()
+        public Workspace() : this(null) { }
+
+        /// <summary><c>Blast_CompositionWorkspaceInit</c> for any matrix with frequency data (null = BLOSUM62).</summary>
+        public Workspace(BlastScoringMatrix? matrix)
         {
+            var joint = matrix?.JointProbabilities ?? BlastCompositionData.Blosum62JointProbs;
             for (int i = 0; i < TrueAa; i++)
                 for (int j = 0; j < TrueAa; j++)
                 {
-                    double p = BlastCompositionData.Blosum62JointProbs[i * TrueAa + j];
+                    double p = joint[i * TrueAa + j];
                     MatB[i, j] = p;
                     FirstStandardFreq[i] += p;
                     SecondStandardFreq[j] += p;
@@ -500,35 +507,47 @@ public static class BlastCompositionAdjustment
     /// <c>s_MatrixInfoInit</c> (matrix based): BLOSUM62 frequency ratios, λ_ideal / scale factor and the start matrix
     /// <c>Blast_Int4MatrixFromFreq(freqRatios, λ_ideal / scale)</c>.
     /// </summary>
-    public static MatrixInfo CreateMatrixInfo(double scaleFactor)
+    public static MatrixInfo CreateMatrixInfo(double scaleFactor) => CreateMatrixInfo(scaleFactor, null);
+
+    /// <summary><see cref="CreateMatrixInfo(double)"/> for any matrix with frequency data (null = BLOSUM62).</summary>
+    public static MatrixInfo CreateMatrixInfo(double scaleFactor, BlastScoringMatrix? matrix)
     {
-        var info = new MatrixInfo { UngappedLambda = IdealUngappedLambda() / scaleFactor };
+        var info = new MatrixInfo { UngappedLambda = IdealUngappedLambda(matrix) / scaleFactor, Matrix = matrix };
+        var ratios = matrix?.FrequencyRatios ?? BlastCompositionData.Blosum62FreqRatios;
         for (int i = 0; i < AlphabetSize; i++)
             for (int j = 0; j < AlphabetSize; j++)
-                info.StartFreqRatios[i, j] = BlastCompositionData.Blosum62FreqRatios[i * AlphabetSize + j];
+                info.StartFreqRatios[i, j] = ratios[i * AlphabetSize + j];
         Int4MatrixFromFreq(info.StartMatrix, info.StartFreqRatios, info.UngappedLambda);
         return info;
     }
 
-    private static double? _idealLambda;
+    private static readonly Dictionary<string, double> IdealLambdas = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary><c>kbp_ideal->Lambda</c>: ungapped BLOSUM62 λ for the Robinson background against itself (<c>Blast_ScoreBlkKbpIdealCalc</c>).</summary>
-    public static double IdealUngappedLambda()
+    public static double IdealUngappedLambda() => IdealUngappedLambda(null);
+
+    /// <summary><see cref="IdealUngappedLambda()"/> of any matrix (null = BLOSUM62).</summary>
+    public static double IdealUngappedLambda(BlastScoringMatrix? matrix)
     {
-        if (_idealLambda is { } v) return v;
+        string key = matrix?.Name ?? BlastScoringMatrix.DefaultName;
+        lock (IdealLambdas)
+        {
+            if (IdealLambdas.TryGetValue(key, out double v)) return v;
+        }
         var bg = BlastUngappedKarlin.Background;
-        const int lo = -4, hi = 11;
+        var (lo, hi) = BlastUngappedKarlin.ScoreRange(matrix);
         var sprob = new double[hi - lo + 1];
         for (int a = 0; a < 20; a++)
             for (int b = 0; b < 20; b++)
-                sprob[ProteinAligner.Score(ProteinAligner.Labels[a], ProteinAligner.Labels[b]) - lo] += bg[a] * bg[b];
+                sprob[BlastUngappedKarlin.Score(matrix, a, b) - lo] += bg[a] * bg[b];
         double sum = 0;
         int obsMin = int.MinValue, obsMax = int.MinValue;
         for (int s = lo; s <= hi; s++)
             if (sprob[s - lo] > 0) { sum += sprob[s - lo]; obsMax = s; if (obsMin == int.MinValue) obsMin = s; }
         for (int s = obsMin; s <= obsMax; s++) sprob[s - lo] /= sum;
-        _idealLambda = BlastUngappedKarlin.LambdaNR(s => sprob[s - lo], obsMin, obsMax);
-        return _idealLambda.Value;
+        double lambda = BlastUngappedKarlin.LambdaNR(s => sprob[s - lo], obsMin, obsMax);
+        lock (IdealLambdas) IdealLambdas[key] = lambda;
+        return lambda;
     }
 
     // ------------------------------------------------------------------ Blast_CompositionBasedStats (mode 1 / scaled old matrix)
@@ -601,6 +620,10 @@ public static class BlastCompositionAdjustment
 
     /// <summary><c>Blast_ChooseMatrixAdjustRule</c> (BLOSUM62).</summary>
     public static Rule ChooseMatrixAdjustRule(int lengthQuery, int lengthMatch, double[] pQuery, double[] pMatch, Mode mode)
+        => ChooseMatrixAdjustRule(lengthQuery, lengthMatch, pQuery, pMatch, mode, null);
+
+    /// <summary><see cref="ChooseMatrixAdjustRule(int, int, double[], double[], Mode)"/> with the background frequencies of any matrix (null = BLOSUM62).</summary>
+    public static Rule ChooseMatrixAdjustRule(int lengthQuery, int lengthMatch, double[] pQuery, double[] pMatch, Mode mode, BlastScoringMatrix? matrix)
     {
         switch (mode)
         {
@@ -608,7 +631,7 @@ public static class BlastCompositionAdjustment
             case Mode.ScaleMatrix: return Rule.ScaleOldMatrix;
             case Mode.Unconditional: return Rule.UserSpecifiedRelEntropy;
         }
-        var pMatrix = BlastCompositionData.Blosum62Background;
+        var pMatrix = matrix?.Background ?? BlastCompositionData.Blosum62Background;
         double dMq = GetRelativeEntropy(pMatch, pQuery);
         double dMmat = GetRelativeEntropy(pMatch, pMatrix);
         double dQmat = GetRelativeEntropy(pQuery, pMatrix);
@@ -677,7 +700,7 @@ public static class BlastCompositionAdjustment
         }
         rule = mode == Mode.ScaleMatrix
             ? Rule.ScaleOldMatrix
-            : ChooseMatrixAdjustRule(queryLength, subjectLength, permutedQuery, permutedMatch, mode);
+            : ChooseMatrixAdjustRule(queryLength, subjectLength, permutedQuery, permutedMatch, mode, matrixInfo.Matrix);
 
         if (rule != Rule.ScaleOldMatrix)
         {
@@ -695,16 +718,16 @@ public static class BlastCompositionAdjustment
     /// The scaled (x32) composition-adjusted 28 x 28 score matrix tblastn uses for one query/subject pair (no SEG filter, whole sequences):
     /// <c>Blast_AdjustScores</c> with the BLOSUM62 start matrix. Returns null when either sequence has no standard residue.
     /// </summary>
-    public static (int[,] Matrix, Rule Rule, double LambdaRatio)? ComputeAdjustedMatrix(string query, string subject, Mode mode, int scaleFactor = 32)
+    public static (int[,] Matrix, Rule Rule, double LambdaRatio)? ComputeAdjustedMatrix(string query, string subject, Mode mode, int scaleFactor = 32, BlastScoringMatrix? scoringMatrix = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(subject);
         if (mode == Mode.None) throw new ArgumentOutOfRangeException(nameof(mode), mode, "A composition-adjusted matrix needs mode 1, 2 or 3.");
-        var info = CreateMatrixInfo(scaleFactor);
+        var info = CreateMatrixInfo(scaleFactor, scoringMatrix);
         var matrix = new int[AlphabetSize, AlphabetSize];
         var q = ReadComposition(Encode(query));
         var s = ReadComposition(Encode(subject));
-        int status = AdjustScores(matrix, q, query.Length, s, subject.Length, info, mode, ReMatrixAdjustmentPseudocounts, new Workspace(), out var rule, out double ratio);
+        int status = AdjustScores(matrix, q, query.Length, s, subject.Length, info, mode, ReMatrixAdjustmentPseudocounts, new Workspace(scoringMatrix), out var rule, out double ratio);
         return status == 0 ? (matrix, rule, ratio) : null;
     }
 

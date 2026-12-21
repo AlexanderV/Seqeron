@@ -37,7 +37,7 @@ public static partial class AlignmentSignificance
         return n;
     }
 
-    private static bool TryProteinRow(string matrixName, int gapExistence, int gapExtension, out double[] row, out double[] ungappedRow)
+    internal static bool TryProteinRow(string matrixName, int gapExistence, int gapExtension, out double[] row, out double[] ungappedRow)
     {
         row = null!;
         ungappedRow = null!;
