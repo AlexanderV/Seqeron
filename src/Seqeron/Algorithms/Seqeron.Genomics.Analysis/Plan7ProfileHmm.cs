@@ -86,6 +86,7 @@ public sealed partial class Plan7ProfileHmm
     private readonly double[][] _insertEmissionLn;  // [Length+1][20]  (node k insert I_k; index 0 = I_0)
     private readonly double[][] _transitionLn;       // [Length+1][7]   (node k; index 0 = BEGIN node)
     private readonly double[] _backgroundLn;         // [20] = ln COMPO background composition
+    private readonly double[] _backgroundProb;       // [20] = COMPO background composition
 
     private Plan7ProfileHmm(
         string name, string accession, string description, int length, double? gatheringThreshold,
@@ -102,6 +103,7 @@ public sealed partial class Plan7ProfileHmm
         _insertEmissionLn = insertEmissionLn;
         _transitionLn = transitionLn;
         _backgroundLn = backgroundLn;
+        _backgroundProb = Array.ConvertAll(backgroundLn, Math.Exp);
     }
 
     /// <summary>
@@ -406,7 +408,8 @@ public sealed partial class Plan7ProfileHmm
     private double EmissionLogOdds(double[] emissionLn, int residueIndex)
     {
         if (residueIndex == NonResidue) return double.NegativeInfinity; // HMMER modelconfig.c: sc[Kp-2] (nonresidue '*') = -eslINFINITY
-        if (residueIndex < 0) return 0.0; // ambiguous/unknown residue: treat as background (odds 1).
+        if (residueIndex < 0) return 0.0; // unknown letter: treat as background (odds 1).
+        if (residueIndex >= DegenerateFirst) return ExpectedLogOdds(emissionLn, _backgroundLn, _backgroundProb, residueIndex); // B/J/Z/X: expectation over the members (esl_abc_FExpectScVec)
         double e = emissionLn[residueIndex];
         if (double.IsNegativeInfinity(e)) return double.NegativeInfinity;
         return e - _backgroundLn[residueIndex];
@@ -479,9 +482,49 @@ public sealed partial class Plan7ProfileHmm
     {
         if (residueIndex == NonResidue) return double.NegativeInfinity; // HMMER modelconfig.c: nonresidue '*' scores -eslINFINITY in every match state
         if (residueIndex < 0) return 0.0;
+        if (residueIndex >= DegenerateFirst) return ExpectedLogOdds(emissionLn, HmmerAminoBackgroundLn, HmmerAminoBackground, residueIndex);
         double e = emissionLn[residueIndex];
         if (double.IsNegativeInfinity(e)) return double.NegativeInfinity;
         return e - HmmerAminoBackgroundLn[residueIndex];
+    }
+
+    // Score of a degenerate residue code (B, J, Z, X): Easel esl_abc_FExpectScVec, applied by HMMER p7_ProfileConfig (modelconfig.c) to the match-state
+    // log-odds row: sc[x] = Σ_{y in degen(x)} sc[y] p[y] / Σ p[y] with p = the null background bg->f (the average of the LOG-odds, weighted by background).
+    // A member scoring -infinity makes the expectation -infinity.
+    private static double ExpectedLogOdds(double[] emissionLn, double[] backgroundLn, double[] backgroundProb, int code)
+    {
+        double num = 0.0, den = 0.0;
+        foreach (int y in DegenMembers[code - DegenerateFirst])
+        {
+            double e = emissionLn[y];
+            if (double.IsNegativeInfinity(e)) return double.NegativeInfinity;
+            double p = backgroundProb[y];
+            num += (e - backgroundLn[y]) * p;
+            den += p;
+        }
+        return num / den;
+    }
+
+    // Null2 odds of a residue code in the log-odds array of the 20 residues: degenerate codes take the UNWEIGHTED average of the members' odds
+    // (Easel esl_abc_FAvgScVec on the null2 odds vector; HMMER p7_GNull2_ByExpectation / p7_Null2_ByTrace); the other codes (nonresidue, unknown) are 1.
+    private static double Null2LnOf(double[] null2OddsLn, int code)
+    {
+        if (code < 0) return 0.0;
+        if (code < DegenerateFirst) return null2OddsLn[code];
+        int[] members = DegenMembers[code - DegenerateFirst];
+        double sum = 0.0;
+        foreach (int y in members) sum += Math.Exp(null2OddsLn[y]);
+        return Math.Log(sum / members.Length);
+    }
+
+    private static double Null2OddsOf(double[] null2Odds, int code)
+    {
+        if (code < 0) return 1.0;
+        if (code < DegenerateFirst) return null2Odds[code];
+        double sum = 0.0;
+        int[] members = DegenMembers[code - DegenerateFirst];
+        foreach (int y in members) sum += null2Odds[y];
+        return sum / members.Length;
     }
 
     /// <summary>
@@ -596,7 +639,7 @@ public sealed partial class Plan7ProfileHmm
         foreach (char c in sequence)
         {
             int a = ResidueOf(c);
-            if (a >= 0) sum += null2OddsLn[a];
+            sum += Null2LnOf(null2OddsLn, a);
         }
         return LogSumExp(0.0, Math.Log(Null2Omega) + sum);
     }
@@ -946,7 +989,7 @@ public sealed partial class Plan7ProfileHmm
 
     // Shared implementation of FindDomains / FindDomainHits (Plan7ProfileHmm.DomainAlignment.cs); <details>, when
     // non-null, receives one optimal-accuracy-alignment record per envelope (additive; FindDomains passes null).
-    private IReadOnlyList<DomainEnvelope> FindDomainsCore(string sequence, bool clusterOverlapping, List<DomainDetail>? details, double[]? n2sc = null)
+    private IReadOnlyList<DomainEnvelope> FindDomainsCore(string sequence, bool clusterOverlapping, List<DomainDetail>? details, double[]? n2sc = null, bool doNull2 = true)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var result = new List<DomainEnvelope>();
@@ -975,7 +1018,7 @@ public sealed partial class Plan7ProfileHmm
             }
             else if (mocc[j] - (etot[j] - etot[j - 1]) < Rt2)
             {
-                AddEnvelope(result, dsq, n, regionStart, j, nullsc, etot, btot, clusterOverlapping, details, n2sc);
+                AddEnvelope(result, dsq, n, regionStart, j, nullsc, etot, btot, clusterOverlapping, details, n2sc, doNull2);
                 regionStart = -1;
                 triggered = false;
             }
@@ -998,14 +1041,14 @@ public sealed partial class Plan7ProfileHmm
 
     private void AddEnvelope(
         List<DomainEnvelope> result, int[] dsq, int n, int i, int j, double nullsc,
-        double[] etot, double[] btot, bool clusterOverlapping, List<DomainDetail>? details = null, double[]? n2sc = null)
+        double[] etot, double[] btot, bool clusterOverlapping, List<DomainDetail>? details = null, double[]? n2sc = null, bool doNull2 = true)
     {
         // p7_domaindef_ByPosteriorHeuristics: if the region is flagged multi-domain by the rt3 test,
         // resolve it into one or more envelopes by stochastic-traceback clustering
         // (region_trace_ensemble); otherwise convert the single-domain region to an envelope directly.
         if (clusterOverlapping && IsMultidomainRegion(etot, btot, i, j))
         {
-            var (clusters, regionN2sc) = RegionTraceEnsemble(dsq, n, i, j);
+            var (clusters, regionN2sc) = RegionTraceEnsemble(dsq, n, i, j, doNull2);
             if (clusters.Count > 0)
             {
                 // region_trace_ensemble leaves ddef->n2sc[i..j] = ln(mean over the sampled traces of the null2 odds) (p7_Null2_ByTrace); the
@@ -1014,20 +1057,20 @@ public sealed partial class Plan7ProfileHmm
                     for (int p = i; p <= j; p++) n2sc[p] = regionN2sc[p - i];
                 // Each cluster's consensus seq coords (i2..j2) become an envelope (rescore_isolated_domain).
                 foreach (var (i2, j2) in clusters)
-                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details, n2sc, regionN2sc, i));
+                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details, n2sc, regionN2sc, i, doNull2));
                 return;
             }
             // Degenerate ensemble (no significant cluster): fall back to the whole region as one envelope.
         }
 
-        result.Add(RescoreEnvelope(dsq, n, i, j, nullsc, details, n2sc));
+        result.Add(RescoreEnvelope(dsq, n, i, j, nullsc, details, n2sc, null, 0, doNull2));
     }
 
     // rescore_isolated_domain (single-domain region path) + the per-domain bit score of
     // p7_pipeline.c. Reruns Forward over the sub-sequence dsq[i..j] in UNIHIT mode with the length
     // model still at the FULL sequence length n, computes null2 by expectation, and returns the
     // per-domain envelope record.
-    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc, List<DomainDetail>? details = null, double[]? n2sc = null, double[]? regionN2sc = null, int regionStart = 0)
+    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc, List<DomainDetail>? details = null, double[]? n2sc = null, double[]? regionN2sc = null, int regionStart = 0, bool doNull2 = true)
     {
         int ld = j - i + 1;
         var sub = new int[ld + 1];
@@ -1049,13 +1092,13 @@ public sealed partial class Plan7ProfileHmm
                 domcorrection += perPos[p - 1];
             }
         }
-        else
+        else if (doNull2)
         {
             double[] null2OddsLn = Null2ByExpectation(fe, ld);
             for (int p = 1; p <= ld; p++)
             {
                 int x = sub[p];
-                perPos[p - 1] = x >= 0 ? null2OddsLn[x] : 0.0;
+                perPos[p - 1] = Null2LnOf(null2OddsLn, x);
                 domcorrection += perPos[p - 1];
                 if (n2sc != null) n2sc[i + p - 1] = perPos[p - 1];
             }
@@ -1065,7 +1108,7 @@ public sealed partial class Plan7ProfileHmm
         //   bitscore = envsc + (n-Ld)*ln(n/(n+3));  dombias = logsumexp(0, ln(omega)+domcorrection);
         //   bitscore = (bitscore - (nullsc + dombias)) / ln 2.
         double bitsNats = envsc + (n - ld) * Math.Log((double)n / (n + UnalignedDenomOffset));
-        double dombiasNats = LogSumExp(0.0, Math.Log(Null2Omega) + domcorrection);
+        double dombiasNats = doNull2 ? LogSumExp(0.0, Math.Log(Null2Omega) + domcorrection) : 0.0; // --nonull2: dombias = 0 (p7_pipeline.c)
         double bits = (bitsNats - (nullsc + dombiasNats)) / Ln2;
         double biasBits = dombiasNats / Ln2;
 
@@ -1318,7 +1361,7 @@ public sealed partial class Plan7ProfileHmm
     /// <param name="n">Full sequence length (the length model is configured to n).</param>
     /// <param name="ireg">1-based inclusive region start on the full sequence.</param>
     /// <param name="jreg">1-based inclusive region end on the full sequence.</param>
-    private (List<(int Start, int End)> Clusters, double[] RegionN2scLn) RegionTraceEnsemble(int[] dsq, int n, int ireg, int jreg)
+    private (List<(int Start, int End)> Clusters, double[] RegionN2scLn) RegionTraceEnsemble(int[] dsq, int n, int ireg, int jreg, bool doNull2 = true)
     {
         int lr = jreg - ireg + 1;
 
@@ -1344,11 +1387,11 @@ public sealed partial class Plan7ProfileHmm
             foreach (var d in IndexTrace(trace))
             {
                 ensemble.Add(new SegPair(t, d.SqFrom + ireg - 1, d.SqTo + ireg - 1, d.HmmFrom, d.HmmTo));
-                var null2 = Null2ByTrace(trace, d.TFrom, d.TTo);
+                var null2 = doNull2 ? Null2ByTrace(trace, d.TFrom, d.TTo) : null; // --nonull2: the ensemble still defines the envelopes, n2sc stays 1
                 // residues outside domains get +1 (f'(x) = f(x)); NB the loop bound is <= sqfrom, so the first residue of a domain counts as outside, as in HMMER
                 for (; pos <= d.SqFrom; pos++) n2acc[pos] += 1.0;
                 // residues inside domains get their null2 ratio
-                for (; pos <= d.SqTo; pos++) n2acc[pos] += sub[pos] >= 0 ? null2[sub[pos]] : 1.0;
+                for (; pos <= d.SqTo; pos++) n2acc[pos] += null2 is null ? 1.0 : Null2OddsOf(null2, sub[pos]);
             }
 
             for (; pos <= lr; pos++) n2acc[pos] += 1.0; // the remaining residues of the region outside any domain
@@ -1894,6 +1937,17 @@ public sealed partial class Plan7ProfileHmm
     // state (modelconfig.c "sc[abc->Kp-2] = -eslINFINITY"), so no alignment can cross it; the sequence length still counts it.
     private const int NonResidue = -2;
 
+    // Digital codes of the multi-member degenerate amino symbols B, J, Z, X (Easel esl_alphabet.c create_amino) follow the 20 residues; DegenMembers lists their
+    // member residue indices in AminoAlphabet order.
+    private const int DegenerateFirst = 20;
+    private static readonly int[][] DegenMembers =
+    {
+        new[] { AminoAlphabet.IndexOf('D'), AminoAlphabet.IndexOf('N') },
+        new[] { AminoAlphabet.IndexOf('I'), AminoAlphabet.IndexOf('L') },
+        new[] { AminoAlphabet.IndexOf('E'), AminoAlphabet.IndexOf('Q') },
+        Enumerable.Range(0, 20).ToArray(),
+    };
+
     private static int ResidueOf(char c)
     {
         if (c == '*') return NonResidue;
@@ -1912,6 +1966,11 @@ public sealed partial class Plan7ProfileHmm
         // (the expected score and the averaged null2 odds of a one-member degeneracy are those of the member).
         idx['U' - 'A'] = idx['C' - 'A'];
         idx['O' - 'A'] = idx['K' - 'A'];
+        // genuine degeneracies get codes beyond the 20 residues (Easel: B = D|N, J = I|L, Z = Q|E, X = any)
+        idx['B' - 'A'] = DegenerateFirst;
+        idx['J' - 'A'] = DegenerateFirst + 1;
+        idx['Z' - 'A'] = DegenerateFirst + 2;
+        idx['X' - 'A'] = DegenerateFirst + 3;
         return idx;
     }
 

@@ -404,15 +404,22 @@ public class ProteinProfileHmmFuzzTests
             double.IsFinite(fwd).Should().BeTrue($"all-X (len {n}) Forward must be FINITE (neutral background), not NaN/Inf");
             fwd.Should().BeGreaterThanOrEqualTo(vit - 1e-9, "INV-HMM-01: Forward ≥ Viterbi on all-X");
 
-            // All-unknown residues are identically neutral: a different unknown char ('B','J','O','U','Z',
-            // a digit, '-') of the same length scores IDENTICALLY (the contract treats ALL non-canonical
-            // residues as background-odds, not just 'X').
+            // 'O' and 'U' are NOT neutral: Easel create_amino maps O->K and U->C, and real hmmsearch 3.4
+            // scores 'AAAOWYMLPRSTVAAA' = 31.1 = the K query (X: 27.4), 'U' = 28.6 = the C query (B10 F1388).
+            // 'X', 'B', 'J', 'Z' are degenerate codes scored by the expectation over their members
+            // (esl_abc_FExpectScVec, B10 F1389), so they differ from each other and from a symbol outside
+            // the alphabet. What stays true: every such query is finite and Forward >= Viterbi, and the
+            // symbols outside the alphabet ('0', '-') are identically neutral.
             foreach (char other in new[] { 'B', 'J', 'O', 'U', 'Z', '0', '-' })
             {
                 string allOther = new string(other, n);
-                hmm.ViterbiScore(allOther).Should().BeApproximately(vit, 1e-9,
-                    $"every non-canonical residue ('{other}') is treated neutrally, like 'X'");
+                double v = hmm.ViterbiScore(allOther), f = hmm.ForwardScore(allOther);
+                double.IsFinite(v).Should().BeTrue($"all-'{other}' (len {n}) Viterbi must be finite");
+                f.Should().BeGreaterThanOrEqualTo(v - 1e-9, $"INV-HMM-01: Forward >= Viterbi on all-'{other}'");
             }
+
+            hmm.ViterbiScore(new string('-', n)).Should().BeApproximately(hmm.ViterbiScore(new string('0', n)), 1e-9,
+                "symbols outside the amino alphabet are identically neutral");
         }
 
         // Bundled facade on a long all-X query: no crash, no NaN, and pure noise is not a domain hit.

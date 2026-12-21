@@ -186,9 +186,7 @@ public static partial class SequenceAssembler
     /// tool also skips a few alignable reads (see <c>AdapterKmerFilter</c>); the adapter index for many anchored adapters is a pure speed-up and is not
     /// ported. Linked adapters (<see cref="LinkedAdapterSpec"/>, <c>-a A...B</c>), <c>--revcomp</c>
     /// (<paramref name="reverseComplement"/>), <c>--action</c> trim/retain/mask/lowercase/crop/none and cutadapt's adapter notation incl.
-    /// <c>file:</c> lists (<see cref="ParseAdapters"/>) are supported. Not part of the adapter cutter and therefore not implemented here:
-    /// the read filters <c>--discard-trimmed</c>/<c>--discard-untrimmed</c> (<c>predicates.py</c> <c>IsTrimmed</c>/<c>IsUntrimmed</c> = "has a match"; use
-    /// <see cref="AdapterTrimmedRead.Matches"/>), length/N filters, demultiplexing and paired-end options (see <c>Quality_Trimming.md</c>).</para>
+    /// <c>file:</c> lists (<see cref="ParseAdapters"/>) are supported. Not part of the adapter cutter itself: the read filters (<c>--discard-trimmed</c>/<c>--discard-untrimmed</c>, <c>-m/-M/--max-n</c>), the paired-end options (<c>-A/-G/-B</c>, <c>--pair-adapters</c>, <c>--pair-filter</c>, <c>--interleaved</c>) and the modifier order of the whole tool live in <see cref="RunCutadaptPipeline"/> (<c>Quality_Trimming.md</c>); demultiplexing is not ported.</para>
     /// </remarks>
     /// <param name="reads">Read sequences.</param>
     /// <param name="adapters">Adapters (<see cref="AdapterSpec"/> or <see cref="LinkedAdapterSpec"/>); only the best match per round is removed.</param>
@@ -265,6 +263,15 @@ public static partial class SequenceAssembler
     // modifiers.py AdapterCutter.match_and_trim
     private static (string Sequence, List<AdapterMatch> Matches) RunRounds(ICompiledAdapter[] adapters, string read, int times, AdapterAction action)
     {
+        var (sequence, matches, _, _) = RunRoundsWithInterval(adapters, read, times, action);
+        return (sequence, matches);
+    }
+
+    // as RunRounds, additionally the interval [Start, Stop) of the input read that the returned sequence is a copy of (the whole read for
+    // the actions that keep the length: none, mask, lowercase), so that a quality string can be cut identically (R19d, cutadapt pipeline).
+    private static (string Sequence, List<AdapterMatch> Matches, int Start, int Stop) RunRoundsWithInterval(
+        ICompiledAdapter[] adapters, string read, int times, AdapterAction action)
+    {
         if (action == AdapterAction.Lowercase)
             read = SequenceCase.ToUpperAscii(read);
         string current = read;
@@ -285,20 +292,35 @@ public static partial class SequenceAssembler
         }
 
         if (matches.Count == 0)
-            return (read, matches);
+            return (read, matches, 0, read.Length);
         int stop = start + lastLength;
-        string sequence = action switch
+        int from = 0, to = read.Length;
+        string sequence;
+        switch (action)
         {
-            AdapterAction.Trim => current,
-            AdapterAction.Retain => read.Substring(last.RetStart, last.RetStop - last.RetStart),
-            AdapterAction.Mask => new StringBuilder().Append('N', start).Append(read, start, stop - start).Append('N', read.Length - stop).ToString(),
-            AdapterAction.Lowercase => new StringBuilder().Append(SequenceCase.ToLowerAscii(read[..start])).Append(SequenceCase.ToUpperAscii(read[start..stop])).Append(SequenceCase.ToLowerAscii(read[stop..])).ToString(),
-            AdapterAction.Crop when last.Match.Type == AdapterType.Linked
-                => throw new ArgumentException("Linked adapters do not work in combination with the 'crop' action (cutadapt: LinkedMatch has no rstart)"),
-            AdapterAction.Crop => read.Substring(last.Match.ReadStart, last.Match.ReadStop - last.Match.ReadStart),
-            _ => read,
-        };
-        return (sequence, matches);
+            case AdapterAction.Trim:
+                sequence = current; from = start; to = stop;
+                break;
+            case AdapterAction.Retain:
+                sequence = read.Substring(last.RetStart, last.RetStop - last.RetStart); from = last.RetStart; to = last.RetStop;
+                break;
+            case AdapterAction.Mask:
+                sequence = new StringBuilder().Append('N', start).Append(read, start, stop - start).Append('N', read.Length - stop).ToString();
+                break;
+            case AdapterAction.Lowercase:
+                sequence = new StringBuilder().Append(SequenceCase.ToLowerAscii(read[..start])).Append(SequenceCase.ToUpperAscii(read[start..stop])).Append(SequenceCase.ToLowerAscii(read[stop..])).ToString();
+                break;
+            case AdapterAction.Crop when last.Match.Type == AdapterType.Linked:
+                throw new ArgumentException("Linked adapters do not work in combination with the 'crop' action (cutadapt: LinkedMatch has no rstart)");
+            case AdapterAction.Crop:
+                sequence = read.Substring(last.Match.ReadStart, last.Match.ReadStop - last.Match.ReadStart); from = last.Match.ReadStart; to = last.Match.ReadStop;
+                break;
+            default:
+                sequence = read;
+                break;
+        }
+
+        return (sequence, matches, from, to);
     }
 
     /// <summary>

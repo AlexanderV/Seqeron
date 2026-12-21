@@ -422,6 +422,7 @@
 | sequence_identity | Alignment | SequenceAssembler.CalculateIdentity | Alignment/SequenceAssembler.cs#L730 | 0/0 | – | – | Build-Ready |
 | align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L302 | 0/0 | – | – | Build-Ready |
 | align_read_pair | Alignment | SequenceAssembler.AlignReadPair | Alignment/SequenceAssembler.Bowtie2Paired.cs | 0/0 | – | – | Build-Ready |
+| align_read_multi | Alignment | SequenceAssembler.AlignReadMulti | Alignment/SequenceAssembler.Bowtie2Multi.cs | 0/0 | – | – | Build-Ready |
 | bowtie_min_score | Alignment | SequenceAssembler.BowtieMinScore | Alignment/SequenceAssembler.cs#L3363 | 0/0 | – | – | Build-Ready |
 | clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L84 | 0/0 | – | – | Build-Ready |
 | gap_observation_std_dev | Alignment | SequenceAssembler.GapObservationStdDev | Alignment/SequenceAssembler.BesstEstimators.cs#L26 | 0/0 | – | – | Build-Ready |

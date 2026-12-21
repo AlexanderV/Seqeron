@@ -407,11 +407,12 @@ public class SequenceAssembler_VelvetLeftovers_R16Wp15_Tests
     }
 
     [Test]
-    public void ReadFiles_RawSeparate_AndBzip2Auto_AreRefused()
+    public void ReadFiles_RawSeparate_AndATruncatedBzip2Auto_AreRefused()
     {
         byte[] raw = "ACGT\nACGT\n"u8.ToArray();
         Assert.Throws<NotSupportedException>(() => VelvetReadFiles.Read([new VelvetReadFile(raw, VelvetReadFormat.Raw, 1, raw)]));
-        Assert.Throws<NotSupportedException>(() => VelvetReadFiles.Read([new VelvetReadFile("BZh91AY&SY"u8.ToArray(), VelvetReadFormat.Auto)]));
+        // F1650: bzip2 -fmtAuto files are decoded now (VelvetBzip2); a truncated stream is a corrupt file as for bunzip2
+        Assert.Throws<FormatException>(() => VelvetReadFiles.Read([new VelvetReadFile("BZh91AY&SY"u8.ToArray(), VelvetReadFormat.Auto)]));
         Assert.Throws<FormatException>(() => VelvetReadFiles.Read([new VelvetReadFile(new byte[5000].Select(_ => (byte)'A').Append((byte)'\n').ToArray(), VelvetReadFormat.Raw)]));
         Assert.Throws<ArgumentException>(() => VelvetReadFiles.Read([new VelvetReadFile(raw, VelvetReadFormat.Fasta, 0, raw)]));
     }
