@@ -290,6 +290,35 @@ Held-out set: 4,534 coding + 7,437 lncRNA transcripts; the CPAT Human model (`Hu
 | Spearman / Pearson between the two probabilities (11,532 with an ORF in both) | 0.9957 / 0.9823 | |
 | Call agreement | 95.6% at each own cutoff; 95.9% when both use 0.364 | |
 
-Success criterion (owner): AUC within 0.01 of CPAT and a data-derived cutoff: **met** (0.0002). Honest caveats: (1) CPAT's training transcripts are not published; if they overlap GENCODE v50 genes CPAT's AUC is optimistic, ours is clean by construction; (2) the human model is human-only (mouse/fly/zebrafish: not shipped, `BuiltInNames` = human);
+Success criterion (owner): AUC within 0.01 of CPAT and a data-derived cutoff: **met** (0.0002). Honest caveats: (1) CPAT's training transcripts are not published; if they overlap GENCODE v50 genes CPAT's AUC is optimistic, ours is clean by construction; (2) the human model alone was the F66 result (mouse and fly: F68 below; zebrafish: not shipped);
 (3) GENCODE lncRNA contains transcripts later reclassified, so the labels are annotation labels, not ground truth.
 Unit oracle (`GenomeAnnotator_CpatBuiltInModel_Tests`): 8 held-out transcripts + 1 without ORF run through `cpat` with our hexamer table and an R `make_logitModel` fit of the same training set (strand/frame/start/end/length exact, Fickett/Hexamer 1e-12, probability 1e-11).
+
+## Built-in clean-room mouse and fly models; zebrafish not shipped (B11 F68, 2026-12-21)
+
+The F66 pipeline repeated for three more organisms with the same scripts (`cpat_prepare.py --organism NAME [--format ensembl]`, `cpat_driver train ... NAME`, `cpat_compare.py`; no code duplicated).
+Data (open access; URL, version, sha256, licence, attribution in `Data/cpat_mouse_model.LICENSE.md` / `Data/cpat_fly_model.LICENSE.md`): mouse = GENCODE vM39 `pc_transcripts` + `lncRNA_transcripts` (md5 equal to the release `MD5SUMS`);
+fly = Ensembl release 116 `Drosophila_melanogaster.BDGP6.54` `cdna.all` + `cds.all` + `ncrna` (FlyBase annotation, CC BY 4.0; `sum` equal to the directory `CHECKSUMS`); zebrafish = Ensembl release 116 `Danio_rerio.GRCz11` `cdna.all` + `cds.all` + `ncrna` (data not shipped, sha256 in `cpat_prepare_report_zebrafish.json`).
+Ensembl format rules: coding = `transcript_biotype:protein_coding` whose `cds.all` sequence occurs inside the cDNA and is complete (ATG ... stop, no internal stop); non-coding = `ncrna` records of lncRNA biotypes (`ncRNA`, `lincRNA`, `antisense`, `sense_intronic`, `sense_overlapping`, `processed_transcript`, ...) with length >= 200 nt (miRNA, tRNA, rRNA, snRNA, snoRNA excluded);
+one transcript per gene (longest), gene-level hash split with the salt `seqeron-cpat-<organism>-v1:` (20% held out); when the non-coding training class is smaller than the coding one (fly 2,022 vs 11,131; zebrafish 2,549 vs 21,341) the coding side is subsampled by `sha256` order (equal class sizes as CPAT).
+Oracle (CPAT 3.0.5 prebuilt Mouse / Fly / Zebrafish tables, test oracle only, not embedded or copied):
+
+| Quantity (held-out, best-ORF probability) | mouse (GENCODE vM39) | fly (Ensembl 116 BDGP6.54) | zebrafish (Ensembl 116 GRCz11) |
+|---|---|---|---|
+| held-out coding / non-coding genes | 4,326 / 7,160 | 2,753 / 489 | 5,218 / 655 |
+| training genes per class | 17,245 | 2,022 | 2,549 |
+| AUC CPAT 3.0.5 (prebuilt model, oracle) | 0.98499 | 0.98640 | 0.95494 |
+| AUC built-in model | 0.98488 | 0.98950 | 0.94493 |
+| difference (ours - CPAT), 95% bootstrap CI | -0.00011 (-0.00054..+0.00035) | +0.00310 (+0.00192..+0.00427) | -0.01001 (-0.01494..-0.00502) |
+| own cutoff (TG-ROC on our training data) / CPAT cutoff | 0.41002 / 0.44 | 0.36261 / 0.39 | 0.48495 / 0.381 |
+| Se / Sp at own cutoff, ours | 0.959 / 0.942 | 0.968 / 0.947 | 0.890 / 0.885 |
+| Se / Sp at own cutoff, CPAT | 0.962 / 0.943 | 0.958 / 0.955 | 0.981 / 0.762 |
+| Spearman / Pearson of the two probabilities | 0.9917 / 0.9958 | 0.9952 / 0.9837 | 0.8743 / 0.7126 |
+| call agreement at own cutoffs / both at CPAT cutoff | 98.8% / 98.7% | 98.3% / 98.2% | 90.1% / 93.3% |
+| criterion (AUC within 0.01) | met | met | NOT met (-0.01001) |
+| shipped | yes | yes | no |
+
+Success criterion (owner): AUC within 0.01 of CPAT, own TG-ROC cutoff, reported Spearman / Pearson / call agreement. **mouse met (-0.0001), fly met (+0.0031), zebrafish not met (-0.01001, i.e. 0.00001 beyond the limit)**: per the rule nothing is shipped for zebrafish (`BuiltInNames` = human, mouse, fly; the numbers stay in `cpat_compare_zebrafish.json`).
+Reasons recorded for zebrafish: the open lncRNA class is small and heterogeneous (3,204 genes after the biotype/length filter; our training Se = Sp is only 0.885 against 0.949-0.961 for the other three, and CPAT's own held-out specificity is 0.76), the non-coding labels mix `processed_transcript` / `antisense` records that are annotation labels, and CPAT's zebrafish training set is unpublished. The criterion was not relaxed and the pipeline was not re-tuned against the oracle.
+Reproducibility notes: (1) CPAT 3.0.5 `make_logitModel` has the default `--stop "TAG, TAA, TGA"` with blanks, so by default only TAG ends an ORF during training; the oracle fits were run with `-t TAG,TAA,TGA` (coefficients then equal ours to ~1e-12: mouse 17,245 + 17,082 samples, deviance 10364.694; fly 2,022 + 2,007 samples, deviance 1051.531); (2) CPAT upper-cases sequence ids (`FBtr...` -> `FBTR...`), `cpat_compare.py` matches ids case-insensitively.
+Unit oracles (`GenomeAnnotator_CpatBuiltInModel_Tests`): per model 8 held-out transcripts + 1 without ORF through `cpat` with our hexamer table and the R fit of the same training set (`builtin_mouse_oracle.tsv`, `builtin_fly_oracle.tsv`); coefficients to 1e-9..1e-11; TG-ROC cutoffs from Python over R `predict()` (mouse 0.41002215504584344, fly 0.3626090619543476).

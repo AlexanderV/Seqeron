@@ -1,0 +1,31 @@
+{
+ "acc_cpat": 0.9574336829117829,
+ "acc_ours": 0.9648365206662554,
+ "acc_ours_at_cpat_cutoff": 0.9620604565083282,
+ "auc_cpat": 0.9863974381544729,
+ "auc_diff_bootstrap_95ci": [
+  0.001923569698096625,
+  0.004274826760134634
+ ],
+ "auc_diff_ours_minus_cpat": 0.003104997188417613,
+ "auc_ours": 0.9895024353428905,
+ "call_agreement_both_at_cpat_cutoff": 0.9818013571869216,
+ "call_agreement_each_own_cutoff": 0.9827267119062307,
+ "cpat_cutoff": 0.39,
+ "n_both": 3217,
+ "n_coding": 2753,
+ "n_noncoding": 489,
+ "no_orf_cpat": 25,
+ "no_orf_ours": 25,
+ "orf_in_one_tool_only": 0,
+ "our_cutoff": 0.362609061954345,
+ "our_heldout_tgroc_cutoff_diagnostic": 0.4297605910797884,
+ "pearson_probability": 0.9837017041284525,
+ "sens_cpat": 0.9578641482019615,
+ "sens_ours": 0.9680348710497639,
+ "sens_ours_at_cpat_cutoff": 0.9647657101343988,
+ "spearman_probability": 0.9952455167527049,
+ "spec_cpat": 0.9550102249488752,
+ "spec_ours": 0.9468302658486708,
+ "spec_ours_at_cpat_cutoff": 0.9468302658486708
+}

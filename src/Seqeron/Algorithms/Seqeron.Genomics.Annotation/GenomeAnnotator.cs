@@ -1627,12 +1627,14 @@ public static partial class GenomeAnnotator
         private const string ModelResourceSuffix = "_model.txt";
 
         /// <summary>Names accepted by <see cref="BuiltIn"/> (models trained by this library on openly licensed data).</summary>
-        public static IReadOnlyList<string> BuiltInNames { get; } = Array.AsReadOnly(new[] { "human" });
+        public static IReadOnlyList<string> BuiltInNames { get; } = Array.AsReadOnly(new[] { "human", "mouse", "fly" });
 
         /// <summary>
-        /// Loads a built-in CPAT model by name (case-insensitive): <c>human</c>, trained by <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
-        /// on GENCODE v50 human protein-coding and lncRNA transcripts (open access). The model is clean-room: it contains none of
-        /// the GPL CPAT prebuilt tables; provenance, licence, sizes and held-out accuracy are in <c>Data/cpat_human_model.LICENSE.md</c>.
+        /// Loads a built-in CPAT model by name (case-insensitive): <c>human</c> (GENCODE v50), <c>mouse</c> (GENCODE vM39) or <c>fly</c>
+        /// (Ensembl 116 / FlyBase BDGP6.54), each trained by <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
+        /// on that organism's open-access protein-coding and long non-coding transcripts. The models are clean-room: they contain none of
+        /// the GPL CPAT prebuilt tables; provenance, licence, sizes and held-out accuracy are in <c>Data/cpat_&lt;name&gt;_model.LICENSE.md</c>.
+        /// Zebrafish is not shipped (held-out AUC 0.01001 below CPAT, outside the 0.01 criterion; B11 F68).
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="name"/> is not one of <see cref="BuiltInNames"/>.</exception>
         public static CpatModel BuiltIn(string name)

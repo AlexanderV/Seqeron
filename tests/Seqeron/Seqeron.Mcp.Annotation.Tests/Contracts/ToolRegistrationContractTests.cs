@@ -20,6 +20,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "analyze_target_context",
         "annotate_histone_modifications",
         "annotate_regulatory_elements",
+        "annotate_repeats_with_library",
         "annotate_svs",
         "annotate_variant_on_transcripts",
         "annotate_variants",

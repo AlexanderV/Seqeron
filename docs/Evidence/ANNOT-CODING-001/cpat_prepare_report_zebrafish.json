@@ -1,0 +1,47 @@
+{
+ "cds_not_in_cdna": 2745,
+ "cds_records": 52089,
+ "format": "ensembl",
+ "held_out_mod": 5,
+ "input_sha256": {
+  "Danio_rerio.GRCz11.cdna.all.fa.gz": "1312f29821adb94477ef731c9491bc27d826396c13e23fe1801bc4a30a5921fe",
+  "Danio_rerio.GRCz11.cds.all.fa.gz": "b5ff5b220650e0ad426df3082ed0c2587c3f283c41d8f92490297b8ef08c5fad",
+  "Danio_rerio.GRCz11.ncrna.fa.gz": "c3274090183327df23aaa0aadbeead89baacfe29dd1c7cef32f35e8b85d709e2"
+ },
+ "lnc_bad_chars": 0,
+ "lnc_filtered_biotype_or_length": 3605,
+ "lnc_records": 8115,
+ "organism": "zebrafish",
+ "outputs": {
+  "test_coding_mrna": {
+   "bytes": 12940137,
+   "records": 5218,
+   "sha256": "e8d50fe8f46531658fc66e4b27c10e73d3028c8fac51ceef245a23baac11af51"
+  },
+  "test_noncoding": {
+   "bytes": 755550,
+   "records": 655,
+   "sha256": "3bbc248dedc4715dce34ae20ac36ed7b4b4420ab7b5c23d9984ebe00853fbb67"
+  },
+  "train_coding_cds": {
+   "bytes": 4211502,
+   "records": 2549,
+   "sha256": "f4d6b789e031c5b2a2283740308bbfc83cd084ea3fce75800949b5558e935116"
+  },
+  "train_coding_mrna": {
+   "bytes": 6238628,
+   "records": 2549,
+   "sha256": "b58560fde05c269096d627d46b7e5055616e05fa74cf4c9473bc64703b91ae08"
+  },
+  "train_noncoding": {
+   "bytes": 2880379,
+   "records": 2549,
+   "sha256": "c7a6a59d493d8e4191dce48379f8b61d782ac0d65181e88a3d504001d734ba81"
+  }
+ },
+ "pc_complete_cds": 39630,
+ "pc_records": 57775,
+ "salt": "seqeron-cpat-zebrafish-v1:",
+ "train_coding_before_subsample": 21341,
+ "train_noncoding_before_subsample": 2549
+}

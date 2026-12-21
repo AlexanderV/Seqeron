@@ -1,5 +1,5 @@
-// usage: train  SETS_DIR OUT_MODEL.txt OUT_TRAIN_REPORT.json
-//        score  MODEL.txt|human FASTA OUT.tsv    (best-ORF coding probability, CPAT defaults; one row per transcript)
+// usage: train  SETS_DIR OUT_MODEL.txt OUT_TRAIN_REPORT.json [ORGANISM=human]
+//        score  MODEL.txt|<built-in name: human, mouse, fly> FASTA OUT.tsv    (best-ORF coding probability, CPAT defaults; one row per transcript)
 using System.Globalization;
 using System.Text.Json;
 using Seqeron.Genomics.Annotation;
@@ -24,7 +24,7 @@ if (args[0] == "train")
     var noncoding = ReadFasta(Path.Combine(dir, "train_noncoding.fa")).Select(r => r.Seq).ToList();
     var r = CpatModel.Train(codingMrna, noncoding, codingCds);
     var m = r.Model;
-    var lines = new List<string> { "# CPAT-style logistic model trained by Seqeron CpatModel.Train; provenance in cpat_human_model.LICENSE.md" };
+    var lines = new List<string> { "# CPAT-style logistic model trained by Seqeron CpatModel.Train; provenance in cpat_" + (args.Length > 4 ? args[4] : "human") + "_model.LICENSE.md" };
     lines.AddRange(m.ToModelText());
     File.WriteAllLines(args[2], lines);
     var rep = new
@@ -38,7 +38,7 @@ if (args[0] == "train")
 }
 else if (args[0] == "score")
 {
-    var model = args[1] == "human" ? CpatModel.BuiltIn("human") : CpatModel.ParseModel(File.ReadAllLines(args[1]));
+    var model = CpatModel.BuiltInNames.Contains(args[1], StringComparer.OrdinalIgnoreCase) ? CpatModel.BuiltIn(args[1]) : CpatModel.ParseModel(File.ReadAllLines(args[1]));
     var recs = ReadFasta(args[2]).ToList();
     var res = new string[recs.Count];
     Parallel.For(0, recs.Count, i =>
