@@ -84,6 +84,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
 | `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ; `heuristic = true` selects the Bowtie 2 seed-extension search. |
 | `align_read_pair` | Aligns a read pair with the Bowtie 2 paired-end heuristic: mate rescue in the -I/-X window, concordant / discordant / unpaired selection, pair MAPQ, TLEN, SAM flags. |
+| `align_read_multi` | Aligns one read with the Bowtie 2 heuristic search and returns every SAM record of `-k N` / `-a` (flag 256 for secondary records, MAPQ 255, `XS`, `XM/XO/XG/NM`, `MD:Z`, `ZS`), `-N 1` seed mismatches, `--dpad`, up-front flags. |
 | `bowtie_min_score` | Bowtie 2 minimum valid score: `--score-min` function (default L,-0.6,-0.6) at the read length, truncated toward zero. |
 | `clean_string_graph` | SGA assemble graph clean-up on a reduced string graph: edge cap, tip trimming, small-repeat resolution, bubble smoothing. |
 | `gap_observation_std_dev` | BESST `stddev_given_d`: standard deviation of spanning-pair distances given the gap between two contigs. |

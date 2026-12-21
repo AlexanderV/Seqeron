@@ -1715,10 +1715,12 @@ public static partial class SequenceAssembler
     /// it enables SSPACE's duplicate-pair filter (a pair whose <c>seq1:seq2</c> or reverse-complemented <c>seq1:seq2</c> was seen
     /// before is not counted again).</param>
     /// <param name="Read2">Optional bases of mate 2 (same convention).</param>
+    /// <param name="Shift1">Fractional part added to <see cref="Start1"/> (SSPACE's <c>StoreResults</c> re-bases reads of a long contig's far edge with a floating-point offset; 0 otherwise).</param>
+    /// <param name="Shift2">Fractional part added to <see cref="Start2"/>.</param>
     public readonly record struct ReadPairPlacement(
         int Contig1, int Start1, int Length1, bool Reverse1,
         int Contig2, int Start2, int Length2, bool Reverse2,
-        string? Read1 = null, string? Read2 = null);
+        string? Read1 = null, string? Read2 = null, double Shift1 = 0, double Shift2 = 0);
 
     private sealed class SspaceCell
     {
@@ -1777,6 +1779,31 @@ public static partial class SequenceAssembler
         double insertMean, double insertSd, int minLinks = 5, double maxLinkRatio = 0.7,
         LibraryOrientation orientation = LibraryOrientation.FR, int minContigLength = 0,
         double? insertSizeError = null, bool maximumLikelihoodGaps = false, bool reportStdDev = false)
+        => BuildScaffoldLinksCore(contigLengths, placements, insertMean, insertSd, minLinks, maxLinkRatio, orientation, minContigLength,
+            insertSizeError, maximumLikelihoodGaps, reportStdDev, null);
+
+    /// <summary>
+    /// <see cref="BuildScaffoldLinks"/> that also returns the read-pair statistics SSPACE writes to its <c>.summaryfile.txt</c> ("READ PAIRS STATS"): the pairs counted
+    /// (duplicate pairs once), the pairs inside one contig that satisfy / violate the insert window or the pairing logic, the pairs across contigs that satisfy / violate it,
+    /// and the mean (integer part) and median insert size estimated from the pairs inside one contig.
+    /// </summary>
+    public static (IReadOnlyList<ScaffoldLink> Links, SspacePairingStatistics Statistics) BuildScaffoldLinksWithStatistics(
+        IReadOnlyList<int> contigLengths, IEnumerable<ReadPairPlacement> placements,
+        double insertMean, double insertSd, int minLinks = 5, double maxLinkRatio = 0.7,
+        LibraryOrientation orientation = LibraryOrientation.FR, int minContigLength = 0,
+        double? insertSizeError = null, bool maximumLikelihoodGaps = false, bool reportStdDev = false)
+    {
+        var collector = new SspacePairingCollector();
+        var links = BuildScaffoldLinksCore(contigLengths, placements, insertMean, insertSd, minLinks, maxLinkRatio, orientation, minContigLength,
+            insertSizeError, maximumLikelihoodGaps, reportStdDev, collector);
+        return (links, collector.ToStatistics());
+    }
+
+    private static IReadOnlyList<ScaffoldLink> BuildScaffoldLinksCore(
+        IReadOnlyList<int> contigLengths, IEnumerable<ReadPairPlacement> placements,
+        double insertMean, double insertSd, int minLinks, double maxLinkRatio,
+        LibraryOrientation orientation, int minContigLength,
+        double? insertSizeError, bool maximumLikelihoodGaps, bool reportStdDev, SspacePairingCollector? stats)
     {
         ArgumentNullException.ThrowIfNull(contigLengths);
         ArgumentNullException.ThrowIfNull(placements);
@@ -1811,7 +1838,7 @@ public static partial class SequenceAssembler
         {
             CheckPlacement(p.Contig1, p.Start1, p.Length1, contigLengths, nameof(placements));
             CheckPlacement(p.Contig2, p.Start2, p.Length2, contigLengths, nameof(placements));
-            if (p.Contig1 == p.Contig2 || contigLengths[p.Contig1] < minContigLength || contigLengths[p.Contig2] < minContigLength)
+            if (contigLengths[p.Contig1] < minContigLength || contigLengths[p.Contig2] < minContigLength)
                 continue;
 
             if (p.Read1 is not null && p.Read2 is not null)
@@ -1823,10 +1850,18 @@ public static partial class SequenceAssembler
             }
 
             // StoreResults: start/end of a read in the contig; '-' reads have start > end.
-            int aStart = p.Reverse1 ? p.Start1 + p.Length1 : p.Start1, aEnd = p.Reverse1 ? p.Start1 : p.Start1 + p.Length1;
-            int bStart = p.Reverse2 ? p.Start2 + p.Length2 : p.Start2, bEnd = p.Reverse2 ? p.Start2 : p.Start2 + p.Length2;
+            double a1 = p.Start1 + p.Shift1, a2 = p.Start2 + p.Shift2;
+            double aStart = p.Reverse1 ? a1 + p.Length1 : a1, aEnd = p.Reverse1 ? a1 : a1 + p.Length1;
+            double bStart = p.Reverse2 ? a2 + p.Length2 : a2, bEnd = p.Reverse2 ? a2 : a2 + p.Length2;
             if (swapA) (aStart, aEnd) = (aEnd, aStart);
             if (swapB) (bStart, bEnd) = (bEnd, bStart);
+            if (stats is not null) stats.Both++;
+
+            if (p.Contig1 == p.Contig2)
+            {
+                stats?.SameContig(aStart, aEnd, bStart, bEnd, insertMean, minAllowed);
+                continue;
+            }
 
             int la = contigLengths[p.Contig1], lb = contigLengths[p.Contig2];
             int fa = 2 * p.Contig1, fb = 2 * p.Contig2, rb = fb + 1;
@@ -1844,7 +1879,12 @@ public static partial class SequenceAssembler
             }
 
             if (d < minAllowed)
+            {
+                if (stats is not null) stats.ProblemPairs++;
                 continue;
+            }
+
+            if (stats is not null) stats.OkPairs++;
             int readLength = Math.Min(p.Length1, p.Length2);
             AddLink(pair, from, to, d, readLength);
             AddLink(pair, to ^ 1, from ^ 1, d, readLength);
@@ -2117,7 +2157,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>The script's <c>reverseComplement</c>: reverse and <c>tr/ATGC/TACG/</c> (other characters unchanged).</summary>
-    private static string SspaceReverseComplement(string s)
+    internal static string SspaceReverseComplement(string s)
     {
         var chars = new char[s.Length];
         for (int i = 0; i < s.Length; i++)

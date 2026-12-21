@@ -404,10 +404,11 @@ public class ProteinProfileHmmFuzzTests
             double.IsFinite(fwd).Should().BeTrue($"all-X (len {n}) Forward must be FINITE (neutral background), not NaN/Inf");
             fwd.Should().BeGreaterThanOrEqualTo(vit - 1e-9, "INV-HMM-01: Forward ≥ Viterbi on all-X");
 
-            // All-unknown residues are identically neutral: a different unknown char ('B','J','O','U','Z',
-            // a digit, '-') of the same length scores IDENTICALLY (the contract treats ALL non-canonical
-            // residues as background-odds, not just 'X').
-            foreach (char other in new[] { 'B', 'J', 'O', 'U', 'Z', '0', '-' })
+            // All symbols that are NOT in the HMMER amino alphabet (a digit, '-') are identically neutral
+            // and score like 'X'. 'O' and 'U' are NOT neutral: Easel create_amino maps O->K and U->C, and
+            // real hmmsearch 3.4 scores 'AAAOWYMLPRSTVAAA' = 31.1 = the K query (X: 27.4), 'U' = 28.6 = the
+            // C query (B10 F1388). 'B','J','Z' are degenerate codes with their own expected scores (F1389).
+            foreach (char other in new[] { '0', '-' })
             {
                 string allOther = new string(other, n);
                 hmm.ViterbiScore(allOther).Should().BeApproximately(vit, 1e-9,

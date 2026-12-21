@@ -618,8 +618,26 @@ public class AlignmentTools
         [Description("Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true.")] bool explicitTourBus = true,
         [Description("Velvet node numbering by read order (velveth roadmaps, preGraphConstruction.c, concatenatedPreGraph.c, graphReConstruction.c): the explicit Tour Bus runs on Velvet's own graph of the reads, so node ids and arc-list order (the heap tie order and the starting strand) are the read-order ones; stretches of k-mers seen once at the end of a read have no pre-node there and stay as they are. False = the unitig graph (node pair j = j-th spelling in ordinal order). Used with explicitTourBus, double-stranded read arcs.")] bool readOrderNodeNumbering = true,
         [Description("Velvet keeps the assembly on its node graph after the Tour Bus (run2.c: concatenateGraph, clipTipsHard, -cov_cutoff = removeLowCoverageNodesAndDenounceDubiousReads, clipTipsHard) and reports the NODES as contigs (exportLongNodeSequences, expandNode), so arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are not lost. Default true (as Velvet, which has only this path since run2.c). False = the earlier route that re-enters through the k-mer set: those arcs are lost and node sequences are re-derived from k-mers, but the stretches of k-mers seen once at the end of a read (for which Velvet makes no node, so they are absent from true) are kept. Used for every read-order explicit Tour Bus assembly with odd k (F880; before it was used only when the Tour Bus merged at least one bubble, and every other assembly kept the stretches seen once at the end of a read that Velvet drops: real velvetg 1.2.10 equals this route on 90/90 generated assemblies, the earlier behaviour on 54/90).")] bool velvetNodeContigs = true,
-        [Description("Use the hash length velveth really uses (run.c): a kmerSize above 31 is reduced to 31 and an even one is decremented (\"Velvet can't work with even length k-mers ... We'll use k-1\"), the default minimum contig length 2k-1 follows the used k. Default false = kmerSize as given (an even k then uses the k-mer route).")] bool velvethHashLength = false)
+        [Description("Use the hash length velveth really uses (run.c): a kmerSize above 31 is reduced to 31 and an even one is decremented (\"Velvet can't work with even length k-mers ... We'll use k-1\"), the default minimum contig length 2k-1 follows the used k. Default false = kmerSize as given (an even k then uses the k-mer route).")] bool velvethHashLength = false,
+        [Description("Assembler: \"velvet\" (default; the Velvet-model options above apply) or \"abyss\" = the ABySS 2.3.7 `ABYSS` k-mer assembler (distinct k-mers, adjacency of every (k-1)-overlap, erosion of blunt ends, tip trimming, low-coverage contig removal, bubble popping, branch-point splitting); only kmerSize and the abyss* options are used then, contigs are reported once per strand pair in sorted order. Verified against the real binary (apt abyss 2.3.7).")] string engine = "velvet",
+        [Description("engine=abyss, ABYSS -e: erode ends of blunt contigs below this k-mer coverage; omitted = round(minCov) from the coverage histogram, 0 = off.")] int? abyssErode = null,
+        [Description("engine=abyss, ABYSS -E: erode k-mers below this coverage on either strand; omitted = 0 when minCov <= 2, else 1.")] int? abyssErodeStrand = null,
+        [Description("engine=abyss, ABYSS -t: longest tip trimmed; omitted = k, 0 = off.")] int? abyssTrimLength = null,
+        [Description("engine=abyss, ABYSS -c: remove contigs with mean k-mer coverage below this; omitted = minCov from the histogram, 0 = off.")] double? abyssCoverage = null,
+        [Description("engine=abyss, ABYSS --kc: remove k-mers seen fewer than this many times (default 0).")] int abyssKmerCoverage = 0,
+        [Description("engine=abyss, ABYSS -b: pop bubbles shorter than this many bases (must exceed k); omitted = 3k, 0 = off.")] int? abyssBubbleLength = null,
+        [Description("engine=abyss, ABYSS --SS: strand-specific assembly (no reverse-complement merging).")] bool abyssStrandSpecific = false)
     {
+        if (string.Equals(engine, "abyss", StringComparison.OrdinalIgnoreCase))
+        {
+            var a = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleAbyss(
+                reads ?? Array.Empty<string>(), kmerSize,
+                new global::Seqeron.Genomics.Alignment.AbyssAssemblyOptions(
+                    abyssErode, abyssErodeStrand, abyssTrimLength, abyssCoverage, abyssKmerCoverage, abyssBubbleLength, abyssStrandSpecific));
+            return ToAssemblyDto(a.Stats);
+        }
+        if (!string.Equals(engine, "velvet", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("engine must be \"velvet\" or \"abyss\".", nameof(engine));
         // minOverlap / minIdentity are overlap-graph parameters (OLC / string graph); the de Bruijn graph has no such knob.
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             KmerSize: kmerSize, MinContigLength: minContigLength);
@@ -926,6 +944,24 @@ public class AlignmentTools
             global::Seqeron.Genomics.Alignment.SequenceAssembler.FormatAbyssDistances(records, names));
     }
 
+    [McpServerTool(Name = "abyss_fixmate", Title = "Assembly — ABySS abyss-fixmate (Fragment-Size Histogram)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 abyss-fixmate: pairs the SAM alignments of a read library by read name (names ending /1 /2 /3 are stripped and set the read-1 / read-2 flags), sets the mate fields (proper-pair, mate-unmapped, mate-reverse flags, mate contig and position, fragment size isize extrapolated through the CIGAR clipping), gives both reads of a pair on different contigs the smaller mapping quality, counts mateless / unaligned / singleton / FR / RF / FF / different-contig pairs and builds the fragment-size histogram (isize of the forward read of every same-contig opposite-strand pair) that abyss_distance_est reads. Output = stdout of the binary (header and different-contig pairs, or every pair plus the mateless alignments with all); same = the -s file (properly paired records); coverage = the -c wiggle file. Verified against the real binary on 240 runs of 60 generated SAM files (R19f). Sequence and quality are written as *. error is set where the binary exits with status 1 (all reads mateless; forward-forward majority).")]
+    public static AbyssFixMateResultDto AbyssFixMate(
+        [Description("SAM lines (header lines starting with @ are copied; columns 1-9 are read).")] string[] samLines,
+        [Description("Minimal alignment size (-l, default 1): a shorter alignment counts as unmapped.")] int minAlign = 1,
+        [Description("Keep the read names (--qname); default writes *.")] bool keepQname = false,
+        [Description("Print every pair and the mateless alignments (--all); default prints only pairs on different contigs.")] bool printAll = false)
+    {
+        if (samLines is null) throw new ArgumentException("SAM lines cannot be null", nameof(samLines));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssFixMate(
+            samLines, new global::Seqeron.Genomics.Alignment.AbyssFixMateOptions(minAlign, keepQname, printAll, CollectSame: true, CollectCoverage: true));
+        var s = r.Stats;
+        return new AbyssFixMateResultDto(
+            r.Output.ToArray(), r.Same.ToArray(), r.Histogram.Select(h => new AbyssHistogramBin(h.Key, h.Value)).ToArray(),
+            global::Seqeron.Genomics.Alignment.SequenceAssembler.FormatAbyssFixMateHistogram(r.Histogram), r.Coverage.ToArray(),
+            new AbyssFixMateStatsDto(s.Mateless, s.Unaligned, s.Singleton, s.FR, s.RF, s.FF, s.Different, s.Total), r.Error);
+    }
+
     [McpServerTool(Name = "abyss_contiguity_stats", Title = "Assembly — ABySS abyss-fac Contiguity Statistics", ReadOnly = true)]
     [Description("ABySS 2.3.7 abyss-fac assembly contiguity statistics: n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum (and LG50 / NG50 with a genome size). Differs from assembly_stats (QUAST): lengths count only ACGT (either case) unless countAmbiguous, sequences shorter than minLength (default 500) are ignored, N50 is the smallest length whose ascending cumulative length reaches ceil(50 % of the sum) in single precision (so {10,5,5} gives N50 5, QUAST 10), L50 counts the sequences with length >= N50, FASTA comments of the form 1:Y:... (Illumina filtered) are dropped. Verified against the real binary (R16-WP7).")]
     public static AbyssContiguityResult AbyssContiguityStats(
@@ -1021,7 +1057,8 @@ public class AlignmentTools
         [Description("Use the GapEst maximum-likelihood gap instead of the truncated mean distance (default false).")] bool maximumLikelihoodGaps = false,
         [Description("Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0).")] bool reportStdDev = false,
         [Description("Bowtie -m 1: use only uniquely placed mates (default true).")] bool uniqueOnly = true,
-        [Description("Placement model: 'bowtie2' (default, Bowtie 2 end-to-end score model, reads with mismatches are placed) or 'bowtie1-exact' (whole-read exact matches only = SSPACE's default bowtie -v 0; reproduces the links and gaps of the real sspace 2.1.1 on every frozen run).")] string placement = "bowtie2")
+        [Description("Placement model: 'bowtie2' (default, Bowtie 2 end-to-end score model, reads with mismatches are placed), 'bowtie1-exact' (whole-read exact matches only = SSPACE's default bowtie -v 0; reproduces the links and gaps of the real sspace 2.1.1 on every frozen run) or 'sspace' (the whole SSPACE-Basic mapping step: bowtie -v maxMismatches -m 1 on the first and last insert*(1+error)+200 bases of contigs longer than twice that + 100 only, pairs with an N dropped, reads reported as sequenced; reproduces the real sspace 2.1.1 links, repeat decisions and read-pair statistics).")] string placement = "bowtie2",
+        [Description("SSPACE -g (0-3): mismatches allowed per read, only with placement 'sspace' (default 0).")] int maxMismatches = 0)
     {
         if (contigs is null)
             throw new ArgumentException("Contigs cannot be null", nameof(contigs));
@@ -1031,17 +1068,81 @@ public class AlignmentTools
             || !Enum.IsDefined(ori) || orientation.Length != 2)
             throw new ArgumentException("orientation must be one of FR, RF, FF, RR.", nameof(orientation));
 
-        var links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinksFromPairs(
-            contigs, pairs.Select(p => (p.Read1, p.Read2)).ToList(), insertMean, insertStdDev, minLinks, maxLinkRatio, ori,
-            minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev,
-            placement?.Trim().ToLowerInvariant() switch
-            {
-                "bowtie2" or null or "" => null,
-                "bowtie1-exact" or "bowtie1_exact" or "bowtie1exact" => global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions.Bowtie1Exact,
-                _ => throw new ArgumentException("placement must be 'bowtie2' or 'bowtie1-exact'", nameof(placement)),
-            }, uniqueOnly);
+        string model = placement?.Trim().ToLowerInvariant() ?? "";
+        IReadOnlyList<global::Seqeron.Genomics.Alignment.SequenceAssembler.ScaffoldLink> links;
+        if (model == "sspace")
+        {
+            if (!(insertMean > 0))
+                throw new ArgumentException("insertMean must be positive.", nameof(insertMean));
+            double error = insertSizeError ?? insertStdDev / insertMean;
+            var mapped = global::Seqeron.Genomics.Alignment.SequenceAssembler.PlaceReadPairsSspace(
+                contigs, pairs.Select(p => (p.Read1, p.Read2)).ToList(), insertMean, error, maxMismatches);
+            links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinks(
+                contigs.Select(c => c.Length).ToList(), mapped.Placements, insertMean, insertStdDev, minLinks, maxLinkRatio, ori,
+                minContigLength, error, maximumLikelihoodGaps, reportStdDev);
+        }
+        else
+        {
+            links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinksFromPairs(
+                contigs, pairs.Select(p => (p.Read1, p.Read2)).ToList(), insertMean, insertStdDev, minLinks, maxLinkRatio, ori,
+                minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev,
+                model switch
+                {
+                    "bowtie2" or "" => null,
+                    "bowtie1-exact" or "bowtie1_exact" or "bowtie1exact" => global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions.Bowtie1Exact,
+                    _ => throw new ArgumentException("placement must be 'bowtie2', 'bowtie1-exact' or 'sspace'", nameof(placement)),
+                }, uniqueOnly);
+        }
+
         return new ScaffoldLinksResult(links.Select(l =>
             new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
+    }
+
+    [McpServerTool(Name = "sspace_scaffold", Title = "Assembly — SSPACE-Basic Pipeline (Extension, Several Libraries)", ReadOnly = true)]
+    [Description("SSPACE-Basic 2.1.1 as a whole (SSPACE_Basic_v2.0.pl, bin/ExtendOrFormatContigs.pl, readLibFiles.pl, PairingAndScaffolding.pl; verified against the real sspace + bowtie 1.3.1 on >= 80 runs per feature). Contigs are upper-cased; with extend (-x 1) the reads that bowtie -v maxMismatches (-g) does not align to the contigs (pairs with an N dropped, both strands stored) extend every contig of >= 16 bases and >= extensionMinOverlap (-m) to the right and, on the reverse complement, to the left: for each overlap length from the longest read - 1 down to -m the reads starting with the contig end vote for their overhang bases; the consensus runs while a position has >= extensionMinReads (-o) votes and its best base beats the second and holds >= extensionMinBaseRatio (-r) of the votes; the extension is kept when a read carrying it lies on the new end; when stuck the contig is trimmed one base up to maxTrim (-t) times (the trimmed bases stay trimmed). With minContigLength (-z) > 0 SSPACE scaffolds the filtered ORIGINAL contigs, not the extended ones. Then every library in turn: both mates are mapped with bowtie -v maxMismatches -m 1 onto the first and last insert*(1+error)+200 bases of the contigs (contigs longer than twice that + 100 are cut to those edges), a pair counts when both mates are unique (duplicate pairs once), links / repeat decisions (-k, -a) / layout are build_scaffold_links, the contigs of a link chain are merged as scaffold_contigs sspaceMinOverlap (-n) does, and the scaffolds (seed contig = longest first) are the contigs of the next library. Returns the final scaffolds, the extended-contig records and counters, and per library the mapping counters, the read-pair statistics of the SSPACE summary file (satisfied / unsatisfied pairs, mean and median insert size from the pairs inside one contig) and the links.")]
+    public static SspaceResultDto SspaceScaffold(
+        [Description("Contig sequences (non-empty).")] string[] contigs,
+        [Description("Libraries in library-file order: {name, pairs[{read1, read2}], insertSize, insertSizeError (0-1), orientation FR|RF|FF|RR}.")] SspaceLibraryDto[] libraries,
+        [Description("SSPACE -x 1: extend the contigs with the unmapped reads first (default false).")] bool extend = false,
+        [Description("SSPACE -m: minimum overlap with the contig end during the consensus (10-50, default 32).")] int extensionMinOverlap = 32,
+        [Description("SSPACE -o: minimum number of reads to call a base (>= 1, default 20).")] int extensionMinReads = 20,
+        [Description("SSPACE -r: minimum base ratio (0-1, default 0.9).")] double extensionMinBaseRatio = 0.9,
+        [Description("SSPACE -t: bases trimmed from a contig end when it cannot be extended (default 0).")] int extensionMaxTrim = 0,
+        [Description("SSPACE -g: mismatches allowed in the Bowtie mapping, extension and pairing (0-3, default 0).")] int maxMismatches = 0,
+        [Description("SSPACE -z: minimum contig length used for scaffolding (default 0).")] int minContigLength = 0,
+        [Description("SSPACE -k: minimum number of links (>= 1, default 5).")] int minLinks = 5,
+        [Description("SSPACE -a: maximum link ratio in [0, 1] (default 0.7).")] double maxLinkRatio = 0.7,
+        [Description("SSPACE -n: minimum overlap to merge two joined contigs (default 15).")] int minContigOverlap = 15,
+        [Description("SSPACE -u: unpaired reads for the extension (optional).")] string[]? unpairedReads = null)
+    {
+        if (contigs is null)
+            throw new ArgumentException("Contigs cannot be null", nameof(contigs));
+        if (libraries is null)
+            throw new ArgumentException("Libraries cannot be null", nameof(libraries));
+        var libs = new List<global::Seqeron.Genomics.Alignment.SspaceLibrary>();
+        foreach (var l in libraries)
+        {
+            if (l is null || l.Pairs is null || string.IsNullOrEmpty(l.Name))
+                throw new ArgumentException("Every library needs a name and pairs.", nameof(libraries));
+            if (!Enum.TryParse<global::Seqeron.Genomics.Alignment.SequenceAssembler.LibraryOrientation>(l.Orientation, ignoreCase: true, out var ori)
+                || !Enum.IsDefined(ori) || l.Orientation.Length != 2)
+                throw new ArgumentException("orientation must be one of FR, RF, FF, RR.", nameof(libraries));
+            libs.Add(new global::Seqeron.Genomics.Alignment.SspaceLibrary(l.Name, l.Pairs.Select(p => (p.Read1, p.Read2)).ToList(), l.InsertSize, l.InsertSizeError, ori));
+        }
+        var options = new global::Seqeron.Genomics.Alignment.SspaceOptions(
+            extend,
+            new global::Seqeron.Genomics.Alignment.SspaceExtensionOptions(extensionMinOverlap, extensionMinReads, extensionMinBaseRatio, extensionMaxTrim, maxMismatches),
+            maxMismatches, minContigLength, minLinks, maxLinkRatio, minContigOverlap);
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.RunSspace(contigs, libs, options, unpairedReads);
+        return new SspaceResultDto(
+            r.Scaffolds.ToArray(),
+            r.Extension?.Contigs.Select(c => new SspaceExtendedContigDto(c.Header, c.Sequence, c.Reads, c.Coverage, c.Extended)).ToArray(),
+            r.Extension?.UnmappedReads, r.Extension?.ContigsWithN, r.Extension?.ContigsExtended,
+            r.Libraries.Select(l => new SspaceLibraryStatsDto(
+                l.Library, l.ReadsAligned, l.PairsFound, l.Statistics.PairsUsed, l.Statistics.SatisfiedWithinContigs, l.Statistics.UnsatisfiedDistanceWithinContigs,
+                l.Statistics.IllogicalWithinContigs, l.Statistics.SatisfiedAcrossContigs, l.Statistics.UnsatisfiedAcrossContigs, l.Statistics.InsertSizePairs,
+                l.Statistics.MeanInsertSize, l.Statistics.MedianInsertSize,
+                l.Links.Select(k => new ContigLinkInput(k.Contig1, k.Contig2, k.GapSize, k.Contig1Reversed, k.Contig2Reversed, k.Weight, k.StdDev)).ToArray())).ToArray());
     }
 
     [McpServerTool(Name = "assemble_de_bruijn_multik", Title = "Assembly — Iterative Multi-k de Bruijn (IDBA-UD)", ReadOnly = true)]
@@ -1542,9 +1643,29 @@ public class AlignmentTools
         {
             "paired-end" or "pe" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.PairedEnd,
             "hq-mate-pairs" or "hqmp" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.HighQualityMatePairs,
-            _ => throw new ArgumentException("The library type must be paired-end or hq-mate-pairs (mate-pairs, mapped by SPAdes with BWA-mem, is not supported).", parameter)
+            "mate-pairs" or "mp" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.MatePairs,
+            _ => throw new ArgumentException("The library type must be paired-end, hq-mate-pairs or mate-pairs.", parameter)
         };
         return new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(insertSize, deviation, o, pairs, t);
+    }
+
+    private static List<global::Seqeron.Genomics.Alignment.SpadesContigLibrary>? ToContigLibraries(SpadesContigLibraryInput[]? libraries)
+    {
+        if (libraries is null) return null;
+        var result = new List<global::Seqeron.Genomics.Alignment.SpadesContigLibrary>(libraries.Length);
+        foreach (var l in libraries)
+        {
+            if (l?.Contigs is null) throw new ArgumentException("A contig library needs its contigs.", nameof(libraries));
+            var t = (l.Type ?? "trusted-contigs").ToLowerInvariant() switch
+            {
+                "trusted-contigs" or "trusted" => global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Trusted,
+                "untrusted-contigs" or "untrusted" => global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Untrusted,
+                _ => throw new ArgumentException("The contig library type must be trusted-contigs or untrusted-contigs.", nameof(libraries))
+            };
+            result.Add(new global::Seqeron.Genomics.Alignment.SpadesContigLibrary(l.Contigs, t));
+        }
+
+        return result;
     }
 
     [McpServerTool(Name = "estimate_spades_pair_info", Title = "Assembly — SPAdes PairInfoCount (Insert Size + Raw Paired Index)", ReadOnly = true)]
@@ -1567,7 +1688,8 @@ public class AlignmentTools
         [Description("de.rounding_coeff (default 0.5).")] double roundingCoefficient = 0.5,
         [Description("de.rounding_threshold (default 0 = no rounding).")] double roundingThreshold = 0.0,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
-        [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null)
+        [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1596,7 +1718,7 @@ public class AlignmentTools
             r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPairInfo(
                 reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, ApplySpadesMode(options, assemblyMode, careful),
                 assemblyMode == global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell && rawFilterThreshold == 2 ? pairOptions with { RawFilterThreshold = 0 } : pairOptions,
-                assemblyMode, cutoff);
+                assemblyMode, cutoff, ToContigLibraries(contigLibraries));
         }
         catch (NotSupportedException e)
         {
@@ -1617,7 +1739,12 @@ public class AlignmentTools
                     l.Estimate.LeftQuantile, l.Estimate.RightQuantile, l.Estimate.Distribution.OrderBy(kv => kv.Key).Select(kv => kv.Key).ToArray(),
                     l.Estimate.Distribution.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToArray()),
                 l.TotalPairs, l.MappedPairs, l.NegativePairs, l.DistinctEdgePairs,
-                l.RawIndex.Select(p => new SpadesRawPairedPointDto(p.First, p.Second, p.Distance, p.Weight)).ToArray())).ToArray());
+                l.RawIndex.Select(p => new SpadesRawPairedPointDto(p.First, p.Second, p.Distance, p.Weight)).ToArray())).ToArray())
+        {
+            ContigLibraries = r.ContigLibraries.Count == 0 ? null : r.ContigLibraries.Select(c => new SpadesContigLibraryPathsDto(
+                c.Library, c.Type == global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Trusted ? "trusted-contigs" : "untrusted-contigs",
+                c.Paths.Select(p => new SpadesContigPathDto(p.Edges.ToArray(), p.Gaps.ToArray(), p.GapSequences.ToArray())).ToArray())).ToArray(),
+        };
 
     [McpServerTool(Name = "estimate_spades_distances", Title = "Assembly — SPAdes DistanceEstimation (Clustered + Scaffolding Paired Index)", ReadOnly = true)]
     [Description("The DistanceEstimation stage of SPAdes (ablab/spades v3.15.5 projects/spades/distance_estimation.cpp, paired_info/{distance_estimation,pair_info_filters,pair_info_improver,split_path_constructor,smoothing_distance_estimation,data_divider,peak_finder,weights,pair_info_bounds,paired_info}, assembly_graph/paths/path_processor.hpp, configs/debruijn/distance_estimation.info) on the result of estimate_spades_pair_info: for every usable paired-end library the raw paired index is clustered on the lengths of the graph paths between the two edges (GraphDistanceFinder over a bounded PathProcessor: insert size + deviation - k - 2 upper bound, 3000-call limit; DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation, ties split in halves), clusters lighter than clustered_filter_threshold are removed (PairInfoWeightChecker), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT low-pass) is filled for edge pairs without a connecting path. Points are 32-bit floats compared with the 4-ULP math::eq of SPAdes; every index starts with (e, e, 0, 0) per edge (GraphPack::InitRRIndices). Verified: spades.log 'library index size' before/after the filters, 'Paired info stats' and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription (spades_de_oracle.py). Deviations: edge ids are the port's ids (SPAdes breaks ties between intersecting points of FillMissing by its own edge ids: the weight of such an added point can differ), the 16 thread chunks of FillMissing are one chunk, amb_de is not ported (off in every isolate configuration).")]
@@ -1649,7 +1776,8 @@ public class AlignmentTools
         [Description("ade.cutoff (default 3): lowest Fourier frequencies kept.")] int smoothingCutoff = 3,
         [Description("ade.min_peak_points (default 3): a scaffolding cluster needs more points than this.")] int smoothingMinPeakPoints = 3,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
-        [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null)
+        [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1692,7 +1820,7 @@ public class AlignmentTools
             r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesDistances(
                 reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, ApplySpadesMode(options, assemblyMode, careful),
                 assemblyMode == global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell && rawFilterThreshold == 2 ? pairOptions with { RawFilterThreshold = 0 } : pairOptions,
-                deOptions, assemblyMode, cutoff);
+                deOptions, assemblyMode, cutoff, ToContigLibraries(contigLibraries));
         }
         catch (NotSupportedException e)
         {
@@ -1754,7 +1882,8 @@ public class AlignmentTools
         [Description("scaffolding2015.graph_connectivity_max_edges (default 200000).")] int graphConnectivityMaxEdges = 200000,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("spades.py --disable-rr (rr_enable false): no pair info / distance estimation / path extension; the contigs are before_rr.fasta (the canonical simplified graph edges, one single-edge path each) and there are no scaffolds.")] bool disableRepeatResolution = false)
+        [Description("spades.py --disable-rr (rr_enable false): no pair info / distance estimation / path extension; the contigs are before_rr.fasta (the canonical simplified graph edges, one single-edge path each) and there are no scaffolds.")] bool disableRepeatResolution = false,
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1814,7 +1943,7 @@ public class AlignmentTools
             r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(
                 reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, ApplySpadesMode(options, assemblyMode, careful),
                 assemblyMode == global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell ? global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions.ForMode(assemblyMode) : null,
-                null, peOptions, assemblyMode, cutoff, disableRepeatResolution);
+                null, peOptions, assemblyMode, cutoff, disableRepeatResolution, ToContigLibraries(contigLibraries));
         }
         catch (NotSupportedException e)
         {
@@ -1967,8 +2096,9 @@ public class AlignmentTools
         [Description("The SAM / BAM file is declared -shortPaired (default false = -short): consecutive records with /1 /2 flags and one name form a pair.")] bool samPaired = false,
         [Description("velvetg output files (F1252; node graph only, cleaned graph for Graph2; needs runReport): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false.")] bool exportFiles = false,
         [Description("Reproduce the packaged velveth 1.2.10 (F1251): its addMapping writes snprintf(buffer, ..., \"%sM...\", buffer, ...) onto its own source and glibc keeps only the LAST M line of a read; default false = the published text, which accumulates the M lines of all CIGAR operations / merged records.")] bool emulatePackagedMappingOverlap = false,
-        [Description("velveth read files (F1483; node graph only; replaces pairs / extraReads / SAM / BAM): the files of the command line in order, each {contentBase64, format (fasta | fastq | raw | raw.gz | auto = -fmtAuto; fasta / fastq cover .gz as well, gzip content is detected), category (0 = -short, 1 = -shortPaired), mateBase64 (the right file of -separate; omitted = -interleaved)}. Read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do (kseq parser, velvetifySequence: upper case, N for anything but ACGT); the reads become the first reads and category 1 forms library 1 (insertLength / insertStdDev apply).")] VelvetReadFileDto[]? readFiles = null,
-        [Description("Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): readSAMFile's fgets(line, 5000) splits a record line of 4999 or more characters and the real velveth dies with SIGSEGV; readBAMFile's previous_seq[5000] / cigar[5000] make it abort for a read or CIGAR text of 5000 or more. true throws InvalidOperationException there; default false = no limit.")] bool emulatePackagedFixedBuffers = false)
+        [Description("velveth read files (F1483; node graph only; replaces pairs / extraReads / SAM / BAM): the files of the command line in order, each {contentBase64, format (fasta | fastq | raw | raw.gz | auto = -fmtAuto: plain, gzip or bzip2 FastA / FastQ; fasta / fastq cover .gz as well, gzip content is detected), category (0 = -short, 1 = -shortPaired, 2 = -short2, 3 = -shortPaired2, 4 = -long, 5 = -longPaired, 6 = -reference; F1651), mateBase64 (the right file of -separate; omitted = -interleaved)}. Read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do (kseq parser, velvetifySequence: upper case, N for anything but ACGT). With categories 0 and 1 only, the reads become the first reads and category 1 forms library 1 (insertLength / insertStdDev apply). With any other category the files are the whole read set in command-line order (F1652; pairs, extraReads, longReads, longPairs, references, pairs2 must be empty): short reads (category 1 = library 1, 3 = library 2), long reads (5 = the -longPaired library, longInsertLength / longInsertStdDev), leading -reference files as references; a -reference file behind another read is a sequence without k-mers (exact only when no read follows it, otherwise an open difference to velveth).")] VelvetReadFileDto[]? readFiles = null,
+        [Description("Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): readSAMFile's fgets(line, 5000) splits a record line of 4999 or more characters and the real velveth dies with SIGSEGV; readBAMFile's previous_seq[5000] / cigar[5000] make it abort for a read or CIGAR text of 5000 or more. true throws InvalidOperationException there; default false = no limit.")] bool emulatePackagedFixedBuffers = false,
+        [Description("Reproduce the bzip2 fork flush of the packaged velveth 1.2.10 (F1650; readFiles with a bzip2 format auto file): velveth opens the bzip2 file through a forked child that flushes its copy of the stdio buffer of the Sequences file once more, so the last (written bytes mod 4096) bytes appear twice; velvetg then reads the longer / duplicated reads, or stops with \"Irregular sequence file\" (InvalidOperationException) when the copy starts inside a header line. Default false = every read once.")] bool emulatePackagedBzip2ForkFlush = false)
     {
         if (pairs is null)
             throw new ArgumentException("Pairs cannot be null", nameof(pairs));
@@ -2005,6 +2135,8 @@ public class AlignmentTools
             mappings = parsed.Mappings.Select(m => (IReadOnlyList<(int ReferenceId, long Position)>?)m).ToList();
         }
 
+        List<(int, int)>? fileLibrary2 = null, fileLongPairs = null;
+        IReadOnlyList<global::Seqeron.Genomics.Alignment.VelvetReadKind>? readOrder = null;
         if (readFiles is not null)
         {
             var files = new List<global::Seqeron.Genomics.Alignment.VelvetReadFile>();
@@ -2019,14 +2151,79 @@ public class AlignmentTools
                     "auto" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Auto,
                     _ => throw new ArgumentException($"Unknown read file format '{f.Format}' (fasta, fastq, raw, raw.gz, auto)", nameof(readFiles)),
                 };
-                if (f.Category is not (0 or 1))
-                    throw new ArgumentException("Read file category must be 0 (-short) or 1 (-shortPaired)", nameof(readFiles));
+                if (f.Category is < 0 or > 6)
+                    throw new ArgumentException("Read file category must be 0 (-short), 1 (-shortPaired), 2, 3 (-short2, -shortPaired2), 4 (-long), 5 (-longPaired) or 6 (-reference)", nameof(readFiles));
                 files.Add(new(Convert.FromBase64String(f.ContentBase64), format, f.Category, f.MateBase64 is null ? null : Convert.FromBase64String(f.MateBase64)));
             }
 
-            var set = global::Seqeron.Genomics.Alignment.VelvetReadFiles.Read(files);
-            reads.AddRange(set.Sequences);
-            idx.AddRange(set.Pairs);
+            var set = global::Seqeron.Genomics.Alignment.VelvetReadFiles.Read(files, emulatePackagedBzip2ForkFlush);
+            if (set.ForkFlushInsertions.Count > 0)
+            {
+                var (rs, rc, rp) = global::Seqeron.Genomics.Alignment.VelvetReadFiles.ReadSequencesFileText(set.SequencesFileText(), refuseIrregular: true);
+                set = new global::Seqeron.Genomics.Alignment.VelvetReadSet(rs.Select((_, i) => "r" + i).ToList(), rs, rc, rp);
+            }
+
+            if (set.Categories.All(c => c is 0 or 1))
+            {
+                reads.AddRange(set.Sequences);
+                idx.AddRange(set.Pairs);
+            }
+            else
+            {
+                if (pairs.Length > 0 || extraReads is not null || longReads is not null || longPairs is not null || references is not null || pairs2 is not null)
+                    throw new ArgumentException("readFiles with the categories 2-6 are the whole read set: pairs, extraReads, longReads, longPairs, references and pairs2 must be empty", nameof(readFiles));
+                if (kMax is not null || velvetNodeGraph == false)
+                    throw new ArgumentException("readFiles with the categories 2-6 are modelled on Velvet's node graph only and not with the multi-k driver", nameof(readFiles));
+                var shortIdx = new List<int>();
+                var longIdx = new List<int>();
+                var order = new List<global::Seqeron.Genomics.Alignment.VelvetReadKind>();
+                var refList = new List<string>();
+                bool leading = true;
+                for (int i = 0; i < set.Sequences.Count; i++)
+                {
+                    int cat = set.Categories[i];
+                    if (cat == 6 && leading)
+                    {
+                        refList.Add(set.Sequences[i]);
+                        order.Add(global::Seqeron.Genomics.Alignment.VelvetReadKind.Reference);
+                        continue;
+                    }
+
+                    leading = false;
+                    if (cat == 6)
+                    {
+                        order.Add(global::Seqeron.Genomics.Alignment.VelvetReadKind.LateReference);
+                    }
+                    else if (cat >= 4)
+                    {
+                        longIdx.Add(i);
+                        order.Add(global::Seqeron.Genomics.Alignment.VelvetReadKind.Long);
+                    }
+                    else
+                    {
+                        shortIdx.Add(i);
+                        order.Add(global::Seqeron.Genomics.Alignment.VelvetReadKind.Short);
+                    }
+                }
+
+                var shortPos = shortIdx.Select((g, p) => (g, p)).ToDictionary(x => x.g, x => x.p);
+                var longPos = longIdx.Select((g, p) => (g, p)).ToDictionary(x => x.g, x => x.p);
+                reads.AddRange(shortIdx.Select(i => set.Sequences[i]));
+                idx.AddRange(set.Pairs.Where(p => set.Categories[p.Read1] == 1).Select(p => (shortPos[p.Read1], shortPos[p.Read2])));
+                var library2 = set.Pairs.Where(p => set.Categories[p.Read1] == 3).Select(p => (shortPos[p.Read1], shortPos[p.Read2])).ToList();
+                if (library2.Count > 0)
+                    pairs2 = [];
+                fileLibrary2 = library2;
+                longReads = longIdx.Select(i => set.Sequences[i]).ToArray();
+                fileLongPairs = set.Pairs.Where(p => set.Categories[p.Read1] == 5).Select(p => (longPos[p.Read1], longPos[p.Read2])).ToList();
+                if (refList.Count > 0)
+                {
+                    references = refList.ToArray();
+                    referenceNames ??= refList.Select((_, i) => set.Names.Count > i ? set.Names[i] : "ref" + i).ToArray();
+                }
+
+                readOrder = order;
+            }
         }
 
         foreach (var p in pairs)
@@ -2042,7 +2239,7 @@ public class AlignmentTools
         };
         if (pairs2 is not null)
         {
-            var idx2 = new List<(int, int)>();
+            var idx2 = new List<(int, int)>(fileLibrary2 ?? []);
             foreach (var p in pairs2)
             {
                 reads.Add(p.Read1);
@@ -2074,6 +2271,8 @@ public class AlignmentTools
             longLibrary = new(longIdx, longInsertLength, longInsertStdDev);
         }
 
+        if (fileLongPairs is { Count: > 0 })
+            longLibrary = new(fileLongPairs, longInsertLength, longInsertStdDev);
         if (kMax is not null)
         {
             var perK = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(
@@ -2093,7 +2292,7 @@ public class AlignmentTools
         var runReportObject = runReport ? new global::Seqeron.Genomics.Alignment.VelvetRunReport { ExportFiles = exportFiles, ReferenceHeaders = referenceNames?.ToList() } : null;
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
             reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection,
-            velvetNodeGraph, autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, runReportObject, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings);
+            velvetNodeGraph, autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, runReportObject, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings, readOrder);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         var reportDto = runReportObject is null ? null : new VelvetRunReportDto(runReportObject.ReadCount, runReportObject.UsedReadCount, runReportObject.UnusedReadIds.ToArray(),
             runReportObject.LowCoverageContigs.ToArray(), runReportObject.HighCoverageContigs.ToArray(),
@@ -2235,8 +2434,20 @@ public class AlignmentTools
         [Description("BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases).")] int bwaMinLength = 0,
         [Description("Optional cutadapt --nextseq-trim cutoff (NextSeq/NovaSeq two-colour 3' trim: G bases count as quality cutoff-1). Default: off.")] int? nextSeqCutoff = null,
         [Description("cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2). Default false.")] bool polyA = false,
-        [Description("Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false.")] bool polyTHead = false)
+        [Description("Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false.")] bool polyTHead = false,
+        [Description("Trimming method: 'cutadapt' (default, the options above) or 'seqtk_trimfq' = `seqtk trimfq` (Phred error-probability trimming: the maximum-scoring segment of the running sum s += trimfqErrorRate - 10^(-Q/10), Q floored at 3; a segment shorter than trimfqMinLength is replaced by the best window of that length). In seqtk mode only reads, phredOffset and the trimfq* / trimLeft / trimRight / retainLength options apply; reads are never dropped (seqtk writes empty reads).")] string method = "cutadapt",
+        [Description("seqtk trimfq -q: error threshold of the running sum (default 0.05).")] double trimfqErrorRate = 0.05,
+        [Description("seqtk trimfq -l: maximally trim down to this many bases (default 30).")] int trimfqMinLength = 30,
+        [Description("seqtk trimfq -b: bases cut from the left; any non-zero trimLeft / trimRight / retainLength switches the quality rule off (default 0).")] int trimLeft = 0,
+        [Description("seqtk trimfq -e: bases cut from the right (default 0).")] int trimRight = 0,
+        [Description("seqtk trimfq -L: keep at most this many bases from the 5' end after trimLeft (default 0 = off).")] int retainLength = 0)
     {
+        bool seqtk = (method?.Trim().ToLowerInvariant()) switch
+        {
+            null or "" or "cutadapt" => false,
+            "seqtk_trimfq" or "seqtk" => true,
+            _ => throw new ArgumentException("method must be 'cutadapt' or 'seqtk_trimfq'.", nameof(method)),
+        };
         var input = new List<(string sequence, string quality)>(reads?.Length ?? 0);
         if (reads != null)
         {
@@ -2258,6 +2469,14 @@ public class AlignmentTools
         int offset = phredOffset ?? (global::Seqeron.Genomics.IO.QualityScoreAnalyzer
             .DetectEncoding(input.Select(r => r.quality)).Encoding
             == global::Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding.Phred64 ? 64 : 33);
+
+        if (seqtk)
+        {
+            var fq = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimFastqPhred(
+                input.Select(r => (r.sequence, (string?)r.quality)).ToList(),
+                new global::Seqeron.Genomics.Alignment.SequenceAssembler.SeqtkTrimOptions(trimfqErrorRate, trimfqMinLength, trimLeft, trimRight, retainLength, offset));
+            return new TrimmedReadsResult(fq.Select(r => r.Sequence).ToArray(), fq.Select(r => r.Quality).ToArray(), offset);
+        }
 
         // Quality decoding/validation and trimming are the core's (Core QualitySequence + cutadapt port).
         var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimReads(
@@ -2518,6 +2737,134 @@ public class AlignmentTools
             reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp, kmerHeuristic);
         var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence, t.Matches.Select(ToMatchDto).ToArray(), t.ReverseComplemented)).ToArray();
         return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0), dtos.Count(d => d.ReverseComplemented));
+    }
+
+    [McpServerTool(Name = "trim_read_pairs", Title = "Reads — cutadapt Pipeline, Single/Paired-end (-a/-A -g/-G -b/-B, filters)", ReadOnly = true)]
+    [Description("The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), demultiplexing and the side outputs. Validated against cutadapt 4.4: 201 runs, >= 500 read pairs per feature, 0 differences.")]
+    public static TrimReadPairsResult TrimReadPairs(
+        [Description("Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true), each {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee.")] SequencingReadDto[] reads1,
+        [Description("Reads of read 2, same count and order as reads1; omit for single-end (or interleaved) input.")] SequencingReadDto[]? reads2 = null,
+        [Description("cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records.")] bool interleaved = false,
+        [Description("Read 1 adapters as cutadapt options, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC notation as in trim_adapters).")] string[]? adapters1 = null,
+        [Description("Read 2 adapters as cutadapt options, each '-A SPEC', '-G SPEC' or '-B SPEC'.")] string[]? adapters2 = null,
+        [Description("FASTA texts for the 'file:' notation: {path, content}.")] AdapterFileInput[]? adapterFiles = null,
+        [Description("Maximum error rate (cutadapt -e, default 0.1).")] double errorRate = 0.1,
+        [Description("Minimum overlap (cutadapt -O, default 3).")] int minOverlap = 3,
+        [Description("Adapter removal rounds per read (--times, default 1).")] int times = 1,
+        [Description("Allow indels (default true; false = --no-indels).")] bool indels = true,
+        [Description("Interpret IUPAC codes in adapters (default true; false = -N).")] bool adapterWildcards = true,
+        [Description("Interpret IUPAC codes in reads (--match-read-wildcards).")] bool readWildcards = false,
+        [Description("cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase' or 'none'.")] string? action = null,
+        [Description("cutadapt's k-mer pre-filter (default true).")] bool kmerHeuristic = true,
+        [Description("cutadapt --pair-adapters (paired input, equal numbers of read 1 and read 2 adapters, times = 1).")] bool pairAdapters = false,
+        [Description("cutadapt -u values for read 1 (at most two, not both on the same end): positive = from the start, negative = from the end.")] int[]? cut1 = null,
+        [Description("cutadapt -U values for read 2.")] int[]? cut2 = null,
+        [Description("cutadapt --nextseq-trim cutoff (both reads).")] int? nextSeqTrim = null,
+        [Description("cutadapt -q for read 1: 'BACK' or 'FRONT,BACK'.")] string? qualityCutoff1 = null,
+        [Description("cutadapt -Q for read 2 (default: the same as -q).")] string? qualityCutoff2 = null,
+        [Description("cutadapt --quality-base (default 33).")] int qualityBase = 33,
+        [Description("cutadapt -l: keep the first N bases of every read (negative: the last |N|).")] int? length = null,
+        [Description("cutadapt --trim-n: remove flanking N.")] bool trimN = false,
+        [Description("cutadapt -m: minimum length, 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty).")] string? minLength = null,
+        [Description("cutadapt -M: maximum length, same notation as minLength.")] string? maxLength = null,
+        [Description("cutadapt --max-n: a value < 1 is a fraction of the read length, otherwise a count.")] double? maxN = null,
+        [Description("cutadapt --max-ee: maximum expected errors.")] double? maxExpectedErrors = null,
+        [Description("cutadapt --discard-trimmed.")] bool discardTrimmed = false,
+        [Description("cutadapt --discard-untrimmed.")] bool discardUntrimmed = false,
+        [Description("cutadapt --pair-filter: 'any' (default), 'both' or 'first'.")] string? pairFilter = null)
+    {
+        if (reads1 is null)
+            throw new ArgumentException("reads1 cannot be null", nameof(reads1));
+        if (interleaved && reads2 is not null)
+            throw new ArgumentException("interleaved input is given in reads1 alone; omit reads2.", nameof(reads2));
+        global::Seqeron.Genomics.Alignment.SequenceAssembler.SequencingRead ToRead(SequencingReadDto r)
+            => r is null || r.Name is null || r.Sequence is null
+                ? throw new ArgumentException("every read needs a name and a sequence.")
+                : new(r.Name, r.Sequence, r.Quality);
+        var first = reads1.Select(ToRead).ToList();
+        IReadOnlyList<global::Seqeron.Genomics.Alignment.SequenceAssembler.SequencingRead> in1 = first, in2 = null!;
+        bool paired = interleaved || reads2 is not null;
+        if (interleaved)
+            (in1, in2) = global::Seqeron.Genomics.Alignment.SequenceAssembler.DeinterleaveReads(first);
+        else if (reads2 is not null)
+            in2 = reads2.Select(ToRead).ToList();
+
+        List<global::Seqeron.Genomics.Alignment.SequenceAssembler.IAdapterSpec> Specs(string[]? options, string allowed)
+        {
+            var mapped = new List<string>();
+            foreach (var opt in options ?? Array.Empty<string>())
+            {
+                string t = opt?.TrimStart() ?? throw new ArgumentException("adapter option cannot be null");
+                if (t.Length < 3 || t[0] != '-' || allowed.IndexOf(t[1]) < 0 || !char.IsWhiteSpace(t[2]))
+                    throw new ArgumentException($"adapter option '{opt}' must start with one of {string.Join(", ", allowed.Select(c => "-" + c))} followed by a space.");
+                mapped.Add("-" + char.ToLowerInvariant(t[1]) + t[2..]);
+            }
+
+            return BuildAdapterSpecs(Array.Empty<AdapterInput>(), mapped.ToArray(), adapterFiles);
+        }
+
+        var act = action?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "trim" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Trim,
+            "none" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.None,
+            "retain" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Retain,
+            "mask" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Mask,
+            "lowercase" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Lowercase,
+            _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase' or 'none'.", nameof(action)),
+        };
+        (int, int)? Cutoffs(string? v)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return null;
+            var p = v.Split(',');
+            if (p.Length > 2) throw new ArgumentException($"Quality cutoff '{v}' must be 'BACK' or 'FRONT,BACK'.");
+            int I(string x) => int.Parse(x.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            return p.Length == 1 ? (0, I(p[0])) : (I(p[0]), I(p[1]));
+        }
+
+        (int? First, int? Second) Lengths(string? v, string name)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return (null, null);
+            var p = v.Split(':');
+            if (p.Length > 2) throw new ArgumentException($"{name} '{v}' must be 'LEN' or 'LEN1:LEN2'.");
+            int? I(string x) => x.Trim().Length == 0 ? null : int.Parse(x.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            if (p.Length == 1) return (I(p[0]), paired ? I(p[0]) : null);
+            if (!paired) throw new ArgumentException("Two minimum or maximum lengths given for single-end data");
+            return (I(p[0]), I(p[1]));
+        }
+
+        var (min1, min2) = Lengths(minLength, nameof(minLength));
+        var (max1, max2) = Lengths(maxLength, nameof(maxLength));
+        var options = new global::Seqeron.Genomics.Alignment.SequenceAssembler.CutadaptPipelineOptions
+        {
+            Adapters1 = Specs(adapters1, "agb"),
+            Adapters2 = Specs(adapters2, "AGB"),
+            ErrorRate = errorRate, MinOverlap = minOverlap, Times = times, Indels = indels, AdapterWildcards = adapterWildcards, ReadWildcards = readWildcards,
+            Action = act, KmerHeuristic = kmerHeuristic, PairAdapters = pairAdapters,
+            Cut1 = cut1 ?? Array.Empty<int>(), Cut2 = cut2 ?? Array.Empty<int>(), NextSeqTrim = nextSeqTrim,
+            QualityCutoff1 = Cutoffs(qualityCutoff1),
+            QualityCutoff2 = Cutoffs(qualityCutoff2),
+            QualityBase = qualityBase, Length = length, TrimN = trimN,
+            MinLength1 = min1, MinLength2 = min2, MaxLength1 = max1, MaxLength2 = max2, MaxN = maxN, MaxExpectedErrors = maxExpectedErrors,
+            DiscardTrimmed = discardTrimmed, DiscardUntrimmed = discardUntrimmed,
+            PairFilter = pairFilter?.Trim().ToLowerInvariant() switch
+            {
+                null or "" or "any" => global::Seqeron.Genomics.Alignment.SequenceAssembler.CutadaptPairFilter.Any,
+                "both" => global::Seqeron.Genomics.Alignment.SequenceAssembler.CutadaptPairFilter.Both,
+                "first" => global::Seqeron.Genomics.Alignment.SequenceAssembler.CutadaptPairFilter.First,
+                _ => throw new ArgumentException("pairFilter must be 'any', 'both' or 'first'.", nameof(pairFilter)),
+            },
+        };
+        var res = global::Seqeron.Genomics.Alignment.SequenceAssembler.RunCutadaptPipeline(in1, paired ? in2 : null, options);
+        SequencingReadDto Dto(global::Seqeron.Genomics.Alignment.SequenceAssembler.SequencingRead r) => new(r.Name, r.Sequence, r.Quality);
+        var c = res.Counts;
+        var counts = new TrimReadPairsCounts(c.Input, c.Output, c.WithAdapter1, c.WithAdapter2, c.TooShort, c.TooLong, c.TooManyN, c.TooManyExpectedErrors, c.DiscardedTrimmed, c.DiscardedUntrimmed);
+        if (interleaved)
+        {
+            var merged = global::Seqeron.Genomics.Alignment.SequenceAssembler.InterleaveReads(res.Reads.Select(x => x.Read1).ToList(), res.Reads.Select(x => x.Read2!.Value).ToList());
+            return new TrimReadPairsResult(merged.Select(Dto).ToArray(), null, counts);
+        }
+
+        return new TrimReadPairsResult(res.Reads.Select(x => Dto(x.Read1)).ToArray(), paired ? res.Reads.Select(x => Dto(x.Read2!.Value)).ToArray() : null, counts);
     }
 
     private static List<global::Seqeron.Genomics.Alignment.SequenceAssembler.IAdapterSpec> BuildAdapterSpecs(
@@ -2800,7 +3147,13 @@ public class AlignmentTools
         [Description("--tri (doTri, heuristic; default false): triangular instead of square mini-fills in the checkpointed backtrace.")] bool checkpointTriangles = false,
         [Description("Bowtie 2 preset (heuristic): 'very-fast', 'fast', 'sensitive' (default), 'very-sensitive', each also with the '-local' suffix (--very-fast-local ...); a preset without the suffix is mapped to its -local form when placementMode is 'local' (as --very-fast --local). Sets -D, -R, -L and -i; explicit seedLength / failStreak / reseeds / seedInterval override it.")] string? preset = null,
         [Description("-i as a Bowtie 2 function 'T,constant,coefficient' (T = C/L/S/G; missing parts keep the preset's values), e.g. 'C,6', 'L,3,0.1', 'S,1,0.5' (heuristic). Overrides seedIntervalCoefficient.")] string? seedInterval = null,
-        [Description("--nofw (heuristic): do not align the forward strand of the read (includeReverseComplement = false is --norc).")] bool noForward = false)
+        [Description("--nofw (heuristic): do not align the forward strand of the read (includeReverseComplement = false is --norc).")] bool noForward = false,
+        [Description("-N seed mismatches 0 (default) or 1 (heuristic): half-and-half one-mismatch seeds (Seed::oneMmSeeds).")] int seedMismatches = 0,
+        [Description("--dpad maximum gaps either side of the seed diagonal in the DP rectangle (heuristic; omit for 15).")] int? dpad = null,
+        [Description("-k report up to this many alignments (heuristic; the result is the primary alignment: -k switches the -M score tightening off and returns MAPQ 255 when no second alignment exists; use align_read_multi for all records). Omit for the default -M mode.")] int? reportLimit = null,
+        [Description("-a report all alignments (heuristic; the result is the primary alignment; see align_read_multi).")] bool reportAll = false,
+        [Description("false = --no-exact-upfront (heuristic): skip the exact end-to-end sweep (default true).")] bool exactUpFront = true,
+        [Description("false = --no-1mm-upfront (heuristic): skip the one-mismatch end-to-end search (default true).")] bool oneMismatchUpFront = true)
     {
         if (reference is null)
             throw new ArgumentException("Reference cannot be null", nameof(reference));
@@ -2812,7 +3165,8 @@ public class AlignmentTools
             placement = placement with
             {
                 Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, seedIntervalCoefficient, checkpointMinLength, checkpointPow2, checkpointTriangles,
-                    preset, seedInterval, noForward, placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local),
+                    preset, seedInterval, noForward, placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local,
+                    seedMismatches, reportLimit, reportAll, dpad, exactUpFront, oneMismatchUpFront),
             };
         var a = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignRead(
             reference, read, placement, includeReverseComplement, quality, phredOffset, readName);
@@ -2822,7 +3176,8 @@ public class AlignmentTools
     }
 
     private static global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions BuildHeuristic(int? seedLength, int? failStreak, int? reseeds, long globalSeed, double? intervalCoefficient = null,
-        int checkpointMinLength = 2000, int checkpointPow2 = 4, bool checkpointTriangles = false, string? preset = null, string? seedInterval = null, bool noForward = false, bool local = false)
+        int checkpointMinLength = 2000, int checkpointPow2 = 4, bool checkpointTriangles = false, string? preset = null, string? seedInterval = null, bool noForward = false, bool local = false,
+        int seedMismatches = 0, int? reportLimit = null, bool reportAll = false, int? dpad = null, bool exactUpFront = true, bool oneMismatchUpFront = true)
     {
         if (globalSeed is < 0 or > uint.MaxValue)
             throw new ArgumentException("globalSeed must be within [0, 4294967295].", nameof(globalSeed));
@@ -2841,7 +3196,65 @@ public class AlignmentTools
             CheckpointPow2 = checkpointPow2,
             CheckpointTriangles = checkpointTriangles,
             NoForward = noForward,
+            SeedMismatches = seedMismatches,
+            ReportLimit = reportAll ? null : reportLimit,
+            ReportAll = reportAll,
+            MaxHalf = dpad ?? basis.MaxHalf,
+            ExactUpFront = exactUpFront,
+            OneMismatchUpFront = oneMismatchUpFront,
         };
+    }
+
+    [McpServerTool(Name = "align_read_multi", Title = "Reads — Align One Read, All Reported Alignments (Bowtie 2 -k / -a)", ReadOnly = true)]
+    [Description("Aligns one read with the Bowtie 2 heuristic search and returns every SAM record Bowtie 2 2.5.2 reports for it, in SAM order. reportLimit = -k N (up to N alignments, the search stops at the N-th and the -M score tightening is off) or reportAll = -a (all alignments found, effort limits removed); with neither the default -M mode returns the single primary record. The records are ordered by descending score with equal-score streaks shuffled by the read's random stream (selectByScore); the first record is primary (flag 0 / 16), the others carry flag +256 and MAPQ 255. Per record: alignment score (AS:i), the score of the second-ranked alignment of the read (XS:i, the same on every record), MAPQ (BowtieMapq2 for the primary; 255 under -k / -a when the read has a single alignment), XM / XO / XG / NM, MD:Z and the per-read random seed (ZS:i of --show-rand-seed). seedMismatches = -N 0 / 1. aligned = false (empty list) when the read has no valid alignment. Single-end only. Compared field by field with the real bowtie2 2.5.2 (-p 1) on the frozen corpus of the R19b oracle (k / a, -N 1, --dpad, --gbar, --no-exact-upfront / --no-1mm-upfront).")]
+    public static AlignReadMultiResult AlignReadMulti(
+        [Description("Reference sequence (one record).")] string reference,
+        [Description("Read sequence.")] string read,
+        [Description("Also align the read's reverse complement (default true; false = --norc).")] bool includeReverseComplement = true,
+        [Description("Optional FASTQ quality string of the read (same length).")] string? quality = null,
+        [Description("ASCII offset of quality: 33 (default) or 64.")] int phredOffset = 33,
+        [Description("Read name for the per-read random seed (part before '/').")] string? readName = null,
+        [Description("-k: report up to this many alignments (>= 1). Omit for the default -M mode.")] int? reportLimit = null,
+        [Description("-a: report all alignments (overrides reportLimit).")] bool reportAll = false,
+        [Description("-N seed mismatches, 0 (default) or 1.")] int seedMismatches = 0,
+        [Description("--dpad (omit for 15).")] int? dpad = null,
+        [Description("Placement model: 'end-to-end' (default) or 'local' (--local).")] string placementMode = "end-to-end",
+        [Description("--rdg open penalty (default 5).")] int readGapOpen = 5,
+        [Description("--rdg extension (default 3).")] int readGapExtend = 3,
+        [Description("--rfg open penalty (default 5).")] int refGapOpen = 5,
+        [Description("--rfg extension (default 3).")] int refGapExtend = 3,
+        [Description("--mp maximum mismatch penalty (default 6).")] int maxMismatchPenalty = 6,
+        [Description("--mp minimum mismatch penalty (default 2).")] int minMismatchPenalty = 2,
+        [Description("--np (default 1).")] int nPenalty = 1,
+        [Description("--gbar (default 4).")] int gapBarrier = 4,
+        [Description("--ma (local only; default 2).")] int? matchBonus = null,
+        [Description("--score-min function 'T,constant,coefficient'; omit for the mode default.")] string? scoreMin = null,
+        [Description("--n-ceil function (see align_read); omit for L,0,0.15.")] string? nCeil = null,
+        [Description("--ignore-quals (default false).")] bool ignoreQuals = false,
+        [Description("-L seed length 1..32 (omit for the preset).")] int? seedLength = null,
+        [Description("-D (omit for the preset).")] int? failStreak = null,
+        [Description("-R (omit for the preset).")] int? reseeds = null,
+        [Description("--seed global random seed (default 0).")] long globalSeed = 0,
+        [Description("Bowtie 2 preset ('very-fast' .. 'very-sensitive', optionally with the -local suffix).")] string? preset = null,
+        [Description("-i as a function 'T,constant,coefficient'.")] string? seedInterval = null,
+        [Description("--nofw (default false).")] bool noForward = false,
+        [Description("false = --no-exact-upfront (default true).")] bool exactUpFront = true,
+        [Description("false = --no-1mm-upfront (default true).")] bool oneMismatchUpFront = true)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (read is null)
+            throw new ArgumentException("Read cannot be null", nameof(read));
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, null, nCeil, ignoreQuals)!;
+        placement = placement with
+        {
+            Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, null, 2000, 4, false, preset, seedInterval, noForward,
+                placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local, seedMismatches, reportLimit, reportAll, dpad, exactUpFront, oneMismatchUpFront),
+        };
+        var all = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignReadMulti(reference, read, placement, includeReverseComplement, quality, phredOffset, readName);
+        return new AlignReadMultiResult(all.Count > 0, all.Select(a => new ReportedAlignmentDto(a.Position, a.ReferenceEnd, a.Reverse, a.Cigar, a.Score, a.SecondBestScore, a.Mapq,
+            a.Matches, a.IsPrimary, a.SamFlag, a.Mismatches, a.GapOpens, a.GapExtensions, a.EditDistance, a.MdZ, a.ReadSeed)).ToArray());
     }
 
     [McpServerTool(Name = "align_read_pair", Title = "Reads — Align One Read Pair (Bowtie 2 heuristic, paired-end)", ReadOnly = true)]
