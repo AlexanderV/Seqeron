@@ -119,6 +119,8 @@ The current document also preserves the specification rule that only required ch
 - `GenomeAnnotator.EncodeGff3Text(string, bool)` / `EncodeGff3Seqid(string)` / `DecodeGff3(string)`: private percent-encoding helpers.
 - `GffParser.Parse(...)`, `GffParser.ParseFile(...)`, `GffParser.WriteToStream(...)`, and `GffParser.BuildGeneModels(...)`: Fuller in-repository GFF/GTF surfaces.
 
+> **B11 F70:** the GFF3 line grammar (nine-column validation, column-9 value lists, percent-decoding, `##FASTA` stop) and the encoder (column / seqid / attribute escaping, line formatting) now live in `GffParser` (IO): `TryParseGff3Line`, `ParseGff3`, `FormatGff3Line`, `EncodeGff3Field`, `EncodeGff3Seqid`. `GenomeAnnotator.ParseGff3` maps each `GffRecord` to a `GenomicFeature` (adds the `feature_n` id); `GenomeAnnotator.ToGff3` keeps only the annotation-specific parts (0-based half-open to 1-based conversion, CDS phase computation, ID/product ordering). Behaviour and the 94 `GenomeAnnotator_GFF3_Tests` are unchanged; see `docs/algorithms/FileIO/GFF_Parsing.md` section 5.2.1.
+
 ### 5.2 Current Behavior
 
 - `ParseGff3(...)` keeps all nine columns (`Seqid`, `Source` added by B11 F8), multi-valued attributes as lists (`AttributeValues`), and skips spec-invalid lines (B11 F9).

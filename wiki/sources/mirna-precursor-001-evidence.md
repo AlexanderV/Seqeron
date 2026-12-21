@@ -5,10 +5,10 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
-source_commit: e0541d580467f016d02636dab852b866b6e05940
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-09
 created: 2026-07-09
-updated: 2026-07-09
+updated: 2026-12-21
 ---
 
 # Evidence: MIRNA-PRECURSOR-001
@@ -21,6 +21,8 @@ synthesizing concept is [[pre-mirna-hairpin-detection]]. [[test-unit-registry]] 
 
 The unit builds on the shared [[rna-base-pairing]] primitive (the stem is scored as consecutive
 {A-U, G-C} + G-U wobble pairs).
+
+> Review update (B13 F8-F10, F40, F46, F48, F51): the default detector is the per-window MFE fold (554/554 windows equal ViennaRNA `RNA.fold`), the consecutive screen is opt-in (`useConsecutiveScreen`), hairpin energy is the canonical Turner 2004 stem-loop, and the scan runs on B12 `CalculateWindowMfe` (0.8 s for a 150-nt input). The trained classifier is now one of four, see [[pre-mirna-classifiers]]; the "uninterrupted-stem strictness" deviation below is mitigated by the new default. Synthesis in [[pre-mirna-hairpin-detection]].
 
 ## What this file records
 

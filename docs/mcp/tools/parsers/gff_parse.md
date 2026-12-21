@@ -140,3 +140,7 @@ Parses GFF3/GTF format content into structured feature records. Supports GFF3, G
 
 - [gff_statistics](gff_statistics.md) - Calculate annotation statistics
 - [gff_filter](gff_filter.md) - Filter GFF records
+
+## Behaviour note (B11 F70)
+
+For GFF3 input (`format` `gff3`, or `auto` without a GTF/GFF2 version directive) the tool now applies the spec's column rules (exactly nine columns, start >= 1 and start <= end, strand `+ - . ?`, phase `0 1 2 .`, float score, well-formed unique `tag=value` pairs); lines that violate them are skipped instead of being returned, and `##FASTA` / `>` ends the features. GTF and GFF2 are read as before. The wrapper only delegates to `GffParser.Parse`.

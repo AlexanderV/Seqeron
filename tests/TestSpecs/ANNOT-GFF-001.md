@@ -216,3 +216,6 @@ GenomeAnnotator_GFF3_Tests.cs (94 test cases)
 └── B11 review (M31–M42): canonical gene parse/export, multi-value, decoding, spec-invalid lines,
     FASTA section, seqid/tag encoding, ID/product/empty values, zero-length, rejections
 ```
+
+## B11 F70 note
+The implementation under test moved into `GffParser` (IO); `GenomeAnnotator.ParseGff3` / `ToGff3` are adapters. All cases above are unchanged and pass against the adapter (94 cases). New IO-level tests: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_Gff3Line_Tests.cs` (see `PARSE-GFF-001.md`).

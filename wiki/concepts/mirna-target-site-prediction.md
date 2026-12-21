@@ -4,15 +4,21 @@ title: "miRNA target-site prediction (site-type classification + context++ scori
 tags: [mirna, algorithm]
 mcp_tools:
   - analyze_target_context
+  - find_mirna_target_sites
+  - score_target_site_grimson
+  - score_target_site_context_plus_plus
+  - fold_mirna_duplex
   - parse_newick
   - site_accessibility
 sources:
   - docs/Evidence/MIRNA-TARGET-001-Evidence.md
   - docs/algorithms/MiRNA/Target_Site_Prediction.md
   - docs/Validation/reports/MIRNA-TARGET-001.md
-source_commit: aa11631f0f0b525bc218f877ce18b6e69d373542
+  - docs/Validation/review-2026-09/B13.md
+  - tests/TestSpecs/MIRNA-TARGET-001.md
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 created: 2026-07-09
-updated: 2026-07-09
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
@@ -66,99 +72,69 @@ Sites are ranked by efficacy (8mer strongest). Let `seedRC = revcomp(m₂…m₈
 | **Offset 6mer** | miRNA pos 3-8 match (marginal efficacy) | 6 |
 
 Worked oracle (**hsa-let-7a-5p**, seed `GAGGUAG` → `seedRC = CUACCUC`): 8mer `…CUACCUCA…`,
-7mer-m8 `…CUACCUC…`, 7mer-A1 `…UACCUCA…`, 6mer `…UACCUC…`. Centered sites are removed by TargetScan 8
-as not reliably functional; the enum carries `Centered`/`Supplementary` but `FindTargetSites` never
-emits them (accepted deviation).
+7mer-m8 `…CUACCUC…`, 7mer-A1 `…UACCUCA…`, 6mer `…UACCUC…`. `FindTargetSites` never emits
+Centered sites (TargetScan 8 drops them); the opt-in `FindCenteredSites` does (Shin 2010). The
+`Supplementary` member was deleted: 3' pairing is a context term of seed sites, not a class (B13 F38/F45).
 
-## 2. The finder — `FindTargetSites(mRnaSequence, miRna, minScore = 0.5)`
+## 2. The finder — `FindTargetSites(mRnaSequence, miRna, minScore = 0.0)`
 
 Two-pass, deterministic, `T`→`U`-normalised, case-insensitive, coordinates **0-based inclusive**:
 
 1. **Pass 1** scans for exact 6mer-core matches and **upgrades** each hit: upstream position-8 base
    present **and** downstream A1 present → 8mer; only position-8 → 7mer-m8; only A1 → 7mer-A1; else 6mer.
-2. Each pass-1 hit gets a full antiparallel duplex (`AlignMiRnaToTarget`) and a heuristic score; kept if
+2. Each pass-1 hit gets a full antiparallel duplex (`AlignMiRnaToTarget`) and the Grimson context score; kept if
    `Score ≥ minScore`, and its coordinates are marked covered.
 3. **Pass 2** scans for offset-6mer matches, **skipping** any that overlap a retained pass-1 site or that
    would form a full seed match at the same location — so **higher-priority canonical classes suppress
    overlapping offset-6mer calls** (INV-04).
 
-**Default score (heuristic, `[0,1]`):** base `1.0` (8mer) / `0.52` (7mer-m8) / `0.32` (7mer-A1) /
-`0.15` (6mer) / `0.10` (offset 6mer), `+0.05` when the duplex has >10 matches, `−0.01` per mismatch,
-then clamped. This **ranks hits inside the repository but is not a calibrated repression probability**;
-it is monotone `8mer ≥ 7mer-m8 ≥ 7mer-A1 ≥ 6mer ≥ offset 6mer`. `FreeEnergy` is likewise a heuristic
-duplex energy (stacked WC `−2.0`, isolated WC `−1.0`, G:U `−0.5`, mismatch `+0.5`), **not** a
-nearest-neighbor fold — negative for a well-paired duplex, sign-reliable only.
+**Score and window (B13 F5, F37, F39).** `Score = max(0, -ContextScore)` where `ContextScore` is the
+TargetScan 5.0 context score of Grimson 2007 (site type + 3' pairing + local AU + position), `null`
+(Score 0) for 6mer / offset-6mer sites and for sites starting before nt 15 of the UTR (`too_close`);
+`minScore` defaults to 0.0. The duplex window now lies **upstream** of the seed match, where the miRNA 3'
+end actually pairs. Offset-6mer suppression no longer depends on `minScore`. `FreeEnergy` is the full
+NNDB Turner 2004 duplex energy of the in-register structure ([[rna-base-pairing]]); the gapped MFE
+duplex is `FoldMiRnaDuplex` (RNAduplex model). Details and verification: [[targetscan-context-scoring]].
 
-## 3. Opt-in TargetScan context++ score (Agarwal et al. 2015)
+## 3. context++ (Agarwal 2015)
 
-`ScoreTargetSiteContextPlusPlus` provides the **source-fitted** alternative to the heuristic score,
-leaving the default `Score` untouched. context++ is a multiple-linear regression with a **distinct
-coefficient set per site type**; the score is the **sum of per-feature contributions**
-`contribution = coeff × scaledScore` (`getAgarwalContribution`), with the **verbatim** coefficients
-from `Agarwal_2015_parameters.txt` and the scaling/DP/indicator logic ported from
-`targetscan_70_context_scores.pl`:
+`ScoreTargetSiteContextPlusPlus` is the source-fitted regression with a coefficient set per site type;
+score = sum of `coeff x scaled feature` (`getAgarwalContribution`, verbatim `Agarwal_2015_parameters.txt`,
+logic ported from `targetscan_70_context_scores.pl`). Continuous features are min-max scaled per site
+type, binary indicators used raw, intercept added once. Since the review **every feature is computed or
+bundled**, not caller-supplied:
 
-- **Continuous features** (`TA_3UTR, SPS, Local_AU, 3P_score, SA, Len_ORF, Len_3UTR, Min_dist, PCT`) are
-  **min-max scaled** `(raw − min)/(max − min)` per site type (not clamped to `[0,1]`).
-- **Binary indicators** (`sRNA1{A,C,G}`, `sRNA8{A,C,G}`, `Site8{A,C,G}`, `Off6m`, `ORF8m`) are used **raw**.
-- **Intercept** (the site-type term) is added once.
+- Local_AU, sRNA1/sRNA8, Site8, 3P_score, Min_dist, Len_3UTR, Off6m from the miRNA and the UTR;
+- **TA_3UTR / SPS** from the bundled TargetScan table (`TryGetTargetScanTaSps`); `ComputeTa3Utr`
+  (log10 of non-overlapping 8mer + 7mer-m8 + 7mer-A1 counts, Garcia 2011) remains for a custom UTR set;
+- **Len_ORF / ORF8m** from the ORF sequence (`CountTargetScanOrf8merSites`);
+- **SA** = real RNAplfold -W 80 -L 40 -u (B12 windowed McCaskill, `WindowedRegionUnpairedProbability`),
+  also behind `CalculateSiteAccessibility`; an exact RNAplfold value can still be passed;
+- **PCT** from bundled b0..b3, bin trees and a UTR alignment (Friedman 2009 Bls, `getPCT` rules; "NA"
+  outside the 111 PCT families).
 
-**Realised from the miRNA + the supplied 3'UTR alone:** Intercept, **Local_AU** (position-weighted A/U
-fraction over the 30 nt up/downstream), **sRNA1/sRNA8** position-identity indicators (skipped when that
-nt is U), **Site8** target-position-8 indicators (defined only for 7mer-A1 / 6mer), **3P_score** (3'
-supplementary pairing — max over single-gap offsets of summed runs of ≥2 pairs, min-max scaled with
-min=1/max=3.5), **Min_dist** (`log10` distance to nearest 3'UTR end), **Len_3UTR** (`log10` UTR length),
-and **Off6m** (offset-6mer count). Two more are **computed** rather than caller-supplied:
-
-- **TA_3UTR** — target-site abundance from a supplied 3'UTR set: `TA = log10(N)`, `N` = total
-  non-overlapping **8mer + 7mer-m8 + 7mer-A1** sites of the seed across the UTRs (`ComputeTa3Utr` /
-  `CountSeedSites3Utr`, per Garcia 2011; TargetScan stores this as log10 in `TA_SPS_by_seed_region.txt`).
-  Hand-checked oracle: five UTRs → N = 5 → TA = 0.698970004336019.
-- **SA** — 14-nt-window unpaired probability from the **Turner-2004 McCaskill partition function**
-  (`RnaSecondaryStructure.CalculateRegionUnpairedProbability` = `Z_open / Z`, local ±40-nt / 80-nt
-  window, then `log10` + min-max scaled) — the accessibility feature, computed exactly per
-  `getSA_contribution` (Agarwal Fig 4A: log10 unpaired probability of a 14-nt region centred on the
-  match to miRNA nucleotides 7-8).
-
-**Still caller-supplied (data/parameter-blocked):** **SPS** (Garcia 2011 seed-region table lookup),
-**Len_ORF** / **ORF8m** (need the transcript ORF), and the **PCT sigmoid parameters** `b0..b3` (per
-miRNA family, in TargetScan's compiled citation-required tables — not published as numbers, so not
-bundled). **PCT itself** is computed when the caller supplies a phylogenetic tree + conserved-species
-set: the library derives the **Friedman 2009 branch-length score (Bls)** = total branch length of the
-minimal subtree connecting the conserved species, then maps it via the published logistic
-`PCT(Bls) = b0 + b1/(1 + e^(−b2·Bls + b3))` truncated at 0 (`targetscan_70_BL_PCT.pl`). Worked tree
-`((A:1.0,B:2.0):0.5,(C:1.5,D:3.0):4.0);` → Bls {A,B}=3.0, {A,C}=7.0, {A,B,C,D}=12.0, {A}=0.0.
-
-Whatever remains residual is reported in `OmittedFeatures`, so `ContextScorePartial` is honestly a
-**partial** context++ score, not the published headline CS. Worked 8mer partial CS (let-7a,
-`GGGGG+CUACCUCA+GGGGG`, all-G flanks ⇒ Local_AU fraction 0): Intercept −0.589 + Local_AU +0.15461 +
-sRNA8G +0.015 + 3P_score +0.016 + Min_dist −0.04976 + Len_3UTR −0.28304 + Off6m −0.020 =
-**−0.7561913315126536** (verbatim Agarwal coefficients).
+The reported `ContextScore` follows TargetScan (3-dp contributions, site-type ceiling, `too_close` null).
+Against the kit output: TA/SPS 675/675, SA within 0.03, PCT 161/161. `OmittedFeatures` is now empty unless
+a seed has no TA/SPS row.
 
 ## Invariants and edge cases
 
-- **INV:** every reported site has `0 ≤ Score ≤ 1`; `SeedMatchLength ∈ {8,7,6}`; `Start`/`End` 0-based
+- **INV:** every reported site has `Score ≥ 0` (no longer capped at 1); `SeedMatchLength ∈ {8,7,6}`; `Start`/`End` 0-based
   inclusive; duplex is antiparallel; pass-1 canonical sites suppress overlapping offset-6mer.
 - Empty/null mRNA, empty `miRna.Sequence`, or seed RC shorter than 7 nt → **no sites** (non-throwing).
-- DNA target → `T` treated as `U`. `minScore > 1.0` → no sites; `minScore < 0.0` → every scored
+- DNA target → `T` treated as `U`. `minScore ≤ 0` → every scored
   candidate emitted. Multiple/overlapping seed-RC occurrences are each reported.
 
 ## Scope and limitations
 
-A [[scientific-rigor|research-grade]] correctness reference for **canonical seed-complement site
-discovery + site-type classification**, plus a **fully source-traced but partial** context++ efficacy
-score. It models the seed-driven canonical classes only: **bulged, centered, supplementary-only, and
-noncanonical** sites are out of scope, as are transcript isoforms and (in the default finder) AU
-context / conservation / accessibility. The default `Score` and `FreeEnergy` are ranking aids, not
-biophysical or transcriptome-scale measures; the context++ headline CS requires the data-/parameter-
-blocked features (use the official TargetScan distribution, or supply them). **No source
-contradictions** — Bartel 2009, Lewis 2005, Grimson 2007, Agarwal 2015, Garcia 2011, Friedman 2009,
-TargetScan, and miRBase agree on the site ladder and the context++ model; the recorded items are the
-intentional heuristic-score / partial-CS simplifications and the unemitted `Centered`/`Supplementary`
-enum members.
+A [[scientific-rigor|research-grade]] reference for canonical seed-site discovery, site-type
+classification and TargetScan-faithful efficacy scoring. Out of scope or blocked (B13.md): bulged and
+noncanonical sites; a numeric criterion for "no substantial 3' pairing" and 3'-compensatory sites
+(Bartel 2009 and Shin 2010 are descriptive only); transcript isoforms (single-isoform UTR length).
+Bundled TargetScan tables are free for research with citation, cited in the generated headers.
+**No source contradictions** among Bartel 2009, Lewis 2005, Grimson 2007, Agarwal 2015, Garcia 2011,
+Friedman 2009 and TargetScan.
 
-The two-stage validation verdict is recorded in [[mirna-target-001-report]] — **Stage A/B both PASS,
-State ✅ CLEAN**. The one divergence from Garcia's literal "non-overlapping" requirement (`TA_3UTR`
-over-counting on periodic seed cores) was found and fully fixed in-session with a greedy
-non-overlapping scan and lock test CTX-TA-009; the residual (PCT params, SPS, Len_ORF, ORF-8mer
-caller-supplied; no bundled transcriptome) is a declared boundary. Full suite 18861/0.
+The original validation verdict is recorded in [[mirna-target-001-report]] (Stage A/B PASS); the
+post-review state is Stage B FAIL then FIXED (B13 F5-F7, F37-F39, F50). The findings that changed numbers
+are F5 (window), F6 (context), F7/F50 (accessibility), F37 (score).

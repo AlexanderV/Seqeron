@@ -5,7 +5,7 @@ written as a work package (not as a B11 limitation). Format follows `B10-to-B09-
 (sourced, oracle-checked, tests, targeted tier) and answer with a "Post-completion" line in that batch's report so B11 can drop the entry.
 State at writing: branch `claude/stoic-maxwell-0olr2z`, HEAD 42e07480e.
 
-## To B20 (IO) — GFF3 parser/encoder
+## To B20 (IO) — DONE 2026-12-21 (done by B11 itself with owner authorisation, F70; `GffParser` spec-complete, `GenomeAnnotator.ParseGff3/ToGff3` thin adapters, private copy deleted; see B20.md "Done by B11")
 1. `src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs` duplicates the line parsing/escaping of `GenomeAnnotator.ParseGff3/ToGff3` and deviates from GFF3 v1.26:
    `:118` accepts 8- and 10-column lines; `:132` invalid score → null; `:135/:138` strand/phase unvalidated, phase parsed with the current culture; `:184` values trimmed,
    no multi-value lists; no `##FASTA` stop (`:86-110`); start > end accepted; `EscapeGff` (`:464`) does not encode control characters nor the seqid allowed set.
@@ -13,7 +13,8 @@ State at writing: branch `claude/stoic-maxwell-0olr2z`, HEAD 42e07480e.
    Acceptance: IO exposes a public spec-complete line parser + encoder; `GenomeAnnotator.ParseGff3/ToGff3` become thin adapters (B11 then deletes its copy; Annotation references IO,
    IO cannot reference Annotation). Contract to keep: `GenomeAnnotator_GFF3_Tests` (94 cases) and oracle gt gff3validator, 528/528 features (`docs/Evidence/ANNOT-GFF-001-Evidence.md`).
 
-## To B09 (Analysis/Alignment) — ORF engine
+## To B09 (Analysis/Alignment) — ORF engine — OPEN until the merge (see note)
+> Note 2026-12-21: B09 reports this was done on its own branch in commit `a6662c0a0` (GENOMIC-ORF-001), which is not yet merged into this branch (`FindOpenReadingFrames` shares `OrfScanner.FindRegions` with `Translator.FindOrfs`; `GeneticCode.IsStopCodon`). `GenomeAnnotator.FindOrfs` here already delegates to `Translator.FindOrfs` (`GenomeAnnotator.cs:209`). Keep this item open until the merge and B09's "Post-completion" reply.
 2. `GenomicAnalyzer.FindOpenReadingFrames` (`Seqeron.Genomics.Analysis/GenomicAnalyzer.cs:456`, core `:462`) is a separate ORF finder with its own semantics. The canonical engine is
    `Translator.FindOrfs` (getorf semantics; `GenomeAnnotator.FindOrfs` delegates to it, 66,000 cases vs getorf/Biopython, 0 mismatches). Delegate (or document and test the intended difference),
    MCP `find_open_reading_frames` (`AnalysisTools.cs:728`) stays a delegate. Also the B02 request: hard-coded stop codons (`GenomicAnalyzer.cs` ~413, ~506) → `GeneticCode.Standard.IsStopCodon`.

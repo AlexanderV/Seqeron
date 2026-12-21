@@ -149,10 +149,9 @@ available only as raw `GffRecord` rows.
 
 - **Null / empty input** → **no records** (explicit early-return guards).
 - **Directive (`##`) / comment (`#`) lines** → skipped; blank lines → skipped.
-- **Row with fewer than 8 columns** → **skipped** (minimum structural validation). *Note the
-  difference from the annotation-layer [[gff3-io]], which requires `< 9` fields to skip.*
+- **GFF3 row that is not exactly 9 columns / start < 1 / start > end / bad strand, phase, score / bad or repeated attribute** → **skipped** (B11 F70: the same rule set as the annotation layer [[gff3-io]] and `gt gff3validator`; `GffParser.TryParseGff3Line`). **GTF / GFF2 row with fewer than 8 columns** → skipped (legacy lenient reading unchanged).
 - **`.` score / `.` phase** → stored as **`null`**; unknown strand `?` is valid.
-- **Column 9 missing** → record gets an **empty attribute dictionary** (8-column rows are accepted).
+- **Column 9 `.` / empty** → empty attribute dictionary (an 8-column row is rejected in GFF3 mode since F70; GTF/GFF2 still accept it). `##FASTA` / `>` ends the features; `GffRecord.AttributeValues` carries comma-separated value lists; the writer uses the spec encoder (`FormatGff3Line`, no BOM).
 - **Multiple `Parent` IDs** → child attached to **each** parent.
 - **`Auto` detection is conservative** → GTF without `##gff-version` must be selected explicitly (see
   the gotcha above); the attribute syntax is **not** used to infer the dialect.

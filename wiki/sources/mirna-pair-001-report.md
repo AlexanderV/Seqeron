@@ -5,10 +5,10 @@ tags: [validation, mirna, governance]
 doc_path: docs/Validation/reports/MIRNA-PAIR-001.md
 sources:
   - docs/Validation/reports/MIRNA-PAIR-001.md
-source_commit: 1848b38435fea02da3a3b741832a07b43dedbb42
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-11
 created: 2026-07-11
-updated: 2026-07-11
+updated: 2026-12-21
 ---
 
 # Validation report: MIRNA-PAIR-001
@@ -20,6 +20,8 @@ description and the shipped code. The base-pairing rule, reverse complement, and
 antiparallel duplex are summarized in [[rna-base-pairing]]; the two-stage methodology is
 the [[validation-protocol]]. Distinct from the pre-implementation
 [[mirna-pair-001-evidence]] artifact.
+
+> Review update (B13): Stage B was re-opened and ended FAIL then FIXED (F11 NNDB duplex energy, F12 gapped duplex, F14 canonical IUPAC pairing, F31 special-C bulge); this report records the earlier PASS-WITH-NOTES. Current state: [[rna-base-pairing]].
 
 ## Verdict
 
