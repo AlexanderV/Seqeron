@@ -1167,22 +1167,60 @@ public static partial class SequenceAssembler
             return acc;
         }
 
-        /// <summary><c>CompressVertex</c> = <c>MergePath</c>: the new edge is added (<c>HiddenAddEdge</c>), the old ones are announced as deleted, the new one as added, then the old ones are removed.</summary>
+        /// <summary>
+        /// <c>ObservableGraph::CorrectMergePath</c>: a path that contains a self-conjugate edge is completed to the symmetric path around it
+        /// (<c>[e1, self] → [e1, self, conj e1]</c>, <c>[self, e2] → [conj e2, self, e2]</c>), so that the merged edge is itself self-conjugate.
+        /// </summary>
+        private List<int> CorrectMergePath(List<int> path)
+        {
+            for (int i = 0; i < path.Count; i++)
+            {
+                if (Conj(path[i]) != path[i]) continue;
+                List<int> result;
+                if (i < path.Count - 1 - i)
+                {
+                    result = new List<int>();
+                    for (int j = 0; j < path.Count; j++) result.Add(Conj(path[path.Count - 1 - j]));
+                    i = path.Count - 1 - i;
+                }
+                else
+                {
+                    result = new List<int>(path);
+                }
+
+                int size = 2 * i + 1;
+                for (int j = result.Count; j < size; j++) result.Add(Conj(result[size - 1 - j]));
+                return result;
+            }
+
+            return path;
+        }
+
+        /// <summary>
+        /// <c>CompressVertex</c> = <c>UnsafeCompressVertex</c> = <c>MergePath([incoming, outgoing])</c>: the path is corrected for self-conjugate edges, the new edge is added
+        /// (<c>HiddenAddEdge</c>; self-conjugate when its sequence is palindromic), the old ones are announced as deleted (<c>EdgesToDelete</c>: one edge per conjugate pair), the new one as added, then the old ones are removed.
+        /// </summary>
         public void Compress(string v)
         {
             if (!CanCompress(v)) return;
-            int e1 = _in[v].First(), e2 = _out[v].First();
-            if (Conj(e1) == e1 || Conj(e2) == e2 || Conj(e1) == e2) return;
-            var d1 = _edges[e1];
-            var d2 = _edges[e2];
-            string seq = d1.Seq + d2.Seq[_k..];
-            long raw = d1.Raw + d2.Raw;
-            int n = AddPair(d1.Start, d2.End, seq, raw, MergeFlank(new[] { e1, e2 }), MergeFlank(new[] { Conj(e2), Conj(e1) }));
-            FireDelete(e1);
-            FireDelete(e2);
+            var path = CorrectMergePath(new List<int> { _in[v].First(), _out[v].First() });
+            var first = _edges[path[0]];
+            var sb = new StringBuilder(first.Seq);
+            long raw = first.Raw;
+            for (int i = 1; i < path.Count; i++)
+            {
+                sb.Append(_edges[path[i]].Seq.AsSpan(_k));
+                raw += _edges[path[i]].Raw;
+            }
+
+            var conjPath = path.Select(Conj).Reverse().ToArray();
+            int n = AddPair(first.Start, _edges[path[^1]].End, sb.ToString(), raw, MergeFlank(path.ToArray()), MergeFlank(conjPath));
+            var toDelete = new List<int> { path[0] };
+            for (int i = 1; i < path.Count; i++)
+                if (!toDelete.Contains(Conj(path[i]))) toDelete.Add(path[i]);
+            foreach (int e in toDelete) FireDelete(e);
             FireAdd(n);
-            HiddenDeletePair(e1);
-            HiddenDeletePair(e2);
+            foreach (int e in toDelete) HiddenDeletePair(e);
         }
 
         private void RemoveIsolatedOrCompress(string v)
@@ -1929,6 +1967,7 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ pipeline
+        
         public void Simplify(int readLength, bool mainIteration, double ecBound, double meanCoverage, double trustedBound, SpadesConfig cfg,
             (SpadesGapCloserOptions Options, IReadOnlyList<SpadesReadPairs> Library)? gapCloser = null)
         {

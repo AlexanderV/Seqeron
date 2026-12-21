@@ -59,6 +59,11 @@
         "items": {
           "type": "object"
         }
+      },
+      "kmerHeuristic": {
+        "type": "boolean",
+        "description": "cutadapt's k-mer pre-filter (default true = the real tool). false = plain aligner.",
+        "default": true
       }
     },
     "required": [

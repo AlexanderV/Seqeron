@@ -840,6 +840,77 @@ public class AlignmentTools
             double.IsNaN(e.StdDevGivenGap) ? null : e.StdDevGivenGap);
     }
 
+    [McpServerTool(Name = "abyss_distance_est", Title = "Assembly — ABySS DistanceEst (Paired-End Distance Estimates)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 DistanceEst: estimates the distance (gap) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram (abyss-fixmate -h). The histogram is cleaned as DistanceEst does (negated for reverse-forward libraries, negative sizes / noise / outliers / outer 0.01% removed) and turned into a probability mass function; per seed contig (length >= seedLength) and neighbour the provisional fragments are de-duplicated and the distance is the maximum-likelihood theta (empirical PMF, triangle-with-flat-top window of the contig lengths, Hann-smoothed log-likelihood; method 'mle', default) or the population-minus-sample mean / median. Pairs = samples that fit the distribution; standard deviation = sigma/sqrt(pairs). Output reproduces the .dist lines byte for byte. Verified against the real binary (R16-WP7). Not GapEst/BESST: see estimate_gap_size for that model.")]
+    public static AbyssDistanceEstResult AbyssDistanceEst(
+        [Description("Contig lengths in the order of the contig indices of the alignments.")] int[] contigLengths,
+        [Description("Fragment-size histogram bins {size, count} (abyss-fixmate -h output).")] AbyssHistogramBin[] histogram,
+        [Description("Fixmate'd alignments {contig, position (0-based), flag, mapQ, cigar, mateContig, insertSize (TLEN)}.")] AbyssAlignmentInput[] alignments,
+        [Description("k-mer size (-k); default minimum distance is -(k-1).")] int kmer,
+        [Description("Minimum seed contig length (-s).")] int seedLength,
+        [Description("Minimum number of pairs (-n).")] int minPairs,
+        [Description("Ignore alignments below this mapping quality (-q, default 10).")] int minMapQuality = 10,
+        [Description("Minimal alignment size (-l, default 1).")] int minAlign = 1,
+        [Description("Estimator: 'mle' (default), 'median' or 'mean'.")] string method = "mle",
+        [Description("Orientation: 'auto' (default, from the histogram sign), 'fr' or 'rf'.")] string orientation = "auto",
+        [Description("Minimum distance between contigs (--mind); default -(k-1).")] int? minDistance = null,
+        [Description("Maximum distance between contigs (--maxd); default the largest cleaned fragment size.")] int? maxDistance = null,
+        [Description("Contig names for the text output (default: indices).")] string[]? contigNames = null)
+    {
+        if (contigLengths is null) throw new ArgumentException("Contig lengths cannot be null", nameof(contigLengths));
+        if (histogram is null) throw new ArgumentException("Histogram cannot be null", nameof(histogram));
+        if (alignments is null) throw new ArgumentException("Alignments cannot be null", nameof(alignments));
+        var m = method?.Trim().ToLowerInvariant() switch
+        {
+            "mle" or null or "" => global::Seqeron.Genomics.Alignment.AbyssDistanceMethod.MaximumLikelihood,
+            "median" => global::Seqeron.Genomics.Alignment.AbyssDistanceMethod.Median,
+            "mean" => global::Seqeron.Genomics.Alignment.AbyssDistanceMethod.Mean,
+            _ => throw new ArgumentException("method must be 'mle', 'median' or 'mean'", nameof(method)),
+        };
+        bool? rf = orientation?.Trim().ToLowerInvariant() switch
+        {
+            "auto" or null or "" => null,
+            "fr" => false,
+            "rf" => true,
+            _ => throw new ArgumentException("orientation must be 'auto', 'fr' or 'rf'", nameof(orientation)),
+        };
+        var options = new global::Seqeron.Genomics.Alignment.AbyssDistanceOptions
+        {
+            Kmer = kmer, SeedLength = seedLength, MinPairs = minPairs, MinMapQuality = minMapQuality, MinAlign = minAlign,
+            MinDistance = minDistance, MaxDistance = maxDistance, ReverseForward = rf, Method = m,
+        };
+        var records = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateAbyssDistances(
+            contigLengths,
+            histogram.Select(b => new KeyValuePair<int, int>(b.Size, b.Count)),
+            alignments.Select(a => new global::Seqeron.Genomics.Alignment.AbyssAlignedRead(a.Contig, a.Position, a.Flag, a.MapQ, a.Cigar ?? "*", a.MateContig, a.InsertSize)),
+            options);
+        var names = contigNames ?? Enumerable.Range(0, contigLengths.Length).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        if (names.Length < contigLengths.Length) throw new ArgumentException("contigNames must name every contig", nameof(contigNames));
+        static AbyssDistanceEdgeDto Edge(global::Seqeron.Genomics.Alignment.AbyssDistanceEdge e) => new(e.Contig, e.Reverse, e.Distance, e.Pairs, e.StdDev);
+        return new AbyssDistanceEstResult(
+            records.Select(r => new AbyssDistanceRecordDto(r.Contig, r.ForwardStrand.Select(Edge).ToArray(), r.ReverseStrand.Select(Edge).ToArray())).ToArray(),
+            global::Seqeron.Genomics.Alignment.SequenceAssembler.FormatAbyssDistances(records, names));
+    }
+
+    [McpServerTool(Name = "abyss_contiguity_stats", Title = "Assembly — ABySS abyss-fac Contiguity Statistics", ReadOnly = true)]
+    [Description("ABySS 2.3.7 abyss-fac assembly contiguity statistics: n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum (and LG50 / NG50 with a genome size). Differs from assembly_stats (QUAST): lengths count only ACGT (either case) unless countAmbiguous, sequences shorter than minLength (default 500) are ignored, N50 is the smallest length whose ascending cumulative length reaches ceil(50 % of the sum) in single precision (so {10,5,5} gives N50 5, QUAST 10), L50 counts the sequences with length >= N50, FASTA comments of the form 1:Y:... (Illumina filtered) are dropped. Verified against the real binary (R16-WP7).")]
+    public static AbyssContiguityResult AbyssContiguityStats(
+        [Description("Sequences (FASTA records without headers).")] string[] sequences,
+        [Description("Ignore sequences shorter than this (-s, default 500).")] int minLength = 500,
+        [Description("Expected genome size for NG50 / LG50 (-G, 0 = disabled).")] long genomeSize = 0,
+        [Description("Count every residue, not only ACGT (--count-ambig).")] bool countAmbiguous = false,
+        [Description("Trim lower-case (masked) residues from both ends first (--trim-masked).")] bool trimMasked = false,
+        [Description("FASTA header comments parallel to sequences (optional), used by the chastity filter.")] string?[]? comments = null,
+        [Description("Discard records whose comment is N:Y:... (--chastity, default true).")] bool chastity = true)
+    {
+        if (sequences is null) throw new ArgumentException("Sequences cannot be null", nameof(sequences));
+        if (comments != null && comments.Length != sequences.Length) throw new ArgumentException("comments must parallel sequences", nameof(comments));
+        var recs = sequences.Select((s, i) => new global::Seqeron.Genomics.Alignment.AbyssFacSequence(s, comments?[i]));
+        var c = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateAbyssContiguity(recs, minLength, genomeSize, countAmbiguous, trimMasked, chastity);
+        return new AbyssContiguityResult(c.Count, c.CountAtLeastMin, c.L50, c.Min, c.N75, c.N50, c.N25, c.ESize, c.Max, c.Sum, c.LG50, c.NG50,
+            global::Seqeron.Genomics.Alignment.SequenceAssembler.FormatAbyssContiguity(c, minLength));
+    }
+
     [McpServerTool(Name = "estimate_insert_size", Title = "Assembly — Estimate Library Insert Size (BESST)", ReadOnly = true)]
     [Description("Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 does (libmetrics.get_metrics/getdistr): (1) tail trimming: repeat { drop observations farther than 1.5*MaxObsDistr(n, 0.95) standard deviations from the mean (normal quantile, Abramowitz & Stegun 26.2.23) and recompute } until none is dropped; (2) contig-length bias adjustment: each insert size i is weighted 1/max(S_i - (i-1)*N_i, 10000) with N_i, S_i = number and total length of the (<= maxContigs longest, BESST 1000) contigs not shorter than i (weights constant without contigLengths); mean, population stddev, skewness, median and the windowed mode of the weighted histogram; (3) log-normal decision: skewness > 0.5 and ln(median) > ln(mode) gives logNormalMu = ln(median), logNormalSigma = sqrt(ln(median) - ln(mode)). Insert = |tlen| for FR libraries, |tlen| + 2*read length for RF (the caller's job).")]
     public static InsertSizeResult EstimateInsertSize(
@@ -2346,7 +2417,8 @@ public class AlignmentTools
         [Description("Interpret IUPAC codes in the adapters (default true).")] bool adapterWildcards = true,
         [Description("Interpret IUPAC codes in the reads (default false).")] bool readWildcards = false,
         [Description("cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'.")] string[]? cutadaptAdapters = null,
-        [Description("FASTA texts for the 'file:' notation: {path, content}.")] AdapterFileInput[]? adapterFiles = null)
+        [Description("FASTA texts for the 'file:' notation: {path, content}.")] AdapterFileInput[]? adapterFiles = null,
+        [Description("cutadapt's k-mer pre-filter (default true = the real tool: a read in which none of the required adapter k-mers occurs is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter). false = plain aligner.")] bool kmerHeuristic = true)
     {
         if (read is null)
             throw new ArgumentException("Read cannot be null", nameof(read));
@@ -2354,7 +2426,7 @@ public class AlignmentTools
             throw new ArgumentException("Adapters cannot be null", nameof(adapters));
         var specs = BuildAdapterSpecs(adapters, cutadaptAdapters, adapterFiles);
         var m = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAdapterMatch(
-            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards);
+            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic);
         return new FindAdapterMatchResult(m is { } mm ? ToMatchDto(mm) : null);
     }
 
@@ -2372,7 +2444,8 @@ public class AlignmentTools
         [Description("cutadapt --action: 'trim' (default, remove the adapter), 'retain' (trim but keep the adapter), 'mask' (replace the part that would be removed by N), 'lowercase', 'crop' (keep only the adapter-aligned read part) or 'none' (only report matches). retain/crop need times = 1; crop does not work with linked adapters.")] string action = "trim",
         [Description("cutadapt option strings, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC = [name=]ADAPTER[;e=..;o=..;indels|noindels;anywhere;rightmost;required|optional], ADAPTER1...ADAPTER2 = linked adapter, X{n} repeats, 'file:NAME', '^file:NAME', 'file$:NAME'); appended after 'adapters'.")] string[]? cutadaptAdapters = null,
         [Description("FASTA texts for the 'file:' notation: {path, content} where path is the NAME used after 'file:' (no file system access).")] AdapterFileInput[]? adapterFiles = null,
-        [Description("cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true).")] bool revcomp = false)
+        [Description("cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true).")] bool revcomp = false,
+        [Description("cutadapt's k-mer pre-filter (default true = the real tool: an adapter whose required k-mers do not occur in the read is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter or a 5' insertion shifting the second chunk out of its window). false = plain aligner.")] bool kmerHeuristic = true)
     {
         if (reads is null)
             throw new ArgumentException("Reads cannot be null", nameof(reads));
@@ -2391,7 +2464,7 @@ public class AlignmentTools
             _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase', 'crop' or 'none'.", nameof(action)),
         };
         var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimAdapters(
-            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp);
+            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp, kmerHeuristic);
         var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence, t.Matches.Select(ToMatchDto).ToArray(), t.ReverseComplemented)).ToArray();
         return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0), dtos.Count(d => d.ReverseComplemented));
     }

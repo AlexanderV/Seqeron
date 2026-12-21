@@ -462,3 +462,22 @@ public record BlastEvalueResult(double Lambda, double K, double H, double Alpha,
     double BitScore, int LengthAdjustment, double EValue, double? SpougeEValue);
 
 public record KarlinPToEResult(double EValue);
+
+/// <summary>A fragment-size histogram bin of an ABySS library (<c>abyss-fixmate -h</c>).</summary>
+public record AbyssHistogramBin(int Size, int Count);
+
+/// <summary>A fixmate'd SAM alignment as read by ABySS <c>DistanceEst</c>.</summary>
+public record AbyssAlignmentInput(int Contig, int Position, int Flag, int MapQ, string Cigar, int MateContig, int InsertSize);
+
+/// <summary>One neighbour estimate of a <c>DistanceEst</c> line.</summary>
+public record AbyssDistanceEdgeDto(int Contig, bool Reverse, int Distance, int Pairs, double StdDev);
+
+/// <summary>The <c>.dist</c> line of a seed contig (forward-strand estimates, then reverse-strand estimates after the semicolon).</summary>
+public record AbyssDistanceRecordDto(int Contig, AbyssDistanceEdgeDto[] ForwardStrand, AbyssDistanceEdgeDto[] ReverseStrand);
+
+/// <summary>ABySS <c>DistanceEst</c> result: structured records and the exact <c>--dist</c> text.</summary>
+public record AbyssDistanceEstResult(AbyssDistanceRecordDto[] Records, string Dist);
+
+/// <summary>ABySS <c>abyss-fac</c> contiguity row (single-precision N50 rule, ACGT-only lengths).</summary>
+public record AbyssContiguityResult(
+    int Count, int CountAtLeastMin, int L50, int Min, int N75, int N50, int N25, int ESize, int Max, long Sum, int? LG50, int? NG50, string Text);
