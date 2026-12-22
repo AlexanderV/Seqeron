@@ -95,7 +95,8 @@ public class SequenceAssembler_CalculateCoverage_MapqQuality_Tests
             Is.EqualTo(new[] { 0, 0, 1, 1, 1, 1, 1, 0, 0, 0 }));
         Assert.That(SequenceAssembler.CalculateCoverage("ACGTACGTAC", reads, 5, true, minMapq: 2),
             Is.EqualTo(new int[10]));
-        Assert.That(SequenceAssembler.CalculateCoverage("ACGTACGTAC", reads, 5, true, minMapq: 1),
+        // R21b: the leftmost tie placement is the explicit exhaustive model (the default Bowtie 2 heuristic draws among tied loci)
+        Assert.That(SequenceAssembler.CalculateCoverage("ACGTACGTAC", reads, 5, true, minMapq: 1, placement: SequenceAssembler.ReadPlacementOptions.Exhaustive),
             Is.EqualTo(new[] { 1, 1, 2, 2, 2, 1, 1, 0, 0, 0 }),
             "perfect-score ties (best 0 = second best, bestOver == diff) have MAPQ 1, so -Q 1 keeps them (pysam oracle)");
     }
@@ -134,10 +135,12 @@ public class SequenceAssembler_CalculateCoverage_MapqQuality_Tests
         string[] reads = { "ACGTA", "GTACG" };
         Assert.That(SequenceAssembler.CalculateCoverage(reference, reads, 5, true, excludeMultiMapped: true),
             Is.EqualTo(SequenceAssembler.CalculateCoverage(reference, reads, 5, true, minMapq: 2)));
-        // Unique read with 2 mismatches of 20 (-12 = worst valid score, bestOver 0 -> MAPQ 0): kept by excludeMultiMapped, dropped by -Q 2.
-        const string r2 = "TTGACCAGTCCATGGACTAGCAT";
-        string[] weak = { "GACCAGTCCATGGACTAGGG" };
-        Assert.That(SequenceAssembler.CalculateCoverage(r2, weak, 15, false, excludeMultiMapped: true).Sum(), Is.EqualTo(20));
+        // Unique read with 5 mismatches of 50 (-30 = worst valid score, bestOver 0 -> MAPQ 0): kept by excludeMultiMapped, dropped by -Q 2.
+        // R21b: the read needs an exact 22-base seed to be aligned by Bowtie 2 (a 20-base read with 2 mismatches is left unaligned by the real tool);
+        // real bowtie2 2.5.2 on this pair: POS 51, 50M, AS:i:-30, MAPQ 0, no XS:i.
+        const string r2 = "GGCCCAGTCCAGATCCTCGGAAGTCCCAACTAACGAATAAGTAGATCCTTCTAAATAGTAGTATACGAATGTAATCAACATATTACCGCACCCAACTTTGATTGGGTCATAAACAAACATCATGTTTCTGGAGGCGGTTTGTGAGACCGACAAACGCGATAGAGTAATCTTATAAATCAGGCAAATACTCGGTCCTTTCT";
+        string[] weak = { "CTACATAGAAGTCTACGAATGTAATCAACATATTACCGCAACCAACATTG" };
+        Assert.That(SequenceAssembler.CalculateCoverage(r2, weak, 15, false, excludeMultiMapped: true).Sum(), Is.EqualTo(50));
         Assert.That(SequenceAssembler.CalculateCoverage(r2, weak, 15, false, minMapq: 2).Sum(), Is.EqualTo(0));
     }
 

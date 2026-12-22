@@ -48,18 +48,19 @@ public class SequenceAssembler_VelvetR20d_Tests
     public void EvenHashLengths_EqualRealVelvetg() => Assert.That(Describe("evenk"), Is.Empty);
 
     /// <summary>
-    /// F2010 (evidence, no default flipped): 240 more rows of one unpaired -short library + -long reads, odd k, no mask. The node route of ResolveRepeatsWithLongReads (velvetGraph true) equals the real velvetg on
-    /// 236 of 240, the default unitig-string route on 13 of 240 (R19c: 20/20 against 0/20; F954: 30/30 against 2/30): together 260 / 260 against 2 / 20 plus 13 / 240 on the numeric-option split.
+    /// F2010 / F1510 (default flipped in R21a): 240 more rows of one unpaired -short library + -long reads, odd k, no mask. ResolveRepeatsWithLongReads with its default route (the node graph) equals the real velvetg on
+    /// 236 of 240 (the 4 others, rbroutes13/26/138/203, are equal in the full runner with emulatePackagedVelvetgUnguardedRead, which this route harness does not pass); the retired unitig-string route did on 13 of 240
+    /// (R19c: 20/20 against 0/20; F954: 30/30 against 2/30).
     /// </summary>
     [Test]
-    public void RockBandRoutes_NodeRouteEqualsRealVelvetg_StringRouteMostlyDoesNot()
+    public void RockBandDefaultRoute_EqualsRealVelvetg()
     {
         var routes = Rows("rbroutes").Select(VelvetR19cRunner.RockBandRoutes).Where(x => x is not null).Select(x => x!.Value).ToList();
         Assert.Multiple(() =>
         {
             Assert.That(routes, Has.Count.EqualTo(240));
-            Assert.That(routes.Count(x => x.NodeRoute), Is.GreaterThanOrEqualTo(236));
-            Assert.That(routes.Count(x => x.StringRoute), Is.LessThanOrEqualTo(15));
+            Assert.That(routes.Count(x => x.DefaultRoute), Is.GreaterThanOrEqualTo(236));
+            Assert.That(routes.Count(x => x.NodeRoute), Is.EqualTo(routes.Count(x => x.DefaultRoute)), "the default route is the explicit node route");
         });
     }
 }

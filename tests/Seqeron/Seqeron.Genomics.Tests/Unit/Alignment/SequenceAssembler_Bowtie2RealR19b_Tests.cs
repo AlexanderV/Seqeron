@@ -183,7 +183,9 @@ public class SequenceAssembler_Bowtie2RealR19b_Tests
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadMulti("ACGTACGTACGTACGTAAAACCCCGGGGTTTT", "ACGTACGTACGTAC", o));
         o = SequenceAssembler.ReadPlacementOptions.EndToEnd with { Heuristic = new SequenceAssembler.Bowtie2SearchOptions { SeedMismatches = 2 } };
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadMulti("ACGTACGTACGTACGTAAAACCCCGGGGTTTT", "ACGTACGTACGTAC", o));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadMulti("ACGT", "ACGT", SequenceAssembler.ReadPlacementOptions.EndToEnd));
+        // R21b (F1520): the heuristic is the default placement, so the plain options are accepted; the explicit exhaustive model has no -k/-a model.
+        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadMulti("ACGT", "ACGT", SequenceAssembler.ReadPlacementOptions.Exhaustive));
+        Assert.DoesNotThrow(() => SequenceAssembler.AlignReadMulti("ACGTACGTACGTACGTAAAACCCCGGGGTTTT", "ACGTACGTACGTAC", SequenceAssembler.ReadPlacementOptions.EndToEnd));
     }
 
     [Test]

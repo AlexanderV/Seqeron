@@ -17,7 +17,7 @@ public static partial class SequenceAssembler
     /// <para>The placement coordinates are the reference footprint of the alignment (<see cref="ReadAlignment.Position"/>,
     /// <see cref="ReadAlignment.ReferenceEnd"/>) and the mate bases are reported on the contig's forward strand
     /// (<c>Read1</c>/<c>Read2</c>, the strings SSPACE's duplicate-pair filter compares).</para>
-    /// <para><b>Deviation:</b> the mapper is the repository's Bowtie 2 end-to-end/local score model, not Bowtie 1's
+    /// <para><b>Deviation:</b> the mapper is the repository's Bowtie 2 end-to-end/local model (Bowtie 2's heuristic search by default since R21b, <see cref="ReadPlacementOptions.Exhaustive"/> = the former exhaustive default), not Bowtie 1's
     /// <c>-v</c> Hamming mode; with <c>ScoreMin</c> chosen for zero edits it is the same set of alignments.</para>
     /// </summary>
     /// <param name="contigs">Contig sequences (non-empty).</param>

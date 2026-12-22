@@ -23,7 +23,8 @@ public class SequenceAssembler_CalculateCoverage_Tests
     [Test]
     public void CalculateCoverage_WorkedDataset_ReturnsExpectedDepthArray()
     {
-        int[] depth = SequenceAssembler.CalculateCoverage(WorkedReference, WorkedReads, minOverlap: 5);
+        // forward strand only: TTGCA also matches as its reverse complement TGCAA at 4 (a tie the Bowtie 2 default would draw; the documented placement is 3)
+        int[] depth = SequenceAssembler.CalculateCoverage(WorkedReference, WorkedReads, 5, includeReverseComplement: false);
 
         Assert.That(depth, Is.EqualTo(new[] { 1, 1, 1, 2, 2, 2, 2, 2, 1, 1 }),
             "Reads cover [0,5),[3,8),[5,10); per-base depth = count of reads spanning each position (Metagenomics Wiki).");
@@ -130,8 +131,8 @@ public class SequenceAssembler_CalculateCoverage_Tests
     [Test]
     public void CalculateCoverage_PartialCoverage_BreadthAndAverageAreHalf()
     {
-        var reference = "AAAAAAAAAA"; // length 10
-        var reads = new[] { "AAAAA" };  // placed at position 0, covers [0,5)
+        var reference = "ACGGTCATTG"; // length 10
+        var reads = new[] { "ACGGT" };  // unique (also on the reverse strand), placed at position 0, covers [0,5)
 
         int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
         double breadth = depth.Count(d => d >= 1) / (double)depth.Length;
@@ -168,13 +169,13 @@ public class SequenceAssembler_CalculateCoverage_Tests
     [Test]
     public void CalculateCoverage_LowercaseRead_MapsCaseInsensitively()
     {
-        var reference = "AAAAAAAAAA";
-        var reads = new[] { "aaaaa" }; // lowercase, placed at position 0
+        var reference = "ACGGTCATTG"; // CGGTC occurs once (forward only; its reverse complement GACCG does not occur): the placement is unambiguous in any model
+        var reads = new[] { "cggtc" }; // lowercase, placed at position 1
 
         int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
 
-        Assert.That(depth, Is.EqualTo(new[] { 1, 1, 1, 1, 1, 0, 0, 0, 0, 0 }),
-            "Matching is case-insensitive; the lowercase read places and increments [0,5) like its uppercase form.");
+        Assert.That(depth, Is.EqualTo(new[] { 0, 1, 1, 1, 1, 1, 0, 0, 0, 0 }),
+            "Matching is case-insensitive; the lowercase read places and increments [1,6) like its uppercase form.");
     }
 
     // Edge — Empty reference yields an empty depth array (one value per reference position; zero
@@ -260,12 +261,17 @@ public class SequenceAssembler_CalculateCoverage_Tests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(SequenceAssembler.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5),
+            // R21b: the leftmost tie rule belongs to the explicit exhaustive model; the default (Bowtie 2) draws among tied alignments from the read's
+            // random stream, so the default is asserted through what every model shares: one placement of 5 columns, and exclusion of the tied read.
+            var exhaustive = SequenceAssembler.ReadPlacementOptions.Exhaustive;
+            Assert.That(SequenceAssembler.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, true, placement: exhaustive),
                 Is.EqualTo(new[] { 1, 1, 2, 2, 2, 1, 1, 0, 0, 0 }), "ACGTA (loci 0 and 4) counted once, leftmost");
+            int[] byDefault = SequenceAssembler.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA" }, 5);
+            Assert.That(byDefault.Sum(), Is.EqualTo(5), "default: the tied read (loci 0 and 4 forward, 3 as its reverse complement TACGT) is placed once, wherever the draw falls");
             Assert.That(SequenceAssembler.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5,
                     includeReverseComplement: false, excludeMultiMapped: true),
                 Is.EqualTo(new[] { 0, 0, 1, 1, 1, 1, 1, 0, 0, 0 }), "multi-mapped ACGTA skipped");
-            Assert.That(SequenceAssembler.CalculateCoverage("AAAAAAAAAA", new[] { "AAAAA" }, 5),
+            Assert.That(SequenceAssembler.CalculateCoverage("AAAAAAAAAA", new[] { "AAAAA" }, 5, true, placement: exhaustive),
                 Is.EqualTo(new[] { 1, 1, 1, 1, 1, 0, 0, 0, 0, 0 }));
             Assert.That(SequenceAssembler.CalculateCoverage("AAAAAAAAAA", new[] { "AAAAA" }, 5, false, true),
                 Is.EqualTo(new int[10]));
@@ -278,8 +284,15 @@ public class SequenceAssembler_CalculateCoverage_Tests
     [Test]
     public void CalculateCoverage_ReversePalindrome_BothStrandsSameSpan_IsUnique()
     {
+        // The exhaustive model counts the two strands over one span as one locus (explicit model).
         Assert.That(SequenceAssembler.CalculateCoverage("TTACGTTT", new[] { "ACGT" }, 4,
-                includeReverseComplement: true, excludeMultiMapped: true),
+                includeReverseComplement: true, excludeMultiMapped: true, placement: SequenceAssembler.ReadPlacementOptions.Exhaustive),
+            Is.EqualTo(new[] { 0, 0, 1, 1, 1, 1, 0, 0 }));
+        // R21b: real bowtie2 2.5.2 reports this read at POS 3 with MAPQ 1 and XS:i:0 = AS:i:0 (a read equal to its reverse complement aligns twice, once per strand),
+        // so the default model treats it as multi-mapped: placed once without exclusion, dropped with excludeMultiMapped.
+        Assert.That(SequenceAssembler.CalculateCoverage("TTACGTTT", new[] { "ACGT" }, 4, includeReverseComplement: true, excludeMultiMapped: true),
+            Is.EqualTo(new int[8]));
+        Assert.That(SequenceAssembler.CalculateCoverage("TTACGTTT", new[] { "ACGT" }, 4, includeReverseComplement: true),
             Is.EqualTo(new[] { 0, 0, 1, 1, 1, 1, 0, 0 }));
     }
 
@@ -323,22 +336,26 @@ public class SequenceAssembler_CalculateCoverage_Tests
     #endregion
 
     // R3-WP2 (A20-5): the default placement is Bowtie 2's gapped end-to-end model (--rdg 5,3 --rfg 5,3, --score-min L,-0.6,-0.6),
-    // as PlaceReadPairs; ReadPlacementOptions.Ungapped is the explicit Hamming placement. Hand-derived reference: a 31-base read
-    // with one deleted reference base costs 5 + 3 = 8 <= 19 (score floor -0.6 - 0.6*31 = -19.2 -> -19) so Bowtie 2 aligns it
-    // gapped, 31 M columns; with 1 mismatch (-6 at Q40) a 6-base read violates the floor (-0.6-0.6*6 = -4.2 -> -4).
+    // as PlaceReadPairs; ReadPlacementOptions.Ungapped is the explicit Hamming placement. R21b (F1520): the default is the Bowtie 2
+    // heuristic search, whose seeds (-L 22) need 22 bases on one side of a gap, so the hand-derived read is 90 bases long: one deleted
+    // reference base costs 5 + 3 = 8 <= 54 (score floor -0.6 - 0.6*90 = -54.6 -> -54); real bowtie2 2.5.2 reports 45M1D45M, AS:i:-8
+    // (tools/review/oracles/B10/bowtie2_default_flip_oracle.py). The 31-base form is left unaligned by the real tool, see
+    // SequenceAssembler_DefaultPlacement_R21b_Tests; the explicit exhaustive model still places it.
     [Test]
     public void CalculateCoverage_DefaultPlacement_IsBowtie2GappedEndToEnd_UngappedStaysExplicit()
     {
-        const string reference = "GATTACAGGCTCATGCCAGTTACGGATCCTAGCATGCAAGGTCCATTGACGTTAGC";
-        string read = reference[10..25] + reference[26..42]; // reference base 25 (A, not in a homopolymer) deleted from the read
+        const string reference = "CAGTAGCTAACAGACATGGCAAGAGTCAGCGAAGAGTCTATGGCTCCGGACTAATGGTACTGAGTTCTGATTCTGGACTGTTAAATACTACCTTTCTTTTCCGCTTAAAGCGATTCCCCACGATGAGTATGGTTAATTCT";
+        string read = reference[10..55] + reference[56..101]; // reference base 55 deleted from the read
         int[] byDefault = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20, false);
         int[] gapped = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20, false, placement: SequenceAssembler.ReadPlacementOptions.EndToEnd);
         int[] ungapped = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20, false, placement: SequenceAssembler.ReadPlacementOptions.Ungapped);
+        int[] exhaustive = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20, false, placement: SequenceAssembler.ReadPlacementOptions.Exhaustive);
         Assert.Multiple(() =>
         {
             Assert.That(byDefault, Is.EqualTo(gapped));
-            Assert.That(byDefault.Sum(), Is.EqualTo(31), "31 M columns, the deleted reference column is not counted");
-            Assert.That(byDefault[25], Is.EqualTo(0));
+            Assert.That(byDefault.Sum(), Is.EqualTo(90), "90 M columns, the deleted reference column is not counted");
+            Assert.That(byDefault[55], Is.EqualTo(0));
+            Assert.That(exhaustive, Is.EqualTo(byDefault), "both models place a seeded gapped read identically");
             Assert.That(ungapped, Is.Not.EqualTo(byDefault), "the explicit ungapped model cannot place the indel read with >= 20 matches");
             Assert.That(SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20), Is.EqualTo(byDefault), "three-argument overload uses the default too");
         });

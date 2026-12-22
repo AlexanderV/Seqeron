@@ -48,7 +48,7 @@
       },
       "velvetNodeGraph": {
         "type": "boolean",
-        "description": "Run on Velvet's node graph with long-read passage markers (readCoherentGraph.c on the explicit graph, then the single Pebble round of run2.c); default false = the earlier unitig-string model."
+        "description": "Run on Velvet's node graph with long-read passage markers (readCoherentGraph.c on the explicit graph, then the single Pebble round of run2.c); default true since R21a, false is an error (the earlier unitig-string model was retired)."
       },
       "autoCoverageCutoff": {
         "type": "boolean",
@@ -60,7 +60,7 @@
       },
       "velvethHashLength": {
         "type": "boolean",
-        "description": "velveth hash length (k > 31 -> 31, even k -> k-1); node graph only (default false)."
+        "description": "velveth hash length (k > 31 -> 31, even k -> k-1); default true since R21a (false = k as given; an even k is then an error)."
       }
     },
     "required": [
@@ -100,7 +100,7 @@
       "message": "ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff/minContigLength/coverageCutoff, NaN longCoverageCutoff"
     },
     {
-      "message": "ArgumentException: expectedCoverage omitted without velvetNodeGraph (the older model needs a number)"
+      "message": "ArgumentException: velvetNodeGraph = false (the earlier unitig-string model was retired)"
     }
   ],
   "examples": [

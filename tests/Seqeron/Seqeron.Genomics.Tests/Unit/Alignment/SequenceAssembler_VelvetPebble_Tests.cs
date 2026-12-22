@@ -35,11 +35,6 @@ public class SequenceAssembler_VelvetPebble_Tests
             row.GetProperty("clean").GetBoolean(), row.GetProperty("cutoff").GetDouble(), row.GetProperty("local").GetBoolean(), velvetGraph: true,
             autoCoverageCutoff: row.GetProperty("auto").GetBoolean());
 
-    private static IReadOnlyList<string> RunEarlier(JsonElement row) =>
-        ResolveRepeatsWithLibraries(Reads(row), Libraries(row), row.GetProperty("k").GetInt32(), Num(row.GetProperty("expCov")),
-            row.GetProperty("minPair").GetInt32(), row.GetProperty("frac").GetDouble(), 0, row.GetProperty("single").GetBoolean(), row.GetProperty("jumps").GetBoolean(),
-            false, 0, row.GetProperty("local").GetBoolean(), velvetGraph: false);
-
     [Test]
     public void FaithfulPebble_ContigsMatchTheCTranscription_AllCases()
     {
@@ -63,24 +58,6 @@ public class SequenceAssembler_VelvetPebble_Tests
         Assert.That(withCutoff, Is.GreaterThanOrEqualTo(50));
         Assert.That(auto, Is.GreaterThanOrEqualTo(10));
         Assert.That(estimated, Is.GreaterThanOrEqualTo(20));
-    }
-
-    [Test]
-    public void EarlierSequenceModel_StaysAvailable_AndMatchesItsOracle_OnTheSameCases()
-    {
-        var rows = Rows().Where(r => r.GetProperty("old").ValueKind != JsonValueKind.Null).ToList();
-        Assert.That(rows, Has.Count.GreaterThanOrEqualTo(100));
-        for (int i = 0; i < rows.Count; i++)
-            Assert.That(RunEarlier(rows[i]), Is.EqualTo(Lines(rows[i].GetProperty("old"))), $"row {i}");
-    }
-
-    [Test]
-    public void FaithfulAndEarlierModel_DifferOnManyCases_WhichIsWhyTheOracleComparisonExists()
-    {
-        var rows = Rows().Where(r => r.GetProperty("old").ValueKind != JsonValueKind.Null).ToList();
-        int differ = rows.Count(r => !Lines(r.GetProperty("exp")).SequenceEqual(Lines(r.GetProperty("old"))));
-        Assert.That(differ, Is.GreaterThanOrEqualTo(50), "the faithful node-graph model must change the contigs of a large share of the cases");
-        Assert.That(differ, Is.LessThan(rows.Count), "and agree on others");
     }
 }
 

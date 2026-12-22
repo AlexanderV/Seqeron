@@ -27,8 +27,9 @@ public class ResolveRepeatsWithLongReadsTests
         Assert.That(r.ContigCount, Is.EqualTo(core.Count));
         Assert.That(r.LongestContig, Is.GreaterThan(genome.Length - 10));
         Assert.That(AlignmentTools.ResolveRepeatsWithLongReads(longReads.ToArray(), 15, cov, shortReads.ToArray(), minContigLength: 10000).Contigs, Is.Empty);
-        Assert.That(AlignmentTools.ResolveRepeatsWithLongReads(longReads.ToArray(), 15, cov, shortReads.ToArray(), longMultCutoff: 100000).LongestContig,
-            Is.LessThan(genome.Length - 60));
+        // the multiplicity cut-off reaches the core (on the node graph a high cut-off no longer keeps the repeat open: Pebble's single-read round also projects the long reads, run2.c)
+        Assert.That(AlignmentTools.ResolveRepeatsWithLongReads(longReads.ToArray(), 15, cov, shortReads.ToArray(), longMultCutoff: 100000).Contigs,
+            Is.EqualTo(global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLongReads(shortReads, longReads, 15, cov, 100000)));
     }
 
     [Test]
