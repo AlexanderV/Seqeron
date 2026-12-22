@@ -9,7 +9,7 @@ public class CreateMiRnaTests
     [Test]
     public void CreateMiRna_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => AnnotationTools.CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU"));
+        Assert.DoesNotThrow(() => AnnotationTools.CreateMiRna("let-7a", MiRnaTestSequences.Let7a));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CreateMiRna("", "UGAGGUAG"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CreateMiRna("x", ""));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CreateMiRna(null!, "UGAGGUAG"));
@@ -27,7 +27,7 @@ public class CreateMiRnaTests
         Assert.Multiple(() =>
         {
             Assert.That(result.MiRna.Name, Is.EqualTo("let-7a"));
-            Assert.That(result.MiRna.Sequence, Is.EqualTo("UGAGGUAGUAGGUUGUAUAGUU"));
+            Assert.That(result.MiRna.Sequence, Is.EqualTo(MiRnaTestSequences.Let7a));
             Assert.That(result.MiRna.SeedSequence, Is.EqualTo("GAGGUAG"));
             Assert.That(result.MiRna.SeedStart, Is.EqualTo(1));
             Assert.That(result.MiRna.SeedEnd, Is.EqualTo(7));

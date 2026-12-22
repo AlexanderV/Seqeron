@@ -57,7 +57,7 @@ With ~210 tools, route by **family** first, then open the family table in
 | ANI, orthologs, synteny, rearrangements, dot-plot | → **seqeron-comparative-genomics** | see [../seqeron-comparative-genomics/SKILL.md](../seqeron-comparative-genomics/SKILL.md) |
 
 **⚠ Envelope note.** bio-annotation's own units are unguarded. (miRNA envelopes MIRNA-TARGET-001 /
-MIRNA-CLEAVAGE-001 / MIRNA-PRECURSOR-001 now live in seqeron-mirna; disorder DISORDER-REGION-001
+MIRNA-PRECURSOR-001 (documented-only) now live in seqeron-mirna; disorder DISORDER-REGION-001
 in seqeron-protein-features; RNA-structure RNA-STRUCT-001 in seqeron-rna-structure.) If any
 downstream call throws `SeqeronLimitationException` below its MinimumMode, **STOP and report the
 limitation** — do not raise the mode to force output (bio-rigor rule 2). Details:

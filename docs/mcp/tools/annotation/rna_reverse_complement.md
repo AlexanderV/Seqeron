@@ -15,7 +15,8 @@ Reverse-complement of an RNA sequence.
 ## Description
 
 Returns the reverse complement over the RNA alphabet: `A↔U`, `G↔C`, DNA `T` is complemented as `A`, and
-any unrecognised base maps to `N`. Input is case-insensitive; output is upper-case. This is the operation
+IUPAC ambiguity codes are complemented (`R↔Y`, `K↔M`, `B↔V`, `D↔H`; `S`, `W`, `N` unchanged); other
+characters (gaps etc.) pass through unchanged. Input is case-insensitive; output is upper-case for recognised codes. This is the operation
 used to derive a miRNA seed's target pattern (e.g. let-7a seed `GAGGUAG` → `CUACCUC`).
 
 ## Core Documentation Reference
@@ -32,7 +33,7 @@ used to derive a miRNA seed's target pattern (e.g. let-7a seed `GAGGUAG` → `CU
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `reverseComplement` | string | Reverse complement (unknown bases → N) |
+| `reverseComplement` | string | Reverse complement (IUPAC codes complemented; other characters pass through) |
 
 ## Errors
 
@@ -52,7 +53,7 @@ used to derive a miRNA seed's target pattern (e.g. let-7a seed `GAGGUAG` → `CU
 { "reverseComplement": "GCAU" }
 ```
 
-### Example 2: Unknown base
+### Example 2: Unrecognised character passes through
 
 ```json
 { "tool": "rna_reverse_complement", "arguments": { "rnaSequence": "AXGC" } }
@@ -60,7 +61,7 @@ used to derive a miRNA seed's target pattern (e.g. let-7a seed `GAGGUAG` → `CU
 
 **Response:**
 ```json
-{ "reverseComplement": "GCNU" }
+{ "reverseComplement": "GCXU" }
 ```
 
 ## Performance

@@ -5,7 +5,7 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
-source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
+source_commit: bd9a19fa914c05642b48bda590abe7d209ee2860
 ingested: 2026-07-09
 created: 2026-07-09
 updated: 2026-12-22

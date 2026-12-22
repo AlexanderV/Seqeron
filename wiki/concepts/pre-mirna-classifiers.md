@@ -14,9 +14,8 @@ mcp_tools:
 sources:
   - docs/algorithms/MiRNA/Pre_miRNA_Detection.md
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
-  - docs/Validation/review-2026-09/B13.md
   - tests/TestSpecs/MIRNA-CLASSIFY-001.md
-source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
+source_commit: bd9a19fa914c05642b48bda590abe7d209ee2860
 created: 2026-12-21
 updated: 2026-12-22
 graph:

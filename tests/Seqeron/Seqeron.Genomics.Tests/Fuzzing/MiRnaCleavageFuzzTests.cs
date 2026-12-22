@@ -89,7 +89,7 @@ public class MiRnaCleavageFuzzTests
         B13HeavyData.PriMir21;
     private const string Mir21Fold =
         "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................";
-    private const string HsaMir21_5p = "UAGCUUAUCAGACUGAUGUUGA";
+    private const string HsaMir21_5p = B13HeavyData.MiR21_5p;
 
     // Perfect hairpin: 5-nt flank, 35 G·C pairs, 8-nt loop, 25-nt flank (108 nt).
     private static readonly string Hairpin = new string('A', 5) + new string('G', 35) + new string('A', 8) + new string('C', 35) + new string('A', 25);

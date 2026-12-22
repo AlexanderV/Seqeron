@@ -132,7 +132,7 @@
 - **MCC-004 (MUST):** `ΔG_ensemble = -RT·ln Z ≤ MFE` on the same sequences (same Turner-2004 model).
 - **MCC-005 (MUST):** `CalculateRegionUnpairedProbability("GAAAC",4,5) == 1/Z` (`Within(1e-12)`) — only the open chain leaves the whole window unpaired (`Z_open=1`).
 - **MCC-006 (MUST):** accessibility ∈ [0,1]; `1.0` when no pair can form; out-of-range / zero-length window throws `ArgumentOutOfRangeException`.
-- **CTX-SA-001 (MUST):** 8mer let-7a site in a 48-nt structured UTR → `SaContribution == coeff(SA,8mer) × (log10(plfold) - (-4.356))/((-0.661)-(-4.356))` with `plfold = CalculateRegionUnpairedProbability(localContext,…,14)` recomputed independently (`Within(1e-12)`); `SaContribution != 0`; SA not in `OmittedFeatures`; `ContextScorePartial` includes the SA term.
+- **CTX-SA-001 (MUST):** 8mer let-7a site in a 48-nt structured UTR → `SaContribution == coeff(SA,8mer) × (log10(plfold) - (-4.356))/((-0.661)-(-4.356))` with `plfold = RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(subSequence, 80, 40, 14)[y][13]` (RNAplfold `-L 40 -W 80 -u 20`, column l=14; F50) recomputed independently (before F50, 2026-12-09: whole-window `CalculateRegionUnpairedProbability(localContext,…,14)`) (`Within(1e-12)`); `SaContribution != 0`; SA not in `OmittedFeatures`; `ContextScorePartial` includes the SA term.
 
 ### CTX-PCT-001..006: Friedman 2009 branch-length score (Bls) + PCT wired into context++ (new capability)
 
