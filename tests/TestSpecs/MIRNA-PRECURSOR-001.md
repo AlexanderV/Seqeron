@@ -59,7 +59,7 @@
 1. **Sequence too short:** Input < minHairpinLength → no candidates possible.
 2. **No complementarity:** Random sequence with no self-complementary regions → no hairpin found.
 3. **Loop too small/large:** Loop < 3 or > 25 nt → rejected.
-4. **Stem too short:** < 18 consecutive base pairs → rejected.
+4. **Stem too short:** screen mode: < 18 consecutive base pairs → rejected; default MFE mode: < 16 base pairs in the MFE structure → rejected.
 7. **Invalid lengths (B13 F10):** `minHairpinLength < 1` or `matureLength < 1` → eager `ArgumentOutOfRangeException`; `minHairpinLength` below 55 is honoured (no hidden 55-nt floor).
 5. **DNA input:** T must be converted to U before analysis.
 6. **Empty/null input:** Must return empty, not throw.
@@ -95,12 +95,12 @@
 | INV-1 | Every returned PreMiRna has Sequence.Length ∈ [minHairpinLength, maxHairpinLength] | Yes | Definition of scanning window |
 | INV-2 | Every returned PreMiRna has Start ≥ 0 and End < input.Length | Yes | Array bounds |
 | INV-3 | MatureSequence.Length ≤ matureLength and > 0 | Yes | Bartel (2009): ~22 nt mature |
-| INV-4 | StarSequence.Length == MatureSequence.Length | Yes | Duplex symmetry |
+| INV-4 | (Screen mode, `useConsecutiveScreen: true`) StarSequence.Length == MatureSequence.Length. **Default MFE mode: the star is the miRDeep2 `find_star` product (end = partner + 2, clipped) and need not equal the mature length; invariant there: `0 < MatureSequence.Length ≤ matureLength`, mature before star on opposite arms** | Yes | Duplex symmetry (screen); Friedländer 2008 `find_star` (default, F40) |
 | INV-5 | Structure.Length == Sequence.Length | Yes | Dot-bracket notation definition |
 | INV-6 | Structure contains only '(', ')', and '.' characters | Yes | Standard notation |
 | INV-7 | Count of '(' == Count of ')' in Structure | Yes | Balanced base pairs |
 | INV-8 | FreeEnergy < 0 for all valid hairpins (stabilizing) | Yes | Turner 2004 nearest-neighbor model (NNDB) |
-| INV-9 | A hairpin with a longer effective stem (23 bp / 11 nt loop) has more negative FreeEnergy than one with a shorter stem (20 bp / 7 nt loop); the added paired stem bases dominate the energy despite the differing loop size (see M11) | Yes | Turner (2004) principles |
+| INV-9 | A hairpin with a longer effective stem (27 bp / 3 nt loop since B13 F9; formerly reported as 23 bp / 11 nt) has more negative FreeEnergy than one with a shorter stem (20 bp); the added paired stem bases dominate the energy despite the differing loop size (see M11) | Yes | Turner (2004) principles |
 | INV-10 | Sequence is uppercase RNA (A, U, G, C only) | Yes | T→U conversion in implementation |
 | INV-11 | (MFE path) `AssessHairpinByMfe(s).FreeEnergy == RnaSecondaryStructure.CalculateMinimumFreeEnergy(s)` | Yes | MfeStructure.FreeEnergy equals scalar MFE by construction (RNA-STRUCT-001) |
 | INV-12 | (MFE path) An accepted `PreMiRnaMfe` has `StemBasePairs ≥ 16`, `TerminalLoopSize ∈ [3,25]`, `Mfei ≥ minMfei` | Yes | Ambros (2003), Bartel (2004), Zhang (2006) |
@@ -129,13 +129,13 @@
 | M8 | DotBracket_Structure_Correct | Structure has '(' for stem-5', '.' for loop, ')' for stem-3' | Matches stem/loop/stem pattern | Standard RNA notation |
 | M9 | DotBracket_Balanced | Count('(') == Count(')') in structure | Equal counts | Notation definition |
 | M10 | FreeEnergy_Negative | Free energy < 0 for valid hairpins | Negative value | Thermodynamic stability |
-| M11 | FreeEnergy_Ordering | Longer effective stem (23 bp) more negative than shorter (20 bp) | E(stem=23) < E(stem=20) | Turner (2004) nearest-neighbor model |
+| M11 | FreeEnergy_Ordering | Longer effective stem (27 bp, F9) more negative than shorter (20 bp) | E(stem=27) = −48.48 < E(stem=20) = −36.02 | Turner (2004) nearest-neighbor model |
 | M12 | StemTooShort_Rejected | 55 nt sequence with only 15 bp stem (< 18 required); tests stem rejection, not n<55 | No hairpin found | Krol (2004) |
 | M13 | LoopTooLarge_Rejected | 66 nt candidate with 30 nt loop (> 25 max) | Rejected | Bartel (2004) |
 | M14 | TtoU_Conversion | DNA input (with T) handled correctly | T converted to U in output | RNA biology standard |
 | M15 | GU_WobblePairs_InStem | G-U pairs count as valid stem pairs | Hairpin accepted | Krol (2004) |
 | M16 | SequenceLength_InRange | All returned PreMiRnas have length within [min, max] | INV-1 verified | Scanning window definition |
-| M17 | Invariants_AllHold | All invariants verified on results | INV-1 through INV-10 | Multiple sources |
+| M17 | Invariants_AllHold | All invariants verified on results (screen mode; the default-mode equivalents are INV-11..13 and the INV-4 note) | INV-1 through INV-10 | Multiple sources |
 | M18 | Screen_RealMiRBase_HsaMir21_NotDetected_KnownLimitation | hsa-mir-21 (MI0000077, 72 nt) with `useConsecutiveScreen: true` | Empty (screen limitation) | miRBase v22 |
 | M19 | Screen_RealMiRBase_HsaLet7a1_NotDetected_KnownLimitation | hsa-let-7a-1 (MI0000060, 80 nt) with `useConsecutiveScreen: true` | Empty (screen limitation) | miRBase v22 |
 | F40a | FindPreMiRnaHairpins_Default_DetectsBulgedMiRBasePreMiRnas_WithViennaStructure | default mode on hsa-mir-21 [1,71] / let-7a-1 [0,79] | Vienna dot-bracket exactly; ΔG° −35.17 (Vienna −34.70, ±0.5) / −34.31 (−34.20, ±0.15) = `CalculateMinimumFreeEnergy` | ViennaRNA 2.8 `RNA.fold` |
@@ -192,6 +192,8 @@
 
 ### 5.2 Coverage Classification
 
+Rows M4-M17, S1-S4, C1-C2 and the R-F8/F9/F10 rows run the **opt-in consecutive screen** (`Screen(...)` helper, `useConsecutiveScreen: true`); the default MFE mode is covered by F40a-c, MF1-MF10 and the heavy-tier classes. "Heuristic" below means the screen.
+
 | Test ID | Status | Notes |
 |---------|--------|-------|
 | M1 | ✅ Covered | Null input returns empty |
@@ -211,8 +213,8 @@
 | M15 | ✅ Covered | G:U wobble pairs accepted |
 | M16 | ✅ Covered | Sequence length in [min, max] range |
 | M17 | ✅ Covered | All 10 invariants verified in composite check |
-| M18 | ✅ Covered | hsa-mir-21 not detected by heuristic |
-| M19 | ✅ Covered | hsa-let-7a-1 not detected by heuristic |
+| M18 | ✅ Covered | hsa-mir-21 not detected by the screen (detected by default, F40a) |
+| M19 | ✅ Covered | hsa-let-7a-1 not detected by the screen (detected by default, F40a) |
 | MF1 | ✅ Covered | Exact ΔG°=−48.48, 27 bp, loop 3, AMFE 85.052632, MFEI 1.939200; ΔG° == engine scalar MFE |
 | MF2 | ✅ Covered | hsa-mir-21 ACCEPTED: ΔG°=−35.13, 32 bp, loop 3, MFEI 1.003714 |
 | MF3 | ✅ Covered | hsa-let-7a-1 ACCEPTED: ΔG°=−34.31, 32 bp, loop 4, MFEI 1.009118 |
@@ -239,7 +241,7 @@
 
 **Summary:** 0 missing, 0 weak, 0 duplicate. 25 heuristic + 10 MFE-fold cases covered here; the cleavage-site cases (DD1–DD14) are specified in `tests/TestSpecs/MIRNA-CLEAVAGE-001.md`.
 
-### 5.3 Strengthening Log (2026-03-16)
+### 5.3 Strengthening Log (2026-03-16; historical — the M8/M10/M11 values below are the pre-F8/F9 ones: 23 bp / 11 nt, −43.50 and −36.02; re-locked by B13 F8/F9 to 27 bp / 3 nt, −48.48 and −36.02/−39.80, see 5.2)
 
 | Test | Change | Rationale |
 |------|--------|-----------|
@@ -272,7 +274,7 @@
 | # | Limitation | Impact | Tests |
 |---|-----------|--------|-------|
 | 1 | **Screen mode (`useConsecutiveScreen: true`; the default before F40)** uses consecutive stem pairing from ends (extended up to the 3-nt minimum loop; energy/structure from the canonical RnaSecondaryStructure stem-loop since B13 F8/F9); no tolerance for internal mismatches or bulges. Real pre-miRNAs (e.g., hsa-mir-21) have asymmetric internal loops that offset pairing alignment. | Real miRBase pre-miRNAs are not detected by the **default** model. | M18, M19 |
-| 2 | **Resolved (opt-in):** `AssessHairpinByMfe` / `FindPreMiRnaHairpinsByMfe` fold the candidate with the validated Zuker–Stiegler MFE engine (RNA-STRUCT-001) and read the hairpin from the real MFE structure, detecting natural miRBase precursors. | hsa-mir-21 / hsa-let-7a-1 now detected via the MFE path. | MF2, MF3, MF4 |
+| 2 | **Resolved (the default since F40):** `AssessHairpinByMfe` / `FindPreMiRnaHairpinsByMfe` fold the candidate with the validated Zuker–Stiegler MFE engine (RNA-STRUCT-001) and read the hairpin from the real MFE structure, detecting natural miRBase precursors. | hsa-mir-21 / hsa-let-7a-1 now detected via the MFE path. | MF2, MF3, MF4 |
 | 3 | **Resolved (opt-in):** `PredictDroshaDicerCleavage` predicts the Drosha cut (~11 bp from the basal junction, Han 2006), the Dicer cut / mature length (~22 nt, 5' counting rule, Park 2011), the mature (5p) and star (3p) coordinates, the 2-nt 3' overhang, and an optional CNNC confidence flag (Auyeung 2013). Cross-checked against miRBase hsa-miR-21-5p. | Cleavage coordinates now predictable from the published rules. | DD1–DD10 |
 | 4 | **Resolved (opt-in):** `ClassifyPreMiRna` is a bundled **trained** logistic-regression natural-vs-background classifier over published structure/sequence features (MFE, AMFE, MFEI, GC, %paired), trained from public-domain miRBase positives vs Altschul-Erickson di-shuffled negatives (Bonnet 2004); held-out accuracy 0.90 (18/20) and AUC 0.984375 (63/64 pairs) on the fixed-seed 70/30 split (re-trained in B13 F24 on the post-B12 features; locked by CL9, scikit-learn 1.9.1 cross-check). NO GPL miRDeep2 code was used. | Structure/sequence-feature precursor scoring now ships out of the box. | CL1–CL12 |
 | 5 | **Residual:** the **read-stacking** (small-RNA-seq pileup) signal of miRDeep2 — needs the caller's sequencing reads (an alignment of reads to the locus) and is out of scope (no sequence-only algorithm can supply it). | Read-supported probabilistic scoring needs the caller's reads. | — |

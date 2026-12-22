@@ -5,7 +5,7 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-PAIR-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-PAIR-001-Evidence.md
-source_commit: bd9a19fa914c05642b48bda590abe7d209ee2860
+source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
 ingested: 2026-07-09
 created: 2026-07-09
 updated: 2026-12-22
@@ -78,7 +78,9 @@ secondary-structure work as well as miRNA targeting.
 
 ## Deviations and assumptions
 
-**One ASSUMPTION**, source-backed, not an open correctness gap:
+**Superseded (B13 F11, 2026-11-25):** the single ASSUMPTION below (Turner values not re-opened, sign-only tests, magnitude "intentionally simplified") is **retired** — NNDB pages were opened and the energies are locked to the NNDB worked examples (−7.94, −6.04, dangle −6.44, terminal mismatch −9.47, AAAA·UUUU +2.20) and ViennaRNA 2.8.0. Historical text follows.
+
+**One ASSUMPTION (2026-06-13, retired)**, source-backed, not an open correctness gap:
 
 - **Turner 2004 stacking numeric values not re-retrieved this session.** The exact per-stack
   free-energy values behind the ΔG estimate come from the NNDB Turner 2004 set already committed in a
@@ -92,4 +94,4 @@ secondary-structure work as well as miRNA targeting.
 
 No source contradictions — Bartel 2009, PMC4870184, Agarwal 2015, Crick 1966, Lewis 2005, and Turner
 2004 are mutually consistent on the pairing rules; the base-pairing classification is exact and
-specification-driven while only the free-energy magnitude is a deliberate simplification.
+specification-driven (the free-energy magnitude was then a deliberate simplification; it is now the full NNDB Turner 2004 energy).

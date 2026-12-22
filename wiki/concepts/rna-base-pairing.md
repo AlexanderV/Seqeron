@@ -13,7 +13,7 @@ sources:
   - docs/algorithms/RnaStructure/RNA_Base_Pairing.md
   - docs/algorithms/Sequence_Composition/RNA_Complement.md
   - docs/Validation/reports/MIRNA-PAIR-001.md
-source_commit: bd9a19fa914c05642b48bda590abe7d209ee2860
+source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
 created: 2026-07-09
 updated: 2026-12-22
 graph:
@@ -226,8 +226,7 @@ Bartel 2009, Agarwal 2015, PMC4870184, Crick 1966, Lewis 2005, and Turner 2004 a
 consistent; the pairing classification is exact and the ΔG is the sourced NNDB duplex energy (the former stacking-only simplification and
 Assumption 1 were retired in 2026-11).
 
-The two-stage validation verdict is recorded in [[mirna-pair-001-report]] — **Stage A PASS,
-Stage B PASS-WITH-NOTES, End-state CLEAN** (full suite 6543/0). The review found and fixed a real
+The two-stage validation verdict is recorded in [[mirna-pair-001-report]] — current (B13 review) **Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED** (F11, F12, F14, F31); the 2026-06-15 verdict was Stage A PASS, Stage B PASS-WITH-NOTES, CLEAN (full suite 6543/0, superseded). The 2026-06 review found and fixed a real
 gap: `CanPair`/`IsWobblePair` did not honour the documented DNA-`T`→`U` contract
 (`CanPair('A','T')` returned false while `AlignMiRnaToTarget`/`GetReverseComplement` normalise T→U),
 and the canonical test was green-washed by silently omitting the `A-T` assertion. A private

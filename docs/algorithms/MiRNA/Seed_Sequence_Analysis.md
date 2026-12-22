@@ -5,8 +5,8 @@
 | Algorithm Group | MiRNA |
 | Test Unit ID | MIRNA-SEED-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Production (canonical 7-nt seed + exact-seed family, TargetScan normalisation); noncanonical seed models not implemented |
+| Last Reviewed | 2026-12-22 (B13 review: F1-F4, F43, F45; round 9 sweep) |
 
 ## 1. Overview
 
@@ -39,7 +39,7 @@ Seeds are first normalised as TargetScan does (`targetscan_70.pl`: `s/T/U/gi; uc
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | `GetSeedSequence` returns either the empty string or a 7-character uppercase seed. | The method returns `""` for inputs shorter than 8 nt and otherwise calls `Substring(1, 7).ToUpperInvariant()`. |
+| INV-01 | `GetSeedSequence` returns either the empty string or a 7-character uppercase seed. | The method returns `""` for inputs shorter than 8 nt and otherwise returns `SequenceCase.ToUpperAscii(Substring(1, 7))` (culture-independent ASCII fold; `T` is kept). |
 | INV-02 | `CreateMiRna(...).SeedSequence = GetSeedSequence(CreateMiRna(...).Sequence)`. | `CreateMiRna` normalizes the stored sequence first, then computes the seed from that normalized sequence. |
 | INV-03 | `CreateMiRna` stores `SeedStart = 1` and `SeedEnd = 7`. | The record is constructed with fixed indices corresponding to zero-based positions 1 through 7. |
 | INV-04 | `CompareSeedRegions(...).IsSameFamily` is true if and only if the two stored seeds are non-empty and equal after upper-casing and T→U. | Family = same nt 2–8 (Bartel 2009; TargetScan "Seed+m8"); TargetScan normalises seeds with `s/T/U/gi; uc()`. |
@@ -72,7 +72,7 @@ Seeds are first normalised as TargetScan does (`targetscan_70.pl`: `s/T/U/gi; uc
 
 ### 3.3 Preconditions and Validation
 
-`GetSeedSequence` is defensive: `null`, empty, and shorter-than-8-nt inputs return `""` instead of throwing. `CreateMiRna` throws `ArgumentNullException` for a `null` sequence and otherwise normalizes it with `ToUpperInvariant()` and `T→U` replacement. `CompareSeedRegions` does not throw when either stored seed is empty; instead it returns `Matches = 0`, `Mismatches = 0`, and `IsSameFamily = false`. Biological seed positions 2-8 correspond to zero-based indices 1-7 in the stored record.
+`GetSeedSequence` is defensive: `null`, empty, and shorter-than-8-nt inputs return `""` instead of throwing. `CreateMiRna` throws `ArgumentNullException` for a `null` sequence and otherwise normalizes it with the canonical `SequenceCase.ToUpperRna` (ASCII upper-case, `T→U`). `CompareSeedRegions` does not throw when either stored seed is empty; instead it returns `Matches = 0`, `Mismatches = 0`, and `IsSameFamily = false`. Biological seed positions 2-8 correspond to zero-based indices 1-7 in the stored record.
 
 ## 4. Algorithm
 
@@ -114,7 +114,7 @@ Seeds are first normalised as TargetScan does (`targetscan_70.pl`: `s/T/U/gi; uc
 - Exact use of a 7-nt seed representation for downstream canonical site classification [1][3].
 - Exact character-wise seed comparison and exact-seed family equality (TargetScan seed normalisation: upper-case, T→U).
 
-**Intentionally simplified:**
+**Intentionally restricted scope (exact family only):**
 
 - Family membership is reduced to exact equality of the stored canonical 7-mer; **consequence:** noncanonical seed classes, shifted isomiR seeds, and broader family definitions are not represented.
 - Direct seed extraction does not interpret pairing or conservation context; **consequence:** the result is only the canonical seed string, not a prediction of functional targeting strength.

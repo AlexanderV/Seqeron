@@ -19,8 +19,8 @@
 
 ### M-001: FindTargetSites — 8mer site detected and scored highest
 **Evidence**: Bartel (2009) — 8mer = seed match positions 2-8 + A opposite position 1
-- Construct mRNA with exact 8mer site (`CUACCUCA` for let-7a)
-- Assert: site found, Type = Seed8mer, SeedMatchLength = 8, score ≥ 0.9
+- Construct mRNA with exact 8mer site (`CUACCUCA` for let-7a) with 40-nt A flanks (beyond TargetScan's 15-nt stop-codon guard)
+- Assert: site found, Type = Seed8mer, SeedMatchLength = 8, `Score == −ContextScore` and `Score > 0.5` (TargetScan 5.0 / Grimson 2007 score, F37; the original `≥ 0.9` was the unfitted heuristic scale)
 
 ### M-002: FindTargetSites — 7mer-m8 site detected
 **Evidence**: Bartel (2009) — 7mer-m8 = match to positions 2-8
@@ -40,7 +40,7 @@
 ### M-005: Score monotonicity — 8mer > 7mer-m8 > 7mer-A1 > 6mer
 **Evidence**: Grimson (2007) — efficacy hierarchy is well-established
 - Create four mRNAs, each with exactly one site type
-- Assert: score(8mer) > score(7mer-m8) > score(7mer-A1) > score(6mer)
+- Identical 40-nt A flanks; assert score(8mer) = 0.6452 (hand-checked TS5 terms) > score(7mer-m8) > score(7mer-A1) > score(6mer) = 0 (no TS5 coefficients for a 6mer)
 
 ### M-006: FindTargetSites — empty/null inputs return empty
 **Evidence**: Defensive API contract
@@ -55,13 +55,13 @@
 - mRNA with 3 copies of seed RC separated by spacers
 - Assert: Count == 3 sites, all classified as 7mer-m8
 
-### M-009: Score range is [0.0, 1.0]
-**Evidence**: Implementation contract; Grimson (2007) context scores are bounded
+### M-009: Score is non-negative and bounded for the tested sites
+**Evidence**: `Score = max(0, −ContextScore)` (F37) has no fixed ceiling; the realised scores of these constructed sites (≤ 0.65) stay in [0, 1], which the test asserts as a regression bound only
 - For all 5 site types (8mer, 7mer-m8, 7mer-A1, 6mer, offset 6mer), assert 0 ≤ score ≤ 1
 
 ### M-010: FindTargetSites — minScore filtering works
 **Evidence**: API contract
-- Use high minScore threshold (0.99); verify low-scoring sites excluded
+- A 6mer (Score 0, no TS5 coefficients) is kept at minScore 0 and filtered by any positive threshold (0.01); the original 0.99 threshold belonged to the unfitted [0, 1] scale
 
 ### M-011: AlignMiRnaToTarget — perfect complementary yields all matches
 **Evidence**: Watson-Crick pairing definition

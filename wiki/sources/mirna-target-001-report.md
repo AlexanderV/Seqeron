@@ -5,10 +5,10 @@ tags: [validation, mirna, governance]
 doc_path: docs/Validation/reports/MIRNA-TARGET-001.md
 sources:
   - docs/Validation/reports/MIRNA-TARGET-001.md
-source_commit: bd9a19fa914c05642b48bda590abe7d209ee2860
+source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
 ingested: 2026-07-11
 created: 2026-07-11
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Validation report: MIRNA-TARGET-001
@@ -23,17 +23,17 @@ the algorithm description and the shipped code. The two-stage methodology is the
 [[mirna-target-site-prediction]]. Distinct from the pre-implementation
 [[mirna-target-001-evidence]] artifact.
 
-> Review update (B13): the Stage B verdict was re-opened by the review and ended FAIL then FIXED (F5 window, F6 context, F7/F50 accessibility, F37 score, F39 suppression); this report records the earlier PASS. Current state: [[mirna-target-site-prediction]], [[targetscan-context-scoring]].
+> Review update (B13, round 9): the report itself now opens with a SUPERSEDED banner and a "B13 review" section. Current verdict: **Stage A PASS-WITH-NOTES, Stage B FAIL then FIXED** (F5 window upstream of the seed, F6 context per Grimson/TargetScan, F7 -> F50 accessibility = windowed RNAplfold -W 80 -L 40 -u, F37 `Score = max(0, -ContextScore)` of the TargetScan 5.0 model, F38 `Centered` opt-in, F39 offset-6mer suppression independent of `minScore`). The "monotone base scorer", "CLEAN" and "honest residual" statements below are the 2026-06-26 record. Current state: [[mirna-target-site-prediction]], [[targetscan-context-scoring]].
 
 ## Verdict
 
-**Stage A: PASS · Stage B: PASS · State: ✅ CLEAN.** One divergence from the literal
+**2026-06-26 verdict (SUPERSEDED by the B13 review): Stage A: PASS · Stage B: PASS · State: ✅ CLEAN.** One divergence from the literal
 Garcia "non-overlapping" requirement was found and **completely fixed in-session** (over-counting
 on periodic seed cores), with a lock test added. Target-prediction test class **72 passed**; full
 unfiltered `dotnet test Seqeron.sln -c Debug` gives **Seqeron.Genomics.Tests = 18861 passed / 0
-failed**, whole solution green, **0 warnings** on the changed project. The residual (PCT params,
-SPS, Len_ORF, ORF-8mer caller-supplied; no bundled transcriptome) is an honest, declared scope
-boundary, not a defect.
+failed**, whole solution green, **0 warnings** on the changed project. The then-residual (PCT params,
+SPS, Len_ORF, ORF-8mer caller-supplied; no bundled transcriptome) was a declared scope
+boundary; it is closed since B13 F32-F36 / F50 (tables bundled or derived, SA computed by default).
 
 ## Stage A — description (algorithm faithfulness)
 
@@ -81,8 +81,8 @@ boundary, not a defect.
   CTX-TA-009** added (periodic seed `GUGUGUU`, core `ACACAC`: `ACACACACACA` ⇒ 1; two cores ≥6 apart
   ⇒ 2).
 - Pre-existing surface (`FindTargetSites` reverse-complement targeting, seed scan, nt8/A1
-  classification, antiparallel geometry, 0-based-inclusive coords, monotone base scorer, context++
-  wiring) re-confirmed green and unchanged.
+  classification, 0-based-inclusive coords, context++
+  wiring) re-confirmed green and unchanged at that date; **superseded by B13**: the duplex window was downstream of the seed (F5) and the "monotone base scorer" was an unfitted heuristic (replaced by the TargetScan 5.0 / Grimson 2007 context score, F37).
 - Test-quality audit: 9 CTX-TA tests assert exact hand-derived values (log10(2), log10(5), scaled
   contributions, the non-overlapping counts 1 and 2), not code echoes; cover both public methods,
   both overloads' null contract, and the edge cases.
@@ -92,12 +92,12 @@ boundary, not a defect.
 - **One genuine defect, fully fixed in-session** (over-counting on periodic seed cores) — greedy
   non-overlapping scan + corrected comments + lock test CTX-TA-009; all existing fixtures unchanged;
   full suite green. Defect logged in FINDINGS_REGISTER.md.
-- **Honest residual (declared boundary, NOT a defect):** PCT per-family parameters, SPS, Len_ORF and
-  ORF-8mer count remain **caller-supplied** (reported in `OmittedFeatures` when absent), and **no
+- **Honest residual (2026-06-26 text; closed by B13 F32-F36 / F50: tables bundled or derived, SA computed by default; only the ORF sequence and the UTR alignment remain inputs):** PCT per-family parameters, SPS, Len_ORF and
+  ORF-8mer count were then **caller-supplied** (reported in `OmittedFeatures` when absent), and **no
   default human transcriptome / 3′UTR set is bundled** — the caller must supply the 3′UTR set over
   which abundance is counted (LIMITATIONS.md §3, trimmed by the fix).
 - **Runtime enforcement (LimitationPolicy):** the guarded branch — a **partial** context++ score
   (`OmittedFeatures` non-empty) — has minimum access mode `Permissive`; under the default `Moderate`
-  it throws `SeqeronLimitationException`. Additive policy layer; the ✅ CLEAN verdict is unchanged.
+  it throws `SeqeronLimitationException`. Additive policy layer (the ✅ CLEAN verdict it accompanied is superseded by the B13 review).
 
 See the full report at `docs/Validation/reports/MIRNA-TARGET-001.md`.

@@ -1380,9 +1380,11 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     }
 
     // DD3 — the 2-argument overload folds with the canonical MFE (RNA-STRUCT-001). For these four pri-miRNAs
-    // the canonical fold equals RNAfold 2.8 and the cuts equal DD1. (pri-mir-16-1 is excluded: the canonical
-    // folder returns a different structure whose energy it scores −42.23 kcal/mol where RNAfold's eval gives
-    // −40.80 — an energy-model discrepancy reported to the RNA-structure owner, not a cleavage-rule issue.)
+    // the canonical fold equals RNAfold 2.8 and the cuts equal DD1. (pri-mir-16-1 is excluded here and pinned
+    // separately below: canonical MFE −42.23 vs RNAfold −41.60 kcal/mol; the difference is the NNDB special-C
+    // 1-nt bulge term (and state degeneracy) that ViennaRNA omits — the canonical structure re-evaluates to
+    // −40.80 in ViennaRNA, the ViennaRNA structure to −41.61 in the canonical model. A model difference,
+    // not a cleavage-rule or folding defect.)
     private static IEnumerable<object[]> RealPriMiRnasCanonicalFoldAgrees() =>
         RealPriMiRnas.Where(r => !((string)r[0]).StartsWith("hsa-mir-16-1", StringComparison.Ordinal));
 
@@ -1395,6 +1397,39 @@ public class MiRnaAnalyzer_PreMiRna_Tests
         Assert.That(canonical, Is.EqualTo(fold), name + ": canonical MFE equals RNAfold");
         var cut = MiRnaAnalyzer.PredictDroshaDicerCleavage(pri, junction)!.Value;
         Assert.That((cut.MatureStart, cut.MatureEnd, cut.StarStart, cut.StarEnd), Is.EqualTo((m5s, m5e, m3s, m3e)));
+    }
+
+    // DD3b — regression pin on the CANONICAL (NNDB/Turner 2004) fold of hsa-mir-16-1 (MI0000070 pri-miRNA, the
+    // DD1 sequence). NOT RNAfold equality: the canonical MFE (-42.23) differs from RNAfold (-41.60) by the NNDB
+    // special-C 1-nt bulge term that ViennaRNA omits, so the dot-bracket differs from DD1's. The values below
+    // were computed with the 2-argument overload (canonical fold, junction 29 = pair 11 bp below the
+    // miRBase 5p start 43 on that fold) and are locked as they stand; the cuts coincide with DD1/miRBase-based
+    // oracle: 5p [43,64], 3p [85,107], basal UG and CNNC set.
+    private const string Mir161CanonicalFold =
+        ".........((((((.....((.(((..((((((((..(((.((((((((((((.((((((((.(.(((..........))).).)))))))).)).)))))))))).)))..))))).)))...)))))))))))............."; // 149 nt
+
+    [Test]
+    public void PredictDroshaDicerCleavage_CanonicalFold_Mir161_RegressionPin()
+    {
+        string pri = (string)RealPriMiRnas[2][2];
+        var mfe = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(pri);
+        Assert.That(mfe.DotBracket, Is.EqualTo(Mir161CanonicalFold));
+        Assert.That(mfe.DotBracket, Is.Not.EqualTo((string)RealPriMiRnas[2][3]), "differs from RNAfold (NNDB special-C bulge)");
+        Assert.That(mfe.FreeEnergy, Is.EqualTo(-42.23).Within(0.005));
+        Assert.That(Seqeron.Genomics.Analysis.RnaSecondaryStructure.TryParseDotBracket(Mir161CanonicalFold, out var pairs), Is.True);
+        Assert.That(pairs.Count, Is.EqualTo(Mir161CanonicalFold.Count(c => c == '(')));
+        Assert.That(pairs.All(p => p.Position1 < p.Position2), Is.True);
+        Assert.That(pairs.Any(p => p.Position1 == 29), "junction 29 is a 5' pair base");
+        var cut = MiRnaAnalyzer.PredictDroshaDicerCleavage(pri, 29)!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Structure, Is.EqualTo(Mir161CanonicalFold));
+            Assert.That((cut.MatureStart, cut.MatureEnd), Is.EqualTo((43, 64)), "5p");
+            Assert.That((cut.StarStart, cut.StarEnd), Is.EqualTo((85, 107)), "3p");
+            Assert.That((cut.DroshaCut5Prime, cut.DroshaCut3Prime), Is.EqualTo((43, 107)));
+            Assert.That(cut.HasBasalUgMotif, Is.True);
+            Assert.That(cut.HasCnncMotif, Is.True);
+        });
     }
 
     // Synthetic perfect hairpin: 10-nt 5' flank, 35-bp stem, 8-nt loop, 35-bp stem, 25-nt 3' flank (113 nt).

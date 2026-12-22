@@ -24,12 +24,14 @@
 > parameter files; ViennaRNA 2.8 `eval_structure`/`fold` (33-window cross-check, max |Δ| 0.24 kcal/mol from
 > Vienna's 0.1-kcal tables).
 - **Updated:** 2026-06-24 — added opt-in MFE-structure-based detection (reuses the RNA-STRUCT-001 Zuker–Stiegler folder); Status reset to ☐ for re-validation.
-- **Updated:** 2026-06-25 — added opt-in **trained** structure/sequence-feature natural-vs-background classifier (`ClassifyPreMiRna`); miRBase positives vs di-shuffled negatives; held-out AUC = 1.0; no GPL miRDeep2 code. Status stays ☐.
+- **Updated:** 2026-06-25 — added opt-in **trained** structure/sequence-feature natural-vs-background classifier (`ClassifyPreMiRna`); miRBase positives vs di-shuffled negatives; held-out AUC = 1.0 (then; 0.984375 since B13 F24); no GPL miRDeep2 code. Status stays ☐.
 - **Canonical method(s):** `MiRnaAnalyzer.FindPreMiRnaHairpins(sequence, minHairpinLength=55, maxHairpinLength=120, matureLength=22)` (default: canonical MFE fold, F40; consecutive screen opt-in via `useConsecutiveScreen`); internal helper `AnalyzeHairpin`; energy via `CalculateHairpinEnergy`. **New opt-in:** `FindPreMiRnaHairpinsByMfe`, `AssessHairpinByMfe`, `CalculateMfeIndex` — fold the candidate with `RnaSecondaryStructure.CalculateMfeStructure` (RNA-STRUCT-001) and derive hairpin features (single terminal loop, paired-stem count, ΔG°, AMFE, MFEI) from the real MFE structure.
 - **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs`
 - **Test file:** `tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_PreMiRna_Tests.cs` (+ mutation-killer tests) — 38 consecutive-screen tests + 10 MFE-fold tests (MF1–MF10) under the `~PreMiRna` filter
-- **Stage A verdict:** ✅ PASS (re-validated 2026-06-25 — hairpin criteria + AMFE/MFEI + 0.85 threshold confirmed against miRBase + Zhang 2006)
-- **Stage B verdict:** ✅ PASS (MFE-fold surface + heuristic confirmed; +5 tests added to cover the MFE structural-gate rejection branches)
+- **Current verdict (B13 review): Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED** (F8–F10, F40, F46, F48, F51, F53).
+- **2026-06-25 verdicts (SUPERSEDED, history):** Stage A ✅ PASS (hairpin criteria + AMFE/MFEI + 0.85 threshold confirmed against miRBase + Zhang 2006); Stage B ✅ PASS (MFE-fold surface + heuristic confirmed; +5 tests added to cover the MFE structural-gate rejection branches); State ✅ CLEAN.
+
+> **SUPERSEDED (2026-12-22, B13).** Everything below the B13 notes above (the 2026-06-24 / 06-25 re-validation blocks, "Stage A — Description", "Stage B — Implementation", "Verdict & follow-ups") is the pre-B13 record and describes the **consecutive-pairing screen as the default**: `FindPreMiRnaHairpins` "heuristic default", `AnalyzeHairpin` with `maxStem = min(n/2−5, 35)` and the hidden `n<55` guard (removed, F9/F10), the inline `CalculateHairpinEnergy` / `StackingEnergies` (replaced by the canonical stem-loop energy, F8), "star == mature length", "the default heuristic is unchanged", "loop-too-small is unreachable", "No code defect" and "State: ✅ CLEAN / Code changed: none". Current behaviour: the default is the MFE fold (F40; Ambros ≥ 16 bp, Bartel loop 3–25, Zhang MFEI ≥ 0.85, star by miRDeep2 `find_star`), the screen is the opt-in `useConsecutiveScreen: true` (M18/M19 "real miRBase precursors are not detected" hold for the screen only), and the held-out classifier metric is accuracy 0.90 / AUC 0.984375 (F24, not 1.0). See `docs/algorithms/MiRNA/Pre_miRNA_Detection.md`.
 
 > **2026-06-25 re-validation (fresh context, this session).** Re-validated MIRNA-PRECURSOR-001's
 > OWN canonical surface — `FindPreMiRnaHairpins` (heuristic default), `FindPreMiRnaHairpinsByMfe`,
@@ -66,7 +68,7 @@
 > verbatim. The MFE path **detects the real miRBase precursors the heuristic rejected** — hsa-mir-21
 > (ΔG°=−35.13, 32 bp, MFEI 1.0037) and hsa-let-7a-1 (ΔG°=−34.31, 32 bp, MFEI 1.0091) — while
 > rejecting non-complementary (ΔG°=0) and multibranch (5S-like ΔG°=−47.04) structures. The default
-> heuristic is unchanged.
+> heuristic was unchanged at that date (**SUPERSEDED: the MFE path became the default in B13 F40**).
 
 > **2026-06-24 limitation fix (cleavage-site prediction).** Added the opt-in
 > `PredictDroshaDicerCleavage(sequence, basalJunction)` implementing the PUBLISHED measuring ("ruler")
@@ -102,7 +104,7 @@
 > by Newton/IRLS on the ridge-penalised log-likelihood (Hastie/Tibshirani/Friedman §4.4.1; since F53 (2026-12-21) the shared `StatisticsHelper.FitLogisticRegressionIrls(x, y, ridgeLambda)` replaces the private fitter, same algorithm, bundled constants unchanged), features
 > standardised by train-set mean/std, L2 λ=1e-3; **fixed RNG seed 20060101** and a **fixed
 > deterministic 70/30 split** (45 train / 20 held-out) make the fit + metric reproducible. Coefficients
-> are bundled constants in `MiRnaAnalyzer.cs`. **Held-out metric:** accuracy = **1.0000**, AUC =
+> are bundled constants in `MiRnaAnalyzer.cs`. **Held-out metric (2026-06-25; SUPERSEDED by B13 F24: accuracy 0.90, AUC 0.984375):** accuracy = **1.0000**, AUC =
 > **1.0000** on the 20 held-out examples (≳0.90 expected per Bonnet 2004 — exceeded). **Feature pin:**
 > hsa-mir-21 MFE=−35.13, AMFE=48.79166666666667, MFEI=1.0037142857142858, GC=0.486, %paired=0.889
 > (CL1). **Discrimination:** hsa-mir-21 P(nat)=0.99999 / hsa-let-7a-1 P(nat)=0.99989 (natural) vs
@@ -232,12 +234,12 @@ affect behaviour or any test.
 
 ## Verdict & follow-ups (2026-06-25 re-validation)
 
-- **Stage A: ✅ PASS** — miRBase precursors hsa-mir-21 (72 nt) / hsa-let-7a-1 (80 nt) match the test
+- **Stage A (2026-06-25): ✅ PASS** — miRBase precursors hsa-mir-21 (72 nt) / hsa-let-7a-1 (80 nt) match the test
   constants verbatim; the Zhang (2006) definitions AMFE = (MFE/length)·100 and MFEI = AMFE/(G+C)%
   with the MFEI ≥ 0.85 discriminator are confirmed against external sources; the hairpin criteria
   (long base-paired stem ≥16 bp Ambros 2003, terminal loop 3–25 nt Bartel 2004, length ~55–120 nt)
   are sourced. The earlier INV-9 "all else equal" wording (heuristic) is a cosmetic note only.
-- **Stage B: ✅ PASS** — `CalculateMfeIndex` realises the Zhang formula exactly (incl. length≤0 and
+- **Stage B (2026-06-25): ✅ PASS (SUPERSEDED: FAIL→FIXED)** — `CalculateMfeIndex` realises the Zhang formula exactly (incl. length≤0 and
   GC%≤0 guards); `AssessHairpinByMfe`/`FindPreMiRnaHairpinsByMfe` read ΔG°/structure from the
   validated RNA-STRUCT-001 folder (`a.FreeEnergy == CalculateMinimumFreeEnergy`, asserted) and gate
   on single-hairpin topology + stem ≥16 + loop 3–25 + MFEI ≥ cutoff. All cross-check numbers
@@ -246,11 +248,11 @@ affect behaviour or any test.
   boundary, the length window, and non-ACGU normalisation were not directly tested. **Fixed in this
   session** by adding MF11–MF15 (each rejection proven structural, MFEI ≫ 0.85 where applicable);
   no production-code change was required (logic was already correct, only under-tested).
-- **State: ✅ CLEAN** — no production defect; the one test-coverage gap is fully closed.
+- **State (2026-06-25): ✅ CLEAN — SUPERSEDED (B13: Stage B FAIL→FIXED, F8–F10, F40)** — no production defect; the one test-coverage gap is fully closed.
 - **Tests:** `~PreMiRna` filter = **81 passed / 0 failed** (was 76 → +5 MFE-gate tests). Full
   `dotnet test Seqeron.sln` = 0 failed (Genomics 18804 passed), 0 warnings on the changed file.
 - **Out of scope (separate CLEAN units / documented boundary):** trained classifier →
   MIRNA-CLASSIFY-001; Drosha/Dicer cleavage → MIRNA-CLEAVAGE-001; miRDeep2 read-stacking signal.
-- **Code changed:** none (production); tests only.
+- **Code changed (2026-06-25):** none (production); tests only. (B13 changed production code: F8–F10, F40, F46, F48, F51, F53.)
 - **Optional follow-ups (non-blocking):** fix the stale checklist method names
   (`FindPreMiRnas`/`ValidateHairpin` → `FindPreMiRnaHairpins`).

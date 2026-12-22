@@ -93,7 +93,7 @@
 2. **No complementarity:** Sequences without self-complementary regions yield no stem → no hairpin.
 3. **Loop too small:** Loop < 3 nt is thermodynamically unfavorable and not observed in known pre-miRNAs.
 4. **Loop too large:** Loop > ~25 nt — Drosha/Dicer may not process efficiently.
-5. **Stem too short:** < 18 bp stem insufficient for enzyme recognition.
+5. **Stem too short:** < 16 base pairs in the MFE structure (default; Ambros 2003) or < 18 consecutive bp (opt-in screen, operational) is insufficient for enzyme recognition.
 6. **T→U conversion:** DNA input must be converted to RNA (T→U) for analysis.
 
 ### From Krol et al. (2004)
@@ -162,7 +162,7 @@
 | Loop | `AUGCAUGCAUGCAUGCAUGCAUGCA` (25 nt) |
 | 3' stem | `GCUAGCUAGCUAUGC` (15 nt, reverse complement) |
 | Total length | 55 nt |
-| Expected result | Rejected — stem 15 bp < 18 bp threshold |
+| Expected result | Screen mode: rejected — stem 15 bp < 18 bp threshold. Default MFE mode: rejected on the MFE structure (< 16 pairs / MFEI), see MF-gate tests |
 
 ---
 
@@ -190,8 +190,8 @@
 10. **SHOULD Test:** Multiple hairpins in longer sequence — Evidence: miRNA clusters (Bartel 2004)
 11. **SHOULD Test:** G:U wobble pairs accepted in stem — Evidence: Krol (2004)
 12. **SHOULD Test:** maxHairpinLength parameter respected — Evidence: miRBase range
-13. **MUST Test:** Real miRBase sequences NOT detected (known limitation) — Evidence: miRBase v22 (hsa-mir-21, hsa-let-7a-1)
-14. **COULD Test:** Performance with long sequences — Rationale: O(n²) complexity
+13. **MUST Test:** (screen mode, `useConsecutiveScreen: true`) real miRBase sequences NOT detected (known screen limitation); in the default MFE mode both ARE detected (F40) — Evidence: miRBase v22 (hsa-mir-21, hsa-let-7a-1)
+14. **COULD Test:** Performance with long sequences — Rationale: screen O(n·H²); default MFE scan O(n·W³) banded fill (F51)
 
 ---
 

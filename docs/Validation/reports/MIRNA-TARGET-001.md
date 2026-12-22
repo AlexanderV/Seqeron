@@ -5,9 +5,26 @@
 - **Canonical method(s):** `MiRnaAnalyzer.FindTargetSites` (site detection); `ComputeTa3Utr(MiRna, IEnumerable<string>)` and `CountSeedSites3Utr(...)` (new — TA_3UTR feature); supporting `GetSeedSequence`, `GetReverseComplement`, private `CountSeedSitesInUtr`, and the context++ wiring `ScoreTargetSiteContextPlusPlus` / `TaContribution`.
 - **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs`
 - **Test files:** `tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_TargetPrediction_Tests.cs` (M-/S-/E-/CTX-/CTX-TA- regions).
-- **Stage A verdict:** PASS (✅)
-- **Stage B verdict:** PASS (✅) — one divergence from the literal source ("non-overlapping") found and fully fixed this session.
-- **End-state:** ✅ CLEAN
+- **Current verdict (B13 review, 2026-11/12): Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED** (F5, F6, F7→F50, F37, F38, F39) — see "B13 review" below.
+- **2026-06-26 verdicts (SUPERSEDED, history):** Stage A PASS (✅); Stage B PASS (✅) — one divergence from the literal source ("non-overlapping") found and fully fixed that session; End-state ✅ CLEAN.
+
+> **SUPERSEDED (2026-12-22, B13).** The 2026-06-26 review below focused on the TA_3UTR surface and only "re-confirmed" the pre-existing `FindTargetSites` surface, including a "monotone Grimson-proportional base scorer" and the ✅ CLEAN end-state. B13 found that surface wrong or unsourced: the duplex window was taken downstream of the seed (F5), `AnalyzeTargetContext` contradicted Grimson 2007 (F6), accessibility was a pair-count heuristic (F7 -> F50), and `Score` / `ContextScore` were unfitted heuristics (F37). The "monotone base scorer", "CLEAN", "pre-existing surface re-confirmed" and "Honest residual" statements below are history only. Current contract: `docs/algorithms/MiRNA/Target_Site_Prediction.md`, `docs/Evidence/MIRNA-TARGET-001-Evidence.md`, B13.md F5-F7, F37-F39, F50.
+
+## B13 review (2026-11-25 .. 2026-12-22)
+
+- **Stage A: PASS-WITH-NOTES** (TA_3UTR formula stands; the "base/default scorer" it assumed had no source).
+- **Stage B: FAIL→FIXED.**
+  - **F5** — `CreateTargetSite` took the duplex window downstream of the seed (`mrna[Start..Start+L-1]`); the miRNA 3' end pairs upstream (TargetScan `extractSubseqForAlignment`, Bartel 2009 Fig. 1). Window is now `mrna[max(0,p1-L+1)..p1]`.
+  - **F6** — `AnalyzeTargetContext` contradicted Grimson 2007 (+0.3 mid-UTR bonus, unweighted AU incl. the site, near-start = 15 % of length). Now TargetScan's inverse-distance-weighted local AU excluding the site, NearStart = 1-based start < 15 nt.
+  - **F7 -> F50** — `CalculateSiteAccessibility` was a pair-count heuristic returning 0; first a McCaskill region probability (F7), now the real windowed RNAplfold -W 80 -L 40 -u (F50; kit oracle 675/675 rows, SA within 0.03).
+  - **F37** — `Score` and `ContextScore` were unfitted heuristics (site-type bases 1.0/0.52/0.32/0.15/0.10). Now the TargetScan 5.0 (Grimson 2007) context score: `ContextScore` (log2 units, negative = repression, `null` when the 1-based start < 15 "too_close") and **`Score = max(0, -ContextScore)`**; `minScore` default 0.5 -> 0.0. Perl oracle 400/401 kit rows to 1e-9 (the 401st is the clipped negative-`substr` row, fixed in TargetScan 5.3).
+  - **F38** — `Supplementary` / `Centered` were scored but never emitted: `Supplementary` is not a site class (Grimson 3' pairing is an additive context term; the enum member was later deleted, F45), `Centered` sites are opt-in via `FindCenteredSites` (Shin 2010).
+  - **F39** — offset-6mer suppression no longer depends on `minScore` (every 6mer-core hit claims its positions before the threshold).
+- The "72 tests" / "18861 passed" counts and the code line numbers below are 2026-06-26 values.
+
+---
+
+# Historical record (2026-06-26, superseded where noted above)
 
 ---
 
@@ -67,15 +84,17 @@
   - **Lock test added — CTX-TA-009:** periodic seed `GUGUGUU` (core `ACACAC`): `ACACACACACA` ⇒ 1 (overlapping anchors collapse); `ACACACAGGACACACA` (two cores ≥6 apart) ⇒ 2.
 
 ### Pre-existing surface re-confirmed (still holds after the fix)
-`FindTargetSites` reverse-complement targeting, exact-match seed scan, nt8/A1 classification, antiparallel geometry, 0-based-inclusive coordinates, monotone Grimson-proportional base scorer, and the context++ wiring all remain green and unchanged (M-/S-/E-/CTX- tests pass; the limitation-fix touched only the new TA methods + comments).
+`FindTargetSites` reverse-complement targeting, exact-match seed scan, nt8/A1 classification, 0-based-inclusive coordinates and the context++ wiring remained green and unchanged (M-/S-/E-/CTX- tests pass; the limitation-fix touched only the new TA methods + comments). **SUPERSEDED (B13):** this "re-confirmation" also covered the "antiparallel geometry" (duplex window downstream of the seed, F5 fixed) and a "monotone Grimson-proportional base scorer" (unfitted site-type bases, no source; replaced by the TargetScan 5.0 / Grimson 2007 context score, F37, `Score = max(0, -ContextScore)`).
 
 ### Test quality audit
 The 9 CTX-TA tests assert exact hand-derived values (`log10(2)`, `log10(5)`, exact per-site-type scaled contributions, the non-overlapping counts 1 and 2), not code echoes; they cover both public methods, both overloads' contract (null throws), and the edge cases (empty set, no sites, DNA, short seed, overlapping cores). Expected numbers trace to Garcia (2011) / Agarwal (2015) / the TargetScan parameter rows.
 - Target-prediction class: **72 tests pass**.
 - Full unfiltered `dotnet test Seqeron.sln -c Debug`: **Seqeron.Genomics.Tests = 18861 passed, 0 failed**; whole solution green; **0 warnings** on the changed project.
 
-### Honest residual (open boundary — NOT a defect of this unit)
-TA_3UTR is now computable from a caller-supplied 3′UTR set. The remaining context++ residual is honest and unchanged: **PCT per-family parameters, SPS, Len_ORF and ORF-8mer count were caller-supplied at that time (bundled/derived since F32–F34)** (listed in `OmittedFeatures` when absent), and **no default human transcriptome / 3′UTR set is bundled** — the caller must supply the 3′UTR set over which abundance is counted. This is a declared scope boundary (LIMITATIONS.md §3, trimmed by the fix), not an error.
+### Honest residual (2026-06-26 text; SUPERSEDED, see the 2026-12-22 status below)
+At 2026-06-26, TA_3UTR was computable only from a caller-supplied 3'UTR set and PCT per-family parameters, SPS, Len_ORF and the ORF 8mer count were caller-supplied (listed in `OmittedFeatures`); no default human transcriptome / 3'UTR set was bundled. That was a declared scope boundary (LIMITATIONS.md §3), not an error.
+
+**Status 2026-12-22 (B13):** PCT b0..b3 (F32), TA/SPS (F33, `TA_SPS_by_seed_region.txt`) are bundled from the TargetScan 7.0 kits; Len_ORF / ORF8m are derived from `ContextPlusPlusInputs.OrfSequence` (F34); the species-with-site list, UTR bin and bin trees derive from a UTR alignment (F35/F36); SA is the real windowed RNAplfold -W 80 -L 40 -u 20 by default, the exact value an optional override (F50). The only inputs that remain are the transcript ORF sequence and the multi-species UTR alignment (PCT evidence); with them `OmittedFeatures` is empty. `ComputeTa3Utr` is kept as the from-scratch Garcia TA count (the bundled table is the default for the score).
 
 ---
 

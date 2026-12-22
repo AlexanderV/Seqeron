@@ -10,7 +10,7 @@
 
 ## 1. Overview
 
-Pre-miRNA detection scans RNA sequence windows for stem-loop candidates that satisfy basic precursor-miRNA length, stem, and loop constraints [1][2][4]. The repository implements this in `MiRnaAnalyzer.FindPreMiRnaHairpins` by enumerating candidate windows, requiring uninterrupted complementary pairing from both ends inward, extracting a 5' mature strand and 3' star strand, and assigning the Turner 2004 free energy of the reported stem-loop computed by the canonical `RnaSecondaryStructure` loop model. The search is deterministic and exhaustive within the caller's length bounds, but it is intentionally stricter than real pre-miRNA structure because internal bulges, asymmetric loops, and arm switching are not modeled. This makes the implementation suitable for exact educational hairpin screening rather than production-grade precursor discovery on natural miRBase sequences [1][4][5].
+Pre-miRNA detection scans RNA sequence windows for stem-loop candidates that satisfy precursor-miRNA length, stem, loop and stability criteria [1][2][4][7]. The repository implements this in `MiRnaAnalyzer.FindPreMiRnaHairpins`. **Default (since B13 F40): the MFE-fold detector** (`FindPreMiRnaHairpinsByMfe` + `ToPreMiRna`): every window of the caller's length bounds is read from the canonical Zuker-Stiegler / Turner 2004 minimum-free-energy fold (`RnaSecondaryStructure`; all 554 accepted windows of five real miRBase pri-miRNAs have the identical dot-bracket as ViennaRNA 2.8 `RNA.fold`) and accepted when the actual MFE structure is a single hairpin with **>= 16 base pairs** (Ambros 2003 [2]), a terminal loop of **3-25 nt** (Bartel 2004 [1]) and **MFEI >= 0.85** (Zhang 2006 [7]); bulges and internal loops are tolerated, so natural precursors such as hsa-mir-21 and hsa-let-7a-1 are detected. `MatureSequence` is the 5p product from the outermost pair of the MFE stem and `StarSequence` the opposite-arm product by the miRDeep2 `find_star` 2-nt 3' overhang rule [17]; `FreeEnergy` / `Structure` are the MFE of the window. The consecutive-pairing screen that was the default before F40 (uninterrupted complementary pairing from both ends inward, blunt star, stem >= 18 bp) is kept as the opt-in `useConsecutiveScreen: true`; it is intentionally stricter than real pre-miRNA structure (no bulges, internal loops or arm switching) and misses natural miRBase precursors [1][4][5]. Sections 2.2 and 3-4 describe the screen unless they say "MFE mode" or "default"; section 2.2.1 is the default.
 
 ## 2. Scientific / Formal Basis
 
@@ -20,7 +20,7 @@ Pre-miRNAs are stem-loop RNA intermediates in miRNA biogenesis, typically on the
 
 ### 2.2 Core Model
 
-For a candidate RNA subsequence $S$ of length $n$, the repository accepts a precursor candidate only when it can be decomposed into:
+**Default (MFE mode)** — see section 2.2.1: a window is accepted when its MFE structure is one hairpin with >= 16 pairs, terminal loop 3-25 nt and MFEI >= 0.85. **Opt-in screen model (`useConsecutiveScreen: true`)** — for a candidate RNA subsequence $S$ of length $n$, the screen accepts a precursor candidate only when it can be decomposed into:
 
 $$
 S = \text{5' stem} + \text{loop} + \text{3' stem}
@@ -152,11 +152,11 @@ are measurements of the published rules against read-defined annotations, not a 
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | Every reported precursor has a balanced dot-bracket structure string of the same length as `Sequence`. | The structure is the canonical rendering of the stem-loop (first `stemLength` positions `(`, loop `.`, last `stemLength` `)`). |
-| INV-02 | Every reported precursor has stem length `>= 18`. | Candidates with shorter uninterrupted stems are rejected before record creation. |
-| INV-03 | Every reported precursor has loop length between `3` and `25` nt. | `AnalyzeHairpin` explicitly rejects loops outside that range. |
+| INV-01 | Every reported precursor has a balanced dot-bracket structure string of the same length as `Sequence` (both modes). | Screen: canonical rendering of the stem-loop (first `stemLength` positions `(`, loop `.`, last `stemLength` `)`). MFE mode (default): the canonical MFE dot-bracket of the window, one hairpin, internal loops/bulges allowed. |
+| INV-02 | (Screen mode) Every reported precursor has stem length `>= 18`. **MFE mode (default): `>= 16` base pairs in the MFE structure** (= TestSpec INV-12). | Screen: shorter uninterrupted stems are rejected before record creation. MFE: Ambros et al. (2003) [2]. |
+| INV-03 | Every reported precursor has loop length between `3` and `25` nt (both modes; MFE mode: terminal (apical) loop). | Screen: `AnalyzeHairpin` rejects loops outside that range. MFE: Bartel (2004) [1]; also `Mfei >= minMfei` (0.85, Zhang 2006 [7]). |
 | INV-04 | `Start` and `End` are zero-based inclusive coordinates in the scanned input sequence. | `FindPreMiRnaHairpins` constructs `End = Start + length - 1`. |
-| INV-05 | `MatureSequence.Length = StarSequence.Length = min(matureLength, stemLength)`. | Both arms are extracted using the same bounded length. |
+| INV-05 | (Screen mode) `MatureSequence.Length = StarSequence.Length = min(matureLength, stemLength)`. **MFE mode (default): `0 < MatureSequence.Length <= matureLength` (capped at the 5' arm); the star is the `find_star` 2-nt-overhang product on the opposite arm and need not equal the mature length.** | Screen: both arms use the same bounded length. MFE: Dicer 5' counting + miRDeep2 `find_star` [10][17]. |
 
 ## 3. Contract
 
@@ -167,7 +167,9 @@ are measurements of the published rules against read-defined annotations, not a 
 | `sequence` | `string` | required | RNA or DNA sequence to scan for precursor candidates. | `null`, empty, or shorter-than-`minHairpinLength` input yields no results; `T` is normalized to `U`. |
 | `minHairpinLength` | `int` | `55` | Minimum candidate window length considered during scanning (the only length floor). | Must be ≥ 1 (else `ArgumentOutOfRangeException`, thrown eagerly); values larger than the input length produce no results. |
 | `maxHairpinLength` | `int` | `120` | Maximum candidate window length considered during scanning. | Values below `minHairpinLength` make the scan empty. |
-| `matureLength` | `int` | `22` | Maximum length extracted for mature and star strands. | Must be ≥ 1 (else `ArgumentOutOfRangeException`, thrown eagerly). |
+| `matureLength` | `int` | `22` | Length of the mature (5p) product (screen mode: also of the star); capped at the 5' arm. | Must be ≥ 1 (else `ArgumentOutOfRangeException`, thrown eagerly). |
+| `useConsecutiveScreen` | `bool` | `false` | `false` = MFE-fold detection (default, F40); `true` = opt-in consecutive-pairing screen. | |
+| `minMfei` | `double` | `0.85` | MFEI threshold of the default mode (Zhang 2006); ignored by the screen. | |
 
 ### 3.2 Output / Return Value
 
@@ -176,18 +178,22 @@ are measurements of the published rules against read-defined annotations, not a 
 | `Start` | `int` | Zero-based inclusive start coordinate of the candidate in the original input sequence. |
 | `End` | `int` | Zero-based inclusive end coordinate of the candidate in the original input sequence. |
 | `Sequence` | `string` | Uppercase RNA subsequence that satisfied the precursor tests. |
-| `MatureSequence` | `string` | Extracted mature strand from the 5' arm. |
-| `StarSequence` | `string` | Extracted star strand from the mirrored 3' arm. |
-| `Structure` | `string` | Dot-bracket representation with contiguous stem parentheses and loop dots. |
-| `FreeEnergy` | `double` | Turner 2004 ΔG° (kcal/mol) of `Structure`, from the canonical `RnaSecondaryStructure` stem-loop evaluator. |
+| `MatureSequence` | `string` | Mature (5p) strand from the 5' arm: default mode = `matureLength` nt from the outermost pair of the MFE stem; screen mode = first `matureLength` nt of the window. |
+| `StarSequence` | `string` | Star strand on the 3' arm: default mode = miRDeep2 `find_star` product (2-nt 3' overhang); screen mode = the mirrored blunt partner. |
+| `Structure` | `string` | Dot-bracket: default mode = the canonical MFE structure of the window (internal loops / bulges possible); screen mode = contiguous stem parentheses and loop dots. |
+| `FreeEnergy` | `double` | Turner 2004 ΔG° (kcal/mol) of `Structure`: default mode = the MFE of the window (`CalculateMinimumFreeEnergy`); screen mode = the canonical stem-loop evaluator. |
 
 ### 3.3 Preconditions and Validation
 
-`FindPreMiRnaHairpins` is non-throwing for `null`, empty, or too-short input: those cases simply yield no candidates. `minHairpinLength < 1` or `matureLength < 1` throws `ArgumentOutOfRangeException` at call time (eager validation). Input is normalized to uppercase RNA by replacing `T` with `U`. Candidate windows are rejected if uninterrupted complementary pairing from the ends inward yields a stem shorter than 18 bp, or if the resulting loop exceeds 25 nt (the stem never closes a loop below 3 nt). The window length is bounded only by the caller's `minHairpinLength`/`maxHairpinLength` (the former hard-coded 55-nt floor was removed). Coordinates are zero-based and inclusive. `FindPreMiRnaHairpinsByMfe` validates `minHairpinLength ≥ 1` the same way.
+`FindPreMiRnaHairpins` is non-throwing for `null`, empty, or too-short input: those cases simply yield no candidates. `minHairpinLength < 1` or `matureLength < 1` throws `ArgumentOutOfRangeException` at call time (eager validation). Input is normalized to uppercase RNA by replacing `T` with `U`. Default mode: a window is rejected unless its MFE structure is a single hairpin with >= 16 pairs, a 3-25-nt terminal loop and MFEI >= `minMfei`. Screen mode (`useConsecutiveScreen: true`): windows are rejected if uninterrupted complementary pairing from the ends inward yields a stem shorter than 18 bp, or if the resulting loop exceeds 25 nt (the stem never closes a loop below 3 nt). The window length is bounded only by the caller's `minHairpinLength`/`maxHairpinLength` (the former hard-coded 55-nt floor was removed). Coordinates are zero-based and inclusive. `FindPreMiRnaHairpinsByMfe` validates `minHairpinLength ≥ 1` the same way.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
+
+**Default (MFE mode):** normalise the input; read the MFE (and, for windows passing MFEI, the MFE structure) of every window of length `minHairpinLength`..`maxHairpinLength` from one banded Zuker fill (`CalculateWindowMfe`); accept a window when the MFE structure is a single hairpin with >= 16 pairs, loop 3-25 nt and MFEI >= 0.85; map mature (5p from the outermost pair, `matureLength` nt) and star (`find_star`) and emit a `PreMiRna` (section 2.2.1).
+
+**Opt-in screen (`useConsecutiveScreen: true`):**
 
 1. Normalize the input to uppercase RNA.
 2. Slide a start position across the sequence and enumerate every candidate window whose length is between `minHairpinLength` and `maxHairpinLength`.
@@ -213,7 +219,8 @@ The pairing test accepts both Watson-Crick and G:U wobble pairs, but the uninter
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| Exhaustive precursor scan | `O(nH^2)` | `O(H)` | `n` is input length and `H` is the maximum scanned hairpin length, because up to `O(nH)` windows are enumerated and each candidate can cost `O(H)` to analyze. |
+| Default MFE scan | `O(n·W³)` fill + traceback of passing windows | `O(W²)` | One banded Zuker fill (`CalculateWindowMfe`, W = max window); 150-nt input / 3 000 windows ≈ 0.8 s (section 2.2.1). |
+| Screen scan (`useConsecutiveScreen: true`) | `O(nH^2)` | `O(H)` | `n` is input length and `H` is the maximum scanned hairpin length, because up to `O(nH)` windows are enumerated and each candidate can cost `O(H)` to analyze. |
 
 ## 5. Implementation Notes
 
@@ -298,9 +305,11 @@ By default (F40) every window is folded with the canonical MFE engine and accept
 | `null` input | Returns no candidates. | The public method exits early for null or empty input. |
 | DNA input | `T` is normalized to `U` before scanning. | The method treats DNA input as RNA-like sequence content. |
 | Input shorter than `minHairpinLength` | Returns no candidates. | No candidate window can be formed. |
-| Candidate with stem `< 18` | Rejected. | The validator requires a precursor-scale stem. |
-| Candidate with loop `< 3` or `> 25` | Rejected. | The validator enforces the current loop-size bounds. |
-| Perfect synthetic hairpin with uninterrupted complementarity | Accepted if other length constraints are satisfied. | It matches the implementation's strongest-case topology. |
+| Candidate with < 16 MFE base pairs (default) / uninterrupted stem `< 18` (screen) | Rejected. | Ambros (2003) criterion in the default mode; operational screen parameter otherwise. |
+| Candidate with terminal loop `< 3` or `> 25` | Rejected. | Bartel (2004) bounds (both modes). |
+| MFEI below `minMfei` (default mode) / MFE structure with a multibranch loop | Rejected. | Zhang (2006); single-hairpin requirement. |
+| Perfect synthetic hairpin with uninterrupted complementarity | Accepted in both modes if the other constraints are satisfied. | Strongest-case topology. |
+| Natural precursor with internal loops / bulges (hsa-mir-21, hsa-let-7a-1) | Accepted by default, rejected by the screen. | The MFE fold tolerates them. |
 
 ### 6.2 Limitations
 
@@ -314,7 +323,7 @@ real MFE structure (detecting e.g. hsa-mir-21 and hsa-let-7a-1). The opt-in
 prediction from the published measuring rules (Han 2006 / Park 2011). The opt-in `ClassifyPreMiRna`
 adds a **trained** structure/sequence-feature natural-vs-background classifier (logistic regression
 over MFE/AMFE/MFEI/GC/%paired, trained from public-domain miRBase positives vs di-shuffled negatives;
-held-out AUC = 1.0). **Residual scope:** only the **read-stacking** (small-RNA-seq pileup) signal of
+held-out accuracy 0.90, AUC 0.984375; F24). **Residual scope:** only the **read-stacking** (small-RNA-seq pileup) signal of
 miRDeep2 — which requires the caller's sequencing reads — remains out of scope; no GPL miRDeep2 code
 is used.
 
@@ -334,7 +343,7 @@ string sequence =
 
 var candidates = MiRnaAnalyzer.FindPreMiRnaHairpins(sequence).ToList();
 
-// candidates[0].Structure contains a simple dot-bracket hairpin
+// candidates[0].Structure = the MFE dot-bracket of the window (default MFE mode; useConsecutiveScreen: true gives the contiguous-stem rendering)
 // candidates[0].MatureSequence.Length <= 22
 
 // Opt-in: assess a candidate from its REAL MFE structure (RNA-STRUCT-001 folder).
