@@ -5,7 +5,7 @@ Batch B09 = Alignment (pairwise / MSA / statistics, the ports of external aligne
 ## Branches and git
 - Work ONLY on MAIN = `claude/busy-sagan-8ztcyb` (checked out). WIP checkpoint branch `claude/busy-sagan-8ztcyb-wip-B09` (overwrite only). NEVER push `master` or `claude/stoic-maxwell-0olr2z` (B10's branch, read only). No branch deletion, no pull request.
 - Checkpoint with uncommitted changes: `B=claude/busy-sagan-8ztcyb-wip-B09; git add -A && git commit -q --no-verify -m "WIP(B09): <WP> <what> $(date -u +%H:%M)" && git push -q -f origin HEAD:refs/heads/$B && git reset -q --soft HEAD~1; git reset -q`. After a real commit: `git push -q origin HEAD` and `git push -q -f origin HEAD:refs/heads/claude/busy-sagan-8ztcyb-wip-B09`. Never during an unresolved merge. Commit only your own files (`git commit --only <paths>`).
-- Commit trailer, verbatim, as the last lines: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_015WLziQfbHmfiijFv7Z2vg8`. No model identifier anywhere else.
+- Commit trailer, verbatim, as the last lines: `Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_015WLziQfbHmfiijFv7Z2vg8`. No model identifier anywhere else.
 
 ## Campaign rules
 1. Only sourced and oracle-confirmed changes; tests lock sourced values and are never bent or skipped; no simplification where the real algorithm is implementable; no duplication (reuse existing helpers).
