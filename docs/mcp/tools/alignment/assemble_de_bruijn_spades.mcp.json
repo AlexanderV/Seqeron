@@ -351,7 +351,7 @@
       },
       "qualityOffset": {
         "type": "integer",
-        "description": "Phred offset of qualities (33 or 64; omitted = determined as hammer does)."
+        "description": "Phred offset of qualities (spades.py --phred-offset: 33 or 64 documented, any 0..255 accepted; omitted = determined as hammer does)."
       },
       "pairedInsertSize": {
         "type": "number",

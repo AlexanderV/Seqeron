@@ -548,3 +548,19 @@ public record AbyssPathDto(string Id, string Path);
 
 /// <summary>Result of <c>abyss_path_overlap</c> (R20c): the written paths, the contigs removed by <c>trim</c> and the number of trim rounds.</summary>
 public record AbyssPathOverlapResultDto(AbyssPathDto[] Paths, string[] RepeatContigs, int OverlapRounds, string Graph);
+
+/// <summary>Result of <c>abyss_merge_paths</c> (R23a): the merged paths (<c>-o</c> file), standard output, the contiguity statistics line (standard error) and the <c>-g</c> graph.</summary>
+public record AbyssMergePathsResultDto(AbyssPathDto[] Paths, string Stdout, string Stats, string Graph);
+
+/// <summary>Result of <c>abyss_path_consensus</c> (R23a): the <c>-o</c> file, the <c>-s</c> consensus FASTA, standard error (warnings and the six counters) and the <c>-g</c> graph.</summary>
+public record AbyssPathConsensusResultDto(string OutPath, string ConsensusFasta, string Stderr, string Graph);
+
+/// <summary>Result of <c>abyss_pop_bubbles</c> (R23a): standard output, the popped contigs, the bubble counters and the <c>-g</c> graph.</summary>
+public record AbyssPopBubblesResultDto(string Stdout, string[] Popped, int Bubbles, int PoppedBubbles, int Scaffolded, int Complex, int TooLong, int TooMany, int Dissimilar, string Graph);
+
+/// <summary>Result of <c>abyss_scaffold</c> (R23a): the scaffold paths, standard error (warning, contiguity table, search), the used <c>n</c> / <c>s</c> and the <c>-g</c> dot graph.</summary>
+public record AbyssScaffoldResultDto(AbyssPathDto[] Paths, string Stderr, int MinPairs, int SeedLength, string Graph);
+
+/// <summary>Result of <c>abyss_filter_graph</c> (R23a): the filtered graph (ADJ) and the assembled paths (standard output).</summary>
+public record AbyssFilterGraphResultDto(string Graph, string Stdout);
+

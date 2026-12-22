@@ -120,11 +120,12 @@ public class AssemblySpadesDriverModesFuzzTests
     }
 
     [Test]
-    public void SingleCellModeRejectsMatePairLibraries_AndIsolateRejectsCarefulOnEveryEntry()
+    public void SingleCellModeAcceptsMatePairLibraries_AndIsolateRejectsCarefulOnEveryEntry()
     {
         var reads = new List<string> { new string('A', 40), new string('C', 40), new string('G', 40), new string('T', 40) };
         var mp = new SpadesPairedLibrary(2000, 100, Type: SpadesLibraryType.HighQualityMatePairs);
-        Assert.Throws<NotSupportedException>(() => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { 21 }, new[] { new SpadesPairedLibrary(200, 10), mp }, mode: SpadesAssemblyMode.SingleCell));
+        // R22b (F1843): --sc selects scaffolding_mode old, under which an hq-mate-pair library adds no extender (100 of 100 real rows equal); it used to be rejected
+        Assert.DoesNotThrow(() => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { 21 }, new[] { new SpadesPairedLibrary(200, 10), mp }, mode: SpadesAssemblyMode.SingleCell));
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, true, 0, null, null, null, SpadesAssemblyMode.Isolate));
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { 21 }, new[] { new SpadesPairedLibrary(200, 10) }, careful: true, mode: SpadesAssemblyMode.Isolate));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, false, 0, null, null, null, (SpadesAssemblyMode)7));

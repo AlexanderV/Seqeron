@@ -105,7 +105,7 @@ public static partial class SequenceAssembler
     /// <c>ContigGraph&lt;DirectedGraph&lt;ContigProperties, Distance&gt;&gt;</c>: two vertices per contig (index = 2 id + sense), directed edges with their distance in insertion order, removed flags, vertex length /
     /// coverage. A <c>ContigNode</c> is the vertex index, an ambiguous node is <c>-length</c>.
     /// </summary>
-    private sealed class PoGraph
+    private sealed class PoGraph : IAbyssGraph
     {
         public readonly List<List<int>> Out = [];
         public readonly List<List<int>> Dist = [];
@@ -117,6 +117,14 @@ public static partial class SequenceAssembler
         public int K = 25;
 
         public int NumVertices => Out.Count;
+
+        IReadOnlyList<int> IAbyssGraph.Adj(int u) => Out[u];
+
+        int IAbyssGraph.DistAt(int u, int index) => Dist[u][index];
+
+        uint IAbyssGraph.Len(int u) => Length[u];
+
+        bool IAbyssGraph.IsRemoved(int u) => Removed[u];
 
         public int DefaultDistance => -K + 1;
 
@@ -234,6 +242,13 @@ public static partial class SequenceAssembler
                 Out[u].RemoveAt(i);
                 Dist[u].RemoveAt(i);
             }
+        }
+
+        /// <summary><c>ContigGraph::remove_edge(u, v)</c>: removes (u, v) and, unless u == ~v, the complement (~v, ~u) (every parallel edge).</summary>
+        public void RemoveEdge(int u, int v)
+        {
+            RemoveEdgesTo(u, v);
+            if (u != (v ^ 1)) RemoveEdgesTo(v ^ 1, u ^ 1);
         }
 
         public void ClearOutEdges(int u)

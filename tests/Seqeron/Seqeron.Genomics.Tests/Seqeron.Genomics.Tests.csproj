@@ -61,6 +61,12 @@
     <EmbeddedResource Include="TestData\Assembly\sspace_edge_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_fixmate_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_pathoverlap_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_mergepaths_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_pathconsensus_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_popbubbles_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_scaffold_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_filtergraph_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_pipeline_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_dnbinom_mu_R_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_lowcov_nlslm_R_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl.gz" />
@@ -91,6 +97,7 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_real_round2_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_real_r19b_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_real_r20c_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_real_r22c_oracle.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 (B10 R10-WP18, F970-F971): real idba_ud 1.1.3 scaffolds (jittered inserts) and the sd = 0 crash (tools/review/oracles/B10/idba_scaffold_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\idba_scaffold_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-REPEAT-001 (B10 R10-WP11, F900-F909): real trf 4.09.1 data rows (tools/review/oracles/B10/trf_real_oracle.py). -->
@@ -99,6 +106,7 @@
     <EmbeddedResource Include="TestData\Assembly\hmmer_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\hmmer_default_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\hmmer_degenerate_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\hmmer_h74_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\seqtk_trimfq_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\cutadapt44_paired_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_hammer_libs_real.jsonl.gz" />
@@ -176,6 +184,7 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r19a_longlib_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r19a_mpbwa_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r20a_edgeids_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r22b_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_filter_real.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 R16-WP10 (F1390-F1399): real spades 3.15.5 rows of the driver options k auto, cov-cutoff, sc, isolate, disable-rr (tools/review/oracles/B10/spades_modes_real.py, kinds preset 16031 24, careful 16035 8, autok 16032 26, cov 16023 16, norr 16034 10, concatenated in this order). -->
