@@ -24,7 +24,14 @@ public static partial class FastaShuffleStatistics
     /// <param name="N1Tot">The length of the whole sequence the piece belongs to (what the list prints).</param>
     /// <param name="Overlap">The residues the piece shares with the previous piece (0 for a first piece, 150 for a continuation).</param>
     /// <param name="Start">The offset of the first residue of the piece in the whole sequence (the coordinates of the alignments of a long sequence).</param>
-    internal sealed record Unit(string Name, int[] Codes, int N1Tot, int Overlap, int Start = 0);
+    internal sealed record Unit(string Name, int[] Codes, int N1Tot, int Overlap, int Start = 0)
+    {
+        /// <summary>The bytes of the chain buffer from the start of the sequence on (up to its first NUL and past it as far as the length of the sequence reaches) when the next sequence overwrote the end of this one (a library subset that starts behind the end of a sequence); null: the residues <see cref="Codes"/>.</summary>
+        public int[]? Buffer { get; init; }
+
+        /// <summary>The codes the composition counts (up to the first NUL of the string at the start of the sequence, which differs from <see cref="Codes"/> when the next sequence has overwritten the end of this one); null: <see cref="Codes"/>.</summary>
+        public int[]? CountCodes { get; init; }
+    }
 
     /// <summary>The options of <c>ssearch36</c> that act on a library of several sequences.</summary>
     public sealed record LibrarySettings
@@ -179,6 +186,9 @@ public static partial class FastaShuffleStatistics
 
         /// <summary>See <see cref="ExtraDbEntries"/>.</summary>
         public long ExtraDbLength { get; init; }
+
+        /// <summary>The length n1 that db.length takes in turn for every sequence of the library (file order, also the sequences that are not scored); null: the lengths of the units.</summary>
+        public IReadOnlyList<long>? DbLengthSteps { get; init; }
     }
 
     internal sealed class EngineRecord
@@ -204,6 +214,9 @@ public static partial class FastaShuffleStatistics
         public required int Sstats { get; init; }
         public required long DbEntries { get; init; }
         public required long DbLength { get; init; }
+
+        /// <summary>db.carry: how often db.length (an unsigned long) went above LONG_MAX and was reduced by it.</summary>
+        public int DbCarry { get; init; }
         public required long LdbEntries { get; init; }
         public required long LdbLength { get; init; }
         public required long PrintZdbSize { get; init; }
@@ -242,13 +255,36 @@ public static partial class FastaShuffleStatistics
         bool composition = zflag % 10 == 6;
         bool scanShuffle = zflag is >= 10 and < 20;
 
-        long dbEntries = inp.ExtraDbEntries, dbLength = inp.ExtraDbLength;
+        long dbEntries = inp.ExtraDbEntries;
+        ulong dbLengthU = unchecked((ulong)inp.ExtraDbLength);
+        int dbCarry = 0;
+        void AddLength(long n1)
+        {
+            // m_msp->db.length += n1 (unsigned long); a length above LONG_MAX is reduced by LONG_MAX and counted in db.carry
+            dbLengthU = unchecked(dbLengthU + (ulong)n1);
+            if (dbLengthU > long.MaxValue)
+            {
+                dbLengthU -= long.MaxValue;
+                dbCarry++;
+            }
+        }
+
         foreach (var unit in inp.Library)
         {
             if (unit.Overlap == 0)
                 dbEntries++;
-            dbLength += unit.Codes.Length - unit.Overlap;
+            if (inp.DbLengthSteps is null)
+                AddLength(unit.Codes.Length - unit.Overlap);
         }
+
+        if (inp.DbLengthSteps is { } steps)
+        {
+            dbLengthU = 0;
+            foreach (long step in steps)
+                AddLength(step);
+        }
+
+        long dbLength = (long)dbLengthU;
 
         // ---- the scan: the reader cuts the library into chains of sequences, the worker scores the records of a chain, save_best2 keeps the best records and the scores for the statistics ----
         int units = inp.Library.Count;
@@ -295,7 +331,7 @@ public static partial class FastaShuffleStatistics
             for (int f = 0; f < frames; f++)
             {
                 scoreOf[i, f] = kernels[f].Score(s.Queries[f], codes, prev, gapCol);
-                compOf[i, f] = composition ? s.Composition(f, codes) : (-1.0, -1.0);
+                compOf[i, f] = composition ? s.Composition(f, inp.Library[i].CountCodes ?? codes, codes.Length) : (-1.0, -1.0);
             }
         }
 
@@ -442,7 +478,7 @@ public static partial class FastaShuffleStatistics
             if (pstZsflag != 3 && nbest < shuffMax)
             {
                 var seqLast = LastIndexSequence(inp, records, nbest);
-                var kept = ShuffleScores(s, kernels, seqLast, shuffMax, inp.Window, rng, composition, scanPops);
+                var kept = ShuffleScores(s, kernels, seqLast.Codes, shuffMax, inp.Window, rng, composition, scanPops, seqLast.HasNul);
                 if (pstZsflag < 10)
                     pstZsflag += 10;
                 if (pstZsflag > 20)
@@ -469,7 +505,7 @@ public static partial class FastaShuffleStatistics
         }
         else
         {
-            ScaleScores(records, final!, inp.Nucleotide, zdbSize, dbEntries, dbLength);
+            ScaleScores(records, final!, inp.Nucleotide, zdbSize, dbEntries, dbLength, dbCarry);
         }
 
         // ---- the second estimate ----
@@ -498,7 +534,7 @@ public static partial class FastaShuffleStatistics
             if (nSig > nbest)
                 throw new NotSupportedException("-z above 20 with at most nine scores (or -k not above the number of scores): the program shuffles the ten best entries of an array that holds fewer and reads behind its end (invalid read, segmentation fault under valgrind; refused).");
             var seq = LastIndexSequence(inp, records, nSig);
-            var kept = ShuffleScores(s, kernels, seq, shuffMax, inp.Window, rng, composition, scanPops);
+            var kept = ShuffleScores(s, kernels, seq.Codes, shuffMax, inp.Window, rng, composition, scanPops, seq.HasNul);
             long tot = (long)(shuffMax + 1) * frames;
             hist2 = new HistState();
             var ctx = new HistContext { S = s, N0 = n0, ZsFlag = pstZsflag, ZsFlag2 = zsflag2, Window = inp.Window, TotScores = tot, SCnt = tot };
@@ -521,6 +557,7 @@ public static partial class FastaShuffleStatistics
             Sstats = sstats,
             DbEntries = dbEntries,
             DbLength = dbLength,
+            DbCarry = dbCarry,
             LdbEntries = ldbEntries,
             LdbLength = ldbLength,
             PrintZdbSize = printZdb,
@@ -549,7 +586,7 @@ public static partial class FastaShuffleStatistics
 
     // buf_shuf_seq sorts the entries by sequence index (decreasing: sortbesti), counts the distinct indices from the first one on (ndiff: an index counts when it is above the previous one, so only the first, the highest, is
     // counted) and shuffles that first sequence only
-    private static int[] LastIndexSequence(EngineInput inp, List<EngineRecord> records, int count)
+    private static (int[] Codes, bool HasNul) LastIndexSequence(EngineInput inp, List<EngineRecord> records, int count)
     {
         int best = -1, index = -1;
         for (int i = 0; i < count; i++)
@@ -561,7 +598,8 @@ public static partial class FastaShuffleStatistics
             }
         }
 
-        return inp.Library[records[best].Index].Codes;
+        var unit = inp.Library[records[best].Index];
+        return (unit.Codes, unit.CountCodes is { } counted && counted.Length != unit.Codes.Length);   // a NUL inside the n1 bytes: the composition of a shuffle counts up to the first NUL of the shuffled string
     }
 
     private static void ShuffleOnce(int[] from, int[] to, int window, ShuffleState st)
@@ -582,7 +620,7 @@ public static partial class FastaShuffleStatistics
     }
 
     // buf_shuf_work / save_shuf: shuffMax + 1 shuffles of one library sequence, one entry per frame each, scored and saved in the order of the result buffers; the reservoir keeps shuffMax of them
-    private static Entry[] ShuffleScores(Setup s, Kernel[] kernels, int[] seq, int shuffMax, int window, ShuffleState st, bool composition, int scanPops)
+    private static Entry[] ShuffleScores(Setup s, Kernel[] kernels, int[] seq, int shuffMax, int window, ShuffleState st, bool composition, int scanPops, bool nulInside = false)
     {
         int frames = s.Queries.Length;
         int total = shuffMax + 1;
@@ -590,17 +628,20 @@ public static partial class FastaShuffleStatistics
         var prev = new int[s.Queries[0].Length + 1];
         var gapCol = new int[s.Queries[0].Length + 1];
         var raw = new int[total * frames];
+        var shuffleComp = nulInside && composition ? new (double Comp, double H)[total] : null;
         for (int sIdx = 0; sIdx < total; sIdx++)
         {
             for (int f = 0; f < frames; f++)
             {
                 ShuffleOnce(seq, shuffled, window, st);
                 raw[sIdx * frames + f] = kernels[f].Score(s.Queries[f], shuffled, prev, gapCol);
+                if (shuffleComp is not null && f == frames - 1)
+                    shuffleComp[sIdx] = s.Composition(f, shuffled, seq.Length);
             }
         }
 
         // the composition of the shuffles is the library sequence's: the stats of an entry carry the comp / H of its last frame
-        (double Comp, double H) ch = composition ? s.Composition(frames - 1, seq) : (-1.0, -1.0);
+        (double Comp, double H) ch = composition ? s.Composition(frames - 1, seq, seq.Length) : (-1.0, -1.0);
         var kept = new Entry[shuffMax];
         int kstats = 0;
         int position = 0;
@@ -613,7 +654,7 @@ public static partial class FastaShuffleStatistics
                     best = raw[e];
                 if (e % frames != frames - 1)
                     continue;
-                var entry = new Entry { Score = best, N1 = seq.Length, Comp = ch.Comp, H = ch.H };
+                var entry = new Entry { Score = best, N1 = seq.Length, Comp = shuffleComp is null ? ch.Comp : shuffleComp[e / frames].Comp, H = shuffleComp is null ? ch.H : shuffleComp[e / frames].H };
                 if (position < shuffMax)
                 {
                     kept[position] = entry;
@@ -634,15 +675,24 @@ public static partial class FastaShuffleStatistics
         return kept;
     }
 
-    private static void ScaleScores(List<EngineRecord> records, Stat st, bool nucleotide, long zdbSize, long dbEntries, long dbLength)
+    private static void ScaleScores(List<EngineRecord> records, Stat st, bool nucleotide, long zdbSize, long dbEntries, long dbLength, int dbCarry)
     {
         foreach (var rec in records)
         {
             rec.Z = FindZ(st, rec.Score, rec.N1, rec.Comp);
-            rec.E = ZsToE(rec.Z, rec.N1, nucleotide, zdbSize, dbEntries, dbLength);
+            rec.E = ZsToE(rec.Z, rec.N1, nucleotide, zdbSize, dbEntries, dbLength, dbCarry);
         }
 
         SortBestE(records, records.Count);
+    }
+
+    /// <summary>The number of residues of the library as the program prints it: <c>%7ld</c> of db.length, or <c>%.0f</c> of the double <c>carry * LONG_MAX + length</c> once db.length went above LONG_MAX.</summary>
+    internal static string DbResidues(long length, int carry, bool padded)
+    {
+        if (carry == 0)
+            return padded ? length.ToString(CultureInfo.InvariantCulture).PadLeft(7) : length.ToString(CultureInfo.InvariantCulture);
+        double total = (double)carry * (double)long.MaxValue + (double)unchecked((ulong)length);   // db.length is unsigned: after a wrap it can be above LONG_MAX again
+        return total.ToString("F0", CultureInfo.InvariantCulture);
     }
 
     // the library entries as the reader makes them (agetlib of nmgetlib.c, next_seqr_chain of comp_lib9.c): a sequence is read line by line into a buffer of maxn - 10 residues, whatever the lines are; when the buffer is full the
@@ -840,7 +890,7 @@ public static partial class FastaShuffleStatistics
     internal static List<string> BlockLines(EngineOutcome o, bool statistics, bool? histogram = null)
     {
         bool hist = histogram ?? o.Histogram;
-        var lines = new List<string> { "  " + o.DbLength.ToString(CultureInfo.InvariantCulture).PadLeft(7) + " residues in " + o.DbEntries.ToString(CultureInfo.InvariantCulture).PadLeft(5) + " sequences", string.Empty };
+        var lines = new List<string> { "  " + DbResidues(o.DbLength, o.DbCarry, true) + " residues in " + o.DbEntries.ToString(CultureInfo.InvariantCulture).PadLeft(5) + (o.DbCarry == 0 ? " sequences" : " library sequences"), string.Empty };
         string ldbLine = "  " + o.LdbLength.ToString(CultureInfo.InvariantCulture).PadLeft(7) + " residues in " + o.LdbEntries.ToString(CultureInfo.InvariantCulture).PadLeft(5) + " sequences"
             + RangeLabel(o.RangeLimits.Low, o.RangeLimits.High);
         if (!statistics)
@@ -907,9 +957,9 @@ public static partial class FastaShuffleStatistics
 
             double z = rec.Z;
             double bits = ZsToBit(z, o.N0, rec.N1);
-            double? e2 = o.ZsFlagEnd > 20 ? ZsToE(rec.Z2, rec.N1, o.Nucleotide, o.PrintZdbSize, o.DbEntries, o.DbLength) : null;
+            double? e2 = o.ZsFlagEnd > 20 ? ZsToE(rec.Z2, rec.N1, o.Nucleotide, o.PrintZdbSize, o.DbEntries, o.DbLength, o.DbCarry) : null;
             bool withComposition = o.Composition;
-            double printed = ZsToE(z, rec.N1, o.Nucleotide, o.PrintZdbSize, o.DbEntries, o.DbLength);
+            double printed = ZsToE(z, rec.N1, o.Nucleotide, o.PrintZdbSize, o.DbEntries, o.DbLength, o.DbCarry);
             hits.Add(new LibraryHit(rec.Name, rec.N1Tot, reverse, rec.Score, z, bits, printed, e2, withComposition ? rec.Comp : null, withComposition ? rec.H : null));
         }
 

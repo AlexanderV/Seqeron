@@ -15,6 +15,9 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 /// B09 WP114n adds the sets o1 (HTML <c>-m 6</c>, lav <c>-m 11</c>, BLAST <c>-m B</c> / <c>-m BB</c> with the display options), o2 (the files of <c>-O</c> and <c>-m F</c>: the text of every file the program wrote is compared too), z6 (<c>-z 6</c>: the
 /// "statistics method: 6 not yet supported" warnings and the reports of the length-and-composition fit; the runs that never end are refused), f1 (libraries in GenBank / EMBL / PIR / GCG / NBRF with the type suffix and the <c>file:start-stop</c> subsets of
 /// query and library) and x1 (protein matrix files, matrix names with offsets and <c>-MS</c>, a missing matrix file, <c>-r</c> on a protein query, <c>-S</c> on upper-case data; the exit status 1 of validate_params is compared too).
+/// B09 WP114o adds the sets s1 / s2 (<c>-S</c>: lower-case residues, the extended alphabets of protein and nucleotides, hyphens and stars in the query, the all-lower-case-query warning), w1 (two outputs that name one file: <c>-O f</c> with <c>-m "F6 f"</c>, several <c>-m F</c> with one name; the
+/// text of every file is compared) and b1 (a library subset <c>file:start-stop</c> that starts behind the end of a sequence: negative lengths, the bytes of the next header in the chain buffer, the unsigned database length; every row ran under valgrind, the rows with an error are the proof
+/// of the refusals). The runs of the new sets use the CPU-time shim (<c>times_zero.c</c>): every printed CPU time is 0.000.
 /// </summary>
 [TestFixture]
 [Category("Alignment")]
@@ -77,7 +80,7 @@ public class Ssearch36_Report_Oracle_Tests
         return rows;
     }
 
-    private static readonly string[] Sets = ["p1", "p2", "p3", "n1", "n2", "m1", "l1", "l2", "o1", "o2", "z6", "f1", "x1"];
+    private static readonly string[] Sets = ["p1", "p2", "p3", "n1", "n2", "m1", "l1", "l2", "o1", "o2", "z6", "f1", "x1", "s1", "s2", "w1", "b1"];
 
     public static IEnumerable<string> AllSets() => Sets;
 

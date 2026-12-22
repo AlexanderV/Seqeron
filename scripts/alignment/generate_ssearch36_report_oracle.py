@@ -12,6 +12,9 @@ Libraries are stored ONCE per file in the first line {"libraries": {name: fasta 
 B09 WP114n adds the sets o1 (HTML `-m 6`, lav `-m 11`, BLAST `-m B` / `-m BB`), o2 (output files of `-O` and `-m F`), z6 (`-z 6` reports with the E1_to_s warnings), f1 (library formats GenBank / EMBL / PIR / GCG / NBRF, the type suffix and the
 `file:start-stop` subsets of query and library) and x1 (protein matrix files, matrix names with offsets and `-MS`, a missing matrix file, `-r` on a protein query); a row may name its files by `q_arg` / `l_arg`, carries the files the program wrote in `out_files`, and
 a non-zero but deterministic exit (rc 1 of validate_params) is a measured row (`rc` is compared too).
+B09 WP114o adds the sets s1 / s2 (`-S`: lower-case residues, the extended alphabets, hyphens, protein / nucleotide), w1 (two outputs naming one file: `-O f` with `-m "F6 f"`, two `-m F` with one name) and b1 (a library subset
+`l.fa:start-stop` that starts behind the end of a sequence: negative lengths in the chain buffer, the bytes of the next header in the scanned sequence, the unsigned database length). The new sets run with the CPU-time shim
+`times_zero.c` (every printed CPU time is 0.000; compiled at generation time, loaded before libfaketime) and b1 runs valgrind on every row (the rows on which the program reads uninitialised or foreign memory are the proof of the refusals).
 Sets (>= 320 measured rows each; l1 and l2 are R15-14l): p1 protein alignment formats and display options, p2 protein tabular / summary formats, p3 protein scoring and statistics options, n1 nucleotide formats and strands, n2 nucleotide scoring and statistics
 options, m1 libraries of 15 .. 60 sequences (repeated domains, several alignments of one sequence, long titles, `gi|` titles).
 The generator writes only into its own work directory; it REFUSES an output path that is absolute, starts with `~` or has a `..` component.
@@ -30,7 +33,10 @@ AA = "ARNDCQEGHILKMFPSTWYV"
 FAKETIME_LIB = (glob.glob("/usr/lib/*/faketime/libfaketime.so.1") + ["/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1"])[0]
 PROBE = "import ctypes\nclass T(ctypes.Structure): _fields_=[('s',ctypes.c_long),('u',ctypes.c_long)]\nt=T(); ctypes.CDLL(None).gettimeofday(ctypes.byref(t),None); print(t.u)"
 VALGRIND_EVERY = 100
-ALL_SETS = ["p1", "p2", "p3", "n1", "n2", "m1", "l1", "l2", "o1", "o2", "z6", "f1", "x1"]
+ALL_SETS = ["p1", "p2", "p3", "n1", "n2", "m1", "l1", "l2", "o1", "o2", "z6", "f1", "x1", "s1", "s2", "w1", "b1"]
+SHIM_SETS = {"s1", "s2", "w1", "b1"}   # WP114o: the runs of these sets use times_zero.so
+VALGRIND_ALL = {"b1"}
+SHIM = {"lib": None}
 
 MATRICES = ["BL50", "BL62", "BL80", "P250", "OPT5", "VT200", "VT160", "P120", "VT120", "VT80", "MD40", "VT40", "MD20", "VT20", "MD10", "VT10"]
 FORMATS_ALIGN = ["0", "1", "2", "3", "4", "5", "A", "10", "7"]
@@ -290,6 +296,163 @@ X1_SUFFIX = ["", "", "", "+1", "+2", "-1", "-2", "-3", "-MS", "-MS+1", "-MS-1", 
 X1_MISSING = ["nonexist.mat", "x.mat+3", "bl50", "vt10-MS", "ss-1.mat"]
 
 
+# ---- B09 WP114o: -S (s1 protein, s2 nucleotide), two outputs naming one file (w1), a library subset behind the end of a sequence (b1) ----
+S_FORMATS = [[], [], ["-m", "0"], ["-m", "1"], ["-m", "2"], ["-m", "3"], ["-m", "4"], ["-m", "5"], ["-m", "9"], ["-m", "9c"], ["-m", "9C"], ["-m", "8C"], ["-m", "10"], ["-m", "A"], ["-m", "BB"], ["-m", "6"], ["-m", "11"], ["-m", "B"],
+             ["-m", "8"], ["-m", "9i"], ["-m", "7"]]
+S_PROTEIN_OPTS = [[], [], ["-z", "0"], ["-z", "1"], ["-z", "2"], ["-z", "3"], ["-z", "4"], ["-z", "5"], ["-z", "6"], ["-z", "21"], ["-z", "-1"], ["-k", "100"], ["-E", "100"], ["-b", "3"], ["-d", "3"], ["-a"], ["-w", "80"], ["-L"],
+                  ["-s", "BL62"], ["-s", "P250"], ["-s", "VT120"], ["-s", "MD40"], ["-f", "-12", "-g", "-3"], ["-Z", "1000"], ["-v", "10"], ["-N", "300"], ["-H"]]
+S_DNA_OPTS = [[], [], ["-z", "1"], ["-z", "3"], ["-z", "6"], ["-z", "21"], ["-z", "-1"], ["-k", "100"], ["-E", "100"], ["-b", "3"], ["-d", "3"], ["-w", "80"], ["-a"]]
+S_STRAND = [[], [], ["-3"], ["-i"], ["-U"], ["-r", "+3/-2"], ["-r", "+1/-1"], ["-n"], ["-f", "-10", "-g", "-2"]]
+EXTRA_PROTEIN = list("BZXJOUjouxbz*")
+EXTRA_DNA = list("NRYKMSWnryk")
+
+
+def case_mix(r, seq, extra, nt):
+    """lower-case runs, letters of the extended alphabet and (protein) hyphens"""
+    mode = r.random()
+    out = list(seq)
+    if mode < .25:
+        out = [c.lower() for c in out]
+    elif mode < .75:
+        for _ in range(r.choice([1, 2, 3, 5])):
+            a = r.randint(0, len(out))
+            b = min(len(out), a + r.randint(1, 60))
+            for k in range(a, b):
+                out[k] = out[k].lower()
+    if r.random() < .3 and extra:
+        for _ in range(r.choice([1, 2, 4, 8])):
+            out.insert(r.randint(0, len(out)), r.choice(extra))
+    if r.random() < .15 and not nt:
+        for _ in range(r.choice([1, 2])):
+            out.insert(r.randint(0, len(out)), "-")
+    return "".join(out)
+
+
+def related_library(r, q, alpha, nt, n, extra, mixed):
+    lib = []
+    qlen = len(q)
+    for i in range(n):
+        if r.random() < .6:
+            a = r.randint(0, qlen // 3)
+            b = r.randint(qlen // 2, qlen)
+            frag = q[a:b]
+            if nt and r.random() < .4:
+                frag = revcomp(frag)
+            seq = rand(r, r.randint(0, 80), alpha) + mutate(r, frag, r.choice([.02, .1, .25]), alpha) + rand(r, r.randint(0, 80), alpha)
+        else:
+            seq = rand(r, r.choice([30, 100, 250]), alpha)
+        if mixed and r.random() < .7:
+            seq = case_mix(r, seq, extra if r.random() < .5 else [], nt)
+        lib.append(fasta("lib%d some desc %s" % (i, rand(r, r.randint(0, 20), "abcdef ghij")), seq))
+    return "".join(lib)
+
+
+def case_s(r, nt):
+    alpha = "ACGT" if nt else AA
+    q = rand(r, r.choice([40, 80, 150, 300]), alpha)
+    extra = EXTRA_DNA + ([] if r.random() < .8 else ["x", "X"]) if nt else EXTRA_PROTEIN
+    lib = related_library(r, q, alpha, nt, r.choice([1, 2, 3, 6, 12]), extra, True)
+    qq = q
+    if r.random() < .75:
+        qq = case_mix(r, q, extra if r.random() < .5 else [], nt)
+    if r.random() < .06:
+        qq = qq.lower()
+    argv = ["-S"] + r.choice(S_FORMATS) + r.choice(S_DNA_OPTS if nt else S_PROTEIN_OPTS) + (r.choice(S_STRAND) if nt else [])
+    if r.random() < .3:
+        argv += r.choice(S_STRAND if nt else S_PROTEIN_OPTS)
+    return argv, fasta("q%d query seq" % r.randint(0, 99), qq), lib
+
+
+W_FORMATS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "9c", "9C", "10", "A", "BB", "B", "9i", "8C", "11", "0", "6", "9"]
+W_EXTRA = [[], [], ["-b", "20"], ["-b", "30", "-d", "30"], ["-E", "1000"], ["-E", "1000", "-a"], ["-w", "80"], ["-z", "3"], ["-a"], ["-a", "-E", "10000"], ["-N", "400"]]
+
+
+def case_w(r, nt):
+    alpha = "ACGT" if nt else AA
+    qlen = r.choice([60, 150, 300, 600])
+    q = rand(r, qlen, alpha)
+    lib = []
+    for i in range(r.choice([2, 4, 8, 12, 20])):
+        if r.random() < .75:
+            a = r.randint(0, qlen // 3)
+            b = r.randint(qlen // 2, qlen)
+            seq = rand(r, r.randint(0, 40), alpha) + mutate(r, q[a:b], r.choice([.02, .1, .2]), alpha) + rand(r, r.randint(0, 40), alpha)
+        else:
+            seq = rand(r, r.choice([30, 100, 250]), alpha)
+        lib.append(fasta("lib%d some desc %s" % (i, rand(r, r.randint(0, 30), "abcdef ghij")), seq))
+    names = ["f.txt", "g.txt"]
+    pool = ["f.txt"] if r.random() < .5 else names
+    count = r.choice([2, 2, 3, 4])
+    entries = [r.choice(W_FORMATS) + " " + r.choice(pool if r.random() < .85 else names) for _ in range(count)]
+    if len({e.split()[1] for e in entries}) == len(entries) and count > 1 and r.random() < .7:
+        entries[1] = entries[1].split()[0] + " " + entries[0].split()[1]
+    argv = []
+    for e in entries:
+        argv += ["-m", "F" + e]
+    if r.random() < .5:
+        argv += ["-O", r.choice(names)]
+    if r.random() < .4:
+        argv += ["-m", r.choice(W_FORMATS)]
+    argv += r.choice(W_EXTRA)
+    if nt:
+        argv += r.choice([[], ["-3"], ["-i"], ["-U"]])
+    return argv, fasta("q%d query seq" % r.randint(0, 99), q), "".join(lib)
+
+
+def case_b(r, nt):
+    alpha = "ACGT" if nt else AA
+    qlen = r.choice([40, 80, 150, 300])
+    q = rand(r, qlen, alpha)
+    start = r.choice([2, 5, 11, 20, 30, 41, 60])
+    stop = r.choice([None, None, None, start + 30, start + 80, start + 200])
+    lib = []
+    for i in range(r.choice([2, 3, 4, 6, 10, 20])):
+        x = r.random()
+        if x < .35:
+            seq = rand(r, r.randint(0, start + 3), alpha)   # shorter than the start: a negative length
+        elif x < .6:
+            a = r.randint(0, qlen // 3)
+            b = r.randint(qlen // 2, qlen)
+            seq = rand(r, r.randint(0, 40), alpha) + mutate(r, q[a:b], r.choice([.02, .1]), alpha) + rand(r, r.randint(0, 40), alpha)
+        else:
+            seq = rand(r, r.choice([30, 80, 150]), alpha)
+        lib.append(fasta("lib%d desc" % i, seq))
+    if r.random() < .85:   # the first record of a chain with a negative length writes before the buffer: kept rare
+        lib[0] = fasta("lib0 desc", rand(r, start + r.randint(30, 150), alpha))
+    argv = r.choice(S_FORMATS) + r.choice(S_DNA_OPTS if nt else S_PROTEIN_OPTS) + (r.choice(S_STRAND) if nt else [])
+    if r.random() < .2:
+        argv = ["-S"] + argv
+    spec = "l.fa:%d-%s" % (start, "" if stop is None else stop)
+    return argv, fasta("q query", q), "".join(lib), spec
+
+
+def cases_wp114o(set_name, r, n_rows):
+    for i in range(n_rows):
+        nt = {"s1": False, "s2": True}.get(set_name, r.random() < (.3 if set_name == "w1" else .35))
+        row = {"set": set_name, "id": i, "files": {}, "kind": "dna" if nt else "protein"}
+        if set_name in ("s1", "s2"):
+            argv, row["query"], row["library"] = case_s(r, nt)
+        elif set_name == "w1":
+            argv, row["query"], row["library"] = case_w(r, nt)
+        else:
+            argv, row["query"], row["library"], row["l_arg"] = case_b(r, nt)
+        row["argv"] = argv
+        row["usec_requested"] = r.randint(0, 999999)
+        yield row
+
+
+def build_shim(base):
+    """the CPU-time shim: its source is times_zero.c next to this script; the object is made in the work directory"""
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "times_zero.c")
+    lib = os.path.join(base, "times_zero.so")
+    subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", lib, src], check=True)
+    SHIM["lib"] = lib
+
+
+def preload():
+    return FAKETIME_LIB if SHIM["lib"] is None else SHIM["lib"] + ":" + FAKETIME_LIB
+
+
 def build_pool(set_name, r, size):
     cfg = SET_CONFIG[set_name]
     pool = []
@@ -311,6 +474,9 @@ def _in_range(text, n):
 
 
 def cases(set_name, r, n_rows):
+    if set_name in SHIM_SETS:
+        yield from cases_wp114o(set_name, r, n_rows)
+        return
     pool = build_pool(set_name, r, 24)
     for i in range(n_rows):
         nt, qtext, lib = r.choice(pool)
@@ -433,7 +599,7 @@ def mask(s):
 def measure(row, lib_name, workdir):
     files = {"q.fa": row["query"], "l.fa": row["library"], **row["files"]}
     argv = row["argv"] + [row.get("q_arg", "q.fa"), row.get("l_arg", "l.fa")]
-    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LD_PRELOAD": FAKETIME_LIB, "FAKETIME": "2026-01-01 00:00:00.%06d" % row["usec_requested"]}
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LD_PRELOAD": preload(), "FAKETIME": "2026-01-01 00:00:00.%06d" % row["usec_requested"]}
     seen = int(subprocess.run([sys.executable, "-I", "-c", PROBE], env=env, capture_output=True, text=True, timeout=60).stdout)
     runs = []
     for _ in range(2):
@@ -493,13 +659,15 @@ def main():
     r = random.Random(seed * 31 + ALL_SETS.index(set_name))
     rows, libs = [], {}
     with tempfile.TemporaryDirectory() as workdir:
+        if set_name in SHIM_SETS:
+            build_shim(workdir)
         for k, row in enumerate(cases(set_name, r, rows_per_set)):
             key = next((k2 for k2, v in libs.items() if v == row["library"]), None)
             if key is None:
                 key = "l%04d" % len(libs)
                 libs[key] = row["library"]
             res, argv, files, env = measure(row, key, workdir)
-            if (k % VALGRIND_EVERY == 0 or res["status"] == "refused") and not res["valgrind"].startswith("skipped"):
+            if (k % VALGRIND_EVERY == 0 or res["status"] == "refused" or set_name in VALGRIND_ALL) and not res["valgrind"].startswith("skipped"):
                 res["valgrind"] = valgrind(argv, files, env, workdir, res["rc"] if res["status"] == "ok" else 0)
             rows.append(res)
             if k % 50 == 0:

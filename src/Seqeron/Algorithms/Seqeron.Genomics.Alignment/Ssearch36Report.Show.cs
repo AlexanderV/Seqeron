@@ -46,7 +46,7 @@ internal sealed partial class ReportRun
     }
 
     private double EOf(double z, FastaShuffleStatistics.EngineRecord rec)
-        => FastaShuffleStatistics.ZsToE(z, rec.N1, _nt, _eo.PrintZdbSize, _eo.DbEntries, _eo.DbLength);
+        => FastaShuffleStatistics.ZsToE(z, rec.N1, _nt, _eo.PrintZdbSize, _eo.DbEntries, _eo.DbLength, _eo.DbCarry);
 
     private int RepeatThreshold(FastaShuffleStatistics.EngineRecord rec)
     {
@@ -80,7 +80,7 @@ internal sealed partial class ReportRun
             Scoring = new Ssearch36Aligner.Scoring
             {
                 Query = _setup.Queries[rec.Frame],
-                Table = _setup.Table,
+                Table = _alignTable,
                 CheckTable = _setup.Table,
                 Open = _setup.GapOpen,
                 Extend = _setup.GapExtend,
@@ -89,6 +89,12 @@ internal sealed partial class ReportRun
         _hitMap[rec] = hit;
         return hit;
     }
+
+    // the bytes the alignment and the display read for a sequence: its residues, or the chain buffer from the start of the sequence on when the next sequence has overwritten its end
+    private static int[] AlignBuffer(FastaShuffleStatistics.Unit unit) => unit.Buffer ?? unit.Codes;
+
+    // the table of the alignment and the display: pam2[0] (the scan table, pam2[1], differs under -S)
+    private int[,] _alignTable => _setup.AlignTable ?? _setup.Table;
 
     private long QueryOffset => _qOff - 1 + (_o.Sq0Off - 1);
 
@@ -102,18 +108,18 @@ internal sealed partial class ReportRun
             return;
         var dopt = DisplayOptions();
         bool rev = _eo.ReverseFrames[hit.Rec.Frame];
-        var chain = Ssearch36Aligner.Align(hit.Scoring, hit.Unit.Codes, hit.RepeatThreshold, _o.DoRep);
+        var chain = Ssearch36Aligner.Align(hit.Scoring, AlignBuffer(hit.Unit), hit.Unit.Codes.Length, hit.RepeatThreshold, _o.DoRep);
         hit.Chain = chain;
         for (var cur = chain; cur is not null; cur = cur.Next)
         {
             if ((_o.TotShowCode & (Ssearch36Display.ShowCodeAlign + Ssearch36Display.ShowCodeCigar + Ssearch36Display.ShowCodeExt)) != 0)
             {
-                cur.Code = Ssearch36Display.BuildCode(hit.Scoring.Query, hit.Unit.Codes, cur, dopt, _setup.Table, _letters, _o.TotShowCode);
+                cur.Code = Ssearch36Display.BuildCode(hit.Scoring.Query, AlignBuffer(hit.Unit), cur, dopt, _alignTable, _letters, _o.TotShowCode);
             }
             else
             {
                 var g = Ssearch36Display.CalcCoord(cur, _queryCodes.Length, hit.Unit.Codes.Length, QueryOffset, LibraryOffset(hit), rev);
-                Ssearch36Display.BuildConsensus(hit.Scoring.Query, hit.Unit.Codes, cur, g, dopt, _setup.Table, _letters, false);
+                Ssearch36Display.BuildConsensus(hit.Scoring.Query, AlignBuffer(hit.Unit), cur, g, dopt, _alignTable, _letters, false, hit.Unit.Codes.Length);
             }
         }
     }
@@ -197,6 +203,9 @@ internal sealed partial class ReportRun
                 qtitle = qtitle[..spq];
         }
 
+        // showbest cuts the title of the query in place: the later outputs (the header of the next file) see it cut
+        _qtitle = qtitle;
+
         if (html)
             Out("<pre>");
         if ((mx & Ssearch36Display.MxM8Comment) != 0)
@@ -218,6 +227,7 @@ internal sealed partial class ReportRun
             if (m9)
                 BuildChain(hit);
             ShowBestHit(hit, qtitle, nameWidth, rm, mx);
+            Flush();
         }
 
         nshow = nShow;
@@ -405,7 +415,7 @@ internal sealed partial class ReportRun
             dispAlen = lc - ngap;
         }
 
-        bool withCode = (_o.ShowCode & (Ssearch36Display.ShowCodeAlign + Ssearch36Display.ShowCodeCigar + Ssearch36Display.ShowCodeBtop)) != 0 && cur.Code.Length > 0;
+        bool withCode = (_o.ShowCode & (Ssearch36Display.ShowCodeAlign + Ssearch36Display.ShowCodeCigar + Ssearch36Display.ShowCodeBtop)) != 0;
         if (IsShowId)
         {
             Out(" " + Fmt((double)dispPercent / 100.0, 3) + " " + Fmt((double)dispSimilar / 100.0, 3) + " " + PadL(I(dispAlen), 4));
@@ -559,7 +569,13 @@ internal sealed partial class ReportRun
             while (cur is not null && cur.NRes > 0)
             {
                 var g = Ssearch36Display.CalcCoord(cur, _queryCodes.Length, n1, qOff, lOff, rev);
-                var cons = Ssearch36Display.BuildConsensus(hit.Scoring.Query, unit.Codes, cur, g, dopt, _setup.Table, _letters, (mx & Ssearch36Display.MxResAlignScore) != 0);
+                var cons = Ssearch36Display.BuildConsensus(hit.Scoring.Query, AlignBuffer(unit), cur, g, dopt, _alignTable, _letters, (mx & Ssearch36Display.MxResAlignScore) != 0, n1);
+                // the library line the program copies is longer than its array: the end of the copy lands in seqca (the symbols of the middle line; the length of the string and the stderr line are the same, the symbols are read
+                // only by the numbered display, see DoShow) and, beyond twice the size, in the heap behind the three arrays (valgrind: invalid write)
+                if (cons.Extent1 > 2 * cons.Maxc)
+                    throw new FastaShuffleStatistics.UndefinedBehaviourException("A library subset that starts behind the end of a sequence leaves a string behind the alignment that is longer than the line buffers of the display: the program writes behind the three buffers (heap overrun; refused).");
+                if (Math.Max(cons.Strlen0, cons.Strlen1) > cons.Nc)
+                    _err.Append(" mshowalign: nc/maxc: " + I(cons.Nc) + "/" + I(cons.Maxc) + " seqc0/1: " + I(cons.Strlen0) + "/" + I(cons.Strlen1) + "\n");
                 int lc = cons.Lc;
                 int totIdent = o.TotIdent;
                 float percent = Ssearch36Display.PercentId(100.0f, cur.NIdent, lc, totIdent, -1.0f);
@@ -643,6 +659,7 @@ internal sealed partial class ReportRun
                     Out("; al_code: " + cur.Code + "\n");
                 if (html)
                     Out("</pre><hr />");
+                Flush();
                 cur = cur.Next;
                 if (cur is not null)
                 {
@@ -687,6 +704,13 @@ internal sealed partial class ReportRun
         return new string(chars);
     }
 
+    // the copy of the library line that is longer than seqc1 overwrote the first symbols of seqca with letters, which the numbered display reads as indices of its symbol table (a table of a few characters: undefined)
+    private static void CheckSymbols(Ssearch36Display.Consensus cons)
+    {
+        if (cons.Extent1 > cons.Maxc && cons.Extent1 - cons.Maxc > cons.Mins)
+            throw new FastaShuffleStatistics.UndefinedBehaviourException("A library subset that starts behind the end of a sequence leaves a string behind the alignment that is longer than the line buffer of the display: the program overwrites the symbols of the alignment, which the display reads as an index outside its symbol table (refused).");
+    }
+
     // do_show: the line of the score, the map and the numbered alignment
     private void DoShow(Ssearch36Display.Geometry g, Ssearch36Display.Consensus cons, Ssearch36DisplayOptions dopt, string name0, string name1, int nml, int n1, int score, float percent, float gpercent, int lc, string sqnam, bool graphOnly, string linkName)
     {
@@ -701,12 +725,16 @@ internal sealed partial class ReportRun
         if ((mx & Ssearch36Display.MxM10Form) != 0)
         {
             Out("; sw_score: " + I(score) + "\n; sw_ident: " + PadL(F((double)percent / 100.0, 3), 5) + "\n; sw_sim: " + PadL(F((double)gpercent / 100.0, 3), 5) + "\n; sw_overlap: " + I(lc) + "\n");
+            CheckSymbols(cons);
             Ssearch36Display.DisCons(_cur, dopt, cons, g, n0, n1, name0, name1, nml, _nt);
             return;
         }
 
         if ((mx & Ssearch36Display.MxMBlast) == 0)
             Out("Smith-Waterman score: " + I(score) + "; " + PadL(F(percent, 1), 4) + "% identity (" + PadL(F(gpercent, 1), 4) + "% similar) in " + I(lc) + " " + sqnam + " overlap (" + I(g.DStart0) + "-" + I(g.DStop0) + ":" + I(g.DStart1) + "-" + I(g.DStop1) + ")\n");
+        // do_url1 flushes the stream before it writes the links (twice, nothing between)
+        if ((mx & Ssearch36Display.MxHtml) != 0)
+            Flush();
         if ((mx & Ssearch36Display.MxAMap) != 0 && (mx & Ssearch36Display.MxAType) != Ssearch36Display.MxAType)
         {
             Out("\n");
@@ -715,6 +743,7 @@ internal sealed partial class ReportRun
 
         if ((mx & Ssearch36Display.MxHtml) != 0)
             Out("<!-- ALIGN_START \"" + linkName + "\" -->");
+        CheckSymbols(cons);
         Ssearch36Display.DisCons(_cur, dopt, cons, g, n0, n1, name0, name1, nml, _nt);
         if ((mx & Ssearch36Display.MxHtml) != 0)
             Out("<!-- ALIGN_STOP -->");

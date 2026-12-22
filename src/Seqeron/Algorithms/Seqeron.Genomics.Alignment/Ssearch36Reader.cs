@@ -69,8 +69,10 @@ internal static class Ssearch36Reader
     {
         var entries = new List<Ssearch36Entry>();
         string? title = null;
+        string? rawHeader = null;
         long lOff = 1;
         var residues = new StringBuilder();
+        var lengths = new List<int>();
         bool started = false;
         foreach (string raw in Lines(text))
         {
@@ -80,9 +82,11 @@ internal static class Ssearch36Reader
                 if (line[0] == ';' && title is not null && started)
                     continue;
                 if (title is not null)
-                    entries.Add(new Ssearch36Entry(title, residues.ToString(), lOff));
+                    entries.Add(new Ssearch36Entry(title, residues.ToString(), lOff, null, rawHeader, [.. lengths]));
                 title = TitleOf(line, out lOff);
+                rawHeader = line[0] == '>' ? line : null;
                 residues.Clear();
+                lengths.Clear();
                 started = line[0] == '>';
                 if (line[0] == ';')
                     started = false;
@@ -94,10 +98,11 @@ internal static class Ssearch36Reader
             if (line.Length > 0 && (line[0] == '#' || line[0] == ';'))
                 continue;
             residues.Append(line);
+            lengths.Add(line.Length);
         }
 
         if (title is not null)
-            entries.Add(new Ssearch36Entry(title, residues.ToString(), lOff));
+            entries.Add(new Ssearch36Entry(title, residues.ToString(), lOff, null, rawHeader, [.. lengths], text.Length == 0 || text[^1] == '\n'));
         return entries;
     }
 
@@ -225,6 +230,16 @@ internal static class Ssearch36Reader
             throw new NotSupportedException("The query file holds no sequence (the program stops).");
         var e = entries[0];
         string qres = e.Residues;
+        if (o.DnaQuery || o.RnaQuery)
+        {
+            // -n / -U: the query is read with the nucleotide table of the program from the start: a star or a semicolon is the end code (the query ends there), a hyphen is the residue N (without the option the
+            // query is read with the protein table and the type is decided afterwards: the star and the hyphen are then codes outside the nucleotide alphabet, see validate_params)
+            int end = qres.IndexOfAny(['*', ';']);
+            if (end >= 0)
+                qres = qres[..end];
+            qres = qres.Replace('-', 'N');
+        }
+
         long qoff = e.LOff;
         if (spec.HasSubset)
         {
@@ -252,8 +267,8 @@ internal static class Ssearch36Reader
             int residues = 0, acgtun = 0;
             foreach (char c in e.Residues)
             {
-                if (!char.IsAsciiLetter(c) && c != '*')
-                    continue;
+                if (!char.IsAsciiLetter(c) && c != '*' && c != '-')
+                    continue;   // the reader keeps a hyphen (the value 45) in n0, the denominator of the test
                 residues++;
                 if ("ACGTUNacgtun".Contains(c, StringComparison.Ordinal))
                     acgtun++;

@@ -207,7 +207,7 @@ public static partial class FastaShuffleStatistics
             LFact = 0.7,
             AltschulGish = n0 => ProteinAltschulGish(matrix, options, n0),
             UngappedKarlin = () => FastaUngappedKarlin.TryCompute(matrix, out var kar) ? kar : default,   // karlin_k returns 0 for a matrix with a non-negative expected score and the parameters of the message stay 0
-            Composition = (frame, library2) => ProteinComposition(matrix, q, library2),
+            Composition = (frame, library2, n) => ProteinComposition(matrix, q, library2, n),
         };
         return (setup, matrix);
     }
@@ -262,10 +262,86 @@ public static partial class FastaShuffleStatistics
         public required Func<FastaUngappedKarlin.Block> UngappedKarlin { get; init; }
 
         /// <summary><c>-z 6</c>: the composition lambda and H (<c>do_karlin</c>) of a frame and the library sequence; comp = -1 where the program's Karlin routine fails.</summary>
-        public required Func<int, int[], (double Comp, double H)> Composition { get; init; }
+        public required Func<int, int[], int, (double Comp, double H)> Composition { get; init; }
 
         /// <summary>True for a nucleotide search (<c>zs_to_E</c> then scales by the library length over the sequence length).</summary>
         public bool Nucleotide { get; init; }
+
+        /// <summary>The table of the alignment and the display (<c>pam2[0]</c>) when it differs from the table of the scan (<c>-S</c>: <see cref="Table"/> is <c>pam2[1]</c>); null: the scan table.</summary>
+        public int[,]? AlignTable { get; init; }
+
+        /// <summary>
+        /// A copy that scores a library sequence with a NUL byte inside (a library subset that starts behind the end of a sequence leaves the NUL of the next sequence inside the bytes of the one before): the byte profile of the
+        /// program has the bytes 0 in the column of the code 0 (the score is the lowest score of the matrix, <paramref name="min"/>), the word profile has the words 0 (the score 0). <paramref name="codeZeroExists"/>: the
+        /// code 0 is the NUL of the tables (nucleotide codes, <c>-S</c>); otherwise the tables get one more code, which the returned value names.
+        /// </summary>
+        internal (Setup Setup, int Nul) WithNulCode(bool codeZeroExists, int min)
+        {
+            int[,] Prepare(int[,] t, int nulValue, out int nul)
+            {
+                int rows = t.GetLength(0), cols = t.GetLength(1);
+                if (codeZeroExists)
+                {
+                    nul = 0;
+                    var c = (int[,])t.Clone();
+                    for (int i = 1; i < rows; i++)
+                        c[i, 0] = nulValue;
+                    return c;
+                }
+
+                nul = cols;
+                var e = new int[rows + 1, cols + 1];
+                for (int i = 0; i < rows; i++)
+                {
+                    for (int j = 0; j < cols; j++)
+                        e[i, j] = t[i, j];
+                }
+
+                for (int i = 0; i <= rows; i++)
+                    e[i, cols] = nulValue;
+                return e;
+            }
+
+            var byteTable = Prepare(Table, min, out int nulCode);
+            var wordBase = WordTable ?? Table;
+            var wordTable = Prepare(wordBase, 0, out _);
+            return (new Setup
+            {
+                Queries = Queries,
+                ReverseFrames = ReverseFrames,
+                Table = byteTable,
+                WordTable = wordTable,
+                ByteLimit = ByteLimit != int.MaxValue ? ByteLimit : 255 - (byte)(-min),
+                GapOpen = GapOpen,
+                GapExtend = GapExtend,
+                BufferCapacity = BufferCapacity,
+                LFact = LFact,
+                AltschulGish = AltschulGish,
+                UngappedKarlin = UngappedKarlin,
+                Composition = Composition,
+                Nucleotide = Nucleotide,
+                AlignTable = AlignTable,
+            }, nulCode);
+        }
+
+        /// <summary>A copy with the queries, the scan table, the alignment table, the composition and the 16-bit table of the extended alphabet (<c>-S</c>).</summary>
+        internal Setup WithExtended(int[][] queries, int[,] scan, int[,] align, Func<int, int[], int, (double Comp, double H)> composition, int[,]? wordTable = null, int byteLimit = int.MaxValue) => new()
+        {
+            Queries = queries,
+            ReverseFrames = ReverseFrames,
+            Table = scan,
+            WordTable = wordTable,
+            ByteLimit = byteLimit,
+            GapOpen = GapOpen,
+            GapExtend = GapExtend,
+            BufferCapacity = BufferCapacity,
+            LFact = LFact,
+            AltschulGish = AltschulGish,
+            UngappedKarlin = UngappedKarlin,
+            Composition = composition,
+            Nucleotide = Nucleotide,
+            AlignTable = align,
+        };
     }
 
     // the whole procedure for a prepared setup; one estimate per frame. One library sequence is a library of one: the engine of the libraries of several sequences runs it (library path, shuffles, second estimate)
@@ -301,7 +377,7 @@ public static partial class FastaShuffleStatistics
 
         for (int f = 0; f < frames; f++)
         {
-            (double Comp, double H)? ch = zflag % 10 == 6 ? s.Composition(f, lib) : null;
+            (double Comp, double H)? ch = zflag % 10 == 6 ? s.Composition(f, lib, lib.Length) : null;
             result[f] = Finish(o.Final!, ScoreOf(o, f), n0, n1, shuffles, ch, s.ReverseFrames[f], zflag > 30);
         }
 

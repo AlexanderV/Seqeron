@@ -195,13 +195,18 @@ internal static partial class Ssearch36Display
         public int[] Sym = [];
         public int[] CummScore = [];
         public int Nc;     // the length of the display (mins + lenc + nd)
+        public int Strlen0;   // the length of the string seqc0 / seqc1 of the program (it is longer than Nc when a sequence overwritten by the next one is shown)
+        public int Strlen1;
+        public int Maxc;      // the size of one of the three arrays (seqc0, seqc1, seqca) of the program
+        public int Mins;      // the columns of the context left of the alignment
+        public int Extent1;   // the bytes of seqc1 the program wrote (the NUL of the copy included)
         public int Lc;     // the length of the alignment (lenc)
     }
 
     /// <summary>calc_cons_u with CALC_CONS: the displayed columns of the alignment and its context; sets the identity counts of <paramref name="aln"/>.</summary>
-    public static Consensus BuildConsensus(int[] aa0, int[] aa1, Ssearch36Alignment aln, Geometry g, Ssearch36DisplayOptions o, int[,] table, char[] letters, bool wantScores)
+    public static Consensus BuildConsensus(int[] aa0, int[] aa1, Ssearch36Alignment aln, Geometry g, Ssearch36DisplayOptions o, int[,] table, char[] letters, bool wantScores, int sequenceLength = -1)
     {
-        int n0 = aa0.Length, n1 = aa1.Length;
+        int n0 = aa0.Length, n1 = sequenceLength >= 0 ? sequenceLength : aa1.Length;
         g.Amin0 = aln.Min0;
         g.Amax0 = aln.Max0;
         g.Amin1 = aln.Min1;
@@ -273,8 +278,8 @@ internal static partial class Ssearch36Display
             }
         }
 
-        int nd = PostFill(aa0, aa1, aln, o, letters, mins, lenc, c0, c1, ca, cs);
-        var cons = new Consensus { Seq0 = [.. c0], Seq1 = [.. c1], Sym = [.. ca], CummScore = [.. cs], Lc = lenc, Nc = mins + lenc + nd };
+        int nd = PostFill(aa0, aa1, n1, aln, o, letters, mins, lenc, c0, c1, ca, cs, out int strlen0, out int strlen1, out int extent1);
+        var cons = new Consensus { Seq0 = [.. c0], Seq1 = [.. c1], Sym = [.. ca], CummScore = [.. cs], Lc = lenc, Nc = mins + lenc + nd, Strlen0 = strlen0, Strlen1 = strlen1, Mins = mins, Extent1 = extent1, Maxc = o.ShowAll ? aln.NRes + Math.Max(aln.Min0, aln.Min1) + Math.Max(n0 - aln.Max0, n1 - aln.Max1) + 4 : aln.NRes + 4 * o.LineLength + 4 };
         aln.Lc = lenc;
         return cons;
     }
@@ -285,9 +290,16 @@ internal static partial class Ssearch36Display
         int mins;
         string Copy(int[] aa, int from, int count)
         {
+            // aancpy: copies up to the count and up to the first NUL (the complement of X is the code 0); the array of the program stays zero behind it
             var sb = new StringBuilder(count);
+            bool stop = false;
             for (int i = 0; i < count; i++)
-                sb.Append(letters[aa[from + i]]);
+            {
+                int code = from + i >= 0 && from + i < aa.Length ? aa[from + i] : -1;
+                stop |= code < 0 || letters[code] == '\0';
+                sb.Append(stop ? '\0' : letters[code]);
+            }
+
             return sb.ToString();
         }
 
@@ -349,10 +361,11 @@ internal static partial class Ssearch36Display
         return mins;
     }
 
-    // post_fill_cons: the context right of the alignment
-    private static int PostFill(int[] aa0, int[] aa1, Ssearch36Alignment a, Ssearch36DisplayOptions o, char[] letters, int mins, int lenc, List<char> c0, List<char> c1, List<int> ca, List<int> cs)
+    // post_fill_cons: the context right of the alignment. The program writes into one array of characters: aancpy copies residues up to the count AND up to the first NUL (a negative count copies up to the NUL), memset blanks a range that
+    // starts at the end of the alignment plus the (possibly negative) count of the residues left: a sequence whose alignment reaches beyond its length (a sequence that the next one overwrote) has its last aligned residues blanked.
+    private static int PostFill(int[] aa0, int[] aa1, int nn1, Ssearch36Alignment a, Ssearch36DisplayOptions o, char[] letters, int mins, int lenc, List<char> c0, List<char> c1, List<int> ca, List<int> cs, out int strlen0, out int strlen1, out int extent1)
     {
-        int n0 = aa0.Length, nn1 = aa1.Length;
+        int n0 = aa0.Length;
         int nd;
         if (!o.ContextSet)
         {
@@ -370,22 +383,87 @@ internal static partial class Ssearch36Display
 
         if (nd > Math.Max(n0 - a.Max0, nn1 - a.Max1))
             nd = Math.Max(n0 - a.Max0, nn1 - a.Max1);
-        void Fill(int[] aa, int from, int length, int avail, List<char> dst)
+        int cur = mins + lenc;
+
+        int Put(List<char> dst, int at, int[] aa, int from, int count)
         {
-            // the program copies min(nd, remaining) residues and pads with blanks up to nd
-            int take = Math.Min(avail, nd);
-            if (o.ShowAll)
-                take = avail;
-            for (int i = 0; i < take; i++)
-                dst.Add(letters[aa[from + i]]);
-            for (int i = take; i < nd; i++)
-                dst.Add(' ');
+            // aancpy; returns the number of characters copied
+            int p = at;
+            for (int i = from; count-- != 0 && i >= 0 && i < aa.Length && aa[i] >= 0 && letters[aa[i]] != '\0'; i++)
+            {
+                SetChar(dst, p++, letters[aa[i]]);
+            }
+
+            return p - at;
         }
 
+        // the length of the string in the array after the copy of c characters at cur and the blanks over [cur + cnt, cur + nd) (memset after the aancpy overwrites its NUL)
+        int Len(int c, int cnt, bool blanked) => blanked && c >= cnt && c < nd ? cur + nd : cur + c;
+
+        // memset of blanks; the arrays seqc0, seqc1, seqca are one block of the program: a start before seqc1 writes into the end of seqc0 (far behind the displayed columns), a start before seqc0 outside the block
+        static void Blank(List<char> dst, int at, int count, bool second)
+        {
+            if (count > 0 && at < 0 && !second)
+                throw new FastaShuffleStatistics.UndefinedBehaviourException("The display of a sequence that ends before the start of the alignment writes before the buffer of the display (invalid write; refused).");
+            for (int i = 0; i < count; i++)
+            {
+                if (at + i >= 0)
+                    SetChar(dst, at + i, ' ');
+            }
+        }
+
+        int c0n, c1n;
+        bool b0, b1;
+        int cnt0 = n0 - a.Max0, cnt1 = nn1 - a.Max1;
         if (o.ShowAll)
+        {
             nd = Math.Max(n0 - a.Max0, nn1 - a.Max1);
-        Fill(aa0, a.Max0, nd, n0 - a.Max0, c0);
-        Fill(aa1, a.Max1, nd, nn1 - a.Max1, c1);
+            c0n = Put(c0, cur, aa0, a.Max0, cnt0);
+            c1n = Put(c1, cur, aa1, a.Max1, cnt1);
+            Blank(c0, cur + cnt0, nd - cnt0, false);
+            Blank(c1, cur + cnt1, nd - cnt1, true);
+            b0 = b1 = true;
+        }
+        else
+        {
+            if (nd - cnt0 > 0)
+            {
+                c0n = Put(c0, cur, aa0, a.Max0, cnt0);
+                Blank(c0, cur + cnt0, nd - cnt0, false);
+                b0 = true;
+            }
+            else
+            {
+                c0n = Put(c0, cur, aa0, a.Max0, nd);
+                b0 = false;
+            }
+
+            if (nd - cnt1 > 0)
+            {
+                c1n = Put(c1, cur, aa1, a.Max1, cnt1);
+                Blank(c1, cur + cnt1, nd - cnt1, true);
+                b1 = true;
+            }
+            else
+            {
+                c1n = Put(c1, cur, aa1, a.Max1, nd);
+                b1 = false;
+            }
+        }
+
+        strlen0 = Len(c0n, cnt0, b0);
+        strlen1 = Len(c1n, cnt1, b1);
+        extent1 = Math.Max(cur + c1n + 1, b1 ? cur + nd : 0);
+
+        // the display reads mins + lenc + nd characters
+        foreach (var l in new[] { c0, c1 })
+        {
+            while (l.Count < cur + nd)
+                l.Add('\0');
+            if (l.Count > cur + nd)
+                l.RemoveRange(cur + nd, l.Count - (cur + nd));
+        }
+
         for (int i = 0; i < nd; i++)
         {
             ca.Add(0);
@@ -393,6 +471,13 @@ internal static partial class Ssearch36Display
         }
 
         return nd;
+    }
+
+    private static void SetChar(List<char> dst, int at, char c)
+    {
+        while (dst.Count <= at)
+            dst.Add('\0');
+        dst[at] = c;
     }
 
     /// <summary>calc_fpercent_id (single-precision arithmetic of the program).</summary>
@@ -667,7 +752,7 @@ internal static partial class Ssearch36Display
             string coord1 = new string(cl1buf, 1, lend + 7 > cl1buf.Length - 1 ? cl1buf.Length - 1 : lend + 7);
             if (!blast)
             {
-                string l0 = new(line0), l1 = new(line1), l2 = new(line2);
+                string l0 = CStr.CutAt(new string(line0), '\0'), l1 = CStr.CutAt(new string(line1), '\0'), l2 = CStr.CutAt(new string(line2), '\0');   // printf of a %s stops at the first NUL (the complement of X is the code 0)
                 if (ll0)
                     fd.Append(blank).Append(coord0).Append('\n');
                 if (ll0)
@@ -681,7 +766,7 @@ internal static partial class Ssearch36Display
             }
             else
             {
-                string l0 = new(line0), l1 = new(line1), l2 = new(line2);
+                string l0 = CStr.CutAt(new string(line0), '\0'), l1 = CStr.CutAt(new string(line1), '\0'), l2 = CStr.CutAt(new string(line2), '\0');   // printf of a %s stops at the first NUL (the complement of X is the code 0)
                 string f = "%-5s  %-" + digitLen.ToString(CultureInfo.InvariantCulture) + "ld %s %-ld\n";
                 if (ll0)
                     fd.Append(name0.PadRight(5)).Append("  ").Append(qStart.ToString(CultureInfo.InvariantCulture).PadRight(digitLen)).Append(' ').Append(l0).Append(' ').Append(qEnd.ToString(CultureInfo.InvariantCulture)).Append('\n');
@@ -742,7 +827,8 @@ internal static partial class Ssearch36Display
             line[i] = '-';
         for (; i < llen; i++)
             line[i] = ' ';
-        line[gend] = ':';
+        if (gend >= 0)
+            line[gend] = ':';
         string text = new(line, 0, llen);
         if ((markx & MxAMap) != 0)
         {

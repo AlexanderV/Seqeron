@@ -86,12 +86,12 @@ public static partial class FastaShuffleStatistics
         return new NucleotideEstimate(hits, parameters);
     }
 
-    internal static (Setup Setup, string Parameters) PrepareNucleotide(string query, NucleotideOptions options, int workerSeed, int mainSeed)
+    internal static (Setup Setup, string Parameters) PrepareNucleotide(string query, NucleotideOptions options, int workerSeed, int mainSeed, bool extended = false, int[]? queryCodes = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(options);
         ValidateCommon(options.Shuffles, options.Window, workerSeed, mainSeed);
-        int[] q = FastaNucleotideScoring.Encode(query);
+        int[] q = queryCodes ?? (extended ? Ssearch36Extended.EncodeNucleotideQuery(query) : FastaNucleotideScoring.Encode(query));
         if (q.Length == 0)
             throw new ArgumentException("The query must hold at least one residue.");
 
@@ -112,7 +112,7 @@ public static partial class FastaShuffleStatistics
         if (max - min > 255)
             throw new NotSupportedException($"The scores of the matrix span {max - min} (more than 255): the program stops with 'Fatal error. Score out of range for 8-bit SSE2 datatype' (refused).");
 
-        int[] reverse = FastaNucleotideScoring.ReverseComplement(q);
+        int[] reverse = extended ? FastaNucleotideScoring.ReverseComplementExtended(q) : FastaNucleotideScoring.ReverseComplement(q);
         bool reverseOnly = options.Strands == NucleotideStrands.Reverse;
         bool forwardOnly = options.Strands == NucleotideStrands.Forward || (options.Rna && !reverseOnly);
         int[][] queries = [q, reverse];
@@ -129,16 +129,39 @@ public static partial class FastaShuffleStatistics
         }
 
         FastaUngappedKarlin.CheckNucleotideRange(scoring.Table, scoring.Low, scoring.High);
+        var scanTable = (int[,])scoring.Table.Clone();
+        int[,]? alignTable = null;
+        if (extended)
+        {
+            // -S: the scan table is pam2[1]; the program's byte profile takes its bias from the extended table (the codes 1 .. 33)
+            (alignTable, scanTable) = Ssearch36Extended.BuildNucleotideTables(scoring.Table);
+            min = int.MaxValue;
+            for (int i = 1; i < 2 * FastaNucleotideScoring.XCode; i++)
+            {
+                for (int j = 1; j < 2 * FastaNucleotideScoring.XCode; j++)
+                    min = Math.Min(min, scanTable[i, j]);
+            }
+        }
+
         int[,]? wordTable = null;
         if (queries.Any(x => Array.IndexOf(x, 0) >= 0))
         {
-            wordTable = (int[,])scoring.Table.Clone();
-            for (int j = 0; j <= FastaNucleotideScoring.XCode; j++)
+            wordTable = (int[,])scanTable.Clone();
+            int width = scanTable.GetLength(1);
+            for (int j = 0; j < width; j++)
                 wordTable[0, j] = WordProfileOfCodeZero;
             // the byte profile of code 0: the low byte of -BIGNUM - bias, applied with the bias added back
             int byteEffective = (((-BigNumber - min) % 256) + 256) % 256 + min;
-            for (int j = 0; j <= FastaNucleotideScoring.XCode; j++)
-                scoring.Table[0, j] = byteEffective;
+            for (int j = 0; j < width; j++)
+                scanTable[0, j] = byteEffective;
+
+            // the alignment and the display use pam2[0], where the code 0 (the complement of X, a base that is no base) scores -BIGNUM against everything
+            if (alignTable is null)
+            {
+                alignTable = (int[,])scoring.Table.Clone();
+                for (int j = 0; j < width; j++)
+                    alignTable[0, j] = alignTable[j, 0] = -BigNumber;
+            }
         }
 
         var setup = new Setup
@@ -147,7 +170,8 @@ public static partial class FastaShuffleStatistics
             ByteLimit = 255 - (byte)(-min),
             Queries = queries,
             ReverseFrames = isReverse,
-            Table = scoring.Table,
+            Table = scanTable,
+            AlignTable = alignTable,
             GapOpen = gapOpen,
             GapExtend = gapExtend,
             BufferCapacity = 625,
@@ -156,7 +180,7 @@ public static partial class FastaShuffleStatistics
             UngappedKarlin = () => FastaUngappedKarlin.TryComputeNucleotide(scoring.Table, scoring.Low, scoring.High, out var kar)
                 ? kar
                 : throw new UndefinedBehaviourException("The ungapped Karlin-Altschul parameters of the matrix are undefined (non-negative expected score under equal base frequencies): the statistics that need them read uninitialised memory in the program (valgrind: use of uninitialised values; refused)."),
-            Composition = (frame, lib2) => NucleotideComposition(queries[frame], lib2, scoring),
+            Composition = (frame, lib2, n) => NucleotideComposition(queries[frame], lib2, scoring, n),
             Nucleotide = true,
         };
         string parameters = scoring.Name + " matrix (" + scoring.High.ToString(CultureInfo.InvariantCulture) + ":" + scoring.Low.ToString(CultureInfo.InvariantCulture) + "), open/ext: "

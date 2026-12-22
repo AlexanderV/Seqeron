@@ -261,4 +261,19 @@ public class FastaShuffleSignificanceToolTests
         Assert.That(typed.Report, Does.StartWith("query\tP00001\t85.71\t21\t3\t0\t1\t21\t1\t21\t"));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8", libraryType: 10));
     }
+
+    // B09 WP114o (rows R15-14f / R15-14l): -S with lower-case residues, two outputs naming one file, a library subset behind the end of a sequence; values measured from ssearch36 36.3.8i
+    [Test]
+    public void FastaShuffleSignificance_ReportOptions_ExtendedAlphabetSameFileAndSubsetBehindTheEnd()
+    {
+        var lower = AlignmentTools.FastaShuffleSignificance(ReportQuery, ">library\nMKVLAGGIVGLLLAEPSHSEQKLLtt\n", reportOptions: "-S -m 8");
+        Assert.That(lower.Report, Is.EqualTo("query\tlibrary\t85.71\t21\t3\t0\t1\t21\t1\t21\t6.4e-11\t43.0\n"));
+        var same = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m \"F8C f.txt\" -m \"F8 f.txt\"");
+        Assert.That(same.ReportFiles!["f.txt"], Has.Length.EqualTo(404));   // 413 with the program name /usr/bin/ssearch36 of the oracle runs
+        Assert.That(same.ReportFiles["f.txt"], Does.StartWith("query\tlibrary\t85.71\t21\t3\t0\t1\t21\t1\t21\t5.6e-11\t43.2\n\0\0\0"));
+        const string library = ">library\nMKVLAGGIVGLLLAEPSHSEQKLLTT\n>short\nMKVLAAG\n>third\nMKVLAGGIVGLLLAEPSHSEQKLLTTGGGG\n";
+        var behind = AlignmentTools.FastaShuffleSignificance(ReportQuery, library, reportOptions: "-m 8", librarySubset: "10-");
+        Assert.That(behind.Report, Is.EqualTo("query\tlibrary\t83.33\t12\t2\t0\t10\t21\t10\t21\t1.1e-06\t29.3\nquery\tthird\t83.33\t12\t2\t0\t10\t21\t10\t21\t1.3e-06\t29.3\n"));
+        Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(ReportQuery, ">short\nMKV\n>short2\nMKVLA\n>third\nMKVLAGGIVGLLLAEPSHSEQKLLTTGGGG\n", reportOptions: "-m 8", librarySubset: "10-"), "the program writes before its buffer (valgrind: invalid write)");
+    }
 }

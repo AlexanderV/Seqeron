@@ -270,10 +270,10 @@ public static partial class FastaShuffleStatistics
     // do_karlin / init_karlin: the Karlin lambda and H of the score distribution of a query frame and a library sequence. Residues are counted by the program's hash class (hsqx: slot 0 is the slot of the first class and is
     // never read, as in the program), every code of the alphabet counts once more, the weights are 100 / (length + nsq); the score table is indexed by the codes of the alphabet (1 .. nsq, nsq the internal slot).
     // comp = 1 / lambda; (-1, -1) where karlin() fails.
-    internal static (double Comp, double H) KarlinComposition(int[] query, int[] library, int[,] table, int nsq, int[] hash, int high, int low)
+    internal static (double Comp, double H) KarlinComposition(int[] query, int[] library, int[,] table, int nsq, int[] hash, int high, int low, int length = -1)
     {
-        double[] f0 = Frequencies(query, nsq, hash);
-        double[] f1 = Frequencies(library, nsq, hash);
+        double[] f0 = Frequencies(query, nsq, hash, -1);
+        double[] f1 = Frequencies(library, nsq, hash, length);
         int range = high - low + 1;
         var p = new double[range + 1];
         for (int i = 1; i <= nsq; i++)
@@ -301,7 +301,7 @@ public static partial class FastaShuffleStatistics
 
     private const int Nmap = 33, NmapX = 23;   // karlin.c NMAP, NMAP_X: unmapped residues count for the residue of code 23
 
-    private static double[] Frequencies(int[] sequence, int nsq, int[] hash)
+    private static double[] Frequencies(int[] sequence, int nsq, int[] hash, int length)
     {
         var count = new int[Nmap + 1];
         for (int i = 1; i <= nsq; i++)
@@ -314,7 +314,7 @@ public static partial class FastaShuffleStatistics
         }
 
         count[NmapX] += count[Nmap];
-        double weight = 100.0 / (sequence.Length + nsq);
+        double weight = 100.0 / ((length >= 0 ? length : sequence.Length) + nsq);   // the counts run to the first NUL of the string, the weight takes the length n1 of the sequence
         var f = new double[nsq + 1];
         for (int i = 1; i <= nsq; i++)
             f[i] = weight * count[i];
@@ -322,14 +322,14 @@ public static partial class FastaShuffleStatistics
     }
 
     // the hash classes of the nucleotide codes (hntx): A 0, C 1, G 2, T 3, U 3, R 0, Y 1, M 0, W 0, S 1, K 2, D 0, H 0, V 0, B 1, N and X unmapped (33)
-    private static readonly int[] NucleotideHash = [33, 0, 1, 2, 3, 3, 0, 1, 0, 0, 1, 2, 0, 0, 0, 1, 33, 33];
+    private static readonly int[] NucleotideHash = Ssearch36Extended.ExtendNucleotideHash([33, 0, 1, 2, 3, 3, 0, 1, 0, 0, 1, 2, 0, 0, 0, 1, 33, 33]);
 
-    internal static (double Comp, double H) NucleotideComposition(int[] query, int[] library, FastaNucleotideScoring.Scoring scoring)
-        => KarlinComposition(query, library, scoring.Table, FastaNucleotideScoring.XCode, NucleotideHash, scoring.High, scoring.Low);
+    internal static (double Comp, double H) NucleotideComposition(int[] query, int[] library, FastaNucleotideScoring.Scoring scoring, int length = -1)
+        => KarlinComposition(query, library, scoring.Table, FastaNucleotideScoring.XCode, NucleotideHash, scoring.High, scoring.Low, length);
 
     // the 28 codes of the program's protein alphabet (NCBIstdaa) and the class of every code for the composition counts (h_NCBIstdaa_ext; 33 = not mapped)
-    private const string NcbiAlphabet = "-ABCDEFGHIKLMNPQRSTVWXYZU*OJ";
-    private static readonly int[] ProteinHash = [33, 1, 13, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 33, 21, 5, 3, 33, 10, 11];
+    internal const string NcbiAlphabet = "-ABCDEFGHIKLMNPQRSTVWXYZU*OJ";
+    private static readonly int[] ProteinHash = Ssearch36Extended.ExtendProteinHash([33, 1, 13, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 33, 21, 5, 3, 33, 10, 11]);
     private const string FastaLetters = "ARNDCQEGHILKMFPSTWYVBZX*";   // pam_sq: the symbols of the program's 1-D matrices
 
     // the `*` row of the matrices of the program, which no residue pair reaches (`*` ends a sequence): measured with extract_fasta_protein_star.py from the comp / H values that `ssearch36 -z 6` prints
@@ -410,10 +410,17 @@ public static partial class FastaShuffleStatistics
         }
     }
 
-    private static (double Comp, double H) ProteinComposition(SubstitutionMatrix matrix, int[] query, int[] library)
+    // -z 6 with the extended alphabet (-S): the sequences are already in the codes of the program, the lower-case codes count as not mapped
+    internal static (double Comp, double H) ProteinCompositionNcbi(SubstitutionMatrix matrix, int[] query, int[] library, int length = -1)
     {
         var (table, low, high) = ProteinNcbiTable(matrix);
-        int[] ToNcbi(int[] codes) => [.. codes.Select(c => NcbiAlphabet.IndexOf(matrix.Alphabet[c], StringComparison.Ordinal))];
-        return KarlinComposition(ToNcbi(query), ToNcbi(library), table, NcbiAlphabet.Length, ProteinHash, high, low);
+        return KarlinComposition(query, library, table, NcbiAlphabet.Length, ProteinHash, high, low, length);
+    }
+
+    private static (double Comp, double H) ProteinComposition(SubstitutionMatrix matrix, int[] query, int[] library, int length = -1)
+    {
+        var (table, low, high) = ProteinNcbiTable(matrix);
+        int[] ToNcbi(int[] codes) => [.. codes.Select(c => c >= matrix.Alphabet.Length ? 0 : NcbiAlphabet.IndexOf(matrix.Alphabet[c], StringComparison.Ordinal))];   // the code of a NUL byte (one beyond the alphabet) is the code 0
+        return KarlinComposition(ToNcbi(query), ToNcbi(library), table, NcbiAlphabet.Length, ProteinHash, high, low, length);
     }
 }

@@ -67,9 +67,15 @@ internal static class Ssearch36Aligner
     }
 
     /// <summary>do_walign: the best local alignment and, when its score exceeds the threshold, the further local alignments left and right of it (<c>nsw_malign</c>).</summary>
-    public static Ssearch36Alignment Align(Scoring s, int[] library, int repeatThreshold, bool repeats)
+    public static Ssearch36Alignment Align(Scoring s, int[] library, int repeatThreshold, bool repeats) => Align(s, library, library.Length, repeatThreshold, repeats);
+
+    /// <summary>
+    /// do_walign of a sequence in the chain buffer: <paramref name="buffer"/> holds the bytes from the start of the sequence on; the alignment reads them up to the first NUL (<c>sw_walign</c> loops <c>while (*aa1p)</c>), and the length
+    /// <paramref name="n1"/> of the sequence is used for the parts left and right of the best alignment. A sequence that the next one has overwritten is longer or shorter than its length.
+    /// </summary>
+    public static Ssearch36Alignment Align(Scoring s, int[] buffer, int n1, int repeatThreshold, bool repeats)
     {
-        var chain = Malign(s, library, repeatThreshold, new Ssearch36Alignment(), repeats);
+        var chain = Malign(s, buffer, n1, repeatThreshold, new Ssearch36Alignment(), repeats);
         int index = 0;
         for (var a = chain; a is not null; a = a.Next)
             a.Index = index++;
@@ -79,7 +85,7 @@ internal static class Ssearch36Aligner
     // sw_walign: forward pass (end), backward pass (start), then the global alignment of the region
     private static int SwWalign(Scoring s, int[] aa1, Ssearch36Alignment res)
     {
-        int n0 = s.Query.Length, n1 = aa1.Length;
+        int n0 = s.Query.Length, n1 = StringLength(aa1);
         int q = s.Open, r = s.Extend, qr = q + r;
         var ssH = new int[n0 + 1];
         var ssE = new int[n0 + 1];
@@ -171,9 +177,21 @@ internal static class Ssearch36Aligner
     }
 
     // nsw_malign
-    private static Ssearch36Alignment Malign(Scoring s, int[] aa1, int threshold, Ssearch36Alignment cur, bool repeats)
+    // the length of the NUL terminated string the alignment reads
+    private static int StringLength(int[] aa1)
     {
-        int n0 = s.Query.Length, n1 = aa1.Length;
+        for (int i = 0; i < aa1.Length; i++)
+        {
+            if (aa1[i] < 0)
+                return i;
+        }
+
+        return aa1.Length;
+    }
+
+    private static Ssearch36Alignment Malign(Scoring s, int[] aa1, int n1, int threshold, Ssearch36Alignment cur, bool repeats)
+    {
+        int n0 = s.Query.Length;
         int minAlen = Math.Min(MinLocalLength, n0);
         int maxSub = -1;
         cur.Next = null;
@@ -187,7 +205,7 @@ internal static class Ssearch36Aligner
         if (cur.Min1 >= minAlen)
         {
             var part = aa1[..cur.Min1];
-            left = Malign(s, part, threshold, new Ssearch36Alignment(), repeats);
+            left = Malign(s, part, part.Length, threshold, new Ssearch36Alignment(), repeats);
             if (left.Score > threshold)
                 maxSub = left.Score;
             else
@@ -196,8 +214,8 @@ internal static class Ssearch36Aligner
 
         if (n1 - cur.Max1 >= minAlen)
         {
-            var part = aa1[cur.Max1..];
-            right = Malign(s, part, threshold, new Ssearch36Alignment(), repeats);
+            var part = aa1[cur.Max1..n1];
+            right = Malign(s, part, part.Length, threshold, new Ssearch36Alignment(), repeats);
             if (right.Score > threshold)
             {
                 for (var a = right; a is not null; a = a.Next)

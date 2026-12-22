@@ -264,6 +264,11 @@
     <EmbeddedResource Include="TestData\Alignment\ssearch36_report_z6.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\ssearch36_report_f1.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\ssearch36_report_x1.jsonl.gz" />
+    <!-- B09 WP114o (R15-14f, R15-14l): -S (s1 protein, s2 nucleotide), two outputs naming one file (w1), a library subset behind the end of a sequence (b1). -->
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_s1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_s2.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_w1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_b1.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Nexus.Nexus 1.88 on generated NEXUS texts; scripts/alignment/generate_nexus_reader_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\nexus_reader_oracle.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Align.stockholm 1.88 reader and writer with alignment.operations; scripts/alignment/generate_stockholm_operations_oracle.py. -->

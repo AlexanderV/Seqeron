@@ -228,14 +228,21 @@ public static partial class FastaShuffleStatistics
     }
 
     // zs_to_E: the E-value of a Z-score; for nucleotides k is the library length over the library sequence length
-    internal static double ZsToE(double zs, int n1, bool nucleotide, long entries, long dbEntries, long dbLength)
+    internal static double ZsToE(double zs, int n1, bool nucleotide, long entries, long dbEntries, long dbLength, int dbCarry = 0)
     {
         double z = (zs - 50.0) / 10.0;
         if (z > ZsMax)
             return 0.0;
         if (entries < 1)
             entries = dbEntries;
-        double k = nucleotide ? (double)dbLength / n1 : entries;
+        double k = entries;
+        if (nucleotide)
+        {
+            k = (dbCarry > 0 ? (double)unchecked((ulong)dbLength) : (double)dbLength) / n1;
+            if (dbCarry > 0)
+                k += (double)dbCarry * (double)long.MaxValue / n1;   // db.length went above LONG_MAX (the sum of the n1 of a library subset that starts behind the end of a sequence is negative)
+        }
+
         if (k < 1.0)
             k = 1.0;
         z *= PiSqrt6;

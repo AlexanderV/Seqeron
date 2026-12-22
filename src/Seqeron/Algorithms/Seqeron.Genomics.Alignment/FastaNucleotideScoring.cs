@@ -81,6 +81,18 @@ internal static class FastaNucleotideScoring
     // gc_nt: the complement of every code; the program's table (c_nt) is filled for the codes 1 .. 16 only, so the complement of X (code 17) is 0
     private static readonly int[] Complement = [0, 4, 3, 2, 1, 1, 7, 6, 11, 9, 10, 8, 13, 12, 15, 14, 16, 0];
 
+    // c_nt of the extended alphabet (-S): the lower-case code i + 17 complements to gc_nt[i] + 17; the complements of X and x are 0
+    private static readonly int[] ComplementExtended = [.. Complement.Take(17), 0, .. Complement.Skip(1).Take(16).Select(c => c + 17), 0];
+
+    /// <summary>The reverse complement of a query coded with the extended alphabet (<c>-S</c>).</summary>
+    internal static int[] ReverseComplementExtended(int[] codes)
+    {
+        var rc = new int[codes.Length];
+        for (int i = 0; i < codes.Length; i++)
+            rc[rc.Length - 1 - i] = ComplementExtended[codes[i]];
+        return rc;
+    }
+
     /// <summary>The reverse complement of a coded sequence (<c>revcomp</c> with <c>c_nt</c>).</summary>
     internal static int[] ReverseComplement(int[] codes)
     {

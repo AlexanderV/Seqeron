@@ -9,8 +9,6 @@ internal sealed partial class ReportRun
 {
     private const string RefStr = "T. F. Smith and M. S. Waterman, (1981) J. Mol. Biol. 147:195-197; \n W.R. Pearson (1991) Genomics 11:635-650\n";
 
-    private StringBuilder _cur = new();
-
     private void Out(string s) => _cur.Append(s);
 
     private bool IsHtml => (_o.MarkX & Ssearch36Display.MxHtml) != 0;
@@ -49,7 +47,7 @@ internal sealed partial class ReportRun
                 tail = " (forward-only)";
             Out("  1>>>" + _qtitle + tail + "\n");
             Out("Library: " + LibraryTitle + range + "\n");
-            Out("  " + PadL(I(_eo.DbLength), 7) + " residues in " + PadL(I(_eo.DbEntries), 5) + " sequences\n");
+            Out("  " + FastaShuffleStatistics.DbResidues(_eo.DbLength, _eo.DbCarry, true) + " residues in " + PadL(I(_eo.DbEntries), 5) + (_eo.DbCarry == 0 ? " sequences\n" : " library sequences\n"));
         }
         else if ((mx & (Ssearch36Display.MxM8Out + Ssearch36Display.MxM8Comment)) == (Ssearch36Display.MxM8Out + Ssearch36Display.MxM8Comment))
         {
@@ -85,15 +83,24 @@ internal sealed partial class ReportRun
         StringBuilder outfd = stdout;
 
         PrintHeader1();
+        Flush();
         PrintHeader2(q);
+        Flush();
         if (o.StdOutput)
+        {
             PrHist();
+            Flush();
+        }
 
         // -O: the file of the run; it belongs to the head of markx_list (a head is made from the run's settings when no -m was given)
         var fds = new Dictionary<MarkxStr, StringBuilder>(ReferenceEqualityComparer.Instance);
+        var streams = new Dictionary<MarkxStr, FileStream>(ReferenceEqualityComparer.Instance);
+        FileStream? outStream = null;
         if (!string.IsNullOrEmpty(o.OutFile))
         {
-            outfd = new StringBuilder();
+            outStream = NewFileStream(o.OutFile);
+            OpenFileStream(outStream);
+            outfd = outStream.Text;
             if (o.MarkxList is null)
             {
                 o.MarkxList = new MarkxStr();
@@ -102,7 +109,7 @@ internal sealed partial class ReportRun
 
             o.MarkxList.OutFile = o.OutFile;
             fds[o.MarkxList] = outfd;
-            _fileOf[o.OutFile] = outfd;
+            streams[o.MarkxList] = outStream;
         }
 
         var entries = new List<MarkxStr>();
@@ -112,10 +119,9 @@ internal sealed partial class ReportRun
                 continue;
             if (!fds.ContainsKey(cur))
             {
-                if (_fileOf.ContainsKey(cur.OutFile))
-                    throw new NotSupportedException("Two outputs write to the same file name: the program opens it twice and the two streams overwrite each other (not modelled; refused).");
-                fds[cur] = new StringBuilder();
-                _fileOf[cur.OutFile] = fds[cur];
+                // the same name opened a second time: a stream of its own over the same file
+                streams[cur] = NewFileStream(cur.OutFile);
+                fds[cur] = streams[cur].Text;
             }
 
             entries.Add(cur);
@@ -126,11 +132,17 @@ internal sealed partial class ReportRun
         foreach (var e in entries)
         {
             e.CopyTo(o);
+            OpenFileStream(streams[e]);
             _cur = fds[e];
             PrintHeader1();
+            Flush();
             PrintHeader2(q);
+            Flush();
             if (o.StdOutput)
+            {
                 PrHist();
+                Flush();
+            }
         }
 
         save.CopyTo(o);
@@ -228,6 +240,7 @@ internal sealed partial class ReportRun
                 _cur = outfd;
                 PrintHeader4();
                 ShowAlign(nshow, o.MarkX);
+                Flush();
                 _cur = stdout;
             }
 
@@ -239,6 +252,7 @@ internal sealed partial class ReportRun
                 _cur = fds[e];
                 PrintHeader4();
                 ShowAlign(nshow, o.MarkX);
+                Flush();
             }
 
             save.CopyTo(o);
@@ -259,6 +273,10 @@ internal sealed partial class ReportRun
             PrintHeader4a(fd);
         }
 
+        // fflush(outfd) at the end of the query
+        _cur = outfd;
+        Flush();
+
         // print_header5: stdout, then every file
         _cur = stdout;
         PrintHeader5();
@@ -267,20 +285,19 @@ internal sealed partial class ReportRun
             e.CopyTo(o);
             _cur = fds[e];
             PrintHeader5();
+            CloseFileStream(streams[e]);
         }
 
         save.CopyTo(o);
         _cur = stdout;
-        foreach (var kv in _fileOf)
-            _files[kv.Key] = kv.Value.ToString();
+        foreach (var kv in AssembleFiles())
+            _files[kv.Key] = kv.Value;
     }
 
     // comp_lib9.c: the name of the library is cut at the first blank (the type of the library follows it)
     private string LibraryTitle => CStr.CutAt(_o.LibraryFile, ' ');
 
     private string MatrixLabel => _parameters[.._parameters.IndexOf(" matrix (", StringComparison.Ordinal)];
-
-    private readonly Dictionary<string, StringBuilder> _fileOf = new(StringComparer.Ordinal);
 
     private double DefaultECut() => _nt ? 2.0 : 10.0;
 
@@ -322,7 +339,7 @@ internal sealed partial class ReportRun
         {
             string t = Ctime(_req.UnixSeconds);
             Out("\n" + I(_queryCodes.Length) + " residues in 1 query   sequences\n");
-            Out(I(_eo.DbLength) + " residues in " + I(_eo.DbEntries) + " library sequences\n");
+            Out(FastaShuffleStatistics.DbResidues(_eo.DbLength, _eo.DbCarry, false) + " residues in " + I(_eo.DbEntries) + " library sequences\n");
             Out(" Tcomplib [" + VerStr + "] (1 proc in memory [0G])\n start: " + t + " done: " + t + "\n");
             Out(" Total Scan time: " + PadL("0.000", 6) + " Total Display time: " + PadL("0.000", 6) + "\n");
             Out("\nFunction used was SSEARCH [" + VerStr + "]\n");

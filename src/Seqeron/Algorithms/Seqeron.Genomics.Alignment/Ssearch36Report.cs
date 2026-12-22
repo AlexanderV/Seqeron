@@ -41,8 +41,8 @@ public static partial class Ssearch36Report
     }
 }
 
-/// <summary>The sequences the program read: title and residue text of every entry.</summary>
-internal sealed record Ssearch36Entry(string Title, string Residues, long LOff, string? ScanTitle = null);
+/// <summary>The sequences the program read: title and residue text of every entry; <paramref name="RawHeader"/> is the header line of a FASTA entry as the file holds it (with the <c>&gt;</c>, without the line end); <paramref name="LineLengths"/> are the lengths of the residue lines of a FASTA entry (without the line end) and <paramref name="TrailingNewline"/> tells whether the last of them ends with a line end (the reader cuts a long sequence at a partial line, see <c>ReportRun.ReadLongEntry</c>).</summary>
+internal sealed record Ssearch36Entry(string Title, string Residues, long LOff, string? ScanTitle = null, string? RawHeader = null, int[]? LineLengths = null, bool TrailingNewline = true);
 
 /// <summary>The report of one run.</summary>
 internal sealed partial class ReportRun
@@ -81,6 +81,13 @@ internal sealed partial class ReportRun
         _err.Append(_o.Warnings);
         WarnMissingMatrix();
         var query = Ssearch36Reader.ReadQuery(_req, _o);
+        if (!query.Residues.Any(static c => char.IsAsciiLetter(c) || c == '*' || c == '-'))
+        {
+            // the reader finds no residue (an empty entry, only digits or blanks, a star or a semicolon first with -n): the program stops here, before the library is opened
+            _err.Append("\n***[").Append(_req.Argv[0]).Append("] Query sequence length <= 0: ").Append(_o.QueryFile).Append("***\n");
+            return new Ssearch36Result(string.Empty, _err.ToString(), 1, _files);
+        }
+
         if (!query.Nucleotide)
             _err.Append(FastaUngappedKarlin.NonNegativeScoreMessage(BuildProteinOptions(_o, out _).Matrix!));
         var library = Ssearch36Reader.ReadLibrary(_req, _o, query.Nucleotide);

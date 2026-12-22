@@ -140,12 +140,68 @@ public class Ssearch36_Report_Tests
         Assert.DoesNotThrow(() => Run(Query, Library, "-m", "0", "-b", "=4"));
     }
 
+    // known answers measured from ssearch36 36.3.8i (B09 WP114o, rows R15-14f / R15-14l): -S keeps the case of the residues (the lower-case pair scores as X)
     [Test]
-    public void LowerCaseWithExtendedAlphabet_IsRefused_UpperCaseIsNot()
+    public void ExtendedAlphabet_S_LowerCaseLibraryResidues_ScoreAsTheUnknownResidue()
     {
-        Assert.Throws<NotSupportedException>(() => Run(Query, ">library\nMKVLAGGIVGLLLAEPSHSEQKLLtt\n", "-S"));
-        Assert.DoesNotThrow(() => Run(Query, Library, "-S"));
-        Assert.DoesNotThrow(() => Run(Query, ">library\nMKVLAGGIVGLLLAEPSHSEQKLLtt\n"));
+        Assert.That(Run(Query, ">library\nMKVLAGGIVGLLLAEPSHSEQKLLtt\n", "-S", "-m", "8").StdOut, Is.EqualTo("query\tlibrary\t85.71\t21\t3\t0\t1\t21\t1\t21\t6.4e-11\t43.0\n"));
+        Assert.That(Run(Query, Library, "-S", "-m", "8").StdOut, Is.EqualTo(Run(Query, Library, "-m", "8").StdOut), "upper-case data: -S changes nothing");
+    }
+
+    [Test]
+    public void ExtendedAlphabet_S_LowerCaseQueryResidues_LowerTheScore_WhileWithoutSTheyAreUpperCase()
+    {
+        const string lowerQuery = ">query\nmkvlaagiVGLLLAQPSHAEQ\n";
+        Assert.That(Run(lowerQuery, Library, "-S", "-m", "8").StdOut, Is.EqualTo("query\tlibrary\t85.71\t21\t3\t0\t1\t21\t1\t21\t7.2e-08\t32.8\n"));
+        Assert.That(Run(lowerQuery, Library, "-m", "8").StdOut, Is.EqualTo("query\tlibrary\t85.71\t21\t3\t0\t1\t21\t1\t21\t5.6e-11\t43.2\n"));
+    }
+
+    // two outputs that name one file: every `fopen` has its own 4096-byte buffer and its own file position (O_TRUNC), the buffers are written when they fill and at the end, the later write wins
+    [Test]
+    public void OutputFiles_TwoOutputsNamingOneFile_AreModelledAsTwoBufferedStreams()
+    {
+        var oneLarge = Run(Query, Library, "-m", "F8C f.txt", "-O", "f.txt");
+        Assert.That(oneLarge.OutputFiles["f.txt"], Does.StartWith("# ssearch36 -T 1 -m \"F8C f.txt\" -O f.txt query.fa library.fa\n# SSEARCH 36.3.8i Nov, 2022\n"));
+        var twoShort = Run(Query, Library, "-m", "F8C f.txt", "-m", "F8 f.txt");
+        string file = twoShort.OutputFiles["f.txt"];
+        Assert.That(file, Has.Length.EqualTo(404), "413 bytes with the program name /usr/bin/ssearch36 of the oracle runs (nine more characters in the header line)");
+        Assert.That(file, Does.StartWith("query\tlibrary\t85.71\t21\t3\t0\t1\t21\t1\t21\t5.6e-11\t43.2\n\0\0\0"));
+        Assert.That(file, Does.Contain("# Fields: query id, query length, subject id"));
+    }
+
+    // a library subset that starts behind the end of a sequence: its length is negative, the record is counted and not scored, the next sequence starts inside the previous one
+    [Test]
+    public void LibrarySubset_BehindTheEndOfASequence_CountsTheNegativeLength()
+    {
+        const string library = ">library\nMKVLAGGIVGLLLAEPSHSEQKLLTT\n>short\nMKVLAAG\n>third\nMKVLAGGIVGLLLAEPSHSEQKLLTTGGGG\n";
+        var argv = new List<string> { "ssearch36", "-T", "1", "-m", "9c", "-b", "5", "query.fa", "library.fa:10-" };
+        var r = Ssearch36Report.Run(new Ssearch36Request { Argv = argv, Files = new Dictionary<string, string> { ["query.fa"] = Query, ["library.fa"] = library }, Microseconds = 0 });
+        Assert.That(r.StdOut, Does.Contain("\n       36 residues in     3 sequences\n"));
+        Assert.That(r.StdOut, Does.Contain("\n36 residues in 3 library sequences\n"));
+        Assert.That(r.StdOut, Does.Contain(" statistics sampled from 2 (2) to 500 sequences\n"));
+        Assert.That(r.StdOut, Does.Contain("\nthird                                                        (  21)   69 29.3 1.3e-06\t0.833 1.000   69   12   10   21    1   21   10   21   10   30   0   0   0\t=12\n"));
+    }
+
+    // a query without a residue (an empty entry, digits only, a star first with -n): the program stops before it opens the library (measured: exit 1)
+    [TestCase("123 456\n", "-p")]
+    [TestCase("\n", "-p")]
+    [TestCase("*ACGTACGTACGTACGTACGTACGT\n", "-n")]
+    [TestCase(";ACGTACGTACGTACGTACGTACGT\n", "-n")]
+    public void QueryWithoutAResidue_StopsWithTheLengthMessage(string body, string type)
+    {
+        var argv = new List<string> { "ssearch36", "-T", "1", "-m", "8", type, "query.fa", "library.fa" };
+        var r = Ssearch36Report.Run(new Ssearch36Request { Argv = argv, Files = new Dictionary<string, string> { ["query.fa"] = ">q\n" + body, ["library.fa"] = Library }, Microseconds = 0 });
+        Assert.That(r.ExitCode, Is.EqualTo(1));
+        Assert.That(r.StdOut, Is.Empty);
+        Assert.That(r.StdErr, Is.EqualTo("\n***[ssearch36] Query sequence length <= 0: query.fa***\n"));
+    }
+
+    [Test]
+    public void LibrarySubset_WhoseFirstRecordsStartBeforeTheBuffer_IsRefused_BecauseTheProgramWritesBeforeIt()
+    {
+        const string library = ">short\nMKV\n>short2\nMKVLA\n>third\nMKVLAGGIVGLLLAEPSHSEQKLLTTGGGG\n";
+        var argv = new List<string> { "ssearch36", "-T", "1", "-m", "8", "query.fa", "library.fa:10-" };
+        Assert.Throws<NotSupportedException>(() => Ssearch36Report.Run(new Ssearch36Request { Argv = argv, Files = new Dictionary<string, string> { ["query.fa"] = Query, ["library.fa"] = library }, Microseconds = 0 }));
     }
 
     [Test]

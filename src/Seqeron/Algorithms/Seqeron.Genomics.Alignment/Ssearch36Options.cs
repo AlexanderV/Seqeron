@@ -33,6 +33,9 @@ internal sealed class Ssearch36Options
     public bool StdOutput = true;
     public bool NoHist = true;
     public bool Revcomp, ForwardOnly, ExtSq, RnaQuery, DnaQuery, ProteinQuery, UnknownType = true;
+
+    /// <summary>-U was given at some point: <c>nt[T]</c> is 'U' for the rest of the run, also when a later <c>-n</c> makes the query DNA again.</summary>
+    public bool RnaLetters;
     public long Sq0Off = 1, Sq1Off = 1;
     public int MaxN;                       // -N
     public int ZFlag = 1;
@@ -161,16 +164,19 @@ internal sealed class Ssearch36Options
                 ExtSq = true;
                 break;
             case 'n':
+                RnaQuery = false;
                 DnaQuery = true;
                 ProteinQuery = false;
                 UnknownType = false;
                 break;
             case 'p':
+                RnaQuery = false;
                 ProteinQuery = true;
                 DnaQuery = false;
                 UnknownType = false;
                 break;
             case 'U':
+                RnaLetters = true;
                 RnaQuery = true;
                 DnaQuery = false;
                 ProteinQuery = false;
