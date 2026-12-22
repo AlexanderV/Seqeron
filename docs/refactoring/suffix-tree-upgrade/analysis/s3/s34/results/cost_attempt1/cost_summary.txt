@@ -1,0 +1,52 @@
+array_loop_1e7: 3 fresh processes (cost_p1_ArrayLoop_AgainstFill_TheRuleOfTheOneLoop_dna_10m_txt_.txt, cost_p2_ArrayLoop_AgainstFill_TheRuleOfTheOneLoop_dna_10m_txt_.txt, cost_p3_ArrayLoop_AgainstFill_TheRuleOfTheOneLoop_dna_10m_txt_.txt)
+  fill_over_array_loop             median 1.0170  min 0.9360  max 1.0230   per process 0.9360 1.0170 1.0230
+  null_ratio                       median 0.9450  min 0.9400  max 1.0290   per process 1.0290 0.9400 0.9450
+  fill_s                           median 0.5730  min 0.5534  max 0.6096   per process 0.5730 0.6096 0.5534
+  array_loop_s                     median 0.5993  min 0.5411  max 0.6118   per process 0.6118 0.5993 0.5411
+  rounds                           median 7.0000  min 7.0000  max 7.0000   per process 7.0000 7.0000 7.0000
+  size                             ['1e7', '1e7', '1e7']
+  equal                            ['True', 'True', 'True']
+  array_loop_at_least_5_percent_faster ['False', 'False', 'False']
+  R7 (a): median Fill / array loop 1.017 (a separate array loop only if >= 1.05 at both sizes: no: one loop)
+array_loop_1e8: 3 fresh processes (cost_p1_ArrayLoop_AgainstFill_TheRuleOfTheOneLoop_dna_100m_txt_.txt, cost_p2_ArrayLoop_AgainstFill_TheRuleOfTheOneLoop_dna_100m_txt_.txt, cost_p3_ArrayLoop_AgainstFill_TheRuleOfTheOneLoop_dna_100m_txt_.txt)
+  fill_over_array_loop             median 0.9130  min 0.9090  max 0.9990   per process 0.9090 0.9130 0.9990
+  null_ratio                       median 1.0270  min 1.0070  max 1.1470   per process 1.1470 1.0270 1.0070
+  fill_s                           median 0.7376  min 0.6567  max 0.7620   per process 0.7620 0.7376 0.6567
+  array_loop_s                     median 0.8082  min 0.6574  max 0.8382   per process 0.8382 0.8082 0.6574
+  rounds                           median 7.0000  min 7.0000  max 7.0000   per process 7.0000 7.0000 7.0000
+  size                             ['1e8', '1e8', '1e8']
+  equal                            ['True', 'True', 'True']
+  array_loop_at_least_5_percent_faster ['False', 'False', 'False']
+  R7 (a): median Fill / array loop 0.913 (a separate array loop only if >= 1.05 at both sizes: no: one loop)
+rate_1e7: 3 fresh processes (cost_p1_Rate_AtLeast1_5M_At1e7_And0_8M_At1e8_dna_10m_txt_1_5d_.txt, cost_p2_Rate_AtLeast1_5M_At1e7_And0_8M_At1e8_dna_10m_txt_1_5d_.txt, cost_p3_Rate_AtLeast1_5M_At1e7_And0_8M_At1e8_dna_10m_txt_1_5d_.txt)
+  rate_msps                        median 3.1950  min 2.9790  max 3.9340   per process 3.9340 2.9790 3.1950
+  null_rate_msps                   median 3.1830  min 3.0000  max 3.9280   per process 3.9280 3.0000 3.1830
+  null_ratio                       median 1.0020  min 0.9930  max 1.0040   per process 1.0020 0.9930 1.0040
+  fill_int_msps                    median 3.1460  min 3.0210  max 3.9000   per process 3.9000 3.0210 3.1460
+  fill_over_sink                   median 1.0090  min 0.9860  max 1.0160   per process 1.0090 0.9860 1.0160
+  fill_counts_msps                 median 3.4480  min 3.1270  max 3.9950   per process 3.9950 3.1270 3.4480
+  interface_msps                   median 3.4630  min 3.0680  max 4.0500   per process 4.0500 3.0680 3.4630
+  interface_over_sink              median 0.9710  min 0.9230  max 0.9710   per process 0.9710 0.9710 0.9230
+  s3_0_reference_msps              median 5.1900  min 5.1900  max 5.1900   per process 5.1900 5.1900 5.1900
+  ratio_to_s3_0                    median 0.6160  min 0.5740  max 0.7580   per process 0.7580 0.5740 0.6160
+  hours_for_3e9                    median 0.2600  min 0.2100  max 0.2800   per process 0.2100 0.2800 0.2600
+  mean_ms                          median 99.3000  min 99.3000  max 99.3000   per process 99.3000 99.3000 99.3000
+  rounds                           median 7.0000  min 7.0000  max 7.0000   per process 7.0000 7.0000 7.0000
+  size                             ['1e7', '1e7', '1e7']
+  R4: median rate 3.195 M symbols/s (>= 1.5: MET)
+rate_1e8: 3 fresh processes (cost_p1_Rate_AtLeast1_5M_At1e7_And0_8M_At1e8_dna_100m_txt_0_8d_.txt, cost_p2_Rate_AtLeast1_5M_At1e7_And0_8M_At1e8_dna_100m_txt_0_8d_.txt, cost_p3_Rate_AtLeast1_5M_At1e7_And0_8M_At1e8_dna_100m_txt_0_8d_.txt)
+  rate_msps                        median 2.5410  min 2.4960  max 2.6730   per process 2.6730 2.4960 2.5410
+  null_rate_msps                   median 2.7980  min 2.7720  max 2.8010   per process 2.7980 2.7720 2.8010
+  null_ratio                       median 0.9070  min 0.9000  max 0.9550   per process 0.9550 0.9000 0.9070
+  fill_int_msps                    median 2.7150  min 2.7090  max 2.8620   per process 2.7150 2.7090 2.8620
+  fill_over_sink                   median 0.9210  min 0.8880  max 0.9840   per process 0.9840 0.9210 0.8880
+  fill_counts_msps                 median 2.8340  min 2.6390  max 2.8410   per process 2.8340 2.6390 2.8410
+  interface_msps                   median 2.8320  min 2.7150  max 2.8350   per process 2.8320 2.7150 2.8350
+  interface_over_sink              median 0.9190  min 0.8960  max 0.9440   per process 0.9440 0.9190 0.8960
+  s3_0_reference_msps              median 2.7900  min 2.7900  max 2.7900   per process 2.7900 2.7900 2.7900
+  ratio_to_s3_0                    median 0.9110  min 0.8950  max 0.9580   per process 0.9580 0.8950 0.9110
+  hours_for_3e9                    median 0.3300  min 0.3100  max 0.3300   per process 0.3100 0.3300 0.3300
+  mean_ms                          median 99.5000  min 99.5000  max 99.5000   per process 99.5000 99.5000 99.5000
+  rounds                           median 7.0000  min 7.0000  max 7.0000   per process 7.0000 7.0000 7.0000
+  size                             ['1e8', '1e8', '1e8']
+  R4: median rate 2.541 M symbols/s (>= 0.8: MET)

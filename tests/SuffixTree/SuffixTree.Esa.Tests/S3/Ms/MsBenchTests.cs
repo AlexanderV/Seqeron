@@ -103,6 +103,15 @@ public class MsBenchTests
                 Tally t = tallies.Of($"{tag}-{name}-against-{(locus ? "probe-locus-walk" : "production-link-walk")}");
                 t.Count(1, 1, (int)counters[0]);
                 if (counters[1] != 0) t.Differ($"{tag} {name}: {counters[1]} differences in {counters[0]} starts");
+
+                // the long views over the same index (every index is served by them): the same events
+                var longCounters = new long[2];
+                var longSink = new MsCompareSink(l, a, b, longCounters);
+                LongMsNavigator wide = MsNavigators.Long(index);
+                MsEngine.Run<LongMsNavigator, SpanQuery, MsCompareSink>(ref wide, new SpanQuery(query), ref longSink);
+                Tally tl = tallies.Of($"{tag}-{name}-long-views-against-{(locus ? "probe-locus-walk" : "production-link-walk")}");
+                tl.Count(1, 1, (int)longCounters[0]);
+                if (longCounters[1] != 0) tl.Differ($"{tag} {name}: the long views differ at {longCounters[1]} of {longCounters[0]} starts");
             }
         }
     }

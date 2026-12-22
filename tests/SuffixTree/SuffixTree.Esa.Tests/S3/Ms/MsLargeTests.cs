@@ -164,7 +164,8 @@ public class MsLargeTests : LargeFixtureBase
     {
         long n = MatchingStatistics.MaxHeapPyramidSymbols + 1;
         ClosedFormText f = new PowerOfA(n);
-        string path = WriteContainer("ms-limit", SparseSpec.For(f, 0, psi: true, rmq: false), []);
+        SparseSpec spec = SparseSpec.For(f, 0, psi: true, rmq: false);
+        string path = WriteContainer("ms-limit", spec, SparseContainer.EndPatches(f, SparseContainer.Plan(spec), 4096));
         using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header, Access = EsaAccessMode.Checked });
         var sink = new MsSumSink();
         NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchingStatistics.Stream(tree, "aaa", ref sink))!;
