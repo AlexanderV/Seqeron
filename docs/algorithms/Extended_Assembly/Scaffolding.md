@@ -288,7 +288,7 @@ Oracle: `tools/review/oracles/B10/sspace_links_oracle.py` (line-by-line transcri
 ### 5.7.1 Read pairs to links end to end (R1-WP27b, A2-6a)
 
 `BuildScaffoldLinksFromPairs(contigs, pairs, insertMean, insertSd, ..., placement = null, uniqueOnly = true)` places both mates of every
-`(read1, read2)` pair on the contigs with the Bowtie 2 placement model of `AlignRead` (end-to-end defaults, see Coverage_Calculation.md) and
+`(read1, read2)` pair on the contigs with the Bowtie 2 placement model of `AlignRead` (end-to-end defaults and, since R21b (F1520), Bowtie 2's own heuristic search as the default; `ReadPlacementOptions.Exhaustive` = the exhaustive model of earlier releases; see Coverage_Calculation.md) and
 passes the `ReadPairPlacement`s to `BuildScaffoldLinks` (all its parameters keep their meaning). SSPACE-Basic v2.0 maps each library with
 `bowtie -v $gaps -m 1 ... -f` and pairs only reads whose two mates both have an output line (`SSPACE_Basic.pl`, `readBowtieOneThread`);
 `-m 1` suppresses reads with more than one valid alignment, so a mate is used only when exactly one contig carries a valid alignment and
@@ -297,6 +297,7 @@ placement step (reference footprint `Position..ReferenceEnd`, mate bases on the 
 Deviation: the mapper is the repository's Bowtie 2 score model, not Bowtie 1 `-v`; for a zero-edit `ScoreMin` it is the same set of
 alignments (`ReadPlacementOptions.Bowtie1Exact`, R16-WP8: the real sspace 2.1.1 gives the same links and gaps on every frozen run with it; the default Bowtie 2 model
 placed 2 extra pairs on the first case, 44 links against SSPACE's 42, and differed on 69 of 80 runs; §5.11). Oracle `tools/review/oracles/B10/readpairs_oracle.py` (brute-force Hamming placement + `-m 1` + the SSPACE transcription): 34/34 cases identical.
+R21b (F1520, default flip): the default placement is the Bowtie 2 heuristic search, no longer the exhaustive model. On the 34 R1 corpus cases built with the brute-force Hamming model the links of 15 cases change (a mate with several mismatches that the real tool does not align, or whose second-best alignment it finds, is dropped or kept differently); `readpairs_links_real_oracle` holds the same 34 cases with the placements taken from the real bowtie2 2.5.2 on the multi-contig index (`tools/review/oracles/B10/bowtie2_default_flip_oracle.py links`: a mate is used when it aligns and has no `XS:i`), and the default equals it on 34/34; the old corpus stays as the explicit `placement = ReadPlacementOptions.Exhaustive` test (34/34). The SSPACE-faithful routes are unchanged: MCP `placement: "sspace"` (`PlaceReadPairsSspace`) and `"bowtie1-exact"` (`Bowtie1Exact`, exhaustive by construction). MCP `placement: "bowtie2"` is the heuristic default, `"bowtie2-exhaustive"` the old default.
 
 ### 5.4 Deviations and Assumptions
 

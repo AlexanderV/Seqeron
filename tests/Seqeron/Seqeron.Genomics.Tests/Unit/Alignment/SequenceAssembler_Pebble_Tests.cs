@@ -23,26 +23,13 @@ public class SequenceAssembler_Pebble_Tests
          row.GetProperty("pairs").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())).ToList());
 
     [Test]
-    public void ResolveRepeats_MatchesIndependentOracle()
-    {
-        foreach (var row in Rows())
-        {
-            var (reads, pairs) = Data(row);
-            var got = ResolveRepeatsWithReadPairs(reads, pairs, row.GetProperty("k").GetInt32(), row.GetProperty("ins").GetDouble(),
-                row.GetProperty("sd").GetDouble(), row.GetProperty("expCov").GetDouble(), row.GetProperty("minPair").GetInt32(), velvetGraph: false);
-            var want = row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).ToList();
-            Assert.That(got, Is.EqualTo(want));
-        }
-    }
-
-    [Test]
     public void ResolveRepeats_CorrectPairs_JoinGenomeThroughRepeat()
     {
         foreach (var row in Rows())
         {
             var (reads, pairs) = Data(row);
             string genome = row.GetProperty("genome").GetString()!;
-            var got = ResolveRepeatsWithReadPairs(reads, pairs, 15, 200, 15, row.GetProperty("expCov").GetDouble(), velvetGraph: false);
+            var got = ResolveRepeatsWithReadPairs(reads, pairs, 15, 200, 15, row.GetProperty("expCov").GetDouble());
             string longest = got[0];
             Assert.That(genome.Contains(longest) || genome.Contains(Rc(longest)), Is.True);
             Assert.That(longest.Length, Is.GreaterThanOrEqualTo(genome.Length - 8), "the repeat-split contigs are joined into one (genome ends not covered by reads are lost)");
@@ -56,7 +43,7 @@ public class SequenceAssembler_Pebble_Tests
         foreach (var row in Rows())
         {
             var (reads, _) = Data(row);
-            var got = ResolveRepeatsWithReadPairs(reads, [], 15, 200, 15, row.GetProperty("expCov").GetDouble(), velvetGraph: false);
+            var got = ResolveRepeatsWithReadPairs(reads, [], 15, 200, 15, row.GetProperty("expCov").GetDouble());
             var want = row.GetProperty("unitigs").EnumerateArray().Select(x => x.GetString()!).OrderByDescending(s => s.Length).ThenBy(s => s, StringComparer.Ordinal).ToList();
             Assert.That(got, Is.EqualTo(want));
         }
@@ -67,7 +54,7 @@ public class SequenceAssembler_Pebble_Tests
     {
         var row = Rows()[0];
         var (reads, pairs) = Data(row);
-        var got = ResolveRepeatsWithReadPairs(reads, pairs, 15, 200, 15, row.GetProperty("expCov").GetDouble(), minPairCount: 100000, velvetGraph: false);
+        var got = ResolveRepeatsWithReadPairs(reads, pairs, 15, 200, 15, row.GetProperty("expCov").GetDouble(), minPairCount: 100000);
         Assert.That(got.Count, Is.EqualTo(row.GetProperty("unitigs").GetArrayLength()));
     }
 

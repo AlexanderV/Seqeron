@@ -46,9 +46,9 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
     [TestCase(64, 31)]
     public void VelvethHashLength_MatchesRunC(int k, int expected) => Assert.That(SequenceAssembler.VelvethHashLength(k), Is.EqualTo(expected));
 
-    /// <summary>F950: velveth decrements an even hash length (run.c:172); the node graph with k-1 gives the real contigs (before: the k-mer route with the even k).</summary>
+    /// <summary>F950 / F1511 (default flipped in R21a): velveth decrements an even hash length (run.c:172); the default of AssembleDeBruijn (velvethHashLength true) uses the node graph with k-1 and gives the real contigs (before: the k-mer route with the even k).</summary>
     [Test]
-    public void EvenK_WithVelvethHashLength_EqualsRealVelvetg()
+    public void EvenK_DefaultHashLength_EqualsRealVelvetg()
     {
         var rows = Rows("even");
         Assert.That(rows, Has.Count.EqualTo(12));
@@ -56,7 +56,7 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
         {
             string mode = r.GetProperty("mode").GetString()!;
             var got = SequenceAssembler.AssembleDeBruijn(Strings(r.GetProperty("reads")), new SequenceAssembler.AssemblyParameters(KmerSize: r.GetProperty("k").GetInt32()), true,
-                coverageCutoff: mode == "cut2" ? 2 : 0, autoCoverageCutoff: mode == "auto", velvethHashLength: true);
+                coverageCutoff: mode == "cut2" ? 2 : 0, autoCoverageCutoff: mode == "auto");
             Assert.That(CanonSorted(got.Contigs), Is.EqualTo(CanonSorted(Strings(r.GetProperty("contigs")))), $"{r.GetProperty("name").GetString()} k={r.GetProperty("k").GetInt32()} {mode}");
         }
     }
@@ -223,11 +223,12 @@ public class SequenceAssembler_VelvetRemainder_R10WP16_Tests
     {
         var reads = new List<string> { new('A', 40) };
         Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 20, 5, velvetGraph: false, longReads: ["ACGT"]));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLongReads(reads, reads, 21, null));
+        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLongReads(reads, reads, 21, 5.0, velvetGraph: false), "the private-marker string model was retired (R21a)");
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, 5, longMultCutoff: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, 5, longCoverageCutoff: double.NaN));
-        // the older unitig-string model is unchanged by the new parameters
+        // the node-graph route is the default and takes -exp_cov auto
         Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLongReads(reads, reads, 21, 5.0));
+        Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLongReads(reads, reads, 21, null));
     }
 
     /// <summary>F956: -long_cov_cutoff removes nodes the long reads cover thinly and splices the long reads past them (removeNodeAndDenounceDubiousReads); the cut-off 0 keeps every node.</summary>

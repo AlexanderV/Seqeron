@@ -85,7 +85,7 @@ public class AssemblyDeBruijnFuzzTests
     // SequenceAssembler_AssembleDeBruijn_Tests (#region Double-stranded default).
     private static SequenceAssembler.AssemblyResult SingleStrand(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters)
-        => SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false); // BA3M k-mer-composition model
+        => SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false); // BA3M k-mer-composition model (k as given, not velveth's hash length)
 
     /// <summary>A fuzzed read of the given length over the DNA alphabet.</summary>
     private static string RandomRead(Random rng, int length)
@@ -573,16 +573,16 @@ public class AssemblyDeBruijnFuzzTests
             var prm = new SequenceAssembler.AssemblyParameters(KmerSize: k, MinContigLength: 1);
             double cutoff = rng.Next(3) == 0 ? 0 : rng.Next(1, 8) / 2.0;
 
-            var full = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false, removeBubbles: false);
-            var cleaned = SequenceAssembler.AssembleDeBruijn(reads, prm, both, rng.Next(2) == 0, rng.Next(0, 3 * k), cutoff, rng.Next(2) == 0);
-            var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, true);
+            var full = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false, removeBubbles: false, velvethHashLength: false);
+            var cleaned = SequenceAssembler.AssembleDeBruijn(reads, prm, both, rng.Next(2) == 0, rng.Next(0, 3 * k), cutoff, rng.Next(2) == 0, velvethHashLength: false);
+            var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, true, velvethHashLength: false);
 
             var allowed = new HashSet<string>(KmersOf(full.Contigs, k), StringComparer.Ordinal);
             if (both)
                 allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
             KmersOf(cleaned.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "cleaning never invents k-mers");
             KmersOf(again.Contigs, k).Should().OnlyContain(x => allowed.Contains(x));
-            SequenceAssembler.AssembleDeBruijn(reads, prm, both, true).Contigs.Should().Equal(again.Contigs, "deterministic");
+            SequenceAssembler.AssembleDeBruijn(reads, prm, both, true, velvethHashLength: false).Contigs.Should().Equal(again.Contigs, "deterministic");
         }
     }
 
@@ -783,11 +783,11 @@ public class AssemblyDeBruijnFuzzTests
             int gaps = rng.Next(0, 6);
             int length = rng.Next(0, 4) == 0 ? rng.Next(0, 30) : 100;
 
-            var raw = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false, removeBubbles: false);
+            var raw = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false, removeBubbles: false, velvethHashLength: false);
             // R10-WP2 (F812): the default is now Velvet's node graph (velvetNodeContigs), whose contigs may span a re-pointed arc and so contain k-mers no read has;
             // this property is the k-mer route's (explicit false), the node route has its own oracle (SequenceAssembler_VelvetNodeContigs_Tests).
-            var bubbles = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps, velvetNodeContigs: false);
-            var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps, velvetNodeContigs: false);
+            var bubbles = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps, velvetNodeContigs: false, velvethHashLength: false);
+            var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps, velvetNodeContigs: false, velvethHashLength: false);
             var allowed = new HashSet<string>(KmersOf(raw.Contigs, k), StringComparer.Ordinal);
             if (both)
                 allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
@@ -797,7 +797,7 @@ public class AssemblyDeBruijnFuzzTests
             if (length == 0)
             {
                 // nothing fits a zero-length branch: the result is the tip-clipped graph
-                var none = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, false);
+                var none = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, false, velvethHashLength: false);
                 bubbles.Contigs.Should().Equal(none.Contigs, "maxBubbleLength 0 merges nothing");
             }
         }

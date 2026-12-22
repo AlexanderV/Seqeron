@@ -143,6 +143,16 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
+    /// The k the assemblers run with when <c>velvethHashLength</c> is on (the default since R21a): <see cref="VelvethHashLength"/>(k), except that a requested k = 2 stays 2
+    /// (velveth would use 1, a graph of single letters that the (k-1)-mer node model cannot hold; k &lt; 2 is rejected as before).
+    /// </summary>
+    internal static int ApplyVelvethHashLength(int k)
+    {
+        int hashed = VelvethHashLength(k);
+        return hashed < 2 ? k : hashed;
+    }
+
+    /// <summary>
     /// The default assembly parameters: every member <c>null</c>, i.e. each assembler's own default
     /// (<see cref="AssemblyParameters.ResolveOlc"/>, <see cref="AssemblyParameters.ResolveStringGraph"/>,
     /// <see cref="AssemblyParameters.ResolveDeBruijn"/>).
@@ -345,7 +355,7 @@ public static partial class SequenceAssembler
     /// reference behaviour; arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are kept and the tip / cut-off stages act on the node graph. false = the earlier route
     /// that re-enters through the k-mer set (documented deviation): it loses those arcs and re-derives the nodes from k-mers, but it keeps the stretches of k-mers seen once at the end of
     /// a read, for which Velvet makes no node (F711), so a lone read still assembles to itself. Without the read-order graph both settings use the k-mer route.</para>
-    /// <para><b>Hash length.</b> <c>velveth</c> accepts any k but works with <see cref="VelvethHashLength"/>(k): a k above 31 is reduced to 31 and an even k is decremented (<c>run.c</c>: "Velvet can't work with even length k-mers ... We'll use k-1 instead"), so Velvet's node graph exists for every requested k. With <paramref name="velvethHashLength"/> = true (opt-in, default false = k exactly as given: the earlier behaviour, even k on the k-mer route) the requested k is replaced by that value before anything else runs, the default minimum contig length 2k − 1 included.</para>
+    /// <para><b>Hash length.</b> <c>velveth</c> accepts any k but works with <see cref="VelvethHashLength"/>(k): a k above 31 is reduced to 31 and an even k is decremented (<c>run.c</c>: "Velvet can't work with even length k-mers ... We'll use k-1 instead"), so Velvet's node graph exists for every requested k. With <paramref name="velvethHashLength"/> = true (default since R21a, as <c>velveth</c> always does) the requested k is replaced by that value before anything else runs, the default minimum contig length 2k − 1 included. false = k exactly as given (the earlier default: an even k on the k-mer route, k above 31 kept); the textbook k-mer-composition entry <see cref="AssembleDeBruijnFromKmerComposition"/>, the multi-k drivers and the unitig helpers always use k as given.</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -365,11 +375,11 @@ public static partial class SequenceAssembler
         bool explicitTourBus = true,
         bool readOrderNodeNumbering = true,
         bool velvetNodeContigs = true,
-        bool velvethHashLength = false)
+        bool velvethHashLength = true)
     {
         var resolved = parameters ?? DefaultParameters;
         if (velvethHashLength)
-            resolved = resolved with { KmerSize = VelvethHashLength(resolved.KmerSize ?? DeBruijnDefaultKmerSize) };
+            resolved = resolved with { KmerSize = ApplyVelvethHashLength(resolved.KmerSize ?? DeBruijnDefaultKmerSize) };
         var (k, minContigLength) = resolved.ResolveDeBruijn();
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegative(minTipLength);
@@ -472,7 +482,7 @@ public static partial class SequenceAssembler
         bool clipTips = false,
         bool removeBubbles = false)
         => AssembleDeBruijn(kmers, parameters, includeReverseComplement, clipTips, 0, 0, false, removeBubbles,
-            arcsFromReadAdjacencyOnly: false);
+            arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
 
     /// <summary>The k-mer de Bruijn graph: one edge (k-1)-prefix → (k-1)-suffix per distinct k-mer, in ordinal order.</summary>
     private static Dictionary<string, List<string>> BuildKmerGraph(IEnumerable<string> kmers)

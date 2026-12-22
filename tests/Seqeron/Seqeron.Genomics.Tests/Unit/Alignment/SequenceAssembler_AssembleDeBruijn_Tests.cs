@@ -162,13 +162,16 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     // sourced for the (k-1)-overlap graph (Rosalind BA3K/BA3M, Langmead, Velvet-cleaning oracle corpora generated on the
     // overlap graph), so they select arcsFromReadAdjacencyOnly: false explicitly; the read-arc default has its own oracle
     // tests (SequenceAssembler_ReadArcs_Tests, dbg_read_arcs_oracle.py).
+    // R21a (A23-11 a): the same holds for the hash length - the oracle values are for the k exactly as given (toy k = 3, 4, 6 ...), so the helper
+    // selects velvethHashLength: false; the velveth hash length default is pinned against the real binary (SequenceAssembler_VelvetRemainder_R10WP16_Tests,
+    // SequenceAssembler_DefaultFlips_R21a_Tests).
     private static SequenceAssembler.AssemblyResult DbgOverlap(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters = null, bool includeReverseComplement = true,
         bool clipTips = true, int minTipLength = 0, double coverageCutoff = 0, bool autoCoverageCutoff = false,
         bool removeBubbles = true, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3, bool explicitTourBus = true) =>
         SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips, minTipLength, coverageCutoff,
             autoCoverageCutoff, removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly: false,
-            explicitTourBus: explicitTourBus);
+            explicitTourBus: explicitTourBus, velvethHashLength: false);
 
     // The oracle values of the BA3K/BA3M tests below are for the single-strand textbook graph; AssembleDeBruijn is
     // double-stranded by default (Velvet, A2-4), so they select includeReverseComplement: false explicitly. The
