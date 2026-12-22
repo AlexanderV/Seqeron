@@ -26,6 +26,8 @@ CELLS = {
     'deep': ['FullyQualifiedName~MsChainLargeTests&Name~TheDeepStream'],
     'far': ['FullyQualifiedName~MsChainLargeTests&Name~TheFarStart'],
     'limit': ['FullyQualifiedName~MsLargeTests&Name~AboveTheStatedN'],
+    'locate': ['FullyQualifiedName~MsLargeTests&Name~Locate_AtTheTopRanks'],   # Locate over the top ranks of a container of 2^31 + 10 symbols (a hole with its ends), seconds
+    'rigdeep': ['FullyQualifiedName~MsLargeTests&Name~TheDeepStream'],   # the stream over the generated rig (the long navigator over generated sections) at 2^31 + 10, about 5 minutes in all
     'rmqscale': ['FullyQualifiedName~MsRmqWriterScaleTests'],   # the post-build writer over a copy of the container named by S34_CONTAINER (10^7 symbols: past the first flush of level 0), seconds
 }
 
