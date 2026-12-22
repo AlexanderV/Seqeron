@@ -23,6 +23,12 @@ internal sealed record PeriodicText(long N, long P, long K)
         return new string(c);
     }
 
+    /// <summary>Writes the infinite word from <paramref name="start"/> into <paramref name="into"/> (a chunk of a long query: no allocation).</summary>
+    internal void Fill(long start, Span<char> into)
+    {
+        for (int i = 0; i < into.Length; i++) into[i] = Inf(start + i);
+    }
+
     internal string Materialize() => Word(0, N);
 
     public override string ToString() => K < 0 ? $"a^{N}" : K == 1 && P == 2 ? $"(ab)^{N / 2}" : $"(a^{K} b)* n={N}";

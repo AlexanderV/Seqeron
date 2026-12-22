@@ -5,7 +5,7 @@ namespace SuffixTree.Esa.Tests.S3.Wide;
 /// <summary>
 /// S3.3, G2 and the registered row R3 (category <c>Large</c>, explicit): the 64-bit walk over the generated sections of <c>a^n</c>, <c>(ab)^m</c> and <c>(a^1000 b)*</c> at n = 2^31 + 10 and 2^32 + 10, against the closed forms
 /// of <see cref="PeriodicOracle"/> (themselves checked against the definitions at small n by <see cref="WideLargeSelfTests"/>): MEM (the count, the sums of the three fields, the first and the last 16 matches), the longest common
-/// substring (the length, the ends in the query, the count, the sum and the extremes of the text positions of each end), and the MUM sets of three queries as long as the text, fed in chunks of 2^20 symbols through a
+/// substring (the length, the ends in the query, the count, the sum and the extremes of the text positions of each end), and the MUM sets of two queries as long as the text, fed in chunks of 2^20 symbols through a
 /// <see cref="MatchStream"/> (a string unique in a periodic text is longer than n - period, more than a span holds). The text positions, the depths and the lengths are above 2^31 here.
 /// </summary>
 [TestFixture]
@@ -73,11 +73,13 @@ public class WideLargeTests : LargeFixtureBase
             var sink = new ListSink([]);
             long retained = 0;
             using MatchStream stream = MatchStream.CreateOver<EsaNode64, LongWideNavigator>(rig.Navigator, null, MatchKind.MaximalUnique, min, u, MatchOrder.TextPosition, Strand.Forward, null, 0);
+            var buffer = new char[Chunk];
             for (long from = 0; from < length; from += Chunk)
             {
                 int len = (int)Math.Min(Chunk, length - from);
-                string chunk = which == 1 ? t.Word(from, len) : ChunkOfLastChanged(t, from, len);
-                stream.Feed(chunk.AsSpan(), ref sink);
+                t.Fill(from, buffer.AsSpan(0, len));
+                if (which == 2 && from + len == t.N) buffer[len - 1] = 'c';
+                stream.Feed(buffer.AsSpan(0, len), ref sink);
                 retained = Math.Max(retained, stream.RetainedSymbols);
             }
 
@@ -88,12 +90,6 @@ public class WideLargeTests : LargeFixtureBase
         }
     }
 
-    private static string ChunkOfLastChanged(PeriodicText t, long from, int len)
-    {
-        string s = t.Word(from, len);
-        return from + len == t.N ? s[..^1] + "c" : s;
-    }
-
     [TestCase(TwoTo31 + 10)]
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mem(long n) => Mem(PeriodicText.APower(n));
@@ -102,6 +98,7 @@ public class WideLargeTests : LargeFixtureBase
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Lcs(long n) => Lcs(PeriodicText.APower(n));
 
+    [TestCase((1L << 26) + 10)]
     [TestCase(TwoTo31 + 10)]
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mum(long n) => Mum(PeriodicText.APower(n));
@@ -114,6 +111,7 @@ public class WideLargeTests : LargeFixtureBase
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Lcs(long n) => Lcs(PeriodicText.Ab(n));
 
+    [TestCase((1L << 26) + 10)]
     [TestCase(TwoTo31 + 10)]
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Mum(long n) => Mum(PeriodicText.Ab(n));
@@ -126,6 +124,7 @@ public class WideLargeTests : LargeFixtureBase
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs(long n) => Lcs(PeriodicText.AkB(n, 1000));
 
+    [TestCase((1L << 26) + 10)]
     [TestCase(TwoTo31 + 10)]
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mum(long n) => Mum(PeriodicText.AkB(n, 1000));
