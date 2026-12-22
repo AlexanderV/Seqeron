@@ -1250,7 +1250,7 @@ public partial class AnnotationTools
     #endregion
 
     // ================================================================
-    // MiRnaAnalyzer tools (14)
+    // MiRnaAnalyzer tools (40)
     // ================================================================
 
     #region MiRnaAnalyzer

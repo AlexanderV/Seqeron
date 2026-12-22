@@ -13,9 +13,9 @@ sources:
   - docs/algorithms/RnaStructure/RNA_Base_Pairing.md
   - docs/algorithms/Sequence_Composition/RNA_Complement.md
   - docs/Validation/reports/MIRNA-PAIR-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
 created: 2026-07-09
-updated: 2026-12-09
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -233,3 +233,5 @@ gap: `CanPair`/`IsWobblePair` did not honour the documented DNA-`T`→`U` contra
 and the canonical test was green-washed by silently omitting the `A-T` assertion. A private
 `NormalizeBase` was added so the predicates (and the MCP tools that delegate to them) treat T as U,
 with the tests rewritten to the sourced contract values.
+
+Note (B13 F51, 2026-12-21): the duplex loop term `DuplexLoopEnergy` delegates to `RnaSecondaryStructure.CalculateLoopEnergy` (bit-identical to the former kernel composition on 20 000 random fragments); no value change.

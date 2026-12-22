@@ -107,7 +107,7 @@ public class PhylogeneticsTools
 
     /// <summary>Parse a Newick tree and report a structural summary.</summary>
     [McpServerTool(Name = "parse_newick", Title = "Phylogenetics — Parse Newick", ReadOnly = true)]
-    [Description("Parse a Newick-format tree string and report a summary: canonical re-serialization (round-trip), taxa list, leaf count, depth, and total branch length. Trailing ';' is stripped; an optional root branch length is supported. Parser is lenient with malformed numbers.")]
+    [Description("Parse a Newick-format tree string and report a summary: canonical re-serialization (round-trip), taxa list, leaf count, depth, and total branch length. Trailing ';' is stripped; an optional root branch length is supported. Whitespace (space, tab, CR, LF) is accepted between tokens (multi-line trees parse) and single-quoted labels are read ('' = quote). Parser is lenient with malformed numbers.")]
     public static ParseNewickResult ParseNewick(
         [Description("Tree in Newick format.")] string newick)
     {
