@@ -71,8 +71,9 @@ m('V33', 'narrow Link: the last rank of the interval is the right border', NAV, 
 m('V34', 'narrow Link: a leaf has the depth of its suffix without the terminator', NAV, 'depth = _n - pos + 1;', 'depth = _n - pos;', nth=1, count=2)
 m('V36', 'narrow Link: the first l-index is read with the other last-child flag', NAV, 'int first = _child.FirstLIndex(left, last, lastChild);', 'int first = _child.FirstLIndex(left, last, !lastChild);')
 m('V37', 'narrow Link: the depth is the LCP value before the first l-index', NAV, 'depth = _lcp[first];', 'depth = _lcp[first - 1];')
-m('V40', 'narrow Link: the check of a damaged parent depth is dropped (a container whose pyramid is damaged is walked)', NAV, 'if (_mapped && (parentDepth >= t || (uint)left > (uint)_n)) throw Damaged();', 'if (_mapped && ((uint)left > (uint)_n)) throw Damaged();')
-m('V43', 'narrow Link: the check of the PSI values against the text length is dropped', NAV, 'if (_mapped && ((uint)a > (uint)_n || (uint)b > (uint)_n || b < a)) throw Damaged();', '')
+m('V40', 'narrow Link: the check of a damaged parent depth is dropped (a container whose pyramid is damaged is walked)', NAV, 'if (_mapped && (parentDepth >= t || (uint)left > (uint)_n)) throw Damaged();', 'if (_mapped && (parentDepth < 0 || (uint)left > (uint)_n)) throw Damaged();')
+m('V43', 'narrow Link: the check of the PSI pair against its order is dropped', NAV, 'if (_mapped && ((uint)a > (uint)_n || (uint)b > (uint)_n || b < a)) throw Damaged();', 'if (_mapped && ((uint)a > (uint)_n || (uint)b > (uint)_n)) throw Damaged();')
+m('V45', 'narrow Link: the check of the PSI values against the text length is dropped', NAV, 'if (_mapped && ((uint)a > (uint)_n || (uint)b > (uint)_n || b < a)) throw Damaged();', 'if (_mapped && b < a) throw Damaged();')
 
 # ---------------------------------------------------------------------------------------------------------------- the long views
 m('W10', 'long TextAt: the position n is a symbol (<= for <)', NAV, 'public int TextAt(long position) => (ulong)position < (ulong)_n ? _text.At(position) : -1;', 'public int TextAt(long position) => (ulong)position <= (ulong)_n ? _text.At(position) : -1;')
@@ -85,7 +86,7 @@ m('W24', 'long Link: the ranges are asked for the threshold plus one', NAV, '_ra
 m('W26', 'long Link: the parent depth is the smaller of the two borders', NAV, 'long parentDepth = Math.Max(leftValue, rightValue);', 'long parentDepth = Math.Min(leftValue, rightValue);')
 m('W28', 'long Link: the last rank of the interval is the right border', NAV, 'long last = right - 1;', 'long last = right;')
 m('W30', 'long Link: the first l-index is read with the other last-child flag', NAV, 'long first = _cells.First(left, last, lastChild);', 'long first = _cells.First(left, last, !lastChild);')
-m('W33', 'long Link: the check of the parent depth is dropped', NAV, 'if (_mapped && (parentDepth >= t || left < 0 || left > _n)) throw Damaged();', 'if (_mapped && (left < 0 || left > _n)) throw Damaged();')
+m('W33', 'long Link: the check of the parent depth is dropped', NAV, 'if (_mapped && (parentDepth >= t || left < 0 || left > _n)) throw Damaged();', 'if (_mapped && (parentDepth < 0 || left < 0 || left > _n)) throw Damaged();')
 m('W36', 'long navigator of an index: PSI is not verified', NAV, 'bool verify = index.IsMapped && pack.UsesPsi && index.NavigationSections().IsChecked;', 'bool verify = false;')
 
 # ---------------------------------------------------------------------------------------------------------------- the narrowings of the walk (every long that holds a position, a length, a depth, a rank or an offset)
@@ -174,7 +175,7 @@ m('L14', 'the message does not name the n', LIM, 'over a container of {Number(n)
 m('L16', 'the message does not name the remedy', LIM, 'Build the container with the RMQ section (EsaBuildOptions.IncludeRmq = true', 'Build the container with the section (')
 
 # ---------------------------------------------------------------------------------------------------------------- the post-build RMQ writer (EsaRmqWriter)
-m('R01', 'a container that has the section is given a second one', RMQ, 'if (sections.Exists(s => s.Kind == SesaFormat.KindRmq)) return 0;', 'if (false) return 0;')
+m('R01', 'a container that has the section is given a second one', RMQ, 'if (sections.Exists(s => s.Kind == SesaFormat.KindRmq)) return 0;', 'if (sections.Exists(s => s.Kind == SesaFormat.KindRmq + 1000)) return 0;')
 m('R02', 'the width of the positions that is refused is 5 for 4', RMQ, 'if (header.PosWidth != 4) throw', 'if (header.PosWidth != 5) throw')
 m('R03', 'a table of 62 sections is given a 63rd (> for >=)', RMQ, 'if (sections.Count >= SesaFormat.MaxSections) throw', 'if (sections.Count > SesaFormat.MaxSections) throw')
 m('R04', 'a container with more LCP entries than rows is accepted', RMQ, 'if (lcp.Count != rows) throw', 'if (lcp.Count < rows) throw')
