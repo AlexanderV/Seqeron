@@ -29,6 +29,7 @@ CELLS = {
 
 
 EDGE = {'edge-mem': ['Mem'], 'edge-mem32': ['Mem_AtTwoToThe32_TheOffsetInsideTheLongEdgeThatA32BitNarrowingTurnsIntoAnotherSymbol'], 'edge-mum': ['Mum'], 'edge-anchors': ['Anchors'], 'edge-lcs': ['Lcs'], 'edge': ['Mem', 'Mum', 'Anchors', 'Lcs']}
+FAR = {'far-mem': ['Mem'], 'far-mum': ['Mum'], 'far-al': ['AnchorsAndLcs'], 'far-stream': ['Stream_EveryKind'], 'far': ['Mem', 'Mum', 'AnchorsAndLcs', 'Stream_EveryKind']}   # a tiny real index and a query of 2^31 + 11 symbols whose one match is far from the start
 GEN = ['APowKB&FullyQualifiedName~_Lcs', 'APowKB&FullyQualifiedName~_Mem', 'APowKB&FullyQualifiedName~_Anchors']   # the generated readers of (a^1000 b)*: the cells of seconds, over the long navigator of the index itself
 
 
@@ -40,6 +41,8 @@ def stage3(cells):
             out.append('FullyQualifiedName~SuffixTree.Esa.Tests.S3.Wide.WideLimitTests')
         elif part in EDGE:
             out.extend('FullyQualifiedName~WideLongEdgeLargeTests&Name=' + n for n in EDGE[part])
+        elif part in FAR:
+            out.extend('FullyQualifiedName~WideFarQueryLargeTests&Name=' + n for n in FAR[part])
         elif part == 'gen':
             out.extend('FullyQualifiedName~WideLargeTests&FullyQualifiedName~' + g for g in GEN)
         else:
