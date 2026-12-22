@@ -1,3 +1,4 @@
+using SuffixTree.Esa.Tests.External;
 using SuffixTree.Esa.Tests.S3.Strands;
 using SuffixTree.Esa.Tests.S3.Wide;
 
@@ -60,7 +61,24 @@ internal static class MsRun
     internal static EsaSuffixTree Memory(string text) => EsaSuffixTree.Build(text);
 
     /// <summary>The same text through a container written and opened by the long entry (null for a text that a container cannot hold: a code unit above 255).</summary>
-    internal static EsaSuffixTree? Container(string text) => StrandSupport.Container(text);
+    internal static EsaSuffixTree? Container(string text)
+    {
+        if (!SesaTestFile.IsByteText(text)) return null;
+        // three kinds by the length of the text: the container read through the inverse suffix array that the pack builds below 2^25 symbols (the policy of the product for every text of these tests),
+        // PSI read in place and verified against the suffix array (the path that a container of 2^25 symbols or more takes: NavigationInPlaceFrom 0 forces it), and PSI in place with the RMQ section beside it
+        int kind = text.Length % 3;
+        if (kind == 0) return StrandSupport.Container(text);
+        string path = Path.Combine(Path.GetTempPath(), "ms-ct-" + Guid.NewGuid().ToString("N") + ".sesa");
+        File.WriteAllBytes(path, SesaTestFile.Image(LcpChildCase.Of(text), psi: true, rmq: kind == 2));
+        try
+        {
+            return SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header, Access = EsaAccessMode.Checked, NavigationInPlaceFrom = 0 });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 
     /// <summary>True when the instantiation applies to the index: the 32-bit loop serves only an index that the 32-bit forms hold.</summary>
     internal static bool Applies(EsaSuffixTree tree, MsVariant v) => v != MsVariant.Narrow || MsNavigators.UsesNarrow(tree.Index);

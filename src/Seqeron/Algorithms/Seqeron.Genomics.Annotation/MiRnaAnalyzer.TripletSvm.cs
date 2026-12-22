@@ -103,7 +103,7 @@ public static partial class MiRnaAnalyzer
     /// its two arm neighbours (arm ends padded with unpaired) give the index nucleotide × 8 + bits; counts
     /// are normalised to sum 1.
     /// </summary>
-    /// <returns>The features, or <c>null</c> when the structure is not a single arm pair or has non-ACGU characters.</returns>
+    /// <returns>The features, or <c>null</c> when the structure is not a single arm pair or has non-ACGU characters, or when the sequence and dot-bracket lengths differ.</returns>
     public static double[]? ComputeTripletFeatures(string sequence, string dotBracket)
     {
         ArgumentNullException.ThrowIfNull(sequence);

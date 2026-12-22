@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L753",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L754",
   "description": "Free energy of the single degree-2 loop closed by a base pair, by positions.",
   "inputSchema": {
     "type": "object",
