@@ -17,6 +17,13 @@ public static partial class MotifFinder
     public static class BucherPromoterMatrices
     {
         /// <summary>TATA box, JASPAR POL012.1 (389 sites, 15 columns; TSS −39…−23 to −25…−9).</summary>
+        /// <remarks>
+        /// The column at index 6 (EPD position 3) sums to 379, not 389: JASPAR POL012.1 has G = 10 there, whereas
+        /// EPD (Bucher 1990 Table 3) and TRANSFAC M00252 have G = 20. This is a JASPAR transcription error; the matrix
+        /// is kept exactly as JASPAR distributes it because the background-FPR / p-value scans built on it are locked
+        /// against Biopython with the JASPAR counts. The corrected counts are in
+        /// <see cref="BucherNativeMatrices.TataBox"/>.
+        /// </remarks>
         public static PromoterElementMatrix TataBox { get; } = new(
             "TATA Box", "POL012.1", orientationIndependent: false, new double[,]
             {

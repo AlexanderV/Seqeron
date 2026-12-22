@@ -286,8 +286,9 @@ public static class KmerAnalyzer
     /// Runs the class's single counting loop on one upper-cased copy of the span: one O(L) copy plus one string per
     /// distinct k-mer (the loop looks windows up by span). The contract is <see cref="CountKmers(string, int)"/>'s:
     /// empty input yields an empty dictionary for any k, and k ≤ 0 throws only for non-empty input. (Core's
-    /// <c>SequenceExtensions.CountKmersSpan</c> throws for k ≤ 0 even on an empty span and allocates a string per
-    /// window; this method no longer delegates to it.)
+    /// <c>SequenceExtensions.CountKmersSpan</c> throws for k ≤ 0 even on an empty span; since B01 F20 it runs the
+    /// same span-lookup loop, one string per distinct k-mer, with the same ASCII-only fold and first-occurrence key
+    /// order. This method does not delegate to it so that both entry points share this class's contract.)
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="k"/> ≤ 0 and the span is non-empty.</exception>
     public static Dictionary<string, int> CountKmersSpan(ReadOnlySpan<char> sequence, int k)

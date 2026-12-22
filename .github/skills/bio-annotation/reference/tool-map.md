@@ -92,7 +92,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `shared_motifs_significance` | X | Shared k-mers with RSAT ms_P/ms_E/ms_sig significance; degenerate words (-oneN/-onedeg) | `MotifFinder.FindSharedMotifs` (RSAT overloads) |
 | `find_regulatory_elements` | X | Built-in regulatory motif scan | `MotifFinder.FindRegulatoryElements` |
 | `find_regulatory_elements_both_strands` | X | Regulatory scan with strand; orientation-independent elements on both strands | `MotifFinder.FindRegulatoryElements(seq, bothStrands)` |
-| `find_promoter_elements_by_matrix` | X | Bucher/JASPAR TATA, Inr, CCAAT, GC-box weight matrices at a background FPR | `MotifFinder.FindPromoterElementsByMatrix` |
+| `find_promoter_elements_by_matrix` | X | Bucher (1990) TATA, Inr/cap, CCAAT, GC-box weight matrices: `cutoff: "fpr"` (default) = JASPAR log2-odds at a background FPR; `cutoff: "native"` = Bucher's own EPD weights and optimised cut-offs (optional `transcriptionStartSite` keeps EPD preferred-region hits) | `MotifFinder.FindPromoterElementsByMatrix` / `MotifFinder.FindPromoterElementsByNativeCutoff` |
 | `find_sigma70_promoters` | X | Bacterial σ70 −35/−10 consensus pairing (TTGACA/TATAAT, spacer 15–21; Harley & Reynolds 1987) | `MotifFinder.FindSigma70Promoters` |
 | `predict_sigma70_promoters` | X | σ70 promoter ΔG + transcription rate per TSS (Promoter Calculator v1.0, La Fleur 2022) | `MotifFinder.PredictSigma70Promoters` |
 | `generate_consensus` | X | IUPAC consensus from aligned seqs (inclusionThreshold, default 0.25) | `MotifFinder.GenerateConsensus` |
