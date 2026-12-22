@@ -1305,14 +1305,23 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_degenerate_motif", Title = "Motifs — Degenerate (IUPAC)", ReadOnly = true)]
-    [Description("Motif search with IUPAC ambiguity codes (N, R, Y, S, W, K, M, B, D, H, V).")]
+    [Description("Motif search with IUPAC ambiguity codes (N, R, Y, S, W, K, M, B, D, H, V) in the motif. The sequence may carry IUPAC codes too (case-insensitive) but is matched literally, as Biopython Bio.SeqUtils.nt_search: a sequence N or other ambiguity code matches no motif position, not even a motif N.")]
     public static FindDegenerateMotifResult FindDegenerateMotif(
-        [Description("DNA sequence.")] string sequence,
+        [Description("DNA sequence: A/C/G/T plus IUPAC ambiguity codes (case-insensitive); ambiguity codes in the sequence never match.")] string sequence,
         [Description("IUPAC motif pattern.")] string motif)
     {
-        var dna = RequireDna(sequence, nameof(sequence));
+        // Review 2026-09 register R11 (B05): the sequence is no longer forced through the ACGT-only
+        // DnaSequence, so an N-containing contig is scanned instead of rejected. Pure-ACGT input takes the
+        // same ScanDegenerate path over the same upper-cased string as before (identical output); a
+        // character outside the 15 IUPAC DNA codes is still rejected, with its symbol and position.
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        int bad = sequence.AsSpan().IndexOfInvalidIupacDna();
+        if (bad >= 0)
+            throw new ArgumentException(
+                $"Invalid IUPAC DNA symbol '{sequence[bad]}' at position {bad}", nameof(sequence));
         var items = global::Seqeron.Genomics.Analysis.MotifFinder
-            .FindDegenerateMotif(dna, motif ?? string.Empty)
+            .FindDegenerateMotif(sequence, motif ?? string.Empty, CancellationToken.None)
             .Select(m => new MotifMatchItem(m.Position, m.MatchedSequence, m.Pattern, m.Score))
             .ToArray();
         return new FindDegenerateMotifResult(items);
