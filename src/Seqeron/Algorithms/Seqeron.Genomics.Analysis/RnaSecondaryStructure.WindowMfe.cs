@@ -92,7 +92,7 @@ public static partial class RnaSecondaryStructure
                 int len = w.Length;
                 string seq = w.Sequence;
                 if (len < _minLoopSize + 2)
-                    return new MfeStructure(seq, new string('.', len), new List<(int, int)>(), 0.0);
+                    return OpenChain(seq);
 
                 int last = _ls + len - 1;
                 double saved = _wInt![last];
@@ -168,6 +168,8 @@ public static partial class RnaSecondaryStructure
         int maxW = Math.Min(maxWindow, total);
         if (minWindow > maxW) yield break;
 
+        // Any step >= total yields only start 0; bounding it keeps start + step within int.
+        step = Math.Min(step, total);
         byte[] all = TurnerModel.Encode(seq);
         int side = Math.Min(total, Math.Max(2 * maxW, WindowMfe_ChunkSide));
 
@@ -244,15 +246,7 @@ public static partial class RnaSecondaryStructure
     private static double WindowEnergy(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] wInt,
         int lo, int last)
     {
-        double best = last > lo ? wInt[last - 1] : 0.0;
-        for (int i = lo; i + minLoopSize + 1 <= last; i++)
-        {
-            double vij = vBuf[i * n + last];
-            if (vij >= Dp_INF) continue;
-            double total = (i > lo ? wInt[i - 1] : 0.0) + vij + m.ExteriorStem(s, i, last, lo, last);
-            if (total < best) best = total;
-        }
-        return best;
+        return ExteriorValue(m, s, n, minLoopSize, vBuf, wInt, lo, last, last);
     }
 
     // True when the banded fill (which treats positions ≥ 2 as having two 5′ neighbours) evaluates the special GU-closure

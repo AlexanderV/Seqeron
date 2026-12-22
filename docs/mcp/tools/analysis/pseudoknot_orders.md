@@ -33,7 +33,7 @@ minimises the number of layers (e.g. pairs (0,4),(1,12),(2,6),(3,10),(8,13),(9,1
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1927](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1927)
+- Source: [RnaSecondaryStructure.cs#L1991](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1991)
 
 ## Input Schema
 
