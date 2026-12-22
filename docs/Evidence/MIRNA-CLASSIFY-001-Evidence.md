@@ -42,6 +42,32 @@ Note: Ng & Mishra 2007 (Bioinformatics 23:1321) is a different tool (miR-abela);
 
 Structures/MFE of the oracle hairpins and the independent re-derivation of the features/p-value (port of the Perl, numpy RNG).
 
+## Additional sources (B13 review F23, F24, F26, F42, F48, F49)
+
+Details, numbers and test names: `docs/Validation/review-2026-09/B13.md` (F23-F26, F42, F48, F49) and `docs/Validation/review-2026-09/B13-source-search/micropred.md`.
+
+### Dinucleotide shuffle (F23): squid 1.9g `shuffle.c` `StrDPShuffle`, uShuffle 1.1.2 `ushuffle.c` `shuffle2`
+- squid `StrDPShuffle` (randfold's shuffle; github.com/eb00/randfold `src/squid-1.9g`, Altschul-Erickson with unbounded last-edge rejection loop) and uShuffle (Jiang M, Anderson J, Gillespie J, Mayne M. 2008. BMC Bioinformatics 9:192; PyPI sdist, Wilson random arborescence) sample the same uniform distribution over sequences with the input's dinucleotide counts.
+- `DinucleotideShuffle` = uShuffle `shuffle2`. Oracle: `ushuffle.c` compiled with a replaying `randfunc`, 2000/2000 identical strings (8 inputs x 250 seeds); uniformity chi-square 596.5 (p 0.66) over the 612 valid sequences of ACGUGUCAGGAUCC, 540 of AAUAAGAUAGUCA (p 0.62). Tests CL17-CL19.
+
+### Logistic ridge training (F24): Hastie, Tibshirani, Friedman, Elements of Statistical Learning section 4.4.1; scikit-learn 1.9.1
+- ESL section 4.4.1: logistic regression fitted by Newton-Raphson / IRLS; the penalised objective is max (1/n) loglik - (lambda/2)||b||^2 with the intercept unpenalised (`FitRidgeLogisticRegression`).
+- Oracle: scikit-learn 1.9.1 `LogisticRegression(C=1/(1e-3*45), newton-cg, tol 1e-14)` on the same rows: bias -4.278229873240855 vs C# -4.278229873244336, weights equal to < 4e-12; held-out (last 20) accuracy 0.90, AUC 0.984375 (`roc_auc_score`). Tests CL15, CL16, CL9.
+
+### Randfold test (F26): Bonnet E, Wuyts J, Rouze P, Van de Peer Y. 2004. Bioinformatics 20:2911
+- `randfold.c` (eb00/randfold): proba = (ct_eq + ct_less)/(rand_num + 1), equality with |delta| <= 1e-7. `CalculateRandfoldPValue` reproduces it; Python transcription of randfold.c on the same shuffles: 20 of 199 => 0.105 (ViennaRNA 2.8 folds of the same shuffles 22 => 0.115); hsa-mir-21 / hsa-let-7a-1 N 99 => 0.01 (Vienna 0.01). Tests CL20.
+
+### Zhang BH, Pan XP, Cox SB, Cobb GP, Anderson TA. 2006. Cell Mol Life Sci 63:246-254 (MFEI)
+- MFEI = (MFE/length x 100)/GC%, undefined for length 0 or GC% 0; real pre-miRNAs MFEI >= 0.85 (criterion in `AssessHairpinByMfe`). F48: `CalculateMfeIndex` now validates length > 0, GC% in (0,100], finite free energy.
+
+### Triplet-SVM (F42): Xue C, Li F, He T, Liu GP, Li Y, Zhang X. 2005. BMC Bioinformatics 6:310
+- Package `triplet-svm-classifier060304` (readme 2006-03-04) bundled in `PeterScott/mirna-prediction-nodejs` (raw.githubusercontent.com): model `models/trainset_hsa163_cds168_unite.txt.model` (libsvm C-SVC RBF, gamma 16, rho 2.74269, 141 SV, SHA-256 c4f2825c...07f7), Perl scripts 1-4, 40 shipped examples.
+- Oracle: libsvm 3.36 reproduces shipped `predict_result.txt` 40/40; 300 random ViennaRNA 2.8 folds x min arm 22/12/6 = 981 coded candidates, 0 differences against the C# port (decision value < 1e-6); the 40 shipped examples: 37 positive / 3 negative. Tests TS1-TS6 (`MiRnaAnalyzer_TripletSvm_Tests`). Licence not stated by package/mirror; only numeric parameters bundled (owner may veto).
+
+### microPred (F49, Batuwita & Palade 2009, Bioinformatics 25:989): not implemented, owner decision
+- Retrieved from jrgreen7/SMIRP (text only, nothing executed): README, `progs/microPred.pl`, `progs/melt.pl`, `SVM/best-smote.model` (libsvm RBF, 908 SV, 21 features), `SVM/range`, `progs/miPred/RNAspectral.exe` (closed binary, `strings` only). F49 (round 3): no source for dF ("SecEigen", second Laplacian eigenvalue of the tree graph), dS needs UNAfold Turner 1999 enthalpies (library has free-energy tables only), the other features were trained on ViennaRNA 1.6.4 / Turner 1999, and the shipped pipeline drops feature 21.
+- Deep search 2026-12-21 (`docs/Validation/review-2026-09/B13-source-search/micropred.md`) changed the status to partly obtainable: SMIRP `progs/HuntMi/{data,results}` ships oracle feature tables for 1973 hairpins; a reverse-engineered tree graph reproduces dF for 1934/1973 (98.0 %); dS needs a port of the UNAfold DH tables (GPL, licence owner decision); ViennaRNA 2.8 with Turner 1999 matches RNAfold structures for 636/691 (92 %). A faithful port is a multi-day, cross-batch (B12 fold engine) project and was left to the owner (B13.md F49 / Leftovers). No code, no test.
+
 ## Test datasets
 
 1. Oracle forest: 60 trees, 560 rows, 4 exact 30:30 ties, 160 rows with features equal to split points (MiPredOracleData.cs).
