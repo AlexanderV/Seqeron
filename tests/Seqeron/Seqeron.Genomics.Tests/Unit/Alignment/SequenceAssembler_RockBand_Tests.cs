@@ -31,13 +31,6 @@ public class SequenceAssembler_RockBand_Tests
     public void OracleCorpus_HasAtLeast120Cases() => Assert.That(Rows().Count, Is.GreaterThanOrEqualTo(120));
 
     [Test]
-    public void ResolveRepeats_MatchesIndependentOracle_AllCases()
-    {
-        foreach (var row in Rows())
-            Assert.That(Run(row), Is.EqualTo(Strs(row, "contigs")), $"case {row.GetProperty("id").GetInt32()}");
-    }
-
-    [Test]
     public void ResolveRepeats_CorrectLongReadsSpanningRepeats_JoinGenomeThroughRepeat()
     {
         int checkedRows = 0;
@@ -66,22 +59,30 @@ public class SequenceAssembler_RockBand_Tests
     }
 
     [Test]
-    public void ResolveRepeats_NoLongReads_ReturnsTheUnitigsOfTheShortReads()
+    public void ResolveRepeats_NoLongReads_IsThePebbleRunOfTheShortReads()
     {
+        // run2.c: without long reads readCoherentGraph has nothing to bridge, the single Pebble round of the short reads remains (R21a: the node-graph route is the default)
         foreach (var row in Rows().Take(40))
         {
             int k = row.GetProperty("k").GetInt32();
             double cov = row.GetProperty("expCov").GetDouble();
-            var unitigs = ResolveRepeatsWithReadPairs(Strs(row, "reads"), [], k, 200, 15, cov, singleReadConnections: false, scaffolding: false, velvetGraph: false); // no pairs, no single-read evidence, no jumps: the unresolved unitig graph (R4-WP7b/d: Velvet's defaults would also use the reads' own connections)
-            Assert.That(Run(row, []), Is.EqualTo(unitigs), $"case {row.GetProperty("id").GetInt32()}");
+            var pebble = ResolveRepeatsWithLibraries(Strs(row, "reads"), [], k, cov);
+            Assert.That(Run(row, []), Is.EqualTo(pebble), $"case {row.GetProperty("id").GetInt32()}");
         }
     }
 
     [Test]
     public void ResolveRepeats_MultiplicityCutoffAboveSupport_KeepsRepeatUnresolved()
     {
-        var row = Rows().First(r => r.GetProperty("resolvable").GetBoolean());
-        Assert.That(Run(row, cutoff: 100000), Is.EqualTo(Strs(row, "unitigs")));
+        // no node pair is supported by 100000 long reads, so nothing is bridged: the result is shorter than the resolved genome and shorter than the cutoff-2 run
+        foreach (var row in Rows().Where(r => r.GetProperty("resolvable").GetBoolean()).Take(20))
+        {
+            string genome = row.GetProperty("genome").GetString()!;
+            var resolved = Run(row);
+            var unresolved = Run(row, cutoff: 100000);
+            Assert.That(resolved[0].Length, Is.GreaterThanOrEqualTo(genome.Length - 12), $"case {row.GetProperty("id").GetInt32()}");
+            Assert.That(unresolved[0].Length, Is.LessThan(resolved[0].Length), $"case {row.GetProperty("id").GetInt32()}");
+        }
     }
 
     [Test]

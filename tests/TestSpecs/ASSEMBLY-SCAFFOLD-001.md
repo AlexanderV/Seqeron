@@ -355,3 +355,7 @@ Oracles: `tools/review/oracles/B10/sspace_features_real_oracle.py` (kinds ext, g
 
 `SequenceAssembler_AbyssPathOverlapReal_Tests` (oracle `tools/review/oracles/B10/abyss_pathoverlap_real_oracle.py`, frozen `abyss_pathoverlap_real_oracle.jsonl.gz` through `OracleData`; real `/usr/lib/abyss/PathOverlap` 2.3.7): `Overlap_EqualsRealBinary` (240 rows), `Assemble_EqualsRealBinary` (240), `AssembleStrandSpecific_EqualsRealBinary` (240), `Trim_EqualsRealBinary` (240: written paths in order, the `-r` repeat contigs; all four compare the `-g` ADJ graph too), `Corpus_ExercisesMergedAndTrimmedPaths` (>= 100 merged-path rows and >= 100 rows with repeat contigs), `NonWalkPath_AbortsLikeTheRealBinary_AndInvalidInputIsRejected`.
 MCP: `AssemblyToolsR20cTests.AbyssPathOverlap_Trim_DelegatesToTheLibrary`; `ToolRegistrationContractTests` lists `abyss_path_overlap`.
+
+## R21b tests (F1520): placement default
+
+`SequenceAssembler_ReadPairLinks_Tests.BuildScaffoldLinksFromPairs_DefaultPlacement_MatchesRealBowtie2PlacementAndSspaceOracle` (corpus `readpairs_links_real_oracle.jsonl.gz`, 34 cases, real bowtie2 2.5.2 placements) and `BuildScaffoldLinksFromPairs_ExhaustiveModel_MatchesPlacementAndSspaceOracle` (the R1-WP27b Hamming corpus with `placement: ReadPlacementOptions.Exhaustive`); MCP `AssemblyToolsR21bTests.PlaceReadPairsAndScaffoldLinks_DefaultIsHeuristic_ExhaustiveIsExplicit`. Details: `tests/TestSpecs/ASSEMBLY-COVER-001.md` (R21b), `docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md` (R21b addendum).

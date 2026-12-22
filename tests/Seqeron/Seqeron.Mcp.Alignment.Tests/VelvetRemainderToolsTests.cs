@@ -43,8 +43,9 @@ public class VelvetRemainderToolsTests
         var core = SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, 21, null, cleanGraph: true, velvetGraph: true, autoCoverageCutoff: true);
         Assert.That(tool.Contigs, Is.EqualTo(core));
         Assert.That(tool.ContigCount, Is.GreaterThan(0));
-        // the older model needs a number
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 21, null, shorts));
+        // R21a: the node graph is the default, -exp_cov auto needs no flag; the retired string model throws
+        Assert.DoesNotThrow(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 21, null, shorts));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 21, 5.0, shorts, velvetNodeGraph: false));
     }
 
     [Test]
