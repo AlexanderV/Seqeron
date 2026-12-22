@@ -116,6 +116,7 @@
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.GetHashCode() : System.Int32 virtual
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.ToString() : System.String virtual
 [SuffixTree.Esa] M SuffixTree.Esa.EsaIndexBuilder.Build(SuffixTree.Esa.IIndexInput input, System.String target, SuffixTree.Esa.EsaBuildOptions options = null, System.IProgress`1[SuffixTree.Esa.EsaBuildProgress] progress = null, System.Threading.CancellationToken cancellation = null) : SuffixTree.Esa.EsaBuildResult static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaRmqWriter.AddRmqSection(System.String path, System.Boolean fsync = True, System.Threading.CancellationToken cancellation = null) : System.Int64 static
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.EnumerateOccurrences(System.String pattern) : System.Collections.Generic.IEnumerable`1[System.Int64]
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Locate(System.ReadOnlySpan`1[System.Char] pattern, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongCount(System.ReadOnlySpan`1[System.Char] pattern) : System.Int64
@@ -302,6 +303,7 @@
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildSeconds : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaChildCodec : enum
 [SuffixTree.Esa] T SuffixTree.Esa.EsaIndexBuilder : class static
+[SuffixTree.Esa] T SuffixTree.Esa.EsaRmqWriter : class static
 [SuffixTree.Esa] T SuffixTree.Esa.FastaNPolicy : enum
 [SuffixTree.Esa] T SuffixTree.Esa.FastaOptions : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.FastaRecords : enum
