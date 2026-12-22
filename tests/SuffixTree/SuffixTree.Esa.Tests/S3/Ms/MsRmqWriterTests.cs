@@ -370,6 +370,7 @@ public class MsRmqWriterTests
         yield return new TestCaseData("past-the-end", "lies outside").SetArgDisplayNames("the last section ends past FILE_SIZE");
         yield return new TestCaseData("size-beyond", "the last section ends").SetArgDisplayNames("FILE_SIZE is past the end of the last section");
         yield return new TestCaseData("unmatched-pair", "does not match the escapes").SetArgDisplayNames("a pair of the overflow list that no escape asks for");
+        yield return new TestCaseData("one-byte-short", "FILE_SIZE is").SetArgDisplayNames("the file is one byte shorter than FILE_SIZE");
     }
 
     private static void Damage(string name, byte[] image, SesaOracle o)
@@ -384,6 +385,7 @@ public class MsRmqWriterTests
             case "past-the-end": Bump(image, o, o.Sections.OrderBy(x => x.Offset).Last().Kind, 16, 10); break;
             case "size-beyond": BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(32), BinaryPrimitives.ReadInt64LittleEndian(image.AsSpan(32)) + 64); break;
             case "unmatched-pair": RemoveLastEscape(image, o); break;
+            case "one-byte-short": break;
             default: throw new ArgumentOutOfRangeException(nameof(name), name, "no such damage");
         }
     }
@@ -418,6 +420,7 @@ public class MsRmqWriterTests
         using var dir = new TempDir();
         byte[] image = SesaTestFile.Image(LcpChildCase.Of(WithRepeat(60_000, 400, 40)));
         if (name == "size-beyond") image = [.. image, .. new byte[64]];
+        if (name == "one-byte-short") image = image[..^1];
         Damage(name, image, SesaOracle.FromBytes(image));
         if (name == "unmatched-pair") SesaTestFile.Reseal(image);
         else SesaTestFile.ResealHeader(image);
