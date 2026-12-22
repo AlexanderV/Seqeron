@@ -145,9 +145,49 @@ public class GenBankParserMutationTests
     [Test]
     public void TranslateCDS_TrailingPartialCodonIsNotTranslated()
     {
-        // 5-base CDS ⇒ one full codon (ATG→M) plus a 2-base remainder that the loop bound
-        // `i + 2 < dna.Length` must exclude (kills `<` → `<=`, which would read past the string).
+        // 5-base CDS ⇒ one full codon (ATG→M) plus a 2-base remainder the codon loop must exclude.
+        // Biopython 1.89 Seq("ATGCC").translate() == "M" (with its partial-codon warning).
         GenBankParser.TranslateCDS(BuildCdsRecord("ATGCC"), BuildCds("ATGCC")).Should().Be("M");
+    }
+
+    // ── TranslateCDS delegates to the canonical Translator (review 2026-09, B02 for B20) ──────
+    // The private 64-codon switch this replaced returned 'X' for every codon it did not list, so
+    // resolvable ambiguous codons and RNA spelling were lost and invalid codons passed silently.
+    // Oracle: Biopython 1.89 Bio.Seq.Seq(...).translate(), NCBI Table 1.
+
+    [Test]
+    public void TranslateCDS_ResolvesUnambiguousIupacCodons()
+    {
+        // Biopython: Seq("ATGGGNAAYTAA").translate() == "MGN*" — GGN is Gly whatever N is,
+        // AAY (AAT/AAC) is Asn. The old private switch gave "MXX*".
+        GenBankParser.TranslateCDS(BuildCdsRecord("ATGGGNAAYTAA"), BuildCds("ATGGGNAAYTAA"))
+            .Should().Be("MGN*");
+    }
+
+    [Test]
+    public void TranslateCDS_GivesXForAGenuinelyAmbiguousCodon()
+    {
+        // Biopython: Seq("ATGNNNTAA").translate() == "MX*" — NNN spans several amino acids.
+        GenBankParser.TranslateCDS(BuildCdsRecord("ATGNNNTAA"), BuildCds("ATGNNNTAA"))
+            .Should().Be("MX*");
+    }
+
+    [Test]
+    public void TranslateCDS_TranslatesRnaSpelling()
+    {
+        // Biopython: Seq("AUGGGCUAA").translate() == "MG*". The old switch listed only T-spelled
+        // codons, so every U-containing codon became 'X'.
+        GenBankParser.TranslateCDS(BuildCdsRecord("AUGGGCUAA"), BuildCds("AUGGGCUAA"))
+            .Should().Be("MG*");
+    }
+
+    [Test]
+    public void TranslateCDS_RejectsANonIupacCodon()
+    {
+        // Biopython raises TranslationError("Codon 'ZZZ' is invalid"); the canonical Translator
+        // raises ArgumentException. The old switch silently returned 'X' for it.
+        var act = () => GenBankParser.TranslateCDS(BuildCdsRecord("ATGZZZTAA"), BuildCds("ATGZZZTAA"));
+        act.Should().Throw<System.ArgumentException>();
     }
 
     [Test]
