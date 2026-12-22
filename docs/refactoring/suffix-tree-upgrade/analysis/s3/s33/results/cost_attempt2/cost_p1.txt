@@ -1,0 +1,26 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 2 of 2 NUnit test cases using Current Discovery mode, Explicit run
+S33-COST ratio_wide_over_int=1.014 null_int_over_int=0.971 list_over_int=0.978 long_navigator_over_int=1.049 int_s=0.0783 wide_s=0.0794 head_steady_s=0.0589 wide_over_head=1.348 matches_int=817 matches_wide=817 checksum_equal=True rounds=7
+
+  Passed Mem100kbp_OnDna10m_AtMost1_03TimesTheHead [4 s]
+  Standard Output Messages:
+ S33-COST ratio_wide_over_int=1.014 null_int_over_int=0.971 list_over_int=0.978 long_navigator_over_int=1.049 int_s=0.0783 wide_s=0.0794 head_steady_s=0.0589 wide_over_head=1.348 matches_int=817 matches_wide=817 checksum_equal=True rounds=7
+
+
+S33-COST strand_both_span_over_string=1.031 string_s=0.1660 span_s=0.1712 string_bytes=266328 span_bytes=1720 matches_string=817 matches_span=817 rounds=7
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed StrandSpanForm_AgainstTheStringForm [4 s]
+  Standard Output Messages:
+ S33-COST strand_both_span_over_string=1.031 string_s=0.1660 span_s=0.1712 string_bytes=266328 span_bytes=1720 matches_string=817 matches_span=817 rounds=7
+
+
+
+Test Run Successful.
+Total tests: 2
+     Passed: 2
+ Total time: 9.8762 Seconds

@@ -1,0 +1,110 @@
+
+==== clean: genome-many.fa (10 MB) -> the cleaned letters and the record table (streaming; the grammar of the S2.11 ingest) (03:05:06Z)
+  10000000 letters in 7 record(s), SHA-256 of the letters deeb854ea1eea5b26d62b931fddd826262f72d2f5daff600c7d28418af6bfcf1
+RESULT: OK (0 warning(s))
+
+==== build attempt 2 of fasta_genome_many-n10000000: sesa resume build --format fasta, 4 threads, PSI true, record table true, Resume true (an earlier attempt left 16M of scratch) (03:05:06Z)
+  total_s            1.688290984 s
+  scan_s             0.107070858 s
+  pack_s             4.671E-06 s
+  ph1_s              0 s
+  docmap_records     7 records
+  file_size          134804304 bytes
+  scratch_peak       120000000 bytes
+  rssanon_peak_mb    95.916032 MB
+  skipped            packed,sa stages
+  state_found        yes bool
+
+==== SHA-256 of the container (03:05:08Z)
+  21ccfe6eebf14e6786f7c9eae7e3faac9b1c905c9f731dc02c93a4da1b5e7ccd  (135 MB in 0 s)
+
+==== sections: the SHA-256 and length of every section, the CRC-32C of every section by the Sections level of the reader (03:05:08Z)
+  1   TEXT                 3750064 bytes  904a962d9ab302e7...
+  2   ALPHABET                  10 bytes  70887b5dc89d537a...
+  13  COUNTS                    40 bytes  64138a354957d710...
+  14  DOCMAP                   183 bytes  28a03ba0196351d6...
+  3   SA                  40000004 bytes  a4f4011ff04b27b0...
+  6   CHILD               40000004 bytes  a0ce202d26724e15...
+  12  PSI                 40000004 bytes  42c9deb9c8842187...
+  11  BUILD_INFO               201 bytes  e332e73c95aba153...
+  4   LCP                 10000001 bytes  08019a47a152b466...
+  5   LCP_OVERFLOW         1039504 bytes  2b8b9fbdb8d33677...
+  open_sections_s        0.030827521 fasta_genome_many-n10000000 134790015 bytes checksummed, hardware CRC yes
+  open_result            ok fasta_genome_many-n10000000
+  exit codes: sections 0, Sections level 0, in 1 s
+
+==== e8-verify --container (eleven checks; no in-RAM reference; reads the sections in place) (03:05:09Z)
+  verify_wall_s	0.890127	whole verification, 4 threads, LCE cap 65536
+  verify_all	pass	11 of 11 checks passed; --no-child / --no-hash omit checks (a run for the gate G1 uses neither)
+  exit code 0 in 1 s
+
+==== record table: the container's DOCMAP against the table of the cleaner (7 record(s)) (03:05:10Z)
+  {"present": true, "records": 7, "expected_records": 7, "equal": true, "first_difference": null}
+
+==== Structure level of the reader (stage S2: up to 68719476736 symbols; scratch in --work on the data volume: 120 MB expected at this size; a bitmap of 1 MB) (03:05:10Z)
+  open_sections_s                    0.030919331 fasta_genome_many-n10000000 134790015 bytes checksummed, hardware CRC yes
+  open_structure_s                   1.618536407 fasta_genome_many-n10000000 bitmap 1250008 bytes, buffers 53766652 bytes
+  open_structure_scratch_peak_bytes  119967120 fasta_genome_many-n10000000 2 scans of the suffix array; scratch in /tmp/stbench/s217/data4/work/fasta_genome_many-n10000000/structure.tmp.d
+  open_seconds                       1.651951009 fasta_genome_many-n10000000 wall time of the open at the level, including the mapping
+  open_rssanon_peak_mb               66.277376 fasta_genome_many-n10000000 84 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+  open_result                        ok fasta_genome_many-n10000000
+  exit code 0 in 2 s (0 pass, 3 refused as corrupt, 4 not applicable, 5 an exception the reader does not document); independent sampler: RssAnon peak 64.7 MB (REPORTED for the reader, not the gate of the build)
+
+==== query set against the S1 oracle (count, exists, locate): a binary search over the container's suffix array and one rolling-hash pass over the text; the engine answers in the next step (03:05:12Z)
+  q_total                1500 fasta_genome_many-n10000000 lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, 
+  q_set_sha256           e0f9e828869b718d745e6f7039998ce43e31629c77ac6c899bf11204fd979eb1 fasta_genome_many-n10000000 SHA-256 of the lengths, origins and bytes of the set: equal on every machine for t
+  q_oracle_scan_s        0.081706636 fasta_genome_many-n10000000 one pass over 10000000 symbols, 3 lengths
+  q_oracle_hits_total    596428 fasta_genome_many-n10000000 occurrences of all queries together
+  q_sa_s                 0.074765814 fasta_genome_many-n10000000 binary searches over the suffix array of the container and the input text
+  q_sa_mismatches        0 fasta_genome_many-n10000000 count, exists and locate answers of the search that differ from the oracle
+  q_result               PASS fasta_genome_many-n10000000 every answer equals the oracle's
+  exit code 0 in 0 s
+
+==== the production engine over the long surface (OpenIndex): count, exists, locate with paging, Traverse, LRS, navigation, SuffixAt / LcpAt / Lcp / Lca against the oracle (walk auto) (03:05:12Z)
+  e_open_s               0.011640737 fasta_genome_many-n10000000 SuffixIndexFactory.OpenIndex at the level Header, access Checked
+  e_total                1500 fasta_genome_many-n10000000 the S1 set: lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 5 lett
+  e_set_sha256           e0f9e828869b718d745e6f7039998ce43e31629c77ac6c899bf11204fd979eb1 fasta_genome_many-n10000000 SHA-256 of the lengths, origins and bytes of the S1 set: equal to q_set_sha256 of `sesa handoff queries` for the
+  e_lrs_length           49999 fasta_genome_many-n10000000
+  e_lrs_header_depth     49999 fasta_genome_many-n10000000
+  e_oracle_hits_total    596428 fasta_genome_many-n10000000 of the queries of the S1 set together: equal to q_oracle_hits_total of the S1 step
+  e_traverse_status      ok fasta_genome_many-n10000000
+  e_walk_mode            full fasta_genome_many-n10000000 every node of the tree through GetChildren
+  e_walk_nodes           16600838 fasta_genome_many-n10000000
+  e_walk_s               1.818601565 fasta_genome_many-n10000000
+  e_checks_total         29826940 fasta_genome_many-n10000000
+  e_mismatches_total     0 fasta_genome_many-n10000000
+  e_rssanon_peak_mb      119.955456 fasta_genome_many-n10000000 this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)
+  e_seconds              3.582248676 fasta_genome_many-n10000000 the whole step
+  e_result               PASS fasta_genome_many-n10000000 every answer equals the oracle's or is the documented refusal
+  exit code 0 in 4 s
+
+==== twin: the container of the cleaned text through the text path (every section but DOCMAP must be the same bytes) (03:05:16Z)
+  twin container 0205b2083bdb880f..., 10 lines of sections
+
+==== form and checker (03:05:19Z)
+form: /tmp/stbench/s217/data4/form.json (2 run(s), 0 test set(s))
+S2 result check of /tmp/stbench/s217/data4/form.json (generated 2026-12-16T03:05:19Z, package commit unknown)
+environment
+  PASS    P1 native: kernel x86_64, image unknown, .NET process X64
+  PASS    X1 CRC-32C on the CPU instruction (Sse42.X64.Crc32), equal to the table path
+  info    4 cores, 16868511744 bytes of memory, cgroup 1, ext2/ext3/ext4, .NET 10.0.14, RssAnon source: proc
+run fasta_genome_many-n10000000 (fasta_genome_many, n = 10,000,000, resume on)
+  PASS    B1 finished in 2 attempt(s), 1.688 s inside the build, container 134,804,304 bytes (13.48 per symbol)
+  PASS    R1 RssAnon peak 95.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 224.1 MB
+  PASS    R2 RssAnon peak 99.6 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_genome_many:10000000:psi (a new size): the hash 21ccfe6eebf14e67... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.890127 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 214,818,816 bytes
+  PASS    R4 2 attempts with Resume on: attempt 2 found the state and kept packed,sa (not run again)
+  PASS    C1 10 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 1.651951009 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 64.7 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 29,826,940 checks over 19 operations equal to the oracle; Traverse ok, walk full (16600838 nodes), LRS 49999
+  PASS    E2 RssAnon of the engine step 120.0 MB, 3.582248676 s (REPORTED)
+  N/A     I3 no entry for fasta_genome_many n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA genome-many.fa: 7 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 254,163,386 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,132,974
+tests
+SUMMARY: 16 PASS, 0 FAIL, 0 WARN, 2 N/A, 0 NOT RUN
+RESULT: PASS

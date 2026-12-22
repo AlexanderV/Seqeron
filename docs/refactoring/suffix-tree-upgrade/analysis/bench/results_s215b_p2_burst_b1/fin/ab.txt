@@ -1,0 +1,31 @@
+# env '' A s1 B fin mode ab K 500 rounds 4000
+# proc 1
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 462.2 p05 545.7 p25 654.7 p50 743.7   B: min 450.0 p05 539.0 p25 658.8 p50 740.7
+BURST locate speed B/A  min 1.0270  p05 1.0124  p25 0.9938  p50 1.0041
+# proc 2
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 451.3 p05 511.3 p25 624.7 p50 704.4   B: min 449.6 p05 524.6 p25 642.3 p50 726.1
+BURST locate speed B/A  min 1.0038  p05 0.9747  p25 0.9726  p50 0.9702
+# proc 3
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 457.7 p05 511.3 p25 613.4 p50 675.4   B: min 460.8 p05 521.1 p25 626.5 p50 688.5
+BURST locate speed B/A  min 0.9932  p05 0.9812  p25 0.9792  p50 0.9810
+# proc 4
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 453.5 p05 544.4 p25 654.8 p50 736.4   B: min 459.7 p05 559.8 p25 664.0 p50 746.7
+BURST locate speed B/A  min 0.9864  p05 0.9725  p25 0.9861  p50 0.9862
+# proc 5
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 447.4 p05 512.9 p25 615.1 p50 684.3   B: min 442.2 p05 509.1 p25 621.5 p50 690.2
+BURST locate speed B/A  min 1.0117  p05 1.0074  p25 0.9897  p50 0.9914
+# proc 6
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 446.4 p05 499.6 p25 599.2 p50 656.0   B: min 440.9 p05 492.3 p25 587.9 p50 643.7
+BURST locate speed B/A  min 1.0123  p05 1.0147  p25 1.0192  p50 1.0191
+# proc 7
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 444.7 p05 496.6 p25 582.2 p50 634.6   B: min 439.6 p05 498.7 p25 583.5 p50 636.7
+BURST locate speed B/A  min 1.0114  p05 0.9957  p25 0.9976  p50 0.9967
+# proc 8
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 462.4 p05 522.9 p25 626.7 p50 681.1   B: min 454.6 p05 520.3 p25 609.8 p50 665.5
+BURST locate speed B/A  min 1.0173  p05 1.0050  p25 1.0278  p50 1.0235
+# proc 9
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 469.0 p05 528.9 p25 625.3 p50 680.9   B: min 465.6 p05 519.9 p25 616.6 p50 669.6
+BURST locate speed B/A  min 1.0073  p05 1.0173  p25 1.0142  p50 1.0169
+# proc 10
+BURST locate K 500 bursts 8000 per spec  ns/call  A: min 436.3 p05 496.5 p25 590.7 p50 644.8   B: min 456.7 p05 513.6 p25 609.4 p50 664.3
+BURST locate speed B/A  min 0.9553  p05 0.9668  p25 0.9693  p50 0.9707

@@ -119,7 +119,7 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 
 ## R1-WP24 addendum (2026-12-04): nucmer anchor extension and delta-filter (A13-3, A13-4)
 
-Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAnalyzer.AnchorExtension.cs`), `FindReferenceAlignments` / `AnalyzeAssemblyAgainstReference` (`extend`). MCP: `nucmer_align_assemblies`, `delta_filter_alignments`, `evaluate_assembly_reference` (`extend`). Oracle: `tools/review/oracles/B10/nucmer_extend_oracle.py` (rows `TestData/Assembly/nucmer_extend_oracle.jsonl`, `delta_filter_oracle.jsonl`).
+Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAnalyzer.AnchorExtension.cs`), `FindReferenceAlignments` / `AnalyzeAssemblyAgainstReference` (`extend`). MCP: `nucmer_align_assemblies`, `delta_filter_alignments`, `evaluate_assembly_reference` (`extend`). Oracle: `tools/review/oracles/B10/nucmer_extend_oracle.py` (rows `TestData/Assembly/nucmer_extend_oracle.jsonl.gz`, `delta_filter_oracle.jsonl.gz`).
 
 | ID | Test Case | Expected | Test |
 |----|-----------|----------|------|
@@ -133,7 +133,7 @@ Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAna
 
 ## R1-WP25 addendum (2026-12-04): dnadiff statistics and Mash sketch comparison (A13-5, A13-6)
 
-Methods: `GenomeAssemblyAnalyzer.Dnadiff`, `FormatDelta` (`GenomeAssemblyAnalyzer.Dnadiff.cs`), `CompareAssembliesMinHash` (`GenomeAssemblyAnalyzer.MinHashSketch.cs`; sketch pipeline = `KmerAnalyzer.CreateMinHashSketch` / `CompareMinHashSketches`). MCP: `dnadiff_assemblies`, `compare_assemblies_minhash`. Oracles: `tools/review/oracles/B10/dnadiff_oracle.py` (+ `dnadiff_cases_gen.py`; rows `TestData/Assembly/dnadiff_oracle.jsonl`), `minhash_assembly_oracle.py` (pip mmh3; rows `minhash_assembly_oracle.jsonl`).
+Methods: `GenomeAssemblyAnalyzer.Dnadiff`, `FormatDelta` (`GenomeAssemblyAnalyzer.Dnadiff.cs`), `CompareAssembliesMinHash` (`GenomeAssemblyAnalyzer.MinHashSketch.cs`; sketch pipeline = `KmerAnalyzer.CreateMinHashSketch` / `CompareMinHashSketches`). MCP: `dnadiff_assemblies`, `compare_assemblies_minhash`. Oracles: `tools/review/oracles/B10/dnadiff_oracle.py` (+ `dnadiff_cases_gen.py`; rows `TestData/Assembly/dnadiff_oracle.jsonl.gz`), `minhash_assembly_oracle.py` (pip mmh3; rows `minhash_assembly_oracle.jsonl.gz`).
 
 | ID | Test Case | Expected | Test |
 |----|-----------|----------|------|
@@ -181,9 +181,52 @@ QUAST counts and modes (A21-27b, A21-28): `GenomeAssemblyAnalyzer_QuastEdits_Tes
 
 ## R4-WP11c addendum (2026-12-05): promer protein match finder, mgaps in amino-acid space, postpro, PROMER delta (A21-39, F630-F635)
 
-`GenomeAssemblyAnalyzer_PromerAlign_Tests`: `FindPromerAnchors_MatchOracle_AllMatchTypes` (160 cases, > 5000 anchors), `FindPromerClusters_MatchOracle` (> 1800 clusters), `PromerAlign_MatchesOracle_AlignmentsAndDeltaText` (1945 alignments: every coordinate, error count, delta value and the delta text; > 1000 with indels, > 1200 on a reverse frame), `PromerAlign_FrameRecoveredFromCoordinates_EqualsClusterFrame`, `PromerAlign_HandWorked_SingleExactProtein_ForwardAndReverse` (hand-checked spans 1..78, 2..76, 78..1; PROMER sign convention), `FormatPromerClusters_Layout`, `PromerOptions_AreValidated`. Oracle `tools/review/oracles/B10/promer_oracle.py` (160 cases embedded as `TestData/Assembly/promer_oracle.jsonl`; `python3 promer_oracle.py selfcheck` verifies BLOSUM45/62 against Biopython and notes that MUMmer's BLOSUM80 differs from NCBI's). Fuzz: `AssemblyPromerFuzzTests.RandomInputs_NeverThrow_AndKeepFormatInvariants` (150 random inputs). MCP: `PromerToolsTests` (3: `promer_align_assemblies`, `promer_clusters_assemblies`, `promer_anchors_assemblies`, `promer_prepro` delegate to the analyzer and validate options).
+`GenomeAssemblyAnalyzer_PromerAlign_Tests`: `FindPromerAnchors_MatchOracle_AllMatchTypes` (160 cases, > 5000 anchors), `FindPromerClusters_MatchOracle` (> 1800 clusters), `PromerAlign_MatchesOracle_AlignmentsAndDeltaText` (1945 alignments: every coordinate, error count, delta value and the delta text; > 1000 with indels, > 1200 on a reverse frame), `PromerAlign_FrameRecoveredFromCoordinates_EqualsClusterFrame`, `PromerAlign_HandWorked_SingleExactProtein_ForwardAndReverse` (hand-checked spans 1..78, 2..76, 78..1; PROMER sign convention), `FormatPromerClusters_Layout`, `PromerOptions_AreValidated`. Oracle `tools/review/oracles/B10/promer_oracle.py` (160 cases embedded as `TestData/Assembly/promer_oracle.jsonl.gz`; `python3 promer_oracle.py selfcheck` verifies BLOSUM45/62 against Biopython and notes that MUMmer's BLOSUM80 differs from NCBI's). Fuzz: `AssemblyPromerFuzzTests.RandomInputs_NeverThrow_AndKeepFormatInvariants` (150 random inputs). MCP: `PromerToolsTests` (3: `promer_align_assemblies`, `promer_clusters_assemblies`, `promer_anchors_assemblies`, `promer_prepro` delegate to the analyzer and validate options).
 
 ## R7-WP3 addendum (2026-12-05): show-coords / show-aligns of nucmer and promer deltas (F720-F723)
 
 `GenomeAssemblyAnalyzer_ShowCoords_Tests`: `ShowCoords_MatchesOracle_AllSwitches` (206 documents of `show_coords_oracle.py`: -b -B -c -d -g -G -H -I -k -l -L -o -q -r -T -w and the amino-acid extension, text and warnings), `ShowAligns_MatchesOracle_NucmerAndPromer` (160 documents: -q -r -w -m -x -c, text and warnings), `ParseDeltaFile_ComputesIdentitySimilarityStop_AsDeltaAlignmentRead`, `ShowCoords_Default_PrintsHeaderAndRows`, `ShowCoords_Brief_MergesOverlappingAlignmentsRegardlessOfStrand`, `ShowCoords_IdentityAndLengthCutoffs_AndTabular`, `ShowCoords_Btab_UsesQueryFirstColumnsAndDate`, `ShowCoords_OptionConflicts_ReportTheSourceWarnings`, `ShowCoords_InvalidInput_Throws`, `ShowCoords_Promer_ComputesFramesAndKeepsNucleotideCoordinates_AminoAcidOption`, `CFixed_RoundsTheExactBinaryValueHalfToEven_AsPrintf`, `ShowAligns_Nucmer_RendersMismatchAndIndelMarks`, `ShowAligns_ErrorsAreReported`. Fuzz `AssemblyShowCoordsFuzzTests`: `Nucmer_Delta_RoundTrips_AndDisplaysReconcile` ('^' columns = Errors, alignments = BEGIN blocks), `Promer_Delta_RoundTrips_AndFramesMatch`, `RandomDeltaText_NeverCrashesWithAnythingButDocumentedExceptions`. MCP `ShowCoordsToolsTests`: `ShowCoords_DelegatesWithOptions`, `ShowCoords_InvalidInput_ThrowsArgumentException`, `ShowAligns_DelegatesAndValidates`.
 
+
+## R10-WP1 addendum (F802)
+
+`GenomeAssemblyAnalyzer_NonAsciiFold_R10WP1_Tests` locks the ASCII-only fold in `ShowAligns` (promer `Mark`), `PromerSymbol`, the promer text and the QUAST cs-mismatch count; see ASSEMBLY-DBG-001 R10-WP1 addendum.
+
+
+## R10-WP11 tests (2026-12-15): real nucmer 3.23 (F903)
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_EqualsRealNucmer` (8 cases of `assemblers_real_oracle.jsonl.gz`: 7 byte-identical, 1 differing by one duplicated alignment block = the MUMmer 4.0.1 `isShadowedCluster` index-0 quirk of the port vs 3.23). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP11).
+
+## R10-WP18 tests (2026-12-16): F984
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.Nucmer_DeltaFile_Mummer323ShadowScan_EqualsRealNucmerOnAllCases` (`NucmerOptions.ShadowScanIncludesFirstAlignment = true`: the delta file equals real nucmer 3.23 on all 8 cases); `Nucmer_DeltaFile_EqualsRealNucmer` keeps pinning the 4.0.1 default (7 identical, 1 with the duplicate block). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R10-WP18).
+
+## R16-WP2 tests (2026-12-16): F1330-F1333
+
+`GenomeAssemblyAnalyzer_StdSortTieOrder_R16WP2_Tests`: `NucmerDeltaFilterShowDiff_ClusterTies_MatchRealBinaries` (40 rows of `nucmer_real_oracle.jsonl.gz`: real nucmer 3.23 delta, `delta-filter -m -1 -q -r -g`, `show-diff -rH / -qH`; 31 rows with more than 16 alignments), `LibstdcxxSort_SmallRanges_AreStable_AndLargeRanges_AreSortedPermutations` (400 fuzz sizes), `LibstdcxxSort_LargeTiedRange_DiffersFromStableOrder`; `GenomeAssemblyAnalyzer_PromerAlign_Tests.PromerAlign_ClusterTieOrder_MatchesRealPromerBinary` (40 rows of `promer_real_oracle.jsonl.gz`, > 16 clusters in 35+ rows); the 160-row `promer_oracle.jsonl.gz` is regenerated with the libstdc++ sort (10 rows changed, all 160 equal the staged real promer); `SequenceAssembler_IdbaContigGraph_Tests.LibstdcxxSort_MatchesGccStdSort_OnRecordedOutputs` (g++ recorded outputs). Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R16-WP2).
+
+## R16-WP3 tests (2026-12-20): F1340-F1345
+
+`GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests` (7 tests, real MUMmer 3.23 outputs, corpora `mummer_suite_{nucopts,tools,dnadiff,mgaps}_real_oracle.jsonl.gz` from `mummer_suite_real_oracle.py`): `NucmerOptionMatrix_Delta_MatchesRealBinary` (60 cases: `--mum/--maxmatch/--mumreference`, `-l -c -g -d -D -b`, `-f/-r`, `--noextend --nooptimize --nosimplify --banded`), `ShowCoordsOptionMatrix_MatchesRealBinary` (40 deltas x 37 switch sets: `-r -q -c -l -T -H -B -I -L -o -d -b -g -w` and combinations, stdout and stderr warnings), `ShowSnpsOptionMatrix_MatchesRealBinary` (`-C -T -r -q -l -x -I -H`), `DeltaFilterOptionMatrix_MatchesRealBinary` (`-i -l -u -o -q -r -g -m -1` and combinations), `ShowAlignsOptionMatrix_MatchesRealBinary` (`-w -r -q -x`, error path; `Mummer323Layout`), `DnadiffFileSet_MatchesRealBinary` (50 cases: .report .1delta .mdelta .1coords .mcoords .snps .qdiff .rdiff .unref .unqry), `MummerAnchors_And_MgapsClusters_MatchRealBinaries` (200 rows: `mummer -mum|-mumreference|-maxmatch -b` anchors and `mgaps` cluster extents). Fuzz: `AssemblyMummerSuiteFuzzTests`. MCP: `ShowAligns_Mummer323Layout_DelegatesToTheOption`.
+
+
+## R19c tests (2026-12-21): promer deltas and the show-tiling corpus (F1670-F1673)
+
+`GenomeAssemblyAnalyzer_PromerToolsReal_R19c_Tests` (corpora `mummer_r19c_{promertools,tiling}_real_oracle.jsonl.gz`, oracle `mummer_r19c_real_oracle.py`): `Corpora_HaveTheDocumentedShape`, `ShowCoords_OnPromerDeltas_MatchesRealBinary` (3989 runs), `ShowSnps_OnPromerDeltas_IsNotModelled_OpenDifference` and `ShowAligns_OnPromerDeltas_IsNotModelled_OpenDifference` (both replaced in R20b by `..._MatchesRealBinary`), `ShowTiling_Corpus_FollowsTheDocumentedPlacementRule_OfTheDefaultOutput`. The three replay methods of `GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests` (`ReplayShowCoords` / `ReplayShowSnps` / `ReplayShowAligns`) are shared; the R16-WP3 tests call them with the nucmer corpus unchanged.
+Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R19c).
+
+## R20b tests (2026-12-21): promer show-snps / show-aligns, show-tiling (F1870-F1879)
+
+`GenomeAssemblyAnalyzer_PromerToolsReal_R19c_Tests` (now 11 tests; corpora `mummer_r19c_{promertools,tiling}_real_oracle.jsonl.gz` and the fresh `mummer_r20b_{promertools,tiling,random}_real_oracle.jsonl.gz`, oracles `mummer_r19c_real_oracle.py` seeds 2001 / 2002 and `mummer_r20b_random_oracle.py`; all outputs of the apt MUMmer 3.23 binaries):
+- `ShowSnps_OnPromerDeltas_MatchesRealBinary` (1200 runs; replaces `ShowSnps_OnPromerDeltas_IsNotModelled_OpenDifference`): amino acid substitutions, frames, `-r -q -C -I -l -T -H -x`, tie order of equal records.
+- `ShowAligns_OnPromerDeltas_MatchesRealBinary` (512 runs; replaces `ShowAligns_OnPromerDeltas_IsNotModelled_OpenDifference`): reference / match / query line of the 3.23 layout, BLOSUM45/62/80.
+- `ShowTiling_OnNucmerDeltas_MatchesRealBinary` (5920 runs: `-a -c -x -g -i -l -v -V` and the `-p -t -u` files) and `ShowTiling_OnPromerDeltas_MatchesRealBinary` (3700 runs; syntenic-extent coverage, unlimited `-g`).
+- `FreshRealRuns_R20b_MatchRealBinary`: 11100 nucmer and 4440 promer show-tiling runs, 4835 show-coords, 1440 show-snps and 584 show-aligns runs of fresh cases (never used for the fit).
+- `ShowTiling_RandomRepeats_ReproducesTheRealRun_ForTheSeedOfItsStartSecond`: 240 real `-R` runs (`-R`, `-R -a`, `-R -V 40`, `-R -g -1` with `-p` / `-t`); the glibc generator seeded with a second of the recorded window reproduces stdout and both files.
+- `Corpora_HaveTheDocumentedShape`, `ShowCoords_OnPromerDeltas_MatchesRealBinary`, `ShowTiling_Corpus_FollowsTheDocumentedPlacementRule_OfTheDefaultOutput` unchanged.
+`GenomeAssemblyAnalyzer_ShowSnps_Tests.OracleCases_EqualPythonTranscription_AllFlagSets`: the python transcription `show_snps_oracle.py` orders the final records with the libstdc++ `std::sort` port (`libstdcxx_sort.py`); `show_snps_oracle.jsonl.gz` regenerated (`gen 1 170`, 4 cases change: ss40, ss44, ss52, ss133, only the order of records equal in all four sort keys). The R16-WP3 replay `ReplayShowSnps` sets `ShowSnpsOptions.Promer` from the delta header. MCP (`Seqeron.Mcp.Chromosome.Tests.ShowTilingToolTests`, 5 tests): `ShowTiling_DelegatesAndReturnsTheRealOutput`, `ShowTiling_Options_AreForwarded` (`-a`, `-i 99.5` with `-u` / `-t` contents and `-x`, from real runs), `ShowTiling_PseudoMolecule_IsReturnedWithQuerySequences` (real `-p`), `ShowTiling_InvalidInput_ThrowsArgumentException`, `ShowSnps_PromerDeltaText_ReportsAminoAcidSubstitutions` (real promer `show-snps -T`).
+Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R20b).
+
+## R16-WP19 addendum (C3): MCP value test for `compare_assemblies_minhash`
+
+`Seqeron.Mcp.Chromosome.Tests.McpValueTestsR22a.CompareAssembliesMinHash_MatchesMmh3MashOracle` (2 cases): 600-base LCG sequence against a copy with every 40th base substituted plus a 100-base novel tail, k = 15 / s = 100 (lengths 600 / 700, 100 / 100 hashes, 47 shared of 100, Jaccard 0.47, Mash distance 0.029809186967248835) and k = 11 / s = 50 (24 of 50, 0.48, 0.039351280208752615). Oracle: oracle `tools/review/oracles/B10/mcp_value_oracle_r22a.py` (reuses the independent oracles; sequences from a 31-bit LCG that the C# test re-implements) on top of `minhash_assembly_oracle.py` (pip mmh3 = MurmurHash3_x64_128 as Mash `hash.cpp`, Mash `CommandDistance` merge).

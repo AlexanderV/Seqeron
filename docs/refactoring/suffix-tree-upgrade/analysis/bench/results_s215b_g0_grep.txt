@@ -1,0 +1,2 @@
+G0.2 head d5c791bc 2026-12-14T19:15:26Z: git grep -nw 'Tick\|beforeRemove\|afterOpen\|EsaBuildSeam\|BuildWith' -- src apps  ->  0 lines
+G0.2 MET

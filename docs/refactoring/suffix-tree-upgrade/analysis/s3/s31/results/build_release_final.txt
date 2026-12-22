@@ -1,0 +1,10 @@
+S3.1 row R8 (second build): the Release build of the test project on the final code head 0bdf61ce9 with every file compiled and analysed again (--no-incremental), with the repository's own analyzers (TreatWarningsAsErrors, EnforceCodeStyleInBuild, SonarAnalyzer, CA / IDE rules).
+command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-incremental --nologo
+date: 2026-12-21 14:49 - 14:51 (the build server shut down before it)
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:01:20.66
+
+(the first build of the package that compiles, at commit 2c47b7ece, read 0 warnings and 0 errors too: see build_release_first_green.txt)

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ComputeConsensus",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3659",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3768",
   "description": "Builds a consensus from pre-aligned reads of equal length with Biopython SummaryInfo.dumb_consensus semantics: per column the gaps '-' and '.' are skipped (every other character, N included, is a residue); the most frequent residue is emitted if it is unique and its fraction of the non-gap residues is >= threshold, otherwise the ambiguous symbol (ties, sub-threshold and all-gap columns). Case-insensitive by default (upper-case output).",
   "inputSchema": {
     "type": "object",

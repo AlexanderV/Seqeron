@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.BuildScaffoldLinks",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1753",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1787",
   "description": "Scaffolding links from read pairs aligned to contig ends, with the link counting and filters of SSPACE-Basic v2.0 (Boetzer et al. 2011): a pair on two contigs is placed on the contig ends by its strands and the library orientation (FR, RF, FF, RR), its distance d = insert - ((len(A) - start(A)) + start(B)) must be >= -insertSizeError*insert, and pairs are bundled per contig-end pair (mirror counted too). Repeat/branch filter: an end whose two best partners (>= minLinks links each) are not linked to each other loses all links when the ratio of their link counts or of their links per available space is >= maxLinkRatio (or the two disagree on the best partner); otherwise only the best partner is kept. The chains of the SSPACE layout are returned as links (weight = number of pairs, gapSize = mean distance truncated toward zero, or the GapEst ML estimate with maximumLikelihoodGaps) ready for scaffold_contigs. Pairs on one contig and on contigs shorter than minContigLength are ignored; with Read1/Read2 given, duplicate pairs (also as reverse complement) count once.",
   "inputSchema": {
     "type": "object",

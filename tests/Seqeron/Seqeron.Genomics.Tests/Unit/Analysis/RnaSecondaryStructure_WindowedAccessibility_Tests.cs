@@ -145,6 +145,14 @@ public class RnaSecondaryStructure_WindowedAccessibility_Tests
         Assert.That(p, Is.EqualTo(expected).Within(0.001));
     }
 
+    private static (int I, int J, double P) TopPair(string seq, int w, int l) => (seq, w, l) switch
+    {
+        (S0, 30, 15) => (25, 34, 0.910837),
+        (S4, 80, 40) => (16, 25, 0.895811),
+        (S6, 50, 20) => (60, 73, 0.997474),
+        _ => throw new ArgumentException("no oracle value"),
+    };
+
     [TestCase(S0, 30, 15)]
     [TestCase(S4, 80, 40)]
     [TestCase(S6, 50, 20)]
@@ -153,7 +161,11 @@ public class RnaSecondaryStructure_WindowedAccessibility_Tests
         var r = CalculateWindowedPartition(seq, w, l, 3);
         Assert.Multiple(() =>
         {
-            Assert.That(r.BasePairProbabilities, Is.Not.Empty);
+            // Strongest pair = ViennaRNA 2.7.2 RNA.pfl_fold(seq, W, L, 0) argmax (NNDB-precision file), to the file's 1e-3 oracle tolerance.
+            var top = r.BasePairProbabilities.OrderByDescending(kv => kv.Value).First();
+            var (ti, tj, tp) = TopPair(seq, w, l);
+            Assert.That(top.Key, Is.EqualTo((ti, tj)));
+            Assert.That(top.Value, Is.EqualTo(tp).Within(0.001));
             foreach (var ((i, j), p) in r.BasePairProbabilities)
             {
                 Assert.That(j - i + 1, Is.LessThanOrEqualTo(l), $"span of ({i},{j})");
@@ -435,8 +447,22 @@ public class RnaSecondaryStructure_WindowedAccessibility_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => CalculateWindowedPartition(S1, 20, 15, 21), "u > W");
         Assert.Throws<ArgumentOutOfRangeException>(() => CalculateWindowedPartition(S1, 20, 15, -1), "negative u");
         Assert.Throws<ArgumentOutOfRangeException>(() => CalculateWindowedUnpairedProbabilities(S1, 20, 15, 0), "u = 0 profile");
-        Assert.DoesNotThrow(() => CalculateWindowedPartition(S1, 20, 15, 20), "u = W is the whole window");
-        Assert.DoesNotThrow(() => CalculateWindowedPartition(S1, 20, 15, 0), "u = 0: pair probabilities only");
+        // u = W (the whole window): ViennaRNA 2.7.2 pfl_fold_up(S1, 20, 20, 15)[y + 1][20] = 0.413361 (y = 19), 0.164897 (25), 0.280765 (30), 0.005555 (44);
+        // NaN where the region does not fit (y = 18). u = 0: pair probabilities only, e.g. pfl_fold(S1, 20, 15, 0) P(1,14) = 0.213280, P(29,43) = 0.595423.
+        var whole = CalculateWindowedPartition(S1, 20, 15, 20);
+        var pairsOnly = CalculateWindowedPartition(S1, 20, 15, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(whole.UnpairedProbabilities[18][19], Is.NaN, "region does not fit");
+            Assert.That(whole.UnpairedProbabilities[19][19], Is.EqualTo(0.413361).Within(0.001));
+            Assert.That(whole.UnpairedProbabilities[25][19], Is.EqualTo(0.164897).Within(0.001));
+            Assert.That(whole.UnpairedProbabilities[30][19], Is.EqualTo(0.280765).Within(0.001));
+            Assert.That(whole.UnpairedProbabilities[44][19], Is.EqualTo(0.005555).Within(0.001));
+            Assert.That(pairsOnly.UnpairedProbabilities.All(row => row.Length == 0), Is.True, "no profile columns");
+            Assert.That(pairsOnly.BasePairProbabilities[(1, 14)], Is.EqualTo(0.213280).Within(0.001));
+            Assert.That(pairsOnly.BasePairProbabilities[(29, 43)], Is.EqualTo(0.595423).Within(0.001));
+            Assert.That(pairsOnly.BasePairProbabilities, Is.EqualTo(whole.BasePairProbabilities), "pair probabilities do not depend on u");
+        });
     }
 
     [TestCase(0.0)]

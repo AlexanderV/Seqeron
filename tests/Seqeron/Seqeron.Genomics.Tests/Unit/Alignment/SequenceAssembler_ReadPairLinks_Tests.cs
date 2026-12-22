@@ -4,7 +4,9 @@
 //         (readBowtieOneThread: both mates must map, duplicate pair filter; pairContigs ...), read as text.
 // Oracle: tools/review/oracles/B10/readpairs_oracle.py — brute-force Hamming placement (<= 4 substitutions = Bowtie 2
 //         end-to-end default at L = 40), -m 1 uniqueness, then the line-by-line SSPACE transcription sspace_links_oracle.py;
-//         34 random cases embedded as TestData/Assembly/readpairs_links_oracle.jsonl.
+//         34 random cases embedded as TestData/Assembly/readpairs_links_oracle.jsonl.gz (explicit ReadPlacementOptions.Exhaustive since R21b).
+// R21b (F1520-F1529): the default placement is the Bowtie 2 heuristic; readpairs_links_real_oracle.jsonl.gz holds the same 34 cases with the links built
+//         from the placements of the real bowtie2 2.5.2 (tools/review/oracles/B10/bowtie2_default_flip_oracle.py links).
 
 using System.Reflection;
 using System.Text.Json;
@@ -15,23 +17,42 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_ReadPairLinks_Tests
 {
-    private static IEnumerable<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Rc(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
 
+    /// <summary>R21b (F1520): the default placement (Bowtie 2 heuristic) against the links built from the REAL bowtie2 2.5.2 placements of the same 34 cases.</summary>
     [Test]
-    public void BuildScaffoldLinksFromPairs_MatchesPlacementAndSspaceOracle()
+    public void BuildScaffoldLinksFromPairs_DefaultPlacement_MatchesRealBowtie2PlacementAndSspaceOracle()
+    {
+        int cases = 0, withLinks = 0, differFromHamming = 0;
+        foreach (var c in ResourceRows("readpairs_links_real_oracle.jsonl"))
+        {
+            var contigs = c.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).ToList();
+            var pairs = c.GetProperty("pairs").EnumerateArray()
+                .Select(p => (p[0].GetString()!, p[1].GetString()!)).ToList();
+            double insert = c.GetProperty("insert").GetDouble(), sd = c.GetProperty("sd").GetDouble();
+            var orientation = Enum.Parse<LibraryOrientation>(c.GetProperty("ori").GetString()!);
+            var got = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, c.GetProperty("k").GetInt32(), c.GetProperty("a").GetDouble(),
+                orientation, c.GetProperty("z").GetInt32(), uniqueOnly: c.GetProperty("unique").GetBoolean());
+            Assert.That(got.Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)),
+                Is.EqualTo(LinkTuples(c.GetProperty("exp"))), $"case {cases}");
+            cases++;
+            if (c.GetProperty("exp").GetArrayLength() > 0) withLinks++;
+            if (c.GetProperty("exp").GetRawText() != c.GetProperty("exp_hamming_model").GetRawText()) differFromHamming++;
+        }
+
+        Assert.That(cases, Is.EqualTo(34));
+        Assert.That(withLinks, Is.GreaterThanOrEqualTo(15));
+        Assert.That(differFromHamming, Is.EqualTo(15), "the real tool changes 15 of the 34 expectations of the old Hamming-model corpus");
+    }
+
+    private static List<(int C1, int C2, int Gap, bool R1, bool R2, int W)> LinkTuples(JsonElement exp) =>
+        exp.EnumerateArray().Select(l => (C1: l[0].GetInt32(), C2: l[1].GetInt32(), Gap: l[2].GetInt32(), R1: l[3].GetBoolean(), R2: l[4].GetBoolean(), W: l[5].GetInt32())).ToList();
+
+    /// <summary>The explicit exhaustive model (the default before R21b) keeps the brute-force Hamming-model corpus of R1-WP27b (substitutions &lt;= 4, <c>-m 1</c>).</summary>
+    [Test]
+    public void BuildScaffoldLinksFromPairs_ExhaustiveModel_MatchesPlacementAndSspaceOracle()
     {
         int cases = 0, withLinks = 0;
         foreach (var c in ResourceRows("readpairs_links_oracle.jsonl"))
@@ -42,13 +63,11 @@ public class SequenceAssembler_ReadPairLinks_Tests
             double insert = c.GetProperty("insert").GetDouble(), sd = c.GetProperty("sd").GetDouble();
             var orientation = Enum.Parse<LibraryOrientation>(c.GetProperty("ori").GetString()!);
             var got = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, c.GetProperty("k").GetInt32(), c.GetProperty("a").GetDouble(),
-                orientation, c.GetProperty("z").GetInt32(), uniqueOnly: c.GetProperty("unique").GetBoolean());
-            var expected = c.GetProperty("exp").EnumerateArray().Select(l => (
-                C1: l[0].GetInt32(), C2: l[1].GetInt32(), Gap: l[2].GetInt32(), R1: l[3].GetBoolean(), R2: l[4].GetBoolean(), W: l[5].GetInt32())).ToList();
+                orientation, c.GetProperty("z").GetInt32(), placement: ReadPlacementOptions.Exhaustive, uniqueOnly: c.GetProperty("unique").GetBoolean());
             Assert.That(got.Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)),
-                Is.EqualTo(expected), $"case {cases}");
+                Is.EqualTo(LinkTuples(c.GetProperty("exp"))), $"case {cases}");
             cases++;
-            if (expected.Count > 0) withLinks++;
+            if (c.GetProperty("exp").GetArrayLength() > 0) withLinks++;
         }
 
         Assert.That(cases, Is.EqualTo(34));

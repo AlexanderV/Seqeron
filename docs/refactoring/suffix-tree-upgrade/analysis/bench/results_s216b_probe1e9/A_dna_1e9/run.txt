@@ -1,0 +1,7 @@
+label=p1e9d_A
+bench=/tmp/stbench/s216b/binA/bench/SuffixTree.Esa.Bench.dll
+input=/tmp/stbench/s216b/data/text/dna_n1000000000.txt
+psi=false resume=false threads=4 probe_args=
+DOTNET_gcServer=0
+date=2026-12-15T11:02:54Z
+rc=0

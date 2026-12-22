@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 824 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 849 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 824 | 824 |
-| Schema+Binding tests | 824 | 824 |
-| Docs (.md + .mcp.json) | 824 | 824 |
+| Gold-standard binding | 849 | 849 |
+| Schema+Binding tests | 849 | 849 |
+| Docs (.md + .mcp.json) | 849 | 849 |
 
 ## Per-server summary
 
@@ -20,10 +20,10 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 109 | 109/109 | 109/109 | 109/109 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 164 | 164/164 | 164/164 | 164/164 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 68 | 68/68 | 68/68 | 68/68 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 126 | 126/126 | 126/126 | 126/126 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 169 | 169/169 | 169/169 | 169/169 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 48 | 48/48 | 48/48 | 48/48 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -151,7 +151,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 109 tools
+### Alignment (Seqeron.Mcp.Alignment) — 126 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -263,6 +263,24 @@
 | 106 | `blastp_significance` | ☑ | ☑ | ☑ |
 | 107 | `tblastn_sum_statistics` | ☑ | ☑ | ☑ |
 | 108 | `fasta_shuffle_significance` | ☑ | ☑ | ☑ |
+| 109 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
+| 110 | `abyss_distance_est` | ☑ | ☑ | ☑ |
+| 111 | `abyss_filter_graph` | ☑ | ☑ | ☑ |
+| 112 | `abyss_fixmate` | ☑ | ☑ | ☑ |
+| 113 | `abyss_merge_paths` | ☑ | ☑ | ☑ |
+| 114 | `abyss_path_consensus` | ☑ | ☑ | ☑ |
+| 115 | `abyss_path_overlap` | ☑ | ☑ | ☑ |
+| 116 | `abyss_pop_bubbles` | ☑ | ☑ | ☑ |
+| 117 | `abyss_scaffold` | ☑ | ☑ | ☑ |
+| 118 | `align_read_multi` | ☑ | ☑ | ☑ |
+| 119 | `assemble_sga_asqg` | ☑ | ☑ | ☑ |
+| 120 | `estimate_spades_distances` | ☑ | ☑ | ☑ |
+| 121 | `estimate_spades_pair_info` | ☑ | ☑ | ☑ |
+| 122 | `estimate_spades_paths` | ☑ | ☑ | ☑ |
+| 123 | `parse_alignment_text` | ☑ | ☑ | ☑ |
+| 124 | `sga_filter_reads` | ☑ | ☑ | ☑ |
+| 125 | `sspace_scaffold` | ☑ | ☑ | ☑ |
+| 126 | `trim_read_pairs` | ☑ | ☑ | ☑ |
 
 ### OligoThermodynamics (Seqeron.Mcp.OligoThermodynamics) — 11 tools
 
@@ -469,19 +487,18 @@
 | 14 | `multiple_align_probcons` | ☑ | ☑ | ☑ |
 | 15 | `multiple_align_progressive` | ☑ | ☑ | ☑ |
 | 16 | `multiple_align_tcoffee` | ☑ | ☑ | ☑ |
-| 17 | `parse_alignment_text` | ☑ | ☑ | ☑ |
-| 18 | `poa_command` | ☑ | ☑ | ☑ |
-| 19 | `probcons_command` | ☑ | ☑ | ☑ |
-| 20 | `tcoffee_blast_msa_library` | ☑ | ☑ | ☑ |
-| 21 | `tcoffee_evaluate` | ☑ | ☑ | ☑ |
-| 22 | `tcoffee_guide_tree` | ☑ | ☑ | ☑ |
-| 23 | `tcoffee_ktup_similarity` | ☑ | ☑ | ☑ |
-| 24 | `tcoffee_lalign_top_alignments` | ☑ | ☑ | ☑ |
-| 25 | `tcoffee_primary_library` | ☑ | ☑ | ☑ |
-| 26 | `tcoffee_slow_pair_align` | ☑ | ☑ | ☑ |
-| 27 | `tcoffee_tblastx_library` | ☑ | ☑ | ☑ |
+| 17 | `poa_command` | ☑ | ☑ | ☑ |
+| 18 | `probcons_command` | ☑ | ☑ | ☑ |
+| 19 | `tcoffee_blast_msa_library` | ☑ | ☑ | ☑ |
+| 20 | `tcoffee_evaluate` | ☑ | ☑ | ☑ |
+| 21 | `tcoffee_guide_tree` | ☑ | ☑ | ☑ |
+| 22 | `tcoffee_ktup_similarity` | ☑ | ☑ | ☑ |
+| 23 | `tcoffee_lalign_top_alignments` | ☑ | ☑ | ☑ |
+| 24 | `tcoffee_primary_library` | ☑ | ☑ | ☑ |
+| 25 | `tcoffee_slow_pair_align` | ☑ | ☑ | ☑ |
+| 26 | `tcoffee_tblastx_library` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 164 tools
+### Analysis (Seqeron.Mcp.Analysis) — 169 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -649,8 +666,13 @@
 | 162 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
 | 163 | `windowed_complexity` | ☑ | ☑ | ☑ |
 | 164 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
+| 165 | `generate_random_rna` | ☑ | ☑ | ☑ |
+| 166 | `rna_loop_energy` | ☑ | ☑ | ☑ |
+| 167 | `rna_structure_probability` | ☑ | ☑ | ☑ |
+| 168 | `rna_to_dot_bracket` | ☑ | ☑ | ☑ |
+| 169 | `rna_window_mfe` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 130 tools
+### Annotation (Seqeron.Mcp.Annotation) — 131 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -784,8 +806,9 @@
 | 128 | `triplet_svm_decision_value` | ☑ | ☑ | ☑ |
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
+| 131 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 68 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 70 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -857,6 +880,8 @@
 | 66 | `windowmasker_counts` | ☑ | ☑ | ☑ |
 | 67 | `show_coords` | ☑ | ☑ | ☑ |
 | 68 | `show_aligns` | ☑ | ☑ | ☑ |
+| 69 | `assess_busco_genome_completeness` | ☑ | ☑ | ☑ |
+| 70 | `show_tiling` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 
@@ -975,3 +1000,4 @@
 | 16 | `scan_selection_signals` | ☑ | ☑ | ☑ |
 | 17 | `tajimas_d` | ☑ | ☑ | ☑ |
 | 18 | `wattersons_theta` | ☑ | ☑ | ☑ |
+

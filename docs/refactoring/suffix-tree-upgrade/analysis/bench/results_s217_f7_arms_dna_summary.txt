@@ -1,0 +1,7 @@
+== fasta1e8-dna: 10 complete rounds
+     H: total_s median   13.651 (min 12.812 max 14.804)  rss 154.0  scan_s 0.381  state_bytes nan  state_writes nan  ckpt_total_s nan  verify_s nan
+    Hn: total_s median   13.565 (min 13.169 max 13.876)  rss 154.2  scan_s 0.381  state_bytes nan  state_writes nan  ckpt_total_s nan  verify_s nan
+     N: total_s median   13.532 (min 13.004 max 14.426)  rss 154.2  scan_s 0.428  state_bytes 4615  state_writes 4  ckpt_total_s 0.202  verify_s 0.001
+   Hn / H = 0.9937   per round median 1.0055 range 0.8927 - 1.0505
+   N / H = 0.9913   per round median 1.0137 range 0.8872 - 1.0607
+   N / H = 0.9913, null Hn / H = 0.9937: the null is inside 0.97 - 1.03 (the reading stands); N / H <= 1.03

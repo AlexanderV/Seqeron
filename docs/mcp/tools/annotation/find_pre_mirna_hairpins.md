@@ -22,9 +22,9 @@ of the MFE fold, and the mature (5p, `matureLength` nt from the outermost pair o
 (opposite-arm product with the Dicer 2-nt 3′ overhang, miRDeep2 `find_star`) sequences. The tool is the
 default of `MiRnaAnalyzer.FindPreMiRnaHairpins` (`minMfei` = Zhang 2006 MFEI threshold, default 0.85).
 
-**Cost and the screen option.** The default folds every window (≈ 20 ms per 55–120-nt window, parallelised over
-window starts), so scanning a long sequence is slow — keep the default for a locus of a few hundred nucleotides.
-For long inputs set `useConsecutiveScreen = true`: the fast consecutive-pairing screen (window ends must pair
+**Cost and the screen option.** The default reads the MFE of every window out of one banded fill and traces a structure
+only for windows passing the MFEI screen (a 150-nt input with 3 000 windows ≈ 0.8 s; was ≈ 5.7 s with one fold per
+window). `useConsecutiveScreen = true` remains available as the optional consecutive-pairing screen (window ends must pair
 uninterrupted — Watson–Crick or G·U — for ≥ 18 bp with a 3–25 nt apical loop — operational screen parameters, not a published criterion; no bulges, so e.g. hsa-mir-21 is
 missed; blunt mature/star labels = first/last `matureLength` nt of the window; Structure/ΔG° from the canonical
 stem-loop model; `minMfei` ignored). `useConsecutiveScreen`/`minMfei` are additive optional parameters: existing
@@ -32,7 +32,7 @@ calls are unchanged.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2549](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2549)
+- Source: [MiRnaAnalyzer.cs#L2523](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2523)
 
 ## Input Schema
 
@@ -42,7 +42,7 @@ calls are unchanged.
 | `minHairpinLength` | integer | No | Minimum hairpin length in nt (default 55) |
 | `maxHairpinLength` | integer | No | Maximum hairpin length in nt (default 120) |
 | `matureLength` | integer | No | Mature miRNA length in nt (default 22) |
-| `useConsecutiveScreen` | boolean | No | `false` (default) = MFE-fold detection; `true` = fast consecutive-pairing screen for long inputs |
+| `useConsecutiveScreen` | boolean | No | `false` (default) = MFE-fold detection; `true` = consecutive-pairing screen (optional) |
 | `minMfei` | number | No | MFEI threshold of the default mode (default 0.85, ≥ 0); ignored by the screen |
 
 ## Output Schema
@@ -88,7 +88,7 @@ A 47 nt hairpin is rejected against a 55 nt minimum:
 
 ## Performance
 
-- **Time Complexity:** O(n · L · L³) for sequence length n and window length L (one MFE fold per window; with `useConsecutiveScreen = true` O(n · L²))
+- **Time Complexity:** O(n · L³) for sequence length n and maximum window length L (one banded Zuker fill; tracebacks only for windows passing the MFEI screen; with `useConsecutiveScreen = true` O(n · L²))
 - **Space Complexity:** O(L²)
 
 ## See Also

@@ -2,7 +2,7 @@
 
 MCP server — **Chromosome-level analysis: karyotype, telomeres, centromere, assembly stats, synteny.**
 
-Exposes **68 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **70 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/chromosome/`](../../../../docs/mcp/tools/chromosome). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Chromosome
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Chromosome"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (37)
+## Tools (70)
 
 | Tool | Description |
 |------|-------------|
@@ -60,7 +60,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_marker_hits` | Both-strand local alignments of one nucleotide marker gene to an assembly (BLAST scoring, identity, coverage, bit score, E-value). |
 | `sort_by_length` | Stable sort of sequences by length (descending by default). |
 | `align_protein_to_window` | Local spliced alignment of one protein to one nucleotide window with the miniprot scoring model. |
-| `classify_profile_domain_rows` | BUSCO `hmmer.py` classification (odb10) of per-profile hmmsearch domain tables: Single / Duplicated / Fragmented / Missing. |
+| `classify_profile_domain_rows` | BUSCO `hmmer.py` classification (odb10; `release` busco6 default or busco5 = 5.5.0 verified against real `busco -m proteins`) of per-profile hmmsearch domain tables: Single / Duplicated / Fragmented / Missing. |
 | `find_orf_segments` | Stop-delimited ORF segments of the six-frame translation with 1-based coordinates and BUSCO target names. |
 | `format_agp` | NCBI AGP v2.1 text from scaffolds (W components, N/U gaps) with caller-supplied gap type, linkage and linkage evidence. |
 | `format_delta` | MUMmer delta file text of nucmer alignment records. |
@@ -68,3 +68,24 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `window_masker_thresholds` | NCBI WindowMasker T_low / T_extend / T_threshold / T_high from percentiles of the pooled unit-count distribution. |
 | `windowmasker_counts` | NCBI WindowMasker unit-counts database of a genome (`windowmasker -mk_counts`; ascii / oascii text, binary / obinary base64), byte-identical to BLAST+ 2.12.0. |
 | `convert_windowmasker_counts` | `windowmasker -convert`: rewrite a counts file in another format (ascii, binary, oascii, obinary). |
+| `assess_busco_genome_completeness` | BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: |
+| `assess_profile_completeness` | Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; |
+| `assess_protein_completeness` | Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: |
+| `assess_spliced_protein_completeness` | Assess assembly completeness with protein marker genes aligned with splicing (see find_spliced_protein_hits): |
+| `compare_assemblies_minhash` | Mash bottom-s MinHash comparison of two assemblies: |
+| `delta_filter_alignments` | MUMmer delta-filter on nucmer alignment records: |
+| `dnadiff_assemblies` | MUMmer 4 dnadiff report of a query assembly against a reference: |
+| `evaluate_assembly_reference` | QUAST reference-based evaluation: |
+| `find_protein_marker_hits` | Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): |
+| `find_spliced_protein_hits` | Aligns one protein marker to an assembly with splicing (miniprot model): |
+| `fit_genomescope_model` | Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any model of -t (1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = fit all and keep the best), optimizer 'minpack' (default; |
+| `map_miniprot_protein` | miniprot's search layer for one protein (lh3/miniprot mp_idx_build / mp_map up to mp_align): |
+| `nucmer_align_assemblies` | MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): |
+| `promer_align_assemblies` | MUMmer 4 promer alignment of assembly 2 (query) against assembly 1 (reference) in amino-acid space: |
+| `promer_anchors_assemblies` | The protein mummer run of MUMmer 4 promer: |
+| `promer_clusters_assemblies` | The cluster half of MUMmer 4 promer (promer --nodelta, postpro -d): |
+| `promer_prepro` | Stage 1 of MUMmer 4 promer (prepro -r / -q): |
+| `show_aligns` | MUMmer 4.0.1 show-aligns: |
+| `show_coords` | MUMmer 4.0.1 show-coords of a delta file text (the output of nucmer_align_assemblies / promer_align_assemblies through format_delta / the delta field): |
+| `show_snps_assemblies` | MUMmer 4 show-snps of the nucmer alignments of a query assembly to a reference: |
+| `show_tiling` | MUMmer show-tiling: predicts the tiling path of the query contigs of a delta file on the reference sequences. The alignments of a contig are clustere… |

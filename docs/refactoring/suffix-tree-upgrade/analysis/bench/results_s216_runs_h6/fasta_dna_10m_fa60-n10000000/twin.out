@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	fasta_dna_10m_fa60-n10000000-twin EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	2.564378518	s	fasta_dna_10m_fa60-n10000000-twin EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	2.583021476	s	fasta_dna_10m_fa60-n10000000-twin around the call (the validation and the facade included)
+R	sesa	scan_s	0.046613772	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	create_s	0.0021973	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	pack_s	0.056095376	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	ph1_s	0.080484956	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	ph23_s	0.558875895	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	ph45_s	1.454365421	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	bwt_s	0.19391641	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	psi_s	0.091354507	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	rmq_s	0	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	crc_s	0.039599771	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	seal_s	0.008189558	s	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	ph0_fraction	0.04005225721517294	scan + pack / total	fasta_dna_10m_fa60-n10000000-twin the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	fasta_dna_10m_fa60-n10000000-twin made to the callback
+R	sesa	docmap_records	0	records	fasta_dna_10m_fa60-n10000000-twin the record table (DOCMAP)
+R	sesa	n	10000000	symbols	fasta_dna_10m_fa60-n10000000-twin sigma 4, format minor 0
+R	sesa	file_size	132515457	bytes	fasta_dna_10m_fa60-n10000000-twin PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	120000000	bytes	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	threads_used	4	threads	fasta_dna_10m_fa60-n10000000-twin the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	353400377	bytes	fasta_dna_10m_fa60-n10000000-twin /proc/self/io over the call
+R	sesa	proc_wchar	242582335	bytes	fasta_dna_10m_fa60-n10000000-twin
+R	sesa	proc_read_bytes	0	bytes	fasta_dna_10m_fa60-n10000000-twin block-layer reads charged to the process
+R	sesa	proc_write_bytes	393502720	bytes	fasta_dna_10m_fa60-n10000000-twin pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	0	sectors	fasta_dna_10m_fa60-n10000000-twin /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	380336	sectors	fasta_dna_10m_fa60-n10000000-twin over the call
+R	sesa	dev_sectors_written_synced	380768	sectors	fasta_dna_10m_fa60-n10000000-twin until the end of a sync after the call
+R	sesa	rssanon_peak_mb	98.050048	MB	fasta_dna_10m_fa60-n10000000-twin verdict Within

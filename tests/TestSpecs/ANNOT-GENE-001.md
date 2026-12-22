@@ -240,3 +240,18 @@ None. All design parameters are grounded in external sources:
 | `PredictGenes_NestedStartsSharingStop_OneGenePerStop_MatchesGetorf` | EMBOSS getorf 6.6.0 -find 1 -table 11: [3-176], [324-190] REVERSE → +[2,179), −[186,324) |
 | `AnnotationFuzzTests.PredictGenes_OverlappingGenes_AllReportedWithValidCoordinates` | updated: nested ORF sharing a stop → single gene [0, len) |
 
+### Review 2026-12-21 (B11 F67): metagenomic mode with clean-room models
+
+| Test | Reference |
+|------|-----------|
+| `MetaCodingScore_MatchesNodeCTranscription` (10 cases) | independent Python transcription of Prodigal 2.6.3 `score_nodes` `is_meta` coding penalty (META_PEN 7.5, `abs(ndx - stop_val < 120)` quirk) |
+| `MetaStartScore_MatchesNodeCTranscription` (13 cases) | same, start-score branches (`10.31 - 0.004 slen`, `sqrt(slen) * 5`, boundary 158 vs 158.11) |
+| `MetaGcWindow_MatchesMainC` (7 cases) | `main.c` GC window with both caps |
+| `ModelText_RoundTrip_PreservesEveryField`, `ModelText_NonSdModel_RoundTripsMotifWeights`, `ModelText_MultipleBlocks_AndMalformedInput` | exact model serialisation; the parsed model predicts identically |
+| `Metagenomic_LongSequence_SingleModel_EqualsDynamicProgrammingWithThatModel` | F44 single-genome DP (= Prodigal V2.6.3 4314/4314) for slen >= 3000 |
+| `Metagenomic_GcWindow_ExcludesModelsOutsideIt`, `Metagenomic_BestPathScoreWins_AndFirstModelWinsTies`, `Metagenomic_ShortContig_...`, `Metagenomic_StartSelectionEnum_...`, `Metagenomic_ArgumentContract` | `main.c` selection rule (strictly greater replaces, initial -100), per-record independence, argument contract |
+| `BuiltInMetagenomicModels_AreOrderedByTableThenGc_AndComplete`, `..._FindGenesOfAForeignGenomeContig` | built-in set: 49 models, tables 4 / 11, GC coverage of Prodigal's window for GC 0.25-0.72 |
+| MCP `PredictGenes_Metagenomic_*` (2) | `predict_genes startSelection = Metagenomic` delegates to `PredictGenesMetagenomic`; records independent |
+
+Files: `GenomeAnnotator_Metagenomic_Tests.cs`, `PredictGenesTests.cs` (MCP).
+

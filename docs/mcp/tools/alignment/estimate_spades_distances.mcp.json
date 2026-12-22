@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_spades_distances",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnSpadesDistances",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L108",
+  "description": "The DistanceEstimation stage of SPAdes (ablab/spades v3.15.5 projects/spades/distance_estimation.cpp, paired_info/{distance_estimation,pair_info_filters,pair_info_improver,split_path_constructor,smoothing_distance_estimation,data_divider,peak_finder,weights,pair_info_bounds,paired_info}, assembly_graph/paths/path_processor.hpp, configs/debruijn/distance_estimation.info) on the result of estimate_spades_pair_info: for every usable paired-end library the raw paired index is clustered on the lengths of the graph paths between the two edges (GraphDistanceFinder over a bounded PathProcessor: insert size + deviation - k - 2 upper bound, 3000-call limit; DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation, ties split in halves), clusters lighter than clustered_filter_threshold are removed (PairInfoWeightChecker), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT low-pass) is filled for edge pairs without a connecting path. Points are 32-bit floats compared with the 4-ULP math::eq of SPAdes; every index starts with (e, e, 0, 0) per edge (GraphPack::InitRRIndices). Verified: spades.log 'library index size' before/after the filters, 'Paired info stats' and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription (spades_de_oracle.py). Deviations: edge ids are the port's ids (SPAdes breaks ties between intersecting points of FillMissing by its own edge ids: the weight of such an added point can differ), the 16 thread chunks of FillMissing are one chunk, amb_de is not ported (off in every isolate configuration).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Input reads of all libraries (non-ACGT read as A)."
+      },
+      "kSizes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55])."
+      },
+      "libraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "insertSize": {
+              "type": "number"
+            },
+            "insertSizeDeviation": {
+              "type": "number"
+            },
+            "orientation": {
+              "type": "string",
+              "description": "fr (default), rf, ff or rr"
+            },
+            "readIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default), hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well) or mate-pairs (--mp: as hq-mate-pairs, but the reads are mapped by the BWA-mem mapper and do not build the graph)"
+            }
+          },
+          "required": [
+            "insertSize"
+          ]
+        },
+        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}."
+      },
+      "coverageBound": {
+        "type": "number",
+        "description": "Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k."
+      },
+      "meanCoverage": {
+        "type": "number",
+        "description": "Detected mean coverage; omitted = the model's mean."
+      },
+      "careful": {
+        "type": "boolean",
+        "description": "SPAdes --careful configuration (default false).",
+        "default": false
+      },
+      "correctMismatches": {
+        "type": "boolean",
+        "description": "correct_mismatches (default true): MismatchCorrection after the last k.",
+        "default": true
+      },
+      "driverIterationSettings": {
+        "type": "boolean",
+        "description": "driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.",
+        "default": true
+      },
+      "kmerIndexEdgeOrder": {
+        "type": "boolean",
+        "description": "kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).",
+        "default": true
+      },
+      "kmerIndexSegments": {
+        "type": "integer",
+        "description": "kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.",
+        "default": 10
+      },
+      "gapCloserEnabled": {
+        "type": "boolean",
+        "description": "gap_closer_enable (default true): the gap closer stages run with the libraries.",
+        "default": true
+      },
+      "minEdgeLengthForInsertSize": {
+        "type": "integer",
+        "description": "min_edge_length_for_is_count (default 0; 900 for --meta).",
+        "default": 0
+      },
+      "rawFilterThreshold": {
+        "type": "integer",
+        "description": "de.raw_filter_threshold (default 2).",
+        "default": 2
+      },
+      "maxDistanceCoefficient": {
+        "type": "number",
+        "description": "de.max_distance_coeff (default 2.0): the distance between a raw point and a path length is bounded by size_t(coeff * deviation).",
+        "default": 2
+      },
+      "roundingCoefficient": {
+        "type": "number",
+        "description": "de.rounding_coeff (default 0.5).",
+        "default": 0.5
+      },
+      "roundingThreshold": {
+        "type": "number",
+        "description": "de.rounding_threshold (default 0 = no rounding).",
+        "default": 0
+      },
+      "clusteredFilterThreshold": {
+        "type": "number",
+        "description": "de.clustered_filter_threshold (default 2.0): lighter clustered points are removed.",
+        "default": 2
+      },
+      "linkageDistanceCoefficient": {
+        "type": "number",
+        "description": "de.linkage_distance_coeff (default 0.0): estimated distances closer than size_t(coeff * deviation) form one cluster.",
+        "default": 0
+      },
+      "maxRepeatLength": {
+        "type": "integer",
+        "description": "max_repeat_length (default 8000): edges at least that long take part in RemoveContradictional.",
+        "default": 8000
+      },
+      "scaffoldingIndex": {
+        "type": "boolean",
+        "description": "pe_params cluster_info (default true): also fill the scaffolding index.",
+        "default": true
+      },
+      "improvePairedInfo": {
+        "type": "boolean",
+        "description": "Run the PairInfoImprover (default true).",
+        "default": true
+      },
+      "smoothingThreshold": {
+        "type": "integer",
+        "description": "ade.threshold (default 80): maximal distance between two points of a scaffolding cluster.",
+        "default": 80
+      },
+      "smoothingDeltaCoefficient": {
+        "type": "number",
+        "description": "ade.delta_coeff (default 0.4).",
+        "default": 0.4
+      },
+      "smoothingPercentage": {
+        "type": "number",
+        "description": "ade.percentage (default 0.01): fraction of the data used for the baseline subtraction.",
+        "default": 0.01
+      },
+      "smoothingCutoff": {
+        "type": "integer",
+        "description": "ade.cutoff (default 3): lowest Fourier frequencies kept.",
+        "default": 3
+      },
+      "smoothingMinPeakPoints": {
+        "type": "integer",
+        "description": "ade.min_peak_points (default 3): a scaffolding cluster needs more points than this.",
+        "default": 3
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "default",
+          "sc",
+          "isolate",
+          null
+        ],
+        "description": "spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value)."
+      },
+      "coverageCutoff": {
+        "type": "string",
+        "description": "spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold."
+      },
+      "contigLibraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "trusted-contigs (default); untrusted-contigs is not supported"
+            }
+          },
+          "required": [
+            "contigs"
+          ]
+        },
+        "description": "Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal)."
+      }
+    },
+    "required": [
+      "reads",
+      "kSizes",
+      "libraries"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "pairInfo": {
+        "type": "object",
+        "description": "The PairInfoCount result (as estimate_spades_pair_info): assembly, edges, minEdgeLengthForEstimation, libraries."
+      },
+      "libraries": {
+        "type": "array",
+        "description": "Per usable library: library, clustered [{first, second, distance, weight, variance}], scaffolding [same], clusteredIndexSizeBeforeFilter, clusteredIndexSizeAfterFilter, scaffoldingIndexSizeBeforeFilter, scaffoldingIndexSizeAfterFilter, improverStats [{missing, contradictional}] (two passes), clusteredIndexSize."
+      }
+    }
+  }
+}

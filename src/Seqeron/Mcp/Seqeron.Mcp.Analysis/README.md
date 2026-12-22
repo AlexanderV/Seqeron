@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **164 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **169 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (157)
+## Tools (169)
 
 | Tool | Description |
 |------|-------------|
@@ -176,3 +176,15 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `validate_dot_bracket` | Validates that all bracket symbols in a dot-bracket string are balanced. |
 | `windowed_complexity` | Sliding-window Shannon entropy + linguistic complexity for a DNA sequence. |
 | `windowed_gc_skew` | Sliding-window GC skew along a sequence; |
+| `generate_random_rna` | Random RNA sequence (A, C, G, U) of a given length and GC fraction; deterministic with a seed. |
+| `pseudoknot_orders` | Pseudoknot order of every base pair (biotite structure.pseudoknots / Smit et al. 2008: iterated maximum nested subset; Antczak et al. 2018 orders), t… |
+| `rna_loop_energy` | Free energy of the single degree-2 loop closed by a base pair, by positions. |
+| `rna_mfe_structure` | Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE… |
+| `rna_partition_function` | McCaskill partition function on the Turner 2004 model (ViennaRNA RNAfold -p counterpart): Z, ensemble free energy, base-pair and unpaired probabiliti… |
+| `rna_pseudoknot_structure` | MFE structure that may contain canonical H-type pseudoknots (pknotsRG-mfe class csr-PK over the Turner 2004 d2 model, minimum-energy knot helices, op… |
+| `rna_region_accessibility` | Probability that a contiguous RNA region is entirely unpaired in the McCaskill ensemble (Turner 2004), Z_open/Z (RNAplfold -u with W, L >= n), and it… |
+| `rna_structure_energy` | Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, with the same model as minimum_free_energy (ViennaRNA RNAeval -d… |
+| `rna_structure_probability` | Boltzmann probability exp((G_ensemble - E_structure)/RT) of one structure in the McCaskill ensemble (ViennaRNA pr_structure). |
+| `rna_to_dot_bracket` | Dot-bracket(-letter) rendering of a base-pair set, ViennaRNA vrna_db_from_ptable family assignment; inverse of parse_dot_bracket. |
+| `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
+| `rna_windowed_accessibility` | RNAplfold local partition function (Turner 2004): window-averaged probability that the u-nucleotide region ending at each position is unpaired (-W, -… |

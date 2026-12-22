@@ -1,0 +1,17 @@
+{
+ "source": "proc",
+ "interval_ms": 100,
+ "samples": 7,
+ "rssanon_peak_kb": 17672,
+ "rssfile_peak_kb": 121340,
+ "vmhwm_kb": 138888,
+ "threads_max": 13,
+ "scratch_peak_bytes": 0,
+ "container_peak_bytes": 132521984,
+ "total_peak_bytes": 132521984,
+ "free_min_bytes": 36596547584,
+ "free_start_bytes": 36596547584,
+ "wall_s": 0.703,
+ "rssanon_peak_mb": 18.096128,
+ "rssfile_peak_mb": 124.25216
+}

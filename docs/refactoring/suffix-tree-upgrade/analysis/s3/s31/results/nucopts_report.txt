@@ -1,0 +1,67 @@
+S3.1 row R4 (reported, not gated): the 60 rows of the nucopts corpus (recorded nucmer deltas) against the anchors of the by-definition MEM / MUM.
+What the definitions can reproduce: NONE of the 60 deltas. The corpus records the final delta, the result of the anchors (mummer), the clustering (mgaps: S3.9) and the extension and alignment (postnuc: not in S3); the anchors are not recorded.
+What the definitions give, and the test checks: the anchors of the pooled references (the records joined with one separator, upper-cased, a letter that is not A, C, G, T never matching: the NeverMatch letters of ADR-006 section 8) per query record and strand, and whether each alignment of the delta contains one of them (same strand, inside both intervals).
+Why a row needs more than the definitions: 56 of the 60 rows have more than one record (38 have several references, 47 several queries), 44 hold lower-case letters and 35 hold letters other than A, C, G, T; every row needs the clustering, and the extension is outside S3.
+Result: 49 rows have alignments (11 rows have none: their anchors are not clustered or are filtered); 224 of 224 alignments contain at least one anchor of the definitions; 602 anchors in all.
+
+S31-NUCOPTS row=0 refs=2 qrys=2 mode=mumreference minMatch=20 strand= alignments=2 seeded=2 anchorsByDefinition=2
+S31-NUCOPTS row=1 refs=2 qrys=1 mode=mumreference minMatch=20 strand= alignments=3 seeded=3 anchorsByDefinition=8
+S31-NUCOPTS row=2 refs=3 qrys=2 mode=mumreference minMatch=10 strand= alignments=0 seeded=0 anchorsByDefinition=1
+S31-NUCOPTS row=3 refs=2 qrys=1 mode=mumreference minMatch=12 strand= alignments=0 seeded=0 anchorsByDefinition=1
+S31-NUCOPTS row=4 refs=3 qrys=2 mode=mumreference minMatch=20 strand= alignments=0 seeded=0 anchorsByDefinition=0
+S31-NUCOPTS row=5 refs=1 qrys=1 mode=mumreference minMatch=20 strand=f alignments=2 seeded=2 anchorsByDefinition=4
+S31-NUCOPTS row=6 refs=3 qrys=2 mode=mum minMatch=20 strand= alignments=0 seeded=0 anchorsByDefinition=0
+S31-NUCOPTS row=7 refs=1 qrys=2 mode=mumreference minMatch=25 strand= alignments=0 seeded=0 anchorsByDefinition=2
+S31-NUCOPTS row=8 refs=2 qrys=2 mode=mum minMatch=20 strand= alignments=6 seeded=6 anchorsByDefinition=11
+S31-NUCOPTS row=9 refs=2 qrys=2 mode=mumreference minMatch=15 strand= alignments=0 seeded=0 anchorsByDefinition=1
+S31-NUCOPTS row=10 refs=1 qrys=2 mode=mumreference minMatch=20 strand=f alignments=2 seeded=2 anchorsByDefinition=4
+S31-NUCOPTS row=11 refs=1 qrys=2 mode=mumreference minMatch=20 strand= alignments=2 seeded=2 anchorsByDefinition=8
+S31-NUCOPTS row=12 refs=3 qrys=2 mode=mumreference minMatch=20 strand= alignments=1 seeded=1 anchorsByDefinition=1
+S31-NUCOPTS row=13 refs=2 qrys=3 mode=mum minMatch=15 strand= alignments=2 seeded=2 anchorsByDefinition=4
+S31-NUCOPTS row=14 refs=3 qrys=1 mode=mumreference minMatch=10 strand= alignments=4 seeded=4 anchorsByDefinition=5
+S31-NUCOPTS row=15 refs=1 qrys=2 mode=mumreference minMatch=20 strand= alignments=5 seeded=5 anchorsByDefinition=7
+S31-NUCOPTS row=16 refs=2 qrys=3 mode=mumreference minMatch=20 strand= alignments=7 seeded=7 anchorsByDefinition=16
+S31-NUCOPTS row=17 refs=3 qrys=2 mode=mumreference minMatch=20 strand= alignments=0 seeded=0 anchorsByDefinition=0
+S31-NUCOPTS row=18 refs=3 qrys=2 mode=mumreference minMatch=20 strand= alignments=1 seeded=1 anchorsByDefinition=2
+S31-NUCOPTS row=19 refs=3 qrys=1 mode=maxmatch minMatch=12 strand=r alignments=2 seeded=2 anchorsByDefinition=10
+S31-NUCOPTS row=20 refs=3 qrys=2 mode=mumreference minMatch=20 strand= alignments=0 seeded=0 anchorsByDefinition=1
+S31-NUCOPTS row=21 refs=1 qrys=3 mode=mum minMatch=10 strand= alignments=5 seeded=5 anchorsByDefinition=10
+S31-NUCOPTS row=22 refs=3 qrys=1 mode=mumreference minMatch=20 strand= alignments=1 seeded=1 anchorsByDefinition=1
+S31-NUCOPTS row=23 refs=2 qrys=3 mode=mumreference minMatch=12 strand=f alignments=0 seeded=0 anchorsByDefinition=4
+S31-NUCOPTS row=24 refs=3 qrys=3 mode=mumreference minMatch=15 strand= alignments=2 seeded=2 anchorsByDefinition=4
+S31-NUCOPTS row=25 refs=2 qrys=2 mode=mumreference minMatch=20 strand= alignments=3 seeded=3 anchorsByDefinition=10
+S31-NUCOPTS row=26 refs=1 qrys=3 mode=mumreference minMatch=20 strand= alignments=7 seeded=7 anchorsByDefinition=17
+S31-NUCOPTS row=27 refs=1 qrys=1 mode=mumreference minMatch=20 strand= alignments=2 seeded=2 anchorsByDefinition=10
+S31-NUCOPTS row=28 refs=3 qrys=1 mode=mumreference minMatch=10 strand= alignments=1 seeded=1 anchorsByDefinition=1
+S31-NUCOPTS row=29 refs=1 qrys=2 mode=mumreference minMatch=20 strand= alignments=6 seeded=6 anchorsByDefinition=17
+S31-NUCOPTS row=30 refs=3 qrys=2 mode=mumreference minMatch=20 strand= alignments=2 seeded=2 anchorsByDefinition=6
+S31-NUCOPTS row=31 refs=3 qrys=3 mode=maxmatch minMatch=12 strand= alignments=29 seeded=29 anchorsByDefinition=93
+S31-NUCOPTS row=32 refs=1 qrys=4 mode=mumreference minMatch=15 strand= alignments=6 seeded=6 anchorsByDefinition=18
+S31-NUCOPTS row=33 refs=3 qrys=3 mode=maxmatch minMatch=15 strand= alignments=17 seeded=17 anchorsByDefinition=50
+S31-NUCOPTS row=34 refs=1 qrys=3 mode=mum minMatch=10 strand= alignments=12 seeded=12 anchorsByDefinition=20
+S31-NUCOPTS row=35 refs=1 qrys=2 mode=mumreference minMatch=10 strand= alignments=3 seeded=3 anchorsByDefinition=10
+S31-NUCOPTS row=36 refs=1 qrys=1 mode=mumreference minMatch=20 strand=f alignments=1 seeded=1 anchorsByDefinition=1
+S31-NUCOPTS row=37 refs=1 qrys=3 mode=mumreference minMatch=20 strand= alignments=7 seeded=7 anchorsByDefinition=14
+S31-NUCOPTS row=38 refs=2 qrys=2 mode=mumreference minMatch=20 strand= alignments=8 seeded=8 anchorsByDefinition=23
+S31-NUCOPTS row=39 refs=3 qrys=2 mode=mumreference minMatch=20 strand= alignments=3 seeded=3 anchorsByDefinition=3
+S31-NUCOPTS row=40 refs=3 qrys=3 mode=mumreference minMatch=15 strand= alignments=6 seeded=6 anchorsByDefinition=17
+S31-NUCOPTS row=41 refs=3 qrys=2 mode=mum minMatch=20 strand=f alignments=1 seeded=1 anchorsByDefinition=5
+S31-NUCOPTS row=42 refs=2 qrys=3 mode=mumreference minMatch=20 strand= alignments=8 seeded=8 anchorsByDefinition=17
+S31-NUCOPTS row=43 refs=1 qrys=2 mode=mumreference minMatch=20 strand= alignments=4 seeded=4 anchorsByDefinition=7
+S31-NUCOPTS row=44 refs=1 qrys=2 mode=mumreference minMatch=20 strand= alignments=0 seeded=0 anchorsByDefinition=7
+S31-NUCOPTS row=45 refs=3 qrys=1 mode=mum minMatch=12 strand= alignments=3 seeded=3 anchorsByDefinition=4
+S31-NUCOPTS row=46 refs=3 qrys=2 mode=mumreference minMatch=20 strand=r alignments=1 seeded=1 anchorsByDefinition=1
+S31-NUCOPTS row=47 refs=3 qrys=1 mode=mumreference minMatch=25 strand=f alignments=1 seeded=1 anchorsByDefinition=1
+S31-NUCOPTS row=48 refs=3 qrys=2 mode=mumreference minMatch=10 strand= alignments=2 seeded=2 anchorsByDefinition=3
+S31-NUCOPTS row=49 refs=2 qrys=4 mode=mumreference minMatch=10 strand= alignments=3 seeded=3 anchorsByDefinition=20
+S31-NUCOPTS row=50 refs=2 qrys=3 mode=mumreference minMatch=20 strand= alignments=6 seeded=6 anchorsByDefinition=25
+S31-NUCOPTS row=51 refs=2 qrys=3 mode=mumreference minMatch=25 strand= alignments=9 seeded=9 anchorsByDefinition=23
+S31-NUCOPTS row=52 refs=1 qrys=2 mode=mumreference minMatch=25 strand= alignments=1 seeded=1 anchorsByDefinition=5
+S31-NUCOPTS row=53 refs=1 qrys=3 mode=mumreference minMatch=20 strand= alignments=5 seeded=5 anchorsByDefinition=10
+S31-NUCOPTS row=54 refs=1 qrys=2 mode=mum minMatch=12 strand= alignments=5 seeded=5 anchorsByDefinition=11
+S31-NUCOPTS row=55 refs=3 qrys=4 mode=mum minMatch=20 strand= alignments=3 seeded=3 anchorsByDefinition=6
+S31-NUCOPTS row=56 refs=1 qrys=2 mode=mumreference minMatch=20 strand=r alignments=0 seeded=0 anchorsByDefinition=0
+S31-NUCOPTS row=57 refs=1 qrys=1 mode=mumreference minMatch=10 strand=r alignments=2 seeded=2 anchorsByDefinition=10
+S31-NUCOPTS row=58 refs=2 qrys=1 mode=maxmatch minMatch=20 strand= alignments=6 seeded=6 anchorsByDefinition=18
+S31-NUCOPTS row=59 refs=1 qrys=2 mode=mumreference minMatch=20 strand= alignments=4 seeded=4 anchorsByDefinition=12
+S31-REPORT row=R4-nucopts rows=60 rowsWithAlignments=49 alignments=224 seededByAnAnchor=224 rowsAllSeeded=49 anchorsByDefinition=602; the corpus records the final delta (clustering and postnuc extension), not the anchors: no row is reproducible from the definitions alone

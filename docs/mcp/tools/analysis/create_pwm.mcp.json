@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.CreatePwm",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L213",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L198",
   "description": "Builds a log-odds Position Weight Matrix (4xL, rows A,C,G,T) from aligned equal-length DNA sequences. Cell = log2((count + pc)/(N + 4*pc)/0.25). Optional: per-base `pseudocounts` (A,C,G,T), `background` (A,C,G,T; cell log2((count + p[b])/(N + Σp)/q[b]), Biopython counts.normalize(pseudocounts).log_odds(background)), or `jasparPseudocounts` = √N·q[b] (Biopython jaspar.calculate_pseudocounts).",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.CompareSeedRegions",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L124",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L175",
   "description": "Compare seed regions of two miRNAs and report Hamming-style match counts and seed-family identity.",
   "inputSchema": {
     "type": "object",

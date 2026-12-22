@@ -24,8 +24,7 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
     private static IEnumerable<Case> Cases()
     {
         var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("tblastn_protein_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("tblastn_protein_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

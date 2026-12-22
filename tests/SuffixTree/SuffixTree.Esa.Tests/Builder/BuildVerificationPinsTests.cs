@@ -1,4 +1,5 @@
 using System.Text;
+using SuffixTree.Esa.External;
 using SuffixTree.Esa.Tests.External;
 using SuffixTree.Esa.Tests.TestSupport;
 
@@ -69,5 +70,19 @@ public sealed class BuildVerificationPinsTests
         Assert.That(e!.ParamName, Is.EqualTo("target"));
         Assert.That(BuilderSupport.Snapshot(dir.Path), Is.EqualTo(before), "nothing was made, nothing was deleted: the input is the file that the build would have used as its lock or its temporary file");
         Assert.That(File.ReadAllText(input), Is.EqualTo(s_text));
+    }
+
+    [Test]
+    [HangLimit(60)]
+    public void ALockThatAnotherBuildHolds_IsRefusedWithTheExceptionOfTheOpenAsTheInnerOne_AndNamesTheTargetAndTheLock()
+    {
+        // S2.12c, the orchestrator's verification (a mutant of the refusal that drops its inner exception survived the package): the ordinary refusal keeps the exception of the open, as the refusal of an open that failed again and again does
+        using var dir = new TempDir();
+        string lockPath = dir.File("x.sesa.lock");
+        using SesaBuildLock held = SesaBuildLock.Acquire(lockPath, "/some/where/x.sesa");
+        IOException? e = Assert.Throws<IOException>(() => SesaBuildLock.Acquire(lockPath, "/some/where/x.sesa"));
+        Assert.That(e!.Message, Does.Contain("another build holds the lock").And.Contain(lockPath).And.Contain("/some/where/x.sesa"));
+        Assert.That(e.InnerException, Is.InstanceOf<IOException>(), "the exception of the open is kept");
+        Assert.That(File.Exists(lockPath), Is.True, "the refused build removed nothing: the holder still has its lock");
     }
 }

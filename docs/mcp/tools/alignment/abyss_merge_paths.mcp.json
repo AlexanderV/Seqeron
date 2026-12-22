@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_merge_paths",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssMergePaths",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L36",
+  "description": "ABySS 2.3.7 MergePaths (the x-4.path1 -> x-4.path2 step of abyss-pe: cat x-3.fa.fai x-4.fa.fai | MergePaths -k K -s S -o x-4.path2 - x-4.path1): merges overlapping contig paths. lengths = the LEN file (one 'name length ...' line per contig, e.g. the two .fai files; lengths in bases, a contig measures length - k + 1 k-mers); paths = the PATH file ('seed TAB name+ name- nN ...', a seed shorter than seedLength bp is dropped). greedy = false (--no-greedy, default): path overlap graph (an edge when two paths align at a pivot contig, missing edges added at forks, transitive and small-overlap edges removed), its unambiguous paths are merged by path alignment that fills N gaps with contigs; greedy = true (--greedy): every path is extended by merging the paths of its contigs until no more can be merged; then tandem-repeat paths are removed and subsumed paths dropped. Output: paths (new names = one past the largest numeric contig name, sorted by path), stdout ('Ignored N paths whose seeds are shorter than S bp.' for seedLength > 0), stats (the contiguity line of standard error, with genomeSize the LG50 / NG50 columns), graph (writeGraph = -g, the dot graph; implies --no-greedy). Compared with the real MergePaths 2.3.7 on 1000 generated LEN / PATH sets (500 greedy, 500 no-greedy, 181 with the graph file, 494 with -s, 520 with -G): output file, stdout, statistics and dot graph byte for byte (R23a, F2140-F2142). The real binary aborts on invalid input (unknown id, ambiguous path end, pivot repeated in a path): ArgumentException / InvalidOperationException here.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "lengths": {
+        "type": "string",
+        "description": "LEN file text: 'name length ...' per line (the .fai of the contigs)."
+      },
+      "paths": {
+        "type": "string",
+        "description": "PATH file text: one 'seed TAB node node ...' line per path (nodes name+, name-, nN)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-s minimum length of a seed contig in bp (default 0).",
+        "default": 0
+      },
+      "genomeSize": {
+        "type": "integer",
+        "description": "-G expected genome size for the NG50 statistics (default 0).",
+        "default": 0
+      },
+      "greedy": {
+        "type": "boolean",
+        "description": "--greedy (default false: --no-greedy).",
+        "default": false
+      },
+      "writeGraph": {
+        "type": "boolean",
+        "description": "-g: also return the path overlap graph in dot format (forces --no-greedy).",
+        "default": false
+      }
+    },
+    "required": [
+      "lengths",
+      "paths",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "description": "Merged paths {id, path} (sorted by path)."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "Ignored N paths whose seeds are shorter than S bp. for seedLength > 0."
+      },
+      "stats": {
+        "type": "string",
+        "description": "The contiguity statistics (header and row) of standard error."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The -g dot graph (empty unless requested)."
+      }
+    },
+    "required": [
+      "paths",
+      "stdout",
+      "stats",
+      "graph"
+    ]
+  }
+}

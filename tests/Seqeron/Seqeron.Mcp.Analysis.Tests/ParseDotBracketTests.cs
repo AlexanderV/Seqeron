@@ -35,4 +35,23 @@ public class ParseDotBracketTests
         var none = AnalysisTools.ParseDotBracket("....").Pairs;
         Assert.That(none, Is.Empty);
     }
+
+    // R12: strict=true rejects unbalanced input like ViennaRNA 2.7.2 RNA.ptable (vrna_ptable_from_string -> None).
+    [TestCase("())")]
+    [TestCase("(]")]
+    [TestCase("((")]
+    public void ParseDotBracket_Strict_RejectsUnbalanced_DefaultStaysBestEffort(string db)
+    {
+        Assert.Throws<ArgumentException>(() => AnalysisTools.ParseDotBracket(db, strict: true));
+        Assert.DoesNotThrow(() => AnalysisTools.ParseDotBracket(db));
+    }
+
+    [Test]
+    public void ParseDotBracket_Strict_BalancedMatchesDefault()
+    {
+        var strict = AnalysisTools.ParseDotBracket("(([))]", strict: true).Pairs;
+        var loose = AnalysisTools.ParseDotBracket("(([))]").Pairs;
+        Assert.That(strict, Is.EqualTo(loose));
+        Assert.That(strict, Has.Length.EqualTo(3));
+    }
 }

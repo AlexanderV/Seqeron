@@ -1,0 +1,18 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.92 0.98 0.96
+# command forms --text dna_10m.txt --reps 7
+# host cores 4; runtime 10.0.14; server GC False; load 0.92
+# index of dna_10m.txt: 10000000 symbols built in 0.9 s; RssAnon 106 MB
+# navigation pack built in 0.1 s; RssAnon 147 MB; backing mem
+R	M5-1e7-mem	1 array the caller owns (no sink) ns/symbol	622.711	ns	[435.78..763.56]
+R	M5-1e7-mem	2 struct sink (generic) ns/symbol	660.471	ns	[444.02..726.44]
+R	M5-1e7-mem	3 interface sink ns/symbol	572.036	ns	[485.97..666.38]
+R	M5-1e7-mem	4 pull (IEnumerator) ns/symbol	822.47	ns	[536.57..926.24]
+R	M5-1e7-mem	2/1	1.06064	ratio	struct sink over array fill; rule: <= 1.05
+R	M5-1e7-mem	3/1	0.918622	ratio	
+R	M5-1e7-mem	4/1	1.32079	ratio	
+R	M5-1e7-mem	bytes of an int[] ms for 1e7 / 1e8 / 3e9 query symbols	4.0e7 / 4.0e8 / 1.2e10	bytes	arithmetic: 4 bytes per symbol (8 with long)
+# checksum guard 5499699273
+# exit code 0
+# load average after the job 0.96 0.99 0.96
+# done

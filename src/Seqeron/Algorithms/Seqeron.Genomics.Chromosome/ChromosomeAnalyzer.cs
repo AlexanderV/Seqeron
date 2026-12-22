@@ -429,7 +429,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(telomereRepeat))
             throw new ArgumentException("Telomere repeat cannot be null or empty.", nameof(telomereRepeat));
 
-        telomereRepeat = telomereRepeat.ToUpperInvariant();
+        telomereRepeat = SequenceCase.ToUpperAscii(telomereRepeat);
         foreach (char c in telomereRepeat)
         {
             if (c is not ('A' or 'C' or 'G' or 'T'))
@@ -439,7 +439,7 @@ public static class ChromosomeAnalyzer
         }
 
         if (penalty < 0) penalty = -penalty; // seqtk: if (penalty < 0) penalty = -penalty
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
         int n = sequence.Length;
         int k = telomereRepeat.Length;
         int window = Math.Min(Math.Max(searchLength, 0), n);
@@ -573,7 +573,7 @@ public static class ChromosomeAnalyzer
             return new CentromereResult(chromosomeName, null, null, 0, "Unknown", 0, false);
         }
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // Scan step (windowSize/4) and boundary-extension step (windowSize/2). Clamped to >= 1 so a
         // window smaller than 4 bp cannot produce a zero step (previously an infinite loop).
@@ -764,7 +764,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence) || sequence.Length < minLength)
             return new AlphaSatelliteResult(false, 0, 0, 0, 0);
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // 1) AT content (alpha satellite is AT-rich).
         int atCount = 0;
@@ -825,7 +825,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence) || sequence.Length < CenpBBoxLength)
             return positions;
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
         for (int i = 0; i <= upper.Length - CenpBBoxLength; i++)
         {
             if (MatchesIupac(upper, i, CenpBBoxConsensus))
@@ -886,7 +886,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return new HorResult(false, 1, monomerLength, 0, 0, double.NaN, double.NaN);
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
 
         // 1) Split the array into consecutive full monomers (trailing partial monomer is ignored).
         int monomerCount = upper.Length / monomerLength;
@@ -1082,7 +1082,7 @@ public static class ChromosomeAnalyzer
         {
             if (name is not null)
                 result.Add(new AlphaSatelliteReferenceMonomer(
-                    name, accession ?? "", seq.ToString().ToUpperInvariant(), boxType));
+                    name, accession ?? "", SequenceCase.ToUpperAscii(seq.ToString()), boxType));
         }
 
         string? line;
@@ -1163,7 +1163,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence) || sequence.Length < minLength)
             return new SuprachromosomalFamilyResult(false, SuprachromosomalFamily.Unknown, 0, empty, null, double.NaN);
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
 
         // 1) Split into consecutive ~171 bp monomers (trailing partial monomer ignored).
         int monomerCount = upper.Length / AlphaSatelliteMonomerLength;
@@ -1317,7 +1317,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
         int bandNumber = 1;
         int arm = 1; // p arm = 1, q arm = 2
 
@@ -1375,7 +1375,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
         int? regionStart = null;
 
         for (int i = 0; i < sequence.Length - windowSize; i += windowSize / 2)

@@ -24,8 +24,8 @@ public class AssembleDeBruijnTests
         var reads = new[] { "ACGT", "CGTT" };
         // R3-WP2 (A20-1): Velvet arcs are the default; arcsFromReadAdjacencyOnly: false is the textbook k-mer-composition mode.
         var textbook = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false,
-            arcsFromReadAdjacencyOnly: false);
-        var velvet = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false);
+            arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
+        var velvet = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, velvethHashLength: false);
         Assert.That(textbook.Contigs, Is.EqualTo(new[] { "ACGTT" }));
         Assert.That(velvet.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
     }
@@ -60,35 +60,52 @@ public class AssembleDeBruijnTests
     }
 
     [Test]
-    public void AssembleDeBruijn_ReadOrderNodeNumbering_DelegatesAndAReadEndStretchIsKept()
+    public void AssembleDeBruijn_ReadOrderNodeNumbering_DelegatesAndAReadEndStretchIsDropped()
     {
-        // R7-WP2 (F710-F712): readOrderNodeNumbering (default true) runs the Tour Bus on Velvet's read-order graph; the k-mers seen once at the end of a
-        // read have no pre-node there but stay in the result (a lone read still assembles to itself); false = the unitig numbering.
+        // R7-WP2 (F710-F712) / R10-WP8 (F880): readOrderNodeNumbering (default true) runs the Tour Bus on Velvet's read-order graph and, with the node contigs (default),
+        // the k-mers seen once at the end of a read have no node: a lone read gives no contig, as real velvetg 1.2.10 ("Final graph has 0 nodes"); false = the unitig
+        // numbering and the k-mer route keep it (a lone read assembles to itself).
         const string read = "CCGTAATGCCTTTCCCTAACAGAG";
         string reverse = new(read.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
-        foreach (bool readOrder in new[] { true, false })
-        {
-            var r = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: readOrder);
-            Assert.That(r.Contigs, Has.Length.EqualTo(1));
-            Assert.That(r.Contigs[0], Is.AnyOf(read, reverse));
-        }
+        var velvet = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: true);
+        Assert.That(velvet.Contigs, Is.Empty);
+        var unitig = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: false);
+        Assert.That(unitig.Contigs, Has.Length.EqualTo(1));
+        Assert.That(unitig.Contigs[0], Is.AnyOf(read, reverse));
     }
 
     [Test]
-    public void AssembleDeBruijn_VelvetNodeContigs_DelegatesAndWithoutAMergeChangesNothing()
+    public void AssembleDeBruijn_VelvetNodeContigs_DelegatesAndALoneReadHasNoNodeContig()
     {
-        // R8-WP1 (F732): velvetNodeContigs (default false) keeps the assembly on Velvet's node graph after a merging Tour Bus; a lone read has no merge.
+        // R8-WP1 (F732) / R10-WP2 (F812) / R10-WP8 (F880): velvetNodeContigs (default true) keeps the assembly on Velvet's node graph for every odd-k read-order assembly,
+        // so the stretch of k-mers seen once at the end of a read (a lone read) is not a contig; false = the k-mer route keeps it.
         const string read = "CCGTAATGCCTTTCCCTAACAGAG";
-        var off = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false);
-        var on = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, velvetNodeContigs: true);
-        Assert.That(on.Contigs, Is.EqualTo(off.Contigs));
+        var off = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, velvetNodeContigs: false);
+        var on = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false);
+        Assert.That(on.Contigs, Is.Empty);
+        Assert.That(off.Contigs, Has.Length.EqualTo(1));
+    }
+
+    [Test]
+    public void AssembleDeBruijn_VelvetNodeContigs_DefaultIsVelvetsNodeGraph_OracleCase()
+    {
+        // velvet_numbering_oracle.py expected_nodes (independent transcription of run2.c): 27 reads, k = 5, one merged bubble. Default = the oracle's node contigs;
+        // false = the earlier k-mer route (a documented deviation, different contigs).
+        var reads = "TGGCCCCGAAACC,CGCTGCCGTGATG,GGTTTCGGGGCCA,CGCTGCCGTGATG,TGTCCCAGATATA,CGCACACATAAAG,TATATATGGGACA,TCACATATATATG,ATGTCCCATATAT,TCGGGGCCAGCCT,ATGTGTGAGTTCG,ACGCTGCCGTGAT,GATGTCCCATATA,AAAGGGTGGCCCC,ATAAAGGGTGGCC,CCATATATATGTG,CGAAACCACGCTG,GTCCCATATATAT,CTGCCGTGATGTC,GAACTCACACATA,ATATATATGTGAC,CCCGAAACCACGC,TGGCCCCGAAACC,ATATATCGGACAT,ATATATGTGACCC,CTCCGAAACCACG,GGCCCCGAAACCT".Split(',');
+        var expected = new[] { "ATATA", "ATATG", "CATAAAGGGTGGCCCCGA", "CCCAGATA", "CCCATA", "CCGAAACCACGCTGCCGTGATGTCCC", "GAACTCAC", "GTCAC", "TCCGA" };
+        var def = AlignmentTools.AssembleDeBruijn(reads, 5, 1, clipTips: false);
+        var on = AlignmentTools.AssembleDeBruijn(reads, 5, 1, clipTips: false, velvetNodeContigs: true);
+        var off = AlignmentTools.AssembleDeBruijn(reads, 5, 1, clipTips: false, velvetNodeContigs: false);
+        Assert.That(def.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(expected));
+        Assert.That(on.Contigs, Is.EqualTo(def.Contigs));
+        Assert.That(off.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.Not.EqualTo(expected));
     }
 
     [Test]
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "ATGGCGT", "GGCGTGCA" }, 4, 4, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "ATGGCGT", "GGCGTGCA" }, 4, 4, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
         Assert.Multiple(() =>
         {
             Assert.That(r.Contigs, Is.EqualTo(new[] { "ATGGCGTGCA" }));
@@ -139,7 +156,7 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_NonAcgtSymbols_AreReadAsA()
     {
         // A2-5: Velvet velvetifySequence + writeNucleotide (N and every other non-ACGT symbol -> A).
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "ACGTNGGTCA" }, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "ACGTNGGTCA" }, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
         Assert.That(r.Contigs, Is.EqualTo(new[] { "ACGTAGGTCA" }));
     }
 
@@ -173,8 +190,9 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_MinTipLength_IsInKmers_AndZeroMeansTwoK()
     {
         // The erroneous tail is a single k-mer: minTipLength 1 keeps it (1 < 1 is false), 2 clips it (Velvet: length < cutoff).
-        var keep = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 1);
-        var clip = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 2);
+        // velvetNodeContigs: false = the k-mer route (the node route of F880 drops a stretch seen once at a read end by itself, which this tip test is about).
+        var keep = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 1, velvetNodeContigs: false);
+        var clip = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 2, velvetNodeContigs: false);
         Assert.Multiple(() =>
         {
             Assert.That(keep.Contigs.Count, Is.EqualTo(3));
@@ -203,8 +221,8 @@ public class AssembleDeBruijnTests
         // Velvet estimated_cov: unitigs A (length 11, coverage 3 per k-mer), B and C (length 2, coverage 1): weighted
         // median 3 -> cut-off 1.5; B and C go. An unweighted median (1 -> cut-off 0.5) would keep them.
         var reads = new[] { "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "ACATG", "GCTGG" };
-        var auto = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true, arcsFromReadAdjacencyOnly: false);
-        var off = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var auto = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
+        var off = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
         Assert.Multiple(() =>
         {
             Assert.That(auto.Contigs, Is.EqualTo(new[] { "GAATTCAGGTCCAC" }));

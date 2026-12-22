@@ -1097,8 +1097,26 @@ public record ParseDotBracketResult(BasePairCoord[] Pairs);
 /// <summary>Result of <c>validate_dot_bracket</c>.</summary>
 public record ValidateDotBracketResult(bool Result);
 
+/// <summary>Result of <c>rna_to_dot_bracket</c>.</summary>
+public record RnaToDotBracketResult(string DotBracket);
+
+/// <summary>Result of <c>rna_structure_probability</c>.</summary>
+public record RnaStructureProbabilityResult(double Probability);
+
+/// <summary>Result of <c>generate_random_rna</c>.</summary>
+public record GenerateRandomRnaResult(string Sequence);
+
 /// <summary>Inverted-repeat item for RNA structure (antiparallel complementary regions).</summary>
 public record FindRnaInvertedRepeatsItem(int Start1, int End1, int Start2, int End2, int Length);
 
 /// <summary>Result of <c>find_rna_inverted_repeats</c>.</summary>
 public record FindRnaInvertedRepeatsResult(FindRnaInvertedRepeatsItem[] Items);
+
+/// <summary>One window of <c>rna_window_mfe</c>: 0-based start, length and the window's MFE (kcal/mol).</summary>
+public record RnaWindowMfeItem(int Start, int Length, double FreeEnergy);
+
+/// <summary>Result of <c>rna_window_mfe</c>; <c>Truncated</c> is true when more windows exist beyond <c>maxWindows</c>.</summary>
+public record RnaWindowMfeResult(RnaWindowMfeItem[] Windows, bool Truncated);
+
+/// <summary>Result of <c>rna_loop_energy</c>: free energy (kcal/mol) of the degree-2 loop closed by the given pair.</summary>
+public record RnaLoopEnergyResult(double Energy);

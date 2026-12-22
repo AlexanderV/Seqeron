@@ -18,7 +18,7 @@ TargetScanHuman7 thresholds: 8mer 1.8, 7mer-m8 2.8, 7mer-A1 3.6; TargetScanMouse
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2450](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2450)
+- Source: [MiRnaAnalyzer.cs#L2419](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2419)
 
 ## Input Schema
 

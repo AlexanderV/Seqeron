@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Evidence tool (not part of Seqeron.sln): trains the built-in CPAT human model and scores a held-out set. -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NoWarn>$(NoWarn);S2681;S6966</NoWarn></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/Seqeron.Genomics.Annotation.csproj" /></ItemGroup>
+</Project>

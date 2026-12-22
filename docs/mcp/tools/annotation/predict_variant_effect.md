@@ -21,7 +21,7 @@ return `Frameshift`, and out-of-range positions or other cases return `Unknown`.
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L269](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L269)
+- Source: [VariantCaller.cs#L313](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L313)
 
 ## Input Schema
 

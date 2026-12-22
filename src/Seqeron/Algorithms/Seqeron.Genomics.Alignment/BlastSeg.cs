@@ -46,6 +46,8 @@ public static class BlastSeg
         return idx;
     }
 
+    // Port of seg.c / blast_seg.c lnfact: the table is ln(n!) rounded to six decimals and the tail is Stirling with the 10-digit constant 0.9189385332;
+    // StatisticsHelper.LogGamma is exact to ~1e-15, so it would change the SEG window entropies in the 7th decimal and is deliberately not used.
     private static double LnFactorial(int n) => n < LnFact.Length ? LnFact[n] : (n + 0.5) * Math.Log(n) - n + 0.9189385332;
 
     private sealed class Win

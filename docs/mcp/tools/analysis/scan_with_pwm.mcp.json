@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.ScanWithPwm",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L282",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L455",
   "description": "Scan a DNA sequence with a 4xL Position Weight Matrix (rows A,C,G,T). At each offset the score is the sum of Matrix[baseIndex, position]; matches scoring at or above the threshold are returned.",
   "inputSchema": {
     "type": "object",

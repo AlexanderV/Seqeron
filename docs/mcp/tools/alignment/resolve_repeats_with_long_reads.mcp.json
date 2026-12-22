@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithLongReads",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L29",
-  "description": "Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. longCoverageCutoff = Velvet -long_cov_cutoff (removeLowLongCoverageNodesAndDenounceDubiousReads: nodes whose integer long coverage / length is below it are removed, graph re-concatenated, twice); cleanGraph / coverageCutoff = the pre-Rock-Band cleaning of run2.c (tip clipping, Tour Bus correctGraph, clipTipsHard, -cov_cutoff). Not modelled: correctGraphLocally is a Pebble step (needs the explicit node/arc graph, R4-WP8b), reference reads, read-start annotations, Velvet's roadmap marker order, consensus of the aligned long reads (a TODO in the source).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L33",
+  "description": "Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. longCoverageCutoff = Velvet -long_cov_cutoff (removeLowLongCoverageNodesAndDenounceDubiousReads: nodes whose integer long coverage / length is below it are removed, graph re-concatenated, twice); cleanGraph / coverageCutoff = the pre-Rock-Band cleaning of run2.c (tip clipping, Tour Bus correctGraph, clipTipsHard, -cov_cutoff). Default since R21a: this runs on Velvet's node graph with its own node, arc and passage-marker objects (readCoherentGraph.c on the explicit graph, long reads not counted into the coverage, Velvet's roadmap marker order, then the single Pebble round of run2.c); it equals the real velvetg 1.2.10 on 286/290 -short/-long assemblies (the other 4 are equal with the packaged-binary quirk). The earlier private-marker unitig-string model (equal on 2/30) was retired. Not modelled: the consensus of the aligned long reads (a TODO in the source); references, -longPaired, -max_coverage and -conserveLong are on resolve_repeats_with_read_pairs.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,7 +20,7 @@
       },
       "expectedCoverage": {
         "type": "number",
-        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov)."
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = -exp_cov auto (estimated_cov)."
       },
       "shortReads": {
         "type": "array",
@@ -50,12 +50,31 @@
         "type": "boolean",
         "description": "Run Velvet's graph cleaning first (tip clipping, Tour Bus, clipTipsHard; default false).",
         "default": false
+      },
+      "velvetNodeGraph": {
+        "type": "boolean",
+        "description": "Run on Velvet's node graph with long-read passage markers (readCoherentGraph.c on the explicit graph, as velvetg does; followed by the single Pebble round of run2.c). Default true since R21a; false throws (the earlier private-marker unitig-string model was retired). Use cleanGraph true for the whole of velvetg.",
+        "default": true
+      },
+      "autoCoverageCutoff": {
+        "type": "boolean",
+        "description": "Velvet -cov_cutoff auto (cut-off = estimated coverage / 2) when coverageCutoff is 0; node graph only. Velvet also sets it when -exp_cov auto is used without -cov_cutoff.",
+        "default": false
+      },
+      "coverageMask": {
+        "type": "integer",
+        "description": "Velvet -coverage_mask (node graph only; default 0 = off): regions of a contig covered by fewer read positions are returned in lower case; long-read markers count.",
+        "default": 0
+      },
+      "velvethHashLength": {
+        "type": "boolean",
+        "description": "Use the hash length velveth really uses (run.c: k above 31 -> 31, even k -> k-1); default true since R21a (velveth always does this); false = k as given (an even k then throws).",
+        "default": true
       }
     },
     "required": [
       "longReads",
-      "k",
-      "expectedCoverage"
+      "k"
     ]
   },
   "outputSchema": {

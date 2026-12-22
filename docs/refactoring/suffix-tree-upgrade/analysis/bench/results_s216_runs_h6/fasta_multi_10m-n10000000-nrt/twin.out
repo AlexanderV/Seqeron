@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	fasta_multi_10m-n10000000-nrt-twin EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	2.247496964	s	fasta_multi_10m-n10000000-nrt-twin EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	2.263157152	s	fasta_multi_10m-n10000000-nrt-twin around the call (the validation and the facade included)
+R	sesa	scan_s	0.048211013	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	create_s	0.002584936	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	pack_s	0.057199022	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	ph1_s	0.075024657	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	ph23_s	0.522804881	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	ph45_s	1.192901459	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	bwt_s	0.182115692	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	psi_s	0.089059103	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	rmq_s	0	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	crc_s	0.038081383	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	seal_s	0.007201957	s	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	ph0_fraction	0.04690108004079154	scan + pack / total	fasta_multi_10m-n10000000-nrt-twin the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	fasta_multi_10m-n10000000-nrt-twin made to the callback
+R	sesa	docmap_records	0	records	fasta_multi_10m-n10000000-nrt-twin the record table (DOCMAP)
+R	sesa	n	10000000	symbols	fasta_multi_10m-n10000000-nrt-twin sigma 4, format minor 0
+R	sesa	file_size	132515457	bytes	fasta_multi_10m-n10000000-nrt-twin PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	120000000	bytes	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	threads_used	4	threads	fasta_multi_10m-n10000000-nrt-twin the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	353319222	bytes	fasta_multi_10m-n10000000-nrt-twin /proc/self/io over the call
+R	sesa	proc_wchar	242582335	bytes	fasta_multi_10m-n10000000-nrt-twin
+R	sesa	proc_read_bytes	0	bytes	fasta_multi_10m-n10000000-nrt-twin block-layer reads charged to the process
+R	sesa	proc_write_bytes	392884224	bytes	fasta_multi_10m-n10000000-nrt-twin pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	0	sectors	fasta_multi_10m-n10000000-nrt-twin /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	378984	sectors	fasta_multi_10m-n10000000-nrt-twin over the call
+R	sesa	dev_sectors_written_synced	379736	sectors	fasta_multi_10m-n10000000-nrt-twin until the end of a sync after the call
+R	sesa	rssanon_peak_mb	97.869824	MB	fasta_multi_10m-n10000000-nrt-twin verdict Within

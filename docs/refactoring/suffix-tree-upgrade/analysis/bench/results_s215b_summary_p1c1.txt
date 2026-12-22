@@ -1,0 +1,6 @@
+fin     prot_1m:idx:4 count_present B/A 0.9859 [q25-q75 0.9819 - 1.0077, min-max 0.9579 - 1.0261] n=15   null 1.0092 [0.9777 - 1.0250] n=15  
+fin     prot_1m:idx:4 locate        B/A 0.9971 [q25-q75 0.9797 - 1.0187, min-max 0.9353 - 1.0529] n=15   null 1.0140 [0.9485 - 1.0363] n=15  
+fin     prot_1m:idx:4 count_absent  B/A 0.9978 [q25-q75 0.9913 - 1.0105, min-max 0.9652 - 1.0276] n=15   null 0.9984 [0.9622 - 1.0374] n=15  
+s23     prot_1m:idx:4 count_present B/A 1.0137 [q25-q75 1.0038 - 1.0242, min-max 0.9967 - 1.0583] n=15   null 1.0000 [0.9584 - 1.0204] n=15  
+s23     prot_1m:idx:4 locate        B/A 1.0088 [q25-q75 0.9828 - 1.0202, min-max 0.9608 - 1.0392] n=15   null 1.0057 [0.9698 - 1.0586] n=15  
+s23     prot_1m:idx:4 count_absent  B/A 1.0070 [q25-q75 1.0009 - 1.0199, min-max 0.9857 - 1.0374] n=15   null 1.0041 [0.9653 - 1.0276] n=15  

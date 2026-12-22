@@ -236,3 +236,26 @@ Class `SequenceAssembler_AdapterTrimmingLinked_Tests` (Unit/Alignment): `TrimAda
 
 ## R4-WP3 addendum (F492, F493)
 `SequenceAssembler_NonAsciiFold_R4WP3_Tests`: `SequenceCase_ToLowerAsciiString_FoldsAsciiOnly`, `AdapterSequence_LongS_IsNotIupacS`, `LowercaseAction_AsciiOnly`. MCP (`AssemblyR4Wp3ToolsTests`, Alignment): `FindAdapterMatch_Binding_FullOccurrence`, `FindAdapterMatch_Binding_NoAdapter_IsNull_AndCutadaptNotation`.
+
+## R10-WP12 addendum (F911): `ReadAdaptersFasta` vs cutadapt 5.2
+`SequenceAssembler_ReadAdaptersFasta_Oracle_Tests`: `ReadAdaptersFasta_EqualsCutadaptReadAdaptersFasta_OnGeneratedTexts` (300 texts of `adapters_fasta_oracle.py`: multi-line records, CRLF / lone CR, blank lines, `#` comment lines, empty and multi-word headers, indented lines, no trailing newline, text not starting with `>`), `ReadAdaptersFasta_NullText_Throws_AndEmptyTextYieldsNoRecords`.
+
+
+## R10-WP11 tests (2026-12-15): real bwa aln -q (F902)
+
+`SequenceAssembler_AssemblersRealBinary_R10WP8_Tests.BwaTrim_TrimmedLengths_EqualRealBwaAln` (300 reads x Q 10 / 20 / 30 = 900 trimmed lengths; oracle `tools/review/oracles/B10/bwa_trim_real_oracle.py`, frozen `bwa_trim_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md` (R10-WP11).
+
+## R17-WP6 tests (2026-12-21): real cutadapt 4.4 (F1362-F1365)
+
+`SequenceAssembler_Cutadapt44Real_Tests.TrimAdapters_MatchesRealCutadapt44_On400GeneratedOptionSets` (400 option sets x 12 reads = 4800 reads, sequence + reverse-complement flag + per-round errors / start / stop / adapter number against the real `--info-file`; corpus `cutadapt44_real_adapters.jsonl.gz`) and `TrimReads_MatchesRealCutadapt44_QualityNextSeqPolyAMinLength` (150 x 25 reads; `cutadapt44_real_quality.jsonl.gz`; the only tolerated difference is the documented v4.5 short poly-A tail rule). The k-mer pre-filter is covered by the two reads quoted in the Evidence (`-b` read inside the adapter, `-g X...` 5' insertion) inside the first corpus. Oracle: `tools/review/oracles/B10/cutadapt44_real_oracle.py`. Evidence: `docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md` (R17-WP6 addendum). MCP: `trim_adapters` / `find_adapter_match` option `kmerHeuristic`.
+
+
+## R19d tests (2026-12-21): paired-end cutadapt pipeline and seqtk trimfq vs the real tools (F1365, F1700-F1729)
+
+`SequenceAssembler_CutadaptPairedReal_R19d_Tests`: `RunCutadaptPipeline_EqualsRealCutadapt44_OnAllFeatures` (201 real cutadapt 4.4 runs, >= 500 pairs per feature: -A, -G, -B, --pair-filter, --pair-adapters, --interleaved (via `DeinterleaveReads` / `InterleaveReads`), -M, --max-n, --discard-trimmed / --discard-untrimmed, combined pipeline; output records and `--json` read counts; corpus `cutadapt44_paired_real.jsonl.gz`, oracle `cutadapt44_paired_oracle.py`), `Interleaving_RoundTrips_AndRejectsUnpairedReads`, `Options_AreValidatedLikeCutadapt` (pair-adapters needs pairs / equal adapter counts / times = 1, read 2 options need paired input, mismatched counts, cutting the same end twice).
+`SequenceAssembler_SeqtkTrimfqReal_R19d_Tests`: `TrimFastqPhred_EqualsRealSeqtkTrimfq_OnAllOptionSets` (45 option sets x 100 reads vs `seqtk trimfq` 1.4: `-q`, `-l`, `-b`, `-e`, `-L`, combinations, FASTA; corpus `seqtk_trimfq_real.jsonl.gz`, oracle `seqtk_trimfq_oracle.py`), `PhredTrimIndex_MaximumScoringSegment_WithQ3Floor`, `TrimFastqPhred_FixedTrimming_AndErrors`, `TrimFastqPhred_RandomReads_KeepSegmentsOfAtLeastMinLength` (fuzz).
+MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Paired_EqualsRealCutadapt44`, `_Filters_CountEachReason`, `_Interleaved_ReturnsInterleavedOutput`, `_SingleEnd_LeavesReads2Null`, `_InvalidInput_IsRejected`, `QualityTrimReads_SeqtkTrimfq_EqualsRealSeqtk`); tool-surface contract list extended by `trim_read_pairs`.
+
+## R16-WP19 addendum (C3): MCP value test for `nextseq_trim_index`
+
+`Seqeron.Mcp.Alignment.Tests.McpValueTestsR22a.NextSeqTrimIndex_MixedQualityReads_MatchCutadapt52`: 6 hand reads (terminal low-quality run, internal and terminal G runs, graded qualities, a lone low-quality G) with cutoffs 20 / 10; the expected indices (6, 12, 10, 4, 10, 8) are the output of cutadapt 5.2 `qualtrim.nextseq_trim_index` run by oracle `tools/review/oracles/B10/mcp_value_oracle_r22a.py` (reuses the independent oracles; sequences from a 31-bit LCG that the C# test re-implements).

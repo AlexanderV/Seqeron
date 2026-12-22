@@ -10,7 +10,7 @@
 
 ## 1. Overview
 
-The Newick format is a compact text representation for phylogenetic trees. In this repository it appears as both a serializer (`ToNewick`) and a parser (`ParseNewick`) for the `PhyloNode` tree type. The implementation supports the core parenthesized tree grammar, internal names when they are valid unquoted labels, optional branch lengths, optional root branch lengths during parsing, and invariant-culture numeric formatting. It is simplified relative to the full ecosystem of Newick dialects because it only handles binary trees and omits quoted labels and comments.
+The Newick format is a compact text representation for phylogenetic trees. In this repository it appears as both a serializer (`ToNewick`) and a parser (`ParseNewick`) for the `PhyloNode` tree type. The implementation supports the core parenthesized tree grammar, internal names when they are valid unquoted labels, optional branch lengths, optional root branch lengths during parsing, and invariant-culture numeric formatting. It is simplified relative to the full ecosystem of Newick dialects because it omits comments. `ParseNewick` accepts blanks/tabs/CR/LF between all tokens (multi-line trees; PHYLIP Newick spec) and single-quoted labels (`''` = literal quote); unquoted labels end at whitespace and underscores are kept.
 
 ## 2. Scientific / Formal Basis
 
@@ -117,7 +117,7 @@ The current serializer always emits binary trees because the `PhyloNode` type co
 
 **Not implemented:**
 
-- Square-bracket comments and underscore-to-blank translation; **users should rely on:** no current alternative in this class.
+- Square-bracket comments and underscore-to-blank translation (the parser keeps underscores, as Biopython 1.88 does); **users should rely on:** no current alternative in this class.
 
 ## 6. Edge Cases and Limitations
 

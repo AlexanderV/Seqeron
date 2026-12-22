@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.FindOverlapsFmIndex",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1133",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1146",
   "description": "SGA sga overlap on a read set (Simpson & Durbin 2010): builds the FM-index (BWT of the $-terminated reads and of the reversed reads) and searches every read against it with the four SGA queries (suffix/prefix x forward/reverse complement); overlaps are collected as suffix-array interval blocks, sub-maximal blocks are removed (longest overlap per target read), and with irreducibleOnly the transitive blocks are dropped (processIrreducibleBlocks). errorRate 0 = exact search (findOverlapBlocksExact); > 0 = seeded mismatch search (findOverlapBlocksInexact; seedLength 0 guarantees every overlap with at most errorRate x length mismatches). Reads over A/C/G/T. Node ids = read*2 + orientation (1 = reverse complement) unless bothStrands = false. Also reports SGA's isSubstring flags, identical read pairs and the contained reads. Identical edges to the suffix-array path (find_all_overlaps on both strands) when not irreducible.",
   "inputSchema": {
     "type": "object",

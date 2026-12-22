@@ -108,7 +108,7 @@ All MUST tests are justified by evidence or explicitly marked.
 | Report overlapping structures? | Only maximal stems (revised 2026-09-29) | EMBOSS palindrome `-overlap Y`: a stem contained in both arms of another stem is dropped; overlapping non-nested stems are all reported. The earlier "all tuples" rule reported every sub-stem of a stem (e.g. 6 hits for GAATTC·AAAA·GAATTC vs EMBOSS's 1) |
 | N / ambiguity codes? | Never pair | EMBOSS einverted scores a match only for a/c/g/t |
 | Mismatch/gap-tolerant search? | Implemented (2026-09-30): `maxMismatches` (= palindrome `-nummismatches`), `maxArmLength` (= `-maxpallen`), `allowWobble`, and `FindInvertedRepeatsScored` (= einverted) | Cross-checked against the EMBOSS 6.6.0 binaries with 0 mismatches (Evidence) |
-| Case sensitivity? | Case-insensitive | Implementation uses ToUpperInvariant() |
+| Case sensitivity? | Case-insensitive | Implementation upper-cases by ASCII rules only (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded, F67) |
 
 ---
 

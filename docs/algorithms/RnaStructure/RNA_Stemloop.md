@@ -130,7 +130,7 @@ The detector returns all candidates that satisfy the local constraints; it does 
 
 **Not implemented:**
 
-- Sequence-level pseudoknot prediction in this method; **users should rely on:** `RnaSecondaryStructure.DetectPseudoknots(...)` for post hoc detection or `RnaSecondaryStructure.PredictStructure(...)` for higher-level assembly.
+- Sequence-level pseudoknot prediction in this method; **users should rely on:** `RnaSecondaryStructure.DetectPseudoknots(...)` for post hoc detection `RnaSecondaryStructure.PredictStructure(...)` for higher-level assembly, or `PredictStructurePseudoknot[Recursive]` for pseudoknotted folds.
 
 ## 6. Edge Cases and Limitations
 

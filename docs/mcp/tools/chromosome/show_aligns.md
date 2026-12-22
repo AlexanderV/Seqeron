@@ -18,7 +18,7 @@ MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1230](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1230)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1242](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1242)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md) section 6.8
 
 ## Input Schema
@@ -36,6 +36,7 @@ MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id
 | `markerWidth` | integer | No | -m: space between markers (default 10, 0 disables). (default: 10) |
 | `colorize` | boolean | No | -c: colour bases with ANSI escape codes. (default: false) |
 | `matrixType` | integer | No | -x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80. (default: 2) |
+| `mummer323Layout` | boolean | No | Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11, and for a PROMER delta the match line is printed between the reference and the query line (default false = 4.0.1). (default: false) |
 
 ## Output Schema
 
@@ -52,5 +53,5 @@ MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id
 
 ## References
 
-- [GenomeAssemblyAnalyzer.ShowAligns](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1230)
+- [GenomeAssemblyAnalyzer.ShowAligns](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1242)
 - Sources: mummer4 v4.0.1 `src/tigr/show-coords.cc`, `src/tigr/show-aligns.cc`, `src/tigr/delta.cc`, `src/tigr/tigrinc.cc`, `src/tigr/translate.cc`, `include/mummer/translate.hh`, `include/mummer/sw_alignscore.hh`; oracle `tools/review/oracles/B10/show_coords_oracle.py` (206 show-coords and 160 show-aligns documents).

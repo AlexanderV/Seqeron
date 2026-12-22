@@ -1,0 +1,3205 @@
+{
+ "form": "s2-handoff",
+ "form_version": 2,
+ "generated_utc": "2026-12-15T13:49:55Z",
+ "package_commit": "unknown",
+ "environment": {
+  "arch": "x86_64",
+  "image_arch": "unknown",
+  "process_arch": "X64",
+  "os_arch": "X64",
+  "emulation": "no",
+  "kernel": "6.18.44-fc-v1782",
+  "cores": 4,
+  "cpu_limit": "max",
+  "mem_total_bytes": 16868556800,
+  "cgroup_version": "1",
+  "cgroup_memory_limit": "14338273280",
+  "swap_total_bytes": 0,
+  "fs_type": "ext2/ext3/ext4",
+  "disk_free_bytes": 39209791488,
+  "disk_size_bytes": 270553174016,
+  "dotnet": "10.0.14",
+  "rssanon_source": "proc",
+  "preflight_result": "OK",
+  "in_container": "no",
+  "crc32c_hardware": true,
+  "crc32c_instruction": "Sse42.X64.Crc32",
+  "crc32c_check_value": "ok",
+  "crc32c_table_equals_hardware": true,
+  "vector128": true,
+  "vector256": true,
+  "os": "Ubuntu 24.04.5 LTS",
+  "plan": {
+   "n": 100000000,
+   "profile": "core",
+   "peak_bytes": 4295000000,
+   "text_bytes": 100000000,
+   "container_bytes": 950000000,
+   "build_scratch_bytes": 1200000000,
+   "structure_scratch_bytes": 1200000000
+  }
+ },
+ "runs": {
+  "dna-n100000000": {
+   "kind": "dna",
+   "n": 100000000,
+   "threads": 4,
+   "psi": true,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "32bca5fd93e3b8a6bcb456338261c012fc291eacb4321041a0215e1a973fffac",
+    "generator": "s1b_gen.py (gen_inputs.py stream dna50)",
+    "bytes": 100000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 23.925232667,
+      "wall_s": 23.936420336,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 152.723456,
+      "rssanon_external_mb": 152.723456,
+      "samples": 239,
+      "rssanon_phase_mb": {
+       "ph0": 11.91936,
+       "ph1": 56.85248,
+       "ph23": 100.233216,
+       "ph45": 152.723456,
+       "ph6": 21.262336,
+       "seal": 20.082688
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.172185617,
+     "create": 0.0,
+     "pack": 0.494738752,
+     "ph1": 0.332450731,
+     "ph23": 7.750165403,
+     "ph45": 10.33204594,
+     "bwt": 3.407207634,
+     "psi": 0.944157525,
+     "crc": 0.359571961,
+     "seal": 0.055470894
+    },
+    "total_s_sum": 23.925,
+    "wall_s_sum": 23.936,
+    "container_bytes": 1325019393,
+    "lcp_kind": "U8",
+    "overflow_pairs": 0,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 3914729401,
+    "counted_write_bytes": 2814719480,
+    "scratch_peak_bytes": 1200000000,
+    "arena_peak_bytes": 141337720
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 152.723456,
+    "external_peak_mb": 152.723456,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 1200025600,
+    "total_peak_bytes_sampled": 2525052928,
+    "free_min_bytes": 36785389568,
+    "free_start_bytes": 39310458880
+   },
+   "container": {
+    "bytes": 1325019393,
+    "sha256": "d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916",
+    "reference_key": "dna:100000000:psi",
+    "reference_sha256": "d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916"
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 6.66252,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "100000000",
+     "bits": "2",
+     "sigma": "4",
+     "lcpwidth": "1",
+     "overflow": "0",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "0",
+     "lce_steps": "99999999",
+     "escapes8": "0",
+     "escapes16": "0",
+     "stack_peak": "17",
+     "internal": "62145803",
+     "maxlcp": "26",
+     "lrsdepth": "26",
+     "lrsrank": "36208233"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 33.605972713,
+    "structure_s": 33.284798161,
+    "sections_s": 0.304955228,
+    "rssanon_peak_mb": 80.162816,
+    "message": "dna-n100000000",
+    "scratch_peak_bytes": 1199769480,
+    "scratch_in_work": true,
+    "bitmap_bytes": 12500008,
+    "independent": {
+     "rssanon_peak_mb": 80.162816,
+     "source": "proc",
+     "total_peak_bytes": 2524618752,
+     "scratch_peak_bytes": 1199591424,
+     "free_min_bytes": 36785709056,
+     "free_start_bytes": 37985329152,
+     "wall_s": 33.649
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 3807,
+    "set_sha256": "b8210673e54dbab5cc537df8b81743f8b9d24f0d9dc5ab8e04db904093f0935e",
+    "oracle_scan_s": 0.702022577,
+    "sa_s": 0.091368729,
+    "engine_s": null,
+    "locate_skipped_over_cap": 0
+   },
+   "stage": "s2",
+   "profile": "full",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 25000064,
+      "sha256": "5bd4c3c1494d7490b202c9b43490d8e724b4c83d4171dce0a28dd492e3a5b18d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 25004160,
+      "length": 8,
+      "sha256": "891b85db849eaaeb67adf47739707b6badfeb7947f412a7ecc13b2fdefed6c71",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 25004224,
+      "length": 32,
+      "sha256": "4ad3d44fd83cc5450e811eb98f0669ddddbdc1953f92f66d999e60968aab52ee",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 25006080,
+      "length": 400000004,
+      "sha256": "7699de7ce04b72d916c34bbbdd712f35819abbafaf7e4cc2ca8bf6ea295342f1",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 425009152,
+      "length": 400000004,
+      "sha256": "c725eff8c0ca12797cdb29c1adb0d43ca208524ab25af4cd710558c3c04ed6e0",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 12,
+      "name": "PSI",
+      "offset": 825012224,
+      "length": 400000004,
+      "sha256": "17979a2c30fbc8ee8e5601877439fc7288a937d91faa05b76ace1bb5b989c7b2",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 1225012288,
+      "length": 197,
+      "sha256": "0ed7bde9e03f4ec2adbf064b728eaf3b6ccd0119748457ad0afbdfc218cbcbda",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 1225019392,
+      "length": 100000001,
+      "sha256": "5319b7dff4d9b3043c539ebe4081a34b12b7477a8767165c5ab5ffebfc84ddaa",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 4,
+    "node_count": 162145805,
+    "lrs_depth": 26
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "b8210673e54dbab5cc537df8b81743f8b9d24f0d9dc5ab8e04db904093f0935e",
+    "oracle_hits_total": 3807,
+    "checks_total": 286464048,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2599,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 5307,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 6000,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1500,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 5,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 300,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 60,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 286437415,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Degraded",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Degraded",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Degraded",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 162145805,
+    "traverse": {
+     "status": "ok",
+     "nodes": 162145805,
+     "leaves": 100000001,
+     "depth": 26
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 162145805,
+     "leaves": 100000001,
+     "depth": 26,
+     "seconds": 32.186898311
+    },
+    "lrs": {
+     "length": "26",
+     "header_depth": 26
+    },
+    "seconds": 62.671472623,
+    "own_rssanon_peak_mb": 851.447808,
+    "independent": {
+     "rssanon_peak_mb": 851.447808,
+     "source": "proc",
+     "total_peak_bytes": 1325027328,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 37985259520,
+     "free_start_bytes": 37985284096,
+     "wall_s": 62.816
+    },
+    "first_mismatch": null
+   },
+   "libsais": {
+    "exit_code": 0,
+    "sa_entries": 100000000,
+    "sa_differing": 0,
+    "lcp_entries": 100000000,
+    "lcp_differing": 0,
+    "container_sa_sha256": "e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9",
+    "libsais_sa_sha256": "e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9",
+    "sa_hashes_equal": true,
+    "lcp_hashes_equal": true,
+    "result": "NO DIFFERENCE"
+   },
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 100000000,
+     "profile": "full",
+     "peak_bytes": 4677500000,
+     "text_bytes": 100000000,
+     "container_bytes": 1325000000,
+     "build_scratch_bytes": 1200000000,
+     "structure_scratch_bytes": 1200000000
+    },
+    "step_peaks_bytes": {
+     "build": 2525052928,
+     "engine": 1325027328,
+     "structure": 2524618752,
+     "verify.run": 1337528320
+    },
+    "text_bytes": 100000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 2625052928
+   }
+  },
+  "dna-n100000000-core": {
+   "kind": "dna",
+   "n": 100000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "32bca5fd93e3b8a6bcb456338261c012fc291eacb4321041a0215e1a973fffac",
+    "generator": "s1b_gen.py (gen_inputs.py stream dna50)",
+    "bytes": 100000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 16.536782741,
+      "wall_s": 16.54673089,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 154.17344,
+      "rssanon_external_mb": 154.17344,
+      "samples": 165,
+      "rssanon_phase_mb": {
+       "ph0": 10.727424,
+       "ph1": 55.56224,
+       "ph23": 99.49184,
+       "ph45": 154.17344,
+       "seal": 21.4016
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.162511963,
+     "create": 0.0,
+     "pack": 0.330648683,
+     "ph1": 0.296671093,
+     "ph23": 6.877410505,
+     "ph45": 8.617664125,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 0.212542726,
+     "seal": 0.007064779
+    },
+    "total_s_sum": 16.537,
+    "wall_s_sum": 16.547,
+    "container_bytes": 925016321,
+    "lcp_kind": "U8",
+    "overflow_pairs": 0,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 3414729396,
+    "counted_write_bytes": 2814719480,
+    "scratch_peak_bytes": 1200000000,
+    "arena_peak_bytes": 141337720
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 154.17344,
+    "external_peak_mb": 154.17344,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 1071607808,
+    "total_peak_bytes_sampled": 1996632064,
+    "free_min_bytes": 37313576960,
+    "free_start_bytes": 39310225408
+   },
+   "container": {
+    "bytes": 925016321,
+    "sha256": "4741f0ba8eb71a296fdd45af545ace0be5d38b7f7a4473703530847dc8c0e84a",
+    "reference_key": "dna:100000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 5.979673,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "100000000",
+     "bits": "2",
+     "sigma": "4",
+     "lcpwidth": "1",
+     "overflow": "0",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "0",
+     "lce_steps": "99999999",
+     "escapes8": "0",
+     "escapes16": "0",
+     "stack_peak": "17",
+     "internal": "62145803",
+     "maxlcp": "26",
+     "lrsdepth": "26",
+     "lrsrank": "36208233"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 31.740507146,
+    "structure_s": 31.528548431,
+    "sections_s": 0.201068566,
+    "rssanon_peak_mb": 76.894208,
+    "message": "dna-n100000000-core",
+    "scratch_peak_bytes": 1199769480,
+    "scratch_in_work": true,
+    "bitmap_bytes": 12500008,
+    "independent": {
+     "rssanon_peak_mb": 76.894208,
+     "source": "proc",
+     "total_peak_bytes": 2124881920,
+     "scratch_peak_bytes": 1199857664,
+     "free_min_bytes": 37185220608,
+     "free_start_bytes": 38385098752,
+     "wall_s": 31.857
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 3807,
+    "set_sha256": "b8210673e54dbab5cc537df8b81743f8b9d24f0d9dc5ab8e04db904093f0935e",
+    "oracle_scan_s": 0.717134501,
+    "sa_s": 0.074932309,
+    "engine_s": null,
+    "locate_skipped_over_cap": 0
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 25000064,
+      "sha256": "5bd4c3c1494d7490b202c9b43490d8e724b4c83d4171dce0a28dd492e3a5b18d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 25004160,
+      "length": 8,
+      "sha256": "891b85db849eaaeb67adf47739707b6badfeb7947f412a7ecc13b2fdefed6c71",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 25004224,
+      "length": 32,
+      "sha256": "4ad3d44fd83cc5450e811eb98f0669ddddbdc1953f92f66d999e60968aab52ee",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 25006080,
+      "length": 400000004,
+      "sha256": "7699de7ce04b72d916c34bbbdd712f35819abbafaf7e4cc2ca8bf6ea295342f1",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 425009152,
+      "length": 400000004,
+      "sha256": "c725eff8c0ca12797cdb29c1adb0d43ca208524ab25af4cd710558c3c04ed6e0",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 825009216,
+      "length": 196,
+      "sha256": "fec28d22897a833fe0cdbeb4899b23ac68b134d0dbe5af926433d44ff80f3828",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 825016320,
+      "length": 100000001,
+      "sha256": "5319b7dff4d9b3043c539ebe4081a34b12b7477a8767165c5ab5ffebfc84ddaa",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 4,
+    "node_count": 162145805,
+    "lrs_depth": 26
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "b8210673e54dbab5cc537df8b81743f8b9d24f0d9dc5ab8e04db904093f0935e",
+    "oracle_hits_total": 3807,
+    "checks_total": 286464048,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2599,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 5307,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 6000,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1500,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 5,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 300,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 60,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 286437415,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Degraded",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Degraded",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Degraded",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 162145805,
+    "traverse": {
+     "status": "ok",
+     "nodes": 162145805,
+     "leaves": 100000001,
+     "depth": 26
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 162145805,
+     "leaves": 100000001,
+     "depth": 26,
+     "seconds": 33.652348329
+    },
+    "lrs": {
+     "length": "26",
+     "header_depth": 26
+    },
+    "seconds": 60.533707618,
+    "own_rssanon_peak_mb": 851.64032,
+    "independent": {
+     "rssanon_peak_mb": 851.64032,
+     "source": "proc",
+     "total_peak_bytes": 925024256,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 38385041408,
+     "free_start_bytes": 38385070080,
+     "wall_s": 60.573
+    },
+    "first_mismatch": null
+   },
+   "libsais": {
+    "exit_code": 0,
+    "sa_entries": 100000000,
+    "sa_differing": 0,
+    "lcp_entries": 100000000,
+    "lcp_differing": 0,
+    "container_sa_sha256": "e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9",
+    "libsais_sa_sha256": "e85a3c43db0a0e569b54e81b3ebebc56fa3cf580ea009f72cff180b5668c84e9",
+    "sa_hashes_equal": true,
+    "lcp_hashes_equal": true,
+    "result": "NO DIFFERENCE"
+   },
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 100000000,
+     "profile": "core",
+     "peak_bytes": 4269500000,
+     "text_bytes": 100000000,
+     "container_bytes": 925000000,
+     "build_scratch_bytes": 1200000000,
+     "structure_scratch_bytes": 1200000000
+    },
+    "step_peaks_bytes": {
+     "build": 1996632064,
+     "engine": 925024256,
+     "structure": 2124881920,
+     "verify.run": 937525248
+    },
+    "text_bytes": 100000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 2224881920
+   }
+  },
+  "dna-n500000000": {
+   "kind": "dna",
+   "n": 500000000,
+   "threads": 4,
+   "psi": true,
+   "resume": true,
+   "fsync": true,
+   "input": {
+    "sha256": "ee75f883b4ea8ba0753215047c4af62fc57be65790262e94024d83cd69e64691",
+    "generator": "s1b_gen.py (gen_inputs.py stream dna50)",
+    "bytes": 500000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 144.83357443,
+      "wall_s": 144.844784851,
+      "skipped": "",
+      "state_found": "no",
+      "rssanon_in_process_mb": 160.919552,
+      "rssanon_external_mb": 160.919552,
+      "samples": 1441,
+      "rssanon_phase_mb": {
+       "ph0": 12.529664,
+       "ph1": 66.023424,
+       "ph23": 101.781504,
+       "ph45": 160.919552,
+       "ph6": 25.255936,
+       "seal": 23.867392
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.86876374,
+     "create": 0.0,
+     "pack": 2.201890836,
+     "ph1": 2.3470297920000003,
+     "ph23": 43.397086437,
+     "ph45": 64.775144421,
+     "bwt": 23.840696933,
+     "psi": 3.740267669,
+     "crc": 1.498787371,
+     "seal": 0.011518313
+    },
+    "total_s_sum": 144.834,
+    "wall_s_sum": 144.845,
+    "container_bytes": 6625019137,
+    "lcp_kind": "U8",
+    "overflow_pairs": 0,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 19628965673,
+    "counted_write_bytes": 14128912478,
+    "scratch_peak_bytes": 6000000000,
+    "arena_peak_bytes": 144614520
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 160.919552,
+    "external_peak_mb": 160.919552,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 5808148480,
+    "total_peak_bytes_sampled": 12433174528,
+    "free_min_bytes": 27568422912,
+    "free_start_bytes": 40001728512
+   },
+   "container": {
+    "bytes": 6625019137,
+    "sha256": "ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed",
+    "reference_key": "dna:500000000:psi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 37.392656,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "500000000",
+     "bits": "2",
+     "sigma": "4",
+     "lcpwidth": "1",
+     "overflow": "0",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "0",
+     "lce_steps": "499999999",
+     "escapes8": "0",
+     "escapes16": "0",
+     "stack_peak": "19",
+     "internal": "310943704",
+     "maxlcp": "28",
+     "lrsdepth": "28",
+     "lrsrank": "265280393"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 198.854227446,
+    "structure_s": 197.387897466,
+    "sections_s": 1.385645563,
+    "rssanon_peak_mb": 139.583488,
+    "message": "dna-n500000000",
+    "scratch_peak_bytes": 5998781880,
+    "scratch_in_work": true,
+    "bitmap_bytes": 62500008,
+    "independent": {
+     "rssanon_peak_mb": 139.558912,
+     "source": "proc",
+     "total_peak_bytes": 12624596992,
+     "scratch_peak_bytes": 5999570944,
+     "free_min_bytes": 27276623872,
+     "free_start_bytes": 33276276736,
+     "wall_s": 198.939
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 15959,
+    "set_sha256": "ced43251821fe9a2d6c8ad0d4eb7fa5322e9c72f03b183ee39a97275c5b588b8",
+    "oracle_scan_s": 3.968747929,
+    "sa_s": 0.144501881,
+    "engine_s": null,
+    "locate_skipped_over_cap": 0
+   },
+   "stage": "s2",
+   "profile": "full",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 125000064,
+      "sha256": "3a874061388a12781a94c993214b2b2a6c6942397d5075486e6d35a92d7a4c02",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 125004160,
+      "length": 8,
+      "sha256": "891b85db849eaaeb67adf47739707b6badfeb7947f412a7ecc13b2fdefed6c71",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 125004224,
+      "length": 32,
+      "sha256": "e48e3ec9fd7ddd34303736af43c6bb376927afe42fee57c47bc9f6211d5df69a",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 125005824,
+      "length": 2000000004,
+      "sha256": "63a3fa7f2ecf16aaf78dd841e07a86ab2f4db294333c3855156e06e2a5012973",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2125008896,
+      "length": 2000000004,
+      "sha256": "9257294ce0cefc67a0b8ea7129f72ddc914bd43a75edc5cf7bb17327339fa42b",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 12,
+      "name": "PSI",
+      "offset": 4125011968,
+      "length": 2000000004,
+      "sha256": "cfb8e9a3b1a12876aaac2ed23635d893eb2bde74abef208ab1b4afe48fdb7628",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 6125012032,
+      "length": 197,
+      "sha256": "93ab281d129ce5acfb1a81dbd0614273b8cac43e04f90ebdf6b0ad26b64586a0",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 6125019136,
+      "length": 500000001,
+      "sha256": "d2ad24dbd09d4ec27705115974a9315491a5d6daa9361e00bd43cd4e895ab674",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 4,
+    "node_count": 810943706,
+    "lrs_depth": 28
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "ced43251821fe9a2d6c8ad0d4eb7fa5322e9c72f03b183ee39a97275c5b588b8",
+    "oracle_hits_total": 15959,
+    "checks_total": 1432861541,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2600,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 10100,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 6000,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1500,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 5,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 300,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 60,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 1432831118,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Unsupported",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Degraded",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Unsupported",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 810943706,
+    "traverse": {
+     "status": "ok",
+     "nodes": 810943706,
+     "leaves": 500000001,
+     "depth": 28
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 810943706,
+     "leaves": 500000001,
+     "depth": 28,
+     "seconds": 165.822737536
+    },
+    "lrs": {
+     "length": "28",
+     "header_depth": 28
+    },
+    "seconds": 305.297418852,
+    "own_rssanon_peak_mb": 2194.337792,
+    "independent": {
+     "rssanon_peak_mb": 2194.415616,
+     "source": "proc",
+     "total_peak_bytes": 6625026048,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 33276039168,
+     "free_start_bytes": 33276174336,
+     "wall_s": 305.466
+    },
+    "first_mismatch": null
+   },
+   "libsais": {
+    "exit_code": 0,
+    "sa_entries": 500000000,
+    "sa_differing": 0,
+    "lcp_entries": 500000000,
+    "lcp_differing": 0,
+    "container_sa_sha256": "6edf12d4c1a17c249303b7fefd49d3b8592f0c3b6d7a76576c0f9a7997047a39",
+    "libsais_sa_sha256": "6edf12d4c1a17c249303b7fefd49d3b8592f0c3b6d7a76576c0f9a7997047a39",
+    "sa_hashes_equal": true,
+    "lcp_hashes_equal": true,
+    "result": "NO DIFFERENCE"
+   },
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 500000000,
+     "profile": "full",
+     "peak_bytes": 15387500000,
+     "text_bytes": 500000000,
+     "container_bytes": 6625000000,
+     "build_scratch_bytes": 6000000000,
+     "structure_scratch_bytes": 6000000000
+    },
+    "step_peaks_bytes": {
+     "build": 12433174528,
+     "engine": 6625026048,
+     "structure": 12624596992,
+     "verify.run": 6687526912
+    },
+    "text_bytes": 500000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 13124596992
+   }
+  },
+  "dna-n500000000-core": {
+   "kind": "dna",
+   "n": 500000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "ee75f883b4ea8ba0753215047c4af62fc57be65790262e94024d83cd69e64691",
+    "generator": "s1b_gen.py (gen_inputs.py stream dna50)",
+    "bytes": 500000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 111.359910495,
+      "wall_s": 111.368572968,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 160.854016,
+      "rssanon_external_mb": 160.854016,
+      "samples": 1108,
+      "rssanon_phase_mb": {
+       "ph0": 12.36992,
+       "ph1": 65.536,
+       "ph23": 101.224448,
+       "ph45": 160.854016,
+       "seal": 22.294528
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.931197312,
+     "create": 0.0,
+     "pack": 2.226376659,
+     "ph1": 2.174760989,
+     "ph23": 42.787432168,
+     "ph45": 62.035256052,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.142787479,
+     "seal": 0.007734605
+    },
+    "total_s_sum": 111.36,
+    "wall_s_sum": 111.369,
+    "container_bytes": 4625016065,
+    "lcp_kind": "U8",
+    "overflow_pairs": 0,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 17128965668,
+    "counted_write_bytes": 14128906408,
+    "scratch_peak_bytes": 6000000000,
+    "arena_peak_bytes": 144614520
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 160.854016,
+    "external_peak_mb": 160.854016,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 5808168960,
+    "total_peak_bytes_sampled": 10433191936,
+    "free_min_bytes": 29469638656,
+    "free_start_bytes": 39900966912
+   },
+   "container": {
+    "bytes": 4625016065,
+    "sha256": "585e0c4b653bc034f0ee8a14d13b99e49a1f86294210d42784c40176f6363517",
+    "reference_key": "dna:500000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 34.462851,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "500000000",
+     "bits": "2",
+     "sigma": "4",
+     "lcpwidth": "1",
+     "overflow": "0",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "0",
+     "lce_steps": "499999999",
+     "escapes8": "0",
+     "escapes16": "0",
+     "stack_peak": "19",
+     "internal": "310943704",
+     "maxlcp": "28",
+     "lrsdepth": "28",
+     "lrsrank": "265280393"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 173.276064469,
+    "structure_s": 172.231458608,
+    "sections_s": 1.010362791,
+    "rssanon_peak_mb": 139.157504,
+    "message": "dna-n500000000-core",
+    "scratch_peak_bytes": 5998781880,
+    "scratch_in_work": true,
+    "bitmap_bytes": 62500008,
+    "independent": {
+     "rssanon_peak_mb": 139.124736,
+     "source": "proc",
+     "total_peak_bytes": 10624626688,
+     "scratch_peak_bytes": 5999603712,
+     "free_min_bytes": 29287034880,
+     "free_start_bytes": 35286777856,
+     "wall_s": 173.306
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 15959,
+    "set_sha256": "ced43251821fe9a2d6c8ad0d4eb7fa5322e9c72f03b183ee39a97275c5b588b8",
+    "oracle_scan_s": 3.754891501,
+    "sa_s": 0.206811155,
+    "engine_s": null,
+    "locate_skipped_over_cap": 0
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 125000064,
+      "sha256": "3a874061388a12781a94c993214b2b2a6c6942397d5075486e6d35a92d7a4c02",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 125004160,
+      "length": 8,
+      "sha256": "891b85db849eaaeb67adf47739707b6badfeb7947f412a7ecc13b2fdefed6c71",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 125004224,
+      "length": 32,
+      "sha256": "e48e3ec9fd7ddd34303736af43c6bb376927afe42fee57c47bc9f6211d5df69a",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 125005824,
+      "length": 2000000004,
+      "sha256": "63a3fa7f2ecf16aaf78dd841e07a86ab2f4db294333c3855156e06e2a5012973",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2125008896,
+      "length": 2000000004,
+      "sha256": "9257294ce0cefc67a0b8ea7129f72ddc914bd43a75edc5cf7bb17327339fa42b",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4125008960,
+      "length": 196,
+      "sha256": "86b6bf469ab062dbf890275a369474d01c3d4ad0d2a988b373ba1e3e7de43f73",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4125016064,
+      "length": 500000001,
+      "sha256": "d2ad24dbd09d4ec27705115974a9315491a5d6daa9361e00bd43cd4e895ab674",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 4,
+    "node_count": 810943706,
+    "lrs_depth": 28
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "ced43251821fe9a2d6c8ad0d4eb7fa5322e9c72f03b183ee39a97275c5b588b8",
+    "oracle_hits_total": 15959,
+    "checks_total": 1432861541,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2600,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 10100,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 6000,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1500,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 5,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 300,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 60,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 1432831118,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Unsupported",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Unsupported",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Unsupported",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 810943706,
+    "traverse": {
+     "status": "ok",
+     "nodes": 810943706,
+     "leaves": 500000001,
+     "depth": 28
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 810943706,
+     "leaves": 500000001,
+     "depth": 28,
+     "seconds": 169.635551989
+    },
+    "lrs": {
+     "length": "28",
+     "header_depth": 28
+    },
+    "seconds": 290.681673613,
+    "own_rssanon_peak_mb": 2191.847424,
+    "independent": {
+     "rssanon_peak_mb": 2191.929344,
+     "source": "proc",
+     "total_peak_bytes": 4625022976,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 35286560768,
+     "free_start_bytes": 35286683648,
+     "wall_s": 290.802
+    },
+    "first_mismatch": null
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 500000000,
+     "profile": "core",
+     "peak_bytes": 13347500000,
+     "text_bytes": 500000000,
+     "container_bytes": 4625000000,
+     "build_scratch_bytes": 6000000000,
+     "structure_scratch_bytes": 6000000000
+    },
+    "step_peaks_bytes": {
+     "build": 10433191936,
+     "engine": 4625022976,
+     "structure": 10624626688,
+     "verify.run": 4687523840
+    },
+    "text_bytes": 500000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11124626688
+   }
+  },
+  "genome-n100000000": {
+   "kind": "genome",
+   "n": 100000000,
+   "threads": 4,
+   "psi": true,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "ca4b2719849c6505a607784114f027708739b09e6961cf5ef4e15f1fdec0caee",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 100000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 26.848704975,
+      "wall_s": 26.856635134,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 145.77664,
+      "rssanon_external_mb": 145.77664,
+      "samples": 268,
+      "rssanon_phase_mb": {
+       "ph0": 10.9568,
+       "ph1": 67.629056,
+       "ph23": 97.726464,
+       "ph45": 145.77664,
+       "ph6": 14.299136,
+       "seal": 13.1072
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.163165016,
+     "create": 0.0,
+     "pack": 0.435373321,
+     "ph1": 1.366119184,
+     "ph23": 8.830347343,
+     "ph45": 10.406927319,
+     "bwt": 4.266257565,
+     "psi": 0.924124529,
+     "crc": 0.362737566,
+     "seal": 0.008745442
+    },
+    "total_s_sum": 26.849,
+    "wall_s_sum": 26.857,
+    "container_bytes": 1348644448,
+    "lcp_kind": "U8",
+    "overflow_pairs": 1390028,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 3899840217,
+    "counted_write_bytes": 2799830872,
+    "scratch_peak_bytes": 1200000000,
+    "arena_peak_bytes": 141337720
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 145.77664,
+    "external_peak_mb": 145.77664,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 1114877952,
+    "total_peak_bytes_sampled": 2452406272,
+    "free_min_bytes": 36757532672,
+    "free_start_bytes": 39209988096
+   },
+   "container": {
+    "bytes": 1348644448,
+    "sha256": "18f5e260c66f91ba9eb285e9cd15a5949772af133706d7a4e1923aa026eeb4c1",
+    "reference_key": "genome:100000000:psi",
+    "reference_sha256": "18f5e260c66f91ba9eb285e9cd15a5949772af133706d7a4e1923aa026eeb4c1"
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 7.898963,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "100000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "1390028",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "503398",
+     "lce_steps": "612107790",
+     "escapes8": "1390028",
+     "escapes16": "503401",
+     "stack_peak": "500000",
+     "internal": "66050646",
+     "maxlcp": "499999",
+     "lrsdepth": "499999",
+     "lrsrank": "75208039"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 30.985022281,
+    "structure_s": 30.662969179,
+    "sections_s": 0.303439267,
+    "rssanon_peak_mb": 93.16352,
+    "message": "genome-n100000000",
+    "scratch_peak_bytes": 1199703960,
+    "scratch_in_work": true,
+    "bitmap_bytes": 12500008,
+    "independent": {
+     "rssanon_peak_mb": 93.16352,
+     "source": "proc",
+     "total_peak_bytes": 2548174848,
+     "scratch_peak_bytes": 1199525888,
+     "free_min_bytes": 36661690368,
+     "free_start_bytes": 37861236736,
+     "wall_s": 31.039
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 5112756,
+    "set_sha256": "98357862f43fae7a67b70cb16b127fc27e2cbaf327157f1f36cce942086f6812",
+    "oracle_scan_s": 0.790564576,
+    "sa_s": 0.106525917,
+    "engine_s": null,
+    "locate_skipped_over_cap": 7
+   },
+   "stage": "s2",
+   "profile": "full",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 37500064,
+      "sha256": "e6529cf88727f7e8583324dda381ae143a0f8b8b0ef44ddbe8db866c1627c890",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 37504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 37504256,
+      "length": 40,
+      "sha256": "84e8fae7fbf2fc41ab99ee6b78a8aadbb1f64729f3fdb0e38b5a9ed354015be8",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 37507072,
+      "length": 400000004,
+      "sha256": "c3ef43bf7a2ac15f1687e53e718bf57fd47a2017dd1cda39ff544a2266bc3f2e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 437510144,
+      "length": 400000004,
+      "sha256": "c24d1eba4f56971a53da885bd986d87358e143ac3c022428ad9c646c380e63dd",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 12,
+      "name": "PSI",
+      "offset": 837513216,
+      "length": 400000004,
+      "sha256": "2a47de429ae41f393060d0ba1e4bfef0b672bab0977f717992d5947ebc135b2d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 1237513280,
+      "length": 203,
+      "sha256": "beb500b1c9e57ece0c9c28bb9ff7e543dfcc8ebd5cf944800b1ebfeb1e06fcce",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 1237520384,
+      "length": 100000001,
+      "sha256": "354dcc404bb628f859253139dda869475f671ae78b4ccecda06827e07fdba400",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 1337524224,
+      "length": 11120224,
+      "sha256": "7af599c106df45ea23978a400c37c316436dc73d7bbf90f255a5f9a2c252374e",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 166050648,
+    "lrs_depth": 499999
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "98357862f43fae7a67b70cb16b127fc27e2cbaf327157f1f36cce942086f6812",
+    "oracle_hits_total": 5112756,
+    "checks_total": 298179387,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2597,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 6167,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 5972,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1493,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 2993,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 5,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 295,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 59,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 298151944,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Degraded",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Degraded",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Degraded",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 166050648,
+    "traverse": {
+     "status": "ok",
+     "nodes": 166050648,
+     "leaves": 100000001,
+     "depth": 499999
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 166050648,
+     "leaves": 100000001,
+     "depth": 499999,
+     "seconds": 33.840754376
+    },
+    "lrs": {
+     "length": "499999",
+     "header_depth": 499999
+    },
+    "seconds": 62.687047541,
+    "own_rssanon_peak_mb": 977.77664,
+    "independent": {
+     "rssanon_peak_mb": 977.825792,
+     "source": "proc",
+     "total_peak_bytes": 1348648960,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 37861179392,
+     "free_start_bytes": 37861203968,
+     "wall_s": 62.795
+    },
+    "first_mismatch": null
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 100000000,
+     "profile": "full",
+     "peak_bytes": 4703000000,
+     "text_bytes": 100000000,
+     "container_bytes": 1350000000,
+     "build_scratch_bytes": 1200000000,
+     "structure_scratch_bytes": 1200000000
+    },
+    "step_peaks_bytes": {
+     "build": 2452406272,
+     "engine": 1348648960,
+     "structure": 2548174848,
+     "verify.run": 1361129472
+    },
+    "text_bytes": 100000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 2648174848
+   }
+  },
+  "genome-n100000000-core": {
+   "kind": "genome",
+   "n": 100000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "ca4b2719849c6505a607784114f027708739b09e6961cf5ef4e15f1fdec0caee",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 100000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 21.242560255,
+      "wall_s": 21.25573656,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 145.670144,
+      "rssanon_external_mb": 145.670144,
+      "samples": 212,
+      "rssanon_phase_mb": {
+       "ph0": 11.661312,
+       "ph1": 67.346432,
+       "ph23": 109.400064,
+       "ph45": 145.670144,
+       "seal": 12.886016
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.183398272,
+     "create": 0.0,
+     "pack": 0.538661501,
+     "ph1": 1.016390785,
+     "ph23": 8.523167519,
+     "ph45": 10.673041566,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 0.259919806,
+     "seal": 0.007762047
+    },
+    "total_s_sum": 21.243,
+    "wall_s_sum": 21.256,
+    "container_bytes": 948641376,
+    "lcp_kind": "U8",
+    "overflow_pairs": 1390028,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 3399840212,
+    "counted_write_bytes": 2799830872,
+    "scratch_peak_bytes": 1200000000,
+    "arena_peak_bytes": 141337720
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 145.670144,
+    "external_peak_mb": 145.670144,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 1059303424,
+    "total_peak_bytes_sampled": 1996828672,
+    "free_min_bytes": 37212872704,
+    "free_start_bytes": 39209771008
+   },
+   "container": {
+    "bytes": 948641376,
+    "sha256": "5b9bca8e7ee8221e03dd05e5bfb853cbeb2c7353a5f6724c5361eaa4263ce454",
+    "reference_key": "genome:100000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 6.833139,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "100000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "1390028",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "503398",
+     "lce_steps": "612107790",
+     "escapes8": "1390028",
+     "escapes16": "503401",
+     "stack_peak": "500000",
+     "internal": "66050646",
+     "maxlcp": "499999",
+     "lrsdepth": "499999",
+     "lrsrank": "75208039"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 31.266453473,
+    "structure_s": 31.009295733,
+    "sections_s": 0.247214816,
+    "rssanon_peak_mb": 93.052928,
+    "message": "genome-n100000000-core",
+    "scratch_peak_bytes": 1199703960,
+    "scratch_in_work": true,
+    "bitmap_bytes": 12500008,
+    "independent": {
+     "rssanon_peak_mb": 93.052928,
+     "source": "proc",
+     "total_peak_bytes": 2148352000,
+     "scratch_peak_bytes": 1199706112,
+     "free_min_bytes": 37061308416,
+     "free_start_bytes": 38261026816,
+     "wall_s": 31.347
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 5112756,
+    "set_sha256": "98357862f43fae7a67b70cb16b127fc27e2cbaf327157f1f36cce942086f6812",
+    "oracle_scan_s": 1.455144726,
+    "sa_s": 0.144696017,
+    "engine_s": null,
+    "locate_skipped_over_cap": 7
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 37500064,
+      "sha256": "e6529cf88727f7e8583324dda381ae143a0f8b8b0ef44ddbe8db866c1627c890",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 37504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 37504256,
+      "length": 40,
+      "sha256": "84e8fae7fbf2fc41ab99ee6b78a8aadbb1f64729f3fdb0e38b5a9ed354015be8",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 37507072,
+      "length": 400000004,
+      "sha256": "c3ef43bf7a2ac15f1687e53e718bf57fd47a2017dd1cda39ff544a2266bc3f2e",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 437510144,
+      "length": 400000004,
+      "sha256": "c24d1eba4f56971a53da885bd986d87358e143ac3c022428ad9c646c380e63dd",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 837510208,
+      "length": 202,
+      "sha256": "389f1ec9dfda409b60160b0f206a0dbd45e4296be27e9978e214b4bf61ebb7ca",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 837517312,
+      "length": 100000001,
+      "sha256": "354dcc404bb628f859253139dda869475f671ae78b4ccecda06827e07fdba400",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 937521152,
+      "length": 11120224,
+      "sha256": "7af599c106df45ea23978a400c37c316436dc73d7bbf90f255a5f9a2c252374e",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 166050648,
+    "lrs_depth": 499999
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "98357862f43fae7a67b70cb16b127fc27e2cbaf327157f1f36cce942086f6812",
+    "oracle_hits_total": 5112756,
+    "checks_total": 298179387,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2597,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 6167,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 5972,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1493,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 2993,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 5,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 295,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 59,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 298151944,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Degraded",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Degraded",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Degraded",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 166050648,
+    "traverse": {
+     "status": "ok",
+     "nodes": 166050648,
+     "leaves": 100000001,
+     "depth": 499999
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 166050648,
+     "leaves": 100000001,
+     "depth": 499999,
+     "seconds": 32.925451766
+    },
+    "lrs": {
+     "length": "499999",
+     "header_depth": 499999
+    },
+    "seconds": 62.007160067,
+    "own_rssanon_peak_mb": 977.928192,
+    "independent": {
+     "rssanon_peak_mb": 977.928192,
+     "source": "proc",
+     "total_peak_bytes": 948645888,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 38260948992,
+     "free_start_bytes": 38260981760,
+     "wall_s": 62.091
+    },
+    "first_mismatch": null
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 100000000,
+     "profile": "core",
+     "peak_bytes": 4295000000,
+     "text_bytes": 100000000,
+     "container_bytes": 950000000,
+     "build_scratch_bytes": 1200000000,
+     "structure_scratch_bytes": 1200000000
+    },
+    "step_peaks_bytes": {
+     "build": 1996828672,
+     "engine": 948645888,
+     "structure": 2148352000,
+     "verify.run": 961126400
+    },
+    "text_bytes": 100000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 2248352000
+   }
+  },
+  "genome-n500000000": {
+   "kind": "genome",
+   "n": 500000000,
+   "threads": 4,
+   "psi": true,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "a61a428f2c34255cdae41fb89077be7528550b4efb745dd4031370359caeb2f7",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 500000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 144.489466186,
+      "wall_s": 144.498983409,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 283.885568,
+      "rssanon_external_mb": 283.885568,
+      "samples": 1438,
+      "rssanon_phase_mb": {
+       "ph0": 12.427264,
+       "ph1": 283.889664,
+       "ph23": 108.982272,
+       "ph45": 158.687232,
+       "ph6": 20.086784,
+       "seal": 18.436096
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.727956205,
+     "create": 0.0,
+     "pack": 1.849719539,
+     "ph1": 6.912921854,
+     "ph23": 44.651571684,
+     "ph45": 59.454011711,
+     "bwt": 24.067933468,
+     "psi": 4.001392569,
+     "crc": 1.605577996,
+     "seal": 0.008738189
+    },
+    "total_s_sum": 144.489,
+    "wall_s_sum": 144.499,
+    "container_bytes": 6749370560,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7730968,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 19662519721,
+    "counted_write_bytes": 14162460840,
+    "scratch_peak_bytes": 6000000000,
+    "arena_peak_bytes": 145679780
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 283.885568,
+    "external_peak_mb": 283.885568,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 5870157824,
+    "total_peak_bytes_sampled": 12557684736,
+    "free_min_bytes": 26853752832,
+    "free_start_bytes": 39411511296
+   },
+   "container": {
+    "bytes": 6749370560,
+    "sha256": "a825534a31c0cc93ade13f83ce053072c16cbdcdf74d245badc425cb66078dfd",
+    "reference_key": "genome:500000000:psi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 40.251993,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "500000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7730968",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "3856797",
+     "lce_steps": "3651272394",
+     "escapes8": "7730968",
+     "escapes16": "3856804",
+     "stack_peak": "2500000",
+     "internal": "329508907",
+     "maxlcp": "2499999",
+     "lrsdepth": "2499999",
+     "lrsrank": "375001684"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 170.946224853,
+    "structure_s": 169.370379598,
+    "sections_s": 1.506267328,
+    "rssanon_peak_mb": 205.78304,
+    "message": "genome-n500000000",
+    "scratch_peak_bytes": 5998519800,
+    "scratch_in_work": true,
+    "bitmap_bytes": 62500008,
+    "independent": {
+     "rssanon_peak_mb": 205.78304,
+     "source": "proc",
+     "total_peak_bytes": 12747640832,
+     "scratch_peak_bytes": 5998264320,
+     "free_min_bytes": 26662146048,
+     "free_start_bytes": 32661946368,
+     "wall_s": 170.975
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 55342181,
+    "set_sha256": "c1ccdd4da3570105449f42a13568a9482ee12bad44f1cb1056c51e57d799e973",
+    "oracle_scan_s": 4.149530606,
+    "sa_s": 0.1468019,
+    "engine_s": null,
+    "locate_skipped_over_cap": 28
+   },
+   "stage": "s2",
+   "profile": "full",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 187500064,
+      "sha256": "1dcd266d319ef41060989d640f491d4685f1c0ad0546fad516aee758d9cc9371",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 187504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 187504256,
+      "length": 40,
+      "sha256": "6937b17de687e10a6f599264e2c0f15ea6b5597e9bfa7c9e3b83c7f580e07964",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 187506688,
+      "length": 2000000004,
+      "sha256": "7f52e39d86a7db403b149f1b7ab2aceac355cd73c4f83f1abbcdca9b61b9dd4c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2187509760,
+      "length": 2000000004,
+      "sha256": "cce879143eba30f43c40049ff6ff377882d3382521189c64988be53d838fb289",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 12,
+      "name": "PSI",
+      "offset": 4187512832,
+      "length": 2000000004,
+      "sha256": "7a7b7ba78beab5740c1f5ffe83cfc04aee1e690cbbd3e3ad76ea9d4a702ee697",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 6187512896,
+      "length": 203,
+      "sha256": "e4c60bdc77cb1c439bdfadae283c12e3f5e05c236be49ea086ce06876f31581d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 6187520000,
+      "length": 500000001,
+      "sha256": "da77ecfdfc08b534db3b0f03789f65e7abf0cb9bdfc9e5f1fa2fdc8d7128630d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 6687522816,
+      "length": 61847744,
+      "sha256": "4ce8bf5e35232dbad660f1ac77b994686ebf47d49b9d36c9cdb4f96afc563be8",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 829508909,
+    "lrs_depth": 2499999
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "c1ccdd4da3570105449f42a13568a9482ee12bad44f1cb1056c51e57d799e973",
+    "oracle_hits_total": 55342181,
+    "checks_total": 1488558060,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2600,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 11180,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 5888,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1472,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 2972,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 300,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 60,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 1488526727,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Unsupported",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Degraded",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Unsupported",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 829508909,
+    "traverse": {
+     "status": "ok",
+     "nodes": 829508909,
+     "leaves": 500000001,
+     "depth": 2499999
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 829508909,
+     "leaves": 500000001,
+     "depth": 2499999,
+     "seconds": 177.244467611
+    },
+    "lrs": {
+     "length": "2499999",
+     "header_depth": 2499999
+    },
+    "seconds": 300.430704573,
+    "own_rssanon_peak_mb": 2858.676224,
+    "independent": {
+     "rssanon_peak_mb": 2858.770432,
+     "source": "proc",
+     "total_peak_bytes": 6749376512,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 32661598208,
+     "free_start_bytes": 32661778432,
+     "wall_s": 300.601
+    },
+    "first_mismatch": null
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 500000000,
+     "profile": "full",
+     "peak_bytes": 15515000000,
+     "text_bytes": 500000000,
+     "container_bytes": 6750000000,
+     "build_scratch_bytes": 6000000000,
+     "structure_scratch_bytes": 6000000000
+    },
+    "step_peaks_bytes": {
+     "build": 12557684736,
+     "engine": 6749376512,
+     "structure": 12747640832,
+     "verify.run": 6811856896
+    },
+    "text_bytes": 500000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 13247640832
+   }
+  },
+  "genome-n500000000-core": {
+   "kind": "genome",
+   "n": 500000000,
+   "threads": 4,
+   "psi": false,
+   "resume": false,
+   "fsync": true,
+   "input": {
+    "sha256": "a61a428f2c34255cdae41fb89077be7528550b4efb745dd4031370359caeb2f7",
+    "generator": "genome-like family of ADR-004 (Families.GenomeLike), streamed",
+    "bytes": 500000000
+   },
+   "build": {
+    "exit_code": 0,
+    "attempts": [
+     {
+      "exit_code": 0,
+      "total_s": 123.078916056,
+      "wall_s": 123.088607285,
+      "skipped": "",
+      "state_found": "",
+      "rssanon_in_process_mb": 283.930624,
+      "rssanon_external_mb": 283.930624,
+      "samples": 1225,
+      "rssanon_phase_mb": {
+       "ph0": 12.45184,
+       "ph1": 283.930624,
+       "ph23": 109.490176,
+       "ph45": 156.299264,
+       "seal": 16.785408
+      }
+     }
+    ],
+    "phases_s": {
+     "scan": 0.753072663,
+     "create": 0.0,
+     "pack": 1.797151894,
+     "ph1": 6.859507791,
+     "ph23": 48.500473585,
+     "ph45": 63.96036222,
+     "bwt": 0.0,
+     "psi": 0.0,
+     "crc": 1.158950454,
+     "seal": 0.007960562
+    },
+    "total_s_sum": 123.079,
+    "wall_s_sum": 123.089,
+    "container_bytes": 4749367488,
+    "lcp_kind": "U8",
+    "overflow_pairs": 7730968,
+    "crc_hardware": "yes",
+    "finished_attempts": 1,
+    "counted_read_bytes": 17162519716,
+    "counted_write_bytes": 14162460840,
+    "scratch_peak_bytes": 6000000000,
+    "arena_peak_bytes": 145679780
+   },
+   "rss": {
+    "gate_mb": 320,
+    "in_process_peak_mb": 283.930624,
+    "external_peak_mb": 283.930624,
+    "external_source": "proc",
+    "verdict": "Within"
+   },
+   "disk": {
+    "scratch_peak_bytes_sampled": 5808144384,
+    "total_peak_bytes_sampled": 10495668224,
+    "free_min_bytes": 28881649664,
+    "free_start_bytes": 39410917376
+   },
+   "container": {
+    "bytes": 4749367488,
+    "sha256": "3b7d7be134d13fe1124e3217a584eb76cd001223ac75ec3e84cc80c9130ad0a6",
+    "reference_key": "genome:500000000:nopsi",
+    "reference_sha256": null
+   },
+   "verify": {
+    "status": "pass",
+    "exit_code": 0,
+    "seconds": 44.096752,
+    "all": "pass",
+    "checks": {
+     "files": "pass",
+     "meta": "pass",
+     "text": "pass",
+     "input": "pass",
+     "sa_permutation": "pass",
+     "sa_order": "pass",
+     "lcp_values": "pass",
+     "lcp_width": "pass",
+     "stats": "pass",
+     "child": "pass",
+     "sha256": "pass"
+    },
+    "facts": {
+     "n": "500000000",
+     "bits": "3",
+     "sigma": "5",
+     "lcpwidth": "1",
+     "overflow": "7730968",
+     "lce_cap": "65536",
+     "stack_cap": "67108864",
+     "probes": "16",
+     "long_pairs": "3856797",
+     "lce_steps": "3651272394",
+     "escapes8": "7730968",
+     "escapes16": "3856804",
+     "stack_peak": "2500000",
+     "internal": "329508907",
+     "maxlcp": "2499999",
+     "lrsdepth": "2499999",
+     "lrsrank": "375001684"
+    }
+   },
+   "structure": {
+    "status": "pass",
+    "seconds": 175.054452884,
+    "structure_s": 173.923886178,
+    "sections_s": 1.088957359,
+    "rssanon_peak_mb": 205.225984,
+    "message": "genome-n500000000-core",
+    "scratch_peak_bytes": 5998519800,
+    "scratch_in_work": true,
+    "bitmap_bytes": 62500008,
+    "independent": {
+     "rssanon_peak_mb": 205.225984,
+     "source": "proc",
+     "total_peak_bytes": 10747932672,
+     "scratch_peak_bytes": 5998559232,
+     "free_min_bytes": 28662759424,
+     "free_start_bytes": 34661388288,
+     "wall_s": 175.113
+    },
+    "exit_code": 0
+   },
+   "queries": {
+    "status": "pass",
+    "total": 1500,
+    "present": 900,
+    "absent": 600,
+    "sa_mismatches": 0,
+    "engine_status": "skipped",
+    "engine_mismatches": 0,
+    "oracle_present_without_hit": 0,
+    "oracle_hits_total": 55342181,
+    "set_sha256": "c1ccdd4da3570105449f42a13568a9482ee12bad44f1cb1056c51e57d799e973",
+    "oracle_scan_s": 6.17199816,
+    "sa_s": 0.141312199,
+    "engine_s": null,
+    "locate_skipped_over_cap": 28
+   },
+   "stage": "s2",
+   "profile": "core",
+   "reader": "yes",
+   "queries_requested": true,
+   "input_kind": "text",
+   "sections": {
+    "status": "pass",
+    "exit_code": 0,
+    "level_exit_code": 0,
+    "level_result": "ok",
+    "items": [
+     {
+      "kind": 1,
+      "name": "TEXT",
+      "offset": 4096,
+      "length": 187500064,
+      "sha256": "1dcd266d319ef41060989d640f491d4685f1c0ad0546fad516aee758d9cc9371",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 2,
+      "name": "ALPHABET",
+      "offset": 187504192,
+      "length": 10,
+      "sha256": "70887b5dc89d537a5bc5841e0d6f2b2807eae682e53068d111ffeebd109102be",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 13,
+      "name": "COUNTS",
+      "offset": 187504256,
+      "length": 40,
+      "sha256": "6937b17de687e10a6f599264e2c0f15ea6b5597e9bfa7c9e3b83c7f580e07964",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 3,
+      "name": "SA",
+      "offset": 187506688,
+      "length": 2000000004,
+      "sha256": "7f52e39d86a7db403b149f1b7ab2aceac355cd73c4f83f1abbcdca9b61b9dd4c",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 6,
+      "name": "CHILD",
+      "offset": 2187509760,
+      "length": 2000000004,
+      "sha256": "cce879143eba30f43c40049ff6ff377882d3382521189c64988be53d838fb289",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 11,
+      "name": "BUILD_INFO",
+      "offset": 4187509824,
+      "length": 202,
+      "sha256": "6b045b5ef2c1cfbd3ff4a7c0be7c5b68c215f1cb7c70b305dfce86cd55372ddb",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 4,
+      "name": "LCP",
+      "offset": 4187516928,
+      "length": 500000001,
+      "sha256": "da77ecfdfc08b534db3b0f03789f65e7abf0cb9bdfc9e5f1fa2fdc8d7128630d",
+      "crc": "crc ok"
+     },
+     {
+      "kind": 5,
+      "name": "LCP_OVERFLOW",
+      "offset": 4687519744,
+      "length": 61847744,
+      "sha256": "4ce8bf5e35232dbad660f1ac77b994686ebf47d49b9d36c9cdb4f96afc563be8",
+      "crc": "crc ok"
+     }
+    ],
+    "minor": 0,
+    "pos_width": 4,
+    "sigma": 5,
+    "node_count": 829508909,
+    "lrs_depth": 2499999
+   },
+   "engine": {
+    "status": "ok",
+    "result": "PASS",
+    "exit_code": 0,
+    "total": 1500,
+    "set_sha256": "c1ccdd4da3570105449f42a13568a9482ee12bad44f1cb1056c51e57d799e973",
+    "oracle_hits_total": 55342181,
+    "checks_total": 1488558060,
+    "mismatches_total": 0,
+    "ops": {
+     "open": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "oracle": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "count": {
+      "checks": 2600,
+      "mismatches": 0
+     },
+     "exists": {
+      "checks": 3000,
+      "mismatches": 0
+     },
+     "locate": {
+      "checks": 11180,
+      "mismatches": 0
+     },
+     "paging": {
+      "checks": 5888,
+      "mismatches": 0
+     },
+     "enumerate": {
+      "checks": 1472,
+      "mismatches": 0
+     },
+     "int32": {
+      "checks": 2972,
+      "mismatches": 0
+     },
+     "lrs": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "descent": {
+      "checks": 1440,
+      "mismatches": 0
+     },
+     "parent_child": {
+      "checks": 300,
+      "mismatches": 0
+     },
+     "suffix_link": {
+      "checks": 60,
+      "mismatches": 0
+     },
+     "suffixat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "lcpat": {
+      "checks": 1005,
+      "mismatches": 0
+     },
+     "rankof": {
+      "checks": 1,
+      "mismatches": 0
+     },
+     "lcp": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "lca": {
+      "checks": 200,
+      "mismatches": 0
+     },
+     "traverse": {
+      "checks": 3,
+      "mismatches": 0
+     },
+     "walk": {
+      "checks": 1488526727,
+      "mismatches": 0
+     }
+    },
+    "support": {
+     "Count": "Native",
+     "ExtendRight": "Native",
+     "ExtendLeft": "Unsupported",
+     "LazyLocate": "Native",
+     "TextAccess": "Native",
+     "Parent": "Degraded",
+     "Child": "Native",
+     "SuffixLink": "Unsupported",
+     "StringDepth": "Native",
+     "SuffixArrayAccess": "Native",
+     "InverseSuffixArrayAccess": "Unsupported",
+     "LcpAccess": "Native",
+     "Lcp": "Degraded",
+     "Lca": "Degraded"
+    },
+    "header_node_count": 829508909,
+    "traverse": {
+     "status": "ok",
+     "nodes": 829508909,
+     "leaves": 500000001,
+     "depth": 2499999
+    },
+    "walk": {
+     "mode": "full",
+     "nodes": 829508909,
+     "leaves": 500000001,
+     "depth": 2499999,
+     "seconds": 179.966600443
+    },
+    "lrs": {
+     "length": "2499999",
+     "header_depth": 2499999
+    },
+    "seconds": 309.41933822,
+    "own_rssanon_peak_mb": 2860.2368,
+    "independent": {
+     "rssanon_peak_mb": 2860.3392,
+     "source": "proc",
+     "total_peak_bytes": 4749373440,
+     "scratch_peak_bytes": 0,
+     "free_min_bytes": 34661150720,
+     "free_start_bytes": 34661298176,
+     "wall_s": 309.56
+    },
+    "first_mismatch": null
+   },
+   "libsais": null,
+   "fasta": null,
+   "work": {
+    "plan": {
+     "n": 500000000,
+     "profile": "core",
+     "peak_bytes": 13475000000,
+     "text_bytes": 500000000,
+     "container_bytes": 4750000000,
+     "build_scratch_bytes": 6000000000,
+     "structure_scratch_bytes": 6000000000
+    },
+    "step_peaks_bytes": {
+     "build": 10495668224,
+     "engine": 4749373440,
+     "structure": 10747932672,
+     "verify.run": 4811833344
+    },
+    "text_bytes": 500000000,
+    "fasta_bytes": 0,
+    "measured_peak_bytes": 11247932672
+   }
+  }
+ },
+ "tests": {},
+ "notes": [],
+ "perf_cell": null
+}

@@ -1,0 +1,46 @@
+# attempt 3 of the 43 mutants of the S2 branches of s1b_check.py (run_mutants.py); killed = a unit test of test_s2_check.py or test_s1b_check.py failed, errored or timed out
+id	what	line	result	first failing test	seconds
+M01	C1: POS_WIDTH other than 4 is a fault	351	killed	test_s2_check.py: test_the_engine_step_not_run_is_incomplete	4.1
+M02	C1: PSI is required in a Full container	342	killed	test_s2_check.py: test_the_core_and_full_entries_are_kept_apart	5.3
+M03	C1: a Core container must not have PSI	349	killed	test_s2_check.py: test_the_core_and_full_entries_are_kept_apart	5.3
+M04	C1: a failed sections level is a fault	345	killed	test_s2_check.py: test_the_engine_step_not_run_is_incomplete	4.2
+M05	C1: sections not run is incomplete	338	killed	test_s2_check.py: test_sections_not_hashed_is_incomplete	5.0
+M06	S2: above 2^36 the structure level is not applicable	366	killed	test_s2_check.py: test_the_limit_of_the_structure_level_is_inclusive	5.1
+M07	S2: the scratch must be in --work	370	killed	test_s2_check.py: test_a_form_that_does_not_say_where_the_scratch_was_fails	4.9
+M08	S2: the scratch bound is inclusive	375	killed	test_s2_check.py: test_the_scratch_bound_is_inclusive	4.9
+M09	R3: a memory above the model is a warning	384	killed	test_s2_check.py: test_a_memory_exactly_at_the_model_is_no_warning	5.0
+M10	the scratch bound is 14 bytes above 2^32 - 4	329	killed	test_s2_check.py: test_the_scratch_bound_is_12_bytes_a_symbol_and_14_above_two_to_the_32_minus_4	5.0
+M11	the memory model has 100 MB of base	269	killed	test_s2_check.py: test_a_clean_s2_form_passes_and_says_s2	4.8
+M12	Q1: at least 500 queries	412	killed	test_s2_check.py: test_too_few_queries_fail	5.2
+M13	Q1: a query cut from the text that the oracle does not find	416	killed	test_s2_check.py: test_the_engine_step_not_run_is_incomplete	3.9
+M14	E1: at least 1500 queries	436	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	3.7
+M15	E1: every required operation was checked at least once	441	killed	test_s2_check.py: test_every_required_operation_must_have_been_checked	4.8
+M16	E1: an operation with a mismatch	443	killed	test_s2_check.py: test_a_mismatch_in_any_operation_is_named	3.9
+M17	E1: Traverse is refused when n + 1 does not fit an int	448	killed	test_s2_check.py: test_traverse_is_refused_exactly_when_n_plus_one_does_not_fit_an_int	4.9
+M18	E1: Traverse sees n + 1 leaves	452	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	4.2
+M19	E1: the walk finds n + 1 leaves	464	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	3.8
+M20	E1: the walk visits the header's number of nodes	462	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	3.9
+M21	E1: an LRS that is refused needs a depth above the longest string	473	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	5.5
+M22	E1: the two steps ran the same set	476	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	3.9
+M23	E1: the two oracles count the same occurrences	478	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	3.9
+M24	W1: a peak above the plan is a fault	498	killed	test_s2_check.py: test_a_pre_flight_that_under_counted_the_disk_fails	4.9
+M25	W2: reported from 5x10^8 symbols	502	killed	test_s2_check.py: test_everything_reported_can_be_absurd_and_the_result_is_still_pass	5.0
+M26	W2: a plan more than 25 % above the peak	502	killed	test_s2_check.py: test_a_plan_far_above_the_measurement_is_reported_from_5_to_the_8	5.0
+M27	I3: the container hash equals the reference	516	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	4.6
+M28	I3: the container size equals the reference	518	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	4.9
+M29	I3: the input text equals the reference	520	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	4.7
+M30	I3: every section hash equals the reference	523	killed	test_s2_check.py: test_a_run_equal_to_the_s2_table_passes	4.8
+M31	I3: the libsais SA hash equals the reference	526	killed	test_s2_check.py: test_the_libsais_hash_of_the_run_is_compared_with_the_table	5.1
+M32	L1: an SA or LCP entry that differs is a fault	543	killed	test_s2_check.py: test_every_difference_is_a_fail	5.0
+M33	L1: the comparison covers n entries of both	541	killed	test_s2_check.py: test_every_difference_is_a_fail	5.2
+M34	L1: both hashes equal	545	killed	test_s2_check.py: test_every_difference_is_a_fail	5.0
+M35	F1: a container with a record table is format 1.1	569	killed	test_s2_check.py: test_a_clean_fasta_run_passes	4.9
+M36	F1: without a record table the format is 1.0	574	killed	test_s2_check.py: test_without_a_record_table_the_container_must_equal_the_twin_byte_for_byte	4.5
+M37	F1: the record table is requested unless the run says no	560	killed	test_s2_check.py: test_a_clean_fasta_run_passes	4.3
+M38	F1: the twin's DOCMAP is left out of the comparison	580	killed	test_s2_check.py: test_the_twin_every_section_but_docmap_must_equal	4.6
+M39	F1: without a record table the container equals the twin	584	killed	test_s2_check.py: test_without_a_record_table_the_container_must_equal_the_twin_byte_for_byte	4.9
+M40	PC1: below 0.97 over 30 or more processes is a warning	624	killed	test_s2_check.py: test_thirty_processes_are_enough_for_the_warning_and_twenty_nine_are_not	4.7
+M41	Q1: a switched-off query set is not applicable	406	killed	test_s2_check.py: test_queries_that_were_switched_off_on_purpose_are_not_applicable	4.8
+M42	Q1: a query set that was asked for and did not run is incomplete	408	killed	test_s2_check.py: test_queries_not_run_is_incomplete	4.8
+M43	Q1: not_run without a form of queries is the only switch	405	killed	test_s2_check.py: test_the_longest_repeated_substring_must_have_the_depth_of_the_header	4.3
+# 43 mutants, 43 killed, 0 survived

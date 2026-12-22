@@ -97,7 +97,9 @@ Reserved-character encodings from the current document are:[1]
 
 ### 3.3 Preconditions and Validation
 
-The parser skips blank lines, `##` directives, and `#` comment lines. A data line is rejected when it has fewer than 8 tab-separated fields, or when `start` or `end` cannot be parsed as integers. A `.` score becomes `null`, and a `.` phase becomes `null`. Attributes are parsed only when column 9 is present; otherwise the record receives an empty attribute dictionary.
+The parser skips blank lines, `##` directives, and `#` comment lines. **GFF3 (default / `##gff-version 3`, B11 F70):** a data line is accepted only when it satisfies the spec's column rules (the rule set of `gt gff3validator`): exactly nine tab-separated columns; `start`/`end` positive integers with `start <= end`; score `.` or a float (culture-invariant); strand one of `+ - . ?`; phase `.` or one of `0 1 2`; column 9 `.`/empty or `;`-separated `tag=value` pairs with non-empty tag and value and no repeated tag. A rejected line is skipped (parser-wide convention: one bad line never aborts the parse). `##FASTA` or a line starting with `>` ends the feature section. A `.` score/phase becomes `null`. See `GffParser.TryParseGff3Line` and section 5.4.
+
+**GTF / GFF2 (`##gff-version 2`, `GffFormat.GTF`/`GFF2`):** unchanged lenient reading: fewer than 8 fields, or non-integer `start`/`end`, rejects the line; strand and phase are not validated (phase is parsed culture-invariantly).
 
 ## 4. Algorithm
 
@@ -116,9 +118,9 @@ The repository uses these attribute-parsing rules:
 
 | Format | Parsing rule |
 |--------|--------------|
-| GFF3 | Split on `;`, then split each part on the first `=`, and URL-unescape keys and values |
+| GFF3 | Split on `;`, then split each part on the first `=`; the value is split on the unescaped `,` into a list and every tag and value is percent-decoded (values are NOT trimmed, tags are); a token without `=`, an empty tag/value or a repeated tag rejects the line |
 | GTF | Split on `;`, trim each part, split on the first space, and strip surrounding quotes from the value |
-| GFF2 | Reuses the non-GTF branch in the implementation |
+| GFF2 | Legacy lenient `key=value` branch (case-insensitive tags) |
 
 Gene-model construction follows the hierarchy encoded in `ID` and `Parent` attributes. The implementation groups top-level `gene` records, collects direct transcript-like children of types `mRNA`, `transcript`, or `ncRNA`, and then collects transcript children whose types are `exon`, `CDS`, or contain `utr`.
 
@@ -140,12 +142,30 @@ Gene-model construction follows the hierarchy encoded in `ID` and `Parent` attri
 - `GffParser.ParseFile(string, GffFormat)`, `Parse(string, GffFormat)`, and `Parse(TextReader, GffFormat)`: Parse GFF, GTF, or GFF2-like records.
 - `GffParser.FilterByType(...)`, `FilterBySeqid(...)`, `FilterByRegion(...)`, `GetGenes(...)`, `GetExons(...)`, `GetCDS(...)`: Filtering helpers.
 - `GffParser.BuildGeneModels(...)`, `GetAttribute(...)`, `GetGeneName(...)`: Hierarchy and attribute helpers.
+- `GffParser.TryParseGff3Line(string, out GffRecord)`, `ParseGff3(IEnumerable<string>)`, `DecodeGff3Field(...)`: the public spec-complete GFF3 line parser (B11 F70). `GffRecord.AttributeValues` carries the per-tag value lists.
+- `GffParser.FormatGff3Line(GffRecord)` / `FormatGff3Line(seqid, source, type, start, end, score, strand, phase, attributes)`, `EncodeGff3Field(...)`, `EncodeGff3Seqid(...)`: the public GFF3 encoder (throws `ArgumentException` for a field with no GFF3 representation). `GenomeAnnotator.ParseGff3` / `ToGff3` are thin adapters over these.
 - `GffParser.CalculateStatistics(...)`, `WriteToStream(...)`, `WriteToFile(...)`: Statistics and output helpers.
 - `GffParser.ExtractSequence(...)`, `MergeOverlapping(...)`: Sequence extraction and interval merge helpers.
 
 ### 5.2 Current Behavior
 
-`Auto` format detection only inspects the `##gff-version` directive. If that directive is absent, the implementation still parses rows as GFF3; it does not infer GTF from the attribute syntax. `ParseLine(...)` accepts eight-column rows and attaches an empty attribute dictionary when column 9 is missing. `BuildGeneModels(...)` recognizes `gene`, `mRNA`, `transcript`, and `ncRNA` as transcript-bearing hierarchy anchors and treats any feature type containing `utr` as a UTR. When a child record lists multiple `Parent` IDs, the same child record is attached under each referenced parent. `WriteToStream(...)` emits `##gff-version 3` only for GFF3 output and formats GTF attributes with trailing semicolons.
+`Auto` format detection only inspects the `##gff-version` directive. If that directive is absent, the implementation still parses rows as GFF3; it does not infer GTF from the attribute syntax. GFF3 mode requires exactly nine columns (`TryParseGff3Line`); only the legacy GTF/GFF2 path still accepts eight-column rows. `BuildGeneModels(...)` recognizes `gene`, `mRNA`, `transcript`, and `ncRNA` as transcript-bearing hierarchy anchors and treats any feature type containing `utr` as a UTR. When a child record lists multiple `Parent` IDs, the same child record is attached under each referenced parent. `WriteToStream(...)` emits `##gff-version 3` only for GFF3 output and formats GTF attributes with trailing semicolons.
+
+### 5.2.1 Behaviour changes in B11 F70 (owner-authorised B20 work package)
+
+| Before | Now (GFF3 mode) | Source |
+|--------|-----------------|--------|
+| 8- and 10-column lines accepted (`ID=c<TAB>ID=evil` gave `ID=c`) | rejected | spec: nine columns; gt |
+| start/end any integer, start > end accepted | start >= 1 and start <= end | spec |
+| invalid score became `null` | line rejected | spec / gt |
+| strand = first char of anything, phase any int | strand in `+ - . ?`, phase in `0 1 2 .` | spec |
+| phase parsed with the current culture | invariant | - |
+| attribute values trimmed, repeated tag last-wins, bad token dropped | values verbatim, repeated tag / bad token / empty value rejects the line | spec "unescaped spaces are allowed", gt, gffutils |
+| `Parent=a,b` one string | `AttributeValues["Parent"] = [a, b]`; `Attributes["Parent"]` still `a,b`; `BuildGeneModels` uses the list (so `Parent=a%2Cb` is one parent) | spec column 9 |
+| no `##FASTA` stop | `##FASTA` / `>` ends the feature section | spec |
+| writer: every column escaped `; = & ,`, control characters and the seqid set not encoded, empty attribute column left empty, UTF-8 BOM in `WriteToFile` | spec encoding (columns 1-8: tab, newline, CR, `%`, control chars; column 9 also `; = & ,`; seqid allowed set), `.` for no attributes, no BOM; an unrepresentable record (strand, start/end, phase, empty seqid/type) throws `ArgumentException` | spec; B20 F10 note |
+
+gt is more lenient than the spec in one place: it accepts a negative start (37 of 1,500 oracle lines); the parser follows the spec ("positive").
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -172,7 +192,9 @@ Gene-model construction follows the hierarchy encoded in `ID` and `Parent` attri
 |------|-------------------|-----------|
 | Empty or null input | Returns no records | Explicit early-return guards |
 | Directive or comment lines | Skipped | Parser ignores non-data lines |
-| Row with fewer than 8 columns | Skipped | Minimum structural validation |
+| GFF3 row that is not exactly 9 columns, has start < 1, start > end, a strand outside `+ - . ?`, a phase outside `0 1 2 .`, a non-float score, or a bad/repeated attribute | Skipped | GFF3 v1.26 column rules (= `gt gff3validator`) |
+| GTF/GFF2 row with fewer than 8 columns | Skipped | Minimum structural validation |
+| `##FASTA` or `>` line | Feature parsing stops | GFF3 v1.26 (implied `##FASTA`) |
 | `.` score or phase | Stored as `null` | Repository normalization behavior |
 | Multiple `Parent` IDs | Child record is attached to each parent | Hierarchy builder splits comma-separated parents |
 

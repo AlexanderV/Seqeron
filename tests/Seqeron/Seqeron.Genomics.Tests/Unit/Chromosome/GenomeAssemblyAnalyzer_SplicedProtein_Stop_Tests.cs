@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Chromosome;
@@ -26,9 +25,7 @@ public class GenomeAssemblyAnalyzer_SplicedProtein_Stop_Tests
 
     private static IReadOnlyList<Case> Load()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("spliced_protein_stops_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("spliced_protein_stops_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<Case>();
         string? line;

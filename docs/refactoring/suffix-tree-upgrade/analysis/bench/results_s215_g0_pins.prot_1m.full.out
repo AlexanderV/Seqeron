@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	prot_1m EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	0.528024839	s	prot_1m EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	0.541782004	s	prot_1m around the call (the validation and the facade included)
+R	sesa	scan_s	0.022925753	s	prot_1m
+R	sesa	create_s	0.001106913	s	prot_1m
+R	sesa	pack_s	0.021628873	s	prot_1m
+R	sesa	ph1_s	0.033576991	s	prot_1m
+R	sesa	ph23_s	0.069307165	s	prot_1m
+R	sesa	ph45_s	0.285069063	s	prot_1m
+R	sesa	bwt_s	0.02553853	s	prot_1m
+R	sesa	psi_s	0.024166491	s	prot_1m
+R	sesa	rmq_s	0	s	prot_1m
+R	sesa	crc_s	0.009795074	s	prot_1m
+R	sesa	seal_s	0.007098666	s	prot_1m
+R	sesa	ph0_fraction	0.08437979183778511	scan + pack / total	prot_1m the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	prot_1m made to the callback
+R	sesa	docmap_records	0	records	prot_1m the record table (DOCMAP)
+R	sesa	n	1000000	symbols	prot_1m sigma 20, format minor 0
+R	sesa	file_size	13640257	bytes	prot_1m PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	12000000	bytes	prot_1m
+R	sesa	threads_used	4	threads	prot_1m the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	31458425	bytes	prot_1m /proc/self/io over the call
+R	sesa	proc_wchar	20262094	bytes	prot_1m
+R	sesa	proc_read_bytes	1003520	bytes	prot_1m block-layer reads charged to the process
+R	sesa	proc_write_bytes	36265984	bytes	prot_1m pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	1960	sectors	prot_1m /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	32216	sectors	prot_1m over the call
+R	sesa	dev_sectors_written_synced	32528	sectors	prot_1m until the end of a sync after the call
+R	sesa	rssanon_peak_mb	35.545088	MB	prot_1m verdict Within

@@ -1,0 +1,28 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.91 0.97 0.99
+# command batch --text dna_10m.txt --backing mem --work work
+# host cores 4; runtime 10.0.14; server GC False; load 0.91
+# index of 10000000 symbols built in 1.1 s; RssAnon 106 MB
+# 100000 patterns of 20 and 8 letters (seed 5); reps 7; RssAnon before the loops 118 MB
+R	M17-1e7-mem	LongCount(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem	Locate(ReadOnlySpan<char>, skip, Span<long>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem	TryFind(ReadOnlySpan<char>) bytes per call	0	B	[0..0] median of 5 over 100000 calls
+R	M17-1e7-mem	CountOccurrences(string) bytes per call	0	B	[0..0] median of 5 over 20000 calls
+R	M13-1e7-mem	count 20-mers queries/s at 1 thread	1.15789E+06	q/s	[8.9131E+05..1.2329E+06] reps 7
+R	M13-1e7-mem	count 20-mers queries/s at 2 threads	1.34672E+06	q/s	[1.2057E+06..2.1216E+06]
+R	M13-1e7-mem	count 20-mers queries/s at 4 threads	2.59339E+06	q/s	[2.1803E+06..3.3993E+06]
+R	M13-1e7-mem	count 20-mers factor 2 threads	1.16308	x	T(1) / T(2)
+R	M13-1e7-mem	count 20-mers factor 4 threads	2.23976	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-mem	count 20-mers us per query at 1 thread	0.86364	us	
+R	M13-1e7-mem	count 20-mers answers equal across thread counts	1	bool	
+R	M13-1e7-mem	locate 8-mers queries/s at 1 thread	1.64449E+06	q/s	[1.3939E+06..1.7225E+06] reps 7
+R	M13-1e7-mem	locate 8-mers queries/s at 2 threads	3.05076E+06	q/s	[1.8358E+06..3.44E+06]
+R	M13-1e7-mem	locate 8-mers queries/s at 4 threads	3.75464E+06	q/s	[3.6232E+06..5.381E+06]
+R	M13-1e7-mem	locate 8-mers factor 2 threads	1.85514	x	T(1) / T(2)
+R	M13-1e7-mem	locate 8-mers factor 4 threads	2.28317	x	T(1) / T(4); gate number 3.5
+R	M13-1e7-mem	locate 8-mers us per query at 1 thread	0.608092	us	
+R	M13-1e7-mem	locate 8-mers answers equal across thread counts	1	bool	
+R	M13-1e7-mem	RssAnon at the end	126.325	MB	
+# exit code 0
+# load average after the job 1.00 0.99 1.00
+# done

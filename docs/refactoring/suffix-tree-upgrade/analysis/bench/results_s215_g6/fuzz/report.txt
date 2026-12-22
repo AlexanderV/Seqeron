@@ -1,0 +1,107 @@
+full differential fuzz: master seed 20261210, 809.3 s, 175828 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.0 s, 2191 cases (68906 code units), 803 skipped, 0 failure(s); first debruijn:e59857d92490e80e:17:1:0, last abab-noise:02eaaceced5c894b:6:3:5
+lane small: budget 144 s, ran 145.4 s, 909 cases (540702 code units), 381 skipped, 0 failure(s); first debruijn:96394a214022ca62:1631:4:0, last runs:544fe2a7aaefa1db:224:4:8
+lane large: budget 96 s, ran 104.5 s, 74 cases (2121001 code units), 35 skipped, 0 failure(s); first akb:d2097d63f4ec5d50:9581:64:57, last runs:3b04b5f424ab49df:49207:4:8
+lane xl: budget 36 s, ran 232.0 s, 5 cases (1587377 code units), 2 skipped, 0 failure(s); first periodic-noise:77798bc8a625c0ad:277912:3:38, last skewed:1e09f9dbd8cbe738:182278:4:0
+lane corruption: budget 108 s, ran 108.3 s, 172606 cases (38400258 code units), 67114 skipped, 0 failure(s); first unicode-mix:f376fb366ae3c16c:148:9:0/BodyFlip, last unicode-mix:4cbf419abf9f940b:6:10:0/SealedWords
+lane concurrency: budget 72 s, ran 75.1 s, 43 cases (22688 code units), 0 skipped, 0 failure(s); first periodic-noise:d1cf652fc6930cd4:112:4:61, last splice:7ceead7b31d20ae6:1063:1:0; 1780 repetitions of 4 threads
+families of lane tiny: abab-noise=151, akb=148, block-copy=165, debruijn=189, fibonacci=182, periodic-noise=153, permutation=164, runs=166, skewed=191, splice=173, thue-morse=168, unicode-mix=191, uniform=150
+families of lane small: abab-noise=64, akb=58, block-copy=67, debruijn=78, fibonacci=80, periodic-noise=66, permutation=69, runs=71, skewed=59, splice=71, thue-morse=65, unicode-mix=77, uniform=84
+families of lane large: abab-noise=5, akb=8, block-copy=5, debruijn=4, fibonacci=3, periodic-noise=5, permutation=4, runs=6, skewed=4, splice=8, thue-morse=5, unicode-mix=5, uniform=12
+families of lane xl: debruijn=1, periodic-noise=2, skewed=1, thue-morse=1
+families of lane corruption: abab-noise=13270, akb=13302, block-copy=13286, debruijn=13390, fibonacci=13231, periodic-noise=13387, permutation=13417, runs=13130, skewed=13144, splice=13329, thue-morse=13176, unicode-mix=13384, uniform=13160
+families of lane concurrency: abab-noise=5, akb=2, block-copy=5, debruijn=5, fibonacci=3, periodic-noise=4, permutation=2, runs=1, skewed=2, splice=3, thue-morse=8, unicode-mix=3
+texts with a code unit above 255 (no file-backed engines): 1221
+engine	checks	check_s	checks_per_s	build_s	member_calls
+memory-default	3179	204.4	15.6	1.4	122258691
+memory-packed	2643	110.8	23.8	0.1	56326571
+memory-reference3	2648	105.3	25.2	0.1	56689563
+memory-packed-text	2546	171.3	14.9	0.8	65452456
+file-header-checked	1958	156.0	12.5	120.3	160223050
+file-header-trusted	1958	155.1	12.6	120.1	64034453
+file-structure-checked	1958	154.5	12.7	124.5	64036401
+file-structure-trusted	1958	151.6	12.9	123.5	74522091
+ukkonen	3179	290.7	10.9	3.1	0
+v6	3179	337.9	9.4	39.8	0
+corruption: 105492 cases (67114 skipped), batteries 55913 (55913 between guard pages, 3722311 operations answered, 618703 refused as InvalidDataException); HeaderFlip: 8686 (refused@Header 8686, refused@Sections 0, refused@Structure 0, opened-equal 0); BodyFlip: 8874 (refused@Header 218, refused@Sections 8656, refused@Structure 0, opened-equal 0); SealedByteFlip: 8779 (refused@Header 0, refused@Sections 0, refused@Structure 8779, opened-equal 0); Truncation: 8824 (refused@Header 8824, refused@Sections 0, refused@Structure 0, opened-equal 0); SealedWords: 8854 (refused@Header 0, refused@Sections 0, refused@Structure 8704, opened-equal 150); SealedSwap: 8872 (refused@Header 0, refused@Sections 0, refused@Structure 8752, opened-equal 120); TrailingBytes: 8810 (refused@Header 8810, refused@Sections 0, refused@Structure 0, opened-equal 0); TableField: 8682 (refused@Header 6429, refused@Sections 612, refused@Structure 16, opened-equal 1625); HeaderField: 8820 (refused@Header 5814, refused@Sections 0, refused@Structure 2309, opened-equal 697); SealedPayloadFlip: 8766 (refused@Header 5647, refused@Sections 0, refused@Structure 2089, opened-equal 1030); SealedNeighbour: 8670 (refused@Header 0, refused@Sections 0, refused@Structure 8217, opened-equal 453); SealedLeafDepth: 8855 (refused@Header 0, refused@Sections 0, refused@Structure 7779, opened-equal 1076)
+concurrency: 1780 repetitions, 7120 thread runs, 7120 checksums equal to the single-thread run, 1780 repetitions with the once-only pack build checked
+member	memory-default	memory-packed	memory-reference3	memory-packed-text	file-header-checked	file-header-trusted	file-structure-checked	file-structure-trusted	total	steps
+EsaOpenOptions.Access	0	0	0	0	1958	1958	1958	1958	7832	FuzzSubjects.Build
+EsaOpenOptions.Validation	0	0	0	0	1958	1958	1958	1958	7832	FuzzSubjects.Build
+EsaOpenOptions.VerifyTextSha256	0	0	0	0	0	0	974	974	1948	FuzzSubjects.Build
+EsaOpenOptions.WorkDirectory	0	0	0	0	0	0	974	974	1948	FuzzSubjects.Build
+EsaSuffixTreeFactory.Create(ITextSource)	795	0	0	0	0	0	0	0	795	FuzzSubjects.Build
+EsaSuffixTreeFactory.Create(PackedDnaText)	0	0	0	1265	0	0	0	0	1265	FuzzSubjects.Build
+EsaSuffixTreeFactory.Create(String)	799	0	0	0	0	0	0	0	799	FuzzSubjects.Build
+EsaSuffixTreeFactory.CreateEsa(ITextSource)	783	0	0	0	0	0	0	0	783	FuzzSubjects.Build
+EsaSuffixTreeFactory.CreateEsa(PackedDnaText)	0	0	0	1281	0	0	0	0	1281	FuzzSubjects.Build
+EsaSuffixTreeFactory.CreateEsa(String)	802	0	0	0	0	0	0	0	802	FuzzSubjects.Build
+EsaSuffixTreeFactory.Open(String,EsaOpenOptions)	0	0	0	0	666	0	0	0	666	FuzzSubjects.Build
+IDisposable.Dispose()	4125	2643	2648	2546	2441	1958	1958	2441	20760	FuzzSubjects.Build;other
+IIndexText.CopyTo(Int64,Span<Char>)	6705	2643	2648	2546	59729	1958	1958	3821	82008	FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+IIndexText.Length	9110	4934	4953	4547	5346	3483	3483	5346	41202	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script
+IIndexText.SymbolAt(Int64)	126265	93960	96081	86660	133638	68410	68410	77725	751149	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixArrayAccess.Lca(Int64,Int64)	2505534	2308962	2328164	1975164	1623839	1549296	1549296	1567926	15408181	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixArrayAccess.Lcp(Int64,Int64)	2505534	2308962	2328164	1975164	1623839	1549296	1549296	1567926	15408181	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixArrayAccess.LcpAt(Int64)	4492304	462434	440406	3005214	2542962	2463721	2463721	2487049	18357811	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzCheck.SuffixArrayLevel;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixArrayAccess.RankOf(Int64)	305428	208420	210905	203415	239985	160744	160744	184072	1673713	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzCheck.SuffixArrayLevel;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixArrayAccess.SuffixAt(Int64)	4492304	462434	440406	3005214	2542962	2463721	2463721	2487049	18357811	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzCheck.SuffixArrayLevel;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.Count(IndexLocus)	1395828	859763	874645	797193	3668692	643928	643928	847805	9731782	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.Engine	9110	4934	4953	4547	61259	3483	3483	5346	97115	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.Locate(IndexLocus,Int64,Span<Int64>)	6282838	4640610	4809686	4560666	6791956	3567041	3567041	3971069	38190907	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.Root	32914	19736	19812	18188	131347	13932	13932	19521	269382	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.Support(IndexOperation)	93870	37002	37072	35644	836276	27412	27412	53494	1148182	FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.SupportNote(IndexOperation)	93870	37002	37072	35644	836276	27412	27412	53494	1148182	FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.Text	102101	85930	88045	78728	120082	62306	62306	64169	663667	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.TextLength	9110	4934	4953	4547	61259	3483	3483	5346	97115	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.TryExtendLeft(IndexLocus,Int32,IndexLocus)	13929336	10573667	10612459	5714057	8762411	8190528	8190528	8706498	74679484	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.TryExtendRight(IndexLocus,Int32,IndexLocus)	14324132	10919963	10964883	6025291	12712996	8437121	8437121	8953091	80774598	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixIndex.TryExtendRight(IndexLocus,ReadOnlySpan<Char>,IndexLocus)	9736796	7865777	7845677	3141660	6151009	6151009	6151009	6151009	53193946	EsaContractChecker.CheckAll
+ISuffixIndexSearch.EnumerateOccurrences(String)	197336	159687	159290	122224	112791	112791	112791	112791	1089701	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch
+ISuffixIndexSearch.Locate(ReadOnlySpan<Char>,Int64,Span<Int64>)	8347951	907151	941075	7177463	5849944	5849944	5849944	5849944	40773416	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch
+ISuffixIndexSearch.LongCount(ReadOnlySpan<Char>)	197336	159687	159290	122224	112791	112791	112791	112791	1089701	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch
+ISuffixIndexSearch.TryFind(ReadOnlySpan<Char>,IndexLocus)	197336	159687	159290	122224	112791	112791	112791	112791	1089701	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch
+ISuffixTree.CountDistinctSubstrings()	9051	4912	4916	4496	61216	3440	3440	5303	96774	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTree.CountDistinctSubstringsByLength(Int32)	82228	41151	41194	37967	103596	29134	29134	47683	412087	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTree.FindAllLongestRepeatedSubstrings()	12230	7555	7564	7042	63174	5398	5398	7261	115622	FacadeChecks.CheckEverything;FuzzDigest.Compute;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTree.FindMaximalRepeatedPairs(Int32,Func<Char,Boolean>)	55096	37400	37664	33080	81358	25208	25208	32984	327998	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.EnumerateSuffixes()	9051	4912	4916	4496	61216	3440	3440	5303	96774	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.FindAllDistinctLongestCommonSubstrings(String)	91863	51394	51493	47104	277314	35923	35923	53662	644676	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.FindAllLongestCommonSubstrings(String)	91863	51394	51493	47104	277314	35923	35923	53662	644676	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.FindExactMatchAnchors(String,Int32)	489466	270297	270678	246999	509123	188352	188352	285471	2448738	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.FindMaximalExactMatches(String,Int32)	419362	227621	227984	208733	467851	159230	159230	244199	2114210	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.FindMaximalUniqueMatches(String,Int32,MumUniqueness)	1315808	759312	760529	691703	994564	527183	527183	770912	6347194	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.GetAllSuffixes()	8975	4912	4916	4447	58542	3399	3399	5262	93852	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.LongestCommonSubstring(ReadOnlySpan<Char>)	85158	48751	48845	44558	49841	33965	33965	49841	394924	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeAnalysis.LongestCommonSubstring(String)	91863	51394	51493	47104	277314	35923	35923	53662	644676	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.LongestCommonSubstringInfo(String)	91863	51394	51493	47104	277314	35923	35923	53662	644676	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeAnalysis.LongestRepeatedSubstring()	22114	12841	12860	12134	68953	9314	9314	13040	160570	FacadeChecks.CheckEverything;FuzzDigest.Compute;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery;other
+ISuffixTreeAnalysis.LongestRepeatedSubstringMemory()	9051	4912	4916	4496	61216	3440	3440	5303	96774	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeDiagnostics.PrintTree()	11018	7025	7030	6175	52458	4695	4695	6558	99654	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeDiagnostics.Traverse(ISuffixTreeVisitor)	18102	9824	9832	8992	66519	6880	6880	10606	137635	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeNavigation.EdgeSymbol(IndexLocus,Int64)	3595317	2342248	2434679	2304713	9718493	1884691	1884691	2198647	26363479	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeNavigation.GetChildren(IndexLocus,Span<IndexLocus>)	1707648	906985	924632	983069	3896217	729950	729950	1063670	10942121	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeNavigation.IsExplicitNode(IndexLocus)	1339334	810347	826304	802493	3646502	623601	623601	825615	9497797	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeNavigation.TryChild(IndexLocus,Int32,IndexLocus)	3714942	2254484	2286530	1711172	6011815	1735940	1735940	2251910	21702733	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeNavigation.TryParent(IndexLocus,IndexLocus)	1462572	906028	922706	913968	4681204	703771	703771	905785	11199805	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeNavigation.TrySuffixLink(IndexLocus,IndexLocus)	710618	283080	288533	312964	4198139	231375	231375	433389	6689473	EsaContractChecker.CheckAll;FuzzContractDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeSearch.Contains(ReadOnlySpan<Char>)	738760	378158	377154	288556	399467	262658	262658	399467	3106878	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeSearch.Contains(String)	745465	380801	379802	291102	962413	264616	264616	403288	3692103	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeSearch.CountOccurrences(ReadOnlySpan<Char>)	738760	378158	377154	288556	958592	262658	262658	399467	3666003	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeSearch.CountOccurrences(String)	745465	380801	379802	291102	403288	264616	264616	403288	3132978	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeSearch.FindAllOccurrences(ReadOnlySpan<Char>)	738760	378158	377154	288556	399467	262658	262658	399467	3106878	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeSearch.FindAllOccurrences(String)	745465	380801	379802	291102	962413	264616	264616	403288	3692103	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeSearch.IsEmpty	9884	5286	5296	5092	5779	3916	3916	5779	44948	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeSearch.LeafCount	14576	9824	9832	8992	8743	6880	6880	8743	74470	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeSearch.MaxDepth	14576	9824	9832	8992	8743	6880	6880	8743	74470	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeSearch.NodeCount	17714	12426	12439	11497	10660	8797	8797	10660	92990	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script
+ISuffixTreeSearch.Text	19768	10572	10592	10184	235210	7832	7832	11558	313548	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeVisitor.EnterBranch(Int32)	10943360	845106	813180	5629787	21595550	4586484	4586484	6414411	55414362	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeVisitor.ExitBranch()	10943360	845106	813180	5629787	21325640	4586484	4586484	6414411	55144452	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ISuffixTreeVisitor.VisitNode(Int32,Int32,Int32,Int32,Int32)	10954757	852287	820364	5636233	21637347	4591406	4591406	6421196	55504996	FacadeChecks.CheckEverything;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ITextSource.Item[Int32]	19864	7678	7693	7387	11260	5671	5671	11260	76484	FuzzDigest.Compute;FullFuzzConcurrency.Script
+ITextSource.Length	9884	5286	5296	5092	173518	3916	3916	5779	212687	FacadeChecks.CheckEverything;FacadeChecks.CheckSearch;FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ITextSource.Slice(Int32,Int32)	6664	2602	2607	2505	57432	1917	1917	3780	79424	FuzzDigest.Compute;FullFuzzConcurrency.Script;CorruptionFuzz.Battery
+ITextSource.Substring(Int32,Int32)	6664	2602	2607	2505	3780	1917	1917	3780	25772	FuzzDigest.Compute;FullFuzzConcurrency.Script
+SuffixIndexFactory.Open(String,EsaOpenOptions)	0	0	0	0	1292	1298	1958	1298	5846	FuzzSubjects.Build
+SuffixIndexFactory.OpenIndex(String,EsaOpenOptions)	0	0	0	0	0	660	0	660	1320	FuzzSubjects.Build

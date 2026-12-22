@@ -18,7 +18,7 @@ Folds the candidate with the canonical Zuker-Stiegler MFE engine (Turner 2004) a
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2834](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2834)
+- Source: [MiRnaAnalyzer.cs#L2802](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2802)
 
 ## Input Schema
 

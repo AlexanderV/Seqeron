@@ -21,7 +21,7 @@ uses the gap sentinel `-` as its `referenceAllele`, the inserted base(s) as its 
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L153](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L153)
+- Source: [VariantCaller.cs#L188](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L188)
 
 ## Input Schema
 

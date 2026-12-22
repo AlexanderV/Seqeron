@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.ToVcfLines",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L350",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L398",
   "description": "Format variants as VCF v4.2 lines (header + records).",
   "inputSchema": {
     "type": "object",

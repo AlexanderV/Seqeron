@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	fasta_dna_1m_nrec-n1001000-nrt EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	0.62387392	s	fasta_dna_1m_nrec-n1001000-nrt EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	0.643715146	s	fasta_dna_1m_nrec-n1001000-nrt around the call (the validation and the facade included)
+R	sesa	scan_s	0.034011613	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	create_s	0.001797663	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	pack_s	0.025717631	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	ph1_s	0.042452275	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	ph23_s	0.085828012	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	ph45_s	0.346551958	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	bwt_s	0.022754048	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	psi_s	0.01591482	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	rmq_s	0	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	crc_s	0.008463103	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	seal_s	0.006667224	s	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	ph0_fraction	0.09573928655328308	scan + pack / total	fasta_dna_1m_nrec-n1001000-nrt the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	fasta_dna_1m_nrec-n1001000-nrt made to the callback
+R	sesa	docmap_records	0	records	fasta_dna_1m_nrec-n1001000-nrt the record table (DOCMAP)
+R	sesa	n	1001000	symbols	fasta_dna_1m_nrec-n1001000-nrt sigma 5, format minor 0
+R	sesa	file_size	13409672	bytes	fasta_dna_1m_nrec-n1001000-nrt PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	12012000	bytes	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	threads_used	4	threads	fasta_dna_1m_nrec-n1001000-nrt the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	31557258	bytes	fasta_dna_1m_nrec-n1001000-nrt /proc/self/io over the call
+R	sesa	proc_wchar	20288333	bytes	fasta_dna_1m_nrec-n1001000-nrt
+R	sesa	proc_read_bytes	0	bytes	fasta_dna_1m_nrec-n1001000-nrt block-layer reads charged to the process
+R	sesa	proc_write_bytes	35848192	bytes	fasta_dna_1m_nrec-n1001000-nrt pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	0	sectors	fasta_dna_1m_nrec-n1001000-nrt /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	31184	sectors	fasta_dna_1m_nrec-n1001000-nrt over the call
+R	sesa	dev_sectors_written_synced	31864	sectors	fasta_dna_1m_nrec-n1001000-nrt until the end of a sync after the call
+R	sesa	rssanon_peak_mb	34.951168	MB	fasta_dna_1m_nrec-n1001000-nrt verdict Within

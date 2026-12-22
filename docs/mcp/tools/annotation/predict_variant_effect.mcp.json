@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.PredictEffect",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L269",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L313",
   "description": "Predict the protein-level effect of a variant in a coding sequence.",
   "inputSchema": {
     "type": "object",

@@ -1,0 +1,7 @@
+S2.15 G1 (head 2ed7b320, input dna_100m, n = 100000000 symbols, 4 threads, public builder, 5 fresh processes per profile, alternating)
+core: wall_s median 15.654 [14.893 - 16.548]; total_s median 15.639; process wall median 16.091 [15.251 - 17.046]; file_size [925016321] = ['9.250'] B/char; rssanon_peak_mb median 154.0 max 155.3; rc [0]; path ['facade']
+G1.1 Core median wall_s 15.654 <= 60 s: MET
+G1.2 Core 9.250 B/char <= 12.000: MET
+full: wall_s median 18.042 [17.835 - 19.028]; total_s median 18.026; process wall median 18.647 [18.432 - 19.765]; file_size [1325019393] = ['13.250'] B/char; rssanon_peak_mb median 152.4 max 154.0; rc [0]; path ['facade']
+G1.3 Full (reported): median wall_s 18.042, 13.250 B/char (S2.14b reference: 22.68 s, 13.250)
+G0.3 (this session) max rssanon_peak_mb of the 10 builds: 155.3 MB (<= 320: MET)

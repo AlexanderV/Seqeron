@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Alignment;
@@ -28,9 +27,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
 
     private static List<Case> LoadCases(string resource)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(resource, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(resource);
         using var reader = new StreamReader(stream);
         var list = new List<Case>();
         string? line;
@@ -196,9 +193,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
     {
         // The biased corpus (110 cases, tools/review/oracles/B10/tblastn_cbs_oracle.py, real tblastn 2.12.0, -comp_based_stats 0..3)
         // is the end-to-end oracle of the unimplemented composition-based statistics: the modes 1-3 change the HSP list of every case.
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("tblastn_cbs_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("tblastn_cbs_oracle.jsonl");
         using var reader = new StreamReader(stream);
         int cases = 0, differing = 0;
         string? line;

@@ -26,7 +26,7 @@ for m in listed:
     elif m['id'] in SECOND_LINE:
         j = 'second-line defence (argued in s212c_equivalent.py)'
     elif m['id'] in NOT_TESTABLE:
-        j = 'survives: needs a platform that cannot set the time through a handle, a stated gap (argued in s212c_equivalent.py)'
+        j = 'survives: not reachable by a test without a seam (a platform that cannot set the time through a handle, or the two halves of a race), a stated gap (argued in s212c_equivalent.py)'
     elif m['id'] in PINNED_LESS:
         j = 'survives: pinned less sharply than before (argued in s212c_equivalent.py)'
     else:

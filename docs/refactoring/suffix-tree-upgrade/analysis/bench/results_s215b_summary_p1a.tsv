@@ -1,0 +1,7 @@
+label	cell	threads	operation	processes	median	p25	p75	min	max	null_n	null_median	null_min	null_max	flags
+fin	prot_1m:mem	4	count_present	15	1.0094	0.9951	1.0219	0.9557	1.0340	15	1.0031	0.9741	1.0447	
+fin	prot_1m:mem	4	locate	15	1.0045	0.9715	1.0233	0.9503	1.0571	15	0.9921	0.9459	1.0514	
+fin	prot_1m:mem	4	count_absent	15	1.0051	0.9902	1.0154	0.9713	1.0179	15	0.9951	0.9661	1.0482	
+s23	prot_1m:mem	4	count_present	15	1.0023	0.9958	1.0150	0.9848	1.0319	15	1.0033	0.9895	1.0210	
+s23	prot_1m:mem	4	locate	15	0.9891	0.9604	1.0166	0.9401	1.0609	15	0.9924	0.9375	1.0694	
+s23	prot_1m:mem	4	count_absent	15	0.9902	0.9867	1.0061	0.9675	1.0323	15	0.9885	0.9673	1.0166	

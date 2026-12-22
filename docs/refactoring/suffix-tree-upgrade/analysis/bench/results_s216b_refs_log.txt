@@ -1,0 +1,9 @@
+12:53:35 start: the eight reference runs
+12:53:35 dna 5x10^8 Full (chain with the reader, Resume on, as the reference table was made)
+13:07:00 scale500: dna Core, genome Full and Core
+13:40:41 10^8: dna and genome, Full and Core
+13:49:55 refs
+8 verified run(s) written to /tmp/stbench/s216b/data_ref/reference_hashes_s2.new.tsv (8 keys)
+13:49:55 B5a: the table written from these runs equals the committed reference_hashes_s2.tsv byte for byte
+13:49:55 check exit code 0
+13:49:55 ALLDONE

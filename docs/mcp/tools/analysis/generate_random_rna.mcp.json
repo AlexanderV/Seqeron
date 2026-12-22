@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "generate_random_rna",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "RnaSecondaryStructure.GenerateRandomRna",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2292",
+  "description": "Random RNA sequence (A, C, G, U) of a given length and GC fraction; deterministic with a seed.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "gcContent": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "default": 0.5
+      },
+      "seed": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "length"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1002,
+      "message": "gcContent must be in [0, 1]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "All-GC",
+      "input": {
+        "length": 8,
+        "gcContent": 1.0,
+        "seed": 1
+      },
+      "output": {
+        "sequence": "(8 characters, each G or C)"
+      }
+    }
+  ]
+}

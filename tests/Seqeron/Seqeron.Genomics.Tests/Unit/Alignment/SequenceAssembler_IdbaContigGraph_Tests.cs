@@ -7,7 +7,6 @@
 //         (idba_contig_graph_ops_oracle.jsonl: hash-graph unitigs → listed ContigGraph operations → vertices with counts and edge masks) and 80 pipeline cases
 //         (idba_contig_graph_pipeline_oracle.jsonl: paired reads, 2–4 k sizes, every iteration's contig graph, corrected contigs, insert-size validity, local contigs, final contigs).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -18,7 +17,7 @@ public class SequenceAssembler_IdbaContigGraph_Tests
 {
     internal static List<JsonElement> ResourceRows(string name)
     {
-        using var stream = TestDataResource.OpenEndingWith(name)!;
+        using var stream = OracleData.Open(name);
         using var reader = new StreamReader(stream);
         var rows = new List<JsonElement>();
         string? line;
@@ -140,14 +139,14 @@ public class SequenceAssembler_IdbaContigGraph_Tests
     }
 
     [Test]
-    public void IdbaStdSort_MatchesGccStdSort_OnRecordedOutputs()
+    public void LibstdcxxSort_MatchesGccStdSort_OnRecordedOutputs()
     {
         // idba_std_sort_gcc.jsonl: g++ std::sort(pair<key,id>, key descending) recorded by tools/review/oracles/B10/idba_std_sort_ref.cpp (48 inputs, 5-1500 elements, many ties)
         int cases = 0;
         foreach (var c in ResourceRows("idba_std_sort_gcc.jsonl"))
         {
             var items = c.GetProperty("keys").EnumerateArray().Select((k, i) => (Key: k.GetInt32(), Id: i)).ToList();
-            IdbaStdSort(items, (a, b) => a.Key > b.Key);
+            LibstdcxxSort.Sort(items, (a, b) => a.Key > b.Key);
             Assert.That(items.Select(x => x.Id), Is.EqualTo(c.GetProperty("exp").EnumerateArray().Select(x => x.GetInt32())), $"case {cases}");
             cases++;
         }

@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	fasta_multi_10m-n10000000 EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	2.474873541	s	fasta_multi_10m-n10000000 EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	2.492621683	s	fasta_multi_10m-n10000000 around the call (the validation and the facade included)
+R	sesa	scan_s	0.126154804	s	fasta_multi_10m-n10000000
+R	sesa	create_s	0.001782929	s	fasta_multi_10m-n10000000
+R	sesa	pack_s	0.131995965	s	fasta_multi_10m-n10000000
+R	sesa	ph1_s	0.073753336	s	fasta_multi_10m-n10000000
+R	sesa	ph23_s	0.545685128	s	fasta_multi_10m-n10000000
+R	sesa	ph45_s	1.312692805	s	fasta_multi_10m-n10000000
+R	sesa	bwt_s	0.120367226	s	fasta_multi_10m-n10000000
+R	sesa	psi_s	0.090700775	s	fasta_multi_10m-n10000000
+R	sesa	rmq_s	0	s	fasta_multi_10m-n10000000
+R	sesa	crc_s	0.034570398	s	fasta_multi_10m-n10000000
+R	sesa	seal_s	0.006648131	s	fasta_multi_10m-n10000000
+R	sesa	ph0_fraction	0.104308670614213	scan + pack / total	fasta_multi_10m-n10000000 the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	fasta_multi_10m-n10000000 made to the callback
+R	sesa	docmap_records	8	records	fasta_multi_10m-n10000000 the record table (DOCMAP)
+R	sesa	n	10000000	symbols	fasta_multi_10m-n10000000 sigma 4, format minor 1
+R	sesa	file_size	132515457	bytes	fasta_multi_10m-n10000000 PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	120000000	bytes	fasta_multi_10m-n10000000
+R	sesa	threads_used	4	threads	fasta_multi_10m-n10000000 the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	353745334	bytes	fasta_multi_10m-n10000000 /proc/self/io over the call
+R	sesa	proc_wchar	242582543	bytes	fasta_multi_10m-n10000000
+R	sesa	proc_read_bytes	0	bytes	fasta_multi_10m-n10000000 block-layer reads charged to the process
+R	sesa	proc_write_bytes	393150464	bytes	fasta_multi_10m-n10000000 pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	0	sectors	fasta_multi_10m-n10000000 /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	379576	sectors	fasta_multi_10m-n10000000 over the call
+R	sesa	dev_sectors_written_synced	420048	sectors	fasta_multi_10m-n10000000 until the end of a sync after the call
+R	sesa	rssanon_peak_mb	100.876288	MB	fasta_multi_10m-n10000000 verdict Within

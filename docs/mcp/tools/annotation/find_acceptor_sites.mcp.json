@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.FindAcceptorSites",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L579",
-  "description": "Find candidate 3' (acceptor) splice sites: AG scored with the Shapiro & Senapathy (1987) 3' ss score over positions -14..+1 (pyrimidine region best 8 of 10 + CAGG; published 0-100 score / 100) or with MaxEntScan score3 (bits, 23-nt window -20..+3); optional U12-type acceptors (AC or AG terminus scored by the U12 branch site UUCCUUAAC 8-21 nt upstream). Position = index of the G of AG (last intron nt).",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L572",
+  "description": "Find candidate 3' (acceptor) splice sites: AG scored with the Shapiro & Senapathy (1987) 3' ss score over positions -14..+1 (pyrimidine region best 8 of 10 + CAGG; published 0-100 score / 100) or with MaxEntScan score3 (bits, 23-nt window -20..+3); optional U12-type acceptors (AC or AG terminus scored by the U12-vs-U2 branch-site log-likelihood ratio (UUCCUUAAC-type matrix 8-21 nt upstream, IAOD-trained; Score = 2^bits/(1+2^bits))). Position = index of the G of AG (last intron nt).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,12 +17,12 @@
       },
       "minScore": {
         "type": "number",
-        "description": "Minimum score: [0,1] for shapiro-senapathy (and U12 branch-site match fraction), bits for maxent",
+        "description": "Minimum score: [0,1] for shapiro-senapathy (and U12: 2^b/(1+2^b) of the branch-site log-odds b), bits for maxent",
         "default": 0.5
       },
       "includeNonCanonical": {
         "type": "boolean",
-        "description": "Also report U12-type acceptors (AC or AG terminus with a UUCCUUAAC branch site 8-21 nt upstream)",
+        "description": "Also report U12-type acceptors (AC or AG terminus with a U12 branch site 8-21 nt upstream)",
         "default": false
       },
       "model": {
@@ -76,7 +76,7 @@
             },
             "score": {
               "type": "number",
-              "description": "S&S score [0,1], MaxEntScan bits, or U12 branch-site match fraction"
+              "description": "S&S score [0,1], MaxEntScan bits, or U12 logistic of the branch-site log-odds"
             },
             "confidence": {
               "type": "number"

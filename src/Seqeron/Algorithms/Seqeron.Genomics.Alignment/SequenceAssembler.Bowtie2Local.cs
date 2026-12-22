@@ -154,13 +154,16 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>buildQueryProfileLocalSseU8</c>: bias = −(the most negative score of the profile over the reference characters A C G T N).</summary>
-        private int ComputeBias()
+        private int ComputeBias() => LocalBias(_read, _pen, _o);
+
+        /// <summary><c>buildQueryProfileLocalSseU8</c> bias of a read (shared with the checkpointed gather fill).</summary>
+        internal static int LocalBias(string read, int[] penalties, ReadPlacementOptions options)
         {
             int most = 0;
-            for (int i = 0; i < _l; i++)
+            for (int i = 0; i < read.Length; i++)
             {
-                bool acgt = IsUnambiguousBase(_read[i]);
-                int worst = acgt ? Math.Max(_pen[i], _o.NPenalty) : _o.NPenalty;
+                bool acgt = IsUnambiguousBase(read[i]);
+                int worst = acgt ? Math.Max(penalties[i], options.NPenalty) : options.NPenalty;
                 if (worst > most) most = worst;
             }
 
@@ -221,7 +224,7 @@ public static partial class SequenceAssembler
         /// <c>SwAligner::align</c> + <c>nextAlignment</c> (local) as a lazy sequence; see <see cref="NextAlignments"/>. The fill and the candidate list are made
         /// once for <paramref name="minsc"/> (the value at the DP); each candidate is compared with <paramref name="minscNow"/>.
         /// </summary>
-        public IEnumerable<GappedHit> Alignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd)
+        public IEnumerable<GappedHit> Alignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd, DpProbe? probe = null)
         {
             var (saturated, lastSol, vmax, colMax) = Scan(true, minsc);
             if (saturated) (_, lastSol, vmax, colMax) = Scan(false, minsc); // 16-bit kernel
@@ -252,6 +255,7 @@ public static partial class SequenceAssembler
                 }
             }
 
+            if (probe is not null) probe.Found = cands.Count > 0;
             cands.Sort((a, b) =>
             {
                 if (a.Score != b.Score) return b.Score.CompareTo(a.Score);

@@ -21,7 +21,7 @@ The Ti/Tv ratio is a standard sequencing-quality metric (whole-genome ≈2.0–2
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L203](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L203)
+- Source: [VariantCaller.cs#L247](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L247)
 
 ## Input Schema
 

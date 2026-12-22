@@ -15,9 +15,39 @@ public static partial class SequenceAssembler
     /// <param name="Overlap">Bases of <c>From</c> in the overlap (SGA <c>getMatchLength</c>).</param>
     public readonly record struct StringGraphEdge(int From, int To, int Overhang, int Overlap);
 
+    /// <summary>How <see cref="AssembleStringGraph(IEnumerable{string}, AssemblyParameters?, bool, bool, OverlapAlignment.Scoring?, StringGraphOptions?)"/> turns reads into contigs.</summary>
+    public enum StringGraphLayout
+    {
+        /// <summary>
+        /// The real program (default): <c>sga preprocess -p 0</c> (<see cref="SgaPreprocess"/>), <c>sga overlap</c> with its record order (<see cref="SgaOverlapAsqg"/>) and <c>sga assemble</c>
+        /// (<see cref="AssembleSgaAsqg"/>: vertex hash order, <c>assemble()</c> step order, <c>contig-N</c> naming, contig strand, <c>-variants.fa</c>).
+        /// Double-stranded and ungapped only (SGA has no single-strand or gapped mode).
+        /// </summary>
+        Sga = 0,
+
+        /// <summary>
+        /// The earlier route: contained-read removal, Myers' transitive reduction, tip/bubble clean-up on the compact graph and unitigs spelled by the OLC majority-vote consensus; each
+        /// {contig, reverse complement} pair is reported once as the ordinally smaller string. Needed for single-strand graphs and gapped overlaps (<c>allowIndels</c>).
+        /// </summary>
+        CompactUnitig = 1,
+    }
+
     /// <summary>Tuning of the string-graph pipeline (defaults: Myers 2005 / SGA <c>assemble</c>; see <see cref="AssembleStringGraph"/>).</summary>
     public sealed record StringGraphOptions
     {
+        /// <summary>
+        /// Contig layout. null (default) = <see cref="StringGraphLayout.Sga"/> when the graph is double-stranded and ungapped, else <see cref="StringGraphLayout.CompactUnitig"/>.
+        /// With <see cref="StringGraphLayout.Sga"/> the options <see cref="Fuzz"/>, <see cref="CumulativeIndelLength"/>, <see cref="MaxBubbleWalks"/>, <see cref="MaxBubbleDistance"/>,
+        /// <see cref="RemoveDuplicateEdges"/> have no switch in <c>sga assemble</c> and must keep their defaults; the overlap options (<see cref="OverlapMethod"/>, <see cref="FmIrreducibleOnly"/>) are
+        /// fixed (<c>sga overlap</c> with irreducible overlaps), <see cref="FmSeedLength"/>, <see cref="FmSeedStride"/> and <see cref="FmMaxSeeds"/> are <c>overlap -l/-s</c> and the seed abort.
+        /// </summary>
+        public StringGraphLayout? Layout { get; init; }
+
+        /// <summary>
+        /// <see cref="StringGraphLayout.Sga"/> only: read identifiers (the vertex hash keys, hence the order of the contigs; default <c>r0, r1, ...</c> by input index). Must have one unique id per read.
+        /// </summary>
+        public IReadOnlyList<string>? ReadIds { get; init; }
+
         /// <summary>Fuzz of the transitive reduction (Myers 2005; SGA <c>SGTransitiveReductionVisitor</c> <c>FUZZ = 10</c>); ≥ 0.</summary>
         public int Fuzz { get; init; } = 10;
 
@@ -247,6 +277,17 @@ public static partial class SequenceAssembler
             return (new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), default);
         RequireNoNullReads(list, nameof(reads));
 
+        var layout = opt.Layout ?? (includeReverseComplement && !allowIndels ? StringGraphLayout.Sga : StringGraphLayout.CompactUnitig);
+        if (layout == StringGraphLayout.Sga)
+        {
+            if (!includeReverseComplement)
+                throw new ArgumentException("StringGraphLayout.Sga is double-stranded (sga has no single-strand mode); use StringGraphLayout.CompactUnitig.", nameof(includeReverseComplement));
+            if (allowIndels)
+                throw new ArgumentException("StringGraphLayout.Sga has no gapped overlaps (sga overlap is ungapped); use StringGraphLayout.CompactUnitig.", nameof(allowIndels));
+            var sga = AssembleSgaPipeline(list, param, minContigLength, opt);
+            return (sga.Result, sga.Summary);
+        }
+
         int n = list.Count;
         int strands = includeReverseComplement ? 2 : 1;
         string[]? reverse = includeReverseComplement ? list.Select(ReverseComplement).ToArray() : null;
@@ -325,19 +366,26 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Assembles reads with a <b>string graph</b> (Myers 2005, <i>The fragment assembly string graph</i>, Bioinformatics 21 Suppl 2:ii79;
+    /// <b>Default (<see cref="StringGraphOptions.Layout"/> null / <see cref="StringGraphLayout.Sga"/>, double-stranded, ungapped): the real SGA pipeline</b> — <see cref="SgaPreprocess"/> (<c>sga preprocess -p 0</c>),
+    /// <see cref="SgaOverlapAsqg"/> (<c>sga index</c> + <c>sga overlap -m -e</c>, irreducible overlaps in the ED record order of the real program) and <see cref="AssembleSgaAsqg"/> (<c>sga assemble</c>: vertex hash order,
+    /// <c>assemble()</c> step order, <c>contig-N</c> naming, contig strand); see <see cref="AssembleSgaStringGraph"/> for the contig ids, <c>-variants.fa</c> and <c>-graph.asqg</c>. Byte-equal to <c>sga</c> 0.10.15 on
+    /// every tested assembly without a heap-address-sensitive bubble (a tie of the best branch coverage or three or more branches: SGA orders the walks by node pointer there). The route described next is
+    /// <see cref="StringGraphLayout.CompactUnitig"/> (single-strand graphs, <paramref name="allowIndels"/>, or on request).
+    /// <para>
+    /// Compact-unitig route: assembles reads with a <b>string graph</b> (Myers 2005, <i>The fragment assembly string graph</i>, Bioinformatics 21 Suppl 2:ii79;
     /// SGA, Simpson &amp; Durbin 2012, Genome Res 22:549): (1) contained reads are removed; (2) the overlap graph of the remaining reads
     /// is built from the existing overlap detection (<see cref="FindAllOverlaps"/>, or <see cref="FindAllOverlapsGapped"/> with
     /// <paramref name="allowIndels"/>) as dovetail edges with their overhang lengths — with <paramref name="includeReverseComplement"/> over
     /// both orientations of every read (bidirected graph, an edge and its twin are always removed together); (3) transitive edges are
     /// removed with Myers' Algorithm 1 (<see cref="TransitiveReduceStringGraph"/>, fuzz = <see cref="StringGraphOptions.Fuzz"/>);
-    /// (4) short dead-end unitigs (tips, opt-in) and simple bubbles (SGA smoothing: converging unbranched branches, the best-covered branch is
+    /// (4) short dead-end unitigs (tips, <see cref="StringGraphOptions.MinTipLength"/> default 300 = SGA <c>assemble -l</c>; 0 = off) and simple bubbles (SGA smoothing: converging unbranched branches, the best-covered branch is
     /// kept if the others are within the divergence limits) are removed; (5) the unbranched paths (unitigs) of what is left are laid out
     /// and each is spelled by the same majority-vote consensus as <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?, bool)"/>.
     /// A branching node (a repeat longer than the reads) ends unitigs, so unlike the greedy layout of OLC no read is placed by guessing.
+    /// </para>
     /// </summary>
     /// <remarks>
-    /// Each {contig, reverse complement} pair is reported once, as the ordinally smaller string. Contigs shorter than
+    /// Compact-unitig route: each {contig, reverse complement} pair is reported once, as the ordinally smaller string; the SGA route returns the contigs of <c>-contigs.fa</c> as they are. Contigs shorter than
     /// <see cref="AssemblyParameters.MinContigLength"/> are dropped. Edge length ties in the reduction are broken by the target node.
     /// Differences from SGA are listed in docs/algorithms/Assembly/String_Graph_Assembly.md.
     /// </remarks>
@@ -420,32 +468,50 @@ public static partial class SequenceAssembler
         };
     }
 
-    /// <summary>SGA divergence test of a bubble branch against the kept one (an empty interior = a pure indel: everything differs).</summary>
-    internal static bool BubbleBranchWithinLimits(string kept, string other, StringGraphOptions opt)
+    /// <summary>
+    /// What <c>SGSmoothingVisitor::visit</c> measures between the kept walk's interior string and another walk's (<c>aln_stdaln</c> global alignment with the BLAST parameters, <see cref="SgaStdAlnGlobal"/>):
+    /// <c>matchLen</c> columns, <c>totalDiff</c> blank <c>outm</c> columns, the cumulative gap length (<c>gapLength</c>), <c>maxGapLength</c> (SGA's running maximum of the cumulative length: equal to it, 0 for an empty interior), the longest single I/D run and the CIGAR.
+    /// </summary>
+    internal readonly record struct BubbleBranchStats(int Columns, int Differences, int GapLength, int MaxGapLength, int MaxGapRun, string Cigar);
+
+    /// <summary>
+    /// SGA's comparison of two bubble interiors. An empty interior (an isolated indel: walks x -> y -> z and x -> z) is not aligned: <c>matchLen = totalDiff = gapLength = max(len)</c>, <c>maxGapLength</c> stays 0 and the
+    /// CIGAR stays empty.
+    /// </summary>
+    internal static BubbleBranchStats CompareBubbleInteriors(string kept, string other)
     {
         if (kept.Length == 0 || other.Length == 0)
         {
-            // SGA: matchLen = totalDiff = gapLength = max length, maxGapLength stays 0 (the indel-length check cannot fail here).
             int len = Math.Max(kept.Length, other.Length);
-            return len == 0 || (1.0 <= opt.MaxBubbleDivergence && 1.0 <= opt.MaxBubbleGapDivergence);
+            return new BubbleBranchStats(len, len, len, 0, 0, string.Empty);
         }
 
-        var aln = SequenceAligner.GlobalAlignAffine(kept, other, SequenceAligner.BlastDna);
-        string a = aln.AlignedSequence1, b = aln.AlignedSequence2;
-        int columns = a.Length, diff = 0, gapColumns = 0, maxGapRun = 0, runA = 0, runB = 0;
-        for (int i = 0; i < columns; i++)
+        var aln = SgaStdAlnGlobal(kept, other);
+        int run = 0, longest = 0;
+        char open = ' ';
+        for (int i = 0; i < aln.AlignedFirst.Length; i++)
         {
-            bool gapA = a[i] == '-', gapB = b[i] == '-';
-            if (gapA || gapB) gapColumns++;
-            if (gapA || gapB || a[i] != b[i]) diff++;
-            runA = gapA ? runA + 1 : 0;
-            runB = gapB ? runB + 1 : 0;
-            maxGapRun = Math.Max(maxGapRun, Math.Max(runA, runB));
+            char gap = ' ';
+            if (aln.AlignedFirst[i] == '-') gap = 'I';
+            else if (aln.AlignedSecond[i] == '-') gap = 'D';
+            if (gap == ' ') { run = 0; open = ' '; continue; }
+            run = gap == open ? run + 1 : 1;
+            open = gap;
+            longest = Math.Max(longest, run);
         }
 
-        return (double)diff / columns <= opt.MaxBubbleDivergence
-            && (double)gapColumns / columns <= opt.MaxBubbleGapDivergence
-            && (opt.CumulativeIndelLength ? gapColumns : maxGapRun) <= opt.MaxBubbleIndelLength;
+        return new BubbleBranchStats(aln.Columns, aln.Differences, aln.GapLength, aln.MaxGapLength, longest, aln.Cigar);
+    }
+
+    /// <summary>SGA divergence test of a bubble branch against the kept one (an empty interior = a pure indel: everything differs).</summary>
+    internal static bool BubbleBranchWithinLimits(string kept, string other, StringGraphOptions opt)
+    {
+        var st = CompareBubbleInteriors(kept, other);
+        if (st.Columns == 0)
+            return true; // 0 / 0 is NaN in SGA and NaN > limit is false
+        return (double)st.Differences / st.Columns <= opt.MaxBubbleDivergence
+            && (double)st.GapLength / st.Columns <= opt.MaxBubbleGapDivergence
+            && (opt.CumulativeIndelLength ? st.MaxGapLength : st.MaxGapRun) <= opt.MaxBubbleIndelLength;
     }
 
     #endregion

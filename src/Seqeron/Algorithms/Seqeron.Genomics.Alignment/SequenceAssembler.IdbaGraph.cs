@@ -195,7 +195,7 @@ public static partial class SequenceAssembler
     /// <summary>
     /// IDBA-UD <c>BuildHashGraph</c> for the first k (<c>idba_ud.cpp</c>): k-mers with at least <paramref name="minCount"/> occurrences
     /// (<c>BuildKmerFile</c>, <c>--min_count</c>), <c>RefreshEdges</c>, <c>InsertInternalKmers</c>, <c>RestoreAndMergeEdges</c>, <c>RefreshEdges</c>,
-    /// then the unitigs of <c>HashGraph::Assemble</c> (the <c>ContigGraph</c> cleaning that follows in IDBA is not modelled).
+    /// then the unitigs of <c>HashGraph::Assemble</c> (the <c>ContigGraph</c> cleaning that follows in IDBA is a separate stage: <c>IdbaContigGraph</c>, F584-F589).
     /// </summary>
     private static List<string> IdbaBuildHashGraph(IReadOnlyList<string> reads, int k, int minCount) =>
         IdbaBuildHashGraphRecords(reads, k, minCount, out _).Select(r => r.Contig).ToList();

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.FindDeletions",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L161",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L196",
   "description": "Detect only deletions between two DNA sequences.",
   "inputSchema": {
     "type": "object",

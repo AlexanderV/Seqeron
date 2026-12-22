@@ -1,0 +1,53 @@
+M	start	0.0103
+M	scanned	0.7513
+M	created	0.7591
+M	packed	2.8171
+M	ph1	2.8265
+M	rank-written	10.3050
+M	ph23	10.3192
+M	sa-built	62.3725
+M	b1	62.3792
+M	b2	71.4931
+M	b3	99.7112
+M	lcp-placed	99.7322
+M	lcp-child-built	122.8633
+M	info-written	122.8676
+M	checksummed	124.0361
+M	header-written	124.0463
+M	header-synced	124.0481
+M	magic-written	124.0488
+R	resume	total_s	124.044909223	s	headA_g500m_atmarkers resume False fsync True threads 4
+R	resume	wall_s	124.053424665	s	headA_g500m_atmarkers
+R	resume	scan_s	0.738451796	s	headA_g500m_atmarkers
+R	resume	pack_s	2.056792788	s	headA_g500m_atmarkers
+R	resume	ph1_s	7.491264276	s	headA_g500m_atmarkers
+R	resume	ph23_s	52.04739791	s	headA_g500m_atmarkers
+R	resume	ph45_s	60.483952316	s	headA_g500m_atmarkers
+R	resume	bwt_s	0	s	headA_g500m_atmarkers
+R	resume	psi_s	0	s	headA_g500m_atmarkers
+R	resume	crc_s	1.171239036	s	headA_g500m_atmarkers
+R	resume	seal_s	0.013121137	s	headA_g500m_atmarkers
+R	resume	n	500000000	symbols	headA_g500m_atmarkers sigma 5
+R	resume	sort_partition_thread_s	40.070775172	s	headA_g500m_atmarkers PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	120.35630019999999	s	headA_g500m_atmarkers PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	1049	buckets	headA_g500m_atmarkers 984 leaves, 65 partitions, depth 2
+R	resume	dcs_levels	1	levels	headA_g500m_atmarkers names unique at level 0: False
+R	resume	file_size	4749367488	bytes	headA_g500m_atmarkers LCP U8
+R	resume	overflow_pairs	7730968	pairs	headA_g500m_atmarkers entries of the LCP overflow list
+R	resume	scratch_peak	6000000000	bytes	headA_g500m_atmarkers the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	145679780	bytes	headA_g500m_atmarkers the largest peak of the native buffers of any stage
+R	resume	grown_bytes	61850559	bytes	headA_g500m_atmarkers the file grew behind its reserved length, growth Filled, creation Preallocated
+R	resume	crc_hardware	yes	bool	headA_g500m_atmarkers the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	11.644928	MB	headA_g500m_atmarkers
+R	resume	rssanon_ph1_mb	302.661632	MB	headA_g500m_atmarkers
+R	resume	rssanon_ph23_mb	110.886912	MB	headA_g500m_atmarkers
+R	resume	rssanon_ph45_mb	152.997888	MB	headA_g500m_atmarkers
+R	resume	rssanon_seal_mb	11.767808	MB	headA_g500m_atmarkers
+R	resume	counted_read	17162519716	bytes	headA_g500m_atmarkers
+R	resume	counted_write	14162460840	bytes	headA_g500m_atmarkers
+R	resume	counted_mapped_write	4813799265	bytes	headA_g500m_atmarkers
+R	resume	counted_flushes	4	calls	headA_g500m_atmarkers fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	36292672	sectors	headA_g500m_atmarkers over the call (512 B)
+R	resume	dev_sectors_written_synced	36293536	sectors	headA_g500m_atmarkers until the end of a sync after the call
+R	resume	dev_sectors_read	7176	sectors	headA_g500m_atmarkers
+R	resume	rssanon_peak_mb	302.661632	MB	headA_g500m_atmarkers verdict Within

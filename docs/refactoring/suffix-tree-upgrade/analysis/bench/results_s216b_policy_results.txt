@@ -1,0 +1,98 @@
+# S2.16b the package-end policy at 56d68822 (the code head adb43c04 and the merge of the unrelated B10 R9 commits): analysis/ci/run_package_end_policy.sh with all twelve stages in one chain (python workflow build default persistent emproto exhaustive fuzz harness harness2 large checked), one stage at a time on an idle machine; the two extra test projects of the S2.14b record (SuffixTree.Tests, SuffixTree.Mcp.Core.Tests) run after it. Full logs and trx files stay in the work directory (the default and checked trx are 32 MB each); the Large report is results_s216b_policy_large_summary.md. Repository paths of the build logs are written <repo>.
+
+## progress log
+15:25:37 chain start head 56d68822 stages python workflow build default persistent emproto exhaustive fuzz harness harness2 large checked
+15:25:37 S python
+15:25:38 python rc=0
+15:25:38 S workflow
+15:25:38 workflow rc=0
+15:25:38 S build
+15:27:14 build rc=0
+15:27:14 S default
+15:53:28 default rc=0
+15:53:28 skips default rc=0
+15:53:28 S persistent
+15:53:53 persistent rc=0
+15:53:53 S emproto
+16:08:11 emproto rc=0
+16:08:11 S exhaustive
+16:27:48 exhaustive rc=0
+16:27:48 S fuzz
+16:43:42 fuzz rc=0
+16:43:42 S harness
+16:55:23 harness seed 20261215 rc=0
+16:55:23 S harness2
+17:08:49 harness seed 20261216 rc=0
+17:08:49 S large
+17:26:06 large rc=0
+17:26:06 large summary rc=0
+17:26:06 S checked
+17:27:22 build checked rc=0
+17:50:47 checked rc=0
+17:50:48 skips checked rc=0
+17:50:48 ALLDONE
+
+## test totals
+default: Passed!  - Failed:     0, Passed: 14916, Skipped:    39, Total: 14955, Duration: 26 m 6 s - SuffixTree.Esa.Tests.dll (net10.0)
+persistent: Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 14 s - SuffixTree.Persistent.Tests.dll (net10.0)
+emproto: Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 13 m 56 s - SuffixTree.EmProto.Tests.dll (net10.0)
+exhaustive: Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 19 m 34 s - SuffixTree.Esa.Tests.dll (net10.0)
+fuzz: Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 15 m 51 s - SuffixTree.Esa.Tests.dll (net10.0)
+harness (seed 20261215): Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 11 m 39 s - SuffixTree.Esa.Tests.dll (net10.0)
+harness2 (seed 20261216): Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 13 m 24 s - SuffixTree.Esa.Tests.dll (net10.0)
+large: Passed!  - Failed:     0, Passed:   434, Skipped:     0, Total:   434, Duration: 17 m 13 s - SuffixTree.Esa.Tests.dll (net10.0)
+checked: Passed!  - Failed:     0, Passed: 14935, Skipped:    20, Total: 14955, Duration: 23 m 19 s - SuffixTree.Esa.Tests.dll (net10.0)
+suffixtree_tests: Passed!  - Failed:     0, Passed:   494, Skipped:     0, Total:   494, Duration: 1 s - SuffixTree.Tests.dll (net10.0)
+mcpcore_tests: Passed!  - Failed:     0, Passed:   137, Skipped:     0, Total:   137, Duration: 118 ms - SuffixTree.Mcp.Core.Tests.dll (net10.0)
+
+## builds
+release:     0 Warning(s) /     0 Error(s)
+checked:     0 Warning(s) /     0 Error(s)
+
+## skip accounting
+default build:
+### Skip accounting (default build)
+
+- results in the run: 16208
+- executed: 14916
+- skipped (ignore rows of the list): 39
+- explicit, not selected: 1253
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1253 explicit not selected)
+checked build:
+### Skip accounting (checked build)
+
+- results in the run: 16208
+- executed: 14935
+- skipped (ignore rows of the list): 20
+- explicit, not selected: 1253
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1253 explicit not selected)
+
+## python tests of analysis/ci
+----------------------------------------------------------------------
+Ran 63 tests in 1.100s
+
+OK
+## check_deep_workflow.py
+all checks hold
+
+## differential harness (the first lines of the two reports)
+full differential fuzz: master seed 20261215, 699.5 s, 186321 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 143.9 s, 2276 cases (72196 code units), 842 skipped, 0 failure(s); first permutation:2d896092c89b200c:24:24:0, last permutation:ce7a604abcd0e
+lane small: budget 144 s, ran 144.8 s, 925 cases (522412 code units), 386 skipped, 0 failure(s); first block-copy:05edc5f5a34e22d3:77:26:8, last periodic-noise:27dc9e19c2
+lane large: budget 96 s, ran 101.4 s, 66 cases (1353040 code units), 33 skipped, 0 failure(s); first permutation:7bd54d7b8aae2214:13724:13724:0, last debruijn:073c8b6c364
+lane xl: budget 36 s, ran 121.5 s, 7 cases (1671739 code units), 4 skipped, 0 failure(s); first thue-morse:52840502c8c46cb4:220062:20:2874, last abab-noise:fdeaa189b5989f
+lane corruption: budget 108 s, ran 108.0 s, 182989 cases (40617330 code units), 71097 skipped, 0 failure(s); first permutation:f7819e092a17ff42:298:298:0/Truncation, last
+lane concurrency: budget 72 s, ran 80.0 s, 58 cases (20805 code units), 0 skipped, 0 failure(s); first abab-noise:ed1188a59ccd8975:239:4:17, last debruijn:4f2c43127bbd1d1
+full differential fuzz: master seed 20261216, 804.2 s, 172122 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.0 s, 2188 cases (69876 code units), 803 skipped, 0 failure(s); first skewed:f2d69ba108d7af30:16:2:0, last block-copy:f3c2b4df4ecf0af9:24:
+lane small: budget 144 s, ran 145.4 s, 919 cases (507081 code units), 379 skipped, 0 failure(s); first unicode-mix:a859db6fcae28da8:122:5:0, last unicode-mix:38f728d85dbc
+lane large: budget 96 s, ran 124.6 s, 59 cases (1377246 code units), 26 skipped, 0 failure(s); first debruijn:6f67f4dba950799f:3076:3:0, last unicode-mix:8f19e1ccd10f4c93
+lane xl: budget 36 s, ran 208.9 s, 6 cases (1989503 code units), 3 skipped, 0 failure(s); first uniform:8587315869c9f569:352208:5:0, last debruijn:a9bde88089b4894f:289136
+lane corruption: budget 108 s, ran 108.1 s, 168904 cases (37669482 code units), 65248 skipped, 0 failure(s); first uniform:9c2f4a327c81e01f:19:27:0/Truncation, last debru
+lane concurrency: budget 72 s, ran 73.2 s, 46 cases (15001 code units), 0 skipped, 0 failure(s); first abab-noise:10d7d6830e120619:83:257:22, last unicode-mix:c14bcbc6b2a
+
+## flakes: none (no stage was repeated; FacadeDisposeRaceTests and the Large seconds < 40 bound passed in the first run)

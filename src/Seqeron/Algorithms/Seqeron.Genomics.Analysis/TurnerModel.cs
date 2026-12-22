@@ -266,10 +266,6 @@ internal sealed class TurnerModel
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static bool CanPair(int five, int three) => PairTypeTable[five * 5 + three] != 7;
 
-    /// <summary>True when the pair type is A·U, U·A, G·U or U·G (terminal AU/GU penalty).</summary>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    public static bool IsAuGu(int type) => type is >= 3 and <= 6;
-
     private double Round(double x) => IsReference ? Math.Round(x, 2) : x;
 
     // ---------------------------------------------------------------- table construction
@@ -310,9 +306,9 @@ internal sealed class TurnerModel
             for (int k = 0; k < 25; k++)
             {
                 // ViennaRNA folds the terminal AU/GU penalty of a hairpin (size ≥ 4) into mismatchH, with its own enthalpy.
-                double hpAu = hp[k] + (IsAuGu(t) ? Turner2004Parameters.TerminalAuGuPenalty : 0.0);
+                double hpAu = hp[k] + (Turner2004InteriorLoopTables.IsAuGu(t) ? Turner2004Parameters.TerminalAuGuPenalty : 0.0);
                 hairpinMismatchAu[t * 25 + k] = Rs(hpAu, hdH[t * 25 + k]);
-                double auPart = IsAuGu(t) ? TerminalAu : 0.0;
+                double auPart = Turner2004InteriorLoopTables.IsAuGu(t) ? TerminalAu : 0.0;
                 hairpinMismatch[t * 25 + k] = IsReference ? hp[k] : hairpinMismatchAu[t * 25 + k] - auPart;
                 // Exterior / multibranch terminal mismatches never destabilise (ViennaRNA params.c: (mm > 0) ? 0 : mm).
                 coaxMismatch[t * 25 + k] = Rs(ext[k], edH[t * 25 + k]);
@@ -485,16 +481,30 @@ internal sealed class TurnerModel
         for (int k = 1; k <= size; k++) if (hairpin[k] != 2) { allC = false; break; }
         if (allC) e += size == 3 ? allC3Nt : allCPerNt * size + allCConstantGt3;
 
-        if (includeTerminalAu && size == 3 && IsAuGu(PairType(c5, c3))) e += TerminalAu;
+        if (includeTerminalAu && size == 3 && Turner2004InteriorLoopTables.IsAuGu(PairType(c5, c3))) e += TerminalAu;
         return Round(e);
     }
 
     /// <summary>Hairpin loop closed by (i,j) inside the sequence <paramref name="s"/>, incl. the closing pair's terminal AU/GU penalty.</summary>
-    public double HairpinTerm(byte[] s, int i, int j)
+    public double HairpinTerm(byte[] s, int i, int j) => HairpinTerm(s, i, j, 0);
+
+    /// <summary>
+    /// <see cref="HairpinTerm(byte[], int, int)"/> for a loop of the fragment that starts at index <paramref name="lo"/> of
+    /// <paramref name="s"/>: the special GU-closure rule (G·U closing pair preceded by GG) reads two bases 5′ of the
+    /// closing pair and applies only when both lie inside the fragment (<c>i − lo ≥ 2</c>).
+    /// </summary>
+    public double HairpinTerm(byte[] s, int i, int j, int lo)
     {
-        bool specialGu = s[i] == 3 && s[j] == 4 && i >= 2 && s[i - 1] == 3 && s[i - 2] == 3;
+        bool specialGu = IsSpecialGuClosure(s, i, j, lo);
         return HairpinLoop(s.AsSpan(i, j - i + 1), specialGu, out _, includeTerminalAu: true);
     }
+
+    /// <summary>
+    /// Special GU-closure rule (NNDB hairpin): the closing pair (i,j) is G(5')·U(3') and the two bases 5′ of it are G,
+    /// both inside the fragment that starts at index <paramref name="lo"/> (<c>i − lo ≥ 2</c>). Codes: A 1, C 2, G 3, U 4.
+    /// </summary>
+    public static bool IsSpecialGuClosure(byte[] s, int i, int j, int lo)
+        => s[i] == 3 && s[j] == 4 && i - lo >= 2 && s[i - 1] == 3 && s[i - 2] == 3;
 
     /// <summary>Bulge loop of <paramref name="size"/> nucleotides (NNDB bulge rules; special C, degeneracy −RT·ln(states)).</summary>
     public double Bulge(int size, int bulged, int outer5, int outer3, int inner5, int inner3,
@@ -513,8 +523,8 @@ internal sealed class TurnerModel
         }
         else
         {
-            if (IsAuGu(t1)) e += TerminalAu;
-            if (IsAuGu(t2)) e += TerminalAu;
+            if (Turner2004InteriorLoopTables.IsAuGu(t1)) e += TerminalAu;
+            if (Turner2004InteriorLoopTables.IsAuGu(t2)) e += TerminalAu;
         }
         return Round(e);
     }
@@ -581,15 +591,33 @@ internal sealed class TurnerModel
 
     /// <summary>True when (i,j) closes the special 5'GGUC/3'CUGG three-stack.</summary>
     public static bool IsSpecialGgucCuggStack(byte[] s, int i, int j)
-        => j - i >= 7 && s[i] == 3 && s[j] == 2 && s[i + 1] == 3 && s[j - 1] == 4
-           && s[i + 2] == 4 && s[j - 2] == 3 && s[i + 3] == 2 && s[j - 3] == 3;
+        => j - i >= 7 && IsGgucCugg(s[i], s[j], s[i + 1], s[j - 1], s[i + 2], s[j - 2], s[i + 3], s[j - 3]);
+
+    /// <summary>
+    /// True when the four consecutive helix pairs starting at index <paramref name="k"/> of the pair arrays
+    /// (<paramref name="five"/>[m] pairs with <paramref name="three"/>[m]) are G-C, G-U, U-G, C-G (the 5'GGUC/3'CUGG
+    /// context of NNDB note b).
+    /// </summary>
+    public static bool IsSpecialGgucCuggStack(byte[] five, byte[] three, int k)
+        => k + 3 < five.Length
+           && IsGgucCugg(five[k], three[k], five[k + 1], three[k + 1], five[k + 2], three[k + 2], five[k + 3], three[k + 3]);
+
+    // Pair sequence G-C, G-U, U-G, C-G as (five', three') base codes (A 1, C 2, G 3, U 4).
+    private static bool IsGgucCugg(byte f0, byte t0, byte f1, byte t1, byte f2, byte t2, byte f3, byte t3)
+        => f0 == 3 && t0 == 2 && f1 == 3 && t1 == 4 && f2 == 4 && t2 == 3 && f3 == 2 && t3 == 3;
 
     /// <summary>Helix end (i,j) facing the exterior loop, d2 dangles (ViennaRNA <c>vrna_E_exterior_stem</c>).</summary>
-    public double ExteriorStem(byte[] s, int i, int j)
+    public double ExteriorStem(byte[] s, int i, int j) => ExteriorStem(s, i, j, 0, s.Length - 1);
+
+    /// <summary>
+    /// Helix end (i,j) facing the exterior loop of the fragment [<paramref name="lo"/>, <paramref name="hi"/>] of
+    /// <paramref name="s"/>: the 5′/3′ neighbours i−1 / j+1 count only when they lie inside the fragment.
+    /// </summary>
+    public double ExteriorStem(byte[] s, int i, int j, int lo, int hi)
     {
         int type = PairType(s[i], s[j]);
-        double e = IsAuGu(type) ? TerminalAu : 0.0;
-        bool has5 = i > 0, has3 = j < s.Length - 1;
+        double e = Turner2004InteriorLoopTables.IsAuGu(type) ? TerminalAu : 0.0;
+        bool has5 = i > lo, has3 = j < hi;
         if (has5 && has3) e += extMismatch[type * 25 + s[i - 1] * 5 + s[j + 1]];
         else if (has5) e += dangle5[type * 5 + s[i - 1]];
         else if (has3) e += dangle3[type * 5 + s[j + 1]];
@@ -600,14 +628,14 @@ internal sealed class TurnerModel
     public double MultiloopStem(byte[] s, int i, int j)
     {
         int type = PairType(s[i], s[j]);
-        return MlIntern + (IsAuGu(type) ? TerminalAu : 0.0) + multiMismatch[type * 25 + s[i - 1] * 5 + s[j + 1]];
+        return MlIntern + (Turner2004InteriorLoopTables.IsAuGu(type) ? TerminalAu : 0.0) + multiMismatch[type * 25 + s[i - 1] * 5 + s[j + 1]];
     }
 
     /// <summary>Closing pair (i,j) of a multibranch loop, d2 (ViennaRNA <c>E_MLstem(rtype, s[j−1], s[i+1]) + ML_closing</c>).</summary>
     public double MultiloopClosing(byte[] s, int i, int j)
     {
         int type = PairType(s[j], s[i]);
-        return MlClosing + MlIntern + (IsAuGu(type) ? TerminalAu : 0.0) + multiMismatch[type * 25 + s[j - 1] * 5 + s[i + 1]];
+        return MlClosing + MlIntern + (Turner2004InteriorLoopTables.IsAuGu(type) ? TerminalAu : 0.0) + multiMismatch[type * 25 + s[j - 1] * 5 + s[i + 1]];
     }
 
     /// <summary>
@@ -618,7 +646,7 @@ internal sealed class TurnerModel
     public double InnerStemEnd(byte[] s, int p, int q)
     {
         int type = PairType(s[q], s[p]);
-        return (IsAuGu(type) ? TerminalAu : 0.0) + multiMismatch[type * 25 + s[q - 1] * 5 + s[p + 1]];
+        return (Turner2004InteriorLoopTables.IsAuGu(type) ? TerminalAu : 0.0) + multiMismatch[type * 25 + s[q - 1] * 5 + s[p + 1]];
     }
 
     // ---------------------------------------------------------------- public-API helpers (case/T-normalised chars)
@@ -652,6 +680,20 @@ internal sealed class TurnerModel
     {
         int type = PairType(CodeOf(closing3), CodeOf(closing5));
         int x = CodeOf(mismatch5), y = CodeOf(mismatch3);
+        if (x != 0 && y != 0)
+            return MismatchCoaxialStack(type, x, y);
+
+        // An unknown base (code 0) is ViennaRNA's 'N': the maximum over A/C/G/U (params/default.c fills every 'N'
+        // row/column of its mismatch tables this way).
+        double max = double.NegativeInfinity;
+        for (int a = x == 0 ? 1 : x; a <= (x == 0 ? 4 : x); a++)
+            for (int b = y == 0 ? 1 : y; b <= (y == 0 ? 4 : y); b++)
+                max = Math.Max(max, MismatchCoaxialStack(type, a, b));
+        return max;
+    }
+
+    private double MismatchCoaxialStack(int type, int x, int y)
+    {
         double bonus = PairType(x, y) switch
         {
             1 or 2 or 5 or 6 => CoaxialWatsonCrickBonus,

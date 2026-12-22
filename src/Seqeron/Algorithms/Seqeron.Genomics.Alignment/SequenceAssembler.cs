@@ -126,6 +126,32 @@ public static partial class SequenceAssembler
     /// </summary>
     public static int VelvetDefaultMinContigLength(int k) => 2 * k - 1;
 
+    /// <summary>Velvet <c>MAXKMERLENGTH</c> of the default build (<c>Makefile</c> <c>MAXKMERLENGTH=31</c>; the Debian/apt binary 1.2.10 as well).</summary>
+    public const int VelvetMaxKmerLength = 31;
+
+    /// <summary>
+    /// The hash length <c>velveth</c> actually uses (<c>run.c</c>): a value above <see cref="VelvetMaxKmerLength"/> is reduced to it
+    /// ("Velvet can't handle k-mers as long as ..."), then an even value is decremented ("Velvet can't work with even length k-mers ... We'll use k-1").
+    /// </summary>
+    public static int VelvethHashLength(int k)
+    {
+        if (k > VelvetMaxKmerLength)
+            k = VelvetMaxKmerLength;
+        if (k > 0 && k % 2 == 0)
+            k--;
+        return k;
+    }
+
+    /// <summary>
+    /// The k the assemblers run with when <c>velvethHashLength</c> is on (the default since R21a): <see cref="VelvethHashLength"/>(k), except that a requested k = 2 stays 2
+    /// (velveth would use 1, a graph of single letters that the (k-1)-mer node model cannot hold; k &lt; 2 is rejected as before).
+    /// </summary>
+    internal static int ApplyVelvethHashLength(int k)
+    {
+        int hashed = VelvethHashLength(k);
+        return hashed < 2 ? k : hashed;
+    }
+
     /// <summary>
     /// The default assembly parameters: every member <c>null</c>, i.e. each assembler's own default
     /// (<see cref="AssemblyParameters.ResolveOlc"/>, <see cref="AssemblyParameters.ResolveStringGraph"/>,
@@ -323,11 +349,13 @@ public static partial class SequenceAssembler
     /// runs on Velvet's own graph of the reads (<c>velveth</c> roadmaps, <c>preGraphConstruction.c</c>, <c>concatenatedPreGraph.c</c>,
     /// <c>graphReConstruction.c</c>): node ids and arc-list order are those of the read order, which decide the heap tie order and the starting
     /// strand. false = the unitig graph (node pair j = j-th spelling in ordinal order).</para>
-    /// <para><b>Node contigs.</b> With <paramref name="velvetNodeContigs"/> = true (opt-in; read-order explicit Tour Bus that merged at least one bubble) the assembly
+    /// <para><b>Node contigs.</b> With <paramref name="velvetNodeContigs"/> = true (default since R10-WP2; read-order explicit Tour Bus, odd k; every such assembly since F880, not only those whose Tour Bus merged a bubble) the assembly
     /// stays on Velvet's node graph after the Tour Bus - <c>concatenateGraph</c>, <c>clipTipsHard</c>, <c>-cov_cutoff</c> (<c>removeLowCoverageNodesAndDenounceDubiousReads</c>),
-    /// <c>clipTipsHard</c> - and the contigs are its nodes (<c>exportLongNodeSequences</c>, <c>expandNode</c>), so arcs between nodes whose overlaps differ (arcs the Tour Bus
-    /// re-pointed) are kept; false re-enters through the k-mer set (those arcs are lost, and the node spelling is re-derived from k-mers). It is not the default
-    /// because the k-mer route keeps the stretches of k-mers seen once at the end of a read, for which Velvet makes no node (F711).</para>
+    /// <c>clipTipsHard</c> - and the contigs are its nodes (<c>exportLongNodeSequences</c>, <c>expandNode</c>), exactly as <c>run2.c</c> does: Velvet has no other path, so this is the
+    /// reference behaviour; arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are kept and the tip / cut-off stages act on the node graph. false = the earlier route
+    /// that re-enters through the k-mer set (documented deviation): it loses those arcs and re-derives the nodes from k-mers, but it keeps the stretches of k-mers seen once at the end of
+    /// a read, for which Velvet makes no node (F711), so a lone read still assembles to itself. Without the read-order graph both settings use the k-mer route.</para>
+    /// <para><b>Hash length.</b> <c>velveth</c> accepts any k but works with <see cref="VelvethHashLength"/>(k): a k above 31 is reduced to 31 and an even k is decremented (<c>run.c</c>: "Velvet can't work with even length k-mers ... We'll use k-1 instead"), so Velvet's node graph exists for every requested k. With <paramref name="velvethHashLength"/> = true (default since R21a, as <c>velveth</c> always does) the requested k is replaced by that value before anything else runs, the default minimum contig length 2k − 1 included. false = k exactly as given (the earlier default: an even k on the k-mer route, k above 31 kept); the textbook k-mer-composition entry <see cref="AssembleDeBruijnFromKmerComposition"/>, the multi-k drivers and the unitig helpers always use k as given.</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -346,9 +374,13 @@ public static partial class SequenceAssembler
         bool arcsFromReadAdjacencyOnly = true,
         bool explicitTourBus = true,
         bool readOrderNodeNumbering = true,
-        bool velvetNodeContigs = false)
+        bool velvetNodeContigs = true,
+        bool velvethHashLength = true)
     {
-        var (k, minContigLength) = (parameters ?? DefaultParameters).ResolveDeBruijn();
+        var resolved = parameters ?? DefaultParameters;
+        if (velvethHashLength)
+            resolved = resolved with { KmerSize = ApplyVelvethHashLength(resolved.KmerSize ?? DeBruijnDefaultKmerSize) };
+        var (k, minContigLength) = resolved.ResolveDeBruijn();
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegative(minTipLength);
         ArgumentOutOfRangeException.ThrowIfNegative(maxBubbleLength);
@@ -439,7 +471,7 @@ public static partial class SequenceAssembler
     /// De Bruijn graph of a <b>k-mer composition</b> (Rosalind BA3K/BA3M; Compeau &amp; Pevzner ch. 3): the reads are
     /// the k-mers of the genome (e.g. reads of length k), and the graph's arcs are all (k-1)-overlaps of the k-mer set,
     /// not only those spanned by one read. Delegates to
-    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool)"/>
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool, bool)"/>
     /// with <c>arcsFromReadAdjacencyOnly: false</c> (the read-assembly default is Velvet's read-consecutive arcs,
     /// where reads of exactly k bases have no arcs). Single strand and no graph cleaning by default (the textbook model).
     /// </summary>
@@ -450,7 +482,7 @@ public static partial class SequenceAssembler
         bool clipTips = false,
         bool removeBubbles = false)
         => AssembleDeBruijn(kmers, parameters, includeReverseComplement, clipTips, 0, 0, false, removeBubbles,
-            arcsFromReadAdjacencyOnly: false);
+            arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
 
     /// <summary>The k-mer de Bruijn graph: one edge (k-1)-prefix → (k-1)-suffix per distinct k-mer, in ordinal order.</summary>
     private static Dictionary<string, List<string>> BuildKmerGraph(IEnumerable<string> kmers)
@@ -1693,10 +1725,12 @@ public static partial class SequenceAssembler
     /// it enables SSPACE's duplicate-pair filter (a pair whose <c>seq1:seq2</c> or reverse-complemented <c>seq1:seq2</c> was seen
     /// before is not counted again).</param>
     /// <param name="Read2">Optional bases of mate 2 (same convention).</param>
+    /// <param name="Shift1">Fractional part added to <see cref="Start1"/> (SSPACE's <c>StoreResults</c> re-bases reads of a long contig's far edge with a floating-point offset; 0 otherwise).</param>
+    /// <param name="Shift2">Fractional part added to <see cref="Start2"/>.</param>
     public readonly record struct ReadPairPlacement(
         int Contig1, int Start1, int Length1, bool Reverse1,
         int Contig2, int Start2, int Length2, bool Reverse2,
-        string? Read1 = null, string? Read2 = null);
+        string? Read1 = null, string? Read2 = null, double Shift1 = 0, double Shift2 = 0);
 
     private sealed class SspaceCell
     {
@@ -1755,6 +1789,31 @@ public static partial class SequenceAssembler
         double insertMean, double insertSd, int minLinks = 5, double maxLinkRatio = 0.7,
         LibraryOrientation orientation = LibraryOrientation.FR, int minContigLength = 0,
         double? insertSizeError = null, bool maximumLikelihoodGaps = false, bool reportStdDev = false)
+        => BuildScaffoldLinksCore(contigLengths, placements, insertMean, insertSd, minLinks, maxLinkRatio, orientation, minContigLength,
+            insertSizeError, maximumLikelihoodGaps, reportStdDev, null);
+
+    /// <summary>
+    /// <see cref="BuildScaffoldLinks"/> that also returns the read-pair statistics SSPACE writes to its <c>.summaryfile.txt</c> ("READ PAIRS STATS"): the pairs counted
+    /// (duplicate pairs once), the pairs inside one contig that satisfy / violate the insert window or the pairing logic, the pairs across contigs that satisfy / violate it,
+    /// and the mean (integer part) and median insert size estimated from the pairs inside one contig.
+    /// </summary>
+    public static (IReadOnlyList<ScaffoldLink> Links, SspacePairingStatistics Statistics) BuildScaffoldLinksWithStatistics(
+        IReadOnlyList<int> contigLengths, IEnumerable<ReadPairPlacement> placements,
+        double insertMean, double insertSd, int minLinks = 5, double maxLinkRatio = 0.7,
+        LibraryOrientation orientation = LibraryOrientation.FR, int minContigLength = 0,
+        double? insertSizeError = null, bool maximumLikelihoodGaps = false, bool reportStdDev = false)
+    {
+        var collector = new SspacePairingCollector();
+        var links = BuildScaffoldLinksCore(contigLengths, placements, insertMean, insertSd, minLinks, maxLinkRatio, orientation, minContigLength,
+            insertSizeError, maximumLikelihoodGaps, reportStdDev, collector);
+        return (links, collector.ToStatistics());
+    }
+
+    private static IReadOnlyList<ScaffoldLink> BuildScaffoldLinksCore(
+        IReadOnlyList<int> contigLengths, IEnumerable<ReadPairPlacement> placements,
+        double insertMean, double insertSd, int minLinks, double maxLinkRatio,
+        LibraryOrientation orientation, int minContigLength,
+        double? insertSizeError, bool maximumLikelihoodGaps, bool reportStdDev, SspacePairingCollector? stats)
     {
         ArgumentNullException.ThrowIfNull(contigLengths);
         ArgumentNullException.ThrowIfNull(placements);
@@ -1789,7 +1848,7 @@ public static partial class SequenceAssembler
         {
             CheckPlacement(p.Contig1, p.Start1, p.Length1, contigLengths, nameof(placements));
             CheckPlacement(p.Contig2, p.Start2, p.Length2, contigLengths, nameof(placements));
-            if (p.Contig1 == p.Contig2 || contigLengths[p.Contig1] < minContigLength || contigLengths[p.Contig2] < minContigLength)
+            if (contigLengths[p.Contig1] < minContigLength || contigLengths[p.Contig2] < minContigLength)
                 continue;
 
             if (p.Read1 is not null && p.Read2 is not null)
@@ -1801,10 +1860,18 @@ public static partial class SequenceAssembler
             }
 
             // StoreResults: start/end of a read in the contig; '-' reads have start > end.
-            int aStart = p.Reverse1 ? p.Start1 + p.Length1 : p.Start1, aEnd = p.Reverse1 ? p.Start1 : p.Start1 + p.Length1;
-            int bStart = p.Reverse2 ? p.Start2 + p.Length2 : p.Start2, bEnd = p.Reverse2 ? p.Start2 : p.Start2 + p.Length2;
+            double a1 = p.Start1 + p.Shift1, a2 = p.Start2 + p.Shift2;
+            double aStart = p.Reverse1 ? a1 + p.Length1 : a1, aEnd = p.Reverse1 ? a1 : a1 + p.Length1;
+            double bStart = p.Reverse2 ? a2 + p.Length2 : a2, bEnd = p.Reverse2 ? a2 : a2 + p.Length2;
             if (swapA) (aStart, aEnd) = (aEnd, aStart);
             if (swapB) (bStart, bEnd) = (bEnd, bStart);
+            if (stats is not null) stats.Both++;
+
+            if (p.Contig1 == p.Contig2)
+            {
+                stats?.SameContig(aStart, aEnd, bStart, bEnd, insertMean, minAllowed);
+                continue;
+            }
 
             int la = contigLengths[p.Contig1], lb = contigLengths[p.Contig2];
             int fa = 2 * p.Contig1, fb = 2 * p.Contig2, rb = fb + 1;
@@ -1822,7 +1889,12 @@ public static partial class SequenceAssembler
             }
 
             if (d < minAllowed)
+            {
+                if (stats is not null) stats.ProblemPairs++;
                 continue;
+            }
+
+            if (stats is not null) stats.OkPairs++;
             int readLength = Math.Min(p.Length1, p.Length2);
             AddLink(pair, from, to, d, readLength);
             AddLink(pair, to ^ 1, from ^ 1, d, readLength);
@@ -2095,7 +2167,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>The script's <c>reverseComplement</c>: reverse and <c>tr/ATGC/TACG/</c> (other characters unchanged).</summary>
-    private static string SspaceReverseComplement(string s)
+    internal static string SspaceReverseComplement(string s)
     {
         var chars = new char[s.Length];
         for (int i = 0; i < s.Length; i++)
@@ -2408,6 +2480,16 @@ public static partial class SequenceAssembler
     /// <param name="minAlignedIdentity">Minimum matches/columns of that alignment (ABySS <c>minIdentity</c>, default 0.9).</param>
     /// <param name="chompTrailingN">ABySS <c>MergeContigs</c>: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case <c>n</c>, remove that character and retry (default true).</param>
     /// <param name="combinatorialConstraints">Apply Huson et al. §6 combinatorial constraints (mate-edges to the target path or through a third path) to place the active path within the 3σ window of a σ-carrying guiding edge (default false).</param>
+    /// <param name="abyssKmer">When given, every join is spelled exactly as ABySS 2.3.7 <c>MergeContigs</c> spells the path <c>A mN B</c> with <c>m = gap + k − 1</c>
+    /// (the ambiguous node is <c>n</c> for m &lt; k, <c>N</c> otherwise; the next contig is merged over a k − 1 window with <c>createConsensus</c>,
+    /// the chomp-<c>n</c> retry and the <c>alignOverlap</c> fallback; a failed merge appends one <c>n</c> and the contig; the bases of the next contig that
+    /// overlap the lower-case ambiguous node come out lower case, a zero gap lower-cases the first k − 1 bases, a gap below −(k − 1) is not expressible and
+    /// uses <paramref name="unknownGapLength"/>). The reading direction of a path follows its links (Contig1 before Contig2) instead of the more-forward-contigs
+    /// rule. Verified against the real binary on 400 paths. Default null keeps the generic −d-window collapse described above.</param>
+    /// <param name="sspaceMinOverlap">When given (SSPACE <c>-n</c>, default 15 in the tool), every join is spelled as SSPACE-Basic's <c>mergeContigs</c>: a positive estimate is that many
+    /// <c>N</c>; for an estimate ≤ 0 the number is ignored and the last 50 bases of the previous contig are searched in the first 50 bases of the next one (shortened from the left down to this
+    /// many bases, then up to ten times from the right); a hit within the first ten bases merges the contigs on it (the overlap in lower case), otherwise one <c>n</c> joins them.
+    /// Cannot be combined with <paramref name="abyssKmer"/>. Verified against the real sspace 2.1.1 scaffolds. Default null keeps the generic collapse.</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.StdDev"/> negative or not finite, <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
@@ -2422,11 +2504,17 @@ public static partial class SequenceAssembler
         int minAlignedOverlap = DefaultMinAlignedOverlap,
         double minAlignedIdentity = DefaultMinAlignedIdentity,
         bool combinatorialConstraints = false,
-        bool chompTrailingN = true)
+        bool chompTrailingN = true,
+        int? abyssKmer = null,
+        int? sspaceMinOverlap = null)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
         ArgumentOutOfRangeException.ThrowIfLessThan(unknownGapLength, 1);
+        if (abyssKmer is { } kk) ArgumentOutOfRangeException.ThrowIfLessThan(kk, 2);
+        if (sspaceMinOverlap is { } so) ArgumentOutOfRangeException.ThrowIfLessThan(so, 1);
+        if (abyssKmer is not null && sspaceMinOverlap is not null)
+            throw new ArgumentException("abyssKmer and sspaceMinOverlap select different merge rules; give only one.", nameof(sspaceMinOverlap));
         ValidateOverlapThresholds(minAlignedOverlap, minAlignedIdentity);
         RequireNoNullReads(contigs, nameof(contigs));
         for (int i = 0; i < links.Count; i++)
@@ -2458,6 +2546,7 @@ public static partial class SequenceAssembler
         // End node e = 2·contig + (0 = 5′/left, 1 = 3′/right). partner[e] = joined end node or −1.
         var partner = new int[2 * n];
         var joinGap = new int[2 * n];
+        var joinForward = new bool[2 * n];            // end node = the exit end of the link's Contig1 (the join was made in this reading direction)
         Array.Fill(partner, -1);
         var parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
@@ -2494,6 +2583,7 @@ public static partial class SequenceAssembler
             partner[exit] = entry;
             partner[entry] = exit;
             joinGap[exit] = joinGap[entry] = link.GapSize;
+            joinForward[exit] = true;
             parent[r1] = r2;
         }
 
@@ -2508,11 +2598,30 @@ public static partial class SequenceAssembler
             int forward = path.Count(p => !p.Reversed);
             bool flip = 2 * forward < path.Count
                 || (2 * forward == path.Count && path.First(p => p.Contig == lowest).Reversed);
+            if (abyssKmer is not null && path.Count > 1)
+            {
+                // MergeContigs spells the path in the direction of its links: flip when more joins were made against the reading direction.
+                int along = 0, against = 0;
+                for (int pi = 1; pi < path.Count; pi++)
+                {
+                    if (joinForward[path[pi - 1].EntryEnd ^ 1]) along++; else against++;
+                }
+
+                flip = against > along;
+            }
+
             if (flip) path = ReverseScaffoldPath(path);
 
             foreach (var p in path) placed[p.Contig] = true;
-            scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength,
-                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null, chompTrailingN));
+            var aligned = alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : ((int, double)?)null;
+            string spelled;
+            if (abyssKmer is { } kmer)
+                spelled = SpellScaffoldAbyss(path, contigs, joinGap, gapCharacter, unknownGapLength, aligned, kmer);
+            else if (sspaceMinOverlap is { } minTigOverlap)
+                spelled = SpellScaffoldSspace(path, contigs, joinGap, gapCharacter, minTigOverlap);
+            else
+                spelled = SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength, aligned, chompTrailingN);
+            scaffolds.Add(spelled);
         }
 
         return scaffolds;

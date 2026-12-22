@@ -18,7 +18,7 @@ Each shuffle is a uniformly random sequence with the same first and last nucleot
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3748](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3748)
+- Source: [MiRnaAnalyzer.cs#L3659](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3659)
 
 ## Input Schema
 

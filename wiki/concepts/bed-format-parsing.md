@@ -6,9 +6,9 @@ sources:
   - docs/algorithms/FileIO/BED_Parsing.md
   - docs/Evidence/PARSE-BED-001-Evidence.md
   - docs/Validation/reports/ANNOT-GFF-001.md
-source_commit: 1edb4d1fcb74936366d343cafa919645c6555e45
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-10
-updated: 2026-07-13
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
@@ -20,6 +20,8 @@ graph:
 ---
 
 # BED format parsing (0-based half-open intervals)
+
+> **Updated 2026-12-21 (B11 F71).** `BedParser.WriteToFile` no longer writes a UTF-8 byte-order mark (a BOM becomes part of the first contig name); same defect as the FASTQ writer (PARSE-FASTQ-001 F10, [[fastq-parsing]]); GFF: [[gff3-io]].
 
 **BED** (Browser Extensible Data) is the UCSC tab-delimited format for genomic **intervals** —
 each line is one feature on a chromosome. Parsing it correctly hinges on one non-obvious fact:

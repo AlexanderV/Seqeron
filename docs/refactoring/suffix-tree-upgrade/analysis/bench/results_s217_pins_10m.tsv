@@ -1,0 +1,8 @@
+run	fasta	record_table	pinned_sha256	resume_off	resume_on	verdict
+fasta_dna_10m-n10000000	dna_10m.fa	True	9d31686afb57a95d...	9d31686afb57a95d...	9d31686afb57a95d...	ok
+fasta_dna_10m-n10000000-nrt	dna_10m.fa	False	21718e29fe670d49...	21718e29fe670d49...	21718e29fe670d49...	ok
+fasta_dna_10m_crlf-n10000000	dna_10m.crlf.fa	True	763e475a225040ff...	763e475a225040ff...	763e475a225040ff...	ok
+fasta_dna_10m_fa60-n10000000	dna_10m.fa60.fa	True	763e475a225040ff...	763e475a225040ff...	763e475a225040ff...	ok
+fasta_dna_10m_lower-n10000000	dna_10m.lower.fa	True	763e475a225040ff...	763e475a225040ff...	763e475a225040ff...	ok
+fasta_dna_1m_nrec-n1001000	dna_1m.nrec.fa	True	4b7bdf3a44527bd8...	4b7bdf3a44527bd8...	4b7bdf3a44527bd8...	ok
+fasta_dna_1m_nrec-n1001000-nrt	dna_1m.nrec.fa	False	aaa963e29728741d...	aaa963e29728741d...	aaa963e29728741d...	ok

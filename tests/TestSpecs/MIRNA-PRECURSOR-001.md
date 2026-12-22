@@ -66,7 +66,7 @@
 
 ### 1.4 Known Failure Modes / Pitfalls
 
-1. **Simplified consecutive-pairing model (screen mode, `useConsecutiveScreen: true`)** misses real pre-miRNAs with internal bulges; the DEFAULT (F40) folds each window (MFE) and detects them. Cost: ≈ 20 ms per window.
+1. **Simplified consecutive-pairing model (screen mode, `useConsecutiveScreen: true`)** misses real pre-miRNAs with internal bulges; the DEFAULT (F40) folds each window (MFE) and detects them. Cost: all window energies from one banded fill (`CalculateWindowMfe`), structures traced only for windows passing the MFEI screen — 150 nt / 3 000 windows ≈ 0.8 s (was ≈ 5.7 s with one fold per window under PLINQ); the result is identical to per-window folds (FU-1 equivalence tests).
 2. **Overlapping candidates** — scanning may yield multiple overlapping hairpins from same region.
 
 ---
@@ -75,7 +75,7 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindPreMiRnaHairpins(sequence, minHairpinLength, maxHairpinLength, matureLength, useConsecutiveScreen=false, minMfei=0.85)` | MiRnaAnalyzer | Canonical | Public API for pre-miRNA detection: default = MFE fold per window (F40; mature/star by Dicer 2-nt-overhang find_star); `useConsecutiveScreen: true` = consecutive-pairing screen |
+| `FindPreMiRnaHairpins(sequence, minHairpinLength, maxHairpinLength, matureLength, useConsecutiveScreen=false, minMfei=0.85)` | MiRnaAnalyzer | Canonical | Public API for pre-miRNA detection: default = MFE fold of every window via one banded fill (F40/FU-1; mature/star by Dicer 2-nt-overhang find_star); `useConsecutiveScreen: true` = consecutive-pairing screen |
 | `AnalyzeHairpin(sequence, matureLength)` | MiRnaAnalyzer | Internal | Private helper, tested indirectly |
 | `AssessHairpinByMfe(candidate, minMfei, minLoopSize)` | MiRnaAnalyzer | Canonical | Opt-in: assess one candidate from its real MFE structure (RNA-STRUCT-001) |
 | `FindPreMiRnaHairpinsByMfe(sequence, minHairpinLength, maxHairpinLength, minMfei, minLoopSize)` | MiRnaAnalyzer | Canonical | Opt-in: window scan that folds each candidate with the MFE engine |

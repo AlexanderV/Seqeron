@@ -10,6 +10,23 @@ namespace Seqeron.Mcp.Alignment.Tests;
 [TestFixture]
 public class TrimAdaptersToolTests
 {
+    /// <summary>
+    /// R17-WP6 (F1362): real cutadapt 4.4 `-b GCACGAATGACACGTTCCTC -e 0.1 -O 1 -n 3 -N` on
+    /// GCACGAATGACACGTTCCTCGAGCACGAATGACACGTTCCTC outputs "GA": the third round would match the read "GA" inside the adapter, which the
+    /// k-mer pre-filter (default) does not search; kmerHeuristic=false is the plain aligner (empty read).
+    /// </summary>
+    [Test]
+    public void TrimAdapters_KmerHeuristic_DefaultEqualsRealCutadapt44_FalseIsPlainAligner()
+    {
+        const string read = "GCACGAATGACACGTTCCTCGAGCACGAATGACACGTTCCTC";
+        var adapter = new[] { new AdapterInput("GCACGAATGACACGTTCCTC", "anywhere") };
+        Assert.Multiple(() =>
+        {
+            Assert.That(AlignmentTools.TrimAdapters(new[] { read }, adapter, minOverlap: 1, times: 3, adapterWildcards: false).Reads[0].Sequence, Is.EqualTo("GA"));
+            Assert.That(AlignmentTools.TrimAdapters(new[] { read }, adapter, minOverlap: 1, times: 3, adapterWildcards: false, kmerHeuristic: false).Reads[0].Sequence, Is.EqualTo(""));
+        });
+    }
+
     [Test]
     public void TrimAdapters_GuideExamples_ThreePrimeFivePrimeAnchoredNonInternal()
     {

@@ -3,7 +3,7 @@
 // Source: Velvet 1.2.10 preGraphConstruction.c (connectPreNodes / connectPreNodeToTheNext -> createPreArc_pg along each read),
 //         concatenatedPreGraph.c (node merge), graphStats.c (-cov_cutoff). Zerbino & Birney 2008, Genome Res 18:821.
 // Oracle: tools/review/oracles/B10/dbg_read_arcs_oracle.py (independent node-centric transcription), 400 simulated read sets
-//         (repeats, both strands, k-mer-length / short reads, errors, -cov_cutoff) embedded as TestData/Assembly/dbg_read_arcs_oracle.jsonl.
+//         (repeats, both strands, k-mer-length / short reads, errors, -cov_cutoff) embedded as TestData/Assembly/dbg_read_arcs_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -14,24 +14,13 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_ReadArcs_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("dbg_read_arcs_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("dbg_read_arcs_oracle.jsonl");
 
     private static List<string> Reads(JsonElement row) => row.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
 
     private static AssemblyResult Run(IReadOnlyList<string> reads, int k, bool dbl, double cut = 0, bool arcs = true, bool clean = false) =>
         AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: k, MinContigLength: 1), dbl,
-            clipTips: clean, coverageCutoff: cut, removeBubbles: clean, arcsFromReadAdjacencyOnly: arcs);
+            clipTips: clean, coverageCutoff: cut, removeBubbles: clean, arcsFromReadAdjacencyOnly: arcs, velvethHashLength: false);
 
     [Test]
     public void ReadArcs_MatchIndependentVelvetOracle_400Cases()
@@ -53,8 +42,8 @@ public class SequenceAssembler_ReadArcs_Tests
         // Two reads of exactly k = 4 bases that overlap by k-1 = 3: no read spans the (k+1)-mer ACGTT.
         var reads = new[] { "ACGT", "CGTT" };
         var p = new AssemblyParameters(KmerSize: 4, MinContigLength: 1);
-        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false).Contigs, Is.EqualTo(new[] { "ACGTT" }));
-        var velvet = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false).Contigs;
+        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false).Contigs, Is.EqualTo(new[] { "ACGTT" }));
+        var velvet = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, velvethHashLength: false).Contigs;
         Assert.That(velvet.OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
     }
 
@@ -63,7 +52,7 @@ public class SequenceAssembler_ReadArcs_Tests
     {
         var reads = new[] { "ACGTA", "CGTAC" }; // each read spans one arc (ACGT->CGTA, CGTA->GTAC); they share the k-mer CGTA
         var p = new AssemblyParameters(KmerSize: 4, MinContigLength: 1);
-        var got = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: true).Contigs;
+        var got = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: true, velvethHashLength: false).Contigs;
         // read 1 spans ACGT->CGTA, read 2 spans CGTA->GTAC; the shared k-mer CGTA joins them
         Assert.That(got, Is.EqualTo(new[] { "ACGTAC" }));
     }
@@ -96,8 +85,8 @@ public class SequenceAssembler_ReadArcs_Tests
             var p = new AssemblyParameters(KmerSize: k, MinContigLength: 1);
             foreach (bool dbl in new[] { true, false })
             {
-                var a = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2, arcsFromReadAdjacencyOnly: false);
-                var b = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2);
+                var a = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
+                var b = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2, velvethHashLength: false);
                 Assert.That(b.Contigs.OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(a.Contigs.OrderBy(s => s, StringComparer.Ordinal)));
             }
         }
@@ -134,11 +123,11 @@ public class SequenceAssembler_ReadArcs_Tests
     {
         var reads = new[] { "ACGT", "CGTT" };
         var p = new AssemblyParameters(KmerSize: 4, MinContigLength: 1);
-        var byDefault = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false).Contigs;
-        Assert.That(byDefault, Is.EqualTo(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: true).Contigs));
+        var byDefault = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, velvethHashLength: false).Contigs;
+        Assert.That(byDefault, Is.EqualTo(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: true, velvethHashLength: false).Contigs));
         Assert.That(byDefault.OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
         Assert.That(AssembleDeBruijnFromKmerComposition(reads, p).Contigs, Is.EqualTo(new[] { "ACGTT" }));
-        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false).Contigs, Is.EqualTo(new[] { "ACGTT" }));
+        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false).Contigs, Is.EqualTo(new[] { "ACGTT" }));
     }
 
     [Test]

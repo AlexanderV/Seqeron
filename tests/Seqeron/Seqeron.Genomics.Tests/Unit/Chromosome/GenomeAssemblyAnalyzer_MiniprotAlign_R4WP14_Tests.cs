@@ -3,7 +3,6 @@
 // SSE2 code, read as TEXT). 140 kernel cases (global / 5' extension / 3' extension, splice-score tracks, random parameters) and 140 mp_align
 // cases (forward and reverse strand, introns of phase 0/1/2, frameshifts, N, --spsc, io_end re-extension, window limits).
 
-using System.Reflection;
 using System.Text.Json;
 using Seqeron.Genomics.Chromosome;
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
@@ -15,8 +14,7 @@ public class GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests
 {
     private static IEnumerable<JsonElement> Cases(string name)
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open(name);
         using var reader = new StreamReader(stream);
         var all = new List<JsonElement>();
         string? line;

@@ -16,32 +16,35 @@
 
 **Key Extracted Points:**
 
-1. **CAI definition:** CAI is the geometric mean of the relative-adaptiveness (w) values of the codons of a gene. Range 0–1 (1 = uses only the most-frequent synonym of every amino acid).
+1. **CAI definition:** CAI is the geometric mean of the relative-adaptiveness (w) values of the codons of a gene. Range 0–1 (1 = uses only the most-frequent synonym of every amino acid) — the range is **not** taken from this paper (its full text is not retrievable here, see **Accessed**; PMC340524 re-checked 2026-12-22: abstract + page scans only) but from CAIcal 2008 and seqinr, both listed below (SRC citation audit O039/O041, 2026-12-22).
 2. **Relative adaptiveness:** `w_i = f_i / f_max`, the ratio of the usage of codon i to the usage of the most-abundant synonymous codon for the same amino acid.
 3. **Reference set:** w values for E. coli were derived from 27 very highly expressed genes (ribosomal proteins, outer-membrane proteins, elongation factors); reported in Table 1 ("Values of RSCU and w for codons in very highly expressed genes from E.coli and yeast").
 
 ### Wikipedia — Codon Adaptation Index (formula transcription, cites Sharp & Li 1987)
 
 **URL:** https://en.wikipedia.org/wiki/Codon_Adaptation_Index
-**Accessed:** 2026-06-13 (WebFetch)
+**Accessed:** 2026-06-13 (WebFetch); re-opened 2026-12-22 (whole article, SRC citation audit O041)
 **Authority rank:** 4 (Wikipedia citing the primary Sharp & Li 1987)
 
 **Key Extracted Points:**
 
 1. **Weight formula (verbatim):** `w_i = f_i / max(f_j)` where `max(f_j)` is "the frequency of the most frequent synonymous codon for that amino acid."
-2. **CAI formula (verbatim):** `CAI = (∏ w_i)^(1/L)`, equivalently `CAI = exp[(1/L) Σ ln(w_i)]`, with L the number of codons.
+2. **CAI formula (verbatim):** `CAI = (∏ w_i)^(1/L)`, with L the number of codons — "defined as the geometric mean of the weight associated to each codon over the length (L) of the gene sequence".
+3. **What this page does NOT state** (re-verified by fetching the article 2026-12-22, SRC citation audit O041): it never mentions logarithms, a log-sum or an exponential, and it gives no numeric range for CAI. The log form `CAI = exp[(1/L) Σ ln(w_i)]` — the form `CalculateCai` actually computes — was previously printed here as part of the verbatim transcription; it is now cited to the seqinr `cai` documentation below, which states it. The 0–1 range is cited to CAIcal (Puigbò, Bravo & Garcia-Vallvé 2008, *Biology Direct* 3:38, https://pmc.ncbi.nlm.nih.gov/articles/PMC2553769/, opened 2026-12-22): "The index ranges from 0 to 1, being 1 if a gene always uses the most frequently used synonymous codons in the reference set."
 
 ### seqinr `cai` reference documentation (R reference implementation)
 
 **URL:** https://search.r-project.org/CRAN/refmans/seqinr/html/cai.html
-**Accessed:** 2026-06-13 (WebFetch)
+**Accessed:** 2026-06-13 (WebFetch); re-opened 2026-12-22 (SRC citation audit O041 — this page, not Wikipedia, is the source of the log form and of the range)
 **Authority rank:** 3 (reference implementation, seqinr R package)
 
 **Key Extracted Points:**
 
 1. **w:** "The relative adaptiveness (w) of each codon is the ratio of the usage of each codon, to that of the most abundant codon for the same amino acid."
-2. **CAI:** "The CAI index is defined as the geometric mean of these relative adaptiveness values"; computed via natural-log summation.
-3. **Excluded codons:** "Non-synonymous codons and termination codons are excluded from the calculation (genetic code dependent)" — i.e. single-codon amino acids Met (ATG) and Trp (TGG) plus the stop codons.
+2. **CAI (verbatim):** "The CAI index is defined as the geometric mean of these relative adaptiveness values."
+3. **Log form (verbatim, re-read 2026-12-22):** "To aid computation, the CAI is calculated as using a natural log summation" — i.e. `CAI = exp[(1/L) Σ ln(w_i)]`, the form `CalculateCai` computes. This claim is sourced **here**; the Wikipedia CAI page does not state it.
+4. **Excluded codons:** "Non-synonymous codons and termination codons are excluded from the calculation (genetic code dependent)" — i.e. single-codon amino acids Met (ATG) and Trp (TGG) plus the stop codons.
+5. **Range (verbatim, re-read 2026-12-22):** "Its values range from 0 (low) to 1 (high)."
 
 ### CodonW codon-usage indices documentation (Peden) — CAI and GC3s
 
@@ -317,9 +320,28 @@ print(len(genes),"genes",len(rows),"rows")
 
 ---
 
+## R8 — citation re-attribution: the CAI log form (review 2026-09, SRC citation audit O041; 2026-12-22)
+
+Doc-only. The Wikipedia transcription above printed `CAI = exp[(1/L) Σ ln(w_i)]` as part of a **verbatim**
+quotation of the "Codon Adaptation Index" article. Re-fetching the whole article on 2026-12-22 confirmed the
+page gives only `w_i = f_i / max(f_j)` and `CAI = (∏ w_i)^(1/L)` as a geometric mean — it never mentions a
+logarithm, a log-sum or an exponential, and gives no numeric range. The formula itself is correct and is what
+`CalculateCai` computes; only the attribution was wrong.
+
+| URL | What was opened | What it establishes |
+|---|---|---|
+| https://en.wikipedia.org/wiki/Codon_Adaptation_Index | whole article, 2026-12-22 | w_i and the geometric-mean product form only; **no** log form, **no** range |
+| https://search.r-project.org/CRAN/refmans/seqinr/html/cai.html | seqinr `cai` reference page, 2026-12-22 | "To aid computation, the CAI is calculated as using a natural log summation"; "Its values range from 0 (low) to 1 (high)" |
+| https://pmc.ncbi.nlm.nih.gov/articles/PMC2553769/ | CAIcal (Puigbò, Bravo & Garcia-Vallvé 2008, *Biology Direct* 3:38), Background, 2026-12-22 | "The index ranges from 0 to 1, being 1 if a gene always uses the most frequently used synonymous codons in the reference set." |
+| https://pmc.ncbi.nlm.nih.gov/articles/PMC340524/ | Sharp & Li (1987) PMC record, 2026-12-22 | abstract + scanned page images only — primary full text not reachable from this container; attribution of the log form follows seqinr and of the range follows CAIcal |
+
+The log form is now carried by the seqinr entry (point 3 there) and the range by CAIcal; the Wikipedia entry
+keeps the two formulas it does state. No numeric value changed, no code or test touched.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation (CODON-STATS-001).
 - **2026-09-28**: Review 2026-09 (CODON-STATS-001 F18): CodonW/EMBOSS source opened; GC3s is genetic-code dependent (`GetStatistics(…, GeneticCode)`); cusp stop-inclusion recorded; CodonW/Biopython cross-check added.
 - **2026-10-14**: Review 2026-09 (B02 F36/F37, audit A1-11/A1-14): `CodonGcConvention.CodonW` option (stops excluded, CodonW `gc_out`) verified on the CodonW 1.4.4 binary; cusp default re-verified on the EMBOSS 6.6 binary; `IsEncCalculable`.
 - **2026-10-14**: Review 2026-10 (B02 FIN WP23, audit A3-13): CodonW 1.4.4 Fop and CBI (`fop_out`/`cbi_out`) implemented and locked on the binary (7 280 Fop + 6 160 CBI values, 8 built-in + 3 user sets × codes 0–7, incl. modified Fop).
+- **2026-12-22**: Review 2026-09 (B02 R8, SRC citation audit O041): the CAI natural-log form re-attributed from the Wikipedia CAI article (which does not state it) to the seqinr `cai` documentation, and the 0–1 range to CAIcal 2008; doc-only, no value changed.

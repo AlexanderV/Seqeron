@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	dna_500m_core EsaIndexBuilder.Build with a progress callback and a token (23 reports)
+R	sesa	total_s	95.435316935	s	dna_500m_core EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	95.449973972	s	dna_500m_core around the call (the validation and the facade included)
+R	sesa	scan_s	0.685669194	s	dna_500m_core
+R	sesa	create_s	0.003592615	s	dna_500m_core
+R	sesa	pack_s	1.466822114	s	dna_500m_core
+R	sesa	ph1_s	1.779416504	s	dna_500m_core
+R	sesa	ph23_s	37.545712724	s	dna_500m_core
+R	sesa	ph45_s	52.919123556	s	dna_500m_core
+R	sesa	bwt_s	0	s	dna_500m_core
+R	sesa	psi_s	0	s	dna_500m_core
+R	sesa	rmq_s	0	s	dna_500m_core
+R	sesa	crc_s	1.006087309	s	dna_500m_core
+R	sesa	seal_s	0.006617141	s	dna_500m_core
+R	sesa	ph0_fraction	0.022554452346672034	scan + pack / total	dna_500m_core the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	23	reports	dna_500m_core made to the callback
+R	sesa	docmap_records	0	records	dna_500m_core the record table (DOCMAP)
+R	sesa	n	500000000	symbols	dna_500m_core sigma 4, format minor 0
+R	sesa	file_size	4625016065	bytes	dna_500m_core PSI False, RMQ False, resumed False
+R	sesa	scratch_peak	6000000000	bytes	dna_500m_core
+R	sesa	threads_used	4	threads	dna_500m_core the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	17159618608	bytes	dna_500m_core /proc/self/io over the call
+R	sesa	proc_wchar	14128906700	bytes	dna_500m_core
+R	sesa	proc_read_bytes	344064	bytes	dna_500m_core block-layer reads charged to the process
+R	sesa	proc_write_bytes	19101069312	bytes	dna_500m_core pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	992	sectors	dna_500m_core /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	35211168	sectors	dna_500m_core over the call
+R	sesa	dev_sectors_written_synced	35211608	sectors	dna_500m_core until the end of a sync after the call
+R	sesa	rssanon_peak_mb	166.731776	MB	dna_500m_core verdict Within

@@ -21,7 +21,7 @@ distribution. All input vectors must be the same length.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L175](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L175)
+- Source: [TranscriptomeAnalyzer.cs#L170](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L170)
 
 ## Input Schema
 

@@ -1,0 +1,10 @@
+R	handoff	open_n	10000000	symbols	fasta_dna_10m-n10000000
+R	handoff	open_level	Sections		fasta_dna_10m-n10000000 access Checked, text SHA-256 compared
+R	handoff	open_header_s	0.000148605	s	fasta_dna_10m-n10000000
+R	handoff	open_sections_s	0.043228594	s	fasta_dna_10m-n10000000 132500332 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	0	s	fasta_dna_10m-n10000000 bitmap 0 bytes, buffers 0 bytes
+R	handoff	open_seconds	0.046933704	s	fasta_dna_10m-n10000000 wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.960832	MB	fasta_dna_10m-n10000000
+R	handoff	open_rssanon_peak_mb	4.096	MB	fasta_dna_10m-n10000000 4 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	4.096	MB	fasta_dna_10m-n10000000
+R	handoff	open_result	ok		fasta_dna_10m-n10000000

@@ -23,7 +23,7 @@ unused.
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L228](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L228)
+- Source: [VariantAnnotator.cs#L224](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L224)
 
 ## Input Schema
 

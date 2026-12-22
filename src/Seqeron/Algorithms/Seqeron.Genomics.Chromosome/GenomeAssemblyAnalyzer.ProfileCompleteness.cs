@@ -10,10 +10,12 @@ namespace Seqeron.Genomics.Chromosome;
 // (parse_hmmer_output, sum_hmm_len, _sort_matches [odb10 / odb12 / odb12.2, BUSCO 6.1.0], _remove_duplicates, _remove_low_scoring_matches,
 // consolidate_busco_lists).
 //
-// Route difference (documented): BUSCO genome mode runs hmmsearch on Augustus-predicted proteins and compleasm uses
-// miniprot protein-to-genome alignments; here the "genes" are the stop-delimited ORF segments of the six-frame translation
-// (gene id contig:start-end, 1-based inclusive nucleotide coordinates of the segment, strand-agnostic overlap rule as in
-// BUSCO). Introns are not modelled: a multi-exon gene is a set of ORF segments, hence typically Fragmented.
+// Route difference (documented): this route searches the stop-delimited ORF segments of the six-frame translation (gene id
+// contig:start-end, 1-based inclusive nucleotide coordinates of the segment, strand-agnostic overlap rule as in BUSCO); introns are
+// not modelled: a multi-exon gene is a set of ORF segments, hence typically Fragmented. BUSCO's default genome mode for eukaryotes
+// (Miniprot: protein-to-genome mapping of the lineage reference proteins, hmmsearch on the translated hits, exon-level
+// validate_output) is the separate pipeline of GenomeAssemblyAnalyzer.BuscoGenome.cs (AssessBuscoGenomeCompleteness), which reuses
+// the search (SearchProfileTargets) and the classification state of this file.
 public static partial class GenomeAssemblyAnalyzer
 {
     /// <summary>hmmsearch default sequence E-value reporting threshold (<c>-E 10</c>).</summary>
@@ -42,6 +44,25 @@ public static partial class GenomeAssemblyAnalyzer
         /// above, fragment below.
         /// </summary>
         Odb12_2,
+    }
+
+    /// <summary>
+    /// BUSCO release whose <c>hmmer.py</c> row handling is ported (the odb10 length rule is the same; the domain-row bookkeeping differs).
+    /// </summary>
+    public enum BuscoRelease
+    {
+        /// <summary>
+        /// BUSCO 6.1.0 (default): rows of a target are grouped, the matched HMM length is the union of the HMM ranges of the rows
+        /// (<c>sum_hmm_len</c>, +1 inclusive), targets are visited in order of decreasing matched length then score.
+        /// </summary>
+        Busco6,
+
+        /// <summary>
+        /// BUSCO 5.x (checked against 5.5.0, odb10 and protein mode only): every domain row at or above the score cut-off is one record in domtblout order and the
+        /// size of a target is the plain sum of <c>hmm_to - hmm_from</c> over its rows (no +1, overlapping or repeated domains count twice); protein ids of the
+        /// form <c>sequence:start-end</c> (optionally <c>_suffix</c>) go through <c>remove_overlaps</c>.
+        /// </summary>
+        Busco5,
     }
 
     /// <summary>
@@ -208,6 +229,49 @@ public static partial class GenomeAssemblyAnalyzer
         return ClassifyProfileDomainRows(perProfile, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode: false, datasetVersion);
     }
 
+    /// <summary>
+    /// BUSCO protein mode (<c>busco -m proteins</c>): the profiles are searched directly against the given protein sequences
+    /// (<c>hmmsearch --domtblout</c>, Z = number of proteins) and the domain tables are classified by <c>hmmer.py</c>; the gene id of a hit is
+    /// the protein id (no overlap check).
+    /// </summary>
+    /// <param name="proteins">Proteins (id = first header token, unique; amino-acid letters, a trailing or inner '*' is not accepted).</param>
+    /// <param name="profiles">Profiles with their cut-offs.</param>
+    /// <param name="datasetVersion">Length rule (default odb10).</param>
+    /// <param name="release">BUSCO release of the row handling (default <see cref="BuscoRelease.Busco6"/>; the 5.5.0 behaviour is <see cref="BuscoRelease.Busco5"/>).</param>
+    /// <param name="filters">hmmsearch filter cascade (default null = <c>hmmsearch</c> defaults).</param>
+    public static ProfileCompletenessReport AssessProfileProteinCompleteness(
+        IEnumerable<(string Id, string Sequence)> proteins, IReadOnlyList<BuscoProfile> profiles,
+        BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10, BuscoRelease release = BuscoRelease.Busco6,
+        Plan7ProfileHmm.Plan7SearchOptions? filters = null)
+    {
+        ArgumentNullException.ThrowIfNull(proteins);
+        ArgumentNullException.ThrowIfNull(profiles);
+        var targets = new List<(string Name, string Protein)>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (id, seq) in proteins)
+        {
+            if (string.IsNullOrEmpty(id) || id.Any(char.IsWhiteSpace)) throw new ArgumentException($"Protein id '{id}' must be a non-empty token without whitespace.", nameof(proteins));
+            if (!names.Add(id)) throw new ArgumentException($"Duplicate protein id '{id}'.", nameof(proteins));
+            if (string.IsNullOrEmpty(seq)) throw new ArgumentException($"Protein '{id}' is empty.", nameof(proteins));
+            targets.Add((id, SequenceCase.ToUpperAscii(seq)));
+        }
+        if (profiles.Count == 0)
+            return new ProfileCompletenessReport(new CompletenessResult(0, 0, 0, 0, 0, 0, 0, 0), []);
+        if (profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != profiles.Count)
+            throw new ArgumentException("Profile ids must be unique.", nameof(profiles));
+        foreach (var p in profiles)
+            if (datasetVersion == BuscoDatasetVersion.Odb10 && !(p.Cutoff.Sigma > 0)) throw new ArgumentException($"Profile '{p.Id}' needs a positive length sigma.", nameof(profiles));
+
+        var cutoffs = new Dictionary<string, BuscoProfileCutoff>(StringComparer.Ordinal);
+        var perProfile = new List<(string Id, IReadOnlyList<HmmerDomainRow> Rows)>();
+        foreach (var p in profiles)
+        {
+            cutoffs[p.Id] = p.Cutoff;
+            perProfile.Add((p.Id, SearchProfileTargets(p.Profile, targets, filters)));
+        }
+        return ClassifyProfileDomainRows(perProfile, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode: true, datasetVersion, release);
+    }
+
     /// <summary>A stop-delimited ORF segment of the six-frame translation.</summary>
     /// <param name="ContigId">Assembly sequence id.</param>
     /// <param name="Start">1-based inclusive nucleotide start on the forward strand.</param>
@@ -261,25 +325,37 @@ public static partial class GenomeAssemblyAnalyzer
     // hmmsearch of one profile against the ORF segments → domtblout-like rows (reported sequences, reported domains).
     private static IReadOnlyList<HmmerDomainRow> SearchProfileSegments(
         Plan7ProfileHmm profile, IReadOnlyList<OrfSegment> segments, Plan7ProfileHmm.Plan7SearchOptions? filters)
+        => SearchProfileTargets(profile, segments.Select(s => (s.TargetName, s.Protein)).ToList(), filters);
+
+    /// <summary>
+    /// The sequence score as <c>hmmsearch --domtblout</c> prints it (<c>%6.1f</c>, one decimal): BUSCO's <c>parse_hmmer_output</c> reads this printed value,
+    /// so the score cut-off, the 85 % rule of <c>_remove_low_scoring_matches</c> and the full_table score all work on the rounded score.
+    /// </summary>
+    public static double DomtblScore(double bitScore)
+        => double.Parse(bitScore.ToString("F1", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
+    // hmmsearch of one profile against a target file (name, protein): Z = number of target sequences of the file.
+    internal static IReadOnlyList<HmmerDomainRow> SearchProfileTargets(
+        Plan7ProfileHmm profile, IReadOnlyList<(string Name, string Protein)> targets, Plan7ProfileHmm.Plan7SearchOptions? filters)
     {
-        double z = segments.Count;
-        var hits = new List<(OrfSegment Seg, Plan7ProfileHmm.SequenceHit Hit)>();
-        foreach (var seg in segments)
+        double z = targets.Count;
+        var hits = new List<(string Name, string Protein, Plan7ProfileHmm.SequenceHit Hit)>();
+        foreach (var (name, protein) in targets)
         {
-            if (!profile.RunHmmerFilters(seg.Protein, filters).Passed) continue;
-            var hit = profile.SearchSequence(seg.Protein);
+            if (!profile.RunHmmerFilters(protein, filters).Passed) continue;
+            var hit = profile.SearchSequence(protein);
             if (hit is null) continue;
             if (profile.Statistics is not null && hit.PValue * z > ProfileReportEValue) continue;
-            hits.Add((seg, hit));
+            hits.Add((name, protein, hit));
         }
         double domZ = hits.Count;
         var rows = new List<HmmerDomainRow>();
-        foreach (var (seg, hit) in hits)
+        foreach (var (name, protein, hit) in hits)
         {
             foreach (var d in hit.Domains)
             {
                 if (profile.Statistics is not null && d.Envelope.IndependentEValue * domZ > ProfileReportEValue) continue;
-                rows.Add(new HmmerDomainRow(seg.TargetName, seg.Protein.Length, profile.Length, hit.BitScore,
+                rows.Add(new HmmerDomainRow(name, protein.Length, profile.Length, DomtblScore(hit.BitScore),
                     d.HmmFrom, d.HmmTo, d.Envelope.EnvelopeStart, d.Envelope.EnvelopeEnd));
             }
         }
@@ -294,11 +370,16 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="allProfileIds">All profile ids (Missing = not Complete / Fragmented).</param>
     /// <param name="proteinsMode">True = BUSCO "proteins" mode (gene id = target name, no overlap check).</param>
     /// <param name="datasetVersion">Length rule (default odb10, as before).</param>
+    /// <param name="release">BUSCO release of the row handling (default <see cref="BuscoRelease.Busco6"/>; <see cref="BuscoRelease.Busco5"/> needs odb10).</param>
     public static ProfileCompletenessReport ClassifyProfileDomainRows(
         IReadOnlyList<(string Id, IReadOnlyList<HmmerDomainRow> Rows)> perProfileRows,
         IReadOnlyDictionary<string, BuscoProfileCutoff> cutoffs, IReadOnlyList<string> allProfileIds, bool proteinsMode,
-        BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10)
+        BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10, BuscoRelease release = BuscoRelease.Busco6)
     {
+        if (release == BuscoRelease.Busco5 && datasetVersion != BuscoDatasetVersion.Odb10)
+            throw new ArgumentException("The BUSCO 5 row handling exists for odb10 datasets only.", nameof(release));
+        if (release == BuscoRelease.Busco5 && !proteinsMode)
+            throw new ArgumentException("The BUSCO 5 row handling is ported for protein mode (gene id = target name) only.", nameof(release));
         ArgumentNullException.ThrowIfNull(perProfileRows);
         ArgumentNullException.ThrowIfNull(cutoffs);
         ArgumentNullException.ThrowIfNull(allProfileIds);
@@ -306,7 +387,7 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (var (id, rows) in perProfileRows)
         {
             var cut = cutoffs[id];
-            st.Add(id, SortMatches(ParseHmmerRows(rows, cut, proteinsMode), cut, datasetVersion));
+            st.Add(id, SortMatches(ParseHmmerRows(rows, cut, proteinsMode, release), cut, datasetVersion));
         }
         st.RemoveDuplicates();
         BuscoState.RemoveLowScoring(st.Complete, st.MatchedComplete);
@@ -352,12 +433,17 @@ public static partial class GenomeAssemblyAnalyzer
         public int ProfileLength;
         public double Score;
         public int TargetLength;
+        // genome-mode (miniprot) bookkeeping of hmmer.py: "ref gene ID" and the envelope coordinates of all domain rows of the target
+        public string RefGeneId = "";
+        public List<(int From, int To)> EnvCoords = [];
     }
 
     // parse_hmmer_output (domtblout rows of ONE profile) → gene id → records (insertion ordered).
     private static OrderedDictionary<string, List<BuscoMatch>> ParseHmmerRows(
-        IReadOnlyList<HmmerDomainRow> rows, BuscoProfileCutoff cut, bool proteinsMode)
+        IReadOnlyList<HmmerDomainRow> rows, BuscoProfileCutoff cut, bool proteinsMode, BuscoRelease release = BuscoRelease.Busco6)
     {
+        if (release == BuscoRelease.Busco5)
+            return RemoveOverlapsBusco5(ParseHmmerRowsBusco5(rows, cut));
         var byTarget = new OrderedDictionary<string, List<HmmerDomainRow>>(StringComparer.Ordinal);
         foreach (var r in rows)
         {
@@ -391,12 +477,79 @@ public static partial class GenomeAssemblyAnalyzer
             list.Add(new BuscoMatch
             {
                 MatchedLength = lengths[target], ProfileLength = hits[0].QueryLength, Score = score,
-                TargetLength = hits[0].TargetLength, OrigGeneId = target,
+                TargetLength = hits[0].TargetLength, OrigGeneId = target, RefGeneId = target,
+                EnvCoords = hits.Select(h => (h.EnvFrom, h.EnvTo)).ToList(),
             });
             if (!matchedGenes.Contains(geneId)) { matchedGenes.Add(geneId); processed.Add(target); }
         }
         return records;
     }
+
+    // BUSCO 5.5.0 parse_hmmer_output (protein / non-miniprot path): rows in domtblout order; a row below the score cut-off is dropped, every other row
+    // is appended to its target's records with hmm_len = hmm_end - hmm_start; _sort_matches then sums hmm_len over the records of the target and takes
+    // the score of the first record. No overlap check (proteins mode and the ':'-less ids of remove_overlaps' ValueError path).
+    private static OrderedDictionary<string, List<BuscoMatch>> ParseHmmerRowsBusco5(IReadOnlyList<HmmerDomainRow> rows, BuscoProfileCutoff cut)
+    {
+        var perTarget = new OrderedDictionary<string, List<HmmerDomainRow>>(StringComparer.Ordinal);
+        foreach (var r in rows)
+        {
+            if (r.SequenceScore < cut.ScoreCutoff) continue;
+            if (!perTarget.TryGetValue(r.TargetName, out var l)) perTarget[r.TargetName] = l = [];
+            l.Add(r);
+        }
+        var records = new OrderedDictionary<string, List<BuscoMatch>>(StringComparer.Ordinal);
+        foreach (var (target, l) in perTarget)
+        {
+            records[target] =
+            [
+                new BuscoMatch
+                {
+                    MatchedLength = l.Sum(r => r.HmmTo - r.HmmFrom), ProfileLength = l[0].QueryLength, Score = l[0].SequenceScore,
+                    TargetLength = l[0].TargetLength, OrigGeneId = target, RefGeneId = target, EnvCoords = l.Select(h => (h.EnvFrom, h.EnvTo)).ToList(),
+                },
+            ];
+        }
+        return records;
+    }
+
+    // BUSCO 5.5.0 HMMERRunner.remove_overlaps (pandas): applies when EVERY record id is 'sequence:low-high[_suffix]' (any id that does not split into exactly
+    // two ':' parts, or whose coordinates are not two integers, makes the ValueError handler return all records unfiltered). Per sequence and per record
+    // i (sorted by low coordinate), every other record j whose low coordinate lies in [low_i, high_i) loses against i when score_i >= score_j, else i is
+    // removed (the 'overlaps with removed entries' skip never fires: its key is formatted from a pandas row). Equal coordinates and equal scores remove both.
+    private static OrderedDictionary<string, List<BuscoMatch>> RemoveOverlapsBusco5(OrderedDictionary<string, List<BuscoMatch>> records)
+    {
+        var parsed = new List<(string Id, string Seq, long Low, long High, double Score)>();
+        foreach (var (id, list) in records)
+        {
+            var parts = id.Split(':');
+            if (parts.Length != 2) return records;
+            var range = parts[1].Split('_')[0].Split('-');
+            if (range.Length != 2 || !TryPythonInt(range[0], out long a) || !TryPythonInt(range[1], out long b)) return records;
+            parsed.Add((id, parts[0], Math.Min(a, b), Math.Max(a, b), list[0].Score));
+        }
+        var remove = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var group in parsed.GroupBy(r => r.Seq, StringComparer.Ordinal))
+        {
+            var rows = group.OrderBy(r => r.Low).ToList();
+            foreach (var r1 in rows)
+            {
+                foreach (var r2 in rows)
+                {
+                    if (r1.Id == r2.Id || r2.Low < r1.Low || r2.Low >= r1.High) continue;
+                    remove.Add(r1.Score >= r2.Score ? r2.Id : r1.Id);
+                }
+            }
+        }
+        if (remove.Count == 0) return records;
+        var kept = new OrderedDictionary<string, List<BuscoMatch>>(StringComparer.Ordinal);
+        foreach (var (id, list) in records)
+            if (!remove.Contains(id)) kept[id] = list;
+        return kept;
+    }
+
+    // Python int() of an ASCII token: optional sign and digits.
+    private static bool TryPythonInt(string t, out long value)
+        => long.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value) && t.Length > 0 && !t.Contains(' ');
 
     private static string GetGeneId(string target, bool proteinsMode)
     {
@@ -500,7 +653,11 @@ public static partial class GenomeAssemblyAnalyzer
                 else if (veryLarge) { type = s.VeryLarge; mtype = s.MatchedVeryLarge; }
                 else { type = s.Fragment; mtype = s.MatchedFragment; }
                 if (!type.TryGetValue(geneId, out var l)) type[geneId] = l = [];
-                l.Add(new BuscoMatch { BitScore = sub.Score, Length = size, OrigGeneId = orig });
+                l.Add(new BuscoMatch
+                {
+                    BitScore = sub.Score, Length = size, OrigGeneId = orig, Score = sub.Score, RefGeneId = sub.RefGeneId, EnvCoords = sub.EnvCoords,
+                    MatchedLength = sub.MatchedLength, ProfileLength = sub.ProfileLength, TargetLength = sub.TargetLength,
+                });
                 if (!mtype.TryGetValue(geneId, out var ml)) mtype[geneId] = ml = [];
                 ml.Add("\0");
             }

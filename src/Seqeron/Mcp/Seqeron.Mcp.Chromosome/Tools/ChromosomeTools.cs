@@ -635,7 +635,8 @@ public class ChromosomeTools
         [Description("Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly.")] bool reverseOnly = false,
         [Description("All maximal exact matches regardless of uniqueness (nucmer --maxmatch); conflicts with uniqueInBoth.")] bool maxMatch = false,
         [Description("SAM output: 'none' (default), 'short' (nucmer --sam-short) or 'long' (--sam-long: SEQ and MD tag); the text is returned in the sam field.")] string samFormat = "none",
-        [Description("Version written in the @PG line of the SAM header (default 4.0.0).")] string samProgramVersion = "4.0.0")
+        [Description("Version written in the @PG line of the SAM header (default 4.0.0).")] string samProgramVersion = "4.0.0",
+        [Description("false (default) = MUMmer 4.0.1 isShadowedCluster (backwards scan never visits the first alignment); true = MUMmer 3.23 behaviour (scan includes it).")] bool shadowScanIncludesFirstAlignment = false)
     {
         ArgumentNullException.ThrowIfNull(assembly1);
         ArgumentNullException.ThrowIfNull(assembly2);
@@ -653,6 +654,7 @@ public class ChromosomeTools
             DiagonalDifference = diagonalDifference, BreakLength = breakLength, Extend = extend, Optimize = optimize,
             Simplify = simplify, MinAlignment = minAlignment, Banded = banded, UniqueInBoth = uniqueInBoth,
             ForwardOnly = forwardOnly, ReverseOnly = reverseOnly, MaxMatch = maxMatch,
+            ShadowScanIncludesFirstAlignment = shadowScanIncludesFirstAlignment,
         };
         var reference = assembly1.Select(s => (s.Id, s.Sequence)).ToList();
         var query = assembly2.Select(s => (s.Id, s.Sequence)).ToList();
@@ -712,7 +714,8 @@ public class ChromosomeTools
         [Description("Buffer from alignment ends / neighbouring variants for a SNP or indel to count as good (dnadiff SNPBuff; default 20).")] int goodVariantBuffer = 20,
         [Description("Also return the dnadiff .report text in the reportText field (default false).")] bool reportText = false,
         [Description("First word of the delta header line of the report text (nucmer's reference file argument; default 'reference').")] string referenceName = "reference",
-        [Description("Second word of the delta header line of the report text (default 'query').")] string queryName = "query")
+        [Description("Second word of the delta header line of the report text (default 'query').")] string queryName = "query",
+        [Description("Report text only: use the MUMmer 3.23 dnadiff layout (every average and percentage with two decimals instead of four; default false = MUMmer 4).")] bool mummer323Format = false)
     {
         if (assembly1 is null)
             throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
@@ -733,7 +736,7 @@ public class ChromosomeTools
                 Nucmer = new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap },
                 GoodVariantBuffer = goodVariantBuffer,
             });
-        return reportText ? report with { ReportText = SourceGa.FormatDnadiffReport(report, referenceName ?? "reference", queryName ?? "query") } : report;
+        return reportText ? report with { ReportText = SourceGa.FormatDnadiffReport(report, referenceName ?? "reference", queryName ?? "query", mummer323Format) } : report;
     }
 
     [McpServerTool(Name = "compare_assemblies_minhash", Title = "Assembly — Mash sketch comparison (bottom-s MinHash)", ReadOnly = true)]
@@ -765,7 +768,7 @@ public class ChromosomeTools
     // ===== R4-WP6 (A21-27a): MUMmer show-snps =====
 
     [McpServerTool(Name = "show_snps_assemblies", Title = "Assembly — MUMmer show-snps (SNPs and indels from the nucmer delta)", ReadOnly = true)]
-    [Description("MUMmer 4 show-snps of the nucmer alignments of assembly 2 (query) to assembly 1 (reference): every substitution (IUPAC-compatible differences and N are no SNP), deletion (query column '.') and insertion (reference column '.') of the delta-encoded alignments with positions, [BUFF] (distance to the nearest neighbouring event / alignment end in the sorted sequence), [DIST] (distance to the sequence ends), [R]/[Q] multiple-coverage counters, frames and optional context; flags -C -I -q -x -l -T -H as show-snps. Alignments are computed with the nucmer pipeline (anchor extension) unless supplied as nucmer_align_assemblies records. Returns the typed records and the show-snps text.")]
+    [Description("MUMmer 4 show-snps of the nucmer alignments of assembly 2 (query) to assembly 1 (reference): every substitution (IUPAC-compatible differences and N are no SNP), deletion (query column '.') and insertion (reference column '.') of the delta-encoded alignments with positions, [BUFF] (distance to the nearest neighbouring event / alignment end in the sorted sequence), [DIST] (distance to the sequence ends), [R]/[Q] multiple-coverage counters, frames and optional context; flags -C -I -q -x -l -T -H as show-snps. Alignments are computed with the nucmer pipeline (anchor extension) unless supplied as nucmer_align_assemblies records or as a delta file text (deltaText); a PROMER delta text gives the amino acid substitutions of the translated frames ([P1] / [P2] are the nucleotide positions of the codon start, [SUB] the amino acids, [FRM] 1..3 / -1..-3; no IUPAC rule), equal to the MUMmer 3.23 show-snps on the real promer corpus. Returns the typed records and the show-snps text.")]
     public static ShowSnpsResult ShowSnpsAssemblies(
         [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
@@ -779,7 +782,8 @@ public class ChromosomeTools
         [Description("-H: no header in the text.")] bool noHeader = false,
         [Description("nucmer minimum exact match length (-l; default 20) when alignments are computed.")] int minMatch = 20,
         [Description("nucmer minimum cluster length (-c; default 65).")] int minCluster = 65,
-        [Description("nucmer maximum gap between clustered anchors (-g; default 90).")] int maxGap = 90)
+        [Description("nucmer maximum gap between clustered anchors (-g; default 90).")] int maxGap = 90,
+        [Description("Optional delta file text (NUCMER or PROMER, e.g. the delta of nucmer_align_assemblies / promer_align_assemblies): the alignments are read from it, alignments / minMatch / minCluster / maxGap are ignored, and the text header carries its two paths. A PROMER delta gives amino acid SNPs.")] string? deltaText = null)
     {
         if (assembly1 is null)
             throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
@@ -794,13 +798,26 @@ public class ChromosomeTools
 
         var refs = assembly1.Select(s => (s.Id, s.Sequence)).ToList();
         var qry = assembly2.Select(s => (s.Id, s.Sequence)).ToList();
-        IReadOnlyList<SourceGa.NucmerAlignment> alns = alignments
-            ?? SourceGa.NucmerAlign(refs, qry, new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap });
         var options = new SourceGa.ShowSnpsOptions
         {
             OmitAmbiguous = omitAmbiguous, OmitIndels = omitIndels, SortByQuery = sortByQuery, Context = context,
             ShowLength = showLength, Tabular = tabular, NoHeader = noHeader,
         };
+        if (!string.IsNullOrWhiteSpace(deltaText))
+        {
+            try
+            {
+                var (deltaSnps, deltaTextOut) = SourceGa.ShowSnpsOfDelta(SourceGa.ParseDeltaFile(deltaText), refs, qry, options);
+                return new ShowSnpsResult(deltaSnps.ToList(), deltaTextOut);
+            }
+            catch (FormatException e)
+            {
+                throw new ArgumentException(e.Message, nameof(deltaText), e);
+            }
+        }
+
+        IReadOnlyList<SourceGa.NucmerAlignment> alns = alignments
+            ?? SourceGa.NucmerAlign(refs, qry, new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap });
         var snps = SourceGa.ShowSnps(alns, refs, qry, options);
         return new ShowSnpsResult(snps.ToList(), SourceGa.FormatShowSnps(snps, options, "reference", "query"));
     }
@@ -1140,7 +1157,7 @@ public class ChromosomeTools
 
     // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----
     [McpServerTool(Name = "assess_profile_completeness", Title = "Assembly — BUSCO-style completeness with profile HMMs", ReadOnly = true)]
-    [Description("Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (the hmmsearch filter cascade MSV / bias filter / Viterbi / Forward with the F1 0.02, F2 1e-3, F3 1e-5 defaults, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO genome mode runs hmmsearch on Augustus proteins instead), and classified by a port of BUSCO 6.1.0 hmmer.py with the length rule of datasetVersion (odb10 default: score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment; odb12: matched length >= 0.8 x profile length; odb12.2: target length window from the median and scaled MAD; then duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.")]
+    [Description("Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (the hmmsearch filter cascade MSV / bias filter / Viterbi / Forward with the F1 0.02, F2 1e-3, F3 1e-5 defaults, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO's default genome mode instead maps the lineage proteins to the genome with miniprot and searches the translated hits: assess_busco_genome_completeness), and classified by a port of BUSCO 6.1.0 hmmer.py with the length rule of datasetVersion (odb10 default: score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment; odb12: matched length >= 0.8 x profile length; odb12.2: target length window from the median and scaled MAD; then duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.")]
     public static SourceGa.CompletenessResult AssessProfileCompleteness(
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
@@ -1176,6 +1193,57 @@ public class ChromosomeTools
             new Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions(hmmerFilters, f1, f2, f3, biasFilter));
     }
 
+    // ---- BUSCO genome mode, default eukaryote (Miniprot) pipeline (B10 R10-WP5, A22-1) ----
+    [McpServerTool(Name = "assess_busco_genome_completeness", Title = "Assembly — BUSCO genome mode (Miniprot pipeline)", ReadOnly = true)]
+    [Description("BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: Miniprot; no species training): the lineage reference proteins (refseq_db.faa; ids '<busco id>_<n>...') are mapped to the assembly with the miniprot port (sketch index, chaining, region refinement, nasw alignment; command line 'miniprot --trans -u -I --outs 0.95 --gff': maximum intron from the genome size, hits scoring >= 0.95 x the best kept), the hits are grouped by BUSCO id and a hit overlapping a better hit of its group by > 80 % is dropped (MiniprotAlignRunner.parse_output), the translated protein of every hit (##STA) is searched with that BUSCO's profile HMM (hmmsearch parity: filter cascade, null2, E-value over the BUSCO's proteins), and the domain tables go through BUSCO's hmmer.py (length rule of datasetVersion, duplicate removal, 0.85 x best-score filter), GenomeAnalysis.validate_output (exon-level overlap resolution between different BUSCOs with trimming) and the miniprot branch of consolidate_busco_lists (copies without internal stop preferred). Returns the counts (single-copy, duplicated, fragmented, missing, C:S:D:F:M percentages), per-BUSCO calls with gene ids contig:start-end, the genes, the percentage of Complete BUSCOs with internal stops and the average identity. stopCodonSource 'busco' (default) reproduces BUSCO's stop_codon_count, which reads PAF column 17 (da:i:, distance to the start codon) instead of st:i:; 'miniprot' uses the in-frame stop count.")]
+    public static SourceGa.BuscoGenomeReport AssessBuscoGenomeCompleteness(
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Lineage reference proteins (refseq_db.faa): id '<busco id>_<n>[:...]' (the BUSCO id is the text before the first '_'), sequence = amino acids.")] IReadOnlyList<NamedSequence> refseqProteins,
+        [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
+        [Description("BUSCO scores_cutoff file content: one 'id score' per line.")] string scoresCutoff,
+        [Description("BUSCO lengths_cutoff file content: odb10 'id ? sd length', odb12.2 'id median scaled_MAD' per line; ignored (may be empty) for datasetVersion odb12.")] string lengthsCutoff,
+        [Description("BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (legacy, matched HMM length >= 0.8 x profile length) or 'odb12.2' (target length window from median and scaled MAD).")] string datasetVersion = "odb10",
+        [Description("Source of the per-hit stop-codon count: 'busco' (default, verbatim BUSCO: PAF column 17) or 'miniprot' (in-frame stops, st:i:).")] string stopCodonSource = "busco",
+        [Description("Apply the hmmsearch filter cascade (default true; false = --max).")] bool hmmerFilters = true,
+        [Description("miniprot -k: k-mer size of the index (default 6).")] int miniprotKmer = 6,
+        [Description("miniprot -L: minimum ORF length to index, in codons (default 30).")] int miniprotMinOrfLength = 30)
+    {
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (refseqProteins is null)
+            throw new ArgumentException("Reference proteins cannot be null", nameof(refseqProteins));
+        if (profiles is null)
+            throw new ArgumentException("Profiles cannot be null", nameof(profiles));
+        if (scoresCutoff is null)
+            throw new ArgumentException("Scores cutoff cannot be null", nameof(scoresCutoff));
+        var version = ResolveBuscoVersion(datasetVersion);
+        if (lengthsCutoff is null && version != SourceGa.BuscoDatasetVersion.Odb12)
+            throw new ArgumentException("Lengths cutoff cannot be null", nameof(lengthsCutoff));
+        var source = (stopCodonSource ?? "busco").Trim().ToLowerInvariant() switch
+        {
+            "busco" => SourceGa.BuscoStopCodonSource.BuscoColumn17,
+            "miniprot" => SourceGa.BuscoStopCodonSource.InFrameStops,
+            _ => throw new ArgumentException("stopCodonSource must be 'busco' or 'miniprot'", nameof(stopCodonSource)),
+        };
+        var options = new SourceGa.BuscoGenomeOptions
+        {
+            DatasetVersion = version,
+            StopCodonSource = source,
+            MiniprotIndex = new SourceGa.MiniprotIndexOptions { Kmer = miniprotKmer, MinAaLength = miniprotMinOrfLength },
+            Filters = hmmerFilters ? null : Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions.Max,
+        };
+        return SourceGa.AssessBuscoGenomeCompleteness(
+            assembly.Select(s => (s.Id, s.Sequence)), refseqProteins.Select(s => (s.Id, s.Sequence)), profiles.Select(s => (s.Id, s.Sequence)),
+            scoresCutoff, lengthsCutoff, options);
+    }
+
+    private static SourceGa.BuscoRelease ResolveBuscoRelease(string? name) => (name ?? "busco6").Trim().ToLowerInvariant() switch
+    {
+        "busco6" or "6" or "6.1.0" => SourceGa.BuscoRelease.Busco6,
+        "busco5" or "5" or "5.5.0" => SourceGa.BuscoRelease.Busco5,
+        _ => throw new ArgumentException("release must be 'busco6' or 'busco5'", nameof(name)),
+    };
+
     private static SourceGa.BuscoDatasetVersion ResolveBuscoVersion(string? name) => (name ?? "odb10").Trim().ToLowerInvariant() switch
     {
         "odb10" => SourceGa.BuscoDatasetVersion.Odb10,
@@ -1186,7 +1254,7 @@ public class ChromosomeTools
 
     // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
     [McpServerTool(Name = "fit_genomescope_model", Title = "Assembly — GenomeScope 2.0 k-mer spectrum model fit", ReadOnly = true)]
-    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; optimizer 'boundedLm' (default: bounded Levenberg-Marquardt) or 'minpack' (port of MINPACK lmdif with the clamped bounds of minpack.lm nlsLM, factor 0.1, maxiter 200, as GenomeScope runs it); transformExp = GenomeScope --transform_exp t: the fit target is the transformed histogram x^t*y, default 1) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
+    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; optimizer 'minpack' (default: port of MINPACK lmdif with the clamped bounds of minpack.lm nlsLM, factor 0.1, maxiter 200, as GenomeScope runs it) or 'boundedLm' (the former default: the library's bounded Levenberg-Marquardt); transformExp = GenomeScope --transform_exp t: the fit target is the transformed histogram x^t*y, default 1) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
     public static GenomeScopeFitResult FitGenomeScopeModel(
         [Description("k-mer histogram (coverage, frequency), ascending coverage from 1 (jellyfish histo / kmc_tools histogram).")] IReadOnlyList<KmerHistogramBin> histogram,
         [Description("k-mer length (>= 1).")] int k,
@@ -1195,7 +1263,7 @@ public class ChromosomeTools
         [Description("Initial k-mer coverage; -1 = detect (GenomeScope --kmercov).")] double initialKmerCoverage = -1,
         [Description("Drop the last histogram row (overflow bin), as genomescope.R (default true).")] bool dropOverflowBin = true,
         [Description("GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best.")] int topology = 0,
-        [Description("Optimiser: 'boundedLm' (default; the library's bounded Levenberg-Marquardt) or 'minpack' (MINPACK lmdif as nlsLM: clamped bounds, forward-difference Jacobian).")] string optimizer = "boundedLm",
+        [Description("Optimiser: 'minpack' (default; MINPACK lmdif as R's nlsLM: clamped bounds, forward-difference Jacobian, factor 0.1, maxiter 200) or 'boundedLm' (the library's bounded Levenberg-Marquardt, the default before R10-WP2).")] string optimizer = "minpack",
         [Description("GenomeScope --transform_exp: the model is fitted to x^transformExp * y vs x (default 1; integer in [-10, 10]).")] int transformExp = 1)
     {
         if (histogram is null)
@@ -1211,8 +1279,8 @@ public class ChromosomeTools
             histogram.Select(b => (b.Coverage, b.Frequency)), k, ploidy, maxKmerCoverage, initialKmerCoverage, dropOverflowBin, topology,
             optimizer?.Trim().ToLowerInvariant() switch
             {
-                "boundedlm" or "bounded-lm" or "default" or null => SourceGa.GenomeScopeOptimizer.BoundedLevenbergMarquardt,
-                "minpack" or "nlslm" => SourceGa.GenomeScopeOptimizer.Minpack,
+                "boundedlm" or "bounded-lm" => SourceGa.GenomeScopeOptimizer.BoundedLevenbergMarquardt,
+                "minpack" or "nlslm" or "default" or null => SourceGa.GenomeScopeOptimizer.Minpack,
                 _ => throw new ArgumentException("optimizer must be 'boundedLm' or 'minpack'", nameof(optimizer)),
             },
             transformExp)
@@ -1699,7 +1767,8 @@ public class ChromosomeTools
         [Description("-w: screen width (> 12; default 60).")] int? screenWidth = null,
         [Description("-m: space between markers (default 10, 0 disables).")] int markerWidth = 10,
         [Description("-c: colour bases with ANSI escape codes.")] bool colorize = false,
-        [Description("-x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80.")] int matrixType = 2)
+        [Description("-x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80.")] int matrixType = 2,
+        [Description("Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11, and for a PROMER delta the match line is printed between the reference and the query line (default false = 4.0.1).")] bool mummer323Layout = false)
     {
         if (string.IsNullOrWhiteSpace(deltaText))
             throw new ArgumentException("Delta text cannot be empty", nameof(deltaText));
@@ -1712,11 +1781,56 @@ public class ChromosomeTools
             var r = SourceGa.ShowAligns(deltaText, referenceId, queryId, reference.Select(s => (s.Id, s.Sequence)).ToList(), query.Select(s => (s.Id, s.Sequence)).ToList(),
                 new SourceGa.ShowAlignsOptions
                 {
-                    SortByQuery = sortByQuery, SortByReference = sortByReference, ScreenWidth = screenWidth, MarkerWidth = markerWidth, Colorize = colorize, MatrixType = matrixType,
+                    SortByQuery = sortByQuery, SortByReference = sortByReference, ScreenWidth = screenWidth, MarkerWidth = markerWidth, Colorize = colorize, MatrixType = matrixType, Mummer323Layout = mummer323Layout,
                 });
             return new(r.Text, r.Warnings);
         }
         catch (Exception e) when (e is FormatException or InvalidDataException)
+        {
+            throw new ArgumentException(e.Message, nameof(deltaText), e);
+        }
+    }
+
+    // ===== R20b: MUMmer show-tiling =====
+
+    [McpServerTool(Name = "show_tiling", Title = "Assembly — show-tiling of a nucmer/promer delta file", ReadOnly = true)]
+    [Description("MUMmer show-tiling: predicts the tiling path of the query contigs of a delta file on the reference sequences. The alignments of a contig are clustered per reference and strand (longest consistent subset, -g maximum gap), the reference with the best clustered coverage and identity wins when it passes -v (minimum coverage: nucmer sum of the alignments, promer extent of the syntenic region), -V (coverage difference to the runner-up) and -i (identity), the whole contig is projected on the reference (start = S1 - (Q1 - 1); the tile may overhang the reference ends) and overlapping tiles are resolved into one path (-c circular reference allows tiles that span the origin). Output columns: start in ref, end in ref, gap to the next tile, contig length, coverage, identity, orientation, id; printAlignments (-a) lists the tiled alignment regions, xml (-x) the contig-link XML. Also returned: the TIGR contig list (-t), the unusable contigs' alignments (-u) and, when query sequences are given, the 60-column pseudo molecule (-p). Defaults (nucmer / promer): -g 1000 / -1, -i 90 / 55, -v 95 / 50, -V 10 / 30, -l 1. The implementation is a port of show-tiling.cc (v4.0.1 text) fitted to the MUMmer 3.23 binary on 9,620 real runs; -R places repeats with the glibc rand() seeded by randomSeed (the binary seeds with the time).")]
+    public static ShowTilingToolResult ShowTiling(
+        [Description("Delta file text (NUCMER or PROMER): 'refPath queryPath', the data type, then '>ref query lenR lenQ' records.")] string deltaText,
+        [Description("Query contigs (id, DNA) for the pseudo molecule (-p); omitted = no pseudo molecule.")] IReadOnlyList<NamedSequence>? query = null,
+        [Description("-a: print the alignment regions of the tiled contigs instead of the tiling path.")] bool printAlignments = false,
+        [Description("-c: the references are circular; tiled contigs may span the origin.")] bool circular = false,
+        [Description("-x: print the XML contig-linking information (lower priority than printAlignments).")] bool xml = false,
+        [Description("-g: maximum gap between clustered alignments, -1 = infinity (nucmer default 1000, promer -1).")] long? maxGap = null,
+        [Description("-i: minimum percent identity to tile, 0..100 (nucmer 90, promer 55).")] double? minIdentity = null,
+        [Description("-l: minimum contig length to report (>= -1; default 1).")] long minContigLength = 1,
+        [Description("-v: minimum contig coverage to tile, 0..100 (nucmer 95, promer 50).")] double? minCoverage = null,
+        [Description("-V: minimum coverage difference between clusters, 0..100 (nucmer 10, promer 30).")] double? minCoverageDifference = null,
+        [Description("-R: place repetitive contigs in a random copy location with the glibc rand() seeded by this value (implies -V 0); omitted = deterministic.")] uint? randomSeed = null,
+        [Description("DATE of the -x output (ctime layout 'Mon Dec 21 15:43:06 2026'); default now.")] string? xmlDate = null,
+        [Description("PARAMETERS of the -x output (the argv of the binary); default reconstructed from the options.")] string? commandLine = null)
+    {
+        if (string.IsNullOrWhiteSpace(deltaText))
+            throw new ArgumentException("Delta text cannot be empty", nameof(deltaText));
+        DateTime? date = null;
+        if (xmlDate is not null)
+        {
+            if (!DateTime.TryParseExact(xmlDate, "ddd MMM d HH:mm:ss yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var parsed))
+                throw new ArgumentException("xmlDate must look like 'Mon Dec 21 15:43:06 2026'", nameof(xmlDate));
+            date = parsed;
+        }
+
+        try
+        {
+            var r = SourceGa.ShowTiling(deltaText, query?.Select(s => (s.Id, s.Sequence)).ToList(), new SourceGa.ShowTilingOptions
+            {
+                PrintAlignments = printAlignments, Circular = circular, PrintXml = xml, MaxGap = maxGap, MinIdentity = minIdentity, MinContigLength = minContigLength,
+                MinCoverage = minCoverage, MinCoverageDifference = minCoverageDifference, RandomSeed = randomSeed, XmlDate = date, CommandLine = commandLine,
+            });
+            return new(r.Text, r.Tiles, r.ContigList, r.Unusable, r.PseudoMolecule);
+        }
+        catch (FormatException e)
         {
             throw new ArgumentException(e.Message, nameof(deltaText), e);
         }
@@ -1759,11 +1873,12 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "classify_profile_domain_rows", Title = "Assembly — BUSCO hmmer.py classification of domain tables", ReadOnly = true)]
-    [Description("BUSCO hmmer.py classification (length rule of datasetVersion: odb10 default, odb12, odb12.2) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.")]
+    [Description("BUSCO hmmer.py classification (length rule of datasetVersion: odb10 default, odb12, odb12.2) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). release selects the hmmer.py row handling: 'busco6' (default, 6.1.0: rows of a target grouped, matched HMM length = union of the HMM ranges + 1) or 'busco5' (5.5.0, verified against real `busco -m proteins` runs, odb10 only: every row at or above the score cut-off is one record, size = sum of hmmTo - hmmFrom over the rows). Scores are used as hmmsearch --domtblout prints them (one decimal): pass the printed value. Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.")]
     public static ProfileClassificationResult ClassifyProfileDomainRows(
         [Description("Profiles in BUSCO's sorted-file order: {id, scoreCutoff, meanLength, sigma (0 becomes 1), rows: [{targetName, targetLength, queryLength, sequenceScore, hmmFrom, hmmTo, envFrom, envTo}]}.")] IReadOnlyList<ProfileDomainRowsInput> profiles,
         [Description("BUSCO 'proteins' mode (default false = genome mode).")] bool proteinsMode = false,
-        [Description("BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (matched HMM length >= 0.8 x queryLength; meanLength / sigma unused) or 'odb12.2' (meanLength = median, sigma = scaled MAD, window on targetLength).")] string datasetVersion = "odb10")
+        [Description("BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (matched HMM length >= 0.8 x queryLength; meanLength / sigma unused) or 'odb12.2' (meanLength = median, sigma = scaled MAD, window on targetLength).")] string datasetVersion = "odb10",
+        [Description("BUSCO release of the hmmer.py row handling: 'busco6' (default, 6.1.0) or 'busco5' (5.5.0; datasetVersion must be odb10).")] string release = "busco6")
     {
         if (profiles is null)
             throw new ArgumentException("Profiles cannot be null", nameof(profiles));
@@ -1775,7 +1890,7 @@ public class ChromosomeTools
         var rows = profiles.Select(p => (p.Id, (IReadOnlyList<SourceGa.HmmerDomainRow>)p.Rows
             .Select(r => new SourceGa.HmmerDomainRow(r.TargetName, r.TargetLength, r.QueryLength, r.SequenceScore, r.HmmFrom, r.HmmTo, r.EnvFrom, r.EnvTo))
             .ToList())).ToList();
-        var report = SourceGa.ClassifyProfileDomainRows(rows, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode, ResolveBuscoVersion(datasetVersion));
+        var report = SourceGa.ClassifyProfileDomainRows(rows, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode, ResolveBuscoVersion(datasetVersion), ResolveBuscoRelease(release));
         return new ProfileClassificationResult(report.Summary,
             report.Calls.Select(c => new ProfileCallItem(c.ProfileId, c.Class.ToString(), c.GeneIds.ToList(), double.IsNaN(c.BestScore) ? null : c.BestScore)).ToList());
     }

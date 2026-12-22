@@ -4,6 +4,7 @@
 - **Canonical method(s):** `KmerAnalyzer.GetKmerSpectrum(string, int)`, `KmerAnalyzer.GetKmerFrequencies(string, int)`, `KmerAnalyzer.CalculateKmerEntropy(string, int)`
 - **Stage A verdict:** PASS
 - **Stage B verdict:** PASS
+- **Revision 2026-12-22:** folding is ASCII-only since B04 F66/F71 (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded); `ToUpperInvariant` quoted below is the code as reviewed.
 
 ## Stage A — Description
 

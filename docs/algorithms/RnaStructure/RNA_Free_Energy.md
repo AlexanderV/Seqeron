@@ -33,6 +33,7 @@ Mathews et al. 2004). Every term is in kcal/mol at 37 °C; more negative = more 
 | Helix | `CalculateStemEnergy` | Σ WC/GU stacks (GGUC/CUGG 3-stack −4.12) + 0.45 per AU/GU helix end | NNDB WC + GU pages |
 | Hairpin | `CalculateHairpinLoopEnergy` | special tri/tetra/hexaloop totals, else initiation(n) (+1.75RT ln(n/9) for n > 30) + terminal mismatch + UU/GA −0.9, GG −0.8, special GU −2.2, all-C | NNDB hairpin page; ViennaRNA `eval_hairpin.c` |
 | Interior | `CalculateInternalLoopEnergy` | int11/int21/int22 tables; 1×n, 2×3, generic rules; Ninio min(3.0, 0.6·\|n1−n2\|) | NNDB internal loops; ViennaRNA `vrna_E_internal` |
+| Any degree-2 loop by positions | `CalculateLoopEnergy(seq, i, j, p, q)` | hairpin (p = q = -1), stack, bulge or interior loop closed by (i,j) with inner pair (p,q): the very terms of the MFE evaluator (`TurnerModel.HairpinTerm` / `InteriorTerm`: NNDB special-C bulge, −RT ln(states) degeneracy, int11/21/22, mismatch tables, asymmetry, special GU closure, closing AU/GU of a hairpin) | NNDB; ViennaRNA `eval_int_loop` / `eval_hp_loop` |
 | Bulge | `CalculateBulgeLoopEnergy` | n = 1: init 3.8 + stack across the bulge, −0.9 if the bulged C is adjacent to a paired C on its strand, −RT ln(states); n > 1: init(n) + AU/GU closure penalties; n > 30: init(6) + 1.75RT ln(n/6) | NNDB bulge loops |
 | Terminal mismatch | `GetTerminalMismatchEnergy` | NNDB terminal-mismatch table (= ViennaRNA `mismatchExt37` / `mismatchM37`) | NNDB terminal mismatches |
 | Dangling end | `GetDanglingEndEnergy` | NNDB 3'/5' dangle tables (= ViennaRNA `dangle3_37` / `dangle5_37`) | NNDB dangling ends |
@@ -72,6 +73,7 @@ evaluate the efn2 average asymmetry), and the efn2 overload evaluates a given lo
 |--------|-----------|
 | `CalculateBulgeLoopEnergy` | `bulgeSize < 1` → `ArgumentOutOfRangeException` |
 | `CalculateInternalLoopEnergy` | negative `n1`/`n2` → `ArgumentOutOfRangeException` |
+| `CalculateLoopEnergy` | null sequence → `ArgumentNullException`; positions outside 0 ≤ i < p < q < j < n (or i < j for a hairpin), only one of p/q = −1, or an invalid temperature → `ArgumentOutOfRangeException`; a non-canonical closing/inner pair → `ArgumentException`; a hairpin of < 3 nt → 100.0 |
 | `CalculateMultibranchLoopEnergy(int,int,bool,double)` | `numHelices < 3`, `numUnpaired < 0` → `ArgumentOutOfRangeException`; `hasStrain = true` → `ArgumentException` (strain is an efn2 term) |
 | `CalculateMultibranchLoopEnergy(IReadOnlyList<int>,double)` | null → `ArgumentNullException`; < 3 helices or a negative count → `ArgumentException` |
 | `CalculateMinimumFreeEnergy` | empty/short → 0; `minLoopSize < 3` clamped to 3 |
@@ -83,6 +85,9 @@ evaluate the efn2 average asymmetry), and the efn2 overload evaluates a given lo
   0 mismatches. Terminal-mismatch table vs NNDB `turner_2004_terminal_mismatch_dg.txt`: 96/96 identical.
 - `CalculateBulgeLoopEnergy` vs ViennaRNA `eval_int_loop` (NNDB-precision parameter file) + NNDB special C:
   6×6 closing pairs × sizes 1–30, 31, 35, 40 × A/C/G/U × both strands × side given / null — 19,008 checks, 0 mismatches.
+- `CalculateLoopEnergy` (R4) vs ViennaRNA 2.7.2 `eval_int_loop` / `eval_hp_loop` (NNDB-precision file, 37 C): 300 random loops
+  (stack, bulges 1-5, interior loops, hairpins 3-12 nt, no equal neighbours), 0 mismatches; vs `CalculateStemEnergy` /
+  `CalculateBulgeLoopEnergy` / `CalculateInternalLoopEnergy` / `CalculateHairpinLoopEnergy` on 1500 random loops at 310.15 / 298.15 / 333.15 K, 0 mismatches.
 - `CalculateMismatchCoaxialStacking` vs the NNDB rule on the NNDB tm file (6 pairs × 16 mismatches + case/T/N) and
   `CalculateFlushCoaxialStacking` vs the helical stack (36 pair combinations): 256 checks, 0 mismatches.
 - Engine with unknown bases: 404 random RNAs (13 % N) — our MFE structure's energy = `RNA.eval_structure`

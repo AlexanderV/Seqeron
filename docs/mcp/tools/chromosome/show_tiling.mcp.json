@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "show_tiling",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.ShowTiling",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowTiling.cs#L394",
+  "description": "MUMmer show-tiling: predicts the tiling path of the query contigs of a delta file on the reference sequences. The alignments of a contig are clustered per reference and strand (longest consistent subset, -g maximum gap), the reference with the best clustered coverage and identity wins when it passes -v (minimum coverage: nucmer sum of the alignments, promer extent of the syntenic region), -V (coverage difference to the runner-up) and -i (identity), the whole contig is projected on the reference (start = S1 - (Q1 - 1); the tile may overhang the reference ends) and overlapping tiles are resolved into one path (-c circular reference allows tiles that span the origin). Output columns: start in ref, end in ref, gap to the next tile, contig length, coverage, identity, orientation, id; printAlignments (-a) lists the tiled alignment regions, xml (-x) the contig-link XML. Also returned: the TIGR contig list (-t), the unusable contigs' alignments (-u) and, when query sequences are given, the 60-column pseudo molecule (-p). Defaults (nucmer / promer): -g 1000 / -1, -i 90 / 55, -v 95 / 50, -V 10 / 30, -l 1. The implementation is a port of show-tiling.cc (v4.0.1 text) fitted to the MUMmer 3.23 binary on 9,620 real runs; -R places repeats with the glibc rand() seeded by randomSeed (the binary seeds with the time).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "deltaText": {
+        "type": "string",
+        "description": "Delta file text (NUCMER or PROMER): 'refPath queryPath', the data type, then '>ref query lenR lenQ' records."
+      },
+      "query": {
+        "type": "array",
+        "description": "Query contigs (id, DNA) for the pseudo molecule (-p); omitted = no pseudo molecule.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "printAlignments": {
+        "type": "boolean",
+        "description": "-a: print the alignment regions of the tiled contigs instead of the tiling path. (default: false)"
+      },
+      "circular": {
+        "type": "boolean",
+        "description": "-c: the references are circular; tiled contigs may span the origin. (default: false)"
+      },
+      "xml": {
+        "type": "boolean",
+        "description": "-x: print the XML contig-linking information (lower priority than printAlignments). (default: false)"
+      },
+      "maxGap": {
+        "type": "integer",
+        "description": "-g: maximum gap between clustered alignments, -1 = infinity (nucmer default 1000, promer -1)."
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "-i: minimum percent identity to tile, 0..100 (nucmer 90, promer 55)."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "-l: minimum contig length to report (>= -1; default 1). (default: 1)"
+      },
+      "minCoverage": {
+        "type": "number",
+        "description": "-v: minimum contig coverage to tile, 0..100 (nucmer 95, promer 50)."
+      },
+      "minCoverageDifference": {
+        "type": "number",
+        "description": "-V: minimum coverage difference between clusters, 0..100 (nucmer 10, promer 30)."
+      },
+      "randomSeed": {
+        "type": "integer",
+        "description": "-R: place repetitive contigs in a random copy location with the glibc rand() seeded by this value (implies -V 0); omitted = deterministic."
+      },
+      "xmlDate": {
+        "type": "string",
+        "description": "DATE of the -x output (ctime layout 'Mon Dec 21 15:43:06 2026'); default now."
+      },
+      "commandLine": {
+        "type": "string",
+        "description": "PARAMETERS of the -x output (the argv of the binary); default reconstructed from the options."
+      }
+    },
+    "required": [
+      "deltaText"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "stdout: tiling path, -a alignments or -x XML"
+      },
+      "tiles": {
+        "type": "array",
+        "description": "placed contigs in output order"
+      },
+      "contigList": {
+        "type": "string",
+        "description": "-t file (TIGR contig list)"
+      },
+      "unusable": {
+        "type": "string",
+        "description": "-u file (alignments of the contigs that were not tiled)"
+      },
+      "pseudoMolecule": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "-p file; null without query sequences"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (empty or malformed delta text, a percentage outside [0, 100], a size below -1, malformed xmlDate, a tiled contig missing from the query sequences)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four contigs on one reference, one of them chimeric (two alignments)",
+      "input": {
+        "deltaText": "reference.fa query.fa\nNUCMER\n>r0 q3 1930 560\n1371 1930 1 560 0 0 0\n0\n>r0 qchim 1930 500\n526 776 1 251 0 0 0\n0\n1289 1539 250 500 0 0 0\n0\n>r0 q2 1930 334\n1127 1460 1 334 5 5 0\n54\n-77\n0\n>r0 q0 1930 865\n1 865 1 865 10 10 0\n0\n"
+      },
+      "output": {
+        "text": ">r0 1930 bases\n1\t865\t-340\t865\t100.00\t98.84\t+\tq0\n526\t1025\t101\t500\t100.00\t100.00\t+\tqchim\n1127\t1460\t-90\t334\t100.00\t98.51\t+\tq2\n1371\t1930\t0\t560\t100.00\t100.00\t+\tq3\n"
+      }
+    }
+  ]
+}

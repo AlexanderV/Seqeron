@@ -14,10 +14,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>Optimiser used by <see cref="FitGenomeScopeModel"/> for the nonlinear least-squares fits.</summary>
     public enum GenomeScopeOptimizer
     {
-        /// <summary>Deterministic bounded Levenberg–Marquardt of this library (active-set bounds, central differences): the historical default, locked by the scipy-bounded-least-squares oracle.</summary>
+        /// <summary>Deterministic bounded Levenberg–Marquardt of this library (active-set bounds, central differences): the historical default up to R10-WP2, kept as an explicit option (agrees with the scipy bounded-least-squares oracle to the optimiser tolerance).</summary>
         BoundedLevenbergMarquardt,
 
-        /// <summary>Port of MINPACK <c>lmdif</c> with the clamped-bounds driver of <c>minpack.lm::nlsLM</c> (what GenomeScope 2.0 runs): <see cref="MinpackLeastSquares"/>.</summary>
+        /// <summary>Port of MINPACK <c>lmdif</c> with the clamped-bounds driver of <c>minpack.lm::nlsLM</c> (what GenomeScope 2.0 runs; the default of <see cref="FitGenomeScopeModel"/> since R10-WP2): <see cref="MinpackLeastSquares"/>.</summary>
         Minpack,
     }
 

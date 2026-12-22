@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	fasta_dna_10m_fa60-n10000000 EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	2.420171152	s	fasta_dna_10m_fa60-n10000000 EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	2.437521193	s	fasta_dna_10m_fa60-n10000000 around the call (the validation and the facade included)
+R	sesa	scan_s	0.112965673	s	fasta_dna_10m_fa60-n10000000
+R	sesa	create_s	0.001515549	s	fasta_dna_10m_fa60-n10000000
+R	sesa	pack_s	0.118815295	s	fasta_dna_10m_fa60-n10000000
+R	sesa	ph1_s	0.077322892	s	fasta_dna_10m_fa60-n10000000
+R	sesa	ph23_s	0.509246531	s	fasta_dna_10m_fa60-n10000000
+R	sesa	ph45_s	1.332161212	s	fasta_dna_10m_fa60-n10000000
+R	sesa	bwt_s	0.115814345	s	fasta_dna_10m_fa60-n10000000
+R	sesa	psi_s	0.080339955	s	fasta_dna_10m_fa60-n10000000
+R	sesa	rmq_s	0	s	fasta_dna_10m_fa60-n10000000
+R	sesa	crc_s	0.035323371	s	fasta_dna_10m_fa60-n10000000
+R	sesa	seal_s	0.006708373	s	fasta_dna_10m_fa60-n10000000
+R	sesa	ph0_fraction	0.09577048623542969	scan + pack / total	fasta_dna_10m_fa60-n10000000 the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	fasta_dna_10m_fa60-n10000000 made to the callback
+R	sesa	docmap_records	3	records	fasta_dna_10m_fa60-n10000000 the record table (DOCMAP)
+R	sesa	n	10000000	symbols	fasta_dna_10m_fa60-n10000000 sigma 4, format minor 1
+R	sesa	file_size	132515457	bytes	fasta_dna_10m_fa60-n10000000 PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	120000000	bytes	fasta_dna_10m_fa60-n10000000
+R	sesa	threads_used	4	threads	fasta_dna_10m_fa60-n10000000 the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	353697133	bytes	fasta_dna_10m_fa60-n10000000 /proc/self/io over the call
+R	sesa	proc_wchar	242582440	bytes	fasta_dna_10m_fa60-n10000000
+R	sesa	proc_read_bytes	0	bytes	fasta_dna_10m_fa60-n10000000 block-layer reads charged to the process
+R	sesa	proc_write_bytes	392847360	bytes	fasta_dna_10m_fa60-n10000000 pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	0	sectors	fasta_dna_10m_fa60-n10000000 /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	378952	sectors	fasta_dna_10m_fa60-n10000000 over the call
+R	sesa	dev_sectors_written_synced	399176	sectors	fasta_dna_10m_fa60-n10000000 until the end of a sync after the call
+R	sesa	rssanon_peak_mb	99.721216	MB	fasta_dna_10m_fa60-n10000000 verdict Within

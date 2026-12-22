@@ -1,0 +1,8 @@
+S3.1 row R8 (first build): the Release build of the test project at the first commit that compiles (2c47b7ece: the definitions and twins), every file compiled and analysed (--no-incremental) in a worktree of that commit, with the repository's own analyzers.
+command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-incremental --nologo
+(two analyzer errors, S3241 and S2933, were found in my working copy before this commit was made, and repaired; the committed state reads:)
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:01:46.11

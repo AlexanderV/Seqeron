@@ -1,0 +1,43 @@
+id	group	audit run	stage	seconds	final	note
+K01	LOCKP	KILLED[EightThreads_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether]	1	12	killed	
+K02	LOCKP	KILLED[SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught]	1	9	killed	
+K03	LOCKP	SURVIVED	2	1350	gap	stated: the only test of the keep rule is the hostile name remover, which ends the same way for any bound (same as L10 of the agent)
+K04	LOCKP	KILLED[OnLinux_AnOpenThatFailsAgainAndAgainWhileTheNameIsGone_IsRefusedHonestly_NotAsALockThatSomeoneHolds_ReturnsWithoutAssertingElsewhere]	1	8	killed	
+K05	LOCKP	KILLED[OnLinux_AnOpenThatFailsAgainAndAgainWhileTheNameIsGone_IsRefusedHonestly_NotAsALockThatSomeoneHolds_ReturnsWithoutAssertingElsewhere]	1	67	killed	
+K06	LOCKP	KILLED[AFileThatCannotBeMadeBecauseItsParentIsAFileOrIsGone_IsNotRetriedAndNotReportedAsALockThatSomeoneHolds]	1	6	killed	
+K07	LOCKP	KILLED[SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught]	1	9	killed	
+K08	LOCKP	KILLED[SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught]	1	7	killed	
+K09	LOCKP	KILLED[SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught]	1	8	killed	
+K10	LOCKP	KILLED[SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught]	1	9	killed	
+K11	LOCKP	KILLED[SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught]	1	9	killed	
+K12	LOCKP	SURVIVED	2	1393	weak	one audit run (both stages) survived; eight reruns of the hot stress with the bound 3 had violations in 4 (5, 31, 207, 342 of 15,000 cycles): the guard of the bound is probabilistic and sees it below about 3
+K13	LOCKP	KILLED[EightThreads_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether | OnLinux_AnOpenThatFailsAgainAndAgainWhileTheNameIsGone_IsRefusedHonestly_NotAsALockThatSo]	1	10	killed	
+K14	LOCKP	KILLED[OnLinux_AnOpenThatFailsAgainAndAgainWhileTheNameIsGone_IsRefusedHonestly_NotAsALockThatSomeoneHolds_ReturnsWithoutAssertingElsewhere]	1	9	killed	
+K16	LOCKP	KILLED[EightThreads_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether]	1	6	killed	
+K17	LOCKP	KILLED[EightThreads_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether]	1	7	killed	
+K18	LOCKP	KILLED[OnLinux_AnOpenThatFailsAgainAndAgainWhileTheNameIsGone_IsRefusedHonestly_NotAsALockThatSomeoneHolds_ReturnsWithoutAssertingElsewhere]	1	6	killed	
+K19	LOCKP	SURVIVED	2	1339	pinned	survived the package; pinned by BuildVerificationPinsTests.ALockThatAnotherBuildHolds_IsRefusedWithTheExceptionOfTheOpenAsTheInnerOne_... (red against the mutant, 7ebddf94)
+K20	LOCKP	KILLED[ALockHeldByALiveHandle_BlocksTheBuild_NamesTheTargetAndTheLock_AndDeletesNothing_NotEvenTheStaleFilesOfAKilledBuild]	1	14	killed	
+V01	VOL	KILLED[TheCheckOfTheFreeSpace_OnOneVolume_IsOneSum_OnTwoVolumes_ItIsTwoChecks]	1	83	killed	
+V02	VOL	KILLED[ABuild_WhoseTwoDirectoriesAreOneMount_ChecksOneSum_WhateverTheTwoReadingsSay]	1	99	killed	
+V03	VOL	TIMEOUT	2	1619	equivalent	argued: with the same directory the second reading IS the first, so the rule "equal readings" gives the same answer; with an unknown reading (-1) neither branch checks anything
+V04	VOL	KILLED[ABuild_WhoseTwoDirectoriesAreOneMount_ChecksOneSum_WhateverTheTwoReadingsSay]	1	58	killed	
+V05	VOL	KILLED[OnOneMount_AReadingThatIsUnknown_IsNotAReason_ToCheckTheTwoNeedsApart]	1	56	killed	
+V06	VOL	KILLED[ABuildWithAScratchDirectory_ChecksTheContainerVolumeForTheContainer_AndTheScratchVolumeForTheScratch]	1	10	killed	
+V07	VOL	KILLED[OnTwoMounts_TwoDifferentReadings_AreTwoChecks_AndTwoNamesThatDifferByCaseAreTwoMounts]	1	57	killed	
+V08	VOL	KILLED[TheCheckOfTheFreeSpace_OnOneVolume_IsOneSum_OnTwoVolumes_ItIsTwoChecks]	1	44	killed	
+V09	VOL	KILLED[TheCheckOfTheFreeSpace_OnOneVolume_IsOneSum_OnTwoVolumes_ItIsTwoChecks]	1	38	killed	
+V10	VOL	KILLED[OnOneMount_WhatAResumeFrees_IsOneSum_NotTwo]	1	60	killed	
+V11	VOL	KILLED[TheCheckOfTheFreeSpace_OnOneVolume_IsOneSum_OnTwoVolumes_ItIsTwoChecks]	1	44	killed	
+V12	VOL	KILLED[TheCheckOfTheFreeSpace_OnOneVolume_IsOneSum_OnTwoVolumes_ItIsTwoChecks]	1	40	killed	
+V13	VOL	KILLED[TheCheckOfTheFreeSpace_OnOneVolume_IsOneSum_OnTwoVolumes_ItIsTwoChecks]	1	43	killed	
+V14	VOL	TIMEOUT	2	1573	equivalent	argued: a second reading of the same directory only changes the room to the lower of two readings of one volume, never the verdict for a deterministic source
+V15	VOL	KILLED[TheTwoAmountsThatAResumeFrees_AreHandedToTheTwoVolumesInTheirOrder_AtTheCallOfTheBuilder]	1	47	killed	
+V16	VOL	KILLED[ABuildWithAScratchDirectory_ChecksTheContainerVolumeForTheContainer_AndTheScratchVolumeForTheScratch]	1	7	killed	
+V17	VOL	KILLED[TheGrowthOfTheContainerAndTheSpillOfPh5_AreCheckedOnTheirOwnVolumes_AtThePlacementOfTheLcp]	1	44	killed	
+V18	VOL	KILLED[TheTwoAmountsThatAResumeFrees_AreHandedToTheTwoVolumesInTheirOrder_AtTheCallOfTheBuilder]	1	50	killed	
+Y01	VOL	KILLED[ADirectoryBelowASubMount_HasTheSubMountAndNotTheRoot_ReturnsWithoutAssertingWhenDevShmIsNotAMountPoint]	1	65	killed	
+Y02	VOL	KILLED[ASiblingWhoseNameBeginsLikeAMountPoint_IsNotBelowIt_ReturnsWithoutAssertingWhenDevShmIsNotAMountPoint]	1	53	killed	
+Y03	VOL	KILLED[ADirectoryBelowASubMount_HasTheSubMountAndNotTheRoot_ReturnsWithoutAssertingWhenDevShmIsNotAMountPoint]	1	47	killed	
+Y04	VOL	KILLED[ADirectoryThatIsALink_HasTheVolumeOfItsTarget_AndSoHasAPathThroughALink_ReturnsWithoutAssertingWhenDevShmDoesNotExist]	1	61	killed	
+Y05	VOL	SURVIVED	2	1438	gap	stated: the null of a platform whose list of drives is empty cannot be made on Linux (every path is below "/") without a seam over DriveInfo.GetDrives

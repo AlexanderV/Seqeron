@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.NormalizeVariant",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L228",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L224",
   "description": "Normalize a variant by left-trimming common prefixes and right-trimming common suffixes; classifies type.",
   "inputSchema": {
     "type": "object",

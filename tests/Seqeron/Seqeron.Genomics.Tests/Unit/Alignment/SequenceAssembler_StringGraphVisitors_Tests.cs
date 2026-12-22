@@ -3,7 +3,6 @@
 // Source: SGA src/StringGraph/SGVisitors.cpp (SGGraphStatsVisitor::visit, SGDuplicateVisitor, SGContainRemoveVisitor), src/Bigraph/Vertex.cpp (markDuplicateEdges), SGUtil.cpp (loadASQG).
 // Oracle: tools/review/oracles/B10/sga_visitors_oracle.py (independent Python transcription).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -12,18 +11,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_StringGraphVisitors_Tests
 {
-    private static IEnumerable<string> ResourceLines(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-        {
-            if (line.Length > 0) yield return line;
-        }
-    }
+    private static IEnumerable<string> ResourceLines(string name) => OracleData.ReadLines(name);
 
     private static StringGraphEdge Edge(JsonElement e) => new(e[0].GetInt32(), e[1].GetInt32(), e[2].GetInt32(), 0);
 
@@ -104,8 +92,8 @@ public class SequenceAssembler_StringGraphVisitors_Tests
         var reads = new List<string>();
         for (int s = 0; s + 50 <= g.Length; s += 15) reads.Add(g.Substring(s, 50));
         var p = new AssemblyParameters(25, 1.0, 31, 0);
-        var (r1, s1) = AssembleStringGraphWithSummary(reads, p, true, false, null, new StringGraphOptions { MinTipLength = 0 });
-        var (r2, s2) = AssembleStringGraphWithSummary(reads, p, true, false, null, new StringGraphOptions { MinTipLength = 0, RemoveDuplicateEdges = false });
+        var (r1, s1) = AssembleStringGraphWithSummary(reads, p, true, false, null, new StringGraphOptions { Layout = StringGraphLayout.CompactUnitig, MinTipLength = 0 });
+        var (r2, s2) = AssembleStringGraphWithSummary(reads, p, true, false, null, new StringGraphOptions { Layout = StringGraphLayout.CompactUnitig, MinTipLength = 0, RemoveDuplicateEdges = false });
         Assert.That(r1.Contigs, Is.EqualTo(r2.Contigs));
         Assert.That(s1.DuplicateEdges, Is.EqualTo(0));
         Assert.That(s1.InputStats, Is.Not.Null);

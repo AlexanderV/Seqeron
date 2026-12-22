@@ -1,0 +1,7 @@
+label	cell	threads	operation	processes	median	p25	p75	min	max	null_n	null_median	null_min	null_max	flags
+fin	dna_10m:mem	1	count_present	15	0.9993	0.9850	1.0075	0.9656	1.0169	15	1.0098	0.9518	1.0471	
+fin	dna_10m:mem	1	locate	15	1.0219	0.9910	1.0338	0.9508	1.1140	15	1.0146	0.9694	1.0631	
+fin	dna_10m:mem	1	count_absent	15	0.9981	0.9849	1.0139	0.9553	1.0413	15	1.0078	0.9696	1.0443	
+s23	dna_10m:mem	1	count_present	15	0.9945	0.9821	1.0199	0.9555	1.0314	15	0.9967	0.9721	1.0248	
+s23	dna_10m:mem	1	locate	15	0.9907	0.9517	1.0045	0.9190	1.0390	15	1.0041	0.9545	1.0678	
+s23	dna_10m:mem	1	count_absent	15	0.9943	0.9874	1.0011	0.9556	1.0088	15	0.9936	0.9643	1.0585	

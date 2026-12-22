@@ -146,9 +146,7 @@ public class AlignmentSignificance_Blast_Tests
 
     private static List<Oracle2> LoadSumOracle()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("tblastn_sumstats_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = TestDataResource.OpenEndingWith("tblastn_sumstats_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<Oracle2>();
         string? line;

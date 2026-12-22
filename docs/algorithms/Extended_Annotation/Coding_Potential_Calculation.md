@@ -126,7 +126,7 @@ Implements `FrameKmer.kmer_ratio` frame-0 path verbatim [2]. The `coding == 0 &&
 
 **Intentionally simplified:** none.
 
-**Not bundled (licence):** CPAT's prebuilt organism hexamer tables / logit models are GNU GPL v2+ (CPAT `LICENSE.txt`) and cannot be shipped in this MIT library; load them with `CpatModel.ParseHexamerTable` and the coefficients listed in the Evidence (§10).
+**Not bundled (licence):** CPAT's prebuilt organism hexamer tables / logit models are GNU GPL v2+ (CPAT `LICENSE.txt`) and cannot be shipped in this MIT library. The library instead ships its own clean-room models (`CpatModel.BuiltIn("human" | "mouse" | "fly")`, trained by `CpatModel.Train` on GENCODE v50 / GENCODE vM39 / Ensembl 116 BDGP6.54, held-out AUC 0.9849 / 0.9849 / 0.9895 vs CPAT 0.9851 / 0.9850 / 0.9864; Evidence F66, F68; no zebrafish model: AUC 0.9449 vs 0.9549, outside the 0.01 criterion); CPAT's tables can still be loaded with `CpatModel.ParseHexamerTable` and the coefficients listed in the Evidence (§10).
 
 ### 5.4 Deviations and Assumptions
 
@@ -215,6 +215,6 @@ Cpat)`, `CalculateCodingPotential(orf, coding, noncoding)`. (3) Probability `1/(
 Start > End. The CPAT ORF scanner differs from `FindOrfs` (which reports every nested ATG/GTG/TTG start and only
 stop-terminated ORFs), so it is a separate private scanner; reverse complement uses the canonical
 `DnaSequence.GetReverseComplementString`. Model tables are user-supplied (`CpatModel.ParseHexamerTable` reads CPAT's
-`*_Hexamer.tsv`); CPAT's prebuilt models are GPL and not bundled. Cross-checked against the `cpat` CLI on 8 000 human test
+`*_Hexamer.tsv`); CPAT's prebuilt models are GPL and not bundled; `CpatModel.BuiltIn("human" | "mouse" | "fly")` loads the library's own model (human: GENCODE v50, cutoff 0.38966; mouse: GENCODE vM39, cutoff 0.41002; fly: Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261; `ToModelText`/`ParseModel` text format; provenance in `Data/cpat_<name>_model.LICENSE.md`). Cross-checked against the `cpat` CLI on 8 000 human test
 transcripts (all ORF rows and best ORFs identical, probability rel. diff ≤ 9.3e-14) — Evidence.
 

@@ -18,7 +18,7 @@ Computes percent-identity (fraction in [0,1]) between two equal-length sequences
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L708](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L708)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L740](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L740)
 
 ## Input Schema
 
@@ -81,5 +81,5 @@ Computes percent-identity (fraction in [0,1]) between two equal-length sequences
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L708](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L708)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L740](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L740)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

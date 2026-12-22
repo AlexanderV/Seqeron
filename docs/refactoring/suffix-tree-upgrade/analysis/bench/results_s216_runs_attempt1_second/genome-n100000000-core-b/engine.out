@@ -1,0 +1,80 @@
+R	engine	e_input_length	100000000 bytes in the text file, 100000000 symbols in the container		genome-n100000000-core-b equal
+R	engine	e_container	n 100000000, POS_WIDTH 4, format minor 0, header node count 166050648, LRS depth 499999 at rank 75208039		genome-n100000000-core-b
+R	engine	e_open_s	0.016824972	s	genome-n100000000-core-b SuffixIndexFactory.OpenIndex at the level Header, access Checked
+R	engine	e_support_Count	Native		genome-n100000000-core-b
+R	engine	e_support_ExtendRight	Native		genome-n100000000-core-b
+R	engine	e_support_ExtendLeft	Degraded		genome-n100000000-core-b O(width of the locus interval): reads SA, the text and ISA over the interval, then one range minimum; needs ISA (4 B/char), so for a container it is available up to 268435456 symbols; builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_LazyLocate	Native		genome-n100000000-core-b
+R	engine	e_support_TextAccess	Native		genome-n100000000-core-b
+R	engine	e_support_Parent	Degraded		genome-n100000000-core-b builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Child	Native		genome-n100000000-core-b
+R	engine	e_support_SuffixLink	Degraded		genome-n100000000-core-b builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_StringDepth	Native		genome-n100000000-core-b
+R	engine	e_support_SuffixArrayAccess	Native		genome-n100000000-core-b
+R	engine	e_support_InverseSuffixArrayAccess	Degraded		genome-n100000000-core-b builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_LcpAccess	Native		genome-n100000000-core-b
+R	engine	e_support_Lcp	Degraded		genome-n100000000-core-b builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_support_Lca	Degraded		genome-n100000000-core-b builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp
+R	engine	e_total	1500	queries	genome-n100000000-core-b the S1 set: lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+R	engine	e_set_sha256	98357862f43fae7a67b70cb16b127fc27e2cbaf327157f1f36cce942086f6812		genome-n100000000-core-b SHA-256 of the lengths, origins and bytes of the S1 set: equal to q_set_sha256 of `sesa handoff queries` for the same text and parameters
+R	engine	e_lrs_s	0.005584948	s	genome-n100000000-core-b
+R	engine	e_lrs_length	499999	symbols	genome-n100000000-core-b
+R	engine	e_lrs_header_depth	499999	symbols	genome-n100000000-core-b
+R	engine	e_oracle_scan_s	1.591402796	s	genome-n100000000-core-b one pass over 100000000 symbols, 5 lengths, 1541 queries
+R	engine	e_oracle_hits_total	5112756	occurrences	genome-n100000000-core-b of the queries of the S1 set together: equal to q_oracle_hits_total of the S1 step
+R	engine	e_queries_s	0.418533279	s	genome-n100000000-core-b count, exists, locate with paging and the 32-bit members of every query of the S1 set
+R	engine	e_navigation_s	3.705092481	s	genome-n100000000-core-b 60 descents, 1005 ranks, 200 pairs
+R	engine	e_traverse_nodes	166050648	nodes	genome-n100000000-core-b
+R	engine	e_traverse_leaves	100000001	nodes	genome-n100000000-core-b
+R	engine	e_traverse_depth	499999	symbols	genome-n100000000-core-b
+R	engine	e_traverse_status	ok		genome-n100000000-core-b
+R	engine	e_traverse_s	22.972809889	s	genome-n100000000-core-b
+R	engine	e_walk_mode	full		genome-n100000000-core-b every node of the tree through GetChildren
+R	engine	e_walk_nodes	166050648	nodes	genome-n100000000-core-b
+R	engine	e_walk_leaves	100000001	nodes	genome-n100000000-core-b
+R	engine	e_walk_depth	499999	symbols	genome-n100000000-core-b
+R	engine	e_walk_s	32.783589974	s	genome-n100000000-core-b
+R	engine	e_op_count_checks	2597	checks	genome-n100000000-core-b
+R	engine	e_op_count_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_descent_checks	1440	checks	genome-n100000000-core-b
+R	engine	e_op_descent_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_enumerate_checks	1493	checks	genome-n100000000-core-b
+R	engine	e_op_enumerate_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_exists_checks	3000	checks	genome-n100000000-core-b
+R	engine	e_op_exists_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_int32_checks	2993	checks	genome-n100000000-core-b
+R	engine	e_op_int32_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_lca_checks	200	checks	genome-n100000000-core-b
+R	engine	e_op_lca_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_lcp_checks	200	checks	genome-n100000000-core-b
+R	engine	e_op_lcp_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_lcpat_checks	1005	checks	genome-n100000000-core-b
+R	engine	e_op_lcpat_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_locate_checks	6167	checks	genome-n100000000-core-b
+R	engine	e_op_locate_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_lrs_checks	5	checks	genome-n100000000-core-b
+R	engine	e_op_lrs_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_open_checks	3	checks	genome-n100000000-core-b
+R	engine	e_op_open_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_oracle_checks	1	checks	genome-n100000000-core-b
+R	engine	e_op_oracle_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_paging_checks	5972	checks	genome-n100000000-core-b
+R	engine	e_op_paging_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_parent_child_checks	295	checks	genome-n100000000-core-b
+R	engine	e_op_parent_child_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_rankof_checks	1005	checks	genome-n100000000-core-b
+R	engine	e_op_rankof_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_suffix_link_checks	59	checks	genome-n100000000-core-b
+R	engine	e_op_suffix_link_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_suffixat_checks	1005	checks	genome-n100000000-core-b
+R	engine	e_op_suffixat_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_traverse_checks	3	checks	genome-n100000000-core-b
+R	engine	e_op_traverse_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_op_walk_checks	298151944	checks	genome-n100000000-core-b
+R	engine	e_op_walk_mismatches	0	mismatches	genome-n100000000-core-b
+R	engine	e_checks_total	298179387	checks	genome-n100000000-core-b
+R	engine	e_mismatches_total	0	mismatches	genome-n100000000-core-b
+R	engine	e_rssanon_peak_mb	978.010112	MB	genome-n100000000-core-b this program's own RssAnon, polled every 50 ms; REPORTED, not the gate of the build (320 MB)
+R	engine	e_seconds	61.643675976	s	genome-n100000000-core-b the whole step
+R	engine	e_status	ok		genome-n100000000-core-b
+R	engine	e_result	PASS		genome-n100000000-core-b every answer equals the oracle's or is the documented refusal

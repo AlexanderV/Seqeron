@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.QualityTrimReads",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3815",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3924",
   "description": "Trims low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index): subtract the cutoff from each Phred score and cut each end at the minimum partial sum, so a few good bases among bad ones are tolerated. Defaults are cutadapt's: no quality cutoff (minQuality 0 = off) and no minimum length (minLength 0); set minQuality to trim - then only the 3' end is trimmed with it (a single cutadapt -q C = -q 0,C; BWA aln -q C); the 5' end is trimmed only when cutoffFront is given (cutadapt -q 5',3'; pass cutoffFront = minQuality for -q C,C). Reads shorter than minLength after trimming are dropped (cutadapt -m). bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor (the first 35 bases are never examined, so a read keeps at least min(35, length) bases at its 3' end); default 0 = cutadapt's unrestricted scan. nextSeqCutoff = cutadapt --nextseq-trim (NextSeq two-colour: G bases count as quality cutoff-1, applied before the quality trim); polyA = cutadapt --poly-a (poly-A tail, applied after); polyTHead = the poly-T head variant (cutadapt applies it to read 2 of a pair). The trimmed qualities are returned alongside the sequences (same cut). phredOffset omitted = auto-detected with the Seqeron IO canonical QualityScoreAnalyzer.DetectEncoding over all reads (Cock et al. 2010: a character below ASCII 64 proves Phred+33; ambiguous data default to Phred+33; cutadapt itself has no detection and requires --quality-base); the offset used is returned.",
   "inputSchema": {
     "type": "object",
@@ -55,6 +55,36 @@
         "type": "boolean",
         "description": "Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false.",
         "default": false
+      },
+      "method": {
+        "type": "string",
+        "description": "Trimming method: 'cutadapt' (default, the options above) or 'seqtk_trimfq' = `seqtk trimfq` (Phred error-probability trimming: the maximum-scoring segment of the running sum s += trimfqErrorRate - 10^(-Q/10), Q floored at 3; a segment shorter than trimfqMinLength is replaced by the best window of that length). In seqtk mode only reads, phredOffset and the trimfq* / trimLeft / trimRight / retainLength options apply; reads are never dropped (seqtk writes empty reads).",
+        "default": "cutadapt"
+      },
+      "trimfqErrorRate": {
+        "type": "number",
+        "description": "seqtk trimfq -q: error threshold of the running sum (default 0.05).",
+        "default": 0.05
+      },
+      "trimfqMinLength": {
+        "type": "integer",
+        "description": "seqtk trimfq -l: maximally trim down to this many bases (default 30).",
+        "default": 30
+      },
+      "trimLeft": {
+        "type": "integer",
+        "description": "seqtk trimfq -b: bases cut from the left; any non-zero trimLeft / trimRight / retainLength switches the quality rule off (default 0).",
+        "default": 0
+      },
+      "trimRight": {
+        "type": "integer",
+        "description": "seqtk trimfq -e: bases cut from the right (default 0).",
+        "default": 0
+      },
+      "retainLength": {
+        "type": "integer",
+        "description": "seqtk trimfq -L: keep at most this many bases from the 5' end after trimLeft (default 0 = off).",
+        "default": 0
       }
     },
     "required": [

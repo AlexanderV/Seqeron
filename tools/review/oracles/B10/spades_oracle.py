@@ -19,8 +19,14 @@ ids and arrays) of the SPAdes source read as text (ablab/spades tag v3.15.5, `as
                                                 SmartSetIterator, SplitData / HandleSplit
   common/adt/queue_iterator.hpp                 DynamicQueueIteratorKey: ordered by (priority at insertion, id); new edges inserted at once
   spades_pipeline/stages/spades_iteration_stage.py                  K iteration: previous K `simplified_contigs` -> `additional_contigs`
-Implementation-defined orders of the reference (std::sort tie order, hash order, edge ids) are fixed to (key, edge id); the edge ids
-of the initial graph are assigned by sorted sequence.
+Implementation-defined orders of the reference (std::sort tie order, hash order, edge ids) are fixed to (key, edge id).
+
+R15a (F1220-F1229): the edge ids of the initial graph are those of spades-core 3.15.5 (`EDGE_ORDER = 'index'`, default): junction k-mers in the order of the k-mer index
+(spades_edgeid_oracle.key: XXH3-64 bucket of `10 * threads` segments, then the packed words), the outgoing edges of the stored k-mer then of its reverse complement, a path
+is kept when !(s < !s), perfect loops last, edge i has id 2*i, new edges take ids from the ReclaimingIdDistributor (graph.init_ids / _alloc); the early tip clipper visits the
+k-mers in the same order, and it is built per k only with `early_tc.enable && !gap_closer_enable` (construction.cpp), with or without a paired library.
+`SPADES_EDGE_ORDER=sorted` restores the earlier numbering (pairs by sorted sequence, ids counting up): with it `regen` reproduces the committed corpora of R4-R9 byte for byte.
+`python3 spades_oracle.py regen KIND OLD.jsonl[.gz] OUT.jsonl` (KIND = plain | mm | topo | red | ctc | cbr | rcc | mfec | r9) recomputes every expected value for the cases of an earlier corpus.
 
 R7-WP1 (F700-F709) adds, transcribed from the same tag: common/modules/simplification/mf_ec_remover.hpp (FlowGraph, BFS, MaxFlowFinder, TopSorter,
 ReverseDFSComponentFinder, MaxFlowECRemover), relative_coverage_remover.hpp (Component, RelativeCoverageHelper, LongestPathFinder, ComponentChecker,
@@ -34,12 +40,31 @@ Declared deviations: vertex ids (the std::set / std::map order of vertices, the 
 CompressVertex of the graph merges exactly the two edges (ObservableGraph::CompressVertex), the Compressor's longest-path merge (only used for the revert of a failed
 split, unreachable because SplitComponent cannot fail) is the same pairwise merge.
 
+R9-WP3 (F780-F789) adds the paired mode (`gen9 <seed> <n> <out.jsonl>`), transcribed from the v3.15.5 text of projects/spades/gap_closer.{cpp,hpp}
+(GapCloserPairedIndexFiller::{PrepareTipMap, ProcessPairedRead}, GapCloser::{ProcessPair, HandleSimpleCase, CloseShortGaps}), projects/spades/pipeline.cpp
+(AddSimplificationStages: early_gapcloser before RawSimplification / before Simplification, late_gapcloser after Simplification), stages/construction.cpp
+(early tip clipper only with !gap_closer_enable), stages/simplification.cpp (RawSimplification = InitialCleaning, Simplification = SimplifyGraph + CompressAllVertices),
+modules/alignment/{sequence_mapper,sequence_mapper_notifier}.hpp|cpp (BasicSequenceMapper over the tip-area index, paired read mapping),
+assembly_graph/index/{edge_position_index,edge_info_updater}.hpp (canonical (k+1)-mer index, conjugate lookup), paired_info/{paired_info,paired_info_buffer,
+concurrent_pair_info_buffer}.hpp (symmetric storage with conjugate views, self-conjugate pairs counted twice, sorted inner map), io/reads/orientation.hpp (GetRCFlags),
+configs/debruijn/config.info (gap_closer block, gap_closer_enable, avoid_rc_connections). Declared deviations: the order of the tip map when an edge lies in the area of
+two tips (the reference merges OpenMP thread maps) is the ascending edge id, the index of a palindromic (k+1)-mer lying on two edges keeps the lowest edge id.
+
 `python3 spades_oracle.py gen <seed> <n> <out.jsonl>` writes one row per case.
 """
 import json
 import math
+import os
 import random
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import spades_edgeid_oracle as eo  # XXH3-64 and the verified k-mer index order (F1160)
+
+# Numbering of the initial edges: 'index' = spades-core 3.15.5 (the k-mer index order, the larger strand first, id 2*i, ReclaimingIdDistributor, F1160-F1169);
+# 'sorted' = the numbering of the earlier port (pairs by sorted sequence, the smaller strand first, ids counting up), kept to regenerate the old corpora.
+EDGE_ORDER = [os.environ.get('SPADES_EDGE_ORDER', 'index')]      # env SPADES_EDGE_ORDER=sorted regenerates the earlier corpora
+SEGMENTS = [int(os.environ.get('SPADES_SEGMENTS', '10'))]                  # 10 * threads of the k-mer index (spades.py -t 1)
 
 COMP = str.maketrans('ACGT', 'TGCA')
 FLANK_RANGE = 55                # flanking_range of config.info
@@ -136,6 +161,8 @@ class Graph:
         self.k = k
         self.E = {}
         self.nid = 0
+        self.free = None        # ReclaimingIdDistributor free map (index numbering only)
+        self.last_alloc = 0
         self.out = {}
         self.inc = {}
         self.queues = []
@@ -200,19 +227,46 @@ class Graph:
         self.out.setdefault(d['s'], set()).add(e)
         self.inc.setdefault(d['e'], set()).add(e)
 
+    def _alloc(self):
+        # ReclaimingIdDistributor::allocate: first free slot at or after the last allocated one, else the first free slot, else the map doubles
+        f = self.free
+        n = next((i for i in range(min(self.last_alloc, len(f)), len(f)) if f[i]), None)
+        if n is None:
+            n = next((i for i in range(len(f)) if f[i]), None)
+        if n is None:
+            n = len(f)
+            f.extend([True] * len(f))
+        self.last_alloc = n
+        f[n] = False
+        return n
+
+    def clear_state(self):
+        # Graph::clear_state() = ReclaimingIdDistributor::clear_state(): last_allocated_ = 0, called by GraphPack::PrepareForStage at the start of every pipeline stage (R20a, F1403)
+        self.last_alloc = 0
+
+    def init_ids(self, pairs):
+        self.free = [True] * max(1, int(2.01 * pairs))
+        for e in self.E:
+            while e >= len(self.free):
+                self.free.append(True)
+            self.free[e] = False
+        self.last_alloc = 0
+
     def _unlink(self, e):
         d = self.E.pop(e)
+        if self.free is not None:
+            self.free[e] = True
         self.out[d['s']].discard(e)
         self.inc[d['e']].discard(e)
 
     def add_pair(self, vs, ve, seq, raw, fa=0, fb=0):
-        a = self.nid
+        a = self.nid if self.free is None else self._alloc()
         if seq == rc(seq):
             self.nid += 1
             self.E[a] = dict(s=vs, e=ve, seq=seq, raw=raw, conj=a, fl=fa)
             self._link(a)
         else:
-            b = a + 1
+            b = a + 1 if self.free is None else self._alloc()
             self.nid += 2
             self.E[a] = dict(s=vs, e=ve, seq=seq, raw=raw, conj=b, fl=fa)
             self.E[b] = dict(s=rc(ve), e=rc(vs), seq=rc(seq), raw=raw, conj=a, fl=fb)
@@ -254,13 +308,25 @@ class Graph:
             return False
         return True
 
+    def correct_merge_path(self, path):     # ObservableGraph::CorrectMergePath: a path with a self-conjugate edge is completed symmetrically
+        for i in range(len(path)):
+            if self.conj(path[i]) != path[i]:
+                continue
+            if i < len(path) - 1 - i:
+                result = [self.conj(path[len(path) - 1 - j]) for j in range(len(path))]
+                i = len(path) - 1 - i
+            else:
+                result = list(path)
+            size = 2 * i + 1
+            for j in range(len(result), size):
+                result.append(self.conj(result[size - 1 - j]))
+            return result
+        return path
+
     def compress(self, v):
         if not self.can_compress(v):
             return
-        e1, e2 = self.ins(v)[0], self.outs(v)[0]
-        if self.conj(e1) == e1 or self.conj(e2) == e2 or self.conj(e1) == e2:
-            return
-        self.merge(e1, e2)
+        self.merge_path(self.correct_merge_path([self.ins(v)[0], self.outs(v)[0]]))
 
     def flank_cov(self, e):                 # FlankingCoverage::CoverageOfStart
         return self.E[e]['fl'] / min(self.length(e), FLANK_RANGE)
@@ -277,17 +343,55 @@ class Graph:
                 break
         return acc
 
-    def merge(self, e1, e2):
+    def merge_path(self, path):             # MergePath: EdgesToDelete keeps one edge of every conjugate pair
         k = self.k
-        d1, d2 = self.E[e1], self.E[e2]
-        fa = self.merge_flank([e1, e2])
-        fb = self.merge_flank([self.conj(e2), self.conj(e1)])
-        n = self.add_pair(d1['s'], d2['e'], d1['seq'] + d2['seq'][k:], d1['raw'] + d2['raw'], fa, fb)
-        self.fire_delete(e1)
-        self.fire_delete(e2)
+        d = [self.E[e] for e in path]
+        fa = self.merge_flank(path)
+        fb = self.merge_flank([self.conj(e) for e in reversed(path)])
+        seq = d[0]['seq'] + ''.join(x['seq'][k:] for x in d[1:])
+        n = self.add_pair(d[0]['s'], d[-1]['e'], seq, sum(x['raw'] for x in d), fa, fb)
+        to_delete = [path[0]]
+        for e in path[1:]:
+            if self.conj(e) not in to_delete:
+                to_delete.append(e)
+        for e in to_delete:
+            self.fire_delete(e)
         self.fire_add(n)
-        self.unlink_pair(e1)
-        self.unlink_pair(e2)
+        for e in to_delete:
+            self.unlink_pair(e)
+
+    def compress_all(self):
+        """omnigraph::CompressAllVertices (CompressingProcessor over the canonical vertices): the longest unique-way path through the vertex is merged by one MergePath
+        (Compressor::CompressWithoutChecks); vertices in ascending string order (the reference: its vertex ids)."""
+        for v in sorted(set(list(self.out) + list(self.inc))):
+            if v > rc(v) or not self.can_compress(v):
+                continue
+            e = self.outs(v)[0]
+            start = e
+
+            def unique_way(u):
+                return len(self.outs(u)) == 1 and len(self.ins(u)) == 1
+            while True:                                     # GoUniqueWayBackward
+                u = self.st(e)
+                if not unique_way(u):
+                    break
+                e = self.ins(u)[0]
+                if e == start or self.related(self.st(e), self.en(e)):
+                    break
+            path = []
+            start = e
+            while True:
+                path.append(e)
+                u = self.en(e)                              # GoUniqueWayForward
+                if not unique_way(u):
+                    break
+                e = self.outs(u)[0]
+                if e == start or self.related(self.st(e), self.en(e)):
+                    break
+            self.merge_path(self.correct_merge_path(path))
+
+    def merge(self, e1, e2):
+        self.merge_path([e1, e2])
 
     def remove_isolated_or_compress(self, v):
         if not self.out.get(v) and not self.inc.get(v):
@@ -405,6 +509,8 @@ def early_tip_clip(cnt, k, bound):
         add(w)
         add(rc(w))
     verts = sorted(set(min(v, rc(v)) for v in list(outm) + list(inm)))
+    if EDGE_ORDER[0] == 'index':
+        verts.sort(key=lambda v: eo.key(v, SEGMENTS[0]))      # the early tip clipper iterates the k-mer index (F1164)
 
     def o(v): return outm.get(v, set())
     def i_(v): return inm.get(v, set())
@@ -477,6 +583,8 @@ def build_graph(k, counts, trusted, early=None):
 
     def c_of(w): return cnt[min(w, rc(w))]
     raw_edges = {}          # seq -> (vs, ve, raw)
+    start_seq = {}          # (first k-mer, next nucleotide) -> sequence of the path
+    loops = []              # perfect loops: (index key of the start k-mer, larger strand)
     visited = set()
     for v in sorted(verts):
         if not is_node(v):
@@ -495,6 +603,7 @@ def build_graph(k, counts, trusted, early=None):
                 cl.append(c_of(cur + n2[-1]))
                 cur = n2
             raw_edges[seq] = (v, cur, raw, cl)
+            start_seq[(v, nxt[-1])] = seq
     skipped_cycle = False
     for v in sorted(verts):
         for nxt in sorted(outs.get(v, ())):
@@ -519,6 +628,8 @@ def build_graph(k, counts, trusted, early=None):
                     visited.add(a)
                 continue
             start = min(min(cyc), min(others))
+            if EDGE_ORDER[0] == 'index':      # CollectLoops cuts the loop at the first of its canonical k-mers in index order
+                start = min((x for x in cyc + list(others) if x <= rc(x)), key=lambda x: eo.key(x, SEGMENTS[0]))
             if start in cyc:
                 first, ring = start, cyc
             else:
@@ -537,6 +648,7 @@ def build_graph(k, counts, trusted, early=None):
                 cl.append(c_of(rot[i] + nxk[-1]))
             raw_edges[seq] = (first, first, raw, cl)
             raw_edges[rc(seq)] = (rc(first), rc(first), raw, cl[::-1])
+            loops.append((eo.key(start, SEGMENTS[0]), max(seq, rc(seq))))
             for a in arcs:
                 visited.add(a)
             for i in range(len(rot)):
@@ -547,6 +659,31 @@ def build_graph(k, counts, trusted, early=None):
                 visited.add((rrot[(i + 1) % len(rrot)], rrot[i]))
     g = Graph(k)
     done = set()
+    if EDGE_ORDER[0] == 'index':
+        # UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order; the outgoing edges of the stored k-mer, then those of its reverse
+        # complement; a path is kept when !(s < !s) (the larger strand); then the perfect loops in index order. Edge i has id 2*i (its conjugate 2*i + 1).
+        junc = sorted((v for v in verts if is_node(v) and v <= rc(v)), key=lambda v: eo.key(v, SEGMENTS[0]))
+        order = []
+        for kh in junc:
+            for x in ([kh] if kh == rc(kh) else [kh, rc(kh)]):
+                for nxt in sorted(outs.get(x, ())):
+                    sq = start_seq[(x, nxt[-1])]
+                    if sq < rc(sq):
+                        continue
+                    order.append(sq)
+        order += [sq for _, sq in sorted(loops, key=lambda t: t[0])]
+        for i, sq in enumerate(order):
+            if sq in done:
+                continue
+            done.add(sq)
+            done.add(rc(sq))
+            vs2, ve2, raw2, cl2 = raw_edges[sq]
+            cl3 = raw_edges[rc(sq)][3]
+            g.nid = 2 * i
+            g.add_pair(vs2, ve2, sq, raw2, sum(cl2[:FLANK_RANGE]), sum(cl3[:FLANK_RANGE]))
+        g.nid = 2 * len(order)
+        g.init_ids(len(order))
+        return g, skipped_cycle
     for seq in sorted(raw_edges):
         if seq in done:
             continue
@@ -820,6 +957,8 @@ class BulgeRemover(PAlgo):
         return ge(ident, self.min_identity)
 
     def glue(self, e, path):
+        """BulgeGluer::InnerProcessBulge on the real graph operations (R20a, F1403): per path edge SplitEdge (both pieces allocated, then the split edge freed) and GlueEdges
+        (the glued edge allocated, then the piece and the path edge freed)."""
         g = self.g
         start, end = g.st(e), g.en(e)
         up = sum(g.length(x) for x in path)
@@ -831,41 +970,18 @@ class BulgeRemover(PAlgo):
             return (2 * p * low + up) // (2 * up)
         prefix = 0
         prev = 0
-        rem_raw, rem_len = g.E[e]['raw'], low
-        rem_fs, rem_fe = g.E[e]['fl'], g.E[g.conj(e)]['fl']
-        rem_seq = g.E[e]['seq']
-        self_conj = g.conj(e) == e
-        pending_glue = []
+        to_split = e
         for x in path:
             prefix += g.length(x)
             p = pos(prefix)
             if p > prev:
                 part = p - prev
-                if part != rem_len:
-                    avg = rem_raw / rem_len
-                    r1 = max(1, sround(avg * part))
-                    r2 = max(1, sround(avg * (rem_len - part)))
-                    nn = rem_len
-                    fs1 = sround(rem_fs / min(nn, FLANK_RANGE) * min(part, FLANK_RANGE))
-                    fe1 = sround(avg * min(part, FLANK_RANGE))
-                    fs2 = sround(avg * min(nn - part, FLANK_RANGE))
-                    fe2 = sround(rem_fe / min(nn, FLANK_RANGE) * min(nn - part, FLANK_RANGE))
-                    pending_glue.append((x, r1, fs1, fe1, rem_seq[:part + g.k]))
-                    rem_seq = rem_seq[part:]
-                    rem_raw, rem_len, rem_fs, rem_fe = r2, rem_len - part, fs2, fe2
-                else:
-                    pending_glue.append((x, rem_raw, rem_fs, rem_fe, rem_seq))
-                    rem_raw, rem_len = 0, 0
+                piece = to_split
+                if part != g.length(to_split):
+                    piece, to_split = g.split_edge(to_split, part)
+                glue_edges(g, piece, x)
             prev = p
         assert prev == low
-        g.delete_now(e)
-        for x, r, fs, fe, part_seq in pending_glue:   # GlueEdges: new edge added, old announced deleted, new announced added, old removed
-            d = g.E[x]
-            g.handle_glue(part_seq, d['seq'], self_conj)
-            n = g.add_pair(d['s'], d['e'], d['seq'], d['raw'] + r, d['fl'] + fs, g.E[g.conj(x)]['fl'] + fe)
-            g.fire_delete(x)
-            g.fire_add(n)
-            g.unlink_pair(x)
         if not g.related(start, end):
             g.compress(start)
         g.compress(end)
@@ -1676,8 +1792,7 @@ def max_flow_ec_remove(g, max_length, uniq, plaus):
         if unused:
             STATS['MaxFlow'] = STATS.get('MaxFlow', 0) + 1
         delete_component(g, sorted(unused), alter=False)
-    for v in sorted(set(list(g.out) + list(g.inc))):
-        g.compress(v)
+    g.compress_all()
 
 
 # ------------------------------------------------------------------ rcc (relative_coverage_remover.hpp)
@@ -2363,7 +2478,8 @@ def looped(fn, min_it, max_it, all_primary, first_primary):
         i += 1
 
 
-def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
+def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt, gcp=None):
+    """gcp = (pairs, gap closer options) when a paired-end library exists and gap_closer_enable is true."""
     cfg = cfg0
     track = []
 
@@ -2376,15 +2492,25 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
             a.detach()
         track.clear()
     initial = cfg['init_clean'] and not (cfg['init_early_only'] and main_iter) and (cfg['init_activation'] < 0 or mean_cov >= cfg['init_activation'])
+    if gcp and gcp[1]['beforeRaw']:
+        g.clear_state()
+        gap_close(g, gcp[0], gcp[1])                        # early_gapcloser, before RawSimplification
+    g.clear_state()                                         # RawSimplification stage
     if cfg['init_clean']:
         T(OneShot(g, lambda e: g.conj(e) == e and g.length(e) <= k + 100 and le(g.cov(e), 1.0))).run(True)
         if initial:
-            T(TipClipper(g, [(max_tip_length(rl, k, 3.5), ec_bound, None)])).run(True)
-            T(ECRemover(g, k + 10, 2.0, False)).run(True)
+            if cfg['init_tc']:
+                T(TipClipper(g, [(max_tip_length(rl, k, 3.5), ec_bound, None)])).run(True)
+            if cfg['init_ec']:
+                T(ECRemover(g, k + 10, 2.0, False)).run(True)
             if cfg['init_ier']:
                 ml = max(rl, 0)
                 T(OneShot(g, lambda e: is_isolated(g, e) and (g.length(e) <= ml or (g.length(e) <= 0 and le(g.cov(e), 0))))).run(True)
     detach_all()
+    if gcp and gcp[1]['beforeSimplify']:
+        g.clear_state()
+        gap_close(g, gcp[0], gcp[1])                        # early_gapcloser, between RawSimplification and Simplification
+    g.clear_state()                                         # Simplification stage
 
     def mk_br():
         cfg = dict(cfg0, br_min_identity=opt.get('minIdentity', 0.0))
@@ -2402,9 +2528,12 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
     for i in range(10):
         composite(i == 0, (i + 1) / 10.0)
     looped(composite, 1, 10, False, True)
-    for v in sorted(set(list(g.out) + list(g.inc))):
-        g.compress(v)
+    g.compress_all()
     detach_all()
+    if gcp and gcp[1]['afterSimplify']:
+        g.clear_state()
+        gap_close(g, gcp[0], gcp[1])                        # late_gapcloser, after Simplification
+    g.clear_state()                                         # SimplificationCleanup stage
     # PostSimplification
     rce = [T(RelativeEC(g, opt['rcecMaxLength'], opt['rcecRatio']))] if opt['rcec'] else []
     topo = opt.get('topology') if main_iter else None
@@ -2608,12 +2737,15 @@ def mismatch_correction(g, reads, rel=2.0):
 
 DEFAULT_CFG = dict(br_len_coeff=3.0, br_add=100, br_max_cov=1000.0, br_rel=1.1, br_delta=3,
                    br_rel_delta=0.1, br_max_edges=1000, br_dij=3000,
-                   init_clean=True, init_early_only=False, init_activation=10.0, init_ier=True)
-CAREFUL_CFG = dict(DEFAULT_CFG, br_rel=0.5, init_early_only=True, init_activation=-1.0, init_ier=False)
+                   init_clean=True, init_early_only=False, init_activation=10.0, init_ier=True, init_tc=True, init_ec=True)
+CAREFUL_CFG = dict(DEFAULT_CFG, br_rel=0.5, init_early_only=True, init_activation=-1.0, init_ier=False, init_tc=False, init_ec=False)   # careful_mode.info: tip_condition "" / ec_condition "" (R16-WP10, F1391)
 DEFAULT_OPT = dict(correctMismatches=False, parallel=True, bufSize=10000, bufCovDiff=2.0, bufCovRelDiff=0.2, smallBuf=1000, disruptSc=True, maxRepeat=8000,
                    useCovThr=False, covThr=10.0, rcec=False, rcecMaxLength=30, rcecRatio=0.5, earlyTc=False, earlyTcBound=None, minIdentity=0.0,
                    hec=False, hecUniqueness=1500, hecUnreliability=4.0, hecRelative=5.0,
                    finalBr=False, subspeciesBr=False, lcer=False, lcerThreshold=0.0)
+
+
+DEFAULT_GC = dict(enabled=True, minInt=10, weight=2.0, maxDist=5000, avoidRc=True, beforeRaw=True, beforeSimplify=False, afterSimplify=True)
 
 
 def count_kp1(reads, k):
@@ -2648,9 +2780,158 @@ def model_bounds(fit_fn, cnt, opt, k, rl, arl):
     return r['ecBound'], r['estimatedMean'], trusted
 
 
-def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit_fn=None):
+
+# ------------------------------------------------------------------ R9-WP3: GapCloser (projects/spades/gap_closer.cpp)
+class TipIndex:
+    """EdgeIndex<Graph> refilled with the tip-area edges: only the minimal (k+1)-mers are stored with (edge, offset); a lookup of the other strand returns the conjugate entry."""
+    def __init__(self, g, edges, k1):
+        self.g, self.k1, self.d = g, k1, {}
+        for e in edges:
+            sq = g.E[e]['seq']
+            for off in range(len(sq) - k1 + 1):
+                km = sq[off:off + k1]
+                if km <= rc(km):
+                    self.d.setdefault(km, (e, off))
+
+    def __contains__(self, km):
+        return min(km, rc(km)) in self.d
+
+    def __getitem__(self, km):
+        e, off = self.d[min(km, rc(km))]
+        if km <= rc(km):
+            return (e, off)
+        return (self.g.conj(e), self.g.length(e) - off - 1)
+
+
+class PairedInfoIndex:
+    """PairedIndex over PairedBuffer: pair (e1, e2) and its conjugate pair (conj e2, conj e1) share one histogram; Get(e) lists the second edges in ascending id order."""
+    def __init__(self, g):
+        self.g, self.store = g, {}
+
+    def conj_pair(self, a, b):
+        return (self.g.conj(b), self.g.conj(a))
+
+    def add_raw(self, e1, e2, w=1.0):
+        sp = (e1, e2)
+        cp = self.conj_pair(e1, e2)
+        ip = min(sp, cp)                                    # the filler adds the smaller of the pair and its conjugate
+        mn, mx = (ip, self.conj_pair(*ip)) if ip < self.conj_pair(*ip) else (self.conj_pair(*ip), ip)
+        selfconj = ip[0] == self.g.conj(ip[1])
+        h = self.store.setdefault(mn[0], {}).get(mn[1])
+        if h is None:
+            h = self.store[mn[0]][mn[1]] = [0.0]
+            if not selfconj:
+                self.store.setdefault(mx[0], {})[mx[1]] = h
+        h[0] += w * (2 if selfconj else 1)
+
+    def get(self, e):
+        return [(e2, self.store[e][e2][0]) for e2 in sorted(self.store.get(e, {}))]
+
+
+def prepare_tip_map(g, max_dist):
+    m = {}
+    for edge in sorted(g.E):
+        if g.out.get(g.en(edge)):                           # !IsDeadEnd(EdgeEnd(edge))
+            continue
+        m.setdefault(edge, edge)
+        stack = [(edge, 0)]
+        while stack:
+            cur, dist = stack.pop()
+            start = g.st(cur)
+            dist += g.length(cur)
+            if len(g.out.get(start, ())) != 1 or dist > max_dist:
+                continue
+            for e in g.ins(start):
+                m.setdefault(e, edge)
+                stack.append((e, dist))
+    return m
+
+
+def gap_process_pair(g, first, second, gc):
+    """GapCloser::ProcessPair with hamming_dist_bound 0 (HandlePositiveHammingDistanceCase is unreachable: every candidate overlap with a mismatch is skipped)."""
+    k, mi = g.k, gc['minInt']
+    if gc['avoidRc'] and (first == g.conj(second) or first == second):
+        return False
+    s1, s2 = g.E[first]['seq'], g.E[second]['seq']
+    for gap in range(1, k - mi + 1):
+        ov = k - gap
+        a, b = (s1[len(s1) - ov:] if ov else ''), s2[:ov]
+        if sum(1 for x, y in zip(a, b) if x != y) > 0:      # LimitedHammingDistance(.., bound 0) > bound
+            continue
+        counts = {c: a.count(c) for c in 'ACGT'}
+        curm = max(counts.values())
+        den = (k - mi - 1) & 0xFFFFFFFFFFFFFFFF             # size_t arithmetic of `k_ - min_intersection_ - 1`
+        ratio = 0.8 + 0.2 * (gap - 1) / den if den else float('nan')
+        if gr(float(curm), ratio * ov):                     # low-complexity overlap: give up on this pair
+            return False
+        assert ov != k
+        new_seq = s1[len(s1) - k:] + s2[ov:k]
+        n = g.add_pair(g.en(first), g.st(second), new_seq, 0)
+        g.fire_add(n)
+        return True
+    return False
+
+
+class Libs(list):
+    """Several paired-end libraries (R10-WP13): GapClosing::run loops over the PairedEnd libraries, clearing the tip paired index per library (StartProcessLibrary) and closing the gaps
+    after each one. Each element is a list of (mate1, mate2) pairs on one strand."""
+
+
+def gap_close(g, pairs, gc):
+    """GapClosing::run: pairs = [(mate1, mate2)] already on one strand for one paired-end library, or Libs([...]) for several (the stage runs once per library, in order)."""
+    if isinstance(pairs, Libs):
+        return sum(gap_close(g, lib, gc) for lib in pairs)
+    k1 = g.k + 1
+    tips = prepare_tip_map(g, gc['maxDist'])
+    if not tips:
+        return 0
+    edges = []
+    for e in sorted(tips):
+        edges.append(e)
+        if g.conj(e) not in tips:
+            edges.append(g.conj(e))
+    index = TipIndex(g, edges, k1)
+    pii = PairedInfoIndex(g)
+    for r1, r2 in pairs:
+        p1, p2 = map_read(g, r1, k1, index), map_read(g, r2, k1, index)
+        for a in p1:
+            if a[0] not in tips:
+                continue
+            for b in p2:
+                it = tips.get(g.conj(b[0]))
+                if it is None:
+                    continue
+                pii.add_raw(tips[a[0]], g.conj(it))
+    assert gc['minInt'] < g.k, 'VERIFY(min_intersection_ < g_.k())'
+    filled = 0
+    cur = -1
+    while True:                                             # SmartEdgeIterator: ascending ids, added edges are visited too
+        nxt = [e for e in g.E if e > cur]
+        if not nxt:
+            break
+        first = cur = min(nxt)
+        for second, w in pii.get(first):
+            if first == second:
+                continue
+            if g.out.get(g.en(first)) or g.inc.get(g.st(second)):
+                continue
+            if w < gc['weight'] and gc['weight'] - w > EPS:  # math::ls(point.weight, weight_threshold)
+                continue
+            if gap_process_pair(g, first, second, gc):
+                filled += 1
+                break
+    g.compress_all()
+    STATS['gapclose'] = STATS.get('gapclose', 0) + filled
+    return filled
+
+
+LAST_GRAPH = [None]                                       # the graph of the last k after the whole pipeline (R10-WP13: the input of the PairInfoCount transcription)
+
+
+def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit_fn=None, pairs=None, driver=False):
+    """driver=True: the per-k substitutions of spades.py (spades_iteration_stage.py, R10-WP13 F920): gap_closer_enable only for the last k or k >= 55, correct_mismatches only for the last k."""
     cfg = CAREFUL_CFG if careful else DEFAULT_CFG
-    opt = opt or DEFAULT_OPT
+    opt = dict(DEFAULT_OPT, **opt) if opt else DEFAULT_OPT           # rows of the earlier corpora store a subset of the keys
     rl = max((len(r) for r in reads), default=0)
     arl = sum(len(r) for r in reads) / len(reads) if reads else 0.0
     contigs = []
@@ -2664,15 +2945,22 @@ def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit
                 eb = m_eb
             if mean_cov is None:
                 mc = m_mc
+        gcp = None
+        last = idx == len(ks) - 1
+        # gap_closer_enable of this k decides the early tip clipper with or without a paired library (construction.cpp: early_tc.enable && !gap_closer_enable, F1221)
+        gc_k = opt.get('gc', DEFAULT_GC)['enabled'] and (not driver or last or k >= 55)
+        if pairs is not None and gc_k:
+            gcp = (pairs, opt.get('gc', DEFAULT_GC))
         early = None
-        if opt.get('earlyTc'):
+        if opt.get('earlyTc') and not gc_k:
             early = opt['earlyTcBound'] if opt.get('earlyTcBound') is not None else rl - k
         g, sk = build_graph(k, counts, contigs, early)
         skipped |= sk
-        simplify(g, k, rl, idx == len(ks) - 1, eb, mc, tr, cfg, opt)
-        if opt.get('correctMismatches'):
+        simplify(g, k, rl, idx == len(ks) - 1, eb, mc, tr, cfg, opt, gcp)
+        if opt.get('correctMismatches') and (not driver or last):
             STATS['mismatch'] = STATS.get('mismatch', 0) + mismatch_correction(g, reads)
         contigs = sorted(g.E[e]['seq'] for e in g.E if e <= g.conj(e))
+        LAST_GRAPH[0] = g
     return sorted(min(c, rc(c)) for c in contigs), skipped
 
 
@@ -2691,6 +2979,18 @@ def n50(cs):
 def palin(rng, h):
     half = ''.join(rng.choice('ACGT') for _ in range(h))
     return half + rc(half)
+
+
+REUSE = [None]    # regen: an iterator over the rows of an earlier corpus; gen / gen_r7 / gen_r9 then recompute every expected value for exactly these cases
+
+
+def reused_case(with_lib=False):
+    row = next(REUSE[0])
+    opt = dict(row.get('options', {}))
+    if opt.get('earlyTc') and 'gc' not in opt and not with_lib:
+        opt['gc'] = dict(DEFAULT_GC, enabled=False)          # the early tip clipper is built only with gap_closer_enable false (construction.cpp, F1221)
+    t = (row.get('genome', ''), row['reads'], row['ks'], row['ecBound'], row['meanCoverage'], row['careful'], opt)
+    return t + (row['library'], row['kind']) if with_lib else t
 
 
 def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_mode=False, ctc_mode=False):
@@ -2830,6 +3130,8 @@ def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_
         opt['rcecRatio'] = rng.choice([0.5, 1.0, 2.0, 4.0])
         opt['earlyTc'] = rng.random() < 0.6
         opt['earlyTcBound'] = rng.choice([None, None, 3, 8, 20])
+        if opt['earlyTc']:
+            opt['gc'] = dict(DEFAULT_GC, enabled=False)       # the early tip clipper is built only with gap_closer_enable false (construction.cpp)
         opt['minIdentity'] = rng.choice([0.0, 0.0, 0.9, 0.99, 0.999])
         opt['finalBr'] = rng.random() < 0.4
         opt['subspeciesBr'] = rng.random() < 0.3
@@ -2991,12 +3293,16 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
     while len(rows) < total:
         big = len(rows) >= n
         VERIFY_FAIL[0] = False
-        genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec, mm, topo or red_mode, red_mode, ctc_mode)
-        if big:
-            opt = dict(DEFAULT_OPT)
+        if REUSE[0] is not None:
+            genome, reads, ks, ecb, mean, careful, opt = reused_case()
+        else:
+            genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec, mm, topo or red_mode, red_mode, ctc_mode)
+            if big:
+                opt = dict(DEFAULT_OPT)
         STATS.clear()
         exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit)
         if sk or VERIFY_FAIL[0]:
+            assert REUSE[0] is None, 'regen: the case was accepted once and is now skipped'
             continue
         for kk, vv in STATS.items():
             FIRED[kk] = FIRED.get(kk, 0) + (1 if vv else 0)
@@ -3005,6 +3311,10 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
         if topo or red_mode or ctc_mode:
             off = dict(opt, topology=None, finalTc='', deadEnd='', red=None, ctc=None)
             extra['expectedNoTopology'] = spades(reads, ks, ecb, mean, careful, off, cm.fit)[0]
+        if red_mode:
+            extra['expectedNoRed'] = spades(reads, ks, ecb, mean, careful, dict(opt, red=None), cm.fit)[0]
+        if ctc_mode:
+            extra['expectedNoCtc'] = spades(reads, ks, ecb, mean, careful, dict(opt, ctc=None), cm.fit)[0]
         if mm:
             off = dict(opt, correctMismatches=False)
             extra['expectedNoMm'] = spades(reads, ks, ecb, mean, careful, off, cm.fit)[0]
@@ -3031,17 +3341,19 @@ def gen_r7(seed, n, out, kind):
     keep = random.Random(seed + 7)
     rows = []
     while len(rows) < n:
-        genome, reads, ks, ecb, mean, careful, opt = sim_case_r7(rng, kind)
+        genome, reads, ks, ecb, mean, careful, opt = reused_case() if REUSE[0] is not None else sim_case_r7(rng, kind)
         VERIFY_FAIL[0] = False
         STATS.clear()
         try:
             exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit)
         except (AssertionError, ZeroDivisionError):
+            assert REUSE[0] is None, 'regen: the case was accepted once and now fails'
             continue
         if sk or VERIFY_FAIL[0]:
+            assert REUSE[0] is None, 'regen: the case was accepted once and is now skipped'
             continue
         fires = {k: STATS.get(v, 0) for k, v in R7_KEYS.items()}
-        if not fires[kind] and keep.random() >= (0.2 if kind == 'rcc' else 0.35):
+        if REUSE[0] is None and not fires[kind] and keep.random() >= (0.2 if kind == 'rcc' else 0.35):
             continue
         extra = {}
         for kd in R7_KEYS:
@@ -3062,8 +3374,208 @@ def gen_r7(seed, n, out, kind):
           'multi-k', sum(len(r['ks']) > 1 for r in rows), 'careful', sum(r['careful'] for r in rows))
 
 
+def sim_case_paired(rng, kind):
+    """R9-WP3 cases (GapCloser): a genome of 1-3 coverage holes (segments overlapping by ov < k bases, so every junction is two dead-end tips), paired reads whose mates
+    straddle the holes (0-10 spanning pairs per hole against weight_threshold), in-segment pairs and noise pairs. kind: 'span' (random overlaps), 'lowc' (homopolymer
+    overlap: the complexity check), 'palin' (palindromic overlap with a mis-declared orientation: tip and its own conjugate, avoid_rc_connections), 'ff' (library orientations)."""
+    ks = rng.choice([[13], [15], [17], [21], [11], [11, 17], [13, 19], [15, 21], [17, 25], [15]])
+    rl = rng.choice([36, 40, 50])
+    ks = [k for k in ks if k + 6 < rl] or [13]
+    basek = rng.choice(ks)
+    orient = 'fr'
+    declared = 'fr'
+    if kind == 'ff':
+        orient = rng.choice(['fr', 'rf', 'ff', 'rr'])
+        declared = orient
+    if kind == 'palin':
+        declared = 'ff'                      # FR reads declared as the same strand: the second mate maps onto the conjugate of the tip
+    opt = dict(DEFAULT_OPT)
+    opt['parallel'] = rng.random() < 0.7
+    opt['correctMismatches'] = rng.random() < 0.2
+    opt['smallBuf'] = rng.choice([1, 3, 1000])
+    mi = rng.choice([10, 10, 10, 8, 5, 3, 0])
+    mi = min(mi, min(ks) - 1)
+    gc = dict(DEFAULT_GC, minInt=mi, weight=rng.choice([2.0, 2.0, 2.0, 1.0, 3.0, 5.0, 0.0]), maxDist=rng.choice([5000, 5000, 5000, 60, 10, 200]),
+              avoidRc=rng.random() < 0.8 if kind != 'palin' else rng.random() < 0.3)
+    pos = rng.choice([(True, False, True)] * 6 + [(False, False, True)] * 2 + [(True, False, False)] * 2 + [(False, True, True)] * 3 + [(False, True, False)] + [(False, False, False)])
+    gc['beforeRaw'], gc['beforeSimplify'], gc['afterSimplify'] = pos
+    if rng.random() < 0.05:
+        gc['enabled'] = False
+    opt['gc'] = gc
+    if rng.random() < 0.1:
+        opt['earlyTc'] = True
+    cov = rng.choice([20, 30, 40])
+    err = rng.choice([0.0, 0.0, 0.004, 0.01])
+    ng = rng.choice([1, 1, 2, 3])
+    segs = []
+    genome = ''
+    a = 0
+    ovs = []
+    for i in range(ng + 1):
+        ln = rng.randint(100, 170)
+        if i == 0:
+            genome = ''.join(rng.choice('ACGT') for _ in range(ln))
+            segs.append((0, ln))
+        else:
+            hi = min(basek - 1, 40)
+            lo = max(1, mi - 2)
+            ov = rng.randint(lo, hi) if rng.random() < 0.85 else rng.randint(1, hi)
+            if kind == 'palin' and i == 1:
+                ov = rng.choice([x for x in range(max(2, mi), basek) if x % 2 == 0] or [basek - 1 if (basek - 1) % 2 == 0 else basek - 2])
+            b = segs[-1][1]
+            c = b - ov
+            tail = genome[c:b]
+            if kind == 'lowc' and i == 1:
+                tail = rng.choice('ACGT') * ov
+            elif kind == 'palin' and i == 1:
+                half = ''.join(rng.choice('ACGT') for _ in range(ov // 2))
+                tail = half + rc(half)
+            genome = genome[:c] + tail + ''.join(rng.choice('ACGT') for _ in range(ln))
+            segs[-1] = (segs[-1][0], b)
+            segs.append((c, len(genome)))
+            ovs.append(ov)
+    # the tail of the previous segment must equal the head of the next one: rewrite the genome part c..b with `tail` (done above: genome[:c] + tail ...) and keep the previous segment's tail consistent
+    segs = [(segs[0][0], segs[0][1])] + segs[1:]
+    # recompute the segment boundaries: segment i ends where the next one starts + ov
+    bounds = []
+    for i in range(len(segs)):
+        st = segs[i][0]
+        en = segs[i + 1][0] + ovs[i] if i + 1 < len(segs) else len(genome)
+        bounds.append((st, en))
+    mean_ins = rng.choice([100, 140, 180])
+    sd_ins = rng.choice([10, 15])
+    def mate_pair(frag_start, frag_end, reverse):
+        frag = genome[frag_start:frag_end]
+        if reverse:
+            frag = rc(frag)
+        m1, m2 = frag[:rl], rc(frag[-rl:])           # FR as sequenced
+        return m1, m2
+    def noisy(r):
+        if not err:
+            return r
+        return ''.join(rng.choice('ACGT'.replace(ch, '')) if rng.random() < err else ch for ch in r)
+    def deliver(m1, m2):
+        # apply the inverse of the orientation of the library to the same-strand mates (m2 is rc'd already by FR); `orient` is the true library orientation
+        # (m1, m2) as sequenced FR: same strand mates = (m1, rc(m2))
+        x, y = m1, rc(m2)
+        rl_, rr_ = {'fr': (False, True), 'rf': (True, False), 'ff': (False, False), 'rr': (True, True)}[orient]
+        return noisy(rc(x) if rl_ else x), noisy(rc(y) if rr_ else y)
+    pairs = []
+    for (st, en) in bounds:
+        ln = en - st
+        npairs = max(2, int(cov * ln / (2 * rl)))
+        for _ in range(npairs):
+            ins = max(rl + 4, min(int(rng.gauss(mean_ins, sd_ins)), ln))
+            if ins > ln:
+                continue
+            f0 = rng.randint(st, en - ins)
+            pairs.append(deliver(*mate_pair(f0, f0 + ins, rng.random() < 0.5)))
+    for gi in range(ng):
+        (s0, e0), (s1, e1) = bounds[gi], bounds[gi + 1]
+        for _ in range(rng.choice([0, 1, 2, 2, 3, 5, 10])):
+            f0 = rng.randint(max(s0, e0 - rl - 50), e0 - rl)
+            f1 = rng.randint(s1 + rl, min(e1, s1 + rl + 50))
+            if f1 - f0 < rl + 2:
+                continue
+            pairs.append(deliver(*mate_pair(f0, f1, rng.random() < 0.5)))
+    for _ in range(rng.choice([0, 0, 3, 8])):
+        x, y = rng.randint(0, len(genome) - rl), rng.randint(0, len(genome) - rl)
+        pairs.append(deliver(genome[x:x + rl], rc(genome[y:y + rl])))
+    rng.shuffle(pairs)
+    reads = [r for pr in pairs for r in pr]
+    lib = dict(orientation=declared, insert=float(mean_ins), sd=float(sd_ins), pairs=None)
+    if rng.random() < 0.2:                        # explicit index pairs, shuffled reads, some single reads
+        order = list(range(len(reads)))
+        rng.shuffle(order)
+        reads2 = [reads[i] for i in order]
+        pos_of = {orig: new for new, orig in enumerate(order)}
+        lib['pairs'] = [[pos_of[2 * i], pos_of[2 * i + 1]] for i in range(len(pairs))]
+        reads = reads2
+    careful = rng.random() < 0.08
+    ecb = rng.choice([0.0, 0.0, 2.0])
+    mean = rng.choice([0.0, float(cov)])
+    return genome, reads, ks, ecb, mean, careful, opt, lib
+
+
+def pairs_from_lib(reads, lib):
+    fl = {'fr': (False, True), 'rf': (True, False), 'ff': (False, False), 'rr': (True, True)}[lib['orientation']]
+    idx = lib['pairs'] if lib['pairs'] is not None else [[i, i + 1] for i in range(0, len(reads) - 1, 2)]
+    return [(rc(reads[a]) if fl[0] else reads[a], rc(reads[b]) if fl[1] else reads[b]) for a, b in idx]
+
+
+def gen_r9(seed, n, out):
+    """R9-WP3 corpus: rows where a gap was closed are always kept, the others with probability 0.3. Every row carries `expected` (paired library), `expectedNoLibrary` (reads only,
+    SPAdes skips the gap closer) and `fires` (gaps closed over all k)."""
+    import spades_covmodel_oracle as cm
+    sys.setrecursionlimit(100000)
+    rng = random.Random(seed)
+    keep = random.Random(seed + 9)
+    rows = []
+    kinds = ['span'] * 6 + ['lowc', 'palin', 'ff', 'ff']
+    while len(rows) < n:
+        if REUSE[0] is not None:
+            genome, reads, ks, ecb, mean, careful, opt, lib, kind = reused_case(True)
+        else:
+            kind = kinds[len(rows) % len(kinds)] if keep.random() < 0.5 else rng.choice(kinds)
+            genome, reads, ks, ecb, mean, careful, opt, lib = sim_case_paired(rng, kind)
+        VERIFY_FAIL[0] = False
+        STATS.clear()
+        pairs = pairs_from_lib(reads, lib)
+        try:
+            exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit, pairs)
+        except (AssertionError, ZeroDivisionError):
+            assert REUSE[0] is None, 'regen: the case was accepted once and now fails'
+            continue
+        if sk or VERIFY_FAIL[0]:
+            assert REUSE[0] is None, 'regen: the case was accepted once and is now skipped'
+            continue
+        fires = STATS.get('gapclose', 0)
+        if REUSE[0] is None and not fires and keep.random() >= 0.3:
+            continue
+        base = spades(reads, ks, ecb, mean, careful, opt, cm.fit, None)[0]
+        # gap_closer_enable false: the library changes nothing and the early tip clipper (if on) runs at every k (F1221)
+        off = spades(reads, ks, ecb, mean, careful, dict(opt, gc=dict(opt['gc'], enabled=False)), cm.fit, pairs)[0]
+        rows.append(dict(id=len(rows), kind=kind, genome=genome, reads=reads, ks=ks, ecBound=ecb, meanCoverage=mean, careful=careful, options=opt, library=lib,
+                         expected=exp, expectedNoLibrary=base, expectedNoGapCloser=off, fires=fires))
+    with open(out, 'w') as f:
+        for r in rows:
+            f.write(json.dumps(r) + '\n')
+    print('rows', len(rows), 'fired', sum(1 for r in rows if r['fires']), 'changes the contigs', sum(1 for r in rows if r['expected'] != r['expectedNoLibrary']),
+          'multi-k', sum(len(r['ks']) > 1 for r in rows), 'careful', sum(r['careful'] for r in rows), 'explicit pairs', sum(1 for r in rows if r['library']['pairs'] is not None),
+          'kinds', {kd: sum(1 for r in rows if r['kind'] == kd) for kd in set(kinds)}, 'fires total', sum(r['fires'] for r in rows))
+
+
 if __name__ == '__main__':
-    if sys.argv[1] == 'gen7':
+    if sys.argv[1] == 'regen':
+        # regen KIND OLD.jsonl[.gz] OUT.jsonl: the same cases (inputs and options of the rows of an earlier corpus), every expected value recomputed with the current oracle
+        # (the numbering of the initial edges: SPADES_EDGE_ORDER = index (default) | sorted). KIND: plain | mm | topo | red | ctc | cbr | rcc | mfec | r9
+        import gzip
+        kind_, old_, out_ = sys.argv[2], sys.argv[3], sys.argv[4]
+        opener = gzip.open if old_.endswith('.gz') else open
+        with opener(old_, 'rt') as fh:
+            old_rows = [json.loads(line) for line in fh]
+        REUSE[0] = iter(old_rows)
+        if kind_ == 'r9':
+            gen_r9(0, len(old_rows), out_)
+        elif kind_ in ('cbr', 'rcc', 'mfec'):
+            gen_r7(0, len(old_rows), out_, kind_)
+        else:
+            gen(0, len(old_rows), out_, 0, False, False, kind_ == 'mm', kind_ == 'topo', kind_ == 'red', kind_ == 'ctc')
+        # keep the layout of the earlier corpus: rows without `genome` (extras, hec) keep their recorded `substrings`, rows without `options` (the R4 corpus) stay without
+        with open(out_) as fh:
+            new_rows = [json.loads(line) for line in fh]
+        with open(out_, 'w') as fh:
+            for nr, orow in zip(new_rows, old_rows):
+                if 'genome' not in orow:
+                    nr.pop('genome', None)
+                    nr['substrings'] = orow['substrings']
+                if 'options' not in orow:
+                    nr.pop('options', None)
+                fh.write(json.dumps(nr) + '\n')
+        sys.exit(0)
+    if sys.argv[1] == 'gen9':
+        gen_r9(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
+    elif sys.argv[1] == 'gen7':
         gen_r7(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5])
     elif sys.argv[1] == 'gen':
         gen(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 0, len(sys.argv) > 6 and sys.argv[6] not in ('mm', 'topo', 'red', 'ctc'), len(sys.argv) > 7, len(sys.argv) > 6 and sys.argv[6] == 'mm', len(sys.argv) > 6 and sys.argv[6] == 'topo', len(sys.argv) > 6 and sys.argv[6] == 'red', len(sys.argv) > 6 and sys.argv[6] == 'ctc')

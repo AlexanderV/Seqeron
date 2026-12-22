@@ -352,6 +352,34 @@ public static class SequenceExtensions
         return true;
     }
 
+    /// <summary>
+    /// Strict A/C/G/T complement for assembler graph code (the reference programs complement exactly four letters):
+    /// A↔T, C↔G through <see cref="GetComplementBase(char)"/>; every other character becomes
+    /// <paramref name="nonAcgt"/>, or stays unchanged when <paramref name="nonAcgt"/> is <see langword="null"/>.
+    /// Only the ASCII letters a/c/g/t are accepted when <paramref name="foldCase"/> is set (no Unicode fold: U+212A Kelvin
+    /// sign and U+017F long s stay non-ACGT); the result is upper case for a/c/g/t input.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static char ComplementAcgt(char nucleotide, char? nonAcgt = null, bool foldCase = false)
+    {
+        char c = foldCase ? ToUpperAscii(nucleotide) : nucleotide;
+        return c is 'A' or 'C' or 'G' or 'T' ? GetComplementBase(c) : nonAcgt ?? nucleotide;
+    }
+
+    /// <summary>
+    /// Reverse complement with the strict A/C/G/T rule of <see cref="ComplementAcgt(char, char?, bool)"/>
+    /// (non-ACGT → <paramref name="nonAcgt"/>, or kept when null; optional ASCII case folding).
+    /// </summary>
+    public static string ReverseComplementAcgt(ReadOnlySpan<char> sequence, char? nonAcgt = null, bool foldCase = false)
+    {
+        if (sequence.IsEmpty)
+            return string.Empty;
+        var buffer = new char[sequence.Length];
+        for (int i = 0; i < buffer.Length; i++)
+            buffer[i] = ComplementAcgt(sequence[sequence.Length - 1 - i], nonAcgt, foldCase);
+        return new string(buffer);
+    }
+
     #endregion
 
     #region Span-based K-mer Operations

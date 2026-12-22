@@ -7,10 +7,9 @@ namespace SuffixTree.Esa.Tests.Builder;
 /// <summary>
 /// Test (j) of work package S2.12: the Bench commands that build through the public builder (<c>sesa build</c> without an experiment-only flag) give the same containers as before: the SHA-256 of the whole file equals the references of the S2.11 head
 /// (<c>dna_10m</c>, <c>rep_10m</c>, <c>prot_1m</c>, <c>dna_100m</c>; the 5 x 10^8 container is the identity script's), and the command says that it took the facade (<c>path facade</c>); with <c>--internal true</c> it takes the internal path and gives the same container.
-/// Category Vectors, explicit: <c>SEQERON_BENCH_DIR=&lt;dir&gt; ESA_BENCH_DLL=&lt;SuffixTree.Esa.Bench.dll&gt; dotnet test ... --filter FullyQualifiedName~BenchFacadeIdentityTests</c>; a missing input or Bench is a failure, never a skip.
+/// Explicit and not in the category Vectors (S2.15: the nightly job selects <c>Category=Vectors</c> without <c>ESA_BENCH_DLL</c>, and the seven tests were red there; <c>NightlyVectorsSelectionTests</c> pins it): <c>SEQERON_BENCH_DIR=&lt;dir&gt; ESA_BENCH_DLL=&lt;SuffixTree.Esa.Bench.dll&gt; dotnet test ... --filter FullyQualifiedName~BenchFacadeIdentityTests</c>; a missing input or Bench is a failure, never a skip.
 /// </summary>
 [TestFixture]
-[Category("Vectors")]
 [Explicit("Heavy: runs the Bench on the benchmark inputs (10^6 .. 10^8 symbols); run with SEQERON_BENCH_DIR=<dir> ESA_BENCH_DLL=<Bench dll> --filter FullyQualifiedName~BenchFacadeIdentityTests (see PROGRESS-S2.md, S2.12)")]
 public sealed class BenchFacadeIdentityTests
 {

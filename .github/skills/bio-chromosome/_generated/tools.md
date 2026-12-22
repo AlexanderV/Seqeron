@@ -15,6 +15,7 @@
 | `analyze_telomeres` | Chromosome | `ChromosomeAnalyzer.AnalyzeTelomeres` | [doc](../../../../docs/mcp/tools/chromosome/analyze_telomeres.md) |
 | `arm_ratio` | Chromosome | `ChromosomeAnalyzer.CalculateArmRatio` | [doc](../../../../docs/mcp/tools/chromosome/arm_ratio.md) |
 | `assembly_statistics` | Chromosome | `GenomeAssemblyAnalyzer.CalculateStatistics` | [doc](../../../../docs/mcp/tools/chromosome/assembly_statistics.md) |
+| `assess_busco_genome_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_busco_genome_completeness.md) |
 | `assess_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_completeness.md) |
 | `assess_profile_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProfileCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_profile_completeness.md) |
 | `assess_protein_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProteinCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_protein_completeness.md) |
@@ -71,6 +72,7 @@
 | `show_aligns` | Chromosome | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../../../docs/mcp/tools/chromosome/show_aligns.md) |
 | `show_coords` | Chromosome | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../../../docs/mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../../../docs/mcp/tools/chromosome/show_snps_assemblies.md) |
+| `show_tiling` | Chromosome | `GenomeAssemblyAnalyzer.ShowTiling` | [doc](../../../../docs/mcp/tools/chromosome/show_tiling.md) |
 | `sort_by_length` | Chromosome | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../../../docs/mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | Chromosome | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../../../docs/mcp/tools/chromosome/window_masker_thresholds.md) |
 | `windowmasker_counts` | Chromosome | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../../../docs/mcp/tools/chromosome/windowmasker_counts.md) |

@@ -1,0 +1,181 @@
+# env '' A s1 B s214 mode ab procs 30
+# proc 1
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7063820  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 7507581  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 1.0502  p25 0.9931 p75 1.0919  n 9
+# proc 2
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8451476  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8150634  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9955  p25 0.9648 p75 1.0338  n 9
+# proc 3
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8299834  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8502063  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 1.0277  p25 0.9950 p75 1.0630  n 9
+# proc 4
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8359127  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8601544  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 1.0326  p25 1.0288 p75 1.0550  n 9
+# proc 5
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7291727  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 7317770  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 1.0105  p25 0.9924 p75 1.0176  n 9
+# proc 6
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7154400  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 7123720  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 0.9858  p25 0.9670 p75 1.0658  n 9
+# proc 7
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7097011  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 7123618  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 1.0126  p25 0.9601 p75 1.0251  n 9
+# proc 8
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8557308  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.10
+PROBE locate threads 4 B: calls/s 7974416  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9396  p25 0.9293 p75 0.9435  n 9
+# proc 9
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8434880  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8431919  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 1.0026  p25 0.9666 p75 1.0115  n 9
+# proc 10
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8262567  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.13
+PROBE locate threads 4 B: calls/s 8011435  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9458  p25 0.9354 p75 0.9640  n 9
+# proc 11
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7918350  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 8269573  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 1.0426  p25 1.0209 p75 1.0703  n 9
+# proc 12
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7999309  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8285002  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 1.0265  p25 1.0169 p75 1.0490  n 9
+# proc 13
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8434315  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 7927945  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9410  p25 0.9184 p75 0.9556  n 9
+# proc 14
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8444120  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8295213  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9864  p25 0.9582 p75 0.9928  n 9
+# proc 15
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 9001180  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.13
+PROBE locate threads 4 B: calls/s 8919830  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9965  p25 0.9708 p75 1.0074  n 9
+# proc 16
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8196908  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 8119184  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9892  p25 0.9756 p75 0.9949  n 9
+# proc 17
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7978454  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8199667  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 1.0256  p25 1.0053 p75 1.0514  n 9
+# proc 18
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8256412  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.11
+PROBE locate threads 4 B: calls/s 8342749  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.10
+PROBE locate threads 4 B/A median-of-paired 0.9729  p25 0.9566 p75 1.0252  n 9
+# proc 19
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8074526  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 7586464  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 0.9409  p25 0.9102 p75 0.9564  n 9
+# proc 20
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8811483  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 8590339  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 0.9624  p25 0.9492 p75 0.9990  n 9
+# proc 21
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8429906  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.07
+PROBE locate threads 4 B: calls/s 8378504  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 0.9984  p25 0.9511 p75 1.0231  n 9
+# proc 22
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8621714  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8642676  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.14
+PROBE locate threads 4 B/A median-of-paired 0.9977  p25 0.9940 p75 1.0113  n 9
+# proc 23
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8504418  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8296924  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.12
+PROBE locate threads 4 B/A median-of-paired 0.9963  p25 0.9692 p75 1.0285  n 9
+# proc 24
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8658410  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8413813  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 1.0105  p25 0.9924 p75 1.0157  n 9
+# proc 25
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7591594  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 7790180  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.10
+PROBE locate threads 4 B/A median-of-paired 1.0475  p25 1.0088 p75 1.0610  n 9
+# proc 26
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 7714907  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 7863220  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B/A median-of-paired 1.0462  p25 1.0000 p75 1.0771  n 9
+# proc 27
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 8092641  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.08
+PROBE locate threads 4 B: calls/s 8199092  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.10
+PROBE locate threads 4 B/A median-of-paired 1.0186  p25 0.9691 p75 1.0209  n 9
+# proc 28
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 6344086  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.10
+PROBE locate threads 4 B: calls/s 6672576  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.10
+PROBE locate threads 4 B/A median-of-paired 1.0521  p25 1.0405 p75 1.0880  n 9
+# proc 29
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 6953456  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.10
+PROBE locate threads 4 B: calls/s 6827013  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 0.9574  p25 0.9344 p75 1.0059  n 9
+# proc 30
+SIZEOF SaView A 24 B 24  CompactLcp(ref type) -  ChildTable A 8 B 8
+EXACT bytes per locate call on the calling thread: A 51.07  B 51.07   (patterns 1000, mean hits per locate not shown)
+PROBE locate threads 4 A: calls/s 6752481  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B: calls/s 6855302  bytes/call 51.07  gen0/s 2.5  gen1 per pass 0.0  gen2 per pass 0.0  GC pause % of the pass 0.09
+PROBE locate threads 4 B/A median-of-paired 1.0053  p25 0.9942 p75 1.0771  n 9

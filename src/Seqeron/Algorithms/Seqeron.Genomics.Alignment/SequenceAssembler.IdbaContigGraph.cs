@@ -594,7 +594,7 @@ public static partial class SequenceAssembler
                     if (cur.V.Dead || BitCount(cur.Out) <= 1)
                         continue;
                     var nb = Neighbors(cur);
-                    IdbaStdSort(nb, (x, y) => x.V.Coverage > y.V.Coverage);
+                    LibstdcxxSort.Sort(nb, (x, y) => x.V.Coverage > y.V.Coverage);
                     for (int j = 0; j < nb.Count; j++)
                     {
                         if (nb[j].V.Dead)
@@ -613,7 +613,7 @@ public static partial class SequenceAssembler
 
         public void SortVertices()
         {
-            IdbaStdSort(Vertices, (x, y) => x.Contig.Length > y.Contig.Length);
+            LibstdcxxSort.Sort(Vertices, (x, y) => x.Contig.Length > y.Contig.Length);
             Refresh();
         }
 

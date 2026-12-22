@@ -66,7 +66,7 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// Reads an adapter FASTA (cutadapt <c>read_adapters_fasta</c>, dnaio <c>FastaReader</c>): per record the first word of the header
-    /// (or <c>null</c> for an empty header) and the concatenated sequence lines.
+    /// (or <c>null</c> for an empty header) and the concatenated sequence lines; lines are stripped, blank and <c>#</c> comment lines are skipped.
     /// </summary>
     /// <exception cref="ArgumentException">The text does not start with <c>&gt;</c>.</exception>
     public static IReadOnlyList<(string? Name, string Sequence)> ReadAdaptersFasta(string fastaText)
@@ -75,10 +75,13 @@ public static partial class SequenceAssembler
         var records = new List<(string? Name, string Sequence)>();
         string? name = null;
         StringBuilder? sb = null;
-        foreach (var raw in fastaText.Split('\n'))
+        // dnaio FastaReader: universal newlines (\n, \r\n, lone \r), every line stripped, blank lines and '#' comment lines skipped anywhere.
+        foreach (var raw in fastaText.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
-            string line = raw.TrimEnd('\r');
-            if (line.StartsWith('>'))
+            string line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#')
+                continue;
+            if (line[0] == '>')
             {
                 if (sb is not null)
                     records.Add((name, sb.ToString()));
@@ -86,11 +89,11 @@ public static partial class SequenceAssembler
                 name = words.Length > 0 ? words[0] : null;
                 sb = new StringBuilder();
             }
-            else if (line.Length > 0)
+            else
             {
                 if (sb is null)
                     throw new ArgumentException("FASTA file expected to start with '>'.", nameof(fastaText));
-                sb.Append(line.Trim());
+                sb.Append(line);
             }
         }
 

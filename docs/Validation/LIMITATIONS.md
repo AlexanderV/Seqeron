@@ -30,7 +30,7 @@ restrictive* than that limitation's **minimum access mode**. The default is **`M
 
 | Min mode | Units (guarded branch) |
 |----------|------------------------|
-| **`Permissive`** (non-ideal output — blocked in Strict & Moderate) | PARSE-FASTQ-001 (encoding undetermined), CHROM-CENT-001 (`Sf1OrSf2Dimeric`), DISORDER-REGION-001 (uncalibrated confidence — use `PredictDisorderRegions` for the validated boundaries), MIRNA-TARGET-001 (partial context++), MIRNA-CLEAVAGE-001 (approximate 3p/star span) |
+| **`Permissive`** (non-ideal output — blocked in Strict & Moderate) | PARSE-FASTQ-001 (encoding undetermined), CHROM-CENT-001 (`Sf1OrSf2Dimeric`), DISORDER-REGION-001 (uncalibrated confidence — use `PredictDisorderRegions` for the validated boundaries), MIRNA-TARGET-001 (partial context++) |
 | **`Moderate`** (correct-but-incomplete — blocked only in Strict) | ONCO-MHC-001 (SMM/BIMAS matrix score), ONCO-IMMUNE-001 (ABIS/caller-matrix deconvolution & ESTIMATE purity), META-BIN-001 (domain-level CheckM), PROBE-DESIGN-001 (qualitative MGB rules) |
 
 Rows below with **no runtime guard** (documented only): the irreducible **RNA-STRUCT-001** pair (the
@@ -62,8 +62,7 @@ call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing 
 | Unit | Not done | Use instead |
 |------|----------|-------------|
 | PROBE-DESIGN-001 | The quantitative **MGB (minor-groove binder) ΔTm**, and dual-quencher labelling. | The MGB ΔTm model (Kutyavin 2000 / MGB-Eclipse) is empirical/proprietary with no published closed form — use a chemistry-specific tool; dual-quencher has no Tm impact. |
-| MIRNA-TARGET-001 | A full context++ score out-of-the-box: `TA_3UTR` needs a caller-supplied 3'UTR set (no default transcriptome is bundled), `PCT` needs a caller-supplied alignment + tree + the published per-family sigmoid parameters (TargetScan's compiled tables are citation-required), and `SPS` / `Len_ORF` / `ORF8m` are caller-supplied. | Supply a 3'UTR set (`ComputeTa3Utr` then derives `TA_3UTR`); supply the alignment + tree + sigmoid parameters for `PCT`; supply `SPS` / ORF features. |
-| MIRNA-CLEAVAGE-001 | The exact miRBase-annotated **miRNA\*(3p) / star** boundaries on the opposite hairpin arm (the 5p Drosha/Dicer cut reproduces miRBase exactly; the 3p span is a linear 2-nt-3′-overhang offset). | miRBase mature boundaries encode the dominant **sequencing-read** cut sites, not a deterministic fold + fixed-overhang rule (folding the precursor does not recover them — see report). Supply the miRBase mature-3p coordinates (MIMAT), or small-RNA-seq read pileups. |
+| MIRNA-TARGET-001 | A full context++ score from a single miRNA + 3'UTR: `PCT` needs multi-species alignment evidence (species carrying the site; the TargetScan trees and sigmoid parameters are bundled) and `Len_ORF` / `ORF8m` need the transcript's ORF sequence. `TA_3UTR` / `SPS` (bundled TargetScan table) and `SA` (RNAplfold -W 80 -L 40) are computed by default. | Supply `OrfSequence` and a `PctConservation` (species with the site, or `ScoreTargetScanConservation` from an alignment); `ComputeTa3Utr` is available for a custom 3'UTR set. |
 | MIRNA-PRECURSOR-001 | The **read-stacking** (small-RNA-seq pileup) read-support score of miRDeep2. | Only the *qualitative* model is published (Friedländer 2008/2012); the closed-form log-odds exists only in a gated 2008 supplement and the GPL miRDeep2 source, so it is not re-implementable from retrievable sources. Use miRDeep2 with the caller's reads for the read-support signal. |
 
 ---

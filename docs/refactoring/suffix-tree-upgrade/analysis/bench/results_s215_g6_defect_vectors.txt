@@ -1,0 +1,9 @@
+S2.15 G6, the finding of attempt 1 (the category Vectors) and its closure.
+Finding. `dotnet test SuffixTree.Esa.Tests --filter "Category=Vectors"` (the command of the nightly job `vectors` of the deep workflow, with SEQERON_BENCH_DIR set and nothing else) at ca32e1b6: 658 tests, 651 passed, 7 failed in 2 min 51 s
+(results_s215_g6_attempt1/vectors.log). The seven are all of the class BenchFacadeIdentityTests (SesaBuild_ThroughTheFacade_GivesTheReferenceContainer_AndSaysWhichPathItTook x4, TheExperimentFlags_KeepTheInternalPath_AndTheContainerIsTheSame x3):
+"ESA_BENCH_DLL must be set (a missing input is a failure, never a skip)". The class is [Explicit] and carries [Category("Vectors")]; NUnit selects an explicit test when the filter names its category. Added by S2.12; the category was not run
+again after it (S2.12b - S2.14b: "Vectors were not run, no kernel changed"), so the first run of Category=Vectors since the class exists is this gate. Not a defect of the product code; a red of the nightly job as soon as the workflow runs.
+Tests first (red on the head). tests/SuffixTree/SuffixTree.Esa.Tests/Vectors/NightlyVectorsSelectionTests.cs: TheBenchIdentityTests_AreNotSelectedByTheVectorsFilterOfTheNightlyJob FAILED, the guard TheBenchIdentityTests_StayExplicit... passed (Failed 1, Passed 1, Total 2).
+Fix. BenchFacadeIdentityTests: [Category("Vectors")] removed (the class stays [Explicit]; its comment says so). Test files only; no file of src/ or apps/.
+After the fix. NightlyVectorsSelectionTests: 2 of 2 passed. Category=Vectors: 651 passed, 0 failed (3 min 13 s). BenchFacadeIdentityTests by name (SEQERON_BENCH_DIR=/tmp/stbench ESA_BENCH_DLL=<the Bench dll>): 7 of 7 passed (47 s).
+The whole of G6 is rerun on the fixed head (results_s215_g6_*): see the hand-off.

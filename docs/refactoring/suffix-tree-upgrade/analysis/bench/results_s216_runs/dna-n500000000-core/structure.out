@@ -1,0 +1,11 @@
+R	handoff	open_n	500000000	symbols	dna-n500000000-core
+R	handoff	open_level	Structure		dna-n500000000-core access Checked, text SHA-256 compared
+R	handoff	open_header_s	0.000107276	s	dna-n500000000-core
+R	handoff	open_sections_s	1.020411122	s	dna-n500000000-core 4625000309 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	177.565809242	s	dna-n500000000-core bitmap 62500008 bytes, buffers 59834972 bytes
+R	handoff	open_structure_scratch_peak_bytes	5998781880	bytes	dna-n500000000-core 2 scans of the suffix array; scratch in /tmp/stbench/s216/data_s500/work/dna-n500000000-core/structure.tmp.d
+R	handoff	open_seconds	178.619690514	s	dna-n500000000-core wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.95264	MB	dna-n500000000-core
+R	handoff	open_rssanon_peak_mb	139.157504	MB	dna-n500000000-core 8906 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	125.468672	MB	dna-n500000000-core
+R	handoff	open_result	ok		dna-n500000000-core

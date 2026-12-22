@@ -18,7 +18,7 @@ SGA sga overlap on a read set (Simpson & Durbin 2010): builds the FM-index (BWT 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1133](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1133)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1146](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1146)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema

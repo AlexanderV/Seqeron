@@ -1,0 +1,9 @@
+# python3 lock_model_check.py <parties> <cycles> <attempts> <keep|nokeep>, S2.12c round 3 (the retry of a failed open resets the keep counter; the bound of 1,000 is left out of the model)
+P=2 cycles=3 attempts=3 keep=False: states=3638 violation=no
+P=3 cycles=2 attempts=3 keep=False: states=165299 violation=no
+P=3 cycles=2 attempts=5 keep=False: states=169178 violation=no
+P=2 cycles=3 attempts=3 keep=True: states=3672 violation=no
+P=3 cycles=2 attempts=3 keep=True: states=119888 violation=YES
+# Reading: the protocol without the keep rule never lets two parties in at once (the two counters of round 3 do not change that: a failed open only takes the next attempt).
+# With the keep rule (the last of Attempts consecutive answers "the name is not ours" keeps what it has) a counter-example exists: the keep is a decision of the owner (S2.12b: a name that is removed in a loop must not block a build for ever) and
+# is reached only by Attempts consecutive answers of that kind (50).

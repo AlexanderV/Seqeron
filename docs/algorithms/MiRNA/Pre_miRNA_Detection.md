@@ -91,8 +91,12 @@ guide/passenger call; for processing-accurate coordinates of a known pri-miRNA u
 with the junction. Oracle (ViennaRNA 2.8 `RNA.fold`, 5 miRBase pri-miRNA hairpins, all 554 accepted windows):
 identical dot-bracket in every window, |ΔG° − Vienna| ≤ 0.53 kcal/mol (best windows: mir-21 −35.17/−34.70,
 let-7a-1 −34.31/−34.20, mir-16-1 −37.05/−37.00, mir-155 −29.76/−29.50, mir-30a −37.37/−37.20).
-**Cost:** every window is folded (≈ 20 ms for 55–120 nt, O(#windows · W³)); the scan is parallelised over window
-starts with deterministic ordered output. `useConsecutiveScreen: true` restores the fast screen.
+**Cost:** the energies of all windows are read out of one banded Zuker fill (`RnaSecondaryStructure.CalculateWindowMfe`,
+O(n · W³)); windows are screened on MFEI and only the passing ones are traced back (in parallel, deterministic order:
+start ascending, length ascending). The result is identical to folding every window independently (515 inputs, 70 475
+accepted windows compared, 0 differences; 554 accepted windows of the five real pri-miRNAs locked vs `RNA.fold`).
+Measured (4 cores): 150-nt input, 3 000 windows of 55–120 nt, ≈ 0.8 s vs ≈ 5.7 s (one fold per window, PLINQ) and ≈ 12 s
+(serial). `useConsecutiveScreen: true` remains the documented operational screen (consecutive pairing, no bulges).
 
 #### 2.2.2 Opt-in Drosha/Dicer cleavage-site prediction (default unchanged)
 
@@ -125,6 +129,16 @@ hsa-mir-155 0/−2 | +2/0. miRBase ends are read-defined (several 5p entries are
 11-bp ruler itself: the lower stem of the folded pri-miRNA (from the annotated 5p start down to the first
 long single-stranded segment) is 8–13 bp, i.e. ~11 bp as published. The basal UG and CNNC flags are set
 for mir-16-1 and mir-30a, the two of these five that Auyeung et al. name as CNNC examples.
+
+**Bulk miRBase agreement (B13 F54; miRBase 23.1, public domain; 371 human hairpins with -5p and -3p, 55-120 nt;
+`MiRnaAnalyzer_MiRBaseCleavage_Tests`, Evidence `MIRNA-CLEAVAGE-001-Evidence.md`).** Predicted − miRBase, canonical
+MFE fold, 5' counting; exact / within ±1 / within ±2 nt.
+*Hairpin only* (junction = 5'-most paired base; 269 of 371 predicted, 98 have a Drosha 3' end beyond the hairpin,
+4 a stem < 12 pairs): 5p start 15/55/96 (n = 269, median +1), 5p end 18/48/95 (+1), 3p start 21/62/99 (−1), 3p end 23/68/105 (−1).
+*Flanked* (93 hairpins with hg38 ±30 nt; junction 11 bp below the annotated 5p start's pair, so the 5p start is given;
+62 predicted): 5p end 24/46/54 (median 0), 3p start 22/49/56 (0), 3p end 25/46/55 (0). Only 44 % of the miRBase 5p
+products are 22 nt (298/371 are 21-23, range 16-26), which bounds the exact 5p end of a fixed 22-nt ruler. The numbers
+are measurements of the published rules against read-defined annotations, not a quality target; no systematic bias.
 
 ### 2.3 Modeling Assumptions
 

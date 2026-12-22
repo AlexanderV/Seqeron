@@ -1,0 +1,64 @@
+G6 summary, head ca32e1b6, 2026-12-10T11:42:16Z
+policy: 09:05:25 python rc=0
+policy: 09:05:25 workflow rc=0
+policy: 09:06:52 build rc=0
+policy: 09:35:42 default rc=0
+policy: 09:35:43 skips default rc=0
+policy: 09:36:04 persistent rc=0
+policy: 09:50:08 emproto rc=0
+policy: 10:07:57 exhaustive rc=0
+policy: 10:23:32 fuzz rc=0
+policy: 10:36:41 harness seed 20261210 rc=0
+policy: 10:48:53 harness seed 20261211 rc=0
+policy: 11:06:10 large rc=0
+policy: 11:06:10 large summary rc=0
+policy: 11:12:29 build checked rc=0
+policy: 11:42:16 checked rc=0
+policy: 11:42:16 skips checked rc=0
+default: Passed! - Failed: 0, Passed: 14899, Skipped: 39, Total: 14938, Duration: 28 m 43 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+persistent: Passed! - Failed: 0, Passed: 672, Skipped: 0, Total: 672, Duration: 12 s - SuffixTree.Persistent.Tests.dll (net10.0) | build  0 Warning(s)
+emproto: Passed! - Failed: 0, Passed: 533, Skipped: 3, Total: 536, Duration: 13 m 44 s - SuffixTree.EmProto.Tests.dll (net10.0) | build  0 Warning(s)
+exhaustive: Passed! - Failed: 0, Passed: 82, Skipped: 0, Total: 82, Duration: 17 m 46 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+fuzz: Passed! - Failed: 0, Passed: 41, Skipped: 0, Total: 41, Duration: 15 m 33 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+harness: Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 13 m 7 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+harness2: Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 12 m 9 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+large: Passed! - Failed: 0, Passed: 434, Skipped: 0, Total: 434, Duration: 17 m 15 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+checked: Passed! - Failed: 0, Passed: 14918, Skipped: 20, Total: 14938, Duration: 29 m 38 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+vectors: Failed! - Failed: 7, Passed: 651, Skipped: 0, Total: 658, Duration: 2 m 51 s - SuffixTree.Esa.Tests.dll (net10.0) | build  0 Warning(s)
+SuffixTree.Tests: Passed! - Failed: 0, Passed: 494, Skipped: 0, Total: 494, Duration: 1 s - SuffixTree.Tests.dll (net10.0) | build  0 Warning(s)
+SuffixTree.Mcp.Core.Tests: Passed! - Failed: 0, Passed: 137, Skipped: 0, Total: 137, Duration: 135 ms - SuffixTree.Mcp.Core.Tests.dll (net10.0) | build  0 Warning(s)
+red in SuffixTree.Mcp.Core.Tests.trx: 0 failed results
+red in SuffixTree.Tests.trx: 0 failed results
+red in checked.trx: 0 failed results
+red in default.trx: 0 failed results
+red in emproto.trx: 0 failed results
+red in exhaustive.trx: 0 failed results
+red in fuzz.trx: 0 failed results
+red in harness.trx: 0 failed results
+red in harness2.trx: 0 failed results
+red in large.trx: 0 failed results
+red in persistent.trx: 0 failed results
+red in vectors.trx: 8 failed results
+harness report (seed 1):
+full differential fuzz: master seed 20261210, 787.4 s, 198383 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.1 s, 2313 cases (72383 code units), 854 skipped, 0 failure(s); first debruijn:e59857d92490e80e:17:1:0, last splice:493007d4fed878e7:54:3:0
+lane small: budget 144 s, ran 144.3 s, 925 cases (551018 code units), 390 skipped, 0 failure(s); first debruijn:96394a214022ca62:1631:4:0, last splice:ac7653261be9840b:305:4:0
+lane large: budget 96 s, ran 101.0 s, 78 cases (2199074 code units), 35 skipped, 0 failure(s); first akb:d2097d63f4ec5d50:9581:64:57, last runs:8049a852bda9e662:23410:1:3
+lane xl: budget 36 s, ran 215.9 s, 5 cases (1587377 code units), 2 skipped, 0 failure(s); first periodic-noise:77798bc8a625c0ad:277912:3:38, last skewed:1e09f9dbd8cbe738:182278:4:0
+lane corruption: budget 108 s, ran 108.0 s, 195019 cases (43386904 code units), 75734 skipped, 0 failure(s); first unicode-mix:f376fb366ae3c16c:148:9:0/BodyFlip, last permutation:9e2ea7b9e835165f:186:186:0/SealedLeafDepth
+lane concurrency: budget 72 s, ran 74.0 s, 43 cases (22688 code units), 0 skipped, 0 failure(s); first periodic-noise:d1cf652fc6930cd4:112:4:61, last splice:7ceead7b31d20ae6:1063:1:0; 1780 repetitions of 4 threads
+corruption: 119285 cases (75734 skipped), batteries 63111 (63111 between guard pages, 4202575 operations answered, 697319 refused as InvalidDataException); HeaderFlip: 9880 (refused@Header 9880, refused@Sections 0, refused@Structure 0, opened-equal 0); BodyFlip: 9999 (refused@Header 253, refused@Sections 9746, refused@Structure 0, opened-equal 0); SealedByteFlip: 9892 (refused@Header 0, refused@Sections 0, refused@Structure 9892, opened-equal 0); Truncation: 9984 (refused@Header 9984, refused@Sections 0, refused@Structure 0, opened-equal 0); SealedWords: 9954 (refused@Header 0, refused@Sections 0, refused@Structure 9793, opened-equal 161); SealedSwap: 10033 (refused@Header 0, refused@Sections 0, refused@Structure 9899, opened-equal 134); TrailingBytes: 9971 (refused@Header 9971, refused@Sections 0, refused@Structure 0, opened-equal 0); TableField: 9886 (refused@Header 7333, refused@Sections 699, refused@Structure 17, opened-equal 1837); HeaderField: 9947 (refused@Header 6540, refused@Sections 0, refused@Structure 2611, opened-equal 796); SealedPayloadFlip: 9941 (refused@Header 6401, refused@Sections 0, refused@Structure 2376, opened-equal 1164); SealedNeighbour: 9775 (refused@Header 0, refused@Sections 0, refused@Structure 9259, opened-equal 516); SealedLeafDepth: 10023 (refused@Header 0, refused@Sections 0, refused@Structure 8819, opened-equal 1204)
+harness report (seed 2):
+full differential fuzz: master seed 20261211, 729.9 s, 180370 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 143.9 s, 2279 cases (73009 code units), 837 skipped, 0 failure(s); first abab-noise:bcade7d32b2bd979:27:300:4, last block-copy:6c36b7380737511f:60:1000:1
+lane small: budget 144 s, ran 144.7 s, 966 cases (541122 code units), 400 skipped, 0 failure(s); first unicode-mix:f2e620fbf9364bfe:476:5:0, last thue-morse:b98d80428f279d69:340:256:2002
+lane large: budget 96 s, ran 113.2 s, 63 cases (1461048 code units), 23 skipped, 0 failure(s); first permutation:284749193792aee3:2046:2046:0, last block-copy:1b4096ea0ae777fc:2940:20:928
+lane xl: budget 36 s, ran 147.6 s, 6 cases (908765 code units), 2 skipped, 0 failure(s); first akb:79fd64523968200e:176791:255:84, last block-copy:f985f107f09d0b8f:236398:2:27950
+lane corruption: budget 108 s, ran 108.1 s, 176982 cases (38868486 code units), 68634 skipped, 0 failure(s); first periodic-noise:2e1942c373046dfb:251:257:1/SealedByteFlip, last periodic-noise:3176bf5824cf2e6b:1:3:64/SealedByteFlip
+lane concurrency: budget 72 s, ran 72.4 s, 74 cases (20210 code units), 0 skipped, 0 failure(s); first debruijn:12e3797f619d9f40:21:300:0, last periodic-noise:5d44a00e98b47d9c:199:4:22; 3200 repetitions of 4 threads
+corruption: 108348 cases (68634 skipped), batteries 57489 (57489 between guard pages, 3818313 operations answered, 645159 refused as InvalidDataException); HeaderFlip: 8931 (refused@Header 8931, refused@Sections 0, refused@Structure 0, opened-equal 0); BodyFlip: 8865 (refused@Header 171, refused@Sections 8694, refused@Structure 0, opened-equal 0); SealedByteFlip: 9007 (refused@Header 0, refused@Sections 0, refused@Structure 9007, opened-equal 0); Truncation: 9084 (refused@Header 9084, refused@Sections 0, refused@Structure 0, opened-equal 0); SealedWords: 9072 (refused@Header 0, refused@Sections 0, refused@Structure 8976, opened-equal 96); SealedSwap: 9064 (refused@Header 0, refused@Sections 0, refused@Structure 8964, opened-equal 100); TrailingBytes: 9070 (refused@Header 9070, refused@Sections 0, refused@Structure 0, opened-equal 0); TableField: 8931 (refused@Header 6568, refused@Sections 594, refused@Structure 21, opened-equal 1748); HeaderField: 9141 (refused@Header 5976, refused@Sections 0, refused@Structure 2452, opened-equal 713); SealedPayloadFlip: 9038 (refused@Header 5760, refused@Sections 0, refused@Structure 2203, opened-equal 1075); SealedNeighbour: 9045 (refused@Header 0, refused@Sections 0, refused@Structure 8539, opened-equal 506); SealedLeafDepth: 9100 (refused@Header 0, refused@Sections 0, refused@Structure 8039, opened-equal 1061)
+skips_default:  the skips of the run are exactly the skips of the list: holds (39 skipped, 1253 explicit not selected) 
+skips_checked:  the skips of the run are exactly the skips of the list: holds (20 skipped, 1253 explicit not selected) 
+python:  OK 
+workflow: all checks hold 
+large_summary: ### Large  434 passed, 0 failed, 0 not executed; 434 ran in 17 min 16 s (the span of the run, from the trx).  **Red as expected (0 of 0 listed):** 

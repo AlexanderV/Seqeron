@@ -287,7 +287,7 @@ public static partial class PrimerDesigner
             for (int j = i + minStemLength + minLoopLength; j <= seq.Length - minStemLength; j++)
             {
                 string target = seq.Substring(j, minStemLength);
-                if (AreComplementary(fragment, OligoSymmetry.Reverse(target)))
+                if (AreComplementary(fragment, SequenceExtensions.ReverseSequence(target)))
                     return true;
             }
         }
@@ -1706,7 +1706,7 @@ public static partial class PrimerDesigner
         double saltPerStack = SantaLuciaEntropySaltCoefficient * Math.Log(sodiumMolar);
 
         // Strand 2 read 3'→5' so its index i pairs base-for-base under strand 1 read 5'→3'.
-        string s2Rev = OligoSymmetry.Reverse(s2);
+        string s2Rev = SequenceExtensions.ReverseSequence(s2);
         int n = s1.Length, m = s2.Length;
 
         DimerResult? best = null;

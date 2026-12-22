@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.BuildScaffoldLinksFromPairs",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L105",
-  "description": "End-to-end SSPACE-Basic scaffolding links from unaligned read pairs: both mates of every pair are placed on the contigs with the Bowtie 2 end-to-end score model (as calculate_coverage placementMode 'end-to-end': --mp 6,2, --rdg/--rfg 5,3, --score-min L,-0.6,-0.6) and, as SSPACE's `bowtie -m 1`, only uniquely placed mates are used (a mate with a valid alignment on more than one contig, or with a second-best alignment on its contig, is dropped; uniqueOnly = false takes the best-scoring alignment, ties to the lower contig) and a pair needs both mates placed. The placements (reference footprint of each alignment; mate bases on the contig's forward strand for SSPACE's duplicate-pair filter) feed build_scaffold_links, so counting, -k / -a / -z filters, layout and options are those of build_scaffold_links; the result feeds scaffold_contigs.",
+  "description": "End-to-end SSPACE-Basic scaffolding links from unaligned read pairs: both mates of every pair are placed on the contigs with the Bowtie 2 end-to-end model, the Bowtie 2 heuristic search by default since R21b (as calculate_coverage placementMode 'end-to-end': --mp 6,2, --rdg/--rfg 5,3, --score-min L,-0.6,-0.6, -D 15 -R 2 -L 22 seeds; the exhaustive pigeonhole-window model that was the default before is placement 'bowtie2-exhaustive') and, as SSPACE's `bowtie -m 1`, only uniquely placed mates are used (a mate with a valid alignment on more than one contig, or with a second-best alignment on its contig, is dropped; uniqueOnly = false takes the best-scoring alignment, ties to the lower contig) and a pair needs both mates placed. The placements (reference footprint of each alignment; mate bases on the contig's forward strand for SSPACE's duplicate-pair filter) feed build_scaffold_links, so counting, -k / -a / -z filters, layout and options are those of build_scaffold_links; the result feeds scaffold_contigs.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -64,6 +64,16 @@
         "type": "boolean",
         "description": "Bowtie -m 1: use only uniquely placed mates (default true).",
         "default": true
+      },
+      "placement": {
+        "type": "string",
+        "description": "Placement model: 'bowtie2' (default, Bowtie 2 end-to-end model with the Bowtie 2 heuristic search since R21b, reads with mismatches are placed), 'bowtie2-exhaustive' (the exhaustive end-to-end placement that was the default before R21b), 'bowtie1-exact' (whole-read exact matches only = SSPACE's default bowtie -v 0; reproduces the links and gaps of the real sspace 2.1.1 on every frozen run) or 'sspace' (the whole SSPACE-Basic mapping step: bowtie -v maxMismatches -m 1 on the first and last insert*(1+error)+200 bases of contigs longer than twice that + 100 only, pairs with an N dropped, reads reported as sequenced; reproduces the real sspace 2.1.1 links, repeat decisions and read-pair statistics).",
+        "default": "bowtie2"
+      },
+      "maxMismatches": {
+        "type": "integer",
+        "description": "SSPACE -g (0-3): mismatches allowed per read, only with placement 'sspace' (default 0).",
+        "default": 0
       }
     },
     "required": [

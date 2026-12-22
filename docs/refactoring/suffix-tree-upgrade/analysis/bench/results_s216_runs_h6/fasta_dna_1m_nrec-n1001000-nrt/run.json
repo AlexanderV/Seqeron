@@ -1,0 +1,1 @@
+{"kind": "fasta_dna_1m_nrec", "n": 1001000, "threads": 4, "psi": true, "resume": false, "fsync": true, "tag": "nrt"}

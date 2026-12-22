@@ -493,7 +493,7 @@ public sealed class OligoBackgroundModel
         {
             if (string.IsNullOrEmpty(rawWord))
                 throw new ArgumentException("Empty word in the frequency table.", nameof(frequencies));
-            string word = rawWord.ToUpperInvariant();
+            string word = SequenceCase.ToUpperAscii(rawWord);
             if (length < 0) length = word.Length;
             if (word.Length != length)
                 throw new ArgumentException("All words of a Markov frequency table must have the same length.", nameof(frequencies));

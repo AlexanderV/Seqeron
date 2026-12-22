@@ -1,0 +1,216 @@
+S2 result check of /tmp/stbench/s216/data_h6/form.json (generated 2026-12-15T05:17:39Z, package commit unknown)
+environment
+  PASS    P1 native: kernel x86_64, image unknown, .NET process X64
+  PASS    X1 CRC-32C on the CPU instruction (Sse42.X64.Crc32), equal to the table path
+  info    4 cores, 16868556800 bytes of memory, cgroup 1, ext2/ext3/ext4, .NET 10.0.14, RssAnon source: proc
+run dna-n1000000 (dna, n = 1,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 0.513 s inside the build, container 13,267,521 bytes (13.27 per symbol)
+  PASS    R1 RssAnon peak 34.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 285.1 MB
+  PASS    R2 RssAnon peak 21.3 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  PASS    I1 container SHA-256 56b6c09b88908013... equals the reference table and the reference in the form
+  PASS    I2 the input text equals the reference text
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.252279 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 0 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 0.32072819 s at n = 1,000,000, scratch 11,990,160 bytes in --work
+  PASS    R3 RssAnon of the Structure level 23.4 MB (REPORTED, not the gate; its model 100.4 MB: bitmap 0.1 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 2,892,127 checks over 19 operations equal to the oracle; Traverse ok, walk full (1622961 nodes), LRS 18
+  PASS    E2 RssAnon of the engine step 33.8 MB, 0.719443478 s (REPORTED)
+  N/A     I3 no entry for dna n = 1,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    W1 disk peak 14,271,040 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,026,775,000
+run dna-n10000000 (dna, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 2.046 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 97.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 222.1 MB
+  PASS    R2 RssAnon peak 97.8 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  PASS    I1 container SHA-256 21718e29fe670d49... equals the reference table and the reference in the form
+  PASS    I2 the input text equals the reference text
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.708528 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 228,524,032 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 1.7898552 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 65.1 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 108.0 MB, 3.43821989 s (REPORTED)
+  N/A     I3 no entry for dna n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    W1 disk peak 262,489,728 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,267,750,000
+run fasta_dna_10m-n10000000 (fasta_dna_10m, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 5.275 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 100.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 219.1 MB
+  PASS    R2 RssAnon peak 100.8 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_10m:10000000:psi (a new size): the hash 9d31686afb57a95d... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.805475 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 228,524,032 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 2.108632724 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 64.7 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 108.0 MB, 3.396463486 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_10m n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_10m.fa: 1 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 272,614,737 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,077,509
+run fasta_dna_10m-n10000000-nrt (fasta_dna_10m, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 2.239 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 99.2 MB (the build's own sampler, 10 ms) <= 320 MB; margin 220.8 MB
+  PASS    R2 RssAnon peak 99.1 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_10m:10000000:psi (a new size): the hash 21718e29fe670d49... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.74316 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 228,524,032 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 1.647506691 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 64.7 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 108.1 MB, 3.062611429 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_10m n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_10m.fa: 0 record(s), record table not requested, format 1.0, every section equal to the twin
+  PASS    W1 disk peak 272,586,065 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,077,509
+run fasta_dna_10m_crlf-n10000000 (fasta_dna_10m_crlf, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 2.476 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 100.8 MB (the build's own sampler, 10 ms) <= 320 MB; margin 219.2 MB
+  PASS    R2 RssAnon peak 100.8 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_10m_crlf:10000000:psi (a new size): the hash 763e475a225040ff... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.68016 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 212,525,056 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 1.612636873 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 64.7 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 108.0 MB, 3.658446705 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_10m_crlf n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_10m.crlf.fa: 3 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 272,794,478 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,290,090
+run fasta_dna_10m_fa60-n10000000 (fasta_dna_10m_fa60, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 2.42 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 99.7 MB (the build's own sampler, 10 ms) <= 320 MB; margin 220.3 MB
+  PASS    R2 RssAnon peak 99.7 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_10m_fa60:10000000:psi (a new size): the hash 763e475a225040ff... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.674577 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 252,526,592 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 1.769404374 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 65.1 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 108.0 MB, 3.094972886 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_10m_fa60 n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_10m.fa60.fa: 3 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 272,693,343 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,120,086
+run fasta_dna_10m_lower-n10000000 (fasta_dna_10m_lower, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 2.647 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 100.8 MB (the build's own sampler, 10 ms) <= 320 MB; margin 219.2 MB
+  PASS    R2 RssAnon peak 100.8 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_10m_lower:10000000:psi (a new size): the hash 763e475a225040ff... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.755026 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 212,525,056 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 2.311183983 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 63.9 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 108.0 MB, 3.367028899 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_10m_lower n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_10m.lower.fa: 3 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 258,869,343 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,120,086
+run fasta_dna_1m_nrec-n1001000 (fasta_dna_1m_nrec, n = 1,001,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 0.511 s inside the build, container 13,409,672 bytes (13.40 per symbol)
+  PASS    R1 RssAnon peak 35.4 MB (the build's own sampler, 10 ms) <= 320 MB; margin 284.6 MB
+  PASS    R2 RssAnon peak 35.4 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_1m_nrec:1001000:psi (a new size): the hash 4b7bdf3a44527bd8... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.248481 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 0 bytes
+  PASS    C1 10 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 0.320444709 s at n = 1,001,000, scratch 11,990,160 bytes in --work
+  PASS    R3 RssAnon of the Structure level 23.4 MB (REPORTED, not the gate; its model 100.4 MB: bitmap 0.1 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 2,896,092 checks over 19 operations equal to the oracle; Traverse ok, walk full (1624953 nodes), LRS 999
+  PASS    E2 RssAnon of the engine step 34.1 MB, 0.70879715 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_1m_nrec n = 1,001,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_1m.nrec.fa: 4 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 15,429,087 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,027,839,914
+run fasta_dna_1m_nrec-n1001000-nrt (fasta_dna_1m_nrec, n = 1,001,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 0.624 s inside the build, container 13,409,672 bytes (13.40 per symbol)
+  PASS    R1 RssAnon peak 35.0 MB (the build's own sampler, 10 ms) <= 320 MB; margin 285.0 MB
+  PASS    R2 RssAnon peak 34.9 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_dna_1m_nrec:1001000:psi (a new size): the hash aaa963e29728741d... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.249734 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 0 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 0.321565552 s at n = 1,001,000, scratch 11,990,160 bytes in --work
+  PASS    R3 RssAnon of the Structure level 23.4 MB (REPORTED, not the gate; its model 100.4 MB: bitmap 0.1 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 2,896,092 checks over 19 operations equal to the oracle; Traverse ok, walk full (1624953 nodes), LRS 999
+  PASS    E2 RssAnon of the engine step 34.1 MB, 0.81160493 s (REPORTED)
+  N/A     I3 no entry for fasta_dna_1m_nrec n = 1,001,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA dna_1m.nrec.fa: 0 record(s), record table not requested, format 1.0, every section equal to the twin
+  PASS    W1 disk peak 15,429,087 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,027,839,914
+run fasta_multi_10m-n10000000 (fasta_multi_10m, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 2.475 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 100.9 MB (the build's own sampler, 10 ms) <= 320 MB; margin 219.1 MB
+  PASS    R2 RssAnon peak 100.8 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_multi_10m:10000000:psi (a new size): the hash cc3b8640d3222c1c... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.66539 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 212,525,056 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 1.620513556 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 64.7 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 107.9 MB, 3.074237695 s (REPORTED)
+  N/A     I3 no entry for fasta_multi_10m n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA multi_10m.fa: 8 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 262,066,309 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,134,748
+run fasta_multi_10m-n10000000-nrt (fasta_multi_10m, n = 10,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 2.122 s inside the build, container 132,515,457 bytes (13.25 per symbol)
+  PASS    R1 RssAnon peak 100.6 MB (the build's own sampler, 10 ms) <= 320 MB; margin 219.4 MB
+  PASS    R2 RssAnon peak 100.5 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_multi_10m:10000000:psi (a new size): the hash 21718e29fe670d49... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.651118 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 252,526,592 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 1.501466179 s at n = 10,000,000, scratch 119,967,120 bytes in --work
+  PASS    R3 RssAnon of the Structure level 64.7 MB (REPORTED, not the gate; its model 104.2 MB: bitmap 1.2 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 28,712,913 checks over 19 operations equal to the oracle; Traverse ok, walk full (16229747 nodes), LRS 25
+  PASS    E2 RssAnon of the engine step 107.9 MB, 3.308453954 s (REPORTED)
+  N/A     I3 no entry for fasta_multi_10m n = 10,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA multi_10m.fa: 0 record(s), record table not requested, format 1.0, every section equal to the twin
+  PASS    W1 disk peak 272,707,717 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,278,134,748
+run fasta_multi_1m-n1000000 (fasta_multi_1m, n = 1,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 0.51 s inside the build, container 13,267,521 bytes (13.27 per symbol)
+  PASS    R1 RssAnon peak 35.0 MB (the build's own sampler, 10 ms) <= 320 MB; margin 285.0 MB
+  PASS    R2 RssAnon peak 35.0 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_multi_1m:1000000:psi (a new size): the hash 3ad570f20af20561... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.251444 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 0 bytes
+  PASS    C1 9 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 1
+  PASS    S2 Structure level of the reader: pass in 0.357000556 s at n = 1,000,000, scratch 11,990,160 bytes in --work
+  PASS    R3 RssAnon of the Structure level 23.7 MB (REPORTED, not the gate; its model 100.4 MB: bitmap 0.1 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 2,892,127 checks over 19 operations equal to the oracle; Traverse ok, walk full (1622961 nodes), LRS 18
+  PASS    E2 RssAnon of the engine step 33.8 MB, 0.710319058 s (REPORTED)
+  N/A     I3 no entry for fasta_multi_1m n = 1,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA multi_1m.fa: 8 record(s), record table equal to the FASTA, format 1.1, every section equal to the twin
+  PASS    W1 disk peak 15,287,859 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,027,812,155
+run fasta_multi_1m-n1000000-nrt (fasta_multi_1m, n = 1,000,000, resume off)
+  PASS    B1 finished in 1 attempt(s), 0.523 s inside the build, container 13,267,521 bytes (13.27 per symbol)
+  PASS    R1 RssAnon peak 34.7 MB (the build's own sampler, 10 ms) <= 320 MB; margin 285.3 MB
+  PASS    R2 RssAnon peak 22.6 MB (independent sampler of /proc/<pid>/status) <= 320 MB
+  N/A     I1 no reference for fasta_multi_1m:1000000:psi (a new size): the hash 56b6c09b88908013... is recorded; a second run, or a resume after a kill, must give the same one
+  PASS    V1 e8-verify --container: 11 of 11 checks pass in 0.262418 s
+  PASS    D1 peak scratch 12.00 bytes per symbol (<= 13); sampled peak of everything on the volume 0 bytes
+  PASS    C1 8 sections hashed, the CRC-32C of every one checked by the Sections level of the reader (ok), POS_WIDTH 4, format minor 0
+  PASS    S2 Structure level of the reader: pass in 0.363074749 s at n = 1,000,000, scratch 11,990,160 bytes in --work
+  PASS    R3 RssAnon of the Structure level 23.4 MB (REPORTED, not the gate; its model 100.4 MB: bitmap 0.1 MB)
+  PASS    Q1 1500 queries answered by the suffix-array search equal the oracle (the engine: E1)
+  PASS    E1 the production engine (OpenIndex) answered 1500 queries and 2,892,127 checks over 19 operations equal to the oracle; Traverse ok, walk full (1622961 nodes), LRS 18
+  PASS    E2 RssAnon of the engine step 33.8 MB, 0.727894145 s (REPORTED)
+  N/A     I3 no entry for fasta_multi_1m n = 1,000,000 full in reference_hashes_s2.tsv: the hashes of this run are recorded (s2.sh refs)
+  PASS    F1 FASTA multi_1m.fa: 0 record(s), record table not requested, format 1.0, every section equal to the twin
+  PASS    W1 disk peak 15,287,859 bytes (text, container, scratch of the build or of the Structure level in --work) is within the plan of 2,027,812,155
+tests
+SUMMARY: 173 PASS, 0 FAIL, 0 WARN, 24 N/A, 0 NOT RUN
+RESULT: PASS

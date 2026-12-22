@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_scaffold",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssScaffold",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L46",
+  "description": "ABySS 2.3.7 abyss-scaffold: scaffolds contigs on the distance-estimate graph. inputs = the graph files in command-line order: the first defines the contigs (a .fai 'name length ...' or an ADJ file), the others add edges (DistanceEst .dist files 'id v+,d,n,sd ... ; ...' or dot files '\"a+\" -> \"b+\" [d=.. e=.. n=..]'); missing complementary edges are added and edges whose overlap exceeds a contig are removed (warning). For the given minPairs (-n) and seedLength (-s): contigs shorter than s and edges with fewer than n pairs are removed, two-cycles, repeats (a vertex whose transitive edge neighbours are unrelated), tips, transitive edges (complex = every edge with an alternative path, --complex), bubbles (replaced by an edge of the longest branch length) and weak edges (fewer pairs than both neighbouring edges) are resolved, edges longer than maxGap are dropped, and the unambiguous paths (strandSpecific = --SS) are the scaffolds, written with a gap node max(d, minGap) + k - 1 N between contigs (none for an exact overlap). minPairsEnd / minPairsStep (-n A-B:S) and seedLengthEnd (-s A-B) search the parameters that maximise the scaffold N50 (grid, or lineSearch = --line) and print every evaluated row. Result: paths, stderr (warning, contiguity table, search summary), the n / s used and graph (writeGraph = -g, the dot graph). Compared with the real abyss-scaffold 2.3.7 on 700 generated branching graphs (forks, repeats, bubbles, tips, transitive edges, two-cycles, invalid and missing complementary edges; 245 --complex, 104 --SS, 223 -n ranges, 142 -s ranges, 220 --line, 133 dot inputs) and on 80 abyss-pe libraries: paths, standard error and graph byte for byte (R23a, F2145).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "inputs": {
+        "type": "array",
+        "description": "Graph files in command-line order: the contigs (.fai or ADJ), then distance-estimate files (.dist or dot)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "minPairs": {
+        "type": "integer",
+        "description": "-n minimum number of pairs (or the start of -n A-B:S; default 0).",
+        "default": 0
+      },
+      "minPairsEnd": {
+        "type": "integer",
+        "description": "-n A-B:S: the end B (default: no range)."
+      },
+      "minPairsStep": {
+        "type": "integer",
+        "description": "-n A-B:S: the step S (default 1).",
+        "default": 1
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-s minimum contig length (or the start of -s A-B; default 1000).",
+        "default": 1000
+      },
+      "seedLengthEnd": {
+        "type": "integer",
+        "description": "-s A-B: the end B (default: no range)."
+      },
+      "lineSearch": {
+        "type": "boolean",
+        "description": "--line: line search instead of the default grid search.",
+        "default": false
+      },
+      "genomeSize": {
+        "type": "integer",
+        "description": "-G expected genome size for NG50 / LG50 (default 0).",
+        "default": 0
+      },
+      "minGap": {
+        "type": "integer",
+        "description": "--min-gap minimum scaffold gap length to output (default 50).",
+        "default": 50
+      },
+      "maxGap": {
+        "type": "integer",
+        "description": "--max-gap maximum scaffold gap length (default -1: none).",
+        "default": -1
+      },
+      "complex": {
+        "type": "boolean",
+        "description": "--complex: remove complex transitive edges.",
+        "default": false
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS: expect contigs to be oriented correctly.",
+        "default": false
+      },
+      "writeGraph": {
+        "type": "boolean",
+        "description": "-g: also return the final graph in dot format.",
+        "default": false
+      }
+    },
+    "required": [
+      "inputs",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "description": "Scaffold paths {id, path}."
+      },
+      "stderr": {
+        "type": "string",
+        "description": "Warning, contiguity table, search summary."
+      },
+      "minPairs": {
+        "type": "integer",
+        "description": "The n used."
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "The s used."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The -g dot graph (empty unless requested)."
+      }
+    },
+    "required": [
+      "paths",
+      "stderr",
+      "minPairs",
+      "seedLength",
+      "graph"
+    ]
+  }
+}

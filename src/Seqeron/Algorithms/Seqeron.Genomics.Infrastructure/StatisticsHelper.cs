@@ -137,6 +137,103 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// P(X = k), X ~ NegativeBinomial(size, mu) in the mean parametrisation: a literal transcription of R's <c>dnbinom(k, size = size, mu = mu)</c>
+        /// (nmath <c>dnbinom_mu</c>, R 4.3.3), which GenomeScope's model uses (<c>dnbinom(x, size = kmercov·j/bias, mu = kmercov·j)</c>).
+        /// Unlike <see cref="NegativeBinomialLogPmf"/> (lnΓ differences) it stays accurate for a huge <paramref name="size"/> (mu ≪ size, the
+        /// near-Poisson regime reached when GenomeScope's optimiser drives <c>bias</c> to 0): <c>size = ∞</c> is the Poisson(mu) limit,
+        /// k = 0 uses the exact log form, k &lt; 1e-10·size the Ihaka expansion, otherwise the Loader saddle-point <c>dbinom_raw</c>
+        /// (Stirling-error and bd0 terms) times size/(size + k). NaN for size &lt; 0 or mu &lt; 0; 0 for k &lt; 0 or non-integer k
+        /// (R warns and returns 0).
+        /// </summary>
+        public static double NegativeBinomialMuPmf(double k, double size, double mu)
+        {
+            if (double.IsNaN(k) || double.IsNaN(size) || double.IsNaN(mu)) return double.NaN;
+            if (mu < 0 || size < 0) return double.NaN;
+            if (Math.Abs(k - Math.Round(k)) > 1e-7 * Math.Max(1.0, Math.Abs(k))) return 0.0; // R_D_nonint_check
+            if (k < 0 || double.IsInfinity(k)) return 0.0;
+            if (k == 0 && size == 0) return 1.0;
+            k = Math.Round(k);
+            if (double.IsPositiveInfinity(size))
+                return PoissonRaw(k, mu); // limit case: Poisson
+            if (k == 0)
+                return Math.Exp(size * (size < mu ? Math.Log(size / (size + mu)) : Log1P(-mu / (size + mu))));
+            if (k < 1e-10 * size)
+            {
+                double lp = size < mu ? Math.Log(size / (1 + size / mu)) : Math.Log(mu / (1 + mu / size));
+                return Math.Exp(k * lp - mu - LogGamma(k + 1) + Log1P(k * (k - 1) / (2 * size)));
+            }
+
+            double pk = size / (size + k);
+            return pk * RealBinomialRaw(size, k + size, size / (size + mu), mu / (size + mu));
+        }
+
+        // R nmath dpois_raw(x, lambda), non-log: exp(−stirlerr(x) − bd0(x, λ)) / √(2π·x).
+        private static double PoissonRaw(double x, double lambda)
+        {
+            if (lambda == 0) return x == 0 ? 1.0 : 0.0;
+            if (double.IsInfinity(lambda)) return 0.0;
+            if (x < 0) return 0.0;
+            if (x <= lambda * 2.2250738585072014e-308)
+                return Math.Exp(-lambda);
+            if (lambda < x * 2.2250738585072014e-308)
+            {
+                if (double.IsInfinity(x)) return 0.0;
+                return Math.Exp(-lambda + x * Math.Log(lambda) - LogGamma(x + 1));
+            }
+
+            return Math.Exp(-StirlingErrorReal(x) - BinomialDeviance(x, lambda)) / Math.Sqrt(6.283185307179586 * x);
+        }
+
+        // R nmath dbinom_raw for real x, n (p + q = 1), non-log result.
+        private static double RealBinomialRaw(double x, double n, double p, double q)
+        {
+            if (p == 0) return x == 0 ? 1.0 : 0.0;
+            if (q == 0) return x == n ? 1.0 : 0.0;
+            if (x == 0)
+            {
+                if (n == 0) return 1.0;
+                return Math.Exp(p < 0.1 ? -BinomialDeviance(n, n * q) - n * p : n * Math.Log(q));
+            }
+
+            if (x == n)
+                return Math.Exp(q < 0.1 ? -BinomialDeviance(n, n * p) - n * q : n * Math.Log(p));
+            if (x < 0 || x > n) return 0.0;
+            double lc = StirlingErrorReal(n) - StirlingErrorReal(x) - StirlingErrorReal(n - x)
+                        - BinomialDeviance(x, n * p) - BinomialDeviance(n - x, n * q);
+            double lf = Log2Pi + Math.Log(x) + Log1P(-x / n);
+            return Math.Exp(lc - 0.5 * lf);
+        }
+
+        // R nmath stirlerr(n) for real n > 0: table for multiples of ½ up to 15, lnΓ otherwise below 15, asymptotic series above (the
+        // 4.3.3 thresholds 500 / 80 / 35).
+        private static readonly double[] StirlingErrorHalves =
+        {
+            0.0, 0.15342640972002736, 0.08106146679532726, 0.05481412105191765, 0.0413406959554093, 0.03316287351993629,
+            0.02767792568499834, 0.023746163656297496, 0.020790672103765093, 0.018488450532673187, 0.016644691189821193,
+            0.015134973221917378, 0.013876128823070748, 0.012810465242920227, 0.01189670994589177, 0.011104559758206917,
+            0.010411265261972096, 0.009799416126158804, 0.009255462182712733, 0.008768700134139386, 0.00833056343336287,
+            0.00793411456431402, 0.007573675487951841, 0.007244554301320383, 0.00694284010720953, 0.006665247032707682,
+            0.006408994188004207, 0.006171712263039458, 0.0059513701127588475, 0.0057462165130101155, 0.005554733551962801,
+        };
+
+        private static double StirlingErrorReal(double n)
+        {
+            const double S0 = 1.0 / 12, S1 = 1.0 / 360, S2 = 1.0 / 1260, S3 = 1.0 / 1680, S4 = 1.0 / 1188;
+            if (n <= 15.0)
+            {
+                double nn2 = n + n;
+                if (nn2 == Math.Floor(nn2)) return StirlingErrorHalves[(int)nn2];
+                return LogGamma(n + 1.0) - (n + 0.5) * Math.Log(n) + n - LogSqrt2Pi;
+            }
+
+            double nn = n * n;
+            if (n > 500) return (S0 - S1 / nn) / n;
+            if (n > 80) return (S0 - (S1 - S2 / nn) / nn) / n;
+            if (n > 35) return (S0 - (S1 - (S2 - S3 / nn) / nn) / nn) / n;
+            return (S0 - (S1 - (S2 - (S3 - S4 / nn) / nn) / nn) / nn) / n;
+        }
+
+        /// <summary>
         /// Regularised lower incomplete gamma P(a, x) = γ(a, x)/Γ(a), a &gt; 0 (R <c>pgamma(x, a)</c>,
         /// <c>scipy.special.gammainc</c>): power series for x &lt; a + 1, modified-Lentz continued fraction for Q otherwise
         /// (Numerical Recipes <c>gser</c>/<c>gcf</c>, tolerance 1e-16). Returns 0 for x ≤ 0.
@@ -355,7 +452,7 @@ namespace Seqeron.Genomics.Infrastructure
         /// Binary logistic regression (logit link, unit weights) by iteratively reweighted least squares, a port of
         /// R <c>glm.fit(family = binomial(link = "logit"))</c>: start <c>mustart = (y + 0.5)/2</c>, <c>eta = logit(mu)</c>;
         /// each iteration forms <c>z = eta + (y − mu)/mu.eta</c>, <c>w = mu.eta²/(mu(1 − mu))</c> with
-        /// <c>mu.eta = max(e^−|η|/(1 + e^−|η|)², DBL_EPSILON)</c>, solves the weighted least squares <c>z ~ X</c>, sets
+        /// <c>mu.eta = e^−|η|/(1 + e^−|η|)²</c> (DBL_EPSILON when |η| &gt; 30, R <c>logit_mu_eta</c>), solves the weighted least squares <c>z ~ X</c>, sets
         /// <c>eta = Xβ</c>, <c>mu = </c> R <c>logit_linkinv</c> (η clamped at ±30 to ε/(1+ε) and 1/(1+ε)), and computes
         /// <c>dev = Σ −2·ln(mu or 1 − mu)</c>; stops when <c>|dev − devold|/(|dev| + 0.1) &lt; epsilon</c> (R: 1e−8) or
         /// after <c>maxIterations</c> (R: 25). The weighted least squares uses column-scaled normal equations solved by
@@ -398,8 +495,9 @@ namespace Seqeron.Genomics.Infrastructure
                 var w = new double[n];
                 for (int i = 0; i < n; i++)
                 {
+                    // R logit_mu_eta (family.c): DBL_EPSILON for |eta| > 30, else e^eta/(1+e^eta)^2.
                     double t = Math.Exp(-Math.Abs(eta[i]));
-                    double muEta = Math.Max(t / ((1 + t) * (1 + t)), DblEpsilon);
+                    double muEta = Math.Abs(eta[i]) > 30 ? DblEpsilon : t / ((1 + t) * (1 + t));
                     double variance = mu[i] * (1 - mu[i]);
                     z[i] = eta[i] + (y[i] - mu[i]) / muEta;
                     w[i] = muEta * muEta / variance;
@@ -420,6 +518,123 @@ namespace Seqeron.Genomics.Infrastructure
             }
 
             return new LogisticRegressionFit(beta, dev, iteration, converged);
+        }
+
+        /// <summary>
+        /// Ridge (L2)-penalised binary logistic regression (logit link, unit weights). With <c>ridgeLambda = 0</c> this is
+        /// exactly <see cref="FitLogisticRegressionIrls"/> (R <c>glm.fit</c> port, same results and rank-deficiency
+        /// exception). With <c>ridgeLambda &gt; 0</c> it maximises
+        /// <c>ℓ(β)/n − (λ/2)·Σ_{j ≠ interceptColumn} β_j²</c>, where ℓ is the binomial log-likelihood: the column
+        /// <paramref name="interceptColumn"/> (the intercept) is NOT penalised, every other column is. This is
+        /// Hastie, Tibshirani &amp; Friedman, <i>The Elements of Statistical Learning</i> 2nd ed., §4.4.4 (L2-penalised
+        /// logistic regression; Newton–Raphson / IRLS of §4.4.1 with step halving, "step size halving will guarantee
+        /// convergence") and equals scikit-learn <c>LogisticRegression(penalty='l2', C = 1/(λ·n), fit_intercept=True)</c>
+        /// on the design without the intercept column (sklearn minimises <c>½‖w‖² + C·Σ loss</c> ⇔ maximises
+        /// <c>ℓ/n − (1/(2·C·n))‖w‖²</c>, so λ = 1/(C·n)). The objective is strictly concave in the penalised coefficients, so
+        /// the optimum is unique (and finite even for separable data or collinear penalised columns). Start θ = 0;
+        /// each Newton step <c>(XᵀWX/n + λ·P)·δ = Xᵀ(y − μ)/n − λ·P·β</c> (P = diag(1 except the intercept)) is halved
+        /// (≤ 50 times) until the objective does not decrease; stops when the largest coefficient change is &lt; 1e−13 or
+        /// no ascent is possible (or after <paramref name="maxIterations"/>, default 200).
+        /// </summary>
+        /// <param name="x">Design matrix (n × p), the intercept as an explicit column.</param>
+        /// <param name="y">Binary response (length n); a value &gt; 0.5 counts as 1.</param>
+        /// <param name="ridgeLambda">Penalty λ ≥ 0 in the objective above (finite).</param>
+        /// <param name="interceptColumn">Index of the unpenalised column (default 0); −1 penalises every column.</param>
+        /// <param name="maxIterations">Newton iteration limit (default 200).</param>
+        /// <returns>The coefficients; <c>Deviance</c> is −2·ℓ (unpenalised) at the solution.</returns>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="x"/> has no rows or its row count differs from <c>y.Length</c>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="ridgeLambda"/> is negative or not finite; <paramref name="interceptColumn"/> is outside [−1, p).</exception>
+        /// <exception cref="InvalidOperationException">The Hessian is singular (λ = 0 with a rank-deficient design, or collinear unpenalised columns).</exception>
+        public static LogisticRegressionFit FitLogisticRegressionIrls(double[,] x, double[] y, double ridgeLambda, int interceptColumn = 0, int maxIterations = 200)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            if (!double.IsFinite(ridgeLambda) || ridgeLambda < 0)
+                throw new ArgumentOutOfRangeException(nameof(ridgeLambda), ridgeLambda, "The ridge penalty must be finite and non-negative.");
+            int n = y.Length, p = x.GetLength(1);
+            if (n == 0 || x.GetLength(0) != n)
+                throw new ArgumentException("The design matrix must have one row per response value (and at least one).", nameof(x));
+            if (interceptColumn < -1 || interceptColumn >= p)
+                throw new ArgumentOutOfRangeException(nameof(interceptColumn), interceptColumn, "Must be −1 or a column index of x.");
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
+            if (ridgeLambda == 0)
+                return FitLogisticRegressionIrls(x, y);
+
+            double Eta(double[] t, int i)
+            {
+                double e = 0;
+                for (int j = 0; j < p; j++) e += t[j] * x[i, j];
+                return e;
+            }
+
+            double Log1pExp(double v) => v > 0 ? v + Math.Log(1 + Math.Exp(-v)) : Math.Log(1 + Math.Exp(v));
+
+            double LogLikelihood(double[] t)
+            {
+                double ll = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    double e = Eta(t, i);
+                    ll -= y[i] > 0.5 ? Log1pExp(-e) : Log1pExp(e);
+                }
+                return ll;
+            }
+
+            double Objective(double[] t)
+            {
+                double pen = 0;
+                for (int j = 0; j < p; j++) if (j != interceptColumn) pen += t[j] * t[j];
+                return LogLikelihood(t) / n - 0.5 * ridgeLambda * pen;
+            }
+
+            var theta = new double[p];
+            double current = Objective(theta);
+            int iteration = 0;
+            bool converged = false;
+            while (iteration < maxIterations)
+            {
+                iteration++;
+                var grad = new double[p];
+                var info = new double[p, p];
+                for (int i = 0; i < n; i++)
+                {
+                    double mu = Sigmoid(Eta(theta, i)), w = mu * (1 - mu), r = (y[i] > 0.5 ? 1.0 : 0.0) - mu;
+                    for (int a = 0; a < p; a++)
+                    {
+                        grad[a] += r * x[i, a] / n;
+                        for (int b = 0; b < p; b++) info[a, b] += w * x[i, a] * x[i, b] / n;
+                    }
+                }
+                for (int j = 0; j < p; j++)
+                {
+                    if (j == interceptColumn) continue;
+                    grad[j] -= ridgeLambda * theta[j];
+                    info[j, j] += ridgeLambda;
+                }
+
+                if (!TrySolveSymmetricPositiveDefinite(info, grad, 0.0, out var step))
+                    throw new InvalidOperationException("The penalised logistic Hessian is singular (collinear unpenalised columns).");
+
+                double scale = 1.0, next = double.NegativeInfinity;
+                var trial = new double[p];
+                for (int h = 0; h < 50; h++)
+                {
+                    for (int a = 0; a < p; a++) trial[a] = theta[a] + scale * step[a];
+                    next = Objective(trial);
+                    if (next >= current) break;
+                    scale *= 0.5;
+                }
+
+                double change = 0;
+                for (int a = 0; a < p; a++) change = Math.Max(change, Math.Abs(trial[a] - theta[a]));
+                if (next < current) { converged = true; break; } // no ascent possible: optimum to machine precision
+                Array.Copy(trial, theta, p);
+                current = next;
+                if (change < 1e-13) { converged = true; break; }
+            }
+
+            return new LogisticRegressionFit(theta, -2 * LogLikelihood(theta), iteration, converged);
         }
 
         /// <summary>R <c>logit_linkinv</c> (family.c): η &lt; −30 → ε/(1+ε), η &gt; 30 → 1/(1+ε), else e^η/(1+e^η).</summary>

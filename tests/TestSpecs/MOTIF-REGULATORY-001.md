@@ -209,7 +209,7 @@ All 20 in-scope cases ✅.
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | TATA/CCAAT/GC box scanned as core consensus strings rather than Bucher (1990) weight matrices; single-strand scan (declared in the algorithm doc §5.3). Applies to the string-library overload `FindRegulatoryElements(seq)` only — since B05 F22 (2026-09-30) Bucher/JASPAR matrices are scanned by `FindPromoterElementsByMatrix` and both strands by `FindRegulatoryElements(seq, bothStrands)`. | M1, M4, M5 |
+| 1 | TATA/CCAAT/GC box scanned as core consensus strings rather than Bucher (1990) weight matrices; single-strand scan (declared in the algorithm doc §5.3). Applies to the string-library overload `FindRegulatoryElements(seq)` only — since B05 F22 (2026-09-30) Bucher/JASPAR matrices are scanned by `FindPromoterElementsByMatrix` (background-FPR thresholds) and both strands by `FindRegulatoryElements(seq, bothStrands)`; since B05 F37 (2026-12-22) Bucher's own EPD weights and optimised cut-offs are scanned by `FindPromoterElementsByNativeCutoff` (optionally restricted to EPD's preferred regions around a TSS). | M1, M4, M5 |
 
 (2026-09: former assumptions "NF-κB as GGGACTTTCC" and "Kozak as GCCGCCACCATGG" removed — the published IUPAC consensus is now scanned.)
 
@@ -234,6 +234,21 @@ Tests: `Unit/Analysis/MotifFinder_RegulatoryStrands_Tests.cs`, `Unit/Analysis/Mo
 | R7 | `FindPromoterElementsByMatrix_EqualsBiopythonSearch` | Biopython `pssm.search` at `threshold_fpr(1e-3)` (both strands for CCAAT/GC) |
 | R8 | `RegulatoryBothStrands_ReverseComplementMirror` (4 seeds) | hits(s) ↔ hits(revcomp s) mirrored |
 
+
+### 8a. B05 F37 (2026-12-22) — Bucher native cut-offs
+
+Tests: `Unit/Analysis/MotifFinder_BucherNative_Tests.cs`; MCP `FindPromoterElementsByMatrixTests` (cutoff "native").
+
+| ID | Test | Locked values / invariant |
+|----|------|---------------------------|
+| N1 | `NativeMatrix_EqualsEpdPage` (4 tables) | every W(b, i), cut-off, first position, preferred region; column totals 389/303/175/274; column max 0 |
+| N2 | `NativeCounts_EqualJasparExceptTataG3` | EPD counts = JASPAR except TATA G pos 3 (20 vs 10) |
+| N3 | `CutOffPercent_IsRelativeScore` | 79.04 / 81.52 / 87.18 / 88.00 % relative; published 79 / 81.4 / 87.2 / 88 |
+| N4 | `FindPromoterElementsByNativeCutoff_EqualsFindM` | EPD SSA FindM, 10 sites incl. minus strand, FindM coordinates |
+| N5 | `FindPromoterElementsByNativeCutoff_SingleStrand` | minus-strand hits dropped only |
+| N6 | `NativeCutoff_BoundaryIsInclusive` (9 windows) | score = cut-off → hit; cut-off − 0.01 → none |
+| N7 | `EpdRelativePosition_SkipsZero`, `FindPromoterElementsByNativeCutoff_PreferredRegion` | TSS = +1, no 0; region edges for all four elements |
+| N8 | `FindPromoterElementsByNativeCutoff_EdgeCases` | N → NaN/skip, case-insensitive score, null/length errors |
 
 ## 9. Review 2026-09 (B05 audit group D, part 2) — σ70 promoter pairing and Promoter Calculator
 

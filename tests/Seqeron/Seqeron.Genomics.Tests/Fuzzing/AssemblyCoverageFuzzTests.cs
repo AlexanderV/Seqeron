@@ -146,7 +146,8 @@ public class AssemblyCoverageFuzzTests
         const string reference = "ACGTTGCAAT"; // length 10
         var reads = new[] { "ACGTT", "TTGCA", "GCAAT" }; // placed at 0, 3, 5
 
-        int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
+        // forward strand only: TTGCA also matches as its reverse complement TGCAA at 4 (a tie the Bowtie 2 default would draw; the documented placement is 3)
+        int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, 5, includeReverseComplement: false);
 
         depth.Should().Equal(new[] { 1, 1, 1, 2, 2, 2, 2, 2, 1, 1 }, "documented per-base depth (§7.1)");
         AssertWellFormed(depth, reference);
@@ -432,7 +433,8 @@ public class AssemblyCoverageFuzzTests
             // minOverlap ≤ every read length so each exact read can place.
             int minOverlap = nReads == 0 ? 1 : Math.Min(minLenReadSeen, 1);
 
-            int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap);
+            // R21b: the leftmost-exact oracle is the explicit exhaustive model (the default Bowtie 2 heuristic draws among tied loci and skips very short reads)
+            int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap, true, placement: SequenceAssembler.ReadPlacementOptions.Exhaustive);
 
             AssertWellFormed(depth, reference);
             int[] expected = OracleExact(reference, reads);

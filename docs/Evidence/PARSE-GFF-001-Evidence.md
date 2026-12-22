@@ -190,3 +190,15 @@ chr1	ENSEMBL	exon	1000	1500	.	+	.	gene_id "ENSG00001"; transcript_id "ENST00001"
 | Sequence Ontology | Authoritative GFF3 spec v1.26, escaping rules, attribute semantics |
 
 **Confidence Level:** HIGH - All specifications are well-documented standards.
+
+---
+
+## B11 F70 addendum: spec-complete GFF3 line parser / encoder (2026-12-21)
+
+Sources: Sequence Ontology GFF3 Specification v1.26 (columns 1-9, "Description of the Format", escaping, `##FASTA`); GenomeTools 1.6.5 `gt gff3validator` (acceptance rule); gffutils 0.14 `feature_from_line` (value lists, verbatim values); BCBio-GFF / Biopython 1.88 were present but not needed beyond gffutils.
+
+Oracle runs (scratch harness `GffParser.TryParseGff3Line` over stdin, random lines mixing valid lines with 8/10 columns, start 0 / negative / reversed, bad score / strand / phase, repeated and bare tags, empty values, escaped reserved sets, spaces, trailing `;`; seed 70):
+- **gt gff3validator, 1,500 single-line files: 1,444 agree, 56 disagree.** All 56 explained: 37 lines with a negative start (gt accepts, the spec says positive: kept as a documented stricter choice) and 19 lines with a `Target=` attribute (gt validates the Target syntax semantically, a column-9 rule outside this parser). 0 unexplained.
+- **gffutils 0.14 on the lines accepted by both (92):** coordinates, strand and per-tag value lists equal for all, except gffutils' own placeholder artefact for `.`/empty column 9 (`{'.': []}`); 0 other differences.
+- `GenomeAnnotator_GFF3_Tests` (94 cases, independent spec oracle, 528/528 features, `ANNOT-GFF-001-Evidence.md`) pass unchanged against the IO-backed adapter.
+- Writer output (awkward seqid, `; = & ,` and TAB in values, multi-value tag) is accepted by `gt gff3validator`.

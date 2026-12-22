@@ -18,7 +18,7 @@ Scans both strands with a 4×L Position Weight Matrix (rows A,C,G,T) as Biopytho
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L100](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L100)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L172](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L172)
 
 ## Input Schema
 
@@ -126,5 +126,5 @@ The forward window GT at position 2 reads AC on the minus strand, so it scores 4
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L100](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L100)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L172](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L172)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

@@ -1,0 +1,19 @@
+# S2.16b tests first: the new tests of GarbageBoundTests run against the production code of the head 5649a929 plus the accounting stub of GarbageBound.Abandon (it does nothing) and no call in ExternalDcs: 11 cases red, 3 guards green (the 2 existing tests matched by the filter are not new)
+# command: dotnet test SuffixTree.Esa.Tests -c Release --filter "FullyQualifiedName~GarbageBoundTests&(Name~Abandon|Name~Kernel|Name~BaseCase|Name~Limit)"
+Failed ACollectionThatAbandonForces_MovesTheBaselineOfThePoll_SoThatThePollDoesNotCollectAgainAtOnce [43 ms]
+Failed ACollectionThatThePollForces_TakesTheAbandonedBytesOffTheCount_BecauseTheHeapWasCollected [5 ms]
+Failed TheAbandonedBytes_AreCountedWhateverTheRuntimeDid_ItsCollectionsAreNotAnAnswer [< 1 ms]
+Failed TheAbandonedBytes_CollectOnceTheLimitIsReached_AndAtExactlyTheLimit [6 ms]
+Failed TheAbandonedBytes_OfAnyNumberOfThreads_CollectOncePerLimit_NoneLostNoneCountedTwice [3 ms]
+Failed TheAbandonedBytes_OfNothingOrLess_AreIgnored(0L) [1 ms]
+Failed TheAbandonedBytes_OfNothingOrLess_AreIgnored(-1L) [1 ms]
+Failed TheAbandonedBytes_OfNothingOrLess_AreIgnored(long.MinValue) [< 1 ms]
+Failed TheAbandonedBytes_OfSeveralCalls_AreAddedUp [1 ms]
+Failed TheBaseCaseOfPh1_AbandonsTheArraysOfItsKernel_AndTheSharedBoundCollectsThem [946 ms]
+Passed TheBaseCaseOfPh1_OfASmallText_CollectsNothing_ItsArraysAreBelowTheLimit [54 ms]
+Passed TheBound_CollectsOnlyOnceTheLimitIsAllocatedSinceTheLastCollection_AndAtExactlyTheLimit [11 ms]
+Passed TheBound_OfAnyNumberOfConcurrentTasks_ForcesOneCollectionPerLimit [6 ms]
+Passed TheKernelOfTheBaseCase_AllocatesNineBytesASymbol_WhenTheAlphabetIsAsLargeAsTheString [61 ms]
+Passed TheLimitOfTheAbandonedBytes_IsEightMegabytes [< 1 ms]
+Failed TheSharedBound_ForcesTheCollectionThatDecommits_WhenEightMegabytesAreAbandoned [1 ms]
+Total tests: 16

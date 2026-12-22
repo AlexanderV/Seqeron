@@ -153,14 +153,14 @@ public abstract class ToolDocsContractTestsBase
 
         int end = text.IndexOf("\n## ", at + 4, StringComparison.Ordinal);
         var rows = text[at..(end < 0 ? text.Length : end)].Split('\n').Where(l => l.StartsWith("| `", StringComparison.Ordinal)).ToList();
-        var docNames = rows.Select(r => r.Split('|')[1].Trim().Trim('`')).ToList();
+        var docNames = rows.Select(r => SplitCells(r)[1].Trim().Trim('`')).ToList();
         var codeNames = parameters.Select(p => p.Name!).ToList();
         if (!docNames.SequenceEqual(codeNames))
             problems.Add($"{name}: the .md Input Schema table lists [{string.Join(", ", docNames)}], the code has [{string.Join(", ", codeNames)}]");
         else
             for (int i = 0; i < rows.Count; i++)
             {
-                string cell = rows[i].Split('|')[3].Trim();
+                string cell = SplitCells(rows[i])[3].Trim();
                 if (cell != (parameters[i].HasDefaultValue ? "No" : "Yes"))
                     problems.Add($"{name}: Required cell of {codeNames[i]} in the .md is {cell}");
             }
@@ -173,4 +173,7 @@ public abstract class ToolDocsContractTestsBase
                 return dir.FullName;
         throw new DirectoryNotFoundException("docs/mcp/tools not found above " + AppContext.BaseDirectory);
     }
+
+    /// <summary>The cells of a markdown table row: split at every <c>|</c> that is not escaped (<c>\|</c> inside a type cell such as <c>array&lt;integer&gt; \| null</c> does not end the cell).</summary>
+    private static string[] SplitCells(string row) => System.Text.RegularExpressions.Regex.Split(row, @"(?<!\\)\|");
 }

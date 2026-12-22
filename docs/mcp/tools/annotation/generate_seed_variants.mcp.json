@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.GenerateSeedVariants",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2715",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3928",
   "description": "Enumerate single-nucleotide variants of a seed sequence (the original plus all single-position substitutions over A/C/G/U).",
   "inputSchema": {
     "type": "object",

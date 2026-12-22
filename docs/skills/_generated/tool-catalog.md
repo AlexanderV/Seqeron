@@ -4,12 +4,22 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (109 tools)
+## Alignment (126 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `abyss_contiguity_stats` | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../mcp/tools/alignment/abyss_contiguity_stats.md) |
+| `abyss_distance_est` | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../mcp/tools/alignment/abyss_distance_est.md) |
+| `abyss_filter_graph` | `SequenceAssembler.AbyssFilterGraph` | [doc](../../mcp/tools/alignment/abyss_filter_graph.md) |
+| `abyss_fixmate` | `SequenceAssembler.AbyssFixMate` | [doc](../../mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_merge_paths` | `SequenceAssembler.AbyssMergePaths` | [doc](../../mcp/tools/alignment/abyss_merge_paths.md) |
+| `abyss_path_consensus` | `SequenceAssembler.AbyssPathConsensus` | [doc](../../mcp/tools/alignment/abyss_path_consensus.md) |
+| `abyss_path_overlap` | `SequenceAssembler.AbyssPathOverlap` | [doc](../../mcp/tools/alignment/abyss_path_overlap.md) |
+| `abyss_pop_bubbles` | `SequenceAssembler.AbyssPopBubbles` | [doc](../../mcp/tools/alignment/abyss_pop_bubbles.md) |
+| `abyss_scaffold` | `SequenceAssembler.AbyssScaffold` | [doc](../../mcp/tools/alignment/abyss_scaffold.md) |
 | `align_gap_profile` | `SequenceAligner.GlobalAlignAffine(GapScoreProfile)` | [doc](../../mcp/tools/alignment/align_gap_profile.md) |
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
+| `align_read_multi` | `SequenceAssembler.AlignReadMulti` | [doc](../../mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
 | `alignment_counts` | `AlignmentOperations.Counts` | [doc](../../mcp/tools/alignment/alignment_counts.md) |
 | `alignment_operation` | `AlignmentOperations` | [doc](../../mcp/tools/alignment/alignment_operation.md) |
@@ -19,6 +29,7 @@
 | `assemble_de_bruijn_spades` | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_spades.md) |
 | `assemble_idba_ud` | `SequenceAssembler.AssembleIdbaUd` | [doc](../../mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
+| `assemble_sga_asqg` | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../mcp/tools/alignment/assemble_sga_asqg.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
 | `banded_align` | `SequenceAligner.BandedAlign` | [doc](../../mcp/tools/alignment/banded_align.md) |
@@ -48,6 +59,9 @@
 | `estimate_insert_size` | `SequenceAssembler.EstimateInsertSize` | [doc](../../mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `estimate_spades_distances` | `SequenceAssembler.AssembleDeBruijnSpadesDistances` | [doc](../../mcp/tools/alignment/estimate_spades_distances.md) |
+| `estimate_spades_pair_info` | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` | [doc](../../mcp/tools/alignment/estimate_spades_pair_info.md) |
+| `estimate_spades_paths` | `SequenceAssembler.AssembleDeBruijnSpadesPathExtend` | [doc](../../mcp/tools/alignment/estimate_spades_paths.md) |
 | `fasta_shuffle_significance` | `FastaShuffleStatistics.Run` | [doc](../../mcp/tools/alignment/fasta_shuffle_significance.md) |
 | `find_adapter_match` | `SequenceAssembler.FindAdapterMatch` | [doc](../../mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |
@@ -108,13 +122,16 @@
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `semi_global_align_affine` | `SequenceAligner.SemiGlobalAlignAffine` | [doc](../../mcp/tools/alignment/semi_global_align_affine.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
+| `sga_filter_reads` | `SequenceAssembler.SgaFilterReads` | [doc](../../mcp/tools/alignment/sga_filter_reads.md) |
 | `spoa_command` | `SpoaProgram.Run` | [doc](../../mcp/tools/alignment/spoa_command.md) |
+| `sspace_scaffold` | `SequenceAssembler.RunSspace` | [doc](../../mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | `SequenceAssembler.GetStringGraphStats` | [doc](../../mcp/tools/alignment/string_graph_stats.md) |
 | `sum_of_pairs_score` | `SequenceAligner.SumOfPairsScore` | [doc](../../mcp/tools/alignment/sum_of_pairs_score.md) |
 | `tblastn_sum_statistics` | `AlignmentSignificance.SumStatistics` | [doc](../../mcp/tools/alignment/tblastn_sum_statistics.md) |
 | `transitive_reduce_links` | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
+| `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `write_big_alignment` | `AlignmentCoordinateFormats.WriteBigBed / WriteBigMaf / WriteBigPsl` | [doc](../../mcp/tools/alignment/write_big_alignment.md) |
 | `write_coordinate_alignment` | `AlignmentCoordinateFormats.Write` | [doc](../../mcp/tools/alignment/write_coordinate_alignment.md) |
 
@@ -124,7 +141,7 @@
 |------|-----------|-----|
 | `generate_decipher_consensus` | `Seqeron.Genomics.AlignmentConsensus.DecipherConsensus.GenerateDecipherConsensus` | [doc](../../mcp/tools/alignmentconsensus/generate_decipher_consensus.md) |
 
-## Analysis (164 tools)
+## Analysis (169 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -211,6 +228,7 @@
 | `generate_consensus` | `MotifFinder.GenerateConsensus` | [doc](../../mcp/tools/analysis/generate_consensus.md) |
 | `generate_dot_plot` | `ComparativeGenomics.GenerateDotPlot` | [doc](../../mcp/tools/analysis/generate_dot_plot.md) |
 | `generate_dumb_consensus` | `MotifFinder.GenerateDumbConsensus` | [doc](../../mcp/tools/analysis/generate_dumb_consensus.md) |
+| `generate_random_rna` | `RnaSecondaryStructure.GenerateRandomRna` | [doc](../../mcp/tools/analysis/generate_random_rna.md) |
 | `hairpin_loop_energy` | `RnaSecondaryStructure.CalculateHairpinLoopEnergy` | [doc](../../mcp/tools/analysis/hairpin_loop_energy.md) |
 | `hydrophobicity_profile` | `SequenceStatistics.CalculateHydrophobicityProfile` | [doc](../../mcp/tools/analysis/hydrophobicity_profile.md) |
 | `internal_loop_energy` | `RnaSecondaryStructure.CalculateInternalLoopEnergy` | [doc](../../mcp/tools/analysis/internal_loop_energy.md) |
@@ -266,11 +284,15 @@
 | `repeat_match` | `MummerRepeatMatch.Run` | [doc](../../mcp/tools/analysis/repeat_match.md) |
 | `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | [doc](../../mcp/tools/analysis/reversal_distance.md) |
 | `rna_complement_base` | `RnaSecondaryStructure.GetComplement` | [doc](../../mcp/tools/analysis/rna_complement_base.md) |
+| `rna_loop_energy` | `RnaSecondaryStructure.CalculateLoopEnergy` | [doc](../../mcp/tools/analysis/rna_loop_energy.md) |
 | `rna_mfe_structure` | `RnaSecondaryStructure.PredictStructureMfe` | [doc](../../mcp/tools/analysis/rna_mfe_structure.md) |
 | `rna_partition_function` | `RnaSecondaryStructure.CalculatePartitionFunction` | [doc](../../mcp/tools/analysis/rna_partition_function.md) |
 | `rna_pseudoknot_structure` | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | [doc](../../mcp/tools/analysis/rna_pseudoknot_structure.md) |
 | `rna_region_accessibility` | `RnaSecondaryStructure.CalculateRegionUnpairedProbability` | [doc](../../mcp/tools/analysis/rna_region_accessibility.md) |
 | `rna_structure_energy` | `RnaSecondaryStructure.CalculateFreeEnergy` | [doc](../../mcp/tools/analysis/rna_structure_energy.md) |
+| `rna_structure_probability` | `RnaSecondaryStructure.CalculateStructureProbability` | [doc](../../mcp/tools/analysis/rna_structure_probability.md) |
+| `rna_to_dot_bracket` | `RnaSecondaryStructure.ToDotBracket` | [doc](../../mcp/tools/analysis/rna_to_dot_bracket.md) |
+| `rna_window_mfe` | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `run_mummer1` | `MummerRunPrograms.RunMummer1` | [doc](../../mcp/tools/analysis/run_mummer1.md) |
 | `run_mummer3` | `MummerRunPrograms.RunMummer3` | [doc](../../mcp/tools/analysis/run_mummer3.md) |
@@ -293,7 +315,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (130 tools)
+## Annotation (131 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -301,6 +323,7 @@
 | `analyze_target_context` | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../mcp/tools/annotation/analyze_target_context.md) |
 | `annotate_histone_modifications` | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | [doc](../../mcp/tools/annotation/annotate_histone_modifications.md) |
 | `annotate_regulatory_elements` | `VariantAnnotator.AnnotateRegulatoryElements` | [doc](../../mcp/tools/annotation/annotate_regulatory_elements.md) |
+| `annotate_repeats_with_library` | `RepeatLibraryAnnotator.AnnotateRepeats` | [doc](../../mcp/tools/annotation/annotate_repeats_with_library.md) |
 | `annotate_svs` | `StructuralVariantAnalyzer.AnnotateSVs` | [doc](../../mcp/tools/annotation/annotate_svs.md) |
 | `annotate_variant_on_transcripts` | `VariantAnnotator.AnnotateVariant` | [doc](../../mcp/tools/annotation/annotate_variant_on_transcripts.md) |
 | `annotate_variants` | `VariantCaller.AnnotateVariants` | [doc](../../mcp/tools/annotation/annotate_variants.md) |
@@ -428,7 +451,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (68 tools)
+## Chromosome (70 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -441,6 +464,7 @@
 | `analyze_telomeres` | `ChromosomeAnalyzer.AnalyzeTelomeres` | [doc](../../mcp/tools/chromosome/analyze_telomeres.md) |
 | `arm_ratio` | `ChromosomeAnalyzer.CalculateArmRatio` | [doc](../../mcp/tools/chromosome/arm_ratio.md) |
 | `assembly_statistics` | `GenomeAssemblyAnalyzer.CalculateStatistics` | [doc](../../mcp/tools/chromosome/assembly_statistics.md) |
+| `assess_busco_genome_completeness` | `GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness` | [doc](../../mcp/tools/chromosome/assess_busco_genome_completeness.md) |
 | `assess_completeness` | `GenomeAssemblyAnalyzer.AssessCompleteness` | [doc](../../mcp/tools/chromosome/assess_completeness.md) |
 | `assess_profile_completeness` | `GenomeAssemblyAnalyzer.AssessProfileCompleteness` | [doc](../../mcp/tools/chromosome/assess_profile_completeness.md) |
 | `assess_protein_completeness` | `GenomeAssemblyAnalyzer.AssessProteinCompleteness` | [doc](../../mcp/tools/chromosome/assess_protein_completeness.md) |
@@ -497,6 +521,7 @@
 | `show_aligns` | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../mcp/tools/chromosome/show_aligns.md) |
 | `show_coords` | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../mcp/tools/chromosome/show_snps_assemblies.md) |
+| `show_tiling` | `GenomeAssemblyAnalyzer.ShowTiling` | [doc](../../mcp/tools/chromosome/show_tiling.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |
 | `windowmasker_counts` | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../mcp/tools/chromosome/windowmasker_counts.md) |

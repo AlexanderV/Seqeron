@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/ASSEMBLY-TRIM-001-Evidence.md (R3-WP9 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-TRIM-001.md
 // Source: cutadapt src/cutadapt/{parser,adapters,modifiers,cli,predicates}.py + doc/guide.rst, dnaio _core.pyx/_conversions.h (read as text).
 // Oracle: tools/review/oracles/B10/adapter_trim_oracle.py (independent transcription); 520 generated cases embedded as
-//         TestData/Assembly/adapter_trim_oracle_r3wp9.jsonl (notation parsing + matching + actions + revcomp end to end).
+//         TestData/Assembly/adapter_trim_oracle_r3wp9.jsonl.gz (notation parsing + matching + actions + revcomp end to end).
 
 using System.Reflection;
 using System.Text.Json;
@@ -13,18 +13,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_AdapterTrimmingLinked_Tests
 {
-    private static IEnumerable<JsonElement> ResourceRows(string name)
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith(name, StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static AdapterOption OptionOf(string s) => s switch { "back" => AdapterOption.Back, "front" => AdapterOption.Front, _ => AdapterOption.Anywhere };
 
@@ -58,7 +47,8 @@ public class SequenceAssembler_AdapterTrimmingLinked_Tests
             Func<IReadOnlyList<AdapterTrimmedRead>> run = () => TrimAdapters(new[] { c.GetProperty("read").GetString()! }, build(),
                 o.GetProperty("errorRate").GetDouble(), o.GetProperty("minOverlap").GetInt32(), o.GetProperty("times").GetInt32(),
                 o.GetProperty("indels").GetBoolean(), o.GetProperty("adapterWildcards").GetBoolean(), o.GetProperty("readWildcards").GetBoolean(),
-                ActionOf(o.GetProperty("action").GetString()!), o.GetProperty("revcomp").GetBoolean());
+                ActionOf(o.GetProperty("action").GetString()!), o.GetProperty("revcomp").GetBoolean(),
+                kmerHeuristic: false);   // plain-aligner transcription oracle; the real-binary class (Cutadapt44Real) covers cutadapt's k-mer pre-filter
             if (c.TryGetProperty("error", out _))
             {
                 Assert.Catch<ArgumentException>(() => run(), context);

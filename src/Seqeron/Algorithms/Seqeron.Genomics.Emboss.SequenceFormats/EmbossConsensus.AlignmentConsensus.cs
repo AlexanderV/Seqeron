@@ -313,7 +313,7 @@ public static partial class EmbossConsensus
             if (matching[hm] >= fplural)
                 res = chars[highindex][k];
             if (matching[hm] <= fsetcase)
-                res = char.ToLowerInvariant(res);
+                res = SequenceCase.ToLowerAscii(res);
 
             if (identity > 0)
             {

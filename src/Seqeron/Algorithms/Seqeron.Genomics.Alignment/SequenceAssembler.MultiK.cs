@@ -11,7 +11,7 @@ public static partial class SequenceAssembler
     /// Iterative multi-k de Bruijn graph assembly after IDBA-UD (Peng, Leung, Yiu &amp; Chin 2012, Bioinformatics 28:1420;
     /// <c>idba_ud.cpp</c> main loop, <c>assembly_utility.cpp</c> <c>IterateHashGraph</c>/<c>InsertIterativeKmers</c>/<c>InsertExistKmers</c>/<c>CorrectReads</c>,
     /// <c>graph/hash_graph.cpp</c>, <c>misc/hash_aligner.cpp</c>, opened as text). The first size <c>k₁</c> is the ordinary assembly of
-    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool)"/>
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool, bool)"/>
     /// (its graph cleaning options apply to this iteration only) or, with <paramref name="firstIterationHashGraph"/>, IDBA's
     /// <c>BuildHashGraph</c>. After every iteration but the last the reads are aligned to the contigs and corrected
     /// (<paramref name="correctReads"/>, <see cref="CorrectReadsIdba"/>). For every further size <c>k</c> (previous size <c>k′</c>,
@@ -34,7 +34,7 @@ public static partial class SequenceAssembler
     /// <c>CorrectReads</c> between iterations); both need the double-stranded model (IDBA is always double-stranded), with
     /// <c>includeReverseComplement: false</c> the earlier single-strand k-mer-set rule is used.</para>
     /// <para>The contig-graph cleaning of every iteration (<c>RemoveDeadEnd</c>, <c>RemoveBubble</c>, <c>MergeSimilarPath</c>, <c>RemoveLocalLowCoverage</c>, <c>IterateLocalCoverage</c>) and the
-    /// paired-read <c>LocalAssembler</c> are available with <paramref name="contigGraph"/>. <b>Not modelled</b>: the <c>--pre_correction</c> pass and the scaffolding of <c>idba_ud</c> (<c>ScaffoldGraph</c>).
+    /// paired-read <c>LocalAssembler</c> are available with <paramref name="contigGraph"/>. The <c>--pre_correction</c> pass (<see cref="IdbaContigGraphOptions.PreCorrection"/>, F690) and the scaffolding of <c>idba_ud</c> (<see cref="ScaffoldIdba"/>) are separate entry points.
     /// SPAdes' iteration differs in detail (long-edge reads instead of end-restricted k-mers) and is not what is computed here.</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>
@@ -108,7 +108,7 @@ public static partial class SequenceAssembler
             var first = AssembleDeBruijn(
                 reads, new AssemblyParameters(KmerSize: kSizes[0], MinContigLength: kSizes.Count == 1 ? minContigLength : 0),
                 includeReverseComplement, clipTips, 0, coverageCutoff, false, removeBubbles,
-                arcsFromReadAdjacencyOnly: false);
+                arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
             if (kSizes.Count == 1)
                 return first;
             contigs = first.Contigs;

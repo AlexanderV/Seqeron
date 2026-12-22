@@ -187,7 +187,7 @@ Output order equals the REVP sample order: position, then length (asserted by S3
 |----------|----------|--------|
 | Why minLength ≥ 4? | 4 is the minimum biologically relevant palindrome length | Rosalind REVP: "length between 4 and 12"; Wikipedia: Type II enzymes recognize 4–8 bp; real enzymes TaqI (TCGA), AluI (AGCT), HaeIII (GGCC) are 4bp |
 | Why even length only? | DNA palindromes are mathematically impossible at odd lengths | For odd-length seq of length 2k+1, the center base at position k must equal its own complement (A↔T, G↔C). No base is its own complement. |
-| Case sensitivity? | Case-insensitive | Both overloads normalize to uppercase via `ToUpperInvariant()` |
+| Case sensitivity? | Case-insensitive | Both overloads normalize to uppercase by ASCII rules only (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded, F67) |
 | Report at all lengths or only max? | All palindromes at all even lengths in [minLength, maxLength] | Rosalind REVP: "the position and length of **every** reverse palindrome" |
 | Overlapping palindromes? | Yes, all reported | Rosalind REVP sample output: position 4 has 6bp, position 5 has 4bp (overlapping) |
 | Parameter validation for string overload? | Same validation as DnaSequence overload, eager (at call time) | Both overloads enforce: minLength ≥ 4, minLength even, maxLength ≥ minLength |

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleOLC",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L240",
   "description": "Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once). Overlaps are ungapped (Hamming) by default; allowIndels = true builds the overlap graph from affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring: match 5, mismatch -4, gap open -12, gap extend -4; an overlap needs matches >= minOverlap and matches/columns >= minIdentity, edges are taken by descending matches) and takes the consensus of a multiple alignment glued from the pairwise alignments of consecutive reads (all pairs are aligned, O(N^2 L^2)). Opt-in pruneTips removes error-induced dead-end branches before the layout (SGA SGTrimVisitor rule on the transitively reduced overlap graph: units with no edge at one end shorter than minTipLength, default 300, up to tipRounds rounds); off by default (greedy_scs has no pruning).",
   "inputSchema": {
     "type": "object",

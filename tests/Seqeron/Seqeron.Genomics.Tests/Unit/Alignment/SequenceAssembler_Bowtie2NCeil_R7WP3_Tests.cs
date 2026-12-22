@@ -2,7 +2,6 @@
 // Oracle: tools/review/oracles/B10/bowtie2_heuristic_oracle.py `gen_nceil` (independent transcription of bt2_search.cpp ARG_N_CEIL, aligner_seed_policy.cpp
 // PARSE_FUNC, simple_func.h and scoring.h initPens, read as TEXT): 150 single reads with 0-9 N columns.
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -10,17 +9,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_Bowtie2NCeil_R7WP3_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("bowtie2_nceil_oracle.jsonl", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("bowtie2_nceil_oracle.jsonl");
 
     [Test]
     public void NCeilForms_AndIgnoreQuals_MatchOracle()
@@ -71,9 +60,12 @@ public class SequenceAssembler_Bowtie2NCeil_R7WP3_Tests
     [TestCase("L,0,0.15", 'L', 0.0, 0.15)]
     [TestCase("0,0.15", 'L', 0.0, 0.15)]
     [TestCase("3", 'L', 3.0, 0.15)]
-    [TestCase("C,5", 'C', 5.0, 0.15)]
+    // F1350 (R16-WP4, real bowtie2 2.5.2): with one or two tokens "L," is always prepended (bt2_search.cpp ARG_N_CEIL), so "C,5" = "L,C,5": type L, the non-numeric token C reads as 0, coefficient 5
+    [TestCase("C,5", 'L', 0.0, 5.0)]
+    [TestCase("G,2", 'L', 0.0, 2.0)]
     [TestCase("Sqrt,1,0.5", 'S', 1.0, 0.5)]
-    [TestCase("G,2", 'G', 2.0, 0.15)]
+    [TestCase("C,3,0.2", 'C', 3.0, 0.2)]
+    [TestCase("1.5x", 'L', 1.5, 0.15)]
     public void ParseNCeil_FollowsArgNCeil(string text, char type, double constant, double coefficient)
     {
         var f = SequenceAssembler.BowtieFunction.ParseNCeil(text);
@@ -85,9 +77,11 @@ public class SequenceAssembler_Bowtie2NCeil_R7WP3_Tests
     public void ParseNCeil_RejectsTooManyOrBadTokens()
     {
         Assert.Throws<ArgumentException>(() => SequenceAssembler.BowtieFunction.ParseNCeil("L,0,0.15,9"));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.BowtieFunction.ParseNCeil("Q,1"));
+        Assert.Throws<ArgumentException>(() => SequenceAssembler.BowtieFunction.ParseNCeil("Q,1,2"));
         Assert.Throws<ArgumentException>(() => SequenceAssembler.BowtieFunction.ParseNCeil(""));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.BowtieFunction.ParseNCeil("L,x"));
+        // one or two tokens are never a type name: "Q,1" = "L,Q,1" and "L,x" = "L,L,x" parse (non-numeric tokens read as 0), as in the real binary
+        Assert.That(SequenceAssembler.BowtieFunction.ParseNCeil("Q,1"), Is.EqualTo(new SequenceAssembler.BowtieFunction('L', 0, 1)));
+        Assert.That(SequenceAssembler.BowtieFunction.ParseNCeil("L,x").Constant, Is.Zero);
     }
 
     [TestCase(100, 15)]
@@ -99,10 +93,11 @@ public class SequenceAssembler_Bowtie2NCeil_R7WP3_Tests
     public void NCeilValue_ClampsAtZero_AndConstantIgnoresLength()
     {
         Assert.That(new SequenceAssembler.BowtieFunction('L', -50, 0.1).NCeilValue(100), Is.Zero);
-        Assert.That(SequenceAssembler.BowtieFunction.ParseNCeil("C,7").NCeilValue(1000), Is.EqualTo(7));
+        Assert.That(new SequenceAssembler.BowtieFunction('C', 7, 0.15).NCeilValue(1000), Is.EqualTo(7));
+        Assert.That(SequenceAssembler.BowtieFunction.ParseNCeil("C,7,0.15").NCeilValue(1000), Is.EqualTo(7));
         Assert.That(SequenceAssembler.BowtieFunction.ParseNCeil("G,0,2").NCeilValue(100), Is.EqualTo((int)(2 * Math.Log(100))));
         // the cap at the read length (min(nceil, rdlen) of bt2_search.cpp) is applied by NCeilFor, not by the function value
-        Assert.That(SequenceAssembler.BowtieFunction.ParseNCeil("C,100").NCeilValue(30), Is.EqualTo(100));
+        Assert.That(SequenceAssembler.BowtieFunction.ParseNCeil("C,100,0").NCeilValue(30), Is.EqualTo(100));
     }
 
     [Test]

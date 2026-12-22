@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **109 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **126 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (59)
+## Tools (126)
 
 | Tool | Description |
 |------|-------------|
@@ -23,13 +23,16 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `assemble_de_bruijn` | Assembles input reads using a de Bruijn graph: shreds reads into k-mers, builds the (k-1)-mer node graph, traces non-branching paths into… |
 | `assemble_de_bruijn_multik` | Iterative multi-k de Bruijn assembly after IDBA-UD (read-adjacency hash-graph edges, read alignment/correction between iterations, contigs of the previous k extended through iterative read k-mers). |
 | `assemble_idba_ud` | The whole `idba_ud`: contig-graph multi-k assembly with `--pre_correction`, long reads / extra read levels and `ScaffoldGraph` scaffolding. |
-| `assemble_de_bruijn_spades` | SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper, the default-on MismatchCorrection stage (`correctMismatches`) and the opt-in topology family (`topologySimplification`: tec / trec / thorn / multiplicity counting / ttc), `finalTipClipperCondition` and `deadEndCondition`. |
+| `assemble_de_bruijn_spades` | SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper, the default-on MismatchCorrection stage (`correctMismatches`) and the opt-in topology family (`topologySimplification`: tec / trec / thorn / multiplicity counting / ttc), `finalTipClipperCondition` and `deadEndCondition`; with `pairedInsertSize` (a paired-end library over the reads) the GapClosing stage (`gapCloser*` parameters). |
 | `fit_spades_coverage_model` | SPAdes `KMerCoverageModel::Fit` / `GenomicInfoFiller`: EM fit of the (k+1)-mer coverage histogram (Nelder-Mead M step) giving ec_bound, mean coverage, low threshold, genome size. |
 | `correct_reads_bayes_hammer` | SPAdes BayesHammer read error correction (k = 21 quality-aware k-mer statistics, Hamming components, Bayesian subclustering, solid k-mer expansion, best-first correction; reads without a solid k-mer are dropped); `assemble_de_bruijn_spades` `bayesHammer` runs it before the assembly. |
+| `estimate_spades_pair_info` | SPAdes `PairInfoCount` stage on the final assembly graph: per paired-end library the mates are mapped on the edges (`BasicSequenceMapper`), the insert size is estimated from the pairs on one edge of length >= max(`min_edge_length_for_is_count`, N50) (mean/deviation, median/MAD, 80 % interval, histogram = `final.lib_data`) and the raw paired index (`LatePairedIndexFiller`, `raw_filter_threshold`, conjugate points) is returned; verified against the insert size block of real spades 3.15.5. |
+| `estimate_spades_distances` | SPAdes `DistanceEstimation` on the result of `estimate_spades_pair_info`: clustered paired index over graph path lengths, `PairInfoImprover`, and the scaffolding index (`SmoothingDistanceEstimator`). |
+| `estimate_spades_paths` | SPAdes `RepeatResolution` (PathExtend) on the result of `estimate_spades_distances`: `SimpleExtender` / `ScaffoldingPathExtender` per library, overlap removal, polishing, `contigs.fasta` and `scaffolds.fasta` (opt-in; incl. high-quality mate-pairs). |
 | `resolve_repeats_with_read_pairs` | Velvet Pebble read-pair repeat resolution on the de Bruijn graph (unique unitigs joined through repeats; single-read connections, `-scaffolding` N jumps, two libraries incl. mate-pair/same-strand orientation, optional pre-cleaning). |
 | `resolve_repeats_with_long_reads` | Velvet Rock Band long-read repeat resolution (`readCoherentGraph`: long reads tracked along unitigs, unique nodes joined through repeats; `-long_cov_cutoff`, optional pre-cleaning). |
 | `assemble_olc` | Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds,… |
-| `assemble_string_graph` | Assembles reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default. |
+| `assemble_string_graph` | Assembles reads with a string graph. Default layout `sga`: the real SGA pipeline (preprocess, overlap, assemble 0.10.15; contig order, strand, `contig-N` ids and `-variants.fa` of the real program); layout `compact-unitig` (single-strand, gapped, or on request): containment removal, dovetail overlap graph, Myers transitive reduction (fuzz), tip and bubble removal, unitig layout with majority-vote consensus. |
 | `assembly_stats` | Computes assembly statistics (N50, longest contig, total length, assembled-reads accounting) for a precomputed list of contigs. |
 | `calculate_coverage` | Maps each read to its best-matching position on the reference (≥ minOverlap matching bases) and returns per-base coverage depth as an int… |
 | `compute_consensus` | Builds a consensus sequence from a list of pre-aligned reads (same length, '-' / 'N' ignored) by majority vote per column. |
@@ -132,12 +135,14 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `poly_a_trim_index` | Cut index of the cutadapt --poly-a trimmer (poly-A tail, or poly-T head with revcomp). |
 | `trim_adapters` | cutadapt adapter removal: 3' (-a), 5' (-g), 5'/3' (-b), non-internal and anchored adapters, error-tolerant semi-global alignment with IUPAC adapters, best adapter per round, `--times`. |
 | `find_adapter_match` | Best adapter match in one read without trimming (cutadapt `MultipleAdapters.match_to`; same adapter notation as `trim_adapters`). |
+| `trim_read_pairs` | cutadapt 4.4 pipeline for single-end, paired-end and interleaved reads: `-u/-U`, `--nextseq-trim`, `-q/-Q`, `-a/-g/-b` + `-A/-G/-B`, `--pair-adapters`, `-l`, `--trim-n`, filters `-m/-M/--max-n/--max-ee/--discard-trimmed/--discard-untrimmed` with `--pair-filter`; returns the surviving reads and cutadapt's read counts. |
 | `protein_local_align` | Exhaustive local protein alignment (Smith-Waterman-Gotoh, NCBI BLOSUM62, affine gaps 11 + k). |
 | `blast_evalue` | BLOSUM62 Karlin-Altschul parameters, bit score, length adjustment, E-value and Spouge finite-size E-value of a raw protein alignment score. |
 | `blast_karlin_p_to_e` | `BLAST_KarlinPtoE`: E = -ln(1 - p) with the BLAST_Log1p series. |
 | `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
 | `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ; `heuristic = true` selects the Bowtie 2 seed-extension search. |
 | `align_read_pair` | Aligns a read pair with the Bowtie 2 paired-end heuristic: mate rescue in the -I/-X window, concordant / discordant / unpaired selection, pair MAPQ, TLEN, SAM flags. |
+| `align_read_multi` | Aligns one read with the Bowtie 2 heuristic search and returns every SAM record of `-k N` / `-a` (flag 256 for secondary records, MAPQ 255, `XS`, `XM/XO/XG/NM`, `MD:Z`, `ZS`), `-N 1` seed mismatches, `--dpad`, up-front flags. |
 | `bowtie_min_score` | Bowtie 2 minimum valid score: `--score-min` function (default L,-0.6,-0.6) at the read length, truncated toward zero. |
 | `clean_string_graph` | SGA assemble graph clean-up on a reduced string graph: edge cap, tip trimming, small-repeat resolution, bubble smoothing. |
 | `gap_observation_std_dev` | BESST `stddev_given_d`: standard deviation of spanning-pair distances given the gap between two contigs. |
@@ -147,3 +152,16 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_overlaps_fm_index` | SGA `sga overlap` on a read set: FM-index (BWT + backward search) overlap blocks, exact or seeded mismatch search, irreducible filter, containment flags. |
 | `string_graph_stats` | SGA `SGGraphStatsVisitor`: vertices, edges, islands, tips, branching and simple vertices of a string graph. |
 | `process_sga_string_graph` | SGA ASQG load + `SGIdenticalRemoveVisitor` / `SGContainRemoveVisitor` with remodelling (`remodelVertexForExcision`, `computeRequiredOverlaps`). |
+| `process_sga_asqg` | Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): |
+| `assemble_sga_asqg` | The whole of `sga assemble` 0.10.15 on ASQG text from `sga overlap` (containment rounds, simplify, trim, smoothing, contig renaming; `hashOrder` follows the real program's vertex order). |
+| `sga_filter_reads` | `sga filter`: duplicate / substring removal, rare k-mer filter (k 27, x 3), optional homopolymer and low-complexity checks over the read set's FM-index; pass and discard FASTA. |
+| `abyss_contiguity_stats` | ABySS 2.3.7 abyss-fac assembly contiguity statistics: n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum (and LG50 / NG50 with a genome size).… |
+| `abyss_distance_est` | ABySS 2.3.7 DistanceEst: estimates the distance (gap) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram (a… |
+| `abyss_filter_graph` | ABySS 2.3.7 abyss-filtergraph (the x-1-rr -> x-2 step of abyss-pe): removes contigs from a contig adjacency graph (ADJ). Order: the contigs listed in… |
+| `abyss_fixmate` | ABySS 2.3.7 abyss-fixmate: pairs the SAM alignments of a read library by read name (names ending /1 /2 /3 are stripped and set the read-1 / read-2 fl… |
+| `abyss_merge_paths` | ABySS 2.3.7 MergePaths (the x-4.path1 -> x-4.path2 step of abyss-pe: cat x-3.fa.fai x-4.fa.fai \| MergePaths -k K -s S -o x-4.path2 - x-4.path1): merg… |
+| `abyss_path_consensus` | ABySS 2.3.7 PathConsensus: fills the gaps 'A+ nN B+' of contig paths. For every gap a constrained search of the contig adjacency graph (ADJ) finds th… |
+| `abyss_path_overlap` | ABySS 2.3.7 PathOverlap: finds paths of a contig adjacency graph (ADJ format, the output of AdjList --adj) that overlap by whole contigs. mode = over… |
+| `abyss_pop_bubbles` | ABySS 2.3.7 PopBubbles (the x-2.path / x-3.adj step of abyss-pe): finds the simple bubbles of a contig adjacency graph (ADJ; a vertex whose out edges… |
+| `abyss_scaffold` | ABySS 2.3.7 abyss-scaffold: scaffolds contigs on the distance-estimate graph. inputs = the graph files in command-line order: the first defines the c… |
+| `sspace_scaffold` | SSPACE-Basic 2.1.1 as a whole (SSPACE_Basic_v2.0.pl, bin/ExtendOrFormatContigs.pl, readLibFiles.pl, PairingAndScaffolding.pl; verified against the re… |

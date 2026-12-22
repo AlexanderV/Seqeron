@@ -179,7 +179,7 @@ Poly-C loops are destabilized due to electrostatic repulsion:
 | `CalculateStemEnergy` | Energy calculation | Stacking energy for stem |
 | `CalculateHairpinLoopEnergy` | Energy calculation | Hairpin loop destabilization |
 | `CalculateMinimumFreeEnergy` | Structure energy | Total MFE prediction |
-| `CalculateStackingEnergy` | Helper | Individual base pair stack |
+| `CalculateStackingEnergy` | Helper | Individual base pair stack (not implemented; use CalculateFreeEnergy) |
 
 ### 4.2 Reference Energy Values
 
@@ -419,3 +419,15 @@ table values (38.9 / 12.9 / −11.9 / 27.1). `efn2` could not be executed as an 
 binary), so the expected numbers in `RnaSecondaryStructure_NnndbTermsTemperature_Tests` are the NNDB (ΔG37, ΔH) pairs through the rescaling formula,
 evaluated outside C#, plus the NNDB worked examples as the T → 0 limit (ΔG → ΔH: 17.1, −11.40, −11.96, −30.80, −14.8). At 310.15 K every value is
 bit-identical to before.
+
+## Round 2 - R4 `CalculateLoopEnergy` (degree-2 loop by positions) and duplication sweep D1-D8
+
+`CalculateLoopEnergy(rnaSequence, i, j, p = -1, q = -1, temperature)` exposes the MFE evaluator's own per-loop term
+(`TurnerModel.HairpinTerm` / `InteriorTerm`), so no new energy rule exists. Oracle: ViennaRNA 2.7.2 `eval_int_loop` / `eval_hp_loop`
+with the NNDB-precision parameter file (`md.temperature` 37, dangles 2) on 300 random loops over sequences without equal neighbouring
+bases (ViennaRNA has no bulge-degeneracy term): 0 mismatches (tolerance 1e-9). Equality with the per-loop public APIs on 1500 random
+loops at 310.15 / 298.15 / 333.15 K: 0 mismatches. Requested by B13 (`MiRnaAnalyzer.DuplexLoopEnergy`).
+D1-D8 are behaviour-preserving: one pair rule (`Turner2004InteriorLoopTables.PairType`, locked by an exhaustive 0..65535 char sweep in
+`RnaSecondaryStructure_CanPair_Tests`), one AU/GU predicate (`Turner2004InteriorLoopTables.IsAuGu`), one `NormalizeRna`, one
+`ValidateTemperature`, no dot-bracket wrappers, GGUC/CUGG and the N = max-over-ACGU mismatch-coaxial rule inside `TurnerModel`,
+one dot-bracket scan in `EvaluateStructureEnergy`.

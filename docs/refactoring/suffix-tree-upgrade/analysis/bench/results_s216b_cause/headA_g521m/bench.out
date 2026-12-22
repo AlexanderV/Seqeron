@@ -1,0 +1,54 @@
+M	start	0.0140
+M	scanned	1.0299
+M	created	1.0397
+M	packed	3.1487
+M	ph1	3.1582
+M	rank-written	6.0504
+M	rank-written	8.9654
+M	ph23	8.9665
+M	sa-built	64.3438
+M	b1	64.3485
+M	b2	75.5539
+M	b3	108.7078
+M	lcp-placed	108.7309
+M	lcp-child-built	136.9514
+M	info-written	136.9550
+M	checksummed	138.2670
+M	header-written	138.2747
+M	header-synced	138.2753
+M	magic-written	138.2754
+R	resume	total_s	138.46863614	s	headA_g521m resume False fsync True threads 4
+R	resume	wall_s	138.482288615	s	headA_g521m
+R	resume	scan_s	1.013342184	s	headA_g521m
+R	resume	pack_s	2.108143618	s	headA_g521m
+R	resume	ph1_s	5.807280242	s	headA_g521m
+R	resume	ph23_s	55.369841672	s	headA_g521m
+R	resume	ph45_s	72.602773825	s	headA_g521m
+R	resume	bwt_s	0	s	headA_g521m
+R	resume	psi_s	0	s	headA_g521m
+R	resume	crc_s	1.314952154	s	headA_g521m
+R	resume	seal_s	0.209611483	s	headA_g521m
+R	resume	n	521000000	symbols	headA_g521m sigma 5
+R	resume	sort_partition_thread_s	41.31078543	s	headA_g521m PH2: seconds of the partition steps, summed over the worker threads
+R	resume	sort_leaf_thread_s	124.564992602	s	headA_g521m PH3: seconds of the leaf sorts (and their slice writes), summed over the worker threads
+R	resume	sort_buckets	1088	buckets	headA_g521m 1023 leaves, 65 partitions, depth 2
+R	resume	dcs_levels	2	levels	headA_g521m names unique at level 0: False
+R	resume	file_size	4947977480	bytes	headA_g521m LCP U8
+R	resume	overflow_pairs	7947425	pairs	headA_g521m entries of the LCP overflow list
+R	resume	scratch_peak	6252000000	bytes	headA_g521m the most scratch the build held at one time (IoCounters)
+R	resume	arena_peak	144811128	bytes	headA_g521m the largest peak of the native buffers of any stage
+R	resume	grown_bytes	63582407	bytes	headA_g521m the file grew behind its reserved length, growth Filled, creation Preallocated
+R	resume	crc_hardware	yes	bool	headA_g521m the section checksums of this build ran on the CPU's CRC-32C instruction
+R	resume	rssanon_ph0_mb	12.775424	MB	headA_g521m
+R	resume	rssanon_ph1_mb	85.172224	MB	headA_g521m
+R	resume	rssanon_ph23_mb	115.871744	MB	headA_g521m
+R	resume	rssanon_ph45_mb	160.239616	MB	headA_g521m
+R	resume	rssanon_seal_mb	19.820544	MB	headA_g521m
+R	resume	counted_read	18154864256	bytes	headA_g521m
+R	resume	counted_write	15028802752	bytes	headA_g521m
+R	resume	counted_mapped_write	5084435321	bytes	headA_g521m
+R	resume	counted_flushes	4	calls	headA_g521m fsync calls counted (header, magic, and every checkpoint with Resume)
+R	resume	dev_sectors_written	38841592	sectors	headA_g521m over the call (512 B)
+R	resume	dev_sectors_written_synced	38842144	sectors	headA_g521m until the end of a sync after the call
+R	resume	dev_sectors_read	1440	sectors	headA_g521m
+R	resume	rssanon_peak_mb	160.239616	MB	headA_g521m verdict Within

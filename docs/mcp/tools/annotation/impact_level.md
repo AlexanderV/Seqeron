@@ -22,7 +22,7 @@ is a **Modifier**. The consequence name is matched case-insensitively.
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L783](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L783)
+- Source: [VariantAnnotator.cs#L784](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L784)
 
 ## Input Schema
 

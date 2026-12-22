@@ -99,12 +99,13 @@ internal sealed unsafe class ContentionTally : IDisposable
 internal static class ContentionParty
 {
     /// <summary>
-    /// The kind of an <see cref="IOException"/> of a build: "lock" (the refusal of the lock: the message of <c>SesaBuildLock</c>, or the runtime's own message that names the lock file, which is what a builder gets when the holder removes the name between the builder's failed open and its question),
-    /// "samefile" (the refusal of <c>SesaBuilder.CheckSameFile</c> before the rename), or "io" (anything else).
+    /// The kind of an <see cref="IOException"/> of a build: "lock" (the refusal of the lock, the sentence of <c>SesaBuildLock</c> that names the target and the lock: "another build holds the lock ..."), "samefile" (the refusal of <c>SesaBuilder.CheckSameFile</c> before the rename),
+    /// or "io" (anything else, the runtime's own sentence about the lock file included: since S2.12c round 2 a builder that opens the name in the instant in which the holder has removed it takes its next attempt and is never refused with it, so that such a sentence, or the refusal
+    /// of round 3 for an open that failed again and again while the name was gone, is a failure of the test).
     /// </summary>
-    internal static string Classify(IOException e, string lockPath)
+    internal static string Classify(IOException e)
     {
-        if (e.Message.Contains("holds the lock", StringComparison.Ordinal) || e.Message.Contains(lockPath, StringComparison.Ordinal)) return "lock";
+        if (e.Message.Contains("holds the lock", StringComparison.Ordinal)) return "lock";
         bool temporary = e.Message.Contains("the temporary file", StringComparison.Ordinal);
         return temporary && (e.Message.Contains("is gone", StringComparison.Ordinal) || e.Message.Contains("not the file that this build created", StringComparison.Ordinal)) ? "samefile" : "io";
     }
@@ -128,7 +129,7 @@ internal static class ContentionParty
             }
             catch (IOException e)
             {
-                switch (Classify(e, target + ".lock"))
+                switch (Classify(e))
                 {
                     case "lock":
                         tally.RefuseByLock();
@@ -185,6 +186,8 @@ public sealed class BuildContentionTests
         foreach (string note in tally.NotesWritten) TestContext.Out.WriteLine("BUILD-CONTENTION-NOTE " + note);
         Assert.That(tally.WrongContainers, Is.Zero, "a container that is not the reference was published: " + string.Join(" | ", tally.NotesWritten));
         Assert.That(tally.OtherExceptions, Is.Zero, "a build ended with something that is not an IOException: " + string.Join(" | ", tally.NotesWritten));
+        Assert.That(tally.OtherIoExceptions, Is.Zero, "a build ended with an IOException that is not the refusal of the lock (the runtime's sentence about the lock file is one: the builder takes its next attempt): " + string.Join(" | ", tally.NotesWritten));
+        Assert.That(tally.RefusedByTheCheckOfTheFile, Is.Zero, "the check of the file before the rename refused a build: two builds of one target ran at once");
         Assert.That(tally.PublishedBuilds + tally.RefusedByTheLock + tally.RefusedByTheCheckOfTheFile + tally.OtherIoExceptions, Is.EqualTo(tally.AttemptedBuilds), "every build ended in exactly one way");
         Assert.That(tally.PublishedBuilds, Is.GreaterThanOrEqualTo(minimum), "the parties built (a slow machine builds fewer, never none)");
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(reference), "the target at the end is the reference container");
@@ -273,7 +276,7 @@ public sealed class BuildContentionTests
 
 /// <summary>
 /// What is left after the window of the lock is closed (work package S2.12c, item 2): something that is not a build removes the NAME of a lock that is held, and a second build of the target runs while the first one is held at a phase boundary. No lock file survives that (two builds run at
-/// once); this is the measured consequence at the ten phase boundaries of a build, with and without <c>Resume</c> on either side: the second build, which runs to its end during the pause, publishes the reference container; the first one then finishes or ends with an
+/// once); this is the measured consequence at the ten phase boundaries of a build, with and without <c>Resume</c> on either side: the second build, which runs to its end during the pause (in the checked build the guard of the mapped files may stop it first), publishes the reference container; the first one then finishes or ends with an
 /// <see cref="IOException"/> (a file or a directory of its own that the second build has taken away, or the refusal of the check of the file before the rename), never with another exception type and never with a container that is not the reference at the target. Two builds that write the same
 /// files at the same moment are not this case (the contention above on the old protocol ended the process): the pause makes the overlap sequential.
 /// </summary>
@@ -303,9 +306,13 @@ public sealed class BuildLockNameRemovedTests
             Exception? first = BuilderSupport.Run(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = resumeFirst }), pause));
             string label = $"{phase} (resume {resumeFirst} / {resumeSecond})";
             Assert.That(fired, Is.True, $"{label}: the first build reported the start of the phase");
-            Assert.That(second, Is.Null, $"{label}: the second build ran to its end: {BuilderSupport.Describe(second)}");
+            // the checked build (-p:EsaBounds=true) keeps the list of the files that this process has mapped (MappedFileRegistry) and refuses, with an EsaMemoryViolationException, to create again a file that is mapped by the first build
+            // (by its path, whether or not the name was removed first): there the second build is stopped by that guard before it touches anything; in the production build it runs to its end
+            bool refusedByTheGuard = EsaBuild.BoundsChecked && second is EsaMemoryViolationException;
+            Assert.That(second is null || refusedByTheGuard, Is.True, $"{label}: the second build ran to its end (or, in the checked build, was refused by the guard of the mapped files): {BuilderSupport.Describe(second)}");
             Assert.That(first is null || first is IOException, Is.True, $"{label}: the first build finished or ended with an IOException: {BuilderSupport.Describe(first)}");
-            Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(reference), $"{label}: the target is the reference container");
+            Assert.That(File.Exists(c.Target), Is.EqualTo(first is null || second is null), $"{label}: a container is at the target exactly when one of the two builds published");
+            if (File.Exists(c.Target)) Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(reference), $"{label}: the target is the reference container");
             string[] allowed = resumeFirst || resumeSecond ? [Path.GetFileName(c.Target), Path.GetFileName(c.Tmp), Path.GetFileName(c.Scratch)] : [Path.GetFileName(c.Target)];
             Assert.That(BuilderSupport.Names(c.OutDir), Is.SubsetOf(allowed), $"{label}: nothing is left but the target (and what a resumable build that failed keeps)");
             Assert.That(File.Exists(c.Lock), Is.False, $"{label}: no lock file is left");

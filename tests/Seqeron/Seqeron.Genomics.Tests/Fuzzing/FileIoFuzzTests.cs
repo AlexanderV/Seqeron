@@ -2033,7 +2033,8 @@ public class FileIoFuzzTests
     /// Positive control over the FILE-PATH surface: a valid GFF3 written to disk parses
     /// via `ParseFile` to the same correct records, pinning the StreamReader path (the
     /// common real-world entry point) and that an 8-column row (no attributes) is
-    /// accepted with an empty attribute dictionary.
+    /// REJECTED in GFF3 mode (B11 F70: exactly nine columns; the spec's "." placeholder is
+    /// required for an empty column 9) while a nine-column row with "." gets an empty dictionary.
     /// </summary>
     [Test]
     public void ParseFileGff_ValidGff3_ParsesToCorrectFeatures()
@@ -2041,7 +2042,8 @@ public class FileIoFuzzTests
         const string gff =
             "##gff-version 3\n" +
             "scaf1\t.\texon\t5\t25\t.\t+\t.\tID=exon1\n" +
-            "scaf1\t.\tCDS\t5\t25\t.\t+\t0\n";   // 8 columns, no attribute field
+            "scaf1\t.\tCDS\t5\t25\t.\t+\t0\n" +     // 8 columns: rejected (GFF3 needs exactly 9)
+            "scaf1\t.\tCDS\t5\t25\t.\t+\t0\t.\n";   // 9 columns, undefined attributes
         string path = WriteTempGff(gff);
 
         List<GffParser.GffRecord> records = GffParser.ParseFile(path).ToList();
@@ -2052,7 +2054,7 @@ public class FileIoFuzzTests
         records[1].Type.Should().Be("CDS");
         records[1].Phase.Should().Be(0);
         records[1].Attributes.Should().BeEmpty(
-            "an 8-column row (no column 9) gets an empty attribute dictionary (§5.2)");
+            "a '.' column 9 gets an empty attribute dictionary (§5.2)");
     }
 
     #endregion
@@ -2127,17 +2129,15 @@ public class FileIoFuzzTests
     /// "reject negatives" the FileIO parser does not implement — never a crash.
     /// </summary>
     [Test]
-    public void ParseGff_NegativeCoordinate_ParsesWithNegativeStart()
+    public void ParseGff_NegativeCoordinate_Skipped()
     {
         const string gff = "chr1\tsrc\tgene\t-5\t200\t.\t+\t.\tID=neg\n";
 
         List<GffParser.GffRecord> records = new();
         var act = () => records = GffParser.Parse(gff).ToList();
 
-        act.Should().NotThrow("a negative coordinate is accepted by int.TryParse, no crash");
-        records.Should().ContainSingle("there is no non-negative guard in ParseLine (§3.3)");
-        records[0].Start.Should().Be(-5, "the negative start is preserved verbatim");
-        records[0].End.Should().Be(200);
+        act.Should().NotThrow("a negative coordinate is rejected, never a crash");
+        records.Should().BeEmpty("B11 F70: GFF3 coordinates are positive 1-based integers (spec v1.26), so the line is skipped");
     }
 
     /// <summary>
@@ -2149,18 +2149,16 @@ public class FileIoFuzzTests
     /// distinct from BED where start&gt;end is explicitly rejected — never a crash.
     /// </summary>
     [Test]
-    public void ParseGff_StartGreaterThanEnd_ParsesReversedInterval()
+    public void ParseGff_StartGreaterThanEnd_Skipped()
     {
         const string gff = "chr1\tsrc\tgene\t500\t100\t.\t+\t.\tID=rev\n";
 
         List<GffParser.GffRecord> records = new();
         var act = () => records = GffParser.Parse(gff).ToList();
 
-        act.Should().NotThrow("there is no start>end guard in the GFF parser, so it parses");
-        records.Should().ContainSingle();
-        records[0].Start.Should().Be(500);
-        records[0].End.Should().Be(100,
-            "the reversed interval is preserved as-is (no start>end rejection, unlike BED)");
+        act.Should().NotThrow("a reversed interval is rejected, never a crash");
+        records.Should().BeEmpty(
+            "B11 F70: GFF3 requires start <= end (spec v1.26), so the reversed row is skipped like in BED");
     }
 
     #endregion
@@ -2177,7 +2175,7 @@ public class FileIoFuzzTests
     /// validation can never silently drift into a crash.
     /// </summary>
     [Test]
-    public void ParseGff_InvalidStrand_PreservedVerbatimNoCrash()
+    public void ParseGff_InvalidStrand_SkippedNoCrash()
     {
         const string gff =
             "chr1\tsrc\tgene\t100\t200\t.\tX\t.\tID=invalidStrand\n" +  // invalid strand 'X'
@@ -2186,12 +2184,9 @@ public class FileIoFuzzTests
         List<GffParser.GffRecord> records = new();
         var act = () => records = GffParser.Parse(gff).ToList();
 
-        act.Should().NotThrow("an invalid/empty strand is stored as-is, never a crash");
-        records.Should().HaveCount(2, "neither row is rejected — strand is not validated");
-        records[0].Strand.Should().Be('X',
-            "an invalid strand is preserved verbatim (first char, no membership check)");
-        records[1].Strand.Should().Be('.',
-            "an empty strand column defaults to '.' (the §2.2 undefined-strand symbol)");
+        act.Should().NotThrow("an invalid/empty strand is rejected, never a crash");
+        records.Should().BeEmpty(
+            "B11 F70: column 7 must be one of + - . ? (spec v1.26); both rows are skipped");
     }
 
     #endregion
@@ -2220,17 +2215,15 @@ public class FileIoFuzzTests
         List<GffParser.GffRecord> records = new();
         var act = () => records = GffParser.Parse(gff).ToList();
 
-        act.Should().NotThrow("malformed attributes are parsed deterministically, never a crash");
-        records.Should().ContainSingle();
-        var attrs = records[0].Attributes;
+        act.Should().NotThrow("malformed attributes are rejected deterministically, never a crash");
+        records.Should().BeEmpty(
+            "B11 F70: a token without '=', an empty tag and a repeated tag each make the GFF3 line invalid (gt gff3validator), so it is skipped");
 
-        attrs["ID"].Should().Be("g1", "a well-formed key=value still parses");
-        attrs.Should().NotContainKey("flagonly",
-            "a part with no '=' is dropped by the eqIdx>0 guard");
-        attrs.Should().NotContainKey("",
-            "an empty '=value' (eqIdx==0) is dropped — no empty-key entry");
-        attrs["Name"].Should().Be("second",
-            "a duplicate key is last-wins (attributes[key] = value)");
+        // The tolerated shape (trailing ';') still parses; a well-formed neighbour is unaffected.
+        var ok = GffParser.Parse("chr1\tsrc\tgene\t100\t200\t.\t+\t.\tID=g1;Name=first;\n").ToList();
+        ok.Should().ContainSingle();
+        ok[0].Attributes["ID"].Should().Be("g1");
+        ok[0].Attributes["Name"].Should().Be("first");
     }
 
     /// <summary>

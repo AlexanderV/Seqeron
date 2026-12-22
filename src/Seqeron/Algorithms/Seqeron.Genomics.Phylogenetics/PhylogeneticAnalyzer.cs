@@ -736,6 +736,12 @@ public static class PhylogeneticAnalyzer
 
     /// <summary>
     /// Parses a Newick format tree string.
+    /// Blanks, tabs, CR and LF are allowed between any two tokens (before/after <c>( , ) : ;</c>,
+    /// around labels and branch lengths) and trees may span several lines — PHYLIP Newick spec
+    /// (Felsenstein): "blanks, tabs, newlines ... may occur between tokens" — but never inside an
+    /// unquoted label or a number. Unquoted labels end at whitespace. Single-quoted labels
+    /// (<c>'...'</c>, <c>''</c> = literal quote) keep inner blanks. Underscores are kept as-is
+    /// (same as Biopython 1.88 <c>Bio.Phylo.read(..., "newick")</c>).
     /// </summary>
     public static PhyloNode ParseNewick(string newick)
     {
@@ -754,7 +760,9 @@ public static class PhylogeneticAnalyzer
         if (pos < newick.Length && newick[pos] == ':')
         {
             pos++;
+            SkipNewickWhitespace(newick, ref pos);
             root.BranchLength = ParseNumber(newick, ref pos);
+            SkipNewickWhitespace(newick, ref pos);
         }
 
         // Any remaining input (the terminal ';' and surrounding whitespace were already
@@ -780,6 +788,8 @@ public static class PhylogeneticAnalyzer
 
         var node = new PhyloNode();
 
+        SkipNewickWhitespace(newick, ref pos);
+
         if (pos < newick.Length && newick[pos] == '(')
         {
             pos++; // skip '('
@@ -795,7 +805,9 @@ public static class PhylogeneticAnalyzer
                 if (pos < newick.Length && newick[pos] == ':')
                 {
                     pos++;
+                    SkipNewickWhitespace(newick, ref pos);
                     child.BranchLength = ParseNumber(newick, ref pos);
+                    SkipNewickWhitespace(newick, ref pos);
                 }
 
                 node.Children.Add(child);
@@ -817,6 +829,7 @@ public static class PhylogeneticAnalyzer
             if (pos < newick.Length && newick[pos] == ')')
             {
                 pos++;
+                SkipNewickWhitespace(newick, ref pos);
             }
             else
             {
@@ -839,13 +852,50 @@ public static class PhylogeneticAnalyzer
             node.Taxa.Add(node.Name);
         }
 
+        SkipNewickWhitespace(newick, ref pos);
         return node;
+    }
+
+    private static void SkipNewickWhitespace(string newick, ref int pos)
+    {
+        while (pos < newick.Length && (newick[pos] == ' ' || newick[pos] == '\t' ||
+                                       newick[pos] == '\r' || newick[pos] == '\n'))
+            pos++;
     }
 
     private static string ParseLabel(string newick, ref int pos)
     {
         var sb = new StringBuilder();
+
+        // Quoted label (Olsen: quoted_label ==> ' string '): inner blanks and metacharacters are
+        // literal, '' is an escaped single quote.
+        if (pos < newick.Length && newick[pos] == '\'')
+        {
+            int start = pos;
+            pos++;
+            while (true)
+            {
+                if (pos >= newick.Length)
+                    throw new FormatException(
+                        $"Malformed Newick string: unterminated quoted label starting at position {start}.");
+                if (newick[pos] == '\'')
+                {
+                    if (pos + 1 < newick.Length && newick[pos + 1] == '\'')
+                    {
+                        sb.Append('\'');
+                        pos += 2;
+                        continue;
+                    }
+                    pos++;
+                    break;
+                }
+                sb.Append(newick[pos++]);
+            }
+            return sb.ToString();
+        }
+
         while (pos < newick.Length &&
+               newick[pos] != ' ' && newick[pos] != '\t' && newick[pos] != '\r' && newick[pos] != '\n' &&
                newick[pos] != ':' && newick[pos] != ',' &&
                newick[pos] != ')' && newick[pos] != '(' &&
                newick[pos] != ';')

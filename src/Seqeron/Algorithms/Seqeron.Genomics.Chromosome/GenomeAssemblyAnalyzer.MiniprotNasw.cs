@@ -68,7 +68,11 @@ public static partial class GenomeAssemblyAnalyzer
         return m;
     }
 
-    // miniprot's 22 x 22 BLOSUM62 (letter order MiniprotAminoAcids = ARNDCQEGHILKMFPSTWYV*X) is the canonical matrix (cell-for-cell pinned by Blosum62_CopiesInventory_WP97_Tests).
+    /// <summary>
+    /// miniprot <c>ns_mat</c>: BLOSUM62 over <see cref="MiniprotAminoAcids"/> (20 amino acids, <c>*</c>, <c>X</c>), taken from the canonical
+    /// <see cref="SubstitutionMatrix.Blosum62"/> by residue remap (every one of the 22 x 22 cells equals miniprot's own literal table;
+    /// locked cell by cell by <c>MiniprotNasw_Blosum62Delegation_R10WP1_Tests</c> and <c>Blosum62_CopiesInventory_WP97_Tests</c>).
+    /// </summary>
     private static readonly int[] NsBlosum62 = BuildNsBlosum62();
 
     private static int[] BuildNsBlosum62()

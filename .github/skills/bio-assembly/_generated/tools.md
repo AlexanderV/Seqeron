@@ -89,6 +89,7 @@
 | `generate_consensus` | Analysis | `MotifFinder.GenerateConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_consensus.md) |
 | `generate_dot_plot` | Analysis | `ComparativeGenomics.GenerateDotPlot` | [doc](../../../../docs/mcp/tools/analysis/generate_dot_plot.md) |
 | `generate_dumb_consensus` | Analysis | `MotifFinder.GenerateDumbConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_dumb_consensus.md) |
+| `generate_random_rna` | Analysis | `RnaSecondaryStructure.GenerateRandomRna` | [doc](../../../../docs/mcp/tools/analysis/generate_random_rna.md) |
 | `hairpin_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateHairpinLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/hairpin_loop_energy.md) |
 | `hydrophobicity_profile` | Analysis | `SequenceStatistics.CalculateHydrophobicityProfile` | [doc](../../../../docs/mcp/tools/analysis/hydrophobicity_profile.md) |
 | `internal_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateInternalLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/internal_loop_energy.md) |
@@ -144,11 +145,15 @@
 | `repeat_match` | Analysis | `MummerRepeatMatch.Run` | [doc](../../../../docs/mcp/tools/analysis/repeat_match.md) |
 | `reversal_distance` | Analysis | `ComparativeGenomics.CalculateReversalDistance` | [doc](../../../../docs/mcp/tools/analysis/reversal_distance.md) |
 | `rna_complement_base` | Analysis | `RnaSecondaryStructure.GetComplement` | [doc](../../../../docs/mcp/tools/analysis/rna_complement_base.md) |
+| `rna_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/rna_loop_energy.md) |
 | `rna_mfe_structure` | Analysis | `RnaSecondaryStructure.PredictStructureMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_mfe_structure.md) |
 | `rna_partition_function` | Analysis | `RnaSecondaryStructure.CalculatePartitionFunction` | [doc](../../../../docs/mcp/tools/analysis/rna_partition_function.md) |
 | `rna_pseudoknot_structure` | Analysis | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | [doc](../../../../docs/mcp/tools/analysis/rna_pseudoknot_structure.md) |
 | `rna_region_accessibility` | Analysis | `RnaSecondaryStructure.CalculateRegionUnpairedProbability` | [doc](../../../../docs/mcp/tools/analysis/rna_region_accessibility.md) |
 | `rna_structure_energy` | Analysis | `RnaSecondaryStructure.CalculateFreeEnergy` | [doc](../../../../docs/mcp/tools/analysis/rna_structure_energy.md) |
+| `rna_structure_probability` | Analysis | `RnaSecondaryStructure.CalculateStructureProbability` | [doc](../../../../docs/mcp/tools/analysis/rna_structure_probability.md) |
+| `rna_to_dot_bracket` | Analysis | `RnaSecondaryStructure.ToDotBracket` | [doc](../../../../docs/mcp/tools/analysis/rna_to_dot_bracket.md) |
+| `rna_window_mfe` | Analysis | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `run_mummer1` | Analysis | `MummerRunPrograms.RunMummer1` | [doc](../../../../docs/mcp/tools/analysis/run_mummer1.md) |
 | `run_mummer3` | Analysis | `MummerRunPrograms.RunMummer3` | [doc](../../../../docs/mcp/tools/analysis/run_mummer3.md) |

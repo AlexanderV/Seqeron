@@ -1,0 +1,10 @@
+R	handoff	open_n	521900000	symbols	genome-n521900000-core
+R	handoff	open_level	Sections		genome-n521900000-core access Checked, text SHA-256 compared
+R	handoff	open_header_s	0.000119354	s	genome-n521900000-core
+R	handoff	open_sections_s	1.077514032	s	genome-n521900000-core 4956569025 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	0	s	genome-n521900000-core bitmap 0 bytes, buffers 0 bytes
+R	handoff	open_seconds	1.111956143	s	genome-n521900000-core wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.960832	MB	genome-n521900000-core
+R	handoff	open_rssanon_peak_mb	4.435968	MB	genome-n521900000-core 57 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	4.411392	MB	genome-n521900000-core
+R	handoff	open_result	ok		genome-n521900000-core

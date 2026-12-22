@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleIdbaUd",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L49",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L59",
   "description": "The whole idba_ud program (Peng et al. 2012; loneknightpy/idba release/idba_ud.cpp, graph/scaffold_graph.cpp, assembly/assembly_utility.cpp, basic/math.cpp) on in-memory reads: the contig-graph multi-k assembly of assemble_de_bruijn_multik (BuildHashGraph, ContigGraph stages, CorrectReads, LocalAssembler; the reads must be consecutive mates) with --pre_correction (preCorrection: one assembly at k = (first + last k) / 2, alignment and read correction before the main loop), the long reads (--long_read) and the reads of the extra levels (--read_level_2..5, extraLibraries) as uncorrected k-mer sources of every hash graph, then the Scaffold stage on the contigs of the last k (all lengths): per library (the reads are level 0, extraLibraries the levels 2-5) the reads are aligned (unique placements, --similar, --seed_kmer), the insert size is estimated (EstimateDistance, rejected when median < 0 or sd > 2 median), pairs of two different contigs longer than minContigLength become scaffold-graph pairs, BuildEdges + FilterEdges(minPairs, 4 sd) + ParseEdges (edges below 0.3 of the expected pair count, ExpectedEdges with the table normal CDF of math.cpp, or with distance > 0.75 median or < -2 sd - k are dropped) + RemoveTransitiveConnections + Assemble (a vertex is extended while it has exactly one edge and the next vertex exactly one back edge) per level, the paths of a level are the vertices of the next; gaps are runs of N, negative gaps overlap. Single thread; hash-table order replaced by sorted order; a trailing odd read of a library is ignored. Not modelled: ParseEdges(is_uneven), AssembleMulti (never called by idba_ud).",
   "inputSchema": {
     "type": "object",
@@ -100,6 +100,11 @@
       "longReads": {
         "type": "array",
         "description": "--long_read sequences (assembly input only)."
+      },
+      "throwOnReferenceUndefinedNormalCdf": {
+        "type": "boolean",
+        "description": "false (default) = a NaN/infinite normal-CDF argument of the scaffolder (insert-size sd = 0) evaluates to its limit; true = fail like the reference, whose NormalCDF reads normal_cdf_table[INT_MIN] and crashes (real idba_ud 1.1.3: segmentation fault).",
+        "default": false
       }
     },
     "required": [

@@ -6,7 +6,6 @@
 // Frozen cases: bowtie2_local_oracle.jsonl (220), bowtie2_local_ties_oracle.jsonl (150), bowtie2_local_onemm_oracle.jsonl (140),
 // bowtie2_local_sat_oracle.jsonl (130, reads of 125-170 bases: the 8-bit kernel saturates, the 16-bit kernel and its RNG re-initialisation are used).
 
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
@@ -39,7 +38,7 @@ public class SequenceAssembler_Bowtie2Local_R5WP1_Tests
 
     private static IEnumerable<(string Ref, string Read, string Name, string? Qual, JsonElement Expected, SequenceAssembler.ReadPlacementOptions Options)> Cases(string file)
     {
-        using var stream = TestDataResource.OpenEndingWith(file)!;
+        using var stream = OracleData.Open(file);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)
@@ -148,7 +147,7 @@ public class SequenceAssembler_Bowtie2Local_R5WP1_Tests
     private static (int N, int Concordant, int Discordant, int Unpaired, int Soft) CheckPairs(string file, SequenceAssembler.ReadPlacementOptions options)
     {
         int n = 0, cp = 0, dp = 0, up = 0, soft = 0;
-        using var stream = TestDataResource.OpenEndingWith(file)!;
+        using var stream = OracleData.Open(file);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

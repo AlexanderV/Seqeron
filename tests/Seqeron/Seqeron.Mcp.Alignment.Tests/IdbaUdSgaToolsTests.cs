@@ -55,6 +55,27 @@ public class IdbaUdSgaToolsTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleIdbaUd(reads, null!));
     }
 
+    /// <summary>R10-WP18 (F971): one fixed insert size (sd = 0) makes the reference scaffolder read normal_cdf_table[INT_MIN] (real idba_ud 1.1.3 segfaults); the flag reaches the core.</summary>
+    [Test]
+    public void AssembleIdbaUd_ThrowOnReferenceUndefinedNormalCdf_ReachesTheScaffolder()
+    {
+        var rnd = new Random(5);
+        string g = new(Enumerable.Range(0, 4000).Select(_ => "ACGT"[rnd.Next(4)]).ToArray());
+        var reads = new List<string>();
+        for (int st = 0; st + 400 <= g.Length; st += 7)
+        {
+            bool gap1 = st < 2100 && st + 60 > 1900, gap2 = st + 340 < 2100 && st + 400 > 1900;
+            if (gap1 || gap2) continue;
+            reads.Add(g.Substring(st, 60));
+            reads.Add(Rc(g.Substring(st + 340, 60)));
+        }
+
+        var arr = reads.ToArray();
+        var ks = new[] { 20, 30, 40 };
+        Assert.That(AlignmentTools.AssembleIdbaUd(arr, ks).FinalScaffolds, Is.Not.Empty);
+        Assert.Throws<InvalidOperationException>(() => AlignmentTools.AssembleIdbaUd(arr, ks, throwOnReferenceUndefinedNormalCdf: true));
+    }
+
     [Test]
     public void ProcessSgaStringGraph_Binding_DelegatesToCore_AndRejectsNull()
     {
@@ -78,7 +99,8 @@ public class IdbaUdSgaToolsTests
             Assert.That(dto.Vertices.Select(v => v.Id), Is.EqualTo(core.Vertices.Select(v => v.Id)));
             Assert.That(dto.ContainedRemoved, Is.EqualTo(core.ContainedRemoved));
             Assert.That(dto.Vertices.Select(v => v.Edges.Length), Is.EqualTo(core.Vertices.Select(v => v.Edges.Count)));
-            Assert.That(dto.Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }));
+            Assert.That(dto.Vertices.Select(v => v.Id), Is.EquivalentTo(new[] { "W", "X", "Z" }));
+            Assert.That(AlignmentTools.ProcessSgaStringGraph(vs, os, minOverlap: 5, hashOrder: false).Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }), "hashOrder = false: ascending id order (the earlier convention)");
         });
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(null!, os));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(vs, null!));

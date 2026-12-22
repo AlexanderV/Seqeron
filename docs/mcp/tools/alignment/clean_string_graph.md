@@ -18,7 +18,7 @@ The graph clean-up of SGA assemble on an already transitively reduced string gra
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L41](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L41)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L84](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L84)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema

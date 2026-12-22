@@ -1,0 +1,67 @@
+# rna_window_mfe
+
+Minimum free energy of every window of an RNA sequence in one pass.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Analysis |
+| **Tool Name** | `rna_window_mfe` |
+| **Method ID** | `RnaSecondaryStructure.CalculateWindowMfe` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ length ≤ maxWindow that lie inside the sequence; each `freeEnergy` equals the MFE of that window (`rna_mfe_structure`, Turner 2004, dangles d2). Ordered by start then length. At most `maxWindows` windows are returned; `truncated` is true when more exist. Oracle: ViennaRNA 2.7.2 `fold_compound(window).mfe()` with the NNDB-precision parameter file at 37 °C: for GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC window (0,12) = −5.28, (0,20) = −6.98, (10,12) = −0.46, (10,20) = −7.11, (20,12) = (20,20) = 0.
+
+## Core Documentation Reference
+
+- Source: [RnaSecondaryStructure.WindowMfe.cs#L88](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowMfe.cs#L88)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `rnaSequence` | string | Yes | RNA sequence (T read as U, case-insensitive) |
+| `minWindow` | integer | Yes | Shortest window length (>= 1) |
+| `maxWindow` | integer | Yes | Longest window length |
+| `step` | integer | No | Distance between window starts (>= 1, default 1) |
+| `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; smaller clamped) |
+| `temperature` | number | No | Kelvin, default 310.15 |
+| `maxWindows` | integer | No | Maximum windows returned (>= 1, default 1000) |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `windows` | array | Items {start, length, freeEnergy} ordered by start then length |
+| `truncated` | boolean | True when more than maxWindows windows exist |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 1002 | minWindow, step or maxWindows < 1, or temperature not a positive finite number |
+| 1001 | rnaSequence is null or empty |
+
+## Examples
+
+### Example 1: windows of 12 and 20 nt, every 10th start
+
+```json
+{ "tool": "rna_window_mfe", "arguments": { "rnaSequence": "GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC", "minWindow": 12, "maxWindow": 20, "step": 10 } }
+```
+
+**Response (excerpt):** `{ "windows": [ {"start":0,"length":12,"freeEnergy":-5.28}, … ], "truncated": false }`
+
+## Performance
+
+- **Time Complexity:** O(n·L³) (n sequence length, L = maxWindow); sequences > ~1000 nt are processed in overlapping chunks (bounded memory).
+- **Space Complexity:** O(min(n,1024)²) plus the returned windows (≤ maxWindows).
+
+## See Also
+
+- [rna_mfe_structure](rna_mfe_structure.md)
+- [rna_windowed_accessibility](rna_windowed_accessibility.md)

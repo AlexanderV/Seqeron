@@ -235,6 +235,25 @@ separate contract (stem/loop bounds, `StemLoops` output) and documented as not t
 
 ---
 
+## All-window MFE read-out (`CalculateWindowMfe`, 2026-12-09, WP-H for B13)
+
+**Claim.** The pair-closed Zuker tables read only the bases i..j, so one banded fill gives the MFE of every window exactly as if the window were folded as
+an independent sequence. Window-dependent terms (checked by reading `TurnerModel`): (1) exterior-loop d2 terms (`ExteriorStem`, i−1 / j+1 inside the window
+only) — handled per window start / end; (2) `HairpinTerm` special GU closure (s[i]=G, s[j]=U, s[i−1]=s[i−2]=G; ViennaRNA `special_hp`/NNDB hairpin special GU closure)
+reads two bases 5′ of the closing pair — rows start, start+1 re-evaluated with a fragment start (`lo`); (3) interior-loop mismatches, multiloop stem/closing
+mismatches and the GGUC/CUGG stack read only inside [i,j] of cells enclosed by a pair — no window dependence. Mutation check: disabling the window-start patch
+makes `RandomSequences_EveryWindowEqualsIndependentFold` and `SequenceEnds_AndOverlongWindows` fail.
+
+**Oracle numbers.** 300 random sequences (30-250 nt; RNA/DNA/lower; uniform, GC-rich, G/U-rich) × 6 (min,max,step) combos: every sampled window = independent
+`CalculateMfeStructure(window).FreeEnergy` to 1e-9. ViennaRNA 2.7.2 (`RNA.fold`, d2, 37 C, NNDB-precision parameter file `mkpar.py`; 100 windows of 30-130 nt cut from
+100 sequences with no equal neighbouring bases, seed 20261209): max |Δ| = 0.00 kcal/mol (all 100 equal to 2 decimals); GGGAAAACCC = −2.02 `(((....)))`.
+Temperatures 293.15 / 333.15 K: equal to the independent folds.
+
+**Timing** (Debug build, n = 600 random, windows 60-100, step 1 = 21 361 windows): all windows 0.29 s; independent folds sampled at 8.3 ms/fold ⇒ ≈ 176 s
+(ratio 0.002, `Benchmark_AllWindows_n600_L60to100`).
+
+---
+
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** `CalculateMinimumFreeEnergy("CACAAAAAAAUGUG")` = −1.41 (NNDB Example 1 full stem-loop) — Evidence: hairpin-example-1.html.
@@ -265,3 +284,5 @@ separate contract (stem/loop bounds, `StemLoops` output) and documented as not t
 
 - **2026-06-14**: Initial documentation (RNA-MFE-001).
 - **2026-11-25**: B12 review — multiloop assumption withdrawn (sourced 9.3/0/−0.9), INV-03 corrected, hairpin initiation 10–30 from loop.txt, ViennaRNA contract/edge-case cross-check, performance, PredictStructure exterior-DP fix, MCP `rna_mfe_structure`.
+- **2026-12-09**: WP-H (B13 request) — `CalculateWindowMfe` all-window MFE read-out, window-dependence analysis, ViennaRNA cross-check, timing.
+- **2026-12-15**: Audit round 2 WP-J. R1 (pairless / sparse inputs): the multiloop split loops of the MFE fill (`FillVCell`, `FillWmCell`) visit only splits whose two halves are finite (per-row first finite column / per-column last finite start of WM, recorded in span order; a skipped split has an infinite half and was `continue`d before, so the result is bit-identical), and `CalculateMinimumFreeEnergy` / `CalculateMfeStructure` / the pseudoknot folder return the open chain (0, all dots) without the n x n tables when no two bases can pair at j - i >= minLoop + 1. Release timings (before -> after): all-N n = 5000 17.9 s / 512 MB -> 0.03 s / 0 MB; poly-A n = 5000 26.0 s -> 0.03 s; (GC)n n = 1000 1.2-1.3 s -> 1.1-1.4 s (dense input, within run-to-run noise of +-10 % on the shared machine); random n = 1000 1.2-1.4 s -> 1.2-1.4 s; poly-A with 24 random G/C, n = 3000: 8.0 s -> 5.5 s (the split loops over finite halves remain O(n) per cell once any pair exists). Bit-identity: 71 sequences x 18 calls (1,183 outputs, hashed incl. every double's bits) + 2 x 250 random sequences (1,828 + 1,826 outputs; mixed alphabets, N / DNA / lower case, T 273-353 K, minLoop 3-6) identical before / after. R2: optional trailing `CancellationToken` (default) on `CalculateMinimumFreeEnergy`, `CalculateMfeStructure`, `PredictStructureMfe`, polled once per DP span; test `RnaSecondaryStructure_SparseAndCancellation_Tests.cs`.

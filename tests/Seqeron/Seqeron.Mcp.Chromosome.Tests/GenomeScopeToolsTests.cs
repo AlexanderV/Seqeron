@@ -75,4 +75,21 @@ public class GenomeScopeToolsTests
         });
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, optimizer: "gradient-descent"));
     }
+
+    [Test]
+    public void FitGenomeScopeModel_DefaultOptimizer_IsMinpackLikeNlsLM_AndBoundedLmRemainsSelectable()
+    {
+        // R10-WP2 (A22-3a): GenomeScope runs minpack.lm::nlsLM, so 'minpack' is the default; 'boundedLm' (the former default) is explicit.
+        var def = ChromosomeTools.FitGenomeScopeModel(Histogram(), 21);
+        var minpack = ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, optimizer: "minpack");
+        var lm = ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, optimizer: "boundedLm");
+        Assert.Multiple(() =>
+        {
+            Assert.That(def.KmerCoverage, Is.EqualTo(minpack.KmerCoverage));
+            Assert.That(def.Deviance, Is.EqualTo(minpack.Deviance));
+            Assert.That(def.GenomeSize, Is.EqualTo(minpack.GenomeSize));
+            Assert.That(lm.KmerCoverage, Is.EqualTo(minpack.KmerCoverage).Within(30.0 * 1e-3));
+            Assert.That(lm.GenomeSize, Is.EqualTo(minpack.GenomeSize).Within(546310.0 * 5e-3));
+        });
+    }
 }

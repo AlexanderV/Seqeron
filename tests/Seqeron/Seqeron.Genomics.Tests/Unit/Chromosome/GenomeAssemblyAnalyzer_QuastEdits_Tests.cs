@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Reflection;
 using System.Text.Json;
 using Seqeron.Genomics.Chromosome;
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
@@ -16,19 +14,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_QuastEdits_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("quast_wp6_oracle.jsonl.gz", StringComparison.Ordinal)))!;
-        using var reader = new StreamReader(new GZipStream(stream, CompressionMode.Decompress));
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0)
-                rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("quast_wp6_oracle.jsonl");
 
     private static QuastOptions Options(JsonElement o, JsonElement extra, string kind)
     {

@@ -103,6 +103,7 @@ Turner 2004 parameter tables (kcal/mol, 37 °C) embedded in `RnaSecondaryStructu
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `CalculateMinimumFreeEnergy` | O(n³) + O(n²·MAXLOOP²) | O(n²) | interior loops bounded by MAXLOOP = 30 (≤ 465 inner pairs per (i,j)); multiloop split is the O(n³) term [3][4]. Measured growth ×4.4–4.7 per doubling up to n = 2000 (interior term dominant). |
+| `CalculateWindowMfe` | O(n·L³) for all windows with L = maxWindow | O(min(n, max(2L, 1024))²) | one banded fill + per-start exterior pass O(L²) + O(L) per window end; independent folds cost O(n·L·L³). Measured n = 600, L ∈ [60,100] (21 361 windows, Debug): 0.29 s vs ≈ 176 s for independent folds. |
 | `PredictStructure` | O(n²) | O(n + candidates) | O(n·(maxLoop−minLoop+1)) candidates each scored in O(n); exact over candidates, not the MFE fold. |
 
 ## 5. Implementation Notes
@@ -113,6 +114,7 @@ Turner 2004 parameter tables (kcal/mol, 37 °C) embedded in `RnaSecondaryStructu
 
 - `RnaSecondaryStructure.CalculateMinimumFreeEnergy(string, int)`: Zuker-style O(n³) DP MFE score.
 - `RnaSecondaryStructure.CalculateMfeStructure(string, int)` / `PredictStructureMfe(string, int)`: MFE structure by traceback (MCP `rna_mfe_structure`).
+- `RnaSecondaryStructure.CalculateWindowMfe(string, int minWindow, int maxWindow, int step, int, double)`: MFE of every window (start, length) of a longer sequence in one pass, see 5.5 (no MCP tool).
 - `RnaSecondaryStructure.PredictStructure(string, int, int, int)`: stem-loop assembly (exact exterior recursion over `FindStemLoops` candidates) + dot-bracket (MCP `predict_rna_structure`).
 
 ### 5.2 Current Behavior
@@ -133,7 +135,7 @@ The DP buffers are rented from `ArrayPool<double>` and indexed as a flat `i*n + 
 
 **Not implemented:**
 
-- Pseudoknots; **users should rely on:** `DetectPseudoknots` for detection only — pseudoknotted MFE is out of scope (ASM-03).
+- Pseudoknots inside `CalculateMinimumFreeEnergy` / `CalculateMfeStructure` (nested structures only, ASM-03); **users should rely on:** `PredictStructurePseudoknot` / `PredictStructurePseudoknotRecursive` (RNA-PKPREDICT-001 / RNA-PKRECURSIVE-001) for pseudoknotted structures and `DetectPseudoknots` for detection.
 - Logarithmic multiloop model; **users should rely on:** an external tool. (Ensemble quantities exist: `CalculatePartitionFunction`, RNA-PARTITION-001.)
 
 ### 5.4 Deviations and Assumptions
@@ -142,6 +144,35 @@ The DP buffers are rented from `ArrayPool<double>` and indexed as a flat `i*n + 
 |---|------|------|--------|--------|-------|
 | 1 | ~~Multiloop per-unpaired cost = 0~~ | withdrawn | — | resolved 2026-11-25 | sourced value (ViennaRNA default.c ML_BASE37 = 0); multiloop folds RNA.fold-verified |
 | 2 | 2-decimal rounding vs NNDB 1-decimal | Assumption | display precision | accepted | tests assert `.Within(1e-2)` vs NNDB total and `.Within(1e-9)` vs exact sum |
+
+### 5.5 All-window MFE read-out (`CalculateWindowMfe`, 2026-12, request of B13)
+
+`CalculateWindowMfe(rnaSequence, minWindow, maxWindow, step = 1, minLoopSize = 3, temperature = 310.15)` returns a lazy
+`IEnumerable<WindowMfe>` (Start, Length, End, FreeEnergy, Sequence, lazily traced `Structure`) of every window with start = 0, step, 2·step, … and
+length minWindow..maxWindow that lies inside the sequence, ordered by start then length. For every window `FreeEnergy` equals
+`CalculateMfeStructure(window).FreeEnergy` (the window folded as its own sequence) and `Structure` is that fold.
+
+- **Why it is exact.** V(i,j) and WM(i,j) of the Zuker DP read only the bases i..j (interior loops: s[i+1], s[j−1], s[p−1], s[q+1]; multiloop
+  terms: s[i±1], s[j±1] of cells lying inside a closing pair), so one fill banded to span ≤ maxWindow (`FillPairTables`, the same cell code as
+  `FillDp`, via `FillVCell`/`FillWmCell`) serves all windows. The exterior loop depends on the window bounds (d2 mismatch/dangle of an exterior helix
+  reads i−1 / j+1 only inside the window): per window start, `FillExterior(lo = start)` gives W over the prefix with a 3′ neighbour present, and
+  each window end adds one pass with the 3′ end closed (`ExteriorStem(s,i,j,lo,hi)`); the global `FillDp` calls the same `FillExterior` with lo = 0.
+- **The one non-local term.** The special GU-closure hairpin rule (G·U closing pair preceded by GG; `HairpinTerm`) reads two bases 5′ of i. For a window
+  start where rows i = start and start+1 would see bases before the window (G at i, i−1, i−2), those rows (V, and WM of row start+1) are re-evaluated with
+  `HairpinTerm(…, lo = start)` and restored afterwards; all other window starts use the shared tables unchanged.
+- **Memory.** Tables are n×n doubles ×2 for the chunk; sequences longer than max(2·maxWindow, 1024) are processed in overlapping chunks (each chunk
+  handles the starts whose longest window fits), so memory is bounded and results do not depend on the chunking.
+- **Contract.** minWindow < 1, step < 1 or temperature not a positive finite number → `ArgumentOutOfRangeException` at the call (not at
+  enumeration); null/empty sequence, maxWindow < minWindow or minWindow > sequence length → empty; windows longer than the sequence are skipped (not
+  clamped); windows shorter than minLoopSize + 2 have energy 0; T read as U, case-insensitive, N and other unknown bases as in `CalculateMfeStructure`.
+  Enumeration is single-threaded; callers may split a long sequence into segments overlapping by maxWindow − 1 and enumerate them in parallel.
+- **`Structure` is on-demand:** one `CalculateMfeStructure` of that window when first accessed (cached); the energy scan traces nothing.
+- Tests: `RnaSecondaryStructure_WindowMfe_Tests` (WM-001 … WM-013); no MCP tool is exposed for it.
+
+### 5.x Sparse / pairless inputs and cancellation (audit round 2, WP-J)
+
+- **Exact skip.** The multiloop split loops of `FillVCell` / `FillWmCell` visit only splits k whose both halves WM(i,k), WM(k+1,j) are finite: the first finite column of every row and the last finite start of every column of WM are recorded in span order (`WmBounds`), a skipped split had an infinite half and was never selected, so every result is bit-identical. A sequence in which no two bases can pair at j − i ≥ minLoopSize + 1 (all-N, homopolymers, G-only, …) returns the open chain (ΔG 0, all dots) before any table is allocated: all-N n = 5000 17.9 s / 512 MB → 0.03 s, poly-A n = 5000 26 s → 0.03 s. Dense inputs are unchanged (± run-to-run noise); a long sequence with a few pairable bases still pays O(n) per cell once any V is finite (24 G/C in 3000 A: 8.0 s → 5.5 s).
+- **Cancellation.** `CalculateMinimumFreeEnergy`, `CalculateMfeStructure`, `PredictStructureMfe` and `CalculateWindowMfe` take an optional trailing `CancellationToken cancellationToken = default`, observed once per DP span (a row of cells; far below 1 % of the cost) and per window start; a cancelled token throws `OperationCanceledException` within milliseconds. The default token changes no result. MCP tools keep their signatures.
 
 ## 6. Edge Cases and Limitations
 
@@ -160,7 +191,7 @@ The DP buffers are rented from `ArrayPool<double>` and indexed as a flat `i*n + 
 
 ### 6.2 Limitations
 
-Pseudoknot-free only; no coaxial stacking (as RNAfold -d2); fixed 37 °C / 1 M NaCl Turner conditions; `PredictStructure` is restricted to isolated hairpin stem-loops and is not the MFE fold. Multiloop optima are validated against ViennaRNA `RNA.fold` (Evidence §Review 2026-11-25), not against a published numeric example. Memory O(n²) doubles (n = 10,000 → ≈ 1.6 GB).
+Pseudoknot-free only; no coaxial stacking (as RNAfold -d2); Turner 2004 parameters for 1 M NaCl (no salt correction claimed), 37 °C by default with the optional `temperature` argument (ASM-02); `PredictStructure` is restricted to isolated hairpin stem-loops and is not the MFE fold. Multiloop optima are validated against ViennaRNA `RNA.fold` (Evidence §Review 2026-11-25), not against a published numeric example. Memory O(n²) doubles (n = 10,000 → ≈ 1.6 GB).
 
 ## 7. Examples and Related Material
 
@@ -208,6 +239,7 @@ sub-dominant; ≈ 3–4× RNAfold, not pathological. (The 2026-06-14 numbers, 10
 |------|---------|---------|
 | 2026-06-14 | 1.0 | Initial documentation (RNA-MFE-001). |
 | 2026-11-25 | 1.1 | B12 review: model description = ViennaRNA d2 (9.3/0/−0.9 multiloop sourced, not an assumption); input/minLoopSize/MAXLOOP/noLP/tie contracts vs RNA.fold; performance re-measured; `PredictStructure` = exact exterior recursion over stem-loop candidates (was greedy, could select ΔG > 0 stem-loops); MCP `rna_mfe_structure`. |
+| 2026-12-09 | 1.2 | `CalculateWindowMfe` (all-window MFE read-out, section 5.5); `FillDp` split into `FillPairTables`/`FillExterior` (bit-identical), `TurnerModel.HairpinTerm/ExteriorStem` fragment overloads. |
 
 ## 8. References
 

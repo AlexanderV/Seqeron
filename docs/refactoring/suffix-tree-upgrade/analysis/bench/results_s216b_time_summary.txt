@@ -1,0 +1,24 @@
+== g100000000: 10 complete rounds
+     H: total_s median    19.63  (min 17.60 max 20.71)  forced 0.0  gc2 1.0  pause_ms 1.4500000000000002  allocated_mb 37.7  rss 182.4
+    Hn: total_s median    19.66  (min 17.33 max 22.11)  forced 0.0  gc2 1.0  pause_ms 1.25  allocated_mb 37.8  rss 182.0
+     N: total_s median    19.89  (min 17.03 max 21.64)  forced 2.0  gc2 3.0  pause_ms 5.15  allocated_mb 37.8  rss 146.5
+   Hn / H = 1.002   per round median 1.011 range 0.874 - 1.068
+   N / H = 1.013   per round median 1.029 range 0.966 - 1.045
+== g500000000: 5 complete rounds
+     H: total_s median   128.75  (min 116.50 max 134.83)  forced 0.0  gc2 1.0  pause_ms 1.5  allocated_mb 157.3  rss 312.6
+    Hn: total_s median   129.45  (min 113.23 max 138.83)  forced 0.0  gc2 1.0  pause_ms 2.0  allocated_mb 157.4  rss 309.9
+     N: total_s median   119.21  (min 114.07 max 136.13)  forced 2.0  gc2 3.0  pause_ms 13.9  allocated_mb 157.3  rss 286.5
+   Hn / H = 1.005   per round median 0.972 range 0.967 - 1.105
+   N / H = 0.926   per round median 0.989 range 0.890 - 1.032
+== d100000000: 20 complete rounds
+     H: total_s median    18.20  (min 14.54 max 25.53)  forced 0.0  gc2 0.0  pause_ms 0.0  allocated_mb 7.8  rss 153.3
+    Hn: total_s median    18.92  (min 14.85 max 25.60)  forced 0.0  gc2 0.0  pause_ms 0.0  allocated_mb 7.8  rss 153.3
+     N: total_s median    18.98  (min 15.70 max 24.82)  forced 0.0  gc2 0.0  pause_ms 0.0  allocated_mb 7.8  rss 154.1
+   Hn / H = 1.039   per round median 1.001 range 0.813 - 1.115
+   N / H = 1.043   per round median 1.028 range 0.820 - 1.112
+== d500000000: 10 complete rounds
+     H: total_s median   106.80  (min 101.33 max 114.04)  forced 0.0  gc2 0.0  pause_ms 0.0  allocated_mb 11.3  rss 164.1
+    Hn: total_s median   103.84  (min 96.76 max 120.43)  forced 0.0  gc2 0.0  pause_ms 0.0  allocated_mb 11.2  rss 162.3
+     N: total_s median   108.27  (min 98.29 max 113.25)  forced 0.0  gc2 0.0  pause_ms 0.0  allocated_mb 11.3  rss 165.3
+   Hn / H = 0.972   per round median 0.989 range 0.901 - 1.056
+   N / H = 1.014   per round median 0.988 range 0.951 - 1.070

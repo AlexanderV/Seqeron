@@ -30,7 +30,7 @@ public static partial class MotifFinder
     {
         if (string.IsNullOrEmpty(motif)) yield break;
 
-        string motifUpper = motif.ToUpperInvariant();
+        string motifUpper = SequenceCase.ToUpperAscii(motif);
 
         // R14-3: a sequence whose suffix tree is not built yet is searched by the linear scan (KMP, 92 ms at 2 Mbp, no index): the first suffix-tree query costs 4.4 s / 540 MB at 2 Mbp for one answer.
         // The same positions in the same ascending order; a caller that wants the index reads DnaSequence.SuffixTree once and every later query takes the O(m + occ) route.
@@ -87,7 +87,7 @@ public static partial class MotifFinder
         if (string.IsNullOrEmpty(motif)) yield break;
 
         // DnaSequence is already upper-case ACGT; the motif is validated even for an empty sequence.
-        string motifUpper = motif.ToUpperInvariant();
+        string motifUpper = SequenceCase.ToUpperAscii(motif);
         ValidateIupacPattern(motifUpper);
         foreach (var match in ScanDegenerate(sequence.Sequence, motifUpper, CancellationToken.None))
             yield return match;
@@ -130,8 +130,8 @@ public static partial class MotifFinder
         if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(motif))
             yield break;
 
-        var seq = sequence.ToUpperInvariant();
-        var motifUpper = motif.ToUpperInvariant();
+        var seq = SequenceCase.ToUpperAscii(sequence);
+        var motifUpper = SequenceCase.ToUpperAscii(motif);
         ValidateIupacPattern(motifUpper);
         foreach (var match in ScanDegenerate(seq, motifUpper, cancellationToken))
             yield return match;
@@ -416,7 +416,7 @@ public static partial class MotifFinder
             var seq = seqList[s];
             for (int i = 0; i < length; i++)
             {
-                char c = char.ToUpperInvariant(seq[i]);
+                char c = SequenceCase.ToUpperAscii(seq[i]);
                 int baseIndex = AcgtIndex(c);
                 if (baseIndex < 0)
                     throw new ArgumentException(
@@ -520,7 +520,7 @@ public static partial class MotifFinder
             Array.Clear(counts);
             foreach (var seq in seqList)
             {
-                int baseIndex = AcgtIndex(char.ToUpperInvariant(seq[i]));
+                int baseIndex = AcgtIndex(SequenceCase.ToUpperAscii(seq[i]));
                 if (baseIndex >= 0)
                     counts[baseIndex]++;
             }

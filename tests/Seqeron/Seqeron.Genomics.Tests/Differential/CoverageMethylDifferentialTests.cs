@@ -36,7 +36,8 @@ public class CoverageMethylDifferentialTests
         const string reference = "ACGTACGTAC";
         var reads = new[] { "ACGT", "GTAC", "ACGTAC" };
         const int minOverlap = 3;
-        Assert.That(SequenceAssembler.CalculateCoverage(reference, reads, minOverlap),
+        // R21b: the oracle is a minimum-Hamming placement (leftmost on ties): the explicit ungapped model; the default is the Bowtie 2 heuristic.
+        Assert.That(SequenceAssembler.CalculateCoverage(reference, reads, minOverlap, true, placement: SequenceAssembler.ReadPlacementOptions.Ungapped),
             Is.EqualTo(CoverageOracle(reference, reads, minOverlap)));
     }
 

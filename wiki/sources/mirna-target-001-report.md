@@ -5,10 +5,10 @@ tags: [validation, mirna, governance]
 doc_path: docs/Validation/reports/MIRNA-TARGET-001.md
 sources:
   - docs/Validation/reports/MIRNA-TARGET-001.md
-source_commit: 1848b38435fea02da3a3b741832a07b43dedbb42
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-11
 created: 2026-07-11
-updated: 2026-07-11
+updated: 2026-12-21
 ---
 
 # Validation report: MIRNA-TARGET-001
@@ -22,6 +22,8 @@ the algorithm description and the shipped code. The two-stage methodology is the
 [[validation-protocol]]; the algorithm itself is summarized in
 [[mirna-target-site-prediction]]. Distinct from the pre-implementation
 [[mirna-target-001-evidence]] artifact.
+
+> Review update (B13): the Stage B verdict was re-opened by the review and ended FAIL then FIXED (F5 window, F6 context, F7/F50 accessibility, F37 score, F39 suppression); this report records the earlier PASS. Current state: [[mirna-target-site-prediction]], [[targetscan-context-scoring]].
 
 ## Verdict
 

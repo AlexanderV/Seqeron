@@ -18,7 +18,7 @@ Applies the published measuring rules to the folded stem of a pri-miRNA: Drosha 
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3111](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3111)
+- Source: [MiRnaAnalyzer.cs#L3085](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3085)
 
 ## Input Schema
 

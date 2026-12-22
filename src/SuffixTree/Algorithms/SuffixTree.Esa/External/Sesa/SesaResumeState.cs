@@ -88,6 +88,9 @@ internal sealed record SesaResumeState
     /// <summary>The length at which the container was created (everything up to the end of the narrowest LCP).</summary>
     internal long ReservedLength { get; init; }
 
+    /// <summary>The FASTA file that the build read (work package S2.17); null for a text and for a state that an earlier version wrote.</summary>
+    internal SesaInputBinding? Input { get; init; }
+
     /// <summary>The completed stages in order.</summary>
     internal IReadOnlyList<SesaStageRecord> Stages { get; init; } = [];
 
@@ -150,6 +153,15 @@ internal static class SesaResumeFormat
             w.WriteBoolean("psi", state.Psi);
             w.WriteString("child_codec", state.ChildCodec);
             w.WriteNumber("reserved_length", state.ReservedLength);
+            if (state.Input is { } input)
+            {
+                w.WriteStartObject("input");
+                w.WriteString("kind", input.Kind);
+                w.WriteNumber("bytes", input.Bytes);
+                w.WriteString("sha256", input.Sha256);
+                w.WriteString("ingest", input.Ingest);
+                w.WriteEndObject();
+            }
             w.WriteStartArray("stages");
             foreach (SesaStageRecord s in state.Stages)
             {
@@ -240,6 +252,8 @@ internal static class SesaResumeFormat
                 foreach (JsonProperty v in s.GetProperty("values").EnumerateObject()) values[v.Name] = v.Value.GetInt64();
                 stages.Add(new SesaStageRecord(s.GetProperty("name").GetString() ?? string.Empty, checks, values));
             }
+            SesaInputBinding? input = null;
+            if (root.TryGetProperty("input", out JsonElement inputElement) && !TryParseInput(inputElement, out input)) return false;
             var parsed = new SesaResumeState
             {
                 Version = SesaResumeState.CurrentVersion,
@@ -253,6 +267,7 @@ internal static class SesaResumeFormat
                 Psi = root.GetProperty("psi").GetBoolean(),
                 ChildCodec = root.GetProperty("child_codec").GetString() ?? string.Empty,
                 ReservedLength = root.GetProperty("reserved_length").GetInt64(),
+                Input = input,
                 Stages = stages,
             };
             if (!IsWellFormed(parsed)) return false;
@@ -265,11 +280,24 @@ internal static class SesaResumeFormat
         }
     }
 
+    /// <summary>The member <c>input</c>: an object of exactly the four members that <see cref="Serialize"/> writes.</summary>
+    private static bool TryParseInput(JsonElement element, out SesaInputBinding? input)
+    {
+        input = null;
+        if (element.ValueKind != JsonValueKind.Object || element.EnumerateObject().Count() != 4) return false;
+        input = new SesaInputBinding(element.GetProperty("kind").GetString() ?? string.Empty, element.GetProperty("bytes").GetInt64(), element.GetProperty("sha256").GetString() ?? string.Empty, element.GetProperty("ingest").GetString() ?? string.Empty);
+        return true;
+    }
+
+    /// <summary>Sixty-four lower-case hex digits: what a SHA-256 is written as.</summary>
+    private static bool IsLowerHex64(string text) => text.Length == 64 && text.All(c => Uri.IsHexDigit(c) && !char.IsUpper(c));
+
     /// <summary>What no honest writer produces: negative numbers, a fingerprint of the wrong shape, unknown, repeated or unordered stages, a stage that cannot exist next to another.</summary>
     private static bool IsWellFormed(SesaResumeState s)
     {
         if (s.N < 0 || s.Bits < 0 || s.Sigma < 0 || s.ReservedLength < 0) return false;
-        if (s.Sha256.Length != 64 || s.Sha256.Any(c => !Uri.IsHexDigit(c) || char.IsUpper(c))) return false;
+        if (!IsLowerHex64(s.Sha256)) return false;
+        if (s.Input is { } i && (i.Kind != SesaInputBinding.FastaKind || i.Bytes < 0 || !IsLowerHex64(i.Sha256) || i.Ingest.Length == 0)) return false;
         if (s.Letters.Count != s.Sigma || s.Counts.Count != s.Sigma || s.Counts.Any(c => c < 0) || s.Letters.Any(l => l is < 0 or > 255)) return false;
         if (s.ChildCodec is not ("tagged" or "packed")) return false;
         int previous = -1;

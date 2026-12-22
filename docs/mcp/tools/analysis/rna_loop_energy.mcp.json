@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "rna_loop_energy",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "RnaSecondaryStructure.CalculateLoopEnergy",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L753",
+  "description": "Free energy of the single degree-2 loop closed by a base pair, by positions.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "rnaSequence": {
+        "type": "string",
+        "description": "RNA sequence"
+      },
+      "i": {
+        "type": "integer",
+        "description": "0-based 5' position of the closing pair"
+      },
+      "j": {
+        "type": "integer",
+        "description": "0-based 3' position of the closing pair (> i)"
+      },
+      "p": {
+        "type": "integer",
+        "description": "5' position of the inner pair, or -1 for a hairpin (default -1)"
+      },
+      "q": {
+        "type": "integer",
+        "description": "3' position of the inner pair, or -1 for a hairpin (default -1)"
+      },
+      "temperature": {
+        "type": "number",
+        "description": "Kelvin, default 310.15"
+      }
+    },
+    "required": [
+      "rnaSequence",
+      "i",
+      "j"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "energy": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "energy"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1002,
+      "message": "positions out of range or not ordered i < p < q < j, or temperature invalid"
+    },
+    {
+      "code": 1001,
+      "message": "rnaSequence empty, or a closing/inner pair is not canonical"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hairpin loop",
+      "input": {
+        "rnaSequence": "GUACGAGUACGCUGU",
+        "i": 2,
+        "j": 12
+      },
+      "output": {
+        "energy": 6.15
+      }
+    }
+  ]
+}

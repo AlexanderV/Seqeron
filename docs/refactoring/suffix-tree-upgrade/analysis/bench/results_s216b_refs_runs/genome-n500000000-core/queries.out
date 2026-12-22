@@ -1,0 +1,15 @@
+R	handoff	q_input_length	500000000 bytes in the input, 500000000 symbols in the container		genome-n500000000-core equal
+R	handoff	q_total	1500		genome-n500000000-core lengths 12,20,32, 300 cut from the text and 200 random per length, seed 20261122, alphabet of 4 letters
+R	handoff	q_present	900		genome-n500000000-core cut from the text
+R	handoff	q_absent	600		genome-n500000000-core random strings over the alphabet
+R	handoff	q_set_sha256	c1ccdd4da3570105449f42a13568a9482ee12bad44f1cb1056c51e57d799e973		genome-n500000000-core SHA-256 of the lengths, origins and bytes of the set: equal on every machine for the same text and parameters
+R	handoff	q_set_s	0.018263433		genome-n500000000-core seconds to cut the set
+R	handoff	q_oracle_scan_s	6.17199816		genome-n500000000-core one pass over 500000000 symbols, 3 lengths
+R	handoff	q_oracle_hits_total	55342181		genome-n500000000-core occurrences of all queries together
+R	handoff	q_oracle_present_without_hit	0		genome-n500000000-core a query cut from the text that the scan does not find (0 unless the oracle is wrong)
+R	handoff	q_locate_skipped_over_cap	28		genome-n500000000-core queries with more than 1000 occurrences: counts compared, positions not
+R	handoff	q_sa_s	0.141312199		genome-n500000000-core binary searches over the suffix array of the container and the input text
+R	handoff	q_sa_mismatches	0		genome-n500000000-core count, exists and locate answers of the search that differ from the oracle
+R	handoff	q_engine_status	skipped		genome-n500000000-core ok: the engine answered; not_applicable: the container is above the 32-bit surface (a text of 2^31 - 1 symbols or more); skipped: switched off
+R	handoff	q_engine_mismatches	0		genome-n500000000-core the engine did not answer
+R	handoff	q_result	PASS		genome-n500000000-core every answer equals the oracle's

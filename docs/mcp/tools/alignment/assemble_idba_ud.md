@@ -18,7 +18,7 @@ The whole idba_ud program (Peng et al. 2012; loneknightpy/idba release/idba_ud.c
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L49](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L49)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L59](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L59)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md)
 
 ## Input Schema
@@ -44,6 +44,7 @@ The whole idba_ud program (Peng et al. 2012; loneknightpy/idba release/idba_ud.c
 | `minPairs` | integer | No | IDBA --min_pairs (default 3). |
 | `extraLibraries` | array<array<string>> | No | Paired-read libraries of --read_level_2..5 (at most 4), each with adjacent mates; they are also assembly input as long reads. |
 | `longReads` | array<string> | No | --long_read sequences (assembly input only). |
+| `throwOnReferenceUndefinedNormalCdf` | boolean | No | false (default) = a NaN/infinite normal-CDF argument of the scaffolder (insert-size sd = 0) evaluates to its limit; true = fail like the reference, whose NormalCDF reads normal_cdf_table[INT_MIN] and crashes (real idba_ud 1.1.3: segmentation fault). |
 
 ## Output Schema
 

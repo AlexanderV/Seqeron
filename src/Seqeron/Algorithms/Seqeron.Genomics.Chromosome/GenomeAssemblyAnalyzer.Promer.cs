@@ -1,6 +1,7 @@
 using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
+using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Genomics.Chromosome;
 
@@ -164,8 +165,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <para>Every cluster is extended like <c>nucmer</c> clusters, but in amino-acid space with a BLOSUM matrix (<see cref="PromerOptions.Matrix"/>);
     /// the match gap test of <c>postpro</c> is <c>greater ≤ break_len || lesser·good + (greater − lesser)·cont_gap &gt; 0</c> (<c>postnuc</c> uses
     /// <c>&lt;</c> and <c>≥ 0</c>), and the shadow scan includes the first alignment. Clusters of different frames never fuse.</para>
-    /// <para>Differences from the binary (documented): <c>std::sort</c> of the clusters is unstable in C++; equal first reference starts keep their
-    /// input order here. Ids are the first white-space delimited token (<c>Read_String</c>) and must be non-empty and unique.</para>
+    /// <para>Differences from the binary (documented): <c>std::sort</c> of the clusters is the libstdc++ introsort (<see cref="LibstdcxxSort"/>), so equal first reference starts
+    /// order as in the binary. Ids are the first white-space delimited token (<c>Read_String</c>) and must be non-empty and unique.</para>
     /// </remarks>
     public static IReadOnlyList<PromerAlignment> PromerAlign(
         IEnumerable<(string Id, string Sequence)> reference, IEnumerable<(string Id, string Sequence)> assembly, PromerOptions? options = null)
@@ -331,8 +332,13 @@ public static partial class GenomeAssemblyAnalyzer
         return c;
     }
 
+    /// <summary><c>sort (Clusters.begin( ), Clusters.end( ), AscendingClusterSort( ))</c> of <c>postpro.cc</c>: libstdc++ introsort on the first <c>sA</c> (ties as in a gcc build).</summary>
     private static List<PromerCl> PromerSortClusters(List<PromerCl> clusters)
-        => clusters.Select((c, i) => (c, i)).OrderBy(t => t.c.Matches[0].SA).ThenBy(t => t.i).Select(t => t.c).ToList();
+    {
+        var sorted = new List<PromerCl>(clusters);
+        LibstdcxxSort.Sort(sorted, (x, y) => x.Matches[0].SA < y.Matches[0].SA);
+        return sorted;
+    }
 
     /// <summary>The first three promer stages for one reference set and query set.</summary>
     private sealed class PromerRun
@@ -356,7 +362,7 @@ public static partial class GenomeAssemblyAnalyzer
             foreach (string seq in RefNorm)
                 for (int f = 1; f <= 6; f++)
                     sb.Append(PromerMaskFrame(PromerTranslate(seq, f), true, o.MaskLength));
-            _refText = sb.ToString().ToLowerInvariant();
+            _refText = SequenceCase.ToLowerAscii(sb.ToString());
         }
 
         private static void Load(IEnumerable<(string Id, string Sequence)> records, List<string> ids, List<string> norm, List<int> lens, string what)
@@ -387,7 +393,7 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 for (int frame = 1; frame <= 6; frame++)
                 {
-                    string text = PromerMaskFrame(PromerTranslate(QueryNorm[q], frame), false, _o.MaskLength).ToLowerInvariant();
+                    string text = SequenceCase.ToLowerAscii(PromerMaskFrame(PromerTranslate(QueryNorm[q], frame), false, _o.MaskLength));
                     IReadOnlyList<(int PositionInText, int PositionInQuery, int Length)> ms = [];
                     if (_refText.Length >= _o.MinMatch && text.Length >= _o.MinMatch)
                         ms = _o.MaxMatch ? tree.FindMaximalExactMatches(text, _o.MinMatch) : tree.FindMaximalUniqueMatches(text, _o.MinMatch, uniqueness);

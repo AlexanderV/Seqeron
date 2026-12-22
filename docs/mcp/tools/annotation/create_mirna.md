@@ -20,7 +20,7 @@ T→U normalised (so DNA input becomes RNA), and the positions 2–8 seed is ext
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L107](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L107)
+- Source: [MiRnaAnalyzer.cs#L148](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L148)
 
 ## Input Schema
 

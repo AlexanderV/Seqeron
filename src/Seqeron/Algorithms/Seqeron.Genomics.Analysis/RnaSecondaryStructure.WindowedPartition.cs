@@ -67,6 +67,10 @@ public static partial class RnaSecondaryStructure
     /// <param name="maxUnpairedLength">Largest region length u (RNAplfold <c>-u</c>; TargetScan uses 14 within 20), 0 ≤ u ≤ W.</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3; smaller is clamped to 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
+    /// <param name="cancellationToken">
+    /// Observed once per DP span / per row of every pass (inside, exterior, outside, region read-out); a cancelled token throws
+    /// <see cref="OperationCanceledException"/> promptly.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="windowSize"/> or <paramref name="maxBasePairSpan"/> &lt; 2, <paramref name="maxUnpairedLength"/> negative or
@@ -74,7 +78,8 @@ public static partial class RnaSecondaryStructure
     /// </exception>
     public static WindowedPartitionResult CalculateWindowedPartition(
         string sequence, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
-        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin)
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var model = ModelFor(temperature);
@@ -84,9 +89,9 @@ public static partial class RnaSecondaryStructure
             throw new ArgumentOutOfRangeException(nameof(maxBasePairSpan), "Maximum base-pair span must be at least 2.");
         if (maxUnpairedLength < 0 || maxUnpairedLength > windowSize)
             throw new ArgumentOutOfRangeException(nameof(maxUnpairedLength), "Unpaired region length must be between 0 and the window size.");
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
-        string seq = sequence.ToUpperInvariant().Replace('T', 'U');
+        string seq = NormalizeRna(sequence);
         int n = seq.Length;
         int w = Math.Min(windowSize, n);
         int l = Math.Min(maxBasePairSpan, w);
@@ -117,8 +122,8 @@ public static partial class RnaSecondaryStructure
         foreach (double boost in new[] { 1.0, 1.6, 2.5, 4.0, 8.0 })
         {
             double us = Math.Min(1.0, Math.Exp(boost * PfScaleFactor * ePerNt / rt));
-            inside = FillPartitionInside(model, s, n, minLoopSize, us, maxSpan: l, computeExterior: false);
-            (q, zw, ext) = FillWindowExterior(model, s, n, minLoopSize, w, inside);
+            inside = FillPartitionInside(model, s, n, minLoopSize, us, maxSpan: l, computeExterior: false, ct: cancellationToken);
+            (q, zw, ext) = FillWindowExterior(model, s, n, minLoopSize, w, inside, cancellationToken);
             if (zw.All(z => double.IsFinite(z) && z > 0)) break;
             inside = null;
         }
@@ -143,7 +148,7 @@ public static partial class RnaSecondaryStructure
         var runs = maxU > 0
             ? new PfInteriorRuns { Left = new double[n * (Dp_MAXLOOP + 1)], Right = new double[n * (Dp_MAXLOOP + 1)] }
             : null;
-        var outside = ComputeOutside(model, s, n, minLoopSize, inside, ExteriorOutside, 1.0, runs);
+        var outside = ComputeOutside(model, s, n, minLoopSize, inside, ExteriorOutside, 1.0, runs, cancellationToken);
 
         // Pair probabilities: window sum / number of windows containing the pair (probability_correction).
         for (int i = 0; i < n; i++)
@@ -157,7 +162,7 @@ public static partial class RnaSecondaryStructure
             }
 
         if (maxU > 0)
-            FillWindowedUnpaired(model, s, n, minLoopSize, w, maxU, inside, outside, runs!, Q, zw, unpaired);
+            FillWindowedUnpaired(model, s, n, minLoopSize, w, maxU, inside, outside, runs!, Q, zw, unpaired, cancellationToken);
 
         return new WindowedPartitionResult(w, l, maxU, temperature, unpaired, bpp);
     }
@@ -174,15 +179,22 @@ public static partial class RnaSecondaryStructure
     /// <param name="maxUnpairedLength">Largest region length u, 1 ≤ u ≤ W.</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
+    /// <param name="cancellationToken">
+    /// Observed once per DP span / per row of every pass (inside, exterior, outside, region read-out); a cancelled token throws
+    /// <see cref="OperationCanceledException"/> promptly.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
+    /// <param name="cancellationToken">Observed once per DP span / row; see <see cref="CalculateWindowedPartition"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">Invalid W, L, u or temperature (see <see cref="CalculateWindowedPartition"/>).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static double[][] CalculateWindowedUnpairedProbabilities(
         string sequence, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
-        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin)
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
         if (maxUnpairedLength < 1)
             throw new ArgumentOutOfRangeException(nameof(maxUnpairedLength), "Unpaired region length must be at least 1.");
-        return CalculateWindowedPartition(sequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature)
+        return CalculateWindowedPartition(sequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature, cancellationToken)
             .UnpairedProbabilities;
     }
 
@@ -190,7 +202,7 @@ public static partial class RnaSecondaryStructure
     //   Q(a,b) = Q(a,b−1)·us + Σ_k Q(a,k−1)·V̂(k,b)·e^{−Ext(k,b)/RT}   (ViennaRNA exp_E_ext_fast, q_local)
     // with the stems dangling onto the real neighbours of the sequence; also Q of every full window and e^{−Ext/RT} per pair.
     private static (double[] Q, double[] Zw, double[] Ext) FillWindowExterior(
-        TurnerModel m, byte[] s, int n, int minLoopSize, int w, PfInside f)
+        TurnerModel m, byte[] s, int n, int minLoopSize, int w, PfInside f, CancellationToken ct = default)
     {
         double rt = m.RT, us = f.Us;
         int stride = f.Stride;
@@ -208,6 +220,8 @@ public static partial class RnaSecondaryStructure
 
         var q = new double[n * w];
         for (int a = 0; a < n; a++)
+        {
+            ct.ThrowIfCancellationRequested(); // one poll per segment start
             for (int b = a; b < n && b - a < w; b++)
             {
                 double acc = (b > a ? q[a * w + (b - 1 - a)] : 1.0) * us; // b unpaired
@@ -218,6 +232,7 @@ public static partial class RnaSecondaryStructure
                 }
                 q[a * w + (b - a)] = acc;
             }
+        }
 
         var zw = new double[Math.Max(0, n - w + 1)];
         for (int a = 0; a < zw.Length; a++) zw[a] = q[a * w + (w - 1)];
@@ -227,7 +242,8 @@ public static partial class RnaSecondaryStructure
     // Region-unpaired probabilities (compute_pU) from the window-summed outside weights; see CalculateWindowedPartition.
     private static void FillWindowedUnpaired(
         TurnerModel m, byte[] s, int n, int minLoopSize, int w, int maxU,
-        PfInside f, PfOutside o, PfInteriorRuns runs, Func<int, int, double> Q, double[] zw, double[][] result)
+        PfInside f, PfOutside o, PfInteriorRuns runs, Func<int, int, double> Q, double[] zw, double[][] result,
+        CancellationToken ct = default)
     {
         const int MAXLOOP = Dp_MAXLOOP;
         double rt = m.RT;
@@ -255,12 +271,15 @@ public static partial class RnaSecondaryStructure
 
         // Hairpin loop closed by (i,j): the whole loop interior i+1..j−1 is one unpaired run.
         for (int i = 0; i < n; i++)
+        {
+            ct.ThrowIfCancellationRequested();
             for (int j = i + minLoopSize + 1; j < n && j - i + 1 <= stride; j++)
             {
                 double vo = o.Vo[ix(i, j)];
                 if (!(vo > 0) || !(f.V[ix(i, j)] > 0)) continue;
                 AddRun(i + 1, j - 1, vo * Math.Exp(-m.HairpinTerm(s, i, j) / rt) * usp[j - i + 1]);
             }
+        }
 
         // Strands of bulge / interior loops (aggregated while the outside recursion enumerated the loops).
         for (int p = 0; p < n; p++)
@@ -274,6 +293,7 @@ public static partial class RnaSecondaryStructure
         var lead = new double[stride + 1];
         for (int a = 1; a < n - 1; a++)
         {
+            ct.ThrowIfCancellationRequested();
             Array.Clear(lead);
             for (int j = a + minLoopSize + 1; j < n - 1 && j - a + 1 <= stride; j++)
             {
@@ -289,6 +309,8 @@ public static partial class RnaSecondaryStructure
         // Trailing run [x,y] after the branch that starts at k: the chain ŴM1(k,x−1)·us^u → ŴM1(k,y) of ŴM1(k,y) = ŴM1(k,y−1)·us + …;
         // Ōg(k,y) already sums the continuations of the run beyond y (ŴM1(k,y') for y' ≥ y).
         for (int k = 1; k < n - 1; k++)
+        {
+            ct.ThrowIfCancellationRequested();
             for (int y = k + minLoopSize + 2; y < n - 1 && y - k + 1 <= stride; y++)
             {
                 double wo = o.Go[ix(k, y)];
@@ -300,6 +322,7 @@ public static partial class RnaSecondaryStructure
                     direct[u - 1][y] += wo * f.Wm1[ix(k, x - 1)] * usp[u];
                 }
             }
+        }
 
         // Combine with the exterior-loop term and normalise by the number of windows containing the region.
         for (int u = 1; u <= maxU; u++)

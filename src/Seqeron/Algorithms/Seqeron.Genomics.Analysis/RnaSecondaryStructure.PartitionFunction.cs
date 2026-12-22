@@ -85,6 +85,9 @@ public static partial class RnaSecondaryStructure
     // factor, exp(−MFE/RT), is divided out by sfact·MFE spread evenly over the nucleotides.
     private const double PfScaleFactor = 1.07;
 
+    // "No such column" for the first-column bounds: far above every index, and small enough that adding 1 cannot overflow.
+    private const int NoCol = int.MaxValue / 2;
+
     // Scaled inside matrices (ViennaRNA pf_scale): every quantity for a stretch of k nucleotides is stored multiplied
     // by us^k (us = 1/pf_scale ≤ 1), which keeps all intermediate values of long sequences inside the double range.
     private sealed class PfInside
@@ -97,6 +100,12 @@ public static partial class RnaSecondaryStructure
         public required double[] Wm;    // ŴM(i,j) multiloop segment with ≥ 1 branch
         public required double[] Wm1;   // ŴM1(i,j) multiloop segment with exactly 1 branch starting at i
         public required double[] Wl;    // Wl[j] = Ŵ of the prefix of length j (positions 0..j−1), Wl[0] = 1
+        // Where the multiloop tables are non-zero (exact sparsity bounds, see NoCol): the first column of each row and the last
+        // start of each column holding a positive ŴM / ŴM1 value. The split loops visit only the range these bounds allow.
+        public required int[] WmFirstCol;     // smallest j with ŴM(i,j) > 0
+        public required int[] Wm1FirstCol;    // smallest j with ŴM1(i,j) > 0
+        public required int[] Wm1LastStart;   // largest i with ŴM1(i,j) > 0
+        public required int[] WmLastStart;    // largest i with ŴM(i,j) > 0
         public double ZScaled => Wl[N];
         public int Ix(int i, int j) => i * Stride + (j - i);
     }
@@ -130,30 +139,37 @@ public static partial class RnaSecondaryStructure
     /// <param name="sequence">RNA (or DNA; T read as U) sequence; case-insensitive. Characters other than A/C/G/U/T (N, IUPAC, gaps) never pair.</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3; smaller is clamped to 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
+    /// <param name="cancellationToken">
+    /// Observed once per DP span of the MFE fill, the inside fill and the outside recursion (each span is a row of cells; far
+    /// below 1 % of the cost); a cancelled token throws <see cref="OperationCanceledException"/> promptly.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static PartitionFunctionResult CalculatePartitionFunction(
-        string sequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin)
+        string sequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var model = ModelFor(temperature);
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
-        string seq = sequence.ToUpperInvariant().Replace('T', 'U');
+        string seq = NormalizeRna(sequence);
         int n = seq.Length;
-        var mfe = CalculateMfeStructure(seq, minLoopSize, temperature);
+        var mfe = CalculateMfeStructure(seq, minLoopSize, temperature, cancellationToken);
         var noPairs = new Dictionary<(int, int), double>();
 
-        if (n < minLoopSize + 2)
+        byte[] s = TurnerModel.Encode(seq);
+        if (!HasPairablePositions(s, minLoopSize))
         {
-            // No pair can form: only the open chain (Z = 1), every base unpaired.
+            // No pair can form (sequence too short, or no two bases that pair at a hairpin-admissible distance):
+            // only the open chain (Z = 1), every base unpaired.
             var allUnpaired = new double[n];
             Array.Fill(allUnpaired, 1.0);
             return new PartitionFunctionResult(1.0, noPairs, 0.0, 0.0, allUnpaired,
                 mfe.DotBracket, mfe.FreeEnergy, 1.0, 0.0, new string('.', n), temperature);
         }
 
-        byte[] s = TurnerModel.Encode(seq);
         double rt = model.RT;
 
         // Scale from the MFE; a pathological ensemble that still leaves the double range is retried with
@@ -163,7 +179,7 @@ public static partial class RnaSecondaryStructure
         foreach (double sfact in new[] { PfScaleFactor, 1.0, 0.9, 1.2 })
         {
             logUs = sfact * mfe.FreeEnergy / (rt * n);
-            inside = FillPartitionInside(model, s, n, minLoopSize, Math.Exp(logUs));
+            inside = FillPartitionInside(model, s, n, minLoopSize, Math.Exp(logUs), ct: cancellationToken);
             if (double.IsFinite(inside.ZScaled) && inside.ZScaled > 0) break;
             inside = null;
         }
@@ -175,7 +191,7 @@ public static partial class RnaSecondaryStructure
         double g = -rt * logZ + 0.0; // + 0.0 turns −0 into +0 for Z = 1
 
         double[] prob = ComputeOutside(model, s, n, minLoopSize, inside,
-            GlobalExteriorOutside(model, s, n, minLoopSize, inside), inside.ZScaled).Prob;
+            GlobalExteriorOutside(model, s, n, minLoopSize, inside), inside.ZScaled, ct: cancellationToken).Prob;
 
         var bpp = new Dictionary<(int I, int J), double>();
         var paired = new double[n];
@@ -241,8 +257,7 @@ public static partial class RnaSecondaryStructure
     public static double CalculateStructureProbability(
         double structureEnergy, double ensembleEnergy, double temperature = DefaultTemperatureKelvin)
     {
-        if (!(temperature > 0) || double.IsInfinity(temperature))
-            throw new ArgumentOutOfRangeException(nameof(temperature), "Temperature must be a positive finite number (Kelvin).");
+        ValidateTemperature(temperature);
 
         double rt = TurnerModel.GasConstantCalPerMolK * temperature / 1000.0; // kcal/mol
         return Math.Exp((ensembleEnergy - structureEnergy) / rt);
@@ -256,11 +271,14 @@ public static partial class RnaSecondaryStructure
     /// <param name="rnaSequence">RNA (or DNA; T read as U) sequence; case-insensitive.</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3; smaller is clamped to 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
+    /// <param name="cancellationToken">Observed once per DP span; see <see cref="CalculatePartitionFunction"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static UnpairedProbabilityResult CalculateUnpairedProbabilities(
-        string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin)
+        string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
-        var r = CalculatePartitionFunction(rnaSequence ?? string.Empty, minLoopSize, temperature);
+        var r = CalculatePartitionFunction(rnaSequence ?? string.Empty, minLoopSize, temperature, cancellationToken);
         return new UnpairedProbabilityResult(r.PartitionFunction, r.BasePairProbabilities, r.UnpairedProbabilities, r.EnsembleFreeEnergy);
     }
 
@@ -298,20 +316,21 @@ public static partial class RnaSecondaryStructure
     /// <param name="windowLength">Length of the unpaired window (TargetScan uses 14).</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
+    /// <param name="cancellationToken">Observed once per DP span of the two inside fills; see <see cref="CalculatePartitionFunction"/>.</param>
     /// <returns>P(window entirely unpaired) ∈ [0,1]; 1.0 when no pair can form at all.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> ≤ 0, or the window does not fit in the sequence.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static double CalculateRegionUnpairedProbability(
         string rnaSequence, int windowEnd, int windowLength,
-        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin)
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
         var model = ModelFor(temperature);
         if (windowLength <= 0)
             throw new ArgumentOutOfRangeException(nameof(windowLength), "Window length must be positive.");
-        if (minLoopSize < 3) minLoopSize = 3;
+        minLoopSize = ClampMinLoop(minLoopSize);
 
-        string seq = string.IsNullOrEmpty(rnaSequence)
-            ? string.Empty
-            : rnaSequence.ToUpperInvariant().Replace('T', 'U');
+        string seq = NormalizeRna(rnaSequence);
         int n = seq.Length;
 
         int windowStart = windowEnd - windowLength + 1;
@@ -319,23 +338,22 @@ public static partial class RnaSecondaryStructure
             throw new ArgumentOutOfRangeException(nameof(windowEnd),
                 "The unpaired window must lie entirely within the sequence.");
 
-        if (n < minLoopSize + 2)
-            return 1.0; // no pair can form anywhere → the region is unpaired with probability 1.
-
         byte[] s = TurnerModel.Encode(seq);
+        if (!HasPairablePositions(s, minLoopSize))
+            return 1.0; // no pair can form anywhere → the region is unpaired with probability 1.
 
         // Both partition functions use the same scale, so it cancels in the ratio. ViennaRNA's default scale for an
         // unknown MFE is −185 + (T−37)·7.27 cal/(mol·nt) (params.c, vrna_exp_params_rescale), which suffices here.
         double ePerNt = (-185.0 + (temperature - TurnerModel.ReferenceTemperatureKelvin) * 7.27) / 1000.0;
         double us = Math.Min(1.0, Math.Exp(PfScaleFactor * ePerNt / model.RT));
 
-        var all = FillPartitionInside(model, s, n, minLoopSize, us);
+        var all = FillPartitionInside(model, s, n, minLoopSize, us, ct: cancellationToken);
         double z = all.ZScaled;
         if (!double.IsFinite(z) || z <= 0)
             return 0.0;
 
         // Z_open: the same partition function with EVERY base in the window forbidden from pairing.
-        var open = FillPartitionInside(model, s, n, minLoopSize, us, windowStart, windowEnd);
+        var open = FillPartitionInside(model, s, n, minLoopSize, us, windowStart, windowEnd, ct: cancellationToken);
         double pu = open.ZScaled / z;
         if (pu < 0) pu = 0;
         if (pu > 1) pu = 1; // round-off guard; Z_open ≤ Z by construction.
@@ -356,9 +374,10 @@ public static partial class RnaSecondaryStructure
     /// <inheritdoc cref="CalculateRegionUnpairedProbability"/>
     public static double CalculateRegionOpeningEnergy(
         string rnaSequence, int windowEnd, int windowLength,
-        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin)
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
-        double p = CalculateRegionUnpairedProbability(rnaSequence, windowEnd, windowLength, minLoopSize, temperature);
+        double p = CalculateRegionUnpairedProbability(rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
         if (p <= 0) return double.PositiveInfinity;
         double rt = TurnerModel.GasConstantCalPerMolK * temperature / 1000.0;
         return -rt * Math.Log(p);
@@ -381,7 +400,7 @@ public static partial class RnaSecondaryStructure
     private static PfInside FillPartitionInside(
         TurnerModel m, byte[] s, int n, int minLoopSize, double us,
         int forbiddenStart = -1, int forbiddenEnd = -1,
-        int maxSpan = int.MaxValue, bool computeExterior = true)
+        int maxSpan = int.MaxValue, bool computeExterior = true, CancellationToken ct = default)
     {
         const int MAXLOOP = Dp_MAXLOOP;
         double rt = m.RT;
@@ -400,8 +419,20 @@ public static partial class RnaSecondaryStructure
         var wm1 = new double[n * stride];
         double ggucWeight = Math.Exp(-m.GgucCugg3Stack / rt);
 
+        // Exact sparsity bounds of the multiloop tables (see PfInside.WmFirstCol): every cell a split loop reads is recorded
+        // before the longer cell that reads it, and a split outside the bounds multiplies a zero and is `continue`d anyway.
+        var wmFirstCol = new int[n];
+        var wm1FirstCol = new int[n];
+        var wm1LastStart = new int[n];
+        var wmLastStart = new int[n];
+        Array.Fill(wmFirstCol, NoCol);
+        Array.Fill(wm1FirstCol, NoCol);
+        Array.Fill(wm1LastStart, -1);
+        Array.Fill(wmLastStart, -1);
+
         for (int span = minLoopSize + 2; span <= stride; span++)
         {
+            ct.ThrowIfCancellationRequested(); // one poll per span (a row of n − span + 1 cells)
             for (int i = 0; i <= n - span; i++)
             {
                 int j = i + span - 1;
@@ -436,7 +467,8 @@ public static partial class RnaSecondaryStructure
 
                     // Multiloop closed by (i,j): ≥ 2 branches inside.
                     double ml = 0.0;
-                    for (int k = i + 2; k < j - 1; k++)
+                    int kLo = Math.Max(i + 2, wmFirstCol[i + 1] + 1), kHi = Math.Min(j - 2, wm1LastStart[j - 1]);
+                    for (int k = kLo; k <= kHi; k++)
                     {
                         double right = wm1[ix(k, j - 1)];
                         if (right <= 0) continue;
@@ -455,9 +487,14 @@ public static partial class RnaSecondaryStructure
                     double w1 = j - 1 >= i + minLoopSize + 1 ? wm1[ij - 1] * us : 0.0;
                     if (v[ij] > 0) w1 += v[ij] * Math.Exp(-m.MultiloopStem(s, i, j) / rt);
                     wm1[ij] = w1;
+                    if (w1 > 0)
+                    {
+                        if (j < wm1FirstCol[i]) wm1FirstCol[i] = j;
+                        if (i > wm1LastStart[j]) wm1LastStart[j] = i;
+                    }
 
                     double w = 0.0;
-                    for (int k = i; k <= j - minLoopSize - 1; k++)
+                    for (int k = i, kMax = Math.Min(j - minLoopSize - 1, wm1LastStart[j]); k <= kMax; k++)
                     {
                         double branch = wm1[ix(k, j)];
                         if (branch <= 0) continue;
@@ -466,6 +503,11 @@ public static partial class RnaSecondaryStructure
                         w += before * branch;
                     }
                     wm[ij] = w;
+                    if (w > 0)
+                    {
+                        if (j < wmFirstCol[i]) wmFirstCol[i] = j;
+                        if (i > wmLastStart[j]) wmLastStart[j] = i;
+                    }
                 }
             }
         }
@@ -489,7 +531,11 @@ public static partial class RnaSecondaryStructure
             }
         }
 
-        return new PfInside { N = n, Stride = stride, Us = us, Usp = usp, V = v, Wm = wm, Wm1 = wm1, Wl = wl };
+        return new PfInside
+        {
+            N = n, Stride = stride, Us = us, Usp = usp, V = v, Wm = wm, Wm1 = wm1, Wl = wl,
+            WmFirstCol = wmFirstCol, Wm1FirstCol = wm1FirstCol, Wm1LastStart = wm1LastStart, WmLastStart = wmLastStart,
+        };
     }
 
     // Energy of the three individual stacks (i,j)→(i+1,j−1)→(i+2,j−2)→(i+3,j−3) that the GGUC/CUGG special replaces.
@@ -553,7 +599,7 @@ public static partial class RnaSecondaryStructure
     /// </remarks>
     private static PfOutside ComputeOutside(
         TurnerModel m, byte[] s, int n, int minLoopSize, PfInside f,
-        Func<int, int, double> exteriorOutside, double norm, PfInteriorRuns? runs = null)
+        Func<int, int, double> exteriorOutside, double norm, PfInteriorRuns? runs = null, CancellationToken ct = default)
     {
         const int MAXLOOP = Dp_MAXLOOP;
         double rt = m.RT;
@@ -570,8 +616,17 @@ public static partial class RnaSecondaryStructure
         var mlOut = new double[n * stride];  // Ōv·e^{−Mclose}·us²: the pair (i,j) as the closing pair of a multiloop
         var prob = new double[n * stride];
 
+        // Exact sparsity bounds of the outside tables, as for the inside multiloop tables (PfInside.WmFirstCol): the first
+        // start in each column holding a non-zero Ōwm / Ōv·e^{−Mclose}·us² (cells of larger spans are always done first).
+        int[] wm1FirstCol = f.Wm1FirstCol, wmLastStart = f.WmLastStart;
+        var wmoFirstStart = new int[n];
+        var mlFirstStart = new int[n];
+        Array.Fill(wmoFirstStart, NoCol);
+        Array.Fill(mlFirstStart, NoCol);
+
         for (int span = stride; span >= minLoopSize + 2; span--)
         {
+            ct.ThrowIfCancellationRequested(); // one poll per span (a row of cells)
             for (int i = 0; i <= n - span; i++)
             {
                 int j = i + span - 1;
@@ -583,22 +638,25 @@ public static partial class RnaSecondaryStructure
                     // Ōwm(i,j): ŴM(i,j) as the left part of a longer ŴM(i,j2), or of a multiloop closed by (i−1,j0).
                     double t = 0.0;
                     int j2Max = Math.Min(n - 2, i + stride - 1);
-                    for (int j2 = j + minLoopSize + 2; j2 <= j2Max; j2++)
+                    int firstCol = wm1FirstCol[j + 1]; // ŴM1(j+1,·) is zero before this column
+                    for (int j2 = Math.Max(j + minLoopSize + 2, firstCol); j2 <= j2Max; j2++)
                         t += wmo[ix(i, j2)] * wm1[ix(j + 1, j2)];
                     int j0Max = Math.Min(n - 1, i + stride - 2);
-                    for (int j0 = j + minLoopSize + 3; j0 <= j0Max; j0++)
+                    for (int j0 = Math.Max(j + minLoopSize + 3, firstCol + 1); j0 <= j0Max; j0++)
                         t += mlOut[ix(i - 1, j0)] * wm1[ix(j + 1, j0 - 1)];
                     wmo[ij] = t;
+                    if (t != 0.0 && i < wmoFirstStart[j]) wmoFirstStart[j] = i;
 
                     // Ōwm1(i,j): ŴM1(i,j) as the branch of ŴM(i2,j) (i2 ≤ i), or of a multiloop closed by (i0,j+1).
                     t = 0.0;
-                    for (int i2 = Math.Max(1, j - stride + 1); i2 <= i; i2++)
+                    for (int i2 = Math.Max(Math.Max(1, j - stride + 1), wmoFirstStart[j]); i2 <= i; i2++)
                     {
                         double wo = wmo[ix(i2, j)];
                         if (wo == 0.0) continue;
                         t += wo * ((i > i2 ? wm[ix(i2, i - 1)] : 0.0) + usp[i - i2]);
                     }
-                    for (int i0 = Math.Max(0, j + 2 - stride); i0 <= i - minLoopSize - 3; i0++)
+                    for (int i0 = Math.Max(Math.Max(0, j + 2 - stride), mlFirstStart[j + 1]),
+                             i0Max = Math.Min(i - minLoopSize - 3, wmLastStart[i - 1] - 1); i0 <= i0Max; i0++)
                         t += mlOut[ix(i0, j + 1)] * wm[ix(i0 + 1, i - 1)];
                     wm1o[ij] = t;
                     go[ij] = t + (j + 1 <= n - 2 && span < stride ? us * go[ij + 1] : 0.0);
@@ -642,6 +700,7 @@ public static partial class RnaSecondaryStructure
 
                     vo[ij] = o;
                     mlOut[ij] = o * Math.Exp(-m.MultiloopClosing(s, i, j) / rt) * usp[2];
+                    if (mlOut[ij] != 0.0 && i < mlFirstStart[j]) mlFirstStart[j] = i;
                     prob[ij] += v[ij] * o / norm;
 
                     // GGUC correction also belongs to the two middle pairs of the three-stack closed by (i,j).

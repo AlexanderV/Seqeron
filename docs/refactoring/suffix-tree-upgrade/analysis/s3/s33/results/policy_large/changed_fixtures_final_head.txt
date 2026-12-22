@@ -1,0 +1,38 @@
+# R9, the large stage: the fixtures that changed after the head cff4211a4 of the policy run (WideLongEdgeLargeTests, WideFarQueryLargeTests), re-run on the final head c1e0a4a08 in a clean worktree (Category=Large)
+start 2026-12-22T11:59:22Z head c1e0a4a08dffc3a28619c017a0cd6b359bc0621c
+  Passed AnchorsAndLcs [2 m 22 s]
+  Passed Mem [1 m 46 s]
+  Passed Mum [1 m 37 s]
+S33-REPORT definition=far-stream kind=MaximalExact k=2147483653 seconds=50 matches=1
+S33-REPORT definition=far-stream kind=MaximalUnique k=2147483653 seconds=54 matches=1
+S33-REPORT definition=far-stream kind=Anchors k=2147483653 seconds=43 matches=1
+S33-REPORT definition=far-stream kind=LongestCommonSubstring k=2147483653 seconds=47 matches=1
+  Passed Stream_EveryKind [3 m 16 s]
+S33-REPORT definition=longedge-anchors query=x-b-a^m-c m=2147483648 seconds=15 matches=1
+S33-REPORT definition=longedge-anchors query=y-b-a^m-d m=2147483648 seconds=15 matches=1
+S33-REPORT definition=longedge-anchors query=x-b-a^m-dd m=2147483648 seconds=91 matches=1
+S33-REPORT definition=longedge-anchors query=b-a^m-c m=2147483648 seconds=13 matches=1
+S33-REPORT definition=longedge-anchors query=x-b-a^(m-1) m=2147483648 seconds=14 matches=1
+  Passed Anchors [2 m 31 s]
+S33-REPORT definition=longedge-lcs query=x-b-a^m-c m=2147483648 seconds=28 length=2147483651 ends=1
+S33-REPORT definition=longedge-lcs query=y-b-a^m-d m=2147483648 seconds=29 length=2147483651 ends=1
+S33-REPORT definition=longedge-lcs query=x-b-a^m-dd m=2147483648 seconds=178 length=2147483650 ends=2
+S33-REPORT definition=longedge-lcs query=b-a^m-c m=2147483648 seconds=23 length=2147483650 ends=1
+S33-REPORT definition=longedge-lcs query=x-b-a^(m-1) m=2147483648 seconds=21 length=2147483649 ends=1
+  Passed Lcs [4 m 41 s]
+S33-REPORT definition=longedge-mem query=x-b-a^m-c m=2147483648 seconds=155 matches=2
+S33-REPORT definition=longedge-mem query=x-b-a^m-dd m=2147483648 seconds=107 matches=2
+S33-REPORT definition=longedge-mem query=b-a^m-c m=2147483648 seconds=154 matches=2
+S33-REPORT definition=longedge-mem query=x-b-a^(m-1) m=2147483648 seconds=131 matches=2
+  Passed Mem [9 m 9 s]
+S33-REPORT definition=longedge-mem32 query=x-b-a^(m-1)-b m=4294967296 seconds=354 matches=2
+  Passed Mem_AtTwoToThe32_TheOffsetInsideTheLongEdgeThatA32BitNarrowingTurnsIntoAnotherSymbol [5 m 54 s]
+S33-REPORT definition=longedge-mum query=x-b-a^m-dd uniqueness=Reference m=2147483648 seconds=70 matches=2
+S33-REPORT definition=longedge-mum query=x-b-a^m-dd uniqueness=Both m=2147483648 seconds=68 matches=2
+S33-REPORT definition=longedge-mum query=b-a^m-c uniqueness=Reference m=2147483648 seconds=78 matches=1
+S33-REPORT definition=longedge-mum query=b-a^m-c uniqueness=Both m=2147483648 seconds=76 matches=1
+  Passed Mum [4 m 53 s]
+Total tests: 9
+     Passed: 9
+ Total time: 36.2645 Minutes
+end 2026-12-22T12:35:39Z

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.FindSnps",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L117",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L147",
   "description": "Detect only SNPs between two DNA sequences using global alignment.",
   "inputSchema": {
     "type": "object",

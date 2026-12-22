@@ -1,0 +1,41 @@
+# S3.2 row R9: the package-end list on the final code head (3818cd2cd), analysis/ci/run_package_end_policy.sh <out dir> python workflow build default exhaustive checked, one stage at a time on the idle machine, nothing else of mine running.
+
+19:36:21 chain start head 3818cd2c stages python workflow build default exhaustive checked
+19:36:21 S python
+19:36:22 python rc=0
+19:36:22 S workflow
+19:36:22 workflow rc=0
+19:36:22 S build
+19:37:39 build rc=0
+19:37:39 S default
+19:58:20 default rc=0
+19:58:20 skips default rc=0
+19:58:20 S exhaustive
+20:17:08 exhaustive rc=0
+20:17:08 S checked
+20:18:19 build checked rc=0
+20:41:20 checked rc=0
+20:41:20 skips checked rc=0
+20:41:20 ALLDONE
+
+python:   OK
+workflow: all checks hold
+build (Release, the repository's analyzers):     0 Warning(s), 0 Error(s)
+build checked (-p:EsaBounds=true): 0 Warning(s), 0 Error(s)
+
+default: Passed!  - Failed:     0, Passed: 15163, Skipped:    39, Total: 15202, Duration: 20 m 35 s - SuffixTree.Esa.Tests.dll (net10.0)
+exhaustive: Passed!  - Failed:     0, Passed:    97, Skipped:     0, Total:    97, Duration: 18 m 45 s - SuffixTree.Esa.Tests.dll (net10.0)
+checked: Passed!  - Failed:     0, Passed: 15182, Skipped:    20, Total: 15202, Duration: 22 m 56 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+skip accounting, default:
+  - unlisted skips: 0
+  
+  the skips of the run are exactly the skips of the list: holds (39 skipped, 1276 explicit not selected)
+skip accounting, checked:
+  - unlisted skips: 0
+  
+  the skips of the run are exactly the skips of the list: holds (20 skipped, 1276 explicit not selected)
+
+the default stage: 19:37:39 - 19:58:20 = 1241 s on the final head; 1188 s on the start head (stage_seconds_start.txt): +53 s (+4.5 percent), reported and not gated (the row's number is the sum of the durations of the new tests)
+the new tests (SuffixTree.Esa.Tests.S3.Strands) in the default stage: {'passed': 15163, 'notexecuted': 1315} tests under SuffixTree.Esa.Tests.S3.Strands: 79 results, 13.0 s
+tests of the default stage: start head 15132 (15092 passed, 1 failed: the flake of stage_seconds_start.txt, 39 skipped), final head 15202 (15163 passed, 0 failed, 39 skipped): 70 more tests, of which the 3 explicit classes (9 tests) are not selected

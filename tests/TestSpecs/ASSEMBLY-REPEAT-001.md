@@ -192,8 +192,13 @@ Evidence: see each unit's Evidence file (R4-WP2 addendum).
 
 ## R4-WP4 addendum (2026-12-05): WindowMasker counts files, `-ustat` import, pattern/`-checkdup` (F500-F505)
 
-Test class `GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests` (`Unit/Chromosome/GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests.cs`; data `TestData/Assembly/windowmasker_counts_oracle.jsonl` = 14 counts records + 140 mask records produced from the BLAST+ 2.12.0 `windowmasker`):
+Test class `GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests` (`Unit/Chromosome/GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests.cs`; data `TestData/Assembly/windowmasker_counts_oracle.jsonl.gz` = 14 counts records + 140 mask records produced from the BLAST+ 2.12.0 `windowmasker`):
 - `GenerateWindowMaskerCounts_FilesAreByteIdenticalToWindowMasker` (x14 corpora: sha-256 of the ascii / binary / oascii / obinary files and the four header values equal the binary's), `ParseWindowMaskerCounts_EveryFormatReadsBackTheSameTable` (x14), `ConvertWindowMaskerCounts_RewritesEveryFormatWithTheSameUnits` (x14), `FindRepetitiveRegions_WithCountsTable_MatchesWindowMaskerUstat` (x140 option sets x 4 formats; obinary compared with the binary's own obinary intervals = cache-bit-array behaviour), `FindRepetitiveRegions_WithCountsTable_AtLeastOneHundredCasesAndRealIntervals`.
 - `GenerateWindowMaskerCounts_TinyGenome_AsciiMatchesBinaryOutput` (hand case AACGTTAACGTTGGCC, unit 3: units 1 (AAC) and 6 (ACG) count 4), `GenerateWindowMaskerCounts_BadInput_Throws`, `ParseWindowMaskerCounts_Malformed_Throws`, `FindRepetitiveRegions_WithCountsTable_RejectsPercentilesAndMismatchedPattern`, `FindRepetitiveRegions_WithCountsTable_AllOnesPatternEqualsContiguous`, `FindRepetitiveRegions_WithCountsTable_UsesTheTableNotTheQuery`.
 - MCP (`Seqeron.Mcp.Chromosome.Tests/WindowMaskerCountsToolsTests.cs`): `WindowMaskerCounts_Ascii_IsWindowMaskerFile`, `WindowMaskerCounts_BinaryFormats_AreBase64_AndConvertRoundTrips`, `WindowMaskerCounts_Schema_ValidatesCorrectly`, `FindRepetitiveRegions_CountsText_MasksWithTheGenomeTable`; `ToolRegistrationContractTests` lists `windowmasker_counts` and `convert_windowmasker_counts`.
 Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R4-WP4 addendum).
+
+
+## R10-WP11 tests (2026-12-15): real trf 4.09.1 (F900)
+
+`GenomeAssemblyAnalyzer_TrfRealBinary_R10WP11_Tests.DatRows_AreIdenticalToRealTrf` (240 sequences, 263 real rows; oracle `tools/review/oracles/B10/trf_real_oracle.py`, frozen `trf_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R10-WP11).

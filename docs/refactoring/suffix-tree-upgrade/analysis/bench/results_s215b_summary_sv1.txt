@@ -1,0 +1,9 @@
+null_end   locate t4 null block (A = B = the S1 head) median 1.0072 [q25-q75 0.9791 - 1.0409, min-max 0.9298 - 1.0893] n=30
+null_start locate t4 null block (A = B = the S1 head) median 1.0116 [q25-q75 0.9797 - 1.0370, min-max 0.9352 - 1.1038] n=30
+s23      locate t4 B/A 0.9809 [q25-q75 0.9553 - 1.0140, min-max 0.9179 - 1.0723] n=30   null - [q25-q75 - - -] n=0   bytes/call A 51.07 B 51.07  gen0/s A 2.50 B 2.50  no null
+s24      locate t4 B/A 0.9919 [q25-q75 0.9592 - 1.0117, min-max 0.9371 - 1.0585] n=30   null - [q25-q75 - - -] n=0   bytes/call A 51.07 B 51.07  gen0/s A 2.50 B 2.50  no null
+s25      locate t4 B/A 1.0053 [q25-q75 0.9720 - 1.0458, min-max 0.9309 - 1.0849] n=30   null - [q25-q75 - - -] n=0   bytes/call A 51.07 B 51.07  gen0/s A 2.50 B 2.50  no null
+s26      locate t4 B/A 1.0079 [q25-q75 0.9815 - 1.0379, min-max 0.9395 - 1.1061] n=30   null - [q25-q75 - - -] n=0   bytes/call A 51.07 B 51.07  gen0/s A 2.50 B 2.50  no null
+s27      locate t4 B/A 1.0061 [q25-q75 0.9802 - 1.0326, min-max 0.9235 - 1.0856] n=30   null - [q25-q75 - - -] n=0   bytes/call A 51.07 B 51.07  gen0/s A 2.50 B 2.50  no null
+s28      locate t4 B/A 0.9889 [q25-q75 0.9804 - 1.0318, min-max 0.9288 - 1.0737] n=30   null - [q25-q75 - - -] n=0   bytes/call A 51.07 B 51.07  gen0/s A 2.50 B 2.50  no null
+pooled null blocks locate t4 median 1.0076 [q25-q75 0.9797 - 1.0409, min-max 0.9298 - 1.1038] n=60

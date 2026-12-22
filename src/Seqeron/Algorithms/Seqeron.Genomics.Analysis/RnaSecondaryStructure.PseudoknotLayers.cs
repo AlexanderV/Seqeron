@@ -31,11 +31,17 @@ public static partial class RnaSecondaryStructure
     /// </remarks>
     /// <param name="basePairs">Base pairs (either orientation, any order).</param>
     /// <returns>0 for an empty set, 1 for a nested set, otherwise the chromatic number of the crossing graph.</returns>
+    /// <param name="cancellationToken">
+    /// Observed once per vertex pair row of the crossing-graph build and once per search node / DSATUR step of the exact colouring
+    /// (the node itself costs O(n·k/64), so the poll is negligible); a cancelled token throws
+    /// <see cref="OperationCanceledException"/> promptly, which matters because the exact search is exponential in the worst case.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="basePairs"/> is null.</exception>
     /// <exception cref="ArgumentException">A pair has equal or negative ends, or a position occurs in more than one pair.</exception>
-    public static int MinimumPseudoknotLayers(IReadOnlyList<BasePair> basePairs)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static int MinimumPseudoknotLayers(IReadOnlyList<BasePair> basePairs, CancellationToken cancellationToken = default)
     {
-        var layers = AssignMinimumPseudoknotLayers(basePairs);
+        var layers = AssignMinimumPseudoknotLayers(basePairs, cancellationToken);
         return layers.Count == 0 ? 0 : layers.Max() + 1;
     }
 
@@ -47,9 +53,15 @@ public static partial class RnaSecondaryStructure
     /// </summary>
     /// <param name="basePairs">Base pairs (either orientation, any order).</param>
     /// <returns>The layer of each input pair, index-aligned with <paramref name="basePairs"/>, using layers 0..k−1.</returns>
+    /// <param name="cancellationToken">
+    /// Observed once per vertex pair row of the crossing-graph build and once per search node / DSATUR step of the exact colouring
+    /// (the node itself costs O(n·k/64), so the poll is negligible); a cancelled token throws
+    /// <see cref="OperationCanceledException"/> promptly, which matters because the exact search is exponential in the worst case.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="basePairs"/> is null.</exception>
     /// <exception cref="ArgumentException">A pair has equal or negative ends, or a position occurs in more than one pair.</exception>
-    public static IReadOnlyList<int> AssignMinimumPseudoknotLayers(IReadOnlyList<BasePair> basePairs)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static IReadOnlyList<int> AssignMinimumPseudoknotLayers(IReadOnlyList<BasePair> basePairs, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(basePairs);
         int m = basePairs.Count;
@@ -68,6 +80,8 @@ public static partial class RnaSecondaryStructure
         var adj = new ulong[m][];
         for (int t = 0; t < m; t++) adj[t] = new ulong[words];
         for (int a = 0; a < m; a++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int b = a + 1; b < m; b++)
                 if ((lo[a] < lo[b] && lo[b] < hi[a] && hi[a] < hi[b]) ||
                     (lo[b] < lo[a] && lo[a] < hi[b] && hi[b] < hi[a]))
@@ -75,6 +89,7 @@ public static partial class RnaSecondaryStructure
                     adj[a][b >> 6] |= 1UL << (b & 63);
                     adj[b][a >> 6] |= 1UL << (a & 63);
                 }
+        }
 
         var layer = new int[m];
         var seen = new bool[m];
@@ -86,7 +101,7 @@ public static partial class RnaSecondaryStructure
             for (int h = 0; h < comp.Count; h++)
                 foreach (int w in Neighbours(adj[comp[h]], m))
                     if (!seen[w]) { seen[w] = true; comp.Add(w); }
-            var colours = ColourComponent(comp, adj);
+            var colours = ColourComponent(comp, adj, cancellationToken);
             for (int h = 0; h < comp.Count; h++) layer[comp[h]] = colours[h];
         }
         return layer;
@@ -108,7 +123,7 @@ public static partial class RnaSecondaryStructure
     }
 
     // Optimal colouring of one connected component (global vertex ids in comp, adjacency over global ids).
-    private static int[] ColourComponent(List<int> comp, ulong[][] adjGlobal)
+    private static int[] ColourComponent(List<int> comp, ulong[][] adjGlobal, CancellationToken ct)
     {
         int n = comp.Count;
         var colour = new int[n];
@@ -147,7 +162,7 @@ public static partial class RnaSecondaryStructure
         }
         if (bipartite) return colour;
 
-        return new ExactColouring(adj, degree).Solve();
+        return new ExactColouring(adj, degree, ct).Solve();
     }
 
     // Exact graph colouring of a non-bipartite connected component (lower bound >= 3).
@@ -164,6 +179,7 @@ public static partial class RnaSecondaryStructure
         private readonly int _n;
         private readonly ulong[][] _adj;
         private readonly int[] _degree;
+        private readonly CancellationToken _ct;
         private readonly int[][] _neighbours;
         private int _k, _dw;
         private ulong[] _dom = null!;        // _n × _dw colour-domain words
@@ -171,8 +187,9 @@ public static partial class RnaSecondaryStructure
         private int[] _classSize = null!;
         private readonly List<(int Vertex, int Colour)> _trail = new();
 
-        public ExactColouring(ulong[][] adj, int[] degree)
+        public ExactColouring(ulong[][] adj, int[] degree, CancellationToken ct)
         {
+            _ct = ct;
             _adj = adj;
             _degree = degree;
             _n = adj.Length;
@@ -202,6 +219,7 @@ public static partial class RnaSecondaryStructure
             count = 0;
             for (int step = 0; step < _n; step++)
             {
+                _ct.ThrowIfCancellationRequested();
                 int v = -1;
                 for (int u = 0; u < _n; u++)
                     if (colour[u] < 0 && (v < 0 || neighbourColours[u].Count > neighbourColours[v].Count ||
@@ -275,6 +293,7 @@ public static partial class RnaSecondaryStructure
 
         private bool Search(int coloured)
         {
+            _ct.ThrowIfCancellationRequested(); // one poll per search node
             if (coloured == _n) return true;
             int v = -1, vSize = int.MaxValue;
             for (int u = 0; u < _n; u++)
@@ -308,6 +327,7 @@ public static partial class RnaSecondaryStructure
             int words = _adj[0].Length;
             for (int s = 0; s < _n; s++)
             {
+                _ct.ThrowIfCancellationRequested();
                 var cand = (ulong[])_adj[s].Clone();
                 var clique = new List<int> { s };
                 foreach (int v in order)

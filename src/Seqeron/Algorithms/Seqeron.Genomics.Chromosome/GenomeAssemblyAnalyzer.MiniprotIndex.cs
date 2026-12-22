@@ -171,7 +171,7 @@ public static partial class GenomeAssemblyAnalyzer
     private static byte[] MiniprotEncode(string s)
     {
         var r = new byte[s.Length];
-        for (int i = 0; i < r.Length; i++) r[i] = (byte)NtCode(char.ToUpperInvariant(s[i]));
+        for (int i = 0; i < r.Length; i++) r[i] = (byte)NtCode(SequenceCase.ToUpperAscii(s[i]));
         return r;
     }
 

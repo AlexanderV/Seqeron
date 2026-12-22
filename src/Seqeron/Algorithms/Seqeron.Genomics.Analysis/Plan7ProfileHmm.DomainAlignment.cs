@@ -52,22 +52,22 @@ public sealed partial class Plan7ProfileHmm
     /// <c>bias</c> from the per-residue null2 of the domain envelopes, and <c>sum_score</c> is the reconstruction from
     /// the domains with <c>envsc − domcorrection &gt; 0</c>.
     /// </summary>
+    /// <param name="sequence">Target residues.</param>
+    /// <param name="null2"><c>false</c> = <c>hmmsearch --nonull2</c>: no biased-composition correction (bias 0 in sequence and domain scores).</param>
     /// <returns>The hit, or <c>null</c> when no domain is found (HMMER then reports nothing).</returns>
-    public SequenceHit? SearchSequence(string sequence)
+    public SequenceHit? SearchSequence(string sequence, bool null2 = true)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         int n = sequence.Length;
         if (n == 0) return null;
         var details = new List<DomainDetail>();
-        FindDomainsCore(sequence, true, details);
+        var n2sc = new double[n + 2]; // ddef->n2sc: the region-wide values of multi-domain regions included
+        FindDomainsCore(sequence, true, details, n2sc, null2);
         if (details.Count == 0) return null;
 
         double fwdsc = LocalForwardScore(sequence);
         double nullsc = NullOneScore(n);
-        var n2sc = new double[n + 2];
-        foreach (var d in details)
-            for (int p = 0; p < d.Null2LnPerPosition.Length; p++) n2sc[d.EnvelopeStart + p] = d.Null2LnPerPosition[p];
-        double seqbias = LogSumExp(0.0, Math.Log(Null2Omega) + n2sc.Sum());
+        double seqbias = null2 ? LogSumExp(0.0, Math.Log(Null2Omega) + n2sc.Sum()) : 0.0; // --nonull2: seqbias = 0
         double seqScore = (fwdsc - (nullsc + seqbias)) / Ln2;
         double biasNats = seqbias;
 
@@ -81,7 +81,7 @@ public sealed partial class Plan7ProfileHmm
                 sumBias += d.DomCorrectionNats;
             }
         }
-        double sumBiasLog = LogSumExp(0.0, Math.Log(Null2Omega) + sumBias);
+        double sumBiasLog = null2 ? LogSumExp(0.0, Math.Log(Null2Omega) + sumBias) : 0.0;
         sum += (n - ld) * Math.Log((double)n / (n + UnalignedDenomOffset));
         double sumScore = (sum - (nullsc + sumBiasLog)) / Ln2;
         if (ld > 0 && sumScore > seqScore) { seqScore = sumScore; biasNats = sumBiasLog; }
@@ -92,11 +92,9 @@ public sealed partial class Plan7ProfileHmm
 
     private DomainDetail BuildDomainDetail(
         ForwardBackward fe, int[] sub, int envStart, int ld, DomainEnvelope envelope,
-        double envsc, double domcorrection, double[] null2OddsLn)
+        double envsc, double domcorrection, double[] n2)
     {
         var (aliFrom, aliTo, hmmFrom, hmmTo, states, aseq) = OptimalAccuracyAlignment(fe, sub, ld, envStart);
-        var n2 = new double[ld];
-        for (int p = 1; p <= ld; p++) n2[p - 1] = sub[p] >= 0 ? null2OddsLn[sub[p]] : 0.0;
         var hit = new DomainHit(envelope, aliFrom, aliTo, hmmFrom, hmmTo, states, aseq);
         return new DomainDetail(hit, envsc, domcorrection, envStart, n2);
     }
@@ -209,11 +207,20 @@ public sealed partial class Plan7ProfileHmm
         for (int z = z1; z <= z2; z++)
         {
             var (st, _, i) = trace[z];
-            if (st == sM) { states.Append('M'); aseq.Append(AminoAlphabet[sub[i]]); }
-            else if (st == sI) { states.Append('I'); aseq.Append(SequenceCase.ToLowerAscii(AminoAlphabet[sub[i]])); }
+            if (st == sM) { states.Append('M'); aseq.Append(AlignedResidue(sub[i])); }
+            else if (st == sI) { states.Append('I'); aseq.Append(SequenceCase.ToLowerAscii(AlignedResidue(sub[i]))); }
             else if (st == sD) { states.Append('D'); aseq.Append('-'); }
         }
         return (trace[z1].I + envStart - 1, trace[z2].I + envStart - 1, trace[z1].K, trace[z2].K, states.ToString(), aseq.ToString());
+    }
+
+    // Residue letter of a digital code in the alignment display: a residue outside the 20 amino acids (digital code -1: X, B, J, Z, O, U) has no
+    // alphabet letter here and is shown as 'X' (the nonresidue '*' as '*') (HMMER shows the input letter; the display text is not used by any scoring).
+    private static char AlignedResidue(int code)
+    {
+        if (code >= DegenerateFirst) return "BJZX"[code - DegenerateFirst];
+        if (code >= 0) return AminoAlphabet[code];
+        return code == NonResidue ? '*' : 'X';
     }
 
     private static int ArgMaxFirst(double[] v)

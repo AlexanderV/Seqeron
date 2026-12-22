@@ -10,7 +10,11 @@ Sources: mummer4/mummer scripts/dnadiff.pl, src/tigr/show-coords.cc, show-snps.c
 """
 import json
 import struct
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from libstdcxx_sort import std_sort  # noqa: E402
 
 
 def f32(x):
@@ -142,15 +146,24 @@ def show_diff(items, lens_ref, lens_qry, ref_side):
         own = (lambda e: e.isR) if ref_side else (lambda e: e.isQ)
         oth = (lambda e: e.isQ) if ref_side else (lambda e: e.isR)
         oid = (lambda e: e.idq) if ref_side else (lambda e: e.idr)
-        order = sorted(al, key=lambda e: (0, '', olo(e)) if e.edge is None else (1, oid(e), olo(e)))
+        def _id_lo_before(x, y):        # EdgeletIdQLoQCmp_t / EdgeletIdRLoRCmp_t (node pointer order = id order here)
+            if x.edge is not None and y.edge is not None:
+                if oid(x) != oid(y):
+                    return oid(x) < oid(y)
+            elif x.edge is None and y.edge is not None:
+                return True
+            elif x.edge is not None and y.edge is None:
+                return False
+            return olo(x) < olo(y)
+        std_sort(al, _id_lo_before)
         j = 0
-        for e in order:
+        for e in al:
             if oth(e):
                 e.stpc = j
                 j += 1
             else:
                 e.stpc = -1
-        al.sort(key=lo)
+        std_sort(al, lambda x, y: lo(x) < lo(y))       # EdgeletLoRCmp_t / EdgeletLoQCmp_t on the same vector
         assert al[0] is lpad and al[-1] is rpad
         PA = PGA = al[0]
         for A in al[1:]:

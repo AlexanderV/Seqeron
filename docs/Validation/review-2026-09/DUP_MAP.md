@@ -226,18 +226,18 @@ Two MCP tools both named `can_pair` return different results for inputs containi
 ## 12. Shannon entropy — MEDIUM (two MCP tools, two answers)
 | Location | Vis. | Alphabet / notes |
 |---|---|---|
-| `Analysis/SequenceComplexity.cs:83` (→:89) `CalculateShannonEntropy` | public | **ACGT only** (U, N and IUPAC ignored), so RNA input gives 0 bits. MCP `complexity_shannon` (`SequenceTools.cs:~466`) |
+| `Analysis/SequenceComplexity.cs:83` (→:89) `CalculateShannonEntropy` | public | **ACGT only** (U, N and IUPAC ignored), so RNA input gives 0 bits. MCP `complexity_shannon` (`SequenceTools.cs:~466`) — **stale (verified 2026-12-22, B04 R6-WP4):** now `SequenceComplexity.cs:214` (→`CalculateShannonEntropyCore` :220) over {A, C, G, T/U} (U counted as T; N/IUPAC excluded), conversion via the one internal `ShannonEntropyBits` (:252, B04 F68) |
 | `Analysis/SequenceStatistics.cs:726` `CalculateShannonEntropy` | public | **any letter** (N, U and amino acids counted). MCP `shannon_entropy` (`SequenceTools.cs:~313`) |
 | `Analysis/DisorderPredictor.cs:367` | private | Window over A–Z, protein. **LEGIT** (protein) |
 | `Analysis/ProteinMotifFinder.cs:1194` `CalculateSegComplexity` | private | SEG window, protein. **LEGIT** |
-| k-mer entropy: `Analysis/KmerAnalyzer.cs:325` `CalculateKmerEntropy` vs `Analysis/SequenceComplexity.cs:153/160` `CalculateKmerEntropy` | public / public | **ID** (both upper-case, overlapping k-mers). MCP exposes both (`kmer_entropy`, `complexity_kmer_entropy`) |
+| k-mer entropy: `Analysis/KmerAnalyzer.cs:325` `CalculateKmerEntropy` vs `Analysis/SequenceComplexity.cs:153/160` `CalculateKmerEntropy` | public / public | **ID** (both upper-case, overlapping k-mers). MCP exposes both (`kmer_entropy`, `complexity_kmer_entropy`) — **resolved** (verified 2026-12-22, B04 R6-WP4): `KmerAnalyzer.CalculateKmerEntropy` (`KmerAnalyzer.cs:2744`) delegates to `SequenceComplexity.CalculateKmerEntropy` (:303), which counts through `KmerAnalyzer.CountKmers` (:393); `AnalyzeKmers` entropy calls `SequenceComplexity.ShannonEntropyBits` (`KmerAnalyzer.cs:3186`, B04 F68) |
 | ln-based diversity inline: `Metagenomics/MetagenomicsAnalyzer.cs:506` `CalculateShannonIndex`, `MetagenomicsAnalyzer.cs:1370` (functional diversity), `Oncology/OncologyAnalyzer.PhylogenyHeterogeneity.cs:563` | private | Natural log. **LEGIT** (ecological H′), but all three should share one `Entropy(counts, base)` helper |
 
-**Fix:** one `Entropy(IEnumerable<int> counts, double logBase)` helper. `SequenceComplexity` gets an explicit alphabet parameter (ACGT vs ACGU). `SequenceComplexity.CalculateKmerEntropy` should delegate to `KmerAnalyzer`.
+**Fix:** one `Entropy(IEnumerable<int> counts, double logBase)` helper. `SequenceComplexity` gets an explicit alphabet parameter (ACGT vs ACGU). `SequenceComplexity.CalculateKmerEntropy` should delegate to `KmerAnalyzer`. — **resolved in the reverse direction** (verified 2026-12-22, B04 R6-WP4): the B04 method is the canonical one and `KmerAnalyzer.CalculateKmerEntropy` delegates to it (`KmerAnalyzer.cs:2750`); the ÷ ln 2 conversion has one host, `SequenceComplexity.ShannonEntropyBits` (internal, :252), used by `SequenceStatistics.CalculateShannonEntropy` and `KmerAnalyzer.AnalyzeKmers` (B04 F68). Still open: the ACGT-vs-any-letter alphabet difference between the two MCP Shannon tools, and the ln-based ecological copies (Metagenomics, B17).
 
 ## 13. Linguistic complexity — MEDIUM (same name, three formulas)
-- `Analysis/SequenceComplexity.cs:29` (→:34): Σobserved/Σpossible over k=1..10 (Trifonov product form).
-- `Analysis/SequenceStatistics.cs:761`: **mean of the per-k ratios**, k=1..6.
+- `Analysis/SequenceComplexity.cs:29` (→:34): Σobserved/Σpossible over k=1..10 (Trifonov product form). — now `SequenceComplexity.cs:121` (string) / :45 (DnaSequence): Orlov & Potapov 2004 summation form (not Trifonov's product), a ≥ 4 so LC ≤ 1 (B04 F20, F37; verified 2026-12-22).
+- `Analysis/SequenceStatistics.cs:761`: **mean of the per-k ratios**, k=1..6. — **resolved by B03 F21** (verified 2026-12-22): `SequenceStatistics.CalculateLinguisticComplexity` (:2008) delegates to `SequenceComplexity.CalculateLinguisticComplexity`.
 - `Chromosome/GenomeAssemblyAnalyzer.cs:1052` (private): single k=4, skips N-containing k-mers. — **resolved by B10 F52** (2026-11-25)
 
 All three are called "linguistic complexity" but return different numbers. **Fix:** pick SequenceComplexity as canonical. SequenceStatistics should delegate (or be renamed "mean vocabulary usage"). GenomeAssemblyAnalyzer should call it with `maxWordLength=4`, or be renamed. — **resolved by B10 F52** (2026-11-25)
@@ -279,18 +279,18 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
 - Levenshtein exists once (`ApproximateMatcher.cs:203`). NW/SW/semi-global DP loops exist only in `SequenceAligner` (`:109`, `:315`, `:423`, `:1390`, `:2208`). `AnchorBasedAligner` and `MiRnaAnalyzer.AlignMiRnaToTarget` use their own models (**LEGIT**). **No pairwise-DP duplication found.**
 
 ## 17. Repeats & palindromes — LOW-MEDIUM
-- Palindromes: `Analysis/GenomicAnalyzer.cs:179` `FindPalindromes` is a **verbatim copy** of `Analysis/RepeatFinder.cs:973/988` `FindPalindromesCore` (same even-length loop). GenomicAnalyzer lacks the validation: an odd `minLength` silently scans only odd lengths and returns nothing, and there is no null check. **Fix:** delegate to RepeatFinder.
+- Palindromes: `Analysis/GenomicAnalyzer.cs:179` `FindPalindromes` is a **verbatim copy** of `Analysis/RepeatFinder.cs` `FindPalindromesCore` (anchors were :973/988 at the time; now `FindPalindromes(string)` :6652, `FindPalindromesCore` :6671 — re-anchored B04 R7-WP1) (same even-length loop). GenomicAnalyzer lacks the validation: an odd `minLength` silently scans only odd lengths and returns nothing, and there is no null check. **Fix:** delegate to RepeatFinder. — **still OPEN** (re-verified 2026-12-22, B04 R6-WP4): `GenomicAnalyzer.FindPalindromes` (now :194) still runs its own `Substring` + reverse-complement scan; canonical anchors now `RepeatFinder.FindPalindromes` :6636 (DnaSequence) / :6652 (string), `FindPalindromesCore` :6671. Cross-batch request to B09 (B04.md).
 - Tandem repeats (4 engines):
-  - `Analysis/GenomicAnalyzer.cs:111/124`: exact; reports non-primitive units such as "ATAT" alongside "AT"; not left-maximal.
-  - `Annotation/GenomeAnnotator.cs:884`: private; primitive and left-maximal, deduplicated.
-  - `Chromosome/GenomeAssemblyAnalyzer.cs:745`: 80% purity, approximate.
-  - `Analysis/RepeatFinder.cs:22-82` `FindMicrosatellites`.
+  - `Analysis/GenomicAnalyzer.cs:111/124`: exact; reports non-primitive units such as "ATAT" alongside "AT"; not left-maximal. — **still OPEN** (re-verified 2026-12-22, B04 R6-WP4): now `FindTandemRepeats` :126 → own `FindTandemRepeatsCore` :139 (`Substring` scan); cross-batch request to B09 (B04.md).
+  - `Annotation/GenomeAnnotator.cs:884`: private; primitive and left-maximal, deduplicated. — **resolved by B11 F14** (verified 2026-12-22): the private core and `IsPrimitive` are gone; `FindRepetitiveElementsCore` calls `RepeatFinder.FindMicrosatellites` (`GenomeAnnotator.cs:2062`, also :2204).
+  - ~~`Chromosome/GenomeAssemblyAnalyzer.cs:745`: 80% purity, approximate.~~ — **resolved by B10 F50** (verified 2026-12-22): `GenomeAssemblyAnalyzer.FindTandemRepeats` (:~2452) calls `RepeatFinder.FindApproximateTandemRepeats` (:2491).
+  - `Analysis/RepeatFinder.cs:22-82` `FindMicrosatellites`. — anchors now `RepeatFinder.cs:104` (`FindMicrosatellites(string,int,int,int)`, other overloads :40–:290), core `FindMicrosatellitesCore` :358 (2026-12-22).
   - GenomeAnnotator's exact core is the most correct. GenomicAnalyzer should adopt it. The purity-based search is **LEGIT** different. — **resolved by B10 F50** (2026-11-25): the purity search was unsourced and now delegates to RepeatFinder TRF.
 - Inverted repeats:
-  - `Analysis/RepeatFinder.cs:697`: DNA, loop ≥ minLoop.
-  - `Annotation/GenomeAnnotator.cs:958`: private, DNA, gap ≥ 0.
-  - `Analysis/RnaSecondaryStructure.cs:2191`: RNA pairing rules. **LEGIT**.
-  - GenomeAnnotator should call RepeatFinder with `minLoopLength=0`.
+  - `Analysis/RepeatFinder.cs:697`: DNA, loop ≥ minLoop. — anchors now `RepeatFinder.FindInvertedRepeats` :3711 / :3734, core `FindInvertedRepeatsCore` :3804 (2026-12-22).
+  - `Annotation/GenomeAnnotator.cs:958`: private, DNA, gap ≥ 0. — **resolved by B11 F15 / F39** (verified 2026-12-22): calls `RepeatFinder.FindInvertedRepeats(…, minLoopLength: 0, …)` (`GenomeAnnotator.cs:2071`).
+  - `Analysis/RnaSecondaryStructure.cs:2191`: RNA pairing rules. **LEGIT**. — since B12 RNA-INVERT-001 it delegates to B04's engine through the internal hook `RepeatFinder.FindMaximalStemsUpper` (`RnaSecondaryStructure.cs:2285` → `RepeatFinder.cs:3759`).
+  - ~~GenomeAnnotator should call RepeatFinder with `minLoopLength=0`.~~ — done (B11 F15).
 
 ## 18. Inline k-mer extraction/counting — LOW
 `KmerAnalyzer.CountKmers` (:14) and `SequenceExtensions.CountKmersSpan` (:349) are canonical. The same `Substring(i,k)` + dictionary/set loop is re-written in:
@@ -301,7 +301,7 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
 - `Alignment/ApproximateMatcher.cs:342`
 - `Annotation/GenomeAnnotator.cs:798`
 - `Analysis/ComparativeGenomics.cs:527,1291`
-- `Analysis/SequenceComplexity.cs:169,375`
+- ~~`Analysis/SequenceComplexity.cs:169,375`~~ — **resolved** (verified 2026-12-22, B04 R6-WP4): no `Substring(i,k)` k-mer loop remains in `SequenceComplexity*.cs`; LC, k-mer entropy and DUST count through `KmerAnalyzer.CountKmers` (:145, :393, :883; B04 dedup sweep 1)
 - `Analysis/SequenceStatistics.cs:776`
 - `Metagenomics/MetagenomicsAnalyzer.cs:223,380` (canonical k-mers, ACGT filter)
 
@@ -349,6 +349,8 @@ Status vocabulary: **planned: R2-WP2** = B10-owned file, fixed in the B10 duplic
 
   - **Resolved by R4-WP3 (F490-F494, 2026-12-05):** `FdlibmErf` moved additively to `StatisticsHelper.ErfFdlibm` (Alignment copy deleted; BESST bit-parity tests unchanged and green; 25 CPython `math.erf` values, oracle `tools/review/oracles/B10/statshelper_erf_fdlibm_oracle.py`) (F490). `IupacComplementLower` now = `SequenceExtensions.GetComplementBase` + `SequenceCase.ToLowerAscii` keeping `u` (exhaustive equality with the old literal table over all 65536 BMP characters) (F491); private `Gcd` in `BlastUngappedKarlin` -> `System.Numerics.BigInteger.GreatestCommonDivisor` (F491). Non-ASCII folds fixed with `SequenceCase.ToUpperAscii`/`ToLowerAscii` (new additive `ToLowerAscii(string)`) in `AdapterTrimming.cs` (6 sites), `BlastProteinExtension.Codes`, `BlastUngappedKarlin.Compute`, `BlastCompositionAdjustment.FromLabel`, `EmbossSubstitutionMatrices` (4), `Plan7ProfileHmm.ResidueOf` and `Plan7ProfileHmm.DomainAlignment` (F492; one test per site, `SequenceAssembler_NonAsciiFold_R4WP3_Tests`). **Kept on purpose, not copies:** `BlastSumStatistics.Log1p`/`Expm1` are verbatim `ncbi_math.c` `BLAST_Log1p` (alternating series below |x| < 0.2) and `BLAST_Expm1` (13-term Taylor series) ports; `StatisticsHelper.Log1P`/`ExpM1` use the Goldberg/Kahan identity and differ in the last bits (20000 random arguments in [-0.2, 0.2]: 8902 / 7695 differ), and the BLAST sum-statistics oracle tests lock the NCBI series values; `SequenceAssembler.SspaceReverseComplement` stays the literal `tr/ATGC/TACG/` port of SSPACE. **Cross-batch (not edited):** `MolTools/ProbeDesigner.cs:3546` private `Gcd` (same helper as `BigInteger.GreatestCommonDivisor`); `Alignment/SequenceAligner.cs:86,87,115,116,298,299,564,565,718,719,821,822` `sequence.ToUpperInvariant()` (ALIGN batch: 'ſ' reads as 'S').
 
+- **R16-WP1 cross-batch list (2026-12-16, verified at HEAD):** `Analysis/Plan7ProfileHmm.cs` `LogSumExp` (used at `Plan7ProfileHmm.cs:392`, `Plan7ProfileHmm.DomainAlignment.cs:68,82`) = `Infrastructure/StatisticsHelper.LogAddExp` (`:867`; B05 / B14 sweep); `Alignment/ApproximateMatcher.cs` (12) and `Alignment/SequenceAligner.cs` (12) `ToUpperInvariant` sequence folds (B09, `B10-to-B09-requests.md` items 1 and 7); `Chromosome/ChromosomeAnalyzer.cs` (10 folds, chromosome batch, request 8); `Analysis/MotifFinder.AlignmentConsensus.cs` EDNAFULL / EBLOSUM62 copies and the `Mhcflurry` / `MetagenomicsAnalyzer` BLOSUM62 and `LogGamma` copies (bullets above).
+
 ## Legitimately different (not true duplicates — keep separate, maybe rename)
 - `AzimuthRuleSet2.MeltingTemp`/`NearestNeighbor` (DNA_NN3 by design, to reproduce the reference model); `NtthalDimer`/`NtthalHairpin` (Primer3 thal port).
 - `MiRnaAnalyzer.CalculateHairpinEnergy` (:1691). This is a simplified perfect-stem hairpin energy built on the shared `Turner2004Parameters`. It is **not** the full `RnaSecondaryStructure.CalculateHairpinLoopEnergy` (:663): no special loops, UU/GA/GG bonuses or all-C penalty. That is acceptable as a quick filter; the MFE path (`FindPreMiRnaHairpinsByMfe`) already uses `RnaSecondaryStructure`.
@@ -365,7 +367,7 @@ Status vocabulary: **planned: R2-WP2** = B10-owned file, fixed in the B10 duplic
 - Exposes divergent duplicates side by side, so fixing §1a, §3, §4, §6, §9, §12 and §15 changes MCP output:
   - `can_pair` ×2
   - `shannon_entropy` vs `complexity_shannon`
-  - `kmer_entropy` vs `complexity_kmer_entropy`
+  - `kmer_entropy` vs `complexity_kmer_entropy` — no longer divergent: both reach `SequenceComplexity.CalculateKmerEntropy` (§12, verified 2026-12-22)
   - `find_orfs` vs `find_open_reading_frames`
   - `melting_temperature` vs `primer_melting_temperature`
   - `assembly_stats` vs `assembly_statistics` (N50)

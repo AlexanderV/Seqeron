@@ -1,0 +1,329 @@
+--- a/s1b_check.py
++++ b/s1b_check.py (M01)
+@@ -351 +351 @@
+-    if sec.get('pos_width') != 4:
++    if sec.get('pos_width') != 5:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M02)
+@@ -342 +342 @@
+-    wanted = list(SECTIONS_REQUIRED) + (['PSI'] if run.get('profile') == 'full' else [])
++    wanted = list(SECTIONS_REQUIRED) + (['PSI'] if run.get('profile') == 'core' else [])
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M03)
+@@ -349 +349 @@
+-    if run.get('profile') == 'core' and 'PSI' in names:
++    if run.get('profile') == 'core' and 'PSI' not in names:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M04)
+@@ -345 +345 @@
+-    if sec.get('status') != 'pass':
++    if sec.get('status') == 'pass':
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M05)
+@@ -338 +338 @@
+-    if not isinstance(sec, dict) or sec.get('status') in (None, 'not_run'):
++    if not isinstance(sec, dict) or sec.get('status') in (None,):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M06)
+@@ -366 +366 @@
+-    if n > STRUCTURE_LIMIT_N:
++    if n >= STRUCTURE_LIMIT_N:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M07)
+@@ -370 +370 @@
+-        if st.get('scratch_in_work') is not True:
++        if st.get('scratch_in_work') is False:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M08)
+@@ -375 +375 @@
+-        elif scratch > structure_scratch_bound(n):
++        elif scratch >= structure_scratch_bound(n):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M09)
+@@ -384 +384 @@
+-        if num(rss) and rss > model:
++        if num(rss) and rss >= model:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M10)
+@@ -329 +329 @@
+-    return n * (STRUCTURE_SCRATCH_BPS_WIDE if n > CONTAINER4_LIMIT_N else STRUCTURE_SCRATCH_BPS) + STRUCTURE_SCRATCH_SLACK
++    return n * (STRUCTURE_SCRATCH_BPS_WIDE if n >= CONTAINER4_LIMIT_N else STRUCTURE_SCRATCH_BPS) + STRUCTURE_SCRATCH_SLACK
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M11)
+@@ -269 +269 @@
+-STRUCTURE_RSS_BASE = 100_000_000           # the model of the S2.8 note: n / 8 + 0.3 n + 100 MB
++STRUCTURE_RSS_BASE = 10_000_000           # the model of the S2.8 note: n / 8 + 0.3 n + 100 MB
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M12)
+@@ -412 +412 @@
+-    if not num(q.get('total')) or q['total'] < QUERY_MIN_TOTAL:
++    if not num(q.get('total')) or q['total'] <= QUERY_MIN_TOTAL:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M13)
+@@ -416 +416 @@
+-    if q.get('oracle_present_without_hit') != 0:
++    if q.get('oracle_present_without_hit') == 0:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M14)
+@@ -436 +436 @@
+-    if not num(eng.get('total')) or eng['total'] < ENGINE_MIN_TOTAL:
++    if not num(eng.get('total')) or eng['total'] <= ENGINE_MIN_TOTAL:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M15)
+@@ -441 +441 @@
+-        if not num(got.get('checks')) or got['checks'] < 1:
++        if not num(got.get('checks')) or got['checks'] < 0:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M16)
+@@ -443 +443 @@
+-    bad_ops = sorted(op for op, got in ops.items() if isinstance(got, dict) and got.get('mismatches') != 0)
++    bad_ops = sorted(op for op, got in ops.items() if isinstance(got, dict) and got.get('mismatches') == 0)
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M17)
+@@ -448 +448 @@
+-    if n + 1 > INT_MAX:
++    if n + 1 >= INT_MAX:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M18)
+@@ -452 +452 @@
+-        if tr.get('leaves') != n + 1:
++        if tr.get('leaves') != n:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M19)
+@@ -464 +464 @@
+-        if walk.get('leaves') != n + 1:
++        if walk.get('leaves') != n:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M20)
+@@ -462 +462 @@
+-        if eng.get('header_node_count') is not None and walk.get('nodes') != eng.get('header_node_count'):
++        if eng.get('header_node_count') is not None and walk.get('nodes') == eng.get('header_node_count'):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M21)
+@@ -478 +478 @@
+-    if str(lrs.get('length')) != str(lrs.get('header_depth')) and not (lrs.get('length') == 'refused' and num(lrs.get('header_depth')) and lrs['header_depth'] > MAX_STRING):
++    if str(lrs.get('length')) != str(lrs.get('header_depth')) and not (lrs.get('length') == 'refused' and num(lrs.get('header_depth')) and lrs['header_depth'] >= MAX_STRING):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M22)
+@@ -491 +491 @@
+-    if q.get('set_sha256') and eng.get('set_sha256') != q.get('set_sha256'):
++    if q.get('set_sha256') and eng.get('set_sha256') == q.get('set_sha256'):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M23)
+@@ -493 +493 @@
+-    if num(q.get('oracle_hits_total')) and eng.get('oracle_hits_total') != q.get('oracle_hits_total'):
++    if num(q.get('oracle_hits_total')) and eng.get('oracle_hits_total') == q.get('oracle_hits_total'):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M24)
+@@ -513 +513 @@
+-    elif measured > plan['peak_bytes']:
++    elif measured >= plan['peak_bytes']:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M25)
+@@ -517 +517 @@
+-        if n >= PLAN_SLACK_MIN_N and plan['peak_bytes'] > measured * PLAN_SLACK:
++        if n > PLAN_SLACK_MIN_N and plan['peak_bytes'] > measured * PLAN_SLACK:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M26)
+@@ -517 +517 @@
+-        if n >= PLAN_SLACK_MIN_N and plan['peak_bytes'] > measured * PLAN_SLACK:
++        if n >= PLAN_SLACK_MIN_N and plan['peak_bytes'] >= measured * PLAN_SLACK:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M27)
+@@ -531 +531 @@
+-    if ref.get('container') and cont.get('sha256') != ref['container'][0]:
++    if ref.get('container') and cont.get('sha256') == ref['container'][0]:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M28)
+@@ -533 +533 @@
+-    if ref.get('container') and str(cont.get('bytes')) != ref['container'][1]:
++    if ref.get('container') and str(cont.get('bytes')) == ref['container'][1]:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M29)
+@@ -535 +535 @@
+-    if ref.get('input') and (run.get('input') or {}).get('sha256') != ref['input']:
++    if ref.get('input') and (run.get('input') or {}).get('sha256') == ref['input']:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M30)
+@@ -538 +538 @@
+-        if got.get(name) != sha:
++        if got.get(name) == sha:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M31)
+@@ -541 +541 @@
+-    if ref.get('sa_libsais') and ls.get('libsais_sa_sha256') and ls['libsais_sa_sha256'] != ref['sa_libsais']:
++    if ref.get('sa_libsais') and ls.get('libsais_sa_sha256') and ls['libsais_sa_sha256'] == ref['sa_libsais']:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M32)
+@@ -558 +558 @@
+-    if ls.get('sa_differing') != 0 or ls.get('lcp_differing') != 0:
++    if ls.get('sa_differing') != 0 and ls.get('lcp_differing') != 0:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M33)
+@@ -556 +556 @@
+-    if ls.get('sa_entries') != n or ls.get('lcp_entries') != n:
++    if ls.get('sa_entries') != n and ls.get('lcp_entries') != n:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M34)
+@@ -560 +560 @@
+-    if not ls.get('sa_hashes_equal') or not ls.get('lcp_hashes_equal'):
++    if not ls.get('sa_hashes_equal') and not ls.get('lcp_hashes_equal'):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M35)
+@@ -584 +584 @@
+-        if sec.get('minor') != 1:
++        if sec.get('minor') != 0:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M36)
+@@ -589 +589 @@
+-        if sec.get('minor') not in (0, None):
++        if sec.get('minor') in (0, None):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M37)
+@@ -575 +575 @@
+-    requested = fa.get('record_table_requested') is not False
++    requested = fa.get('record_table_requested') is not True
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M38)
+@@ -595 +595 @@
+-            if name == 'DOCMAP':
++            if name == 'SA':
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M39)
+@@ -599 +599 @@
+-        if not requested and (run.get('container') or {}).get('sha256') != twin.get('container_sha256'):
++        if requested and (run.get('container') or {}).get('sha256') != twin.get('container_sha256'):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M40)
+@@ -639 +639 @@
+-    elif ab.get('n', 0) >= PERF_CELL_MIN_PROCS and ab['median'] < PERF_CELL_MIN:
++    elif ab.get('n', 0) > PERF_CELL_MIN_PROCS and ab['median'] < PERF_CELL_MIN:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M41)
+@@ -406 +406 @@
+-        if run.get('queries_requested') is False:
++        if run.get('queries_requested') is True:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M42)
+@@ -409 +409 @@
+-            rep.need('Q1', 'the query set was not run')
++            rep.line('N/A', 'Q1', 'the query set was not run')
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M43)
+@@ -405 +405 @@
+-    if q.get('status') == 'not_run':
++    if q.get('status') != 'not_run':
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M44)
+@@ -473 +473 @@
+-    if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):
++    if (tstatus == 'ok' or walk.get('mode') == 'full') and num(eng.get('header_node_count')):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M45)
+@@ -473 +473 @@
+-    if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):
++    if (tstatus == 'skipped' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M46)
+@@ -473 +473 @@
+-    if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):
++    if (tstatus == 'ok' or walk.get('mode') == 'sample') and not num(eng.get('header_node_count')):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M47)
+@@ -473 +473 @@
+-    if (tstatus == 'ok' or walk.get('mode') == 'full') and not num(eng.get('header_node_count')):
++    if (tstatus == 'ok' or walk.get('mode') == 'full') and eng.get('header_node_count') is None:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M48)
+@@ -476 +476 @@
+-    if lrs.get('length') is None or lrs.get('header_depth') is None:
++    if lrs.get('length') is None and lrs.get('header_depth') is None:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M49)
+@@ -476 +476 @@
+-    if lrs.get('length') is None or lrs.get('header_depth') is None:
++    if lrs.get('length') is not None or lrs.get('header_depth') is None:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M50)
+@@ -481 +481 @@
+-    if q.get('status') not in (None, 'not_run'):
++    if q.get('status') in (None, 'not_run'):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M51)
+@@ -483 +483 @@
+-        if not q.get('set_sha256'):
++        if q.get('set_sha256'):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M52)
+@@ -485 +485 @@
+-        if not num(q.get('oracle_hits_total')):
++        if num(q.get('oracle_hits_total')):
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M53)
+@@ -485 +485 @@
+-        if not num(q.get('oracle_hits_total')):
++        if q.get('oracle_hits_total') is None:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M54)
+@@ -487 +487 @@
+-    elif run.get('queries_requested') is False:
++    elif run.get('queries_requested') is True:
+
+--- a/s1b_check.py
++++ b/s1b_check.py (M55)
+@@ -490 +490 @@
+-        notes.append('the engine is not compared with the S1 oracle: the S1 query step did not run (Q1)')
++        pass

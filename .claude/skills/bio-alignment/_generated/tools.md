@@ -6,8 +6,18 @@
 
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
+| `abyss_contiguity_stats` | Alignment | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../../../docs/mcp/tools/alignment/abyss_contiguity_stats.md) |
+| `abyss_distance_est` | Alignment | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../../../docs/mcp/tools/alignment/abyss_distance_est.md) |
+| `abyss_filter_graph` | Alignment | `SequenceAssembler.AbyssFilterGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_filter_graph.md) |
+| `abyss_fixmate` | Alignment | `SequenceAssembler.AbyssFixMate` | [doc](../../../../docs/mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_merge_paths` | Alignment | `SequenceAssembler.AbyssMergePaths` | [doc](../../../../docs/mcp/tools/alignment/abyss_merge_paths.md) |
+| `abyss_path_consensus` | Alignment | `SequenceAssembler.AbyssPathConsensus` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_consensus.md) |
+| `abyss_path_overlap` | Alignment | `SequenceAssembler.AbyssPathOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_overlap.md) |
+| `abyss_pop_bubbles` | Alignment | `SequenceAssembler.AbyssPopBubbles` | [doc](../../../../docs/mcp/tools/alignment/abyss_pop_bubbles.md) |
+| `abyss_scaffold` | Alignment | `SequenceAssembler.AbyssScaffold` | [doc](../../../../docs/mcp/tools/alignment/abyss_scaffold.md) |
 | `align_gap_profile` | Alignment | `SequenceAligner.GlobalAlignAffine(GapScoreProfile)` | [doc](../../../../docs/mcp/tools/alignment/align_gap_profile.md) |
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
+| `align_read_multi` | Alignment | `SequenceAssembler.AlignReadMulti` | [doc](../../../../docs/mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | Alignment | `SequenceAssembler.AlignReadPair` | [doc](../../../../docs/mcp/tools/alignment/align_read_pair.md) |
 | `alignment_counts` | Alignment | `AlignmentOperations.Counts` | [doc](../../../../docs/mcp/tools/alignment/alignment_counts.md) |
 | `alignment_operation` | Alignment | `AlignmentOperations` | [doc](../../../../docs/mcp/tools/alignment/alignment_operation.md) |
@@ -17,6 +27,7 @@
 | `assemble_de_bruijn_spades` | Alignment | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn_spades.md) |
 | `assemble_idba_ud` | Alignment | `SequenceAssembler.AssembleIdbaUd` | [doc](../../../../docs/mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | Alignment | `SequenceAssembler.AssembleOLC` | [doc](../../../../docs/mcp/tools/alignment/assemble_olc.md) |
+| `assemble_sga_asqg` | Alignment | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../../../docs/mcp/tools/alignment/assemble_sga_asqg.md) |
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
 | `banded_align` | Alignment | `SequenceAligner.BandedAlign` | [doc](../../../../docs/mcp/tools/alignment/banded_align.md) |
@@ -46,6 +57,9 @@
 | `estimate_insert_size` | Alignment | `SequenceAssembler.EstimateInsertSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | Alignment | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | Alignment | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `estimate_spades_distances` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesDistances` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_distances.md) |
+| `estimate_spades_pair_info` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_pair_info.md) |
+| `estimate_spades_paths` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesPathExtend` | [doc](../../../../docs/mcp/tools/alignment/estimate_spades_paths.md) |
 | `fasta_shuffle_significance` | Alignment | `FastaShuffleStatistics.Run` | [doc](../../../../docs/mcp/tools/alignment/fasta_shuffle_significance.md) |
 | `find_adapter_match` | Alignment | `SequenceAssembler.FindAdapterMatch` | [doc](../../../../docs/mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | Alignment | `SequenceAssembler.FindAllOverlaps` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps.md) |
@@ -106,13 +120,16 @@
 | `semi_global_align` | Alignment | `SequenceAligner.SemiGlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align.md) |
 | `semi_global_align_affine` | Alignment | `SequenceAligner.SemiGlobalAlignAffine` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align_affine.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
+| `sga_filter_reads` | Alignment | `SequenceAssembler.SgaFilterReads` | [doc](../../../../docs/mcp/tools/alignment/sga_filter_reads.md) |
 | `spoa_command` | Alignment | `SpoaProgram.Run` | [doc](../../../../docs/mcp/tools/alignment/spoa_command.md) |
+| `sspace_scaffold` | Alignment | `SequenceAssembler.RunSspace` | [doc](../../../../docs/mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |
 | `sum_of_pairs_score` | Alignment | `SequenceAligner.SumOfPairsScore` | [doc](../../../../docs/mcp/tools/alignment/sum_of_pairs_score.md) |
 | `tblastn_sum_statistics` | Alignment | `AlignmentSignificance.SumStatistics` | [doc](../../../../docs/mcp/tools/alignment/tblastn_sum_statistics.md) |
 | `transitive_reduce_links` | Alignment | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | Alignment | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | Alignment | `SequenceAssembler.TrimAdapters` | [doc](../../../../docs/mcp/tools/alignment/trim_adapters.md) |
+| `trim_read_pairs` | Alignment | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../../../docs/mcp/tools/alignment/trim_read_pairs.md) |
 | `write_big_alignment` | Alignment | `AlignmentCoordinateFormats.WriteBigBed / WriteBigMaf / WriteBigPsl` | [doc](../../../../docs/mcp/tools/alignment/write_big_alignment.md) |
 | `write_coordinate_alignment` | Alignment | `AlignmentCoordinateFormats.Write` | [doc](../../../../docs/mcp/tools/alignment/write_coordinate_alignment.md) |
 | `generate_decipher_consensus` | AlignmentConsensus | `Seqeron.Genomics.AlignmentConsensus.DecipherConsensus.GenerateDecipherConsensus` | [doc](../../../../docs/mcp/tools/alignmentconsensus/generate_decipher_consensus.md) |

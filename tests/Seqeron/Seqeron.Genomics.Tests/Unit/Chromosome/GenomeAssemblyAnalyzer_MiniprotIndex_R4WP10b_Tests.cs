@@ -3,7 +3,6 @@
 // transcription read as TEXT; mp_chain reused from miniprot_chain_oracle.py). 150 simulated genomes/proteins (1-3 contigs, both strands,
 // introns, N runs, paralogs, k 4-6, M 0-2, b 4-8, min ORF 10-30, -n/-N/-c/-G/--no-pre-chain/--no-splice variations) + 120 hit-selection sets.
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
 
@@ -12,16 +11,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_MiniprotIndex_R4WP10b_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        using var stream = TestDataResource.OpenEndingWith("miniprot_index_oracle.jsonl")!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("miniprot_index_oracle.jsonl");
 
     private static long[] Longs(JsonElement e) => e.EnumerateArray().Select(x => x.GetInt64()).ToArray();
 

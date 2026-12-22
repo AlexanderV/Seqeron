@@ -67,13 +67,19 @@ public static partial class RnaSecondaryStructure
     /// true (default, as the pknotsRG-mfe program): the knot helices may also contain ONE unpaired nucleotide (a 1-nt
     /// bulge, "relaxed csr-PK"); false: strict class csr-PK (bulge-free helices only).
     /// </param>
+    /// <param name="cancellationToken">
+    /// Observed once per DP span and per knot cell (a knot cell costs O(n²), so the poll is far below 1 %); a cancelled token
+    /// throws <see cref="OperationCanceledException"/> promptly.
+    /// </param>
     /// <returns>
     /// The best structure; for null/empty/too-short input, an empty pseudoknot-free structure
     /// (no pairs, all dots, ΔG = 0).
     /// </returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static PseudoknotStructure PredictStructurePseudoknot(
-        string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin, bool relaxedHelices = true)
-        => FoldWithKnots(rnaSequence, minLoopSize, temperature, nestedKnots: false, relaxedHelices);
+        string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin, bool relaxedHelices = true,
+        CancellationToken cancellationToken = default)
+        => FoldWithKnots(rnaSequence, minLoopSize, temperature, nestedKnots: false, relaxedHelices, cancellationToken);
 
     /// <summary>
     /// Full pknotsRG grammar: MFE structure over ALL canonical simple recursive pseudoknots, including several knots
@@ -88,30 +94,35 @@ public static partial class RnaSecondaryStructure
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3; smaller is clamped to 3).</param>
     /// <param name="temperature">Folding temperature in kelvin for the Turner terms (default 310.15 = 37 °C).</param>
     /// <param name="relaxedHelices">See <see cref="PredictStructurePseudoknot"/> (default true: one 1-nt bulge allowed per helix).</param>
+    /// <param name="cancellationToken">Observed once per DP span and per knot cell; see <see cref="PredictStructurePseudoknot"/>.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static PseudoknotStructure PredictStructurePseudoknotRecursive(
-        string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin, bool relaxedHelices = true)
-        => FoldWithKnots(rnaSequence, minLoopSize, temperature, nestedKnots: true, relaxedHelices);
+        string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin, bool relaxedHelices = true,
+        CancellationToken cancellationToken = default)
+        => FoldWithKnots(rnaSequence, minLoopSize, temperature, nestedKnots: true, relaxedHelices, cancellationToken);
 
-    private static PseudoknotStructure FoldWithKnots(string rnaSequence, int minLoopSize, double temperature, bool nestedKnots, bool relaxedHelices)
+    private static PseudoknotStructure FoldWithKnots(string rnaSequence, int minLoopSize, double temperature, bool nestedKnots,
+        bool relaxedHelices, CancellationToken ct)
     {
-        if (minLoopSize < MinHairpinLoop) minLoopSize = MinHairpinLoop;
+        minLoopSize = ClampMinLoop(minLoopSize);
         var model = ModelFor(temperature);
 
-        string seq = rnaSequence is null ? "" : rnaSequence.ToUpperInvariant().Replace('T', 'U');
+        string seq = NormalizeRna(rnaSequence);
         int n = seq.Length;
-        if (n < Pseudoknot_MinSpan)
+        byte[] s = TurnerModel.Encode(seq);
+        if (n < Pseudoknot_MinSpan || !HasPairablePositions(s, minLoopSize))
         {
-            var plain = CalculateMfeStructure(seq, minLoopSize, temperature);
+            // Too short for a knot, or nothing can pair at all (no helix, hence no knot): the plain fold, which is the open chain.
+            var plain = CalculateMfeStructure(seq, minLoopSize, temperature, ct);
             return new PseudoknotStructure(plain.Sequence, plain.DotBracket, plain.BasePairs, plain.FreeEnergy, HasPseudoknot: false);
         }
 
-        byte[] s = TurnerModel.Encode(seq);
         double[] vBuf = new double[n * n];
         double[] wmBuf = new double[n * n];
         double[] w = new double[n];
-        var knots = new KnotLayer(model, s, n, minLoopSize, nestedKnots, relaxedHelices);
+        var knots = new KnotLayer(model, s, n, minLoopSize, nestedKnots, relaxedHelices, ct);
 
-        FillDp(model, s, n, minLoopSize, vBuf, wmBuf, w, knots);
+        FillDp(model, s, n, minLoopSize, vBuf, wmBuf, w, knots, ct);
         var pairs = TracebackMfe(model, s, n, minLoopSize, vBuf, wmBuf, w, knots);
         pairs.Sort((a, b) => a.Position1.CompareTo(b.Position1));
 
@@ -145,6 +156,13 @@ public static partial class RnaSecondaryStructure
         private readonly double[] _g;           // _g[_gOff + t - 1] = Turner energy of the first t pairs of that chain (t ≥ 1)
         private readonly RawHelix[] _plain;     // pknotsRG stack': min-energy bulge-free helix at (p,q)
         private readonly RawHelix[] _bulged;    // pknotsRG stack : min-energy helix with one 1-nt bulge at (p,q) (relaxed only)
+        // Exact sparsity lists (ascending). _aEnds[i]: the k with a valid helix a at outer pair (i,k); _bStarts[j]: the l with a valid
+        // helix b at outer pair (l,j). The knot search visits only these (every other candidate is skipped by `!Valid`).
+        // _vCols[i] / _kCols[i]: the columns q ≤ the current cell with V(i,q) / K(i,q) finite (filled cell by cell in span order).
+        private readonly int[][] _aEnds;
+        private readonly int[][] _bStarts;
+        private readonly List<int>?[] _vCols;
+        private readonly List<int>?[] _kCols;
 
         /// <summary>A helix as seen from its outer pair: Pre pairs, an optional bulge (Side 1 = on the 5' strand, 2 = on the 3' strand), Post pairs.</summary>
         private struct RawHelix
@@ -175,7 +193,8 @@ public static partial class RnaSecondaryStructure
         internal double[] AtMostOneKnot { get; }
         internal int KnotsTraced { get; private set; }
 
-        internal KnotLayer(TurnerModel m, byte[] s, int n, int minLoop, bool nestedKnots, bool relaxedHelices)
+        internal KnotLayer(TurnerModel m, byte[] s, int n, int minLoop, bool nestedKnots, bool relaxedHelices,
+            CancellationToken ct = default)
         {
             _m = m; _s = s; _n = n; NestedKnots = nestedKnots; _relaxed = relaxedHelices;
             K = new double[n * n];
@@ -185,12 +204,15 @@ public static partial class RnaSecondaryStructure
 
             _chain = new int[n * n];
             for (int span = 2; span <= n; span++)
+            {
+                ct.ThrowIfCancellationRequested();
                 for (int p = 0; p + span - 1 < n; p++)
                 {
                     int q = p + span - 1;
                     if (!TurnerModel.CanPair(s[p], s[q])) continue;
                     _chain[p * n + q] = 1 + (p + 1 < q - 1 ? _chain[(p + 1) * n + (q - 1)] : 0);
                 }
+            }
 
             _gOff = new int[n * n];
             long total = 0;
@@ -201,19 +223,47 @@ public static partial class RnaSecondaryStructure
             }
             _g = new double[total];
             for (int p = 0; p < n; p++)
+            {
+                ct.ThrowIfCancellationRequested();
                 for (int q = p + 1; q < n; q++)
                     if (_chain[p * n + q] > 0) FillPrefixEnergies(p, q);
+            }
 
             _plain = new RawHelix[n * n];
             for (int p = 0; p < n; p++)
+            {
+                ct.ThrowIfCancellationRequested();
                 for (int q = p + 1; q < n; q++)
                     if (_chain[p * n + q] >= Pseudoknot_MinHelixPairs) _plain[p * n + q] = BestPlainHelix(p, q);
+            }
 
             _bulged = new RawHelix[relaxedHelices ? n * n : 0];
             if (relaxedHelices)
                 for (int p = 0; p < n; p++)
+                {
+                    ct.ThrowIfCancellationRequested();
                     for (int q = p + 1; q < n; q++)
                         if (_chain[p * n + q] >= Pseudoknot_MinHelixPairs) _bulged[p * n + q] = BestBulgedHelix(p, q);
+                }
+
+            var aEnds = new List<int>[n];
+            var bStarts = new List<int>[n];
+            for (int p = 0; p < n; p++)
+                for (int q = p + 1; q < n; q++)
+                    if (_plain[p * n + q].Valid || (relaxedHelices && _bulged[p * n + q].Valid))
+                    {
+                        (aEnds[p] ??= new List<int>()).Add(q);
+                        (bStarts[q] ??= new List<int>()).Add(p);
+                    }
+            _aEnds = new int[n][];
+            _bStarts = new int[n][];
+            for (int x = 0; x < n; x++)
+            {
+                _aEnds[x] = aEnds[x]?.ToArray() ?? Array.Empty<int>();
+                _bStarts[x] = bStarts[x]?.ToArray() ?? Array.Empty<int>();
+            }
+            _vCols = new List<int>?[n];
+            _kCols = new List<int>?[n];
 
             // Segments too short for any pair are all-unpaired (FillDp starts at span minLoop+2).
             for (int span = 1; span < minLoop + 2 && span <= n; span++)
@@ -315,15 +365,17 @@ public static partial class RnaSecondaryStructure
             int n = _n, ij = i * n + j;
             if (j - i + 1 >= Pseudoknot_MinSpan) K[ij] = ComputeKnot(i, j, out _);
 
+            // Only the columns q ≤ j where V(i,q) / K(i,q) is finite contribute (the min is order-independent).
+            if (vBuf[ij] < INF) (_vCols[i] ??= new List<int>()).Add(j);
+            if (NestedKnots && K[ij] < INF) (_kCols[i] ??= new List<int>()).Add(j);
+
             double best = Pseudoknot_UnpairedLoopPenalty + Cget(i + 1, j);
-            for (int q = i; q <= j; q++)
-            {
-                double v = vBuf[i * n + q];
-                if (v < INF)
-                    best = Math.Min(best, v + _m.ExteriorStem(_s, i, q) + Cget(q + 1, j));
-                if (NestedKnots && K[i * n + q] < INF)
+            if (_vCols[i] is { } vc)
+                foreach (int q in vc)
+                    best = Math.Min(best, vBuf[i * n + q] + _m.ExteriorStem(_s, i, q) + Cget(q + 1, j));
+            if (_kCols[i] is { } kc)
+                foreach (int q in kc)
                     best = Math.Min(best, K[i * n + q] + Pseudoknot_ComponentPenalty + Cget(q + 1, j));
-            }
             C[ij] = best;
         }
 
@@ -368,8 +420,10 @@ public static partial class RnaSecondaryStructure
             choice.E = INF;
             double constant = Pseudoknot_InitiationPenalty + 3 * Pseudoknot_UnpairedLoopPenalty;
 
-            for (int k = i + 5; k <= j - 4; k++)
+            int[] ends = _aEnds[i];
+            for (int ke = LowerBound(ends, i + 5); ke < ends.Length && ends[ke] <= j - 4; ke++)
             {
+                int k = ends[ke];
                 for (int ao = 0; ao < (_relaxed ? 2 : 1); ao++)
                 {
                     var a = ao == 0 ? _plain[i * n + k] : _bulged[i * n + k];
@@ -378,8 +432,10 @@ public static partial class RnaSecondaryStructure
                     double eA = constant + a.E + Pseudoknot_UnpairedLoopPenalty * (alpha3 - alpha < 0 ? alpha - alpha3 : alpha3 - alpha)
                                 + _m.ExteriorStem(_s, i, k) + _m.InnerStemEnd(_s, i + alpha - 1, aPrime);
 
-                    for (int l = i + alpha + 1; l <= aPrime - Pseudoknot_MinHelixPairs; l++)
+                    int[] starts = _bStarts[j];
+                    for (int le = LowerBound(starts, i + alpha + 1); le < starts.Length && starts[le] <= aPrime - Pseudoknot_MinHelixPairs; le++)
                     {
+                        int l = starts[le];
                         for (int bo = 0; bo < (_relaxed ? 2 : 1); bo++)
                         {
                             var raw = bo == 0 ? _plain[l * n + j] : _bulged[l * n + j];
@@ -396,6 +452,18 @@ public static partial class RnaSecondaryStructure
                 }
             }
             return choice.E;
+        }
+
+        // Index of the first element of the ascending array that is ≥ value (Length when none).
+        private static int LowerBound(int[] sorted, int value)
+        {
+            int lo = 0, hi = sorted.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >>> 1;
+                if (sorted[mid] < value) lo = mid + 1; else hi = mid;
+            }
+            return lo;
         }
 
         // Adds the pairs of a helix with outer pair (p,q).

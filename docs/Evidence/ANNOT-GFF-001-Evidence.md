@@ -85,3 +85,4 @@ values emitted, invalid strands and empty intervals written.
 - Malformed lines are skipped, not thrown (the parser's documented discipline); gt rejects the file.
 - Tags are trimmed (gt, gffutils, BCBio); values are kept verbatim.
 - `Attributes` (string → string) is kept for compatibility; `AttributeValues` carries the exact lists.
+- **B11 F70 (2026-12-21):** the line grammar and the escaping now live in `GffParser` (IO: `TryParseGff3Line`, `ParseGff3`, `FormatGff3Line`, `EncodeGff3Field`, `EncodeGff3Seqid`); `GenomeAnnotator.ParseGff3` / `ToGff3` are thin adapters and the private copy is deleted. The 94 `GenomeAnnotator_GFF3_Tests` and the 528/528 oracle result above are unchanged. `ToGff3` rejection messages are now wrapped ("Annotation i cannot be written as a GFF3 feature line: ...") but remain `ArgumentException`.

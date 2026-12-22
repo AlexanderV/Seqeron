@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.TryGetTargetScanPctParameters",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2294",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2263",
   "description": "Bundled TargetScan 7.0 PCT family / PCT sigmoid row / TA / SPS lookup keyed by 7-nt seed region.",
   "inputSchema": {
     "type": "object",

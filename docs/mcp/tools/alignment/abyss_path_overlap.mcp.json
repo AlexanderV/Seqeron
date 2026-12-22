@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_path_overlap",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssPathOverlap",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathOverlap.cs#L48",
+  "description": "ABySS 2.3.7 PathOverlap: finds paths of a contig adjacency graph (ADJ format, the output of AdjList --adj) that overlap by whole contigs. mode = overlap (--overlap, default): the overlapping paths are added to the graph as vertices with overlap edges and only the graph is written (graph; no paths); assemble (--assemble): unambiguously overlapping paths are merged into new paths named one past the numeric id of the last input path (an edge is assembled when its source has a single out edge, its target a single in edge, it is not a palindrome and the two path vertices overlap; strandSpecific = --SS keeps only edges between forward vertices) and the merged input paths are dropped; trim (--trim): the largest overlap is removed from the ends of every path repeatedly until no overlap is left, ambiguous nodes at the ends are removed and paths of a single contig are dropped; repeatContigs lists the removed contigs (the -r file, sorted by contig index). Paths: 'id TAB name+ name- nN ...' (nN = a gap of n bases); a path line without nodes removes that contig from the graph. Every pair of consecutive non-gap nodes of a path must be an edge of the graph (the real binary aborts with 'no edge'; an ArgumentException here). graph = the ADJ graph that -g writes (path vertices with summed length / coverage, overlap edges with distance -(overlap length), edges with the default distance -(k-1) without [d=...]); k = -k (default 25). Compared with the real PathOverlap 2.3.7 on 960 generated graph / path-file pairs (overlap, assemble, assemble --SS, trim: output paths, repeat contigs and the -g graph equal).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "adj": {
+        "type": "string",
+        "description": "Contig adjacency graph in ADJ format (one line per contig: 'name length coverage TAB ; out edges of + TAB ; in edges')."
+      },
+      "paths": {
+        "type": "string",
+        "description": "Path file text: one 'id TAB node node ...' line per path."
+      },
+      "mode": {
+        "type": "string",
+        "description": "'overlap' (default), 'assemble' or 'trim'.",
+        "default": "overlap"
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS: strand-specific, only edges between forward vertices are assembled.",
+        "default": false
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size (default 25): the default edge distance is -(k-1); a gap node nN counts n + k - 1 bases.",
+        "default": 25
+      }
+    },
+    "required": [
+      "adj",
+      "paths"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "description": "Written paths {id, path}, in output order."
+      },
+      "repeatContigs": {
+        "type": "array",
+        "description": "Contigs removed by trim (the -r file), sorted by contig index."
+      },
+      "overlapRounds": {
+        "type": "integer",
+        "description": "Number of 'Found N overlaps' rounds of trim."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The graph that -g writes, in ADJ format (path vertices with summed length / coverage; overlap edges with distance -(overlap length))."
+      }
+    },
+    "required": [
+      "paths",
+      "repeatContigs",
+      "overlapRounds",
+      "graph"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: null input, unknown mode, not an ADJ file, unknown contig name, or a path whose consecutive nodes are not an edge of the graph (the real binary aborts with 'no edge')"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Trim two paths overlapping at contig 1",
+      "input": {
+        "adj": "0 50 100\t; 1+\t; \n1 60 100\t; 2+\t; 0+\n2 70 100\t;\t; 1+\n",
+        "paths": "9\t0+ 1+\n10\t1+ 2+\n",
+        "mode": "trim"
+      }
+    }
+  ]
+}

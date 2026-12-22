@@ -9,7 +9,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <summary>
 /// ASSEMBLY-COMPLETE-001 R2-WP7 (A19-19): GenomeScope 2.0 topologies >= 1 (model_functions.R predict{p}_{t}; nls_peak.R p_to_num_r;
 /// estimate_genome_peak.R -t -1). Oracle: tools/review/oracles/B10/genomescope_fit_oracle.py (… topology) on 8 simulated spectra
-/// (ploidy 2-6, topologies 1-3 and -1), embedded as TestData/Assembly/genomescope_topology_oracle.jsonl. The mixture coefficients
+/// (ploidy 2-6, topologies 1-3 and -1), embedded as TestData/Assembly/genomescope_topology_oracle.jsonl.gz. The mixture coefficients
 /// are machine-transcribed by genomescope_models_gen.py (topology 0 reproduces the earlier generation 2400/2400 on random inputs);
 /// the invariants Σ_j j·α_j = p(1+d) (all k-mers) and p(1−d) (unique part) hold for every (ploidy, topology) pair.
 /// </summary>
@@ -20,9 +20,7 @@ public class GenomeAssemblyAnalyzer_GenomeScopeTopology_Tests
 
     private static IReadOnlyList<Case> LoadCases()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("genomescope_topology_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("genomescope_topology_oracle.jsonl");
         using var reader = new StreamReader(stream);
         var list = new List<Case>();
         string? line;

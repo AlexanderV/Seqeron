@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.FindPreMiRnaHairpinsByMfe",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2771",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2744",
   "description": "Window scan that returns the accepted pre-miRNA hairpins together with their MFE-derived features (dot-bracket, bp, loop, dG, AMFE, MFEI).",
   "inputSchema": {
     "type": "object",

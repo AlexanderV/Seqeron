@@ -1,0 +1,7 @@
+plan_n	250000000
+plan_profile	core
+plan_peak_bytes	7737500000
+plan_text_bytes	250000000
+plan_container_bytes	2375000000
+plan_build_scratch_bytes	3000000000
+plan_structure_scratch_bytes	3000000000

@@ -20,7 +20,7 @@ allowed-tools: Read, Bash, Grep, Glob
 # seqeron-rna-structure — fold RNA, MFE, stem-loops, pseudoknots, dot-bracket
 
 Routing + orchestration skill for the RNA-secondary-structure family on the **analysis**
-server (26 tools, one backing class: `RnaSecondaryStructure.*`). It picks the right tool for a
+server (29 tools, one backing class: `RnaSecondaryStructure.*`). It picks the right tool for a
 folding / MFE / stem-loop / pseudoknot / dot-bracket question and gives a **dual-mode** recipe
 (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 
@@ -67,8 +67,13 @@ folding / MFE / stem-loop / pseudoknot / dot-bracket question and gives a **dual
 | Can two bases pair? | `can_pair` / `RnaSecondaryStructure.CanPair` |
 | Base-pair type (WatsonCrick / Wobble / null) | `base_pair_type` / `RnaSecondaryStructure.GetBasePairType` |
 | RNA complement of one base | `rna_complement_base` / `RnaSecondaryStructure.GetComplement` |
-| Parse dot-bracket → base-pair index tuples | `parse_dot_bracket` / `RnaSecondaryStructure.ParseDotBracket` |
+| Parse dot-bracket → base-pair index tuples (`strict` rejects unbalanced input) | `parse_dot_bracket` / `RnaSecondaryStructure.ParseDotBracket` |
 | Validate dot-bracket (balanced + family-matched) | `validate_dot_bracket` / `RnaSecondaryStructure.ValidateDotBracket` |
+| Base pairs → dot-bracket(-letter) string (inverse of parse) | `rna_to_dot_bracket` / `RnaSecondaryStructure.ToDotBracket` |
+| Boltzmann probability of one structure (E_S, G_ensemble) | `rna_structure_probability` / `RnaSecondaryStructure.CalculateStructureProbability` |
+| Random RNA test sequence (length, GC fraction, optional seed) | `generate_random_rna` / `RnaSecondaryStructure.GenerateRandomRna` |
+| MFE of every window of a long sequence in one pass | `rna_window_mfe` / `RnaSecondaryStructure.CalculateWindowMfe` |
+| Energy of one hairpin / stack / bulge / interior loop by positions | `rna_loop_energy` / `RnaSecondaryStructure.CalculateLoopEnergy` |
 | Stem stacking energy | `stem_energy` / `RnaSecondaryStructure.CalculateStemEnergy` |
 | Hairpin-loop energy | `hairpin_loop_energy` / `RnaSecondaryStructure.CalculateHairpinLoopEnergy` |
 | Internal-loop energy | `internal_loop_energy` / `RnaSecondaryStructure.CalculateInternalLoopEnergy` |
@@ -148,7 +153,7 @@ Caveat: alpha software; not for clinical use — independently validate before r
 
 ## Reference
 
-- **This family's tool map (all 26 — curated index; NOT in domain-map.json, so there is NO
+- **This family's tool map (all 29 — curated index; NOT in domain-map.json, so there is NO
   generated slice):** [`reference/tool-map.md`](reference/tool-map.md)
 - **Fuller recipes + parameter guidance:** [`reference/pipelines.md`](reference/pipelines.md)
 - **Algorithm background (invariants/formulas — link, don't copy):**

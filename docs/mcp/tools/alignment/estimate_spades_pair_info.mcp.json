@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_spades_pair_info",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnSpadesPairInfo",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L125",
+  "description": "The PairInfoCount stage of SPAdes (ablab/spades v3.15.5 projects/spades/pair_info_count.cpp, paired_info/is_counter.hpp, insert_size_refiner.hpp, pair_info_filler.hpp, paired_info_buffer.hpp, basic_graph_stats.hpp, sequence_mapper.hpp; configs/debruijn/config.info, distance_estimation.info) on the final graph of assemble_de_bruijn_spades (the edges of before_rr.fasta, after the mismatch correction): per paired-end library both mates of every pair are mapped on the edges (k-mer index of all edges + the k-mer map of the glued bulges, threading along the edge), the insert size is estimated from the pairs whose mates lie on one edge of length >= max(minEdgeLengthForInsertSize, N50 of the edge lengths) (insert size = start2 - start1 + |read2|, positive only; mean/deviation = two 5-sigma crops, median/MAD = crop at median +- 5 * 1.4826 * MAD, 80 % interval = quantiles) - the values of final.lib_data and the spades.log lines 'Insert size = ..., deviation = ..., left quantile ..., right quantile ...' - and the raw paired index is filled (point = read distance + end2 - start1 + mapped1.start - mapped2.end, weight 1 for edge pairs linked by more than rawFilterThreshold read pairs through the pair or its conjugate; every point is stored with its conjugate point d - length(e1) + length(e2)). A library whose median insert size is below k + 2 or without a counted pair is not usable (SPAdes: 'Unable to estimate insert size', mean_insert_size 0). Real spades 3.15.5 (apt) agrees on the insert size block (mean, deviation, median, MAD, quantiles, histogram) and the aligned-pair counts of 14 generated assemblies (15 libraries, fr/rf/ff). Deviations: the 2-bit counting Bloom filter of the raw filter is an exact counter, 'Edge pairs' is exact (SPAdes logs a HyperLogLog estimate), reads shorter than k (BWA-mem mapper) are rejected. DistanceEstimation, repeat resolution (PathExtend) and the paired-library hammer variants are not part of this tool.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Input reads of all libraries (non-ACGT read as A)."
+      },
+      "kSizes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55])."
+      },
+      "libraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "insertSize": {
+              "type": "number"
+            },
+            "insertSizeDeviation": {
+              "type": "number"
+            },
+            "orientation": {
+              "type": "string",
+              "description": "fr (default), rf, ff or rr"
+            },
+            "readIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default), hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well) or mate-pairs (--mp: as hq-mate-pairs, but the reads are mapped by the BWA-mem mapper and do not build the graph)"
+            }
+          },
+          "required": [
+            "insertSize"
+          ]
+        },
+        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}."
+      },
+      "coverageBound": {
+        "type": "number",
+        "description": "Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k."
+      },
+      "meanCoverage": {
+        "type": "number",
+        "description": "Detected mean coverage; omitted = the model's mean."
+      },
+      "careful": {
+        "type": "boolean",
+        "description": "SPAdes --careful configuration (default false).",
+        "default": false
+      },
+      "correctMismatches": {
+        "type": "boolean",
+        "description": "correct_mismatches (default true): MismatchCorrection after the last k.",
+        "default": true
+      },
+      "driverIterationSettings": {
+        "type": "boolean",
+        "description": "driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k.",
+        "default": true
+      },
+      "kmerIndexEdgeOrder": {
+        "type": "boolean",
+        "description": "kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).",
+        "default": true
+      },
+      "kmerIndexSegments": {
+        "type": "integer",
+        "description": "kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.",
+        "default": 10
+      },
+      "gapCloserEnabled": {
+        "type": "boolean",
+        "description": "gap_closer_enable (default true): the gap closer stages run with the libraries.",
+        "default": true
+      },
+      "minEdgeLengthForInsertSize": {
+        "type": "integer",
+        "description": "min_edge_length_for_is_count (default 0; 900 for --meta): lower bound of the edge length for the insert size estimation; the stage uses max(this, N50 of the edge lengths).",
+        "default": 0
+      },
+      "rawFilterThreshold": {
+        "type": "integer",
+        "description": "de.raw_filter_threshold (default 2): an edge pair needs more than this many read pairs; 0 = no filtering.",
+        "default": 2
+      },
+      "maxDistanceCoefficient": {
+        "type": "number",
+        "description": "de.max_distance_coeff (default 2.0).",
+        "default": 2
+      },
+      "roundingCoefficient": {
+        "type": "number",
+        "description": "de.rounding_coeff (default 0.5).",
+        "default": 0.5
+      },
+      "roundingThreshold": {
+        "type": "number",
+        "description": "de.rounding_threshold (default 0 = no rounding).",
+        "default": 0
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "default",
+          "sc",
+          "isolate",
+          null
+        ],
+        "description": "spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value)."
+      },
+      "coverageCutoff": {
+        "type": "string",
+        "description": "spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold."
+      },
+      "contigLibraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "trusted-contigs (default); untrusted-contigs is not supported"
+            }
+          },
+          "required": [
+            "contigs"
+          ]
+        },
+        "description": "Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal)."
+      }
+    },
+    "required": [
+      "reads",
+      "kSizes",
+      "libraries"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly": {
+        "type": "object",
+        "description": "contigs, totalReads, assembledReads, n50, longestContig, totalLength (as assemble_de_bruijn_spades)"
+      },
+      "edges": {
+        "type": "array",
+        "description": "Both strands of every edge of the final graph: id, conjugate, sequence, length (k-mers), coverage."
+      },
+      "minEdgeLengthForEstimation": {
+        "type": "integer"
+      },
+      "libraries": {
+        "type": "array",
+        "description": "Per library: library, usable, insertSize {mean, deviation, median, medianAbsoluteDeviation, leftQuantile, rightQuantile, distributionInsertSizes, distributionCounts}, totalPairs, mappedPairs, negativePairs, distinctEdgePairs, rawIndex [{first, second, distance, weight}]."
+      },
+      "contigLibraries": {
+        "type": "array",
+        "description": "Contig libraries mapped on the final graph (only with the contigLibraries input): library, type, paths {edges, gaps, gapSequences}."
+      }
+    }
+  }
+}

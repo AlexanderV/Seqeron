@@ -17,7 +17,7 @@ updated: 2026-11-25
 
 > **Updated 2026-11-25 (B11 F32–F36, F45).** The default `model=greedy` is still a splice-motif model (not coding-aware), but:
 > exons + introns now **tile** the input (no exon is dropped; spliced sequence = input minus selected introns, F34); U12 typing needs
-> both a U12 donor and a branch-site acceptor (F32); the intron score is a fixed (donor + acceptor + branch)/3 term (F33);
+> both a U12 donor and a branch-site acceptor (F32) passing data-derived log-likelihood thresholds (F63: raw scans can propose U12-like pairs inside U2 introns, and the greedy selection may pick one); the intron score is a fixed (donor + acceptor + branch)/3 term (F33);
 > `DetectAlternativeSplicing` uses SUPPA/rMATS SE / A5SS / A3SS / MXE definitions (F35). A **coding-aware** alternative now exists:
 > `model=splice_dp` (`PredictGeneStructureDp`) — an exact MaxEntScan splice + open-reading-frame DP (no premature in-frame stop;
 > returns the CDS) — but with no trained length/composition priors its precision is low (23–34 %). Details: [[gene-structure-prediction-intron-exon]];

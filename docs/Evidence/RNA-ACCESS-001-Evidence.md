@@ -81,7 +81,7 @@ Finding while validating: the NNDB special-GU-closure hairpin bonus (`G·U` clos
 (as ViennaRNA does with `S1`) — the exhaustive-enumeration oracle therefore adds TWO flanking nucleotides per side (one flank made `GGGAAACCCUU`, W = 9 differ by 0.008).
 
 Behaviour not available in `pfl_fold_up`: regions with `u > y + 1` are `NaN` / `null` (RNAplfold prints NA); `u > W` is rejected (a region cannot fit in a window); `W < 2` or `L < 2` rejected; `u` is not clamped.
-The TargetScan SA path of `MiRnaAnalyzer` (single `W = 80` context window, `PlfoldUnpairedProbability` override) can now call `CalculateWindowedUnpairedProbabilities(utr, 80, 40, 14)` (cross-batch request to B13).
+The TargetScan SA path of `MiRnaAnalyzer` (B13) now calls it: `WindowedRegionUnpairedProbability` / `CalculateSiteAccessibility` read `CalculateWindowedUnpairedProbabilities(subsequence, 80, 40, u)[regionEnd][u - 1]` (the `PlfoldUnpairedProbability` override remains for exact TargetScan values); the cross-batch request is done.
 
 ## 6. Reproduction
 

@@ -89,7 +89,7 @@ from the full duplex equation are not part of a unimolecular stem and are exclud
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
 | ASM-01 | Nearest-neighbor independence: each motif's energy is a sum of local terms. | Long-range/tertiary effects (e.g. coaxial stacking, ions) are not captured; predicted ΔG drifts from experiment. |
-| ASM-02 | Standard conditions 37 °C, 1 M NaCl. | At other temperatures/salts the tabulated parameters no longer apply. |
+| ASM-02 | Parameters are 1 M NaCl values; 37 °C by default, other temperatures via the `temperature` argument (enthalpy rescaling). | At other salt concentrations the tabulated parameters no longer apply (no salt correction is claimed). |
 
 ### 2.4 Properties and Invariants
 
@@ -196,7 +196,7 @@ stacking. Results are rounded to 2 decimals. No suffix-tree search is used (§4.
 
 **Not implemented:**
 
-- Coaxial stacking, dangling ends on the stem ends, and multibranch/exterior loop terms; **users should rely on:** `CalculateMinimumFreeEnergy` (RNA-MFE-001) for whole-structure energies.
+- Whole-structure scoring in the hairpin/stem calls themselves: they score only their own loop / helix. The other Turner 2004 loop terms exist as separate calls (coaxial stacking `CalculateFlushCoaxialStacking` / `CalculateMismatchCoaxialStacking`, dangling ends `GetDanglingEndEnergy`, multibranch loops `CalculateMultibranchLoopEnergy`, the exterior-loop terms); **users should rely on:** `CalculateFreeEnergy` / `CalculateMinimumFreeEnergy` (RNA-ENERGY-001, RNA-MFE-001) for whole-structure energies.
 
 ### 5.4 Deviations and Assumptions
 
@@ -219,8 +219,8 @@ stacking. Results are rounded to 2 decimals. No suffix-tree search is used (§4.
 
 ### 6.2 Limitations
 
-Restricted to the Turner 2004 parameter set at 37 °C / 1 M NaCl (ASM-02). Hairpin loop term
-omits the salt/temperature corrections of full thermodynamic packages. Stem term is the helix
+Turner 2004 parameter set at 1 M NaCl (ASM-02); default 37 °C, and the optional `temperature` argument of `CalculateHairpinLoopEnergy` / `CalculateStemEnergy` rescales
+every term with its Turner enthalpy (see RNA-ENERGY-001). A salt correction (ViennaRNA `md.salt`) is not claimed: the values are 1 M NaCl values. Stem term is the helix
 contribution only; it does not assemble a complete structure energy.
 
 ## 7. Examples and Related Material

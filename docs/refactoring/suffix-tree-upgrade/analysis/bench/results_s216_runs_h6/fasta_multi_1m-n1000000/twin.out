@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	fasta_multi_1m-n1000000-twin EsaIndexBuilder.Build with a progress callback and a token (20 reports)
+R	sesa	total_s	0.521851647	s	fasta_multi_1m-n1000000-twin EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	0.5359874	s	fasta_multi_1m-n1000000-twin around the call (the validation and the facade included)
+R	sesa	scan_s	0.022935132	s	fasta_multi_1m-n1000000-twin
+R	sesa	create_s	0.001066467	s	fasta_multi_1m-n1000000-twin
+R	sesa	pack_s	0.02072209	s	fasta_multi_1m-n1000000-twin
+R	sesa	ph1_s	0.035366635	s	fasta_multi_1m-n1000000-twin
+R	sesa	ph23_s	0.065721465	s	fasta_multi_1m-n1000000-twin
+R	sesa	ph45_s	0.296101582	s	fasta_multi_1m-n1000000-twin
+R	sesa	bwt_s	0.023510874	s	fasta_multi_1m-n1000000-twin
+R	sesa	psi_s	0.015480497	s	fasta_multi_1m-n1000000-twin
+R	sesa	rmq_s	0	s	fasta_multi_1m-n1000000-twin
+R	sesa	crc_s	0.009720965	s	fasta_multi_1m-n1000000-twin
+R	sesa	seal_s	0.006064256	s	fasta_multi_1m-n1000000-twin
+R	sesa	ph0_fraction	0.08365830068942946	scan + pack / total	fasta_multi_1m-n1000000-twin the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	20	reports	fasta_multi_1m-n1000000-twin made to the callback
+R	sesa	docmap_records	0	records	fasta_multi_1m-n1000000-twin the record table (DOCMAP)
+R	sesa	n	1000000	symbols	fasta_multi_1m-n1000000-twin sigma 4, format minor 0
+R	sesa	file_size	13267521	bytes	fasta_multi_1m-n1000000-twin PSI True, RMQ False, resumed False
+R	sesa	scratch_peak	12000000	bytes	fasta_multi_1m-n1000000-twin
+R	sesa	threads_used	4	threads	fasta_multi_1m-n1000000-twin the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	31456119	bytes	fasta_multi_1m-n1000000-twin /proc/self/io over the call
+R	sesa	proc_wchar	20262094	bytes	fasta_multi_1m-n1000000-twin
+R	sesa	proc_read_bytes	0	bytes	fasta_multi_1m-n1000000-twin block-layer reads charged to the process
+R	sesa	proc_write_bytes	35545088	bytes	fasta_multi_1m-n1000000-twin pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	0	sectors	fasta_multi_1m-n1000000-twin /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	30576	sectors	fasta_multi_1m-n1000000-twin over the call
+R	sesa	dev_sectors_written_synced	31368	sectors	fasta_multi_1m-n1000000-twin until the end of a sync after the call
+R	sesa	rssanon_peak_mb	34.930688	MB	fasta_multi_1m-n1000000-twin verdict Within

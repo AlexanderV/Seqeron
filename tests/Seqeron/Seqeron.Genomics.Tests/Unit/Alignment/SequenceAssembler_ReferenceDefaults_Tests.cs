@@ -23,7 +23,7 @@ public class SequenceAssembler_ReferenceDefaults_Tests
         AssembleDeBruijn(reads, p, includeReverseComplement: true, clipTips: false, removeBubbles: false);
 
     // No tip removal: reads are shorter than SGA's default tip length 300, which would remove every unitig.
-    private static readonly StringGraphOptions NoTips = new() { MinTipLength = 0 };
+    private static readonly StringGraphOptions NoTips = new() { Layout = StringGraphLayout.CompactUnitig, MinTipLength = 0 };
 
     private static AssemblyResult Sg(string[] reads, AssemblyParameters? p = null) =>
         AssembleStringGraph(reads, p, options: NoTips);
@@ -99,6 +99,30 @@ public class SequenceAssembler_ReferenceDefaults_Tests
             Assert.That(Sg(new[] { r3, r4Mismatch }, new AssemblyParameters(MinIdentity: 0.9)).Contigs, Has.Count.EqualTo(1), "approximate overlap with explicit identity");
             Assert.That(Sg(new[] { g[..30] }).Contigs, Has.Count.EqualTo(1), "sga assemble has no minimum contig length");
             Assert.That(Sg(new[] { g[..30] }, new AssemblyParameters(MinContigLength: 100)).Contigs, Is.Empty);
+        });
+    }
+
+    /// <summary>R16-WP16: the same defaults on the default SGA route (reads of >= 40 bases survive sga preprocess; no tip trimming, which would remove every island below 300 bases).</summary>
+    [Test]
+    public void AssembleStringGraph_DefaultSgaRoute_Overlap45Exact_NoContigFilter()
+    {
+        string g = RandomDna(21, 220);
+        string r1 = g[..120], r2 = g[90..];                       // 30-base overlap < 45
+        string r3 = g[..120], r4 = g[60..];                       // 60-base overlap >= 45
+        string r4Mismatch = g[60..].Remove(5, 1).Insert(5, g[65] == 'A' ? "C" : "A");
+        var plain = new StringGraphOptions { MinTipLength = 0 };
+        AssemblyResult Sga(string[] reads, AssemblyParameters? p = null) => AssembleStringGraph(reads, p, options: plain);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Sga(new[] { r1, r2 }).Contigs, Has.Count.EqualTo(2), "30 < 45: not joined by default");
+            Assert.That(Sga(new[] { r1, r2 }, new AssemblyParameters(20, 0.9, null, 100)).Contigs, Has.Count.EqualTo(1), "explicit 20 / 0.9 joins (sga overlap -m 20 -e 0.1)");
+            Assert.That(Sga(new[] { r3, r4 }).Contigs, Has.Count.EqualTo(1), "60 >= 45 exact: joined");
+            Assert.That(Sga(new[] { r3, r4Mismatch }).Contigs, Has.Count.EqualTo(2), "-e 0: a mismatch breaks the overlap");
+            Assert.That(Sga(new[] { g[..45] }).Contigs, Has.Count.EqualTo(1), "sga assemble has no minimum contig length");
+            Assert.That(Sga(new[] { g[..45] }, new AssemblyParameters(MinContigLength: 100)).Contigs, Is.Empty);
+            Assert.That(Sga(new[] { g[..30] }).Contigs, Is.Empty, "a read shorter than 40 bases is dropped by sga preprocess");
+            Assert.That(AssembleStringGraph(new[] { g[..45] }).Contigs, Is.Empty, "default MinTipLength 300 removes an island of 45 bases (SGTrimVisitor)");
         });
     }
 

@@ -1,0 +1,6 @@
+queries 1500 (lengths 1 .. 1000), hits 1083, misses 417, sum of the counts 6315920071
+engine_vs_A mismatches 0
+engine_vs_B mismatches 0
+A_vs_B mismatches 0
+engine_paths mismatches 0
+RESULT NO MISMATCH

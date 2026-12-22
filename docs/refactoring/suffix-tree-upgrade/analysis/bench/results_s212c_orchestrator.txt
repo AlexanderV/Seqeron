@@ -1,0 +1,49 @@
+# Orchestrator gates of S2.12c on the head ae8c8c00 (code head 5a05cf6b), this machine (4 cores), 2026-12-10. Producer: the orchestrator; the scripts are those of the earlier verifications (run_s211_identity.py, run_s212_arms.py, run_s212_cancel.py) and the contention probe described in PROGRESS-S2.md.
+
+## Threads, scratch and 5x10^8 (Bench `sesa build`, 10^8 characters unless stated; the container hash is the first 16 hex digits of its SHA-256)
+thr1 --threads 1 :: path=facade total_s=27.26060491 threads_used=1 rssanon_peak_mb=88.461312  d6717e642c1b1a1e 
+thr4 --threads 4 :: path=facade total_s=18.080044543 threads_used=4 rssanon_peak_mb=153.862144  d6717e642c1b1a1e 
+thr8 --threads 8 :: path=facade total_s=16.928855076 threads_used=6 rssanon_peak_mb=152.43264  d6717e642c1b1a1e 
+thr16 --threads 16 :: path=facade total_s=16.125514286 threads_used=6 rssanon_peak_mb=152.489984  d6717e642c1b1a1e 
+thr64 --threads 64 :: path=facade total_s=16.704886693 threads_used=6 rssanon_peak_mb=153.894912  d6717e642c1b1a1e 
+thr256 --threads 256 :: path=facade total_s=15.674070498 threads_used=6 rssanon_peak_mb=154.202112  d6717e642c1b1a1e 
+scratch_shm --threads 4 --scratch /dev/shm/<dir> :: path=facade total_s=18.35257698 threads_used=4 rssanon_peak_mb=154.083328  d6717e642c1b1a1e 
+scratch_same --threads 4 --scratch <scratch beside the target> :: path=facade total_s=17.363647312 threads_used=4 rssanon_peak_mb=152.887296  d6717e642c1b1a1e 
+text5e8 --threads 4 :: path=facade total_s=120.90956701 threads_used=4 rssanon_peak_mb=160.784384  ab8da4b17cbf7122 
+
+## Identity (run_s211_identity.py, 28 checks)
+ok lines: 28; RESULT: PASS
+
+## Arms (run_s212_arms.py, 9 rounds, H = Hn = the Bench of 850f117b, N = the head; gate N/H <= 1.02, RssAnon <= +5 MB)
+-- wall_s
+   H      median     17.277  [15.880 - 18.800]  n=9
+   Hn     median     16.937  [16.218 - 18.486]  n=9
+   N      median     17.355  [16.989 - 18.386]  n=9
+   Hn     / H: ratio of the medians 0.9803   median of the per-round ratios 1.0164  [0.8752 - 1.0481]
+   N      / H: ratio of the medians 1.0045   median of the per-round ratios 1.0047  [0.9133 - 1.1578]
+-- rssanon_peak_mb
+   H      median    154.030  [153.838 - 154.411]  n=9
+   Hn     median    153.862  [152.932 - 154.812]  n=9
+   N      median    154.030  [152.416 - 154.423]  n=9
+   Hn     / H: ratio of the medians 0.9989   median of the per-round ratios 0.9980  [0.9910 - 1.0051]
+   N      / H: ratio of the medians 1.0000   median of the per-round ratios 1.0002  [0.9881 - 1.0033]
+
+## Cancellation (run_s212_cancel.py at 10^8: a request in every phase at 10%, 50%, 90%)
+cancel: 24 requests, 23 cancelled, max latency 0.669 s, left after: ['(nothing)']; not cancelled: Checksums 0.9 (latency 0, the build had finished: out.sesa)
+cancel2: 24 requests, 24 cancelled, max latency 0.509 s, left after: ['(nothing)']
+
+## Contention probe (whole builds of one target of 3,000 characters, 4 threads + 2 child processes, Threads = 1, no fsync; every success compared with the reference by SHA-256)
+threads=4+2procs resume=False 20s: published=76 refusedByLock=2976491 otherIO=0 otherEx=0 WRONG=0 childCrashes=0 left=[t.sesa] 
+threads=4+2procs resume=False 20s: published=90 refusedByLock=3341665 otherIO=0 otherEx=0 WRONG=0 childCrashes=0 left=[t.sesa] 
+threads=4+2procs resume=False 20s: published=88 refusedByLock=3250616 otherIO=0 otherEx=0 WRONG=0 childCrashes=0 left=[t.sesa] 
+threads=4+2procs resume=True 20s: published=80 refusedByLock=3195535 otherIO=0 otherEx=0 WRONG=0 childCrashes=0 left=[t.sesa] 
+threads=4+2procs resume=False 150s: published=679 refusedByLock=26141742 otherIO=0 otherEx=0 WRONG=0 childCrashes=0 left=[t.sesa] 
+
+## Lock stress repeated (BuildLockProtocolTests, 6 tests, --no-build, 30 runs)
+30 runs, 30 with 6 of 6 passed, hot-stress violations in any run: 0
+
+## Old versions of the lock against the tests of the head (BuildLockProtocolTests + BuildContentionTests, 9 tests)
+7a9caef5 (S2.12b): the test host crashed (System.AccessViolationException in MappedWindowWriter.WriteAt, from FiveThreads_...: two builds of one target at once)
+e0ee1372 (S2.12c as first handed over): 7 of 9 failed (the stress tests of 6 and 8 threads and of a child process, three contention tests, the loop of links)
+5230835e (S2.12c round 2): 1 of 9 failed (the loop of links: it read 'another build holds the lock ... (the name was gone after each of 50 attempts)')
+ae8c8c00 (head): 9 of 9 passed

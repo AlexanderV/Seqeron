@@ -8,23 +8,13 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <summary>
 /// ASSEMBLY-COMPARE-001 (B10 R4-WP6, A21-27a): MUMmer 4 <c>show-snps</c> (per-base SNP / insertion / deletion records from the nucmer
 /// delta). Oracle rows: tools/review/oracles/B10/show_snps_oracle.py (independent Python transcription of show-snps.cc FindSNPs,
-/// CheckSNPs, PrintHuman, PrintTabular and of the delta parser, run over delta TEXT + FASTA text; TestData/Assembly/show_snps_oracle.jsonl:
+/// CheckSNPs, PrintHuman, PrintTabular and of the delta parser, run over delta TEXT + FASTA text; TestData/Assembly/show_snps_oracle.jsonl.gz:
 /// 170 cases x 6 flag sets).
 /// </summary>
 [TestFixture]
 public class GenomeAssemblyAnalyzer_ShowSnps_Tests
 {
-    private static IEnumerable<JsonElement> Rows()
-    {
-        using var stream = TestDataResource.OpenEndingWith("show_snps_oracle.jsonl")!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0)
-                rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows() => OracleData.ReadRows("show_snps_oracle.jsonl");
 
     private static List<(string Id, string Sequence)> Records(JsonElement e)
         => e.EnumerateArray().Select(x => (x[0].GetString()!, x[1].GetString()!)).ToList();

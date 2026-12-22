@@ -1,0 +1,157 @@
+1. syntax and the unit tests of the Python parts
+  PASS  bash -n preflight.sh
+  PASS  bash -n s1b-docker.sh
+  PASS  bash -n s1b.sh
+  PASS  bash -n s1blib.sh
+  PASS  bash -n s2.sh
+  PASS  bash -n s2_fasta_step.sh
+  PASS  bash -n s2_perf_cell.sh
+  PASS  bash -n s2lib.sh
+  PASS  bash -n selftest_s1b.sh
+  PASS  bash -n selftest_s2.sh
+  PASS  python syntax coverage_s2.py
+  PASS  python syntax s1b_check.py
+  PASS  python syntax s1b_form.py
+  PASS  python syntax s1b_gen.py
+  PASS  python syntax s1b_refs.py
+  PASS  python syntax s1b_sampler.py
+  PASS  python syntax s2_fasta.py
+  PASS  python syntax s2_filelist.py
+  PASS  python syntax s2_perfcell.py
+  PASS  python syntax s2_pins.py
+  PASS  python syntax s2_sections.py
+  PASS  python syntax s2_summary.py
+  PASS  python syntax test_s1b_check.py
+  PASS  python syntax test_s1b_gen.py
+  PASS  python syntax test_s1b_sampler.py
+  PASS  python syntax test_s2_check.py
+  PASS  python syntax test_s2_fasta.py
+  PASS  python syntax test_s2_filelist.py
+  PASS  python syntax test_s2_form.py
+  PASS  python syntax test_s2_perfcell.py
+  PASS  python syntax test_s2_pins.py
+  PASS  python syntax test_s2_preflight.py
+  PASS  python syntax mutants.py
+  PASS  python syntax run_mutants.py
+  PASS  unit tests test_s1b_check.py (Ran 35 tests in 1.967s; OK)
+  PASS  unit tests test_s1b_sampler.py (Ran 6 tests in 5.583s; OK)
+  PASS  unit tests test_s2_check.py (Ran 96 tests in 5.242s; OK)
+  PASS  unit tests test_s2_form.py (Ran 29 tests in 0.804s; OK)
+  PASS  unit tests test_s2_fasta.py (Ran 24 tests in 2.535s; OK)
+  PASS  unit tests test_s2_pins.py (Ran 8 tests in 0.228s; OK)
+  PASS  unit tests test_s2_perfcell.py (Ran 12 tests in 0.146s; OK)
+  PASS  unit tests test_s2_preflight.py (Ran 17 tests in 2.126s; OK)
+  PASS  unit tests test_s2_filelist.py (Ran 28 tests in 37.319s; OK)
+  PASS  unit tests test_s1b_gen.py (Ran 8 tests in 0.638s)
+2. help, plan, dry runs
+  PASS  help lists the S2 steps
+  PASS  plan prints 5x10^8, 3x10^9 and the scratch of the Structure level
+  PASS  chain --dry-run exits 0
+  PASS  chain --dry-run creates no text and no container
+  PASS  chain --dry-run lists the S2 steps
+  PASS  fasta --dry-run exits 0 and lists the ingest
+  PASS  fasta --dry-run names the build that resumes (sesa resume build, --resume)
+  PASS  perf-cell --dry-run exits 0
+  PASS  scale500 --dry-run exits 0 and names the four chains
+  PASS  an unknown command exits 2
+3. the chain at 10^6 with the reader: dna Full, genome Core, genome Full
+  PASS  chain dna 1m exits 0
+  PASS    the checker says RESULT: PASS
+  PASS    the container equals the reference container of the S1 table
+  PASS    gate C1 is PASS
+  PASS    gate S2 is PASS
+  PASS    gate R3 is PASS
+  PASS    gate Q1 is PASS
+  PASS    gate E1 is PASS
+  PASS    gate E2 is PASS
+  PASS    gate W1 is PASS
+  PASS    the run left sections, structure and engine rows
+  PASS    the Structure level's scratch was in --work on the data volume
+  PASS    and was removed afterwards
+  PASS  chain genome 1m Core exits 0
+  PASS    the checker says RESULT: PASS
+  PASS  chain genome 1m Full exits 0
+  PASS    the Core container is smaller than the Full one by the PSI section (4 bytes a symbol)
+  PASS  the form is of stage s2 and names the three runs
+4. the S1 oracle and the engine answer the same set
+  PASS  same set (SHA-256), same oracle total, every operation checked with 0 mismatches
+5. the references are written twice and are equal byte for byte (dna and genome-like, Full and Core)
+  PASS  refs (first set) exits 0
+  PASS  refs (second set, tag b) exits 0
+  PASS  the two tables are equal byte for byte
+  PASS  the table has 4 containers and their sections
+  PASS  the checker compares the runs with the table (I3 PASS)
+  PASS  libsais: the SA and the LCP of the container equal libsais
+  PASS    gate L1 is PASS
+  PASS    the table has the libsais row
+6. a FASTA through the S2.11 ingest
+  PASS  the package makes a multi-record FASTA (utf-8 name, an empty record, CRLF, lower case)
+  PASS  fasta (with the record table) exits 0
+  PASS    the checker says RESULT: PASS
+  PASS    gate F1 is PASS (the record table equals the FASTA's, every section equals the twin's)
+  PASS    the container is format 1.1
+  PASS  fasta --no-record-table exits 0
+  PASS    and is format 1.0 (no DOCMAP)
+  PASS    its container equals the container of the text (the identity of S2.11)
+  PASS  a FASTA that the grammar refuses: exit 4 and the kind named
+  PASS  fasta without --input-fasta is a usage error (2)
+  PASS  the benchmark's dna_1m.nrec.fa (4 records) builds and passes
+7. failure modes of the pre-flight (stage s2)
+  PASS  n above 2^32 - 4: exit 3
+  PASS    and the limit is in the message
+  PASS  too little disk: exit 3
+  PASS    and says how much, with the scratch of the Structure level
+  PASS    36.0 GB of --work scratch at 3x10^9
+  PASS  too little disk: the chain is refused (3)
+  PASS    and no 3 GB text was written
+  PASS  too little memory: exit 3
+  PASS    and names the bitmap and the expected peak of the Structure level
+  PASS    while a small run is not refused for it
+  PASS  3x10^9 is inside the limits (the message says so)
+8. a killed build and its resume (2x10^7 symbols, genome-like)
+  PASS  the uninterrupted build exits 0
+  PASS  Resume on: the killed build exits 4
+  PASS    the second call resumes and exits 0
+  PASS    the resumed container equals the uninterrupted one
+8b. a FASTA build that is killed and resumed, and a FASTA or an option that changed in between (2x10^7 letters, genome-like, six records)
+  PASS  the package makes the 2x10^7 multi-record FASTA
+  PASS  the uninterrupted FASTA build (Resume off) exits 0 and the checker passes
+  PASS  FASTA, Resume on: the killed build exits 4
+  PASS    and tells to run the same command again
+  PASS    the second call resumes and exits 0
+  PASS    the checker's gate R4 says what the second attempt found and kept
+  PASS    and the checker says RESULT: PASS
+  PASS    the resumed container equals the uninterrupted one
+  PASS    the second attempt found the state of the killed one
+  PASS  a changed option (--no-record-table) after a kill: REFUSED, exit 5
+  PASS    the refusal names the option
+  PASS    and the FASTA file
+  PASS    and the state of the killed build is byte for byte as it was
+  PASS  a FASTA that is one byte longer after a kill (the same letters): REFUSED, exit 5
+  PASS    the refusal says that the size differs
+  PASS    and the state is untouched again
+  PASS  the original FASTA and the original options: the same command resumes and exits 0
+  PASS    and its container equals the uninterrupted one
+9. the engine step against a damaged container
+  PASS  EngineGate on a container with damaged suffix-array entries: exit 3
+  PASS    and the row says FAIL
+  PASS    while the undamaged container passes
+  PASS  a text that is not the text of the container: exit 3
+10. doctored forms fail
+  PASS  a doctored engine mismatch: exit 1
+  PASS    and E1 says FAIL
+  PASS  a Structure level whose scratch was not in --work: exit 1
+  PASS    and S2 says FAIL
+  PASS  a doctored section hash against the table: exit 1
+  PASS    and I3 says FAIL
+  PASS  the real form passes again
+11. the offline file list
+  PASS  the file list of the image is complete at this checkout (image file list: 11121 tracked files, 913 in the build context, 4 COPY sources, 3 publishe)
+  PASS  s2.sh filelist runs the static closure as the wrapper's filelist does (S2.16b)
+12. perf-cell (the probe of the cell prot_1m in memory, this head against the S1 head; 3 processes)
+  PASS  perf-cell --procs 3 exits 0
+  PASS    the figure, the null (3 processes each), the cell and the host line are in perf_cell.json
+  PASS    the checker prints the figure with its host (PC1)
+  PASS    and nothing in it FAILs for a missing environment fact (P1, X1)
+
+SELFTEST: 142 passed, 0 failed, 0 skipped (work directory /tmp/stbench/s217/selftest)

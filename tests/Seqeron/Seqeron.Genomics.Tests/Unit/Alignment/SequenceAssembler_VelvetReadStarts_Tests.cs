@@ -4,7 +4,7 @@
 // graphReConstruction.c threadSequenceThroughGraph.
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R8-WP1 addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Oracle: tools/review/oracles/B10/velvet_readstarts.py + velvet_numbering_oracle.py `reads` (independent Python transcription of the C text), embedded as
-//         TestData/Assembly/velvet_readstarts_oracle.jsonl (150 cases, seed 20261211).
+//         TestData/Assembly/velvet_readstarts_oracle.jsonl.gz (150 cases, seed 20261211).
 
 using System.Reflection;
 using System.Text.Json;
@@ -15,23 +15,16 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_VelvetReadStarts_Tests
 {
-    private static List<JsonElement> Rows()
-    {
-        using var stream = TestDataResource.OpenEndingWith("velvet_readstarts_oracle.jsonl");
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string corpus = "velvet_readstarts_oracle.jsonl") => OracleData.ReadRows(corpus);
 
     private static List<string> Lines(JsonElement e) => e.EnumerateArray().Select(v => v.GetString()!).ToList();
 
-    [Test]
-    public void ReadStarts_ThroughTheTourBus_ConcatenationAndClipping_MatchTheCTranscription_150Cases()
+    /// <summary>default = the published text; binary = the packaged velvetg's unguarded slowToFastMapping[-1] read (F1190, opt-in).</summary>
+    [TestCase(false, "velvet_readstarts_oracle.jsonl")]
+    [TestCase(true, "velvet_readstarts_oracle_binary.jsonl")]
+    public void ReadStarts_ThroughTheTourBus_ConcatenationAndClipping_MatchTheCTranscription_150Cases(bool binary, string corpus)
     {
-        var rows = Rows();
+        var rows = Rows(corpus);
         Assert.That(rows, Has.Count.GreaterThanOrEqualTo(150));
         int moved = 0, markers = 0, blurred = 0;
         foreach (var row in rows)
@@ -40,7 +33,7 @@ public class SequenceAssembler_VelvetReadStarts_Tests
             string where = row.GetProperty("genome").GetString()!;
             var got = RunVelvetReadGraphTourBus(
                 Lines(row.GetProperty("reads")), row.GetProperty("k").GetInt32(), row.GetProperty("clip").GetBoolean(),
-                row.GetProperty("maxLen").GetInt32(), row.GetProperty("div").GetDouble(), row.GetProperty("gaps").GetInt32(), readTracking: true);
+                row.GetProperty("maxLen").GetInt32(), row.GetProperty("div").GetDouble(), row.GetProperty("gaps").GetInt32(), readTracking: true, emulatePackagedVelvetgUnguardedRead: binary);
             Assert.That(got.InitialReads, Is.EqualTo(Lines(exp.GetProperty("initialReads"))), "read starts at importPreGraph: " + where);
             Assert.That(got.TourBusReads, Is.EqualTo(Lines(exp.GetProperty("tourBusReads"))), "read starts after the Tour Bus: " + where);
             Assert.That(got.ConcatenatedReads, Is.EqualTo(Lines(exp.GetProperty("concatenatedReads"))), "read starts after concatenateGraph: " + where);

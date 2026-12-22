@@ -26,13 +26,7 @@ public static class OligoSymmetry
     }
 
     /// <summary>The string reversed (3′→5′ reading of the second strand).</summary>
-    public static string Reverse(string s)
-    {
-        ArgumentNullException.ThrowIfNull(s);
-        var c = s.ToCharArray();
-        Array.Reverse(c);
-        return new string(c);
-    }
+    public static string Reverse(string s) => SequenceExtensions.ReverseSequence(s);
 
     private static bool MirrorPairOk(char x, char y) => x switch
     {

@@ -26,7 +26,7 @@ the variant. The two aligned strings must be the same length, otherwise an error
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L41](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L41)
+- Source: [VariantCaller.cs#L63](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L63)
 
 ## Input Schema
 

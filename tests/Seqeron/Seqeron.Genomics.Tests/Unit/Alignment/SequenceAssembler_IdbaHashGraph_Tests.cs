@@ -5,7 +5,7 @@
 //         Peng, Leung, Yiu & Chin 2012 Bioinformatics 28:1420.
 // Oracle: tools/review/oracles/B10/idba_oracle.py — independent transcription of the C++ data structures (canonical k-mer vertex table,
 //         4+4-bit edge masks, strand adaptors, InsertInternalKmers, seed-k-mer HashAligner index), 150 random cases embedded as
-//         TestData/Assembly/idba_hashgraph_oracle.jsonl (genomes 300-700 bp with a repeat, reads 50-80 bp from both strands, 0.2-2 % errors,
+//         TestData/Assembly/idba_hashgraph_oracle.jsonl.gz (genomes 300-700 bp with a repeat, reads 50-80 bp from both strands, 0.2-2 % errors,
 //         uneven coverage, k series 2-4 sizes).
 
 using System.Reflection;
@@ -17,16 +17,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_IdbaHashGraph_Tests
 {
-    private static List<JsonElement> ResourceRows(string name)
-    {
-        using var stream = TestDataResource.OpenEndingWith(name)!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> ResourceRows(string name) => OracleData.ReadRows(name);
 
     private static string Rc(string s) =>
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());

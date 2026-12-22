@@ -18,7 +18,7 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3815](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3815)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3924](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3924)
 
 ## Input Schema
 
@@ -34,6 +34,12 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 | `nextSeqCutoff` | integer | No | Optional cutadapt --nextseq-trim cutoff (NextSeq/NovaSeq two-colour 3' trim: G bases count as quality cutoff-1). Default: off. |
 | `polyA` | boolean | No | cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2). Default false. (default: false) |
 | `polyTHead` | boolean | No | Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false. (default: false) |
+| `method` | string | No | Trimming method: 'cutadapt' (default, the options above) or 'seqtk_trimfq' = `seqtk trimfq` (Phred error-probability trimming: the maximum-scoring segment of the running sum s += trimfqErrorRate - 10^(-Q/10), Q floored at 3; a segment shorter than trimfqMinLength is replaced by the best window of that length). In seqtk mode only reads, phredOffset and the trimfq* / trimLeft / trimRight / retainLength options apply; reads are never dropped (seqtk writes empty reads). |
+| `trimfqErrorRate` | number | No | seqtk trimfq -q: error threshold of the running sum (default 0.05). |
+| `trimfqMinLength` | integer | No | seqtk trimfq -l: maximally trim down to this many bases (default 30). |
+| `trimLeft` | integer | No | seqtk trimfq -b: bases cut from the left; any non-zero trimLeft / trimRight / retainLength switches the quality rule off (default 0). |
+| `trimRight` | integer | No | seqtk trimfq -e: bases cut from the right (default 0). |
+| `retainLength` | integer | No | seqtk trimfq -L: keep at most this many bases from the 5' end after trimLeft (default 0 = off). |
 
 ## Output Schema
 
@@ -155,5 +161,5 @@ Cutadapt documentation example: qualities 42,40,26,27,8,7,11,4,2,3 (Phred+64 `jh
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3815](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3815)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3924](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3924)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

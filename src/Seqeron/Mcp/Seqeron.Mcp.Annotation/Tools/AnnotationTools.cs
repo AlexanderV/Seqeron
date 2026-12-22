@@ -7,7 +7,7 @@ namespace Seqeron.Mcp.Annotation.Tools;
 /// MCP tools for genome annotation (ORFs, gene prediction, GFF3, motifs, repeats, codon usage).
 /// </summary>
 [McpServerToolType]
-public class AnnotationTools
+public partial class AnnotationTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private AnnotationTools() { }
@@ -96,19 +96,19 @@ public class AnnotationTools
 
     /// <summary>Predict gene annotations from DNA using ORF-based heuristics.</summary>
     [McpServerTool(Name = "predict_genes", Title = "Annotation — Predict Genes", ReadOnly = true)]
-    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
+    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model; Metagenomic: Prodigal's -p meta procedure with the library's built-in clean-room models (trained on RefSeq genomes; no training on the input, works on short contigs of any length; the model with the best gene-model score inside Prodigal's GC window decides, genes carry partial (left/right end incomplete) and model attributes, translationTable is ignored because it is the model's). The other Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
     public static PredictGenesResult PredictGenes(
         [Description("DNA sequence to annotate")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minOrfLength = 100,
         [Description("Gene identifier prefix")] string prefix = "gene",
-        [Description("Start selection: LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming")] string startSelection = "LongestOrf",
+        [Description("Start selection: LongestOrf (default), ProdigalScore, ProdigalDynamicProgramming or Metagenomic")] string startSelection = "LongestOrf",
         [Description("Prodigal translation table (-g): NCBI tables 1-25 except 7, 8, 17-20 (default 11)")] int translationTable = 11,
         [Description("Further records of a multi-record input (dnaSequence is record 0); null/empty = single sequence")] IReadOnlyList<string>? additionalRecords = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
         if (!Enum.TryParse<StartSelection>(startSelection, ignoreCase: true, out var selection) || !Enum.IsDefined(selection))
-            throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore or ProdigalDynamicProgramming", nameof(startSelection));
+            throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore, ProdigalDynamicProgramming or Metagenomic", nameof(startSelection));
 
         if (additionalRecords is { Count: > 0 })
         {
@@ -233,30 +233,47 @@ public class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. Requires the hexamer tables and logistic coefficients of a CPAT model (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364).")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
-        [Description("Coding hexamer table: 6-mer -> frequency")] IReadOnlyDictionary<string, double> codingHexamerFrequencies,
-        [Description("Non-coding hexamer table: 6-mer -> frequency (same units)")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies,
-        [Description("Logistic intercept")] double intercept,
-        [Description("Coefficient of transcript length")] double mrnaLengthCoefficient,
-        [Description("Coefficient of ORF length")] double orfLengthCoefficient,
-        [Description("Coefficient of the Fickett score")] double fickettCoefficient,
-        [Description("Coefficient of the hexamer score")] double hexamerCoefficient,
-        [Description("Coding-probability cutoff (e.g. 0.364 for CPAT Human)")] double codingProbabilityCutoff,
+        [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
+        [Description("Non-coding hexamer table: 6-mer -> frequency, same units (omit with builtInModel)")] IReadOnlyDictionary<string, double>? noncodingHexamerFrequencies = null,
+        [Description("Logistic intercept (omit with builtInModel)")] double? intercept = null,
+        [Description("Coefficient of transcript length (omit with builtInModel)")] double? mrnaLengthCoefficient = null,
+        [Description("Coefficient of ORF length (omit with builtInModel)")] double? orfLengthCoefficient = null,
+        [Description("Coefficient of the Fickett score (omit with builtInModel)")] double? fickettCoefficient = null,
+        [Description("Coefficient of the hexamer score (omit with builtInModel)")] double? hexamerCoefficient = null,
+        [Description("Coding-probability cutoff, e.g. 0.364 for CPAT Human (omit with builtInModel)")] double? codingProbabilityCutoff = null,
         [Description("Also search the antisense strand (CPAT --antisense)")] bool searchAntisense = false,
         [Description("Number of longest ORF candidates scored (CPAT --top-orf, default 5)")] int topOrfCount = 5,
         [Description("ORFs must be longer than this many nt (CPAT --min-orf, default 75)")] int minOrfLength = 75,
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
-        [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false)
+        [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
+        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var model = new GenomeAnnotator.CpatModel(codingHexamerFrequencies, noncodingHexamerFrequencies,
-            intercept, mrnaLengthCoefficient, orfLengthCoefficient, fickettCoefficient, hexamerCoefficient,
-            codingProbabilityCutoff);
+        bool anyExplicit = codingHexamerFrequencies is not null || noncodingHexamerFrequencies is not null || intercept is not null
+            || mrnaLengthCoefficient is not null || orfLengthCoefficient is not null || fickettCoefficient is not null
+            || hexamerCoefficient is not null || codingProbabilityCutoff is not null;
+        GenomeAnnotator.CpatModel model;
+        if (builtInModel is not null)
+        {
+            if (anyExplicit) throw new ArgumentException("Give builtInModel or the explicit model values, not both.", nameof(builtInModel));
+            model = GenomeAnnotator.CpatModel.BuiltIn(builtInModel);
+        }
+        else
+        {
+            if (codingHexamerFrequencies is null || noncodingHexamerFrequencies is null || intercept is null || mrnaLengthCoefficient is null
+                || orfLengthCoefficient is null || fickettCoefficient is null || hexamerCoefficient is null || codingProbabilityCutoff is null)
+                throw new ArgumentException("Give builtInModel or all of: both hexamer tables, intercept, the four coefficients and the cutoff.", nameof(builtInModel));
+            model = new GenomeAnnotator.CpatModel(codingHexamerFrequencies, noncodingHexamerFrequencies,
+                intercept.Value, mrnaLengthCoefficient.Value, orfLengthCoefficient.Value, fickettCoefficient.Value, hexamerCoefficient.Value,
+                codingProbabilityCutoff.Value);
+        }
+
         var options = new GenomeAnnotator.CpatOptions { SearchAntisense = searchAntisense, TopOrfCount = topOrfCount, MinOrfLength = minOrfLength };
         if (startCodons is not null) options = options with { StartCodons = startCodons };
         if (stopCodons is not null) options = options with { StopCodons = stopCodons };
@@ -1371,13 +1388,13 @@ public class AnnotationTools
 
     /// <summary>Identify pre-miRNA hairpin candidates.</summary>
     [McpServerTool(Name = "find_pre_mirna_hairpins", Title = "miRNA — Find Pre-miRNA Hairpins", ReadOnly = true)]
-    [Description("Identify pre-miRNA hairpin candidates. DEFAULT (useConsecutiveScreen=false): every window of length minHairpinLength..maxHairpinLength is folded with the canonical Zuker-Stiegler MFE engine (Turner 2004) and accepted when the MFE structure is a single hairpin with >= 16 bp (Ambros 2003), a 3-25 nt apical loop (Bartel 2004) and MFEI >= minMfei (Zhang 2006, default 0.85); bulges/internal loops are tolerated. Reports span, MFE dot-bracket, free energy (kcal/mol), mature (5p, matureLength nt) and star (Dicer 2-nt 3' overhang) sequences. COST: one MFE fold per window, ~20 ms per 55-120 nt window (parallelised over window starts) — for long inputs (more than a few hundred nt) set useConsecutiveScreen=true: the fast consecutive-pairing screen (ends must pair uninterrupted for >= 18 bp with a 3-25 nt loop, no bulges; blunt mature/star labels; minMfei ignored).")]
+    [Description("Identify pre-miRNA hairpin candidates. DEFAULT (useConsecutiveScreen=false): every window of length minHairpinLength..maxHairpinLength is folded with the canonical Zuker-Stiegler MFE engine (Turner 2004) and accepted when the MFE structure is a single hairpin with >= 16 bp (Ambros 2003), a 3-25 nt apical loop (Bartel 2004) and MFEI >= minMfei (Zhang 2006, default 0.85); bulges/internal loops are tolerated. Reports span, MFE dot-bracket, free energy (kcal/mol), mature (5p, matureLength nt) and star (Dicer 2-nt 3' overhang) sequences. COST: the MFE energies of all windows come from one banded fill (~0.8 s for a 150 nt input, 3000 windows), structures are traced only for windows passing the MFEI screen; useConsecutiveScreen=true is the optional consecutive-pairing screen (ends must pair uninterrupted for >= 18 bp with a 3-25 nt loop, no bulges; blunt mature/star labels; minMfei ignored).")]
     public static FindPreMiRnaHairpinsResult FindPreMiRnaHairpins(
         [Description("Nucleotide sequence to scan")] string sequence,
         [Description("Minimum hairpin length (nt)")] int minHairpinLength = 55,
         [Description("Maximum hairpin length (nt)")] int maxHairpinLength = 120,
         [Description("Mature miRNA length (nt)")] int matureLength = 22,
-        [Description("false (default) = MFE-fold based detection (accurate, ~20 ms per window); true = fast consecutive-pairing screen for long inputs (no bulges)")] bool useConsecutiveScreen = false,
+        [Description("false (default) = MFE-fold based detection (accurate; one banded fill for all windows); true = consecutive-pairing screen (no bulges)")] bool useConsecutiveScreen = false,
         [Description("MFEI threshold of the default mode (Zhang 2006: 0.85); ignored when useConsecutiveScreen=true")] double minMfei = 0.85)
     {
         if (string.IsNullOrEmpty(sequence))
@@ -1539,7 +1556,7 @@ public class AnnotationTools
 
     /// <summary>Scan a sequence for pre-miRNA hairpins, reporting the full MFE-derived features per window.</summary>
     [McpServerTool(Name = "find_pre_mirna_hairpins_by_mfe", Title = "miRNA — Find Pre-miRNA Hairpins (MFE features)", ReadOnly = true)]
-    [Description("Window scan (minHairpinLength..maxHairpinLength) that folds every window with the canonical MFE engine (Turner 2004) and returns the accepted hairpins WITH their MFE-derived features — dot-bracket, stem base pairs, terminal-loop start/size, free energy, AMFE and MFEI (Zhang 2006) — which find_pre_mirna_hairpins (mature/star labels, free energy only) does not report. Acceptance as assess_hairpin_by_mfe: single hairpin, >= 16 bp (Ambros 2003), 3-25 nt loop (Bartel 2004), MFEI >= minMfei (default 0.85). Spans are 0-based inclusive in the input (overlapping windows of the same locus are all reported). COST: one MFE fold per window (~20 ms per 55-120 nt window, parallelised over window starts) — keep the input to a few hundred nt.")]
+    [Description("Window scan (minHairpinLength..maxHairpinLength) that folds every window with the canonical MFE engine (Turner 2004) and returns the accepted hairpins WITH their MFE-derived features — dot-bracket, stem base pairs, terminal-loop start/size, free energy, AMFE and MFEI (Zhang 2006) — which find_pre_mirna_hairpins (mature/star labels, free energy only) does not report. Acceptance as assess_hairpin_by_mfe: single hairpin, >= 16 bp (Ambros 2003), 3-25 nt loop (Bartel 2004), MFEI >= minMfei (default 0.85). Spans are 0-based inclusive in the input (overlapping windows of the same locus are all reported). COST: energies of all windows from one banded fill, structures traced only for windows passing the MFEI screen (~0.8 s for a 150 nt input; scales ~linearly with length for a fixed window range).")]
     public static FindPreMiRnaHairpinsByMfeResult FindPreMiRnaHairpinsByMfe(
         [Description("Nucleotide sequence to scan (RNA or DNA; T read as U)")] string sequence,
         [Description("Minimum window length (nt)")] int minHairpinLength = 55,
@@ -2248,11 +2265,11 @@ public class AnnotationTools
 
     /// <summary>Find candidate 5' (donor) splice sites.</summary>
     [McpServerTool(Name = "find_donor_sites", Title = "Splice — Find Donor Sites", ReadOnly = true)]
-    [Description("Find candidate 5' (donor) splice sites: GU/GT (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over positions -2..+6 (published 0-100 score / 100) or with MaxEntScan score5 (bits); optional U12-type /RTATCCTY donors. Position = index of the G of GT (first intron nt).")]
+    [Description("Find candidate 5' (donor) splice sites: GU/GT (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over positions -2..+6 (published 0-100 score / 100) or with MaxEntScan score5 (bits); optional U12-type donors (AT/GT start scored by the U12-vs-U2 log-likelihood ratio of the first 12 intron nt, IAOD-trained; Score = 2^bits/(1+2^bits)). Position = index of the G of GT (first intron nt).")]
     public static FindDonorSitesResult FindDonorSites(
         [Description("RNA/DNA sequence to scan")] string sequence,
-        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 match fraction), bits for maxent")] double minScore = 0.5,
-        [Description("Also report GC donors and U12-type (/RTATCCTY: AT-AC or GT-AG) donors")] bool includeNonCanonical = false,
+        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 sites: 2^bits/(1+2^bits) of the U12-vs-U2 log-odds), bits for maxent")] double minScore = 0.5,
+        [Description("Also report GC donors and U12-type (AT-AC or GT-AG, U12-vs-U2 log-odds) donors")] bool includeNonCanonical = false,
         [Description("Scoring model for GT/GC donors: 'shapiro-senapathy' (default) or 'maxent' (MaxEntScan score5, 9-nt window -3..+6)")] string model = "shapiro-senapathy",
         [Description("Shapiro & Senapathy (1987) Table 1 subtable: primate (default), total, rodent, othermammal, othervertebrate, invertebrate, plant, viral")] string category = "primate")
     {
@@ -2293,11 +2310,11 @@ public class AnnotationTools
 
     /// <summary>Find candidate 3' (acceptor) splice sites.</summary>
     [McpServerTool(Name = "find_acceptor_sites", Title = "Splice — Find Acceptor Sites", ReadOnly = true)]
-    [Description("Find candidate 3' (acceptor) splice sites: AG scored with the Shapiro & Senapathy (1987) 3' ss score over positions -14..+1 (pyrimidine region best 8 of 10 + CAGG; published 0-100 score / 100) or with MaxEntScan score3 (bits, 23-nt window -20..+3); optional U12-type acceptors (AC or AG terminus scored by the U12 branch site UUCCUUAAC 8-21 nt upstream). Position = index of the G of AG (last intron nt).")]
+    [Description("Find candidate 3' (acceptor) splice sites: AG scored with the Shapiro & Senapathy (1987) 3' ss score over positions -14..+1 (pyrimidine region best 8 of 10 + CAGG; published 0-100 score / 100) or with MaxEntScan score3 (bits, 23-nt window -20..+3); optional U12-type acceptors (AC or AG terminus scored by the U12-vs-U2 branch-site log-likelihood ratio, UUCCUUAAC-type matrix 8-21 nt upstream, IAOD-trained; Score = 2^bits/(1+2^bits)). Position = index of the G of AG (last intron nt).")]
     public static FindAcceptorSitesResult FindAcceptorSites(
         [Description("RNA/DNA sequence to scan")] string sequence,
-        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 branch-site match fraction), bits for maxent")] double minScore = 0.5,
-        [Description("Also report U12-type acceptors (AC or AG terminus with a UUCCUUAAC branch site 8-21 nt upstream)")] bool includeNonCanonical = false,
+        [Description("Minimum score for a site to be reported: [0,1] for shapiro-senapathy (and U12 sites: 2^bits/(1+2^bits) of the branch-site log-odds), bits for maxent")] double minScore = 0.5,
+        [Description("Also report U12-type acceptors (AC or AG terminus with a U12 branch site 8-21 nt upstream)")] bool includeNonCanonical = false,
         [Description("Scoring model for AG acceptors: 'shapiro-senapathy' (default) or 'maxent' (MaxEntScan score3, 23-nt window -20..+3)")] string model = "shapiro-senapathy",
         [Description("Shapiro & Senapathy (1987) Table 1 subtable: primate (default), total, rodent, othermammal, othervertebrate, invertebrate, plant, viral")] string category = "primate")
     {
@@ -2360,21 +2377,37 @@ public class AnnotationTools
             r.Found, r.BranchPointPosition, r.DistanceFromAg, r.Motif, r.Score, r.PolypyrimidineTractFraction);
     }
 
+    private static SpliceSitePredictor.U12TypingPreset? ParseU12Preset(string? preset)
+    {
+        if (string.IsNullOrWhiteSpace(preset))
+            return null;
+        if (Enum.TryParse<SpliceSitePredictor.U12TypingPreset>(preset.Trim(), ignoreCase: true, out var parsed)
+            && Enum.IsDefined(parsed))
+            return parsed;
+        throw new ArgumentException($"Unknown U12 preset '{preset}'; use balanced or strict.", nameof(preset));
+    }
+
     /// <summary>Predict introns by pairing donor/acceptor sites.</summary>
     [McpServerTool(Name = "predict_introns", Title = "Splice — Predict Introns", ReadOnly = true)]
-    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore sets the minimum U12 donor and U12 branch-site score for a U12 call.")]
+    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2; U12 = AT-AC or GT-AG whose U12-vs-U2 donor log-odds exceed 7 bits and branch-site log-odds exceed 0.75 bits, data-derived defaults) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore (0-1, posterior scale 2^b/(1+2^b)) replaces both thresholds; u12MinDonorBits / u12MinBranchBits set them in bits.")]
     public static PredictIntronsResult PredictIntrons(
         [Description("RNA/DNA sequence to analyze")] string sequence,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
         [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
         [Description("Minimum combined score for intron to be reported")] double minScore = 0.5,
-        [Description("Minimum U12 donor and U12 branch-site score (0-1) for a U12 call; library default 0.75")] double u12MinSiteScore = 0.75)
+        [Description("Legacy 0-1 cut-off on the U12 site score 2^b/(1+2^b) (b = log-odds in bits): both the donor and the branch-site log-odds must exceed log2(p/(1-p)); replaces the data-derived thresholds; omitted = data-derived thresholds (donor > 7 bits, branch > 0.75 bits)")] double? u12MinSiteScore = null,
+        [Description("Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the donor part of the thresholds")] double? u12MinDonorBits = null,
+        [Description("Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the branch part of the thresholds")] double? u12MinBranchBits = null,
+        [Description("Only AU-AC and GU-AG introns can be typed U12 (Dietrich et al. 1997); false also accepts AU-AG / GU-AC")] bool u12RequireCompatibleTermini = true,
+        [Description("U12 typing preset: balanced (default; donor > 7 / branch > 0.75 bits, sensitivity 94%) or strict (donor > 9 / branch > 6 bits, sensitivity 78.9%, fewer U12-like decoys); u12MinSiteScore / u12Min*Bits override it")] string? u12Preset = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        var thresholds = SpliceSitePredictor.U12TypingThresholds.Resolve(
+            u12MinSiteScore, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini, ParseU12Preset(u12Preset));
 
         var introns = SpliceSitePredictor
-            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, u12MinSiteScore)
+            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, thresholds)
             .Select(ToDto)
             .ToList();
         return new PredictIntronsResult(introns);
@@ -2394,7 +2427,11 @@ public class AnnotationTools
         [Description("splice_dp: minimum MaxEntScan score5 (bits) of a donor")] double minDonorScore = 0.0,
         [Description("splice_dp: minimum MaxEntScan score3 (bits) of an acceptor")] double minAcceptorScore = 0.0,
         [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = SpliceSitePredictor.DefaultDpIntronPenalty,
-        [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false)
+        [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false,
+        [Description("greedy only: U12 typing preset balanced (default) or strict (see predict_introns)")] string? u12Preset = null,
+        [Description("greedy only: minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the preset")] double? u12MinDonorBits = null,
+        [Description("greedy only: minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the preset")] double? u12MinBranchBits = null,
+        [Description("greedy only: only AU-AC and GU-AG introns can be typed U12")] bool u12RequireCompatibleTermini = true)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -2403,7 +2440,8 @@ public class AnnotationTools
         {
             case "greedy":
             {
-                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? SpliceSitePredictor.DefaultMinExonLength, minIntronLength, minScore);
+                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? SpliceSitePredictor.DefaultMinExonLength, minIntronLength, minScore,
+                    SpliceSitePredictor.U12TypingThresholds.Resolve(null, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini, ParseU12Preset(u12Preset)));
                 var exons = gs.Exons.Select(ToDto).ToList();
                 var introns = gs.Introns.Select(ToDto).ToList();
                 return new PredictGeneStructureResult(exons, introns, gs.SplicedSequence, gs.OverallScore);
@@ -2433,13 +2471,18 @@ public class AnnotationTools
         [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
         [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
-        [Description("Minimum length (nt) of the exons that define an event")] int minExonLength = 30)
+        [Description("Minimum length (nt) of the exons that define an event")] int minExonLength = 30,
+        [Description("U12 typing preset balanced (default) or strict (see predict_introns)")] string? u12Preset = null,
+        [Description("Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the preset")] double? u12MinDonorBits = null,
+        [Description("Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the preset")] double? u12MinBranchBits = null,
+        [Description("Only AU-AC and GU-AG introns can be typed U12")] bool u12RequireCompatibleTermini = true)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var events = SpliceSitePredictor
-            .DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength)
+            .DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength,
+                SpliceSitePredictor.U12TypingThresholds.Resolve(null, u12MinDonorBits, u12MinBranchBits, u12RequireCompatibleTermini, ParseU12Preset(u12Preset)))
             .Select(t => new AlternativeSplicingEventDto(t.Type, t.Position, t.Description))
             .ToList();
         return new DetectAlternativeSplicingResult(events);

@@ -1,0 +1,65 @@
+---
+type: concept
+title: "Pre-miRNA classifiers (ridge-logistic, Triplet-SVM, MiPred, randfold)"
+tags: [mirna, algorithm]
+mcp_tools:
+  - classify_pre_mirna
+  - classify_pre_mirna_triplet_svm
+  - classify_pre_mirna_mipred
+  - calculate_randfold_pvalue
+  - score_pre_mirna_features
+  - compute_triplet_features
+  - compute_mipred_features
+  - calculate_mfe_index
+sources:
+  - docs/algorithms/MiRNA/Pre_miRNA_Detection.md
+  - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
+  - docs/Validation/review-2026-09/B13.md
+  - tests/TestSpecs/MIRNA-CLASSIFY-001.md
+source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+created: 2026-12-21
+updated: 2026-12-21
+graph:
+  relationships:
+    - predicate: relates_to
+      object: concept:pre-mirna-hairpin-detection
+      source: pre-mirna-classifiers
+      evidence: "B13 F23-F26, F42, F47-F49, F53: classifier layer on top of the MFE hairpin scan"
+      confidence: high
+      status: current
+    - predicate: depends_on
+      object: concept:rna-minimum-free-energy-folding
+      source: pre-mirna-classifiers
+      evidence: "all classifiers fold with RnaSecondaryStructure.CalculateMfeStructure (Turner 2004)"
+      confidence: high
+      status: current
+---
+
+# Pre-miRNA classifiers (ridge-logistic, Triplet-SVM, MiPred, randfold)
+
+Four opt-in ways to decide "is this hairpin a real pre-miRNA?", all downstream of the hairpin scan in
+[[pre-mirna-hairpin-detection]] and all folding with the canonical Turner-2004 engine
+([[rna-minimum-free-energy-folding]]). Record of the review: `docs/Validation/review-2026-09/B13.md`
+(F23-F26, F42, F44, F47-F49, F53), spec `tests/TestSpecs/MIRNA-CLASSIFY-001.md`.
+
+| Classifier | Method (source) | Verification |
+|-----------|-----------------|--------------|
+| `ClassifyPreMiRna` | in-repo ridge-logistic over `[FreeEnergy, AMFE, MFEI, GC, PairedFraction]`; 13 miRBase positives, 4 shuffles each | coefficients = scikit-learn `LogisticRegression` to 4e-12; held-out accuracy 0.90, AUC 0.984375 |
+| `ClassifyPreMiRnaTripletSvm` | Xue 2005 Triplet-SVM: 32 triplet features, shipped package model | libsvm 3.36 reproduces the package 40/40; 981 coded candidates, 0 differences vs the perl + libsvm pipeline |
+| `ClassifyPreMiRnaMiPred` | Jiang 2007 MiPred random forest (1000 trees, 34 features, pre-judgement MFE <= -15) | forest votes equal R `randomForest` on 560/560 rows |
+| `CalculateRandfoldPValue` | Bonnet 2004 randfold: MFE rank among N dinucleotide shuffles, P = (1 + equal + less)/(N+1) | transcription of `randfold.c`; hsa-mir-21 and let-7a-1 P = 0.01 |
+
+**Details worth knowing.**
+- The ridge fit is the shared `StatisticsHelper.FitLogisticRegressionIrls` with a ridge option (F53; the
+  private fitter was deleted). Training constants are regenerated after B12 changed the MFEs (F24).
+- `DinucleotideShuffle` is the exact uShuffle algorithm (Wilson arborescence, no capped retry; 2000/2000
+  identical vs `ushuffle.c`, F23), the background of every shuffle-based test.
+- Feature definitions: `BasePairingPropensity` dP = |bp|/L; `PairedFraction` = 2 dP (F25).
+  `CalculateMfeIndex` validates its arguments (F48).
+- Triplet-SVM and MiPred use the canonical fold (RNAfold 1.x in the originals) and an uShuffle-seeded
+  shuffle, documented as differences, not simplifications.
+
+**Not available.** microPred (Batuwita and Palade 2009) is blocked: closed `RNAspectral.exe`, no UNAfold
+enthalpies in the repository, model trained on Turner 1999 energies (F49). Model data licence: the
+Triplet-SVM package and MiPred state none; owner chose to keep the numeric parameters bundled with source
+URL and SHA-256 in the generated headers. The miRDeep2 read-stacking signal stays out of scope (needs reads).

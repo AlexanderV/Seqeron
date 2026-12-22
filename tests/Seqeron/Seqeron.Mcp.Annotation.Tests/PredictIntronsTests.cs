@@ -58,7 +58,8 @@ public class PredictIntronsTests
     [Test]
     public void PredictIntrons_U12MinSiteScore_EqualsLibraryAndDefaultUnchanged()
     {
-        // Default (0.75) is the 4-argument library overload; an explicit value is forwarded to the 5-argument one.
+        // Omitted = data-derived thresholds (the 4-argument library overload); an explicit value is the legacy
+        // 0-1 cut-off forwarded to the 5-argument library overload.
         var def = AnnotationTools.PredictIntrons(TwoExon, minIntronLength: 60, minScore: 0.2);
         var lib = global::Seqeron.Genomics.Annotation.SpliceSitePredictor.PredictIntrons(TwoExon, 60, 100000, 0.2).ToList();
         Assert.That(def.Introns.Select(i => (i.Start, i.End, i.Type, i.Score)),
@@ -71,5 +72,33 @@ public class PredictIntronsTests
             Assert.That(tool.Introns.Select(i => (i.Start, i.End, i.Type, i.Score)),
                 Is.EqualTo(expected.Select(i => (i.Start, i.End, i.Type.ToString(), i.Score))), $"u12MinSiteScore {u12}");
         }
+    }
+
+    // Planted AT-AC U12 intron: donor 21.598580603723185 bits, branch site 12.91965171387989 bits (numpy oracle).
+    private static readonly string AtAc =
+        new string('C', 30) + "ATATCCTTTTGA" + new string('G', 20) + "TTCCTTAAC" + new string('G', 12) + "AC" + new string('C', 30);
+
+    [Test]
+    public void PredictIntrons_U12Bits_ThresholdsAndTerminusFlag_ForwardedToTheLibrary()
+    {
+        var lib = global::Seqeron.Genomics.Annotation.SpliceSitePredictor.U12TypingThresholds.Default;
+        Assert.That(AnnotationTools.PredictIntrons(AtAc, 30, 100000, 0.5).Introns.Any(i => i.Type == "U12"), Is.True, "default thresholds");
+        // Donor bits above the intron's 21.6 bits: no U12 call (AU-AC has no U2 reading, so no intron at all).
+        Assert.That(AnnotationTools.PredictIntrons(AtAc, 30, 100000, 0.5, u12MinDonorBits: 21.6).Introns, Is.Empty);
+        Assert.That(AnnotationTools.PredictIntrons(AtAc, 30, 100000, 0.5, u12MinBranchBits: 12.92).Introns, Is.Empty);
+        Assert.That(AnnotationTools.PredictIntrons(AtAc, 30, 100000, 0.5, u12MinDonorBits: lib.DonorBits, u12MinBranchBits: lib.BranchBits)
+            .Introns.Any(i => i.Type == "U12"), Is.True);
+
+        // AU donor with AG terminus: only with u12RequireCompatibleTermini = false.
+        string auAg = AtAc.Remove(AtAc.Length - 32, 2).Insert(AtAc.Length - 32, "AG");
+        Assert.That(AnnotationTools.PredictIntrons(auAg, 30, 100000, 0.5).Introns.Any(i => i.Type == "U12"), Is.False);
+        Assert.That(AnnotationTools.PredictIntrons(auAg, 30, 100000, 0.5, u12RequireCompatibleTermini: false).Introns.Any(i => i.Type == "U12"), Is.True);
+    }
+
+    [Test]
+    public void PredictIntrons_U12Bits_NaN_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictIntrons(AtAc, u12MinDonorBits: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictIntrons(AtAc, u12MinBranchBits: double.NaN));
     }
 }

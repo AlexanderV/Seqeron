@@ -1,0 +1,11 @@
+R	handoff	open_n	1000000	symbols	fasta_multi_1m-n1000000-nrt
+R	handoff	open_level	Structure		fasta_multi_1m-n1000000-nrt access Checked, text SHA-256 compared
+R	handoff	open_header_s	0.000128523	s	fasta_multi_1m-n1000000-nrt
+R	handoff	open_sections_s	0.007730705	s	fasta_multi_1m-n1000000-nrt 13250312 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	0.353523354	s	fasta_multi_1m-n1000000-nrt bitmap 125008 bytes, buffers 13337860 bytes
+R	handoff	open_structure_scratch_peak_bytes	11990160	bytes	fasta_multi_1m-n1000000-nrt 2 scans of the suffix array; scratch in /tmp/stbench/s216/data_h6/work/fasta_multi_1m-n1000000-nrt/structure.tmp.d
+R	handoff	open_seconds	0.363074749	s	fasta_multi_1m-n1000000-nrt wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.956736	MB	fasta_multi_1m-n1000000-nrt
+R	handoff	open_rssanon_peak_mb	23.40864	MB	fasta_multi_1m-n1000000-nrt 20 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	23.392256	MB	fasta_multi_1m-n1000000-nrt
+R	handoff	open_result	ok		fasta_multi_1m-n1000000-nrt

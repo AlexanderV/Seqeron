@@ -48,6 +48,8 @@ An RNA secondary structure is a set of base pairs over sequence positions `0..n-
 | Field | Type | Description |
 |-------|------|-------------|
 | `ParseDotBracket` → | `IEnumerable<(int Position1, int Position2)>` | base pairs as 0-based (5', 3') index tuples |
+| `TryParseDotBracket(s, out pairs)` → | `bool` + `IReadOnlyList<(int, int)>` | strict parse: `true` iff well-formed (= `ValidateDotBracket`); `pairs` empty when `false`; mirrors `vrna_ptable_from_string` returning no table (ViennaRNA 2.7.2 `RNA.ptable('())')`, `'(]'`, `'(('` → `None`) |
+| `ParseDotBracketStrict` → | `IEnumerable<(int, int)>` | like `ParseDotBracket` but throws `ArgumentException` on unbalanced input |
 | `ValidateDotBracket` → | `bool` | true iff the string is well-formed (per-family balanced) |
 
 ### 3.3 Preconditions and Validation
@@ -124,6 +126,8 @@ Letter pairs: ASCII uppercase `X` (`A`–`Z`) opens, matching lowercase `x` clos
 |---|------|------|--------|--------|-------|
 | 1 | Best-effort parse of malformed input | Assumption | a stray closer is silently dropped rather than throwing | accepted | callers should `ValidateDotBracket` first |
 | 2 | null/empty = valid empty structure | Assumption | no exception on null/empty | accepted | empty string is unambiguously balanced |
+| 3 | Null-argument contract differs across the RNA API | Documented | `CalculatePartitionFunction`, `CalculateWindowedPartition`, `CalculateFreeEnergy` throw `ArgumentNullException` for a null sequence; `CalculateMinimumFreeEnergy` (0), `PredictStructureMfe` (empty structure), `FindStemLoops` (no items) and the pseudoknot predictors return empty/0 | accepted | behavior unchanged; stated in the XML docs. The MCP layer rejects null/empty sequences uniformly (`ArgumentException`) |
+| 4 | Strict parse is additive | Resolved | `TryParseDotBracket` / `ParseDotBracketStrict` (MCP `parse_dot_bracket` `strict: true`) reject unbalanced input like ViennaRNA; default `ParseDotBracket` stays best-effort | accepted | no behavior change for existing callers |
 
 ## 6. Edge Cases and Limitations
 
@@ -136,7 +140,7 @@ Letter pairs: ASCII uppercase `X` (`A`–`Z`) opens, matching lowercase `x` clos
 | `([)]` | parse {(0,2),(1,3)}; valid | crossing families matched independently [1][3] |
 | `(]` | invalid | mismatched families; partners must match up [3][4] |
 | `ÉÉ..éé` / `É...` | valid; no pairs | non-ASCII letters are unpaired (ViennaRNA A–Z only) [6] |
-| `())` | parse yields {(0,1)} only | best-effort; stray closer dropped (§5.4) |
+| `())` | parse yields {(0,1)} only; `TryParseDotBracket` → false | best-effort; stray closer dropped (§5.4); strict variant rejects (ViennaRNA `RNA.ptable` → None) |
 
 ### 6.2 Limitations
 

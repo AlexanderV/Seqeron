@@ -11,8 +11,8 @@ public static partial class SequenceAssembler
     /// two mappings, <c>ticketLists</c> / <c>ticketHead</c> / <c>done</c> / <c>progressStatus</c>). The sorted ticket lists of
     /// <c>initializeTodoLists</c> are real linked lists, merged by <c>concatenateTodoLists</c> exactly as in C. The two path markers
     /// of <c>comparePaths</c> are real two-orientation passage markers, so the marker moves of <c>remapBackOfNodeMarkersOntoNeighbour</c>,
-    /// <c>foldSymmetricalNode</c> and <c>concatenateNodesAndVaccinate</c> act on the same structures as in Velvet. Not modelled: read markers
-    /// and read starts (the graph has none), reference sequences (<c>pathContainsReference</c> is false).
+    /// <c>foldSymmetricalNode</c> and <c>concatenateNodesAndVaccinate</c> act on the same structures as in Velvet. Read markers
+    /// and read starts are modelled when the graph tracks them (<c>ReadStartsActivated</c>, F730-F731); long-read markers sit on the node lists like the others (R10-WP16, builder <c>longReadStart</c>); not modelled: reference sequences (<c>pathContainsReference</c> is false).
     /// </summary>
     internal sealed class VelvetCorrectedGraph
     {
@@ -93,7 +93,7 @@ public static partial class SequenceAssembler
         public void CorrectGraph(bool clipTips = true)
         {
             RunTourBus();
-            _graph.ConcatenateGraph();
+            _graph.ConcatenateGraph(RenumberOnConcatenate);
             if (clipTips)
                 ClipTipsHard();
         }
@@ -605,6 +605,24 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary>
+        /// <c>pathContainsReference</c>: another marker on an inner node of the path (neither the first nor the terminal one) is of a reference sequence; the two path markers (sequence
+        /// ids 1 and 2) are on the nodes as well and count, as in C, when those ids are references.
+        /// </summary>
+        private bool PathContainsReference(Marker path)
+        {
+            for (var marker = GetNextInSequence(path); marker != null && !IsTerminal(marker); marker = GetNextInSequence(marker))
+            {
+                for (var marker2 = marker.Node!.Marker; marker2 != null; marker2 = marker2.NextInNode)
+                {
+                    if (marker2 != marker && _graph.IsReference(marker2.SequenceId))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         private void ComparePaths(Node destination, Node origin)
         {
             int slowLength = 0, fastLength = 0;
@@ -696,6 +714,13 @@ public static partial class SequenceAssembler
                 SetMarkerStatus(marker, true);
                 ConnectPassageMarkers(marker, _slowPath);
                 _slowPath = marker;
+            }
+
+            // Avoid merging parallel Reference sequences
+            if (PathContainsReference(_fastPath) && PathContainsReference(_slowPath))
+            {
+                DestroyPaths();
+                return;
             }
 
             if (!ExtractSequence(_fastPath, out _fastSequence) || !ExtractSequence(_slowPath, out _slowSequence))
@@ -810,6 +835,19 @@ public static partial class SequenceAssembler
             _fastToSlow[_fastSequence.Length] = _slowSequence.Length;
         }
 
+        /// <summary>
+        /// What the real velvetg 1.2.10 reads at <c>slowToFastMapping[-1]</c>: the glibc chunk-size field of the <c>calloc(MAXREADLENGTH + 1, sizeof(Coordinate))</c> array (Coordinate is 8 bytes):
+        /// the request rounded up with the 8-byte header to a multiple of 16 (at least 32), plus the PREV_INUSE bit (the array follows a live allocation); 817 for the default 100.
+        /// </summary>
+        internal static long MappingArrayChunkHeader(int maxReadLength)
+        {
+            long request = 8L * (maxReadLength + 1);
+            long chunk = Math.Max(32, (request + 8 + 15) & ~15L);
+            if (chunk >= 128 * 1024)
+                return ((chunk + 8 + 4095) & ~4095L) | 2;   // glibc mmap threshold: a page-rounded mapping with the IS_MMAPPED bit
+            return chunk | 1;
+        }
+
         private static long At(long[] map, long index) => index >= 0 && index < map.Length ? map[index] : 0;
 
         private long MapDistancesOntoPaths()
@@ -868,10 +906,12 @@ public static partial class SequenceAssembler
                     slowLength = finalLength;
                 else
                 {
+                    // Published text: `finish != 0` guard. The packaged velvetg 1.2.10 binary has no guard: a slow node that is empty at the front (finish 0, e.g. beside the A^k
+                    // self-loop node after an earlier merge emptied it) reads the malloc header just before the array. Opt-in emulation (F1190, F1068).
                     if (GetFinish(slowMarker) != 0)
                         slowLength = At(_slowToFast, GetFinish(slowMarker) - 1);
                     else
-                        slowLength = At(_slowToFast, 0);
+                        slowLength = _graph.EmulatePackagedUnguardedRead ? MappingArrayChunkHeader(_maxReadLength) : At(_slowToFast, 0);
                     if (slowLength < slowConstraint)
                         slowLength = slowConstraint;
                 }
@@ -1067,7 +1107,7 @@ public static partial class SequenceAssembler
                 _graph.MergeNodeReads(target.Twin, source.Twin);
             }
 
-            IncrementCoverage(target, source.Coverage);
+            AddCoverage(target, source, original: false);
         }
 
         /// <summary>The position update of <c>remapNodeMarkersOntoNeighbour</c> for the reads of <paramref name="source"/> (<paramref name="twin"/>: the symmetrical loop, positions measured from the other end).</summary>
@@ -1344,11 +1384,18 @@ public static partial class SequenceAssembler
 
             if (alignedSourceLength != 0)
             {
-                long coverage = source.Coverage;
-                coverage *= halfwayPoint;
-                coverage /= alignedSourceLength;
-                IncrementCoverage(target, coverage);
-                IncrementCoverage(source, -coverage);
+                for (int cat = 0; cat < VelvetGraph.Categories; cat++)
+                {
+                    long coverage = source.CategoryCoverage[cat];
+                    coverage *= halfwayPoint;
+                    coverage /= alignedSourceLength;
+                    IncrementCoverage(target, coverage, cat);
+                    IncrementCoverage(source, -coverage, cat);
+                    long original = source.OriginalCategoryCoverage[cat];
+                    original *= halfwayPoint;
+                    original /= alignedSourceLength;
+                    source.OriginalCategoryCoverage[cat] -= original;
+                }
             }
 
             return halfwayPointOffset;
@@ -1887,7 +1934,7 @@ public static partial class SequenceAssembler
 
             _graph.ConcatenateReadStarts(nodeA, nodeB);
             AppendDescriptors(nodeA, nodeB);
-            IncrementCoverage(nodeA, nodeB.Coverage);
+            AddCoverage(nodeA, nodeB);
             _graph.DestroyNode(nodeB);
         }
 
@@ -1937,7 +1984,19 @@ public static partial class SequenceAssembler
             return length;
         }
 
-        /// <summary><c>clipTipsHard</c> (the graph carries no read markers, so <c>conserveLong</c> is moot).</summary>
+        /// <summary>The marker loop of <c>clipTipsHard</c>: an interior marker is cut out of its sequence (<c>deleteNextPassageMarker</c>) before it is destroyed, so a read / reference keeps its chain across the clipped node.</summary>
+        private static void DestroyNodeMarkers(Node node)
+        {
+            Marker? marker;
+            while ((marker = node.Marker) != null)
+            {
+                if (!IsInitial(marker) && !IsTerminal(marker))
+                    DeleteNextPassageMarker(GetPreviousInSequence(marker)!);
+                DestroyPassageMarker(marker);
+            }
+        }
+
+        /// <summary><c>clipTipsHard</c> (markers of the clipped nodes are cut out of their sequences first, <see cref="DestroyNodeMarkers"/>).</summary>
         public void ClipTipsHard(long cutoff = 0)
         {
             long limit = cutoff > 0 ? cutoff : 2L * _wordLength;
@@ -1945,26 +2004,36 @@ public static partial class SequenceAssembler
             while (modified)
             {
                 modified = false;
-                for (int index = 1; index <= _n; index++)
+                for (int index = 1; index <= _graph.NodeCount; index++)
                 {
                     var current = _graph.GetNode(index);
                     if (current == null)
                         continue;
                     var twin = current.Twin;
+                    if (ConserveLong && current.Marker != null)
+                        continue;   // velvetg -conserveLong yes: a node that carries a long read (or reference) is not clipped
                     if (current.FirstArc == null && GetTipLength(current) < limit)
                     {
+                        DestroyNodeMarkers(current);
                         _graph.DestroyNode(current);
                         modified = true;
                     }
                     else if (twin.FirstArc == null && GetTipLength(twin) < limit)
                     {
+                        DestroyNodeMarkers(current);   // as in C, the markers of `current` also when the twin is the tip
                         _graph.DestroyNode(twin);
                         modified = true;
                     }
                 }
             }
 
-            _graph.ConcatenateGraph();
+            _graph.ConcatenateGraph(RenumberOnConcatenate);
         }
+
+        /// <summary>Velvet's <c>concatenateGraph</c> ends with <c>renumberNodes</c> (ids shrink, <c>nodeCount</c> with them); the Pebble pipeline of <see cref="VelvetPebble"/> asks for it.</summary>
+        public bool RenumberOnConcatenate { get; set; }
+
+        /// <summary><c>clipTipsHard(graph, conserveLong)</c>: nodes with a passage marker are kept (<c>velvetg -conserveLong yes</c>).</summary>
+        public bool ConserveLong { get; set; }
     }
 }

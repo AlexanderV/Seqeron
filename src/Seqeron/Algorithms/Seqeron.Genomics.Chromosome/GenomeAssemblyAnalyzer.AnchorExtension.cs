@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Alignment;
+
 namespace Seqeron.Genomics.Chromosome;
 
 // MUMmer 4 nucmer anchor extension (postnuc) and delta-filter, ported from mummer4/mummer master:
@@ -88,6 +90,12 @@ public static partial class GenomeAssemblyAnalyzer
         public bool Optimize { get; init; } = true;
         /// <summary>false = <c>--nosimplify</c>: keep alignments shadowed by earlier alignments.</summary>
         public bool Simplify { get; init; } = true;
+        /// <summary>
+        /// false (default) = MUMmer 4.0.1 <c>isShadowedCluster</c>, whose backwards scan <c>for(Aip = Ap; Aip != Alignments.cbegin(); --Aip)</c> never visits alignment 0;
+        /// true = MUMmer 3.23 <c>postnuc.cc</c>, whose scan <c>for (Aip = Ap; Aip >= Alignments.begin(); Aip--)</c> includes it, so a cluster shadowed only by the first
+        /// alignment is dropped instead of being extended into a duplicate block. Only observable with <see cref="Simplify"/> = true.
+        /// </summary>
+        public bool ShadowScanIncludesFirstAlignment { get; init; }
         /// <summary><c>-L</c> minimum alignment length after clustering and extension (0).</summary>
         public int MinAlignment { get; init; }
         /// <summary><c>--mum</c>: anchors unique in both sequences instead of unique in the reference (<c>--mumreference</c>).</summary>
@@ -135,7 +143,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     /// <remarks>
     /// <para>Per query record, the clusters of every reference record (forward strand clusters first, then reverse
-    /// strand) are sorted by their first reference start and extended as <c>merge_syntenys::extendClusters</c>:
+    /// strand) are sorted by their first reference start (libstdc++ <c>std::sort</c>, so equal starts order as in the binary) and extended as <c>merge_syntenys::extendClusters</c>:
     /// consecutive matches of a cluster are joined by the anti-diagonal affine-gap aligner of <c>sw_align</c>
     /// (match +3, mismatch −7, gap open −10, gap extend −7, break length <see cref="NucmerOptions.BreakLength"/>);
     /// each cluster end is extended towards the closest/best following (preceding) cluster or, if none, as far as
@@ -616,7 +624,7 @@ public static partial class GenomeAssemblyAnalyzer
 
     private sealed class PostnucMerger
     {
-        private readonly bool _extend, _toSeqEnd, _shadows;
+        private readonly bool _extend, _toSeqEnd, _shadows, _scanFirst;
         private readonly SwAligner _aligner;
 
         public PostnucMerger(NucmerOptions o)
@@ -624,6 +632,7 @@ public static partial class GenomeAssemblyAnalyzer
             _extend = o.Extend;
             _toSeqEnd = !o.Optimize;
             _shadows = !o.Simplify;
+            _scanFirst = o.ShadowScanIncludesFirstAlignment;
             _aligner = new SwAligner(o.BreakLength, o.Banded ? 1 : 0);
         }
 
@@ -633,10 +642,8 @@ public static partial class GenomeAssemblyAnalyzer
             var alignments = new List<PostnucAlignment>();
             long aLen = aSeq.Length;
             long bLen = bSeq.Length;
-            // std::sort by first sA (stable here; the C++ sort is unstable for equal keys).
-            var sorted = clusters.Select((c, i) => (c, i)).OrderBy(t => t.c.Matches[0].SA).ThenBy(t => t.i).Select(t => t.c).ToList();
-            clusters.Clear();
-            clusters.AddRange(sorted);
+            // std::sort by first sA (AscendingClusterSort): libstdc++ introsort, ties as in a gcc build.
+            LibstdcxxSort.Sort(clusters, (x, y) => x.Matches[0].SA < y.Matches[0].SA);
 
             bool targetReached = false;
             char[] a = aSeq.C;
@@ -650,7 +657,7 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 var cur = clusters[currCp];
                 if (_extend && !targetReached
-                    && (cur.WasFused || (!_shadows && IsShadowedCluster(cur, alignments, currAp))))
+                    && (cur.WasFused || (!_shadows && IsShadowedCluster(cur, alignments, currAp, _scanFirst))))
                 {
                     cur.WasFused = true;
                     currCp = ++prevCp;
@@ -726,8 +733,8 @@ public static partial class GenomeAssemblyAnalyzer
             return alignments;
         }
 
-        /// <summary><c>isShadowedCluster</c>: scans alignments Ap, Ap-1, … 1 (the C++ loop never visits index 0).</summary>
-        private static bool IsShadowedCluster(PostnucCluster cc, List<PostnucAlignment> alignments, int ap)
+        /// <summary><c>isShadowedCluster</c>: scans alignments Ap, Ap-1, … 1 (the 4.0.1 C++ loop never visits index 0); <paramref name="includeFirst"/> = the 3.23 loop that also visits index 0.</summary>
+        private static bool IsShadowedCluster(PostnucCluster cc, List<PostnucAlignment> alignments, int ap, bool includeFirst)
         {
             long sA = cc.Matches[0].SA;
             long eA = cc.Matches[^1].SA + cc.Matches[^1].Len - 1;
@@ -735,7 +742,7 @@ public static partial class GenomeAssemblyAnalyzer
             long eB = cc.Matches[^1].SB + cc.Matches[^1].Len - 1;
             if (alignments.Count > 0)
             {
-                for (int i = ap; i != 0; i--)
+                for (int i = ap, stop = includeFirst ? -1 : 0; i != stop; i--)
                 {
                     var al = alignments[i];
                     if (al.DirB == cc.DirB && al.EA >= eA && al.EB >= eB && al.SA <= sA && al.SB <= sB)
@@ -1473,7 +1480,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// one of several equally good repeats is picked with the C library <c>rand()</c> (<c>srand(1)</c> as in
     /// delta-filter; glibc generator reproduced). Output order is MUMmer's: with only <c>-i/-l</c> the input
     /// order, otherwise queries in ordinal id order, then their records, then their alignments.
-    /// std::sort of the LIS edgelets is not stable in C++; equal keys keep input order here.
+    /// std::sort of the LIS edgelets is the libstdc++ introsort (<see cref="LibstdcxxSort"/>), so full ties order as in the binary.
     /// </remarks>
     public static IReadOnlyList<NucmerAlignment> DeltaFilter(
         IEnumerable<NucmerAlignment> alignments, DeltaFilterOptions? options = null)
@@ -1693,11 +1700,15 @@ public static partial class GenomeAssemblyAnalyzer
 
         private static List<DeltaEdgelet> SortBy(List<DeltaEdgelet> list, Func<DeltaEdgelet, long> lo, Func<DeltaEdgelet, long> hi)
         {
-            // EdgeletQCmp_t / EdgeletRCmp_t: by lo, then by descending ScoreLocal(len, idy); stable for full ties.
-            return list.Select((e, i) => (e, i))
-                .OrderBy(t => lo(t.e))
-                .ThenByDescending(t => ScoreLocal(0, hi(t.e) - lo(t.e) + 1, 0, 0, t.e.Idy, 0))
-                .ThenBy(t => t.i).Select(t => t.e).ToList();
+            // EdgeletQCmp_t / EdgeletRCmp_t: by lo, then by descending ScoreLocal(len, idy); libstdc++ introsort for full ties.
+            var sorted = new List<DeltaEdgelet>(list);
+            LibstdcxxSort.Sort(sorted, (i, j) =>
+            {
+                if (lo(i) != lo(j))
+                    return lo(i) < lo(j);
+                return ScoreLocal(0, hi(i) - lo(i) + 1, 0, 0, i.Idy, 0) > ScoreLocal(0, hi(j) - lo(j) + 1, 0, 0, j.Idy, 0);
+            });
+            return sorted;
         }
 
         private static bool UpdateBest(LisEntry[] lis, int size, List<int> allBest, float epsilon)

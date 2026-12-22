@@ -2,7 +2,7 @@
 // Oracle: tools/review/oracles/B10/bowtie2_local_mapq_oracle.py extracts the `// Local alignment` branch of BowtieMapq2 from the fetched
 // bowtie2 unique.h TEXT (raw.githubusercontent.com/BenLangmead/bowtie2/master/unique.h), transliterates it to Python by strict regexes
 // ((double)0.8f literals rounded to float32) and evaluates a grid of (best, second-best, scMin, perfect) values incl. every threshold
-// boundary +-1. The C++ was neither compiled nor run. Frozen in TestData/Assembly/bowtie2_local_mapq_oracle.jsonl.
+// boundary +-1. The C++ was neither compiled nor run. Frozen in TestData/Assembly/bowtie2_local_mapq_oracle.jsonl.gz.
 
 using System.Reflection;
 using System.Text.Json;
@@ -14,9 +14,7 @@ public class SequenceAssembler_BowtieMapqLocal_R2WP6_Tests
 {
     private static IEnumerable<(int Best, int? Second, int ScMin, int Perfect, int Mapq)> Rows()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        using var stream = asm.GetManifestResourceStream(
-            asm.GetManifestResourceNames().Single(n => n.EndsWith("bowtie2_local_mapq_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var stream = OracleData.Open("bowtie2_local_mapq_oracle.jsonl");
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = reader.ReadLine()) is not null)

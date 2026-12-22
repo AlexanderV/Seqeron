@@ -829,4 +829,340 @@ public class PhylogeneticAnalyzer_NewickIO_Tests
     }
 
     #endregion
+
+    #region Whitespace between tokens (PHYLIP Newick spec; Biopython 1.88 oracle)
+
+    // PHYLIP Newick spec (Felsenstein, evolution.genetics.washington.edu/phylip/newicktree.html):
+    // blanks/tabs/newlines may occur between tokens; trees may span lines.
+    // Expected values (leaf names, total branch length incl. root branch, root child count) are
+    // Bio.Phylo.read(StringIO(s), "newick") of Biopython 1.88 (generator:
+    // scratchpad/newick_ws_oracle.py; 150 random trees with random whitespace agreed with the C# parse).
+    private static double TotalLength(PhylogeneticAnalyzer.PhyloNode n) =>
+        n.BranchLength + n.Children.Sum(TotalLength);
+
+    private static string Leaves(PhylogeneticAnalyzer.PhyloNode n) =>
+        string.Join(",", PhylogeneticAnalyzer.GetLeaves(n).Select(l => l.Name));
+
+    private static string Stripped(string raw) =>
+        new string(raw.Where(c => c != ' ' && c != '\t' && c != '\r' && c != '\n').ToArray());
+
+    private static readonly object[] BiopythonWhitespaceCases =
+    {
+        new object[] { "(A:1, (B:2,C:3):1);", "A,B,C", 7.0, 2 },
+        new object[] { "(A:1,\n B:2,\n C:3);", "A,B,C", 6.0, 3 },
+        new object[] { "( A : 1 , B : 2 ) ;", "A,B", 3.0, 2 },
+        new object[] { "(A:1,B:2)\t;", "A,B", 3.0, 2 },
+        new object[] { "(A:1,B:2)\r\n;\r\n", "A,B", 3.0, 2 },
+        new object[] { "((A:1,B:2) :3,(C:4,D:5):6 ) ;", "A,B,C,D", 21.0, 2 },
+        new object[] { "('x y':1,'it''s':2);", "x y,it's", 3.0, 2 },
+        new object[] { "(A_1:1,B_2:2);", "A_1,B_2", 3.0, 2 },
+        new object[] { "(A:1e-3 ,B: +2.5);", "A,B", 2.501, 2 },
+        new object[] { "\n\n(A:0.5,\n(B:1.5,\nC:2.5):1.0,\nD:3);\n", "A,B,C,D", 8.5, 3 },
+        new object[] { "(A,B ,C );", "A,B,C", 0.0, 3 },
+        new object[] { "(A:1,B:2):0.5 ;", "A,B", 3.5, 2 },
+    };
+
+    [TestCaseSource(nameof(BiopythonWhitespaceCases))]
+    [Description("MUST: whitespace between any tokens is accepted; result equals Biopython 1.88")]
+    public void ParseNewick_WhitespaceBetweenTokens_MatchesBiopython(string input, string leaves, double total, int rootChildren)
+    {
+        var root = PhylogeneticAnalyzer.ParseNewick(input);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Leaves(root), Is.EqualTo(leaves));
+            Assert.That(TotalLength(root), Is.EqualTo(total).Within(1e-12));
+            Assert.That(root.Children.Count, Is.EqualTo(rootChildren));
+        });
+    }
+
+    [TestCase("(A:1, (B:2,C:3):1);")]
+    [TestCase("(A:1,\t(B:2,C:3):1);")]
+    [TestCase("(A:1,\r\n(B:2,C:3):1);")]
+    [TestCase("(A:1,\n(B:2,C:3):1);")]
+    [Description("MUST: each whitespace kind (space, tab, CR, LF) is a separator before '('")]
+    public void ParseNewick_EachWhitespaceKind_BeforeOpenParen(string input)
+    {
+        var root = PhylogeneticAnalyzer.ParseNewick(input);
+        Assert.That(Leaves(root), Is.EqualTo("A,B,C"));
+    }
+
+    [Test]
+    [Description("MUST: whitespace before/after ( , ) : ; and around labels and numbers equals the compact form")]
+    public void ParseNewick_WhitespaceEverywhere_EqualsCompactForm()
+    {
+        var spaced = PhylogeneticAnalyzer.ParseNewick(" ( ( A : 0.1 , B : 0.2 ) E : 0.3 , C : 0.4 ) R : 0.5 ; ");
+        var compact = PhylogeneticAnalyzer.ParseNewick("((A:0.1,B:0.2)E:0.3,C:0.4)R:0.5;");
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.ToNewick(spaced), Is.EqualTo(PhylogeneticAnalyzer.ToNewick(compact)));
+            Assert.That(spaced.Name, Is.EqualTo("R"));
+            Assert.That(spaced.BranchLength, Is.EqualTo(0.5));
+            Assert.That(spaced.Children[0].Name, Is.EqualTo("E"));
+        });
+    }
+
+    [Test]
+    [Description("MUST: quoted label keeps inner blanks and metacharacters; '' is a literal quote (Olsen quoted_label)")]
+    public void ParseNewick_QuotedLabel_KeepsInnerBlanksAndEscapes()
+    {
+        var root = PhylogeneticAnalyzer.ParseNewick("('a  b,(c):1':1, 'it''s' : 2);");
+        Assert.That(Leaves(root), Is.EqualTo("a  b,(c):1,it's"));
+    }
+
+    [Test]
+    [Description("MUST: unquoted label ends at whitespace; underscore is kept (Biopython 1.88)")]
+    public void ParseNewick_UnquotedLabelEndsAtWhitespace_UnderscoreKept()
+    {
+        var root = PhylogeneticAnalyzer.ParseNewick("(Homo_sapiens\t:1,\nPan_troglodytes :2);");
+        Assert.That(Leaves(root), Is.EqualTo("Homo_sapiens,Pan_troglodytes"));
+    }
+
+    [TestCase("(A:1,B:2")]
+    [TestCase("( (A:1, B:2);")]
+    [Description("MUST: unbalanced parentheses still throw FormatException with whitespace present")]
+    public void ParseNewick_UnbalancedWithWhitespace_Throws(string input)
+    {
+        var ex = Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick(input))!;
+        Assert.That(ex.Message, Does.Contain("unbalanced parentheses"));
+    }
+
+    [TestCase("(A:1,B:2) garbage x;")]
+    [TestCase("(A:1,B:2) ) ;")]
+    [TestCase("(A B,C);")]
+    [Description("MUST: trailing garbage (and a blank inside an unquoted label) still throw FormatException")]
+    public void ParseNewick_TrailingGarbageWithWhitespace_Throws(string input)
+    {
+        Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick(input));
+    }
+
+    [Test]
+    [Description("MUST: unterminated quoted label throws FormatException")]
+    public void ParseNewick_UnterminatedQuote_Throws()
+    {
+        Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick("('A:1,B:2);"));
+    }
+
+    [Test]
+    [Description("MUST: MaxParseDepth guard unchanged with whitespace between parentheses")]
+    public void ParseNewick_DepthGuard_WithWhitespace()
+    {
+        string deep = string.Concat(Enumerable.Repeat("( ", PhylogeneticAnalyzer.MaxParseDepth + 5)) + "A" +
+                      string.Concat(Enumerable.Repeat(" )", PhylogeneticAnalyzer.MaxParseDepth + 5)) + ";";
+        Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick(deep));
+    }
+
+    // TargetScan 7 kit PCT_parameters/Tree.generic.txt (first subtree, raw: LF after each comma, no blanks).
+    // Biopython 1.88: 4 leaves, total branch length 0.04315016.
+    private const string TargetScanGenericRawExcerpt =
+        "(((9606:0.00499585,\n9598:0.00495799):0.00169118,\n9595:0.0068548):0.00726644,\n9601:0.0173839);\n";
+
+    // PCT_parameters/Tree.bin_01.txt first lines (raw, multi-line).
+    private const string TargetScanBinRawExcerpt =
+        "((((9606:0.004011,\n9598:0.00548785):0.00421085,\n9595:0.00420561):0.00738345,\n9601:0.0173839):0.00308363,\n61853:0.0261166);\n";
+
+    [TestCase(TargetScanGenericRawExcerpt)]
+    [TestCase(TargetScanBinRawExcerpt)]
+    [Description("MUST: raw multi-line TargetScan tree text (Tree.generic / Tree.bin_NN kinds) parses equal to its whitespace-stripped form")]
+    public void ParseNewick_TargetScanRawExcerpts_EqualStrippedForm(string raw)
+    {
+        var a = PhylogeneticAnalyzer.ParseNewick(raw);
+        var b = PhylogeneticAnalyzer.ParseNewick(Stripped(raw));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Leaves(a), Is.EqualTo(Leaves(b)));
+            Assert.That(TotalLength(a), Is.EqualTo(TotalLength(b)).Within(1e-12));
+            Assert.That(PhylogeneticAnalyzer.GetLeaves(a).Count(), Is.GreaterThanOrEqualTo(4));
+        });
+    }
+
+    // PCT_parameters/Tree.bin_01.txt, complete and raw (84 lines, 84 species). Biopython 1.88:
+    // 84 leaves, total branch length 12.406137454.
+    private const string TargetScanBin01Raw = @"((((((((((((((((9606:0.004011,
+9598:0.00548785):0.00421085,
+9595:0.00420561):0.00738345,
+9601:0.0173839):0.00308363,
+61853:0.0261166):0.0153816,
+(((9544:0.00579397,
+9541:0.00135107):0.00507929,
+9557:0.0159939):0.00651994,
+60711:0.0211527):0.0308647):0.0168375,
+(9483:0.0287722,
+27679:0.0282006):0.0432467):0.0635518,
+30611:0.214672):0.0160949,
+246437:0.237699):0.0137463,
+(((43179:0.19295,
+(51337:0.201652,
+((79684:0.0991215,
+(10029:0.0517547,
+10036:0.0606729):0.029827):0.0307678,
+(10090:0.07483,
+10116:0.0764417):0.0659564):0.109254):0.0641651):0.027301,
+(10181:0.0977639,
+(10141:0.124063,
+(34839:0.0708313,
+10160:0.120963):0.0143806):0.0220224):0.126832):0.033751,
+(9986:0.120566,
+9978:0.189835):0.13925):0.0392648):0.0435588,
+(((9823:0.152078,
+((30538:0.0194633,
+419612:0.018398):0.112528,
+((9739:0.00883887,
+9733:0.00977372):0.0594695,
+(59538:0.0146747,
+(9913:0.04802,
+(9940:0.0124486,
+9925:0.0154556):0.0226778):0.000493754):0.107692):0.0213164):0.00176269):0.0529095,
+(((9796:0.087093,
+9807:0.0682549):0.0445918,
+(9685:0.112188,
+(9615:0.101467,
+(9669:0.098561,
+(9646:0.0653356,
+(9708:0.0336535,
+9713:0.0280281):0.0283866):0.00470832):0.0139606):0.0188477):0.0653555):0.00861285,
+((9402:0.00725208,
+132908:0.0144228):0.122678,
+((225400:0.0247071,
+59463:0.0182822):0.0243191,
+29078:0.0385308):0.0959853):0.042831):0.00502305):0.00905478,
+(9365:0.240066,
+(42254:0.238584,
+143302:0.179091):0.0255468):0.0637411):0.0392947):0.0131075,
+(((((9785:0.0687812,
+28737:0.23315):0.00972317,
+127582:0.0670721):0.024011,
+(185453:0.147422,
+9371:0.206074):0.0421832):0.002216,
+1230840:0.14177):0.0620492,
+9361:0.192446):0.0410187):0.0758266,
+(13616:0.158057,
+(9305:0.0883645,
+9315:0.0883367):0.0100554):0.272713):0.00643345,
+9258:0.43427):0.0604324,
+(((((((345164:0.0357504,
+8954:0.0420214):0.156104,
+(((59894:0.149031,
+((44394:0.0899586,
+48883:0.0726105):0.0426818,
+59729:0.126817):0.0259122):0.0201173,
+181119:0.153095):0.0791255,
+(13146:0.0896585,
+(241585:0.0512277,
+176014:0.0624011):0.0495787):0.0964529):0.0175122):0.0116039,
+8932:0.209144):0.0249005,
+(8839:0.12677,
+(9031:0.126577,
+9103:0.0590957):0.0661465):0.062461):0.0806016,
+8496:0.278286):0.0496249,
+((8469:0.072099,
+8478:0.0749067):0.00497536,
+(13735:0.062758,
+55534:0.0698858):0.0535005):0.0647565):0.024098,
+28377:0.366718):0.146068):0.0510899,
+8364:0.411942):0.195744,
+7897:0.195744);";
+
+    // PCT_parameters/Tree.generic.txt, complete and raw. Biopython 1.88: 84 leaves, total 9.89025479.
+    private const string TargetScanGenericRaw = @"((((((((((((((((9606:0.00499585,
+9598:0.00495799):0.00169118,
+9595:0.0068548):0.00726644,
+9601:0.01438):0.00264255,
+61853:0.0163769):0.00866557,
+(((9544:0.00224454,
+9541:0.00153395):0.00392156,
+9557:0.00587647):0.00321705,
+60711:0.00942422):0.0199544):0.0161769,
+(9483:0.0259138,
+27679:0.0252154):0.0271506):0.0507179,
+30611:0.119074):0.0135805,
+246437:0.146288):0.00404028,
+(((43179:0.110208,
+(51337:0.144468,
+((79684:0.0847068,
+(10029:0.0420399,
+10036:0.0519269):0.0279928):0.0218229,
+(10090:0.0665961,
+10116:0.071058):0.0504907):0.09113):0.0443389):0.00598374,
+(10181:0.0699138,
+(10141:0.0928489,
+(34839:0.0645495,
+10160:0.0946493):0.0118436):0.0207285):0.0819817):0.0213003,
+(9986:0.0861724,
+9978:0.151779):0.0808953):0.0101199):0.0164517,
+(((9823:0.0967319,
+((30538:0.0129564,
+419612:0.012261):0.0766054,
+((9739:0.0048047,
+9733:0.00411978):0.0447667,
+(59538:0.013381,
+(9913:0.0393482,
+(9940:0.00983124,
+9925:0.00936057):0.00521056):0.00138201):0.0874934):0.017295):0.00339817):0.0344725,
+(((9796:0.06248,
+9807:0.0481915):0.0269457,
+(9685:0.0693434,
+(9615:0.0694047,
+(9669:0.0716547,
+(9646:0.047416,
+(9708:0.0202586,
+9713:0.0181007):0.0216862):0.00346073):0.0156813):0.0163711):0.0404254):0.00366378,
+((9402:0.00578926,
+132908:0.00665817):0.0823818,
+((225400:0.0216288,
+59463:0.0125583):0.018399,
+29078:0.0309993):0.0814742):0.0266462):0.00297636):0.00952314,
+(9365:0.190979,
+(42254:0.224939,
+143302:0.127381):0.0130026):0.027719):0.0180202):0.0174562,
+(((((9785:0.0703187,
+28737:0.174966):0.00219937,
+127582:0.059354):0.0128015,
+(185453:0.113446,
+9371:0.180843):0.0175555):0.0029463,
+1230840:0.0916507):0.0434596,
+9361:0.124776):0.00569609):0.189934,
+(13616:0.10598,
+(9305:0.0988548,
+9315:0.0840992):0.0218996):0.165081):0.0570968,
+9258:0.36127):0.100477,
+(((((((345164:0.00402318,
+8954:0.00403277):0.0703363,
+(((59894:0.052886,
+((44394:0.0431564,
+48883:0.0238853):0.0262114,
+59729:0.0489663):0.01375):0.00842165,
+181119:0.0432801):0.112312,
+(13146:0.0409543,
+(241585:0.0360674,
+176014:0.0485229):0.0242951):0.0539542):0.00910585):0.00459242,
+8932:0.102404):0.0245048,
+(8839:0.0853619,
+(9031:0.037385,
+9103:0.054545):0.0748031):0.0261718):0.169242,
+8496:0.164068):0.020215,
+((8469:0.0389926,
+8478:0.0440587):0.027845,
+(13735:0.0296269,
+55534:0.068682):0.0804982):0.0712782):0.0670206,
+28377:0.417098):0.0782704):0.0902822,
+8364:0.758283):0.0671353,
+7897:0.453833);";
+
+    [TestCase(TargetScanBin01Raw, 12.406137454)]
+    [TestCase(TargetScanGenericRaw, 9.89025479)]
+    [Description("MUST: full raw TargetScan Tree.bin_01 / Tree.generic parse (84 leaves) with Biopython total branch length")]
+    public void ParseNewick_TargetScanFullRawFiles_MatchBiopython(string raw, double total)
+    {
+        var a = PhylogeneticAnalyzer.ParseNewick(raw);
+        var b = PhylogeneticAnalyzer.ParseNewick(Stripped(raw));
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.GetLeaves(a).Count(), Is.EqualTo(84));
+            Assert.That(TotalLength(a), Is.EqualTo(total).Within(1e-8));
+            Assert.That(Leaves(a), Is.EqualTo(Leaves(b)));
+            Assert.That(TotalLength(a), Is.EqualTo(TotalLength(b)).Within(1e-12));
+        });
+    }
+
+    #endregion
 }

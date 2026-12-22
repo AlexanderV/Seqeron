@@ -74,7 +74,8 @@ Null/empty sequence ⇒ empty dictionary (for any *k*). *k* > *L* ⇒ empty dict
 non-empty input ⇒ `ArgumentOutOfRangeException`, thrown **synchronously from the
 `CountKmersAsync` call** (TAP usage error [4]; also takes precedence over an already-canceled
 token). Input is uppercased
-(`ToUpperInvariant`), so counting is case-insensitive; the alphabet is not restricted
+by ASCII rules only (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded and stay distinct
+symbols, B04 F66/F71), so counting is case-insensitive; the alphabet is not restricted
 (non-ACGT characters, e.g. IUPAC `N`, are counted as-is). Indexing is 0-based; windows are
 inclusive of length *k*. Cancellation: a signaled token ⇒ awaiting throws
 `OperationCanceledException` [2][3].

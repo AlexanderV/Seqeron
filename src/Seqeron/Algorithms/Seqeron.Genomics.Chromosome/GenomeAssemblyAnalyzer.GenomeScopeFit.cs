@@ -83,7 +83,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="initialKmerCoverage">Start value of the k-mer coverage; −1 = detect (GenomeScope <c>-l</c>).</param>
     /// <param name="dropOverflowBin">GenomeScope drops the last histogram row (the overflow bin of <c>jellyfish histo</c>); default true.</param>
     /// <param name="topology">GenomeScope <c>-t</c>: 0 (default), 1..max of the ploidy (see remarks), or -1 to try all topologies 1..max.</param>
-    /// <param name="optimizer"><see cref="GenomeScopeOptimizer.BoundedLevenbergMarquardt"/> (default, keeps the oracle-locked results) or <see cref="GenomeScopeOptimizer.Minpack"/> (port of what GenomeScope runs: <c>nlsLM</c> = MINPACK <c>lmdif</c> with clamped bounds, <c>factor = 0.1</c>, <c>maxiter = 200</c>, forward-difference Jacobian; standard errors from R's <c>numericDeriv</c> gradient).</param>
+    /// <param name="optimizer"><see cref="GenomeScopeOptimizer.Minpack"/> (default since R10-WP2; port of what GenomeScope runs: <c>nlsLM</c> = MINPACK <c>lmdif</c> with clamped bounds, <c>factor = 0.1</c>, <c>maxiter = 200</c>, forward-difference Jacobian; standard errors from R's <c>numericDeriv</c> gradient) or <see cref="GenomeScopeOptimizer.BoundedLevenbergMarquardt"/> (the former default: active-set bounds, central differences; same objective, results agree to the optimiser tolerance).</param>
     /// <param name="transformExp">GenomeScope <c>--transform_exp</c> (default 1): the model is fitted to the transformed histogram x<sup>t</sup>·y
     /// (<c>y_transform ~ x**transform_exp*length*predict</c> in <c>nls_peak.R</c>); the valley search (<c>genomescope.R</c>), the start coverage
     /// (<c>estimate_genome_peak.R</c>), the error k-mers (<c>x**(-t)*(y_transform - pred)</c>) and the model score (<c>score_model.R</c>,
@@ -99,7 +99,7 @@ public static partial class GenomeAssemblyAnalyzer
         double initialKmerCoverage = -1,
         bool dropOverflowBin = true,
         int topology = 0,
-        GenomeScopeOptimizer optimizer = GenomeScopeOptimizer.BoundedLevenbergMarquardt,
+        GenomeScopeOptimizer optimizer = GenomeScopeOptimizer.Minpack,
         int transformExp = 1)
     {
         ArgumentNullException.ThrowIfNull(histogram);
@@ -367,7 +367,7 @@ public static partial class GenomeAssemblyAnalyzer
     private static double GenomeScopePow(double x, int te) => te == 1 ? x : Math.Pow(x, te);
 
     /// <summary>x^t · length · mixture(x) (the fitted curve of the x^t·y transformed histogram), unique part optionally.</summary>
-    private static double[] GenomeScopeCurve(int p, int top, double[] par, int k, double[] x, bool unique, int te = 1)
+    internal static double[] GenomeScopeCurve(int p, int top, double[] par, int k, double[] x, bool unique, int te = 1)
     {
         int nr = GenomeScopeRateCount(p, top);
         double d = par[0], kc = par[1 + nr], bias = par[2 + nr], length = par[3 + nr];
@@ -375,19 +375,18 @@ public static partial class GenomeAssemblyAnalyzer
         double[]? alphas = GenomeScopeAlphas(p, top, par.AsSpan(1, nr), k, d, unique);
         if (alphas is null)
             return result;
-        if (!(kc > 0) || !(bias > 0))
-        {
-            Array.Fill(result, double.NaN);
-            return result;
-        }
-        double prob = 1 / (1 + bias); // dnbinom(x, size, prob): R's nlsLM model uses size = kc·j/bias, prob = 1/(1 + bias)
+        // model_functions.R: Σ_j α_j · dnbinom(x, size = kmercov·j/bias, mu = kmercov·j), left to right, then (x^t · length) · mixture (nls_peak.R formula).
+        // dnbinom with the mean parametrisation is R's dnbinom_mu (StatisticsHelper.NegativeBinomialMuPmf): nlsLM's clamping can put bias exactly on its
+        // lower bound 0 (nls_peak.R bias_min = 0, kmercov_min = 0), where size = Inf and R returns the Poisson(mu) limit (a NaN there, as the
+        // lnΓ-difference NB(size, prob) formula gave, made the optimiser lose R's trajectory), and the forward-difference step at bias = 0 evaluates
+        // size ≈ 1e9 where only the nmath saddle-point form is accurate enough to give R's Jacobian column (F813).
         for (int j = 1; j <= alphas.Length; j++)
         {
-            double size = kc * j / bias;
             double a = alphas[j - 1];
-            if (a == 0) continue;
+            double mu = kc * j;
+            double size = mu / bias;
             for (int i = 0; i < x.Length; i++)
-                result[i] += a * Math.Exp(StatisticsHelper.NegativeBinomialLogPmf(x[i], size, prob));
+                result[i] += a * StatisticsHelper.NegativeBinomialMuPmf(x[i], size, mu);
         }
         for (int i = 0; i < x.Length; i++)
             result[i] *= GenomeScopePow(x[i], te) * length;
@@ -473,6 +472,12 @@ public static partial class GenomeAssemblyAnalyzer
     /// then <c>summary.nls</c> on an nlsModel built at the solution: deviance = Σ(lhs − rhs)², gradient by <c>numericDeriv</c>
     /// (forward difference, δ = √ε·|x<sub>j</sub>|, no clamping). A singular gradient makes <c>nlsModel</c> stop (try-error) → the start is skipped.
     /// </summary>
+    internal static (double[] Par, double Deviance)? FitGenomeScopeMinpackStart(int p, int top, double[] x, double[] target, int k, double[] q0, double[] lo, double[] hi, int nr, int te)
+    {
+        var m = FitGenomeScopeMinpack(p, top, x, target, k, q0, lo, hi, nr, te);
+        return m is null ? null : (m.Par, m.Deviance);
+    }
+
     private static GsModel? FitGenomeScopeMinpack(int p, int top, double[] x, double[] target, int k, double[] q0, double[] lo, double[] hi, int nr, int te)
     {
         int n = x.Length, np = q0.Length;

@@ -7,6 +7,9 @@
 // Decision of WP97 stays (no quality / barrier variant of SemiGlobalAlignAffine): the remaining difference is the barrier plus the traceback that Bowtie 2 oracle-locks (diagonal, H-up, F-up, H-left,
 // E-left order, reseeded candidate order, core-diagonal rule, cell exclusion) - none of it shareable with the M > X > Y traceback - see BowtieDp_VersusSemiGlobalAffine_WP97_Tests.
 
+// WP112h2: since B10 R21b (F1520) AlignRead searches with the Bowtie 2 heuristic by default (it may return no alignment where the exhaustive DP finds one); these tests compare the exhaustive DP
+// with SemiGlobalAlignAffine, so they select ReadPlacementOptions.ExhaustiveSearch = true (the model they were written for; no assertion changed).
+
 using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Infrastructure;
 
@@ -38,8 +41,8 @@ public class BowtieDp_IgnoreQuals_VersusSemiGlobalAffine_WP112h_Tests
     {
         var rng = new Random(11205);
         string Rand(int n) => new([.. Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)])]);
-        var plain = new SequenceAssembler.ReadPlacementOptions { ScoreMin = new SequenceAssembler.BowtieFunction('C', -100000, 0), IgnoreQualities = true };
-        var withQuals = new SequenceAssembler.ReadPlacementOptions { ScoreMin = new SequenceAssembler.BowtieFunction('C', -100000, 0) };
+        var plain = new SequenceAssembler.ReadPlacementOptions { ScoreMin = new SequenceAssembler.BowtieFunction('C', -100000, 0), IgnoreQualities = true, ExhaustiveSearch = true };
+        var withQuals = new SequenceAssembler.ReadPlacementOptions { ScoreMin = new SequenceAssembler.BowtieFunction('C', -100000, 0), ExhaustiveSearch = true };
         int total = 0, equal = 0, higher = 0, higherWithBarrierGap = 0, withoutBarrierGap = 0, qualityRaisesScore = 0;
         for (int t = 0; t < 1200; t++)
         {
@@ -102,8 +105,8 @@ public class BowtieDp_IgnoreQuals_VersusSemiGlobalAffine_WP112h_Tests
         const string reference = "GATTACAGGCTAACGTTCAGGATCCATGCA";
         string read = "GATTACAGGCTTACGTTCAGGATCC"; // one substitution at read index 11
         string lowQuality = string.Concat(new string('I', 11), "#", new string('I', read.Length - 12));
-        var honouring = SequenceAssembler.AlignRead(reference, read, SequenceAssembler.ReadPlacementOptions.EndToEnd, false, quality: lowQuality);
-        var ignoring = SequenceAssembler.AlignRead(reference, read, new SequenceAssembler.ReadPlacementOptions { IgnoreQualities = true }, false, quality: lowQuality);
+        var honouring = SequenceAssembler.AlignRead(reference, read, SequenceAssembler.ReadPlacementOptions.EndToEnd with { ExhaustiveSearch = true }, false, quality: lowQuality);
+        var ignoring = SequenceAssembler.AlignRead(reference, read, new SequenceAssembler.ReadPlacementOptions { IgnoreQualities = true, ExhaustiveSearch = true }, false, quality: lowQuality);
         Assert.That(honouring!.Value.Score, Is.EqualTo(-2));
         Assert.That(ignoring!.Value.Score, Is.EqualTo(-6));
         Assert.That(SequenceAligner.SemiGlobalAlignAffine(read, reference, BowtieLike, EndGaps.Fitting).Score, Is.EqualTo(ignoring.Value.Score));

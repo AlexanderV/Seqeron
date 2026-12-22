@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.ClusterSplitReads",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L495",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L510",
   "description": "Cluster split reads into breakpoint candidates.",
   "inputSchema": {
     "type": "object",

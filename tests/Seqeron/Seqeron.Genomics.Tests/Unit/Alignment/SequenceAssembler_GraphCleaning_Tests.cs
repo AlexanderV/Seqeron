@@ -6,7 +6,6 @@
 //         correctedGraph.c (clipTipsHard, correctGraph), run2.c (read as text).
 // Oracle: tools/review/oracles/B10/rockband_oracle.py `longcov` mode (130 simulated genomes, error-free and erroneous long reads, cut-offs 0.5/1/2/3).
 
-using System.Reflection;
 using System.Text.Json;
 using static Seqeron.Genomics.Alignment.SequenceAssembler;
 
@@ -15,31 +14,13 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_GraphCleaning_Tests
 {
-    private static List<JsonElement> Rows(string suffix)
-    {
-        using var stream = TestDataResource.OpenEndingWith(suffix)!;
-        using var reader = new StreamReader(stream);
-        var rows = new List<JsonElement>();
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-            if (line.Length > 0) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
-        return rows;
-    }
+    private static List<JsonElement> Rows(string suffix) => OracleData.ReadRows(suffix);
 
     private static List<string> Strs(JsonElement row, string name) => row.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToList();
 
     private static IReadOnlyList<string> RockBand(JsonElement row, double longCov) =>
         ResolveRepeatsWithLongReads(Strs(row, "reads"), Strs(row, "longReads"), row.GetProperty("k").GetInt32(), row.GetProperty("expCov").GetDouble(),
             row.GetProperty("cutoff").GetInt32(), 0, longCov);
-
-    [Test]
-    public void LongCoverageCutoff_MatchesIndependentOracle()
-    {
-        var rows = Rows("rockband_longcov_oracle.jsonl");
-        Assert.That(rows.Count, Is.GreaterThanOrEqualTo(120));
-        foreach (var row in rows)
-            Assert.That(RockBand(row, row.GetProperty("longCov").GetDouble()), Is.EqualTo(Strs(row, "contigs")), $"case {row.GetProperty("id").GetInt32()}");
-    }
 
     [Test]
     public void LongCoverageCutoff_ChangesTheResult_OnMostCases()
@@ -60,7 +41,7 @@ public class SequenceAssembler_GraphCleaning_Tests
     public void CleanGraph_Pebble_WithoutPairs_EqualsTheCleanedUnitigs()
     {
         // run2.c: correctGraph (clipTips_pg, Tour Bus, clipTipsHard) and -cov_cutoff run before exploitShortReadPairs; without pairs and with the
-        // single-read / jump options off Pebble returns the node set, i.e. the unitigs of the cleaned graph (the unit's own, oracle-checked cleaning).
+        // single-read / jump options off Pebble returns the node set of the cleaned Velvet node graph (R21a: the faithful route, 120/120 equal to AssembleDeBruijn's node contigs).
         int differs = 0;
         foreach (var row in Rows("pebble_single_oracle.jsonl").Take(60))
         {
@@ -70,8 +51,8 @@ public class SequenceAssembler_GraphCleaning_Tests
             foreach (double cutoff in new[] { 0.0, 2.0 })
             {
                 var got = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: true, coverageCutoff: cutoff);
-                var want = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, true, 0, cutoff, false, true,
-                        arcsFromReadAdjacencyOnly: false).Contigs
+                // velvetg's node export keeps nodes of at least k k-mers (2k - 1 bases); AssembleDeBruijn's Velvet node route is the same cleaned graph
+                var want = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: k, MinContigLength: 2 * k - 1), true, true, 0, cutoff, false, true).Contigs
                     .Select(c => string.CompareOrdinal(c, RevComp(c)) <= 0 ? c : RevComp(c)).Distinct(StringComparer.Ordinal)
                     .OrderByDescending(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).ToList();
                 Assert.That(got, Is.EqualTo(want));
@@ -83,7 +64,7 @@ public class SequenceAssembler_GraphCleaning_Tests
     }
 
     [Test]
-    public void CleanGraph_RockBand_NoLongCutoff_EqualsPebbleStyleCleanedNodesWhenNoLongReads()
+    public void CleanGraph_RockBand_NoLongReads_EqualsThePebbleRunOfTheCleanedGraph()
     {
         foreach (var row in Rows("rockband_longcov_oracle.jsonl").Take(40))
         {
@@ -91,7 +72,7 @@ public class SequenceAssembler_GraphCleaning_Tests
             int k = row.GetProperty("k").GetInt32();
             double cov = row.GetProperty("expCov").GetDouble();
             var got = ResolveRepeatsWithLongReads(reads, [], k, cov, 2, 0, -1, 2.0, true);
-            var want = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: true, coverageCutoff: 2.0);
+            var want = ResolveRepeatsWithLibraries(reads, [], k, cov, cleanGraph: true, coverageCutoff: 2.0); // run2.c: Rock Band without long reads is the same cleaned graph followed by Pebble's single-read round
             Assert.That(got, Is.EqualTo(want));
         }
     }

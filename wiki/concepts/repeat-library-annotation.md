@@ -1,0 +1,24 @@
+---
+type: concept
+title: "Repeat library annotation (user-supplied Dfam / RepeatMasker library)"
+tags: [annotation, algorithm, repeats]
+mcp_tools:
+  - annotate_repeats_with_library
+sources:
+  - docs/algorithms/Annotation/Repeat_Library_Annotation.md
+  - docs/Evidence/ANNOT-REPEATLIB-001-Evidence.md
+  - tests/TestSpecs/ANNOT-REPEATLIB-001.md
+  - docs/Validation/review-2026-09/B11.md
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
+created: 2026-12-21
+updated: 2026-12-21
+---
+
+# Repeat library annotation (user-supplied Dfam / RepeatMasker library)
+
+`RepeatLibrary.Load(path)` reads a locally downloaded `Dfam-RepeatMasker.lib` (`>name#Class/Family @species [S:..]`) or Dfam EMBL file (`ID/NM/AC/KW/OS/SQ`), optionally gzip; `RepeatLibraryAnnotator.AnnotateRepeats` scans a DNA sequence against every consensus on both strands (k-mer seeds -> canonical affine-gap Smith-Waterman-Gotoh -> cross_match `-masklevel` overlap resolution) and returns family, class, start, end, strand, score, percent identity and consensus coordinates. MCP: `annotate_repeats_with_library`.
+
+- **Dfam is not embedded** (owner decision 2026-12-21): CC0 1.0 but 16 MB to 4.5 GB; the caller passes the path, nothing is downloaded by library code.
+- Defaults follow RepeatMasker's general search recipe (match 9, mismatch -12, gap -25 - 5k, cutoff 225, band 14, masklevel 80) without its GC-dependent matrices: a documented analogue, **not** RepeatMasker (not installable here, equivalence not claimed).
+- Measured (full 26,292-consensus library): planted benchmark precision 99.5 %, recall 73-76/90 vs blastn 83/90 and Smith-Waterman-detectable 89/90 (misses at 25-30 % divergence), 1-bp median boundary error; 100 kb BRCA1 locus vs Ensembl soft-mask: precision 99.0 %, recall 82.8 % (blastn 97.9 % / 85.7 %).
+- Related: [[repetitive-element-detection]] (tandem / inverted repeats, `ClassifyRepeat`).

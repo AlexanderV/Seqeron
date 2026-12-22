@@ -37,6 +37,7 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 | `cutadaptAdapters` | string[] | No | cutadapt option strings, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC = [name=]ADAPTER[;e=..;o=..;indels\|noindels;anywhere;rightmost;required\|optional], ADAPTER1...ADAPTER2 = linked adapter, X{n} repeats, 'file:NAME', '^file:NAME', 'file$:NAME'); appended after 'adapters'. |
 | `adapterFiles` | object[] | No | FASTA texts for the 'file:' notation: {path, content} where path is the NAME used after 'file:' (no file system access). |
 | `revcomp` | boolean | No | cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true). (default: false) |
+| `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true = the real tool: an adapter whose required k-mers do not occur in the read is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter or a 5' insertion shifting the second chunk out of its window). false = plain aligner. |
 
 ## Output Schema
 

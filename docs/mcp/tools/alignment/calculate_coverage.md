@@ -18,7 +18,7 @@ Align each read to the reference and return per-base coverage depth (samtools de
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3145](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3145)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254)
 
 ## Input Schema
 
@@ -28,12 +28,12 @@ Align each read to the reference and return per-base coverage depth (samtools de
 | `reads` | array<string> | Yes | Reads to map onto reference. |
 | `minOverlap` | integer | No | Minimum matching bases required to map a read (≥ 1). With a gapped placementMode 1 imposes nothing beyond the score floor. (default: 20) |
 | `includeReverseComplement` | boolean | No | Also align each read's reverse complement (both strands, as Bowtie 2/BWA do by default). Default true; false = forward strand only (Bowtie 2 --norc). (default: true) |
-| `excludeMultiMapped` | boolean | No | Skip multi-mapped reads whose best score is reached at more than one locus (Bowtie 2 MAPQ ≤ 1; samtools depth -Q 2). Default false (counted once at the leftmost locus). (default: false) |
+| `excludeMultiMapped` | boolean | No | Skip multi-mapped reads whose best score is reached at more than one locus (Bowtie 2 MAPQ ≤ 1; samtools depth -Q 2). Default false (counted once: at the leftmost locus in the exhaustive model, at a locus drawn like Bowtie 2 in the default model). (default: false) |
 | `minMapq` | integer | No | Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h) of a counted read = samtools depth -Q (MAPQ >= INT). Default 0 = no filter; 2 also drops equal-best multi-mappers (and low-score unique reads with MAPQ 0/1). (default: 0) |
 | `qualities` | array<string> | No | Optional per-read FASTQ quality strings (same count and lengths as reads), decoded by the Core QualitySequence; they set the Bowtie 2 mismatch penalty for minMapq and feed minBaseQuality. |
 | `minBaseQuality` | integer | No | Minimum Phred base quality of a counted base = samtools depth -q (bases with quality < q are skipped). Default 0 = no filter; requires qualities. (default: 0) |
 | `phredOffset` | integer | No | ASCII offset of qualities: 33 (Sanger/Illumina 1.8+, default) or 64; any value in [33, 126]. (default: 33) |
-| `placementMode` | string | No | Placement model: 'end-to-end' (default; Bowtie 2 --end-to-end with gaps, --rdg 5,3 --rfg 5,3), 'ungapped' (end-to-end without gaps, minimum-Hamming position) or 'local' (Bowtie 2 --local, soft clipping). |
+| `placementMode` | string | No | Placement model: 'end-to-end' (default; Bowtie 2 --end-to-end with gaps, --rdg 5,3 --rfg 5,3, heuristic search), 'ungapped' (end-to-end without gaps, minimum-Hamming position), 'local' (Bowtie 2 --local, soft clipping), or the explicit exhaustive models 'exhaustive' / 'exhaustive-local' (best alignment inside the pigeonhole windows, the default before R21b). |
 | `readGapOpen` | integer | No | Gapped modes: --rdg constant, read gap (deletion) open penalty (default 5; a gap of n columns costs open + n·extend). |
 | `readGapExtend` | integer | No | Gapped modes: --rdg linear term per deleted reference base (default 3). |
 | `refGapOpen` | integer | No | Gapped modes: --rfg constant, reference gap (insertion) open penalty (default 5). |
@@ -167,5 +167,5 @@ Read `ACGTA` matches at positions 0 and 4 and is counted once at the leftmost (0
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3145](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3145)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

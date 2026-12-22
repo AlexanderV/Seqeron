@@ -1,0 +1,20 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.91 0.98 0.96
+# command reads --text dna_100m.txt --reads 20000 --reps 5
+# host cores 4; runtime 10.0.14; server GC False; load 0.91
+# index of dna_100m.txt: 100000000 symbols built in 13.4 s; RssAnon 1029 MB
+# navigation pack built in 1.7 s; RssAnon 1442 MB; backing mem
+R	M7-1e8-mem	(a) production MEM (minLength 19) reads/s/thread	6535.39	reads/s	[5500.3..7441.4]
+R	M7-1e8-mem	(b) production anchors reads/s/thread	14079.9	reads/s	
+R	M7-1e8-mem	(c) locus walk + SMEM rule reads/s/thread	16361.6	reads/s	[16058..22196]
+R	M7-1e8-mem	(d) link walk + SMEM rule reads/s/thread	7209.84	reads/s	
+R	M7-1e8-mem	(c)/(a)	2.50354	ratio	speed of the SMEM rule over production MEM
+R	M7-1e8-mem	MEMs per read (a)	1.9435	count	
+R	M7-1e8-mem	anchors per read (b)	1.91165	count	
+R	M7-1e8-mem	SMEMs per read (c) / (d)	1.91 / 1.91	count	occurrences per read 1.91
+R	M7-1e8-mem	(a) reads/s at 4 threads (all)	19941.6	reads/s	[18746..20148]
+R	M7-1e8-mem	(c) reads/s at 4 threads (all)	60274	reads/s	[54909..61758]
+R	M7-1e8-mem	RssAnon at the end	1572.86	MB	
+# exit code 0
+# load average after the job 1.21 1.03 0.98
+# done

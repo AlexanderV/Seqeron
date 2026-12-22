@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.PredictIntrons",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1162",
-  "description": "Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore sets the minimum U12 donor and U12 branch-site score for a U12 call.",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1124",
+  "description": "Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2; U12 = AT-AC or GT-AG whose U12-vs-U2 donor log-odds exceed 7 bits and branch-site log-odds exceed 0.75 bits, data-derived defaults) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore (0-1, posterior scale 2^b/(1+2^b)) replaces both thresholds; u12MinDonorBits / u12MinBranchBits set them in bits.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,7 +14,11 @@
       "minIntronLength": { "type": "integer", "description": "Minimum intron length (nt)", "default": 60 },
       "maxIntronLength": { "type": "integer", "description": "Maximum intron length (nt)", "default": 100000 },
       "minScore": { "type": "number", "description": "Minimum combined score", "default": 0.5 },
-      "u12MinSiteScore": { "type": "number", "description": "Minimum U12 donor and U12 branch-site score (0-1) for a U12 call", "default": 0.75 }
+      "u12MinSiteScore": { "type": "number", "description": "Legacy 0-1 cut-off on the U12 site score 2^b/(1+2^b): both log-odds must exceed log2(p/(1-p)) bits; replaces the data-derived thresholds; omitted = data-derived (donor > 7 bits, branch > 0.75 bits)" },
+      "u12MinDonorBits": { "type": "number", "description": "Minimum U12-vs-U2 donor log-odds (bits, exclusive); overrides the donor part of the thresholds" },
+      "u12MinBranchBits": { "type": "number", "description": "Minimum U12-vs-U2 branch-site log-odds (bits, exclusive); overrides the branch part of the thresholds" },
+      "u12RequireCompatibleTermini": { "type": "boolean", "description": "Only AU-AC and GU-AG introns can be typed U12 (Dietrich et al. 1997); false also accepts AU-AG / GU-AC", "default": true },
+      "u12Preset": { "type": "string", "enum": ["balanced", "strict"], "description": "U12 typing preset: balanced (default; donor > 7 / branch > 0.75 bits, sensitivity 94%) or strict (donor > 9 / branch > 6 bits, sensitivity 78.9%, fewer U12-like decoys); explicit u12Min* values override it" }
     },
     "required": ["sequence"]
   },

@@ -22,8 +22,7 @@ public partial class OligoThermodynamicsTools
         [Description("Maximum probes to return (default 10).")] int max_probes = 10,
         [Description("THAL_MAX_ALIGN of the ntthal thermodynamic self-structure screen: longest A/C/G/T probe (nt) screened by ntthal self-dimer / 3' self-dimer / hairpin Tm (ProbeParameters.ThermodynamicScreenMaxLength; null = the parameters' value, default 60 = Primer3). Opt-in 61..10000 screens longer probes with the unchanged ntthal recursions (= thal.c compiled with -DTHAL_MAX_ALIGN); cost grows as n^2 per probe.")] int? thermodynamic_screen_max_length = null)
     {
-        if (string.IsNullOrEmpty(target_sequence))
-            throw new System.ArgumentException("Target sequence cannot be null or empty.", nameof(target_sequence));
+        RequireNotEmpty(target_sequence, nameof(target_sequence), "Target sequence");
         if (max_probes <= 0)
             throw new System.ArgumentException("Maximum probes must be positive.", nameof(max_probes));
 
@@ -40,8 +39,7 @@ public partial class OligoThermodynamicsTools
         [Description("Optional probe-design parameters (Tm/GC bounds etc.).")] ThermodynamicProbeDesigner.ProbeParameters? parameters = null,
         [Description("THAL_MAX_ALIGN of the ntthal thermodynamic self-structure screen: longest A/C/G/T probe (nt) screened by ntthal self-dimer / 3' self-dimer / hairpin Tm (ProbeParameters.ThermodynamicScreenMaxLength; null = the parameters' value, default 60 = Primer3). Opt-in 61..10000 screens longer probes with the unchanged ntthal recursions (= thal.c compiled with -DTHAL_MAX_ALIGN); cost grows as n^2 per probe.")] int? thermodynamic_screen_max_length = null)
     {
-        if (string.IsNullOrEmpty(target_sequence))
-            throw new System.ArgumentException("Target sequence cannot be null or empty.", nameof(target_sequence));
+        RequireNotEmpty(target_sequence, nameof(target_sequence), "Target sequence");
         if (probe_length <= 0)
             throw new System.ArgumentException("Probe length must be positive.", nameof(probe_length));
         if (overlap < 0 || overlap >= probe_length)
@@ -61,8 +59,7 @@ public partial class OligoThermodynamicsTools
         [Description("Maximum probes to return (default 5).")] int max_probes = 5,
         [Description("THAL_MAX_ALIGN of the ntthal thermodynamic self-structure screen: longest A/C/G/T probe (nt) screened by ntthal self-dimer / 3' self-dimer / hairpin Tm (ProbeParameters.ThermodynamicScreenMaxLength; null = the parameters' value, default 60 = Primer3). Opt-in 61..10000 screens longer probes with the unchanged ntthal recursions (= thal.c compiled with -DTHAL_MAX_ALIGN); cost grows as n^2 per probe.")] int? thermodynamic_screen_max_length = null)
     {
-        if (string.IsNullOrEmpty(mrna_sequence))
-            throw new System.ArgumentException("mRNA sequence cannot be null or empty.", nameof(mrna_sequence));
+        RequireNotEmpty(mrna_sequence, nameof(mrna_sequence), "mRNA sequence");
         if (max_probes <= 0)
             throw new System.ArgumentException("Maximum probes must be positive.", nameof(max_probes));
 
@@ -79,8 +76,7 @@ public partial class OligoThermodynamicsTools
         [Description("Optional detection (annealing) temperature in °C for the Tyagi & Kramer 7–10 °C rules.")] double? detection_temperature = null,
         [Description("THAL_MAX_ALIGN of the ntthal stem-loop (hairpin) Tm: longest beacon (nt) that gets it (default 60 = Primer3; opt-in 61..10000 = thal.c compiled with -DTHAL_MAX_ALIGN, for beacons longer than 60 nt).")] int max_align_length = ThermodynamicPrimerDesigner.NtthalMaxAlignLength)
     {
-        if (string.IsNullOrEmpty(target_sequence))
-            throw new System.ArgumentException("Target sequence cannot be null or empty.", nameof(target_sequence));
+        RequireNotEmpty(target_sequence, nameof(target_sequence), "Target sequence");
         if (probe_length <= 0)
             throw new System.ArgumentException("Probe (loop) length must be positive.", nameof(probe_length));
         if (stem_length <= 0)
@@ -229,8 +225,7 @@ public partial class OligoThermodynamicsTools
         [Description("PRIMER_WT_MASK_FAILURE_RATE: per-primer penalty weight of the predicted failure rate (default 0; effective only with mask_template).")] double? wt_mask_failure_rate = null,
         [Description("PRIMER_LOWERCASE_MASKING: reject primers and internal oligos whose 3'-terminal template base is lower case (a/c/g/t of the template as given; lower case elsewhere in an oligo is accepted). Default false; mask_template implies it.")] bool? lowercase_masking = null)
     {
-        if (string.IsNullOrEmpty(template))
-            throw new System.ArgumentException("Template cannot be null or empty.", nameof(template));
+        RequireNotEmpty(template, nameof(template), "Template");
         if (target_start < 0)
             throw new System.ArgumentException("Target start must be non-negative.", nameof(target_start));
         if (target_end >= template.Length)
@@ -352,8 +347,7 @@ public partial class OligoThermodynamicsTools
         [Description("PRIMER_WT_BOUND_GT: penalty weight of the fraction bound above opt_bound (default 0; only with annealing_temp > 0).")] double? wt_bound_gt = null,
         [Description("PRIMER_WT_BOUND_LT: penalty weight of the fraction bound below opt_bound (default 0; only with annealing_temp > 0).")] double? wt_bound_lt = null)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         parameters = ApplyPrimerConditions(parameters, salt_monovalent, salt_divalent, dntp_conc, dna_conc,
             opt_gc_percent, wt_gc_percent_gt, wt_gc_percent_lt);
@@ -369,8 +363,7 @@ public partial class OligoThermodynamicsTools
         [Description("True for forward-strand candidates, false for reverse-complement candidates.")] bool forward = true,
         [Description("Optional primer design parameters.")] PrimerParameters? parameters = null)
     {
-        if (string.IsNullOrEmpty(template))
-            throw new System.ArgumentException("Template cannot be null or empty.", nameof(template));
+        RequireNotEmpty(template, nameof(template), "Template");
         if (region_start < 0)
             throw new System.ArgumentException("Region start must be non-negative.", nameof(region_start));
         if (region_end > template.Length)
@@ -427,8 +420,7 @@ public partial class OligoThermodynamicsTools
         [Description("PRIMER_INTERNAL_WT_BOUND_GT: penalty weight of the fraction bound above opt_bound (default 0).")] double wt_bound_gt = 0.0,
         [Description("PRIMER_INTERNAL_WT_BOUND_LT: penalty weight of the fraction bound below opt_bound (default 0). As in Primer3 the internal-oligo bound terms are not gated by annealing_temp: without it the bound is OLIGOTM_ERROR -999999.9999, so wt_bound_lt adds wt_bound_lt x (opt_bound + 999999.9999).")] double wt_bound_lt = 0.0)
     {
-        if (string.IsNullOrEmpty(template))
-            throw new System.ArgumentException("Template sequence cannot be null or empty.", nameof(template));
+        RequireNotEmpty(template, nameof(template), "Template sequence");
         if (num_return < 1)
             throw new System.ArgumentException("num_return must be at least 1 (Primer3: PRIMER_NUM_RETURN < 1).", nameof(num_return));
         if (min_size < 1 || max_size < min_size || max_size > 36)
@@ -467,8 +459,7 @@ public partial class OligoThermodynamicsTools
     public static OligoAnalysisResult analyze_oligo(
         [Description("Oligonucleotide sequence (non-empty; A/C/G/T/U, case-insensitive).")] string sequence)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         var (tm, gc, mw, eps) = ThermodynamicProbeDesigner.AnalyzeOligo(sequence);
         return new OligoAnalysisResult(double.IsNaN(tm) ? null : tm, gc, mw, eps);
@@ -618,10 +609,8 @@ public partial class OligoThermodynamicsTools
         [Description("Second primer sequence (5'->3').")] string primer2,
         [Description("Minimum 3'-end complementarity score to flag a dimer (default 4).")] int min_complementarity = 4)
     {
-        if (string.IsNullOrEmpty(primer1))
-            throw new System.ArgumentException("First primer cannot be null or empty.", nameof(primer1));
-        if (string.IsNullOrEmpty(primer2))
-            throw new System.ArgumentException("Second primer cannot be null or empty.", nameof(primer2));
+        RequireNotEmpty(primer1, nameof(primer1), "First primer");
+        RequireNotEmpty(primer2, nameof(primer2), "Second primer");
 
         double score = PrimerDesigner.CalculatePrimerDimerEndComplementarity(primer1, primer2);
         return new PrimerDimerResult(

@@ -321,7 +321,8 @@ public class SequenceAssemblerTests
         string reference = "ACGTACGTACGT";
         var reads = new List<string> { "ACGTACGT", "CGTACGTA" };
 
-        var coverage = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
+        // R21b: both reads tie between loci 0 and 4 (ACGTACGT) / 1 and 5; the leftmost rule is the explicit exhaustive model, the default Bowtie 2 model draws.
+        var coverage = SequenceAssembler.CalculateCoverage(reference, reads, 5, true, placement: SequenceAssembler.ReadPlacementOptions.Exhaustive);
 
         Assert.That(coverage.Length, Is.EqualTo(reference.Length));
         // Leftmost placement per read (read1 ACGTACGT at 0..7, read2 CGTACGTA at 1..8): hand-derived depth.

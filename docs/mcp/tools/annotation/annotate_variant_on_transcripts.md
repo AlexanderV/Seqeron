@@ -29,7 +29,7 @@ If no transcript is relevant, a single `IntergenicVariant` / `Modifier` annotati
 
 ## Core Documentation Reference
 
-- Source: [VariantAnnotator.cs#L266](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L266)
+- Source: [VariantAnnotator.cs#L262](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L262)
 
 ## Input Schema
 

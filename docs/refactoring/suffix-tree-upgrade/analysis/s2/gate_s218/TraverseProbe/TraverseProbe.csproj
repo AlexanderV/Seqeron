@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    TraverseProbe (work package S2.18): opens a SESA container with the public SuffixIndexFactory.OpenIndex and walks the whole tree once, in one of four ways, with a counting visitor that also hashes the events:
+      open   opens the container and ends (the baseline of memory: the process that has opened it and walked nothing)
+      t32    EsaSuffixTree.Traverse(ISuffixTreeVisitor)   the 32-bit traversal (refused by name above 2^31 symbols)
+      t64    EsaSuffixTree.TraverseLong(ISuffixTreeLongVisitor)   the 64-bit traversal (absent in the head: build with -p:NoT64=1 for the arm A)
+      walk   the walk by GetChildren of the contract, a stack of the pending siblings (the independent oracle)
+    One process per figure. Outside src/ and apps/, not part of Seqeron.sln. Built twice for the A/B of the package, against two checkouts:
+      dotnet publish TraverseProbe.csproj -c Release -o <dir> -p:UseAppHost=false -p:EsaProject=<path of SuffixTree.Esa.csproj of the checkout> [-p:NoT64=1]
+    (the property EsaProject defaults to the project of the checkout that holds this file). The published program is the same code for both arms: only what it is built against differs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>TraverseProbe</AssemblyName>
+    <RootNamespace>SuffixTree.Esa.Gate218</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Optimize>true</Optimize>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <IsPackable>false</IsPackable>
+    <EsaProject Condition="'$(EsaProject)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\..\..\src\SuffixTree\Algorithms\SuffixTree.Esa\SuffixTree.Esa.csproj</EsaProject>
+    <DefineConstants Condition="'$(NoT64)' == '1'">$(DefineConstants);NO_T64</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(EsaProject)" />
+  </ItemGroup>
+
+</Project>

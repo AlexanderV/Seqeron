@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The engine step of the S2 hand-off package (work package S2.16, analysis/s1b-handoff/s2.sh step `engine`): the PRODUCTION engine (the public SuffixIndexFactory.OpenIndex, the long surface) answers count, exists, locate with
+    paging, Traverse, LongestRepeatedSubstring and the navigation members over a container of any size that the reader holds, and every answer is compared with an oracle that does not use the index: one rolling-hash pass over
+    the text (the source file of the S1 oracle, HandoffOracle.cs of the Bench, is LINKED below, not copied), a binary search over the suffix array that the program reads itself from the container with pread, and direct
+    comparisons of suffixes in the text. Outside src/ and apps/, not part of Seqeron.sln. It is published by the Dockerfile of the package next to the Bench and the verifier:
+      dotnet publish EngineGate.csproj -c Release -o <dir> -p:UseAppHost=false
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>EngineGate</AssemblyName>
+    <RootNamespace>SuffixTree.Esa.Bench.Links</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Optimize>true</Optimize>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\..\src\SuffixTree\Algorithms\SuffixTree.Esa\SuffixTree.Esa.csproj" />
+    <Compile Include="..\..\..\..\..\..\apps\SuffixTree.Esa.Bench\Links\HandoffOracle.cs" Link="HandoffOracle.cs" />
+  </ItemGroup>
+
+</Project>

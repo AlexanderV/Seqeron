@@ -757,7 +757,7 @@ public static class DisorderPredictor
 
         // 1) Per-residue raw features over mirrored 7-residue windows (states.py:tokenize).
         int n = FlavorWindowHalfWidth < length ? FlavorWindowHalfWidth : length - 1;
-        string padded = Reverse(seq.Substring(1, n)) + seq + Reverse(seq.Substring(length - n - 1, n));
+        string padded = SequenceExtensions.ReverseSequence(seq.Substring(1, n)) + seq + SequenceExtensions.ReverseSequence(seq.Substring(length - n - 1, n));
         var raw = new char[length];
         for (int i = 0; i < length; i++)
             raw[i] = FlavorCode(ClassifyFlavorWindow(padded.AsSpan(i, 2 * n + 1), lcMask[i]));
@@ -789,13 +789,6 @@ public static class DisorderPredictor
         }
 
         return result.OrderBy(r => r.Start).ToList();
-    }
-
-    private static string Reverse(string s)
-    {
-        var a = s.ToCharArray();
-        Array.Reverse(a);
-        return new string(a);
     }
 
     /// <summary>

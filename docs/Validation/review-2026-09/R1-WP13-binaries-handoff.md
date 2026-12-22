@@ -1,5 +1,7 @@
 # R1-WP13 hand-off: parity runs against the real TRF 4.10 and MUMmer 4 `mgaps` binaries (A12-7)
 
+**Status (R16-WP1):** section 1 (`mgaps`) is superseded: apt `mummer` 3.23 provides a real `mgaps` that the review runs directly (B10.md F903, A23-3); the TRF part ran against the apt build TRF 4.09.1 (F900, 432/432 rows). Still container-only: TRF 4.10 (apt has 4.09.1). The text below is kept as written for the commands.
+
 **For:** a human in an environment where building and running a downloaded C/C++ tool is allowed.
 **Why a hand-off:** the review sandbox refused to build the cloned TRF and MUMmer sources (twice: B10 U3 for TRF, U4 for `mgaps`),
 and the instructions for this WP forbid retrying or working around that. Until this package is executed, TRF and `mgaps` parity of

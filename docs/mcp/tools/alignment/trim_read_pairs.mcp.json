@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "trim_read_pairs",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.RunCutadaptPipeline",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L107",
+  "description": "The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), demultiplexing and the side outputs. Validated against cutadapt 4.4: 201 runs, >= 500 read pairs per feature, 0 differences.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads1": {
+        "type": "array",
+        "description": "Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true), each {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "reads2": {
+        "type": "array",
+        "description": "Reads of read 2, same count and order as reads1; omit for single-end (or interleaved) input.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "interleaved": {
+        "type": "boolean",
+        "description": "cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records.",
+        "default": false
+      },
+      "adapters1": {
+        "type": "array",
+        "description": "Read 1 adapters as cutadapt options, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC notation as in trim_adapters).",
+        "items": {
+          "type": "string"
+        }
+      },
+      "adapters2": {
+        "type": "array",
+        "description": "Read 2 adapters as cutadapt options, each '-A SPEC', '-G SPEC' or '-B SPEC'.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "adapterFiles": {
+        "type": "array",
+        "description": "FASTA texts for the 'file:' notation: {path, content}.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "errorRate": {
+        "type": "number",
+        "description": "Maximum error rate (cutadapt -e, default 0.1).",
+        "default": 0.1
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "Minimum overlap (cutadapt -O, default 3).",
+        "default": 3
+      },
+      "times": {
+        "type": "integer",
+        "description": "Adapter removal rounds per read (--times, default 1).",
+        "default": 1
+      },
+      "indels": {
+        "type": "boolean",
+        "description": "Allow indels (default true; false = --no-indels).",
+        "default": true
+      },
+      "adapterWildcards": {
+        "type": "boolean",
+        "description": "Interpret IUPAC codes in adapters (default true; false = -N).",
+        "default": true
+      },
+      "readWildcards": {
+        "type": "boolean",
+        "description": "Interpret IUPAC codes in reads (--match-read-wildcards).",
+        "default": false
+      },
+      "action": {
+        "type": "string",
+        "description": "cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase' or 'none'."
+      },
+      "kmerHeuristic": {
+        "type": "boolean",
+        "description": "cutadapt's k-mer pre-filter (default true).",
+        "default": true
+      },
+      "pairAdapters": {
+        "type": "boolean",
+        "description": "cutadapt --pair-adapters (paired input, equal numbers of read 1 and read 2 adapters, times = 1).",
+        "default": false
+      },
+      "cut1": {
+        "type": "array",
+        "description": "cutadapt -u values for read 1 (at most two, not both on the same end): positive = from the start, negative = from the end.",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "cut2": {
+        "type": "array",
+        "description": "cutadapt -U values for read 2.",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "nextSeqTrim": {
+        "type": "integer",
+        "description": "cutadapt --nextseq-trim cutoff (both reads)."
+      },
+      "qualityCutoff1": {
+        "type": "string",
+        "description": "cutadapt -q for read 1: 'BACK' or 'FRONT,BACK'."
+      },
+      "qualityCutoff2": {
+        "type": "string",
+        "description": "cutadapt -Q for read 2 (default: the same as -q)."
+      },
+      "qualityBase": {
+        "type": "integer",
+        "description": "cutadapt --quality-base (default 33).",
+        "default": 33
+      },
+      "length": {
+        "type": "integer",
+        "description": "cutadapt -l: keep the first N bases of every read (negative: the last |N|)."
+      },
+      "trimN": {
+        "type": "boolean",
+        "description": "cutadapt --trim-n: remove flanking N.",
+        "default": false
+      },
+      "minLength": {
+        "type": "string",
+        "description": "cutadapt -m: minimum length, 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty)."
+      },
+      "maxLength": {
+        "type": "string",
+        "description": "cutadapt -M: maximum length, same notation as minLength."
+      },
+      "maxN": {
+        "type": "number",
+        "description": "cutadapt --max-n: a value < 1 is a fraction of the read length, otherwise a count."
+      },
+      "maxExpectedErrors": {
+        "type": "number",
+        "description": "cutadapt --max-ee: maximum expected errors."
+      },
+      "discardTrimmed": {
+        "type": "boolean",
+        "description": "cutadapt --discard-trimmed.",
+        "default": false
+      },
+      "discardUntrimmed": {
+        "type": "boolean",
+        "description": "cutadapt --discard-untrimmed.",
+        "default": false
+      },
+      "pairFilter": {
+        "type": "string",
+        "description": "cutadapt --pair-filter: 'any' (default), 'both' or 'first'."
+      }
+    },
+    "required": [
+      "reads1"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "reads1": {
+        "type": "array",
+        "description": "Surviving read 1 records {name, sequence, quality} (the interleaved output for interleaved input)."
+      },
+      "reads2": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "Surviving read 2 records (null for single-end or interleaved input)."
+      },
+      "counts": {
+        "type": "object",
+        "description": "input, output, withAdapter1, withAdapter2, tooShort, tooLong, tooManyN, tooManyExpectedErrors, discardedTrimmed, discardedUntrimmed (pairs for paired input)."
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.ScoreTargetScanConservation",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L612",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L599",
   "description": "TargetScan 7.0 branch-length score, PCT and conservation call per site of a multi-species 3′UTR alignment.",
   "inputSchema": {
     "type": "object",
