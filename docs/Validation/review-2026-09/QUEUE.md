@@ -84,6 +84,7 @@ is simply recorded instead of chased.
   `## Leftovers` zero DOABLE). B09 task list: `B10-to-B09-requests.md` (the B09 session could not be messaged from the B10 session —
   forward it by hand).
 - B10 hand-off container for the real reference binaries: `tools/review/b10-binaries-handoff/`, runbook `B10-binaries-handoff.md`.
+- 2026-12-22: **B04-R4 added** to the `B04.md` worklist — the one B06 request still open against B04 (`SequenceComplexity.ShannonEntropyBits` / `KmerAnalyzer.ShannonEntropyBits`: one host for the ÷ ln 2 conversion, bit-identical; verified against the code that day), plus striking B04's outgoing B06 lines that B06 already did. The launch prompt is `tools/review/prompts/B04.md`.
 
 ## State (2026-12-03) — B10-B13 window closed at the owner's 09:00 (Kyiv); all four PAUSED, nothing running
 Window: the owner's word "Запусти B10–B13 до 9-ї ранку. А там доведи до логічної крапки і знову призупини" (session `session_01RvCz2EUn2rHYPaGoqfozS2`). The four sessions were resumed on 2026-12-02 evening, no new unit after 06:30 UTC, each stopped at a clean point. Served model per `get_session` (`last_served_model`): `claude-sonnet-5-5` for all four (the owner's switch, recorded as for B08). The 5-5 debt register below is unchanged.
