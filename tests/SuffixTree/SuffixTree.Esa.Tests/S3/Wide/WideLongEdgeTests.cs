@@ -110,7 +110,7 @@ public class WideLongEdgeLargeTests
     public void Mum()
     {
         var nav = new LongEdgeNavigator(M);
-        foreach (LongEdgeCase c in LongEdgeCase.All(M).Where(c => c.Name is "x-b-a^m-d" or "b-a^m-c"))
+        foreach (LongEdgeCase c in LongEdgeCase.All(M).Where(c => c.Name is "x-b-a^m-dd" or "b-a^m-c"))
         {
             foreach ((MumUniqueness u, List<WideMatch> expected) in new[] { (MumUniqueness.Reference, c.MumReference), (MumUniqueness.Both, c.MumBoth) })
             {
@@ -141,7 +141,7 @@ public class WideLongEdgeLargeTests
     public void Lcs()
     {
         var nav = new LongEdgeNavigator(M);
-        foreach (LongEdgeCase c in LongEdgeCase.All(M).Where(c => c.Name != "x-b-a^m-d"))
+        foreach (LongEdgeCase c in LongEdgeCase.All(M).Where(c => c.Name != "x-b-a^m-dd"))
         {
             long t = Environment.TickCount64;
             LcsSummary first = WideEngine.LcsFirst<EsaNode64, LongEdgeNavigator, LongEdgeQuery>(ref nav, c.Generated);

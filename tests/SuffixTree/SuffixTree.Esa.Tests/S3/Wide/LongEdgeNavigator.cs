@@ -128,12 +128,12 @@ internal readonly struct LongEdgeNavigator(long m) : IWideNavigator<EsaNode64>
     public long OccurrenceOf(EsaNode64 node) => node.Pos;
 }
 
-/// <summary>A query of the long-edge cells that is generated, so that it can be above 2^31 symbols: <c>lead</c> (0 or 1 symbols), <c>b</c>, <c>a^count</c>, <c>tail</c>.</summary>
-internal readonly struct LongEdgeQuery(char lead, long aCount, char tail) : IQuery
+/// <summary>A query of the long-edge cells that is generated, so that it can be above 2^31 symbols: <c>lead</c> (0 or 1 symbols), <c>b</c>, <c>a^count</c>, the symbols of <c>tail</c>.</summary>
+internal readonly struct LongEdgeQuery(char lead, long aCount, string tail) : IQuery
 {
     private int Lead => lead == '\0' ? 0 : 1;
 
-    public long Length => Lead + 1 + aCount + (tail == '\0' ? 0 : 1);
+    public long Length => Lead + 1 + aCount + tail.Length;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int At(long index)
@@ -145,7 +145,7 @@ internal readonly struct LongEdgeQuery(char lead, long aCount, char tail) : IQue
         }
 
         if (index == 0) return 'b';
-        return index <= aCount ? 'a' : tail;
+        return index <= aCount ? 'a' : tail[(int)(index - aCount - 1)];
     }
 
     public void Matched(long start, long occurrence, long length)
@@ -154,9 +154,9 @@ internal readonly struct LongEdgeQuery(char lead, long aCount, char tail) : IQue
 }
 
 /// <summary>One query of the long-edge cells with the answers in closed form (as functions of m), derived by hand and checked against the by-definition code and the real index at small m.</summary>
-internal sealed record LongEdgeCase(string Name, char Lead, long ACount, char Tail, long Min, List<WideMatch> Mem, List<WideMatch> MumReference, List<WideMatch> MumBoth, List<WideMatch> Anchors, long LcsLength, long LcsQuery, long LcsText)
+internal sealed record LongEdgeCase(string Name, char Lead, long ACount, string Tail, long Min, List<WideMatch> Mem, List<WideMatch> MumReference, List<WideMatch> MumBoth, List<WideMatch> Anchors, long LcsLength, long LcsQuery, long LcsText)
 {
-    internal string Query() => (Lead == '\0' ? string.Empty : Lead.ToString()) + "b" + new string('a', (int)ACount) + (Tail == '\0' ? string.Empty : Tail.ToString());
+    internal string Query() => (Lead == '\0' ? string.Empty : Lead.ToString()) + "b" + new string('a', (int)ACount) + Tail;
 
     internal LongEdgeQuery Generated => new(Lead, ACount, Tail);
 
@@ -167,25 +167,25 @@ internal sealed record LongEdgeCase(string Name, char Lead, long ACount, char Ta
     /// The query <c>x b a^(m-1) b</c> (m = 2^32 in the cell): the start 0 stops at the last symbol, the start 1 lands inside the long edge at the offset m, which a narrowing to 32 bits turns into 0, where the edge holds
     /// <c>b</c>, the symbol that the query goes on with: a match that is one symbol too long, which no query at m = 2^31 can show (the offset then wraps to a negative one, which reads no symbol, as the true offset does not match either).
     /// </summary>
-    internal static LongEdgeCase Offset(long m) => new("x-b-a^(m-1)-b", 'x', m - 1, 'b', m,
+    internal static LongEdgeCase Offset(long m) => new("x-b-a^(m-1)-b", 'x', m - 1, "b", m,
         [new WideMatch(0, 0, m + 1), new WideMatch(m + 4, 1, m)], [new WideMatch(0, 0, m + 1)], [new WideMatch(0, 0, m + 1)], [new WideMatch(0, 0, m + 1)], m + 1, 0, 0);
 
     internal static IEnumerable<LongEdgeCase> All(long m)
     {
         // x b a^m c: the text's own prefix; the whole query is one match, b a^m of the second occurrence is the other
-        yield return new LongEdgeCase("x-b-a^m-c", 'x', m, 'c', m + 1,
+        yield return new LongEdgeCase("x-b-a^m-c", 'x', m, "c", m + 1,
             [new WideMatch(0, 0, m + 3), new WideMatch(m + 4, 1, m + 1)], [new WideMatch(0, 0, m + 3)], [new WideMatch(0, 0, m + 3)], [new WideMatch(0, 0, m + 3)], m + 3, 0, 0);
         // y b a^m d: the second half of the text
-        yield return new LongEdgeCase("y-b-a^m-d", 'y', m, 'd', m + 1,
+        yield return new LongEdgeCase("y-b-a^m-d", 'y', m, "d", m + 1,
             [new WideMatch(m + 3, 0, m + 3), new WideMatch(1, 1, m + 1)], [new WideMatch(m + 3, 0, m + 3)], [new WideMatch(m + 3, 0, m + 3)], [new WideMatch(m + 3, 0, m + 3)], m + 3, 0, m + 3);
-        // x b a^m d: the start 0 stops at the d (the text has c), the start 1 goes on through the other child of the long edge: the rescan after the link skips the whole long edge and the depth that it carries is used by every later start
-        yield return new LongEdgeCase("x-b-a^m-d", 'x', m, 'd', m + 1,
+        // x b a^m d d: the start 0 stops at the d (the text has c), the start 1 goes on through the other child of the long edge: the rescan after the link skips the whole long edge, the depth that it carries is used by every later start, and the second d separates a locus on the edge of the leaf from a locus on its parent
+        yield return new LongEdgeCase("x-b-a^m-dd", 'x', m, "dd", m + 1,
             [new WideMatch(0, 0, m + 2), new WideMatch(m + 4, 1, m + 2)], [new WideMatch(0, 0, m + 2), new WideMatch(m + 4, 1, m + 2)], [new WideMatch(0, 0, m + 2), new WideMatch(m + 4, 1, m + 2)], [new WideMatch(0, 0, m + 2)], m + 2, 0, 0);
         // b a^m c: starts at the long edge itself (the locus is below it)
-        yield return new LongEdgeCase("b-a^m-c", '\0', m, 'c', m + 1,
+        yield return new LongEdgeCase("b-a^m-c", '\0', m, "c", m + 1,
             [new WideMatch(1, 0, m + 2), new WideMatch(m + 4, 0, m + 1)], [new WideMatch(1, 0, m + 2)], [new WideMatch(1, 0, m + 2)], [new WideMatch(1, 0, m + 2)], m + 2, 0, 1);
         // x b a^(m-1): the rescan after the link ends inside the long edge, with a remaining length of m
-        yield return new LongEdgeCase("x-b-a^(m-1)", 'x', m - 1, '\0', m,
+        yield return new LongEdgeCase("x-b-a^(m-1)", 'x', m - 1, string.Empty, m,
             [new WideMatch(0, 0, m + 1), new WideMatch(m + 4, 1, m)], [new WideMatch(0, 0, m + 1)], [new WideMatch(0, 0, m + 1)], [new WideMatch(0, 0, m + 1)], m + 1, 0, 0);
     }
 }

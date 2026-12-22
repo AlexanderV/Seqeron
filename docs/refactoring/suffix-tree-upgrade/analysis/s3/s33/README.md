@@ -5,7 +5,8 @@ Everything here is outside the product; the product is the new files `Wide*.cs`,
 | file | what |
 |---|---|
 | `results/red_head.txt` | the build of the test project at the red commit (row R1): 90 errors, all naming a missing type |
-| `mutants_s33.py`, `run_s33_mutants.py` | row R7: the list of the hand-made mutants (with the arguments of the equivalent ones) and the runner (a worktree per worker, three stages) |
+| `mutants_s33.py`, `run_s33_mutants.py` | row R7: the list of the hand-made mutants (306, with the arguments of the equivalent ones) and the runner (a worktree per worker; stage 1 the default tests of the package, stage 2 the Exhaustive fixture (not for a mutant that only narrows a number), stage 3 the `Large` cells that the mutant names, one `dotnet test` per cell, the first failing cell kills; a test that runs longer than a bound is a hang and kills: `--blame-hang-timeout`) |
+| `results/` | the results kept: the red build, the bench and Exhaustive equality, the Large and long-edge cells, R4 attempt 1 (exploratory) and attempt 2, R5, the builds of R8, the audit tables, the policy stages |
 | `run_cost.sh`, `aggregate_cost.py` | row R4 (and the strand span form of R16): 3 fresh processes of `WideCostTests`, the median of the ratios |
 | `run_memory.sh` | row R5: RssAnon peak of the chunked walk over the containers of 10^8 and 5 x 10^8 symbols |
 | `privacy_scan.sh` | row R11, the script of S3.2 taken over for the title `ST-S3: S3.3` |
