@@ -54,7 +54,7 @@ reported in ascending order using **0-based** indexing [1]. There are at most `L
 
 ### 3.3 Preconditions and Validation
 
-Indexing is **0-based** [1]; the position range is inclusive of `0` and `L − k`. The accepted alphabet is unrestricted text (no DNA/RNA validation); matching is case-insensitive (both arguments are upper-cased with `ToUpperInvariant`). Null/empty `sequence` or `kmer`, and `|kmer| > |sequence|`, all yield an empty sequence — no exception is thrown.
+Indexing is **0-based** [1]; the position range is inclusive of `0` and `L − k`. The accepted alphabet is unrestricted text (no DNA/RNA validation); matching is case-insensitive (both arguments are upper-cased by ASCII rules only with `SequenceCase.ToUpperAscii`; non-ASCII letters are not folded and stay distinct symbols, B04 F71). Null/empty `sequence` or `kmer`, and `|kmer| > |sequence|`, all yield an empty sequence — no exception is thrown.
 
 ## 4. Algorithm
 
@@ -81,7 +81,7 @@ Indexing is **0-based** [1]; the position range is inclusive of `0` and `L − k
 
 ### 5.2 Current Behavior
 
-Implemented as a lazy `IEnumerable<int>` (`yield return`) over a single left-to-right Knuth–Morris–Pratt scan [6][7], so positions are emitted in ascending order without an explicit sort and no per-window substring is allocated. Both inputs are upper-cased once via `ToUpperInvariant`, making matching case-insensitive (consistent with sibling `KmerAnalyzer.CountKmers`). No other single-query linear-time exact matcher exists in the repository (searched for KMP / Z / Boyer–Moore / Aho–Corasick), so the private `ComputeKmpPrefixFunction` is not a duplicate.
+Implemented as a lazy `IEnumerable<int>` (`yield return`) over a single left-to-right Knuth–Morris–Pratt scan [6][7], so positions are emitted in ascending order without an explicit sort and no per-window substring is allocated. Both inputs are upper-cased once by ASCII rules only via `SequenceCase.ToUpperAscii` (non-ASCII letters are not folded, B04 F71), making matching case-insensitive (consistent with sibling `KmerAnalyzer.CountKmers`). No other single-query linear-time exact matcher exists in the repository (searched for KMP / Z / Boyer–Moore / Aho–Corasick), so the private `ComputeKmpPrefixFunction` is not a duplicate.
 
 **Search-reuse decision (suffix tree evaluated).** The repository `SuffixTree.FindAllOccurrences` ([SuffixTree.Search.cs](../../../src/SuffixTree/Algorithms/SuffixTree/SuffixTree.Search.cs)) was evaluated. It correctly counts overlapping occurrences via leaf collection, but it returns positions in unordered leaf-collection order (the algorithm here requires ascending order) and amortizes only when many patterns are queried against one preprocessed text. For a single k-mer query against one sequence, the O(n) suffix-tree construction is not repaid (measured 2026-10-01, Release: random 10 Mbp DNA, build + one query + sort = 23.3 s and ≈1.7 GB, vs 71 ms for the KMP scan), and the unordered output would require an extra sort. `MotifFinder.FindExactMotif` / `GenomicAnalyzer.FindMotif` take a `DnaSequence` (validated alphabet, cached tree), whereas this method accepts any text, so it cannot delegate to them. Correctness (overlapping, 0-based) is unaffected by this choice.
 

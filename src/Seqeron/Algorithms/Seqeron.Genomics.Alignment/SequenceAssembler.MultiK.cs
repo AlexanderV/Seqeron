@@ -108,7 +108,7 @@ public static partial class SequenceAssembler
             var first = AssembleDeBruijn(
                 reads, new AssemblyParameters(KmerSize: kSizes[0], MinContigLength: kSizes.Count == 1 ? minContigLength : 0),
                 includeReverseComplement, clipTips, 0, coverageCutoff, false, removeBubbles,
-                arcsFromReadAdjacencyOnly: false);
+                arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
             if (kSizes.Count == 1)
                 return first;
             contigs = first.Contigs;

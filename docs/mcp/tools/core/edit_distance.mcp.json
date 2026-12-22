@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ApproximateMatcher.EditDistance",
-  "docRef": "Seqeron.Genomics/ApproximateMatcher.cs#L186",
+  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L402",
   "description": "Calculate edit distance (Levenshtein distance) between two sequences. Optional insertionCost/deletionCost/substitutionCost give the weighted distance (rapidfuzz Levenshtein weights semantics).",
   "inputSchema": {
     "type": "object",

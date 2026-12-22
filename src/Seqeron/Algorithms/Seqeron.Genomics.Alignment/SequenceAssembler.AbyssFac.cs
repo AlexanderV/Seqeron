@@ -58,6 +58,18 @@ public static partial class SequenceAssembler
             all.Add(AbyssFacLength(rec.Sequence, countAmbiguous, trimMasked));
         }
 
+        return AbyssContiguityOf(all, minLength, genomeSize);
+    }
+
+    /// <summary>The <c>abyss-fac</c> / <c>printContiguityStats</c> statistics of a histogram of lengths (<c>Histogram</c> of <c>Common/Histogram.h</c>), as used by <c>MergePaths</c> and <c>PathConsensus</c> for their report.</summary>
+    internal static AbyssContiguity CalculateAbyssContiguityFromLengths(IEnumerable<int> lengths, int minLength = 500, long genomeSize = 0)
+    {
+        ArgumentNullException.ThrowIfNull(lengths);
+        return AbyssContiguityOf(lengths.ToList(), minLength, genomeSize);
+    }
+
+    private static AbyssContiguity AbyssContiguityOf(List<int> all, int minLength, long genomeSize)
+    {
         var kept = all.Where(l => l >= minLength).ToList();
         kept.Sort();
         ulong sum = 0;

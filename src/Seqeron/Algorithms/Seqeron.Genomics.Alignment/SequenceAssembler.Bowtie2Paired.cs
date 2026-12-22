@@ -489,7 +489,7 @@ public static partial class SequenceAssembler
     /// <param name="reference">Reference sequence.</param>
     /// <param name="read1">Mate 1 as sequenced.</param>
     /// <param name="read2">Mate 2 as sequenced.</param>
-    /// <param name="options">Placement options; <see cref="ReadPlacementOptions.Heuristic"/> must be set.</param>
+    /// <param name="options">Placement options; the Bowtie 2 heuristic search (the default); <see cref="ReadPlacementOptions.ExhaustiveSearch"/> is rejected.</param>
     /// <param name="policy">Paired-end policy (default <c>--fr -I 0 -X 500</c>).</param>
     /// <param name="name1">Name of mate 1 (read seed; part before '/').</param>
     /// <param name="name2">Name of mate 2.</param>
@@ -501,7 +501,7 @@ public static partial class SequenceAssembler
         string name1 = "", string name2 = "", string? quality1 = null, string? quality2 = null)
     {
         var pe = policy ?? new Bowtie2PairedEndPolicy();
-        if (options?.Heuristic is { KMode: true }) throw new ArgumentException("options: Bowtie2SearchOptions.ReportLimit / ReportAll (-k / -a) report several records per pair: use AlignReadPairMulti.");
+        if (options?.EffectiveHeuristic is { KMode: true }) throw new ArgumentException("options: Bowtie2SearchOptions.ReportLimit / ReportAll (-k / -a) report several records per pair: use AlignReadPairMulti.");
         return SearchPair(reference, read1, read2, options!, pe, name1, name2, quality1, quality2) is { } r ? FinishPair(r.Pair, r.Rnd, options!, pe, r.Upper) : null;
     }
 
@@ -515,8 +515,7 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(options);
         pe.Validate();
         options.Validate();
-        if (options.Heuristic is null) throw new ArgumentException("options: AlignReadPair requires ReadPlacementOptions.Heuristic (the Bowtie 2 heuristic search).");
-        var h = options.Heuristic;
+        var h = options.EffectiveHeuristic ?? throw new ArgumentException("options: AlignReadPair requires the Bowtie 2 heuristic search (ReadPlacementOptions.ExhaustiveSearch / Bowtie1Exact have no pair model).");
         var ctx = new PlacementContext(reference, useSeedIndex: false);
         if (read1.Length < 1 || read2.Length < 1 || ctx.Upper.Length == 0) return null;
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));

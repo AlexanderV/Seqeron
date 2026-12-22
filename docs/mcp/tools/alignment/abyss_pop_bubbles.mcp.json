@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_pop_bubbles",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssPopBubbles",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPopBubbles.cs#L39",
+  "description": "ABySS 2.3.7 PopBubbles: finds the simple bubbles of a contig adjacency graph and pops those whose branches are similar (global alignment identity), optionally scaffolding over the others; stdout, graph and counters equal the real binary on 800 generated graphs and 80 abyss-pe libraries.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "Contigs in FASTA format (read only when identity > 0)."
+      },
+      "adj": {
+        "type": "string",
+        "description": "Contig adjacency graph in ADJ format."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "maxBranches": {
+        "type": "integer",
+        "description": "-a maximum number of branches. (default: 2)"
+      },
+      "bubbleLength": {
+        "type": "integer",
+        "description": "-b pop bubbles whose branches are shorter than this. (default: 10000)"
+      },
+      "identity": {
+        "type": "number",
+        "description": "-p minimum identity (0 pops without aligning). (default: 0.9)"
+      },
+      "minCoverage": {
+        "type": "number",
+        "description": "-c remove contigs with a lower mean k-mer coverage. (default: 0)"
+      },
+      "scaffold": {
+        "type": "boolean",
+        "description": "--scaffold. (default: false)"
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS. (default: false)"
+      },
+      "writeGraph": {
+        "type": "boolean",
+        "description": "-g: remove the popped contigs, assemble paths, return the graph. (default: false)"
+      },
+      "bubbleGraph": {
+        "type": "boolean",
+        "description": "--bubble-graph. (default: false)"
+      }
+    },
+    "required": [
+      "fasta",
+      "adj",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "stdout": {
+        "type": "string",
+        "description": "Popped contig names (or the bubble graph), then the assembled paths with writeGraph."
+      },
+      "popped": {
+        "type": "array",
+        "description": "Popped contig names, sorted by contig index."
+      },
+      "bubbles": {
+        "type": "integer",
+        "description": "Bubbles found."
+      },
+      "poppedBubbles": {
+        "type": "integer",
+        "description": "Bubbles popped."
+      },
+      "scaffolded": {
+        "type": "integer",
+        "description": "Bubbles scaffolded."
+      },
+      "complex": {
+        "type": "integer",
+        "description": "Bubbles that are not simple."
+      },
+      "tooLong": {
+        "type": "integer",
+        "description": "Bubbles with a branch that is too long."
+      },
+      "tooMany": {
+        "type": "integer",
+        "description": "Bubbles with too many branches."
+      },
+      "dissimilar": {
+        "type": "integer",
+        "description": "Bubbles with insufficient identity."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The -g ADJ graph (empty unless requested)."
+      }
+    },
+    "required": [
+      "stdout",
+      "popped",
+      "bubbles",
+      "poppedBubbles",
+      "scaffolded",
+      "complex",
+      "tooLong",
+      "tooMany",
+      "dissimilar",
+      "graph"
+    ]
+  }
+}

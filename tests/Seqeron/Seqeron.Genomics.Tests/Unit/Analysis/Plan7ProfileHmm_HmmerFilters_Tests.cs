@@ -12,9 +12,11 @@ namespace Seqeron.Genomics.Tests.Unit.Analysis;
 [TestFixture]
 public class Plan7ProfileHmm_HmmerFilters_Tests
 {
-    private static IEnumerable<JsonElement> Cases()
+    /// <summary>The generic float scores (<c>plan7_filters_oracle.jsonl</c>) or, with <paramref name="integerFilters"/>, the corpus of R22c (<c>plan7_filters_int_oracle.jsonl</c>, `... int` mode of the same oracle)
+    /// whose cascade is thresholded on the 8-bit MSV and 16-bit Viterbi filters that p7_Pipeline really uses (F2190-F2191).</summary>
+    private static IEnumerable<JsonElement> Cases(bool integerFilters = false)
     {
-        using var s = OracleData.Open("plan7_filters_oracle.jsonl");
+        using var s = OracleData.Open(integerFilters ? "plan7_filters_int_oracle.jsonl" : "plan7_filters_oracle.jsonl");
         foreach (string l in new StreamReader(s).ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
             yield return JsonDocument.Parse(l).RootElement;
     }
@@ -44,12 +46,34 @@ public class Plan7ProfileHmm_HmmerFilters_Tests
         Assert.That(i, Is.GreaterThanOrEqualTo(100));
     }
 
+    /// <summary>The integer filters against the independent integer transcription (msvfilter.c / vitfilter.c with the oprofile conversions): equal to float rounding on 150 cases, 12 of which overflow the 8-bit filter.</summary>
+    [Test]
+    public void FilterScores_MatchIntegerOracle_150Cases()
+    {
+        int i = 0, overflow = 0;
+        foreach (var c in Cases(integerFilters: true))
+        {
+            var hmm = Plan7ProfileHmm.Parse(c.GetProperty("hmm").GetString()!);
+            string seq = c.GetProperty("seq").GetString()!;
+            var m8 = c.GetProperty("msv8");
+            if (m8.ValueKind == JsonValueKind.Null) { Assert.That(hmm.MsvFilterScore(seq), Is.EqualTo(double.PositiveInfinity), $"MSV overflow, case {i}"); overflow++; }
+            else Assert.That(hmm.MsvFilterScore(seq), Is.EqualTo(m8.GetDouble()).Within(1e-9), $"MSV filter nats, case {i}");
+            var v16 = c.GetProperty("vit16");
+            if (v16.ValueKind == JsonValueKind.Null) Assert.That(hmm.ViterbiFilterScore(seq), Is.EqualTo(double.PositiveInfinity), $"Viterbi overflow, case {i}");
+            else Assert.That(hmm.ViterbiFilterScore(seq), Is.EqualTo(v16.GetDouble()).Within(1e-9), $"Viterbi filter nats, case {i}");
+            i++;
+        }
+
+        Assert.That(i, Is.EqualTo(150));
+        Assert.That(overflow, Is.GreaterThan(5));
+    }
+
     [Test]
     public void Cascade_MatchesNumpyOracle_StageAndPValues()
     {
         int i = 0;
         var stages = new HashSet<int>();
-        foreach (var c in Cases())
+        foreach (var c in Cases(integerFilters: true))
         {
             var hmm = Plan7ProfileHmm.Parse(c.GetProperty("hmm").GetString()!);
             string seq = c.GetProperty("seq").GetString()!;
@@ -75,7 +99,7 @@ public class Plan7ProfileHmm_HmmerFilters_Tests
     public void SearchSequence_WithFilters_ReturnsNullWhenAFilterFails_AndSameHitOtherwise()
     {
         int failed = 0, passed = 0;
-        foreach (var c in Cases().Take(60))
+        foreach (var c in Cases(integerFilters: true).Take(60))
         {
             var hmm = Plan7ProfileHmm.Parse(c.GetProperty("hmm").GetString()!);
             string seq = c.GetProperty("seq").GetString()!;

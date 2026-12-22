@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.FindRegulatoryElements",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L685",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L1051",
   "description": "Scan a DNA sequence for a built-in catalog of regulatory motifs (TATA, CAAT, GC box, -10/-35, Kozak, Shine-Dalgarno, poly(A), E-box, AP-1, NF-kB, CREB) using IUPAC-degenerate matching.",
   "inputSchema": {
     "type": "object",

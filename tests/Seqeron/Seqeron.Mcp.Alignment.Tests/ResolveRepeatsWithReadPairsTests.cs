@@ -36,7 +36,7 @@ public class ResolveRepeatsWithReadPairsTests
     }
 
     [Test]
-    public void NodeGraphOption_DefaultsToTheNodeGraphForOddK_FalseSelectsTheEarlierModel_EvenKFallsBack()
+    public void NodeGraphOption_IsTheOnlyModel_FalseThrows_EvenKIsDecrementedAsVelvethDoes()
     {
         // R9-WP1 (F760-F769): velvetNodeGraph / autoCoverageCutoff reach the core
         var rng = new Random(5);
@@ -54,14 +54,12 @@ public class ResolveRepeatsWithReadPairsTests
         var reads = pairs.SelectMany(p => new[] { p.Read1, p.Read2 }).ToList();
         var idx = Enumerable.Range(0, pairs.Count).Select(i => (2 * i, 2 * i + 1)).ToList();
         var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(reads, idx, 15, 200, 15, cov, velvetGraph: true);
-        var earlier = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(reads, idx, 15, 200, 15, cov, velvetGraph: false);
         Assert.That(AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 15, 200, 15, cov).Contigs, Is.EqualTo(core));
         Assert.That(AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 15, 200, 15, cov, velvetNodeGraph: true).Contigs, Is.EqualTo(core));
-        Assert.That(AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 15, 200, 15, cov, velvetNodeGraph: false).Contigs, Is.EqualTo(earlier));
-        Assert.That(AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 16, 200, 15, cov).Contigs,
-            Is.EqualTo(global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(reads, idx, 16, 200, 15, cov, velvetGraph: false)),
-            "an even k keeps the earlier model by default (velveth needs an odd k)");
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 16, 200, 15, cov, velvetNodeGraph: true));
+        // R21a (A23-11 a, D5): the earlier unitig-string model is retired; velveth always decrements an even k, so k = 16 is the run at k = 15
+        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 15, 200, 15, cov, velvetNodeGraph: false));
+        Assert.That(AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 16, 200, 15, cov).Contigs, Is.EqualTo(core), "even k 16 -> hash length 15 (run.c)");
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 16, 200, 15, cov, velvethHashLength: false));
         var auto = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(reads, idx, 15, 200, 15, cov, velvetGraph: true, autoCoverageCutoff: true);
         Assert.That(AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 15, 200, 15, cov, autoCoverageCutoff: true).Contigs, Is.EqualTo(auto));
     }

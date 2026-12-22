@@ -189,8 +189,10 @@ public static partial class MotifFinder
     }
 
     /// <summary>
-    /// Case-insensitive symbol → row map of an alphabet: ASCII through a 128-entry table, other symbols through a
-    /// dictionary on the invariant upper case.
+    /// Case-insensitive symbol → row map of an alphabet: ASCII through a 128-entry table (ASCII case folding,
+    /// <see cref="SequenceCase"/>), other symbols through a dictionary on the invariant upper case — except that a
+    /// non-ASCII symbol is never folded onto an ASCII letter (U+017F 'ſ' → 'S' under the invariant fold), so it stays a
+    /// symbol of its own instead of reading as an amino acid / nucleotide (B05-R3).
     /// </summary>
     internal readonly struct AlphabetRowIndex : IPwmRowIndex
     {
@@ -217,7 +219,7 @@ public static partial class MotifFinder
                 char c = alphabet[r];
                 if (char.IsSurrogate(c))
                     throw new ArgumentException("Alphabet symbols must be single UTF-16 code units.", paramName);
-                char folded = char.ToUpperInvariant(c);
+                char folded = Fold(c);
                 if (!seen.Add(folded))
                     throw new ArgumentException(
                         $"Alphabet symbol '{c}' occurs more than once (symbols are compared ignoring case).", paramName);
@@ -225,9 +227,7 @@ public static partial class MotifFinder
                 if (folded < 128)
                 {
                     ascii[folded] = r;
-                    char lower = char.ToLowerInvariant(folded);
-                    if (lower < 128)
-                        ascii[lower] = r;
+                    ascii[SequenceCase.ToLowerAscii(folded)] = r;
                 }
                 else
                 {
@@ -244,7 +244,16 @@ public static partial class MotifFinder
                 return _ascii[symbol];
             if (_other is null)
                 return -1;
-            return _other.TryGetValue(char.ToUpperInvariant(symbol), out int row) ? row : -1;
+            return _other.TryGetValue(Fold(symbol), out int row) ? row : -1;
+        }
+
+        // ASCII: SequenceCase fold. Non-ASCII: invariant upper case unless that lands on ASCII (ſ → S), then itself.
+        private static char Fold(char c)
+        {
+            if (c < 128)
+                return SequenceCase.ToUpperAscii(c);
+            char upper = char.ToUpperInvariant(c);
+            return upper < 128 ? c : upper;
         }
     }
 

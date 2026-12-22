@@ -18,7 +18,7 @@ Builds the discretised score distribution of a PWM under the motif and backgroun
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L322](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L322)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L376](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L376)
 
 ## Input Schema
 
@@ -120,5 +120,5 @@ Only the word AC scores 4 (probability 1/16 under a uniform background), so ever
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L322](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L322)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L376](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L376)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

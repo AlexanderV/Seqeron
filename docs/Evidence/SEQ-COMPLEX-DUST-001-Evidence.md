@@ -224,7 +224,7 @@ T ∈ {10,12,15,20,25,30}) and one 1-Mb sequence: 0 mismatches.
 4. **MUST Test:** Repetitive dinucleotide `ACACACAC` ⇒ score 1.0 — Evidence: Li (2025) formula, hand-derived.
 5. **MUST Test:** Longer homopolymer `AAAAAAAAAA` ⇒ score 3.5 — Evidence: Li (2025) formula, hand-derived.
 6. **MUST Test:** DnaSequence and string overloads agree (same input ⇒ same score) — Evidence: both wrap one core.
-7. **SHOULD Test:** Case-insensitivity (string overload upper-cases) — Rationale: DnaSequence normalizes to upper-case; string overload documents `ToUpperInvariant`.
+7. **SHOULD Test:** Case-insensitivity (string overload upper-cases) — Rationale: DnaSequence normalizes to upper-case; string overload upper-cases by ASCII rules only (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded, F66).
 8. **SHOULD Test:** Null DnaSequence ⇒ ArgumentNullException; null/empty string ⇒ 0 — Rationale: documented validation, matches sibling methods.
 9. **COULD Test:** Input shorter than wordSize ⇒ 0 — Rationale: defined-output convention (ASSUMPTION 2).
 

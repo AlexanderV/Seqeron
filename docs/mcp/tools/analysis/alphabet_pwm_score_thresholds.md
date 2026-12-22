@@ -18,7 +18,7 @@ Builds a log-odds PWM over an arbitrary alphabet from aligned instances (as [cre
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L394](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L394)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L401](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L401)
 - Algorithm doc: [Position_Weight_Matrix.md](../../../algorithms/Pattern_Matching/Position_Weight_Matrix.md)
 
 ## Input Schema
@@ -93,5 +93,5 @@ Biopython 1.88: `motifs.create(instances, alphabet="ACDEFGHIKLMNPQRSTVWY").count
 ## References
 
 - Biopython `Bio.motifs.thresholds.ScoreDistribution` (N. Dojer 2008, adapted by B. Wilczynski); `PositionSpecificScoringMatrix.distribution`.
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L394](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L394)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L401](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L401)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

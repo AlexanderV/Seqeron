@@ -22,7 +22,7 @@ k-mer occurs more often than chance predicts. Input must be a valid DNA sequence
 
 ## Core Documentation Reference
 
-- Source: [MotifFinder.cs#L515](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L515)
+- Source: [MotifFinder.cs#L733](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L733)
 
 ## Input Schema
 

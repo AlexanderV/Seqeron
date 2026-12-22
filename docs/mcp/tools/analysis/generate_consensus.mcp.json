@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.GenerateConsensus",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L441",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L511",
   "description": "IUPAC consensus sequence from aligned equal-length DNA sequences: at each column, every base whose count strictly exceeds 25% of the sequences is included, mapped to its IUPAC ambiguity code. The per-base inclusion threshold is configurable (inclusionThreshold, default 0.25 = parameterless overload; other values call GenerateConsensus(sequences, inclusionThreshold)).",
   "inputSchema": {
     "type": "object",

@@ -331,7 +331,7 @@ Tests (`Unit/Alignment`):
 - `SequenceAssembler_AbyssFacReal_Tests`: `CalculateAbyssContiguity_MatchesRealAbyssFac_AllRuns` (600 real runs), `..._N50_AscendingRule_DiffersFromQuastAtExactHalf`, `..._CountsOnlyAcgt_AndTrimsMaskedEnds`, `..._Empty_AndInvalid`;
 - `SequenceAssembler_AbyssMergeContigsReal_Tests`: `Scaffold_AbyssKmer_MatchesRealMergeContigs_PathsWithAmbiguousNodes` (400 real runs, byte-equal; the generic collapse matched 83 of them): exact / substituted / IUPAC / N / lower-case / indel / garbage overlap windows, trailing-n chomp, reversed contigs, 2-3 contig chains).
 MCP (`Seqeron.Mcp.Alignment.Tests/AbyssToolsTests`): `AbyssDistanceEst_Binding_MatchesRealDistanceEst_Mle`, `..._Median_...`, `..._ContigNames_...`, `..._InvalidArguments_Throw`, `AbyssContiguityStats_Binding_MatchesRealAbyssFac`, `..._GenomeSizeChastityAndMasking`.
-Oracles: `tools/review/oracles/B10/abyss_distanceest_real_oracle.py`, `abyss_fac_real_oracle.py`, `abyss_mergecontigs_real_oracle.py` (corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz`). Not covered: PathOverlap / PathConsensus / MergePaths, branching graphs of abyss-scaffold (see Evidence).
+Oracles: `tools/review/oracles/B10/abyss_distanceest_real_oracle.py`, `abyss_fac_real_oracle.py`, `abyss_mergecontigs_real_oracle.py` (corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz`). Not covered: PathOverlap / PathConsensus / MergePaths, branching graphs of abyss-scaffold (see Evidence). **[Superseded (R23a, F2140-F2147): PathOverlap (R20c), MergePaths, PathConsensus, PopBubbles, abyss-filtergraph and the branching-graph abyss-scaffold are covered by the R20c / R23a tests below.]**
 
 Fuzz (`Fuzzing/AssemblyAbyssSspaceFuzzTests`, 3): `EstimateAbyssDistances_RandomPairs_AreDeterministicOrderIndependentAndBounded`, `CalculateAbyssContiguity_RandomSets_KeepTheOrderInvariants`, `Scaffold_AbyssKmerAndSspaceSpellings_RandomChains_AreDeterministicAndKeepTheContigs`.
 MCP (`Seqeron.Mcp.Alignment.Tests/AbyssToolsTests`, +2 R16 tests): `ScaffoldContigs_AbyssKmer_SpellsTheNegativeGapLikeMergeContigs`, `ScaffoldContigs_SspaceMinOverlap_MergesOnTheFoundOverlap_AndRejectsBothRules`; `ToolRegistrationContractTests` lists `abyss_distance_est`, `abyss_contiguity_stats`.
@@ -355,3 +355,23 @@ Oracles: `tools/review/oracles/B10/sspace_features_real_oracle.py` (kinds ext, g
 
 `SequenceAssembler_AbyssPathOverlapReal_Tests` (oracle `tools/review/oracles/B10/abyss_pathoverlap_real_oracle.py`, frozen `abyss_pathoverlap_real_oracle.jsonl.gz` through `OracleData`; real `/usr/lib/abyss/PathOverlap` 2.3.7): `Overlap_EqualsRealBinary` (240 rows), `Assemble_EqualsRealBinary` (240), `AssembleStrandSpecific_EqualsRealBinary` (240), `Trim_EqualsRealBinary` (240: written paths in order, the `-r` repeat contigs; all four compare the `-g` ADJ graph too), `Corpus_ExercisesMergedAndTrimmedPaths` (>= 100 merged-path rows and >= 100 rows with repeat contigs), `NonWalkPath_AbortsLikeTheRealBinary_AndInvalidInputIsRejected`.
 MCP: `AssemblyToolsR20cTests.AbyssPathOverlap_Trim_DelegatesToTheLibrary`; `ToolRegistrationContractTests` lists `abyss_path_overlap`.
+
+## R21b tests (F1520): placement default
+
+`SequenceAssembler_ReadPairLinks_Tests.BuildScaffoldLinksFromPairs_DefaultPlacement_MatchesRealBowtie2PlacementAndSspaceOracle` (corpus `readpairs_links_real_oracle.jsonl.gz`, 34 cases, real bowtie2 2.5.2 placements) and `BuildScaffoldLinksFromPairs_ExhaustiveModel_MatchesPlacementAndSspaceOracle` (the R1-WP27b Hamming corpus with `placement: ReadPlacementOptions.Exhaustive`); MCP `AssemblyToolsR21bTests.PlaceReadPairsAndScaffoldLinks_DefaultIsHeuristic_ExhaustiveIsExplicit`. Details: `tests/TestSpecs/ASSEMBLY-COVER-001.md` (R21b), `docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md` (R21b addendum).
+
+
+## R23a tests (F2140-F2147): ABySS `MergePaths`, `PathConsensus`, `PopBubbles`, `abyss-scaffold` (branching graphs), `abyss-filtergraph`, pipeline stages
+
+Oracles `tools/review/oracles/B10/abyss_{mergepaths,pathconsensus,popbubbles,scaffold,filtergraph,pipeline}_real_oracle.py`; corpora `TestData/Assembly/abyss_*_real_oracle.jsonl.gz` through `OracleData`; real `/usr/lib/abyss/*` 2.3.7. Details and numbers: `ASSEMBLY-SCAFFOLD-001-Evidence.md` (R23a).
+
+| Test class | Tests |
+|------------|-------|
+| `SequenceAssembler_AbyssMergePathsReal_Tests` | `NoGreedy_EqualsRealBinary`, `NoGreedyWithGraphFile_EqualsRealBinary`, `Greedy_EqualsRealBinary`, `SeedLength_EqualsRealBinary`, `GenomeSize_EqualsRealBinary`, `Corpus_ExercisesMergedAndSubsumedPaths`, `InvalidInput_IsRejected`, `KnownExample_MergesOverlappingPaths` |
+| `SequenceAssembler_AbyssPathConsensusReal_Tests` | `AllRows_EqualRealBinary`, `DefaultIdentity_EqualsRealBinary`, `MoreThanTwoBranches_ProgressiveAlignment_EqualsRealBinary`, `GraphOutput_EqualsRealBinary`, `Corpus_ExercisesMergedGapsConsensusContigsAndWarnings`, `KnownBubble_IsFilledWithTheConsensus`, `InvalidInput_IsRejected` |
+| `SequenceAssembler_AbyssPopBubblesReal_Tests` | `AllRows_EqualRealBinary`, `Scaffold_`, `StrandSpecific_`, `MinimumCoverage_`, `BubbleGraph_EqualsRealBinary`, `Corpus_PopsBubblesAndScaffoldsOverTheRest`, `InvalidInput_IsRejected` |
+| `SequenceAssembler_AbyssScaffoldReal_Tests` | `AllRows_EqualRealBinary`, `Complex_`, `StrandSpecific_`, `LineSearch_`, `DotInput_`, `MaxGap_`, `ParameterSearch_EqualsRealBinary`, `Corpus_ExercisesInvalidEdgesGapsAndSearches`, `KnownChain_IsScaffoldedWithAGap`, `InvalidInput_IsRejected` |
+| `SequenceAssembler_AbyssFilterGraphReal_Tests` | `AllRows_EqualRealBinary`, `ShimRemoval_`, `InconsistentEdgeFilter_`, `IgnoreAndRemoveLists_`, `Assemble_EqualsRealBinary`, `InvalidInput_IsRejected` |
+| `SequenceAssembler_AbyssPipelineStagesReal_Tests` | `AllLibraries_EveryPortedStageEqualsTheRealFiles` (80 libraries x 8 stages), `GeneratedPairedLibraries_EqualRealFiles`, `ReplayedLibraries_EqualRealFiles`, `Corpus_HasNonTrivialStages_AndTheFourLibrariesWhoseUnitigsDifferFromStage1AreFiltergraphShims` |
+
+MCP: `AssemblyToolsR23aTests` (`AbyssMergePaths_MergesOverlappingPaths_LikeTheRealBinary`, `AbyssMergePaths_RejectsNullAndUnknownIds`, `AbyssScaffold_ScaffoldsAChainWithAGap`, `AbyssFilterGraph_RemovesAShim_AndRejectsNull`, `AbyssPopBubbles_PopsTheLowerCoverageBranch`, `AbyssPathConsensus_CountsAmbiguousPaths_AndRejectsNull`); `ToolRegistrationContractTests` lists `abyss_merge_paths`, `abyss_path_consensus`, `abyss_pop_bubbles`, `abyss_scaffold`, `abyss_filter_graph`.

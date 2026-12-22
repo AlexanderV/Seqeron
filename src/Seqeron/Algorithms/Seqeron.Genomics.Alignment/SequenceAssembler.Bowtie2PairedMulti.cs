@@ -71,7 +71,7 @@ public static partial class SequenceAssembler
     private static IReadOnlyList<PairReportedAlignment> FinishPairMulti(HeuristicPair pair, Bowtie2RandomSource rnd, ReadPlacementOptions o, Bowtie2PairedEndPolicy pe, string reference)
     {
         var sts = pair.Sts;
-        var h = o.Heuristic!;
+        var h = o.EffectiveHeuristic!;
         int k = h.ReportAll ? int.MaxValue : h.ReportLimit ?? 1;
         int scMin = (int)(o.EffectiveScoreMin.Truncate(sts[0].L) + o.EffectiveScoreMin.Truncate(sts[1].L));
         int lengthSum = sts[0].L + sts[1].L;
