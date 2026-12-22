@@ -67,4 +67,14 @@ public class RnaWindowMfeAndLoopEnergyTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.RnaLoopEnergy("GCGCGCGC", 0, 7, 2, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.RnaLoopEnergy("GCGCGCGC", 0, 7, temperature: 0));
     }
+
+    [Test]
+    public void RnaWindowMfe_MaxWindowsIntMax_ReturnsAllWindows()
+    {
+        var all = Seqeron.Mcp.Analysis.Tools.AnalysisTools.RnaWindowMfe("GGGAAACCC", 5, 9);
+        var capped = Seqeron.Mcp.Analysis.Tools.AnalysisTools.RnaWindowMfe("GGGAAACCC", 5, 9, maxWindows: int.MaxValue);
+
+        Assert.That(capped.Windows, Has.Length.EqualTo(all.Windows.Length).And.Length.GreaterThan(0));
+        Assert.That(capped.Truncated, Is.False);
+    }
 }

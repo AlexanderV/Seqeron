@@ -423,4 +423,17 @@ public class RnaSecondaryStructure_WindowMfe_Tests
         TestContext.Out.WriteLine($"windows={count} allWindows={all:F2}s independentSample={perFold * 1000:F1} ms/fold -> {perFold * count:F1}s total; ratio={all / (perFold * count):F3}");
         Assert.That(all, Is.LessThan(perFold * count * 0.5));
     }
+
+    // WM-017: a step at or beyond the sequence length yields only start 0; start + step must not overflow.
+    [TestCase(int.MaxValue)]
+    [TestCase(int.MaxValue - 1)]
+    [TestCase(1000)]
+    public void CalculateWindowMfe_HugeStep_YieldsOnlyFirstStart(int step)
+    {
+        const string seq = "GGGAAACCCGGGAAACCC";
+        var windows = RnaSecondaryStructure.CalculateWindowMfe(seq, 5, 10, step).ToList();
+
+        Assert.That(windows.Select(w => (w.Start, w.Length)),
+            Is.EqualTo(Enumerable.Range(5, 6).Select(len => (0, len))));
+    }
 }
