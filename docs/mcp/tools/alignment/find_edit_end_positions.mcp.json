@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ApproximateMatcher.FindEditEndPositions",
-  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209",
+  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L211",
   "description": "Sellers (1980) approximate string matching (the k-differences problem; Navarro 2001 §5.1): reports every 0-based end position j of `sequence` at which some substring ending at j is within `maxEdits` Levenshtein edits of `pattern`, together with that minimum distance min_i ed(pattern, sequence[i..j]). Case-insensitive. Engine: Myers (1999) bit-parallel column scan (⌈m/64⌉ words, O(⌈m/64⌉·n)), identical to the Wagner–Fischer DP with a free text start; cross-checked against edlib HW mode. Output ordered by increasing end position. Optional insertionCost/deletionCost/substitutionCost switch to the weighted Sellers DP (maxEdits = maximum weighted cost).",
   "inputSchema": {
     "type": "object",

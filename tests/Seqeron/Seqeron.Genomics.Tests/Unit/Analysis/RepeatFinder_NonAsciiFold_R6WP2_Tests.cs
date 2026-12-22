@@ -29,7 +29,7 @@ public class RepeatFinder_NonAsciiFold_R6WP2_Tests
         string.Concat(Enumerable.Repeat(a + b, times));
 
     private static string Show<T>(IEnumerable<T> items) =>
-        string.Join("\n", items.Select(i => i?.ToString())).Replace(LongS, Hash).Replace(Kelvin, Hash);
+        Back(string.Join("\n", items.Select(i => i?.ToString())));
 
     private static string Back(string s) => s.Replace(LongS, Hash).Replace(Kelvin, Hash);
 

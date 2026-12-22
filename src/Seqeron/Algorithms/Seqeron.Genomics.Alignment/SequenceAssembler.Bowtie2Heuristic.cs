@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
 /// Bowtie 2's heuristic read search (<c>bt2_search.cpp</c> <c>multiseedSearchWorker</c>, <c>aligner_sw_driver.cpp</c> <c>extendSeeds</c>,
-/// <c>aln_sink.cpp</c> <c>finishRead</c>) as an opt-in placement mode (<see cref="ReadPlacementOptions.Heuristic"/>), end-to-end and <c>--local</c>
+/// <c>aln_sink.cpp</c> <c>finishRead</c>) as the default placement model (since R21b, F1520; <see cref="ReadPlacementOptions.Heuristic"/> sets its parameters, <see cref="ReadPlacementOptions.ExhaustiveSearch"/> opts out), end-to-end and <c>--local</c>
 /// (R5-WP1: <see cref="PlacementMode.Local"/> uses the local SSE DP of <c>aligner_swsse_loc_u8.cpp</c> / <c>aligner_swsse_loc_i16.cpp</c>, see
 /// <c>SequenceAssembler.Bowtie2Local.cs</c>): exact and
 /// 1-mismatch end-to-end hits up front, multiseed rounds with <c>-L 22 -i S,1,1.15 -N 0</c> (<c>-L 20 -i S,1,0.75</c> in local mode; <c>SeedAligner::instantiateSeeds</c>),
@@ -588,7 +588,7 @@ public static partial class SequenceAssembler
     private static HeuristicOutcome? PlaceReadHeuristicAll(
         PlacementContext ctx, string read, IReadOnlyList<byte>? phred, string? readName, bool bothStrands, ReadPlacementOptions o)
     {
-        var h = o.Heuristic!;
+        var h = o.EffectiveHeuristic!;
         h.Validate();
         bool local = o.IsLocal;
         int bonus = o.EffectiveMatchBonus;

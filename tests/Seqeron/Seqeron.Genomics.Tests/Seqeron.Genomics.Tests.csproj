@@ -198,6 +198,8 @@
     <EmbeddedResource Include="TestData\Assembly\adapter_trim_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\adapter_trim_oracle_r3wp9.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\readpairs_links_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\readpairs_links_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_default_flip_coverage_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\multik_dbg_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\idba_hashgraph_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\idba_correct_oracle.jsonl.gz" />

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.FindRegulatoryElements",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L1026",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L1098",
   "description": "Strand-annotated variant of `find_regulatory_elements` (`MotifFinder.FindRegulatoryElements(sequence, bothStrands: true)`): every library element (TATA, CAAT, GC box, Kozak, Shine-Dalgarno, poly(A), E-box, AP-1, NF-κB, CREB) on the given strand, plus the orientation-independent elements rescanned on the minus strand — CAAT box (Mantovani 1998), GC box (Gidoni et al. 1985) and NF-κB (enhancer, Banerji et al. 1981); AP-1, E-box and CREB are self-complementary and reported once. `position` is the 0-based forward-strand window start; `sequence` is the site read 5'→3' on its own strand. Equals Biopython `nt_search` on the sequence and its reverse complement.",
   "inputSchema": {
     "type": "object",

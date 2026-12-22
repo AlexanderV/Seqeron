@@ -18,7 +18,7 @@ Builds a log-odds position weight matrix over an arbitrary alphabet from aligned
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L42](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L42)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L71](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L71)
 
 ## Input Schema
 
@@ -135,5 +135,5 @@ Every field equals Biopython 1.88 (`motifs.create(['MKV','MRV','LKI'], alphabet=
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L42](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L42)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L71](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L71)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

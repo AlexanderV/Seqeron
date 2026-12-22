@@ -1,0 +1,3 @@
+start head 6d8ecb1e3, default stage, idle machine: 2183 s (15,164 passed, 0 failed, 39 skipped)
+final head, default stage, idle machine: 2282 s (15,248 passed, 0 failed, 39 skipped)
+the sum of the durations of the 84 executed tests under SuffixTree.Esa.Tests.S3.Wide in the .trx of the final run: 17.0 s (the row: at most 60 s)

@@ -18,7 +18,7 @@ Builds a log-odds PWM over an arbitrary alphabet from aligned instances (as [cre
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L190](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L190)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L176](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L176)
 - Algorithm doc: [Position_Weight_Matrix.md](../../../algorithms/Pattern_Matching/Position_Weight_Matrix.md)
 
 ## Input Schema
@@ -130,5 +130,5 @@ Exhaustive enumeration of all 20^6 = 64,000,000 hexapeptides (uniform background
 ## References
 
 - Touzet H., Varré J.-S. (2007). Efficient and accurate P-value computation for Position Weight Matrices. Algorithms Mol Biol 2:15.
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L190](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L190)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L176](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L176)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

@@ -212,10 +212,10 @@ internal static class VelvetR19cRunner
     }
 
     /// <summary>
-    /// The Rock Band default-route evidence (F1654; no default is flipped): for a row of one unpaired short library and <c>-long</c> reads with a numeric <c>-exp_cov</c> and <c>-cov_cutoff</c> and no mask, whether
-    /// the default unitig-string route of <see cref="SequenceAssembler.ResolveRepeatsWithLongReads"/> (velvetGraph false) and the node route (velvetGraph true) give the contigs of the real velvetg; null = row not eligible.
+    /// The Rock Band default-route gate (F1654, flipped in R21a): for a row of one unpaired short library and <c>-long</c> reads with a numeric <c>-exp_cov</c> and <c>-cov_cutoff</c> and no mask, whether
+    /// <see cref="SequenceAssembler.ResolveRepeatsWithLongReads"/> with its default route (no <c>velvetGraph</c> argument) gives the contigs of the real velvetg, and whether the explicit <c>velvetGraph: true</c> does; null = row not eligible.
     /// </summary>
-    internal static (bool StringRoute, bool NodeRoute, bool NumericOptions)? RockBandRoutes(JsonElement row)
+    internal static (bool DefaultRoute, bool NodeRoute, bool NumericOptions)? RockBandRoutes(JsonElement row)
     {
         var files = row.GetProperty("files").EnumerateArray().ToList();
         var vg = row.GetProperty("vg");
@@ -235,11 +235,14 @@ internal static class VelvetR19cRunner
         double cutoff = cutText == "auto" ? 0 : double.Parse(cutText, System.Globalization.CultureInfo.InvariantCulture);
         int mult = (int?)Num(vg, "long_mult") ?? 2;
         double longCov = Num(vg, "long_cov") ?? -1;
-        bool Run(bool node)
+        bool Run(bool explicitNode)
         {
             try
             {
-                return CanonSorted(SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, expCov, mult, minLength, longCov, cutoff, cleanGraph: true, velvetGraph: node, autoCoverageCutoff: cutText == "auto")).SequenceEqual(want);
+                var got = explicitNode
+                    ? SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, expCov, mult, minLength, longCov, cutoff, cleanGraph: true, velvetGraph: true, autoCoverageCutoff: cutText == "auto")
+                    : SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, k, expCov, mult, minLength, longCov, cutoff, cleanGraph: true, autoCoverageCutoff: cutText == "auto");
+                return CanonSorted(got).SequenceEqual(want);
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {

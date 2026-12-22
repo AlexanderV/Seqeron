@@ -1,0 +1,1 @@
+Passed!  - Failed:     0, Passed: 15164, Skipped:    39, Total: 15203, Duration: 36 m 14 s - SuffixTree.Esa.Tests.dll (net10.0)

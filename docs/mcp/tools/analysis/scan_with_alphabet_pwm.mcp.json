@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.ScanWithAlphabetPwm",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L142",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L171",
   "description": "Builds the PWM of `create_alphabet_pwm` from the aligned instances, then returns the score of every window (generic form of Biopython `pssm.calculate`: Σ_j W[s[i+j], j]; a window containing a symbol outside the alphabet scores NaN, the `_pwm.c` rule — Biopython 1.88 `calculate` itself only accepts DNA) and the forward-strand hits with score ≥ `threshold` in ascending position (Biopython `search(sequence, threshold, both=False)`). Case-insensitive. `scores` holds null where the score is not finite; `invalidWindows` lists the NaN windows (any other null is −∞).",
   "inputSchema": {
     "type": "object",

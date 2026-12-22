@@ -188,11 +188,12 @@ public class SequenceAssembler_VelvetReference_R13_Tests
     }
 
     [Test]
-    public void References_OnTheOlderStringModel_Throw()
+    public void References_OnTheRetiredStringModel_Throw_AndEvenKNeedsTheHashLengthRule()
     {
         string[] reads = { new string('A', 40) };
         Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, velvetGraph: false, references: ["ACGTACGTACGTACGTACGT"]));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 16, 5.0, references: ["ACGTACGTACGTACGTACGT"]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 16, 5.0, velvethHashLength: false, references: ["ACGTACGTACGTACGTACGT"]), "an even k without velveth's decrement has no node graph");
+        Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 16, 5.0, references: ["ACGTACGTACGTACGTACGT"]), "velveth uses k - 1 (R21a default)");
         Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, velvetGraph: false, maxCoverage: 10));
         Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, velvetGraph: false, conserveLong: true));
     }
