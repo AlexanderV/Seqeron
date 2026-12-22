@@ -14,7 +14,7 @@ sources:
   - docs/Evidence/RNA-STEMLOOP-001-Evidence.md
   - tests/TestSpecs/MIRNA-PRECURSOR-001.md
   - tests/TestSpecs/MIRNA-CLEAVAGE-001.md
-source_commit: fbbc5c1d5abd16624bf260f0a796bb4655e33588
+source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
 created: 2026-07-09
 updated: 2026-12-22
 graph:
