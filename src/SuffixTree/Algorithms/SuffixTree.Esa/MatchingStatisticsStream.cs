@@ -11,7 +11,7 @@ namespace SuffixTree.Esa;
 /// </summary>
 public sealed class MatchingStatisticsStream : IDisposable
 {
-    private readonly EsaSuffixTree _tree;
+    private readonly EsaSuffixTree? _tree;
     private readonly IStreamCore _core;
     private readonly StrandAlphabet? _alphabet;
     private readonly Strand _strand;
@@ -20,7 +20,7 @@ public sealed class MatchingStatisticsStream : IDisposable
     private bool _finished;
     private bool _disposed;
 
-    private MatchingStatisticsStream(EsaSuffixTree tree, IStreamCore core, Strand strand, StrandAlphabet? alphabet)
+    private MatchingStatisticsStream(EsaSuffixTree? tree, IStreamCore core, Strand strand, StrandAlphabet? alphabet)
     {
         _tree = tree;
         _core = core;
@@ -54,6 +54,16 @@ public sealed class MatchingStatisticsStream : IDisposable
         return new MatchingStatisticsStream(tree, new StreamCore<LongMsNavigator>(MsNavigators.Long(index), queryOffset), strand, alphabet);
     }
 
+    /// <summary>The stream over a navigator (the construction that <see cref="Create"/> ends in; a navigator over generated sections is what a test hands in). <paramref name="gate"/>, when not null, is the tree whose reader gate every call registers with.</summary>
+    internal static MatchingStatisticsStream CreateOver<TNav>(TNav navigator, EsaSuffixTree? gate, Strand strand, StrandAlphabet? alphabet, long queryOffset)
+        where TNav : struct, IMsNavigator
+    {
+        if (strand is not (Strand.Forward or Strand.Reverse)) throw new ArgumentOutOfRangeException(nameof(strand), strand, "Undefined Strand value.");
+        if (strand == Strand.Reverse) ArgumentNullException.ThrowIfNull(alphabet);
+        ArgumentOutOfRangeException.ThrowIfNegative(queryOffset);
+        return new MatchingStatisticsStream(gate, new StreamCore<TNav>(navigator, queryOffset), strand, alphabet);
+    }
+
     /// <summary>Feeds the next chunk of the query and hands the starts that it decides to <paramref name="sink"/>. A call that throws leaves the stream unusable: start a new one.</summary>
     /// <typeparam name="TSink">The sink, a struct.</typeparam>
     /// <param name="chunk">The next symbols (the previous ones for the reverse strand), of any length including 0.</param>
@@ -66,7 +76,7 @@ public sealed class MatchingStatisticsStream : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_finished) throw new InvalidOperationException("the stream is finished");
-        using EsaSuffixTree.WideReadScope scope = _tree.EnterReaders();
+        using EsaSuffixTree.WideReadScope? scope = _tree?.EnterReaders();
         if (chunk.IsEmpty) return;
         if (_strand == Strand.Forward)
         {
@@ -93,7 +103,7 @@ public sealed class MatchingStatisticsStream : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_finished) throw new InvalidOperationException("the stream is finished");
-        using EsaSuffixTree.WideReadScope scope = _tree.EnterReaders();
+        using EsaSuffixTree.WideReadScope? scope = _tree?.EnterReaders();
         _core.Finish(ref sink);
         _finished = true;
     }
