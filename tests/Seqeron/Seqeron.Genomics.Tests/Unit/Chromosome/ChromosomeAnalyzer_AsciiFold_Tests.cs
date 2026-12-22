@@ -1,0 +1,135 @@
+using static Seqeron.Genomics.Chromosome.ChromosomeAnalyzer;
+
+namespace Seqeron.Genomics.Tests.Unit.Chromosome;
+
+/// <summary>
+/// B19 CHROM-KARYO-001 (b): every sequence fold of ChromosomeAnalyzer uses the canonical ASCII-only
+/// <c>SequenceCase.ToUpperAscii</c>. The former <c>ToUpperInvariant</c> read U+017F 'ſ' as 'S' (strong base, IUPAC),
+/// so two different symbols compared equal. ASCII lower case must still fold.
+/// </summary>
+[TestFixture]
+public class ChromosomeAnalyzer_AsciiFold_Tests
+{
+    private const char LongS = 'ſ';
+
+    private static string RandomDna(int length, int seed)
+    {
+        var rng = new Random(seed);
+        return string.Concat(Enumerable.Range(0, length).Select(_ => "ACGT"[rng.Next(4)]));
+    }
+
+    /// <summary>Puts <paramref name="symbol"/> at every <paramref name="step"/>-th position.</summary>
+    private static string Mark(string dna, char symbol, int step)
+    {
+        var chars = dna.ToCharArray();
+        for (int i = 0; i < chars.Length; i += step) chars[i] = symbol;
+        return new string(chars);
+    }
+
+    // Block + copy of the block. With a marker every 10 bp every 15-mer holds a marker, so the copies share k-mers
+    // only when the two markers are the same symbol.
+    [TestCase('s', "Metacentric", TestName = "AnalyzeCentromere_AsciiLowerS_IsFoldedToS")]
+    [TestCase(LongS, "Unknown", TestName = "AnalyzeCentromere_LongS_IsNotReadAsS")]
+    public void AnalyzeCentromere_Fold(char second, string expectedType)
+    {
+        string block = RandomDna(1000, 7);
+        string sequence = Mark(block, 'S', 10) + Mark(block, second, 10);
+
+        Assert.That(AnalyzeCentromere("c", sequence, windowSize: 2000).CentromereType, Is.EqualTo(expectedType));
+    }
+
+    [TestCase('s', 1, TestName = "FindHeterochromatinRegions_AsciiLowerS_IsFoldedToS")]
+    [TestCase(LongS, 0, TestName = "FindHeterochromatinRegions_LongS_IsNotReadAsS")]
+    public void FindHeterochromatinRegions_Fold(char second, int expectedRegions)
+    {
+        string block = RandomDna(1000, 7);
+        string sequence = Mark(block, 'S', 10) + Mark(block, second, 10) + "A";
+
+        Assert.That(FindHeterochromatinRegions(sequence, windowSize: 2000).Count(), Is.EqualTo(expectedRegions));
+    }
+
+    // Two copies of a 171-bp monomer whose 18 marked positions (0, 10, …, 170) differ only by symbol:
+    // self-similarity at period 171 is 1 for S/s and (171 − 18)/171 for S/ſ.
+    [TestCase('s', 1.0, TestName = "DetectAlphaSatellite_AsciiLowerS_IsFoldedToS")]
+    [TestCase(LongS, 153.0 / 171.0, TestName = "DetectAlphaSatellite_LongS_IsNotReadAsS")]
+    public void DetectAlphaSatellite_Fold(char second, double expectedScore)
+    {
+        string monomer = RandomDna(171, 11);
+
+        var result = DetectAlphaSatellite(Mark(monomer, 'S', 10) + Mark(monomer, second, 10));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.BestPeriod, Is.EqualTo(171));
+            Assert.That(result.PeriodicityScore, Is.EqualTo(expectedScore).Within(1e-12));
+        });
+    }
+
+    // DetectHigherOrderRepeat and AssignSuprachromosomalFamily compare monomers with SequenceAligner.GlobalAlign, which
+    // still folds with ToUpperInvariant (open B09 item, B10-to-B09-requests.md item 1). Until that is fixed 'ſ' is read
+    // as 'S' there although ChromosomeAnalyzer itself no longer does so; only the ASCII fold is covered here. Expected
+    // with an ASCII-only aligner: the marked dimer is a period-2 HOR and the family identity is below 95 %.
+    [Test]
+    public void DetectHigherOrderRepeat_AsciiLowerS_IsFoldedToS()
+    {
+        string monomer = RandomDna(171, 11);
+        string unit = Mark(monomer, 'S', 10) + Mark(monomer, 's', 10);
+
+        Assert.That(DetectHigherOrderRepeat(unit + unit + unit).MonomersPerUnit, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void AssignSuprachromosomalFamily_AsciiLowerS_IsFoldedToS()
+    {
+        string monomer = RandomDna(171, 11);
+        var reference = new[]
+        {
+            new AlphaSatelliteReferenceMonomer("ref", "acc", Mark(monomer, 'S', 10), AlphaSatelliteBoxType.A)
+        };
+
+        double identity = AssignSuprachromosomalFamily(Mark(monomer, 's', 10), reference).MeanReferenceIdentity;
+
+        Assert.That(identity, Is.EqualTo(100.0).Within(1e-9));
+    }
+
+    // Contract only: in these three methods 'S' itself is already a non-ACGT symbol, so the old fold gave the same
+    // result; the tests pin that 'ſ' acts exactly like 'N'-class symbols and that ASCII lower case is folded.
+    [Test]
+    public void AnalyzeTelomeres_LongS_IsRejectedInMotif_AndBreaksTractLikeN()
+    {
+        string tract = RandomDna(300, 3) + string.Concat(Enumerable.Repeat("TTAGGG", 200));
+        string withN = tract.Remove(900, 1).Insert(900, "N");
+        string withLongS = tract.Remove(900, 1).Insert(900, LongS.ToString());
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => AnalyzeTelomeres("c", tract, "TTAGGſ"));
+            Assert.That(AnalyzeTelomeres("c", withLongS), Is.EqualTo(AnalyzeTelomeres("c", withN)));
+            Assert.That(AnalyzeTelomeres("c", tract.ToLowerInvariant(), "ttaggg"), Is.EqualTo(AnalyzeTelomeres("c", tract)));
+        });
+    }
+
+    [Test]
+    public void FindCenpBBoxes_LongS_NeverMatches_LowerCaseDoes()
+    {
+        const string box = "ttcgttggaaacggga"; // positions 1..16 of YTTCGTTGGAARCGGGA (R = A)
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindCenpBBoxes("aa" + "c" + box), Is.EqualTo(new[] { 2 }));
+            Assert.That(FindCenpBBoxes("aa" + LongS + box), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void PredictGBands_LongS_ActsLikeS_LowerCaseIsFolded()
+    {
+        string dna = RandomDna(400, 5);
+        Assert.Multiple(() =>
+        {
+            Assert.That(PredictGBands("c", Mark(dna, LongS, 10), 100).ToList(),
+                Is.EqualTo(PredictGBands("c", Mark(dna, 'S', 10), 100).ToList()));
+            Assert.That(PredictGBands("c", dna.ToLowerInvariant(), 100).ToList(),
+                Is.EqualTo(PredictGBands("c", dna, 100).ToList()));
+        });
+    }
+}
