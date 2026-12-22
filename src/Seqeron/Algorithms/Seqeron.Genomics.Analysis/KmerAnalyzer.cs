@@ -150,7 +150,7 @@ public static class KmerAnalyzer
             return new Dictionary<string, int>();
         }
 
-        var upper = sequence.ToUpperInvariant();
+        var upper = SequenceCase.ToUpperAscii(sequence);
         int total = upper.Length - k + 1;
         var counts = new Dictionary<string, int>();
         CountWindowRange(upper, k, 0, total, acgtOnly, counts, cancellationToken,
