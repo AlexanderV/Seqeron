@@ -1,5 +1,6 @@
 using SuffixTree.Esa.Tests.S3.Strands;
 using SuffixTree.Esa.Tests.S3.Wide;
+using MatchListSink = SuffixTree.Esa.Tests.S3.Wide.ListSink;
 using ProductMatch = SuffixTree.Esa.StrandMatch;
 
 namespace SuffixTree.Esa.Tests.S3.Ms;
@@ -42,7 +43,7 @@ public class MsAnchorTests
     internal static void Check(MsTallies tallies, QueryCase c, EsaSuffixTree tree, long min, string where)
     {
         string label = $"{c} min={min} {where}";
-        var sink = new ListSink([]);
+        var sink = new MatchListSink([]);
         MatchingStatistics.FindExactMatchAnchors(tree, c.Query, min, ref sink);
         Tally ints = tallies.Of("anchors-int");
         ints.Count(1, 1, sink.List.Count);
@@ -63,7 +64,7 @@ public class MsAnchorTests
     internal static List<WideMatch> ChunkedAnchors(EsaSuffixTree tree, string query, long min, int chunk)
     {
         var list = new List<WideMatch>();
-        var anchors = new MatchingStatisticsAnchorSink<ListSink>(tree, min, new ListSink(list));
+        var anchors = new MatchingStatisticsAnchorSink<MatchListSink>(tree, min, new MatchListSink(list));
         using MatchingStatisticsStream stream = MatchingStatisticsStream.Create(tree);
         for (int from = 0; from < query.Length; from += chunk) stream.Feed(query.AsSpan(from, Math.Min(chunk, query.Length - from)), ref anchors);
         stream.Finish(ref anchors);
@@ -119,7 +120,7 @@ public class MsAnchorTests
         using EsaSuffixTree tree = MsRun.Memory("banana");
         foreach (long min in new long[] { 0, -1, -5, long.MinValue })
         {
-            var sink = new ListSink([]);
+            var sink = new MatchListSink([]);
             MatchingStatistics.FindExactMatchAnchors(tree, "bandana", min, ref sink);
             Assert.That(sink.List, Is.Empty, $"min {min}");
         }
@@ -130,7 +131,7 @@ public class MsAnchorTests
     public void TheDocumentedExample_AdjacentRunsMayOverlap()
     {
         using EsaSuffixTree tree = MsRun.Memory("aba");
-        var sink = new ListSink([]);
+        var sink = new MatchListSink([]);
         MatchingStatistics.FindExactMatchAnchors(tree, "ababa", 3, ref sink);
         Assert.That(sink.List, Is.EqualTo(new[] { new WideMatch(0, 0, 3), new WideMatch(0, 2, 3) }));
     }

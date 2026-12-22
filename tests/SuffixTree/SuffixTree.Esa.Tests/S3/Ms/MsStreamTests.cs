@@ -31,9 +31,8 @@ public class MsStreamTests
                 if (!one.SequenceEqual(chunked)) forward.Differ($"{c} chunk {size}: {Describe(one, chunked)}");
             }
 
-            foreach (StrandCase c in StrandSupport.Cases(false, S3Seeds.Default, CasesPerSize))
+            foreach (StrandCase c in StrandSupport.Cases(false, S3Seeds.Default, 2 * CasesPerSize).Where(c => StrandSupport.FirstRefused(c.Alphabet, c.Query) < 0).Take(CasesPerSize))
             {
-                if (StrandSupport.FirstRefused(c.Alphabet, c.Query) >= 0) continue;
                 using EsaSuffixTree tree = MsRun.Memory(c.Text);
                 var sink = new MsStrandListSink([]);
                 MatchingStatistics.Stream(tree, c.Query, StrandMode.Reverse, StrandAlphabet.Dna, ref sink);
@@ -46,7 +45,11 @@ public class MsStreamTests
 
         tallies.Report("default", "memory");
         Assert.That(tallies.Differences, Is.Zero, tallies.First);
-        foreach (int size in Sizes) Assert.That(tallies.Of($"chunk-{size}-forward").Cases, Is.GreaterThanOrEqualTo(CasesPerSize), $"chunk size {size}");
+        foreach (int size in Sizes)
+        {
+            Assert.That(tallies.Of($"chunk-{size}-forward").Cases, Is.GreaterThanOrEqualTo(CasesPerSize), $"chunk size {size}");
+            Assert.That(tallies.Of($"chunk-{size}-reverse").Cases, Is.GreaterThanOrEqualTo(CasesPerSize), $"chunk size {size}, reverse strand");
+        }
     }
 
     private static string Describe(List<MsEvent> one, List<MsEvent> chunked)
@@ -60,11 +63,11 @@ public class MsStreamTests
     [Test]
     public void ChunkedStream_MatchLongerThanTheChunk_EqualsOneCall()
     {
-        string[] texts = [new('a', 300), string.Concat(Enumerable.Repeat("ab", 150)), string.Concat(Enumerable.Repeat("aab", 100)), TextGenerator.Make(TextFamily.Fibonacci, new SplitMix64(3), 400), TextGenerator.Make(TextFamily.Random4, new SplitMix64(4), 400)];
+        string[] texts = [new('A', 300), string.Concat(Enumerable.Repeat("AC", 150)), string.Concat(Enumerable.Repeat("AAC", 100)), TextGenerator.Make(TextFamily.Fibonacci, new SplitMix64(3), 400).Replace('a', 'A').Replace('b', 'C'), TextGenerator.Make(TextFamily.Random4, new SplitMix64(4), 400)];
         foreach (string text in texts)
         {
             using EsaSuffixTree tree = MsRun.Memory(text);
-            foreach (string query in new[] { text, text + text[..10], "c" + text, text[100..] + "x" + text[..200] })
+            foreach (string query in new[] { text, text + text[..10], "G" + text, text[100..] + "T" + text[..200] })
             {
                 List<MsEvent> one = MsRun.Events(tree, query, MsVariant.Public);
                 Assert.That(one.Max(e => e.Length), Is.GreaterThan(10), "the query matches long");
@@ -115,42 +118,55 @@ public class MsStreamTests
         Assert.That(sink.List, Is.EqualTo(MsRun.Events(tree, "abcabcx", MsVariant.Public)));
     }
 
-    /// <summary>R17 (i): the managed heap that one stream holds does not depend on the chunk size nor on the length of the match in flight; measured, never declared.</summary>
+    /// <summary>
+    /// R17 (i): what one stream retains, measured and not declared: the bytes that <c>Create</c> allocates (the object graph of the stream: everything it keeps is allocated there) and the bytes that every <c>Feed</c> of a match in flight of 10^3, 10^6 and 10^7
+    /// symbols allocates (none), for chunks of 1, 4,096 and 2^20 symbols; the same figure whatever the chunk and the match; the managed heap delta of 40 streams is printed beside (it carries the noise of the collector).
+    /// </summary>
     [Test]
     public void StreamRetainedState_IsMeasured()
     {
-        using EsaSuffixTree tree = MsRun.Memory(new string('a', 1_100_000));
-        var results = new List<(int Chunk, int Match, double Bytes)>();
-        foreach (int match in new[] { 1_000, 100_000, 1_000_000 })
+        using EsaSuffixTree tree = MsRun.Memory(new string('a', 10_000_100));
+        var warm = new MsSumSink();
+        using (MatchingStatisticsStream w = MatchingStatisticsStream.Create(tree)) w.Feed(new string('a', 5000), ref warm);
+        var created = new List<long>();
+        foreach (int match in new[] { 1_000, 1_000_000, 10_000_000 })
         {
             foreach (int chunk in new[] { 1, 4096, 1 << 20 })
             {
-                const int count = 20;
-                var streams = new MatchingStatisticsStream[count];
-                var sink = new MsSumSink();
                 char[] buffer = new char[Math.Min(chunk, match)];
                 Array.Fill(buffer, 'a');
-                long before = GC.GetTotalMemory(true);
-                for (int i = 0; i < count; i++)
-                {
-                    streams[i] = MatchingStatisticsStream.Create(tree);
-                    for (int fed = 0; fed < match; fed += buffer.Length) streams[i].Feed(buffer.AsSpan(0, Math.Min(buffer.Length, match - fed)), ref sink);
-                    Assert.That(streams[i].Consumed, Is.EqualTo(match));
-                }
-
+                var sink = new MsSumSink();
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                MatchingStatisticsStream stream = MatchingStatisticsStream.Create(tree);
+                long createBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                before = GC.GetAllocatedBytesForCurrentThread();
+                for (int fed = 0; fed < match; fed += buffer.Length) stream.Feed(buffer.AsSpan(0, Math.Min(buffer.Length, match - fed)), ref sink);
+                long feedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.That(stream.Consumed, Is.EqualTo(match));
                 Assert.That(sink.Starts, Is.Zero, "every start is still undecided: the match in flight reaches the end of what was fed");
-                long after = GC.GetTotalMemory(true);
-                double perStream = (after - before) / (double)count;
-                results.Add((chunk, match, perStream));
-                TestContext.Out.WriteLine($"S34-REPORT definition=stream-retained chunk={chunk} matchInFlight={match} bytesPerStream={perStream:F0}");
-                GC.KeepAlive(streams);
-                foreach (MatchingStatisticsStream s in streams) s.Dispose();
+                Assert.That(feedBytes, Is.Zero, $"feeding {match} symbols in chunks of {chunk}: no allocation");
+                TestContext.Out.WriteLine($"S34-REPORT definition=stream-retained chunk={chunk} matchInFlight={match} createBytes={createBytes} feedBytes={feedBytes}");
+                created.Add(createBytes);
+                GC.KeepAlive(buffer);
+                stream.Dispose();
             }
         }
 
-        double min = results.Min(r => r.Bytes), max = results.Max(r => r.Bytes);
-        Assert.That(max - min, Is.LessThanOrEqualTo(64), "the same figure for every chunk size and every match in flight, within 64 bytes");
-        Assert.That(max, Is.LessThan(1024), "and a stream is a few hundred bytes, not a window of the query");
+        Assert.That(created.Max(), Is.EqualTo(created.Min()), "the object graph of a stream is the same whatever the chunk size and the match in flight");
+        Assert.That(created.Max(), Is.LessThan(1024), "and it is a few hundred bytes, not a window of the query");
+        const int count = 40;
+        var streams = new MatchingStatisticsStream[count];
+        long heapBefore = GC.GetTotalMemory(true);
+        for (int i = 0; i < count; i++)
+        {
+            streams[i] = MatchingStatisticsStream.Create(tree);
+            streams[i].Feed(new string('a', 100_000), ref warm);
+        }
+
+        double perStream = (GC.GetTotalMemory(true) - heapBefore) / (double)count;
+        TestContext.Out.WriteLine($"S34-REPORT definition=stream-retained-heap streams={count} matchInFlight=100000 bytesPerStream={perStream:F0}");
+        GC.KeepAlive(streams);
+        Assert.That(perStream, Is.LessThan(1024));
         Assert.That(typeof(MatchingStatisticsStream).GetProperties().Select(p => p.Name), Does.Not.Contain("RetainedSymbols"), "a constant is not offered as a property");
     }
 

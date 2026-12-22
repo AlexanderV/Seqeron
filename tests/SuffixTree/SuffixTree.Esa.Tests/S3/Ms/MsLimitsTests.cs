@@ -34,7 +34,7 @@ public class MsLimitsTests
         NotSupportedException e = Assert.Throws<NotSupportedException>(() => MsLimits.Ensure(wide + 1, hasPsi: true, hasRmq: false, wideForm: true, mapped: true))!;
         Assert.That(e.Message, Does.Contain((wide + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Contain(wide.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Assert.DoesNotThrow(() => MsLimits.Ensure(wide, hasPsi: true, hasRmq: false, wideForm: true, mapped: true));
-        Assert.That(3_000_000_000, Is.GreaterThan(wide), "a text of 3 x 10^9 symbols needs the RMQ section");
+        Assert.That(wide, Is.LessThan(3_000_000_000), "a text of 3 x 10^9 symbols needs the RMQ section");
     }
 
     [Test]
