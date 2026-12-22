@@ -2023,15 +2023,8 @@ public static partial class MiRnaAnalyzer
             throw new ArgumentException("The seed region (miRNA nt 2-8) must be 7 nt long.", nameof(seedRegion));
 
         string site = GetReverseComplement(SequenceCase.ToUpperRna(seedRegion)) + "A";
-        var orf = new System.Text.StringBuilder(orfSequence.Length);
-        foreach (char c in orfSequence)
-        {
-            if (c is '-' or '.')
-                continue;
-            char u = char.ToUpperInvariant(c);
-            orf.Append(u == 'T' ? 'U' : u);
-        }
-        return CountNonOverlapping(orf.ToString(), site);
+        string orf = SequenceCase.ToUpperRna(orfSequence.Replace("-", "").Replace(".", ""));
+        return CountNonOverlapping(orf, site);
     }
 
     // ── SPS / TA / Len_ORF / ORF8m contributions ─────────────────────────────────────────────
@@ -2357,7 +2350,7 @@ public static partial class MiRnaAnalyzer
         int index = 0;
         foreach (char c in seedRegion)
         {
-            int digit = char.ToUpperInvariant(c) switch
+            int digit = SequenceCase.ToUpperAscii(c) switch
             {
                 'A' => 0,
                 'C' => 1,

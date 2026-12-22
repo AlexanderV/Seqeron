@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using Seqeron.Genomics.Annotation;
 using static Seqeron.Genomics.Annotation.MiRnaAnalyzer;
 
@@ -88,11 +89,7 @@ public class MiRnaAnalyzer_MiRBaseCleavage_Tests
         return new Outcome(r, c, off5, pred.Select((v, i) => v - r.Annot[i]).ToArray(), null);
     }
 
-    private static double Median(IEnumerable<int> v)
-    {
-        var s = v.OrderBy(x => x).ToArray();
-        return s.Length % 2 == 1 ? s[s.Length / 2] : (s[s.Length / 2 - 1] + s[s.Length / 2]) / 2.0;
-    }
+    private static double Median(IEnumerable<int> v) => StatisticsHelper.Median(v.Select(x => (double)x).ToArray());
 
     private static string Summ(Outcome[] ok, int k)
     {
