@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Phylogenetics;
 using FsCheck;
 using FsCheck.Fluent;
 using Seqeron.Genomics.Analysis;
@@ -502,5 +503,236 @@ public class B13HeavyProperties
         Assert.That(stricter.Count, Is.LessThanOrEqualTo(all.Count));
         var looser = FindPreMiRnaHairpins(seq, 66, 78, minMfei: 0.5).Select(h => (h.Start, h.End)).ToList();
         Assert.That(all.Select(h => (h.Start, h.End)).Except(looser), Is.Empty, "lowering minMfei never removes hairpins");
+    }
+
+    // ── CalculateSiteAccessibility / context++ SA: windowed RNAplfold -W 80 -L 40 -u (F50) ──
+    [Test, CancelAfter(180_000)]
+    public void SiteAccessibility_IsProbability_AndEqualsWholeUtrWindowedProfile()
+    {
+        var r = new Random(1601);
+        int compared = 0;
+        for (int k = 0; k < 8; k++)
+        {
+            string utr = k == 0 ? B13HeavyData.PriMir21 + B13HeavyData.PreMir21 : B13HeavyData.Rna(r, 30, 260);
+            int u = k < 2 ? 14 : r.Next(1, Math.Min(80, utr.Length) + 1);
+            var whole = RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(utr, 80, 40, u);
+            var ends = new[] { u - 1, utr.Length - 1 }.Concat(Enumerable.Range(0, 10).Select(_ => r.Next(u - 1, utr.Length)));
+            foreach (int end in ends)
+            {
+                double p = CalculateSiteAccessibility(utr, end - u + 1, end);
+                Assert.That(p, Is.GreaterThan(0.0).And.LessThanOrEqualTo(1.0), $"len {utr.Length} u {u} end {end}");
+                Assert.That(p, Is.EqualTo(whole[end][u - 1]).Within(1e-9), $"len {utr.Length} u {u} end {end}");
+                compared++;
+            }
+        }
+        Assert.That(compared, Is.EqualTo(96));
+    }
+
+    [Test, CancelAfter(180_000)]
+    public void SiteAccessibility_SiteLongerThanWindow_IsWholeSequenceRegionProbability()
+    {
+        var r = new Random(1602);
+        for (int k = 0; k < 8; k++)
+        {
+            string utr = B13HeavyData.Rna(r, 90, 160);
+            int length = r.Next(81, utr.Length + 1), start = r.Next(0, utr.Length - length + 1), end = start + length - 1;
+            double p = CalculateSiteAccessibility(utr, start, end);
+            Assert.That(p, Is.InRange(0.0, 1.0));
+            Assert.That(p, Is.EqualTo(RnaSecondaryStructure.CalculateRegionUnpairedProbability(utr, end, length)));
+        }
+        foreach (var (s, start, end) in new[] { ("", 0, 0), ("ACGU", -1, 2), ("ACGU", 0, 4), ("ACGU", 3, 2) })
+            Assert.That(CalculateSiteAccessibility(s, start, end), Is.EqualTo(0.0), $"{s} {start}-{end}");
+    }
+
+    [Test, CancelAfter(180_000)]
+    public void ContextPlusPlus_SuppliedPlfold_ReplacesLibraryValue_OnlyInSaTerm()
+    {
+        var r = new Random(1603);
+        // getAgarwalContribution: coeff × (log10 p − min) / (max − min); Agarwal 2015 8mer SA row.
+        const double coeff = -0.115, min = -4.356, max = -0.661;
+        for (int k = 0; k < 10; k++)
+        {
+            string mrna = B13HeavyData.Rna(r, 20, 90) + "CUACCUCA" + B13HeavyData.Rna(r, 20, 90);
+            var site = FindTargetSites(mrna, Let7).First(s => s.Type == TargetSiteType.Seed8mer);
+            var own = ScoreTargetSiteContextPlusPlus(mrna, Let7, site);
+
+            // The library's own value is the l = 14 cell of row utrStart + 7 (1-based) of the whole-UTR profile.
+            int row = Math.Min(site.Start + 1 + 7, mrna.Length);
+            double cell = RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(mrna, 80, 40, 14)[row - 1][13];
+            var same = ScoreTargetSiteContextPlusPlus(mrna, Let7, site, new ContextPlusPlusInputs(PlfoldUnpairedProbability: cell));
+            Assert.That(same.SaContribution, Is.EqualTo(own.SaContribution).Within(1e-9));
+
+            double supplied = Math.Pow(10, -5 * r.NextDouble());
+            var forced = ScoreTargetSiteContextPlusPlus(mrna, Let7, site, new ContextPlusPlusInputs(PlfoldUnpairedProbability: supplied));
+            Assert.That(forced.SaContribution, Is.EqualTo(coeff * (Math.Log10(supplied) - min) / (max - min)).Within(1e-12));
+            Assert.That(forced.ContextScorePartial - forced.SaContribution,
+                Is.EqualTo(own.ContextScorePartial - own.SaContribution).Within(1e-12), "no other term depends on it");
+
+            var zero = ScoreTargetSiteContextPlusPlus(mrna, Let7, site, new ContextPlusPlusInputs(PlfoldUnpairedProbability: 0.0));
+            Assert.That(zero.SaContribution, Is.EqualTo(0.0), "perl: ! $plfold → 0");
+        }
+    }
+
+    // ── Window scan = per-window fold (F51) ────────────────────────────────────────────────
+    [Test, CancelAfter(180_000)]
+    public void WindowScan_EveryRecord_EqualsPerWindowAssessment_AndNoWindowIsMissed()
+    {
+        var r = new Random(1604);
+        int records = 0;
+        for (int k = 0; k < 8; k++)
+        {
+            string seq = k == 0 ? B13HeavyData.PriMir21[20..110] : B13HeavyData.HairpinWithFlanks(r);
+            if (k % 3 == 1) seq = B13HeavyData.MixCase(r, B13HeavyData.ToDna(seq));
+            int minLen = r.Next(40, 56), maxLen = minLen + r.Next(8, 25), minLoop = k % 4 == 3 ? 4 : 3;
+            double minMfei = k % 2 == 0 ? 0.3 : 0.85;
+
+            var expected = new List<PreMiRnaMfe>();
+            for (int i = 0; i + minLen <= seq.Length; i++)
+                for (int len = minLen; len <= Math.Min(maxLen, seq.Length - i); len++)
+                    if (AssessHairpinByMfe(seq.Substring(i, len), minMfei, minLoop) is { } h)
+                        expected.Add(h with { Start = i, End = i + len - 1 });
+
+            var actual = FindPreMiRnaHairpinsByMfe(seq, minLen, maxLen, minMfei, minLoop).ToList();
+            Assert.That(actual, Is.EqualTo(expected), $"{seq} [{minLen},{maxLen}] mfei {minMfei} loop {minLoop}");
+            records += actual.Count;
+        }
+        Assert.That(records, Is.GreaterThan(100));
+    }
+
+    // ── FoldMiRnaDuplex ΔG° = hand sum over its own pair list (F51) ─────────────────────────
+    // NNDB Turner 2004 duplex: initiation 4.09 + symmetry 0.43 + one loop term per pair of consecutive pairs (stack,
+    // bulge, internal loop: canonical CalculateLoopEnergy on miRNA+target) + terminal AU/GU 0.45 and dangling end /
+    // terminal mismatch on the two exterior ends.
+    private static double HandDuplexEnergy(string m, string t, IReadOnlyList<(int MiRnaIndex, int TargetIndex)> pairs)
+    {
+        string s = m + t;
+        int lm = m.Length;
+        var set = pairs.ToHashSet();
+        double e = 4.09 + (m == t && pairs.All(p => set.Contains((p.TargetIndex, p.MiRnaIndex))) ? 0.43 : 0.0);
+        for (int k = 1; k < pairs.Count; k++)
+            e += RnaSecondaryStructure.CalculateLoopEnergy(s, pairs[k - 1].MiRnaIndex, lm + pairs[k - 1].TargetIndex,
+                pairs[k].MiRnaIndex, lm + pairs[k].TargetIndex);
+
+        static double End(char x, char y, char? five, char? three) =>
+            (B13HeavyData.WatsonCrick(x, y) && x is 'G' or 'C' ? 0.0 : 0.45)
+            + (five, three) switch
+            {
+                ({ } f, { } h) => RnaSecondaryStructure.GetTerminalMismatchEnergy(x, y, h, f),
+                (null, { } h) => RnaSecondaryStructure.GetDanglingEndEnergy(x, y, h, is3Prime: true),
+                ({ } f, null) => RnaSecondaryStructure.GetDanglingEndEnergy(x, y, f, is3Prime: false),
+                _ => 0.0
+            };
+        var (m0, t0) = pairs[0];
+        var (ml, tl) = pairs[^1];
+        e += End(t[t0], m[m0], m0 > 0 ? m[m0 - 1] : null, t0 + 1 < t.Length ? t[t0 + 1] : null);
+        e += End(m[ml], t[tl], tl > 0 ? t[tl - 1] : null, ml + 1 < m.Length ? m[ml + 1] : null);
+        return e;
+    }
+
+    [Test, CancelAfter(180_000)]
+    public void FoldMiRnaDuplex_FreeEnergy_EqualsHandSumWithCalculateLoopEnergy()
+    {
+        var r = new Random(1605);
+        int checkedDuplexes = 0, withLoops = 0;
+        for (int k = 0; k < 120; k++)
+        {
+            string m = B13HeavyData.Rna(r, 8, 24);
+            string t = B13HeavyData.Rna(r, 0, 12) + (k % 2 == 0 ? B13HeavyData.ReverseComplement(m[..(m.Length / 2)]) : "") + B13HeavyData.Rna(r, 8, 30);
+            if (m.Contains("GGUC") && t.Contains("GGUC")) continue; // the GGUC/CUGG 3-stack is not a sum of loop terms
+            if (FoldMiRnaDuplex(m, t) is not { } d) continue;
+            Assert.That(d.FreeEnergy, Is.EqualTo(HandDuplexEnergy(m, t, d.BasePairs)).Within(0.005 + 1e-9), $"{m} / {t} {d.Structure}");
+            checkedDuplexes++;
+            if (d.Structure.Trim('.').Split('&').Any(h => h.Trim('.').Contains('.'))) withLoops++;
+        }
+        Assert.That(checkedDuplexes, Is.GreaterThan(100));
+        Assert.That(withLoops, Is.GreaterThan(20), "bulges / internal loops are exercised");
+    }
+
+    // ── ParseNewick quoted labels and raw multi-line trees (F52) ───────────────────────────
+    [Test]
+    public void ParseNewick_QuotedLabel_RoundTripsAnyContent()
+    {
+        var r = new Random(1606);
+        const string alphabet = "aB1_ (),:;[]'\t\n.-";
+        for (int k = 0; k < 400; k++)
+        {
+            string leaf = B13HeavyData.Rna(r, 0, 12, alphabet), other = B13HeavyData.Rna(r, 0, 12, alphabet),
+                inner = B13HeavyData.Rna(r, 0, 12, alphabet);
+            var root = PhylogeneticAnalyzer.ParseNewick(B13HeavyData.SpaceTokens(r, new[]
+                { "(", B13HeavyData.Quote(leaf), ":", "1", ",", B13HeavyData.Quote(other), ")", B13HeavyData.Quote(inner), ":", "2", ";" }));
+            Assert.That(B13HeavyData.TreeSignature(root),
+                Is.EqualTo(new[] { (0, inner, 2.0, 2), (1, leaf, 1.0, 0), (1, other, 0.0, 0) }), $"[{leaf}] [{other}] [{inner}]");
+        }
+    }
+
+    [Test]
+    public void ParseNewick_RawMultiLineTargetScanTrees_EqualBundledForm()
+    {
+        var bundled = new[] { TargetScanGenericTreeNewick }.Concat(Enumerable.Range(1, 10).Select(GetTargetScanBinTreeNewick));
+        foreach (string compact in bundled)
+        {
+            var expected = B13HeavyData.TreeSignature(PhylogeneticAnalyzer.ParseNewick(compact));
+            Assert.That(expected.Count(n => n.Children == 0), Is.EqualTo(84));
+            foreach (string newline in new[] { "\n", "\r\n" })
+            {
+                string raw = compact.Replace(",", "," + newline) + newline; // kit layout: line break after every comma
+                Assert.That(B13HeavyData.TreeSignature(PhylogeneticAnalyzer.ParseNewick(raw)), Is.EqualTo(expected));
+            }
+        }
+    }
+
+    // ── Ridge-penalised logistic regression (F53; ESL §4.4.4) ──────────────────────────────
+    [Test, CancelAfter(120_000)]
+    public void RidgeLogistic_SatisfiesPenalisedScoreEquation_NormNonIncreasingInLambda()
+    {
+        var r = new Random(1607);
+        for (int k = 0; k < 40; k++)
+        {
+            int p = r.Next(1, 6), n = r.Next(12, 80);
+            int intercept = k % 4 == 3 ? -1 : r.Next(p);
+            var (x, y) = B13HeavyData.LogisticData(r, n, p, intercept);
+            double previous = double.PositiveInfinity;
+            foreach (double lambda in new[] { 1e-3, 1e-2, 0.1, 1.0, 10.0, 1e3 })
+            {
+                var fit = StatisticsHelper.FitLogisticRegressionIrls(x, y, lambda, intercept);
+                var beta = fit.Coefficients;
+                Assert.That(fit.Converged, Is.True);
+
+                double deviance = 0;
+                var score = new double[p];
+                for (int i = 0; i < n; i++)
+                {
+                    double mu = StatisticsHelper.Sigmoid(Enumerable.Range(0, p).Sum(j => beta[j] * x[i, j]));
+                    deviance -= 2 * Math.Log(y[i] > 0.5 ? mu : 1 - mu);
+                    for (int j = 0; j < p; j++) score[j] += (y[i] - mu) * x[i, j] / n;
+                }
+                for (int j = 0; j < p; j++)
+                    Assert.That(score[j] - (j == intercept ? 0.0 : lambda * beta[j]), Is.EqualTo(0.0).Within(1e-9),
+                        $"case {k} lambda {lambda} column {j}");
+                Assert.That(fit.Deviance, Is.EqualTo(deviance).Within(1e-8), "deviance = -2 log-likelihood, penalty excluded");
+
+                double norm = Math.Sqrt(beta.Where((_, j) => j != intercept).Sum(b => b * b));
+                Assert.That(norm, Is.LessThanOrEqualTo(previous + 1e-9), $"case {k} lambda {lambda}");
+                previous = norm;
+            }
+        }
+    }
+
+    [Test, CancelAfter(120_000)]
+    public void RidgeLogistic_LambdaToZero_ApproachesUnpenalisedFit()
+    {
+        var r = new Random(1608);
+        for (int k = 0; k < 30; k++)
+        {
+            int p = r.Next(1, 4);
+            var (x, y) = B13HeavyData.LogisticData(r, 200, p + 1);
+            var glm = StatisticsHelper.FitLogisticRegressionIrls(x, y, 100, 1e-14);
+            var zero = StatisticsHelper.FitLogisticRegressionIrls(x, y, 0.0);
+            var tiny = StatisticsHelper.FitLogisticRegressionIrls(x, y, 1e-10);
+            var same = StatisticsHelper.FitLogisticRegressionIrls(x, y);
+            Assert.That(zero.Coefficients, Is.EqualTo(same.Coefficients), "lambda = 0 is exactly the glm.fit port");
+            for (int j = 0; j <= p; j++)
+                Assert.That(tiny.Coefficients[j], Is.EqualTo(glm.Coefficients[j]).Within(1e-6), $"case {k} column {j}");
+        }
     }
 }
