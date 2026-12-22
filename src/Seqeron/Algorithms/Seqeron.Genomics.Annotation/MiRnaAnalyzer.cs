@@ -136,7 +136,7 @@ public static partial class MiRnaAnalyzer
         if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
             return "";
 
-        return miRnaSequence.Substring(1, 7).ToUpperInvariant();
+        return SequenceCase.ToUpperAscii(miRnaSequence.Substring(1, 7));
     }
 
     /// <summary>
@@ -2864,44 +2864,27 @@ public static partial class MiRnaAnalyzer
         terminalLoopStart = -1;
         terminalLoopSize = 0;
 
-        int opens = 0, closes = 0;
-        bool seenClose = false;
-        // The terminal loop is the run of dots immediately after the last '(' and before the
-        // first ')'. Track the index just after the last '(' and the index of the first ')'.
-        int lastOpenIndex = -1;
-        int firstCloseIndex = -1;
+        // Only '(' ')' '.' are a plain single-hairpin alphabet (the canonical parser would also accept [] {} <> and letters).
+        foreach (char c in dotBracket)
+            if (c != '(' && c != ')' && c != '.')
+                return false;
 
-        for (int k = 0; k < dotBracket.Length; k++)
+        // Canonical strict parse: balanced, properly nested pairs.
+        if (!RnaSecondaryStructure.TryParseDotBracket(dotBracket, out var pairs) || pairs.Count == 0)
+            return false;
+
+        // Single hairpin: every '(' precedes every ')'; the loop is the dot run between the last '(' and the first ')'.
+        int lastOpen = int.MinValue, firstClose = int.MaxValue;
+        foreach (var (i, j) in pairs)
         {
-            char c = dotBracket[k];
-            if (c == '(')
-            {
-                if (seenClose) return false; // a '(' after a ')' ⇒ branched / not a single hairpin
-                opens++;
-                lastOpenIndex = k;
-            }
-            else if (c == ')')
-            {
-                if (!seenClose) { seenClose = true; firstCloseIndex = k; }
-                closes++;
-            }
-            else if (c != '.')
-            {
-                return false; // unexpected symbol
-            }
+            if (i > lastOpen) lastOpen = i;
+            if (j < firstClose) firstClose = j;
         }
+        if (lastOpen >= firstClose) return false; // a '(' after a ')' ⇒ branched
 
-        if (opens == 0 || opens != closes) return false; // need a balanced, non-empty stem
-        if (lastOpenIndex < 0 || firstCloseIndex < 0 || firstCloseIndex <= lastOpenIndex) return false;
-
-        // Terminal loop = the dots strictly between the last '(' and the first ')'.
-        terminalLoopStart = lastOpenIndex + 1;
-        terminalLoopSize = firstCloseIndex - lastOpenIndex - 1;
-        // Every position between them must be a dot (a single apical loop, no inner stem).
-        for (int k = terminalLoopStart; k < firstCloseIndex; k++)
-            if (dotBracket[k] != '.') return false;
-
-        stemBasePairs = opens; // each '(' pairs with one ')'
+        terminalLoopStart = lastOpen + 1;
+        terminalLoopSize = firstClose - lastOpen - 1;
+        stemBasePairs = pairs.Count;
         return true;
     }
 
@@ -3622,9 +3605,14 @@ public static partial class MiRnaAnalyzer
     /// </summary>
     internal static int LargestEnclosedLoop(string dotBracket)
     {
-        int firstOpen = dotBracket.IndexOf('(');
-        int lastClose = dotBracket.LastIndexOf(')');
-        if (firstOpen < 0 || lastClose < 0 || lastClose <= firstOpen)
+        // Enclosed span = from the first 5' partner to the last 3' partner of the canonical pair list.
+        int firstOpen = int.MaxValue, lastClose = -1;
+        foreach (var (i, j) in RnaSecondaryStructure.ParseDotBracket(dotBracket))
+        {
+            if (i < firstOpen) firstOpen = i;
+            if (j > lastClose) lastClose = j;
+        }
+        if (lastClose <= firstOpen)
             return 0;
 
         int best = 0, run = 0;

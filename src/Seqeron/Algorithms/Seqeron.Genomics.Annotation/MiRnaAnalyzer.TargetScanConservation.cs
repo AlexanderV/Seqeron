@@ -210,7 +210,7 @@ public static partial class MiRnaAnalyzer
     private static List<FoundSite> FindTargetScanSitesInSpecies(
         string species, string utr, (TargetSiteType Type, string Match)[] patterns)
     {
-        string upper = utr.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(utr);
         var sites = new Dictionary<(int Start, int End), FoundSite>();
         foreach (var (type, match) in patterns)
         {

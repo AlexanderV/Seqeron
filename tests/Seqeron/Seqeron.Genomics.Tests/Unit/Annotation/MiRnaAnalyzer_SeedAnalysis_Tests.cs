@@ -30,6 +30,32 @@ public class MiRnaAnalyzer_SeedAnalysis_Tests
 
     #endregion
 
+    #region ASCII-only case folding (SequenceCase.ToUpperAscii)
+
+    [Test]
+    public void GetSeedSequence_NonAsciiLetters_AreNotFoldedToAscii()
+    {
+        // U+017F (long s) and U+0131 (dotless i) upper-case to 'S' / 'I' under ToUpperInvariant;
+        // the canonical ASCII-only fold must leave them untouched (T is kept: DNA alphabet preserved).
+        Assert.That(GetSeedSequence("U\u017F\u0131gauaaAA"), Is.EqualTo("\u017F\u0131GAUAA"));
+        Assert.That(GetSeedSequence("utgaggtagtt"), Is.EqualTo("TGAGGTA"));
+    }
+
+    [Test]
+    public void FindTargetScanSiteGroups_NonAsciiLetters_AreNotFoldedToAscii()
+    {
+        // 8mer site for GAGGUAG: reverse complement CUACCUC + A (the first 14 nucleotide letters are masked by readUTRs, hence the prefix). Non-ASCII letters in the UTR must not become ASCII letters.
+        var withNonAscii = new Dictionary<string, string> { ["hsa"] = "ACGUACGUACGUACG\u017FNN\u0131NNCUACCUCANNN" };
+        var withN = new Dictionary<string, string> { ["hsa"] = "ACGUACGUACGUACGNNNNNNCUACCUCANNN" };
+        var a = FindTargetScanSiteGroups("GAGGUAG", withNonAscii);
+        var b = FindTargetScanSiteGroups("GAGGUAG", withN);
+        Assert.That(a, Is.Not.Empty);
+        Assert.That(a.SelectMany(g => g.Sites).Select(x => (x.MsaStart, x.MsaEnd)),
+            Is.EqualTo(b.SelectMany(g => g.Sites).Select(x => (x.MsaStart, x.MsaEnd))));
+    }
+
+    #endregion
+
     #region M-001: GetSeedSequence — Known miRNA returns correct seed
 
     [Test]
