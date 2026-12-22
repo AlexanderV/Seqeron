@@ -407,7 +407,7 @@ The `-scaffolding` gap jumps (`shortReadPairs.c` `pushNeighbours` `force_jumps`,
 
 **abyss-scaffold + MergeContigs pipeline (corpus 1):** `DistanceEst -k -s 2k -n 3` -> `abyss-scaffold -k -s 2k -n 3 --min-gap {50, -(k-2)}` -> `MergeContigs` on the 6 libraries that give edges; real behaviour learned: path N-count = max(d, min-gap) + k - 1 (a gap below `--min-gap` is raised to it, default 50), an edge with d < -(k-1) is dropped, d = 0 prints no N and lower-cases the first k-1 bases of the next contig; the merged scaffolds equal the port's DistanceEst -> links (`.dist` edge u -> v: neighbour sense XOR seed sense, one link per mirror pair, weight = pairs, gap max(d, min-gap)) -> `Scaffold(abyssKmer: k)` after upper-casing and strand-normalising (abyss-scaffold names the path in its own direction; the masks are locked by corpus 3).
 
-**Not covered (remaining DOABLE):** `PathOverlap` / `PathConsensus` / `MergePaths` and branching-graph behaviour of abyss-scaffold (`--complex`, `--SS`, `-n A-B:S` search), `abyss-fixmate` and the `ABYSS` k-mer assembler as a second de Bruijn oracle.
+**[Superseded (R16-WP19): `abyss-fixmate` (F1745-F1746), the ABYSS assembler (R19f) and `PathOverlap` (F1940) landed; `MergePaths`, `PathConsensus` and the branching-graph `abyss-scaffold` modes stay open (see the later "Not covered" lines).]** **Not covered (remaining DOABLE):** `PathOverlap` / `PathConsensus` / `MergePaths` and branching-graph behaviour of abyss-scaffold (`--complex`, `--SS`, `-n A-B:S` search), `abyss-fixmate` and the `ABYSS` k-mer assembler as a second de Bruijn oracle.
 
 ## R16-WP8 addendum (A23-8): SSPACE-Basic 2.1.1 real-binary parity
 
@@ -419,7 +419,7 @@ The `-scaffolding` gap jumps (`shortReadPairs.c` `pushNeighbours` `force_jumps`,
 
 **Defaults and decisions.** Both SSPACE behaviours are opt-in (`Bowtie1Exact`, `sspaceMinOverlap`); the library defaults keep the documented Bowtie 2 model and the generic collapse. Flipping `BuildScaffoldLinksFromPairs`'s default placement to `Bowtie1Exact` would make the function equal to the tool it names on 80/80 runs (against 11/80 now); the existing tests that lock the Bowtie 2 default (`SequenceAssembler_ReadPairLinks_Tests`, MCP `ReadPairsMultiKTests`) were not rerun with such a flip, hence left to the lead.
 
-**Not covered (remaining DOABLE):** SSPACE contig extension (`-x 1`, `-m/-o/-r/-t`, needs reads that overhang contig ends), several libraries and library order, `-g > 0` (Bowtie `-v` mismatches), repeat edges (`-a` in branching graphs with real ratio decisions beyond the 2-3 contig chains used), `.summaryfile` insert-size statistics.
+**[Superseded (R16-WP19): contig extension `-x 1` (F1780-F1781), `-g > 0` (F1782), several libraries and library order (F1785), repeat edges (F1786) landed in R19f; see B10.md F1780-F1788.]** **Not covered (remaining DOABLE):** SSPACE contig extension (`-x 1`, `-m/-o/-r/-t`, needs reads that overhang contig ends), several libraries and library order, `-g > 0` (Bowtie `-v` mismatches), repeat edges (`-a` in branching graphs with real ratio decisions beyond the 2-3 contig chains used), `.summaryfile` insert-size statistics.
 
 ## R19f addendum: SSPACE-Basic 2.1.1 beyond single-library chains; ABySS 2.3.7 abyss-fixmate
 
@@ -442,7 +442,7 @@ The `-scaffolding` gap jumps (`shortReadPairs.c` `pushNeighbours` `force_jumps`,
 
 **Defaults:** nothing flipped. `BuildScaffoldLinksFromPairs` still defaults to the Bowtie 2 model (hand-off R19e task 3); the SSPACE behaviours are selected by `placement: "sspace"` / `RunSspace`.
 
-**Not covered (remaining DOABLE, see `B10-R19f-handoff.md`):** ABySS `PathOverlap`, `MergePaths`, `PathConsensus`, branching-graph `abyss-scaffold` (`--complex`, `--SS`, `-n A-B:S`), ABYSS-level `PopBubbles` / `abyss-filtergraph`; SSPACE `-T` multi-thread bowtie output order (not exercised), TAB-file libraries, `-p` dot output.
+**[Superseded in part (R16-WP19): `PathOverlap` landed in F1940 (next section); the rest of this list is current.]** **Not covered (remaining DOABLE, see `B10-R19f-handoff.md`):** ABySS `PathOverlap`, `MergePaths`, `PathConsensus`, branching-graph `abyss-scaffold` (`--complex`, `--SS`, `-n A-B:S`), ABYSS-level `PopBubbles` / `abyss-filtergraph`; SSPACE `-T` multi-thread bowtie output order (not exercised), TAB-file libraries, `-p` dot output.
 
 ## R20c addendum: ABySS 2.3.7 `PathOverlap` (F1940)
 

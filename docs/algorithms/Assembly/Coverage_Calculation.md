@@ -148,7 +148,7 @@ Returns the exact per-base depth array; average depth and breadth are left to th
 
 **Not implemented:**
 
-- Bowtie 2 2.5.5 `-d` (deterministic `-k` / `-a`; the installed oracle is 2.5.2 and has no `-d`), `--local -N 1` over reference Ns (F1913, 2 of 440 rows).
+- Bowtie 2 2.5.5 `-d` (deterministic `-k` / `-a`; the installed oracle is 2.5.2 and has no `-d`), (`--local -N 1` over reference Ns, F1913, is closed in R22c: the seed index is the joined text of the N-free fragments, as in `bowtie2-build`; 5,000 + 440 real rows equal).
 - Duplicate/secondary/QC-fail flags (`samtools depth` default read filters); **users should rely on:** dedicated aligners/`samtools depth` for production BAM-derived depth.
 - The explicit exhaustive placement does not use Bowtie 2's checkpointed backtrace; it is part of the heuristic search (the default since R21b; `Bowtie2SearchOptions.CheckpointMinLength`, default 2000, see above).
 

@@ -138,7 +138,28 @@ public static partial class SequenceAssembler
                         throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A pair refers to a read that does not exist.");
         }
 
+        RequireSpadesNonMatePairLibrary(libraries, readCount);
         return libraries;
+    }
+
+    /// <summary>
+    /// <c>spades.py</c> (<c>support.check_dataset_reads</c> / <c>options_processing.check_options_for_mp</c>: "you should specify at least one unpaired, paired-end, or high-quality mate-pairs library!"): a dataset
+    /// whose only reads belong to <c>--mp</c> libraries is rejected (verified: <c>spades.py --only-assembler --mp1-1 a --mp1-2 b --mp1-rf</c> exits with this error; with a <c>-s</c> or <c>--hqmp</c> library it is accepted).
+    /// </summary>
+    private static void RequireSpadesNonMatePairLibrary(IReadOnlyList<SpadesPairedLibrary> libraries, int readCount)
+    {
+        if (libraries.Count == 0 || readCount == 0 || libraries.Any(l => l.Type != SpadesLibraryType.MatePairs)) return;
+        var used = new HashSet<int>();
+        foreach (var library in libraries)
+        {
+            if (library.Pairs != null)
+                foreach (var (a, b) in library.Pairs) { used.Add(a); used.Add(b); }
+            else
+                for (int i = 0; i + 1 < readCount; i += 2) { used.Add(i); used.Add(i + 1); }
+        }
+
+        if (used.Count >= readCount)
+            throw new ArgumentException("spades.py: you should specify at least one unpaired, paired-end, or high-quality mate-pairs library! (the only libraries are --mp mate-pairs libraries)", "libraries");
     }
 
     /// <summary>One library as mate pairs on one strand (the reads after the <c>OrientationChanger</c>).</summary>

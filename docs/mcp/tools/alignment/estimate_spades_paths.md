@@ -51,6 +51,10 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `normalizeWeight` | boolean | No | normalize_weight (default true). |
 | `clusterThreshold` | number | No | scaffolder.cl_threshold (default 0). |
 | `varianceCoefficient` | number | No | scaffolder.var_coeff (default 3.0). |
+| `useCoordinatedCoverage` | boolean | No | pe_params.info use_coordinated_coverage (default false): appends the coordinated-coverage extender of library 0 after all other extenders (real spades 3.15.5 changes the output on 59 of 220 generated repeat rows). |
+| `coordinatedCoverageMaxEdgeLength` | integer | No | coordinated_coverage.max_edge_length_repeat (default 300). |
+| `coordinatedCoverageDelta` | number | No | coordinated_coverage.delta (default 0.5). |
+| `coordinatedCoverageMinPathLength` | integer | No | coordinated_coverage.min_path_len (default 1000). |
 | `useLocalAlignmentGapJoiner` | boolean | No | scaffolder.use_la_gap_joiner (default true). |
 | `minGapScore` | number | No | scaffolder.min_gap_score (default 0.7). |
 | `maxCanOverlap` | number | No | scaffolder.max_can_overlap (default 1.0). |
@@ -72,7 +76,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
 | `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
 | `disableRepeatResolution` | boolean | No | spades.py `--disable-rr` (`rr_enable false`): no pair info, distance estimation or path extension; the contigs are `before_rr.fasta` (the canonical simplified graph edges, one single-edge path each, edge id order), there are no scaffolds. Default false. |
-| `contigLibraries` | array<object> | No | Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc. |
+| `contigLibraries` | array<object> | No | Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal). |
 
 ## Output Schema
 
@@ -87,7 +91,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 | Code | Message |
 |------|---------|
-| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); also ArgumentException (paths): `mode: sc` with an `hq-mate-pairs` library (`--sc` selects `scaffolding_mode old`, not ported); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
+| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); also ArgumentException (paths): `mode: sc` with an `hq-mate-pairs` library (`--sc` selects `scaffolding_mode old`: the C# API equals the real binary on 92 of 100 generated rows only and keeps it behind the opt-in `SpadesPathExtendOptions.AllowSingleCellMateLibraries`, F1843 open); `mode: sc` with `trusted-contigs` libraries is supported (99 of 100 real rows, F1844); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
 | — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range |
 
 ## Source

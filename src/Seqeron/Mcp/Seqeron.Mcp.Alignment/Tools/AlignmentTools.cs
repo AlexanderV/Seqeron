@@ -1458,7 +1458,7 @@ public class AlignmentTools
         [Description("cbr.max_length_difference (default 5): maximal spread of the path lengths to an exit.")] int cbrMaxLengthDifference = 5,
         [Description("Run BayesHammer read error correction (SPAdes spades-hammer, correct_reads_bayes_hammer) before the assembly. Default null = as spades.py: on when qualities are given (FASTQ input; spades.py runs hammer unless --only-assembler and only accepts FASTQ then), off without qualities (FASTA input = the spades-core stage, spades.py --only-assembler). false = --only-assembler. In real spades.py runs (3.15.5, 52 rows, 2-3 libraries) hammer changes the assembly graph in 40 rows. Reads without a solid k-mer or shorter than 21 are dropped.")] bool? bayesHammer = null,
         [Description("Phred quality strings, one per read (bayesHammer only; omitted = constant quality 40).")] string?[]? qualities = null,
-        [Description("Phred offset of the quality strings (bayesHammer only; 33 or 64; omitted = determined from the first reads as hammer does).")] int? qualityOffset = null,
+        [Description("Phred offset of the quality strings (bayesHammer only; spades.py --phred-offset, any value 0..255 as hammer's input_qvoffset - 33 and 64 are the documented ones, 40 was verified on 100 real rows; omitted = determined from the first reads as hammer does).")] int? qualityOffset = null,
         [Description("Paired-end library over the reads (SPAdes --pe1-1/--pe1-2, library insert size): the reads are consecutive mates (read 2i, read 2i + 1) unless pairedReadIndices is given. Omitted = no paired library: the SPAdes GapClosing stage skips itself. Must be > 0. With bayesHammer the mates are corrected by BayesHammer and the corrected pairs (mates whose partner was dropped become single reads) are assembled; pairedReadIndices must then not use a read twice.")] double? pairedInsertSize = null,
         [Description("Library insert size deviation (>= 0, default 0); not used by the gap closer.")] double pairedInsertSizeDeviation = 0.0,
         [Description("Library orientation: fr (default, second mate reverse-complemented), rf, ff or rr (io::LibraryOrientation).")] string pairedOrientation = "fr",
@@ -1713,7 +1713,7 @@ public class AlignmentTools
         [Description("de.rounding_threshold (default 0 = no rounding).")] double roundingThreshold = 0.0,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1801,7 +1801,7 @@ public class AlignmentTools
         [Description("ade.min_peak_points (default 3): a scaffolding cluster needs more points than this.")] int smoothingMinPeakPoints = 3,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1907,7 +1907,11 @@ public class AlignmentTools
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
         [Description("spades.py --disable-rr (rr_enable false): no pair info / distance estimation / path extension; the contigs are before_rr.fasta (the canonical simplified graph edges, one single-edge path each) and there are no scaffolds.")] bool disableRepeatResolution = false,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null,
+        [Description("pe_params.info use_coordinated_coverage (default false in every shipped config): appends the coordinated-coverage extender of library 0 (CoverageAwareIdealInfoProvider + IdealBasedExtensionChooser joined with the CoordinatedCoverageExtensionChooser) after all other extenders: a path longer than coordinatedCoverageMinPathLength with coverage above 10 leaves a repeat component of short edges through the single long coverage-compatible edge. Real spades 3.15.5 changes the output on 59 of 220 generated rows (repeat between flanks of different coverage).")] bool useCoordinatedCoverage = false,
+        [Description("coordinated_coverage.max_edge_length_repeat (default 300).")] int coordinatedCoverageMaxEdgeLength = 300,
+        [Description("coordinated_coverage.delta (default 0.5).")] double coordinatedCoverageDelta = 0.5,
+        [Description("coordinated_coverage.min_path_len (default 1000).")] int coordinatedCoverageMinPathLength = 1000)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1949,6 +1953,10 @@ public class AlignmentTools
             UniformityFractionThreshold = uniformityFractionThreshold,
             RelativeWeightCutoff = relativeWeightCutoff,
             GraphConnectivityMaxEdges = graphConnectivityMaxEdges,
+            UseCoordinatedCoverage = useCoordinatedCoverage,
+            CoordinatedCoverageMaxEdgeLength = coordinatedCoverageMaxEdgeLength,
+            CoordinatedCoverageDelta = coordinatedCoverageDelta,
+            CoordinatedCoverageMinPathLength = coordinatedCoverageMinPathLength,
         };
         global::Seqeron.Genomics.Alignment.SpadesPathExtendResult r;
         try
@@ -1961,6 +1969,7 @@ public class AlignmentTools
                 {
                     SingleThreshold = singleThreshold == 0.1 ? preset.SingleThreshold : singleThreshold,
                     WeightThreshold = weightThreshold == 0.5 ? preset.WeightThreshold : weightThreshold,
+                    OldScaffoldingMode = preset.OldScaffoldingMode,       // mda_mode.info scaffolding_mode old
                 };
             }
 
@@ -1995,7 +2004,7 @@ public class AlignmentTools
         [Description("Quality strings of leftReads.")] string?[]? leftQualities = null,
         [Description("Right mates of a paired library.")] string[]? rightReads = null,
         [Description("Quality strings of rightReads.")] string?[]? rightQualities = null,
-        [Description("input_qvoffset: 33 or 64; omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error).")] int? qualityOffset = null,
+        [Description("input_qvoffset (spades.py --phred-offset: 33 and 64 are the documented values, any 0..255 is accepted; 40 verified on 100 real rows); omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error).")] int? qualityOffset = null,
         [Description("input_trim_quality (default 4).")] int trimQuality = 4,
         [Description("count_filter_singletons (default false; spades.py sets it for --meta/--large-genome).")] bool filterSingletons = false,
         [Description("bayes_singleton_threshold (default 0.995).")] double singletonThreshold = 0.995,

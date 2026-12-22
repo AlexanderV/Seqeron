@@ -99,7 +99,7 @@ public class SpadesDriverModesTests
         Assert.That(sc.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreSc.Scaffolds.Select(c => c.Sequence)));
 
         var mp = new SpadesLibraryInput(3000, 200, "rf", null, "hq-mate-pairs");
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(reads, [21, 33], [libs[0], mp], mode: "sc"), "--sc selects scaffolding_mode old for mate pairs (not ported)");
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(reads, [21, 33], [libs[0], mp], mode: "sc"), "--sc selects scaffolding_mode old for mate pairs: opt-in only in the C# API (92 of 100 real rows equal, F1843)");
     }
 
     [Test]

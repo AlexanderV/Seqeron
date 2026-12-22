@@ -431,21 +431,74 @@ public static partial class SequenceAssembler
         if (streak > 1) Bowtie2ShufflePortion(buf, buf.Count - streak, streak, rnd);
     }
 
-    /// <summary>Suffix array of the reference (the BWT row order of the Bowtie index; shorter-is-smaller on equal prefixes).</summary>
+    /// <summary>
+    /// Suffix array of the reference (the BWT row order of the Bowtie index; shorter-is-smaller on equal prefixes). As in <c>bowtie2-build</c>, the indexed text is the JOINED text of the
+    /// reference fragments: every run of non-ACGT characters (N, IUPAC codes) is removed, so a seed can match across the removed stretch (F1913). <see cref="RefOffset"/> is
+    /// <c>Ebwt::joinedToTextOff</c>: the reference offset of a joined-text offset from the fragment that holds its first character, and whether the hit straddles a fragment end.
+    /// </summary>
     internal sealed class Bowtie2Index
     {
+        private readonly int[] _joinedStart;
+        private readonly int[] _refStart;
+
         public Bowtie2Index(string textUpper)
         {
-            Text = textUpper;
-            Sa = BuildSuffixArray(textUpper);
+            bool clean = true;
+            foreach (char ch in textUpper) if (!IsUnambiguousBase(ch)) { clean = false; break; }
+            if (clean)
+            {
+                Text = textUpper;
+                _joinedStart = [0];
+                _refStart = [0];
+            }
+            else
+            {
+                var sb = new System.Text.StringBuilder(textUpper.Length);
+                var js = new List<int>();
+                var rs = new List<int>();
+                for (int i = 0; i < textUpper.Length;)
+                {
+                    if (!IsUnambiguousBase(textUpper[i])) { i++; continue; }
+                    int start = i;
+                    while (i < textUpper.Length && IsUnambiguousBase(textUpper[i])) i++;
+                    js.Add(sb.Length);
+                    rs.Add(start);
+                    sb.Append(textUpper, start, i - start);
+                }
+
+                Text = sb.ToString();
+                _joinedStart = [.. js];
+                _refStart = [.. rs];
+            }
+
+            Sa = BuildSuffixArray(Text);
         }
 
         public string Text { get; }
         public int[] Sa { get; }
 
+        /// <summary>
+        /// <c>Ebwt::joinedToTextOff</c> for the hit of <paramref name="qlen"/> characters at joined-text offset <paramref name="joinedPos"/>: the reference offset of its first character.
+        /// <paramref name="straddled"/> is set when the hit runs past the end of its fragment; with <paramref name="rejectStraddle"/> (the end-to-end modes) such a hit is rejected (-1).
+        /// </summary>
+        public int RefOffset(int joinedPos, int qlen, bool rejectStraddle, out bool straddled)
+        {
+            int lo = 0, hi = _joinedStart.Length - 1;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) >> 1;
+                if (_joinedStart[mid] <= joinedPos) lo = mid; else hi = mid - 1;
+            }
+
+            int upper = lo == _joinedStart.Length - 1 ? Text.Length : _joinedStart[lo + 1];
+            straddled = joinedPos + qlen > upper;
+            return straddled && rejectStraddle ? -1 : _refStart[lo] + (joinedPos - _joinedStart[lo]);
+        }
+
         private static int[] BuildSuffixArray(string s)
         {
             int n = s.Length;
+            if (n == 0) return [];
             var sa = new int[n];
             var rank = new int[n];
             var tmp = new int[n];
@@ -873,7 +926,8 @@ public static partial class SequenceAssembler
 
                 st.ExIters++;
                 int elt = sp.Rand.Next(rnd);
-                int toff = index.Sa[sp.Top + elt];
+                int toff = index.RefOffset(index.Sa[sp.Top + elt], st.L, true, out _);
+                if (toff < 0) continue; // joinedToTextOff(eeMode = true): a hit straddling a fragment end (a removed N stretch) is rejected
                 if (DiagSeen(st, sp.Fw, toff)) continue;
                 st.Seen.Add((sp.Fw, toff, toff + 1));
                 if (toff + st.L > ctx.Upper.Length) continue;
@@ -1271,7 +1325,7 @@ public static partial class SequenceAssembler
                     int elt = sp.Rand.Next(rnd);
                     neltLeft--;
                     var hit = sp.Hit;
-                    int toff = index.Sa[hit.Lo + sp.Row0 + elt];
+                    int toff = index.RefOffset(index.Sa[hit.Lo + sp.Row0 + elt], hit.SeedLen, false, out _); // a straddling seed hit is kept (eeMode = false): the DP frames the diagonal of its first fragment
                     bool fw = hit.Fw;
                     int rdoff = fw ? hit.ReadOffset : L - hit.ReadOffset - hit.SeedLen;
                     long refoff = (long)toff - rdoff;
