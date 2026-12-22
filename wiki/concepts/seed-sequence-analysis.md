@@ -11,7 +11,7 @@ mcp_tools:
 sources:
   - docs/Evidence/MIRNA-SEED-001-Evidence.md
   - docs/algorithms/MiRNA/Seed_Sequence_Analysis.md
-source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
+source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
 created: 2026-07-09
 updated: 2026-12-22
 graph:

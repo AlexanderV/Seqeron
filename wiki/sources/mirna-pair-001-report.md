@@ -5,7 +5,7 @@ tags: [validation, mirna, governance]
 doc_path: docs/Validation/reports/MIRNA-PAIR-001.md
 sources:
   - docs/Validation/reports/MIRNA-PAIR-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
 ingested: 2026-07-11
 created: 2026-07-11
 updated: 2026-12-22
