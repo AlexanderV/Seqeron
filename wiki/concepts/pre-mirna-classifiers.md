@@ -16,7 +16,7 @@ sources:
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
   - docs/Evidence/MIRNA-CLASSIFY-001-Evidence.md
   - tests/TestSpecs/MIRNA-CLASSIFY-001.md
-source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
+source_commit: 39c451ae8d7cd774443dafc8c49887344a012126
 created: 2026-12-21
 updated: 2026-12-22
 graph:
