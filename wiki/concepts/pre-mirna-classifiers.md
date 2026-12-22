@@ -16,9 +16,9 @@ sources:
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
   - docs/Validation/review-2026-09/B13.md
   - tests/TestSpecs/MIRNA-CLASSIFY-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -50,7 +50,7 @@ Four opt-in ways to decide "is this hairpin a real pre-miRNA?", all downstream o
 | `CalculateRandfoldPValue` | Bonnet 2004 randfold: MFE rank among N dinucleotide shuffles, P = (1 + equal + less)/(N+1) | transcription of `randfold.c`; hsa-mir-21 and let-7a-1 P = 0.01 |
 
 **Details worth knowing.**
-- The ridge fit is the shared `StatisticsHelper.FitLogisticRegressionIrls` with a ridge option (F53; the
+- The ridge fit (F53; scikit-learn newton-cg oracle, 24 cases) is the shared `StatisticsHelper.FitLogisticRegressionIrls` with a ridge option (F53; the
   private fitter was deleted). Training constants are regenerated after B12 changed the MFEs (F24).
 - `DinucleotideShuffle` is the exact uShuffle algorithm (Wilson arborescence, no capped retry; 2000/2000
   identical vs `ushuffle.c`, F23), the background of every shuffle-based test.

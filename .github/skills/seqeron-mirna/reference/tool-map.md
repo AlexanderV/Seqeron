@@ -23,7 +23,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `find_mirna_target_sites` | `MiRnaAnalyzer.FindTargetSites` | Scan mRNA (T→U internal) for canonical sites keyed on seed RC; classify Bartel/TargetScan hierarchy (8mer / 7mer-m8 / 7mer-A1 / 6mer / offset-6mer), score ≥ `minScore` (default 0.5). ⚠ `score` = site-type + pairing, **not** context++. | `find_mirna_target_sites.md` |
 | `analyze_target_context` | `MiRnaAnalyzer.AnalyzeTargetContext` | AU content of a flanking window + near-start/near-end flags → `contextScore∈[0,1]` (`0.5·auContent` + `0.3` if mid-transcript). ⚠ **partial** context proxy, not context++. | `analyze_target_context.md` |
-| `site_accessibility` | `MiRnaAnalyzer.CalculateSiteAccessibility` | Local secondary-structure density in a ±50 nt window → `accessibility=max(0,1−density·10)`. Higher = more open/targetable. (Not itself guarded.) | `site_accessibility.md` |
+| `site_accessibility` | `MiRnaAnalyzer.CalculateSiteAccessibility` | Probability that the whole site is unpaired: windowed RNAplfold (`-W 80 -L 40 -u` = site length, Turner-2004 McCaskill; sites > 80 nt fall back to the whole-sequence partition function) → `accessibility∈[0,1]`. Higher = more open/targetable. (Not itself guarded.) | `site_accessibility.md` |
 | `align_mirna_to_target` | `MiRnaAnalyzer.AlignMiRnaToTarget` | Antiparallel ungapped duplex: miRNA `i` vs `target[len−1−i]`; per-position `|` WC / `:` G-U / ` ` mismatch; `matches`, `guWobbles`, Turner `freeEnergy`. (Not guarded.) | `align_mirna_to_target.md` |
 
 ## Seed families / similarity / variants (not guarded)

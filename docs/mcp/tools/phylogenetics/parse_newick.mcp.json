@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.ParseNewick",
   "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L657",
-  "description": "Parse a Newick-format tree and report a structural summary.",
+  "description": "Parse a Newick-format tree and report a structural summary. Whitespace between tokens (multi-line trees) and single-quoted labels are accepted.",
   "inputSchema": {
     "type": "object",
     "properties": {

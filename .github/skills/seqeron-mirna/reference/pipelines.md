@@ -8,7 +8,7 @@ Schemas: `docs/mcp/tools/annotation/<tool>.md`. Tool index: [`tool-map.md`](tool
 
 - `find_mirna_target_sites`: `minScore` = 0.5 (site type + pairing).
 - `analyze_target_context`: `contextWindow` = 30 nt each side; `contextScore = 0.5·auContent (+0.3 if mid-transcript)`, capped 1.
-- `site_accessibility`: fixed ±50 nt window; `accessibility = max(0, 1 − density·10)`.
+- `site_accessibility`: windowed RNAplfold (`-W 80 -L 40 -u` = site length; Turner-2004 McCaskill, Bernhart 2006); `accessibility` = P(site unpaired); sites > 80 nt use the whole-sequence partition function.
 - `find_similar_mirnas`: `maxMismatches` = 1 (seed Hamming).
 - `find_pre_mirna_hairpins`: `minHairpinLength` = 55, `maxHairpinLength` = 120, `matureLength` = 22; loop 3–25 nt.
 - Seed = positions 2–8 (0-based `Substring(1,7)`; `seedStart=1`, `seedEnd=7`). Site positions **0-based inclusive**.
@@ -39,7 +39,7 @@ Caveat: alpha — validate before use.
 **Goal.** Add favourability signals to a found site.
 
 1. **[MCP]** `analyze_target_context`(mRnaSequence, targetStart, targetEnd, contextWindow=30) → `auContent`, `nearStart`, `nearEnd`, `contextScore∈[0,1]`.
-2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` (±50 nt window; higher = more open).
+2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` (RNAplfold -W 80 -L 40 -u; higher = more open).
 3. Cross-check: an AU-rich (`auContent` high) mid-transcript site should also read as more accessible; a strongly structured region depresses `accessibility` independently of AU content.
 
 - **[C# API]** `MiRnaAnalyzer.AnalyzeTargetContext(...)` · `.CalculateSiteAccessibility(...)`.
@@ -48,7 +48,7 @@ Caveat: alpha — validate before use.
 ```
 Provenance
 1) analyze_target_context(mRnaSequence,targetStart,targetEnd,contextWindow=30) → auContent,nearStart,nearEnd,contextScore
-2) site_accessibility(mRnaSequence,siteStart,siteEnd) → accessibility (±50 nt window)
+2) site_accessibility(mRnaSequence,siteStart,siteEnd) → accessibility (RNAplfold -W 80 -L 40 -u)
 Envelope: MIRNA-TARGET-001 — contextScore is partial (AU+position), not TargetScan context++.
 Caveat: alpha.
 ```

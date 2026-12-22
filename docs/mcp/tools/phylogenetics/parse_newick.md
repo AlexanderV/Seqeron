@@ -14,7 +14,7 @@ Parse a Newick-format tree string and report a structural summary.
 
 ## Description
 
-Parses a Newick tree and returns: a canonical re-serialization (round-trip), the leaf/taxon list (in pre-order), the leaf count, the tree depth (height in edges), and the total branch length. A trailing `;` is stripped and an optional root branch length is supported. Malformed input (unbalanced parentheses, trailing garbage) is rejected with a format error; an empty/whitespace string is rejected as an argument error.
+Parses a Newick tree and returns: a canonical re-serialization (round-trip), the leaf/taxon list (in pre-order), the leaf count, the tree depth (height in edges), and the total branch length. A trailing `;` is stripped and an optional root branch length is supported. Whitespace (space, tab, CR, LF) is accepted between tokens, so multi-line trees (e.g. TargetScan `Tree.generic.txt`) parse as is, and single-quoted labels (`'a b'`, `''` = quote) are read as one label (B13 F52). Malformed input (unbalanced parentheses, trailing garbage) is rejected with a format error; an empty/whitespace string is rejected as an argument error.
 
 ## Core Documentation Reference
 

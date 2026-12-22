@@ -14,9 +14,9 @@ sources:
   - docs/Validation/review-2026-09/B13.md
   - tests/TestSpecs/MIRNA-PRECURSOR-001.md
   - tests/TestSpecs/MIRNA-CLEAVAGE-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
 created: 2026-07-09
-updated: 2026-12-21
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -122,7 +122,7 @@ Cross-check: miRBase hsa-miR-21-5p reproduced exactly (`UAGCUUAUCAGACUGAUGUUGA`)
 
 `ClassifyPreMiRna` (in-repo ridge-logistic), Triplet-SVM (Xue 2005), MiPred (Jiang 2007) and randfold
 (Bonnet 2004) are described, with their verification numbers, in [[pre-mirna-classifiers]]. The ridge
-fit uses the shared `StatisticsHelper.FitLogisticRegressionIrls` ridge option (F53).
+fit (Newton/IRLS, evidence section added 2026-12-21) uses the shared `StatisticsHelper.FitLogisticRegressionIrls` ridge option (F53).
 
 ## Scope and limitations
 
