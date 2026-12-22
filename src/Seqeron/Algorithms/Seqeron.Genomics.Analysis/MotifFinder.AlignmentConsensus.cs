@@ -35,28 +35,22 @@ public static partial class MotifFinder
 {
     #region EMBOSS cons
 
-    // EMBOSS 6.6.0 data file EDNAFULL (Todd Lowe 12/10/92; = NCBI NUC.4.4), column/row label order.
-    private const string EdnaFullLabels = "ATGCSWRYKMBVHDNU";
+    // EMBOSS 6.6.0 data file EDNAFULL: the canonical table of OverlapAlignment (label order and every
+    // cell checked against the former private copy, 256/256 cells; B05-R1), laid out by label index for
+    // the column-scoring loop.
+    private static readonly string EdnaFullLabels = OverlapAlignment.EdnaFullAlphabet;
 
-    private static readonly sbyte[,] EdnaFull =
+    private static readonly sbyte[,] EdnaFull = BuildEdnaFullByLabelIndex();
+
+    private static sbyte[,] BuildEdnaFullByLabelIndex()
     {
-        {  5, -4, -4, -4, -4,  1,  1, -4, -4,  1, -4, -1, -1, -1, -2, -4 },
-        { -4,  5, -4, -4, -4,  1, -4,  1,  1, -4, -1, -4, -1, -1, -2,  5 },
-        { -4, -4,  5, -4,  1, -4,  1, -4,  1, -4, -1, -1, -4, -1, -2, -4 },
-        { -4, -4, -4,  5,  1, -4, -4,  1, -4,  1, -1, -1, -1, -4, -2, -4 },
-        { -4, -4,  1,  1, -1, -4, -2, -2, -2, -2, -1, -1, -3, -3, -1, -4 },
-        {  1,  1, -4, -4, -4, -1, -2, -2, -2, -2, -3, -3, -1, -1, -1,  1 },
-        {  1, -4,  1, -4, -2, -2, -1, -4, -2, -2, -3, -1, -3, -1, -1, -4 },
-        { -4,  1, -4,  1, -2, -2, -4, -1, -2, -2, -1, -3, -1, -3, -1,  1 },
-        { -4,  1,  1, -4, -2, -2, -2, -2, -1, -4, -1, -3, -3, -1, -1,  1 },
-        {  1, -4, -4,  1, -2, -2, -2, -2, -4, -1, -3, -1, -1, -3, -1, -4 },
-        { -4, -1, -1, -1, -1, -3, -3, -1, -1, -3, -1, -2, -2, -2, -1, -1 },
-        { -1, -4, -1, -1, -1, -3, -1, -3, -3, -1, -2, -1, -2, -2, -1, -4 },
-        { -1, -1, -4, -1, -3, -1, -3, -1, -3, -1, -2, -2, -1, -2, -1, -1 },
-        { -1, -1, -1, -4, -3, -1, -1, -3, -1, -3, -2, -2, -2, -1, -1, -1 },
-        { -2, -2, -2, -2, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -2 },
-        { -4,  5, -4, -4, -4,  1, -4,  1,  1, -4, -1, -4, -1, -1, -2,  5 },
-    };
+        string labels = OverlapAlignment.EdnaFullAlphabet;
+        var m = new sbyte[labels.Length, labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+            for (int j = 0; j < labels.Length; j++)
+                m[i, j] = (sbyte)OverlapAlignment.EdnaFullMatrixScore(labels[i], labels[j]);
+        return m;
+    }
 
     // EMBOSS 6.6.0 data file EBLOSUM62 (matblas from blosum62.iij; '*' column uses minimum score).
     private const string EBlosum62Labels = "ARNDCQEGHILKMFPSTWYVBZX*";
