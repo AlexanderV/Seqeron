@@ -485,8 +485,8 @@ public static partial class MiRnaAnalyzer
             char r = reference[i];
             if (r == '-')
                 continue;
-            char rl = char.ToLowerInvariant(r);
-            var same = rows.Where(x => i < x.Seq.Length && char.ToLowerInvariant(x.Seq[i]) == rl)
+            char rl = SequenceCase.ToLowerAscii(r);
+            var same = rows.Where(x => i < x.Seq.Length && SequenceCase.ToLowerAscii(x.Seq[i]) == rl)
                            .Select(x => x.Species).OrderBy(s => s, StringComparer.Ordinal).ToList();
             string key = string.Join(" ", same);
             if (!cache.TryGetValue(key, out double bl))

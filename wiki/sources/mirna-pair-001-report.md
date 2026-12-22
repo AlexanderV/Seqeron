@@ -8,7 +8,7 @@ sources:
 source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-11
 created: 2026-07-11
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Validation report: MIRNA-PAIR-001
@@ -21,11 +21,11 @@ antiparallel duplex are summarized in [[rna-base-pairing]]; the two-stage method
 the [[validation-protocol]]. Distinct from the pre-implementation
 [[mirna-pair-001-evidence]] artifact.
 
-> Review update (B13): Stage B was re-opened and ended FAIL then FIXED (F11 NNDB duplex energy, F12 gapped duplex, F14 canonical IUPAC pairing, F31 special-C bulge); this report records the earlier PASS-WITH-NOTES. Current state: [[rna-base-pairing]].
+> Review update (B13, round 9): the report itself now opens with a SUPERSEDED banner and a "B13 review" section. Current verdict: **Stage A PASS-WITH-NOTES, Stage B FAIL then FIXED** (F11 full NNDB duplex energy — worked examples −7.94 / −6.04 reproduced, Vienna 2.8 eval max |Δ| 0.31 without 2x2 loops; F12 gapped RNAduplex-model `FoldMiRnaDuplex`, 48/50 identical pair sets vs `RNA.duplexfold`; F14 canonical IUPAC pairing; F31 special-C bulge). Everything below is the 2026-06-15 record, kept as history. Current state: [[rna-base-pairing]].
 
 ## Verdict
 
-**Stage A: PASS · Stage B: PASS-WITH-NOTES · End-state: CLEAN.** A green-washed /
+**2026-06-15 verdict (SUPERSEDED by the B13 review: Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED): Stage A: PASS · Stage B: PASS-WITH-NOTES · End-state: CLEAN.** A green-washed /
 contract-violating test plus a matching code gap (`CanPair`/`IsWobblePair` did not honour
 the documented DNA-T→U contract) were found and completely fixed in-session; the code was
 changed to match the description, not vice versa. Full unfiltered suite **6543 passed / 0
@@ -35,7 +35,7 @@ failed**; `dotnet build` 0 errors; changed files add 0 new warnings. Gate PASS.
 
 - Canonical methods: `MiRnaAnalyzer.AlignMiRnaToTarget(string,string)`,
   `GetReverseComplement(string)`, `CanPair(char,char)`, `IsWobblePair(char,char)` (+
-  private `CalculateDuplexEnergy`, `StackingEnergies`).
+  private `CalculateDuplexEnergy`, `StackingEnergies`, both replaced by `EvaluateDuplexEnergy` in B13 F11).
 - Sources opened: **Wikipedia "Wobble base pair"** (Crick 1966) + **ScienceDirect** —
   Watson-Crick = A·U, G·C; principal RNA wobble = G·U (not WC, ~as stable as A-U),
   confirming `CanPair` {A-U,U-A,G-C,C-G,G-U,U-G} and `IsWobblePair` {G-U,U-G};
@@ -44,8 +44,8 @@ failed**; `dotnet build` 0 errors; changed files add 0 new warnings. Gate PASS.
   10-stack Watson-Crick nearest-neighbor ΔG°37 set retrieved; **NNDB Turner 2004 GU page**
   (tandem-wobble values confirmed via search snippets; HTML 404s to the fetcher).
 - Formula check: pairing classification (WC / wobble / mismatch), antiparallel orientation
-  (miRNA `i` pairs target `len−1−i`, verified in code), and simplified Turner-2004 stacking
-  ΔG (sign/ordering only, magnitude intentionally simplified) all match sources. All 16 WC
+  (miRNA `i` pairs target `len−1−i`, verified in code), and the 2026-06 Turner-2004 stacking
+  ΔG (sign/ordering only, magnitude then declared intentionally simplified; **superseded by B13 F11, full NNDB duplex energy**) all matched sources. All 16 WC
   `StackingEnergies` entries match Xia 1998 exactly.
 - Edge cases: empty/null → empty duplex / `""`; unequal lengths → overlap = min(len); DNA
   T → U; unknown base → `N`, never pairs.
@@ -84,6 +84,6 @@ failed**; `dotnet build` 0 errors; changed files add 0 new warnings. Gate PASS.
   vacuous M15 invariant test — all corrected and locked with sourced assertions
   (Crick wobble, Agarwal/Wikipedia WC, Lewis RC, Xia 1998 stacking). Logged in
   FINDINGS_REGISTER. Test-quality audit (HARD gate) PASS; no assertions weakened, no
-  tolerances widened, no skips. Free-energy *magnitude* remains intentionally simplified
-  (sign-only validated, NNDB 404 documented limitation), not a coverage gap. Honest
+  tolerances widened, no skips. Free-energy *magnitude* was then sign-only validated
+  (NNDB 404; **superseded by B13 F11: NNDB opened, magnitudes locked −7.94 / −6.04 / +2.20 / −35.90**), not a coverage gap. Honest
   green: full suite 6543/0.

@@ -6,6 +6,8 @@
 - **Stage B verdict:** ✅ PASS (2026-06-25) → FAIL→FIXED (B13 re-review 2026-11-25, F15–F18; see the last section)
 - **State:** ✅ CLEAN (SA without a supplied value is the real windowed RNAplfold -W 80 -L 40 -u since F50; kit SA within 0.03 on 675/675 rows; exact value via `PlfoldUnpairedProbability`)
 
+> **SUPERSEDED (2026-12-22, B13).** The sections from here to "Verdict & follow-ups" are the 2026-06-25 record: "Findings / defects: none", "No defect logged", "Stage B ✅ PASS · CLEAN", the 2026-06-25 SA (one McCaskill window, `CalculateRegionUnpairedProbability`), and the caller-supplied SPS / TA / Len_ORF / ORF8m / PCT parameters are history. B13 found and fixed F15-F18 (rounding / ceiling / `too_close`, Local_AU rounding, SA zero and 3'-end rules, Off6m non-overlap), then F32-F36 (TargetScan 7.0 PCT / TA / SPS tables bundled; ORF features and species-with-site derived) and F50 (windowed RNAplfold SA). Current state: see the B13 re-review sections at the end and `docs/algorithms/MiRNA/Target_Site_Prediction.md`.
+
 ## Authoritative sources opened THIS session
 
 | # | Source | Retrieval |
@@ -61,7 +63,7 @@ used **raw** (not scaled). Scaled values are **not** clamped to [0,1].
   BL/PCT kit (`PCT_parameters/*_PCT_parameters.txt`, 111 seed families × 3 site types). **Update
   2026-11-25 (B13 WP-2, F32):** bundled verbatim (`MiRnaAnalyzer.TargetScanPctParameters.cs`) and used
   by default when the caller gives no row; a seed outside the table ⇒ PCT "NA" ⇒ contribution 0 (as
-  TargetScan). The bin tree and the species-with-site list are still caller inputs.
+  TargetScan). The bin tree and the species-with-site list were still caller inputs at that date (F35/F36 later derive them from a UTR alignment and bundle the TargetScan trees).
 
 **Coefficient byte-check (every row of `Agarwal_2015_parameters.txt` vs the C# constants):** all
 22 rows match exactly — Intercept (−0.589 / −0.224 / −0.195 / −0.079), 3P_score, Len_3UTR, Len_ORF,
@@ -139,11 +141,11 @@ removal from residual); invalid-site-type throw; honest-residual reporting. No g
 **Cross-verification:** see Stage-A numbers; all recomputed values equal the test expectations and
 the parameter file.
 
-**Findings / defects:** none.
+**Findings / defects (2026-06-25):** none — **SUPERSEDED: B13 F15-F18 below found four defects in the very surface this section called verified.**
 
 ## Verdict & follow-ups
 
-- **Stage A: ✅ PASS · Stage B: ✅ PASS · State: ✅ CLEAN.**
+- **2026-06-25: Stage A ✅ PASS · Stage B ✅ PASS · State: ✅ CLEAN (Stage B SUPERSEDED: FAIL→FIXED by B13 F15-F18, F32-F36, F50).**
 - The score is, by design, a PARTIAL context++ (the locally-computable subset + faithfully-computed
   caller-supplied features) as of the 2026-06-25 review. **History:** TA/SPS (F33), PCT b0..b3 / bin trees (F32/F36), Len_ORF/ORF8m from `OrfSequence` (F34), the
   species with the site from a multi-species alignment (F35) and the windowed RNAplfold SA (F50, 2026-12-09) were later bundled or derived. **State now:** the library cannot derive only
@@ -154,7 +156,7 @@ the parameter file.
   read — not an MFE proxy. Since F50 the default is the windowed RNAplfold (`CalculateWindowedUnpairedProbabilities`, -W 80 -L 40 -u).
 - Full unfiltered `dotnet test Seqeron.sln -c Debug` green: Seqeron.Genomics.Tests 18762 passed /
   0 failed (all other projects pass; the empty Annotation.Tests project reports "no test available").
-- No defect logged.
+- No defect logged (2026-06-25; B13 logged F15-F18 etc.).
 
 ## Re-review 2026-11-25 (review campaign B13, F15–F18)
 
@@ -239,7 +241,7 @@ ORF → 1500 nt / 1 8mer; the perl context run on those files prints the same ro
 A second ORF (2535 nt, 3 8mers) → perl Len_ORF/ORF8m 0.131/−0.354, 0.019/−0.180, 0.042/−0.174, scores −0.929,
 −0.231, −0.358: equal. Non-overlap: AUUUUUUA in `…AUUUUUUAUUUUUUA…auuuuuua…ATTTTTTAG` → 3 (script) = library.
 
-**Remaining caller inputs.** Only the PCT alignment evidence (bin tree + species with the site) and, for TargetScan's
+**Remaining caller inputs (state at WP-4/5; later narrowed by F35/F36 and F50: the species with the site and the bin tree derive from a UTR alignment, the SA is computed by default).** Only the PCT alignment evidence (bin tree + species with the site) and, for TargetScan's
 exact SA, the RNAplfold value (optional since F50: the default is the windowed RNAplfold -W 80 -L 40 -u; see F17/F50). With an
 ORF sequence, the RNAplfold value and a conservation input, `OmittedFeatures` is empty.
 **Update 2026-12-09 (F50):** the span-limited partition function is no longer blocked (B12 F28 landed); without a supplied value the

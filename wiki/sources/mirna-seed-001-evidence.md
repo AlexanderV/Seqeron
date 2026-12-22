@@ -8,7 +8,7 @@ sources:
 source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
 ingested: 2026-07-09
 created: 2026-07-09
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Evidence: MIRNA-SEED-001
@@ -59,6 +59,8 @@ recognition and the input to the sibling pairing/target units.
   - case-insensitivity: seed normalised to uppercase.
   - let-7 family → all members share the identical seed (validates family grouping).
   - self-comparison → 0 mismatches; completely different seeds → mismatches = seed length (7).
+
+> Review update (B13, F1-F4, F43, F45): seed-family operations were corrected after this evidence was ingested — `FindSimilarMiRnas` / `GroupBySeedFamily` skip seedless miRNAs, comparison and grouping are case- and T/U-insensitive (TargetScan `s/T/U/gi; uc()`), `GenerateSeedVariants` yields the 22 distinct single substitutions of a 7-nt seed, and the dead `includeWobble` overload / MCP parameter was removed. See [[seed-sequence-analysis]].
 
 ## Deviations and assumptions
 

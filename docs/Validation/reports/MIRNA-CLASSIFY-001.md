@@ -3,9 +3,10 @@
 - **Validated:** 2026-06-25   **Area:** MiRNA
 - **Canonical method(s):** `MiRnaAnalyzer.ClassifyPreMiRna` (logistic regression over MFE / AMFE / MFEI / GC% / %paired);
   helpers `ExtractPreMiRnaFeatures`, `ScorePreMiRnaFeatures`, `CalculateMfeIndex`, `DinucleotideShuffle`.
-- **Stage A verdict:** ✅ PASS
-- **Stage B verdict:** ✅ PASS
-- **State:** ✅ CLEAN
+- **Current verdict (B13 review, 2026-11/12): Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED** (F23-F26, F42, F44, F47, F48, F49) — see the B13 sections below.
+- **2026-06-25 verdict (SUPERSEDED, history):** Stage A ✅ PASS; Stage B ✅ PASS; State ✅ CLEAN.
+
+> **SUPERSEDED (2026-12-22, B13).** The 2026-06-25 sections up to "Verdict & follow-ups" are history. Their "CLEAN", "No defects logged", "held-out accuracy = AUC = 1.0" and "13 positives, 4 di-shuffles" statements describe the pre-B13 model, shuffle (not uniform, input returned unshuffled after 1000 failed draws, F23) and folder; current values: held-out accuracy 0.90 / AUC 0.984375 (F24, scikit-learn-equal ridge MLE, in-repo trainer), `%paired` = 2·dP (F25), Bonnet randfold p-value (F26), and two published classifiers (Triplet-SVM F42, MiPred F47; microPred BLOCKED F49). `ClassifyPreMiRna` is the in-repo model, not a published classifier.
 
 > Source: `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs`
 > Tests: `tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_PreMiRna_Tests.cs` (region "Trained natural-vs-background classifier", CL1–CL14)
@@ -84,8 +85,8 @@ test, since removed). Classified NATURAL. ✅
 
 **Held-out separability (Bonnet-2004 expectation):** rebuilding the exact training dataset deterministically
 (13 miRBase positives + 4 di-shuffles each, fixed seed 20060101, fixed 70/30 split → 20 held-out examples) and
-scoring with the bundled model gives **held-out accuracy = 1.0 and Mann–Whitney AUC = 1.0** (CL9 asserts ≥ 0.90;
-actual = 1.0), confirming the claimed AUC ≈ 1.0 on the small held-out set.
+scoring with the bundled model gave **held-out accuracy = 1.0 and Mann–Whitney AUC = 1.0** (CL9 asserts ≥ 0.90;
+actual = 1.0) — **SUPERSEDED (B13 F24): after the sourced trainer and the B12 folder / uShuffle changes the held-out values are accuracy 0.90, AUC 0.984375.**
 
 ### Findings / divergences (Stage A)
 None affecting correctness. The classifier deliberately uses the 5 thermodynamic/composition/pairing features
@@ -141,9 +142,9 @@ None. **Stage B: PASS.**
 
 ## Verdict & follow-ups
 
-**✅ CLEAN.** Stage A PASS, Stage B PASS. Feature math (AMFE/MFEI/GC/%paired) and the logistic score reproduce
+**2026-06-25: ✅ CLEAN** (SUPERSEDED by the B13 review below: Stage B FAIL→FIXED). Stage A PASS, Stage B PASS. Feature math (AMFE/MFEI/GC/%paired) and the logistic score reproduce
 hand-derivation to full precision; MFE traces to the validated RNA-STRUCT-001 folder; miRBase positives verified
-against the live database; di-shuffle negatives (two independent seeds) score below threshold; held-out AUC = 1.0.
+against the live database; di-shuffle negatives (two independent seeds) score below threshold; held-out AUC = 1.0 (then; 0.984375 after B13 F24).
 Two hardening tests (CL13, CL14) added and locked. Full unfiltered `dotnet test Seqeron.sln -c Debug` →
 Failed: 0 (Genomics 18771 passed), 0 warnings. No defects logged.
 

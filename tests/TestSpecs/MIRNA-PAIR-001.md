@@ -3,7 +3,7 @@
 **Test Unit ID:** MIRNA-PAIR-001
 **Area:** MiRNA
 **Algorithm:** MiRNA-Target Pairing Analysis (miRNA–mRNA duplex base pairing)
-**Status:** ☐ In Progress
+**Status:** ☑ Validated — B13 re-review (2026-11-25 – 2026-12-22): Stage A PASS-WITH-NOTES / Stage B FAIL→FIXED (F11–F14, F31, F51). (The 2026-06-15 "sign-only" free-energy contract is superseded: NNDB values are locked, see INV-6 / E1–E6.)
 **Owner:** Algorithm QA Architect
 **Last Updated:** 2026-11-25
 
@@ -133,7 +133,7 @@
 - `tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_TargetPrediction_Tests.cs` (MIRNA-TARGET-001) — touches `AlignMiRnaToTarget` (M-011..M-015) as smoke for target-site scoring; that is a different unit and stays.
 - No canonical file for MIRNA-PAIR-001 exists.
 
-### 5.2 Coverage Classification
+### 5.2 Coverage Classification (2026-06-13 baseline, before consolidation; current coverage in 5.6)
 
 | Area / Test Case ID | Status | Notes |
 |---------------------|--------|-------|
@@ -191,7 +191,7 @@
 | 13 | M13 | ⚠ Weak | Rewrote | ✅ Done |
 | 14 | M14 | ⚠ Weak | Rewrote | ✅ Done |
 | 15 | M15 | ❌ Missing | Added count invariant | ✅ Done |
-| 16 | S1 | ⚠ Weak | Rewrote (sign only) | ✅ Done |
+| 16 | S1 | ⚠ Weak | Rewrote (sign only at the time; value-locked to the NNDB sum since B13 F11, see 5.6) | ✅ Done |
 | 17 | S2 | ❌ Missing | Added | ✅ Done |
 | 18 | S3 | ❌ Missing | Added | ✅ Done |
 | 19 | S4 | ❌ Missing | Added | ✅ Done |
