@@ -40,17 +40,8 @@ public static partial class MotifFinder
     // the column-scoring loop.
     private static readonly string EdnaFullLabels = OverlapAlignment.EdnaFullAlphabet;
 
-    private static readonly sbyte[,] EdnaFull = BuildEdnaFullByLabelIndex();
-
-    private static sbyte[,] BuildEdnaFullByLabelIndex()
-    {
-        string labels = OverlapAlignment.EdnaFullAlphabet;
-        var m = new sbyte[labels.Length, labels.Length];
-        for (int i = 0; i < labels.Length; i++)
-            for (int j = 0; j < labels.Length; j++)
-                m[i, j] = (sbyte)OverlapAlignment.EdnaFullMatrixScore(labels[i], labels[j]);
-        return m;
-    }
+    private static readonly sbyte[,] EdnaFull =
+        BuildLabelIndexedMatrix(OverlapAlignment.EdnaFullAlphabet, OverlapAlignment.EdnaFullMatrixScore);
 
     // EMBOSS 6.6.0 data file EBLOSUM62 (matblas from blosum62.iij; '*' column uses minimum score): the
     // canonical BLOSUM62 table of ProteinAligner (same label order ARNDCQEGHILKMFPSTWYVBZX*, every cell incl.
@@ -59,15 +50,15 @@ public static partial class MotifFinder
     // is EMBOSS code 0 and scores nothing, whereas ProteinAligner.Score would read it as X.
     private const string EBlosum62Labels = ProteinAligner.Labels;
 
-    private static readonly sbyte[,] EBlosum62 = BuildEBlosum62ByLabelIndex();
+    private static readonly sbyte[,] EBlosum62 = BuildLabelIndexedMatrix(EBlosum62Labels, ProteinAligner.Score);
 
-    private static sbyte[,] BuildEBlosum62ByLabelIndex()
+    // m[i, j] = score(labels[i], labels[j]): a canonical substitution matrix laid out by label index (R1/R2).
+    private static sbyte[,] BuildLabelIndexedMatrix(string labels, Func<char, char, int> score)
     {
-        string labels = ProteinAligner.Labels;
         var m = new sbyte[labels.Length, labels.Length];
         for (int i = 0; i < labels.Length; i++)
             for (int j = 0; j < labels.Length; j++)
-                m[i, j] = (sbyte)ProteinAligner.Score(labels[i], labels[j]);
+                m[i, j] = (sbyte)score(labels[i], labels[j]);
         return m;
     }
 
