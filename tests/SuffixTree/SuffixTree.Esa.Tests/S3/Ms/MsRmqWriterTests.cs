@@ -371,6 +371,7 @@ public class MsRmqWriterTests
         yield return new TestCaseData("size-beyond", "the last section ends").SetArgDisplayNames("FILE_SIZE is past the end of the last section");
         yield return new TestCaseData("unmatched-pair", "does not match the escapes").SetArgDisplayNames("a pair of the overflow list that no escape asks for");
         yield return new TestCaseData("one-byte-short", "FILE_SIZE is").SetArgDisplayNames("the file is one byte shorter than FILE_SIZE");
+        yield return new TestCaseData("major-version", "major version").SetArgDisplayNames("a major version that this writer does not read");
     }
 
     private static void Damage(string name, byte[] image, SesaOracle o)
@@ -386,6 +387,7 @@ public class MsRmqWriterTests
             case "size-beyond": BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(32), BinaryPrimitives.ReadInt64LittleEndian(image.AsSpan(32)) + 64); break;
             case "unmatched-pair": RemoveLastEscape(image, o); break;
             case "one-byte-short": break;
+            case "major-version": BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(8), 2); break;
             default: throw new ArgumentOutOfRangeException(nameof(name), name, "no such damage");
         }
     }
