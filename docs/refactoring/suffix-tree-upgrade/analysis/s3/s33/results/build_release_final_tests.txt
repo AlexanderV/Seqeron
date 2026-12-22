@@ -1,0 +1,13 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SuffixTree.Core -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Core/bin/Release/net10.0/SuffixTree.Core.dll
+  SuffixTree -> <repo>/src/SuffixTree/Algorithms/SuffixTree/bin/Release/net10.0/SuffixTree.dll
+  SuffixTree.Persistent -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Persistent/bin/Release/net10.0/SuffixTree.Persistent.dll
+  SuffixTree.Esa -> <repo>/src/SuffixTree/Algorithms/SuffixTree.Esa/bin/Release/net10.0/SuffixTree.Esa.dll
+  SuffixTree.Esa.Tests -> <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:52.47

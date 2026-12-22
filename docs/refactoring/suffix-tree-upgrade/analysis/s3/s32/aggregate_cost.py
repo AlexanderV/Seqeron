@@ -31,6 +31,10 @@ def main(d):
             if not vals:
                 continue
             print(f'  {k:36s} median {statistics.median(vals):.3f}  min {min(vals):.3f}  max {max(vals):.3f}   per process {" ".join(f"{v:.3f}" for v in vals)}')
+        two = [float(r[1]['locate_two_slices_over_forward']) for r in rows if 'locate_two_slices_over_forward' in r[1]]
+        cnt = [float(r[1]['count_both_over_forward']) for r in rows]
+        if two:
+            print(f'  S3.2b B2: two slices median {statistics.median(two):.3f} (<= 2.2: {"MET" if statistics.median(two) <= 2.2 else "NOT MET"}), count median {statistics.median(cnt):.3f} (in 1.8 - 2.2: {"MET" if 1.8 <= statistics.median(cnt) <= 2.2 else "NOT MET"}), {len(rows)} processes of {rows[0][1].get("rounds", "?")} rounds')
         print(f'  answersEqual {[r[1]["answersEqual"] for r in rows]}  load {[r[1]["load"] for r in rows]}')
     return 0
 

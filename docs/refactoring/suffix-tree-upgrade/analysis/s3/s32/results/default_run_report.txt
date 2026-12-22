@@ -1,0 +1,27 @@
+# S3.2 row R2 / R9: the lines S32-REPORT of the default stage of the package-end list on the final head (3818cd2cd), read from the .trx of the stage (analysis/ci/run_package_end_policy.sh ... default); a case is one generated (text, pattern, query) triple, a line counts comparisons (case x mode, x kind for the matches).
+S32-REPORT definition=complement-reverse-complement stage=default alphabet=Dna+Rna backing=none cases=24000 patterns=24000 values=626219 differences=0
+S32-REPORT definition=complement-table stage=default codeUnits=131072 withAComplement=30 differences=0
+S32-REPORT definition=coordinates stage=default alphabet=Dna+Rna backing=memory+container cases=12557 patterns=12557 values=641314 differences=0
+S32-REPORT definition=count-both-identity stage=default alphabet=Dna+Rna backing=memory cases=2897 patterns=2897 values=11588 differences=0
+S32-REPORT definition=count-exists stage=default alphabet=Dna backing=container cases=1962 patterns=1500 values=4386 differences=0
+S32-REPORT definition=count-exists stage=default alphabet=Dna backing=memory cases=23577 patterns=18000 values=52731 differences=0
+S32-REPORT definition=count-exists stage=default alphabet=Rna backing=container cases=2000 patterns=1500 values=4500 differences=0
+S32-REPORT definition=count-exists stage=default alphabet=Rna backing=memory cases=24000 patterns=18000 values=54000 differences=0
+S32-REPORT definition=locate stage=default alphabet=Dna backing=container cases=1424 patterns=1424 values=14738 differences=0
+S32-REPORT definition=locate stage=default alphabet=Dna backing=memory cases=17154 patterns=17154 values=189990 differences=0
+S32-REPORT definition=locate stage=default alphabet=Rna backing=container cases=1500 patterns=1500 values=13218 differences=0
+S32-REPORT definition=locate stage=default alphabet=Rna backing=memory cases=18000 patterns=18000 values=150828 differences=0
+S32-REPORT definition=locate-paging stage=default alphabet=Dna+Rna backing=memory cases=2316 patterns=2316 values=10368 differences=0
+S32-REPORT definition=matches stage=default alphabet=Dna backing=container cases=4500 patterns=4500 values=436100 differences=0
+S32-REPORT definition=matches stage=default alphabet=Dna backing=memory cases=54000 patterns=54000 values=5782112 differences=0
+S32-REPORT definition=matches stage=default alphabet=Rna backing=container cases=4500 patterns=4500 values=417108 differences=0
+S32-REPORT definition=matches stage=default alphabet=Rna backing=memory cases=54000 patterns=54000 values=5005736 differences=0
+S32-REPORT definition=matches-allocation walk=152 walkOverRc=152 rcString=144 forward=152 reverse=296 both=448 mumWalk=56 mumWalkOverRc=56 mumBoth=256 bytesPerCall
+S32-REPORT definition=matches-container-vs-memory stage=default alphabet=Dna backing=memory+container cases=564 patterns=564 values=564 differences=0
+S32-REPORT definition=mgaps-corpus stage=default backing=container rowsEqual=200 of 200 forwardMatches=2030 reverseMatches=1055 tolerance=none
+S32-REPORT definition=mgaps-corpus stage=default backing=memory rowsEqual=200 of 200 forwardMatches=2030 reverseMatches=1055 tolerance=none
+S32-REPORT definition=palindromes-twice stage=default alphabet=Dna+Rna backing=memory cases=1577 patterns=1577 values=3154 differences=0
+S32-REPORT definition=vectors-complement stage=default tables=2 strings=114 differences=0
+S32-REPORT definition=vectors-strand stage=default cases=115 refused=4 overAContainer=115 differences=0
+S32-REPORT definition=vectors-strand-matches stage=default cases=111 refused=7 differences=0
+# {'passed': 15163, 'notexecuted': 1315} tests under SuffixTree.Esa.Tests.S3.Strands: 79 results, 13.0 s

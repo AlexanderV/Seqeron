@@ -4,13 +4,14 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (83 tools)
+## Alignment (84 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `abyss_contiguity_stats` | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../mcp/tools/alignment/abyss_contiguity_stats.md) |
 | `abyss_distance_est` | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../mcp/tools/alignment/abyss_distance_est.md) |
 | `abyss_fixmate` | `SequenceAssembler.AbyssFixMate` | [doc](../../mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_path_overlap` | `SequenceAssembler.AbyssPathOverlap` | [doc](../../mcp/tools/alignment/abyss_path_overlap.md) |
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | `SequenceAssembler.AlignReadMulti` | [doc](../../mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
@@ -372,7 +373,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (69 tools)
+## Chromosome (70 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -442,6 +443,7 @@
 | `show_aligns` | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../mcp/tools/chromosome/show_aligns.md) |
 | `show_coords` | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../mcp/tools/chromosome/show_snps_assemblies.md) |
+| `show_tiling` | `GenomeAssemblyAnalyzer.ShowTiling` | [doc](../../mcp/tools/chromosome/show_tiling.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |
 | `windowmasker_counts` | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../mcp/tools/chromosome/windowmasker_counts.md) |

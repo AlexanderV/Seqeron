@@ -944,6 +944,29 @@ public class AlignmentTools
             global::Seqeron.Genomics.Alignment.SequenceAssembler.FormatAbyssDistances(records, names));
     }
 
+    [McpServerTool(Name = "abyss_path_overlap", Title = "Assembly — ABySS PathOverlap (Overlapping Contig Paths)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 PathOverlap: finds paths of a contig adjacency graph (ADJ format, the output of AdjList --adj) that overlap by whole contigs. mode = overlap (--overlap, default): the overlapping paths are added to the graph as vertices with overlap edges and only the graph is written (graph; no paths); assemble (--assemble): unambiguously overlapping paths are merged into new paths named one past the numeric id of the last input path (an edge is assembled when its source has a single out edge, its target a single in edge, it is not a palindrome and the two path vertices overlap; strandSpecific = --SS keeps only edges between forward vertices) and the merged input paths are dropped; trim (--trim): the largest overlap is removed from the ends of every path repeatedly until no overlap is left, ambiguous nodes at the ends are removed and paths of a single contig are dropped; repeatContigs lists the removed contigs (the -r file, sorted by contig index). Paths: 'id TAB name+ name- nN ...' (nN = a gap of n bases); a path line without nodes removes that contig from the graph. Every pair of consecutive non-gap nodes of a path must be an edge of the graph (the real binary aborts with 'no edge'; an ArgumentException here). graph = the ADJ graph that -g writes (path vertices with summed length / coverage, overlap edges with distance -(overlap length), edges with the default distance -(k-1) without [d=...]); k = -k (default 25). Compared with the real PathOverlap 2.3.7 on 960 generated graph / path-file pairs (overlap, assemble, assemble --SS, trim: output paths, repeat contigs and the -g graph equal).")]
+    public static AbyssPathOverlapResultDto AbyssPathOverlap(
+        [Description("Contig adjacency graph in ADJ format (one line per contig: 'name length coverage TAB ; out edges of + TAB ; in edges').")] string adj,
+        [Description("Path file text: one 'id TAB node node ...' line per path.")] string paths,
+        [Description("'overlap' (default), 'assemble' or 'trim'.")] string mode = "overlap",
+        [Description("--SS: strand-specific, only edges between forward vertices are assembled.")] bool strandSpecific = false,
+        [Description("-k k-mer size (default 25): the default edge distance is -(k-1); a gap node nN counts n + k - 1 bases.")] int k = 25)
+    {
+        if (adj is null) throw new ArgumentException("adj cannot be null", nameof(adj));
+        if (paths is null) throw new ArgumentException("paths cannot be null", nameof(paths));
+        var m = (mode ?? "overlap").Trim().ToLowerInvariant() switch
+        {
+            "overlap" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPathOverlapMode.Overlap,
+            "assemble" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPathOverlapMode.Assemble,
+            "trim" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPathOverlapMode.Trim,
+            _ => throw new ArgumentException("mode must be 'overlap', 'assemble' or 'trim'.", nameof(mode)),
+        };
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPathOverlap(adj, paths,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPathOverlapOptions(m, strandSpecific, k));
+        return new AbyssPathOverlapResultDto(r.Paths.Select(p => new AbyssPathDto(p.Id, p.Path)).ToArray(), r.RepeatContigs.ToArray(), r.OverlapRounds, r.GraphAdj);
+    }
+
     [McpServerTool(Name = "abyss_fixmate", Title = "Assembly — ABySS abyss-fixmate (Fragment-Size Histogram)", ReadOnly = true)]
     [Description("ABySS 2.3.7 abyss-fixmate: pairs the SAM alignments of a read library by read name (names ending /1 /2 /3 are stripped and set the read-1 / read-2 flags), sets the mate fields (proper-pair, mate-unmapped, mate-reverse flags, mate contig and position, fragment size isize extrapolated through the CIGAR clipping), gives both reads of a pair on different contigs the smaller mapping quality, counts mateless / unaligned / singleton / FR / RF / FF / different-contig pairs and builds the fragment-size histogram (isize of the forward read of every same-contig opposite-strand pair) that abyss_distance_est reads. Output = stdout of the binary (header and different-contig pairs, or every pair plus the mateless alignments with all); same = the -s file (properly paired records); coverage = the -c wiggle file. Verified against the real binary on 240 runs of 60 generated SAM files (R19f). Sequence and quality are written as *. error is set where the binary exits with status 1 (all reads mateless; forward-forward majority).")]
     public static AbyssFixMateResultDto AbyssFixMate(
@@ -2096,7 +2119,7 @@ public class AlignmentTools
         [Description("The SAM / BAM file is declared -shortPaired (default false = -short): consecutive records with /1 /2 flags and one name form a pair.")] bool samPaired = false,
         [Description("velvetg output files (F1252; node graph only, cleaned graph for Graph2; needs runReport): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false.")] bool exportFiles = false,
         [Description("Reproduce the packaged velveth 1.2.10 (F1251): its addMapping writes snprintf(buffer, ..., \"%sM...\", buffer, ...) onto its own source and glibc keeps only the LAST M line of a read; default false = the published text, which accumulates the M lines of all CIGAR operations / merged records.")] bool emulatePackagedMappingOverlap = false,
-        [Description("velveth read files (F1483; node graph only; replaces pairs / extraReads / SAM / BAM): the files of the command line in order, each {contentBase64, format (fasta | fastq | raw | raw.gz | auto = -fmtAuto: plain, gzip or bzip2 FastA / FastQ; fasta / fastq cover .gz as well, gzip content is detected), category (0 = -short, 1 = -shortPaired, 2 = -short2, 3 = -shortPaired2, 4 = -long, 5 = -longPaired, 6 = -reference; F1651), mateBase64 (the right file of -separate; omitted = -interleaved)}. Read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do (kseq parser, velvetifySequence: upper case, N for anything but ACGT). With categories 0 and 1 only, the reads become the first reads and category 1 forms library 1 (insertLength / insertStdDev apply). With any other category the files are the whole read set in command-line order (F1652; pairs, extraReads, longReads, longPairs, references, pairs2 must be empty): short reads (category 1 = library 1, 3 = library 2), long reads (5 = the -longPaired library, longInsertLength / longInsertStdDev), leading -reference files as references; a -reference file behind another read is a sequence without k-mers (exact only when no read follows it, otherwise an open difference to velveth).")] VelvetReadFileDto[]? readFiles = null,
+        [Description("velveth read files (F1483; node graph only; replaces pairs / extraReads / SAM / BAM): the files of the command line in order, each {contentBase64, format (fasta | fastq | raw | raw.gz | auto = -fmtAuto: plain, gzip or bzip2 FastA / FastQ; fasta / fastq cover .gz as well, gzip content is detected), category (0 = -short, 1 = -shortPaired, 2 = -short2, 3 = -shortPaired2, 4 = -long, 5 = -longPaired, 6 = -reference; F1651), mateBase64 (the right file of -separate; omitted = -interleaved)}. Read as readFastXFile / readFastXPair / readRawFile / readRawGZFile do (kseq parser, velvetifySequence: upper case, N for anything but ACGT). With categories 0 and 1 only, the reads become the first reads and category 1 forms library 1 (insertLength / insertStdDev apply). With any other category the files are the whole read set in command-line order (F1652; pairs, extraReads, longReads, longPairs, references, pairs2 must be empty): short reads (category 1 = library 1, 3 = library 2), long reads (5 = the -longPaired library, longInsertLength / longInsertStdDev), leading -reference files as references; a -reference file behind another read stops velveth (it hashes only the sequences before it, exit 0): the sequences from there on are not hashed but velvetg still threads them through the graph, as the real programs do (F1990; 110 + 110 real rows equal). A -short2 read or the lone last read of an odd -shortPaired2 run belongs to library 2 without a mate (F1993).")] VelvetReadFileDto[]? readFiles = null,
         [Description("Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): readSAMFile's fgets(line, 5000) splits a record line of 4999 or more characters and the real velveth dies with SIGSEGV; readBAMFile's previous_seq[5000] / cigar[5000] make it abort for a read or CIGAR text of 5000 or more. true throws InvalidOperationException there; default false = no limit.")] bool emulatePackagedFixedBuffers = false,
         [Description("Reproduce the bzip2 fork flush of the packaged velveth 1.2.10 (F1650; readFiles with a bzip2 format auto file): velveth opens the bzip2 file through a forked child that flushes its copy of the stdio buffer of the Sequences file once more, so the last (written bytes mod 4096) bytes appear twice; velvetg then reads the longer / duplicated reads, or stops with \"Irregular sequence file\" (InvalidOperationException) when the copy starts inside a header line. Default false = every read once.")] bool emulatePackagedBzip2ForkFlush = false)
     {
@@ -2136,6 +2159,7 @@ public class AlignmentTools
         }
 
         List<(int, int)>? fileLibrary2 = null, fileLongPairs = null;
+        List<int>? fileUnpaired2 = null;
         IReadOnlyList<global::Seqeron.Genomics.Alignment.VelvetReadKind>? readOrder = null;
         if (readFiles is not null)
         {
@@ -2211,7 +2235,10 @@ public class AlignmentTools
                 reads.AddRange(shortIdx.Select(i => set.Sequences[i]));
                 idx.AddRange(set.Pairs.Where(p => set.Categories[p.Read1] == 1).Select(p => (shortPos[p.Read1], shortPos[p.Read2])));
                 var library2 = set.Pairs.Where(p => set.Categories[p.Read1] == 3).Select(p => (shortPos[p.Read1], shortPos[p.Read2])).ToList();
-                if (library2.Count > 0)
+                // F1993: a -short2 read (category 2) or the lone last read of an odd -shortPaired2 run belongs to library 2 through its category, without a mate
+                var pairedReads = set.Pairs.SelectMany(p => new[] { p.Read1, p.Read2 }).ToHashSet();
+                fileUnpaired2 = shortIdx.Where(i => set.Categories[i] is 2 or 3 && !pairedReads.Contains(i)).Select(i => shortPos[i]).ToList();
+                if (library2.Count > 0 || fileUnpaired2.Count > 0)
                     pairs2 = [];
                 fileLibrary2 = library2;
                 longReads = longIdx.Select(i => set.Sequences[i]).ToArray();
@@ -2247,7 +2274,7 @@ public class AlignmentTools
                 idx2.Add((reads.Count - 2, reads.Count - 1));
             }
 
-            libraries.Add(new(idx2, insertLength2, insertStdDev2, matePair2, Orientation(sameStrand2)));
+            libraries.Add(new(idx2, insertLength2, insertStdDev2, matePair2, Orientation(sameStrand2), fileUnpaired2));
         }
 
         if (extraReads is not null)
@@ -3206,7 +3233,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "align_read_multi", Title = "Reads — Align One Read, All Reported Alignments (Bowtie 2 -k / -a)", ReadOnly = true)]
-    [Description("Aligns one read with the Bowtie 2 heuristic search and returns every SAM record Bowtie 2 2.5.2 reports for it, in SAM order. reportLimit = -k N (up to N alignments, the search stops at the N-th and the -M score tightening is off) or reportAll = -a (all alignments found, effort limits removed); with neither the default -M mode returns the single primary record. The records are ordered by descending score with equal-score streaks shuffled by the read's random stream (selectByScore); the first record is primary (flag 0 / 16), the others carry flag +256 and MAPQ 255. Per record: alignment score (AS:i), the score of the second-ranked alignment of the read (XS:i, the same on every record), MAPQ (BowtieMapq2 for the primary; 255 under -k / -a when the read has a single alignment), XM / XO / XG / NM, MD:Z and the per-read random seed (ZS:i of --show-rand-seed). seedMismatches = -N 0 / 1. aligned = false (empty list) when the read has no valid alignment. Single-end only. Compared field by field with the real bowtie2 2.5.2 (-p 1) on the frozen corpus of the R19b oracle (k / a, -N 1, --dpad, --gbar, --no-exact-upfront / --no-1mm-upfront).")]
+    [Description("Aligns one read with the Bowtie 2 heuristic search and returns every SAM record Bowtie 2 2.5.2 reports for it, in SAM order. reportLimit = -k N (up to N alignments, the search stops at the N-th and the -M score tightening is off) or reportAll = -a (all alignments found, effort limits removed); with neither the default -M mode returns the single primary record. The records are ordered by descending score with equal-score streaks shuffled by the read's random stream (selectByScore); the first record is primary (flag 0 / 16), the others carry flag +256 and MAPQ 255. Per record: alignment score (AS:i), the score of the second-ranked alignment of the read (XS:i, the same on every record), MAPQ (BowtieMapq2 for the primary; 255 under -k / -a when the read has a single alignment), XN:i (ambiguous reference characters under the alignment), XM / XO / XG / NM, MD:Z and the per-read random seed (ZS:i of --show-rand-seed). seedMismatches = -N 0 / 1. aligned = false (empty list) when the read has no valid alignment. Single-end only. Compared field by field with the real bowtie2 2.5.2 (-p 1) on the frozen corpus of the R19b oracle (k / a, -N 1, --dpad, --gbar, --no-exact-upfront / --no-1mm-upfront).")]
     public static AlignReadMultiResult AlignReadMulti(
         [Description("Reference sequence (one record).")] string reference,
         [Description("Read sequence.")] string read,
@@ -3254,11 +3281,11 @@ public class AlignmentTools
         };
         var all = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignReadMulti(reference, read, placement, includeReverseComplement, quality, phredOffset, readName);
         return new AlignReadMultiResult(all.Count > 0, all.Select(a => new ReportedAlignmentDto(a.Position, a.ReferenceEnd, a.Reverse, a.Cigar, a.Score, a.SecondBestScore, a.Mapq,
-            a.Matches, a.IsPrimary, a.SamFlag, a.Mismatches, a.GapOpens, a.GapExtensions, a.EditDistance, a.MdZ, a.ReadSeed)).ToArray());
+            a.Matches, a.IsPrimary, a.SamFlag, a.Mismatches, a.GapOpens, a.GapExtensions, a.EditDistance, a.MdZ, a.ReadSeed, a.ReferenceNs)).ToArray());
     }
 
     [McpServerTool(Name = "align_read_pair", Title = "Reads — Align One Read Pair (Bowtie 2 heuristic, paired-end)", ReadOnly = true)]
-    [Description("Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate. placementMode 'end-to-end' (default) or 'local' (soft-clipped mates: SSE local DP candidates, concordance on the aligned extents, TLEN over the soft-clipped coordinates, the local pair MAPQ table); the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source). When one mate fails the N / score / length filter (more Ns than --n-ceil, a --local mate too short for the minimum score, length 1) the pair is searched with the single-read parameters (no 1.2 interval boost, no -D / -R halving, random source seeded by mate 1 only), the filtered mate is the opposite mate of extendSeedsPaired (no mate rescue, the anchor is reported unpaired) and the result is kind = unpaired with the other mate null; when both mates are filtered aligned = false.")]
+    [Description("Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate. placementMode 'end-to-end' (default) or 'local' (soft-clipped mates: SSE local DP candidates, concordance on the aligned extents, TLEN over the soft-clipped coordinates, the local pair MAPQ table); the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source). When one mate fails the N / score / length filter (more Ns than --n-ceil, a --local mate too short for the minimum score, length 1) the pair is searched with the single-read parameters (no 1.2 interval boost, no -D / -R halving, random source seeded by mate 1 only), the filtered mate is the opposite mate of extendSeedsPaired (no mate rescue, the anchor is reported unpaired) and the result is kind = unpaired with the other mate null; when both mates are filtered aligned = false. R20c: reportLimit (-k) / reportAll (-a) return every SAM record of the pair in records (concordant pairs ordered by summed score with ties shuffled, mate 1 then mate 2 per pair, 0x100 and MAPQ 255 on the non-primary ones; without a concordant pair the discordant pair or all unpaired records of mate 1 followed by those of mate 2); noForward / noReverse = --nofw / --norc applied per mate through its orientation; seedMismatches = -N. Compared field by field (FLAG, POS, MAPQ, CIGAR, PNEXT, TLEN, AS, XS, YS, XN, XM, XO, XG, NM, MD, ZS, YT) with real bowtie2 2.5.2 on the frozen R20c corpus.")]
     public static AlignReadPairResult AlignReadPair(
         [Description("Reference sequence.")] string reference,
         [Description("Mate 1 as sequenced.")] string read1,
@@ -3290,7 +3317,12 @@ public class AlignmentTools
         [Description("--mp maximum mismatch penalty (default 6).")] int maxMismatchPenalty = 6,
         [Description("--mp minimum mismatch penalty (default 2).")] int minMismatchPenalty = 2,
         [Description("--np penalty of a column with an N (default 1).")] int nPenalty = 1,
-        [Description("--n-ceil function (Bowtie 2 forms, see align_read); omit for L,0,0.15.")] string? nCeil = null)
+        [Description("--n-ceil function (Bowtie 2 forms, see align_read); omit for L,0,0.15.")] string? nCeil = null,
+        [Description("-k: report up to this many alignments per pair (>= 1): concordant pairs (or, without one, each mate's alignments) as records. Omit for the default -M mode.")] int? reportLimit = null,
+        [Description("-a: report all alignments (overrides reportLimit).")] bool reportAll = false,
+        [Description("--nofw: do not align the forward version of the reads; for a pair it is applied to each mate through its orientation (mate 1 forward in --fr: --nofw skips mate 1's forward strand and mate 2's reverse strand).")] bool noForward = false,
+        [Description("--norc: do not align the reverse-complement version of the reads (applied to each mate through its orientation).")] bool noReverse = false,
+        [Description("-N seed mismatches, 0 (default) or 1.")] int seedMismatches = 0)
     {
         if (reference is null)
             throw new ArgumentException("Reference cannot be null", nameof(reference));
@@ -3320,7 +3352,7 @@ public class AlignmentTools
             NPenalty = nPenalty,
             NCeil = nCeil is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseNCeil(nCeil),
             Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, seedIntervalCoefficient, checkpointMinLength, checkpointPow2, checkpointTriangles,
-                preset, seedInterval, false, mode == "local"),
+                preset, seedInterval, noForward, mode == "local", seedMismatches, reportLimit, reportAll) with { NoReverse = noReverse },
         };
         var policy = new global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2PairedEndPolicy
         {
@@ -3333,6 +3365,18 @@ public class AlignmentTools
             Mixed = mixed,
             Discordant = discordant,
         };
+        if (reportAll || reportLimit is not null)
+        {
+            var recs = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignReadPairMulti(reference, read1, read2, placement, policy, name1, name2, quality1, quality2);
+            var dtos = recs.Select(x => new PairReportedAlignmentDto(x.Mate, x.Position, x.ReferenceEnd, x.Reverse, x.Cigar, x.Score, x.SecondBestScore, x.MateScore, x.Mapq, x.TemplateLength, x.SamFlag,
+                x.MatePosition, x.Kind.ToString().ToLowerInvariant(), x.IsPrimary, x.Mismatches, x.GapOpens, x.GapExtensions, x.EditDistance, x.MdZ, x.ReferenceNs, x.ReadSeed)).ToArray();
+            AlignReadPairMateDto? Primary(int mate) => recs.FirstOrDefault(x => x.Mate == mate && x.IsPrimary) is { } x
+                ? new AlignReadPairMateDto(x.Position, x.ReferenceEnd, x.Reverse, x.Cigar, x.Score, x.SecondBestScore, x.Mapq, x.TemplateLength, x.SamFlag) : null;
+            return recs.Count == 0
+                ? new AlignReadPairResult(false, null, null, null, null, null, dtos)
+                : new AlignReadPairResult(true, recs[0].Kind.ToString().ToLowerInvariant(), Primary(1), Primary(2), null, null, dtos);
+        }
+
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignReadPair(
             reference, read1, read2, placement, policy, name1, name2, quality1, quality2);
         static AlignReadPairMateDto? Mate(global::Seqeron.Genomics.Alignment.SequenceAssembler.MateAlignment? m) =>

@@ -240,6 +240,10 @@ class Graph:
         f[n] = False
         return n
 
+    def clear_state(self):
+        # Graph::clear_state() = ReclaimingIdDistributor::clear_state(): last_allocated_ = 0, called by GraphPack::PrepareForStage at the start of every pipeline stage (R20a, F1403)
+        self.last_alloc = 0
+
     def init_ids(self, pairs):
         self.free = [True] * max(1, int(2.01 * pairs))
         for e in self.E:
@@ -355,6 +359,36 @@ class Graph:
         self.fire_add(n)
         for e in to_delete:
             self.unlink_pair(e)
+
+    def compress_all(self):
+        """omnigraph::CompressAllVertices (CompressingProcessor over the canonical vertices): the longest unique-way path through the vertex is merged by one MergePath
+        (Compressor::CompressWithoutChecks); vertices in ascending string order (the reference: its vertex ids)."""
+        for v in sorted(set(list(self.out) + list(self.inc))):
+            if v > rc(v) or not self.can_compress(v):
+                continue
+            e = self.outs(v)[0]
+            start = e
+
+            def unique_way(u):
+                return len(self.outs(u)) == 1 and len(self.ins(u)) == 1
+            while True:                                     # GoUniqueWayBackward
+                u = self.st(e)
+                if not unique_way(u):
+                    break
+                e = self.ins(u)[0]
+                if e == start or self.related(self.st(e), self.en(e)):
+                    break
+            path = []
+            start = e
+            while True:
+                path.append(e)
+                u = self.en(e)                              # GoUniqueWayForward
+                if not unique_way(u):
+                    break
+                e = self.outs(u)[0]
+                if e == start or self.related(self.st(e), self.en(e)):
+                    break
+            self.merge_path(self.correct_merge_path(path))
 
     def merge(self, e1, e2):
         self.merge_path([e1, e2])
@@ -923,6 +957,8 @@ class BulgeRemover(PAlgo):
         return ge(ident, self.min_identity)
 
     def glue(self, e, path):
+        """BulgeGluer::InnerProcessBulge on the real graph operations (R20a, F1403): per path edge SplitEdge (both pieces allocated, then the split edge freed) and GlueEdges
+        (the glued edge allocated, then the piece and the path edge freed)."""
         g = self.g
         start, end = g.st(e), g.en(e)
         up = sum(g.length(x) for x in path)
@@ -934,41 +970,18 @@ class BulgeRemover(PAlgo):
             return (2 * p * low + up) // (2 * up)
         prefix = 0
         prev = 0
-        rem_raw, rem_len = g.E[e]['raw'], low
-        rem_fs, rem_fe = g.E[e]['fl'], g.E[g.conj(e)]['fl']
-        rem_seq = g.E[e]['seq']
-        self_conj = g.conj(e) == e
-        pending_glue = []
+        to_split = e
         for x in path:
             prefix += g.length(x)
             p = pos(prefix)
             if p > prev:
                 part = p - prev
-                if part != rem_len:
-                    avg = rem_raw / rem_len
-                    r1 = max(1, sround(avg * part))
-                    r2 = max(1, sround(avg * (rem_len - part)))
-                    nn = rem_len
-                    fs1 = sround(rem_fs / min(nn, FLANK_RANGE) * min(part, FLANK_RANGE))
-                    fe1 = sround(avg * min(part, FLANK_RANGE))
-                    fs2 = sround(avg * min(nn - part, FLANK_RANGE))
-                    fe2 = sround(rem_fe / min(nn, FLANK_RANGE) * min(nn - part, FLANK_RANGE))
-                    pending_glue.append((x, r1, fs1, fe1, rem_seq[:part + g.k]))
-                    rem_seq = rem_seq[part:]
-                    rem_raw, rem_len, rem_fs, rem_fe = r2, rem_len - part, fs2, fe2
-                else:
-                    pending_glue.append((x, rem_raw, rem_fs, rem_fe, rem_seq))
-                    rem_raw, rem_len = 0, 0
+                piece = to_split
+                if part != g.length(to_split):
+                    piece, to_split = g.split_edge(to_split, part)
+                glue_edges(g, piece, x)
             prev = p
         assert prev == low
-        g.delete_now(e)
-        for x, r, fs, fe, part_seq in pending_glue:   # GlueEdges: new edge added, old announced deleted, new announced added, old removed
-            d = g.E[x]
-            g.handle_glue(part_seq, d['seq'], self_conj)
-            n = g.add_pair(d['s'], d['e'], d['seq'], d['raw'] + r, d['fl'] + fs, g.E[g.conj(x)]['fl'] + fe)
-            g.fire_delete(x)
-            g.fire_add(n)
-            g.unlink_pair(x)
         if not g.related(start, end):
             g.compress(start)
         g.compress(end)
@@ -1779,8 +1792,7 @@ def max_flow_ec_remove(g, max_length, uniq, plaus):
         if unused:
             STATS['MaxFlow'] = STATS.get('MaxFlow', 0) + 1
         delete_component(g, sorted(unused), alter=False)
-    for v in sorted(set(list(g.out) + list(g.inc))):
-        g.compress(v)
+    g.compress_all()
 
 
 # ------------------------------------------------------------------ rcc (relative_coverage_remover.hpp)
@@ -2481,7 +2493,9 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt, gcp=No
         track.clear()
     initial = cfg['init_clean'] and not (cfg['init_early_only'] and main_iter) and (cfg['init_activation'] < 0 or mean_cov >= cfg['init_activation'])
     if gcp and gcp[1]['beforeRaw']:
+        g.clear_state()
         gap_close(g, gcp[0], gcp[1])                        # early_gapcloser, before RawSimplification
+    g.clear_state()                                         # RawSimplification stage
     if cfg['init_clean']:
         T(OneShot(g, lambda e: g.conj(e) == e and g.length(e) <= k + 100 and le(g.cov(e), 1.0))).run(True)
         if initial:
@@ -2494,7 +2508,9 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt, gcp=No
                 T(OneShot(g, lambda e: is_isolated(g, e) and (g.length(e) <= ml or (g.length(e) <= 0 and le(g.cov(e), 0))))).run(True)
     detach_all()
     if gcp and gcp[1]['beforeSimplify']:
+        g.clear_state()
         gap_close(g, gcp[0], gcp[1])                        # early_gapcloser, between RawSimplification and Simplification
+    g.clear_state()                                         # Simplification stage
 
     def mk_br():
         cfg = dict(cfg0, br_min_identity=opt.get('minIdentity', 0.0))
@@ -2512,11 +2528,12 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt, gcp=No
     for i in range(10):
         composite(i == 0, (i + 1) / 10.0)
     looped(composite, 1, 10, False, True)
-    for v in sorted(set(list(g.out) + list(g.inc))):
-        g.compress(v)
+    g.compress_all()
     detach_all()
     if gcp and gcp[1]['afterSimplify']:
+        g.clear_state()
         gap_close(g, gcp[0], gcp[1])                        # late_gapcloser, after Simplification
+    g.clear_state()                                         # SimplificationCleanup stage
     # PostSimplification
     rce = [T(RelativeEC(g, opt['rcecMaxLength'], opt['rcecRatio']))] if opt['rcec'] else []
     topo = opt.get('topology') if main_iter else None
@@ -2903,8 +2920,7 @@ def gap_close(g, pairs, gc):
             if gap_process_pair(g, first, second, gc):
                 filled += 1
                 break
-    for v in sorted(set(list(g.out) + list(g.inc))):
-        g.compress(v)
+    g.compress_all()
     STATS['gapclose'] = STATS.get('gapclose', 0) + filled
     return filled
 

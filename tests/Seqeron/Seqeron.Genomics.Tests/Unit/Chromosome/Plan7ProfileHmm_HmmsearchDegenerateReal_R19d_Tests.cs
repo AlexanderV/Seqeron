@@ -27,14 +27,9 @@ public class Plan7ProfileHmm_HmmsearchDegenerateReal_R19d_Tests
             hits += h; doms += d;
         }
 
-        // Known divergence, not related to the degenerate letters (F1630, open): with --max a few weakly scoring sequences (about -3 bits, biased composition) reach domain
-        // definition, where the C# posterior decoding opens a region (maximum occupancy 0.28-0.36 >= 0.25) and hmmsearch finds none, so the sequence is reported by C# only;
-        // the same holds for their versions with every degenerate letter replaced by a plain residue. The default pipeline never sees such sequences (Forward filter).
-        var known = all.Where(m => System.Text.RegularExpressions.Regex.IsMatch(m, @"^fam\d/max(?: f\d_t\d+: reported by C# only \(score -[23]\.\d, E \d+\.\d\)|: domZ \d+ vs \d+)")).ToList();
-        all.RemoveAll(known.Contains);
-        Assert.That(known.Count, Is.LessThanOrEqualTo(9), "the known --max divergences (2 sequences + domZ per family, at most 3 families in this corpus)");
-
-        TestContext.Out.WriteLine($"family {family}: runs {n} compared hits {hits} domains {doms} mismatches {all.Count} (known --max divergences {known.Count})\n" + string.Join("\n", all.Take(80)));
+        // F1630 / F2000 (closed): with --max the weakly scoring biased sequences (about -3 bits) were reported by C# only; a region flagged multi-domain whose stochastic-traceback ensemble holds no
+        // cluster of posterior >= 0.25 yields no envelope in hmmsearch (nc = 0), where C# used to take the whole region as one envelope. No mismatch is allowed any more.
+        TestContext.Out.WriteLine($"family {family}: runs {n} compared hits {hits} domains {doms} mismatches {all.Count}\n" + string.Join("\n", all.Take(80)));
         Assert.That(n, Is.EqualTo(13));
         Assert.That(hits, Is.GreaterThan(300));
         Assert.That(all, Is.Empty);

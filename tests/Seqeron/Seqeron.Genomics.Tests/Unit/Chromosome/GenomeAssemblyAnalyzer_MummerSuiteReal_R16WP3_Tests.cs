@@ -41,9 +41,7 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
         };
     }
 
-    internal static List<NucmerAlignment> FromDelta(DeltaFile d) => d.Records.SelectMany(r => r.Alignments.Select(a => new NucmerAlignment(
-        r.Reference, r.Query, (int)r.ReferenceLength, (int)r.QueryLength, (int)a.ReferenceStart, (int)a.ReferenceEnd, (int)a.QueryStart, (int)a.QueryEnd,
-        (int)a.Errors, (int)a.SimilarityErrors, (int)a.NonAlphas, a.Delta.Select(x => (int)x).ToArray()))).ToList();
+    internal static List<NucmerAlignment> FromDelta(DeltaFile d) => DeltaAlignments(d).ToList();
 
     internal static string Strs(JsonElement e) => e.GetString()!;
 
@@ -184,11 +182,12 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
         {
             var refs = Recs(c.GetProperty("refs"));
             var qrys = Recs(c.GetProperty("qrys"));
-            var alns = FromDelta(ParseDeltaFile(Strs(c.GetProperty("delta"))));
+            var parsed = ParseDeltaFile(Strs(c.GetProperty("delta")));
+            var alns = FromDelta(parsed);
             foreach (var run in c.GetProperty("snps").EnumerateArray())
             {
                 var args = run.GetProperty("args").EnumerateArray().Select(Strs).ToList();
-                var o = SnpArgs(args);
+                var o = SnpArgs(args) with { Promer = parsed.IsPromer };
                 var snps = ShowSnps(alns, refs, qrys, o);
                 string got = FormatShowSnps(snps, o, "reference.fa", "query.fa");
                 texts++;

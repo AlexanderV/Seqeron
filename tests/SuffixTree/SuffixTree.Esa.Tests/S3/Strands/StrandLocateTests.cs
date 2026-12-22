@@ -147,6 +147,8 @@ public class StrandLocateTests
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, -1, new StrandHit[4]));
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("TTTT", StrandMode.Forward, StrandAlphabet.Dna, -1, new StrandHit[4]), "also when the pattern is absent");
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("ACG", StrandMode.Reverse, StrandAlphabet.Dna, long.MinValue, new StrandHit[4]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, -1, Span<StrandHit>.Empty), "also for an empty span, which touches no hit");
+        Assert.Throws<ArgumentOutOfRangeException>(() => tree.Locate(string.Empty, StrandMode.Forward, StrandAlphabet.Dna, -7, Span<StrandHit>.Empty));
         Assert.That(tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, 0, Span<StrandHit>.Empty), Is.Zero);
         Assert.Throws<ArgumentException>(() => tree.Locate("ACX", StrandMode.Both, StrandAlphabet.Dna, 0, Array.Empty<StrandHit>()), "an empty span still refuses a letter without a complement");
         Assert.That(tree.Locate("ACG", StrandMode.Both, StrandAlphabet.Dna, 4, hits), Is.Zero, "the count is 4 (2 forward, 2 reverse)");

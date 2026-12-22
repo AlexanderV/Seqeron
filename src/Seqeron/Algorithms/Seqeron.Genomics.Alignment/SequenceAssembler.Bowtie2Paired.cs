@@ -225,9 +225,12 @@ public static partial class SequenceAssembler
         public bool DoneConcord, DoneDiscord, Done;
         public readonly bool[] DoneUnpair = new bool[2];
 
-        public ReportingState(bool mixed, bool discord, int mhits)
+        private readonly long? _khits;
+
+        public ReportingState(bool mixed, bool discord, int mhits, long? khits = null)
         {
             _mhits = mhits;
+            _khits = khits;
             DoneDiscord = !discord;
             DoneUnpair[0] = DoneUnpair[1] = !mixed;
             UpdateDone();
@@ -238,7 +241,16 @@ public static partial class SequenceAssembler
         public void FoundConcordant()
         {
             _nConcord++;
-            if (_nConcord > _mhits) DoneConcord = true; // areDone: -M mode, cnt > mhits (SHORT_CIRCUIT_M keeps the unpaired stage open)
+            if (_khits is { } k)
+            {
+                // areDone: -k / -a mode, cnt >= khits (EXIT_SHORT_CIRCUIT_k also finishes the unpaired stages: EXIT_SHORT_CIRCUIT_TRUMPED)
+                if (_nConcord >= k)
+                {
+                    DoneConcord = true;
+                    DoneUnpair[0] = DoneUnpair[1] = true;
+                }
+            }
+            else if (_nConcord > _mhits) DoneConcord = true; // areDone: -M mode, cnt > mhits (SHORT_CIRCUIT_M keeps the unpaired stage open)
             DoneDiscord = true;
             UpdateDone();
         }
@@ -246,7 +258,7 @@ public static partial class SequenceAssembler
         public bool FoundUnpaired(int m)
         {
             _nUnp[m]++;
-            if (!DoneUnpair[m] && _nUnp[m] > _mhits)
+            if (!DoneUnpair[m] && (_khits is { } k ? _nUnp[m] >= k : _nUnp[m] > _mhits))
             {
                 DoneUnpair[m] = true;
                 UpdateDone();
@@ -305,7 +317,7 @@ public static partial class SequenceAssembler
 
         private int? TightenPairScore(Bowtie2SearchOptions h, int perfectPair)
         {
-            if (h.Tighten > 0 && Best2Pair is { } b2)
+            if (!h.KMode && h.Tighten > 0 && Best2Pair is { } b2) // msink->Mmode(): -k / -a switch the -M score tightening off
             {
                 int bp = BestPair!.Value;
                 int ps = b2 + (bp - b2) * 3 / 4;
@@ -488,17 +500,23 @@ public static partial class SequenceAssembler
         string reference, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy? policy = null,
         string name1 = "", string name2 = "", string? quality1 = null, string? quality2 = null)
     {
+        var pe = policy ?? new Bowtie2PairedEndPolicy();
+        if (options?.Heuristic is { KMode: true }) throw new ArgumentException("options: Bowtie2SearchOptions.ReportLimit / ReportAll (-k / -a) report several records per pair: use AlignReadPairMulti.");
+        return SearchPair(reference, read1, read2, options!, pe, name1, name2, quality1, quality2) is { } r ? FinishPair(r.Pair, r.Rnd, options!, pe, r.Upper) : null;
+    }
+
+    private static (HeuristicPair Pair, Bowtie2RandomSource Rnd, string Upper)? SearchPair(
+        string reference, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy pe,
+        string name1, string name2, string? quality1, string? quality2)
+    {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(read1);
         ArgumentNullException.ThrowIfNull(read2);
         ArgumentNullException.ThrowIfNull(options);
-        var pe = policy ?? new Bowtie2PairedEndPolicy();
         pe.Validate();
         options.Validate();
         if (options.Heuristic is null) throw new ArgumentException("options: AlignReadPair requires ReadPlacementOptions.Heuristic (the Bowtie 2 heuristic search).");
         var h = options.Heuristic;
-        if (h.NoForward) throw new ArgumentException("options: Bowtie2SearchOptions.NoForward (--nofw) is a single-end option; AlignReadPair does not map it onto the mate orientation.");
-        if (h.KMode) throw new ArgumentException("options: Bowtie2SearchOptions.ReportLimit / ReportAll (-k / -a) are single-end options in this port (AlignReadMulti); paired -k / -a reporting is not implemented.");
         var ctx = new PlacementContext(reference, useSeedIndex: false);
         if (read1.Length < 1 || read2.Length < 1 || ctx.Upper.Length == 0) return null;
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
@@ -525,7 +543,7 @@ public static partial class SequenceAssembler
             {
                 Read = fwd, Rc = ReverseComplement(fwd), PenFw = pen, PenRc = pen.Reverse().ToArray(), L = L, MinSc = minsc, MinScOrig = minsc,
                 Perfect = (int)perfect, Bonus = options.EffectiveMatchBonus, Local = options.IsLocal,
-                Rnd = null!, FailStreak = h.FailStreak, Mate = m, Seed = Bowtie2ReadSeed(names[m], fwd, q33, h.GlobalSeed),
+                Rnd = null!, FailStreak = h.EffFailStreak, Mate = m, NoFw = MateFw(pe, m) ? h.NoForward : h.NoReverse, NoRc = MateFw(pe, m) ? h.NoReverse : h.NoForward, Seed = Bowtie2ReadSeed(names[m], fwd, q33, h.GlobalSeed),
             };
         }
 
@@ -534,8 +552,8 @@ public static partial class SequenceAssembler
         bool both = filt[0] && filt[1];
         var rnd = new Bowtie2RandomSource(both ? sts[0].Seed ^ sts[1].Seed : sts[0].Seed);
         foreach (var s in sts) s.Rnd = rnd;
-        if (both) foreach (var s in sts) s.FailStreak = (h.FailStreak + 1) / 2;
-        var pair = new HeuristicPair { Pe = pe, Sts = sts, Rep = new ReportingState(pe.Mixed, pe.Discordant, h.MaxAlignments), Filt = filt, Mixed = pe.Mixed, Discordant = pe.Discordant };
+        if (both) foreach (var s in sts) s.FailStreak = (int)(((long)h.EffFailStreak + 1) / 2);
+        var pair = new HeuristicPair { Pe = pe, Sts = sts, Rep = new ReportingState(pe.Mixed, pe.Discordant, h.MaxAlignments, h.ReportAll ? long.MaxValue : h.ReportLimit), Filt = filt, Mixed = pe.Mixed, Discordant = pe.Discordant };
         foreach (var s in sts) s.Pair = pair;
         int nr = both ? (h.Rounds + 1) / 2 : h.Rounds;
         bool local = options.IsLocal;
@@ -549,8 +567,8 @@ public static partial class SequenceAssembler
         {
             if (!filt[m] || done[m] || pair.Rep.DoneWithMate(m)) continue;
             bool acgt = h.ExactUpFront && AllAcgt(sts[m].Read);
-            var fwr = acgt ? index.Range(sts[m].Read) : (0, 0);
-            var rcr = acgt ? index.Range(sts[m].Rc) : (0, 0);
+            var fwr = acgt && !sts[m].NoFw ? index.Range(sts[m].Read) : (0, 0);
+            var rcr = acgt && !sts[m].NoRc ? index.Range(sts[m].Rc) : (0, 0);
             exact[m] = [(true, fwr), (false, rcr)];
             nelt[m] = fwr.Item2 - fwr.Item1 + (rcr.Item2 - rcr.Item1);
         }
@@ -625,7 +643,7 @@ public static partial class SequenceAssembler
             {
                 if (done[m] || shs[m] is null) continue;
                 pair.M = m;
-                RankSeedHits(shs[m]!, sts[m]);
+                RankSeedHits(shs[m]!, sts[m], h.ReportAll);
                 var ret = ExtendSeeds(index, sts[m], options, h, ctx, shs[m]!);
                 if (ret is ExtendResult.PerfectScore or ExtendResult.HardLimit) done[m] = true;
                 else if (ret == ExtendResult.PolicyFulfilled) pair.ApplyPolicy(m, done);
@@ -644,8 +662,17 @@ public static partial class SequenceAssembler
             }
         }
 
-        return FinishPair(pair, rnd, options, pe, ctx.Upper);
+        return (pair, rnd, ctx.Upper);
     }
+
+    /// <summary><c>gMate1fw</c> / <c>gMate2fw</c>: whether the mate is expected on the forward strand (<c>--fr</c>: true / false, <c>--rf</c>: false / true, <c>--ff</c>: true / true, <c>--rr</c>: false / false).</summary>
+    private static bool MateFw(Bowtie2PairedEndPolicy pe, int mate) => pe.Orientation switch
+    {
+        PairOrientation.ForwardForward => true,
+        PairOrientation.ReverseReverse => false,
+        PairOrientation.ForwardReverse => mate == 0,
+        _ => mate == 1,
+    };
 
     private static int IntervalFor(Bowtie2SearchOptions h, int len, bool local, bool boost)
     {

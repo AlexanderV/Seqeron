@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using ProductMatch = SuffixTree.Esa.StrandMatch;
 
 namespace SuffixTree.Esa.Tests.S3.Strands;
@@ -27,6 +28,16 @@ public class StrandCoordinatesTests
         Assert.That((int)Strand.Forward, Is.Zero);
         Assert.That((int)Strand.Reverse, Is.EqualTo(1));
         Assert.That(Enum.GetValues<StrandMode>().Select(m => (int)m), Is.EqualTo(new[] { 0, 1, 2 }));
+    }
+
+    [Test]
+    public void AStrandHit_IsAtMost24Bytes_AndTheWideningNeedsOnlyAMultipleOf8()
+    {
+        int size = Unsafe.SizeOf<StrandHit>();
+        TestContext.Out.WriteLine($"S32-REPORT definition=hit-size sizeOfStrandHit={size} bytes");
+        Assert.That(size, Is.LessThanOrEqualTo(24), "the hit is 24 bytes: the two longs, the int and the strand");
+        Assert.That(size % 8, Is.Zero, "hit i occupies bytes 24i .. 24i + 23 and an unread position j < i lies at 8j .. 8j + 7: the widening needs a multiple of 8");
+        Assert.That(size, Is.GreaterThanOrEqualTo(8));
     }
 
     [Test]

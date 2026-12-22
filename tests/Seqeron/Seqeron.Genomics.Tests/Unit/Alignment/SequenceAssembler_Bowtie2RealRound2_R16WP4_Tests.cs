@@ -294,7 +294,7 @@ public class SequenceAssembler_Bowtie2RealRound2_R16WP4_Tests
     }
 
     [Test]
-    public void IntervalFunction_ReplacesTheSqrtForm_AndNoForwardIsSingleEndOnly()
+    public void IntervalFunction_ReplacesTheSqrtForm_AndNoForwardForPairsIsAccepted()
     {
         var h = new SequenceAssembler.Bowtie2SearchOptions { IntervalFunction = new SequenceAssembler.BowtieFunction('C', 6, 99) };
         Assert.That(h.Interval(100, false), Is.EqualTo(6));
@@ -304,7 +304,8 @@ public class SequenceAssembler_Bowtie2RealRound2_R16WP4_Tests
         var bad = new SequenceAssembler.Bowtie2SearchOptions { IntervalFunction = new SequenceAssembler.BowtieFunction('Q', 1, 1) };
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignRead("ACGTACGTACGTAGCTAGCTAGCTAGGATCGA", "ACGTACGTACGTAGCT",
             SequenceAssembler.ReadPlacementOptions.EndToEnd with { Heuristic = bad }));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadPair("ACGTACGTACGTAGCTAGCTAGCTAGGATCGA", "ACGTACGTAC", "TCGATCCTAG",
+        // R20c (F1903): --nofw / --norc are applied to a pair through the mate orientation (compared with the real binary in SequenceAssembler_Bowtie2RealR20c_Tests), no longer rejected
+        Assert.DoesNotThrow(() => SequenceAssembler.AlignReadPair("ACGTACGTACGTAGCTAGCTAGCTAGGATCGA", "ACGTACGTAC", "TCGATCCTAG",
             SequenceAssembler.ReadPlacementOptions.EndToEnd with { Heuristic = new SequenceAssembler.Bowtie2SearchOptions { NoForward = true } }));
     }
 }

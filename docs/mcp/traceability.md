@@ -452,7 +452,7 @@
 | find_overlap_gapped | Alignment | SequenceAssembler.FindOverlapGapped | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L54 | 0/0 | – | – | Build-Ready |
 | merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L33 | 0/0 | – | – | Build-Ready |
-| resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L94 | 0/0 | – | – | Build-Ready |
+| resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L100 | 0/0 | – | – | Build-Ready |
 | allele_frequencies | Population | PopulationGeneticsAnalyzer.CalculateAlleleFrequencies | Population/PopulationGeneticsAnalyzer.cs#L112 | 0/0 | – | – | Build-Ready |
 | diversity_statistics | Population | PopulationGeneticsAnalyzer.CalculateDiversityStatistics | Population/PopulationGeneticsAnalyzer.cs#L283 | 0/0 | – | – | Build-Ready |
 | estimate_ancestry | Population | PopulationGeneticsAnalyzer.EstimateAncestry | Population/PopulationGeneticsAnalyzer.cs#L919 | 0/0 | – | – | Build-Ready |
@@ -540,7 +540,7 @@
 | promer_anchors_assemblies | Chromosome | GenomeAssemblyAnalyzer.FindPromerAnchors | GenomeAssemblyAnalyzer.Promer.cs#L118 | 0/0 | – | – | Build-Ready |
 | promer_prepro | Chromosome | GenomeAssemblyAnalyzer.FormatPromerPrepro | GenomeAssemblyAnalyzer.PromerPrepro.cs#L189 | 0/0 | – | – | Build-Ready |
 | show_coords | Chromosome | GenomeAssemblyAnalyzer.ShowCoords | GenomeAssemblyAnalyzer.ShowCoords.cs#L197 | 0/0 | – | – | Build-Ready |
-| show_aligns | Chromosome | GenomeAssemblyAnalyzer.ShowAligns | GenomeAssemblyAnalyzer.ShowCoords.cs#L1238 | 0/0 | – | – | Build-Ready |
+| show_aligns | Chromosome | GenomeAssemblyAnalyzer.ShowAligns | GenomeAssemblyAnalyzer.ShowCoords.cs#L1242 | 0/0 | – | – | Build-Ready |
 | genomescope_mixture_coefficients | Chromosome | GenomeAssemblyAnalyzer.GenomeScopeMixtureCoefficients | GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L264 | 0/0 | – | – | Build-Ready |
 | window_masker_thresholds | Chromosome | GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds | GenomeAssemblyAnalyzer.cs#L1640 | 0/0 | – | – | Build-Ready |
 | windowmasker_counts | Chromosome | GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts | GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L389 | 0/0 | – | – | Build-Ready |
@@ -558,7 +558,7 @@
 | fit_genomescope_model | Chromosome | GenomeAssemblyAnalyzer.FitGenomeScopeModel | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L94 | 0/0 | – | – | Build-Ready |
 | map_miniprot_protein | Chromosome | GenomeAssemblyAnalyzer.MapMiniprotProtein | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MiniprotIndex.cs#L876 | 0/0 | – | – | Build-Ready |
 | nucmer_align_assemblies | Chromosome | GenomeAssemblyAnalyzer.NucmerAlign | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L159 | 0/0 | – | – | Build-Ready |
-| show_snps_assemblies | Chromosome | GenomeAssemblyAnalyzer.ShowSnps | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L99 | 0/0 | – | – | Build-Ready |
+| show_snps_assemblies | Chromosome | GenomeAssemblyAnalyzer.ShowSnps | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L106 | 0/0 | – | – | Build-Ready |
 | bootstrap_support | Phylogenetics | PhylogeneticAnalyzer.Bootstrap | Phylogenetics/PhylogeneticAnalyzer.cs#L772 | 0/0 | – | – | Build-Ready |
 | build_phylogenetic_tree | Phylogenetics | PhylogeneticAnalyzer.BuildTree | Phylogenetics/PhylogeneticAnalyzer.cs#L76 | 0/0 | – | – | Build-Ready |
 | build_tree_from_matrix | Phylogenetics | PhylogeneticAnalyzer.BuildTreeFromMatrix | Phylogenetics/PhylogeneticAnalyzer.cs#L109 | 0/0 | – | – | Build-Ready |

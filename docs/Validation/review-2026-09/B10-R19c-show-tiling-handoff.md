@@ -1,6 +1,6 @@
 # B10 R19c: `show-tiling`, promer `show-snps` / `show-aligns` hand-off (F1671-F1673)
 
-Status: **not implemented** in this work package (R19c, F1670-F1689). Reason: not a missing artifact but the size of the fit: the three tools have no source in the repository, the published `show-tiling` / `show-snps` sources may not be downloaded, built or run
+Status: **DONE in R20b (F1870-F1879): `ShowTiling`, promer `show-snps` and `show-aligns` equal the real 3.23 binaries on all frozen and fresh runs (see `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md`).** The text below is the original R19c hand-off. Original status: **not implemented** in the R19c work package (F1670-F1689). Reason: not a missing artifact but the size of the fit: the three tools have no source in the repository, the published `show-tiling` / `show-snps` sources may not be downloaded, built or run
 (campaign rule), so the behaviour has to be fitted to the installed MUMmer 3.23 binaries (`/usr/bin/show-tiling`, `/usr/bin/show-snps`, `/usr/bin/show-aligns`, apt `mummer`), which are the oracle. Everything needed for that fit is frozen:
 
 | Corpus (`tests/Seqeron/Seqeron.Genomics.Tests/TestData/Assembly/`) | Content |
