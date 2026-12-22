@@ -13,7 +13,7 @@ namespace Seqeron.Genomics.Alignment;
 /// databases, else a local identifier. The best identifier (<c>Hit_id</c>, label, accession) is chosen as <c>CSeq_id::FindBestChoice</c> does with the text score; the title goes through the title clean-up of the toolkit
 /// (TPA prefixes, entities, trailing punctuation, spaces) and gets the default title of the best identifier when it is empty. The details and their proofs are the oracle groups <c>identifier_*</c>.
 /// </summary>
-public static class BlastDefline
+public static partial class BlastDefline
 {
     /// <summary>The identifier and the title of one defline.</summary>
     /// <param name="Label">The label of the best identifier (what <c>Iteration_query-ID</c> prints: the accession with its version, <c>db:tag</c>, <c>MOL_CHAIN</c>, the local string).</param>
@@ -35,6 +35,18 @@ public static class BlastDefline
 
         /// <summary>True for a query whose best identifier is a <c>gim</c> one: the program cannot resolve the sequence, answers it with no hit and the title "No definition line", and refuses the run when it is the first query.</summary>
         public bool Unresolved { get; init; }
+
+        /// <summary>The title as the defline wrote it (the text after the identifier word, up to its first control character; no entity decoded, no clean-up): what the message of a query the program could not read quotes. Null = <see cref="Title"/>.</summary>
+        internal string? RawTitle { get; init; }
+
+        /// <summary>How the message of a query that the program could not read names it (the content label of its identifier); null = <see cref="Label"/>.</summary>
+        internal string? MessageLabel { get; init; }
+
+        /// <summary>The identifiers the object manager registers the sequence under (all of them but a <c>gim</c> one, which is no Bioseq identifier); see <see cref="Resolves"/>.</summary>
+        internal IReadOnlyList<ObjectId> Registered { get; init; } = [];
+
+        /// <summary>The identifier the sequence is looked up by (the best-ranked one, <c>CSeq_id::BestRank</c>); null when the sequence cannot be resolved.</summary>
+        internal ObjectId? Asked { get; init; }
     }
 
     /// <summary>The title shown for a defline without a description under <c>-parse_deflines</c>.</summary>
@@ -139,7 +151,7 @@ public static class BlastDefline
     }
 
     /// <summary>The local identifier (<c>Query_N</c>) and the title of a sequence read without <c>-parse_deflines</c> (the whole defline up to its first control character is the title).</summary>
-    public static Parsed Unparsed(string defline, string localId) => new(localId, localId, localId, CleanTitle(NonParsedTitle(defline), thirdParty: false, NoTitle), BlastMolecule.Unknown, [localId.ToLowerInvariant()]);
+    public static Parsed Unparsed(string defline, string localId) => new(localId, localId, localId, CleanTitle(NonParsedTitle(defline), thirdParty: false, NoTitle), BlastMolecule.Unknown, [localId.ToLowerInvariant()]) { Registered = [LocalId(localId)], Asked = LocalId(localId) };
 
     /// <summary>The first word of the title of a <c>-subject</c> sequence read without <c>-parse_deflines</c> (<c>Hit_id</c>); the accession is <c>Subject_N</c>.</summary>
     public static Parsed UnparsedSubject(string defline, int ordinal)
@@ -147,7 +159,7 @@ public static class BlastDefline
         string title = CleanTitle(NonParsedTitle(defline), thirdParty: false, NoTitle);
         int space = title.IndexOf(' ', StringComparison.Ordinal);
         string first = space < 0 ? title : title[..space];
-        return new Parsed(first, first, $"Subject_{ordinal}", title, BlastMolecule.Unknown, [$"subject_{ordinal}"]);
+        return new Parsed(first, first, $"Subject_{ordinal}", title, BlastMolecule.Unknown, [$"subject_{ordinal}"]) { Registered = [LocalId($"Subject_{ordinal}")], Asked = LocalId($"Subject_{ordinal}") };
     }
 
     private static string NonParsedTitle(string defline)
@@ -206,10 +218,10 @@ public static class BlastDefline
             {
                 int space = title.IndexOf(' ', StringComparison.Ordinal);
                 string first = space < 0 ? title : title[..space];
-                return new Parsed(first, first, $"Subject_{ordinal}", title, BlastMolecule.Unknown, [$"subject_{ordinal}"]) { Generated = true };
+                return new Parsed(first, first, $"Subject_{ordinal}", title, BlastMolecule.Unknown, [$"subject_{ordinal}"]) { Generated = true, RawTitle = rawTitle, Registered = [LocalId($"Subject_{ordinal}")], Asked = LocalId($"Subject_{ordinal}") };
             }
 
-            return new Parsed(label, label, label, title, BlastMolecule.Unknown, [label.ToLowerInvariant()]) { Generated = true };
+            return new Parsed(label, label, label, title, BlastMolecule.Unknown, [label.ToLowerInvariant()]) { Generated = true, RawTitle = rawTitle, Registered = [LocalId(label)], Asked = LocalId(label) };
         }
 
         // an identifier twice in one defline: the object manager refuses the Bioseq ("duplicate Bioseq id"); the gim identifiers are no Bioseq identifiers (measured: any number of equal ones is fine, in or between sequences)
@@ -241,14 +253,20 @@ public static class BlastDefline
             if (subject)
                 throw new ArgumentException($"Cannot resolve {FastaString(best)}: unknown");
             string unresolved = FastaString(best);
-            return new Parsed(unresolved, unresolved, unresolved, "No definition line", molecule, keys) { Unresolved = true };
+            return new Parsed(unresolved, unresolved, unresolved, "No definition line", molecule, keys) { Unresolved = true, RawTitle = rawTitle, Registered = ids.Where(i => i.Type != Kind.Giim).Select(ToObjectId).ToList() };
         }
 
         var gi = ids.FirstOrDefault(i => i.Type == Kind.Gi);
         var labelId = ids.Aggregate((a, b) => TextScore(b) < TextScore(a) ? b : a);
         string fastaId = (gi is not null && labelId != gi ? FastaString(gi) + "|" : string.Empty) + FastaString(labelId);
         bool thirdParty = ids.Any(i => i.Type is Kind.Tpg or Kind.Tpe or Kind.Tpd);
-        return new Parsed(Label(labelId), fastaId, Accession(labelId), CleanTitle(rawTitle, thirdParty, DefaultTitle(ids)), molecule, keys);
+        return new Parsed(Label(labelId), fastaId, Accession(labelId), CleanTitle(rawTitle, thirdParty, DefaultTitle(ids)), molecule, keys)
+        {
+            RawTitle = rawTitle,
+            MessageLabel = MessageLabel(best),
+            Registered = ids.Where(i => i.Type != Kind.Giim).Select(ToObjectId).ToList(),
+            Asked = ToObjectId(best),
+        };
     }
 
     // the end of the identifier word (CFastaDeflineReader::ParseDefline): a white space, or a '[' that starts a [key=value] modifier
@@ -762,8 +780,8 @@ public static class BlastDefline
         return local;
     }
 
-    // CSeq_id::BaseBestRankScore: lower is better (the identifier the FASTA reader looks the sequence up by)
-    private static int BestRank(SeqId id) => id.Type switch
+    // CSeq_id::BestRank = AdjustScore(BaseBestRankScore): lower is better (the identifier the FASTA reader looks the sequence up by); a text identifier loses points without version, accession and name
+    private static int BestRank(SeqId id) => Adjust(id, id.Type switch
     {
         Kind.NotSet => 83,
         Kind.General or Kind.Local => 80,
@@ -774,21 +792,11 @@ public static class BlastDefline
         Kind.Other => 65,
         Kind.Gi => 51,
         _ => 60,
-    };
+    });
 
-    // CSeq_id::BaseTextScore + AdjustScore: lower is better; text identifiers lose 4 points without version, 3 without accession, 2 without name
-    private static int TextScore(SeqId id)
+    // CSeq_id::AdjustScore: text identifiers lose 4 points without version, 3 without accession, 2 without name; a TRACE general identifier 5
+    private static int Adjust(SeqId id, int baseScore)
     {
-        int baseScore = id.Type switch
-        {
-            Kind.Other => 8,
-            Kind.Gpipe or Kind.Named => 9,
-            Kind.Local or Kind.Patent => 10,
-            Kind.General or Kind.Gibbsq or Kind.Gibbmt => 15,
-            Kind.Gi or Kind.Giim => 20,
-            Kind.NotSet => 83,
-            _ => 5,
-        };
         int score = baseScore * 10;
         if (id.Type == Kind.General)
         {
@@ -806,6 +814,22 @@ public static class BlastDefline
         }
 
         return score;
+    }
+
+    // CSeq_id::BaseTextScore + AdjustScore: lower is better; text identifiers lose 4 points without version, 3 without accession, 2 without name
+    private static int TextScore(SeqId id)
+    {
+        int baseScore = id.Type switch
+        {
+            Kind.Other => 8,
+            Kind.Gpipe or Kind.Named => 9,
+            Kind.Local or Kind.Patent => 10,
+            Kind.General or Kind.Gibbsq or Kind.Gibbmt => 15,
+            Kind.Gi or Kind.Giim => 20,
+            Kind.NotSet => 83,
+            _ => 5,
+        };
+        return Adjust(id, baseScore);
     }
 
     // CFastaReader::xSetSeqMol: what one identifier says about the molecule
@@ -856,6 +880,9 @@ public static class BlastDefline
         _ => TextLabel(id),
     };
 
+    // the label of the message of an unreadable query: "db:tag" of a general identifier, else the accession as the hit list prints it
+    private static string MessageLabel(SeqId id) => id.Type == Kind.General ? Label(id) : Accession(id);
+
     private static string Accession(SeqId id) => id.Type switch
     {
         Kind.General => id.Name.Length > 0 ? id.Name : $"{id.Acc}:",
@@ -879,9 +906,12 @@ public static class BlastDefline
     // the title of a sequence without a description (CDeflineGenerator): "Chain X" of a PDB chain, "Sequence N from Patent C P" of a patent, "No definition line" of a RefSeq chromosome / mRNA / ncRNA, else the protein default
     private static string DefaultTitle(List<SeqId> ids)
     {
-        var pdb = ids.LastOrDefault(i => i.Type == Kind.Pdb);
+        // the generator keeps the chain of the last PDB identifier that has one (an identifier without a chain leaves the chain of an earlier one standing)
+        var pdb = ids.LastOrDefault(i => i.Type == Kind.Pdb && i.Name.Trim().Length > 0);
         if (pdb is not null)
-            return pdb.Name.Trim().Length > 0 ? $"Chain {pdb.Name.Trim()}" : NoTitle;
+            return $"Chain {pdb.Name.Trim()}";
+        if (ids.Any(i => i.Type == Kind.Pdb))
+            return NoTitle;
         var patent = ids.LastOrDefault(i => i.Type == Kind.Patent);
         if (patent is not null)
             return $"Sequence {patent.Version.ToString(CultureInfo.InvariantCulture)} from Patent {patent.Acc} {patent.Name}";

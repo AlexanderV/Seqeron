@@ -382,15 +382,6 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
     }
 
     [Test]
-    public void SameIdentifierAmongQueriesAndSubjects_IsDeclined()
-    {
-        // the program then prints the title and the residues of the other sequence: the engine does not model that artefact
-        var queries = new[] { ("same", Query) };
-        var subjects = new[] { ("same", Query) };
-        Assert.Throws<NotSupportedException>(() => BlastpRun.Run(queries, subjects, true, new BlastpArguments { ParseDeflines = true }));
-    }
-
-    [Test]
     public void UseSwTback_WithUngapped_IsDeclinedWithTheProgramsCrash()
     {
         var e = Assert.Throws<NotSupportedException>(() => new BlastpArguments { UseSwTback = true, Ungapped = true, CompBasedStats = 0 }.ToOptions());

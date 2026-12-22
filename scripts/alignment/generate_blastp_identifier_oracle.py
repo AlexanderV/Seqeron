@@ -14,7 +14,8 @@ and byte-compared) whose DEFLINES are replaced by deflines of one family; the gr
                                   bare accessions (the accession table): protein, nucleotide and RefSeq prefixes of every measured format, numbers at the special ranges, PDB / Swiss-Prot / PRF / `DB:tag` forms, case, versions
   identifier_refusals             identifiers and titles that the program refuses or reads as something else
 The accession table was MEASURED from the program on prefixes of our own (generate_blast_accession_table.py): the oracle draws prefixes of the measured formats at random and from the ranges where the type changes with the
-number. A nucleotide identifier drops the letters that are no nucleotide code from the sequence, so the corpus also tests the molecule rule on every case.
+number (WP114j: also at the boundaries of every special range and every prefix range of BlastAccessionSpecials.bin, see specials_from_table). An identifier that two sequences of ONE run share is not drawn here (`uniq`): the
+oracle of those runs is generate_blastp_duplicate_oracle.py. A nucleotide identifier drops the letters that are no nucleotide code from the sequence, so the corpus also tests the molecule rule on every case.
 Output files and row format are those of generate_blastp_more_oracle.py; the generator REFUSES (SystemExit) an output path that is absolute, starts with `~` or has a `..` component.
 Usage: python3 scripts/alignment/generate_blastp_identifier_oracle.py OUT.tsv.gz [cases-per-group] [seed] [group,group,...]      (needs BLAST+ 2.12.0; OUT is a relative path without `..`)"""
 import importlib.util
@@ -45,6 +46,35 @@ SPECIALS = [("CDK", 5, [0, 1, 2601, 2602, 2603, 8087, 8088, 8089, 8090, 12444, 1
             ("DAA", 5, [0, 1, 2, 3, 2109, 2110, 2116, 2117, 34793, 34794, 34795, 34796]), ("LK", 6, [0, 1, 2, 20668, 20669, 937704, 937705, 939125, 939126, 999999]),
             ("HG", 6, [0, 313978, 313979, 314002, 314003, 322957, 322958, 323812, 323813, 986399, 986400]), ("LN", 6, [0, 607840, 607841, 608991, 608992, 714473, 714474, 901210, 901211]),
             ("CAB", 7, [0, 1, 2, 3, 5, 6, 10, 11, 12, 13, 14, 15, 20, 21, 22, 25, 26, 31, 35, 36, 38, 42, 43])]
+def specials_from_table():
+    """every (prefix, digits) of the shipped accession table with more than one segment (the exhaustive scans of WP114j add many) with the numbers at and around its boundaries, and the first / last prefix of every prefix range"""
+    path = os.path.join(HERE, "..", "..", "src", "Seqeron", "Algorithms", "Seqeron.Genomics.Alignment", "BlastAccessionSpecials.bin")
+    spec = importlib.util.spec_from_file_location("acc_table", os.path.join(HERE, "generate_blast_accession_table.py"))
+    acc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(acc)
+    records, ranges = acc.read_bin_full(path)
+    done = {(p, d) for p, d, _ in SPECIALS}
+    out = []
+    for (prefix, digits), segs in sorted(records.items()):
+        if len(segs) < 2 or (prefix, digits) in done:
+            continue
+        numbers = {0, 10 ** digits - 1}
+        for start, _ in segs:
+            numbers.update(x for x in (start - 1, start, start + 1) if 0 <= x < 10 ** digits)
+        numbers = sorted(numbers)
+        if len(numbers) > 24:  # the many-segment prefixes: the ends and an even spread
+            numbers = [numbers[i * (len(numbers) - 1) // 23] for i in range(24)]
+        out.append((prefix, digits, numbers))
+    for first, last, digits, _ in ranges:
+        mid = 10 ** digits // 2
+        out.append((first, digits, [0, 1, mid, 10 ** digits - 1]))
+        out.append((last, digits, [0, 1, mid, 10 ** digits - 1]))
+    return out
+
+
+SPECIALS_TABLE = specials_from_table()
+
+
 REFSEQ_PREFIXES = ["NC", "NM", "NR", "NP", "NG", "NT", "NW", "NZ", "XM", "XR", "XP", "YP", "AP", "WP", "NS", "AC", "NF", "NB"]
 SEQ_EXTRA_BANK = {"nuc": "ACGTACGTAC"}
 
@@ -151,6 +181,9 @@ def fields_for(r, tag, group):
         k = r.random()
         if k < 0.45:
             a = acc_any(r)
+        elif k < 0.45 + (0.3 if tag in ("tpg", "tpe", "tpd") else 0.1):  # the number ranges where the molecule flag of the accession changes (the tpe flag changes inside one EMBL range)
+            sp_prefix, sp_digits, sp_n = pick_special(r)
+            a = sp_prefix + "%0*d" % (sp_digits, sp_n)
         else:
             a = pfx + "%0*d" % (r.choice([5, 6, 6, 8]), r.randint(0, 999999))
         if tag in ("pir", "prf"):
@@ -296,7 +329,7 @@ def range_defline(r, i):
 
 
 def pick_special(r):
-    prefix, digits, nums = r.choice(SPECIALS)
+    prefix, digits, nums = r.choice(SPECIALS if r.random() < 0.5 or not SPECIALS_TABLE else SPECIALS_TABLE)
     n = r.choice(nums) if r.random() < 0.85 else r.randint(0, 10 ** digits - 1)
     return prefix, digits, n
 

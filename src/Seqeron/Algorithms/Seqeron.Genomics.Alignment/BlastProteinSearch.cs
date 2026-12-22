@@ -38,7 +38,18 @@ public static class BlastProteinSearch
     /// <param name="Positives">Aligned pairs with a positive score.</param>
     /// <param name="Columns">Alignment length.</param>
     public readonly record struct Hit(string SubjectId, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd, int Score,
-        double BitScore, double EValue, int Identities, int Positives, int Columns);
+        double BitScore, double EValue, int Identities, int Positives, int Columns)
+    {
+        /// <summary>The edit script of the alignment (substitution / deletion / insertion runs): lets the caller count identities and positives on other residues (the sequences the object manager shows for a shared identifier). Not part of the equality.</summary>
+        internal IReadOnlyList<(byte Op, int Count)>? Script { get; init; }
+
+        /// <summary>Equality of the reported values (the edit script is not compared).</summary>
+        public bool Equals(Hit other) => SubjectId == other.SubjectId && QueryStart == other.QueryStart && QueryEnd == other.QueryEnd && SubjectStart == other.SubjectStart && SubjectEnd == other.SubjectEnd
+            && Score == other.Score && BitScore.Equals(other.BitScore) && EValue.Equals(other.EValue) && Identities == other.Identities && Positives == other.Positives && Columns == other.Columns;
+
+        /// <inheritdoc />
+        public override int GetHashCode() => HashCode.Combine(SubjectId, QueryStart, QueryEnd, SubjectStart, SubjectEnd, Score, HashCode.Combine(BitScore, EValue, Identities, Positives, Columns));
+    }
 
     /// <summary>Low-complexity (SEG) filter of the query: <c>-seg "window locut hicut"</c> (the <c>-seg yes</c> values are 12, 2.2, 2.5).</summary>
     /// <param name="Window">SEG window length.</param>
@@ -883,7 +894,7 @@ public static class BlastProteinSearch
     public const double ReportedEValueFloor = 1.0e-180;
 
     private static Hit ToHit(string id, BlastProteinExtension.Hsp h, double e, BlastStatistics.Parameters stats) =>
-        new(id, h.QStart + 1, h.QEnd, h.SStart + 1, h.SEnd, h.Score, BlastStatistics.BitScore(h.Score, stats), e < ReportedEValueFloor ? 0.0 : e, h.Identities, h.Positives, h.Columns);
+        new(id, h.QStart + 1, h.QEnd, h.SStart + 1, h.SEnd, h.Score, BlastStatistics.BitScore(h.Score, stats), e < ReportedEValueFloor ? 0.0 : e, h.Identities, h.Positives, h.Columns) { Script = h.Script };
 
     // Blast_RedoAlignmentCore for one subject (blast_kappa.c): realign every preliminary HSP with the composition-adjusted scaled matrix,
     // remove contained HSPs, give E-values from the scaled scores, keep those at or below the E-value cut-off and normalise the scores.

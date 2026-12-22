@@ -82,7 +82,7 @@ Every HSP that NCBI BLAST+ 2.12 `blastp [-task blastp|blastp-short|blastp-fast] 
 |------|---------|
 | 1001 | Query is required / a subject is not of the form id:SEQUENCE / no subject / FASTA text without a `>` defline |
 | 1002 | compBasedStats outside 0-3 / unknown matrix or task / gap costs without a statistics row of the matrix / seg not no, yes or window locut hicut / -ungapped with compBasedStats 1-3 / word size outside 2-7 / eValue <= 0 / qcovHspPerc outside 0-100 / cullingLimit with bestHit* / bestHit* outside 0-0.5 / maxTargetSeqs or maxHsps below 1 (0 = off for maxHsps) / threshold 0 / queryLoc not `start-stop` (start < stop) or with no query left in range / an identifier the program refuses (`-parse_deflines`) |
-| 1003 | The program answers but the engine does not model it, or the program itself ends without a result: an identifier shared by a query and a subject, or by two subjects (the object manager resolves it to the other sequence: row R15-14i); -use_sw_tback with -ungapped (blastp segmentation fault); `Traceback failed` of -use_sw_tback; -qcov_hsp_perc with -subject_besthit when a subject loses all HSPs (blastp reads freed memory) |
+| 1003 | The program answers but the engine does not model it, or the program itself ends without a result: -use_sw_tback with -ungapped (blastp segmentation fault); `Traceback failed` of -use_sw_tback; -qcov_hsp_perc with -subject_besthit when a subject loses all HSPs (blastp reads freed memory) |
 
 ## Examples
 

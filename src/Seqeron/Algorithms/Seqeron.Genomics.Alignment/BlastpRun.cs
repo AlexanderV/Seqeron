@@ -227,15 +227,17 @@ public sealed record BlastpArguments
 /// <param name="HitDef"><c>Hit_def</c>.</param>
 /// <param name="HitAccession"><c>Hit_accession</c>.</param>
 /// <param name="Hsp">The HSP (query coordinates relative to the whole query, also under <c>-query_loc</c>).</param>
-public sealed record BlastpRow(string HitId, string HitDef, string HitAccession, BlastProteinSearch.Hit Hsp);
+/// <param name="HitLength"><c>Hit_len</c>: the length of the sequence the report shows for the subject.</param>
+public sealed record BlastpRow(string HitId, string HitDef, string HitAccession, BlastProteinSearch.Hit Hsp, int HitLength = 0);
 
 /// <summary>The result of one query: <c>Iteration_query-ID</c>, <c>Iteration_query-def</c>, <c>Iteration_query-len</c> and the HSPs.</summary>
 /// <param name="QueryId"><c>Iteration_query-ID</c>.</param>
 /// <param name="QueryDef"><c>Iteration_query-def</c>.</param>
 /// <param name="QueryLength"><c>Iteration_query-len</c> (the length of the searched range under <c>-query_loc</c>).</param>
 /// <param name="Rows">The HSPs in report order.</param>
+/// <param name="Message"><c>Iteration_message</c> of a query the program could not read (a query that shares its identifier with a shorter earlier query): <paramref name="Rows"/> is empty; null for a normal iteration.</param>
 /// <param name="Undefined">True when the program's result for this query is undefined (it reads memory behind its query-context array, see <see cref="BlastProteinSearch.Options.NextQueryLength"/>): <paramref name="Rows"/> is empty and means nothing.</param>
-public sealed record BlastpIteration(string QueryId, string QueryDef, int QueryLength, IReadOnlyList<BlastpRow> Rows, bool Undefined = false);
+public sealed record BlastpIteration(string QueryId, string QueryDef, int QueryLength, IReadOnlyList<BlastpRow> Rows, bool Undefined = false, string? Message = null);
 
 /// <summary>
 /// <c>blastp</c> of FASTA queries against a database (<c>-db</c>: one database of all subjects) or a FASTA file (<c>-subject</c>: every subject is its own database)
@@ -263,6 +265,8 @@ public static class BlastpRun
             throw new ArgumentException($"The title of '{id.FastaId}' holds a character reference above 255: the XML writer of the program fails at it.");
     }
 
+    private static string PatentTitle(BlastDefline.ObjectId patent) => $"Sequence {patent.Number.ToString(CultureInfo.InvariantCulture)} from Patent {patent.Text} {patent.Name}";
+
     private static string DropNonNucleotideLetters(string sequence) => new(sequence.Where(c => "ABCDGHKMNRSTUVWYabcdghkmnrstuvwy".Contains(c, StringComparison.Ordinal)).ToArray());
 
     /// <summary>
@@ -282,7 +286,7 @@ public static class BlastpRun
         {
             var (defline, _) = subjects[k];
             if (!subjectMode)
-                subjectIds.Add(new BlastDefline.Parsed($"gnl|BL_ORD_ID|{k}", $"gnl|BL_ORD_ID|{k}", k.ToString(CultureInfo.InvariantCulture), BlastDefline.DatabaseTitle(defline)));
+                subjectIds.Add(new BlastDefline.Parsed($"gnl|BL_ORD_ID|{k}", $"gnl|BL_ORD_ID|{k}", k.ToString(CultureInfo.InvariantCulture), BlastDefline.DatabaseTitle(defline)) { Registered = [BlastDefline.GeneralId("BL_ORD_ID", k)], Asked = BlastDefline.GeneralId("BL_ORD_ID", k) });
             else if (arguments.ParseDeflines)
             {
                 var parsed = BlastDefline.Parse(defline, generatedSubjects + 1, true);
@@ -322,29 +326,145 @@ public static class BlastpRun
         if (!subjectMode && queryIds.Any(i => i.Unresolved))
             throw new ArgumentException("DB contains no accession info.");
 
-        // a subject that shares its identifier with a query (or another subject) is printed by the program from the other sequence (its title, its residues in the identity count): not modelled
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var id in queryIds.Concat(subjectMode ? subjectIds : []))
+        // a nucleotide identifier makes the sequence a nucleotide one (CFastaReader::xSetSeqMol): the letters that are no nucleotide code are dropped and the rest is searched as protein (not in a makeblastdb database)
+        int nq = queries.Count;
+        var all = queryIds.Concat(subjectIds).ToList();
+        var own = queries.Select((q, k) => queryIds[k].Molecule == BlastMolecule.Nucleotide ? DropNonNucleotideLetters(q.Sequence) : q.Sequence)
+            .Concat(subjects.Select((s, k) => subjectMode && subjectIds[k].Molecule == BlastMolecule.Nucleotide ? DropNonNucleotideLetters(s.Sequence) : s.Sequence)).ToList();
+
+        // a patent title generated from the identifier ("Sequence N from Patent C P") is written from the identifier the object manager holds for the handle: where a subject registers the same patent identifier in another case, its spelling
+        for (int k = 0; k < nq; k++)
         {
-            foreach (string key in id.Keys ?? [id.FastaId.ToLowerInvariant()])
+            var own_patent = all[k].Registered.LastOrDefault(r => r.Kind == BlastDefline.ObjectKind.Patent);
+            if (own_patent.Kind != BlastDefline.ObjectKind.Patent || all[k].Title != PatentTitle(own_patent))
+                continue;
+            for (int j = nq; j < all.Count; j++)
             {
-                if (!seen.Add(key))
-                    throw new NotSupportedException($"The sequence identifier '{key}' occurs twice among the queries and subjects; the program then reports the other sequence's title and residues.");
+                foreach (var held in all[j].Registered)
+                {
+                    if (held.Kind == BlastDefline.ObjectKind.Patent && held.Number == own_patent.Number && string.Equals(held.Text, own_patent.Text, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(held.Name, own_patent.Name, StringComparison.OrdinalIgnoreCase) && (held.Text != own_patent.Text || held.Name != own_patent.Name))
+                        all[k] = all[k] with { Title = PatentTitle(held) };
+                }
             }
         }
 
-        // a nucleotide identifier makes the sequence a nucleotide one (CFastaReader::xSetSeqMol): the letters that are no nucleotide code are dropped and the rest is searched as protein (not in a makeblastdb database)
-        var queryList = queries.Select((q, k) => (q.Defline, queryIds[k].Molecule == BlastMolecule.Nucleotide ? DropNonNucleotideLetters(q.Sequence) : q.Sequence)).ToList();
-        var subjectList = subjects.Select((s, k) => (s.Defline, subjectMode && subjectIds[k].Molecule == BlastMolecule.Nucleotide ? DropNonNucleotideLetters(s.Sequence) : s.Sequence)).ToList();
-        var database = subjectList.Select((s, k) => (k.ToString(CultureInfo.InvariantCulture), s.Item2)).ToList();
+        // the object manager resolves a sequence by its identifier: a sequence whose identifier another sequence of the run holds is read from that sequence. The residues of the search come from the first sequence with the very same
+        // handle in the search scope (queries among the queries; subjects among the subjects under -subject), the sequence that the report names (title, identifier, length, the residues of the identity count) is the first
+        // sequence of the display scope (queries, then subjects) with a matching identifier
+        var display = new int[all.Count];
+        var searchSource = new int[all.Count];
+        var registrations = new BlastDefline.Registrations(subjectIds.Concat(queryIds));
+        // the scope resolves the identifier of a subject when the report reaches it: it reads the first subject of that identifier that the report has named before (a subject named earlier stays the name of the later ones)
+        var resolvedSubjects = new bool[all.Count];
+        var namedSubjects = new List<int>();
+        void Name(int index)
+        {
+            if (index < nq || display[index] != index || resolvedSubjects[index])
+                return;
+            resolvedSubjects[index] = true;
+            // the very same handle: the first subject that holds it; another identifier of the same accession and version: the subject that was named first
+            display[index] = BlastDefline.ResolveHolder(all, index, nq, all.Count);
+            if (display[index] != index)
+            {
+                // the holder of the handle is read as it was itself resolved
+                int holder = display[index];
+                Name(holder);
+                display[index] = display[holder];
+            }
+
+            if (display[index] == index)
+                display[index] = BlastDefline.ResolveIndex(all, index, nq, all.Count, BlastDefline.Relation.Ordered, namedSubjects.Contains);
+            if (display[index] == index)
+                namedSubjects.Add(index);
+        }
+
+        for (int i = 0; i < all.Count; i++)
+        {
+            // a query is looked up among the queries (CSeq_id::Match); a subject first among the queries (every text identifier type is searched), then among the earlier subjects (CSeq_id::CompareOrdered)
+            if (i < nq)
+                display[i] = BlastDefline.ResolveIndex(all, i, 0, i, BlastDefline.Relation.Iteration);
+            else
+            {
+                // a subject among the queries: the query that holds the very same handle (the first one), else - the handles being matched in the order of their memory addresses, which no input determines - the last query a text identifier
+                // of the subject matches; the subjects among themselves are resolved while the report is written (below)
+                display[i] = BlastDefline.ResolveIndex(all, i, 0, nq, BlastDefline.Relation.Search);
+                if (display[i] == i)
+                    display[i] = BlastDefline.ResolveMatching(all, i, nq, searchSource);
+
+            }
+
+            // the search scope of a query holds the queries, that of a subject the subjects (a database has no identifiers the object manager reads)
+            searchSource[i] = i;
+            if (i < nq)
+                searchSource[i] = BlastDefline.ResolveIndex(all, i, 0, i, BlastDefline.Relation.Search);
+            else if (subjectMode)
+                searchSource[i] = BlastDefline.ResolveIndex(all, i, nq, i, BlastDefline.Relation.Search);
+        }
+
+        // the subjects searched: a subject that is another subject's duplicate is that subject's residues cut to its own length (a longer one makes the program fail while it sets the subjects up)
+        var subjectSearch = new string[subjects.Count];
+        for (int j = 0; j < subjects.Count; j++)
+        {
+            int source = searchSource[nq + j] - nq;
+            if (source == j)
+            {
+                subjectSearch[j] = own[nq + j];
+                continue;
+            }
+
+            string first = own[nq + source];
+            if (own[nq + j].Length > first.Length)
+                throw new ArgumentException($"SetupSubjects_OMF() - CSeqVector_CI: cannot locate segment at {first.Length}");
+            subjectSearch[j] = first[..own[nq + j].Length];
+        }
+
+        var database = subjectSearch.Select((s, k) => (k.ToString(CultureInfo.InvariantCulture), s)).ToList();
+        var errors = new string?[nq];
+        var queryList = new List<string>();
+        for (int k = 0; k < nq; k++)
+        {
+            int source = searchSource[k];
+            if (source == k)
+            {
+                queryList.Add(own[k]);
+                continue;
+            }
+
+            // the program reads the range of the query from the sequence it resolves the identifier to: a range that ends behind it is an error iteration
+            int readEnd = own[k].Length;
+            if (arguments.QueryLoc is { } readRange)
+                readEnd = Math.Min(BlastpArguments.ParseQueryLoc(readRange, own[k].Length).Stop, own[k].Length);
+            if (readEnd > own[source].Length)
+            {
+                int failedAt = own[source].Length;
+                if (arguments.QueryLoc is { } failedRange)
+                {
+                    var (failedStart, failedStop) = BlastpArguments.ParseQueryLoc(failedRange, failedAt);
+                    failedAt = failedStop - failedStart + 1;
+                }
+
+                errors[k] = failedAt.ToString(CultureInfo.InvariantCulture);
+                queryList.Add(string.Empty);
+                continue;
+            }
+
+            // the residues are those of the sequence the identifier resolves to; the lower-case mask (-lcase_masking) is that of the query's own letters
+            string residues = own[source][..Math.Min(own[k].Length, own[source].Length)];
+            queryList.Add(string.Create(residues.Length, (residues, own[k]), static (span, state) =>
+            {
+                for (int i = 0; i < span.Length; i++)
+                    span[i] = char.IsAsciiLetterLower(state.Item2[i]) ? char.ToLowerInvariant(state.residues[i]) : char.ToUpperInvariant(state.residues[i]);
+            }));
+        }
 
         // the query ranges: a query whose range starts beyond its end + 1 is dropped from the run (no context), the others are the contexts of the run in order
         var ranges = new List<(int Index, string Query, int Offset, bool Empty)>();
         for (int k = 0; k < queryList.Count; k++)
         {
-            string query = queryList[k].Item2;
+            string query = queryList[k];
             int offset = 0;
-            if (arguments.QueryLoc is { } loc)
+            if (arguments.QueryLoc is { } loc && errors[k] is null)
             {
                 var (start, stop) = BlastpArguments.ParseQueryLoc(loc, query.Length);
                 if (start > query.Length + 1)
@@ -362,23 +482,46 @@ public static class BlastpRun
             ranges.Add((k, query, offset, false));
         }
 
+        var matrixScores = BlastScoringMatrix.Get(options.Matrix).ExtendedScores;
         var result = new List<BlastpIteration>();
         bool emptyRange = false;
         for (int r = 0; r < ranges.Count; r++)
         {
             var (k, query, offset, empty) = ranges[r];
+            var shown = all[display[k]];
             if (empty)
             {
                 emptyRange = true;
-                RequirePrintable(queryIds[k]);
-                result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, 0, []));
+                RequirePrintable(shown);
+                result.Add(new BlastpIteration(shown.Label, shown.Title, 0, []));
                 continue;
             }
 
-            RequirePrintable(queryIds[k]);
+            RequirePrintable(shown);
             if (queryIds[k].Unresolved)
             {
                 result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, query.Length, []));
+                continue;
+            }
+
+            if (errors[k] is { } failure)
+            {
+                // the message names the query by its own label and the title of the sequence it was read from; a text longer than 35 characters is cut to 25 and ends in ".. "
+                var origin = all[searchSource[k]];
+                string label = queryIds[k].MessageLabel ?? queryIds[k].Label;
+                string raw = origin.RawTitle ?? origin.Title;
+                raw = raw.TrimEnd();
+                string text = raw.Length == 0 ? label : $"{label} {raw}";
+                if (text.Length > 35)
+                    text = text[..25] + ".. ";
+                int errorLength = own[display[k]].Length;
+                if (arguments.QueryLoc is { } errorRange)
+                {
+                    var (errorStart, errorStop) = BlastpArguments.ParseQueryLoc(errorRange, errorLength);
+                    errorLength = Math.Max(0, errorStop - errorStart + 1);
+                }
+
+                result.Add(new BlastpIteration(shown.Label, shown.Title, errorLength, [], Message: $"{text}:  {text}: CSeqVector_CI: cannot locate segment at {failure}  No hits found"));
                 continue;
             }
 
@@ -392,18 +535,66 @@ public static class BlastpRun
             }
             catch (NotSupportedException e) when (options.UnifiedPValues && r + 1 == ranges.Count && e.Message.StartsWith("undefined behaviour", StringComparison.Ordinal))
             {
-                result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, query.Length, [], Undefined: true));
+                result.Add(new BlastpIteration(shown.Label, shown.Title, query.Length, [], Undefined: true));
                 continue;
             }
 
+            // under -subject the alignments are not grouped by subject: the report joins the consecutive alignments whose subject identifier matches (CSeq_id::Match) that of the first one into one hit
+            int hitSubject = -1;
             foreach (var h in hits)
             {
-                var id = subjectIds[int.Parse(h.SubjectId, CultureInfo.InvariantCulture)];
+                int j = int.Parse(h.SubjectId, CultureInfo.InvariantCulture);
+                if (!(subjectMode && hitSubject >= 0 && all[nq + hitSubject].Asked is { } first && all[nq + j].Asked is { } next && BlastDefline.SameIteration(first, next)))
+                    hitSubject = j;
+                Name(nq + j);
+                Name(nq + hitSubject);
+                var id = all[display[nq + hitSubject]];
                 RequirePrintable(id);
-                rows.Add(new BlastpRow(id.FastaId, id.Title, id.Accession, h with { QueryStart = h.QueryStart + offset, QueryEnd = h.QueryEnd + offset }));
+                string shownSubject = own[display[nq + hitSubject]];
+                var hsp = h with { QueryStart = h.QueryStart + offset, QueryEnd = h.QueryEnd + offset };
+                // the identities of the report are counted on the residues of the query as it was searched and on the sequence the report shows for the subject
+                string countedSubject = own[display[nq + j]];
+                if (countedSubject != subjectSearch[j])
+                {
+                    // an alignment that runs past the end of the sequence the report shows: the subject row of the report is that sequence from the start of the range, one residue per column (CountContiguous)
+                    var queryCodes = BlastProteinExtension.Codes(queryList[k]);
+
+                    var subjectCodes = BlastProteinExtension.Codes(countedSubject);
+                    var (identities, positives, columns) = h.SubjectEnd > countedSubject.Length
+                        ? BlastProteinExtension.CountContiguous(h.Script!, h.QueryStart - 1 + offset, h.SubjectStart - 1, queryCodes, subjectCodes, matrixScores)
+                        : BlastProteinExtension.Count(h.Script!, h.QueryStart - 1 + offset, h.SubjectStart - 1, queryCodes, subjectCodes, matrixScores);
+                    hsp = hsp with { Identities = identities, Positives = positives, Columns = columns };
+                }
+
+                // a sequence of the run that is named like a database sequence (gnl|BL_ORD_ID|k) has no identifier of its own: the report gives it the first word of its title
+                string hitId = id.Asked is { Kind: BlastDefline.ObjectKind.General } named && string.Equals(named.Text, "BL_ORD_ID", StringComparison.Ordinal) && display[nq + hitSubject] < nq
+                    ? id.Title.Split(' ')[0]
+                    : id.FastaId;
+                string hitAccession = id.Accession;
+                (hitId, hitAccession) = registrations.Spell(hitId, hitAccession, id);
+
+                rows.Add(new BlastpRow(hitId, id.Title, hitAccession, hsp, shownSubject.Length));
             }
 
-            result.Add(new BlastpIteration(queryIds[k].Label, queryIds[k].Title, query.Length, rows));
+            int shownLength = query.Length;
+            if (display[k] != k)
+            {
+                // the length is that of the sequence the report shows, cut to the range of -query_loc
+                shownLength = own[display[k]].Length;
+                if (arguments.QueryLoc is { } range)
+                {
+                    var (start, stop) = BlastpArguments.ParseQueryLoc(range, shownLength);
+                    shownLength = Math.Max(0, stop - start + 1);
+                }
+            }
+
+            result.Add(new BlastpIteration(shown.Label, shown.Title, shownLength, rows));
+        }
+
+        for (int n = 0; n < result.Count; n++)
+        {
+            if (result[n].Rows.Count == 0 && result[n].Message is null && !result[n].Undefined)
+                result[n] = result[n] with { Message = "No hits found" };
         }
 
         // no query with a non-empty range: the program stops ("Sequence contains no data" / "Empty CBlastQueryVector")

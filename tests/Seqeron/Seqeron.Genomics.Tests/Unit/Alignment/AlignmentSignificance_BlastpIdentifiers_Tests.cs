@@ -127,12 +127,43 @@ public class AlignmentSignificance_BlastpIdentifiers_Tests
         Assert.That(BlastDefline.Parse("P12345 x").FastaId, Is.EqualTo("sp|P12345|"));
     }
 
+    [TestCase("CAAEAA000000123", "tpe|CAAEAA000000123|")]
+    [TestCase("CAADSF000000007", "tpe|CAADSF000000007|")]
+    [TestCase("CAADSE000000007", "emb|CAADSE000000007|")]
+    [TestCase("CAAGJW999999999", "tpe|CAAGJW999999999|")]
+    [TestCase("CAAGJX000000007", "emb|CAAGJX000000007|")]
+    public void BareAccessions_PrefixRangesOfTheTable_AreTypedByTheRange(string word, string fastaId) =>
+        Assert.That(BlastDefline.Parse(word + " x").FastaId, Is.EqualTo(fastaId)); // measured from blastp (WP114j: the 92 WGS prefix ranges of the exhaustive scan)
+
+    [TestCase("tpe|AJ000100| x", BlastMolecule.Unknown)]
+    [TestCase("tpe|AJ003248| x", BlastMolecule.Unknown)]
+    [TestCase("tpe|AJ003249| x", BlastMolecule.Nucleotide)]
+    [TestCase("tpe|AJ013072| x", BlastMolecule.Nucleotide)]
+    [TestCase("tpe|AJ013073| x", BlastMolecule.Unknown)]
+    [TestCase("tpe|AJ223808| x", BlastMolecule.Nucleotide)]
+    [TestCase("tpe|AJ252067| x", BlastMolecule.Nucleotide)]
+    public void ThirdPartyEmblAccession_TakesItsMoleculeFlagFromTheNumberRunsOfTheTable(string defline, BlastMolecule molecule) =>
+        Assert.That(BlastDefline.Parse(defline).Molecule, Is.EqualTo(molecule)); // measured from blastp: the flag of an EMBL accession read as tpe| changes inside one EMBL range (WP114j, --merge-tpe)
+
     [Test]
     public void GpipeIdentifier_TakesTheMoleculeFlagOfAnAccessionWithoutTypeOfItsOwn()
     {
         // measured: gpp|ZZ12345678| is a nucleotide record (the table row has a flag and no type), gpp|AB123456.1| is not (AB is a GenBank row: misidentified)
         Assert.That(BlastDefline.Parse("gpp|ZZ12345678| x").Molecule, Is.EqualTo(BlastMolecule.Nucleotide));
         Assert.That(BlastDefline.Parse("gpp|AB123456.1| x").Molecule, Is.EqualTo(BlastMolecule.Unknown));
+    }
+
+    [TestCase("pdb|9ZZ9|B|pdb|1abc|", "9ZZ9_B", "Chain B")]
+    [TestCase("pdb|9ZZ9|B|pdb|1abc|C", "9ZZ9_B", "Chain C")]
+    [TestCase("pdb|1abc|C|pdb|9ZZ9|B", "1abc_C", "Chain B")]
+    [TestCase("pdb|1abc|C|pdb|9ZZ9|", "1abc_C", "Chain C")]
+    public void TwoPdbIdentifiers_TheTitleTakesTheLastChainThatIsSet(string defline, string queryId, string title)
+    {
+        // measured (CDeflineGenerator keeps the chain of the last PDB identifier that has one): the label is that of the best-ranked identifier, the title of a defline without one comes from the chain
+        const string residues = "MKVLAAGIVGLLLAQPSTAEEKLLNNHHRRQQWWEEYYTTPPNNKKDDSS";
+        var run = BlastpRun.Run([(defline, residues)], [("lcl|s1 subject", residues)], true, new BlastpArguments { ParseDeflines = true, CompBasedStats = 0 });
+        Assert.That(run[0].QueryId, Is.EqualTo(queryId));
+        Assert.That(run[0].QueryDef, Is.EqualTo(title));
     }
 
     [TestCase("a &amp; b", "a & b")]

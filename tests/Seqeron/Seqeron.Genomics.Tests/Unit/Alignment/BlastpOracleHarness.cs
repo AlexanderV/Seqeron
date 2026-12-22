@@ -21,11 +21,15 @@ internal sealed class BlastpOracleHarness
 
     public int RowCount { get; }
 
-    private BlastpOracleHarness(List<Case> cases, Dictionary<int, List<string>> rows, int rowCount)
+    // the corpus of the shared identifiers (generate_blastp_duplicate_oracle.py) also holds Hit_len (a 16th column) and Iteration_message (the fourth field of an iteration)
+    private readonly bool _extended;
+
+    private BlastpOracleHarness(List<Case> cases, Dictionary<int, List<string>> rows, int rowCount, bool extended)
     {
         Cases = cases;
         Rows = rows;
         RowCount = rowCount;
+        _extended = extended;
     }
 
     private static string G6(double d) => d.ToString("G6", CultureInfo.InvariantCulture).Replace("E", "e", StringComparison.Ordinal);
@@ -77,8 +81,9 @@ internal sealed class BlastpOracleHarness
         return sb.ToString();
     }
 
-    private static string Expected(string[] r, bool escaped) =>
-        string.Join("\t", r[1], Unescape(r[2], escaped), Unescape(r[3], escaped), Unescape(r[4], escaped), r[5], r[6], r[7], r[8], r[9], G6(double.Parse(r[10], CultureInfo.InvariantCulture)), G6(double.Parse(r[11], CultureInfo.InvariantCulture)), r[12], r[13], r[14]);
+    private static string Expected(string[] r, bool escaped, bool extended) =>
+        string.Join("\t", r[1], Unescape(r[2], escaped), Unescape(r[3], escaped), Unescape(r[4], escaped), r[5], r[6], r[7], r[8], r[9], G6(double.Parse(r[10], CultureInfo.InvariantCulture)), G6(double.Parse(r[11], CultureInfo.InvariantCulture)), r[12], r[13], r[14])
+        + (extended ? "\t" + r[15] : string.Empty);
 
     /// <summary>Loads the corpus of the embedded resources <c>{resource}.tsv</c> and <c>{resource}_cases.tsv</c>.</summary>
     public static BlastpOracleHarness Load(string resource)
@@ -86,10 +91,11 @@ internal sealed class BlastpOracleHarness
         var cases = ReadTable($"{resource}_cases.tsv")
             .Select(c => new Case(int.Parse(c[0], CultureInfo.InvariantCulture), c[1], c[3], c[4] == "subject", c[5], c[7], Pairs(c[15]), Pairs(c[16]), JsonSerializer.Deserialize<string[][]>(c[17])!))
             .ToList();
-        bool escaped = resource.Contains("identifier", StringComparison.Ordinal);
+        bool extended = resource.Contains("duplicate", StringComparison.Ordinal);
+        bool escaped = extended || resource.Contains("identifier", StringComparison.Ordinal);
         var hsps = ReadTable($"{resource}.tsv");
-        var rows = hsps.GroupBy(r => int.Parse(r[0], CultureInfo.InvariantCulture)).ToDictionary(g => g.Key, g => g.Select(r => Expected(r, escaped)).ToList());
-        return new BlastpOracleHarness(cases, rows, hsps.Count);
+        var rows = hsps.GroupBy(r => int.Parse(r[0], CultureInfo.InvariantCulture)).ToDictionary(g => g.Key, g => g.Select(r => Expected(r, escaped, extended)).ToList());
+        return new BlastpOracleHarness(cases, rows, hsps.Count, extended);
     }
 
     /// <summary>The command line of a case: <c>key=value;key=value</c> with the long option names of the program (a flag has the value 1).</summary>
@@ -196,14 +202,14 @@ internal sealed class BlastpOracleHarness
             foreach (var row in result[q].Rows)
             {
                 var h = row.Hsp;
-                actual.Add(string.Join("\t", q, row.HitId, row.HitDef, row.HitAccession, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, G6(h.BitScore), G6(h.EValue), h.Identities, h.Positives, h.Columns));
+                actual.Add(string.Join("\t", q, row.HitId, row.HitDef, row.HitAccession, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, G6(h.BitScore), G6(h.EValue), h.Identities, h.Positives, h.Columns) + (_extended ? "\t" + row.HitLength : string.Empty));
             }
         }
 
         Rows.TryGetValue(c.Id, out var expectedAll);
         var undefinedQueries = result.Select((r, i) => (r, i)).Where(x => x.r.Undefined).Select(x => x.i).ToHashSet();
         var expected = (expectedAll ?? []).Where(r => !undefinedQueries.Contains(int.Parse(r.Split('\t', 2)[0], CultureInfo.InvariantCulture))).ToList();
-        var iterationsActual = result.Where(r => !r.Undefined).Select(r => $"{r.QueryId}\t{r.QueryDef}\t{r.QueryLength}");
+        var iterationsActual = result.Where(r => !r.Undefined).Select(r => $"{r.QueryId}\t{r.QueryDef}\t{r.QueryLength}" + (_extended ? "\t" + (r.Message ?? string.Empty) : string.Empty));
         var iterationsExpected = c.Iterations.Where((_, i) => !undefinedQueries.Contains(i)).Select(x => string.Join("\t", x));
         bool equal = actual.SequenceEqual(expected) && iterationsActual.SequenceEqual(iterationsExpected) && result.Count == c.Iterations.Length;
         if (!equal)

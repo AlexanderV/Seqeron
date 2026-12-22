@@ -12,11 +12,23 @@ drops the letters that are not valid nucleotide codes). The toolkit keeps that d
 The result is written as a C# data file (the type/flag RUNS over the sorted prefixes of each format, and the segment lists of the special prefixes as a compact binary resource).
 
   4. EXTRA   prefixes whose narrow ranges the 40-number sampling of step 3 cannot see (found by exhaustive scans of whole prefixes with this script): EXTRA_SPECIALS
+  5. LISTED  (WP114j, row R15-14j) CANDIDATES: the (prefix, digits) pairs whose type changes with the number, found by reading the public-domain NCBI sources (the NAMES of the prefixes only; no type, no range
+             and no text of the table is taken from there): EVERY number of every pair is measured from the program (`--merge-listed STATE_DIR`: resumable, one state file per pair)
+  7. TPE     (WP114j) the molecule flag of an EMBL accession read as a tpe identifier changes with the number inside one EMBL range (AJ: 17 runs): EVERY number of every EMBL pair of the file is measured as a
+             `tpe|ACCESSION|` subject and the segments are split where it changes (`--merge-tpe STATE_DIR`: resumable, one state file per pair)
+  6. WGS     (WP114j) the 6-letter prefixes (head C) are measured for EVERY prefix (11 881 376) at three numbers (`--merge-wgs STATE_DIR`) and stored as RANGES of prefixes in the second section of the .bin file
 Usage: python3 scripts/alignment/generate_blast_accession_table.py OUT.cs OUT.bin [--quick]   (needs BLAST+ 2.12.0; OUT paths are relative paths without `..`; --quick skips the exhaustive special scans
 of the 7-digit prefixes and is for tests of the script only)
        python3 scripts/alignment/generate_blast_accession_table.py OUT.cs OUT.bin --merge PREFIX:DIGITS ...   (scans the given prefixes exhaustively and merges them into the existing OUT.bin)
+       python3 scripts/alignment/generate_blast_accession_table.py OUT.cs OUT.bin --merge-listed STATE_DIR   (scans every pair of CANDIDATES that has no state file in STATE_DIR yet, then merges all of them)
+       python3 scripts/alignment/generate_blast_accession_table.py OUT.cs OUT.bin --merge-wgs STATE_DIR      (the 6-letter prefixes of head C, 3 numbers each, as ranges of prefixes)
+       python3 scripts/alignment/generate_blast_accession_table.py OUT.cs OUT.bin --merge-tpe STATE_DIR      (every number of every EMBL pair as a tpe identifier: splits the segments where the flag changes)
+       python3 scripts/alignment/generate_blast_accession_table.py OUT.cs OUT.bin --merge-state STATE_DIR    (merges the `PREFIX_DIGITS.json` state files of exhaustive type scans, e.g. those of the hand-off package R15-14j-accession-scans)
+A full run (no merge flag) writes the 1st section only; the exhaustive scans 5 - 7 are then run again in this order: --merge-listed, --merge-wgs, --merge-tpe (their state directories are the record of what was measured).
 """
+import bisect
 import collections
+import json
 import os
 import random
 import re
@@ -281,7 +293,12 @@ def varint(n):
 
 
 def read_bin(path):
-    """the records of a specials file: {(prefix, digits): (segs [(start, entry byte)])}"""
+    """the records of a specials file: {(prefix, digits): [(start, entry byte)]} (the ranges of prefixes of the second section: read_bin_full)"""
+    return read_bin_full(path)[0]
+
+
+def read_bin_full(path):
+    """(records, ranges): records {(prefix, digits): [(start, entry byte)]}, ranges [(first prefix, last prefix, digits, entry byte)] (second section; absent in old files)"""
     data = open(path, "rb").read()
     count = struct.unpack_from("<I", data, 0)[0]
     pos = 4
@@ -307,10 +324,21 @@ def read_bin(path):
             segs.append((prev, data[pos]))
             pos += 1
         out[(prefix, digits)] = segs
-    return out
+    ranges = []
+    if pos < len(data):
+        rn = struct.unpack_from("<I", data, pos)[0]
+        pos += 4
+        for _ in range(rn):
+            n = data[pos]
+            lo = data[pos + 1:pos + 1 + n].decode()
+            hi = data[pos + 1 + n:pos + 1 + 2 * n].decode()
+            ranges.append((lo, hi, data[pos + 1 + 2 * n], data[pos + 2 + 2 * n]))
+            pos += 3 + 2 * n
+    return out, ranges
 
 
-def write_bin(path, records):
+def write_bin(path, records, ranges=()):
+    """records first (sorted), then the ranges of prefixes (first prefix, last prefix, digits, entry byte), sorted"""
     blob = bytearray(struct.pack("<I", len(records)))
     for (p, digits), segs in sorted(records.items()):
         blob += bytes([len(p)]) + p.encode() + bytes([digits]) + struct.pack("<I", len(segs))
@@ -318,30 +346,224 @@ def write_bin(path, records):
         for start, e in segs:
             blob += varint(start - prev) + bytes([e])
             prev = start
+    if ranges:
+        blob += struct.pack("<I", len(ranges))
+        for lo, hi, digits, e in sorted(ranges):
+            blob += bytes([len(lo)]) + lo.encode() + hi.encode() + bytes([digits, e])
     with open(path, "wb") as f:
         f.write(bytes(blob))
 
 
-def merge_main(out_bin, items):
-    records = read_bin(out_bin)
+def segment_entries(pool, p, digits, segs):
+    """the entry bytes of the segments of one scanned prefix: the type of every segment and its molecule flags (typed identifier of the segment's type; an EMBL segment also as a tpe identifier)"""
+    kinds = sorted({t for _, t in segs})
+    probes = []
+    for t in kinds:
+        v = next(v for v, tt in segs if tt == t)
+        text = p + str(v).zfill(digits)
+        probes.append((t, "gb" if t == "lcl" else t, text))
+        if t == "emb":
+            probes.append(("emb>tpe", "tpe", text))
+    fl = flags_of(pool, [(tag, text) for _, tag, text in probes])
+    fmap = {key: f for (key, _, _), f in zip(probes, fl)}
+    return [(start, entry(t, fmap.get(t, "-"), fmap.get("emb>tpe", "-") if t == "emb" else "-")) for start, t in segs], fmap
+
+
+def merge_main(out_bin, items, state_dir=None):
+    """scans the items `PREFIX:DIGITS` exhaustively and merges them into OUT.bin; with a state directory a scanned pair is kept in `STATE/PREFIX_DIGITS.json` and not scanned again"""
+    records, ranges = read_bin_full(out_bin)
     with Pool(4) as pool:
         for item in items:
             p, d = item.split(":")
             digits = int(d)
-            segs = scan_prefix(pool, p, digits)
-            kinds = sorted({t for _, t in segs})
-            probes = []
-            for t in kinds:
-                v = next(v for v, tt in segs if tt == t)
-                text = p + str(v).zfill(digits)
-                probes.append((t, "gb" if t == "lcl" else t, text))
-                if t == "emb":
-                    probes.append(("emb>tpe", "tpe", text))
+            state = None if state_dir is None else os.path.join(state_dir, "%s_%d.json" % (p, digits))
+            if state is not None and os.path.exists(state):
+                with open(state) as f:
+                    segs = [(a, b) for a, b in json.load(f)]
+            else:
+                segs = scan_prefix(pool, p, digits)
+                if state is not None:
+                    with open(state, "w") as f:
+                        json.dump(segs, f)
+            entries, fmap = segment_entries(pool, p, digits, segs)
+            records[(p, digits)] = entries
+            print("merged", p, digits, len(segs), fmap, flush=True)
+    write_bin(out_bin, records, ranges)
+
+
+# (prefix, digits) pairs whose type changes with the number (WP114j, row R15-14j): NAMES found by reading the public-domain NCBI sources (CSeq_id::IdentifyAccession and its built-in table); neither a type nor a range
+# nor any text of the table is taken from there. EVERY number of every pair is scanned by `--merge-listed` and the segments are what the PROGRAM prints.
+CANDIDATES = ("C:5 CAD:5 CAE:5 CAF:5 CAG:5 CAH:5 CAI:5 CAJ:5 CAK:5 CAL:5 CAM:5 CAN:5 CAO:5 CAP:5 CAQ:5 CAR:5 CAU:5 CAV:5 CAX:5 CBF:5 CBK:5 CBL:5 CBM:5 CBN:5 CBV:5 CBX:5 CBY:5 CBZ:5 CCB:5 CCC:5 CCD:5 CCE:5 "
+              "CCH:5 CCP:5 CCQ:5 CDG:5 CDI:5 CDK:5 CDM:5 CDW:5 CEL:5 CEO:5 CRI:5 CRK:5 CTQ:5 CUQ:5 CUS:5 D:5 DAA:5 F:5 L:5 M:5 N:5 SAI:5 SAQ:5 SCC:5 SFW:5 SNU:5 SOR:5 T:5 U:5 VDK:5 VDM:5 VZP:5 VZQ:5 X:5 Y:5 Z:5 "
+              "AB:6 AF:6 AG:6 AJ:6 AL:6 AM:6 AU:6 AX:6 AY:6 BX:6 CP:6 CR:6 CT:6 CU:6 DE:6 DQ:6 DS:6 EF:6 EU:6 FJ:6 FM:6 FN:6 FO:6 FP:6 FQ:6 FR:6 GQ:6 GU:6 HE:6 HF:6 HG:6 HM:6 HQ:6 JN:6 KF:6 KJ:6 KM:6 LK:6 LM:6 LN:6 LR:6 LT:6 OB:6 "
+              "CAA:7 CAB:7 CAD:7 CAF:7 CAG:7").split()
+
+
+def merge_listed(out_bin, state_dir):
+    os.makedirs(state_dir, exist_ok=True)
+    merge_main(out_bin, CANDIDATES, state_dir)
+
+
+def _tpe_job(args):
+    """the numbers start .. stop - 1 of one prefix as subjects `tpe|ACCESSION|`: True where the program reads the sequence as a nucleotide one (its length drops from 16 to 8)"""
+    prefix, digits, start, stop = args
+    words = ["tpe|%s%s|" % (prefix, str(v).zfill(digits)) for v in range(start, stop)]
+    with tempfile.TemporaryDirectory() as d:
+        with open(d + "/q.fa", "w") as f:
+            f.write(">q\n" + QSEQ + "\n")
+        with open(d + "/s.fa", "w") as f:
+            for w in words:
+                f.write(">%s\n%s\n" % (w, QSEQ))
+        o = _run(["blastp", "-query", d + "/q.fa", "-subject", d + "/s.fa", "-parse_deflines", "-comp_based_stats", "0", "-evalue", "1e9", "-max_target_seqs", "10000000", "-word_size", "2",
+                  "-threshold", "1", "-seg", "no", "-outfmt", "6 sseqid slen"])
+        if o.returncode:
+            raise SystemExit("blastp failed: " + o.stderr[:300])
+        res = {}
+        for line in o.stdout.splitlines():
+            hid, slen = line.split("\t")[:2]
+            res[hid] = int(slen)
+    return [res.get(w, 0) == 8 for w in words]
+
+
+def scan_tpe(pool, prefix, digits):
+    """the runs (first number, nucleotide?) of the tpe identifiers of every number of one prefix"""
+    top = 10 ** digits
+    jobs = [(prefix, digits, s, min(top, s + 25000)) for s in range(0, top, 25000)]
+    runs, prev, v = [], None, 0
+    for part in pool.map(_tpe_job, jobs):
+        for nuc in part:
+            if nuc != prev:
+                runs.append((v, nuc))
+                prev = nuc
+            v += 1
+    return runs
+
+
+def merge_tpe(out_bin, state_dir):
+    """the molecule flag of an EMBL accession read as a tpe identifier changes with the number inside one EMBL range: every number of every EMBL pair is measured (`tpe|ACCESSION|` as a subject) and the segments are split where it changes"""
+    os.makedirs(state_dir, exist_ok=True)
+    records, ranges = read_bin_full(out_bin)
+    with Pool(4) as pool:
+        for (p, digits), segs in sorted(records.items()):
+            if not any((e & 15) == TYPE_CODES.index("emb") for _, e in segs):
+                continue
+            state = os.path.join(state_dir, "%s_%d.json" % (p, digits))
+            if os.path.exists(state):
+                with open(state) as f:
+                    runs = [(a, b) for a, b in json.load(f)]
+            else:
+                runs = scan_tpe(pool, p, digits)
+                with open(state, "w") as f:
+                    json.dump(runs, f)
+            # the flag of a run that is no nucleotide one: protein (P) or none (-), measured once per run at its first number
+            probes = [("tpe", p + str(a).zfill(digits)) for a, nuc in runs if not nuc]
+            others = iter(flags_of(pool, probes)) if probes else iter(())
+            run_flag = {a: ("N" if nuc else next(others)) for a, nuc in runs}
+            cuts = sorted({a for a, _ in segs} | {a for a, _ in runs})
+            seg_starts, run_starts = [s0 for s0, _ in segs], sorted(run_flag)
+            merged = []
+            for a in cuts:
+                e = segs[bisect.bisect_right(seg_starts, a) - 1][1]
+                if (e & 15) == TYPE_CODES.index("emb"):
+                    r = run_starts[bisect.bisect_right(run_starts, a) - 1]
+                    e = (e & 0x3F) | (FLAG_CODES[run_flag[r]] << 6)
+                if not merged or merged[-1][1] != e:
+                    merged.append((a, e))
+            records[(p, digits)] = merged
+            print("tpe", p, digits, len(runs), len(merged), flush=True)
+    write_bin(out_bin, records, ranges)
+
+
+WGS_HEAD = "C"  # the 6-letter prefixes (6 letters, 9 digits) with a special range of numbers start with this letter
+WGS_NUMBERS = (0, 500000000, 999999999)
+
+
+def _wgs_job(args):
+    first, rest_start, rest_stop = args
+    words = []
+    for k in range(rest_start, rest_stop):
+        tail = ""
+        v = k
+        for _ in range(4):
+            tail = A[v % 26] + tail
+            v //= 26
+        for n in WGS_NUMBERS:
+            words.append(first + tail + "%09d" % n)
+    res = types(words)
+    out = []
+    for i in range(0, len(words), len(WGS_NUMBERS)):
+        got = [res.get(w, "lcl") for w in words[i:i + len(WGS_NUMBERS)]]
+        out.append(got)
+    return out
+
+
+def merge_wgs(out_bin, state_dir):
+    """every 6-letter prefix of head C (the first two letters C + one of 26, then 4 letters: 26^5 prefixes) at 3 numbers each: the type per prefix (all three numbers must agree) as RANGES of prefixes"""
+    os.makedirs(state_dir, exist_ok=True)
+    records, ranges = read_bin_full(out_bin)
+    state = os.path.join(state_dir, "wgs_C_9.json")
+    if os.path.exists(state):
+        with open(state) as f:
+            runs = json.load(f)
+    else:
+        runs = []
+        prev = None
+        with Pool(4) as pool:
+            for second in A:
+                first = WGS_HEAD + second
+                jobs = [(first, s, min(26 ** 4, s + 6000)) for s in range(0, 26 ** 4, 6000)]
+                k = 0
+                for part in pool.imap(_wgs_job, jobs):
+                    for got in part:
+                        pfx = None
+                        if len(set(got)) != 1:
+                            raise SystemExit("a 6-letter prefix whose type depends on the number: %s" % got)
+                        t = got[0]
+                        # the prefix of this index: first + 4 letters of k
+                        v, tail = k, ""
+                        for _ in range(4):
+                            tail = A[v % 26] + tail
+                            v //= 26
+                        pfx = first + tail
+                        k += 1
+                        if t != prev:
+                            runs.append([pfx, pfx, t])
+                            prev = t
+                        else:
+                            runs[-1][1] = pfx
+                print("wgs head", first, "runs so far", len(runs), flush=True)
+        with open(state, "w") as f:
+            json.dump(runs, f)
+    kinds = collections.Counter()
+    for lo, hi, t in runs:
+        kinds[t] += 1
+    # the default is the type of most prefixes: what the format table gives (head-only 6 + 9); only the other runs are stored
+    weights = collections.Counter()
+    for lo, hi, t in runs:
+        weights[t] += _prefix_count(lo, hi)
+    default = weights.most_common(1)[0][0]
+    stored = [(lo, hi, t) for lo, hi, t in runs if t != default]
+    print("wgs default", default, dict(weights), "stored runs", len(stored), flush=True)
+    new_ranges = [r for r in ranges if not (r[2] == 9 and len(r[0]) == 6)]
+    with Pool(4) as pool:
+        for lo, hi, t in stored:
+            probes = [(t, "gb" if t == "lcl" else t, lo + "000000000")]
+            if t == "emb":
+                probes.append(("emb>tpe", "tpe", lo + "000000000"))
             fl = flags_of(pool, [(tag, text) for _, tag, text in probes])
             fmap = {key: f for (key, _, _), f in zip(probes, fl)}
-            records[(p, digits)] = [(start, entry(t, fmap.get(t, "-"), fmap.get("emb>tpe", "-") if t == "emb" else "-")) for start, t in segs]
-            print("merged", p, digits, len(segs), fmap, flush=True)
-    write_bin(out_bin, records)
+            new_ranges.append((lo, hi, 9, entry(t, fmap.get(t, "-"), fmap.get("emb>tpe", "-") if t == "emb" else "-")))
+    write_bin(out_bin, records, new_ranges)
+    print("merged wgs ranges", len(new_ranges), flush=True)
+
+
+def _prefix_count(lo, hi):
+    def val(x):
+        v = 0
+        for c in x:
+            v = v * 26 + ord(c) - 65
+        return v
+    return val(hi) - val(lo) + 1
 
 
 def main():
@@ -352,6 +574,23 @@ def main():
         if os.path.isabs(out_bin) or out_bin.startswith("~") or ".." in out_bin.split("/"):
             raise SystemExit("refusing output path " + out_bin)
         merge_main(out_bin, sys.argv[sys.argv.index("--merge") + 1:])
+        return
+    if "--merge-state" in sys.argv:
+        state_dir = sys.argv[sys.argv.index("--merge-state") + 1]
+        if os.path.isabs(out_bin) or out_bin.startswith("~") or ".." in out_bin.split("/") or os.path.isabs(state_dir) or ".." in state_dir.split("/"):
+            raise SystemExit("refusing output path")
+        names = sorted(n for n in os.listdir(state_dir) if re.fullmatch(r"[A-Z]+_\d+\.json", n))
+        # a pair that measured as ONE segment has no special range (its type is that of its format, which the table already holds): it is listed, not stored
+        many = [n for n in names if len(json.load(open(os.path.join(state_dir, n)))) > 1]
+        print("state files %d, with more than one segment (merged) %d, single-segment (not stored) %d" % (len(names), len(many), len(names) - len(many)), flush=True)
+        merge_main(out_bin, [re.sub(r"_(\d+)\.json$", r":\1", n) for n in many], state_dir)
+        return
+    if "--merge-listed" in sys.argv or "--merge-wgs" in sys.argv or "--merge-tpe" in sys.argv:
+        flag = next(f for f in ("--merge-listed", "--merge-wgs", "--merge-tpe") if f in sys.argv)
+        state_dir = sys.argv[sys.argv.index(flag) + 1]
+        if os.path.isabs(out_bin) or out_bin.startswith("~") or ".." in out_bin.split("/") or os.path.isabs(state_dir) or ".." in state_dir.split("/"):
+            raise SystemExit("refusing output path")
+        {"--merge-listed": merge_listed, "--merge-wgs": merge_wgs, "--merge-tpe": merge_tpe}[flag](out_bin, state_dir)
         return
     quick = "--quick" in sys.argv
     for p in (out_cs, out_bin):

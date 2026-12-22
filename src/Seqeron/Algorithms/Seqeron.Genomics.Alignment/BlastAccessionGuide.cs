@@ -38,14 +38,19 @@ internal static partial class BlastAccessionGuide
     }
 
     // the generated table: the nucleotide databases of general identifiers (gnl|SRA|...) and the formats
-    private static readonly Lazy<Dictionary<(string Prefix, int Digits), (long[] Starts, byte[] Codes)>> Specials = new(LoadSpecials);
+    private static readonly Lazy<(Dictionary<(string Prefix, int Digits), (long[] Starts, byte[] Codes)> Records, (string Low, string High, int Digits, byte Code)[] Ranges)> SpecialFile = new(LoadSpecials);
 
-    private static Dictionary<(string Prefix, int Digits), (long[] Starts, byte[] Codes)> LoadSpecials()
+    private static Dictionary<(string Prefix, int Digits), (long[] Starts, byte[] Codes)> Specials => SpecialFile.Value.Records;
+
+    // the second section of the file: the ranges of prefixes (first prefix, last prefix, digit count, entry byte) of the formats whose special numbers do not stop at a prefix (the 6 letters + 9 digits of a WGS master)
+    private static (string Low, string High, int Digits, byte Code)[] PrefixRanges => SpecialFile.Value.Ranges;
+
+    private static (Dictionary<(string Prefix, int Digits), (long[] Starts, byte[] Codes)> Records, (string Low, string High, int Digits, byte Code)[] Ranges) LoadSpecials()
     {
         var result = new Dictionary<(string, int), (long[], byte[])>();
         using var stream = typeof(BlastAccessionGuide).Assembly.GetManifestResourceStream("Seqeron.Genomics.Alignment.BlastAccessionSpecials.bin");
         if (stream is null)
-            return result;
+            return (result, []);
         using var reader = new BinaryReader(stream);
         int count = (int)reader.ReadUInt32();
         for (int i = 0; i < count; i++)
@@ -78,7 +83,17 @@ internal static partial class BlastAccessionGuide
             result[(prefix, digits)] = (starts, codes);
         }
 
-        return result;
+        var ranges = new (string, string, int, byte)[stream.Position < stream.Length ? (int)reader.ReadUInt32() : 0];
+        for (int i = 0; i < ranges.Length; i++)
+        {
+            int length = reader.ReadByte();
+            string low = System.Text.Encoding.ASCII.GetString(reader.ReadBytes(length));
+            string high = System.Text.Encoding.ASCII.GetString(reader.ReadBytes(length));
+            int digits = reader.ReadByte();
+            ranges[i] = (low, high, digits, reader.ReadByte());
+        }
+
+        return (result, ranges);
     }
 
     private static Info? Decode(byte code)
@@ -125,7 +140,16 @@ internal static partial class BlastAccessionGuide
             if (index < 0)
                 return null;
             byte code = format.Codes[index];
-            if (Specials.Value.TryGetValue((prefix, digits), out var special) && long.TryParse(digitText, NumberStyles.None, CultureInfo.InvariantCulture, out long number))
+            foreach (var (low, high, rangeDigits, rangeCode) in PrefixRanges)
+            {
+                if (rangeDigits == digits && string.CompareOrdinal(prefix, low) >= 0 && string.CompareOrdinal(prefix, high) <= 0 && prefix.Length == low.Length)
+                {
+                    code = rangeCode;
+                    break;
+                }
+            }
+
+            if (Specials.TryGetValue((prefix, digits), out var special) && long.TryParse(digitText, NumberStyles.None, CultureInfo.InvariantCulture, out long number))
             {
                 int s = Array.BinarySearch(special.Starts, number);
                 if (s < 0)

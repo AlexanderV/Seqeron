@@ -1023,23 +1023,75 @@ public static class BlastProteinExtension
 
     public static void Tally(Hsp h, byte[] q, int[,]? scoreMatrix = null)
     {
+        (h.Identities, h.Positives, h.Columns) = Count(h.Script!, h.QStart, h.SStart, q, h.Subject, scoreMatrix);
+    }
+
+    /// <summary>
+    /// The counts of a hit whose alignment runs past the end of the sequence the report shows for the subject (the formatter of the XML report compares the two rows of the report as strings, character by character). The subject row is the
+    /// residues of that sequence from the start of the aligned range, one per column of the alignment that has no gap of the subject, and gaps behind the end of the sequence; the identities are the columns where the two rows are equal
+    /// (so a column behind the end where the query has a gap as well counts as an identity and a positive), the positives add the columns whose pair scores above zero.
+    /// </summary>
+    public static (int Identities, int Positives, int Columns) CountContiguous(IEnumerable<(byte Op, int Count)> script, int qStart, int sStart, byte[] q, byte[] s, int[,]? scoreMatrix = null)
+    {
         var matrix = scoreMatrix ?? Matrix;
-        int qi = h.QStart, si = h.SStart, ident = 0, pos = 0, cols = 0;
-        foreach (var (op, n) in h.Script!)
+        int qi = qStart, si = sStart, column = 0, ident = 0, pos = 0;
+        foreach (var (op, n) in script)
+        {
+            for (int k = 0; k < n; k++, column++)
+            {
+                bool queryColumn = op != Del;
+                bool subjectColumn = op != Ins;
+                bool queryHas = queryColumn && qi < q.Length;
+                bool subjectHas = subjectColumn && si < s.Length;
+                if (queryHas && subjectHas)
+                {
+                    if (q[qi] == s[si]) { ident++; pos++; }
+                    else if (q[qi] is not (24 or 25) && s[si] is not (24 or 25) && matrix[q[qi], s[si]] > 0) pos++;
+                }
+                else if (!queryColumn && !subjectHas)
+                {
+                    // a gap of the query against a gap of the report row: the two rows are equal there
+                    ident++;
+                    pos++;
+                }
+
+                if (queryColumn)
+                    qi++;
+                if (subjectColumn)
+                    si++;
+            }
+        }
+
+        return (ident, pos, column);
+    }
+
+    /// <summary>
+    /// The identities, positives and columns of an alignment (<c>Blast_HSPGetNumIdentitiesAndPositives</c>) counted on the residues <paramref name="q"/> and <paramref name="s"/>; a subject position behind the end of
+    /// <paramref name="s"/> counts as a column only (a report whose alignment runs past the end of the sequence it shows is counted by <see cref="CountContiguous"/>).
+    /// </summary>
+    public static (int Identities, int Positives, int Columns) Count(IEnumerable<(byte Op, int Count)> script, int qStart, int sStart, byte[] q, byte[] s, int[,]? scoreMatrix = null)
+    {
+        var matrix = scoreMatrix ?? Matrix;
+        int qi = qStart, si = sStart, ident = 0, pos = 0, cols = 0;
+        foreach (var (op, n) in script)
         {
             if (op == Sub)
             {
                 for (int k = 0; k < n; k++, qi++, si++)
                 {
                     cols++;
+                    if (qi >= q.Length || si >= s.Length)
+                        continue;
                     // Blast_HSPGetNumIdentitiesAndPositives: positives = identities (whatever their score, X:X is -1) + non-identical pairs with a positive score
                     // The XML report does not score the selenocysteine (U, 24) and pyrrolysine (O, 25) rows of the matrix: U against C is not a positive
-                    if (q[qi] == h.Subject[si]) { ident++; pos++; }
-                    else if (q[qi] is not (24 or 25) && h.Subject[si] is not (24 or 25) && matrix[q[qi], h.Subject[si]] > 0) pos++;
+                    byte residue = s[si];
+                    if (q[qi] == residue) { ident++; pos++; }
+                    else if (q[qi] is not (24 or 25) && residue is not (24 or 25) && matrix[q[qi], residue] > 0) pos++;
                 }
             }
             else { cols += n; if (op == Del) si += n; else qi += n; }
         }
-        h.Identities = ident; h.Positives = pos; h.Columns = cols;
+
+        return (ident, pos, cols);
     }
 }
