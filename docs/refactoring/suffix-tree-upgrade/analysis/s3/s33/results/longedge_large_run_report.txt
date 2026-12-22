@@ -1,0 +1,30 @@
+# The long-edge cells (WideLongEdgeLargeTests, m = 2^31: an internal edge of 2^31 + 1 symbols), one run under the load of the audit
+start 2026-12-22T02:39:54Z
+S33-REPORT definition=longedge-anchors query=x-b-a^m-c m=2147483648 seconds=7 matches=1
+S33-REPORT definition=longedge-anchors query=y-b-a^m-d m=2147483648 seconds=7 matches=1
+S33-REPORT definition=longedge-anchors query=b-a^m-c m=2147483648 seconds=6 matches=1
+S33-REPORT definition=longedge-anchors query=x-b-a^(m-1) m=2147483648 seconds=7 matches=1
+  Passed Anchors [29 s]
+S33-REPORT definition=longedge-lcs query=x-b-a^m-c m=2147483648 seconds=15 length=2147483651 ends=1
+S33-REPORT definition=longedge-lcs query=y-b-a^m-d m=2147483648 seconds=17 length=2147483651 ends=1
+S33-REPORT definition=longedge-lcs query=b-a^m-c m=2147483648 seconds=14 length=2147483650 ends=1
+S33-REPORT definition=longedge-lcs query=x-b-a^(m-1) m=2147483648 seconds=14 length=2147483649 ends=1
+  Passed Lcs [1 m 1 s]
+S33-REPORT definition=longedge-mem query=x-b-a^m-c m=2147483648 seconds=74 matches=2
+S33-REPORT definition=longedge-mem query=y-b-a^m-d m=2147483648 seconds=117 matches=2
+S33-REPORT definition=longedge-mem query=b-a^m-c m=2147483648 seconds=82 matches=2
+S33-REPORT definition=longedge-mem query=x-b-a^(m-1) m=2147483648 seconds=101 matches=2
+  Passed Mem [6 m 16 s]
+S33-REPORT definition=longedge-mum query=x-b-a^m-c uniqueness=Reference m=2147483648 seconds=53 matches=1
+S33-REPORT definition=longedge-mum query=x-b-a^m-c uniqueness=Both m=2147483648 seconds=55 matches=1
+S33-REPORT definition=longedge-mum query=y-b-a^m-d uniqueness=Reference m=2147483648 seconds=61 matches=1
+S33-REPORT definition=longedge-mum query=y-b-a^m-d uniqueness=Both m=2147483648 seconds=66 matches=1
+S33-REPORT definition=longedge-mum query=b-a^m-c uniqueness=Reference m=2147483648 seconds=56 matches=1
+S33-REPORT definition=longedge-mum query=b-a^m-c uniqueness=Both m=2147483648 seconds=57 matches=1
+S33-REPORT definition=longedge-mum query=x-b-a^(m-1) uniqueness=Reference m=2147483648 seconds=64 matches=1
+S33-REPORT definition=longedge-mum query=x-b-a^(m-1) uniqueness=Both m=2147483648 seconds=69 matches=1
+  Passed Mum [8 m 4 s]
+Total tests: 4
+     Passed: 4
+ Total time: 15.8900 Minutes
+end 2026-12-22T02:55:48Z

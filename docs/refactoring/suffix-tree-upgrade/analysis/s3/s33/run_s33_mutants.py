@@ -17,6 +17,7 @@ from mutants_s33 import EQUIVALENT, MUTANTS  # noqa: E402
 PROJECT = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
 STAGE1 = 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.Wide&Category!=Exhaustive&Category!=Large&Category!=Measurement&Category!=Wide'
 STAGE2 = 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.Wide.WideExhaustiveTests'
+BLAME = {'1': '120s', '2': '300s', '3': '600s'}   # a test that runs longer than this is a hang (a mutant that loops for ever): the test host is stopped and the run counts as failed
 CELLS = {
     'mem': ['Mem_OneCallOverAGeneratedQueryOfMoreThanTwoToThe31Symbols', 'Mem_Stream'],
     'mum': ['MumReference_Stream', 'MumBoth_Stream', 'MumBoth_OneCallOverAGeneratedQuery'],
@@ -27,11 +28,23 @@ CELLS = {
 }
 
 
+EDGE = {'edge-mem': ['Mem'], 'edge-mum': ['Mum'], 'edge-anchors': ['Anchors'], 'edge-lcs': ['Lcs'], 'edge': ['Mem', 'Mum', 'Anchors', 'Lcs']}
+GEN = ['APowKB&FullyQualifiedName~_Lcs', 'APowKB&FullyQualifiedName~_Mem', 'APowKB&FullyQualifiedName~_Anchors']   # the generated readers of (a^1000 b)*: the cells of seconds, over the long navigator of the index itself
+
+
 def stage3(cells):
-    if cells == 'limit':
-        return 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.Wide.WideLimitTests'
-    names = CELLS[cells]
-    return 'FullyQualifiedName~WideChainLargeTests&(' + '|'.join('Name=' + n for n in names) + ')'
+    """The list of filters of the stage-3 cells of a mutant, one `dotnet test` each, in the order of `cells` (parts joined with +); the first cell that fails kills the mutant."""
+    out = []
+    for part in cells.split('+'):
+        if part == 'limit':
+            out.append('FullyQualifiedName~SuffixTree.Esa.Tests.S3.Wide.WideLimitTests')
+        elif part in EDGE:
+            out.extend('FullyQualifiedName~WideLongEdgeLargeTests&Name=' + n for n in EDGE[part])
+        elif part == 'gen':
+            out.extend('FullyQualifiedName~WideLargeTests&FullyQualifiedName~' + g for g in GEN)
+        else:
+            out.extend('FullyQualifiedName~WideChainLargeTests&Name=' + n for n in CELLS[part])
+    return out
 
 
 def sh(cmd, cwd, timeout):
@@ -112,14 +125,14 @@ def main(argv):
                 if not narrowing and cells != 'limit':
                     plan.append(('2', STAGE2, 3600))
                 if cells:
-                    plan.append(('3', stage3(cells), 3600))
+                    plan.extend(('3', flt, 3600) for flt in stage3(cells))
                 for st, flt, to in plan:
                     stage = st
-                    rc, log = sh(test + [flt], wt, to)
+                    rc, log = sh(test[:-1] + ['--blame-hang-timeout', BLAME[st], '--blame-hang-dump-type', 'none', '--filter', flt], wt, to)
                     if rc != 0:
                         names = failures(log)
                         result, oracle = 'killed', by_oracle(names)
-                        failing = ';'.join(names[:3]) + (f' (+{len(names) - 3})' if len(names) > 3 else '') or ('timeout' if rc == -9 else 'run failed')
+                        failing = ';'.join(names[:3]) + (f' (+{len(names) - 3})' if len(names) > 3 else '') or ('timeout' if rc == -9 else 'hang' if 'hang' in log.lower() else 'run failed')
                         break
         finally:
             open(full, 'w', encoding='utf-8', newline='').write(original)
