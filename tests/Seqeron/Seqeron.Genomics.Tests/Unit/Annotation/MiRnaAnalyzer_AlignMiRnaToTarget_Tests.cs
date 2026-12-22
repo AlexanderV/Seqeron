@@ -414,9 +414,9 @@ public class MiRnaAnalyzer_AlignMiRnaToTarget_Tests
     //        mismatch read as AG −0.8)  ⇒ total 2.55 → 2.35 (Vienna 2.4).
     //   5×5/7×7: 7×7 A·U/C·G 2.9 + 0.7 + GA −1.0 = 2.6 (was 2.8, same mismatch orientation fix);
     //        5×5 G·C/U·G 2.5 + 0.7 = 3.2  ⇒ total 3.00 → 2.80 (Vienna 2.9).
-    [TestCase("UGAGGUAGUAGGUUGUAUAGUU", "AACUAUACAACCUACUACCUCA", -35.90, -35.6, TestName = "Vienna_Let7a_PerfectComplement")]
-    [TestCase("UGAGGUAGUAGGUUGUAUAGUU", "GGGGGCUACCUCA", -11.67, -11.4, TestName = "Vienna_Let7a_SiteWindow_3x3Loop")]
-    [TestCase("UGAGGUAGUAGGUUGUAUAGUU", "CCAACUAUACAGCCUACUACCUCA", -36.09, -35.9, TestName = "Vienna_Let7a_GuAndOverhang")]
+    [TestCase(B13HeavyData.Let7a, "AACUAUACAACCUACUACCUCA", -35.90, -35.6, TestName = "Vienna_Let7a_PerfectComplement")]
+    [TestCase(B13HeavyData.Let7a, "GGGGGCUACCUCA", -11.67, -11.4, TestName = "Vienna_Let7a_SiteWindow_3x3Loop")]
+    [TestCase(B13HeavyData.Let7a, "CCAACUAUACAGCCUACUACCUCA", -36.09, -35.9, TestName = "Vienna_Let7a_GuAndOverhang")]
     [TestCase("UAGCUUAUCAGACUGAUGUUGA", "UCAACAUCAGUCUGAUAAGCUA", -35.79, -35.7, TestName = "Vienna_MiR21_PerfectComplement")]
     [TestCase("AUGCGAUCC", "GCGGAUGGCAU", -10.50, -10.5, TestName = "Vienna_1x1Loop")]
     [TestCase("UAUCUAUAUAAGCAGGGGA", "UCCCCUGCUAGUAUAGAUA", -26.91, -27.0, TestName = "Vienna_1x1Loop_GU")]
@@ -443,7 +443,7 @@ public class MiRnaAnalyzer_AlignMiRnaToTarget_Tests
     [Test]
     public void FoldMiRnaDuplex_PerfectComplement_FullHelixSameEnergyAsAlignment()
     {
-        const string let7a = "UGAGGUAGUAGGUUGUAUAGUU";
+        const string let7a = B13HeavyData.Let7a;
         string target = GetReverseComplement(let7a);
 
         var fold = FoldMiRnaDuplex(let7a, target);
@@ -472,7 +472,7 @@ public class MiRnaAnalyzer_AlignMiRnaToTarget_Tests
     [TestCase("AACUAUACAAAACUACUACCUCA", "(((((((((((.((((((((((&))))))))))..)))))))))))", -28.50, -28.2, -11.34, TestName = "Fold_1x2InternalLoop")]
     public void FoldMiRnaDuplex_BulgedSite_RecoversHelixLikeVienna(string target, string structure, double nndb, double vienna, double ungapped)
     {
-        const string let7a = "UGAGGUAGUAGGUUGUAUAGUU";
+        const string let7a = B13HeavyData.Let7a;
 
         var fold = FoldMiRnaDuplex(let7a, target);
 
@@ -552,8 +552,8 @@ public class MiRnaAnalyzer_AlignMiRnaToTarget_Tests
 
     // F4 — The MFE duplex is never less stable than the fixed-register duplex (whose loops are all ≤ 30 nt
     // for ≤ 23-nt inputs, so it is one of the structures the recursion minimises over).
-    [TestCase("UGAGGUAGUAGGUUGUAUAGUU", "GGGGGCUACCUCA")]
-    [TestCase("UGAGGUAGUAGGUUGUAUAGUU", "ACUAUACAACGAUACUACCUCAG")]
+    [TestCase(B13HeavyData.Let7a, "GGGGGCUACCUCA")]
+    [TestCase(B13HeavyData.Let7a, "ACUAUACAACGAUACUACCUCAG")]
     [TestCase("CGCAGUAUGCCAAGACU", "GUCGUCCUUGGCCUACUGCGCA")]
     [TestCase("AAAAAA", "UUUU")]
     public void FoldMiRnaDuplex_NeverAboveUngappedDuplex(string mirna, string target)
@@ -590,7 +590,7 @@ public class MiRnaAnalyzer_AlignMiRnaToTarget_Tests
     [Test]
     public void FoldMiRnaDuplex_LoopBoundAndDegenerateInputs()
     {
-        var helixOnly = FoldMiRnaDuplex("UGAGGUAGUAGGUUGUAUAGUU", "AACUAUACAACACUACUACCUCA", maxLoopSize: 0);
+        var helixOnly = FoldMiRnaDuplex(B13HeavyData.Let7a, "AACUAUACAACACUACUACCUCA", maxLoopSize: 0);
 
         Assert.Multiple(() =>
         {

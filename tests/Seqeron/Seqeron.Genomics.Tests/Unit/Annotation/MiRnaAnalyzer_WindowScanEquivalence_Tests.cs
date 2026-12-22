@@ -42,7 +42,7 @@ public class MiRnaAnalyzer_WindowScanEquivalence_Tests
     private static string Hairpin(Random r, int stem, int loop, int flank)
     {
         string a = Random(r, stem, 0.5);
-        string rc = new(a.Reverse().Select(ch => ch switch { 'A' => 'U', 'U' => 'A', 'G' => 'C', _ => 'G' }).ToArray());
+        string rc = B13HeavyData.ReverseComplement(a);
         return Random(r, flank, 0.4) + a + Random(r, loop, 0.3) + rc + Random(r, flank, 0.4);
     }
 
@@ -72,7 +72,7 @@ public class MiRnaAnalyzer_WindowScanEquivalence_Tests
 
     // The five real pri-miRNAs of the cleavage tests (hsa-mir-21, let-7a-1, mir-16-1, mir-155, mir-30a): the default scan
     // equals the per-window fold (each ~1 s on 4 cores).
-    [TestCase("CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU")]
+    [TestCase(B13HeavyData.PriMir21)]
     [TestCase("CACCAUUCACCCUGGAUGUUCUCUUCACUGUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUAACGUGAUAGAAAAGUCUGCAUCCAGGCGGU")]
     [TestCase("CUUUUUAUUCAUAGCUCUUAUGAUAGCAAUGUCAGCAGUGCCUUAGCAGCACGUAAAUAUUGGCGUUAAGAUUCUAAAAUUAUCUCCAGUAUUAACUGUGCUGCUGAAGUAAGGUUGACCAUACUCUACAGUUGUGUUUUAAUGUAUAU")]
     [TestCase("UAUAUUGCUGUUGACAGUGAGCGACUGUAAACAUCCUCGACUGGAAGCUGUGAAGCCACAGAUGGGCUUUCAGUCGGAUGUUUGCAGCUGCCUACUGCCUCGGACUUCAAG")]

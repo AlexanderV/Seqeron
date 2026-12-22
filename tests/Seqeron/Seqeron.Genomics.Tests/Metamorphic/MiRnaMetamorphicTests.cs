@@ -31,7 +31,7 @@ namespace Seqeron.Genomics.Tests.Metamorphic;
 public class MiRnaMetamorphicTests
 {
     // let-7a-5p (22 nt). Seed (positions 2–8) = "GAGGUAG".
-    private const string Let7a = "UGAGGUAGUAGGUUGUAUAGUU";
+    private const string Let7a = B13HeavyData.Let7a;
 
     #region MIRNA-SEED-001 INV — 3' end changes leave the seed unchanged
 
@@ -572,7 +572,7 @@ public class MiRnaMetamorphicTests
     {
         // hsa-mir-21 stem-loop (miRBase MI0000077) — a real pre-miRNA hairpin.
         const string preMir21 =
-            "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+            B13HeavyData.PreMir21;
 
         var native = MiRnaAnalyzer.ClassifyPreMiRna(preMir21);
         native.Should().NotBeNull(because: "the real pre-miR-21 precursor folds into a hairpin");
@@ -695,7 +695,7 @@ public class MiRnaMetamorphicTests
 
     // pri-miR-21: miRBase MI0000077 hairpin with 30 nt of hg38 flank on each side; RNAfold 2.8 MFE structure.
     private const string PriMir21 =
-        "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU";
+        B13HeavyData.PriMir21;
     private const string PriMir21Fold =
         "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................";
     private const int PriMir21Junction = 23;

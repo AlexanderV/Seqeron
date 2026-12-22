@@ -467,7 +467,7 @@ public class MiRnaProperties
     [Test]
     public void Anchor_WorkedExample_Let7a_SeedAndFamily()
     {
-        var let7a = MiRnaAnalyzer.CreateMiRna("hsa-let-7a-5p", "UGAGGUAGUAGGUUGUAUAGUU");
+        var let7a = MiRnaAnalyzer.CreateMiRna("hsa-let-7a-5p", B13HeavyData.Let7a);
         var let7b = MiRnaAnalyzer.CreateMiRna("hsa-let-7b-5p", "UGAGGUAGUAGGUUGUGUGGUU");
 
         Assert.That(MiRnaAnalyzer.GetSeedSequence(let7a.Sequence), Is.EqualTo("GAGGUAG"));
@@ -961,7 +961,7 @@ public class MiRnaProperties
     [TestCase(null)]
     public void Anchor_EmptyOrNullMrna_YieldsNoSites(string? mrna)
     {
-        var let7a = MiRnaAnalyzer.CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+        var let7a = MiRnaAnalyzer.CreateMiRna("let-7a", B13HeavyData.Let7a);
         Assert.That(MiRnaAnalyzer.FindTargetSites(mrna!, let7a, 0.0).ToList(), Is.Empty);
     }
 
@@ -992,7 +992,7 @@ public class MiRnaProperties
     [Test]
     public void Anchor_WorkedExample_Let7a_Yields8mer()
     {
-        var let7a = MiRnaAnalyzer.CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+        var let7a = MiRnaAnalyzer.CreateMiRna("let-7a", B13HeavyData.Let7a);
         var sites = MiRnaAnalyzer.FindTargetSites("GGGGGCUACCUCAGGGGG", let7a, minScore: 0.0).ToList();
 
         Assert.That(sites, Is.Not.Empty);
@@ -1091,19 +1091,10 @@ public class MiRnaProperties
     private static bool IsAllowedHairpinPair(char a, char b) => OracleCanPair(a, b);
 
     /// <summary>
-    /// Independent STRICT Watson-Crick reverse complement (A↔U, G↔C only — no wobble),
+    /// STRICT Watson-Crick reverse complement (canonical SequenceExtensions complement) (A↔U, G↔C only — no wobble),
     /// so that <c>arm5 + rnaRevComp(arm5)</c> pairs every mirrored position perfectly.
     /// </summary>
-    private static string RnaRevComp(string arm)
-    {
-        char[] r = new char[arm.Length];
-        for (int i = 0; i < arm.Length; i++)
-        {
-            char c = arm[arm.Length - 1 - i];
-            r[i] = c switch { 'A' => 'U', 'U' => 'A', 'G' => 'C', 'C' => 'G', _ => 'N' };
-        }
-        return new string(r);
-    }
+    private static string RnaRevComp(string arm) => B13HeavyData.ReverseComplement(arm);
 
     /// <summary>The expected dot-bracket for a perfect hairpin: stem '(' + loop '.' + stem ')'.</summary>
     private static string ExpectedStructure(int stem, int loop) =>

@@ -9,7 +9,11 @@ internal static class B13HeavyData
 {
     // hsa-mir-21 stem-loop (miRBase MI0000077), 72 nt: a real pre-miRNA.
     public const string PreMir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+    // hsa-mir-21 pri-miRNA with 5'/3' flanks (miRBase MI0000077 context), 120 nt; contains PreMir21.
+    public const string PriMir21 = "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU";
+    // hsa-let-7a-5p mature (miRBase MIMAT0000062), 22 nt, RNA and DNA spelling.
     public const string Let7a = "UGAGGUAGUAGGUUGUAUAGUU";
+    public const string Let7aDna = "TGAGGTAGTAGGTTGTATAGTT";
     public const string Let7aSeed = "GAGGUAG";
 
     public static string Rna(Random r, int min, int max, string alphabet = "ACGU")
@@ -20,13 +24,28 @@ internal static class B13HeavyData
         return new string(c);
     }
 
+    /// <summary>Seeded random ACGU string (shared by the MiRNA fuzz classes).</summary>
+    public static string RandomRna(int length, int seed)
+    {
+        const string bases = "ACGU";
+        var rng = new Random(seed);
+        var chars = new char[length];
+        for (int i = 0; i < length; i++)
+            chars[i] = bases[rng.Next(bases.Length)];
+        return new string(chars);
+    }
+
+    /// <summary>Strict Watson-Crick reverse complement of an RNA string (canonical <c>SequenceExtensions</c> complement).</summary>
+    public static string ReverseComplement(string rna) =>
+        new(Complement(rna).Reverse().ToArray());
+
     public static string ToDna(string rna) => rna.Replace('U', 'T').Replace('u', 't');
 
     public static string MixCase(Random r, string s) =>
         new(s.Select(ch => r.Next(2) == 0 ? char.ToLowerInvariant(ch) : ch).ToArray());
 
     public static string Complement(string rna) =>
-        new(rna.Select(ch => ch switch { 'A' => 'U', 'U' => 'A', 'G' => 'C', 'C' => 'G', _ => 'N' }).ToArray());
+        new(rna.Select(Seqeron.Genomics.Core.SequenceExtensions.GetRnaComplementBase).ToArray());
 
     public static bool WatsonCrick(char a, char b) =>
         (a, b) is ('A', 'U') or ('U', 'A') or ('G', 'C') or ('C', 'G');
@@ -44,7 +63,7 @@ internal static class B13HeavyData
     /// </summary>
     public static Dictionary<string, string> Alignment(Random r, string seed, int speciesCount, int length = 90)
     {
-        string rc = new(Complement(seed).Reverse().ToArray());        // 7mer-m8 site = reverse complement of the seed
+        string rc = ReverseComplement(seed);        // 7mer-m8 site = reverse complement of the seed
         var chars = Rna(r, length, length).ToCharArray();
         string site8 = rc + "A";
         if (length >= 70)

@@ -14,7 +14,7 @@ public class MiRnaAnalyzer_SeedAnalysis_Tests
     #region Reference Data (miRBase)
 
     // hsa-let-7a-5p: UGAGGUAGUAGGUUGUAUAGUU → seed GAGGUAG
-    private const string Let7a_Sequence = "UGAGGUAGUAGGUUGUAUAGUU";
+    private const string Let7a_Sequence = B13HeavyData.Let7a;
     private const string Let7a_Seed = "GAGGUAG";
 
     // hsa-let-7b-5p: UGAGGUAGUAGGUUGUGUGGUU → seed GAGGUAG
@@ -86,7 +86,7 @@ public class MiRnaAnalyzer_SeedAnalysis_Tests
 
     #region M-003: GetSeedSequence — Seed is always 7 nucleotides
 
-    [TestCase("UGAGGUAGUAGGUUGUAUAGUU", TestName = "let-7a (22 nt)")]
+    [TestCase(B13HeavyData.Let7a, TestName = "let-7a (22 nt)")]
     [TestCase("UAGCUUAUCAGACUGAUGUUGA", TestName = "miR-21 (22 nt)")]
     [TestCase("UUAAUGCUAAUUGUGAUAGGGGU", TestName = "miR-155 (23 nt)")]
     [TestCase("ABCDEFGH", TestName = "minimum 8 nt")]
@@ -180,7 +180,7 @@ public class MiRnaAnalyzer_SeedAnalysis_Tests
     public void CreateMiRna_DnaInput_ConvertsToRna()
     {
         // Evidence: Standard T→U conversion
-        string dnaSequence = "TGAGGTAGTAGGTTGTATAGTT"; // DNA version of let-7a
+        string dnaSequence = B13HeavyData.Let7aDna; // DNA version of let-7a
         var mirna = CreateMiRna("let-7a-dna", dnaSequence);
 
         Assert.Multiple(() =>
