@@ -337,7 +337,7 @@ m('N58', 'narrowing: the length of the query in the strand adapter', STRAND, 'va
 m('N59', 'narrowing: the forward coordinate of a reverse match', STRAND, 'queryLength - (queryPosition + length)', '(int)(queryLength - (queryPosition + length))', cells='all')
 m('R01', 'reader scope: a disposed in-memory tree is accepted', SCOPE, 'ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);', 'ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 9, this);')
 m('R02', 'reader scope: a tree over a container is entered without the gate', SCOPE, 'if (gate is not null) return new WideReadScope(gate, gate.Enter());', 'if (gate is not null) return new WideReadScope(gate, null);')
-m('R03', 'reader scope: the reader does not leave', SCOPE, 'if (cell is not null) Unsafe.As<ReaderGate<ReaderGateSeams>>(holder).Leave(cell);', 'if (cell is not null && holder is null) Unsafe.As<ReaderGate<ReaderGateSeams>>(holder).Leave(cell);')
+m('R03', 'reader scope: the reader does not leave', SCOPE, 'if (cell is not null) Unsafe.As<ReaderGate<ReaderGateSeams>>(holder).Leave(cell);', '_ = cell;\n            _ = holder;')
 
 MUTANTS = M
 
@@ -358,4 +358,14 @@ EQUIVALENT = {
     'S24': 'an empty chunk changes no state of any walk: the loops run for the starts below the end of the symbols available, and the start that was undecided at the end of the previous chunk is undecided again at the same end (its match touches the end), so nothing is emitted or advanced; the guard is a shortcut.',
     'W17': 'the start of each end is added once (one entry per end of the first pass) and the ends come in increasing order of the query index, so the list of query positions is already sorted and without duplicates: the sort and the deduplication of it do nothing.',
     'W20': 'start + 0 * length is start.',
+    'V04': 'a container is checked for a suffix array that is a permutation of 0 .. n - 1 before any leaf is read (the navigation pack and the structure pass refuse a position that occurs twice, "it is not a permutation"): an entry equal to n at a rank of 1 or more repeats the entry n of rank 0, so it is refused there, and the test of the damaged entries (every byte of the section set to n and to 200: 285 refusals, 0 answers) passes on the mutant as well; the boundary of this second line of defence is never reached.',
+    'V13': 'the same as V04 for the long navigator (the same permutation check runs when the long navigator is made).',
+    'N54': 'the cast narrows the length of a longest common substring that is returned as a string, and the query is a span of at most 2^31 - 1 symbols, so the length is below 2^31: the mask is the identity.',
+    'N57': 'the check throws only when the walk has not consumed the chunk up to its end (an invariant of the walk that holds on every input); the two forms differ only where nextUnread and end differ by a multiple of 2^32, which would be a defect of the walk by a whole 2^32 symbols: no input reaches it.',
+    'N59': 'the strand layer works on a span of at most 2^31 - 1 symbols, so the forward coordinate queryLength - (queryPosition + length) is below 2^31 and the cast is the identity.',
+}
+
+# survivors that are NOT equivalent and that no cell of the package can kill, each with the reason (a verdict "survived", argued)
+ARGUED_SURVIVORS = {
+    'N44': 'the long navigator over a real index narrows the length of an edge: it wraps for an edge of at least 2^31 symbols, which needs a text with a repeat of at least 2^31 symbols and the suffix array, the LCP array and the child table of it as readers; the closed-form families of the Large category (a^n, (ab)^m, (a^k b)*) have short edges, and the long-edge navigator (a test double, cells at m = 2^31) is not the long navigator. The same narrowing in the generic walks (N01, N03, N05, N06) is killed there. A closed-form text with a long repeat as generated readers would kill it; it is not built here.',
 }

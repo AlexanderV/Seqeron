@@ -73,8 +73,9 @@ public class WideFarQuerySelfTests
         Assert.That(ends.Ends.Select(e => (e.Query, e.Length, e.Announced, e.Count, e.Sum, e.Min, e.Max)), Is.EqualTo(new[] { ((long)k, 5L, 1L, 1L, (Int128)0, 0L, 0L) }), "LCS second pass");
         foreach (MatchKind kind in new[] { MatchKind.MaximalExact, MatchKind.MaximalUnique, MatchKind.Anchors, MatchKind.LongestCommonSubstring })
         {
-            List<WideMatch> got = FarStream.Run(tree, kind, k, 3);
+            List<WideMatch> got = FarStream.Run(tree, kind, k, 3, out long consumed);
             Assert.That(WideRun.Diff(expected, got), Is.Null, $"stream {kind}");
+            Assert.That(consumed, Is.EqualTo(q.Length), $"stream {kind}: the count of the symbols consumed");
         }
     }
 }
@@ -82,7 +83,7 @@ public class WideFarQuerySelfTests
 /// <summary>The stream over the far query: chunks of the junk, then <c>abcab</c> as one chunk and the last symbol as another (so that a rescan at the end of the match reads the chunk before it).</summary>
 internal static class FarStream
 {
-    internal static List<WideMatch> Run(EsaSuffixTree tree, MatchKind kind, long junk, int chunk)
+    internal static List<WideMatch> Run(EsaSuffixTree tree, MatchKind kind, long junk, int chunk, out long consumed)
     {
         using MatchStream stream = MatchStream.Create(tree, kind, FarExpected.Min, MumUniqueness.Both);
         var sink = new ListSink([]);
@@ -92,6 +93,7 @@ internal static class FarStream
         stream.Feed("abcab".AsSpan(), ref sink);
         stream.Feed("x".AsSpan(), ref sink);
         stream.Finish(ref sink);
+        consumed = stream.Consumed;
         return sink.List;
     }
 }
@@ -166,7 +168,8 @@ public class WideFarQueryLargeTests
         foreach (MatchKind kind in new[] { MatchKind.MaximalExact, MatchKind.MaximalUnique, MatchKind.Anchors, MatchKind.LongestCommonSubstring })
         {
             long t = Environment.TickCount64;
-            List<WideMatch> got = FarStream.Run(tree, kind, K, 1 << 20);
+            List<WideMatch> got = FarStream.Run(tree, kind, K, 1 << 20, out long consumed);
+            Assert.That(consumed, Is.EqualTo(K + FarExpected.Tail.Length), $"{kind}: the count of the symbols consumed, above 2^31");
             TestContext.Out.WriteLine($"S33-REPORT definition=far-stream kind={kind} k={K} seconds={(Environment.TickCount64 - t) / 1000} matches={got.Count}");
             Assert.That(WideRun.Diff(FarExpected.Matches(K), got), Is.Null, $"{kind}");
         }

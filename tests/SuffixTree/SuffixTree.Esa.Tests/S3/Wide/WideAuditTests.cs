@@ -306,4 +306,29 @@ public class WideAuditTests
         ex = Assert.Throws<ArgumentNullException>(() => StrandSearch.FindMaximalExactMatches(null!, "ACGT".AsSpan(), 2, StrandMode.Both, StrandAlphabet.Dna, ref sink));
         Assert.That(ex!.ParamName, Is.EqualTo("tree"));
     }
+    [Test]
+    public void TheStrandMembers_TakeAQueryOfMoreThan32767Symbols_AndEqualTheS32Members()
+    {
+        var rng = new SplitMix64(0x5EED33UL);
+        string text = new([.. Enumerable.Range(0, 4000).Select(_ => "ACGT"[(int)(rng.Next() % 4)])]);
+        var q = new System.Text.StringBuilder();
+        while (q.Length < 40000)
+        {
+            int at = (int)(rng.Next() % 3500);
+            string piece = text.Substring(at, 60 + (int)(rng.Next() % 200));
+            q.Append(rng.Next() % 2 == 0 ? piece : StrandAlphabet.Dna.ReverseComplement(piece));
+            q.Append(new string([.. Enumerable.Range(0, 20).Select(_ => "ACGT"[(int)(rng.Next() % 4)])]));
+        }
+
+        string query = q.ToString();
+        using EsaSuffixTree tree = WideRun.Memory(text);
+        foreach (StrandMode mode in new[] { StrandMode.Forward, StrandMode.Reverse, StrandMode.Both })
+        {
+            IReadOnlyList<ProductMatch> wide = tree.FindMaximalExactMatchesToList(query.AsSpan(), 25, mode, StrandAlphabet.Dna);
+            IReadOnlyList<ProductMatch> s32 = tree.FindMaximalExactMatches(query, 25, mode, StrandAlphabet.Dna);
+            Assert.That(s32, Is.Not.Empty, $"{mode}: the case must have matches");
+            Assert.That(wide, Is.EqualTo(s32), $"{mode} MEM");
+            Assert.That(tree.FindMaximalUniqueMatchesToList(query.AsSpan(), 25, mode, StrandAlphabet.Dna, MumUniqueness.Both), Is.EqualTo(tree.FindMaximalUniqueMatches(query, 25, mode, StrandAlphabet.Dna, MumUniqueness.Both)), $"{mode} MUM");
+        }
+    }
 }
