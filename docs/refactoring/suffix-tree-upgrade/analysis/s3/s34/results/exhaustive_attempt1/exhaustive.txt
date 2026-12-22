@@ -1,0 +1,65 @@
+S34-REPORT definition=anchors-chunked stage=exhaustive backing=memory cases=2055552 queries=2055552 values=1977792 differences=0
+S34-REPORT definition=anchors-int stage=exhaustive backing=memory cases=685184 queries=685184 values=659264 differences=0
+S34-REPORT definition=anchors-wide stage=exhaustive backing=memory cases=685184 queries=685184 values=659264 differences=0
+Passed Anchors_EqualTheProductionAnchors_Exhaustive [9 s]
+S34-REPORT definition=chunk-1 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-1-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-10 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-10-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-100 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-100-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-1000 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-1000-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-11 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-11-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-12 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-12-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-13 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-13-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-14 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-14-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-15 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-15-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-16 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-16-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-17 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-17-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-2 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-2-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-23 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-23-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-3 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-3-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-4 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-4-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-4096 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-4096-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-5 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-5-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-6 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-6-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-64 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-64-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-7 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-7-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-8 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-8-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+S34-REPORT definition=chunk-9 stage=exhaustive backing=memory cases=20000 queries=20000 values=630229 differences=0
+S34-REPORT definition=chunk-9-reverse stage=exhaustive backing=memory cases=18724 queries=18724 values=444021 differences=0
+Passed ChunkedStream_EqualsOneCall_Exhaustive [3 s]
+S34-REPORT definition=fill stage=exhaustive backing=memory cases=165425 queries=165425 values=3392399 differences=0
+S34-REPORT definition=ms-long stage=exhaustive backing=memory cases=165425 queries=165425 values=3392399 differences=0
+S34-REPORT definition=ms-narrow stage=exhaustive backing=memory cases=165425 queries=165425 values=3392399 differences=0
+S34-REPORT definition=ms-public stage=exhaustive backing=memory cases=165425 queries=165425 values=3392399 differences=0
+S34-REPORT definition=twin stage=exhaustive backing=memory cases=165425 queries=165425 values=3392399 differences=0
+Passed Fill_EqualsOracle_Exhaustive [31 s]
+S34-REPORT definition=intervals stage=exhaustive backing=memory cases=1606279 queries=1606279 values=9689881 differences=0
+Passed Intervals_EqualThePatternSearch_Exhaustive [1 s]
+S34-REPORT definition=strands stage=exhaustive backing=memory-dna cases=300000 queries=300000 values=7147593 differences=0
+Passed TheStrandModes_EqualTheOracle_Exhaustive(False) [6 s]
+S34-REPORT definition=strands stage=exhaustive backing=memory-rna cases=300000 queries=300000 values=7006041 differences=0
+Passed TheStrandModes_EqualTheOracle_Exhaustive(True) [6 s]
+Test Run Successful.
+Total tests: 6
+Passed: 6
+Total time: 59.5122 Seconds

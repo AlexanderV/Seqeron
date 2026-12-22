@@ -20,7 +20,7 @@ public class MsLimitsTests
         Assert.That(limit, Is.LessThanOrEqualTo(10_000_000_000), "and is a figure of this machine's gate, not a placeholder");
         NotSupportedException e = Assert.Throws<NotSupportedException>(() => MsLimits.Ensure(limit + 1, hasPsi: true, hasRmq: false, wideForm: false, mapped: true))!;
         Assert.That(e.Message, Does.Contain((limit + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Contain(limit.ToString(System.Globalization.CultureInfo.InvariantCulture)), "it names the n and the limit");
-        Assert.That(e.Message, Does.Contain("RMQ").And.Contain("IncludeRmq"), "and the remedy");
+        Assert.That(e.Message, Does.Contain("RMQ").And.Contain("IncludeRmq").And.Contain("AddRmqSection"), "and the remedy: the option of the builder and the writer of the section for the container of a resumable build");
         Assert.DoesNotThrow(() => MsLimits.Ensure(limit, hasPsi: true, hasRmq: false, wideForm: false, mapped: true), "the stated n itself holds");
         Assert.DoesNotThrow(() => MsLimits.Ensure(limit * 3, hasPsi: true, hasRmq: true, wideForm: false, mapped: true), "the RMQ section carries the pyramid: no limit of the heap");
         Assert.DoesNotThrow(() => MsLimits.Ensure(limit * 3, hasPsi: true, hasRmq: false, wideForm: false, mapped: false), "an index in memory is not a container: A1 is the gate of the queries of a container");

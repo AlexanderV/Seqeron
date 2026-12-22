@@ -36,7 +36,7 @@ internal static class MsLimits
         if (!hasRmq && n > limit)
         {
             string bytes = wideForm ? "0.25" : "0.13";
-            throw new NotSupportedException($"Matching statistics over a container of {Number(n)} symbols without the RMQ section need a heap pyramid of the LCP array ({bytes} bytes per symbol) on top of the open container, which does not hold the gate of 320 MB of RssAnon above {Number(limit)} symbols (MatchingStatistics.MaxHeapPyramid{(wideForm ? "SymbolsWide" : "Symbols")}). Build the container with the RMQ section (EsaBuildOptions.IncludeRmq = true, which cannot be combined with Resume), or give a container that was built resumable its RMQ section afterwards (see the remedy documented on MatchingStatistics), or ask for a text of at most {Number(limit)} symbols.");
+            throw new NotSupportedException($"Matching statistics over a container of {Number(n)} symbols without the RMQ section need a heap pyramid of the LCP array ({bytes} bytes per symbol) on top of the open container, which does not hold the gate of 320 MB of RssAnon above {Number(limit)} symbols (MatchingStatistics.MaxHeapPyramid{(wideForm ? "SymbolsWide" : "Symbols")}). Build the container with the RMQ section (EsaBuildOptions.IncludeRmq = true, which cannot be combined with Resume), or give a container that was built resumable its RMQ section afterwards (EsaRmqWriter.AddRmqSection(path): it appends the section to the file in place, with no heap growth with n, in seconds per 10^8 symbols), or ask for a text of at most {Number(limit)} symbols.");
         }
     }
 }

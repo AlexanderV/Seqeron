@@ -1,0 +1,6 @@
+S34-REPORT definition=chain-far offset=7 starts=2147483657 consumed=2147483657 tail=MsEvent { QueryStart = 2147483657, Length = 0, Lo = 0, Hi = -1 } MsEvent { QueryStart = 2147483658, Length = 0, Lo = 0, Hi = -1 } MsEvent { QueryStart = 2147483659, Length = 0, Lo = 0, Hi = -1 } MsEvent { QueryStart = 2147483660, Length = 3, Lo = 3, Hi = 10 } MsEvent { QueryStart = 2147483661, Length = 2, Lo = 2, Hi = 10 } MsEvent { QueryStart = 2147483662, Length = 1, Lo = 1, Hi = 10 } MsEvent { QueryStart = 2147483663, Length = 0, Lo = 0, Hi = -1 }
+Passed TheFarStart_ChainOfA_QueryStartsAbove2e31 [3 s]
+Test Run Successful.
+Total tests: 1
+Passed: 1
+Total time: 4.9976 Seconds

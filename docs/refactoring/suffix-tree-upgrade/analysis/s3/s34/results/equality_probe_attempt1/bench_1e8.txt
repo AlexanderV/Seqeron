@@ -1,0 +1,45 @@
+S34-REPORT definition=1e8-container-random-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-random-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-random-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-random-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-text-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-text-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-text-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-text-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window1-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window1-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window1-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window1-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window10-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window10-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window10-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-container-window10-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-random-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-random-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-random-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-random-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-text-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-text-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-text-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-text-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window1-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window1-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window1-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window1-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window10-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window10-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window10-long-views-against-probe-locus-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=1e8-memory-window10-long-views-against-production-link-walk stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-container-random stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-container-text stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-container-window1 stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-container-window10 stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-memory-random stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-memory-text stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-memory-window1 stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+S34-REPORT definition=probe-A-against-B-1e8-memory-window10 stage=explicit backing=1e8 cases=1 queries=1 values=10000000 differences=0
+Passed Dna10m_Dna100m_MemoryAndContainer_EqualTheProductionWalk("dna_100m.txt","ref_dna_100000000.sesa") [7 m 54 s]
+Test Run Successful.
+Total tests: 1
+Passed: 1
+Total time: 7.9456 Minutes
