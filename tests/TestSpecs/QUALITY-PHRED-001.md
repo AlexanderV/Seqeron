@@ -197,3 +197,9 @@
 ## 7. Open Questions / Decisions
 
 1. `Auto` encoding detection is not exercised by these canonical methods (callers pass an explicit `Phred33`/`Phred64`); auto-detection is an out-of-scope existing method.
+
+---
+
+## 8. F72 addendum (2026-12-22)
+
+One `QualityEncoding` and one `FastqRecord` serve the IO layer. `QualityStringToPhred` / `CharToPhred` / `PhredToChar` / `PhredToQualityString` are strict aliases of `ParseQualityString` / `ToQualityString` (out-of-range throws `ArgumentOutOfRangeException`); the non-validating decoder is the named `DecodeQualityStringLenient` (used by `CalculateStatistics`). Tests: `QualityEncoding_FastqRecord_Unification_Tests` (every valid character / score of both encodings, boundaries, round trips, `ConvertEncoding` Phred preservation, Biopython 1.88 oracle literals, lenient decoder agreement with the strict one on valid strings). The assumption table above is unchanged.

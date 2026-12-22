@@ -291,3 +291,9 @@ Smoke tests for MCP bindings — no duplication with canonical tests.
 | 15 | ❌ Added | Parse_VeryLongSequence_HandledCorrectly | C1.2 |
 | 16 | ❌ Added | Parse_UnicodeInHeader_HandledGracefully | C1.3 |
 | 17 | 🔁 Removed | FilterByQuality_RemovesRecordsBelowThreshold | duplicate of M6.1 (covered by strengthened FiltersLowQuality) |
+
+---
+
+## F72 addendum (2026-12-22)
+
+`FastqRecord` and `QualityEncoding` are top-level types of `Seqeron.Genomics.IO`, shared with `QualityScoreAnalyzer` (no nested duplicates). `QualityScoreAnalyzer.ParseFastq` returns the parser's records (absent description is the empty string). Covered by `QualityEncoding_FastqRecord_Unification_Tests` (single type per name, parser/analyzer record exchange, parse -> write -> parse identity, Biopython 1.88 scores for Phred+33 and Phred+64 files).

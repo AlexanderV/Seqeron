@@ -103,7 +103,7 @@ are inclusive (≥). Encoding decoding is the contract of QUALITY-PHRED-001 [4].
 
 ### 5.2 Current Behavior
 
-Median for even-length input averages the two central order statistics. Standard deviation
+Decoding is deliberately tolerant (F72): both `CalculateStatistics` overloads decode with the named `QualityScoreAnalyzer.DecodeQualityStringLenient` (Q = ord(c) - offset, no range check), so arbitrary text never throws and the statistics stay finite; for out-of-alphabet characters they describe the offset arithmetic, not Phred qualities. Use `ParseQualityString` to validate input. Median for even-length input averages the two central order statistics. Standard deviation
 uses the population divisor (÷N). Q20/Q30 use inclusive `>=`. This unit performs no
 substring/pattern search, so the repository suffix tree is **not applicable**.
 

@@ -1065,7 +1065,7 @@ public class FileIoFuzzTests
             "+\n" +
             "!!!!!!!!\n";
 
-        List<FastqParser.FastqRecord> records = FastqParser.Parse(fastq).ToList();
+        List<FastqRecord> records = FastqParser.Parse(fastq).ToList();
 
         records.Should().HaveCount(2, "both well-formed records must be emitted");
 
@@ -1103,7 +1103,7 @@ public class FileIoFuzzTests
             "####\n";
         string path = WriteTempFastq(fastq);
 
-        List<FastqParser.FastqRecord> records = FastqParser.ParseFile(path).ToList();
+        List<FastqRecord> records = FastqParser.ParseFile(path).ToList();
 
         records.Should().HaveCount(2);
         records[0].Id.Should().Be("readA");
@@ -1218,10 +1218,10 @@ public class FileIoFuzzTests
         const string fastq = "@full\nACGT\n+\nIIII\n@truncated\nGGCC\n+";
         string path = WriteTempFastq(fastq);
 
-        var yielded = new List<FastqParser.FastqRecord>();
+        var yielded = new List<FastqRecord>();
         var act = () =>
         {
-            foreach (var r in FastqParser.ParseFile(path, FastqParser.QualityEncoding.Phred33))
+            foreach (var r in FastqParser.ParseFile(path, QualityEncoding.Phred33))
                 yielded.Add(r);
         };
 

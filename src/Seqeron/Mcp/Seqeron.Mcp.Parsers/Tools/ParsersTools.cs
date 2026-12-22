@@ -94,9 +94,9 @@ public class ParsersTools
 
         var qualityEncoding = encoding.ToLowerInvariant() switch
         {
-            "phred33" => FastqParser.QualityEncoding.Phred33,
-            "phred64" => FastqParser.QualityEncoding.Phred64,
-            "auto" => FastqParser.QualityEncoding.Auto,
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "auto" => QualityEncoding.Auto,
             _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
         };
 
@@ -124,9 +124,9 @@ public class ParsersTools
 
         var qualityEncoding = encoding.ToLowerInvariant() switch
         {
-            "phred33" => FastqParser.QualityEncoding.Phred33,
-            "phred64" => FastqParser.QualityEncoding.Phred64,
-            "auto" => FastqParser.QualityEncoding.Auto,
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "auto" => QualityEncoding.Auto,
             _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
         };
 
@@ -159,9 +159,9 @@ public class ParsersTools
 
         var qualityEncoding = encoding.ToLowerInvariant() switch
         {
-            "phred33" => FastqParser.QualityEncoding.Phred33,
-            "phred64" => FastqParser.QualityEncoding.Phred64,
-            "auto" => FastqParser.QualityEncoding.Auto,
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "auto" => QualityEncoding.Auto,
             _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
         };
 
@@ -195,7 +195,7 @@ public class ParsersTools
         var encoding = FastqParser.DetectEncoding(qualityString);
         return new FastqDetectEncodingResult(
             encoding.ToString(),
-            encoding == FastqParser.QualityEncoding.Phred33 ? 33 : 64);
+            encoding == QualityEncoding.Phred33 ? 33 : 64);
     }
 
     [McpServerTool(Name = "fastq_encode_quality", Title = "FASTQ — Encode Quality", ReadOnly = true)]
@@ -209,8 +209,8 @@ public class ParsersTools
 
         var qualityEncoding = encoding.ToLowerInvariant() switch
         {
-            "phred33" => FastqParser.QualityEncoding.Phred33,
-            "phred64" => FastqParser.QualityEncoding.Phred64,
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
             _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33' or 'phred64'", nameof(encoding))
         };
 
@@ -256,9 +256,9 @@ public class ParsersTools
 
         var qualityEncoding = encoding.ToLowerInvariant() switch
         {
-            "phred33" => FastqParser.QualityEncoding.Phred33,
-            "phred64" => FastqParser.QualityEncoding.Phred64,
-            "auto" => FastqParser.QualityEncoding.Auto,
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "auto" => QualityEncoding.Auto,
             _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
         };
 
@@ -302,9 +302,9 @@ public class ParsersTools
 
         var qualityEncoding = encoding.ToLowerInvariant() switch
         {
-            "phred33" => FastqParser.QualityEncoding.Phred33,
-            "phred64" => FastqParser.QualityEncoding.Phred64,
-            "auto" => FastqParser.QualityEncoding.Auto,
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "auto" => QualityEncoding.Auto,
             _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
         };
 
@@ -349,7 +349,7 @@ public class ParsersTools
         if (sequence.Length != qualityString.Length)
             throw new ArgumentException("Sequence and quality string must have the same length");
 
-        var record = new FastqParser.FastqRecord(
+        var record = new FastqRecord(
             id,
             description ?? "",
             sequence,
@@ -374,9 +374,9 @@ public class ParsersTools
 
         var qualityEncoding = encoding.ToLowerInvariant() switch
         {
-            "phred33" => FastqParser.QualityEncoding.Phred33,
-            "phred64" => FastqParser.QualityEncoding.Phred64,
-            "auto" => FastqParser.QualityEncoding.Auto,
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "auto" => QualityEncoding.Auto,
             _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
         };
 
