@@ -468,4 +468,54 @@ public class RnaSecondaryStructure_LoopEnergy_Tests
     {
         Assert.That(CalculateLoopEnergy("GAAC", 0, 3), Is.EqualTo(100.0));
     }
+
+    // LoopEvaluator (prepared sequence): bit-identical to CalculateLoopEnergy for every valid loop, same exceptions.
+    [TestCase(310.15)]
+    [TestCase(298.15)]
+    public void LoopEvaluator_EqualsCalculateLoopEnergy_OnEveryLoopOfRandomSequences(double temperature)
+    {
+        var rng = new Random(20261221);
+        for (int t = 0; t < 40; t++)
+        {
+            var c = new char[rng.Next(12, 40)];
+            for (int k = 0; k < c.Length; k++) c[k] = "ACGUacgutT"[rng.Next(rng.Next(3) == 0 ? 10 : 4)];
+            string seq = new(c);
+            var ev = new LoopEvaluator(seq, temperature);
+            Assert.That(ev.Length, Is.EqualTo(seq.Length));
+            for (int i = 0; i < seq.Length; i++)
+                for (int j = i + 1; j < seq.Length; j++)
+                {
+                    if (!CanPair(seq[i], seq[j])) continue;
+                    Assert.That(BitConverter.DoubleToInt64Bits(ev.Energy(i, j)),
+                        Is.EqualTo(BitConverter.DoubleToInt64Bits(CalculateLoopEnergy(seq, i, j, temperature: temperature))), seq);
+                    for (int p = i + 1; p < j; p++)
+                        for (int q = p + 1; q < j; q++)
+                        {
+                            if (!CanPair(seq[p], seq[q])) continue;
+                            Assert.That(BitConverter.DoubleToInt64Bits(ev.Energy(i, j, p, q)),
+                                Is.EqualTo(BitConverter.DoubleToInt64Bits(CalculateLoopEnergy(seq, i, j, p, q, temperature))), $"{seq} {i},{j},{p},{q}");
+                        }
+                }
+        }
+    }
+
+    [Test]
+    public void LoopEvaluator_InvalidArguments_ThrowLikeCalculateLoopEnergy()
+    {
+        const string seq = "GGGGAAAACCCC";
+        var ev = new LoopEvaluator(seq);
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => _ = new LoopEvaluator(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new LoopEvaluator(seq, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ev.Energy(-1, 5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ev.Energy(0, 12));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ev.Energy(0, 11, 1, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ev.Energy(0, 11, 0, 5));
+            var e1 = Assert.Throws<ArgumentException>(() => ev.Energy(0, 3));
+            var e2 = Assert.Throws<ArgumentException>(() => ev.Energy(0, 11, 1, 5));
+            Assert.That(e1!.ParamName, Is.EqualTo("rnaSequence"));
+            Assert.That(e2!.ParamName, Is.EqualTo("rnaSequence"));
+        });
+    }
 }
