@@ -178,6 +178,9 @@ internal sealed record LongEdgeCase(string Name, char Lead, long ACount, char Ta
         // y b a^m d: the second half of the text
         yield return new LongEdgeCase("y-b-a^m-d", 'y', m, 'd', m + 1,
             [new WideMatch(m + 3, 0, m + 3), new WideMatch(1, 1, m + 1)], [new WideMatch(m + 3, 0, m + 3)], [new WideMatch(m + 3, 0, m + 3)], [new WideMatch(m + 3, 0, m + 3)], m + 3, 0, m + 3);
+        // x b a^m d: the start 0 stops at the d (the text has c), the start 1 goes on through the other child of the long edge: the rescan after the link skips the whole long edge and the depth that it carries is used by every later start
+        yield return new LongEdgeCase("x-b-a^m-d", 'x', m, 'd', m + 1,
+            [new WideMatch(0, 0, m + 2), new WideMatch(m + 4, 1, m + 2)], [new WideMatch(0, 0, m + 2), new WideMatch(m + 4, 1, m + 2)], [new WideMatch(0, 0, m + 2), new WideMatch(m + 4, 1, m + 2)], [new WideMatch(0, 0, m + 2)], m + 2, 0, 0);
         // b a^m c: starts at the long edge itself (the locus is below it)
         yield return new LongEdgeCase("b-a^m-c", '\0', m, 'c', m + 1,
             [new WideMatch(1, 0, m + 2), new WideMatch(m + 4, 0, m + 1)], [new WideMatch(1, 0, m + 2)], [new WideMatch(1, 0, m + 2)], [new WideMatch(1, 0, m + 2)], m + 2, 0, 1);

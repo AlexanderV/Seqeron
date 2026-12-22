@@ -343,5 +343,19 @@ MUTANTS = M
 
 # the equivalent mutants and the argument of each (a mutant that survives every stage and is listed here is "equivalent-survived"; one that is not listed is a survivor)
 EQUIVALENT = {
-    'M01': 'not a mutant of the live path: with count 1 it is M02-like; see the table',
+    'O06': 'TryGetChild of both navigators returns true only with a child that it built from a found interval (MakeChild over [a, b], so Lb >= 0) and returns the null node with false otherwise: when the first operand of the guard is true the second is false, so the test of the null node never decides.',
+    'N02': 'the cast narrows the length of an edge that was entered one symbol ago and is left after that one symbol (edgeOffset 1 >= length): the length is 1 (or 0), so the cast is the identity at this site; the site where an edge of any length is left (N01) is the one that carries the depth.',
+    'M28': 'the exemption of the start of the text is redundant: for r = 0 the navigator reads TextAt(-1) = -1, which is never equal to the symbol before the start (it is >= 0 whenever the test is reached), so the comparison is false for r = 0 with or without the exemption.',
+    'U11': 'the same as M28 for the MUM candidate: for r = 0 the test TextAt(r - 1) != left reads -1 against a symbol >= 0 and is true, as the exemption r == 0 says.',
+    'K10': 'every right end is shifted by one, the comparisons of the sweep are between right ends only, and the initial rightmost end -1 is compared with the first candidate only, whose right end is >= 0 (a length of at least 1 at a position of at least 0) with or without the shift: the verdicts are the same.',
+    'A07': 'at the end of the query the run in progress is emitted when its peak length reaches the minimum and the peak node is set: the node is set exactly when a length of at least the minimum has been seen (the same assignment), and both are reset together when a run ends, so (peakLen >= min) and (peak node set) are the same truth value and the connective does not matter.',
+    'V01': 'the narrow navigator is asked for the symbol at the position n (the text length) by no caller: the leaf test reads r - 1 with r < n, the stream reads inside a match that lies inside the text; the bound of that branch is never reached.',
+    'V02': 'the only node whose interval starts at the rank 0 (the empty suffix) is the root, and no walk enumerates the leaves below the root: a match has at least one symbol, so the locus is below the root (the minimum length is >= 1, the anchors, the unique matches and the longest common substring need a length >= 1).',
+    'V06': 'the second parameter of EsaNavigator.FindAnyLeafPosition (depthFromRoot) is not read by the method: the root answers with SA[1], every other node with its stored position.',
+    'V11': 'the same as V02 for the long navigator: the root is never a locus of a counted match.',
+    'V14': 'the same as V02: the branch of the root is never taken (every caller passes the locus of a match of at least one symbol, so a node below the root).',
+    'Q01': 'the expression (int)index + 0 == 0 ? 0 : (int)index is the identity on the index.',
+    'S24': 'an empty chunk changes no state of any walk: the loops run for the starts below the end of the symbols available, and the start that was undecided at the end of the previous chunk is undecided again at the same end (its match touches the end), so nothing is emitted or advanced; the guard is a shortcut.',
+    'W17': 'the start of each end is added once (one entry per end of the first pass) and the ends come in increasing order of the query index, so the list of query positions is already sorted and without duplicates: the sort and the deduplication of it do nothing.',
+    'W20': 'start + 0 * length is start.',
 }
