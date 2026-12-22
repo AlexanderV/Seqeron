@@ -14,6 +14,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92"
   },
   {
+    "tool": "abyss_filter_graph",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssFilterGraph",
+    "docPath": "docs/mcp/tools/alignment/abyss_filter_graph.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFilterGraph.cs#L40"
+  },
+  {
     "tool": "abyss_fixmate",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssFixMate",
@@ -21,11 +28,39 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFixMate.cs#L129"
   },
   {
+    "tool": "abyss_merge_paths",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssMergePaths",
+    "docPath": "docs/mcp/tools/alignment/abyss_merge_paths.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L36"
+  },
+  {
+    "tool": "abyss_path_consensus",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssPathConsensus",
+    "docPath": "docs/mcp/tools/alignment/abyss_path_consensus.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathConsensus.cs#L34"
+  },
+  {
     "tool": "abyss_path_overlap",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssPathOverlap",
     "docPath": "docs/mcp/tools/alignment/abyss_path_overlap.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathOverlap.cs#L48"
+  },
+  {
+    "tool": "abyss_pop_bubbles",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssPopBubbles",
+    "docPath": "docs/mcp/tools/alignment/abyss_pop_bubbles.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPopBubbles.cs#L39"
+  },
+  {
+    "tool": "abyss_scaffold",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssScaffold",
+    "docPath": "docs/mcp/tools/alignment/abyss_scaffold.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L46"
   },
   {
     "tool": "align_read",

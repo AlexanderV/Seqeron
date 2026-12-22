@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_merge_paths",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssMergePaths",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L36",
+  "description": "ABySS 2.3.7 MergePaths (x-4.path1 -> x-4.path2): merges overlapping contig paths by the path overlap graph (--no-greedy) or by greedy extension (--greedy), removes tandem-repeat and subsumed paths; output file, standard output, statistics line and -g dot graph equal the real binary on 1000 generated LEN / PATH sets and on 80 abyss-pe libraries.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "lengths": {
+        "type": "string",
+        "description": "LEN file text: name length ... per line (the .fai of the contigs)."
+      },
+      "paths": {
+        "type": "string",
+        "description": "PATH file text: one seed TAB node node ... line per path."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-s minimum length of a seed contig in bp. (default: 0)"
+      },
+      "genomeSize": {
+        "type": "integer",
+        "description": "-G expected genome size (NG50 / LG50 columns). (default: 0)"
+      },
+      "greedy": {
+        "type": "boolean",
+        "description": "--greedy (default --no-greedy). (default: false)"
+      },
+      "writeGraph": {
+        "type": "boolean",
+        "description": "-g: also return the path overlap graph in dot format (forces --no-greedy). (default: false)"
+      }
+    },
+    "required": [
+      "lengths",
+      "paths",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "description": "Merged paths {id, path} (sorted by path)."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "Ignored N paths whose seeds are shorter than S bp. for seedLength > 0."
+      },
+      "stats": {
+        "type": "string",
+        "description": "The contiguity statistics (header and row) of standard error."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The -g dot graph (empty unless requested)."
+      }
+    },
+    "required": [
+      "paths",
+      "stdout",
+      "stats",
+      "graph"
+    ]
+  }
+}

@@ -967,6 +967,118 @@ public class AlignmentTools
         return new AbyssPathOverlapResultDto(r.Paths.Select(p => new AbyssPathDto(p.Id, p.Path)).ToArray(), r.RepeatContigs.ToArray(), r.OverlapRounds, r.GraphAdj);
     }
 
+    [McpServerTool(Name = "abyss_merge_paths", Title = "Assembly — ABySS MergePaths (Merge Contig Paths)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 MergePaths (the x-4.path1 -> x-4.path2 step of abyss-pe: cat x-3.fa.fai x-4.fa.fai | MergePaths -k K -s S -o x-4.path2 - x-4.path1): merges overlapping contig paths. lengths = the LEN file (one 'name length ...' line per contig, e.g. the two .fai files; lengths in bases, a contig measures length - k + 1 k-mers); paths = the PATH file ('seed TAB name+ name- nN ...', a seed shorter than seedLength bp is dropped). greedy = false (--no-greedy, default): path overlap graph (an edge when two paths align at a pivot contig, missing edges added at forks, transitive and small-overlap edges removed), its unambiguous paths are merged by path alignment that fills N gaps with contigs; greedy = true (--greedy): every path is extended by merging the paths of its contigs until no more can be merged; then tandem-repeat paths are removed and subsumed paths dropped. Output: paths (new names = one past the largest numeric contig name, sorted by path), stdout ('Ignored N paths whose seeds are shorter than S bp.' for seedLength > 0), stats (the contiguity line of standard error, with genomeSize the LG50 / NG50 columns), graph (writeGraph = -g, the dot graph; implies --no-greedy). Compared with the real MergePaths 2.3.7 on 1000 generated LEN / PATH sets (500 greedy, 500 no-greedy, 181 with the graph file, 494 with -s, 520 with -G): output file, stdout, statistics and dot graph byte for byte (R23a, F2140-F2142). The real binary aborts on invalid input (unknown id, ambiguous path end, pivot repeated in a path): ArgumentException / InvalidOperationException here.")]
+    public static AbyssMergePathsResultDto AbyssMergePaths(
+        [Description("LEN file text: 'name length ...' per line (the .fai of the contigs).")] string lengths,
+        [Description("PATH file text: one 'seed TAB node node ...' line per path (nodes name+, name-, nN).")] string paths,
+        [Description("-k k-mer size.")] int k,
+        [Description("-s minimum length of a seed contig in bp (default 0).")] int seedLength = 0,
+        [Description("-G expected genome size for the NG50 statistics (default 0).")] long genomeSize = 0,
+        [Description("--greedy (default false: --no-greedy).")] bool greedy = false,
+        [Description("-g: also return the path overlap graph in dot format (forces --no-greedy).")] bool writeGraph = false)
+    {
+        if (lengths is null) throw new ArgumentException("lengths cannot be null", nameof(lengths));
+        if (paths is null) throw new ArgumentException("paths cannot be null", nameof(paths));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssMergePaths(lengths, paths,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssMergePathsOptions(k, seedLength, genomeSize, greedy, writeGraph));
+        return new AbyssMergePathsResultDto(r.Paths.Select(p => new AbyssPathDto(p.Id, p.Path)).ToArray(), r.Stdout, r.Stats, r.GraphDot);
+    }
+
+    [McpServerTool(Name = "abyss_path_consensus", Title = "Assembly — ABySS PathConsensus (Fill Path Gaps With Consensus)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 PathConsensus: fills the gaps 'A+ nN B+' of contig paths. For every gap a constrained search of the contig adjacency graph (ADJ) finds the paths from A to B whose length is at most n + distanceError; no path = no change, more than branches paths = too many (not resolved), one path = filled, 2 or more = the sequences between the common prefix and suffix are aligned (global Needleman-Wunsch, match +5, mismatch -4, gap open -12, extend -4, IUPAC-aware) and, when the identity is at least identity and the lengths agree, replaced by a new consensus contig (named one past the numeric id of the last path, written to the consensus FASTA with its length, coverage and the aligned paths; with more than two paths the progressive alignment counts 0 matches, so they only resolve with identity 0). Output: outPath (-o: names of contigs seen in a consensus and used nowhere else, then the paths with the resolved gaps), consensusFasta (-s), stderr (warnings and the six counters Ambiguous paths / Merged / No paths / Too many paths / Too complex / Dissimilar), graph (writeGraph = -g: the ADJ graph with the new contigs). Compared with the real PathConsensus 2.3.7 on 700 generated sequence-consistent graphs (flanks, 1-5 alternative middles, indels, mismatching overlaps) and on 80 abyss-pe libraries stage by stage: every output byte for byte (R23a, F2143). Invalid input aborts the real binary (unknown id): ArgumentException here.")]
+    public static AbyssPathConsensusResultDto AbyssPathConsensus(
+        [Description("Contigs in FASTA format, in the order of the vertex lines of adj.")] string fasta,
+        [Description("Contig adjacency graph in ADJ format.")] string adj,
+        [Description("Path file text: 'id TAB node node ...' per path; a gap is an nN node between two contigs.")] string paths,
+        [Description("-k k-mer size.")] int k,
+        [Description("-d acceptable error of a distance estimate (default 6).")] int distanceError = 6,
+        [Description("-a maximum number of sequences to align (default 4).")] int branches = 4,
+        [Description("-p minimum identity (default 0.9).")] float identity = 0.9f,
+        [Description("-g: also return the graph with the consensus contigs added (ADJ).")] bool writeGraph = false)
+    {
+        if (fasta is null) throw new ArgumentException("fasta cannot be null", nameof(fasta));
+        if (adj is null) throw new ArgumentException("adj cannot be null", nameof(adj));
+        if (paths is null) throw new ArgumentException("paths cannot be null", nameof(paths));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPathConsensus(fasta, adj, paths,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPathConsensusOptions(k, distanceError, branches, identity, writeGraph));
+        return new AbyssPathConsensusResultDto(r.OutPath, r.ConsensusFasta, r.Stderr, r.GraphAdj);
+    }
+
+    [McpServerTool(Name = "abyss_pop_bubbles", Title = "Assembly — ABySS PopBubbles (Pop Simple Bubbles)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 PopBubbles (the x-2.path / x-3.adj step of abyss-pe): finds the simple bubbles of a contig adjacency graph (ADJ; a vertex whose out edges lead through single-contig, single-in / out branches to one tail) and pops them: a bubble with at most maxBranches branches, every branch shorter than bubbleLength bp and a global alignment identity of the trimmed branch sequences of at least identity (0 = pop without aligning) keeps the branch of highest coverage and lists the others as popped. minCoverage removes contigs with a lower mean k-mer coverage first; scaffold adds an edge over each bubble that is not popped (distance = the longest branch) and lists its branches as popped; bubbleGraph writes the bubbles as a dot graph. Output stdout = the popped contig names (sorted by contig index) or the bubble graph; with writeGraph the popped contigs are removed from the graph, the unambiguous paths are assembled (strandSpecific = assemble_stranded; with scaffold the paths carry the gap sizes) and listed after the names, and graph is the updated ADJ graph. Counters as the verbose line prints them. Verified against the real PopBubbles 2.3.7 on 800 generated graphs (stdout, -g graph and the summary line equal) and on 80 abyss-pe libraries (R23a, F2144); the 4 of 36 libraries of the R19e corpus whose unitigs differ from the ABYSS output differ because of abyss-filtergraph shim removal (abyss_filter_graph), not because of PopBubbles (x-2.path is empty in all 80 libraries).")]
+    public static AbyssPopBubblesResultDto AbyssPopBubbles(
+        [Description("Contigs in FASTA format (only read when identity > 0).")] string fasta,
+        [Description("Contig adjacency graph in ADJ format.")] string adj,
+        [Description("-k k-mer size.")] int k,
+        [Description("-a maximum number of branches of a popped bubble (default 2).")] int maxBranches = 2,
+        [Description("-b pop bubbles whose branches are shorter than this many bp (default 10000).")] int bubbleLength = 10000,
+        [Description("-p minimum identity (default 0.9; 0 pops without aligning).")] float identity = 0.9f,
+        [Description("-c remove contigs with a mean k-mer coverage below this (default 0).")] float minCoverage = 0f,
+        [Description("--scaffold: scaffold over the bubbles that are not popped.")] bool scaffold = false,
+        [Description("--SS: assemble only forward vertices when writing the graph.")] bool strandSpecific = false,
+        [Description("-g: remove the popped contigs, assemble paths and return the updated graph.")] bool writeGraph = false,
+        [Description("--bubble-graph: output a dot graph of the bubbles instead of the popped names.")] bool bubbleGraph = false)
+    {
+        if (fasta is null) throw new ArgumentException("fasta cannot be null", nameof(fasta));
+        if (adj is null) throw new ArgumentException("adj cannot be null", nameof(adj));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPopBubbles(fasta, adj,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssPopBubblesOptions(k, maxBranches, bubbleLength, identity, minCoverage, scaffold, strandSpecific, writeGraph, bubbleGraph));
+        var b = r.Bubbles;
+        return new AbyssPopBubblesResultDto(r.Stdout, r.Popped.ToArray(), b.Bubbles, b.Popped, b.Scaffolds, b.Complex, b.TooLong, b.TooMany, b.Dissimilar, r.GraphAdj);
+    }
+
+    [McpServerTool(Name = "abyss_scaffold", Title = "Assembly — ABySS abyss-scaffold (Branching Distance-Estimate Graph)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 abyss-scaffold: scaffolds contigs on the distance-estimate graph. inputs = the graph files in command-line order: the first defines the contigs (a .fai 'name length ...' or an ADJ file), the others add edges (DistanceEst .dist files 'id v+,d,n,sd ... ; ...' or dot files '\"a+\" -> \"b+\" [d=.. e=.. n=..]'); missing complementary edges are added and edges whose overlap exceeds a contig are removed (warning). For the given minPairs (-n) and seedLength (-s): contigs shorter than s and edges with fewer than n pairs are removed, two-cycles, repeats (a vertex whose transitive edge neighbours are unrelated), tips, transitive edges (complex = every edge with an alternative path, --complex), bubbles (replaced by an edge of the longest branch length) and weak edges (fewer pairs than both neighbouring edges) are resolved, edges longer than maxGap are dropped, and the unambiguous paths (strandSpecific = --SS) are the scaffolds, written with a gap node max(d, minGap) + k - 1 N between contigs (none for an exact overlap). minPairsEnd / minPairsStep (-n A-B:S) and seedLengthEnd (-s A-B) search the parameters that maximise the scaffold N50 (grid, or lineSearch = --line) and print every evaluated row. Result: paths, stderr (warning, contiguity table, search summary), the n / s used and graph (writeGraph = -g, the dot graph). Compared with the real abyss-scaffold 2.3.7 on 700 generated branching graphs (forks, repeats, bubbles, tips, transitive edges, two-cycles, invalid and missing complementary edges; 245 --complex, 104 --SS, 223 -n ranges, 142 -s ranges, 220 --line, 133 dot inputs) and on 80 abyss-pe libraries: paths, standard error and graph byte for byte (R23a, F2145).")]
+    public static AbyssScaffoldResultDto AbyssScaffold(
+        [Description("Graph files in command-line order: the contigs (.fai or ADJ), then distance-estimate files (.dist or dot).")] string[] inputs,
+        [Description("-k k-mer size.")] int k,
+        [Description("-n minimum number of pairs (or the start of -n A-B:S; default 0).")] int minPairs = 0,
+        [Description("-n A-B:S: the end B (default: no range).")] int? minPairsEnd = null,
+        [Description("-n A-B:S: the step S (default 1).")] int minPairsStep = 1,
+        [Description("-s minimum contig length (or the start of -s A-B; default 1000).")] int seedLength = 1000,
+        [Description("-s A-B: the end B (default: no range).")] int? seedLengthEnd = null,
+        [Description("--line: line search instead of the default grid search.")] bool lineSearch = false,
+        [Description("-G expected genome size for NG50 / LG50 (default 0).")] long genomeSize = 0,
+        [Description("--min-gap minimum scaffold gap length to output (default 50).")] int minGap = 50,
+        [Description("--max-gap maximum scaffold gap length (default -1: none).")] int maxGap = -1,
+        [Description("--complex: remove complex transitive edges.")] bool complex = false,
+        [Description("--SS: expect contigs to be oriented correctly.")] bool strandSpecific = false,
+        [Description("-g: also return the final graph in dot format.")] bool writeGraph = false)
+    {
+        if (inputs is null) throw new ArgumentException("inputs cannot be null", nameof(inputs));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssScaffold(inputs,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssScaffoldOptions(k, minPairs, minPairsEnd ?? -1, minPairsStep, seedLength, seedLengthEnd ?? -1, lineSearch, genomeSize, minGap, maxGap, complex, strandSpecific, writeGraph));
+        return new AbyssScaffoldResultDto(r.Paths.Select(p => new AbyssPathDto(p.Id, p.Path)).ToArray(), r.Stderr, r.BestPairs, r.BestSeedLength, r.GraphDot);
+    }
+
+    [McpServerTool(Name = "abyss_filter_graph", Title = "Assembly — ABySS abyss-filtergraph (Remove Shims, Tips, Short Contigs)", ReadOnly = true)]
+    [Description("ABySS 2.3.7 abyss-filtergraph (the x-1-rr -> x-2 step of abyss-pe): removes contigs from a contig adjacency graph (ADJ). Order: the contigs listed in removeList; shims (shim = true, default): contigs with in and out edges (smaller degree at most shimMaxDegree, default 1) that add no sequence because the longest in overlap + length + longest out overlap is at most -minOverlap (default 10), each replaced by the edges (u, w) of distance d(u,v) + length + d(v,w) (iterated, lowest degree product / length first); islands shorter than islandLength; tips shorter than tipLength (repeated); contigs shorter than minLength or longer than maxLength; contigs with mean k-mer coverage below minCoverage or at least maxCoverage (the binary also clears already removed or ignored vertices for -C); contigs named in a path of ignorePaths are never removed (except by -C). With fasta, edges whose overlapping sequences disagree are removed. graph = the filtered ADJ graph (written before assembling); with assemble the unambiguous paths (strandSpecific = --SS) are returned in stdout. Compared with the real abyss-filtergraph 2.3.7 on 700 generated graphs (546 change the graph; 311 with FASTA; 281 with --shim-max-degree; 166 with -i; 132 with -r; 274 with paths) and on 80 abyss-pe libraries: graph and standard output byte for byte (R23a, F2146). The 4 of 36 libraries of the R19e corpus whose final unitigs differ from the ABYSS output are explained by this tool.")]
+    public static AbyssFilterGraphResultDto AbyssFilterGraph(
+        [Description("Contig adjacency graph in ADJ format.")] string adj,
+        [Description("-k k-mer size.")] int k,
+        [Description("-c remove contigs with a mean k-mer coverage below this (default 0).")] float minCoverage = 0f,
+        [Description("-C remove contigs with a mean k-mer coverage of at least this (default 0).")] float maxCoverage = 0f,
+        [Description("-l remove contigs shorter than this (default 0).")] int minLength = 0,
+        [Description("-L remove contigs longer than this (default 0).")] int maxLength = 0,
+        [Description("-m minimum overlap allowed after a shim is removed (default 10).")] int minOverlap = 10,
+        [Description("-T remove islands shorter than this (default 0).")] int islandLength = 0,
+        [Description("-t remove tips shorter than this (default 0).")] int tipLength = 0,
+        [Description("--shim / --no-shim (default true).")] bool shim = true,
+        [Description("--shim-max-degree (default 1).")] int shimMaxDegree = 1,
+        [Description("--assemble: assemble the unambiguous paths.")] bool assemble = false,
+        [Description("--SS: assemble only forward vertices.")] bool strandSpecific = false,
+        [Description("-i: path file text; the contigs of its paths are not removed.")] string? ignorePaths = null,
+        [Description("-r: names (whitespace separated) of contigs to remove first.")] string? removeList = null,
+        [Description("Contigs in FASTA format: remove the edges whose overlap disagrees with the sequences.")] string? fasta = null)
+    {
+        if (adj is null) throw new ArgumentException("adj cannot be null", nameof(adj));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssFilterGraph(adj,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.AbyssFilterGraphOptions(k, minCoverage, maxCoverage, minLength, maxLength, minOverlap, islandLength, tipLength, shim, shimMaxDegree, assemble, strandSpecific),
+            string.IsNullOrEmpty(ignorePaths) ? null : ignorePaths, string.IsNullOrEmpty(removeList) ? null : removeList, string.IsNullOrEmpty(fasta) ? null : fasta);
+        return new AbyssFilterGraphResultDto(r.GraphAdj, r.Stdout);
+    }
+
     [McpServerTool(Name = "abyss_fixmate", Title = "Assembly — ABySS abyss-fixmate (Fragment-Size Histogram)", ReadOnly = true)]
     [Description("ABySS 2.3.7 abyss-fixmate: pairs the SAM alignments of a read library by read name (names ending /1 /2 /3 are stripped and set the read-1 / read-2 flags), sets the mate fields (proper-pair, mate-unmapped, mate-reverse flags, mate contig and position, fragment size isize extrapolated through the CIGAR clipping), gives both reads of a pair on different contigs the smaller mapping quality, counts mateless / unaligned / singleton / FR / RF / FF / different-contig pairs and builds the fragment-size histogram (isize of the forward read of every same-contig opposite-strand pair) that abyss_distance_est reads. Output = stdout of the binary (header and different-contig pairs, or every pair plus the mateless alignments with all); same = the -s file (properly paired records); coverage = the -c wiggle file. Verified against the real binary on 240 runs of 60 generated SAM files (R19f). Sequence and quality are written as *. error is set where the binary exits with status 1 (all reads mateless; forward-forward majority).")]
     public static AbyssFixMateResultDto AbyssFixMate(
@@ -1458,7 +1570,7 @@ public class AlignmentTools
         [Description("cbr.max_length_difference (default 5): maximal spread of the path lengths to an exit.")] int cbrMaxLengthDifference = 5,
         [Description("Run BayesHammer read error correction (SPAdes spades-hammer, correct_reads_bayes_hammer) before the assembly. Default null = as spades.py: on when qualities are given (FASTQ input; spades.py runs hammer unless --only-assembler and only accepts FASTQ then), off without qualities (FASTA input = the spades-core stage, spades.py --only-assembler). false = --only-assembler. In real spades.py runs (3.15.5, 52 rows, 2-3 libraries) hammer changes the assembly graph in 40 rows. Reads without a solid k-mer or shorter than 21 are dropped.")] bool? bayesHammer = null,
         [Description("Phred quality strings, one per read (bayesHammer only; omitted = constant quality 40).")] string?[]? qualities = null,
-        [Description("Phred offset of the quality strings (bayesHammer only; 33 or 64; omitted = determined from the first reads as hammer does).")] int? qualityOffset = null,
+        [Description("Phred offset of the quality strings (bayesHammer only; spades.py --phred-offset, any value 0..255 as hammer's input_qvoffset - 33 and 64 are the documented ones, 40 was verified on 100 real rows; omitted = determined from the first reads as hammer does).")] int? qualityOffset = null,
         [Description("Paired-end library over the reads (SPAdes --pe1-1/--pe1-2, library insert size): the reads are consecutive mates (read 2i, read 2i + 1) unless pairedReadIndices is given. Omitted = no paired library: the SPAdes GapClosing stage skips itself. Must be > 0. With bayesHammer the mates are corrected by BayesHammer and the corrected pairs (mates whose partner was dropped become single reads) are assembled; pairedReadIndices must then not use a read twice.")] double? pairedInsertSize = null,
         [Description("Library insert size deviation (>= 0, default 0); not used by the gap closer.")] double pairedInsertSizeDeviation = 0.0,
         [Description("Library orientation: fr (default, second mate reverse-complemented), rf, ff or rr (io::LibraryOrientation).")] string pairedOrientation = "fr",
@@ -1713,7 +1825,7 @@ public class AlignmentTools
         [Description("de.rounding_threshold (default 0 = no rounding).")] double roundingThreshold = 0.0,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1801,7 +1913,7 @@ public class AlignmentTools
         [Description("ade.min_peak_points (default 3): a scaffolding cluster needs more points than this.")] int smoothingMinPeakPoints = 3,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1907,7 +2019,11 @@ public class AlignmentTools
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
         [Description("spades.py --disable-rr (rr_enable false): no pair info / distance estimation / path extension; the contigs are before_rr.fasta (the canonical simplified graph edges, one single-edge path each) and there are no scaffolds.")] bool disableRepeatResolution = false,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null,
+        [Description("pe_params.info use_coordinated_coverage (default false in every shipped config): appends the coordinated-coverage extender of library 0 (CoverageAwareIdealInfoProvider + IdealBasedExtensionChooser joined with the CoordinatedCoverageExtensionChooser) after all other extenders: a path longer than coordinatedCoverageMinPathLength with coverage above 10 leaves a repeat component of short edges through the single long coverage-compatible edge. Real spades 3.15.5 changes the output on 59 of 220 generated rows (repeat between flanks of different coverage).")] bool useCoordinatedCoverage = false,
+        [Description("coordinated_coverage.max_edge_length_repeat (default 300).")] int coordinatedCoverageMaxEdgeLength = 300,
+        [Description("coordinated_coverage.delta (default 0.5).")] double coordinatedCoverageDelta = 0.5,
+        [Description("coordinated_coverage.min_path_len (default 1000).")] int coordinatedCoverageMinPathLength = 1000)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1949,6 +2065,10 @@ public class AlignmentTools
             UniformityFractionThreshold = uniformityFractionThreshold,
             RelativeWeightCutoff = relativeWeightCutoff,
             GraphConnectivityMaxEdges = graphConnectivityMaxEdges,
+            UseCoordinatedCoverage = useCoordinatedCoverage,
+            CoordinatedCoverageMaxEdgeLength = coordinatedCoverageMaxEdgeLength,
+            CoordinatedCoverageDelta = coordinatedCoverageDelta,
+            CoordinatedCoverageMinPathLength = coordinatedCoverageMinPathLength,
         };
         global::Seqeron.Genomics.Alignment.SpadesPathExtendResult r;
         try
@@ -1961,6 +2081,8 @@ public class AlignmentTools
                 {
                     SingleThreshold = singleThreshold == 0.1 ? preset.SingleThreshold : singleThreshold,
                     WeightThreshold = weightThreshold == 0.5 ? preset.WeightThreshold : weightThreshold,
+                    OldScaffoldingMode = preset.OldScaffoldingMode,       // mda_mode.info scaffolding_mode old
+                    UnevenDepth = preset.UnevenDepth,                     // config.info uneven_depth (mode mda)
                 };
             }
 
@@ -1995,7 +2117,7 @@ public class AlignmentTools
         [Description("Quality strings of leftReads.")] string?[]? leftQualities = null,
         [Description("Right mates of a paired library.")] string[]? rightReads = null,
         [Description("Quality strings of rightReads.")] string?[]? rightQualities = null,
-        [Description("input_qvoffset: 33 or 64; omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error).")] int? qualityOffset = null,
+        [Description("input_qvoffset (spades.py --phred-offset: 33 and 64 are the documented values, any 0..255 is accepted; 40 verified on 100 real rows); omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error).")] int? qualityOffset = null,
         [Description("input_trim_quality (default 4).")] int trimQuality = 4,
         [Description("count_filter_singletons (default false; spades.py sets it for --meta/--large-genome).")] bool filterSingletons = false,
         [Description("bayes_singleton_threshold (default 0.995).")] double singletonThreshold = 0.995,
