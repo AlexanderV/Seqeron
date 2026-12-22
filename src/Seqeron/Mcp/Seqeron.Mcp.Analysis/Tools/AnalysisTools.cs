@@ -1720,18 +1720,34 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_promoter_elements_by_matrix", Title = "Motifs — Promoter Elements (Bucher Matrices)", ReadOnly = true)]
-    [Description("Scan a DNA sequence with the Bucher (1990) promoter weight matrices from JASPAR POLII (TATA box POL012.1, cap/Inr POL002.1, CCAAT box POL004.1, GC box POL003.1) at the score threshold with the given background false-positive rate; CCAAT and GC boxes optionally on both strands.")]
+    [Description("Scan a DNA sequence with the four Bucher (1990) promoter weight matrices (TATA box, cap/Inr, CCAAT box, GC box). cutoff \"fpr\" (default): JASPAR POLII log2-odds matrices (POL012.1, POL002.1, POL004.1, POL003.1) at the score threshold with the given background false-positive rate. cutoff \"native\": Bucher's own weight matrices and optimised cut-offs from the EPD promoter-element pages (TATA -8.16, cap -3.75, CCAAT -4.54, GC -4.90; hits with score >= cut-off, as EPD SSA FindM), optionally restricted to EPD's preferred region relative to a given TSS. CCAAT and GC boxes optionally on both strands.")]
     public static FindPromoterElementsByMatrixResult FindPromoterElementsByMatrix(
         [Description("DNA sequence.")] string sequence,
-        [Description("Background false-positive rate per window and strand, in [0,1] (default 0.001).")] double falsePositiveRate = 0.001,
-        [Description("Scan the orientation-independent CCAAT / GC boxes on both strands (default true).")] bool bothStrands = true)
+        [Description("Background false-positive rate per window and strand, in [0,1] (default 0.001; cutoff \"fpr\" only).")] double falsePositiveRate = 0.001,
+        [Description("Scan the orientation-independent CCAAT / GC boxes on both strands (default true).")] bool bothStrands = true,
+        [Description("Threshold rule: \"fpr\" (default, JASPAR log2-odds at the false-positive rate) or \"native\" (Bucher's native weights and optimised cut-offs, EPD).")] string cutoff = "fpr",
+        [Description("Optional 0-based index of the transcription start site (+1 nucleotide) for cutoff \"native\": keep only hits in EPD's preferred region (TATA position 0 in -36..-20, cap +1..+5, CCAAT whole motif in -212..-57, GC position 0 in -164..+1; TSS = +1, no 0).")] int? transcriptionStartSite = null)
     {
         var dna = RequireDna(sequence, nameof(sequence));
+        bool native = (cutoff ?? "fpr").Trim().ToLowerInvariant() switch
+        {
+            "fpr" => false,
+            "native" => true,
+            _ => throw new ArgumentException("cutoff must be \"fpr\" or \"native\".", nameof(cutoff)),
+        };
+        if (!native && transcriptionStartSite is not null)
+            throw new ArgumentException("transcriptionStartSite requires cutoff \"native\".", nameof(transcriptionStartSite));
         if (!(falsePositiveRate >= 0 && falsePositiveRate <= 1))
             throw new ArgumentOutOfRangeException(nameof(falsePositiveRate), "falsePositiveRate must be in [0, 1].");
 
-        var items = global::Seqeron.Genomics.Analysis.MotifFinder
-            .FindPromoterElementsByMatrix(dna, falsePositiveRate, bothStrands)
+        IEnumerable<global::Seqeron.Genomics.Analysis.PromoterMatrixHit> hits;
+        if (!native)
+            hits = global::Seqeron.Genomics.Analysis.MotifFinder.FindPromoterElementsByMatrix(dna, falsePositiveRate, bothStrands);
+        else if (transcriptionStartSite is int tss)
+            hits = global::Seqeron.Genomics.Analysis.MotifFinder.FindPromoterElementsByNativeCutoff(dna, tss, bothStrands);
+        else
+            hits = global::Seqeron.Genomics.Analysis.MotifFinder.FindPromoterElementsByNativeCutoff(dna, bothStrands);
+        var items = hits
             .Select(h => new PromoterMatrixHitItem(h.Name, h.MatrixId, h.Position, h.Strand.ToString(), h.Sequence, h.Score, h.Threshold))
             .ToArray();
         return new FindPromoterElementsByMatrixResult(items);
