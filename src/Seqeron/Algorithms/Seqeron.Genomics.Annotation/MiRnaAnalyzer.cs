@@ -1220,7 +1220,7 @@ public static partial class MiRnaAnalyzer
         var omittedFeatures = BuildOmittedFeatures(inputs, saIncluded, pctDefined,
             spsValue.HasValue, taValue.HasValue, orfLengthValue.HasValue, orf8mValue.HasValue);
 
-        // When any context++ feature is omitted (TA/SPS/PCT/ORF not supplied), the score is partial,
+        // When any context++ feature is omitted (PCT / Len_ORF / ORF8m not supplied; TA and SPS are bundled), the score is partial,
         // not the full Agarwal (2015) context++ score. Strict mode throws rather than returning it.
         if (omittedFeatures.Count > 0)
             Seqeron.Genomics.Core.LimitationPolicy.Enforce("MIRNA-TARGET-001");
