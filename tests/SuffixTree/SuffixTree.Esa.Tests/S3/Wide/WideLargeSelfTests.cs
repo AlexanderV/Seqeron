@@ -114,6 +114,66 @@ public class WideLargeSelfTests
         Assert.That(tallies.Of("closed-form-mem").Cases, Is.GreaterThan(400));
     }
 
+    /// <summary>The queries of the Large anchor cells: the cell queries (a factor, the end of the text then a symbol that is not in it then the start, a symbol that is not in the text between two factors) with the minimum of the MEM cells and with a minimum of 10, and a random word over a and b (many short runs).</summary>
+    internal static IEnumerable<(string Name, string Query, long Min)> AnchorQueries(PeriodicText t, int length)
+    {
+        foreach ((string name, string query, long min) in CellQueries(t, length))
+        {
+            yield return (name, query, min);
+            yield return (name + "-min10", query, 10);
+        }
+
+        var rng = new SplitMix64((ulong)(t.N + (t.P * 31)));
+        yield return ("random-ab", new string(Enumerable.Range(0, length).Select(_ => rng.Next() % 5 == 0 ? 'b' : 'a').ToArray()), 6);
+    }
+
+    [Test]
+    public void TheClosedFormAnchors_EqualTheIntCode_AtSmallN()
+    {
+        var tallies = new Tallies();
+        var cases = new List<(PeriodicText T, string Name, string Query, long Min)>();
+        foreach (PeriodicText t in Texts())
+        {
+            if (t.N == 0) continue;
+            foreach ((string name, string q) in Queries(t))
+            {
+                foreach (long min in new long[] { 1, 2, 5, t.P + 1 }) cases.Add((t, name, q, min));
+            }
+        }
+
+        foreach (PeriodicText t in new[] { PeriodicText.APower(700), PeriodicText.Ab(700), PeriodicText.AkB(1500, 7), PeriodicText.AkB(1500, 30) })
+        {
+            foreach ((string name, string q, long min) in AnchorQueries(t, 120)) cases.Add((t, name, q, min));
+        }
+
+        foreach (IGrouping<PeriodicText, (PeriodicText T, string Name, string Query, long Min)> group in cases.GroupBy(c => c.T))
+        {
+            string text = group.Key.Materialize();
+            using EsaSuffixTree tree = WideRun.Memory(text);
+            foreach ((PeriodicText t, string name, string q, long min) in group)
+            {
+                Tally ta = tallies.Of("closed-form-anchors");
+                List<WideMatch> integer = WideRun.IntAnchors(tree, q, (int)min);
+                List<(long Query, long Length)> closed = PeriodicOracle.Anchors(t, q, min);
+                ta.Count(1, 1, integer.Count);
+                if (!integer.Select(m => (m.PositionInQuery, m.Length)).SequenceEqual(closed)) ta.Differ($"{t} {name} min {min}: the anchors {integer.Count} against {closed.Count}");
+                foreach (WideVariant v in WideRun.Variants)
+                {
+                    List<WideMatch> wide = WideRun.Anchors(tree, q, min, v);
+                    if (WideRun.Diff(integer, wide) is { } d) ta.Differ($"{t} {name} min {min} [{v}]: {d}");
+                    foreach (WideMatch m in wide)
+                    {
+                        if (!PeriodicOracle.OccursAt(t, m.PositionInText, q, m.PositionInQuery, m.Length)) ta.Differ($"{t} {name} min {min} [{v}]: the text position {m.PositionInText} of the anchor at {m.PositionInQuery}");
+                    }
+                }
+            }
+        }
+
+        tallies.Report("default", "closed-form");
+        Assert.That(tallies.Differences, Is.Zero, tallies.First);
+        Assert.That(tallies.Of("closed-form-anchors").Cases, Is.GreaterThan(300));
+    }
+
     [Test]
     public void TheClosedFormMatches_EqualTheWideWalkOverARealIndex_AtSmallN()
     {

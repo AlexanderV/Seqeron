@@ -182,4 +182,53 @@ internal static class PeriodicOracle
 
         return (best, ends);
     }
+    /// <summary>Whether <c>q[start .. start + len)</c> occurs in the text at the text position <paramref name="at"/> (every symbol compared).</summary>
+    internal static bool OccursAt(PeriodicText t, long at, string q, long start, long len)
+    {
+        if (at < 0 || at + len > t.N) return false;
+        for (long j = 0; j < len; j++)
+        {
+            if (t.Inf(at + j) != q[(int)(start + j)]) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether <c>q[start .. start + len)</c> occurs in the text at all: its first <c>b</c> fixes the phase (the period of every family is K + 1 or the text is <c>a^n</c>), a word without <c>b</c> can only start at 0; the word must end inside the text.</summary>
+    internal static bool Occurs(PeriodicText t, string q, long start, long len)
+    {
+        if (len == 0) return true;
+        int first = q.IndexOf('b', (int)start, (int)len);
+        long phase = first < 0 || t.K < 0 ? 0 : (((t.K - (first - start)) % t.P) + t.P) % t.P;
+        return OccursAt(t, phase, q, start, len);
+    }
+
+    /// <summary>The anchors of a query, from the definition in the documentation of <c>FindExactMatchAnchors</c>: with ms(i) the length of the longest suffix of <c>q[0 .. i]</c> that occurs in the text, one anchor per maximal run of indexes with ms(i) at least the minimum, at the first peak of ms in the run (query start, length).</summary>
+    internal static List<(long Query, long Length)> Anchors(PeriodicText t, string q, long min)
+    {
+        var anchors = new List<(long, long)>();
+        long ms = 0, peak = 0, peakEnd = -1;
+        for (int i = 0; i < q.Length; i++)
+        {
+            ms = Math.Min(ms + 1, i + 1);
+            while (ms > 0 && !Occurs(t, q, i - ms + 1, ms)) ms--;
+            if (ms >= min)
+            {
+                if (ms > peak)
+                {
+                    peak = ms;
+                    peakEnd = i;
+                }
+            }
+            else if (peak >= min)
+            {
+                anchors.Add((peakEnd - peak + 1, peak));
+                peak = 0;
+                peakEnd = -1;
+            }
+        }
+
+        if (peak >= min) anchors.Add((peakEnd - peak + 1, peak));
+        return anchors;
+    }
 }

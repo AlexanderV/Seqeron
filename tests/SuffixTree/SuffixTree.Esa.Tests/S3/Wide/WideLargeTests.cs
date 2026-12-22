@@ -61,6 +61,24 @@ public class WideLargeTests : LargeFixtureBase
         }
     }
 
+    private static void Anchors(PeriodicText t)
+    {
+        var rig = new WideRig(WideRig.FormOf(t));
+        LongWideNavigator nav = rig.Navigator;
+        foreach ((string name, string query, long min) in WideLargeSelfTests.AnchorQueries(t, QueryLength))
+        {
+            List<(long Query, long Length)> expected = PeriodicOracle.Anchors(t, query, min);
+            var sink = new ListSink([]);
+            WideEngine.Anchors<EsaNode64, LongWideNavigator, SpanQuery, ListSink>(ref nav, new SpanQuery(query), min, ref sink);
+            TestContext.Out.WriteLine($"S33-REPORT definition=large-anchors text={t} query={name} min={min} anchors={sink.List.Count}");
+            Assert.That(sink.List.Select(m => (m.PositionInQuery, m.Length)), Is.EqualTo(expected), $"{t} {name}: the anchors (query start, length)");
+            foreach (WideMatch m in sink.List)
+            {
+                Assert.That(PeriodicOracle.OccursAt(t, m.PositionInText, query, m.PositionInQuery, m.Length), Is.True, $"{t} {name}: the text position {m.PositionInText} of the anchor at {m.PositionInQuery} is an occurrence");
+            }
+        }
+    }
+
     private static void Mum(PeriodicText t)
     {
         var rig = new WideRig(WideRig.FormOf(t));
@@ -127,4 +145,15 @@ public class WideLargeTests : LargeFixtureBase
     [TestCase(TwoTo31 + 10)]
     [TestCase(TwoTo32 + 10)]
     public void ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mum(long n) => Mum(PeriodicText.AkB(n, 1000));
+    [TestCase(TwoTo31 + 10)]
+    [TestCase(TwoTo32 + 10)]
+    public void ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Anchors(long n) => Anchors(PeriodicText.APower(n));
+
+    [TestCase(TwoTo31 + 10)]
+    [TestCase(TwoTo32 + 10)]
+    public void ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Anchors(long n) => Anchors(PeriodicText.Ab(n));
+
+    [TestCase(TwoTo31 + 10)]
+    [TestCase(TwoTo32 + 10)]
+    public void ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Anchors(long n) => Anchors(PeriodicText.AkB(n, 1000));
 }
