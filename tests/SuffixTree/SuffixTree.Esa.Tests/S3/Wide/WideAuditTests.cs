@@ -229,4 +229,81 @@ public class WideAuditTests
     {
         Assert.That(WideMatching.MaxSortedHitsPerStart, Is.EqualTo(1L << 23));
     }
+    [Test]
+    public void TheListFormOfMum_PassesTheUniqueness_AndTheTwoUniquenessesDifferHere()
+    {
+        using EsaSuffixTree tree = WideRun.Memory("xabcy");
+        const string query = "abcabc";
+        IReadOnlyList<WideMatch> reference = WideMatching.FindMaximalUniqueMatchesToList(tree, query, 3, MumUniqueness.Reference);
+        IReadOnlyList<WideMatch> both = WideMatching.FindMaximalUniqueMatchesToList(tree, query, 3, MumUniqueness.Both);
+        Assert.That(WideRun.Diff(WideRun.IntMum(tree, query, 3, MumUniqueness.Reference), [.. reference]), Is.Null);
+        Assert.That(WideRun.Diff(WideRun.IntMum(tree, query, 3, MumUniqueness.Both), [.. both]), Is.Null);
+        Assert.That(reference, Is.Not.EqualTo(both), "the string of the match occurs twice in the query: Both drops it, Reference keeps it");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheSinkFormOfTheLongestCommonSubstringFamily_ReceivesTheEvents_OnTheNarrowAndTheLongPath(bool wide)
+    {
+        foreach ((string text, string other) in new[] { ("mississippi", "ississippiz"), ("abababab", "babab"), ("banana", "ananas") })
+        {
+            using EsaSuffixTree tree = wide ? SesaTestFile.FileTree(text, width: 5, longEntry: true) : WideRun.Memory(text);
+            Assert.That(tree.Index.IsNarrow, Is.EqualTo(!wide), "the path that is tested");
+            var sink = new LcsListSink([], []);
+            WideMatching.FindLongestCommonSubstrings(tree, other.AsSpan(), ref sink);
+            List<(long Query, List<long> Text)> expected = WideRun.IntLcsEnds(tree, other);
+            Assert.That(expected, Is.Not.Empty, $"{text} / {other}");
+            Assert.That(sink.Ends.Select(e => e.Query), Is.EqualTo(expected.Select(e => e.Query)), $"{text} / {other}: the ends");
+            for (int i = 0; i < expected.Count; i++)
+            {
+                Assert.That(sink.Texts[i].Order(), Is.EqualTo(expected[i].Text.Order()), $"{text} / {other}: the text positions of the end {i}");
+                Assert.That(sink.Ends[i].Announced, Is.EqualTo(expected[i].Text.Count), $"{text} / {other}: the count announced for the end {i}");
+            }
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheStrandMemberOfMum_PassesTheUniqueness_OnTheNarrowAndTheLongPath(bool wide)
+    {
+        const string text = "GACGTC";
+        const string query = "ACGTACGT";
+        using EsaSuffixTree tree = wide ? SesaTestFile.FileTree(text, width: 5, longEntry: true) : WideRun.Memory(text);
+        Assert.That(tree.Index.IsNarrow, Is.EqualTo(!wide), "the path that is tested");
+        foreach (MumUniqueness u in new[] { MumUniqueness.Reference, MumUniqueness.Both })
+        {
+            IReadOnlyList<ProductMatch> got = tree.FindMaximalUniqueMatchesToList(query.AsSpan(), 4, StrandMode.Forward, StrandAlphabet.Dna, u);
+            List<WideMatch> expected = WideRun.IntMum(tree, query, 4, u);
+            Assert.That(got.Select(m => (m.TextStart, m.QueryStart, (long)m.Length)), Is.EqualTo(expected.Select(m => (m.PositionInText, m.PositionInQuery, m.Length))), $"{u}");
+        }
+
+        Assert.That(WideRun.IntMum(tree, query, 4, MumUniqueness.Reference), Is.Not.Empty, "the case separates the two uniquenesses");
+        Assert.That(WideRun.IntMum(tree, query, 4, MumUniqueness.Both), Is.Empty);
+    }
+
+    [Test]
+    public void TheStrandMemberOfMem_PassesTheOrder_AndTheSuffixArrayOrderDiffersHere()
+    {
+        using EsaSuffixTree tree = WideRun.Memory("GACGTTACGTA");
+        const string query = "ACGT";
+        IReadOnlyList<ProductMatch> byText = tree.FindMaximalExactMatchesToList(query.AsSpan(), 4, StrandMode.Forward, StrandAlphabet.Dna);
+        IReadOnlyList<ProductMatch> bySuffixArray = tree.FindMaximalExactMatchesToList(query.AsSpan(), 4, StrandMode.Forward, StrandAlphabet.Dna, MatchOrder.SuffixArray);
+        Assert.That(byText.Select(m => m.TextStart), Is.EqualTo(new long[] { 1, 6 }));
+        Assert.That(bySuffixArray.Select(m => m.TextStart), Is.EqualTo(new long[] { 6, 1 }), "the suffix at 6 (ACGTA) sorts before the suffix at 1 (ACGTTACGTA)");
+        var sink = new StrandListSink([]);
+        tree.FindMaximalExactMatches(query.AsSpan(), 4, StrandMode.Forward, StrandAlphabet.Dna, ref sink, MatchOrder.SuffixArray);
+        Assert.That(sink.List.Select(m => m.TextStart), Is.EqualTo(new long[] { 6, 1 }), "the sink form takes the order too");
+    }
+
+    [Test]
+    public void TheStrandMembers_RefuseANullTree_ByName()
+    {
+        var sink = new StrandListSink([]);
+        var ex = Assert.Throws<ArgumentNullException>(() => StrandSearch.FindMaximalExactMatchesToList(null!, "ACGT".AsSpan(), 2, StrandMode.Both, StrandAlphabet.Dna));
+        Assert.That(ex!.ParamName, Is.EqualTo("tree"));
+        ex = Assert.Throws<ArgumentNullException>(() => StrandSearch.FindMaximalUniqueMatchesToList(null!, "ACGT".AsSpan(), 2, StrandMode.Both, StrandAlphabet.Dna));
+        Assert.That(ex!.ParamName, Is.EqualTo("tree"));
+        ex = Assert.Throws<ArgumentNullException>(() => StrandSearch.FindMaximalExactMatches(null!, "ACGT".AsSpan(), 2, StrandMode.Both, StrandAlphabet.Dna, ref sink));
+        Assert.That(ex!.ParamName, Is.EqualTo("tree"));
+    }
 }
