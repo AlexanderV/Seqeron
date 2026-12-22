@@ -317,6 +317,94 @@ public class RnaSecondaryStructure_WindowMfe_Tests
             Assert.That(w.FreeEnergy, Is.EqualTo(CalculateMfeStructure(w.Sequence).FreeEnergy).Within(1e-9), $"({w.Start},{w.Length})");
     }
 
+    private static void AssertStructureIsIndependentFold(WindowMfe w, string where)
+    {
+        var expected = CalculateMfeStructure(w.Sequence);
+        var actual = w.Structure;
+        Assert.That(actual.Sequence, Is.EqualTo(expected.Sequence), where);
+        Assert.That(actual.DotBracket, Is.EqualTo(expected.DotBracket), where);
+        Assert.That(actual.BasePairs, Is.EqualTo(expected.BasePairs), where);
+        Assert.That(actual.FreeEnergy, Is.EqualTo(expected.FreeEnergy), where);
+    }
+
+    // WM-014: the structure of EVERY window (read while the enumeration is on the window's start: traced from the shared
+    // DP tables) equals CalculateMfeStructure(window) exactly — pairs, dot-bracket, energy (tie-breaking included) — on
+    // 300 random sequences (uniform / GC-rich / G,U-rich: exterior d2 terms at both window ends, the special GU-closure
+    // rule of the two window-start rows) and window ranges incl. windows shorter than a hairpin.
+    [Test]
+    public void StructureTracedFromSharedTables_EqualsIndependentFold_AllWindows()
+    {
+        var rng = new Random(20261221);
+        (int Min, int Max, int Step)[] combos = [(4, 22, 3), (10, 30, 5), (18, 18, 1), (6, 14, 1), (25, 40, 9)];
+        for (int t = 0; t < 300; t++)
+        {
+            string seq = Random(rng, rng.Next(24, 110), t % 3);
+            var (min, max, step) = combos[t % combos.Length];
+            foreach (var w in CalculateWindowMfe(seq, min, max, step))
+                AssertStructureIsIndependentFold(w, $"({w.Start},{w.Length}) of {seq}");
+        }
+    }
+
+    // WM-014b: the same on sequences longer than the chunk side (chunk boundaries) and with a longer window range.
+    [Test]
+    public void StructureTracedFromSharedTables_ChunkBoundaryAndLongWindows()
+    {
+        var rng = new Random(5);
+        string seq = Random(rng, 1300, 2);
+        foreach (var w in CalculateWindowMfe(seq, 30, 60, 1).Where(w => w.Start is >= 970 and <= 1000 or < 2 or >= 1295))
+            AssertStructureIsIndependentFold(w, $"({w.Start},{w.Length})");
+        foreach (var w in CalculateWindowMfe(Random(rng, 150, 0), 60, 100, 7))
+            AssertStructureIsIndependentFold(w, $"({w.Start},{w.Length})");
+    }
+
+    // WM-015: laziness and staleness. A window kept past its start (ToList, or after the enumeration was disposed)
+    // still gives the identical structure (independent refold); reading twice returns the cached instance; reading
+    // some windows early and others late mixes both paths with the same result; abandoned enumeration is safe.
+    [Test]
+    public void Structure_ReadAfterEnumerationMovedOn_IsIdentical_AndCached()
+    {
+        var rng = new Random(9);
+        string seq = Random(rng, 70, 2);
+        var early = new List<(WindowMfe W, string Db)>();
+        var all = new List<WindowMfe>();
+        foreach (var w in CalculateWindowMfe(seq, 12, 28, 2))
+        {
+            all.Add(w);
+            if (w.Length % 3 == 0) early.Add((w, w.Structure.DotBracket));
+        }
+        foreach (var (w, db) in early)
+            Assert.That(w.Structure.DotBracket, Is.EqualTo(db));
+        foreach (var w in all)
+        {
+            AssertStructureIsIndependentFold(w, $"({w.Start},{w.Length})");
+            var a = w.Structure; var b = w.Structure; Assert.That(ReferenceEquals(a.BasePairs, b.BasePairs), "cached");
+        }
+
+        using (var e = CalculateWindowMfe(seq, 12, 28, 2).GetEnumerator())
+        {
+            Assert.That(e.MoveNext());
+            var first = e.Current;
+            Assert.That(e.MoveNext());
+            AssertStructureIsIndependentFold(first, "abandoned"); // still on the same start
+        }
+    }
+
+    // WM-016: reading a window's structure must not disturb the enumeration (energies / windows after it unchanged).
+    [Test]
+    public void Structure_ReadDuringEnumeration_DoesNotChangeLaterWindows()
+    {
+        var rng = new Random(13);
+        string seq = Random(rng, 90, 2);
+        var plain = CalculateWindowMfe(seq, 10, 35, 1).Select(w => (w.Start, w.Length, w.FreeEnergy)).ToList();
+        var withReads = new List<(int, int, double)>();
+        foreach (var w in CalculateWindowMfe(seq, 10, 35, 1))
+        {
+            _ = w.Structure;
+            withReads.Add((w.Start, w.Length, w.FreeEnergy));
+        }
+        Assert.That(withReads, Is.EqualTo(plain));
+    }
+
     // WM-013 (benchmark, run manually): all windows of a 600-nt sequence, L in [60,100], vs the sum of independent folds.
     [Test, Explicit("Benchmark — run manually; timings are recorded in docs/Evidence/RNA-MFE-001-Evidence.md")]
     public void Benchmark_AllWindows_n600_L60to100()
