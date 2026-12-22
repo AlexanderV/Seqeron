@@ -427,7 +427,7 @@ replacements above carry `source_url` + `source_revision`.
 
 ## Finished batches (rule "Requests to a FINISHED batch", README → Ownership)
 B01 (FIN-B01 2026-10-09), **B02 (FIN-B02 2026-10-14, 5-5 debt recorded)**, B03 (FIN-B03 2026-10-14), B04, B05, B06,
-B07, **B08 (2026-10-29, final report with `## Leftovers` in `B08.md`, 5-5 debt recorded)**, B24 (FIN-B24 2026-10-10). Add a batch here when its final report with `## Leftovers` is pushed and has zero
+B07, **B08 (2026-10-29, final report with `## Leftovers` in `B08.md`, 5-5 debt recorded)**, B24 (FIN-B24 2026-10-10). **Note 2026-12-22:** B04 (and B05) were reopened by the owner on 2026-12-04 (see "State (2026-12-04)"); B04's repeat pass is in progress (audit round 6, R6-WP1..WP4 landed, R6-WP5 pending), so B04 is not finished again until `B04.md` `## Leftovers` holds zero DOABLE items. Add a batch here when its final report with `## Leftovers` is pushed and has zero
 DOABLE items. The model is recorded, not required: off-model entries go to the "5-5 debt" register above and do not
 hold the batch back (user 2026-10-14 23:15).
 
