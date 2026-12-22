@@ -196,4 +196,37 @@ public class WideAuditTests
         Assert.That(tree.Index.IsNarrow, Is.True);
         Assert.That(WideNavigators.UsesNarrow(tree.Index), Is.True, "an index of 11 symbols is served by the narrow navigator, as the 32-bit code serves it");
     }
+    [TestCase(false)]
+    [TestCase(true)]
+    public void NoCommonLetter_GivesNoLongestCommonSubstring_AndNoEvents_OnTheNarrowAndTheLongPath(bool wide)
+    {
+        using EsaSuffixTree tree = wide ? SesaTestFile.FileTree("abcabc", width: 5, longEntry: true) : WideRun.Memory("abcabc");
+        Assert.That(tree.Index.IsNarrow, Is.EqualTo(!wide), "the path that is tested");
+        var ends = new List<(long Query, long Length, long Announced)>();
+        var texts = new List<List<long>>();
+        var sink = new LcsListSink(ends, texts);
+        WideMatching.FindLongestCommonSubstrings(tree, "xyz".AsSpan(), ref sink);
+        Assert.That(ends, Is.Empty, "no end is announced for a length of 0");
+        Assert.That(texts, Is.Empty);
+        Assert.That(WideMatching.LongestCommonSubstring(tree, "xyz".AsSpan()), Is.Empty);
+        Assert.That(WideMatching.LongestCommonSubstringInfo(tree, "xyz".AsSpan()), Is.EqualTo((string.Empty, -1L, -1L)));
+        Assert.That(WideMatching.LongestCommonSubstring(tree, "xbcx".AsSpan()), Is.EqualTo("bc"));
+    }
+
+    [Test]
+    public void TheOrderParameter_OfTheMemMembers_NamesItself_WhenItIsUndefined()
+    {
+        using EsaSuffixTree tree = WideRun.Memory("mississippi");
+        var sink = new ListSink([]);
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => WideMatching.FindMaximalExactMatches(tree, "issi".AsSpan(), 2, ref sink, (MatchOrder)7));
+        Assert.That(ex!.ParamName, Is.EqualTo("order"));
+        ex = Assert.Throws<ArgumentOutOfRangeException>(() => WideMatching.FindMaximalExactMatchesToList(tree, "issi".AsSpan(), 2, (MatchOrder)7));
+        Assert.That(ex!.ParamName, Is.EqualTo("order"));
+    }
+
+    [Test]
+    public void TheCapOfTheSortedBuffer_IsTwoToThe23_AsDocumented()
+    {
+        Assert.That(WideMatching.MaxSortedHitsPerStart, Is.EqualTo(1L << 23));
+    }
 }
