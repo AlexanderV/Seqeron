@@ -38,7 +38,7 @@ public class QualityMetamorphicTests
     [Description("RT: decode(encode(scores)) = scores under each encoding — the offset map is a bijection on the valid range.")]
     public void Phred_EncodeThenDecode_RecoversScores()
     {
-        foreach (var encoding in new[] { QualityScoreAnalyzer.QualityEncoding.Phred33, QualityScoreAnalyzer.QualityEncoding.Phred64 })
+        foreach (var encoding in new[] { QualityEncoding.Phred33, QualityEncoding.Phred64 })
         {
             string encoded = QualityScoreAnalyzer.ToQualityString(SharedScores, encoding);
             int[] decoded = QualityScoreAnalyzer.ParseQualityString(encoded, encoding);
@@ -55,8 +55,8 @@ public class QualityMetamorphicTests
         // A varied Phred+33 quality line (ASCII 33..73 ⇒ Q0..Q40), all within range.
         const string quality = "!\"#$%5?@ABHI";
 
-        int[] scores = QualityScoreAnalyzer.ParseQualityString(quality, QualityScoreAnalyzer.QualityEncoding.Phred33);
-        string roundTripped = QualityScoreAnalyzer.ToQualityString(scores, QualityScoreAnalyzer.QualityEncoding.Phred33);
+        int[] scores = QualityScoreAnalyzer.ParseQualityString(quality, QualityEncoding.Phred33);
+        string roundTripped = QualityScoreAnalyzer.ToQualityString(scores, QualityEncoding.Phred33);
 
         roundTripped.Should().Be(quality, because: "ord(c) − offset then chr(Q + offset) restores the original characters");
     }
@@ -69,8 +69,8 @@ public class QualityMetamorphicTests
     [Description("INV: the same Phred score encodes to characters exactly 31 apart between Phred+64 and Phred+33.")]
     public void Phred_SameScore_EncodingsDifferByOffset()
     {
-        string p33 = QualityScoreAnalyzer.ToQualityString(SharedScores, QualityScoreAnalyzer.QualityEncoding.Phred33);
-        string p64 = QualityScoreAnalyzer.ToQualityString(SharedScores, QualityScoreAnalyzer.QualityEncoding.Phred64);
+        string p33 = QualityScoreAnalyzer.ToQualityString(SharedScores, QualityEncoding.Phred33);
+        string p64 = QualityScoreAnalyzer.ToQualityString(SharedScores, QualityEncoding.Phred64);
 
         p64.Length.Should().Be(p33.Length);
         for (int i = 0; i < p33.Length; i++)
@@ -85,8 +85,8 @@ public class QualityMetamorphicTests
         // Characters in ASCII 64..126 are valid under both encodings (decode ≥ 0 in each).
         string shared = new string(Enumerable.Range(64, 30).Select(a => (char)a).ToArray());
 
-        int[] asP33 = QualityScoreAnalyzer.ParseQualityString(shared, QualityScoreAnalyzer.QualityEncoding.Phred33);
-        int[] asP64 = QualityScoreAnalyzer.ParseQualityString(shared, QualityScoreAnalyzer.QualityEncoding.Phred64);
+        int[] asP33 = QualityScoreAnalyzer.ParseQualityString(shared, QualityEncoding.Phred33);
+        int[] asP64 = QualityScoreAnalyzer.ParseQualityString(shared, QualityEncoding.Phred64);
 
         for (int i = 0; i < shared.Length; i++)
             (asP33[i] - asP64[i]).Should().Be(OffsetDifference,

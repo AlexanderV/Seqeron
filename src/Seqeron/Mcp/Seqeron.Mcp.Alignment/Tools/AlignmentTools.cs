@@ -2495,7 +2495,7 @@ public class AlignmentTools
         // Encoding: explicit offset wins; otherwise the IO project's canonical detector (file-level, Cock et al. 2010).
         int offset = phredOffset ?? (global::Seqeron.Genomics.IO.QualityScoreAnalyzer
             .DetectEncoding(input.Select(r => r.quality)).Encoding
-            == global::Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding.Phred64 ? 64 : 33);
+            == global::Seqeron.Genomics.IO.QualityEncoding.Phred64 ? 64 : 33);
 
         if (seqtk)
         {

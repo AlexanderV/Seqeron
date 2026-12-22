@@ -165,7 +165,7 @@ public class LimitationPolicy_Strict_Tests
         {
             var r = QualityScoreAnalyzer.DetectEncoding(new[] { OverlapOnly });
             Assert.That(r.Confidence, Is.EqualTo(QualityScoreAnalyzer.EncodingConfidence.Ambiguous));
-            Assert.That(r.Encoding, Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+            Assert.That(r.Encoding, Is.EqualTo(QualityEncoding.Phred33));
         }
     }
 
@@ -180,9 +180,9 @@ public class LimitationPolicy_Strict_Tests
         using (LimitationPolicy.UsePermissive())
         {
             Assert.That(QualityScoreAnalyzer.DetectEncoding(OverlapOnly),
-                Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+                Is.EqualTo(QualityEncoding.Phred33));
             Assert.That(FastqParser.DetectEncoding(OverlapOnly),
-                Is.EqualTo(FastqParser.QualityEncoding.Phred33));
+                Is.EqualTo(QualityEncoding.Phred33));
         }
     }
 

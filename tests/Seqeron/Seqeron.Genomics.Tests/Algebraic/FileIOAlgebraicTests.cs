@@ -1,6 +1,5 @@
 namespace Seqeron.Genomics.Tests.Algebraic;
 
-using FastqRecord = FastqParser.FastqRecord;
 using BedRecord = BedParser.BedRecord;
 using VcfRecord = VcfParser.VcfRecord;
 using GffRecord = GffParser.GffRecord;
