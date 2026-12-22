@@ -1,0 +1,51 @@
+# S3.3 rows R6 and R10: the own non-merge commits (title 'ST-S3: S3.3') over 6d8ecb1e3 .. HEAD (c1e0a4a08)
+commits:
+  ad5486f78 ST-S3: S3.3 pre-registered rows (before any code or measurement)
+  5878b8fe4 ST-S3: S3.3 the red suite: tests of the 64-bit copies against members that do not exist
+  eb1328b5e ST-S3: S3.3 the 64-bit copies of MEM, MUM, anchors and the LCS family, the stream and the strand overloads: 
+  0edf7beb3 ST-S3: S3.3 the chain navigator and its cells at 2^31 + 10, the tests that the audit design asked for
+  eb201cf37 ST-S3: S3.3 the mutant list (300) and runner, the scripts of the cost, memory, scope and privacy rows, a bas
+  12e63d67b ST-S3: S3.3 Large cells: bounded MEM queries, reused MUM chunk buffer, expectations without a materialised q
+  accfaa2d0 ST-S3: S3.3 the anchor cells of the Large category (closed form from the definition of the anchors) and the 
+  b8a534e15 ST-S3: S3.3 R4 attempt 1 (exploratory, 1.07 - 1.16) and the change it asked for: the MEM walk keeps its stat
+  757027d28 ST-S3: S3.3 R5 attempt 1 (peak 243.0 / 241.0 / 242.7 MB at 10^8 and 5 x 10^8), the mutants of the MEM walk r
+  bce2a4617 ST-S3: S3.3 the skeleton of the agent hand-off (rows R1 - R17 as they stand, the rest marked not run yet)
+  a37d8fb00 ST-S3: S3.3 R2 results kept: the bench inputs and the 12 reference containers (attempt 1, 0 differences) and
+  a8bb3b896 ST-S3: S3.3 R3: all Large cells passed (the last, (ab)^m MUM at 2^32 + 10, in 29 m 19 s); the run report kep
+  4d98dee84 ST-S3: S3.3 R4 attempt 2 as registered: median 0.985 [0.983 - 1.014] (MET), the span form of the strand over
+  66413b836 ST-S3: S3.3 R8: the no-incremental Release builds of the product and of the test project on the head 4d98dee
+  06fcba973 ST-S3: S3.3 R2 (a), (b) on the final MEM walk: 15 of 15 tests, 1,248 report lines, 0 differences
+  d0537d538 ST-S3: S3.3 R7 audit, first 76 mutants: the long-edge navigator and its cells (an internal edge of 2^31 + 1 
+  d728add17 ST-S3: S3.3 R7 audit: three tests that survivors of the default stage asked for (the order of the list form,
+  e550c6cde ST-S3: S3.3 R7 audit: tests for the survivors W09, W10, W27 (the cap value, the order parameter's name, an e
+  cff4211a4 ST-S3: S3.3 R7 audit: tests for the survivors W11, W26, W29, T14, T15, T21 (the uniqueness and the order of 
+  7f53c14ad ST-S3: S3.3 R7 pass 1 recorded (250 rows: 210 killed, 30 survived, 10 did not build), R9 large stage started
+  802a19db6 ST-S3: S3.3 R7: the long-edge cell at m = 2^32 for N03 (an offset inside a long edge that a 32-bit narrowing
+  2a8ebb24a ST-S3: S3.3 R7: the long-edge case x b a^m d (the rescan skips the whole long edge and the depth that it car
+  706e56f64 ST-S3: S3.3 R7: the long-edge query x b a^m d d (a locus on the leaf edge against a locus on its parent afte
+  195a8b8ce ST-S3: S3.3 R7: the far-query cells (a tiny real index and a query of 2^31 + 11 symbols whose one match lies
+  740673438 ST-S3: S3.3 R7: a strand query of 40,000 symbols against the S3.2 members, the count consumed above 2^31 in 
+  15eb8aff7 ST-S3: S3.3 R7: the second pass of the longest common substring over the long edge (a bogus length shows as 
+  0b777b492 ST-S3: S3.3 R7 audit finished: 306 judged, 285 killed, 20 equivalent (argued), 1 survived (argued), 0 unbuil
+  e3ba4492b ST-S3: S3.3 R7: the count of the hang kills corrected
+  757665b83 ST-S3: S3.3 R9: the skip rows of the three explicit fixtures that were added after the code commit (chain, l
+files of the own commits outside docs/refactoring/suffix-tree-upgrade, src/SuffixTree/Algorithms/SuffixTree.Esa (new files), tests/SuffixTree/SuffixTree.Esa.Tests: 0
+files of the own commits under src: 11
+csproj, props or workflow files, wiki, rebase_enzymes among the own files: 0
+files of src and apps touched by the own commits, against the start commit (every one must be new there: a file that the start commit does not have; a later own commit may change such a file again):
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/MatchStream.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/StrandSearch.Wide.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideEngine.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideMatching.Lcs.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideMatching.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideNavigators.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideOps.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideQuery.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideReaderScope.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideSinks.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/WideWalks.cs
+files under src and apps among the own commits that the start commit already had (modified or deleted): 0
+changed lines of SuffixTree.Core, EsaNavigatorWide.cs, EsaSuffixTree*.cs, StrandSearch.cs and the other existing files of the project (own commits): 0
+API snapshot additions file: removed lines 0, added lines 61
+grep gate (git grep -nw 'Tick|beforeRemove|afterOpen|EsaBuildSeam|BuildWith' -- src apps): 0 lines
+native / knob / unsafe keyword in the new product files: 0

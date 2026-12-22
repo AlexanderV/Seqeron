@@ -1,0 +1,23 @@
+wide_mem: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  ratio_wide_over_int              median 0.9850  min 0.9830  max 1.0140   per process 1.0140 0.9850 0.9830
+  null_int_over_int                median 0.9730  min 0.9710  max 1.0070   per process 0.9710 1.0070 0.9730
+  list_over_int                    median 0.9780  min 0.9560  max 1.0050   per process 0.9780 1.0050 0.9560
+  long_navigator_over_int          median 1.0490  min 1.0280  max 1.0670   per process 1.0490 1.0670 1.0280
+  int_s                            median 0.0764  min 0.0480  max 0.0783   per process 0.0783 0.0764 0.0480
+  wide_s                           median 0.0752  min 0.0472  max 0.0794   per process 0.0794 0.0752 0.0472
+  head_steady_s                    median 0.0589  min 0.0589  max 0.0589   per process 0.0589 0.0589 0.0589
+  wide_over_head                   median 1.2770  min 0.8020  max 1.3480   per process 1.3480 1.2770 0.8020
+  matches_int                      median 817.0000  min 817.0000  max 817.0000   per process 817.0000 817.0000 817.0000
+  matches_wide                     median 817.0000  min 817.0000  max 817.0000   per process 817.0000 817.0000 817.0000
+  rounds                           median 7.0000  min 7.0000  max 7.0000   per process 7.0000 7.0000 7.0000
+  checksum_equal                   ['True', 'True', 'True']
+  R4: median ratio 0.985 (<= 1.03: MET)
+strand_span: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  strand_both_span_over_string     median 1.0090  min 1.0080  max 1.0310   per process 1.0310 1.0090 1.0080
+  string_s                         median 0.1660  min 0.1180  max 0.1698   per process 0.1660 0.1698 0.1180
+  span_s                           median 0.1712  min 0.1190  max 0.1714   per process 0.1712 0.1714 0.1190
+  string_bytes                     median 266328.0000  min 266328.0000  max 266328.0000   per process 266328.0000 266328.0000 266328.0000
+  span_bytes                       median 1720.0000  min 1720.0000  max 1720.0000   per process 1720.0000 1720.0000 1720.0000
+  matches_string                   median 817.0000  min 817.0000  max 817.0000   per process 817.0000 817.0000 817.0000
+  matches_span                     median 817.0000  min 817.0000  max 817.0000   per process 817.0000 817.0000 817.0000
+  rounds                           median 7.0000  min 7.0000  max 7.0000   per process 7.0000 7.0000 7.0000

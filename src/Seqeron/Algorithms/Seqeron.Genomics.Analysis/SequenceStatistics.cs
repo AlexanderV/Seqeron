@@ -1986,11 +1986,9 @@ public static class SequenceStatistics
         if (counts.Count == 0)
             return 0;
 
-        return StatisticsHelper.ShannonIndex(counts.Values.ToArray()) / Ln2;
+        // Shared B04 kernel: ShannonIndex(counts) / ln 2 (scipy.stats.entropy(counts, base=2)).
+        return SequenceComplexity.ShannonEntropyBits(counts.Values.ToArray());
     }
-
-    // Base conversion ln → log₂ (bits): H₂ = H_e / ln 2 (scipy.stats.entropy divides by log(base)).
-    private static readonly double Ln2 = Math.Log(2.0);
 
     /// <summary>
     /// Calculates linguistic complexity LC = Σ_{k=1..m} V_k / Σ_{k=1..m} min(a^k, N − k + 1)

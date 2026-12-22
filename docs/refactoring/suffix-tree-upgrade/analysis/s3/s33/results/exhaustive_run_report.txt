@@ -1,0 +1,31 @@
+# R2 (c): the Exhaustive fixture (WideExhaustiveTests) on the head b8a534e15 (the final MEM walk)
+start 2026-12-22T01:13:12Z
+S33-REPORT definition=chunked-anchors stage=exhaustive backing=memory cases=200000 queries=200000 values=161228 differences=0
+S33-REPORT definition=chunked-lcs stage=exhaustive backing=memory cases=200000 queries=200000 values=155490 differences=0
+S33-REPORT definition=chunked-mem stage=exhaustive backing=memory cases=200000 queries=200000 values=5600172 differences=0
+S33-REPORT definition=chunked-mem-suffix-array-order stage=exhaustive backing=memory cases=200000 queries=200000 values=5600172 differences=0
+S33-REPORT definition=chunked-mum-both stage=exhaustive backing=memory cases=200000 queries=200000 values=178802 differences=0
+S33-REPORT definition=chunked-mum-reference stage=exhaustive backing=memory cases=200000 queries=200000 values=269982 differences=0
+  Passed ChunkedQuery_EqualsOneCall_Exhaustive [8 s]
+S33-REPORT definition=mem-by-definition stage=exhaustive backing=memory cases=330050 queries=330050 values=3296456 differences=0
+S33-REPORT definition=mum-by-definition stage=exhaustive backing=memory cases=660100 queries=660100 values=636424 differences=0
+  Passed EqualTheDefinitionCode_OnSmallCases_Exhaustive [4 s]
+S33-REPORT definition=anchors stage=exhaustive backing=memory cases=301200 queries=301200 values=311688 differences=0
+S33-REPORT definition=lcs stage=exhaustive backing=memory cases=301200 queries=100400 values=1082658 differences=0
+S33-REPORT definition=mem stage=exhaustive backing=memory cases=301200 queries=301200 values=109822245 differences=0
+S33-REPORT definition=mem-suffix-array-order stage=exhaustive backing=memory cases=100400 queries=100400 values=36607415 differences=0
+S33-REPORT definition=mum-both stage=exhaustive backing=memory cases=301200 queries=301200 values=411597 differences=0
+S33-REPORT definition=mum-reference stage=exhaustive backing=memory cases=301200 queries=301200 values=610788 differences=0
+  Passed EqualTheIntCode_OnQueryCases_Exhaustive [34 s]
+S33-REPORT definition=strand-mem stage=exhaustive backing=memory-dna cases=300000 queries=300000 values=85690488 differences=0
+S33-REPORT definition=strand-mum-both stage=exhaustive backing=memory-dna cases=300000 queries=300000 values=3209024 differences=0
+S33-REPORT definition=strand-mum-reference stage=exhaustive backing=memory-dna cases=300000 queries=300000 values=4459768 differences=0
+  Passed TheStrandOverloads_EqualTheS32Members_AndTheOracle_Exhaustive(False) [17 s]
+S33-REPORT definition=strand-mem stage=exhaustive backing=memory-rna cases=300000 queries=300000 values=72371712 differences=0
+S33-REPORT definition=strand-mum-both stage=exhaustive backing=memory-rna cases=300000 queries=300000 values=3744328 differences=0
+S33-REPORT definition=strand-mum-reference stage=exhaustive backing=memory-rna cases=300000 queries=300000 values=5421192 differences=0
+  Passed TheStrandOverloads_EqualTheS32Members_AndTheOracle_Exhaustive(True) [16 s]
+Total tests: 5
+     Passed: 5
+ Total time: 1.3652 Minutes
+end 2026-12-22T01:14:35Z

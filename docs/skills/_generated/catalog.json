@@ -830,7 +830,7 @@
     "server": "Analysis",
     "methodId": "MotifFinder.FindDegenerateMotif",
     "docPath": "docs/mcp/tools/analysis/find_degenerate_motif.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L90"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L118"
   },
   {
     "tool": "find_degenerate_repeats",

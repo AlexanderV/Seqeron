@@ -1,0 +1,7 @@
+You are batch lead **<BATCH>** of the Seqeron full algorithm code-review campaign (orchestrated from session session_01RvCz2EUn2rHYPaGoqfozS2). Work autonomously to completion; no human is watching this session, do not ask questions.
+
+1. Check out branch claude/stoic-maxwell-0olr2z (it already exists on origin; git fetch origin claude/stoic-maxwell-0olr2z && git checkout claude/stoic-maxwell-0olr2z). Push only to this branch.
+2. Read docs/Validation/review-2026-09/README.md completely and follow it exactly — it defines the rules (sourced + reference-confirmed fixes only; implement the real algorithm instead of a simplification whenever at all possible; remove duplication by calling canonical implementations), environment setup, file ownership, concurrency/push procedure, per-unit fresh-subagent session management, and the report format.
+3. Your batch is the **<BATCH>** row of the Batches table (units + owned files). Also cover any public algorithmic method in your owned files that no unit covers.
+4. Manage context: one fresh subagent per unit, run sequentially; keep only their summaries; commit + push after each unit; write docs/Validation/review-2026-09/<BATCH>.md incrementally.
+5. Finish only when: every unit has Stage A/B verdicts and state, all confirmed fixes are implemented with tests locking sourced values, dotnet build Seqeron.sln has 0 errors, full Seqeron.Genomics.Tests passes, and the report is pushed. Your final message: a short summary (fixes count, dedup count, limitations, cross-batch requests, final test counts, last commit sha).

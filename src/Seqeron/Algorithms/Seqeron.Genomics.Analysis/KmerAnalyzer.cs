@@ -150,7 +150,7 @@ public static class KmerAnalyzer
             return new Dictionary<string, int>();
         }
 
-        var upper = sequence.ToUpperInvariant();
+        var upper = SequenceCase.ToUpperAscii(sequence);
         int total = upper.Length - k + 1;
         var counts = new Dictionary<string, int>();
         CountWindowRange(upper, k, 0, total, acgtOnly, counts, cancellationToken,
@@ -342,7 +342,7 @@ public static class KmerAnalyzer
             return CountKmers(sequence, k, options, cancellationToken, progress);
 
         cancellationToken.ThrowIfCancellationRequested();
-        var upper = sequence.ToUpperInvariant();
+        var upper = SequenceCase.ToUpperAscii(sequence);
         var tables = new Dictionary<string, int>[ranges];
         var gate = new object();
         long scanned = 0;
@@ -2197,7 +2197,7 @@ public static class KmerAnalyzer
             return counts;
 
         int[] matchPositions = Enumerable.Range(0, pattern.Length).Where(j => pattern[j] == '1').ToArray();
-        var seq = sequence.ToUpperInvariant();
+        var seq = SequenceCase.ToUpperAscii(sequence);
         var buffer = new char[matchPositions.Length];
         var lookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
 
@@ -2423,7 +2423,7 @@ public static class KmerAnalyzer
         {
             if (!char.IsAsciiLetter(ch))
                 continue;
-            char c = char.ToUpperInvariant(ch);
+            char c = SequenceCase.ToUpperAscii(ch);
             read.Append(IsAcgt(c) ? c : 'N');
         }
         return read.ToString();
@@ -2751,17 +2751,6 @@ public static class KmerAnalyzer
     }
 
     /// <summary>
-    /// Shannon entropy in bits of a multiplicity table: the canonical
-    /// <see cref="StatisticsHelper.ShannonIndex"/> (nats) divided by ln 2 — the same operation, in the
-    /// same order, as <see cref="SequenceComplexity.CalculateKmerEntropy(string, int)"/>, so a table taken
-    /// from <see cref="CountKmers(string, int)"/> gives a bit-identical value. Requires a positive total.
-    /// </summary>
-    private static double ShannonEntropyBits(IReadOnlyList<int> counts)
-        => StatisticsHelper.ShannonIndex(counts) / Ln2;
-
-    private static readonly double Ln2 = Math.Log(2.0);
-
-    /// <summary>
     /// Finds all distinct k-mers forming (L, t)-clumps: a k-mer forms an (L, t)-clump if some
     /// window (substring) of length L of the sequence contains at least t occurrences of it.
     /// </summary>
@@ -2794,7 +2783,7 @@ public static class KmerAnalyzer
             yield break;
 
         var clumps = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var transition in ScanClumpTransitions(sequence.ToUpperInvariant(), k, windowSize, minOccurrences))
+        foreach (var transition in ScanClumpTransitions(SequenceCase.ToUpperAscii(sequence), k, windowSize, minOccurrences))
         {
             if (transition.Qualifies && clumps.Add(transition.Kmer))
                 yield return transition.Kmer;
@@ -2837,7 +2826,7 @@ public static class KmerAnalyzer
 
         var runsByKmer = new Dictionary<string, List<ClumpWindowRun>>(StringComparer.Ordinal);
         var openRunStart = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (kmer, window, qualifies) in ScanClumpTransitions(sequence.ToUpperInvariant(), k, windowSize, minOccurrences))
+        foreach (var (kmer, window, qualifies) in ScanClumpTransitions(SequenceCase.ToUpperAscii(sequence), k, windowSize, minOccurrences))
         {
             if (qualifies)
             {
@@ -2953,8 +2942,8 @@ public static class KmerAnalyzer
         if (kmer.Length > sequence.Length)
             yield break;
 
-        var text = sequence.ToUpperInvariant();
-        var pattern = kmer.ToUpperInvariant();
+        var text = SequenceCase.ToUpperAscii(sequence);
+        var pattern = SequenceCase.ToUpperAscii(kmer);
         int m = pattern.Length;
         int[] prefix = ComputeKmpPrefixFunction(pattern);
 
@@ -3192,7 +3181,9 @@ public static class KmerAnalyzer
             MaxCount: maxCount,
             MinCount: minCount,
             AverageCount: (double)total / retained.Count,
-            Entropy: ShannonEntropyBits(retained))
+            // Shared B04 kernel: ShannonIndex(retained) / ln 2, the same operation and order as
+            // CalculateKmerEntropy, so the two stay bit-identical (retained is non-empty here).
+            Entropy: SequenceComplexity.ShannonEntropyBits(retained))
         {
             SingletonKmers = singletons,
         };

@@ -15,13 +15,16 @@ CODON-USAGE-001
 
 1. **Wikipedia - Codon usage bias**
    - URL: https://en.wikipedia.org/wiki/Codon_usage_bias
-   - Key information:
+   - Opened: 2026-12-22 (whole article re-read for the SRC citation audit, O042)
+   - Key information **this page states**:
      - Codon usage bias refers to differences in the frequency of occurrence of synonymous codons in coding DNA
-     - 64 codons encode 20 amino acids + 3 stop codons, leading to redundancy
+     - 64 codons encode 20 amino acids + 3 stop codons, leading to redundancy — verbatim: "There are 64 different codons (61 codons coding for amino acids and 3 stop codons)" but "only 20 different translated amino acids" (audit O042: SUPPORTED)
      - Codon usage tables detail genomic codon usage bias for organisms
-     - RSCU (Relative Synonymous Codon Usage) measures codon preference
-     - Comparison metrics include cosine similarity, correlation coefficients
+     - Variation among genes is analysed with "Multivariate statistical methods, such as correspondence analysis and principal component analysis"
    - Relevant quote: "The overabundance in the number of codons allows many amino acids to be encoded by more than one codon. Because of such redundancy it is said that the genetic code is degenerate."
+   - Key information this page **does NOT state** (re-verified by fetching the article 2026-12-22): the article never mentions **RSCU**, and it names **no pairwise comparison metric** — no cosine similarity, no correlation coefficient, no Euclidean or cityblock distance. Two bullets that previously sat under this page have been moved:
+     - **RSCU (Relative Synonymous Codon Usage)** — defined in Sharp, Tuohy & Mosurski (1986), *Nucleic Acids Res.* 14(13):5125-5143, https://pmc.ncbi.nlm.nih.gov/articles/PMC311530/ (PMID 3526280, DOI 10.1093/nar/14.13.5125), the primary recorded and opened in `docs/Evidence/CODON-RSCU-001-Evidence.md` (opened there 2026-06-13, with the explicit formula transcribed from LIRMM and GenomicSig). RSCU is computed by `CodonUsageAnalyzer`, not by either method under test here.
+     - **"Comparison metrics include cosine similarity, correlation coefficients"** — **wrong for this implementation as well as unsourced**: `CompareCodonUsage` computes neither. It returns total-variation-distance similarity, `1 − (1/2) Σ_c |f₁(c) − f₂(c)|`, i.e. `1 − cityblock/2` (see "Codon Usage Comparison" below; locked against `scipy.spatial.distance.cityblock` on 303 pairs, max |Δ| 1.2e-15 — review 2026-09, B02 F9). That metric is sourced to the implementation plus the TVD identity, not to a codon-usage reference; no better source is claimed for it.
 
 2. **Kazusa Codon Usage Database**
    - URL: https://www.kazusa.or.jp/codon/
@@ -207,5 +210,24 @@ Verification method: per-thousand frequencies from Kazusa converted to relative 
 Opened: EMBOSS `emboss/cusp.c`, `ajax/core/ajcod.c` (`ajCodSetTripletsS`, `ajCodIndexC`, `ajCodBase`, `ajCodCalcUsage`), `ajax/core/ajbase.c` (raw.githubusercontent.com/kimrutherford/EMBOSS); Biopython 1.88 `Bio/SeqUtils/__init__.py` `CodonAdaptationIndex` (installed package). Kazusa pages were not reachable (proxy 403).
 300 random inputs (pure ACGT, lower-case DNA/RNA mixes, IUPAC-ambiguous, gaps/X/space, RNA) compared against a port of the documented cusp counting loop: 0 mismatches; the 60 pure-ACGT multiple-of-3 inputs also match the verbatim Biopython counting loop. 303 `CompareCodonUsage` pairs vs `1 − scipy.spatial.distance.cityblock(f₁,f₂)/2` over the 64-codon vectors: max |Δ| = 1.2e-15.
 
+## R8 — citation re-attribution: the RSCU and "cosine similarity" bullets (review 2026-09, SRC citation audit O042; 2026-12-22)
+
+Doc-only. The audit checked the bullets listed under the Wikipedia "Codon usage bias" page. Re-fetching the
+whole article on 2026-12-22:
+
+| URL | What was opened | What it establishes |
+|---|---|---|
+| https://en.wikipedia.org/wiki/Codon_usage_bias | whole article, 2026-12-22 | **Supports** the 64-codon / 61-coding / 3-stop / 20-amino-acid statement and the degeneracy quote (audit O042: SUPPORTED) — kept. **Does not mention RSCU at all** (it covers CAI, Fop, RCA and Nc), and names **no** pairwise comparison metric: no cosine similarity, correlation coefficient, Euclidean or cityblock distance; only "Multivariate statistical methods, such as correspondence analysis and principal component analysis" |
+| https://pmc.ncbi.nlm.nih.gov/articles/PMC311530/ | Sharp, Tuohy & Mosurski (1986), *Nucleic Acids Res.* 14(13):5125-5143 — the RSCU primary, already opened and transcribed in `docs/Evidence/CODON-RSCU-001-Evidence.md` (2026-06-13); re-pointed, not re-fetched | Origin of RSCU; the explicit formula and bounds are recorded in that Evidence file (LIRMM / GenomicSig transcriptions) |
+
+Outcome: the RSCU bullet is re-pointed to the Sharp, Tuohy & Mosurski (1986) primary recorded in
+CODON-RSCU-001 Evidence (and RSCU is noted as belonging to `CodonUsageAnalyzer`, not to the two methods under
+test here). The "cosine similarity, correlation coefficients" bullet was both unsourced **and** wrong about
+the code: `CompareCodonUsage` returns total-variation-distance similarity `1 − (1/2) Σ|f₁−f₂|` = `1 − cityblock/2`
+(the "Codon Usage Comparison" section above; B02 F9 locks it against `scipy` cityblock, max |Δ| 1.2e-15), so the
+prose is corrected rather than re-cited — no source is claimed for a metric the implementation does not compute.
+The Wikipedia citation stays for the 64/20 statement it does support. No numeric value changed, no code or test
+touched.
+
 ## Last Updated
-2026-09-28
+2026-09-28 (R8 citation re-attribution 2026-12-22)

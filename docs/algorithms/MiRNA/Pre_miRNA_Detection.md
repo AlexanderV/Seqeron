@@ -130,6 +130,16 @@ hsa-mir-155 0/−2 | +2/0. miRBase ends are read-defined (several 5p entries are
 long single-stranded segment) is 8–13 bp, i.e. ~11 bp as published. The basal UG and CNNC flags are set
 for mir-16-1 and mir-30a, the two of these five that Auyeung et al. name as CNNC examples.
 
+**Bulk miRBase agreement (B13 F54; miRBase 23.1, public domain; 371 human hairpins with -5p and -3p, 55-120 nt;
+`MiRnaAnalyzer_MiRBaseCleavage_Tests`, Evidence `MIRNA-CLEAVAGE-001-Evidence.md`).** Predicted − miRBase, canonical
+MFE fold, 5' counting; exact / within ±1 / within ±2 nt.
+*Hairpin only* (junction = 5'-most paired base; 269 of 371 predicted, 98 have a Drosha 3' end beyond the hairpin,
+4 a stem < 12 pairs): 5p start 15/55/96 (n = 269, median +1), 5p end 18/48/95 (+1), 3p start 21/62/99 (−1), 3p end 23/68/105 (−1).
+*Flanked* (93 hairpins with hg38 ±30 nt; junction 11 bp below the annotated 5p start's pair, so the 5p start is given;
+62 predicted): 5p end 24/46/54 (median 0), 3p start 22/49/56 (0), 3p end 25/46/55 (0). Only 44 % of the miRBase 5p
+products are 22 nt (298/371 are 21-23, range 16-26), which bounds the exact 5p end of a fixed 22-nt ruler. The numbers
+are measurements of the published rules against read-defined annotations, not a quality target; no systematic bias.
+
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |

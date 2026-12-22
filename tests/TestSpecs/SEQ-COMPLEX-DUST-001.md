@@ -116,7 +116,7 @@
 |----|-----------|-------------|------------------|-------|
 | S1 | Null DnaSequence | `CalculateDustScore((DnaSequence)null!)` | ArgumentNullException | Matches sibling methods |
 | S2 | Null/empty string | `CalculateDustScore("")`, `null` | 0.0 | Documented validation |
-| S3 | Case-insensitivity | "aaaaaa" via string overload | 2.0 (= "AAAAAA") | ToUpperInvariant |
+| S3 | Case-insensitivity | "aaaaaa" via string overload | 2.0 (= "AAAAAA") | ASCII-only upper-casing (`SequenceCase.ToUpperAscii`; non-ASCII letters not folded, F66) |
 
 ### 4.3 COULD Tests (Nice to have)
 

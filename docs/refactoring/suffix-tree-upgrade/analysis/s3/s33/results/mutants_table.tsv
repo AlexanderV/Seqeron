@@ -1,0 +1,307 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+O01	TryConsume: the edge symbol must equal the query symbol (inverted)	WideOps.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	310
+O02	TryConsume: the edge is left when the offset reaches its length (> for >=, on an edge)	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	309
+O03	TryConsume: the same after the first symbol of a new edge (> for >=)	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind	310
+O04	TryConsume: the first symbol of a new edge sets the offset to 0	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind	314
+O05	TryConsume: the match length is not advanced on a new edge	WideOps.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind	310
+O06	TryConsume: a null child is accepted	WideOps.cs	equivalent-survived	2	-		236
+O07	Extend: the loop runs one symbol too far (<= for <)	WideOps.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind (+29)	22
+O08	Extend: reads the symbol after the next one	WideOps.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	306
+O09	Follow: the suffix link is taken at the root and not elsewhere	WideOps.cs	killed	1	no	timeout	306
+O10	Follow: the node depth goes up with the link	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	308
+O11	Follow: the match shortens by two	WideOps.cs	killed	1	no	timeout	310
+O12	Follow: the remaining length to rescan is one short	WideOps.cs	killed	1	no	timeout	307
+O13	Follow: nothing is rescanned when exactly one symbol remains (> 1 for > 0)	WideOps.cs	killed	1	no	timeout	308
+O14	Follow: the rescan loop stops one symbol early	WideOps.cs	killed	1	no	hang	129
+O15	Follow: an edge that is exactly as long as the remaining part is entered instead of passed (< for <=)	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	129
+O16	Follow: the offset on the last edge is one short	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	130
+O17	Follow: the rescan does not advance the node	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	128
+O18	Follow: the rescan reads the symbol at pos + 1	WideOps.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	126
+O19	Occurrence: the node and the edge are swapped	WideOps.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind	128
+O20	Advance: an empty match is followed by a link	WideOps.cs	killed	1	no	hang	126
+O21	Advance: the matched part is announced one symbol late	WideOps.cs	killed	1	yes	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall (+2)	25
+O22	Advance: the matched part is announced with the wrong length	WideOps.cs	killed	1	yes	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall (+2)	21
+N01	narrowing: the node depth after passing an edge (TryConsume, on an edge)	WideOps.cs	killed	3	no	hang	640
+N02	narrowing: the node depth after passing an edge (TryConsume, new edge)	WideOps.cs	equivalent-survived	3	-		656
+N03	narrowing: the edge offset set by the rescan	WideOps.cs	killed	3	no	hang	640
+N04	narrowing: the rescan position	WideOps.cs	killed	3	no	Mem_Stream	290
+N05	narrowing: the length of an edge in the rescan	WideOps.cs	killed	3	no	hang	639
+N06	narrowing: the node depth in the rescan	WideOps.cs	killed	3	no	Lcs	107
+N07	narrowing: the node depth read after the link	WideOps.cs	killed	3	no	Mem_Stream	467
+N08	narrowing: the symbol read of a long query	WideOps.cs	killed	3	no	Mem_Stream	87
+N09	narrowing: the occurrence of a locus	WideOps.cs	killed	1	no	hang	152
+N10	narrowing: the start announced to the query	WideOps.cs	killed	3	no	Stream_EveryKind	174
+M01	stall: the decision of a start is not postponed at the end of the chunk	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	23
+M02	stall: a start is postponed when the call is final	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind (+26)	25
+M03	stall: the start is postponed one symbol early	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	19
+M04	the matched part is not announced when the match has one symbol	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall (+2)	19
+M05	the matched part is announced from the wrong start	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	19
+M06	the minimum-length locus is extended to the longer of the two	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind (+28)	9
+M07	a match of exactly the minimum length is not reported (> for >=)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+13)	30
+M08	the symbol before the next start is lost	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+14)	39
+M09	the link of the longest match is rescanned from one symbol further	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind	127
+M10	the link of the minimum-length locus is rescanned from one symbol earlier	WideWalks.cs	killed	1	no	hang	125
+M11	the longest match of one symbol does not follow its link	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	127
+M12	the minimum-length locus of one symbol does not follow its link	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	127
+M13	the start advances by two (a start is skipped)	WideWalks.cs	killed	1	no	hang	125
+M14	the symbol before the next start is the symbol after it	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind (+30)	7
+M15	Emit: the locus of the minimum length is on an edge when it is not	WideWalks.cs	killed	1	no	hang	126
+M16	Emit: the start of the edge of an in-node locus is not reduced by the edge length	WideWalks.cs	killed	1	no	hang	129
+M17	Emit: the end of the first edge counts from the wrong start	WideWalks.cs	killed	1	no	hang	125
+M18	Emit: the hits of the previous start are kept	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+16)	102
+M19	Emit: the path stops one node early (>= for >)	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	126
+M20	Emit: the path symbol is read one symbol early	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	127
+M21	Emit: the child on the path is taken for a sibling (inverted)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+13)	123
+M22	Emit: the siblings are reported with the whole match length	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+13)	34
+M23	Emit: the leaves below the end are reported with the depth of the last edge	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+15)	30
+M24	Emit: the sorted order is not flushed	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+22)	25
+M25	left-maximality: the symbol before the start is compared for inequality	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+14)	39
+M26	left-maximality: a leaf at text position 1 counts as the start of the text	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+11)	30
+M27	left-maximality: the symbol 0 is not a symbol (> for >=)	WideWalks.cs	killed	1	no	TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery	28
+M28	left-maximality: the start of the text is not exempt	WideWalks.cs	equivalent-survived	2	-		129
+M29	left-maximality: the start of the query is not exempt	WideWalks.cs	killed	1	yes	TheEngine_OverPositionsAboveTwoToThe33_EqualsTheIntCodeShifted;TheStream_OverPositionsAboveTwoToThe33_ReadsTheMatchedPartFromTheShiftedText	27
+M30	the first leaf rank is one too high	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+17)	28
+M31	the last leaf rank is excluded	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+22)	28
+M32	suffix-array order: the query offset is not added	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind	30
+M33	sorted order: the query offset is not added	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheQueryOffset_IsAddedToEveryQueryPosition_AboveTwoToThe32	27
+M34	sorted order: the length and the text position are swapped	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+15)	33
+M37	the buffer is grown one hit too late	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(20) (+19)	12
+N11	narrowing: the query position handed out in suffix-array order	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind	35
+N12	narrowing: the query position handed out in sorted order	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheQueryOffset_IsAddedToEveryQueryPosition_AboveTwoToThe32	55
+N13	narrowing: a leaf position	WideWalks.cs	killed	1	yes	TheEngine_OverPositionsAboveTwoToThe33_EqualsTheIntCodeShifted;TheStream_OverPositionsAboveTwoToThe33_ReadsTheMatchedPartFromTheShiftedText	37
+N14	narrowing: the end of the first edge	WideWalks.cs	killed	3	no	hang	634
+N15	narrowing: the start of the first edge	WideWalks.cs	killed	3	no	hang	648
+N16	narrowing: the end of the next edge on the path	WideWalks.cs	killed	3	no	hang	643
+N17	narrowing: the symbol read on the path	WideWalks.cs	killed	3	no	hang	637
+N18	narrowing: the position at which the link is rescanned	WideWalks.cs	killed	3	no	Mem_Stream	559
+N19	narrowing: the position at which the minimum-length link is rescanned	WideWalks.cs	killed	3	no	hang	644
+N20	narrowing: the start announced as matched	WideWalks.cs	killed	3	no	Mem_Stream	785
+N21	narrowing: the length announced as matched	WideWalks.cs	killed	3	no	Mem_Stream	571
+N22	narrowing: the end of the chunk	WideWalks.cs	killed	3	no	Mem	45
+N23	narrowing: the bound of the minimum-length extension	WideWalks.cs	killed	3	no	Mem	52
+M43	write-back: the start is not carried to the next chunk	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall (+4)	22
+M44	write-back: the symbol before the start is not carried	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall (+4)	31
+M45	write-back: the longest match is not carried	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	22
+M46	write-back: the depth of the longest match is not carried	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	22
+M47	write-back: the minimum-length match is not carried	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	126
+M48	write-back: the offset on the edge of the longest match is not carried	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree	130
+M35	sorted order: two hits are not sorted (> 2 for > 1)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+7)	31
+M36	sorted order: the lengths are not carried with the text positions	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+13)	29
+M38	the cap of the buffer is exceeded by one (> for >=)	WideWalks.cs	killed	3	no	TheSortedBuffer_IsCappedAndRefusedByName_AndTheSuffixArrayOrderIsNot	36
+M39	the buffer grows by one	WideWalks.cs	killed	3	no	hang	636
+M40	the minimum-length locus starts at the null node	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+15)	127
+M41	the start of the walk is 1	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+15)	34
+M42	the symbol before the first start is symbol 0	WideWalks.cs	killed	1	no	TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery	31
+U01	stall: the decision of a start is not postponed (MUM)	WideWalks.cs	killed	1	yes	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall (+5)	31
+U02	stall: the start is postponed in a final call (MUM)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+18)	33
+U03	the matched part is not announced (MUM)	WideWalks.cs	killed	1	yes	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall (+5)	24
+U04	a match of exactly the minimum length is not a candidate (> for >=)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+12)	27
+U05	a match that ends at a node is a candidate (the leaf-edge test inverted)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+19)	23
+U06	the leaf edge is recognised by the first symbol of the edge	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+17)	30
+U07	the leaf edge is recognised by a symbol at most zero	WideWalks.cs	killed	1	no	TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery	30
+U08	the position is read from the node and not from the edge	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+12)	33
+U09	a candidate at text position 0 is dropped (r > 0)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+11)	33
+U10	left-maximality of a candidate is inverted	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer (+9)	33
+U11	a candidate at text position 0 is not exempt from left-maximality	WideWalks.cs	equivalent-survived	2	-		135
+U12	a candidate at the start of the query is not exempt	WideWalks.cs	killed	1	yes	TheEngine_OverPositionsAboveTwoToThe33_EqualsTheIntCodeShifted;TheStream_OverPositionsAboveTwoToThe33_ReadsTheMatchedPartFromTheShiftedText	31
+U13	the symbol 0 is not a symbol (MUM)	WideWalks.cs	killed	1	no	TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery	30
+U14	the Reference uniqueness is tested for Both	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+16)	24
+U15	a Reference candidate is handed out without the query offset	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheQueryOffset_IsAddedToEveryQueryPosition_AboveTwoToThe32	30
+U16	a Both candidate is kept without the query offset	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind	32
+U17	a Both candidate is kept with the length of the next start	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+14)	18
+U18	the symbol before the next start is lost (MUM)	WideWalks.cs	killed	1	yes	TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention19_AMumWorkedExample_BothAndReference (+7)	30
+U19	a match of one symbol does not follow its link (MUM)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+13)	34
+U20	the link is rescanned from one symbol further (MUM)	WideWalks.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind (+20)	8
+U21	Finish: the Reference uniqueness runs the sweep	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+13)	32
+U22	Finish: the survivors are sorted by the text position first	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+5)	32
+U23	Finish: the survivors are not sorted	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+5)	35
+U24	Finish: a lone candidate is not swept (> 1 for == 0)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+10)	30
+K01	the sweep sorts equal text positions by the shorter first	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer (+7)	33
+K02	the sweep starts with the right end 0 (the artefact of MUMmer 3)	WideWalks.cs	killed	1	yes	ChunkedQuery_EqualsOneCall;EqualTheDefinitionCode_OnSmallCases;EqualTheIntCode_OnQueryCases (+3)	30
+K03	the sweep drops a candidate that reaches exactly the rightmost end (>= for >)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+9)	25
+K04	the sweep: equal right ends are not dropped together	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+10)	31
+K05	the sweep: the previous is dropped when the text positions differ	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+10)	24
+K06	the sweep: the rightmost end is one short	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+11)	24
+K07	the sweep: the first candidate is never kept (> 1 for > 0)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer (+8)	29
+K08	the sweep: the verdict on the previous is not carried	WideWalks.cs	killed	1	yes	TheListFormOfMum_PassesTheUniqueness_AndTheTwoUniquenessesDifferHere;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStrandMemberOfMum_PassesTheUniqueness_OnTheNarrowAndTheLongPath(False) (+14)	44
+K09	the sweep: the last candidate is kept when it is to be dropped	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+12)	28
+K10	the sweep: the right end of a candidate is one past	WideWalks.cs	equivalent-survived	2	-		127
+K11	the sweep sorts by the query position	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer (+8)	24
+N24	narrowing: the text position of a candidate	WideWalks.cs	killed	1	yes	TheEngine_OverPositionsAboveTwoToThe33_EqualsTheIntCodeShifted;TheStream_OverPositionsAboveTwoToThe33_ReadsTheMatchedPartFromTheShiftedText	38
+N25	narrowing: the query position of a candidate	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind	40
+N26	narrowing: the length of a candidate	WideWalks.cs	killed	3	no	Mum	179
+N27	narrowing: the right end of a candidate in the sweep	WideWalks.cs	killed	3	no	Mum	159
+N28	narrowing: the end of the chunk (MUM)	WideWalks.cs	killed	3	no	Mum	41
+N29	narrowing: the position at which the link is rescanned (MUM)	WideWalks.cs	killed	3	no	Mum	99
+N30	narrowing: the start announced as matched (MUM)	WideWalks.cs	killed	3	no	MumReference_Stream	407
+N31	narrowing: the query position of a Reference match	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheQueryOffset_IsAddedToEveryQueryPosition_AboveTwoToThe32	34
+A01	anchors: a run starts at a match longer than the minimum (> for >=)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+8)	24
+A02	anchors: the last peak of the run is taken (>= for >)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+7)	26
+A03	anchors: the end of the peak is one short	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+8)	25
+A04	anchors: the locus of the peak is the node and the edge swapped	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+8)	25
+A05	anchors: a run that ended at exactly the minimum is not emitted (> for >=)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+8)	25
+A06	anchors: the peak is not reset after an anchor	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+8)	31
+A07	anchors: the end of the query emits when there is no peak (|| for &&)	WideWalks.cs	equivalent-survived	2	-		111
+A08	anchors: the end of the query does not emit the last run	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+11)	23
+A09	anchors: the start of an anchor is one past	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+8)	23
+A10	anchors: the query offset is not added	WideWalks.cs	killed	1	no	TheQueryOffset_IsAddedToEveryQueryPosition_AboveTwoToThe32	23
+A11	anchors: a text position 0 is dropped	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+9)	23
+A12	anchors: the end of the peak is not recorded	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+13)	40
+N32	narrowing: the end of the peak	WideWalks.cs	killed	3	no	Anchors	61
+N33	narrowing: the length of the peak	WideWalks.cs	killed	3	no	Anchors	60
+N34	narrowing: the text position of an anchor	WideWalks.cs	killed	1	yes	TheEngine_OverPositionsAboveTwoToThe33_EqualsTheIntCodeShifted;TheStream_OverPositionsAboveTwoToThe33_ReadsTheMatchedPartFromTheShiftedText	41
+N35	narrowing: the query position of an anchor	WideWalks.cs	killed	1	no	TheQueryOffset_IsAddedToEveryQueryPosition_AboveTwoToThe32	35
+N36	narrowing: the end of the chunk (anchors)	WideWalks.cs	killed	3	no	Anchors	45
+L01	LCS: the last end of the longest is taken (>= for >)	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+5)	25
+L02	LCS: the start of the first longest is one past	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+11)	16
+L03	LCS: the query offset is not added	WideWalks.cs	killed	1	no	TheStreamOffset_IsAddedInEveryOrderAndEveryKind	23
+L04	LCS: no common letter is reported as a match of length 1	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+3)	25
+L05	LCS: the position is read from the node and not from the edge	WideWalks.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+7)	25
+N37	narrowing: the text position of the first longest	WideWalks.cs	killed	1	yes	TheEngine_OverPositionsAboveTwoToThe33_EqualsTheIntCodeShifted	40
+N38	narrowing: the end of the first longest	WideWalks.cs	killed	3	no	Lcs	54
+N39	narrowing: the length of the first longest	WideWalks.cs	killed	3	no	Lcs	61
+E01	MEM: a query as short as the minimum is refused (<= for <)	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;ChunkedQuery_EqualsOneCall (+8)	22
+E02	MUM: a query as short as the minimum is refused (<= for <)	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;ChunkedQuery_EqualsOneCall (+7)	23
+E03	MUM: the sweep is not run	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+15)	25
+E04	anchors: a minimum of 0 is accepted	WideEngine.cs	killed	1	yes	Convention03_AMinimumBelowOne_IsRefused_ForMemAndMum_AndTheAnchorsAnswerEmptyAsTheIntCodeDoes	23
+E05	anchors: the last run is not emitted	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheChainNavigator_GivesTheAnswersOfTheRealIndex_OnEveryWalk(8) (+10)	23
+E06	LCS second pass: the end is one short	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample (+5)	22
+E07	LCS second pass: the number of text occurrences is one short	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+2)	23
+E08	LCS second pass: the last rank is excluded	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample (+5)	21
+E09	LCS second pass: the ends of shorter matches are reported (<= for !=)	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample (+5)	19
+E10	LCS second pass: the locus is the node and the edge swapped	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample (+5)	24
+E11	LCS second pass: the first leaf rank is the node interval start	WideEngine.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample (+5)	23
+N40	narrowing: the end of the occurrence in the query	WideEngine.cs	killed	3	no	AnchorsAndLcs	153
+N41	narrowing: the text position of an occurrence	WideEngine.cs	killed	1	yes	TheEngine_OverPositionsAboveTwoToThe33_EqualsTheIntCodeShifted	41
+N42	narrowing: the length of the second pass	WideEngine.cs	killed	3	no	Lcs	60
+N43	narrowing: the query length of the second pass	WideEngine.cs	killed	3	no	Lcs	58
+V01	narrow: the text position beyond the end is a symbol (<= for <)	WideNavigators.cs	equivalent-survived	2	-		118
+V02	narrow: the first leaf rank includes the empty suffix	WideNavigators.cs	equivalent-survived	2	-		114
+V03	narrow: the last leaf rank is the node interval end minus one	WideNavigators.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;TheRetainedWindow_IsBoundedByTheChunk_WhateverTheLengthOfTheMatchInFlight("a",3000,7) (+21)	25
+V04	narrow: a suffix-array entry that is no position is accepted (> for >=)	WideNavigators.cs	equivalent-survived	2	-		168
+V05	narrow: the occurrence of a node is the end of its interval	WideNavigators.cs	killed	1	no	hang	127
+V06	narrow: the leaf is the position that the navigator finds with a depth of 1	WideNavigators.cs	equivalent-survived	2	-		131
+V07	long: the edge symbol is read without the parent depth	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	127
+V08	long: the edge length is the depth	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+7)	22
+V09	long: the children are not cleared	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+4)	58
+V10	long: the text position beyond the end is a symbol (<= for <)	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+7)	22
+V11	long: the first leaf rank includes the empty suffix	WideNavigators.cs	equivalent-survived	2	-		130
+V12	long: the last leaf rank is the interval end minus one	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+5)	26
+V13	long: a suffix-array entry that is no position is accepted (> for >=)	WideNavigators.cs	equivalent-survived	2	-		164
+V14	long: the root interval answers with the second leaf	WideNavigators.cs	equivalent-survived	2	-		129
+V15	long: a node that is not the root is asked for the first suffix	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheDefinitionCode_OnSmallCases (+4)	27
+V16	long: the suffix link is the node	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	130
+V17	the navigator is chosen by the opposite test (the path, not the answer)	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	39
+V18	the narrow navigator is chosen for every index	WideNavigators.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	28
+V19	the long navigator is chosen for every index (the path, not the answer)	WideNavigators.cs	killed	1	no	ThePublicPath_ChoosesTheNarrowNavigator_ForAnIndexThatTheThirtyTwoBitFormsHold	43
+N44	narrowing: the edge length of the long navigator	WideNavigators.cs	survived-argued	3	-		391
+N45	narrowing: the text position of the edge symbol of the long navigator	WideNavigators.cs	killed	3	yes	ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs(2147483658L);ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs(4294967306L)	76
+N46	narrowing: a suffix-array entry of the long navigator	WideNavigators.cs	killed	3	yes	ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs(4294967306L)	55
+N47	narrowing: the text length of the long navigator	WideNavigators.cs	killed	3	yes	ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs(4294967306L)	82
+N48	narrowing: the text position read by the long navigator	WideNavigators.cs	killed	3	yes	ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs(2147483658L);ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs(4294967306L)	70
+Q01	span query: the symbol one past	WideQuery.cs	equivalent-survived	2	-		134
+Q02	reverse complement: the index is not reversed	WideQuery.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength (+3)	40
+Q03	reverse complement: the letter is not complemented	WideQuery.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength (+3)	26
+Q04	reverse complement: the index is reversed from the length	WideQuery.cs	killed	1	yes	AValueSink_ReceivesTheStrandMatches_AsTheListDoes;MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable (+6)	25
+Q05	stream query: the chunk starts at the base (> for >=)	WideQuery.cs	killed	1	yes	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind (+9)	21
+Q06	stream query: the chunk is read one symbol late	WideQuery.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+6)	27
+Q07	stream query: the matched part is read from the occurrence plus one	WideQuery.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	139
+Q08	stream query: the matched part is read from the occurrence	WideQuery.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	126
+Q09	stream query: the end of the chunk is the length of the chunk	WideQuery.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	25
+Q10	stream query: the matched start is not recorded	WideQuery.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	128
+Q11	stream query: the matched occurrence is not recorded	WideQuery.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	127
+Q12	stream query: the matched length is not recorded	WideQuery.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	31
+N49	narrowing: the matched occurrence of the stream query	WideQuery.cs	killed	1	no	hang	157
+N50	narrowing: the matched start of the stream query	WideQuery.cs	killed	3	no	Mem_Stream	211
+N51	narrowing: the matched length of the stream query	WideQuery.cs	killed	3	no	Mem_Stream	65
+N52	narrowing: the end of the chunk of the stream query	WideQuery.cs	killed	3	no	Mem_Stream	63
+N53	narrowing: the base of the chunk	WideQuery.cs	killed	3	no	Mem_Stream	80
+W01	MEM: the minimum is not checked	WideMatching.cs	killed	1	yes	Convention03_AMinimumBelowOne_IsRefused_ForMemAndMum_AndTheAnchorsAnswerEmptyAsTheIntCodeDoes	33
+W02	MEM: the order is not checked	WideMatching.cs	killed	1	no	Convention04_AnUndefinedEnumValue_IsRefusedByName	24
+W03	MUM: the uniqueness is not checked	WideMatching.cs	killed	1	no	Convention04_AnUndefinedEnumValue_IsRefusedByName	30
+W04	MUM: the minimum is not checked	WideMatching.cs	killed	1	yes	Convention03_AMinimumBelowOne_IsRefused_ForMemAndMum_AndTheAnchorsAnswerEmptyAsTheIntCodeDoes	27
+W05	the null tree is accepted (MEM)	WideMatching.cs	killed	1	no	Convention05_ANullTree_IsRefused	27
+W06	the order check admits every value	WideMatching.cs	killed	1	no	Convention04_AnUndefinedEnumValue_IsRefusedByName	33
+W07	the uniqueness check admits every value	WideMatching.cs	killed	1	no	Convention04_AnUndefinedEnumValue_IsRefusedByName	23
+W08	the order check names the wrong parameter	WideMatching.cs	killed	1	no	TheOrderParameter_OfTheMemMembers_NamesItself_WhenItIsUndefined;Convention04_AnUndefinedEnumValue_IsRefusedByName	51
+W09	the cap of the sorted buffer is one million	WideMatching.cs	killed	1	no	TheCapOfTheSortedBuffer_IsTwoToThe23_AsDocumented	70
+W10	the list form of MEM does not pass the order	WideMatching.cs	killed	1	no	TheListFormOfMem_PassesTheOrder_AndTheSuffixArrayOrderDiffersFromTheTextOrder;TheOrderParameter_OfTheMemMembers_NamesItself_WhenItIsUndefined	60
+W11	the list form of MUM passes the wrong uniqueness	WideMatching.cs	killed	1	no	TheListFormOfMum_PassesTheUniqueness_AndTheTwoUniquenessesDifferHere	48
+W12	LCS info: the positions are swapped	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery (+6)	36
+W13	LCS info: an empty answer is signalled by a length of 1	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;ChunkedQuery_EqualsOneCall (+6)	17
+W14	LCS all: the substrings that differ from the canonical one are taken	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample (+3)	28
+W15	LCS all: every end is taken	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+1)	22
+W16	LCS all: the positions are not sorted	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+2)	26
+W17	LCS all: the query positions are not deduplicated	WideMatching.Lcs.cs	equivalent-survived	2	-		115
+W18	LCS distinct: a known substring opens a new group	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+1)	27
+W19	LCS distinct: the text positions are not sorted	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+2)	26
+W20	LCS distinct: the first query position of a group is the last	WideMatching.Lcs.cs	equivalent-survived	2	-		103
+W21	dedupe: equal values are kept	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+3)	24
+W22	dedupe: the list is not sorted	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+2)	23
+W23	dedupe: the tail is not removed	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+1)	19
+W24	collector: the last end takes the positions of the next	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;EqualTheIntCode_OnQueryCases (+2)	24
+W25	collector: the positions of an end start one late	WideMatching.Lcs.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample (+4)	26
+W26	LCS run: the occurrences are collected for a length of 0 (>= for >)	WideMatching.Lcs.cs	killed	1	no	NoCommonLetter_GivesNoLongestCommonSubstring_AndNoEvents_OnTheNarrowAndTheLongPath(False)	51
+W27	LCS run: the occurrences are collected for a length of 0 on the long navigator	WideMatching.Lcs.cs	killed	1	no	NoCommonLetter_GivesNoLongestCommonSubstring_AndNoEvents_OnTheNarrowAndTheLongPath(True)	53
+W28	LCS run: the occurrences are never collected	WideMatching.Lcs.cs	killed	1	yes	TheSymbolZero_IsAnOrdinarySymbol_OfTheTextAndTheQuery;Convention17_TheLongestCommonSubstrings_WorkedExample;EqualTheIntCode_OnQueryCases (+3)	38
+W29	the sink form of LCS runs the first pass only	WideMatching.Lcs.cs	killed	1	no	TheSinkFormOfTheLongestCommonSubstringFamily_ReceivesTheEvents_OnTheNarrowAndTheLongPath(False);TheSinkFormOfTheLongestCommonSubstringFamily_ReceivesTheEvents_OnTheNarrowAndTheLongPath(True)	35
+W30	LCS info: the tree is not null-checked	WideMatching.Lcs.cs	killed	1	no	Convention05_ANullTree_IsRefused	26
+N54	narrowing: the length of the canonical substring (LCS all)	WideMatching.Lcs.cs	equivalent-survived	1	-		68
+S01	stream: a finished stream accepts chunks	MatchStream.cs	killed	1	yes	AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree	18
+S02	stream: a finished stream finishes again	MatchStream.cs	killed	1	yes	AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree	28
+S03	stream: a disposed stream accepts chunks	MatchStream.cs	killed	1	yes	ADisposedStream_RefusesChunks_AndAFinishedStreamRefusesToBeDisposedTwiceWithoutHarm	31
+S04	stream: Dispose does nothing	MatchStream.cs	killed	1	yes	ADisposedStream_RefusesChunks_AndAFinishedStreamRefusesToBeDisposedTwiceWithoutHarm	47
+S05	stream: a chunk of the reverse strand is not complemented in place (the buffer is too short by one)	MatchStream.cs	killed	1	yes	TheReverseStrandStream_RefusesALetterWithoutAComplement_ByNameWithItsIndex;ChunkedQuery_EqualsOneCall	23
+S06	stream: a letter without a complement is not refused	MatchStream.cs	killed	1	no	TheReverseStrandStream_RefusesALetterWithoutAComplement_ByNameWithItsIndex;Convention08_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching_WithTheMessageOfTheS32Members_AndForwardNeedsNone	34
+S07	stream: the consumed count is not advanced	MatchStream.cs	killed	1	yes	AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree	61
+S08	stream: the chunk starts at the wrong index	MatchStream.cs	killed	1	yes	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind (+9)	23
+S09	stream: the core does not advance its position	MatchStream.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	39
+S10	stream: Finish of MUM does not sweep	MatchStream.cs	killed	1	yes	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall	18
+S11	stream: Finish of MEM is not final	MatchStream.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	27
+S12	stream: Finish of MUM is not final	MatchStream.cs	killed	1	yes	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall (+5)	21
+S13	stream: Finish of the anchors does not emit the last run	MatchStream.cs	killed	1	yes	ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall;TheQueryOffset_IsAddedToEveryQueryPosition_AboveTwoToThe32 (+4)	19
+S14	stream: the longest common substring is emitted when there is none	MatchStream.cs	killed	1	yes	ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall	23
+S15	stream: the longest common substring is emitted with the positions swapped	MatchStream.cs	killed	1	yes	TheStreamOffset_IsAddedInEveryOrderAndEveryKind;ChunkedQuery_EqualsOneCall;ChunkedQuery_OverAContainer_EqualsOneCall	21
+S16	stream: a minimum of 0 gives anchors	MatchStream.cs	killed	1	no	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone	19
+S17	stream: the consistency check is inverted	MatchStream.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheStreamOffset_IsAddedInEveryOrderAndEveryKind;AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree (+8)	25
+S18	stream: the MUM kind does not check the minimum	MatchStream.cs	killed	1	no	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone	22
+S19	stream: the kind is not checked	MatchStream.cs	killed	1	no	Convention04_AnUndefinedEnumValue_IsRefusedByName	19
+S20	stream: the strand is not checked	MatchStream.cs	killed	1	no	Convention04_AnUndefinedEnumValue_IsRefusedByName	21
+S21	stream: the alphabet of the reverse strand is not required	MatchStream.cs	killed	1	no	Convention05_ANullTree_IsRefused	25
+S22	stream: the tree is not null-checked	MatchStream.cs	killed	1	no	Convention05_ANullTree_IsRefused	18
+S23	stream: the narrow navigator is chosen for every index (the path)	MatchStream.cs	killed	1	yes	ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode	30
+S24	stream: an empty chunk is walked (the guard removed)	MatchStream.cs	equivalent-survived	2	-		127
+S25	stream: the retained symbols are reported as the chunk	MatchStream.cs	killed	1	yes	TheRetainedWindow_IsBoundedByTheChunk_WhateverTheLengthOfTheMatchInFlight("a",3000,7);TheRetainedWindow_IsBoundedByTheChunk_WhateverTheLengthOfTheMatchInFlight("ab",1500,11);TheRetainedWindow_IsBoundedByTheChunk_WhateverTheLengthOfTheMatchInFlight("aab",1000,1)	18
+S26	stream: the reverse strand is walked for the forward one (the strand test inverted)	MatchStream.cs	killed	1	yes	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone;ThePublicPath_OverAWidth5Container_UsesTheLongNavigator_AndEqualsTheIntCode;TheReverseStrandStream_RefusesALetterWithoutAComplement_ByNameWithItsIndex (+11)	14
+N55	narrowing: the consumed count of the stream	MatchStream.cs	killed	3	no	Stream_EveryKind	91
+N56	narrowing: the consumed count of the core	MatchStream.cs	killed	3	no	Mem_Stream	89
+N57	narrowing: the end of the stream consistency check	MatchStream.cs	equivalent-survived	3	-		209
+T01	strands: the complement is checked for the reverse mode only	StrandSearch.Wide.cs	killed	1	yes	Convention08_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching_WithTheMessageOfTheS32Members_AndForwardNeedsNone;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False)	25
+T02	strands: the complement is checked for no mode	StrandSearch.Wide.cs	killed	1	yes	Convention08_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching_WithTheMessageOfTheS32Members_AndForwardNeedsNone;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False)	18
+T03	strands: the refusal names the wrong index	StrandSearch.Wide.cs	killed	1	yes	Convention08_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching_WithTheMessageOfTheS32Members_AndForwardNeedsNone;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False)	19
+T04	strands: the forward walk is done for the reverse mode	StrandSearch.Wide.cs	killed	1	yes	Convention08_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching_WithTheMessageOfTheS32Members_AndForwardNeedsNone;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False) (+1)	28
+T05	strands: the reverse walk is done for the forward mode	StrandSearch.Wide.cs	killed	1	yes	Convention08_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching_WithTheMessageOfTheS32Members_AndForwardNeedsNone;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False) (+1)	19
+T06	strands: the forward matches are tagged reverse	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;Convention11_TheOrderOfBoth_IsTheForwardMatchesThenTheReverseOnes_EachInTheOrderOfTheWalk (+5)	21
+T07	strands: the reverse matches are tagged forward	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;Convention11_TheOrderOfBoth_IsTheForwardMatchesThenTheReverseOnes_EachInTheOrderOfTheWalk (+5)	31
+T08	strands: the reverse matches are walked over the forward query	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False) (+1)	19
+T09	strands: the forward coordinate is the strand coordinate	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False) (+1)	30
+T10	strands: the forward coordinate misses the length	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength (+2)	29
+T11	strands: the strand coordinate is used for the forward matches (the test inverted)	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False) (+1)	21
+T12	strands: the sink is not given back	StrandSearch.Wide.cs	killed	1	no	AValueSink_ReceivesTheStrandMatches_AsTheListDoes	20
+T13	strands: the MEM walk is run for a MUM request	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention13_TheMumUniquenessOnTheReverseStrand_IsThatOfTheReverseComplementOfTheQuery;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False) (+1)	33
+T14	strands: the uniqueness is Both for every request (long navigator)	StrandSearch.Wide.cs	killed	1	no	TheStrandMemberOfMum_PassesTheUniqueness_OnTheNarrowAndTheLongPath(True)	62
+T15	strands: the order is not passed (narrow)	StrandSearch.Wide.cs	killed	1	no	TheStrandMemberOfMem_PassesTheOrder_AndTheSuffixArrayOrderDiffersHere	28
+T16	strands: the mode is not validated	StrandSearch.Wide.cs	killed	1	no	Convention04_AnUndefinedEnumValue_IsRefusedByName	26
+T17	strands: the minimum is not validated	StrandSearch.Wide.cs	killed	1	no	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone	17
+T18	strands: the order is not validated	StrandSearch.Wide.cs	killed	1	no	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone	19
+T19	strands: the uniqueness is not validated	StrandSearch.Wide.cs	killed	1	no	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone	23
+T20	strands: the alphabet is not null-checked	StrandSearch.Wide.cs	killed	1	no	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone;Convention05_ANullTree_IsRefused	18
+T21	strands: the tree is not null-checked	StrandSearch.Wide.cs	killed	1	no	TheStrandMembers_RefuseANullTree_ByName	27
+T22	strands: the length of a reverse match is the checked int of the position	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention09_NAndTheIupacLetters_AreOrdinaryLetters_ComplementedByTheTable;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength (+4)	34
+T23	strands: the text position and the query position are swapped	StrandSearch.Wide.cs	killed	1	yes	MgapsRows_200Of200_ThroughTheWideWalk_InMemoryAndOverAContainer;Convention12_TheReverseCoordinate_IsTheQueryLengthMinusTheStartOnTheReverseStrandPlusTheLength;Convention13_TheMumUniquenessOnTheReverseStrand_IsThatOfTheReverseComplementOfTheQuery (+3)	21
+T24	strands: the list forms keep the reverse matches first (the walk order is not forward first)	StrandSearch.Wide.cs	killed	1	yes	TheMinimumOfAStream_IsCheckedPerKind_AndAnchorsOfMinimumZeroAreNone;TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(False);TheStrandOverloads_EqualTheS32Members_AndTheOracle_OnStrandCases_AllThreeModes(True)	20
+N58	narrowing: the length of the query in the strand adapter	StrandSearch.Wide.cs	killed	1	yes	TheStrandMembers_TakeAQueryOfMoreThan32767Symbols_AndEqualTheS32Members	28
+N59	narrowing: the forward coordinate of a reverse match	StrandSearch.Wide.cs	equivalent-survived	3	-		419
+R01	reader scope: a disposed in-memory tree is accepted	WideReaderScope.cs	killed	1	yes	AStreamIsFinished_Once_AndRefusesChunksAfterwards_AndAfterTheDisposeOfItsTree;Convention06_ADisposedTree_IsObjectDisposed_InMemoryAndOverAContainer	19
+R02	reader scope: a tree over a container is entered without the gate	WideReaderScope.cs	killed	1	no	run failed	30
+R03	reader scope: the reader does not leave	WideReaderScope.cs	killed	1	no	TheWalksOfAContainerTree_LeaveTheirReaders_SoThatDisposeReleasesTheFile	41

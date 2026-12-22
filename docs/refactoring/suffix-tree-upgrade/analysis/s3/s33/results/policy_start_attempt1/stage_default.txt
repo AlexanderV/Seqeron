@@ -1,0 +1,15 @@
+# R9, the default stage on the start head 6d8ecb1e3 (a clean worktree), attempt 1: run WHILE the large stage ran on a second core (a mistake of mine: the test FacadeDisposeRaceTests takes 5.4 - 6 min on an idle machine and did not finish in its 20 minutes under that load); the figure is NOT the baseline of the row, attempt 2 follows on an idle machine
+06:05:03 chain start head 6d8ecb1e stages default
+06:05:03 S default
+06:52:51 default rc=1
+06:52:51 skips default rc=0
+06:52:51 ALLDONE
+  Failed ReadsRacingDispose_OfAFileBackedTree_CompleteOrThrowObjectDisposed_AndNeverTouchTheUnmappedView [20 m]
+  Error Message:
+   the child process of the Dispose race did not finish within 20 minutes (a hang inside a read or inside Dispose)
+--
+Failed!  - Failed:     1, Passed: 15163, Skipped:    39, Total: 15203, Duration: 47 m 37 s - SuffixTree.Esa.Tests.dll (net10.0)
+- explicit, not selected: 1276
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1276 explicit not selected)
