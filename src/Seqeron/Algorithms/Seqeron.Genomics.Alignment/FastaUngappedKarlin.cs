@@ -9,6 +9,14 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 internal static class FastaUngappedKarlin
 {
+    // karlin.c aa_f[1..20]: the Robinson and Robinson frequencies of the program, in the order A R N D C Q E G H I L K M F P S T W Y V (the program's own digits, not the rounded per-mille of BLAST)
+    private static readonly double[] RobinsonFrequencies =
+    [
+        0.0780474700897585, 0.0512953149316987, 0.0448725775979007, 0.0536397361638076, 0.0192460110427568, 0.0426436013507063, 0.0629485981204668, 0.0737715654561964,
+        0.0219922696262025, 0.0514196403000682, 0.090191394464413, 0.0574383201866657, 0.0224251883196316, 0.0385564048655621, 0.0520279465667327, 0.0711984743501224,
+        0.0584129422708473, 0.013298374223799, 0.0321647488738564, 0.0644094211988074,
+    ];
+
     private const int MaxIterations = 25;   // karlin.c MAXIT
     private const double Tiny = 1e-6;       // karlin.c TINY
 
@@ -17,15 +25,46 @@ internal static class FastaUngappedKarlin
     internal static bool TryCompute(SubstitutionMatrix matrix, out Block block)
     {
         block = default;
+        var p = Distribution(matrix, out int low, out int high);
+        return p is not null && KarlinK(low, high, p, out block);
+    }
+
+    /// <summary>
+    /// <c>karlin_k</c> stops with the message <c> (karlin lambda) non-negative expected score: %.4lg</c> on stderr when the matrix has a non-negative expected score under the background (a matrix whose name carries a positive offset,
+    /// <c>BL50+2</c>); the search goes on without the ungapped parameters. Null: the expected score is negative.
+    /// </summary>
+    internal static string? NonNegativeScoreMessage(SubstitutionMatrix matrix)
+    {
+        var p = Distribution(matrix, out int low, out int high);
+        if (p is null)
+            return null;
+        double sum = 0;
+        for (int i = low; i <= high; i++)
+            sum += i * p[i - low];
+        return sum >= 0.0 ? " (karlin lambda) non-negative expected score: " + FastaShuffleStatistics.CFormatG(sum, 4) + "\n" : null;
+    }
+
+    // the normalised score distribution of do_karlin_a (null when its total is 0)
+    private static double[]? Distribution(SubstitutionMatrix matrix, out int low, out int high)
+    {
         string alphabet = matrix.Alphabet;
-        int low = int.MaxValue, high = int.MinValue;
-        foreach (char a in alphabet)
+        low = int.MaxValue;
+        high = int.MinValue;
+        if (FastaProteinMatrix.TryInfo(matrix, out var info))
         {
-            foreach (char b in alphabet)
+            low = info.Low;
+            high = info.High;
+        }
+        else
+        {
+            foreach (char a in alphabet)
             {
-                int s = matrix.GetScore(a, b);
-                low = Math.Min(low, s);
-                high = Math.Max(high, s);
+                foreach (char b in alphabet)
+                {
+                    int s = matrix.GetScore(a, b);
+                    low = Math.Min(low, s);
+                    high = Math.Max(high, s);
+                }
             }
         }
 
@@ -33,14 +72,10 @@ internal static class FastaUngappedKarlin
         // alphabet as the program sorts it (ASCII order, ABCDEFGHIKLMNPQRSTVW...), so the i-th frequency (ARNDCQEGHILKMFPSTWYV)
         // belongs to the i-th letter of that order: measured against the program (ssearch36 -m BB) for single-diagonal matrices
         const string order = "ABCDEFGHIKLMNPQRSTVW";
-        const string frequencyOrder = "ARNDCQEGHILKMFPSTWYV";
-        var f = new double[20];
+        var f = RobinsonFrequencies;
         double total = 0;
         for (int i = 0; i < 20; i++)
-        {
-            f[i] = BlastUngappedKarlin.Background[ProteinAligner.Labels.IndexOf(frequencyOrder[i], StringComparison.Ordinal)];
             total += f[i];
-        }
 
         var p = new double[high - low + 2];
         for (int i = 0; i < 20; i++)
@@ -53,10 +88,10 @@ internal static class FastaUngappedKarlin
         foreach (double v in p)
             sum += v;
         if (sum <= 0.00001)
-            return false;
+            return null;
         for (int i = 0; i < p.Length; i++)
             p[i] /= sum;
-        return KarlinK(low, high, p, out block);
+        return p;
     }
 
     /// <summary>

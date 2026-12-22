@@ -173,6 +173,12 @@ public static partial class FastaShuffleStatistics
         public bool Nucleotide { get; init; }
         public bool Histogram { get; init; }
         public int MaxN { get; init; }
+
+        /// <summary>Sequences of a library subset that the program counts in db.entries and db.length but does not score (at most one residue left, the length may be negative).</summary>
+        public long ExtraDbEntries { get; init; }
+
+        /// <summary>See <see cref="ExtraDbEntries"/>.</summary>
+        public long ExtraDbLength { get; init; }
     }
 
     internal sealed class EngineRecord
@@ -236,7 +242,7 @@ public static partial class FastaShuffleStatistics
         bool composition = zflag % 10 == 6;
         bool scanShuffle = zflag is >= 10 and < 20;
 
-        long dbEntries = 0, dbLength = 0;
+        long dbEntries = inp.ExtraDbEntries, dbLength = inp.ExtraDbLength;
         foreach (var unit in inp.Library)
         {
             if (unit.Overlap == 0)
@@ -831,14 +837,15 @@ public static partial class FastaShuffleStatistics
 
     // ---- the printed block ------------------------------------------------------------------------------------------------------------------------------------------------
 
-    internal static List<string> BlockLines(EngineOutcome o, bool statistics)
+    internal static List<string> BlockLines(EngineOutcome o, bool statistics, bool? histogram = null)
     {
+        bool hist = histogram ?? o.Histogram;
         var lines = new List<string> { "  " + o.DbLength.ToString(CultureInfo.InvariantCulture).PadLeft(7) + " residues in " + o.DbEntries.ToString(CultureInfo.InvariantCulture).PadLeft(5) + " sequences", string.Empty };
         string ldbLine = "  " + o.LdbLength.ToString(CultureInfo.InvariantCulture).PadLeft(7) + " residues in " + o.LdbEntries.ToString(CultureInfo.InvariantCulture).PadLeft(5) + " sequences"
             + RangeLabel(o.RangeLimits.Low, o.RangeLimits.High);
         if (!statistics)
         {
-            if (o.Histogram)
+            if (hist)
                 lines.Add(ldbLine);
             return lines;
         }
@@ -846,7 +853,7 @@ public static partial class FastaShuffleStatistics
         double maxDev = 0.0;
         int nChiSq = 0, maxDevI = 0;
         long cumHl = 0;
-        if (o.Histogram)
+        if (hist)
         {
             lines.AddRange(HistogramLines(o.Hist, o.LdbEntries, o.Nstats, out maxDev, out nChiSq, out maxDevI, out cumHl));
             lines.Add(ldbLine);
@@ -858,17 +865,17 @@ public static partial class FastaShuffleStatistics
         long entries = o.Hist.Entries;
         lines.Add(" statistics sampled from " + (entries > o.Nstats ? o.Nstats : entries).ToString(CultureInfo.InvariantCulture) + " (" + o.Sstats.ToString(CultureInfo.InvariantCulture) + ") to "
             + entries.ToString(CultureInfo.InvariantCulture) + " sequences");
-        if (o.Histogram && cumHl > 0)
+        if (hist && cumHl > 0)
             lines.Add(" Kolmogorov-Smirnov  statistic: " + CFormatF(maxDev / (float)cumHl, 4).PadLeft(6) + " (N=" + Inv(nChiSq) + ") at " + Inv(maxDevI).PadLeft(3));
         return lines;
     }
 
     /// <summary>The maximum deviation, the number of bins, the position and the cumulated count of the Kolmogorov-Smirnov line of prhist (the values -m 10 prints in its header whether or not the histogram is shown).</summary>
-    internal static (double MaxDev, int NChiSq, int MaxDevI, long CumHl) KolmogorovSmirnov(EngineOutcome o)
+    internal static (double MaxDev, int NChiSq, int MaxDevI, long CumHl) KolmogorovSmirnov(EngineOutcome o, bool? histogram = null)
     {
         if (o.Nstats <= 20)
             return (0.0, 0, 0, 0);
-        if (!o.Histogram)
+        if (!(histogram ?? o.Histogram))
             return (0.0, 0, o.Hist.MinHist, 0);
         HistogramLines(o.Hist, o.LdbEntries, o.Nstats, out double maxDev, out int nChiSq, out int maxDevI, out long cumHl);
         return (maxDev, nChiSq, maxDevI, cumHl);

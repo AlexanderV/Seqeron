@@ -344,6 +344,9 @@ public static partial class FastaShuffleStatistics
 
     // init_pam2 + init_altpam + init_pamx for a built-in protein matrix: the table over the codes 1 .. 28 (28 = the internal slot, scored pam_xm), and pam_l / pam_h
     internal static (int[,] Table, int Low, int High) ProteinNcbiTable(SubstitutionMatrix matrix)
+        => FastaProteinMatrix.TryInfo(matrix, out var info) ? (info.Ncbi, info.Low, info.High) : BuiltInNcbiTable(matrix);
+
+    internal static (int[,] Table, int Low, int High) BuiltInNcbiTable(SubstitutionMatrix matrix)
     {
         lock (ProteinTables)
         {

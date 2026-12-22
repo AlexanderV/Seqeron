@@ -7,8 +7,8 @@ namespace Seqeron.Genomics.Alignment;
 /// <summary>The query: its title (the first line without <c>&gt;</c>), its residues and its type.</summary>
 internal sealed record Ssearch36Query(string Title, string Residues, bool Nucleotide, long QOff);
 
-/// <summary>The library: the entries in file order and the type of the residues.</summary>
-internal sealed record Ssearch36Library(IReadOnlyList<Ssearch36Entry> Entries);
+/// <summary>The library: the entries in file order and the subset of residues of <c>file:start-stop</c> (0-based start, exclusive stop) that the program applies to every sequence.</summary>
+internal sealed record Ssearch36Library(IReadOnlyList<Ssearch36Entry> Entries, int SubStart = 0, int SubStop = int.MaxValue);
 
 internal static class Ssearch36Reader
 {
@@ -18,6 +18,8 @@ internal static class Ssearch36Reader
             throw new NotSupportedException($"The file '{name}' is not part of the request (the program stops: cannot open).");
         return text;
     }
+
+    private static string StripBlanks(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
     private static IEnumerable<string> Lines(string text)
     {
@@ -112,12 +114,129 @@ internal static class Ssearch36Reader
         return false;
     }
 
+    /// <summary>open_lib: a library name may end in a type (<c>name 2</c> or <c>name^2</c>, a digit after the blank / caret) and in a subset of residues (<c>name:start-stop</c>).</summary>
+    internal sealed record LibrarySpec(string FileName, int Type, int SubStart, int SubStop, bool HasSubset);
+
+    internal static LibrarySpec ParseName(string raw)
+    {
+        string name = raw;
+        int type = 0;
+        int bp = name.IndexOf(' ', StringComparison.Ordinal);
+        if (bp < 0)
+            bp = name.IndexOf('^', StringComparison.Ordinal);
+        if (bp >= 0 && bp + 1 < name.Length && char.IsAsciiDigit(name[bp + 1]))
+        {
+            int k = bp + 1;
+            while (k < name.Length && char.IsAsciiDigit(name[k]))
+                k++;
+            type = int.TryParse(name[(bp + 1)..k], out int t) ? t : 0;
+            name = name[..bp];
+            if (type < 0 || type >= 10 + 1)
+                type = 0;
+        }
+
+        int sstart = 0, sstop = int.MaxValue;
+        bool has = false;
+        int colon = name.IndexOf(':', StringComparison.Ordinal);
+        if (colon >= 0 && colon + 1 < name.Length)
+        {
+            string opt = name[(colon + 1)..];
+            name = name[..colon];
+            has = true;
+            if (opt[0] == '-')
+            {
+                sstart = 0;
+                sstop = ScanInt(opt, 1, out _, 0);
+            }
+            else
+            {
+                int stop = -1;
+                int start = ScanInt(opt, 0, out int next, 0);
+                if (next < opt.Length && opt[next] == '-')
+                    stop = ScanInt(opt, next + 1, out _, -1);
+                sstart = start - 1;
+                sstop = stop <= 0 ? int.MaxValue : stop;
+            }
+        }
+
+        return new LibrarySpec(name, type, sstart, sstop, has);
+    }
+
+    // sscanf("%d"): optional blanks and sign, digits; the default when nothing converts
+    private static int ScanInt(string s, int from, out int next, int fallback)
+    {
+        int i = from;
+        while (i < s.Length && char.IsWhiteSpace(s[i]))
+            i++;
+        int begin = i;
+        if (i < s.Length && (s[i] == '+' || s[i] == '-'))
+            i++;
+        int digits = i;
+        while (i < s.Length && char.IsAsciiDigit(s[i]))
+            i++;
+        next = begin;
+        if (i == digits)
+            return fallback;
+        next = i;
+        return long.TryParse(s[begin..i], out long v) ? (int)Math.Clamp(v, int.MinValue, int.MaxValue) : fallback;
+    }
+
+    /// <summary>Marks the title of an entry whose RANLIB the real program never leaves: it is refused where the title is shown.</summary>
+    internal const string DoesNotEndMark = "\u0001does-not-end:";
+
+    private static List<Ssearch36Entry> ReadAs(Ssearch36Request req, LibrarySpec spec, bool query = false, bool dna = false)
+    {
+        string text = File(req, spec.FileName);
+        if (spec.Type == 0)
+            return ReadEntries(text);
+        if (spec.Type > 7)
+            throw new NotSupportedException($"Library type {spec.Type}: the script and accession-list libraries are not part of a request (refused).");
+        var list = new List<Ssearch36Entry>();
+        foreach (var fe in Ssearch36FormatReader.Read(text, spec.Type, query ? Ssearch36FormatReader.MaxStr : 20, dna))
+        {
+            string title;
+            if (query)
+            {
+                title = fe.ScanTitle;
+            }
+            else
+            {
+                try
+                {
+                    title = Ssearch36FormatReader.Title(text, spec.Type, fe.Position);
+                }
+                catch (Ssearch36FormatReader.DoesNotEndException ex)
+                {
+                    title = DoesNotEndMark + ex.Message;
+                }
+            }
+
+            list.Add(new Ssearch36Entry(title, fe.Residues, 1, fe.ScanTitle));
+        }
+
+        return list;
+    }
+
     public static Ssearch36Query ReadQuery(Ssearch36Request req, Ssearch36Options o)
     {
-        var entries = ReadEntries(File(req, o.QueryFile));
+        var spec = ParseName(o.QueryFile);
+        var entries = ReadAs(req, spec, query: true);
         if (entries.Count == 0)
             throw new NotSupportedException("The query file holds no sequence (the program stops).");
         var e = entries[0];
+        string qres = e.Residues;
+        long qoff = e.LOff;
+        if (spec.HasSubset)
+        {
+            string clean = StripBlanks(qres);
+            int n = Math.Min(clean.Length, spec.SubStop);
+            int start = spec.SubStart;
+            if (start < 0 || start > n)
+                throw new NotSupportedException("A query subset that starts before the first or behind the last residue: the program copies from outside its buffer (refused).");
+            qres = clean[start..n];
+            qoff += start;
+        }
+
         bool nucleotide;
         if (o.DnaQuery || o.RnaQuery)
         {
@@ -141,19 +260,19 @@ internal static class Ssearch36Reader
             }
 
             nucleotide = o.MatrixSpec is null && residues > 20 && (float)acgtun / (float)residues > 0.85f;
-            if (o.MatrixSpec is not null && req.Files.TryGetValue(o.MatrixSpec, out string? matrixText))
+            if (o.MatrixSpec is not null && req.Files.TryGetValue(FastaProteinMatrix.PamOpts(o.MatrixSpec).Name, out string? matrixText))
                 nucleotide = MatrixFileIsNucleotide(matrixText);
         }
 
-        return new Ssearch36Query(e.Title, e.Residues, nucleotide, e.LOff);
+        return new Ssearch36Query(e.ScanTitle ?? e.Title, qres, nucleotide, qoff);
     }
 
     public static Ssearch36Library ReadLibrary(Ssearch36Request req, Ssearch36Options o, bool nucleotide)
     {
-        _ = nucleotide;
-        var entries = ReadEntries(File(req, o.LibraryFile));
+        var spec = ParseName(o.LibraryFile);
+        var entries = ReadAs(req, spec, dna: nucleotide);
         if (entries.Count == 0)
             throw new NotSupportedException("The library holds no sequence (the program stops).");
-        return new Ssearch36Library(entries);
+        return new Ssearch36Library(entries, spec.HasSubset ? spec.SubStart : 0, spec.HasSubset ? spec.SubStop : int.MaxValue);
     }
 }

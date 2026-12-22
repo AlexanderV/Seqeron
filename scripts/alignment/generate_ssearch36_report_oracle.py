@@ -9,6 +9,9 @@ with the program's own failure as the proof (`rc`, `stderr`, `valgrind`): the po
 Libraries are stored ONCE per file in the first line {"libraries": {name: fasta text}} (rows name them in `lib_name`); a row is
   {set, id, kind (protein | dna), argv (the options without the program, `-T 1` and the two file names), files (extra files such as matrix files), query (FASTA text), lib_name, usec (the microsecond reading the program saw),
    status (ok | refused), rc, stdout (CPU-time numbers masked), stderr, valgrind (clean | exit N: ... | not run)}.
+B09 WP114n adds the sets o1 (HTML `-m 6`, lav `-m 11`, BLAST `-m B` / `-m BB`), o2 (output files of `-O` and `-m F`), z6 (`-z 6` reports with the E1_to_s warnings), f1 (library formats GenBank / EMBL / PIR / GCG / NBRF, the type suffix and the
+`file:start-stop` subsets of query and library) and x1 (protein matrix files, matrix names with offsets and `-MS`, a missing matrix file, `-r` on a protein query); a row may name its files by `q_arg` / `l_arg`, carries the files the program wrote in `out_files`, and
+a non-zero but deterministic exit (rc 1 of validate_params) is a measured row (`rc` is compared too).
 Sets (>= 320 measured rows each; l1 and l2 are R15-14l): p1 protein alignment formats and display options, p2 protein tabular / summary formats, p3 protein scoring and statistics options, n1 nucleotide formats and strands, n2 nucleotide scoring and statistics
 options, m1 libraries of 15 .. 60 sequences (repeated domains, several alignments of one sequence, long titles, `gi|` titles).
 The generator writes only into its own work directory; it REFUSES an output path that is absolute, starts with `~` or has a `..` component.
@@ -27,7 +30,7 @@ AA = "ARNDCQEGHILKMFPSTWYV"
 FAKETIME_LIB = (glob.glob("/usr/lib/*/faketime/libfaketime.so.1") + ["/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1"])[0]
 PROBE = "import ctypes\nclass T(ctypes.Structure): _fields_=[('s',ctypes.c_long),('u',ctypes.c_long)]\nt=T(); ctypes.CDLL(None).gettimeofday(ctypes.byref(t),None); print(t.u)"
 VALGRIND_EVERY = 100
-ALL_SETS = ["p1", "p2", "p3", "n1", "n2", "m1", "l1", "l2"]
+ALL_SETS = ["p1", "p2", "p3", "n1", "n2", "m1", "l1", "l2", "o1", "o2", "z6", "f1", "x1"]
 
 MATRICES = ["BL50", "BL62", "BL80", "P250", "OPT5", "VT200", "VT160", "P120", "VT120", "VT80", "MD40", "VT40", "MD20", "VT20", "MD10", "VT10"]
 FORMATS_ALIGN = ["0", "1", "2", "3", "4", "5", "A", "10", "7"]
@@ -143,6 +146,11 @@ SET_CONFIG = {
     "n2": dict(nt=1.0, n=[1, 3, 6, 10, 25], lens=[100, 300, 700], rel=0.5, styles=["plain"]),
     "l1": dict(nt=0.0, n=[1, 2, 3, 5, 8, 12], lens=[60, 150, 400, 900, 1500], rel=0.55, styles=["plain", "plain", "sp", "long"]),
     "l2": dict(nt=1.0, n=[1, 2, 3, 5, 8], lens=[100, 300, 700, 1500], rel=0.55, styles=["plain", "plain", "sp", "long"]),
+    "o1": dict(nt=0.3, n=[1, 2, 3, 5, 8], lens=[100, 200, 350], rel=0.6, styles=["plain", "plain", "sp", "long"]),
+    "o2": dict(nt=0.3, n=[1, 2, 3, 5, 8], lens=[100, 200, 350], rel=0.6, styles=["plain", "plain", "sp"]),
+    "z6": dict(nt=0.15, n=[1, 2, 3, 5, 8, 12, 25], lens=[60, 150, 400, 900], rel=0.6, styles=["plain", "plain", "sp"]),
+    "f1": dict(nt=0.4, n=[1, 2, 3, 5, 8, 12], lens=[60, 150, 300, 600], rel=0.55, styles=["plain", "plain", "sp"]),
+    "x1": dict(nt=0.0, n=[1, 2, 3, 5, 8, 12], lens=[100, 200, 350], rel=0.6, styles=["plain", "plain", "sp"]),
     "m1": dict(nt=0.25, n=[15, 20, 30, 45, 60], lens=[60, 150, 300, 800], rel=0.6, styles=["plain", "gi", "long", "sp"]),
 }
 
@@ -160,6 +168,126 @@ def decorate(r, text):
             body = body[:cut].lower() + body[cut:] if r.random() < 0.5 else body.lower()
         out.append(fasta(title, body))
     return "".join(out)
+
+# ---- B09 WP114n: library formats, output files, matrix files ----
+def record_list(text):
+    out = []
+    for rec in text.split(">")[1:]:
+        lines = rec.split("\n")
+        out.append((lines[0], "".join(lines[1:])))
+    return out
+
+
+def lib_genbank(r, entries, nt):
+    out = []
+    flavor = r.choice([0, 0, 0, 0, 1, 2])
+    lower = r.random() < 0.8
+    for i, (title, s) in enumerate(entries):
+        out.append("LOCUS       %-10s %6d %s    %s     linear   SYN 01-JAN-2026" % ("LOC%d" % i, len(s), "bp" if nt else "aa", "DNA" if nt else "PRT"))
+        out.append("DEFINITION  %s." % title)
+        if flavor != 1:
+            out.append("ACCESSION   AB%06d" % (i + 1))
+        if flavor != 2:
+            out.append("VERSION     AB%06d.%d  GI:%d" % (i + 1, 1 + i % 3, 1000 + i) if r.random() < 0.7 else "VERSION     AB%06d.1" % (i + 1))
+        out += ["KEYWORDS    .", "ORIGIN      "]
+        body = s.lower() if lower else s
+        for k in range(0, len(body), 60):
+            chunk = body[k:k + 60]
+            out.append("%9d %s" % (k + 1, " ".join(chunk[j:j + 10] for j in range(0, len(chunk), 10))))
+        out.append("//")
+    return "\n".join(out) + "\n"
+
+
+def lib_pir(r, entries, nt):
+    out = []
+    for i, (title, s) in enumerate(entries):
+        out += ["ENTRY           %-12s#type complete" % ("P%05d" % i if r.random() < 0.6 else "LONGID%d" % (1000 + i)), "TITLE           %s" % title, "ORGANISM        #formal_name Homo sapiens", "SEQUENCE",
+                "                  5        10        15        20        25        30"]
+        for k in range(0, len(s), 30):
+            out.append("%7d %s" % (k + 1, " ".join(s[k:k + 30])))
+        out.append("///")
+    return "\n".join(out) + "\n"
+
+
+def lib_embl(r, entries, nt):
+    out = []
+    for i, (title, s) in enumerate(entries):
+        out += ["ID   EMB%d      standard; %s; HUM; %d BP." % (i, "DNA" if nt else "PRT", len(s)), "XX", "DE   %s" % title, "XX", "SQ   Sequence %d BP; 1 A; 2 C; 3 G; 4 T; 0 other;" % len(s)]
+        low = s.lower()
+        for k in range(0, len(low), 60):
+            chunk = low[k:k + 60]
+            out.append(("     " + " ".join(chunk[j:j + 10] for j in range(0, len(chunk), 10))).ljust(71) + "%9d" % min(k + 60, len(low)))
+        out.append("//")
+    return "\n".join(out) + "\n"
+
+
+def lib_vms(r, entries, nt):
+    out = []
+    for i, (title, s) in enumerate(entries):
+        out += [">%s;ID%d" % ("DL" if nt else "P1", i), title] + [s[k:k + 40] for k in range(0, len(s), 40)]
+    return "\n".join(out) + "\n"
+
+
+def lib_gcg(r, entries, nt):
+    return "".join(">>>>GCG%d  01/01/26  1  0  %d\n%s\n%s\n" % (i, len(s), title, s) for i, (title, s) in enumerate(entries))
+
+
+LIB_WRITERS = {1: lib_genbank, 2: lib_pir, 3: lib_embl, 5: lib_vms, 6: lib_gcg}
+
+# the buffer-and-letter lines of a synthetic protein matrix file: similar residues score high, the diagonal 4 .. 11 (a generated matrix, not a published one)
+GROUPS = ["ILVM", "FYW", "KRH", "DE", "NQ", "ST", "AG", "CP"]
+
+
+def protein_matrix_file(r, extended=True):
+    letters = list("ARNDCQEGHILKMFPSTWYV")
+    if extended and r.random() < 0.85:
+        letters += ["B", "Z", "X"]
+    if r.random() < 0.25:
+        letters.append("*")
+    if r.random() < 0.2:
+        r.shuffle(letters)
+    if extended and r.random() < 0.12 and "X" in letters:
+        letters.remove("X")
+    diag = {c: r.randint(4, 11) for c in letters}
+    group = {c: i for i, g in enumerate(GROUPS) for c in g}
+
+    def val(a, b):
+        if a == "*" or b == "*":
+            return 1 if a == b else -4
+        if a == b:
+            return diag[a]
+        if a in "BZX" or b in "BZX":
+            return -1
+        if group.get(a, -1) == group.get(b, -2):
+            return r.choice([1, 2])
+        return -r.randint(1, 4)
+    table = {}
+    for i, a in enumerate(letters):
+        for b in letters[i:]:
+            table[a, b] = table[b, a] = val(a, b)
+    sep = r.choice([" ", "  ", "\t"])
+    lines = ["# generated protein matrix %d" % r.randint(0, 999)] if r.random() < 0.4 else []
+    header = sep.join(letters)
+    lines.append("   " + header if r.random() < 0.5 else header)
+    for a in letters:
+        lines.append(sep.join([a] + ["%d" % table[a, b] for b in letters]))
+    return "\n".join(lines) + "\n"
+
+
+OUTPUT_FILE_OPTS = [["-O", "o1.txt"], ["-O", "o1.txt", "-m", "9c"], ["-O", "o1.txt", "-m", "6"], ["-m", "F9 f1.txt"], ["-m", "F6 f1.txt"], ["-m", "F11 f1.txt"], ["-m", "FB f1.txt"], ["-m", "FBB f1.txt"], ["-m", "F10 f1.txt"],
+                    ["-m", "F8 f1.txt"], ["-m", "F8C f1.txt"], ["-m", "F9c f1.txt"], ["-m", "F0 f1.txt"], ["-m", "F2 f1.txt"], ["-m", "9c", "-m", "F6 f1.txt"], ["-m", "6", "-m", "F9c f1.txt"], ["-m", "F9c f1.txt", "-m", "F6 f2.txt"],
+                    ["-m", "F6=f1.txt"], ["-O", "o1.txt", "-m", "F9 f1.txt"], ["-O", "o1.txt", "-m", "F6 f1.txt", "-m", "F11 f2.txt"], ["-m", "F6 f1.txt", "-O", "o1.txt"], ["-b", "0", "-m", "F9 f1.txt"], ["-E", "1e-30", "-m", "F9 f1.txt"],
+                    ["-E", "1e-30", "-O", "o1.txt"], ["-E", "1e-30", "-m", "F9c f1.txt"], ["-H", "-m", "F9 f1.txt"], ["-H", "-O", "o1.txt"], ["-m", "F"], ["-m", "F9"], ["-O", "o1.txt", "-m", "8C"], ["-m", "F9c f1.txt", "-m", "B"]]
+HTML_LAV_BLAST = [["-m", "6"], ["-m", "11"], ["-m", "B"], ["-m", "BB"], ["-m", "6", "-H"], ["-m", "9", "-m", "6"], ["-m", "6", "-m", "9c"], ["-m", "9c", "-m", "6"], ["-m", "6", "-m", "9C"], ["-m", "6", "-m", "9B"], ["-m", "B", "-d", "3"],
+                  ["-m", "11", "-b", "3"], ["-m", "6", "-d", "2"], ["-m", "BB", "-d", "2"], ["-m", "6", "-z", "-1"], ["-m", "BB", "-z", "-1"], ["-m", "B", "-z", "-1"], ["-m", "11", "-z", "-1"], ["-m", "6", "-w", "80"], ["-m", "B", "-w", "50"],
+                  ["-m", "BB", "-w", "50"], ["-m", "11", "-w", "50"], ["-m", "6", "-a"], ["-m", "B", "-a"], ["-m", "11", "-a"], ["-m", "6", "-L"], ["-m", "B", "-L"], ["-m", "11", "-L"], ["-m", "BB", "-L"], ["-E", "1e-30", "-m", "6"],
+                  ["-E", "1e-30", "-m", "B"], ["-E", "1e-30", "-m", "BB"], ["-E", "1e-30", "-m", "11"], ["-m", "BB", "-E", "100"], ["-m", "11", "-E", "100"], ["-m", "6", "-E", "100"], ["-m", "11", "-d", "1"], ["-m", "B", "-b", "2"]]
+Z6_OPTS = [[], [], ["-m", "9c"], ["-m", "9"], ["-m", "10"], ["-m", "0"], ["-m", "BB"], ["-m", "8C"], ["-m", "6"], ["-m", "11"], ["-m", "B"], ["-m", "9B"], ["-E", "100"], ["-E", "1000"], ["-E", "0.001"], ["-b", "3"], ["-d", "3"], ["-k", "100"], ["-N", "300"],
+           ["-s", "BL62"], ["-s", "P250"], ["-s", "VT120"], ["-s", "MD40"], ["-s", "VT10"], ["-s", "BL80"], ["-f", "-12", "-g", "-3"], ["-M", "100-400"], ["-w", "80"], ["-a"], ["-H"], ["-L"], ["-Z", "1000"], ["-z", "21"]]
+SUBSET_FORMS = ["%d", "%d-%d", "-%d", "%d-", "%d-%d"]
+X1_NAMES = ["BL50", "BL62", "BL80", "P250", "OPT5", "VT200", "VT160", "P120", "VT120", "VT80", "MD40", "VT40", "MD20", "VT20", "MD10", "VT10", "M10", "P20", "BP62", "M40"]
+X1_SUFFIX = ["", "", "", "+1", "+2", "-1", "-2", "-3", "-MS", "-MS+1", "-MS-1", "+3", "-5"]
+X1_MISSING = ["nonexist.mat", "x.mat+3", "bl50", "vt10-MS", "ss-1.mat"]
 
 
 def build_pool(set_name, r, size):
@@ -220,6 +348,52 @@ def cases(set_name, r, n_rows):
                 argv += r.choice([[], [], ["-3"], ["-i"]])
             if "-S" not in argv and r.random() < 0.1 and not any(c.islower() for c in "".join(x for x in (qtext + lib).split("\n") if not x.startswith(">"))):
                 argv += ["-S"]
+        elif set_name == "o1":
+            argv += pick(r, HTML_LAV_BLAST) + (pick(r, DISPLAY) if r.random() < 0.3 else []) + (pick(r, NT_STRAND) if nt and r.random() < 0.5 else [])
+        elif set_name == "o2":
+            argv += pick(r, OUTPUT_FILE_OPTS) + (pick(r, DISPLAY) if r.random() < 0.3 else []) + (pick(r, NT_STRAND) if nt and r.random() < 0.4 else [])
+        elif set_name == "z6":
+            argv += ["-z", "6"] + pick(r, Z6_OPTS) + (pick(r, Z6_OPTS) if r.random() < 0.5 else [])
+            if nt and any(a == "-s" for a in argv):
+                argv = [a for a in argv]
+                k = argv.index("-s")
+                del argv[k:k + 2]
+            if nt and r.random() < 0.4:
+                argv += pick(r, NT_STRAND)
+        elif set_name == "f1":
+            records, lengths_f1 = record_list(lib), [len(sq) for _, sq in record_list(lib)]
+            t = r.choice([0, 1, 2, 3, 5, 6, 0] if nt else [0, 2, 5, 6, 0])
+            text = lib if t == 0 else LIB_WRITERS[t](r, records, nt)
+            sep = r.choice([" ", "^"])
+            row["library"] = text
+            row["l_arg"] = "l.fa" + (sep + str(t) if t else (r.choice(["", "", " 0", "^0"])))
+            if r.random() < 0.5:
+                lo_cap = max(1, min(lengths_f1) - 2)
+                a = r.randint(1, lo_cap)
+                b = r.randint(a + 5, a + 250)
+                form = r.choice(SUBSET_FORMS)
+                subset = form % (a,) if form in ("%d", "%d-", "-%d") and form.count("%d") == 1 else form % (a, b)
+                if form == "-%d":
+                    subset = "-%d" % b
+                row["l_arg"] = "l.fa:" + subset + row["l_arg"][len("l.fa"):]
+            if r.random() < 0.25:
+                qres = "".join(qtext.splitlines()[1:])
+                a = r.randint(1, max(1, len(qres) // 3))
+                row["q_arg"] = "q.fa:%d-%d" % (a, r.randint(a + 20, len(qres)))
+            argv += r.choice([[], [], ["-m", "9c"], ["-m", "10"], ["-m", "8C"], ["-m", "6"], ["-m", "BB"], ["-m", "0"], ["-w", "80"], ["-b", "3"], ["-m", "9"], ["-d", "3"]])
+        elif set_name == "x1":
+            mode = r.random()
+            if mode < 0.55:
+                row["files"]["m.mat"] = protein_matrix_file(r)
+                argv += ["-s", "m.mat"]
+            elif mode < 0.9:
+                argv += ["-s", r.choice(X1_NAMES) + r.choice(X1_SUFFIX)]
+            elif mode < 0.95:
+                argv += ["-s", r.choice(X1_MISSING)]
+            else:
+                argv += ["-r", r.choice(["+3/-2", "+5/-4", "+1/-1"])]
+            argv += r.choice([[], [], ["-f", "-12", "-g", "-3"], ["-f", "-8"], ["-g", "-1"], ["-z", "0"], ["-z", "2"], ["-z", "3"], ["-z", "4"], ["-z", "21"], ["-k", "100"], ["-z", "-1"], ["-S"], ["-H"]])
+            argv += r.choice([[], [], ["-m", "9c"], ["-m", "0"], ["-m", "10"], ["-m", "BB"], ["-m", "8C"], ["-b", "3"], ["-E", "100"], ["-m", "9"], ["-m", "A"]])
         else:  # m1
             argv += ["-m", r.choice(["0", "1", "2", "3", "9", "9c", "8C", "10", "A"])] + pick(r, DISPLAY) + (pick(r, NT_STRAND) if nt else [])
         # a -M range that holds no library sequence makes the program list nothing and read uninitialised memory in its statistics (WP114f, refused with proof): the oracle keeps the ranges that hold a sequence
@@ -230,16 +404,26 @@ def cases(set_name, r, n_rows):
                 argv[k + 1] = "%d-%d" % (max(0, lo - r.randint(0, 40)), lo + r.randint(0, 200))
         row["argv"] = argv
         row["query"] = qtext
-        row["library"] = lib
+        row["library"] = row.get("library", lib)
         row["usec_requested"] = r.randint(0, 999999)
         yield row
 
 
-def run_program(argv, files, env, cwd, timeout=30):
-    for name, text in files.items():
-        with open(os.path.join(cwd, name), "w", newline="") as f:
-            f.write(text)
-    return subprocess.run(["/usr/bin/ssearch36", "-T", "1"] + argv, cwd=cwd, env=env, capture_output=True, timeout=timeout)
+def run_program(argv, files, env, base, timeout=30):
+    """One run in a fresh directory; returns the process and the files the program wrote (name -> text)."""
+    with tempfile.TemporaryDirectory(dir=base) as cwd:
+        for name, text in files.items():
+            with open(os.path.join(cwd, name), "w", newline="") as f:
+                f.write(text)
+        p = subprocess.run(["/usr/bin/ssearch36", "-T", "1"] + argv, cwd=cwd, env=env, capture_output=True, timeout=timeout)
+        written = {}
+        for root, _, names in os.walk(cwd):
+            for name in names:
+                rel = os.path.relpath(os.path.join(root, name), cwd)
+                if rel not in files:
+                    with open(os.path.join(root, name), "rb") as f:
+                        written[rel] = mask(f.read().decode("latin-1"))
+        return p, written
 
 
 def mask(s):
@@ -248,26 +432,31 @@ def mask(s):
 
 def measure(row, lib_name, workdir):
     files = {"q.fa": row["query"], "l.fa": row["library"], **row["files"]}
-    argv = row["argv"] + ["q.fa", "l.fa"]
+    argv = row["argv"] + [row.get("q_arg", "q.fa"), row.get("l_arg", "l.fa")]
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LD_PRELOAD": FAKETIME_LIB, "FAKETIME": "2026-01-01 00:00:00.%06d" % row["usec_requested"]}
     seen = int(subprocess.run([sys.executable, "-I", "-c", PROBE], env=env, capture_output=True, text=True, timeout=60).stdout)
     runs = []
     for _ in range(2):
         try:
-            p = run_program(argv, files, env, workdir)
-            runs.append((p.returncode, mask(p.stdout.decode("latin-1")), p.stderr.decode("latin-1")))
+            p, written = run_program(argv, files, env, workdir)
+            runs.append((p.returncode, mask(p.stdout.decode("latin-1")), p.stderr.decode("latin-1"), written))
         except subprocess.TimeoutExpired:
-            runs.append((-999, "", "timeout"))
+            runs.append((-999, "", "timeout", {}))
             runs.append(runs[0])   # a run that does not end within the limit is not repeated
             break
     out = {k: row[k] for k in ("set", "id", "kind", "argv")}
+    for k in ("q_arg", "l_arg"):
+        if k in row:
+            out[k] = row[k]
     if row["files"]:
         out["files"] = row["files"]
     out.update(query=row["query"], lib_name=lib_name, usec=seen)
-    rc, so, se = runs[0]
+    rc, so, se, written = runs[0]
     stable = runs[0] == runs[1]
-    if rc == 0 and stable:
-        out.update(status="ok", rc=0, stdout=so, stderr=se)
+    if rc in (0, 1) and stable:   # rc 1 is the deterministic exit of validate_params (a hyphen in a protein query, -S with a matrix file without X)
+        out.update(status="ok", rc=rc, stdout=so, stderr=se)
+        if written:
+            out["out_files"] = written
     else:
         out.update(status="refused", rc=rc, stdout="", stderr=se[-300:], nondeterministic=not stable)
     out["valgrind"] = "not run"
@@ -276,15 +465,16 @@ def measure(row, lib_name, workdir):
     return out, argv, files, env
 
 
-def valgrind(argv, files, env, workdir):
+def valgrind(argv, files, env, workdir, expected_rc=0):
     try:
-        for name, text in files.items():
-            with open(os.path.join(workdir, name), "w", newline="") as f:
-                f.write(text)
-        p = subprocess.run(["valgrind", "--error-exitcode=99", "-q", "/usr/bin/ssearch36", "-T", "1"] + argv, cwd=workdir, env=env, capture_output=True, timeout=900)
+        with tempfile.TemporaryDirectory(dir=workdir) as cwd:
+            for name, text in files.items():
+                with open(os.path.join(cwd, name), "w", newline="") as f:
+                    f.write(text)
+            p = subprocess.run(["valgrind", "--error-exitcode=99", "-q", "/usr/bin/ssearch36", "-T", "1"] + argv, cwd=cwd, env=env, capture_output=True, timeout=900)
         err = p.stderr.decode("latin-1").strip().splitlines()
         first = next((x for x in err if "==" in x), err[0] if err else "")
-        return "clean" if p.returncode == 0 else "exit %d: %s" % (p.returncode, first[:200])
+        return "clean" if p.returncode == expected_rc else "exit %d: %s" % (p.returncode, first[:200])
     except subprocess.TimeoutExpired:
         return "timeout"
 
@@ -310,7 +500,7 @@ def main():
                 libs[key] = row["library"]
             res, argv, files, env = measure(row, key, workdir)
             if (k % VALGRIND_EVERY == 0 or res["status"] == "refused") and not res["valgrind"].startswith("skipped"):
-                res["valgrind"] = valgrind(argv, files, env, workdir)
+                res["valgrind"] = valgrind(argv, files, env, workdir, res["rc"] if res["status"] == "ok" else 0)
             rows.append(res)
             if k % 50 == 0:
                 print(set_name, k, res["status"], file=sys.stderr)

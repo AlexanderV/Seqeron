@@ -42,7 +42,7 @@ public static partial class Ssearch36Report
 }
 
 /// <summary>The sequences the program read: title and residue text of every entry.</summary>
-internal sealed record Ssearch36Entry(string Title, string Residues, long LOff);
+internal sealed record Ssearch36Entry(string Title, string Residues, long LOff, string? ScanTitle = null);
 
 /// <summary>The report of one run.</summary>
 internal sealed partial class ReportRun
@@ -78,7 +78,11 @@ internal sealed partial class ReportRun
 
     public Ssearch36Result Execute()
     {
+        _err.Append(_o.Warnings);
+        WarnMissingMatrix();
         var query = Ssearch36Reader.ReadQuery(_req, _o);
+        if (!query.Nucleotide)
+            _err.Append(FastaUngappedKarlin.NonNegativeScoreMessage(BuildProteinOptions(_o, out _).Matrix!));
         var library = Ssearch36Reader.ReadLibrary(_req, _o, query.Nucleotide);
         return Report(query, library);
     }

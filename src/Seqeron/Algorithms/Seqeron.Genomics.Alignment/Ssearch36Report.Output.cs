@@ -3,59 +3,138 @@ using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
 
+// The driver of the report (comp_lib9.c main loop for one query) and the headers and footers of compacc2e.c (print_header1 .. print_header5, prhist): the same text goes to stdout, to the file of -O and to the file of every -m F entry,
+// each with the settings of its own output format (struct markx_str).
 internal sealed partial class ReportRun
 {
-    private const string Cite = " T. F. Smith and M. S. Waterman, (1981) J. Mol. Biol. 147:195-197; \n W.R. Pearson (1991) Genomics 11:635-650\n";
+    private const string RefStr = "T. F. Smith and M. S. Waterman, (1981) J. Mol. Biol. 147:195-197; \n W.R. Pearson (1991) Genomics 11:635-650\n";
 
-    private void Out(string s) => _out.Append(s);
+    private StringBuilder _cur = new();
 
-    private void WriteAll(Ssearch36Query q)
+    private void Out(string s) => _cur.Append(s);
+
+    private bool IsHtml => (_o.MarkX & Ssearch36Display.MxHtml) != 0;
+
+    // print_header1
+    private void PrintHeader1()
     {
-        var o = _o;
-        int mx = o.MarkX;
+        int mx = _o.MarkX;
         bool m8 = (mx & Ssearch36Display.MxM8Out) != 0;
         bool blast2 = (mx & Ssearch36Display.MxMBlast2) != 0;
-        if ((mx & (Ssearch36Display.MxM11Out | Ssearch36Display.MxHtml)) != 0)
-            throw new NotSupportedException("-m 6 / -m 11 (HTML, lav) are not ported yet.");
-        if (blast2)
-            throw new NotSupportedException("-m BB is not ported yet.");
-
-        // print_header1
-        if (!m8 || (mx & Ssearch36Display.MxM8Comment) != 0)
+        if (!(m8 || blast2) || (mx & Ssearch36Display.MxM8Comment) != 0)
             Out("#" + ArgvLine() + "\n");
-        if (o.StdOutput)
-            Out("SSEARCH performs a Smith-Waterman search\n version " + VerStr + "\nPlease cite:\n" + Cite + "\n");
+        if ((mx & Ssearch36Display.MxM11Out) != 0)
+            Out("#:lav\n\nd {\n   \"" + ArgvLine()[1..] + "\"\n}\n");
+        if (IsHtml)
+            Out("<pre>\n");
+        if (_o.StdOutput)
+            Out("SSEARCH performs a Smith-Waterman search\n version " + VerStr + "\nPlease cite:\n " + RefStr + "\n");
+        if (blast2)
+            Out("SSEARCH " + VerStr + "\n\nReference: " + RefStr + "\n\n");
+    }
 
-        // print_header2
+    // print_header2
+    private void PrintHeader2(Ssearch36Query q)
+    {
+        _ = q;
+        int mx = _o.MarkX;
         string range = RangeLabel(_eo.RangeLimits.Low, _eo.RangeLimits.High);
-        if (o.StdOutput)
+        if (_o.StdOutput)
         {
-            Out("Query: " + o.QueryFile + "\n");
+            Out("Query: " + Ssearch36Reader.ParseName(_o.QueryFile).FileName + "\n");
             string tail = string.Empty;
-            if (_nt && o.Revcomp)
+            if (_nt && _o.Revcomp)
                 tail = " (reverse complement)";
-            else if (_nt && (o.ForwardOnly || o.RnaQuery))
+            else if (_nt && (_o.ForwardOnly || _o.RnaQuery))
                 tail = " (forward-only)";
             Out("  1>>>" + _qtitle + tail + "\n");
-            Out("Library: " + o.LibraryFile + range + "\n");
+            Out("Library: " + LibraryTitle + range + "\n");
             Out("  " + PadL(I(_eo.DbLength), 7) + " residues in " + PadL(I(_eo.DbEntries), 5) + " sequences\n");
         }
         else if ((mx & (Ssearch36Display.MxM8Out + Ssearch36Display.MxM8Comment)) == (Ssearch36Display.MxM8Out + Ssearch36Display.MxM8Comment))
         {
-            Out("# SSEARCH " + VerStr + "\n# Query: " + _qtitle + "\n# Database: " + o.LibraryFile + "\n");
+            Out("# SSEARCH " + VerStr + "\n# Query: " + _qtitle + "\n# Database: " + LibraryTitle + "\n");
         }
 
-        // prhist: the block between the residue line and Algorithm:
-        if (o.StdOutput)
+        if (IsHtml)
+            Out("</pre>\n");
+    }
+
+    // prhist: the block between the residue line and Algorithm:
+    private void PrHist()
+    {
+        bool stats0 = _o.ZFlag >= 0;
+        var block = FastaShuffleStatistics.BlockLines(_eo, stats0, !_o.NoHist);
+        Out(IsHtml ? "<pre>\n" : "\n");
+        for (int i = 2; i < block.Count; i++)
+            Out(block[i] + "\n");
+        Out("Algorithm: " + Algorithm + "\nParameters: " + _parameters + "\n");
+        if (stats0)
         {
-            bool stats0 = o.ZFlag >= 0;
-            var block = FastaShuffleStatistics.BlockLines(_eo, stats0);
-            for (int i = 1; i < block.Count; i++)
-                Out(block[i] + "\n");
-            Out("Algorithm: " + Algorithm + "\nParameters: " + _parameters + "\n");
-            if (stats0)
-                Out(" Scan time: " + PadL("0.000", 6) + "\n");
+            Out(" Scan time: " + PadL("0.000", 6) + "\n");
+            if (IsHtml)
+                Out("</pre>\n<hr />\n");
         }
+    }
+
+    private void WriteAll(Ssearch36Query q)
+    {
+        var o = _o;
+        var stdout = _out;
+        _cur = stdout;
+        StringBuilder outfd = stdout;
+
+        PrintHeader1();
+        PrintHeader2(q);
+        if (o.StdOutput)
+            PrHist();
+
+        // -O: the file of the run; it belongs to the head of markx_list (a head is made from the run's settings when no -m was given)
+        var fds = new Dictionary<MarkxStr, StringBuilder>(ReferenceEqualityComparer.Instance);
+        if (!string.IsNullOrEmpty(o.OutFile))
+        {
+            outfd = new StringBuilder();
+            if (o.MarkxList is null)
+            {
+                o.MarkxList = new MarkxStr();
+                o.MarkxList.CopyFrom(o);
+            }
+
+            o.MarkxList.OutFile = o.OutFile;
+            fds[o.MarkxList] = outfd;
+            _fileOf[o.OutFile] = outfd;
+        }
+
+        var entries = new List<MarkxStr>();
+        for (var cur = o.MarkxList; cur is not null; cur = cur.Next)
+        {
+            if (string.IsNullOrEmpty(cur.OutFile))
+                continue;
+            if (!fds.ContainsKey(cur))
+            {
+                if (_fileOf.ContainsKey(cur.OutFile))
+                    throw new NotSupportedException("Two outputs write to the same file name: the program opens it twice and the two streams overwrite each other (not modelled; refused).");
+                fds[cur] = new StringBuilder();
+                _fileOf[cur.OutFile] = fds[cur];
+            }
+
+            entries.Add(cur);
+        }
+
+        var save = new MarkxStr();
+        save.CopyFrom(o);
+        foreach (var e in entries)
+        {
+            e.CopyTo(o);
+            _cur = fds[e];
+            PrintHeader1();
+            PrintHeader2(q);
+            if (o.StdOutput)
+                PrHist();
+        }
+
+        save.CopyTo(o);
+        _cur = stdout;
 
         // nshow
         int nbest = _eo.Records.Count;
@@ -100,46 +179,145 @@ internal sealed partial class ReportRun
             nshow = o.MShow >= 0 ? Math.Min(o.MShow, nbest) : nbest;
         }
 
-        // pre_load_best reads bestp_arr[nskip .. nskip + nshow - 1]: a slot behind the last score is a null pointer (measured: segmentation fault for every -b =n above the number of scores, valgrind: invalid read of size 8)
-        if (nshow > nbest - nskip && (o.TotMarkX & (Ssearch36Display.MxM9Summ | Ssearch36Display.MxMBlast | Ssearch36Display.MxMBlast2 | Ssearch36Display.MxM8Out | Ssearch36Display.MxM8Comment)) != 0)
+        // pre_load_best reads bestp_arr[nskip .. nskip + nshow - 1]: a slot behind the last score is a null pointer (measured: segmentation fault for every -b =n above the number of scores, valgrind: invalid read of size 8; also with -m 11)
+        if (nshow > nbest - nskip && (o.TotMarkX & (Ssearch36Display.MxM9Summ | Ssearch36Display.MxMBlast | Ssearch36Display.MxMBlast2 | Ssearch36Display.MxM8Out | Ssearch36Display.MxM8Comment | Ssearch36Display.MxM11Out)) != 0)
             throw new NotSupportedException("-b =n asks for more scores than the library has: the program reads behind its list of best scores and dies with a segmentation fault (refused).");
 
         if (nshow <= 0)
         {
             if (o.StdOutput)
-                Out("!! No sequences with E() < " + G(eCut, 5) + "\n");
-            if ((mx & Ssearch36Display.MxM8Comment) != 0)
-                Out("# 0 hits found\n");
-            FinishAll(mx, hits: 0);
-            return;
+                outfd.Append("!! No sequences with E() < " + G(eCut, 5) + "\n");
+            nshow = 0;
         }
-
-        var shown = _eo.Records.Skip(nskip).ToList();
-        ShowBest(shown, ref nshow, mx);
-        if (nshow > 0 && o.AShow != 0)
+        else
         {
-            PrintHeader4(q);
-            ShowAlign(nshow, mx);
+            var shown = _eo.Records.Skip(nskip).ToList();
+            _shown = shown;
+
+            // pre-load and pre-align the sequences the report needs now (comp_lib9.c "if we need alignment info now"): the repeat thresholds and the alignments of the hits
+            if ((o.TotMarkX & (Ssearch36Display.MxM9Summ + Ssearch36Display.MxMBlast + Ssearch36Display.MxMBlast2 + Ssearch36Display.MxM8Out + Ssearch36Display.MxM8Comment)) != 0)
+            {
+                PreLoadBest();
+                for (int k = 0; k < nshow; k++)
+                {
+                    var hit = HitOf(shown[k]);
+                    if (o.DoRep)
+                        hit.RepeatThreshold = RepeatThreshold(hit.Rec);
+                    BuildChain(hit);
+                }
+            }
+
+            // print_header3, showbest
+            PrintHeader3();
+            ShowBest(shown, ref nshow, o.MarkX);
+            foreach (var e in entries)
+            {
+                e.CopyTo(o);
+                _cur = fds[e];
+                PrintHeader3();
+                int n = nshow;
+                ShowBest(shown, ref n, o.MarkX);
+            }
+
+            save.CopyTo(o);
+            _cur = stdout;
+
+            // the alignments of the run (to -O when it is given), then those of the -m F files
+            if (nshow > 0 && o.AShow != 0)
+            {
+                _cur = outfd;
+                PrintHeader4();
+                ShowAlign(nshow, o.MarkX);
+                _cur = stdout;
+            }
+
+            foreach (var e in entries)
+            {
+                if (ReferenceEquals(fds[e], outfd))
+                    continue;
+                e.CopyTo(o);
+                _cur = fds[e];
+                PrintHeader4();
+                ShowAlign(nshow, o.MarkX);
+            }
+
+            save.CopyTo(o);
+            _cur = stdout;
         }
 
-        if (nshow == 0 && (mx & Ssearch36Display.MxM8Comment) != 0)
-            Out("# 0 hits found\n");
-        FinishAll(mx, nshow);
+        // end_l
+        if (nshow == 0 && (o.MarkX & Ssearch36Display.MxM8Comment) != 0)
+            outfd.Append("# 0 hits found\n");
+        PrintHeader4a(outfd);
+        foreach (var e in entries)
+        {
+            var fd = fds[e];
+            if (ReferenceEquals(fd, outfd))
+                continue;
+            if (nshow == 0 && (e.MarkX & Ssearch36Display.MxM8Comment) != 0)
+                fd.Append("# 0 hits found\n");
+            PrintHeader4a(fd);
+        }
+
+        // print_header5: stdout, then every file
+        _cur = stdout;
+        PrintHeader5();
+        foreach (var e in entries)
+        {
+            e.CopyTo(o);
+            _cur = fds[e];
+            PrintHeader5();
+        }
+
+        save.CopyTo(o);
+        _cur = stdout;
+        foreach (var kv in _fileOf)
+            _files[kv.Key] = kv.Value.ToString();
     }
+
+    // comp_lib9.c: the name of the library is cut at the first blank (the type of the library follows it)
+    private string LibraryTitle => CStr.CutAt(_o.LibraryFile, ' ');
+
+    private string MatrixLabel => _parameters[.._parameters.IndexOf(" matrix (", StringComparison.Ordinal)];
+
+    private readonly Dictionary<string, StringBuilder> _fileOf = new(StringComparer.Ordinal);
 
     private double DefaultECut() => _nt ? 2.0 : 10.0;
 
-    private void FinishAll(int mx, int hits)
+    // print_header3: before showbest, the BLAST-like report names the database and the query
+    private void PrintHeader3()
     {
-        _ = hits;
-        // print_header4a
+        if ((_o.MarkX & Ssearch36Display.MxMBlast2) == 0)
+            return;
+        Out("\nDatabase: " + LibraryTitle + "\n     " + PadL(I(_eo.DbEntries), 12) + " sequences; " + I(_eo.DbLength) + " total letters\n\n\n");
+        Out("\nQuery= " + _qtitle + "\nLength=" + I(_queryCodes.Length) + "\n");
+    }
+
+    // print_header4a
+    private void PrintHeader4a(StringBuilder fd)
+    {
+        int mx = _o.MarkX;
         if ((mx & Ssearch36Display.MxM8Out) == 0 && (mx & (Ssearch36Display.MxM10Form + Ssearch36Display.MxM9Summ)) != 0 && !IsShowId)
-            Out(">>><<<\n");
-        // print_header5
+            fd.Append(">>><<<\n");
+    }
+
+    // print_header5
+    private void PrintHeader5()
+    {
+        int mx = _o.MarkX;
+        if ((mx & Ssearch36Display.MxMBlast2) != 0)
+        {
+            var kar = _setup.UngappedKarlin();
+            string row = " " + PadL(F(kar.Lambda, 3), 6) + "  " + PadL(F(kar.K, 3), 6) + "  " + PadL(F(kar.H, 3), 6);
+            Out("\n\nLambda      K     H\n" + row + "\n\n" + "\nGapped\nLambda\n" + row + "\n" + "\nEffective search space used: " + I(_eo.DbEntries) + "\n\n");
+        }
+
         if ((mx & Ssearch36Display.MxM8Comment) != 0)
             Out("# SSEARCH processed 1 queries\n");
         if (!((mx & Ssearch36Display.MxM8Out) != 0 || (mx & Ssearch36Display.MxHtml) != 0) && (mx & (Ssearch36Display.MxM10Form + Ssearch36Display.MxM9Summ)) != 0)
             Out(">>>///\n");
+        if (IsHtml)
+            Out("<pre>");
         if (_o.StdOutput)
         {
             string t = Ctime(_req.UnixSeconds);
@@ -148,6 +326,14 @@ internal sealed partial class ReportRun
             Out(" Tcomplib [" + VerStr + "] (1 proc in memory [0G])\n start: " + t + " done: " + t + "\n");
             Out(" Total Scan time: " + PadL("0.000", 6) + " Total Display time: " + PadL("0.000", 6) + "\n");
             Out("\nFunction used was SSEARCH [" + VerStr + "]\n");
+        }
+
+        if (IsHtml)
+            Out("</pre>\n");
+        if ((mx & Ssearch36Display.MxMBlast2) != 0)
+        {
+            Out("\n  Database: " + LibraryTitle + "\n  Number of letters in database: " + I(_eo.DbLength) + "\n  Number of sequences in database: " + I(_eo.DbEntries) + "\n");
+            Out("\n\n\nMatrix: " + MatrixLabel + "\nGap Penalties: Existence: -" + I(_setup.GapOpen) + ", Extension: -" + I(_setup.GapExtend) + "\n");
         }
     }
 
@@ -170,21 +356,20 @@ internal sealed partial class ReportRun
     }
 
     // print_header4: the transition to the alignments
-    private void PrintHeader4(Ssearch36Query q)
+    private void PrintHeader4()
     {
-        _ = q;
         int mx = _o.MarkX;
         string unit = _nt ? "nt" : "aa";
         if (_o.StdOutput && (mx & (Ssearch36Display.MxAMap + Ssearch36Display.MxHtml + Ssearch36Display.MxM9Summ)) != 0 && (mx & Ssearch36Display.MxM10Form) == 0)
-            Out("\n>>>" + InfoQLabel() + (_o.Revcomp ? "_rev" : string.Empty) + ", " + I(_queryCodes.Length) + " " + unit + " vs " + _o.LibraryFile + " library\n");
+            Out("\n>>>" + InfoQLabel() + (_o.Revcomp ? "_rev" : string.Empty) + ", " + I(_queryCodes.Length) + " " + unit + " vs " + LibraryTitle + " library\n");
         if ((mx & Ssearch36Display.MxM10Form) != 0)
         {
-            Out("\n>>>" + InfoQLabel() + (_o.Revcomp ? "-" : string.Empty) + ", " + I(_queryCodes.Length) + " " + unit + " vs " + _o.LibraryFile + " library\n");
+            Out("\n>>>" + InfoQLabel() + (_o.Revcomp ? "-" : string.Empty) + ", " + I(_queryCodes.Length) + " " + unit + " vs " + LibraryTitle + " library\n");
             Out("; pg_name: ssearch36\n; pg_ver: " + VerStr + "\n; pg_argv: " + ArgvLine());
             Out(ProgramInfo());
             if (Statistics)
             {
-                var (maxDev, nChiSq, maxDevI, cumHl) = FastaShuffleStatistics.KolmogorovSmirnov(_eo);
+                var (maxDev, nChiSq, maxDevI, cumHl) = FastaShuffleStatistics.KolmogorovSmirnov(_eo, !_o.NoHist);
                 if (cumHl <= 0)
                     cumHl = -1;
                 Out("; mp_extrap: 60000 " + I(_eo.Hist.Entries) + "\n; mp_stats: " + _eo.Hist.StatInfo.Replace('\n', ' ') + "\n; mp_KS: "
@@ -210,5 +395,4 @@ internal sealed partial class ReportRun
         int sp = t.IndexOf(' ', StringComparison.Ordinal);
         return sp >= 0 ? t[..sp] : t;
     }
-
 }

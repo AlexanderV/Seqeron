@@ -87,6 +87,9 @@ public static partial class FastaShuffleStatistics
 
         /// <summary><c>-v</c>: the local shuffle window (0 = whole-sequence shuffle).</summary>
         public int Window { get; init; }
+
+        /// <summary>True when the program's matrix name is one that no Altschul/Gish table knows (<c>-r</c> names it "DNA"): the table of BL62 is used.</summary>
+        public bool UnknownMatrixName { get; init; }
     }
 
     /// <summary>The result of the procedure.</summary>
@@ -187,6 +190,8 @@ public static partial class FastaShuffleStatistics
             throw new ArgumentException("Both sequences must be non-empty.");
         ValidateCommon(options.Shuffles, options.Window, workerSeed, mainSeed);
         var matrix = options.Matrix ?? FastaBuiltInMatrices.Get("BL50");
+        if (matrix.Alphabet == "ARNDCQEGHILKMFPSTWYVBZX" && FastaBuiltInMatrices.Names.Contains(matrix.Name, StringComparer.OrdinalIgnoreCase))
+            matrix = FastaProteinMatrix.Extend(matrix);
         if (options.GapOpen < 0 || options.GapExtend < 0)
             throw new ArgumentOutOfRangeException(nameof(options), "Gap costs are positive numbers (-f 10 -g 2 is gapOpen 10, gapExtend 2).");
         query = query.ToUpperInvariant();
@@ -201,7 +206,7 @@ public static partial class FastaShuffleStatistics
             BufferCapacity = 1875,
             LFact = 0.7,
             AltschulGish = n0 => ProteinAltschulGish(matrix, options, n0),
-            UngappedKarlin = () => FastaUngappedKarlin.TryCompute(matrix, out var kar) ? kar : throw new UndefinedBehaviourException($"The ungapped Karlin-Altschul parameters of {matrix.Name} cannot be computed."),
+            UngappedKarlin = () => FastaUngappedKarlin.TryCompute(matrix, out var kar) ? kar : default,   // karlin_k returns 0 for a matrix with a non-negative expected score and the parameters of the message stay 0
             Composition = (frame, library2) => ProteinComposition(matrix, q, library2),
         };
         return (setup, matrix);
@@ -423,9 +428,10 @@ public static partial class FastaShuffleStatistics
     // proc_hist_a for a protein matrix
     private static Stat ProteinAltschulGish(SubstitutionMatrix matrix, Options options, int n0)
     {
-        if (!FastaBuiltInMatrices.Names.Contains(matrix.Name, StringComparer.OrdinalIgnoreCase))
-            throw new NotSupportedException($"The Altschul/Gish parameters were measured for the built-in matrices only (not for '{matrix.Name}').");
-        if (!FastaAltschulGishTable.TryGet(matrix.Name, options.GapOpen, options.GapExtend, out var p))
+        // a matrix the program does not know by name (a matrix file) takes the table of BL62
+        // (and the name of a -MS matrix ends in "-MS", which no table knows)
+        string table = !options.UnknownMatrixName && FastaBuiltInMatrices.Names.Contains(matrix.Name, StringComparer.OrdinalIgnoreCase) && !(FastaProteinMatrix.TryInfo(matrix, out var info) && (info.FromFile || info.MassSpec)) ? matrix.Name : "BL62";
+        if (!FastaAltschulGishTable.TryGet(table, options.GapOpen, options.GapExtend, out var p))
             throw new UndefinedBehaviourException($"No Altschul/Gish parameters for {matrix.Name} with gap costs -f {options.GapOpen} -g {options.GapExtend}: the program prints 0.000 / 0.000 / 0.000 and scores with uninitialised memory (undefined behaviour, refused).");
         return AltschulGishStat(p.Lambda, p.K, p.H, n0);
     }

@@ -229,4 +229,36 @@ public class FastaShuffleSignificanceToolTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8 -E \"10"));
         Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-w 8"), "-w below 22 writes before its buffer (the program aborts)");
     }
+
+    [Test]
+    public void FastaShuffleSignificance_ReportOptions_NowGiveLavHtmlBlastAndOutputFiles()
+    {
+        // WP114n: formats of the program that used to be refused
+        var lav = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 11");
+        Assert.That(lav.Report, Does.Contain("#:lav\n\nd {\n"));
+        Assert.That(lav.Report, Does.Contain(" s-w opt: 115  Z-score: 229.6  bits: 43.2 E(1): 5.6e-11\n"));
+        var html = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 6");
+        Assert.That(html.Report, Does.Contain("<!-- ALIGN_START \"library\" -->"));
+        var blast = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m BB -E 1000");
+        Assert.That(blast.Report, Does.Contain("Query= query\nLength=21\n"));
+        var files = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m \"F9c out.txt\" -E 1000");
+        Assert.That(files.ReportFiles, Is.Not.Null);
+        Assert.That(files.ReportFiles!["out.txt"], Does.StartWith("# ssearch36 -T 1 -m \"F9c out.txt\" -E 1000 query.fa library.fa\nSSEARCH performs a Smith-Waterman search\n"));
+        Assert.That(tabOnly("-m 8").ReportFiles, Is.Null);
+
+        FastaShuffleSignificanceResult tabOnly(string options) => AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: options);
+    }
+
+    [Test]
+    public void FastaShuffleSignificance_ReportOptions_ReadSubsetsAndLibraryTypes()
+    {
+        var subset = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8", librarySubset: "5-20");
+        Assert.That(subset.Report, Does.StartWith("query\tlibrary\t81.25\t16\t3\t0\t5\t20\t5\t20\t"));
+        var qsubset = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8", querySubset: "5-20");
+        Assert.That(qsubset.Report, Does.StartWith("query\tlibrary\t"));
+        const string pir = "ENTRY           P00001      #type complete\nTITLE           library\nORGANISM        #formal_name Homo sapiens\nSEQUENCE\n                  5        10        15        20        25        30\n      1 M K V L A G G I V G L L L A E P S H S E Q K L L T T\n///\n";
+        var typed = AlignmentTools.FastaShuffleSignificance(ReportQuery, pir, reportOptions: "-m 8", libraryType: 2);
+        Assert.That(typed.Report, Does.StartWith("query\tP00001\t85.71\t21\t3\t0\t1\t21\t1\t21\t"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8", libraryType: 10));
+    }
 }

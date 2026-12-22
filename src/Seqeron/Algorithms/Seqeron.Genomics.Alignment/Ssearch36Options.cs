@@ -16,7 +16,7 @@ internal sealed class Ssearch36Options
     public bool MShowSet, AShowSet;
     public int MShowMin;
     public int LLen = 60, LLCntx = 30;
-    public bool LLCntxSet, LLenSet, ShowAll, LongInfo;
+    public bool LLCntxSet, LLenSet, ShowAll, LongInfo, LongInfoSet;
     public int NmLen = 6;
     public double ECut = 10.0, ECutR = 1.0, ELow;
     private double _pstECut = 10.0;   // ppst->e_cut: the value -E gave the program's parameter block (-b =n changes only the report's m_msg->e_cut)
@@ -45,13 +45,21 @@ internal sealed class Ssearch36Options
     public bool GapOpenSet, GapExtendSet;
     public int? Match, Mismatch;
     public string? MatrixSpec;
+    /// <summary>True when -r was given after the last -s (the program then names the matrix "DNA").</summary>
+    public bool RAfterS;
     public string? OutFile;
     public int PamXx = -1, PamXm = -1;
     public bool PamXSet;
     public string? Annot;
     public List<string> MarkXList = [];
+
+    /// <summary>What the option parser prints to stderr (before the run).</summary>
+    public System.Text.StringBuilder Warnings { get; } = new();
     public string RawM = string.Empty;
     public string? FormatLibs;
+
+    /// <summary>markx_list: the head is the entry the plain -m options change, -m F entries are appended (pre_parse_markx).</summary>
+    public MarkxStr? MarkxList;
 
     private const string WithArg = "CeFlmNoORTvVwZbdcEfgjKkMPrstWXz";
     private const string Flags = "DHiILqQ3aAJnpSU";
@@ -141,6 +149,7 @@ internal sealed class Ssearch36Options
                 break;
             case 'L':
                 LongInfo = true;
+                LongInfoSet = true;
                 break;
             case 'a':
                 ShowAll = true;
@@ -234,10 +243,8 @@ internal sealed class Ssearch36Options
                 break;
             case 'm':
                 RawM = arg;
-                MarkXSet = true;
                 Ssearch36Markx.PreParse(this, arg);
-                TotShowCode |= ShowCode;
-                TotMarkX |= MarkX;
+                MarkXSet = true;
                 break;
             case 'N':
                 MaxN = ScanInt(arg);
@@ -323,11 +330,13 @@ internal sealed class Ssearch36Options
                 int slash = arg.IndexOf('/', StringComparison.Ordinal);
                 Match = ScanInt(arg);
                 Mismatch = slash >= 0 ? ScanInt(arg[(slash + 1)..]) : 0;
+                RAfterS = true;
                 break;
             }
 
             case 's':
                 MatrixSpec = arg;
+                RAfterS = false;
                 break;
             case 'X':
                 ParseExt(arg);
@@ -466,6 +475,49 @@ internal sealed class Ssearch36Options
     }
 }
 
+/// <summary>struct markx_str: the output format of one -m option (the values copied into the run's settings) and the file it goes to.</summary>
+internal sealed class MarkxStr
+{
+    public int MarkX;
+    public bool NoHist;
+    public int AShow;
+    public int ShowCode;
+    public bool LongInfo;
+    public int LLen, LLCntx;
+    public bool LLCntxSet;
+    public bool StdOutput;
+    public string? OutFile;
+    public MarkxStr? Next;
+
+    /// <summary>m_msp_to_markx.</summary>
+    public void CopyFrom(Ssearch36Options o)
+    {
+        MarkX = o.MarkX;
+        NoHist = o.NoHist;
+        AShow = o.AShow;
+        ShowCode = o.ShowCode;
+        LongInfo = o.LongInfo;
+        LLen = o.LLen;
+        LLCntx = o.LLCntx;
+        LLCntxSet = o.LLCntxSet;
+        StdOutput = o.StdOutput;
+    }
+
+    /// <summary>markx_to_m_msp.</summary>
+    public void CopyTo(Ssearch36Options o)
+    {
+        o.MarkX = MarkX;
+        o.NoHist = NoHist;
+        o.AShow = AShow;
+        o.ShowCode = ShowCode;
+        o.LongInfo = LongInfo;
+        o.LLen = LLen;
+        o.LLCntx = LLCntx;
+        o.LLCntxSet = LLCntxSet;
+        o.StdOutput = StdOutput;
+    }
+}
+
 /// <summary>The output formats of -m (pre_parse_markx, parse_markx, set_markx of doinit.c).</summary>
 internal static class Ssearch36Markx
 {
@@ -532,16 +584,106 @@ internal static class Ssearch36Markx
         return markx;
     }
 
-    /// <summary>pre_parse_markx for a format without a file: the comma separated formats change the display fields of the options.</summary>
+    /// <summary>pre_parse_markx (doinit.c): the comma separated formats of one -m option; <c>-m F&lt;format&gt; &lt;file&gt;</c> adds an output file with its own format, a plain -m changes the head of markx_list and the settings of the run.</summary>
     public static void PreParse(Ssearch36Options o, string arg)
     {
-        if (arg.StartsWith('F'))
-            throw new NotSupportedException("-m F (formats written to files) is not ported.");
-        foreach (string part in arg.Split(','))
+        bool isFile = arg.StartsWith('F');
+        MarkxStr tmp;
+        if (!isFile && o.MarkxList is not null)
         {
-            if (part.Length > 0)
-                Parse(o, part);
+            tmp = o.MarkxList;
         }
+        else
+        {
+            // "initialize markx to m_msg defaults": a new entry starts from these values (a plain -m overwrites them with the run's settings straight away)
+            tmp = new MarkxStr
+            {
+                NoHist = true,
+                AShow = o.AShowSet ? o.AShow : -1,
+                ShowCode = 0,
+                LongInfo = o.LongInfoSet,
+                StdOutput = true,
+            };
+            if (o.LLenSet)
+            {
+                tmp.LLen = o.LLen;
+                tmp.LLCntx = o.LLCntx;
+                tmp.LLCntxSet = o.LLCntxSet;
+            }
+            else
+            {
+                tmp.LLen = 60;
+                if (o.LLCntxSet)
+                {
+                    tmp.LLCntx = o.LLCntx;
+                    tmp.LLCntxSet = true;
+                }
+                else
+                {
+                    tmp.LLCntx = 30;
+                    tmp.LLCntxSet = false;
+                }
+            }
+        }
+
+        string list = arg;
+        if (isFile)
+        {
+            int sp = arg.IndexOf(' ', 1);
+            if (sp < 0)
+                sp = arg.IndexOf('=', 1);
+            if (sp < 0)
+            {
+                // the early return of pre_parse_markx: nothing of the option is kept
+                o.Warnings.Append("*** Warning [doinit.c:803] -m F missing file name: ").Append(arg).Append('\n');
+                return;
+            }
+
+            tmp.OutFile = arg[(sp + 1)..];
+            list = arg[1..sp];
+        }
+        else
+        {
+            tmp.CopyFrom(o);
+        }
+
+        int at = 0;
+        while (true)
+        {
+            int comma = list.IndexOf(',', at);
+            if (comma < 0)
+                break;
+            Parse(tmp, list[at..comma]);
+            at = comma + 1;
+        }
+
+        if (at < list.Length)
+            Parse(tmp, list[at..]);
+
+        if (o.MarkxList is not null)
+        {
+            if (isFile)
+            {
+                var last = o.MarkxList;
+                for (var cur = o.MarkxList.Next; cur is not null; cur = cur.Next)
+                    last = cur;
+                last.Next = tmp;
+            }
+            else if (!ReferenceEquals(tmp, o.MarkxList))
+            {
+                tmp.Next = o.MarkxList;
+                o.MarkxList = tmp;
+            }
+        }
+        else
+        {
+            o.MarkxList = tmp;
+        }
+
+        o.TotMarkX |= tmp.MarkX;
+        o.TotShowCode |= tmp.ShowCode;
+        if (!isFile)
+            tmp.CopyTo(o);
     }
 
     // sscanf("%d%c%c%s"): the number, two characters and the rest
@@ -565,12 +707,12 @@ internal static class Ssearch36Markx
         return (val, c1, c2, rest);
     }
 
-    private static void Parse(Ssearch36Options o, string arg)
+    private static void Parse(MarkxStr o, string arg)
     {
         int itmp;
         char ctmp = '\0', ctmp2 = '\0';
         string stmp = string.Empty;
-        if (arg[0] == 'B')
+        if (arg.Length > 0 && arg[0] == 'B')
         {
             o.MarkX = Ssearch36Display.MxMBlast;
             o.LLCntx = 0;
@@ -591,7 +733,7 @@ internal static class Ssearch36Markx
             else
                 return;
         }
-        else if (arg[0] == 'A')
+        else if (arg.Length > 0 && arg[0] == 'A')
         {
             o.MarkX += Ssearch36Display.MxResAlignScore;
             o.LLCntx = 0;
@@ -601,6 +743,8 @@ internal static class Ssearch36Markx
         else
         {
             (itmp, ctmp, ctmp2, stmp) = Scan(arg);
+            if (arg.Length >= 20)
+                stmp = string.Empty;   // sizeof(stmp) = 20: a longer option is scanned without the %s tail
         }
 
         if (itmp == 9)

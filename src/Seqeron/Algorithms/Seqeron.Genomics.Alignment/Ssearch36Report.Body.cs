@@ -35,11 +35,50 @@ internal sealed partial class ReportRun
         _nt = q.Nucleotide;
         _qOff = q.QOff;
         int seed = FastaShuffleStatistics.SeedFromMicroseconds(_req.Microseconds);
+        // initfa.c: without statistics (-z -1) no further alignments of a hit are looked for
+        if (o.ZFlag < 0)
+            o.DoRep = false;
         if (!_nt && o.Revcomp)
         {
             // initfa.c: the sanity check of the strands
             _err.Append("*** Warning -- cannot reverse complement protein\n");
             o.Revcomp = false;
+        }
+
+        // validate_params: a hyphen in a protein query is kept by the reader as the value 45, outside the 28 codes of the alphabet: the program names every such position and stops (without -S the codes up to 56 are valid)
+        if (!_nt && !o.ExtSq)
+        {
+            var bad = new List<int>();
+            int position = 0;
+            foreach (char c in q.Residues)
+            {
+                if (char.IsAsciiLetter(c) || c == '*')
+                    position++;
+                else if (c == '-')
+                    bad.Add(position++);
+            }
+
+            if (bad.Count > 0)
+            {
+                _cur = _out;
+                PrintHeader1();
+                foreach (int at in bad)
+                    _err.Append(" *** ERROR [initfa.c:2920] (validate_params) - aa0[").Append(I(at)).Append("] = -[45 > 28] out of range\n");
+                _err.Append(" *** ERROR [comp_lib9.c:926] - validate_params() failed:\n --  ").Append(ArgvLine()[1..]).Append('\n');
+                return new Ssearch36Result(_out.ToString(), _err.ToString(), 1, _files);
+            }
+        }
+
+        // validate_params with -S and a matrix file without the letter X: the boundary row of the extended matrix is not -BIGNUM (measured: the same lines for every such file, 21 rows 28 .. 48)
+        if (!_nt && o.ExtSq && ResolveMatrix() is { Kind: MatrixKind.File } fileMatrix && !FastaProteinMatrix.FileLetters(_req.Files[fileMatrix.Name]).Contains('X'))
+        {
+            _cur = _out;
+            PrintHeader1();
+            _err.Append(" *** ERROR[initfa.c:2905] (validate_params) -  pam2[1][0][28] == 0\n");
+            for (int row = 28; row <= 48; row++)
+                _err.Append(" *** ERROR[initfa.c:2910] (validate_params) - pam2[1][").Append(I(row)).Append("][0] == 0\n");
+            _err.Append(" *** ERROR [comp_lib9.c:926] - validate_params() failed:\n --  ").Append(ArgvLine()[1..]).Append('\n');
+            return new Ssearch36Result(_out.ToString(), _err.ToString(), 1, _files);
         }
 
         // -S: lower-case residues are letters of an extended alphabet that score as the unknown residue (pam2[1]) and enter the statistics as letters of their own; not modelled (registered leftover of WP114g), upper-case data is read as without -S
@@ -48,6 +87,7 @@ internal sealed partial class ReportRun
 
         // the units of the scan
         List<FastaShuffleStatistics.Unit> units;
+        long skippedEntries = 0, skippedLength = 0;
         if (_nt)
         {
             var nopt = BuildNucleotideOptions(o);
@@ -56,28 +96,44 @@ internal sealed partial class ReportRun
             _parameters = o.ExtSq ? parameters.Replace("), open/ext", ")xS, open/ext", StringComparison.Ordinal) : parameters;
             _letters = NucleotideLetters(o.RnaQuery);
             _queryCodes = setup.Queries[0];
-            units = FastaShuffleStatistics.SplitLibrary(lib.Entries.Select(e => (e.Title, FastaNucleotideScoring.Encode(e.Residues))), nucleotide: true, o.MaxN);
+            var subset = SubsetEntries(lib, e => FastaNucleotideScoring.Encode(e.Residues));
+            units = FastaShuffleStatistics.SplitLibrary(subset.Scored, nucleotide: true, o.MaxN);
+            (skippedEntries, skippedLength) = (subset.SkippedEntries, subset.SkippedLength);
+            lib = lib with { Entries = subset.Kept };
         }
         else
         {
             var popt = BuildProteinOptions(o, out var matrix);
-            var (setup, m) = FastaShuffleStatistics.PrepareProtein(StripBlanks(q.Residues), popt, seed, seed);
+            var (setup, m) = FastaShuffleStatistics.PrepareProtein(ProteinResidues(q.Residues), popt, seed, seed);
             _setup = setup;
             _letters = m.Alphabet.ToCharArray();
             _queryCodes = setup.Queries[0];
             int h = int.MinValue, l = int.MaxValue;
-            for (int i = 0; i < m.Alphabet.Length; i++)
+            if (FastaProteinMatrix.TryInfo(m, out var info))
             {
-                for (int j = 0; j < m.Alphabet.Length; j++)
+                h = info.High;
+                l = info.Low;
+            }
+            else
+            {
+                for (int i = 0; i < m.Alphabet.Length; i++)
                 {
-                    h = Math.Max(h, setup.Table[i, j]);
-                    l = Math.Min(l, setup.Table[i, j]);
+                    for (int j = 0; j < m.Alphabet.Length; j++)
+                    {
+                        h = Math.Max(h, setup.Table[i, j]);
+                        l = Math.Min(l, setup.Table[i, j]);
+                    }
                 }
             }
 
-            string name = FastaShuffleStatistics.ProgramMatrixName(matrix);
+            string name = _matrixIsFile ? matrix : FastaShuffleStatistics.ProgramMatrixName(matrix) + _matrixSuffix;
+            if (_matrixDnaName)
+                name = "DNA";
             _parameters = $"{name} matrix ({h.ToString(CultureInfo.InvariantCulture)}:{l.ToString(CultureInfo.InvariantCulture)}){(o.ExtSq ? "xS" : string.Empty)}, open/ext: -{setup.GapOpen.ToString(CultureInfo.InvariantCulture)}/-{setup.GapExtend.ToString(CultureInfo.InvariantCulture)}";
-            units = FastaShuffleStatistics.SplitLibrary(lib.Entries.Select(e => (e.Title, FastaShuffleStatistics.Encode(StripBlanks(e.Residues).ToUpperInvariant(), m))), nucleotide: false, o.MaxN);
+            var subset = SubsetEntries(lib, e => FastaShuffleStatistics.Encode(ProteinResidues(e.Residues), m));
+            units = FastaShuffleStatistics.SplitLibrary(subset.Scored, nucleotide: false, o.MaxN);
+            (skippedEntries, skippedLength) = (subset.SkippedEntries, subset.SkippedLength);
+            lib = lib with { Entries = subset.Kept };
         }
 
         var input = new FastaShuffleStatistics.EngineInput
@@ -97,6 +153,8 @@ internal sealed partial class ReportRun
             Nucleotide = _nt,
             Histogram = !o.NoHist,
             MaxN = o.MaxN,
+            ExtraDbEntries = skippedEntries,
+            ExtraDbLength = skippedLength,
         };
         _eo = FastaShuffleStatistics.RunEngine(input);
         _units = units;
@@ -123,13 +181,55 @@ internal sealed partial class ReportRun
     private int[] _unitEntry = [];
     private IReadOnlyList<Ssearch36Entry> _entries = [];
 
-    private static string StripBlanks(string s)
+    // next_seqr_chain: the subset <name>:start-stop of every sequence. The program copies the residues start .. stop to the front of the sequence; db.entries and db.length count every sequence, also those of at most one residue
+    // left (they are not scored). A sequence that ends before the start has a negative length: the next sequence is then read from aa1b_next + n1 + 1, over the last residues of the sequence before, and the program scores and aligns
+    // a buffer that no longer holds the sequence (measured: scores and alignments of the first hits differ, valgrind clean) - this is not ported (refused)
+    private static (List<(string, int[])> Scored, List<Ssearch36Entry> Kept, long SkippedEntries, long SkippedLength) SubsetEntries(Ssearch36Library lib, Func<Ssearch36Entry, int[]> encode)
+    {
+        var scored = new List<(string, int[])>();
+        var kept = new List<Ssearch36Entry>();
+        if (lib.SubStart == 0 && lib.SubStop == int.MaxValue)
+        {
+            foreach (var e in lib.Entries)
+            {
+                scored.Add((e.Title, encode(e)));
+                kept.Add(e);
+            }
+
+            return (scored, kept, 0, 0);
+        }
+
+        if (lib.SubStart < 0)
+            throw new NotSupportedException("A library subset that starts before the first residue: the program copies from outside its buffer (refused).");
+        long skippedEntries = 0, skippedLength = 0;
+        foreach (var e in lib.Entries)
+        {
+            int[] codes = encode(e);
+            int n1 = Math.Min(codes.Length, lib.SubStop) - lib.SubStart;
+            if (n1 < 0)
+                throw new NotSupportedException("A library subset: a sequence that ends before the start of the subset makes the program read the next sequence over the end of this one (the buffer is scored and aligned as overwritten, not ported; refused).");
+            if (n1 <= 1)
+            {
+                skippedEntries++;
+                skippedLength += n1;
+                continue;
+            }
+
+            scored.Add((e.Title, codes[lib.SubStart..Math.Min(codes.Length, lib.SubStop)]));
+            kept.Add(e with { LOff = e.LOff + lib.SubStart });
+        }
+
+        return (scored, kept, skippedEntries, skippedLength);
+    }
+
+    // the characters of a protein sequence the program keeps: letters (lower case read as upper case) and the stop symbol; every other character is not part of the alphabet and is skipped
+    private static string ProteinResidues(string s)
     {
         var sb = new StringBuilder(s.Length);
         foreach (char c in s)
         {
-            if (!char.IsWhiteSpace(c))
-                sb.Append(c);
+            if (char.IsAsciiLetter(c) || c == '*')
+                sb.Append(char.ToUpperInvariant(c));
         }
 
         return sb.ToString();
@@ -146,24 +246,72 @@ internal sealed partial class ReportRun
         return letters;
     }
 
+    private bool _matrixIsFile;
+    private string _matrixSuffix = string.Empty;
+    private bool _matrixDnaName;
+
+    // -s NAME: pam_opts cuts "-MS", "-n" and "+n" off the name; a standard abbreviation takes the built-in matrix, anything else is opened as a file (initpam)
+    // and when the file cannot be opened the program says so (stdout and stderr, before the header) and keeps its default matrix
+    private enum MatrixKind { Default, Standard, File, Missing }
+
+    private (MatrixKind Kind, string Name, int Offset, bool MassSpec) ResolveMatrix()
+    {
+        if (_o.MatrixSpec is not { } spec)
+            return (MatrixKind.Default, "BL50", 0, false);
+        var (name, offset, ms) = FastaProteinMatrix.PamOpts(spec);
+        if (FastaProteinMatrix.StandardAbbreviations.TryGetValue(name, out string? canonical))
+            return (MatrixKind.Standard, canonical, offset, ms);
+        return _req.Files.ContainsKey(name) ? (MatrixKind.File, name, 0, false) : (MatrixKind.Missing, name, 0, false);
+    }
+
+    private void WarnMissingMatrix()
+    {
+        var (kind, name, _, _) = ResolveMatrix();
+        if (kind != MatrixKind.Missing)
+            return;
+        _out.Append("*** Warning [apam.c:87] - cannot open scoring matrix file ").Append(name).Append('\n');
+        _err.Append("*** Warning [apam.c:88] - cannot open scoring matrix file ").Append(name).Append('\n');
+    }
+
     private FastaShuffleStatistics.Options BuildProteinOptions(Ssearch36Options o, out string matrixName)
     {
-        matrixName = (o.MatrixSpec ?? "BL50").ToUpperInvariant();
-        if (matrixName == "BP62")
-            matrixName = "BL62";
-        if (o.Match is not null)
-            throw new NotSupportedException("-r on a protein query changes the alphabet (not ported).");
-        if (!FastaBuiltInMatrices.Names.Contains(matrixName, StringComparer.OrdinalIgnoreCase))
-            throw new NotSupportedException($"Matrix '{matrixName}' is not a built-in matrix (a matrix file for protein queries is not ported).");
+        var (kind, name, offset, ms) = ResolveMatrix();
+        SubstitutionMatrix matrix;
+        (int Open, int Extend) gaps;
+        switch (kind)
+        {
+            case MatrixKind.Standard:
+                matrixName = name;
+                matrix = FastaProteinMatrix.Standard(name, offset, ms);
+                gaps = DefaultGaps[name];
+                _matrixSuffix = ms ? "-MS" : string.Empty;
+                break;
+            case MatrixKind.File:
+                // the Parameters line names the file as it was given; the gap costs stay those of the default matrix
+                _matrixIsFile = true;
+                matrixName = name;
+                matrix = FastaProteinMatrix.FromFile(_req.Files[name], name, o.ExtSq);
+                gaps = DefaultGaps["BL50"];
+                break;
+            default:
+                matrixName = "BL50";
+                matrix = FastaProteinMatrix.Standard("BL50", 0, false);
+                gaps = DefaultGaps["BL50"];
+                break;
+        }
+
+        // -r names the matrix "DNA" (the values stay those of the protein matrix; the Altschul/Gish table of an unknown name is that of BL62)
+        _matrixDnaName = o.Match is not null && o.RAfterS;
         return new FastaShuffleStatistics.Options
         {
-            Matrix = FastaBuiltInMatrices.Get(matrixName),
-            GapOpen = o.GapOpenSet ? o.GapOpen : DefaultGaps[matrixName].Open,
-            GapExtend = o.GapExtendSet ? o.GapExtend : DefaultGaps[matrixName].Extend,
+            Matrix = matrix,
+            GapOpen = o.GapOpenSet ? o.GapOpen : gaps.Open,
+            GapExtend = o.GapExtendSet ? o.GapExtend : gaps.Extend,
             Shuffles = o.Shuffles,
             ZFlag = o.ZFlag,
             ZFlag2 = o.ZFlag2,
             Window = o.Window,
+            UnknownMatrixName = _matrixDnaName,
         };
     }
 
@@ -178,14 +326,17 @@ internal sealed partial class ReportRun
     {
         string? fileText = null;
         string? protein = null;
-        if (o.MatrixSpec is { } spec)
+        var (kind, mname, moffset, mms) = ResolveMatrix();
+        switch (kind)
         {
-            if (_req.Files.TryGetValue(spec, out string? text))
-                fileText = text;
-            else if (FastaBuiltInMatrices.Names.Contains(spec, StringComparer.OrdinalIgnoreCase))
-                protein = spec;
-            else
-                throw new NotSupportedException($"The matrix '{spec}' is neither a file of the request nor a built-in matrix.");
+            case MatrixKind.File:
+                fileText = _req.Files[mname];
+                break;
+            case MatrixKind.Standard:
+                if (moffset != 0 || mms)
+                    throw new NotSupportedException("A protein matrix with an offset or -MS on a nucleotide query is not ported.");
+                protein = mname;
+                break;
         }
 
         var strands = FastaShuffleStatistics.NucleotideStrands.Both;
@@ -200,7 +351,7 @@ internal sealed partial class ReportRun
             Match = o.Match,
             Mismatch = o.Mismatch,
             MatrixFileText = fileText,
-            MatrixFileName = fileText is null ? null : o.MatrixSpec,
+            MatrixFileName = fileText is null ? null : mname,
             ProteinMatrix = protein,
             Strands = strands,
             Rna = o.RnaQuery,

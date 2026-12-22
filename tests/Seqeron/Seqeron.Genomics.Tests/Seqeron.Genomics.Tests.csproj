@@ -258,6 +258,12 @@
     <EmbeddedResource Include="TestData\Alignment\ssearch36_report_m1.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\ssearch36_report_l1.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\ssearch36_report_l2.jsonl.gz" />
+    <!-- B09 WP114n: HTML / lav / BLAST formats, the output files, -z 6, the library formats and subsets, protein matrix files and names (same generator). -->
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_o1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_o2.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_z6.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_f1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_x1.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Nexus.Nexus 1.88 on generated NEXUS texts; scripts/alignment/generate_nexus_reader_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\nexus_reader_oracle.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Align.stockholm 1.88 reader and writer with alignment.operations; scripts/alignment/generate_stockholm_operations_oracle.py. -->
