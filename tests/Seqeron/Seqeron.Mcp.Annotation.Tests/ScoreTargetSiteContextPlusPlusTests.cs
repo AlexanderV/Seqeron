@@ -61,6 +61,13 @@ public class ScoreTargetSiteContextPlusPlusTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteContextPlusPlus(Utr, MiRnaTestSequences.Let7a, 30, 37, "Seed8mer", ta: double.PositiveInfinity));
     }
 
+    [TestCase(double.NaN)]
+    [TestCase(-0.1)]
+    public void ScoreTargetSiteContextPlusPlus_PlfoldUnpairedProbabilityOutsideUnitInterval_Throws(double p)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteContextPlusPlus(Utr, MiRnaTestSequences.Let7a, 30, 37, "Seed8mer", plfoldUnpairedProbability: p));
+    }
+
     [Test]
     public void ScoreTargetSiteContextPlusPlus_ConservationValidation()
     {

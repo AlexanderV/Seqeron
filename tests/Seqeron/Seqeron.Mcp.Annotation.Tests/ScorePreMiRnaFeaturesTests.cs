@@ -19,6 +19,13 @@ public class ScorePreMiRnaFeaturesTests
     }
 
     [Test]
+    public void ScorePreMiRnaFeatures_NaNUnitIntervalArguments_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScorePreMiRnaFeatures(-35, 48, 1, double.NaN, 0.9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScorePreMiRnaFeatures(-35, 48, 1, 0.5, double.NaN));
+    }
+
+    [Test]
     public void ScorePreMiRnaFeatures_EqualsClassifyProbability_ExtractFoldedIntoClassify()
     {
         // classify_pre_mirna returns the library's extracted features; scoring them reproduces its probability,

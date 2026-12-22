@@ -79,6 +79,8 @@ Precursor (0-based): `UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGA
 
 ### Findings / defects
 
+> **SUPERSEDED by the B13 re-review section below (2026-11-25, F27): the linear-geometry approximation was removed; the 3p arm is now derived from the folded hairpin via the 2-nt 3' overhang. Kept for history.**
+
 1. **3p (miRNA\*) span is a linear-geometry approximation — documented model boundary (not a hidden defect).**
    The method does **no hairpin folding**. It places the 3p span 2 nt 3′ of the 5p mature **end in linear sequence coordinates**, so the "star" is the 5p span shifted +2 (same 5′ arm), e.g. for hsa-mir-21 it predicts `GCUUAUCAGACUGAUGUUGACU`, whereas the **real** hsa-miR-21-3p (`CAACACCAGUCGAUGGGCUGU`, MIMAT0004494) lies on the **3′ arm across the terminal loop**. Recovering the true 3p arm requires folding/arm-pairing — out of scope here, alongside the documented out-of-scope trained miRDeep2 classifier. This is consistent with the algorithm-doc assumption ASM-03 ("represented asymmetrically").
    - **Fix applied this session (no behaviour change):** the XML doc-comment on `DroshaCut3Prime`/`StarStart` had overstated the star as "the base on the 3′ arm cut by Drosha." Corrected the record doc-comment, added a `<remarks>` scope/limitation paragraph, and corrected the inline body comment to state the linear-geometry approximation explicitly. Logged as FINDINGS_REGISTER **A-MIRNA-CLEAVAGE-001-1**.
@@ -107,6 +109,8 @@ Single public overload; no `*Fast`/instance variant. N/A.
 
 
 ## Runtime enforcement (LimitationPolicy)
+
+> **SUPERSEDED by the B13 re-review section below: the guard was removed (no `Permissive` minimum mode, no `SeqeronLimitationException` under `Moderate`); the 3p arm is computed via the 2-nt overhang on the folded hairpin.**
 
 This unit's guarded branch — the approximate linear 3p/star (miRNA\*) span (the 5p Drosha/Dicer cut is exact) — has **minimum access mode `Permissive`** (`Seqeron.Genomics.Core.LimitationCatalog`). Under the default `LimitationPolicy.DefaultMode = Moderate` it throws `SeqeronLimitationException` (this guarded branch is allowed only under `Permissive`); see [LIMITATIONS.md](../LIMITATIONS.md) › Runtime enforcement. Additive policy layer; the validated contract and `✅ CLEAN` verdict are unchanged.
 

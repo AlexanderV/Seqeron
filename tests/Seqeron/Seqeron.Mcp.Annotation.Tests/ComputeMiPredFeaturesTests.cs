@@ -17,6 +17,13 @@ public class ComputeMiPredFeaturesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ComputeMiPredFeatures("GGGAAACCC", "(((...)))", -3, 1.5));
     }
 
+    [TestCase(double.NaN)]
+    [TestCase(1.1)]
+    public void ComputeMiPredFeatures_PValueOutsideUnitInterval_Throws(double pValue)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ComputeMiPredFeatures("GGGAAACCC", "(((...)))", -3, pValue));
+    }
+
     // Library test MP1: GAUCC / "((.((" -> V2 (A,"((."), V11 (U,"(.("), V29 (C,".((") = 1/5 each; V33 = MFE, V34 = p.
     [Test]
     public void ComputeMiPredFeatures_Binding_HandComputedTriplets()
