@@ -42,19 +42,20 @@ public static class MatchingStatistics
 {
     /// <summary>
     /// The largest number of symbols of a container served by the 32-bit views (<c>POS_WIDTH</c> 4, fewer than 2^31 - 1 symbols) at which <c>ms[]</c> holds the gate A1 (RssAnon at most 320 MB) with a heap pyramid of the LCP array, that is,
-    /// without the RMQ section: 10^9. <b>Measured:</b> the peak of RssAnon of a process that opens a container and walks a 1 % query of 10^7 symbols in chunks of 2^20 symbols is 151.4 MB + 0.133 bytes per symbol x n over containers of 10^8,
-    /// 2 x 10^8 and 5 x 10^8 symbols (three fresh processes each; 164.9, 177.7 and 217.9 MB; the line is within 0.3 MB of every cell; 126 MB of the intercept is the test host and 20 MB the query); <b>extrapolated:</b> the stated n is where the
-    /// line plus a margin of 10 % of the gate reaches 320 MB (1.03 x 10^9), rounded down; the line at 10^9 symbols is 284 MB. Below 2^25 symbols the pack holds the inverse suffix array instead (4.8 bytes per symbol, 285 MB at 3.3 x 10^7 symbols,
-    /// measured). The table is in PROGRESS-S3.md (work package S3.4); above the limit a container without the RMQ section is refused by name.
+    /// without the RMQ section: 500,000,000. <b>Measured:</b> the peak of RssAnon of a process that opens a container and walks a 1 % query of 10^7 symbols in chunks of 2^20 symbols is 164.9, 177.7 and 217.9 MB over containers of 10^8,
+    /// 2 x 10^8 and 5 x 10^8 symbols (three fresh processes each; the line 151.4 MB + 0.133 bytes per symbol x n is within 0.3 MB of every cell; 126 MB of the intercept is the test host and 20 MB the query), so the gate holds at 5 x 10^8 with
+    /// 102 MB to spare; <b>extrapolated, and not the stated n:</b> the line plus a margin of 10 % of the gate reaches 320 MB at 1.03 x 10^9 (284 MB at 10^9). The stated n is the largest <i>measured</i> n that holds, because no container
+    /// above it could be measured on the machine of the package (the disk); a measurement at 10^9 symbols would let it rise. Below 2^25 symbols the pack holds the inverse suffix array instead (4.8 bytes per symbol, 285 MB at 3.3 x 10^7
+    /// symbols, measured). The table is in PROGRESS-S3.md (work package S3.4); above the limit a container without the RMQ section is refused by name, with the way out: <see cref="EsaRmqWriter.AddRmqSection"/>.
     /// </summary>
-    public const long MaxHeapPyramidSymbols = 1_000_000_000;
+    public const long MaxHeapPyramidSymbols = 500_000_000;
 
     /// <summary>
-    /// The same for a container served by the long views (<c>POS_WIDTH</c> 5, or 2^31 - 1 symbols and more), whose heap pyramid is the wide form: 500,000,000. <b>Extrapolated, not measured:</b> no container of that form exists on this machine
-    /// above 10^8 symbols; the wide pyramid takes 8 bytes per block of 32 LCP entries (0.25 bytes per symbol against 0.13 of the 32-bit form), so the line of the 32-bit form with the slope 0.253 bytes per symbol reaches 320 MB less the margin at
-    /// 5.4 x 10^8 symbols, rounded down (PROGRESS-S3.md, work package S3.4). A text of 3 x 10^9 symbols needs the RMQ section.
+    /// The same for a container served by the long views (<c>POS_WIDTH</c> 5, or 2^31 - 1 symbols and more), whose heap pyramid is the wide form (0.25 bytes per symbol against 0.13 of the 32-bit form): 100,000,000.
+    /// <b>Measured:</b> containers of 5-byte positions of 10^7 and 10^8 symbols (the reference containers re-encoded by the test encoder of S2.7, which gives the same answers as the 4-byte ones) peak at 150.4 and 179.5 MB; the stated n is the largest
+    /// measured one. A text of 2^31 symbols or more needs the RMQ section whatever the limit (its heap pyramid alone is 0.5 GB).
     /// </summary>
-    public const long MaxHeapPyramidSymbolsWide = 500_000_000;
+    public const long MaxHeapPyramidSymbolsWide = 100_000_000;
 
     // ------------------------------------------------------------------------------------------------------------------------ the sink form
 

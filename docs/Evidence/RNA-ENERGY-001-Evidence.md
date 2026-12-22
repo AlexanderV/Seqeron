@@ -431,3 +431,12 @@ D1-D8 are behaviour-preserving: one pair rule (`Turner2004InteriorLoopTables.Pai
 `RnaSecondaryStructure_CanPair_Tests`), one AU/GU predicate (`Turner2004InteriorLoopTables.IsAuGu`), one `NormalizeRna`, one
 `ValidateTemperature`, no dot-bracket wrappers, GGUC/CUGG and the N = max-over-ACGU mismatch-coaxial rule inside `TurnerModel`,
 one dot-bracket scan in `EvaluateStructureEnergy`.
+
+**R4b `RnaSecondaryStructure.LoopEvaluator` (2026-12-21, B12 perf item 1).** `CalculateLoopEnergy` encoded the whole sequence on every call; a duplex DP scores
+O(n1·n2·loops) loops of one sequence. `new LoopEvaluator(seq, temperature)` encodes once (and resolves the Turner set once); `Energy(i, j, p, q)` runs the
+identical validation and `TurnerModel.HairpinTerm` / `InteriorTerm`, and `CalculateLoopEnergy` now delegates to it (same values and exceptions, `ParamName` kept).
+Additive public API (not exposed over MCP: a per-sequence prepared object has no stateless tool form, and `rna_loop_energy` already covers single calls).
+Bit-identity: 175 108 loops of five random 22 x 62 duplexes (all outer/inner canonical pair combos within 30 unpaired nt), every double hashed: old and new build
+identical (`f3db99d31b6333dd`); test `LoopEvaluator_EqualsCalculateLoopEnergy_OnEveryLoopOfRandomSequences` compares all loops of 40 sequences x 2 temperatures
+by double bits. Timing (Release): that scan 200 ms (old call) -> 66 ms (evaluator), i.e. 1.14 -> 0.38 us/loop. B13 call: create `new RnaSecondaryStructure.LoopEvaluator(s)`
+once per `FoldMiRnaDuplex` and use `.Energy(outer.MiRnaIndex, lm + outer.TargetIndex, inner.MiRnaIndex, lm + inner.TargetIndex)`.
