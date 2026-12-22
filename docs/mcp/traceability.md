@@ -285,7 +285,7 @@
 | find_open_reading_frames | Analysis | GenomicAnalyzer.FindOpenReadingFrames | GenomicAnalyzer.cs#L256 | 0/0 | – | – | Build-Ready |
 | find_orthologs | Analysis | ComparativeGenomics.FindOrthologs | ComparativeGenomics.cs#L222 | 0/0 | – | – | Build-Ready |
 | find_palindromes | Analysis | RepeatFinder.FindPalindromes | RepeatFinder.cs#L5826 | 0/0 | – | – | Build-Ready |
-| find_promoter_elements_by_matrix | Analysis | MotifFinder.FindPromoterElementsByMatrix | MotifFinder.PromoterMatrices.cs#L81 | 2/2 | ✓ | ✓ | Ready |
+| find_promoter_elements_by_matrix | Analysis | MotifFinder.FindPromoterElementsByMatrix / MotifFinder.FindPromoterElementsByNativeCutoff (`cutoff: "native"`, MotifFinder.BucherNative.cs#L123) | MotifFinder.PromoterMatrices.cs#L81 | 2/2 | ✓ | ✓ | Ready |
 | find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1000 | 0/0 | – | – | Build-Ready |
 | find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L800 | 0/0 | – | – | Build-Ready |
 | find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L155 | 0/0 | – | – | Build-Ready |
