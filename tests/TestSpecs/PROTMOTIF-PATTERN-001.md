@@ -51,7 +51,7 @@
 | `FindMotifByPattern(sequence, regexPattern, name, id)` | ProteinMotifFinder | **Canonical** | Regex match enumeration + IC scoring + E-value |
 | `ConvertPrositeToRegex(prositePattern)` | ProteinMotifFinder | **Canonical** | PROSITE PA-line → .NET regex |
 | `FindMotifByProsite(sequence, prositePattern, name)` | ProteinMotifFinder | **Delegate** | Composes ConvertPrositeToRegex + FindMotifByPattern |
-| `FindDomains(sequence)` | ProteinMotifFinder | **Delegate** | Runs fixed signature patterns through FindMotifByPattern |
+| `FindDomains(sequence)` | ProteinMotifFinder | **Delegate** | Runs fixed signature patterns through FindMotifByProsite |
 
 ---
 
@@ -84,7 +84,7 @@
 | M7 | FindMotifByPattern IC score (fixed) | Score of RGD match (3 fixed residues) | 3·log2(20) = 12.965784284662089 | Source 3 |
 | M8 | FindMotifByPattern IC score (class) | Score of `[ST].[RK]` match | 2·log2(10) = 6.643856189774724 | Source 3 |
 | M9 | FindMotifByProsite end-to-end PS00001 | `FindMotifByProsite("AANASAAANGTAAAA","N-{P}-[ST]-{P}")` | starts {2,8}, seqs {NASA,NGTA} | Source 4 |
-| M10 | FindDomains P-loop detection | `FindDomains` on synthetic `[AG]x(4)GK[ST]` seq | 1 "Protein Kinase ATP-binding" domain at first A/G | Source 7 |
+| M10 | FindDomains P-loop detection | `FindDomains` on synthetic `[AG]x(4)GK[ST]` seq | 1 "P-loop (Walker A)" / PS00017 domain at first A/G | Source 7 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 

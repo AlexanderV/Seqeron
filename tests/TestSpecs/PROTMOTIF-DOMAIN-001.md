@@ -5,12 +5,16 @@
 **Algorithm:** Protein Domain Identification (exact PROSITE PATTERN based)
 **Status:** ☐ Not Started (reset for re-validation 2026-06-24 — exact-pattern fix)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-24
+**Last Updated:** 2026-12-22
+
+> **Kinase / P-loop fix (2026-12-22):** the P-loop PS00017 is not a protein kinase signature (PDOC00017). It is now
+> reported as `P-loop (Walker A)` / `PS00017`; `Protein Kinase ATP-binding` / `PF00069` is detected with the real
+> kinase signature PS00107. Scanning goes through `FindMotifByProsite`, so `B`/`Z` follow ps_scan.
 
 > **Exact-pattern fix (2026-06-24):** `FindDomains` now detects ONLY domains that have an EXACT,
 > citable PROSITE **PATTERN**: zinc finger C2H2 (PS00028), WD-repeats (**PS00678**, newly made
 > exact — replaced the prior ad-hoc `[LIVMFYWC]-x(5,12)-[WF]-D` regex), and Walker A / P-loop
-> ATP-binding (PS00017). **SH3 (PS50002) and PDZ (PS50106) are weight-matrix PROFILES — no
+> (PS00017). **SH3 (PS50002) and PDZ (PS50106) are weight-matrix PROFILES — no
 > deterministic PROSITE pattern exists — so their previously shipped, unsourced ad-hoc regexes
 > were removed (honest residual).** Pfam PF00018/PF00595 and the WD40 PF00400 full family are HMM
 > profiles (trained models) and are not bundled.
@@ -46,6 +50,7 @@
 | 10 | PROSITE pattern syntax (ScanProsite doc) | 2 | https://prosite.expasy.org/scanprosite/scanprosite_doc.html | 2026-06-24 |
 | 11 | PROSITE PS50002 (SH3) / PS50106 (PDZ) — PROFILES, no pattern | 2 | https://prosite.expasy.org/PDOC50002 ; PDOC50106 | 2026-06-24 |
 | 12 | UniProt P62873 (GBB1_HUMAN) — real WD40 β-propeller | 5 | https://rest.uniprot.org/uniprotkb/P62873.fasta | 2026-06-24 |
+| 13 | PROSITE PS00107 / PDOC00100 — protein kinase ATP-binding region | 2 | https://prosite.expasy.org/PS00107 | 2026-12-22 |
 
 ### 1.2 Key Evidence Points
 
@@ -84,7 +89,7 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindDomains(sequence)` | ProteinMotifFinder | Canonical | Domain detection via EXACT PROSITE PATTERN regexes (PS00028, PS00678, PS00017). Mapped from checklist `PredictDomains`. |
+| `FindDomains(sequence)` | ProteinMotifFinder | Canonical | Domain detection via EXACT PROSITE PATTERN signatures (PS00028, PS00678, PS00107, PS00017). Mapped from checklist `PredictDomains`. |
 | `FindMotifByProsite(sequence, prositePattern, name)` | ProteinMotifFinder | Canonical (translation) | Used by M10 to verify the PS00678 PROSITE→regex translation end-to-end. |
 | ~~`PredictSignalPeptide(...)`~~ | ProteinMotifFinder | — | **Moved to PROTMOTIF-SP-001** (von Heijne weight matrix). Not under test in this unit. |
 
@@ -116,7 +121,7 @@
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
 | M1 | FindDomains_ZincFinger_MatchesPrositeConsensus | Sequence matching PS00028 pattern yields Zinc Finger C2H2 domain | Domain with Name="Zinc Finger C2H2", Accession="PF00096" | PROSITE PS00028 |
-| M2 | FindDomains_WalkerA_MatchesKinaseDomain | Sequence matching PS00017 pattern yields Protein Kinase ATP-binding | Domain with Accession="PF00069" | PROSITE PS00017, Walker (1982) |
+| M2 | FindDomains_WalkerA_MatchesPLoopSignature | Sequence matching PS00017 pattern yields the P-loop | Name="P-loop (Walker A)", Accession="PS00017", 4..11 | PROSITE PS00017, Walker (1982) |
 | M3 | FindDomains_EmptySequence_ReturnsEmpty | Empty string input | Empty enumerable | Trivial |
 | M4 | FindDomains_NullSequence_ReturnsEmpty | Null input | Empty enumerable | Trivial |
 | M5 | FindDomains_DomainMetadata_HasCorrectFields | All returned domains have non-empty Name, Accession, Description | Assert.Multiple on fields | Pfam |
@@ -125,6 +130,9 @@
 | M8 | FindDomains_WD40NearMiss_NoConservedTrp_ReturnsNoWD40 | Same segment with the invariant Trp (W) → A | No WD40 (empty) | PS00678 mandates literal W |
 | M9 | FindDomains_GBB1Human_DetectsMultipleWD40Repeats | Full GBB1_HUMAN (P62873) sequence | WD40 hits at starts {69,156,284}, each 15 aa | PS00678; UniProt P62873 |
 | M10 | FindMotifByProsite_PS00678_Translation_MatchesHandTracedSegment | Verbatim PS00678 string fed through PROSITE→regex translator vs hand-traced 15-mer | 1 match, Start=0, End=14, Sequence="LVSASQDGKLIIWDS" | PROSITE syntax rules + PS00678 |
+| M11 | FindDomains_ProteinKinase_MatchesPrositePS00107 | Full KAPCA_HUMAN (P17612) and SRC_HUMAN (P12931) | One PF00069 hit each: 49..72 and 275..297; no P-loop | PS00107; InterPro PROSITE matches; ps_scan.pl |
+| M12 | FindDomains_HRasGtpase_IsPLoopNotProteinKinase | Full RASH_HUMAN (P01112) | One PS00017 hit 9..16; no PF00069 | PDOC00017; ps_scan.pl |
+| M13 | FindDomains_AmbiguityCodes_FollowPsScan | GBB1 WD repeat with D→B, and with D→X | B: same WD40 hit 4..18; X: none | ps_scan.pl `prositeToRegexp` (`-x 0`) |
 | ~~M7s–M15s~~ | PredictSignalPeptide_* | **Superseded — moved to PROTMOTIF-SP-001** | — | von Heijne (1986) |
 | M8 | PredictSignalPeptide_MinusOneMinusThreeRule | Cleavage at position where -1 and -3 are small amino acids | Detected; chars at -1,-3 ∈ {A,G,S} | von Heijne (1983) |
 | M9 | PredictSignalPeptide_NoSignal_AllCharged | Fully charged sequence (no hydrophobic region) | Returns null | von Heijne (1986) |
@@ -149,7 +157,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | FindDomains_MultipleDomainTypes | Sequence containing both zinc finger and kinase motifs | Both detected | Architecture |
+| C1 | FindDomains_MultipleDomainTypes | Sequence containing both zinc finger and P-loop motifs | Both detected | Architecture |
 | C2 | PredictSignalPeptide_MaxLengthParameter | Custom maxLength limits search range | Affects result | API behavior |
 
 ---
@@ -169,19 +177,22 @@
 | M2: FindDomains_WalkerA (P-loop) | ✅ Covered | Exact values, assertion messages, evidence citations |
 | M3: FindDomains_EmptySequence | ✅ Covered | Assertion message |
 | M4: FindDomains_NullSequence | ✅ Covered | Implemented |
-| M5: FindDomains_DomainMetadata | ✅ Covered | Verifies Name, Accession, Description, Score across the 3 exact-pattern domain types |
+| M5: FindDomains_DomainMetadata | ✅ Covered | Verifies Name, Accession, Description, Score across the 4 exact-pattern domain types |
 | M6: FindDomains_StartLessOrEqualEnd | ✅ Covered | Invariant over all exact-pattern hits incl. GBB1 |
 | M7: FindDomains_WD40Repeat_MatchesPrositePS00678 | ✅ Covered | Exact Start=4/End=18, 15-residue PS00678 window |
 | M8: FindDomains_WD40NearMiss_NoConservedTrp | ✅ Covered | Removing invariant Trp abolishes match (empty) |
 | M9: FindDomains_GBB1Human_DetectsMultipleWD40Repeats | ✅ Covered | Real β-propeller, hits {69,156,284}, each 15 aa |
 | M10: FindMotifByProsite_PS00678_Translation | ✅ Covered | Verbatim PROSITE string → regex; hand-traced 15-mer |
+| M11: FindDomains_ProteinKinase_MatchesPrositePS00107 | ✅ Covered | Real kinases, InterPro spans |
+| M12: FindDomains_HRasGtpase_IsPLoopNotProteinKinase | ✅ Covered | P-loop GTPase is not called a kinase |
+| M13: FindDomains_AmbiguityCodes_FollowPsScan | ✅ Covered | B matches, X does not |
 | S4: FindDomains_NoMatch | ✅ Covered | Short random peptide |
 | S5: FindDomains_NoFabricatedSH3OrPDZ | ✅ Covered | Src SH3 core not reported (profile-only) |
 | S7: FindDomains_CaseInsensitive | ✅ Covered | Upper/lower identical (INV-10) |
-| C1: FindDomains_MultipleDomainTypes | ✅ Covered | Both zinc finger and kinase |
+| C1: FindDomains_MultipleDomainTypes | ✅ Covered | Both zinc finger and P-loop |
 | ~~PredictSignalPeptide_*~~ | — | **Moved to PROTMOTIF-SP-001** (not in this fixture) |
 
-**Total: 14 tests in `ProteinMotifFinder_DomainPrediction_Tests.cs` — all passing (0 failures, 0 warnings).**
+**Total: 18 test cases in `ProteinMotifFinder_DomainPrediction_Tests.cs` — all passing (0 failures, 0 warnings).**
 
 ---
 

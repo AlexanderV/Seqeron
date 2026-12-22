@@ -186,24 +186,24 @@ public class ProteinMotifFinder_FindMotifByPattern_Tests
 
     #region FindDomains — built-in signature delegate (M10)
 
-    // M10 — P-loop / kinase ATP-binding signature [AG]-x(4)-G-K-[ST] (PS00017-equivalent).
+    // M10 — P-loop / Walker A signature [AG]-x(4)-G-K-[ST] (PS00017).
     [Test]
-    public void FindDomains_PLoopSignature_DetectsKinaseAtpBindingAtExactPosition()
+    public void FindDomains_PLoopSignature_DetectedAtExactPosition()
     {
         // Synthetic: 3 prefix residues, then A-AAAA-G-K-S = [AG].{4}GK[ST] starting at index 3.
         const string sequence = "QQQACDEFGKSQQQ";
         var domains = FindDomains(sequence).ToList();
 
-        var kinase = domains.Where(d => d.Accession == "PF00069").ToList();
+        var pLoop = domains.Where(d => d.Accession == "PS00017").ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(kinase, Has.Count.EqualTo(1), "Exactly one P-loop/kinase ATP-binding match");
-            Assert.That(kinase[0].Start, Is.EqualTo(3),
+            Assert.That(pLoop, Has.Count.EqualTo(1), "Exactly one P-loop match");
+            Assert.That(pLoop[0].Start, Is.EqualTo(3),
                 "Walker-A [AG]x(4)GK[ST] starts at 0-based position 3 (the A)");
-            Assert.That(kinase[0].End, Is.EqualTo(10),
+            Assert.That(pLoop[0].End, Is.EqualTo(10),
                 "Match spans 8 residues (A..S): End = 3 + 8 - 1 = 10");
-            Assert.That(kinase[0].Name, Is.EqualTo("Protein Kinase ATP-binding"),
-                "Domain name is the kinase ATP-binding signature (ProteinDomain.Name for PF00069)");
+            Assert.That(pLoop[0].Name, Is.EqualTo("P-loop (Walker A)"),
+                "Domain name is the P-loop signature");
         });
     }
 

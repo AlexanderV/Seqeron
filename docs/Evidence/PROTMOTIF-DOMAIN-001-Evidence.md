@@ -181,7 +181,7 @@ EBI InterPro profile entries https://www.ebi.ac.uk/interpro/entry/profile/PS5000
 2. **PF00400 (WD40 repeat):** ~40 residues per repeat, forms β-propeller
 3. **PF00018 (SH3 domain):** ~60 residues, binds proline-rich sequences
 4. **PF00595 (PDZ domain):** ~80-90 residues, protein-protein interaction
-5. **PF00069 (Protein kinase):** Catalytic domain, includes P-loop (Walker A) motif for ATP binding
+5. **PF00069 (Protein kinase):** Catalytic domain. Its ATP-binding glycine-rich loop is PROSITE PS00107, not the P-loop / Walker A motif PS00017 (corrected 2026-12-22, see addendum)
 
 ---
 
@@ -216,15 +216,15 @@ EBI InterPro profile entries https://www.ebi.ac.uk/interpro/entry/profile/PS5000
 | Expected start | 4 |
 | Expected end | 24 |
 
-### Dataset: Synthetic P-loop (Kinase ATP-binding)
+### Dataset: Synthetic P-loop (Walker A)
 
 **Source:** Constructed from PROSITE PS00017 consensus `[AG]-x(4)-G-K-[ST]`
 
 | Parameter | Value |
 |-----------|-------|
 | Sequence | `AAAAGXXXXGKSAAAA` |
-| Domain | Protein Kinase ATP-binding |
-| Pfam | PF00069 |
+| Domain | P-loop (Walker A) |
+| Accession | PS00017 (PROSITE; no single Pfam family) |
 | Expected match | Positions 4–11 |
 
 ### Dataset: Synthetic Signal Peptide
@@ -249,7 +249,7 @@ EBI InterPro profile entries https://www.ebi.ac.uk/interpro/entry/profile/PS5000
 
 4. **Small amino acid set {A, G, S}** — ~~Previously: {A, G, S, T, C} (CORRECTED).~~ Implementation strictly uses {A, G, S} per von Heijne (1983) Eur J Biochem 133:17–21, positions -1 and -3. Matches the canonical -1,-3 rule.
 
-5. **Domain signature patterns** — The implementation uses PROSITE-derived regex patterns (PS00028, PS00017) for domain detection. This is a deliberate scope decision: PROSITE itself uses consensus patterns (see Hulo et al. 2006). Not an assumption — it is a documented scope boundary.
+5. **Domain signature patterns** — The implementation uses PROSITE-derived patterns (PS00028, PS00678, PS00107, PS00017) for domain detection. This is a deliberate scope decision: PROSITE itself uses consensus patterns (see Hulo et al. 2006). Not an assumption — it is a documented scope boundary.
 
 6. **Method naming** — Public API is `FindDomains` (not `PredictDomains`). Non-correctness-affecting naming choice aligned with the method's behavior (pattern-based search, not probabilistic prediction).
 
@@ -258,7 +258,7 @@ EBI InterPro profile entries https://www.ebi.ac.uk/interpro/entry/profile/PS5000
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** FindDomains detects C2H2 zinc finger from PROSITE PS00028 consensus — Evidence: PROSITE PS00028
-2. **MUST Test:** FindDomains detects P-loop/kinase from PROSITE PS00017 consensus — Evidence: PROSITE PS00017, Walker et al. (1982)
+2. **MUST Test:** FindDomains detects the P-loop from PROSITE PS00017 consensus, and protein kinases from PS00107 — Evidence: PROSITE PS00017, Walker et al. (1982)
 3. **MUST Test:** FindDomains returns correct domain metadata (name, accession, start, end) — Evidence: Pfam database
 4. **MUST Test:** FindDomains empty/null input returns empty — Evidence: trivial
 5. **MUST Test:** PredictSignalPeptide detects signal peptide with tripartite structure — Evidence: von Heijne (1986)
@@ -815,3 +815,28 @@ trace-by-trace bit parity is the residual.
     https://github.com/EddyRivasLab/easel/blob/master/esl_cluster.c
 39. Easel `esl_random.c` (LCG/knuth, `esl_rnd_FChoose`) + `easel.c` (`esl_mix3`):
     https://github.com/EddyRivasLab/easel/blob/master/esl_random.c
+
+---
+
+## Addendum 2026-12-22 — P-loop is not a protein kinase signature; PS00107 added
+
+**Sources opened:**
+
+- `prosite.dat` release 2026_04 (mirror https://bio.nic.funet.fi/pub/mirrors/ftp.expasy.org/databases/prosite/prosite.dat):
+  the PA lines of PS00028, PS00678, PS00107 and PS00017. PS00017 carries `/SKIP-FLAG=TRUE`.
+- PDOC00017 text via the InterPro API (`/entry/prosite/PS00017/`): lists ATP synthases, myosins, Ras/EF-Tu GTPases,
+  ABC transporters and helicases, and says "In other ATP- or GTP-binding proteins the flexible loop exists in a slightly
+  different form; this is the case for tubulins or protein kinases."
+- PDOC00100 and an older PS00107 record (Biopython `Tests/Prosite`): PS00107 is the protein kinase ATP-binding region.
+- InterPro API PROSITE matches (1-based): P17612 PS00107 50-73; P12931 PS00107 276-298; P00519 PS00107 248-271;
+  P08047 PS00028 628-650, 658-680, 688-708.
+- UniProt entry P17612: Pfam PF00069, PROSITE PS00107. Entry P01112 (HRas): Pfam PF00071 (Ras), no PF00069.
+- `ps_scan.pl` (ebi-pf-team/interproscan), executed.
+
+**Defect:** `FindDomains` reported PS00017 hits as "Protein Kinase ATP-binding" / PF00069. HRas was called a protein
+kinase, while PKA (P17612), Src and ABL1 gave no kinase hit.
+
+**Cross-check:** `tools/review/oracles/B14/domain_ps_scan_oracle.pl` runs the original `prositeToRegexp` and
+`scanPattern` (as `ps_scan -x 0`) with the PA lines read from `prosite.dat`. Input: 603 human reviewed UniProt proteins
+(up to 150 each from PS00028, PS00678, PS00107 and keyword KW-0342 GTP-binding queries, plus the named proteins), each also in a copy with D/N→B, E/Q→Z and X substitutions.
+`FindDomains` returned the same 3119 hits (1970 PS00028, 535 PS00678, 306 PS00107, 308 PS00017).

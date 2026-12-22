@@ -174,7 +174,7 @@
 1. **MUST Test:** `ConvertPrositeToRegex` produces the exact regex for each retrieved worked example (PS00001, PS00005, PS00016, PS00017, PS00029) and for each syntax atom (x, x(n), x(n,m), [..], {..}, A(n), <, >, trailing `.`). — Evidence: scanprosite_doc.html; PS00001/05/16/17/29.
 2. **MUST Test:** `FindMotifByPattern` returns exact 0-based start/end/substring for a literal and a class pattern, and `Score` equals the information content Σ log2(20/k_i). — Evidence: Schneider & Stephens (1990); PROSITE entries.
 3. **MUST Test:** `FindMotifByProsite` end-to-end (PROSITE → regex → matches) on PS00001 and PS00016 yields the dataset positions. — Evidence: PS00001, PS00016.
-4. **MUST Test:** `FindDomains` detects the P-loop / kinase ATP-binding (PS00017-equivalent) signature at the correct position in a synthetic sequence. — Evidence: PS00017.
+4. **MUST Test:** `FindDomains` detects the P-loop / Walker A (PS00017) signature at the correct position in a synthetic sequence. — Evidence: PS00017.
 5. **SHOULD Test:** overlapping enumeration via lookahead; unsupported `*` rejected with FormatException. — Rationale: documented repository contract / "reject don't silently drop".
 6. **COULD Test:** null/empty inputs return empty (no exception) for every method. — Rationale: defensive contract.
 

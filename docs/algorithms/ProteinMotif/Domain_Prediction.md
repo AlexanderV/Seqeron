@@ -6,11 +6,11 @@
 | Test Unit ID | PROTMOTIF-DOMAIN-001 |
 | Related Projects | Seqeron.Genomics |
 | Implementation Status | Production (domains: exact PROSITE patterns) |
-| Last Reviewed | 2026-06-24 |
+| Last Reviewed | 2026-12-22 |
 
 ## 1. Overview
 
-This document covers two related helpers in `ProteinMotifFinder`: domain prediction by signature matching and signal peptide prediction by rule-based cleavage scoring. The domain helper (`FindDomains`) searches protein sequences for the conserved domains that have an **exact, citable PROSITE PATTERN**: Zinc Finger C2H2 (PROSITE PS00028 [10]), WD-repeats (PROSITE PS00678 [12], newly made exact — it replaced a prior ad-hoc regex), and the Walker A / kinase ATP-binding P-loop (PROSITE PS00017 [11]). The SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) domains have **only weight-matrix PROFILES — no deterministic pattern — and are therefore intentionally not detected** (a profile/HMM cannot be reproduced as an exact regex without fabricating a signature). The signal peptide helper applies von Heijne's tripartite model to the N-terminus and returns the best cleavage candidate that satisfies the rule filters from the cited literature; it now lives under its own Test Unit PROTMOTIF-SP-001. The domain helper is deterministic and reproduces each PROSITE pattern exactly.
+This document covers two related helpers in `ProteinMotifFinder`: domain prediction by signature matching and signal peptide prediction by rule-based cleavage scoring. The domain helper (`FindDomains`) searches protein sequences for the conserved domains that have an **exact, citable PROSITE PATTERN**: Zinc Finger C2H2 (PROSITE PS00028 [10]), WD-repeats (PROSITE PS00678 [12], newly made exact — it replaced a prior ad-hoc regex), the protein kinase ATP-binding region (PROSITE PS00107 [15]), and the Walker A / ATP-GTP-binding P-loop (PROSITE PS00017 [11]). The SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) domains have **only weight-matrix PROFILES — no deterministic pattern — and are therefore intentionally not detected** (a profile/HMM cannot be reproduced as an exact regex without fabricating a signature). The signal peptide helper applies von Heijne's tripartite model to the N-terminus and returns the best cleavage candidate that satisfies the rule filters from the cited literature; it now lives under its own Test Unit PROTMOTIF-SP-001. The domain helper is deterministic and reproduces each PROSITE pattern exactly.
 
 ## 2. Scientific / Formal Basis
 
@@ -30,9 +30,12 @@ The documented model is exact matching against the **verbatim PROSITE PATTERN** 
 |-------------|----------------------------|-----------|----------|
 | Zinc Finger C2H2 | `C-x(2,4)-C-x(3)-[LIVMFYWC]-x(8)-H-x(3,5)-H` | PS00028 (PF00096) | PROSITE PS00028 [10]; Krishna et al. (2003) [7] |
 | WD-repeats | `[LIVMSTAC]-[LIVMFYWSTAGC]-[LIMSTAG]-[LIVMSTAGC]-x(2)-[DN]-x-{P}-[LIVMWSTAC]-{DP}-[LIVMFSTAG]-W-[DEN]-[LIVMFSTAGCN]` | PS00678 (PF00400) | PROSITE PS00678 [12] |
-| Protein Kinase ATP-binding / P-loop | `[AG]-x(4)-G-K-[ST]` | PS00017 (PF00069) | PROSITE PS00017 [11]; Walker et al. (1982) [6] |
+| Protein kinase ATP-binding region | `[LIV]-G-{P}-G-{P}-[FYWMGSTNH]-[SGA]-{PW}-[LIVCAT]-{PD}-x-[GSTACLIVMFY]-x(5,18)-[LIVMFYWCSTAR]-[AIVP]-[LIVMFAGCKR]-K` | PS00107 (PF00069) | PROSITE PS00107 [15] |
+| P-loop / Walker A | `[AG]-x(4)-G-K-[ST]` | PS00017 (no single Pfam family) | PROSITE PS00017 [11]; Walker et al. (1982) [6] |
 
-**Profile-only domains (not detected):** SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) are weight-matrix profiles with no deterministic pattern. They cannot be reproduced as an exact regex and are intentionally excluded; the Pfam HMM families PF00018 (SH3), PF00595 (PDZ), and the full WD40 family PF00400 are trained models and are not bundled.
+**The P-loop is not a protein kinase signature.** PDOC00017 lists it for ATP synthases, myosins, GTPases (Ras, EF-Tu), ABC transporters and helicases, and states that in protein kinases "the flexible loop exists in a slightly different form". Kinases are therefore detected with PS00107, and P-loop hits carry the PROSITE accession.
+
+**Profile-only domains (not detected):** SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) are weight-matrix profiles with no deterministic pattern. They cannot be reproduced as an exact regex and are intentionally excluded; the Pfam HMM families PF00018 (SH3), PF00595 (PDZ), and the full WD40 family PF00400 are trained models, detected by `FindDomainsByHmm` (see Profile_HMM_Domain_Detection.md).
 
 The PROSITE→regex translation follows the official ScanProsite syntax rules [13]: `-` separators dropped, `x`→`.`, `x(n)`→`.{n}`, `x(m,n)`→`.{m,n}`, `[..]` kept, `{X}`→`[^X]`, `<`/`>`→`^`/`$`. PS00678 is a 14-element signature spanning **15 residues** (the `x(2)` element covers two positions). Each detected pattern is reproduced exactly; this is a faithful pattern screen, narrower than the full Pfam profile HMM.
 
@@ -100,7 +103,7 @@ The doubled H-region weight reflects the current repository interpretation of vo
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `[DOMAIN] proteinSequence` | `string` | required | Protein sequence scanned for the three exact-PROSITE-pattern domain signatures | Null or empty input yields no results; matching is case-insensitive after uppercasing |
+| `[DOMAIN] proteinSequence` | `string` | required | Protein sequence scanned for the four exact-PROSITE-pattern domain signatures | Null or empty input yields no results; matching is case-insensitive after uppercasing |
 | `[SIGNAL] proteinSequence` | `string` | required | Protein sequence inspected for an N-terminal signal peptide | Null or empty input returns `null`; sequences shorter than `15` residues return `null` |
 | `[SIGNAL] maxLength` | `int` | `70` | Maximum prefix length considered during signal peptide search | The implementation searches `min(maxLength, sequence.Length)` residues |
 
@@ -108,8 +111,8 @@ The doubled H-region weight reflects the current repository interpretation of vo
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `[DOMAIN] Name` | `string` | Domain label such as `Zinc Finger C2H2` or `PDZ` |
-| `[DOMAIN] Accession` | `string` | Domain accession stored by the repository for the detected signature |
+| `[DOMAIN] Name` | `string` | Domain label such as `Zinc Finger C2H2` or `P-loop (Walker A)` |
+| `[DOMAIN] Accession` | `string` | Pfam accession of the family, or the PROSITE accession `PS00017` for the P-loop |
 | `[DOMAIN] Start` | `int` | Inclusive 0-based start coordinate of the matched signature |
 | `[DOMAIN] End` | `int` | Inclusive 0-based end coordinate of the matched signature |
 | `[DOMAIN] Score` | `double` | Positive score inherited from the underlying motif match |
@@ -142,13 +145,16 @@ The doubled H-region weight reflects the current repository interpretation of vo
 |--------|-----------|---------------|
 | Zinc Finger C2H2 | `PF00096` | `C.{2,4}C.{3}[LIVMFYWC].{8}H.{3,5}H` |
 | WD40 Repeat | `PF00400` | `[LIVMSTAC][LIVMFYWSTAGC][LIMSTAG][LIVMSTAGC].{2}[DN].[^P][LIVMWSTAC][^DP][LIVMFSTAG]W[DEN][LIVMFSTAGCN]` |
-| Protein Kinase ATP-binding | `PF00069` | `[AG].{4}GK[ST]` |
+| Protein Kinase ATP-binding | `PF00069` | `[LIV]G[^P]G[^P][FYWMGSTNH][SGA][^PW][LIVCAT][^PD].[GSTACLIVMFY].{5,18}[LIVMFYWCSTAR][AIVP][LIVMFAGCKR]K` |
+| P-loop (Walker A) | `PS00017` | `[AG].{4}GK[ST]` |
+
+The regexes above are the plain translations; scanning also accepts `B` where N or D is allowed and `Z` where Q or E is allowed, as `ps_scan` does.
 
 #### Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `FindDomains(...)` | `O(n x d)` | `O(1)` plus output | `n` = sequence length, `d = 3` exact PROSITE patterns |
+| `FindDomains(...)` | `O(n x d)` | `O(1)` plus output | `n` = sequence length, `d = 4` exact PROSITE patterns |
 
 ### 4.B Signal Peptide Prediction
 
@@ -182,7 +188,7 @@ The doubled H-region weight reflects the current repository interpretation of vo
 
 **Implementation location:** [ProteinMotifFinder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs)
 
-- `ProteinMotifFinder.FindDomains(string)`: scans the sequence against the three exact-PROSITE-pattern domain regexes (PS00028, PS00678, PS00017) and emits `ProteinDomain` values.
+- `ProteinMotifFinder.FindDomains(string)`: scans the sequence against the four exact PROSITE patterns (PS00028, PS00678, PS00107, PS00017) and emits `ProteinDomain` values.
 - `ProteinMotifFinder.PredictSignalPeptide(string, int)`: evaluates cleavage candidates in an N-terminal window and returns the best `SignalPeptide?` result.
 - `ProteinMotifFinder.ScoreNRegion(string)`, `ProteinMotifFinder.ScoreHydrophobicRegion(string)`, and `ProteinMotifFinder.ScoreCRegion(string)`: compute the three signal peptide component scores used by `PredictSignalPeptide(...)`.
 
@@ -190,8 +196,8 @@ The doubled H-region weight reflects the current repository interpretation of vo
 
 Repository-specific behavior confirmed by source and tests:
 
-- `FindDomains(...)` delegates each domain signature to `FindMotifByPattern(...)`, so `ProteinDomain.Score` is the same information-content score used by motif matches.
-- `FindDomains(...)` emits only `Zinc Finger C2H2`, `WD40 Repeat`, and `Protein Kinase ATP-binding` hits, with accessions `PF00096`, `PF00400`, and `PF00069`. SH3/PDZ are not emitted (profile-only).
+- `FindDomains(...)` delegates each domain signature to `FindMotifByProsite(...)` (ps_scan semantics), so `ProteinDomain.Score` is the same information-content score used by motif matches.
+- `FindDomains(...)` emits only `Zinc Finger C2H2`, `WD40 Repeat`, `Protein Kinase ATP-binding` and `P-loop (Walker A)` hits, with accessions `PF00096`, `PF00400`, `PF00069` and `PS00017`. SH3/PDZ are not emitted (profile-only).
 - Returned domain coordinates are inclusive 0-based indexes inherited from `MotifMatch.Start` and `MotifMatch.End`.
 - `PredictSignalPeptide(...)` rejects null, empty, and shorter-than-`15` input and limits the search to `Math.Min(maxLength, sequence.Length)` residues.
 - Candidate cleavage sites are scanned from positions `15` through `35`; candidates must satisfy the `-1, -3` rule, have `HRegion.Length >= 7`, have positive N-region score, and have `hScore >= 0.5`.
@@ -203,7 +209,7 @@ Repository-specific behavior confirmed by source and tests:
 
 **Implemented (verbatim from the cited theory/spec):**
 
-- Exact matching of the verbatim PROSITE PATTERNS PS00028 (zinc finger C2H2), PS00678 (WD-repeats), and PS00017 (Walker A / kinase ATP-binding), translated to regex by the official ScanProsite syntax rules [13].
+- Exact matching of the verbatim PROSITE PATTERNS PS00028 (zinc finger C2H2), PS00678 (WD-repeats), PS00107 (protein kinase ATP-binding region), and PS00017 (P-loop / Walker A), translated to regex by the official ScanProsite syntax rules [13].
 - Deterministic reporting of the full matched signature span for each detected pattern.
 
 **Intentionally simplified:**
@@ -214,7 +220,7 @@ Repository-specific behavior confirmed by source and tests:
 
 **Not implemented:**
 
-- SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) domain detection; these are weight-matrix **profiles** with no deterministic pattern and are intentionally not reproduced as a fabricated regex; **users should rely on:** external profile/HMM tools (ScanProsite profiles, Pfam PF00018/PF00595).
+- SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) domain detection; these are weight-matrix **profiles** with no deterministic pattern and are intentionally not reproduced as a fabricated regex; **users should rely on:** `FindDomainsByHmm` (Pfam PF00018/PF00595).
 - Full Pfam or InterPro profile-HMM searches (trained models, not bundled); **users should rely on:** external domain annotation tools.
 - Domain-boundary refinement beyond the matched signature span; **users should rely on:** no current alternative in this repository.
 
@@ -277,3 +283,4 @@ The domain helper is a compact signature scanner, not a full family annotation e
 12. PROSITE PS00678. Trp-Asp (WD) repeats signature (WD_REPEATS_1). https://prosite.expasy.org/PS00678
 13. PROSITE / ScanProsite pattern syntax documentation. https://prosite.expasy.org/scanprosite/scanprosite_doc.html
 14. UniProt P62873 (GBB1_HUMAN), G protein subunit beta-1 (WD40 β-propeller). https://www.uniprot.org/uniprotkb/P62873
+15. PROSITE PS00107 / PDOC00100. Protein kinases ATP-binding region signature. https://prosite.expasy.org/PS00107

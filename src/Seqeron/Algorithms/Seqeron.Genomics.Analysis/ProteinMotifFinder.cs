@@ -1406,78 +1406,55 @@ public static class ProteinMotifFinder
 
     #region Domain Finding
 
-    // --- Exact PROSITE PATTERN signatures (deterministic, regex-like, citable) ---
-    //
-    // The following three signatures are reproduced VERBATIM from official PROSITE PATTERN
-    // entries and translated to .NET regex using the PROSITE pattern syntax rules
-    // (PROSITE/ScanProsite user manual: 'x' → any residue, [..] → allowed set,
-    // {..} → excluded set, '-' separators dropped, x(n) → repetition):
-    // https://prosite.expasy.org/scanprosite/scanprosite_doc.html
-    //
-    // These are deterministic patterns, NOT trained HMM profiles, so they are reproduced exactly.
-
     /// <summary>
-    /// Zinc finger C2H2 PROSITE PATTERN PS00028 (Pfam PF00096): C-x(2,4)-C-x(3)-[LIVMFYWC]-x(8)-H-x(3,5)-H.
-    /// Source: PROSITE PS00028 (https://prosite.expasy.org/PS00028); Krishna SS et al. (2003) NAR 31:532–550.
+    /// The deterministic PROSITE PATTERN signatures scanned by <see cref="FindDomains"/>, in report order.
+    /// Patterns are verbatim PROSITE <c>PA</c> lines (prosite.dat release 2026_04). <c>Accession</c> is the
+    /// Pfam family the signature is diagnostic for, or the PROSITE accession when the signature is not
+    /// specific to one family (the P-loop).
     /// </summary>
-    private const string ZincFingerC2H2Pattern = @"C.{2,4}C.{3}[LIVMFYWC].{8}H.{3,5}H";
+    private static readonly (string Pattern, string Name, string Accession, string Description)[] DomainSignatures =
+    {
+        // PS00028 ZINC_FINGER_C2H2_1 — https://prosite.expasy.org/PS00028
+        (CommonMotifs["PS00028"].Pattern, "Zinc Finger C2H2", "PF00096", "Zinc finger, C2H2 type"),
 
-    /// <summary>
-    /// WD-repeats signature PROSITE PATTERN PS00678 (WD_REPEATS_1; Pfam PF00400), verbatim:
-    /// [LIVMSTAC]-[LIVMFYWSTAGC]-[LIMSTAG]-[LIVMSTAGC]-x(2)-[DN]-x-{P}-[LIVMWSTAC]-{DP}-[LIVMFSTAG]-W-[DEN]-[LIVMFSTAGCN].
-    /// Translated: x → '.', x(2) → '.{2}', {P} → '[^P]', {DP} → '[^DP]', '-' separators dropped.
-    /// Source: PROSITE PS00678 (https://prosite.expasy.org/PS00678); Neer EJ et al. (1994) Nature 371:297–300.
-    /// </summary>
-    private const string Wd40RepeatPattern =
-        @"[LIVMSTAC][LIVMFYWSTAGC][LIMSTAG][LIVMSTAGC].{2}[DN].[^P][LIVMWSTAC][^DP][LIVMFSTAG]W[DEN][LIVMFSTAGCN]";
+        // PS00678 WD_REPEATS_1 — https://prosite.expasy.org/PS00678; Neer EJ et al. (1994) Nature 371:297–300
+        ("[LIVMSTAC]-[LIVMFYWSTAGC]-[LIMSTAG]-[LIVMSTAGC]-x(2)-[DN]-x-{P}-[LIVMWSTAC]-{DP}-[LIVMFSTAG]-W-[DEN]-[LIVMFSTAGCN]",
+            "WD40 Repeat", "PF00400", "WD domain, G-beta repeat"),
 
-    /// <summary>
-    /// Walker A / P-loop (ATP/GTP-binding) PROSITE PATTERN PS00017 (Pfam PF00069 kinase ATP-binding site):
-    /// [AG]-x(4)-G-K-[ST]. Source: PROSITE PS00017 (https://prosite.expasy.org/PS00017);
-    /// Walker JE et al. (1982) EMBO J 1:945–951.
-    /// </summary>
-    private const string WalkerAPattern = @"[AG].{4}GK[ST]";
+        // PS00107 PROTEIN_KINASE_ATP — https://prosite.expasy.org/PS00107; Hanks SK, Hunter T (1995) FASEB J 9:576–596
+        ("[LIV]-G-{P}-G-{P}-[FYWMGSTNH]-[SGA]-{PW}-[LIVCAT]-{PD}-x-[GSTACLIVMFY]-x(5,18)-[LIVMFYWCSTAR]-[AIVP]-[LIVMFAGCKR]-K",
+            "Protein Kinase ATP-binding", "PF00069", "Protein kinase domain, ATP-binding site"),
+
+        // PS00017 ATP_GTP_A — https://prosite.expasy.org/PS00017; Walker JE et al. (1982) EMBO J 1:945–951.
+        // Found in ATP synthases, Ras/EF-Tu GTPases, ABC transporters, helicases, ...; NOT in protein kinases
+        // (PDOC00017), and shared by many Pfam families, hence the PROSITE accession.
+        (CommonMotifs["PS00017"].Pattern, "P-loop (Walker A)", "PS00017", "ATP/GTP-binding site motif A (P-loop)"),
+    };
 
     /// <summary>
     /// Finds common protein domains using deterministic PROSITE PATTERN signatures.
     /// </summary>
     /// <remarks>
-    /// Only domains with an EXACT PROSITE pattern are detected here: zinc finger C2H2 (PS00028),
-    /// WD-repeats (PS00678), and the Walker A / P-loop ATP-binding site (PS00017). Domains whose
-    /// only PROSITE signature is a weight-matrix PROFILE — SH3 (PS50002) and PDZ (PS50106) — have
-    /// no deterministic pattern and are intentionally NOT detected here: a profile/HMM is a trained
-    /// model that cannot be reproduced as an exact regex without fabricating a signature.
+    /// Detects zinc finger C2H2 (PS00028, PF00096), WD-repeats (PS00678, PF00400), the protein kinase
+    /// ATP-binding region (PS00107, PF00069) and the ATP/GTP-binding P-loop / Walker A motif (PS00017).
+    /// The P-loop is reported under its PROSITE accession: it is not a protein kinase signature and occurs in
+    /// many unrelated families. It is also short, and PROSITE flags it as a frequently matching pattern
+    /// (<c>SKIP-FLAG=TRUE</c>), so an isolated hit is weak evidence.
+    /// Scanning is <see cref="FindMotifByProsite"/>, i.e. ps_scan semantics including <c>B</c>/<c>Z</c>
+    /// ambiguity codes. Coordinates are those of the matched signature (0-based, inclusive), not of the
+    /// whole domain.
+    /// Domains whose only PROSITE signature is a weight-matrix PROFILE, such as SH3 (PS50002) and PDZ
+    /// (PS50106), are not reported here; use <see cref="FindDomainsByHmm"/> for those.
     /// </remarks>
     public static IEnumerable<ProteinDomain> FindDomains(string proteinSequence)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             yield break;
 
-        // Zinc finger C2H2 — exact PROSITE pattern PS00028.
-        var zincFingers = FindMotifByPattern(proteinSequence,
-            ZincFingerC2H2Pattern, "Zinc Finger C2H2", "PF00096");
-        foreach (var zf in zincFingers)
+        foreach (var (pattern, name, accession, description) in DomainSignatures)
         {
-            yield return new ProteinDomain("Zinc Finger C2H2", "PF00096",
-                zf.Start, zf.End, zf.Score, "Zinc finger, C2H2 type");
-        }
-
-        // WD40 repeats — exact PROSITE pattern PS00678 (WD_REPEATS_1).
-        var wd40 = FindMotifByPattern(proteinSequence,
-            Wd40RepeatPattern, "WD40 Repeat", "PF00400");
-        foreach (var wd in wd40)
-        {
-            yield return new ProteinDomain("WD40 Repeat", "PF00400",
-                wd.Start, wd.End, wd.Score, "WD40/YVTN repeat-like-containing domain");
-        }
-
-        // Kinase ATP-binding / P-loop — exact PROSITE pattern PS00017 (Walker A).
-        var kinase = FindMotifByPattern(proteinSequence,
-            WalkerAPattern, "Protein Kinase", "PF00069");
-        foreach (var k in kinase)
-        {
-            yield return new ProteinDomain("Protein Kinase ATP-binding", "PF00069",
-                k.Start, k.End, k.Score, "Protein kinase domain, ATP-binding site");
+            foreach (var hit in FindMotifByProsite(proteinSequence, pattern, name))
+                yield return new ProteinDomain(name, accession, hit.Start, hit.End, hit.Score, description);
         }
     }
 
