@@ -111,7 +111,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `cbrMaxLengthDifference` | integer | No | `cbr.max_length_difference` (default 5): maximal spread of the path lengths to an exit. |
 | `bayesHammer` | boolean | No | Run BayesHammer (`correct_reads_bayes_hammer`) before the assembly. Omitted = as `spades.py`: on when `qualities` are given (FASTQ input; `spades.py` runs hammer unless `--only-assembler` and accepts only FASTQ then), off without qualities (FASTA input = `--only-assembler`); `false` = `--only-assembler`. All libraries are corrected jointly (one k-mer index over every library). |
 | `qualities` | array<string\|null> | No | Phred quality strings, one per read (`bayesHammer` only; omitted = constant 40). |
-| `qualityOffset` | integer | No | Phred offset of `qualities` (33 or 64; omitted = determined as hammer does). |
+| `qualityOffset` | integer | No | Phred offset of `qualities` (`spades.py --phred-offset`: 33 or 64 documented, any 0..255 accepted, 40 verified on 100 real rows; omitted = determined as hammer does). |
 | `pairedInsertSize` | number | No | Paired-end library over the reads (SPAdes library insert size, > 0): the reads are consecutive mates (read 2i, read 2i + 1) unless `pairedReadIndices` is given. Omitted = no paired library, the SPAdes GapClosing stage skips itself. With `bayesHammer` the corrected pairs are assembled (see Description). |
 | `pairedInsertSizeDeviation` | number | No | Library insert size deviation (>= 0, default 0); not used by the gap closer. |
 | `pairedOrientation` | string | No | Library orientation `fr` (default, second mate reverse-complemented), `rf`, `ff` or `rr` (io::LibraryOrientation). |

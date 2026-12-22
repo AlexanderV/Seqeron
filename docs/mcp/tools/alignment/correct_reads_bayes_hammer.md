@@ -33,7 +33,7 @@ This tool corrects ONE library (single reads or one mate pair set); hammer itsel
 | `leftQualities` | array<string|null> | No | Quality strings of `leftReads`. |
 | `rightReads` | array<string> | No | Right mates of a paired library. |
 | `rightQualities` | array<string|null> | No | Quality strings of `rightReads`. |
-| `qualityOffset` | integer | No | `input_qvoffset` (33 or 64); omitted = `determine_offset` (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error). |
+| `qualityOffset` | integer | No | `input_qvoffset` (`spades.py --phred-offset`: 33 or 64 documented, any 0..255 accepted, 40 verified on 100 real rows; this tool is `--only-error-correction`); omitted = `determine_offset` (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error). |
 | `trimQuality` | integer | No | `input_trim_quality` (default 4). |
 | `filterSingletons` | boolean | No | `count_filter_singletons` (default false; `spades.py` sets it for `--meta`/`--large-genome`). |
 | `singletonThreshold` | number | No | `bayes_singleton_threshold` (default 0.995). |
