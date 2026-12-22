@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ApproximateMatcher.GetEditAlignment",
-  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403",
+  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L555",
   "description": "Optimal global unit-cost (Levenshtein) alignment of `query` (rows) against `target` (columns) in edlib's convention: `=` match, `X` mismatch, `I` query character absent from the target, `D` target character absent from the query. Returns the distance (= edit distance), the per-column operations, the edlib EXTENDED CIGAR and STANDARD CIGAR (`M` for `=`/`X`), the gapped strings, the query-relative substitution positions and whether the path has indels. Case-sensitive. Default: full Wagner–Fischer matrix with a diagonal-first traceback (O(m·n) time and space; `ApproximateMatcher.GetEditAlignment`). With `linearSpace` = true, Hirschberg's divide-and-conquer algorithm (`ApproximateMatcher.GetEditAlignmentLinearSpace`, O(m+n) space) — same optimal distance, possibly a different co-optimal path. Optional insertionCost/deletionCost/substitutionCost give a weighted alignment (distance = weighted cost).",
   "inputSchema": {
     "type": "object",

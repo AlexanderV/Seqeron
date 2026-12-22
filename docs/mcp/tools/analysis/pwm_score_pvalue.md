@@ -22,7 +22,7 @@ The inverse (`pValue`) is `MotifFinder.PwmScoreThresholdForPValue`. Unlike [pwm_
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L45](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L45)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L89](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L89)
 - Algorithm doc: [Position_Weight_Matrix.md](../../../algorithms/Pattern_Matching/Position_Weight_Matrix.md)
 
 ## Input Schema
@@ -230,5 +230,5 @@ Words AC score 4 (1/16), A[AGT] and [CGT]C score 0 (6/16), all others −4: P(S 
 - Touzet H., Varré J.-S. (2007). Efficient and accurate P-value computation for Position Weight Matrices. Algorithms Mol Biol 2:15. Reference C++ source: CRAN `TFMPvalue` `src/Matrix.cpp`, `src/TFMpvalue.cpp`.
 - Vorontsov I.E., Kulakovskiy I.V., Makeev V.J. (2013). Jaccard index based similarity measure to compare transcription factor binding site models. Algorithms Mol Biol 8:23 (MACRO-APE; dinucleotide background `DiPWMScoresGenerator`).
 - Boeva V. et al. (2007). Exact p-value calculation for heterotypic clusters of regulatory motifs (AhoPro). Algorithms Mol Biol 2:13 — Markov background p-values.
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L45](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L45)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L89](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L89)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

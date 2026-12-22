@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "AlphabetPositionWeightMatrix.ScoreDistribution",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L394",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L401",
   "description": "Build a PWM over an arbitrary alphabet (protein, RNA, …) from aligned instances (as create_alphabet_pwm; positive pseudocount) and return the score thresholds of its discretised score distribution — Biopython pssm.distribution(background, precision) (Bio.motifs.thresholds.ScoreDistribution iterates the PSSM's own alphabet): background false-positive-rate, motif false-negative-rate, balanced (FNR = FPR × rateProportion) and patser thresholds. For exact p-values use alphabet_pwm_score_pvalue.",
   "inputSchema": {
     "type": "object",

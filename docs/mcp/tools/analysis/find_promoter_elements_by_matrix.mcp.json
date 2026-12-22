@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.FindPromoterElementsByMatrix",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L81",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L89",
   "description": "Scans a DNA sequence with the four Bucher (1990) promoter count matrices from the JASPAR POLII collection — TATA box (POL012.1), cap signal / Inr (POL002.1), CCAAT box (POL004.1), GC box (POL003.1) — converted to log2-odds PWMs with JASPAR pseudocounts. Each matrix is scanned at the score threshold whose background false-positive rate is `falsePositiveRate` (Biopython `threshold_fpr`, precision 1000). With `bothStrands` the orientation-independent CCAAT and GC boxes are also scanned on the minus strand; TATA and cap are strand-specific. Order: matrix order, then position, `+` before `-`. With `cutoff` = \"native\" the scan instead uses Bucher's own weight matrices on their native natural-log scale and his optimised cut-offs as published on the EPD promoter-element pages (TATA −8.16, cap −3.75, CCAAT −4.54, GC −4.90; `MotifFinder.FindPromoterElementsByNativeCutoff`): every window with score ≥ the cut-off is a hit (the EPD SSA FindM \"all matches\" rule) and `score` / `threshold` are on the native scale; an optional `transcriptionStartSite` (0-based index of the +1 nucleotide) keeps only hits in EPD's preferred region (TATA position 0 in −36…−20, cap +1…+5, CCAAT whole motif in −212…−57, GC position 0 in −164…+1; EPD coordinates, TSS = +1, no 0).",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PositionWeightMatrix.ScoreDistribution",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L322",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L376",
   "description": "Builds the discretised score distribution of a PWM under the motif and background models — a line-by-line port of Biopython `Bio.motifs.thresholds.ScoreDistribution` (`pssm.distribution(background, precision)`) — and returns its grid plus the derived thresholds: `thresholdFpr` (background false-positive rate ≈ `fpr`, `threshold_fpr`), `thresholdFnr` (motif false-negative rate ≈ `fnr`, `threshold_fnr`), `thresholdBalanced` with the false-positive rate it reaches (FNR ≈ FPR·`rateProportion`, `threshold_balanced`), and `thresholdPatser` (log2 FPR = −information content, `threshold_patser`). The matrix must be finite (use a positive pseudocount).",
   "inputSchema": {
     "type": "object",

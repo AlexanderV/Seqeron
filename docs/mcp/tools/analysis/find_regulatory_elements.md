@@ -23,7 +23,7 @@ description.
 
 ## Core Documentation Reference
 
-- Source: [MotifFinder.cs#L685](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L685)
+- Source: [MotifFinder.cs#L1051](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1051)
 
 ## Input Schema
 
