@@ -15,7 +15,7 @@ public class WideLongEdgeSelfTests
         using EsaSuffixTree tree = WideRun.Memory(text);
         var nav = new LongEdgeNavigator(m);
         var queries = new List<string> { text, text[..^1], text[1..], "b" + new string('a', m), new string('a', m + 2), "xb", "yb" + new string('a', m) + "c", "bad", "cyb", new string('a', m) + "d", "b" + new string('a', m) + "dyb" };
-        queries.AddRange(LongEdgeCase.All(m).Select(c => c.Query()));
+        queries.AddRange(LongEdgeCase.All(m).Append(LongEdgeCase.Offset(m)).Select(c => c.Query()));
         foreach (string q in queries)
         {
             foreach (int min in new[] { 1, 2, m, m + 1, m + 2 })
@@ -51,7 +51,7 @@ public class WideLongEdgeSelfTests
         string text = LongEdgeCase.TextOf(m);
         var source = new StringTextSource(text);
         using EsaSuffixTree tree = WideRun.Memory(text);
-        foreach (LongEdgeCase c in LongEdgeCase.All(m))
+        foreach (LongEdgeCase c in LongEdgeCase.All(m).Append(LongEdgeCase.Offset(m)))
         {
             string q = c.Query();
             LongEdgeQuery generated = c.Generated;
@@ -91,6 +91,19 @@ public class WideLongEdgeLargeTests
             TestContext.Out.WriteLine($"S33-REPORT definition=longedge-mem query={c.Name} m={M} seconds={(Environment.TickCount64 - t) / 1000} matches={sink.List.Count}");
             Assert.That(WideRun.Diff(c.Mem, sink.List), Is.Null, c.Name);
         }
+    }
+
+    [Test]
+    public void Mem_AtTwoToThe32_TheOffsetInsideTheLongEdgeThatA32BitNarrowingTurnsIntoAnotherSymbol()
+    {
+        const long m = 1L << 32;
+        var nav = new LongEdgeNavigator(m);
+        LongEdgeCase c = LongEdgeCase.Offset(m);
+        var sink = new ListSink([]);
+        long t = Environment.TickCount64;
+        WideEngine.Mem<EsaNode64, LongEdgeNavigator, LongEdgeQuery, ListSink>(ref nav, c.Generated, c.Min, MatchOrder.TextPosition, ref sink);
+        TestContext.Out.WriteLine($"S33-REPORT definition=longedge-mem32 query={c.Name} m={m} seconds={(Environment.TickCount64 - t) / 1000} matches={sink.List.Count}");
+        Assert.That(WideRun.Diff(c.Mem, sink.List), Is.Null, c.Name);
     }
 
     [Test]

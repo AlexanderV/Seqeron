@@ -163,6 +163,13 @@ internal sealed record LongEdgeCase(string Name, char Lead, long ACount, char Ta
     /// <summary>The text of the navigator for the m, as a string (small m only).</summary>
     internal static string TextOf(long m) => "xb" + new string('a', (int)m) + "cyb" + new string('a', (int)m) + "d";
 
+    /// <summary>
+    /// The query <c>x b a^(m-1) b</c> (m = 2^32 in the cell): the start 0 stops at the last symbol, the start 1 lands inside the long edge at the offset m, which a narrowing to 32 bits turns into 0, where the edge holds
+    /// <c>b</c>, the symbol that the query goes on with: a match that is one symbol too long, which no query at m = 2^31 can show (the offset then wraps to a negative one, which reads no symbol, as the true offset does not match either).
+    /// </summary>
+    internal static LongEdgeCase Offset(long m) => new("x-b-a^(m-1)-b", 'x', m - 1, 'b', m,
+        [new WideMatch(0, 0, m + 1), new WideMatch(m + 4, 1, m)], [new WideMatch(0, 0, m + 1)], [new WideMatch(0, 0, m + 1)], [new WideMatch(0, 0, m + 1)], m + 1, 0, 0);
+
     internal static IEnumerable<LongEdgeCase> All(long m)
     {
         // x b a^m c: the text's own prefix; the whole query is one match, b a^m of the second occurrence is the other

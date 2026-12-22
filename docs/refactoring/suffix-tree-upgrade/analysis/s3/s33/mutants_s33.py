@@ -38,7 +38,7 @@ m('O21', 'Advance: the matched part is announced one symbol late', OPS, 'query.M
 m('O22', 'Advance: the matched part is announced with the wrong length', OPS, 'Occurrence<TNode, TNav>(ref nav, currentNode, currentEdge), currentMatchLen);', 'Occurrence<TNode, TNav>(ref nav, currentNode, currentEdge), currentMatchLen - 1);')
 m('N01', 'narrowing: the node depth after passing an edge (TryConsume, on an edge)', OPS, 'currentNodeDepth += nav.LengthOf(currentEdge);', 'currentNodeDepth += (int)nav.LengthOf(currentEdge);', nth=1, count=2, cells='edge-mem+all')
 m('N02', 'narrowing: the node depth after passing an edge (TryConsume, new edge)', OPS, 'currentNodeDepth += nav.LengthOf(currentEdge);', 'currentNodeDepth += (int)nav.LengthOf(currentEdge);', nth=2, count=2, cells='edge-mem+all')
-m('N03', 'narrowing: the edge offset set by the rescan', OPS, 'edgeOffset = remaining;', 'edgeOffset = (int)remaining;', cells='edge-mem+all')
+m('N03', 'narrowing: the edge offset set by the rescan', OPS, 'edgeOffset = remaining;', 'edgeOffset = (int)remaining;', cells='edge-mem32+edge-mem+all')
 m('N04', 'narrowing: the rescan position', OPS, 'long pos = sourceIndex - remaining;', 'long pos = (int)(sourceIndex - remaining);', cells='edge-mem+all')
 m('N05', 'narrowing: the length of an edge in the rescan', OPS, 'long edgeLen = nav.LengthOf(nc);', 'long edgeLen = (int)nav.LengthOf(nc);', cells='edge-mem+all')
 m('N06', 'narrowing: the node depth in the rescan', OPS, 'currentNodeDepth += edgeLen;', 'currentNodeDepth += (int)edgeLen;', cells='edge-mem+all')

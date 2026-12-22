@@ -28,7 +28,7 @@ CELLS = {
 }
 
 
-EDGE = {'edge-mem': ['Mem'], 'edge-mum': ['Mum'], 'edge-anchors': ['Anchors'], 'edge-lcs': ['Lcs'], 'edge': ['Mem', 'Mum', 'Anchors', 'Lcs']}
+EDGE = {'edge-mem': ['Mem'], 'edge-mem32': ['Mem_AtTwoToThe32_TheOffsetInsideTheLongEdgeThatA32BitNarrowingTurnsIntoAnotherSymbol'], 'edge-mum': ['Mum'], 'edge-anchors': ['Anchors'], 'edge-lcs': ['Lcs'], 'edge': ['Mem', 'Mum', 'Anchors', 'Lcs']}
 GEN = ['APowKB&FullyQualifiedName~_Lcs', 'APowKB&FullyQualifiedName~_Mem', 'APowKB&FullyQualifiedName~_Anchors']   # the generated readers of (a^1000 b)*: the cells of seconds, over the long navigator of the index itself
 
 
