@@ -23,7 +23,8 @@ public static partial class FastaShuffleStatistics
     /// <param name="Codes">The coded residues of the piece, the overlap included.</param>
     /// <param name="N1Tot">The length of the whole sequence the piece belongs to (what the list prints).</param>
     /// <param name="Overlap">The residues the piece shares with the previous piece (0 for a first piece, 150 for a continuation).</param>
-    internal sealed record Unit(string Name, int[] Codes, int N1Tot, int Overlap);
+    /// <param name="Start">The offset of the first residue of the piece in the whole sequence (the coordinates of the alignments of a long sequence).</param>
+    internal sealed record Unit(string Name, int[] Codes, int N1Tot, int Overlap, int Start = 0);
 
     /// <summary>The options of <c>ssearch36</c> that act on a library of several sequences.</summary>
     public sealed record LibrarySettings
@@ -171,6 +172,7 @@ public static partial class FastaShuffleStatistics
         public double? ECut { get; init; }
         public bool Nucleotide { get; init; }
         public bool Histogram { get; init; }
+        public int MaxN { get; init; }
     }
 
     internal sealed class EngineRecord
@@ -640,9 +642,9 @@ public static partial class FastaShuffleStatistics
     // the library entries as the reader makes them (agetlib of nmgetlib.c, next_seqr_chain of comp_lib9.c): a sequence is read line by line into a buffer of maxn - 10 residues, whatever the lines are; when the buffer is full the
     // rest is read as a further piece that starts with the last 150 residues of the previous piece and takes at most maxn - 160 new residues. A sequence of exactly maxn - 10 (or 2 * maxn - 170 ...) residues gets a last piece of the
     // 150 overlap residues alone, because the reader cannot know that the sequence has ended.
-    private static List<Unit> SplitLibrary(IEnumerable<(string Name, int[] Codes)> sequences, bool nucleotide)
+    internal static List<Unit> SplitLibrary(IEnumerable<(string Name, int[] Codes)> sequences, bool nucleotide, int maxNOption = 0)
     {
-        int maxn = nucleotide ? 150000 : 45000;
+        int maxn = EffectiveMaxN(nucleotide, maxNOption);
         const int Overlap = 150;
         var units = new List<Unit>();
         foreach (var (name, codes) in sequences)
@@ -654,6 +656,9 @@ public static partial class FastaShuffleStatistics
                 continue;
             }
 
+            // -N n with n - 160 <= 0 residues for a continuation piece: the program reads nothing, never ends (-N 157 .. 160 and every -N with a long sequence behind it) or dies with a segmentation fault (-N 40 .. 60); measured
+            if (maxn - Overlap - 10 <= 0)
+                throw new NotSupportedException("-N " + maxn + " leaves no room for the 150-residue overlap of a library sequence that does not fit one piece: the program never ends or dies with a segmentation fault (refused).");
             int done = 0;
             bool continuation = false;
             while (true)
@@ -663,7 +668,7 @@ public static partial class FastaShuffleStatistics
                 int start = continuation ? done - Overlap : 0;
                 var piece = new int[done + take - start];
                 Array.Copy(codes, start, piece, 0, piece.Length);
-                units.Add(new Unit(name, piece, n, continuation ? Overlap : 0));
+                units.Add(new Unit(name, piece, n, continuation ? Overlap : 0, start));
                 done += take;
                 if (take < limit)
                     break;
@@ -674,12 +679,19 @@ public static partial class FastaShuffleStatistics
         return units;
     }
 
+    // reset_maxn: -N reduces the default (45000 protein, 150000 nucleotide) when it is smaller
+    internal static int EffectiveMaxN(bool nucleotide, int option)
+    {
+        int maxn = nucleotide ? 150000 : 45000;
+        return option > 0 && option < maxn ? option : maxn;
+    }
+
     // the chains of the reader (next_sequence_p): a chain holds at most max_chain_seqs sequences (the scan buffer: 1875 protein, 625 nucleotide sequences) and ends when the next sequence might not fit in
     // the 750001 bytes of the chain buffer (aa1b_next + maxn >= aa1b_size, maxn = 45000 for protein, 150000 for nucleotide libraries); a library that ends exactly where a chain is full gets an empty chain
     private static List<(int First, int Count)> ReaderChains(EngineInput inp, int units)
     {
         int maxChain = inp.S.BufferCapacity;
-        long maxn = inp.Nucleotide ? 150000 : 45000;
+        long maxn = EffectiveMaxN(inp.Nucleotide, inp.MaxN);
         const long Aa1Size = 750001;
         var chains = new List<(int, int)>();
         int first = 0, count = 0;
@@ -849,6 +861,17 @@ public static partial class FastaShuffleStatistics
         if (o.Histogram && cumHl > 0)
             lines.Add(" Kolmogorov-Smirnov  statistic: " + CFormatF(maxDev / (float)cumHl, 4).PadLeft(6) + " (N=" + Inv(nChiSq) + ") at " + Inv(maxDevI).PadLeft(3));
         return lines;
+    }
+
+    /// <summary>The maximum deviation, the number of bins, the position and the cumulated count of the Kolmogorov-Smirnov line of prhist (the values -m 10 prints in its header whether or not the histogram is shown).</summary>
+    internal static (double MaxDev, int NChiSq, int MaxDevI, long CumHl) KolmogorovSmirnov(EngineOutcome o)
+    {
+        if (o.Nstats <= 20)
+            return (0.0, 0, 0, 0);
+        if (!o.Histogram)
+            return (0.0, 0, o.Hist.MinHist, 0);
+        HistogramLines(o.Hist, o.LdbEntries, o.Nstats, out double maxDev, out int nChiSq, out int maxDevI, out long cumHl);
+        return (maxDev, nChiSq, maxDevI, cumHl);
     }
 
     private static string RangeLabel(int low, int high)

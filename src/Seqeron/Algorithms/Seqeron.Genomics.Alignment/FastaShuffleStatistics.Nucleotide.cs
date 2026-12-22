@@ -86,7 +86,7 @@ public static partial class FastaShuffleStatistics
         return new NucleotideEstimate(hits, parameters);
     }
 
-    private static (Setup Setup, string Parameters) PrepareNucleotide(string query, NucleotideOptions options, int workerSeed, int mainSeed)
+    internal static (Setup Setup, string Parameters) PrepareNucleotide(string query, NucleotideOptions options, int workerSeed, int mainSeed)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(options);
@@ -192,7 +192,7 @@ public static partial class FastaShuffleStatistics
 
     // the name that the program prints for a standard matrix (std_pams[].name)
     // (measured: the Parameters line of the program for every built-in matrix; four names differ from the abbreviation)
-    private static string ProgramMatrixName(string abbreviation) => abbreviation.ToUpperInvariant() switch
+    internal static string ProgramMatrixName(string abbreviation) => abbreviation.ToUpperInvariant() switch
     {
         "P250" => "PAM250",
         "OPT5" => "OPTIMA5",

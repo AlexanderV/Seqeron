@@ -693,10 +693,10 @@ public record ContrafoldPairDto(int Left, int Right, double Probability);
 /// <summary>The result of <c>contrafold_predict</c>: the mode, the exact text of the program (the standard output for <c>mea</c>, the output file for <c>posteriors</c>), the filtered sequence, the parenthesised structure (<c>mea</c> only) and the pairs (<c>posteriors</c> only).</summary>
 public record ContrafoldPredictResultDto(string Mode, string Output, string Sequence, string? Structure, ContrafoldPairDto[]? Pairs);
 
-/// <summary>PRSS shuffle statistics of the FASTA package (ssearch36 / prss36): the Smith-Waterman score of the pair, the extreme-value fit of the shuffled scores and the printed lines.</summary>
+/// <summary>PRSS shuffle statistics of the FASTA package (ssearch36 / prss36): the Smith-Waterman score of the pair, the extreme-value fit of the shuffled scores and the printed lines. With <c>reportOptions</c> the members <c>Report</c> (the standard output of the program), <c>ReportErrors</c> (its standard error) and <c>ReportExitCode</c> carry the printed report and the scalar members are empty.</summary>
 public record FastaShuffleSignificanceResult(int Score, int QueryLength, int LibraryLength, int Shuffles, double Lambda, double K, double ZScore, double BitScore, double EValue, string Matrix, int GapOpen, int GapExtend, int Seed, string StatisticsLine, string ScoreLine, string Branch, int ZStatistics, int ShuffleWindow,
     bool Nucleotide = false, string? ParametersLine = null, double? Composition = null, double? Entropy = null, FastaShuffleHitDto[]? Hits = null,
-    FastaShuffleLibraryDto? Library = null);
+    FastaShuffleLibraryDto? Library = null, string? Report = null, string? ReportErrors = null, int? ReportExitCode = null);
 
 /// <summary>The part of a <c>fasta_shuffle_significance</c> result that exists only for a library of several sequences (the library is given as FASTA text): the lines the program prints between <c>Library:</c> and <c>Algorithm:</c>, the second estimate of <c>-z 21</c> and above, the sampling counts and every score of the library in the order of the program. The scalar members of the result describe the best score.</summary>
 public record FastaShuffleLibraryDto(string[] Block, string? SecondStatisticsLine, string? SecondBranch, long SampledFrom, int SampledOf, long SampledTo, double ECutoff, long ListEntries, int Listed, FastaShuffleLibraryHitDto[] Hits);

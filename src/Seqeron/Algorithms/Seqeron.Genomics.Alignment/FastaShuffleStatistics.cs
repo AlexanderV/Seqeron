@@ -179,7 +179,7 @@ public static partial class FastaShuffleStatistics
         return Execute(setup, lib, options.Shuffles, options.ZFlag, options.ZFlag2, options.Window, workerSeed, mainSeed)[0];
     }
 
-    private static (Setup Setup, SubstitutionMatrix Matrix) PrepareProtein(string query, Options options, int workerSeed, int mainSeed)
+    internal static (Setup Setup, SubstitutionMatrix Matrix) PrepareProtein(string query, Options options, int workerSeed, int mainSeed)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(options);
@@ -635,7 +635,7 @@ public static partial class FastaShuffleStatistics
         return table;
     }
 
-    private static int[] Encode(string sequence, SubstitutionMatrix matrix)
+    internal static int[] Encode(string sequence, SubstitutionMatrix matrix)
     {
         var codes = new int[sequence.Length];
         for (int i = 0; i < codes.Length; i++)

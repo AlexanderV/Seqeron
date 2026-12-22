@@ -249,6 +249,15 @@
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_j.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_k.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_l.jsonl.gz" />
+    <!-- B09 WP114g (R15-14f, R15-14l): the printed report of ssearch36 36.3.8i, eight sets; scripts/alignment/generate_ssearch36_report_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_p1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_p2.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_p3.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_n1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_n2.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_m1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_l1.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\ssearch36_report_l2.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Nexus.Nexus 1.88 on generated NEXUS texts; scripts/alignment/generate_nexus_reader_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\nexus_reader_oracle.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Align.stockholm 1.88 reader and writer with alignment.operations; scripts/alignment/generate_stockholm_operations_oracle.py. -->

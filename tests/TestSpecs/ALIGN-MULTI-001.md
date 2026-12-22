@@ -1265,7 +1265,7 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `FastaShuffleStatistics_Dna_Oracle_Tests` (`Seqeron.Genomics.Tests`, oracle `fasta_prss_dna_oracle.jsonl.gz`, 4 480 rows of `ssearch36 -T 1 -q [-n]`, each run twice, valgrind on a sample and on every failing / undefined row; 11 groups with >= 320 measured rows each: m, s, n, a, k, z, x, p6, p1, p2, p3): `Corpus_HasAtLeast320MeasuredRowsPerGroup_AndEveryBranchAndOption`, one test per group (every 6th measured row and every refused row; statistics line with extra lines, parameters line, score line of every strand, bits / E of the hit list), `EveryRefusedRow_HasAProof_AndEveryRefusedMeasuredRowHasAValgrindProof`, `EveryMeasuredRow_WasRunTwiceByTheGenerator_AndTheValgrindSampleIsClean`, `SeedOfEveryRow_IsTheMeasuredMicrosecondReading`, `[Explicit] EveryRow_IsEqualToSsearch36` (all rows).
 - `FastaShuffleStatistics_Dna_Tests` (12 tests): worked examples measured from the program (both strands, `-3`, `-i`, `-U`, `-r`, `-k 5`, `-z 0 / 6 / 13 / 24 / -1 / 31`, the 16 protein matrices read as nucleotide matrices, the protein `(h:l)` of the NCBI table, the reader, the complement of X, the default table, refusals, the second flag, the empty library).
 - `FastaShuffleSignificanceToolTests`: the nucleotide options of the tool (strands, `-r`, matrix, `-z 6`, no statistics, E2), argument errors.
-- Not covered (rows): R15-14e libraries of several sequences; R15-14f the printed report.
+- Not covered (rows): R15-14e libraries of several sequences (DONE in WP114f); R15-14f the printed report (PARTLY DONE in WP114g, below).
 
 ## Audit R15-14e (B09 WP114f, F526 - F531): PRSS / `ssearch36` statistics of a library of several sequences
 
@@ -1273,4 +1273,11 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - The older protein and nucleotide oracle tests (single library sequence, 6 167 rows) run through the same engine unchanged.
 - `FastaShuffleSignificanceToolTests` (11): FASTA library against the program (`-H`), `-M` / `-Z` / `-E` / `-z 21`, nucleotide library with both strands, library options need a FASTA library.
 - Not covered (rows): R15-14f the printed report; R15-14l `-N`, `-S`, other library formats.
+
+## Audit R15-14f / R15-14l (B09 WP114g, F532 - F538): the printed report of `ssearch36`
+
+- `Ssearch36_Report_Oracle_Tests` (`Seqeron.Genomics.Tests`, oracle `ssearch36_report_p1 / p2 / p3 / n1 / n2 / m1 / l1 / l2.jsonl.gz`, 3 200 rows of `ssearch36 -T 1 [options] query library` under a frozen clock with a fractional second, each run twice, valgrind on every ~100th row and on every refused row; 8 sets with >= 320 measured rows each; stdout and stderr compared byte for byte, CPU-time numbers masked): per set `Corpus_HasAtLeast320MeasuredRows_AndEveryRefusedRowHasAProof` and `Report_EqualsSsearch36_OnEveryEighthMeasuredRow_AndEveryRefusedRow`, the `[Explicit]` `Report_EqualsSsearch36_OnEveryRow` for all 3 171 measured rows. Sets: p1 protein alignment formats (`-m 0 .. 5, 7, A, 10`) with the display options; p2 tabular / summary formats (`-m 8 .. 9I`); p3 scoring and statistics options; n1 / n2 nucleotide formats, strands, `-r`, matrix files; m1 libraries of 15 - 60 sequences with repeats and `gi|` / `sp|` titles; l1 / l2 (R15-14l) `-N n`, `@C:n`, lower-case residues, `-S` on upper case.
+- `Ssearch36_Report_Tests` (unit, 8 tests): the tabular line and the code column measured from the program, the `@C:` offset of the first piece, `-w 8` / `-m 6` / `-m 11` / `-m BB` refused, `-b =4` beyond the list refused in the tabular formats only, `-S` with lower case refused (not ported), `-N 160` with a sequence that needs a continuation refused, the `#argv` line.
+- `FastaShuffleSignificanceToolTests` (+ 2): the tool returns the printed report; the options are split like a command line.
+- Not covered (rows, DOABLE, WP114n): `-m 6`, `-m 11`, `-m B`, `-m BB`, `-m F` / `-O`; `-z 6` reports; `-S` with lower case; library formats other than FASTA; protein `-s FILE`.
 

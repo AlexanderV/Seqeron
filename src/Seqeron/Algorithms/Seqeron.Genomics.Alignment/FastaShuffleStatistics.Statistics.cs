@@ -244,7 +244,7 @@ public static partial class FastaShuffleStatistics
         return k * (e > .01 ? 1.0 - Math.Exp(-e) : e);
     }
 
-    private static double ZsToBit(double zs, int n0, int n1)
+    internal static double ZsToBit(double zs, int n0, int n1)
     {
         double z = (zs - 50.0) / 10.0;
         return (PiSqrt6 * z + EulerG + Math.Log((double)n0 * (double)n1)) / 0.693147180559945309417232121458;

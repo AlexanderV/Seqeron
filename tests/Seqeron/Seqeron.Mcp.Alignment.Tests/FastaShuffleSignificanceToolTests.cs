@@ -203,5 +203,30 @@ public class FastaShuffleSignificanceToolTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, histogram: true));
         Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(Query, ">only\nACGT\n", nucleotide: false, strands: "forward"));
     }
-}
 
+    private const string ReportQuery = ">query\nMKVLAAGIVGLLLAQPSHAEQ\n";
+    private const string ReportLibrary = ">library\nMKVLAGGIVGLLLAEPSHSEQKLLTT\n";
+
+    [Test]
+    public void FastaShuffleSignificance_ReportOptions_ReturnThePrintedReportOfSsearch36()
+    {
+        // B09 WP114g (R15-14f): `ssearch36 -T 1 -m 8 query.fa library.fa` under the frozen clock printed exactly this line (microseconds 0)
+        var tab = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8");
+        Assert.That(tab.Report, Is.EqualTo("query\tlibrary\t85.71\t21\t3\t0\t1\t21\t1\t21\t5.6e-11\t43.2\n"));
+        Assert.That((tab.ReportErrors, tab.ReportExitCode), Is.EqualTo(("", 0)));
+
+        var summary = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 9c -E 1000");
+        Assert.That(summary.Report, Does.StartWith("# ssearch36 -T 1 -m 9c -E 1000 query.fa library.fa\nSSEARCH performs a Smith-Waterman search\n version 36.3.8i Nov, 2022\n"));
+        Assert.That(summary.Report, Does.Contain("Statistics: (shuffled [500]) MLE statistics: Lambda= 0.2493;  K=0.2892\n"));
+        Assert.That(summary.Report, Does.Contain("library                                                      (  26)  115 43.2 5.6e-11\t0.857 1.000  115   21    1   21    1   21    1   21    1   26   0   0   0\t=21\n"));
+    }
+
+    [Test]
+    public void FastaShuffleSignificance_ReportOptions_AreSplitLikeACommandLine_AndRefuseWhatTheProgramDoesNot()
+    {
+        var quoted = AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8 -E \"10 0.1\"");
+        Assert.That(quoted.Report, Does.StartWith("query\tlibrary\t"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-m 8 -E \"10"));
+        Assert.Throws<NotSupportedException>(() => AlignmentTools.FastaShuffleSignificance(ReportQuery, ReportLibrary, reportOptions: "-w 8"), "-w below 22 writes before its buffer (the program aborts)");
+    }
+}
