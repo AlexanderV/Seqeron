@@ -52,8 +52,9 @@ used **raw** (not scaled). Scaled values are **not** clamped to [0,1].
   boundary), each computed FAITHFULLY (verbatim coeff × scaling) when supplied. **Update 2026-11-25
   (B13 WP-4/5, F33/F34):** TA/SPS now default to the bundled TargetScan `TA_SPS_by_seed_region.txt`
   (the table `targetscan_70_context_scores.pl` itself reads); Len_ORF/ORF8m are derived from an ORF
-  sequence (`ContextPlusPlusInputs.OrfSequence`) as `targetscan_count_8mers.pl` does. See the section
-  at the end.
+  sequence (`ContextPlusPlusInputs.OrfSequence`) as `targetscan_count_8mers.pl` does; **since then** the
+  species with the site derive from an alignment (F35/F36) and SA from the windowed RNAplfold (F50, 2026-12-09), so only the ORF
+  and the alignment remain inputs. See the section at the end.
 - *PCT* — Friedman 2009 branch-length score (Bls) of the minimal subtree connecting the conserved
   species → PCT via `calculatePCTthisBL` `pct = b0 + b1/(1 + e^((0−b2)·BL + b3))` (truncate at 0),
   then min-max scaled by the Agarwal PCT coefficient. The per-family b0..b3 are in TargetScan's
@@ -144,13 +145,10 @@ the parameter file.
 
 - **Stage A: ✅ PASS · Stage B: ✅ PASS · State: ✅ CLEAN.**
 - The score is, by design, a PARTIAL context++ (the locally-computable subset + faithfully-computed
-  caller-supplied features). Full-transcript inputs (TA / SPS / Len_ORF / ORF8m) and the conservation
-  evidence for PCT (bin tree + species with the site) are **caller-supplied** because they require a
-  seed-stability table / transcriptome / the ORF / a multi-species alignment+tree that the library
-  cannot derive from a single miRNA+3′UTR. (PCT is no longer data-blocked on its sigmoid parameters:
-  the TargetScan 7.0 b0..b3 tables are bundled since B13 WP-2 / F32, 2026-11-25.)
-  This is an explicit, documented boundary (each computed verbatim when supplied; reported in
-  `OmittedFeatures` otherwise) — **NOT** a limitation. The computable-subset coefficients + feature
+  caller-supplied features) as of the 2026-06-25 review. **History:** TA/SPS (F33), PCT b0..b3 / bin trees (F32/F36), Len_ORF/ORF8m from `OrfSequence` (F34), the
+  species with the site from a multi-species alignment (F35) and the windowed RNAplfold SA (F50, 2026-12-09) were later bundled or derived. **State now:** the library cannot derive only
+  the transcript ORF (or its two numbers) and the multi-species alignment / PCT evidence; whatever is missing is reported in
+  `OmittedFeatures` — an explicit, documented boundary, **NOT** a limitation. The computable-subset coefficients + feature
   math verify byte-exact against Agarwal 2015 / the perl reference.
 - SA derives from the validated McCaskill partition function (RNA-ACCESS-001), confirmed by source
   read — not an MFE proxy. Since F50 the default is the windowed RNAplfold (`CalculateWindowedUnpairedProbabilities`, -W 80 -L 40 -u).

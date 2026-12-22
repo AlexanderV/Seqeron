@@ -14,7 +14,6 @@ sources:
   - docs/Evidence/MIRNA-TARGET-001-Evidence.md
   - docs/algorithms/MiRNA/Target_Site_Prediction.md
   - docs/Validation/reports/MIRNA-TARGET-001.md
-  - docs/Validation/review-2026-09/B13.md
   - tests/TestSpecs/MIRNA-TARGET-001.md
 source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
 created: 2026-07-09

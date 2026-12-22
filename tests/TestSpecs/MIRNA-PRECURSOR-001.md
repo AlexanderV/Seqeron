@@ -3,7 +3,7 @@
 **Test Unit ID:** MIRNA-PRECURSOR-001
 **Area:** MiRNA
 **Algorithm:** Pre-miRNA Hairpin Detection
-**Status:** ☐ Pending re-validation (MFE-fold opt-in added 2026-06-24)
+**Status:** ☑ Validated — B13 re-review (2026-11-25 – 2026-12-22): Stage A PASS-WITH-NOTES / Stage B FAIL→FIXED (F8–F10, F40, F46, F51, F53); MFE-fold opt-in added 2026-06-24, MFE fold is the default since F40
 **Owner:** Algorithm QA Architect
 **Last Updated:** 2026-11-25 (B13 review: F8–F10)
 

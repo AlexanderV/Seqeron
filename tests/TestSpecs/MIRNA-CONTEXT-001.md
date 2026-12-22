@@ -13,11 +13,14 @@
 > `getSite8_contribution`, `getSA_contribution`, `get3primePairingContribution`, `getMinDist`,
 > `get_len3UTR`, `getOffset6mer`); PCT sigmoid against `targetscan_70_BL_PCT.pl` `calculatePCTthisBL`.
 > SA derives from the Turner-2004 McCaskill partition function (Z_open/Z), not MFE. Full-transcript
-> features (TA/SPS/Len_ORF/ORF8m) and PCT are a documented caller-supplied boundary (computed verbatim
-> when supplied), not a limitation. **Update 2026-11-25 (B13 F33/F34):** TA/SPS default to the bundled
-> TargetScan `TA_SPS_by_seed_region.txt`; Len_ORF/ORF8m are derived from `ContextPlusPlusInputs.OrfSequence`
-> (`targetscan_count_8mers.pl`). Caller inputs left: PCT alignment evidence (tree + species with site) and
-> the exact RNAplfold SA value.
+> features (TA/SPS/Len_ORF/ORF8m) and PCT are computed verbatim when supplied or derived.
+> **History:** 2026-11-25 (B13 F33/F34) TA/SPS default to the bundled TargetScan
+> `TA_SPS_by_seed_region.txt`; Len_ORF/ORF8m are derived from `ContextPlusPlusInputs.OrfSequence`
+> (`targetscan_count_8mers.pl`); 2026-11-25 (F32/F35/F36) PCT b0..b3, bin trees and generic tree are bundled and the
+> species with the site / UTR bin derive from a multi-species 3'UTR alignment; 2026-12-09 (F50) SA defaults to the
+> real windowed RNAplfold `-L 40 -W 80 -u 20` (column l=14, `CalculateWindowedUnpairedProbabilities`).
+> **State now:** the only inputs the library cannot derive are the transcript ORF (or its two numbers) and the
+> multi-species alignment (or the PCT evidence); `PlfoldUnpairedProbability` is an optional exact-TargetScan override, not a required input.
 
 ---
 
@@ -49,7 +52,7 @@
 - **Reference:** targetscan_70_context_scores.pl (TargetScan 7.0, nsoranzo/targetscan main), run with perl 5.38.2; RNAplfold values from ViennaRNA 2.8.0 `pfl_fold_up(seq, 20, 80, 40)`.
 - **Comparison:** `MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests` — 181-nt UTR, let-7a, sites 8mer 31–38 / 6mer 82–87 / 7mer-A1 125–131 from `targetscan_70.pl`: all 14 printed contribution columns and the context++ score (−0.742 / −0.118 / −0.257) equal the perl output when the RNAplfold value is supplied.
 - **Kit oracle (F33/F34):** `TargetScan7_context_scores.zip` — `targetscan_70_context_scores_output.txt` (675 rows): all TA/SPS contributions from the bundled table; ORF lengths + 8mer counts of 5 kit ORF rows (14 family seeds) equal `ORF_Sequences_sample.lengths.txt` / `ORF_8mer_counts_sample.txt`; Len_ORF/ORF8m of the 91 output rows of those genes. Worked example with only `OrfSequence` + RNAplfold value: all 14 columns + scores equal the perl run fed by `targetscan_count_8mers.pl`; a second ORF (2535 nt, 3 8mers) equals the perl's ORF columns and scores (−0.929 / −0.231 / −0.358).
-- **Known reference defects not reproduced:** Off6m is always 1 in the public perl (match against a hash reference); Site8 for 6mer reads the base two positions 5' of the one opposite miRNA nt 8 (22-nt subsequence padded with two N's). Without a supplied RNAplfold value SA is an approximation (one 80-nt window, no 40-nt span limit).
+- **Known reference defects not reproduced:** Off6m is always 1 in the public perl (match against a hash reference); Site8 for 6mer reads the base two positions 5' of the one opposite miRNA nt 8 (22-nt subsequence padded with two N's). Without a supplied RNAplfold value SA is the library's windowed RNAplfold (`-L 40 -W 80 -u 20`, column l=14; F50, 2026-12-09), within 0.03 of the kit's SA column on all 675 rows (before F50 it was a one-80-nt-window approximation with no 40-nt span limit).
 
 ## 5. Validation Checklist (to restore ☑)
 
