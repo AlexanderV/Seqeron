@@ -45,93 +45,114 @@ internal sealed class MemWalk<TNode, TNav>
     /// <summary>The first query index that the walk has not read: the symbols before it that are still needed are the matched part, which the text holds.</summary>
     internal long NextUnread => _s + _mLen;
 
-    /// <summary>Walks the symbols available (<paramref name="query"/>), handing the decided matches to <paramref name="sink"/>.</summary>
+    /// <summary>
+    /// Walks the symbols available (<paramref name="query"/>), handing the decided matches to <paramref name="sink"/>. The state of the walk is read into locals for the duration of the call and written back at each exit (a
+    /// local that the steps take by reference is not a field of an object, so the steps can keep it in a register); nothing else differs from keeping it in the fields.
+    /// </summary>
     internal void Run<TQuery, TSink>(ref TQuery query, bool final, ref TSink sink)
         where TQuery : struct, IQuery, allows ref struct
         where TSink : struct, IMatchSink
     {
         long n = query.Length;
-        while (_s < n)
+        long s = _s;
+        int left = _left;
+        TNav nav = _nav;
+        TNode mNode = _mNode, mEdge = _mEdge, pNode = _pNode, pEdge = _pEdge;
+        long mOffset = _mOffset, mLen = _mLen, mDepth = _mDepth, pOffset = _pOffset, pLen = _pLen, pDepth = _pDepth;
+        while (s < n)
         {
-            WideOps.Extend<TNode, TNav, TQuery>(ref _nav, ref query, _s, n - _s, ref _mNode, ref _mEdge, ref _mOffset, ref _mLen, ref _mDepth);
-            if (!final && _s + _mLen == n) return;
-            if (_mLen > 0) query.Matched(_s, WideOps.Occurrence<TNode, TNav>(ref _nav, _mNode, _mEdge), _mLen);
-            WideOps.Extend<TNode, TNav, TQuery>(ref _nav, ref query, _s, Math.Min(_mLen, _min), ref _pNode, ref _pEdge, ref _pOffset, ref _pLen, ref _pDepth);
-            if (_mLen >= _min) Emit(ref query, ref sink);
-            int here = query.At(_s);
-            if (_mLen > 0) WideOps.FollowLinkAndRescan<TNode, TNav, TQuery>(ref _nav, ref query, _s + _mLen, ref _mNode, ref _mEdge, ref _mOffset, ref _mLen, ref _mDepth);
-            if (_pLen > 0) WideOps.FollowLinkAndRescan<TNode, TNav, TQuery>(ref _nav, ref query, _s + _pLen, ref _pNode, ref _pEdge, ref _pOffset, ref _pLen, ref _pDepth);
-            _left = here;
-            _s++;
+            WideOps.Extend<TNode, TNav, TQuery>(ref nav, ref query, s, n - s, ref mNode, ref mEdge, ref mOffset, ref mLen, ref mDepth);
+            if (!final && s + mLen == n) break;
+            if (mLen > 0) query.Matched(s, WideOps.Occurrence<TNode, TNav>(ref nav, mNode, mEdge), mLen);
+            WideOps.Extend<TNode, TNav, TQuery>(ref nav, ref query, s, Math.Min(mLen, _min), ref pNode, ref pEdge, ref pOffset, ref pLen, ref pDepth);
+            if (mLen >= _min) Emit(ref nav, ref query, ref sink, s, left, mLen, pNode, pEdge, pDepth);
+            int here = query.At(s);
+            if (mLen > 0) WideOps.FollowLinkAndRescan<TNode, TNav, TQuery>(ref nav, ref query, s + mLen, ref mNode, ref mEdge, ref mOffset, ref mLen, ref mDepth);
+            if (pLen > 0) WideOps.FollowLinkAndRescan<TNode, TNav, TQuery>(ref nav, ref query, s + pLen, ref pNode, ref pEdge, ref pOffset, ref pLen, ref pDepth);
+            left = here;
+            s++;
         }
+
+        _s = s;
+        _left = left;
+        _mNode = mNode;
+        _mEdge = mEdge;
+        _pNode = pNode;
+        _pEdge = pEdge;
+        _mOffset = mOffset;
+        _mLen = mLen;
+        _mDepth = mDepth;
+        _pOffset = pOffset;
+        _pLen = pLen;
+        _pDepth = pDepth;
     }
 
-    private void Emit<TQuery, TSink>(ref TQuery query, ref TSink sink)
+    private void Emit<TQuery, TSink>(ref TNav nav, ref TQuery query, ref TSink sink, long s, int left, long mLen, TNode pNode, TNode pEdge, long pDepth)
         where TQuery : struct, IQuery, allows ref struct
         where TSink : struct, IMatchSink
     {
-        bool inEdge = !_nav.IsNull(_pEdge);
-        TNode y = inEdge ? _pEdge : _pNode;
-        long yStart = inEdge ? _pDepth : _pDepth - _nav.LengthOf(_pNode);
-        long yEnd = yStart + _nav.LengthOf(y);
+        bool inEdge = !nav.IsNull(pEdge);
+        TNode y = inEdge ? pEdge : pNode;
+        long yStart = inEdge ? pDepth : pDepth - nav.LengthOf(pNode);
+        long yEnd = yStart + nav.LengthOf(y);
         _hits = 0;
-        while (_mLen > yEnd)
+        while (mLen > yEnd)
         {
-            int pathSymbol = query.At(_s + yEnd);
-            _nav.GetChildren(y, _children);
+            int pathSymbol = query.At(s + yEnd);
+            nav.GetChildren(y, _children);
             for (int i = 0; i < _children.Count; i++)
             {
                 TNode child = _children[i];
-                if (_nav.GetEdgeSymbol(child, 0) == pathSymbol) continue;
-                AddLeftMaximal(child, yEnd, ref sink);
+                if (nav.GetEdgeSymbol(child, 0) == pathSymbol) continue;
+                AddLeftMaximal(ref nav, child, yEnd, s, left, ref sink);
             }
 
-            _nav.TryGetChild(y, pathSymbol, out TNode next);
+            nav.TryGetChild(y, pathSymbol, out TNode next);
             y = next;
             yStart = yEnd;
-            yEnd = yStart + _nav.LengthOf(y);
+            yEnd = yStart + nav.LengthOf(y);
         }
 
-        AddLeftMaximal(y, _mLen, ref sink);
-        if (_order == MatchOrder.TextPosition) Flush(ref sink);
+        AddLeftMaximal(ref nav, y, mLen, s, left, ref sink);
+        if (_order == MatchOrder.TextPosition) Flush(s, ref sink);
     }
 
     /// <summary>The leaves below <paramref name="node"/> that are left-maximal (the start is 0, the leaf is the start of the text, or the symbols before them differ), each with the match length <paramref name="length"/>.</summary>
-    private void AddLeftMaximal<TSink>(TNode node, long length, ref TSink sink)
+    private void AddLeftMaximal<TSink>(ref TNav nav, TNode node, long length, long s, int left, ref TSink sink)
         where TSink : struct, IMatchSink
     {
-        long last = _nav.LastLeafRank(node);
-        for (long rank = _nav.FirstLeafRank(node); rank <= last; rank++)
+        long last = nav.LastLeafRank(node);
+        for (long rank = nav.FirstLeafRank(node); rank <= last; rank++)
         {
-            long r = _nav.LeafAt(rank);
-            if (_left >= 0 && r != 0 && _nav.TextAt(r - 1) == _left) continue;
-            if (_order == MatchOrder.SuffixArray) sink.Add(r, _offset + _s, length);
-            else Push(r, length);
+            long r = nav.LeafAt(rank);
+            if (left >= 0 && r != 0 && nav.TextAt(r - 1) == left) continue;
+            if (_order == MatchOrder.SuffixArray) sink.Add(r, _offset + s, length);
+            else Push(s, r, length);
         }
     }
 
-    private void Push(long r, long length)
+    private void Push(long s, long r, long length)
     {
-        if (_hits == _hitR.Length) Grow();
+        if (_hits == _hitR.Length) Grow(s);
         _hitR[_hits] = r;
         _hitLength[_hits] = length;
         _hits++;
     }
 
-    private void Grow()
+    private void Grow(long s)
     {
         if (_hits >= WideMatching.MaxSortedHitsPerStart)
-            throw new NotSupportedException($"the query start {_offset + _s} has more than {WideMatching.MaxSortedHitsPerStart} matches, more than the sorted buffer of MatchOrder.TextPosition holds; ask for MatchOrder.SuffixArray (no buffer) or raise the minimum length");
+            throw new NotSupportedException($"the query start {_offset + s} has more than {WideMatching.MaxSortedHitsPerStart} matches, more than the sorted buffer of MatchOrder.TextPosition holds; ask for MatchOrder.SuffixArray (no buffer) or raise the minimum length");
         int size = (int)Math.Min(WideMatching.MaxSortedHitsPerStart, (long)_hitR.Length * 2);
         Array.Resize(ref _hitR, size);
         Array.Resize(ref _hitLength, size);
     }
 
-    private void Flush<TSink>(ref TSink sink)
+    private void Flush<TSink>(long s, ref TSink sink)
         where TSink : struct, IMatchSink
     {
         if (_hits > 1) Array.Sort(_hitR, _hitLength, 0, _hits);
-        for (int i = 0; i < _hits; i++) sink.Add(_hitR[i], _offset + _s, _hitLength[i]);
+        for (int i = 0; i < _hits; i++) sink.Add(_hitR[i], _offset + s, _hitLength[i]);
     }
 }
 

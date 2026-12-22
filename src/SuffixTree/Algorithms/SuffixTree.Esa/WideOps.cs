@@ -46,6 +46,7 @@ internal static class WideOps
     }
 
     /// <summary>Extends the match <c>query[start .. start + length)</c> along the tree while <paramref name="length"/> is below <paramref name="maxLength"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void Extend<TNode, TNav, TQuery>(ref TNav nav, ref TQuery query, long start, long maxLength, ref TNode node, ref TNode edge, ref long edgeOffset, ref long length, ref long nodeDepth)
         where TNav : struct, IWideNavigator<TNode>
         where TQuery : struct, IQuery, allows ref struct
@@ -57,6 +58,7 @@ internal static class WideOps
     }
 
     /// <summary>Follows the suffix link of the current locus and rescans the rest of the match from the query (the matched part, from the text for a stream).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void FollowLinkAndRescan<TNode, TNav, TQuery>(ref TNav nav, ref TQuery query, long sourceIndex, ref TNode currentNode, ref TNode currentEdge, ref long edgeOffset, ref long currentMatchLen, ref long currentNodeDepth)
         where TNav : struct, IWideNavigator<TNode>
         where TQuery : struct, IQuery, allows ref struct

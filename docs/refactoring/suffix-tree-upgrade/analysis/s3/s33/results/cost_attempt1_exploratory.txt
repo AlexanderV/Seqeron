@@ -1,0 +1,30 @@
+# R4, the exploratory runs before the registered ones (NOT the figure of the row): one process each of WideCostTests.Mem100kbp_OnDna10m_AtMost1_03TimesTheHead, 5 or 9 timed rounds, on a machine that had three
+# other long jobs (the Large cells of R3, one core each) and builds running (load average 5 - 12), the test project built from the head accfaa2d0 (the product of the code commit, nothing changed) unless a variant is named.
+# They are listed because the figure of a row is never chosen among runs: attempt 1 of the row, as the machine allowed it, read 1.069 - 1.161 (NOT MET at those conditions); the registered runs (3 fresh processes, quiet machine)
+# follow in cost_attempt2/ with the tuned walk (the variant V4 below).
+## the head accfaa2d0, default settings
+S33-COST ratio_wide_over_int=1.161 null_int_over_int=1.035 list_over_int=1.288 long_navigator_over_int=1.734 int_s=0.0678 wide_s=0.0786 head_steady_s=0.0589 wide_over_head=1.335 matches_int=817 matches_wide=817 checksum_equal=True rounds=5
+S33-COST ratio_wide_over_int=1.128 null_int_over_int=0.973 list_over_int=1.137 long_navigator_over_int=1.103 int_s=0.0557 wide_s=0.0628 head_steady_s=0.0589 wide_over_head=1.066 matches_int=817 matches_wide=817 checksum_equal=True rounds=9
+S33-COST ratio_wide_over_int=1.069 null_int_over_int=0.962 list_over_int=1.083 long_navigator_over_int=1.039 int_s=0.0673 wide_s=0.0719 head_steady_s=0.0589 wide_over_head=1.221 matches_int=817 matches_wide=817 checksum_equal=True rounds=9
+## diagnosis only (environment variables of the runtime, not part of the product or of any figure): with DOTNET_TieredCompilation=0 and with DOTNET_TieredPGO=0 the ratio is 0.99 - 1.00, i.e. the code of the two walks is equally good when neither has profile guidance; the int walk gains from the profile-guided tiering (its loop method is compiled once more with the profile, on-stack replacement, everything inlined), the wide walk did not
+S33-COST ratio_wide_over_int=0.992 null_int_over_int=0.993 (DOTNET_TieredCompilation=0)
+S33-COST ratio_wide_over_int=1.003 null_int_over_int=1.008 (DOTNET_TieredCompilation=0)
+S33-COST ratio_wide_over_int=0.988 null_int_over_int=1.006 (DOTNET_TieredPGO=0)
+S33-COST ratio_wide_over_int=0.988 null_int_over_int=0.999 (DOTNET_TieredPGO=0)
+## variant V1: the hot-loop methods marked AggressiveOptimization (compiled once without profile): not better
+S33-COST ratio_wide_over_int=1.104 null_int_over_int=0.971
+S33-COST ratio_wide_over_int=1.058 null_int_over_int=0.979
+S33-COST ratio_wide_over_int=1.054 null_int_over_int=0.966
+## variant V2: V1 and the state of the MEM walk in locals for the duration of a Run: worse
+S33-COST ratio_wide_over_int=1.145 null_int_over_int=1.029
+S33-COST ratio_wide_over_int=1.151 null_int_over_int=1.023
+S33-COST ratio_wide_over_int=1.169 null_int_over_int=1.018
+S33-COST ratio_wide_over_int=1.094 null_int_over_int=0.991 (with the JIT summary on)
+## variant V3: V2 and FollowLinkAndRescan inlined: no better
+S33-COST ratio_wide_over_int=1.146 null_int_over_int=1.018
+S33-COST ratio_wide_over_int=1.156 null_int_over_int=1.003
+S33-COST ratio_wide_over_int=1.130 null_int_over_int=1.011
+## variant V4 (the code that is committed): the state of the MEM walk in locals for the duration of a Run, Extend and FollowLinkAndRescan inlined, no AggressiveOptimization: the loop method of the wide walk now takes the same road as the int walk (instrumented Tier0, then Tier1-OSR with the profile)
+S33-COST ratio_wide_over_int=0.990 null_int_over_int=0.989
+S33-COST ratio_wide_over_int=1.000 null_int_over_int=1.006
+S33-COST ratio_wide_over_int=1.007 null_int_over_int=1.023

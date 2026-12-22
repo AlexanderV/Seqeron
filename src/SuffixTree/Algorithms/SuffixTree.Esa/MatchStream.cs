@@ -76,7 +76,7 @@ public sealed class MatchStream : IDisposable
         if (kind is MatchKind.MaximalExact or MatchKind.MaximalUnique) ArgumentOutOfRangeException.ThrowIfLessThan(minLength, 1);
     }
 
-    /// <summary>Feeds the next chunk of the query and hands the matches that it decides to <paramref name="sink"/>.</summary>
+    /// <summary>Feeds the next chunk of the query and hands the matches that it decides to <paramref name="sink"/>. A call that throws (the sorted buffer of <see cref="MatchOrder.TextPosition"/> is full, a sink that throws) leaves the stream unusable: start a new one.</summary>
     /// <typeparam name="TSink">The sink, a struct.</typeparam>
     /// <param name="chunk">The next symbols (the previous ones for the reverse strand), of any length including 0.</param>
     /// <param name="sink">Receives the matches.</param>
