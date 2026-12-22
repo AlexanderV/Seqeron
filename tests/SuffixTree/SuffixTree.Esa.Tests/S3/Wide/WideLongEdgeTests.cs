@@ -38,6 +38,14 @@ public class WideLongEdgeSelfTests
             LcsSummary first = WideEngine.LcsFirst<EsaNode64, LongEdgeNavigator, SpanQuery>(ref nav, new SpanQuery(q));
             (string s, int inText, int inOther) = tree.LongestCommonSubstringInfo(q);
             Assert.That((first.Length, first.QueryStart, first.TextPosition), Is.EqualTo(((long)s.Length, (long)inOther, (long)inText)), $"LCS {q}");
+            if (first.Length > 0)
+            {
+                var ends = new LcsListSink([], []);
+                WideEngine.LcsOccurrences<EsaNode64, LongEdgeNavigator, SpanQuery, LcsListSink>(ref nav, new SpanQuery(q), first.Length, ref ends);
+                List<(long Query, List<long> Text)> expectedEnds = WideRun.IntLcsEnds(tree, q);
+                Assert.That(ends.Ends.Select(e => e.Query), Is.EqualTo(expectedEnds.Select(e => e.Query)), $"LCS ends {q}");
+                for (int i = 0; i < expectedEnds.Count; i++) Assert.That(ends.Texts[i].Order(), Is.EqualTo(expectedEnds[i].Text.Order()), $"LCS texts of end {i} {q}");
+            }
         }
     }
 
@@ -63,6 +71,7 @@ public class WideLongEdgeSelfTests
             Assert.That(WideRun.Diff(c.Anchors, WideRun.IntAnchors(tree, q, (int)c.Min)), Is.Null, $"{c.Name} anchors");
             (string s, int inText, int inOther) = tree.LongestCommonSubstringInfo(q);
             Assert.That((s.Length, inOther, inText), Is.EqualTo(((int)c.LcsLength, (int)c.LcsQuery, (int)c.LcsText)), $"{c.Name} LCS");
+            Assert.That(WideRun.IntLcsEnds(tree, q).Select(e => (e.Query, e.Text.Single())), Is.EqualTo(c.LcsEnds(m)), $"{c.Name}: the ends of the longest common substring");
             Assert.That(c.Mem, Is.Not.Empty, $"{c.Name}: a cell with no match checks nothing");
         }
     }
@@ -141,7 +150,7 @@ public class WideLongEdgeLargeTests
     public void Lcs()
     {
         var nav = new LongEdgeNavigator(M);
-        foreach (LongEdgeCase c in LongEdgeCase.All(M).Where(c => c.Name != "x-b-a^m-dd"))
+        foreach (LongEdgeCase c in LongEdgeCase.All(M))
         {
             long t = Environment.TickCount64;
             LcsSummary first = WideEngine.LcsFirst<EsaNode64, LongEdgeNavigator, LongEdgeQuery>(ref nav, c.Generated);
@@ -150,7 +159,7 @@ public class WideLongEdgeLargeTests
             WideEngine.LcsOccurrences<EsaNode64, LongEdgeNavigator, LongEdgeQuery, LcsSummarySink>(ref nav, c.Generated, first.Length, ref sink);
             TestContext.Out.WriteLine($"S33-REPORT definition=longedge-lcs query={c.Name} m={M} seconds={(Environment.TickCount64 - t) / 1000} length={first.Length} ends={sink.Ends.Count}");
             Assert.That(sink.Ends.Select(e => (e.Query, e.Length, e.Announced, e.Count, e.Sum, e.Min, e.Max)),
-                Is.EqualTo(new[] { (c.LcsQuery, c.LcsLength, 1L, 1L, (Int128)c.LcsText, c.LcsText, c.LcsText) }), $"{c.Name}: the second pass");
+                Is.EqualTo(c.LcsEnds(M).Select(e => (e.Query, c.LcsLength, 1L, 1L, (Int128)e.Text, e.Text, e.Text))), $"{c.Name}: the second pass");
         }
     }
 }

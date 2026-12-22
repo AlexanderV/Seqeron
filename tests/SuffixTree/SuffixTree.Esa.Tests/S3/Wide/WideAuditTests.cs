@@ -331,4 +331,29 @@ public class WideAuditTests
             Assert.That(tree.FindMaximalUniqueMatchesToList(query.AsSpan(), 25, mode, StrandAlphabet.Dna, MumUniqueness.Both), Is.EqualTo(tree.FindMaximalUniqueMatches(query, 25, mode, StrandAlphabet.Dna, MumUniqueness.Both)), $"{mode} MUM");
         }
     }
+    [Test]
+    public void TheWalksOfAContainerTree_LeaveTheirReaders_SoThatDisposeReleasesTheFile()
+    {
+        using var dir = new TempDir();
+        string path = dir.File("readers.sesa");
+        File.WriteAllBytes(path, SesaTestFile.Image(LcpChildCase.Of("mississippi")));
+        EsaSuffixTree tree = SesaTestFile.Open(path);
+        Assert.Throws<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(), "while the tree is open, the file is held by it");
+        Assert.That(WideRun.Mem(tree, "issi", 2, WideVariant.Public), Is.Not.Empty);
+        Assert.That(WideRun.Mum(tree, "ssip", 2, MumUniqueness.Both, WideVariant.Public), Is.Not.Null);
+        Assert.That(WideRun.Anchors(tree, "issi", 2, WideVariant.Public), Is.Not.Empty);
+        Assert.That(WideMatching.LongestCommonSubstring(tree, "xissix".AsSpan()), Is.EqualTo("issi"));
+        Assert.That(WideMatching.FindAllLongestCommonSubstrings(tree, "xissix".AsSpan()).Item1, Is.EqualTo("issi"));
+        Assert.That(tree.FindMaximalExactMatchesToList("ACGT".AsSpan(), 2, StrandMode.Both, StrandAlphabet.Dna), Is.Not.Null);
+        using (MatchStream stream = MatchStream.Create(tree, MatchKind.MaximalExact, 2))
+        {
+            var sink = new ListSink([]);
+            stream.Feed("issi".AsSpan(), ref sink);
+            stream.Finish(ref sink);
+        }
+
+        tree.Dispose();
+        using var released = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.That(released.Length, Is.GreaterThan(0), "after Dispose no reader is left, so the file is released and can be opened exclusively");
+    }
 }

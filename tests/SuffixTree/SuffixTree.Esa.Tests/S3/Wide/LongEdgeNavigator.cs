@@ -160,6 +160,15 @@ internal sealed record LongEdgeCase(string Name, char Lead, long ACount, string 
 
     internal LongEdgeQuery Generated => new(Lead, ACount, Tail);
 
+    /// <summary>The ends of the longest common substring in the query, with the one text position of each (every longest substring of these queries occurs once in the text).</summary>
+    internal List<(long Query, long Text)> LcsEnds(long m) => Name switch
+    {
+        "y-b-a^m-d" => [(0, m + 3)],
+        "x-b-a^m-dd" => [(0, 0), (1, m + 4)],
+        "b-a^m-c" => [(0, 1)],
+        _ => [(0, 0)],
+    };
+
     /// <summary>The text of the navigator for the m, as a string (small m only).</summary>
     internal static string TextOf(long m) => "xb" + new string('a', (int)m) + "cyb" + new string('a', (int)m) + "d";
 
