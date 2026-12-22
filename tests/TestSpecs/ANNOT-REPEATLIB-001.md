@@ -5,7 +5,7 @@
 **Algorithm:** Repeat-library parsing and library-based repeat annotation (user-supplied Dfam / RepeatMasker consensus library)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-21 (B11 F69)
+**Last Updated:** 2026-12-22 (B11 F69, F73)
 
 ---
 
@@ -21,6 +21,7 @@
 | 4 | Smith & Waterman 1981; Gotoh 1982 (canonical `SequenceAligner.LocalAlignAffine`, Biopython 1.88 PairwiseAligner oracle) | 1 | J Mol Biol 147:195; 162:705 | — |
 | 5 | NCBI BLAST+ 2.12.0 `blastn` (reference search on the same library) | 2 | apt `ncbi-blast+` | 2026-12-21 |
 | 6 | Ensembl REST soft-masked GRCh38 17:43044295..43144295 (RepeatMasker/dust/TRF mask of Ensembl, different library version) | 3 | https://rest.ensembl.org | 2026-12-21 |
+| 7 | RepeatMasker 4.1.9 + RMBlast 2.17.1 + TRF 4.09.1 run on the same benchmarks (F73; output tables committed under `docs/Evidence/ANNOT-REPEATLIB-001/repeatmasker/`) | 1 | https://www.repeatmasker.org | 2026-12-22 |
 
 ### 1.2 Key Evidence Points
 
@@ -39,7 +40,7 @@
 
 ### 1.4 Known Failure Modes / Pitfalls
 
-1. Seeding can miss copies diverged beyond ~25% (measured, Evidence file); not RepeatMasker's sensitivity.
+1. Seeding can miss copies diverged beyond ~25% (measured, Evidence file); not RepeatMasker's sensitivity. Measured against real RepeatMasker 4.1.9 (F73, Evidence §7): recall on planted copies 73/90 and 76/90 against RepeatMasker's 88/90 and 88/90; on BRCA1 100 kb Seqeron masks 83.6 % of RepeatMasker's bases at 99.2 % precision; class/family label agrees on 99-100 % of shared bases of the planted data (83.9 % on real DNA). Equivalence is **not** claimed. The C# tests deliberately do not depend on RepeatMasker (the 16 MB library is not committed); the comparison harness is `tools/repeatmasker-oracle/` (Docker image written and linted, not built where it was written).
 2. Pruning dominated candidates (default on) trades speed for occasional best-subfamily mislabelling (measured).
 3. No GC-dependent transition/transversion matrices, no CpG adjustment, no simple-repeat/low-complexity masking, no fragment joining.
 
