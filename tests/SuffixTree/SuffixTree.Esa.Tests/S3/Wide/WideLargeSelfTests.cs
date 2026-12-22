@@ -28,6 +28,45 @@ public class WideLargeSelfTests
         yield return ("with-c", t.Word(phase, length / 2) + "c" + t.Word(phase + 1, length / 2));
     }
 
+    /// <summary>The queries of the Large MEM and LCS cells, with the minimum length that keeps the walk short (only the starts whose match is nearly the whole piece visit the leaves of a subtree of up to n leaves): a factor, the end of the text then a symbol that is not in it then the start, two factors apart a symbol that is not in the text.</summary>
+    internal static IEnumerable<(string Name, string Query, long Min)> CellQueries(PeriodicText t, int length)
+    {
+        long phase = t.P > 3 ? 3 : 0;
+        int half = length / 2;
+        yield return ("factor", t.Word(phase, length), length - 3);
+        yield return ("tail-then-head", t.Word(Math.Max(0, t.N - half), Math.Min(half, t.N)) + "c" + t.Word(0, Math.Min(half, t.N)), half - 3);
+        yield return ("with-c", t.Word(phase, half) + "c" + t.Word(phase + 1, half), half - 3);
+    }
+
+    [Test]
+    public void TheCellQueriesOfTheLargeTests_EqualTheDefinition_AtSmallN()
+    {
+        var tallies = new Tallies();
+        foreach (PeriodicText t in new[] { PeriodicText.APower(700), PeriodicText.Ab(700), PeriodicText.AkB(1500, 7), PeriodicText.AkB(1500, 30) })
+        {
+            string text = t.Materialize();
+            using EsaSuffixTree tree = WideRun.Memory(text);
+            foreach ((string name, string q, long min) in CellQueries(t, 120))
+            {
+                Tally tm = tallies.Of("closed-form-cells-mem");
+                List<WideMatch> definition = WideRun.Of(SuffixTreeAlgorithms.FindMaximalExactMatchesByDefinition(new StringTextSource(text), q, (int)min));
+                tm.Count(1, 1, definition.Count);
+                if (WideRun.Diff(definition, PeriodicOracle.Explicit(t, q, min)) is { } d) tm.Differ($"{t} {name} min {min}: {d}");
+                MemSummary summary = PeriodicOracle.Summary(PeriodicOracle.MemGroups(t, q, min));
+                if (summary.Count != definition.Count) tm.Differ($"{t} {name}: the count of the summary");
+                foreach (WideVariant v in WideRun.Variants)
+                {
+                    if (WideRun.Diff(definition, WideRun.Mem(tree, q, min, v)) is { } e) tm.Differ($"{t} {name} [{v}]: {e}");
+                }
+
+                Assert.That(definition, Is.Not.Empty, $"{t} {name}: the cell must have matches to be a check");
+            }
+        }
+
+        tallies.Report("default", "closed-form");
+        Assert.That(tallies.Differences, Is.Zero, tallies.First);
+    }
+
     [Test]
     public void TheClosedFormMatches_EqualTheDefinition_AtSmallN()
     {
@@ -98,30 +137,43 @@ public class WideLargeSelfTests
         Assert.That(tallies.Differences, Is.Zero, tallies.First);
     }
 
-    /// <summary>The hand-derived expectations of the three long queries of the MUM cells, at a size where the definition can run: the query is the text, the text extended, the text with its last symbol changed.</summary>
-    internal static (string Name, string Query, List<WideMatch> Reference, List<WideMatch> Both) MumCase(PeriodicText t, int which, long min)
+    /// <summary>The hand-derived expectations of the long queries of the MUM cells (no query is built: at 2^31 symbols there is none): the query is the text, the text extended, the text with its last symbol changed.</summary>
+    internal static (string Name, List<WideMatch> Reference, List<WideMatch> Both) MumExpected(PeriodicText t, int which)
     {
         long n = t.N, p = t.P;
         switch (which)
         {
             case 0:
-                return ("text", t.Materialize(), [new WideMatch(0, 0, n)], [new WideMatch(0, 0, n)]);
+                return ("text", [new WideMatch(0, 0, n)], [new WideMatch(0, 0, n)]);
             case 1:
             {
                 // (0, q, min(n, n + e - q)) for the multiples q of the period below e + p: the string occurs once in the text exactly when n - len < p
                 long e = (2 * p) + 3;
                 var reference = new List<WideMatch>();
                 for (long q = 0; q < e + p; q += p) reference.Add(new WideMatch(0, q, Math.Min(n, n + e - q)));
-                return ("text-extended", t.Word(0, n + e), reference, []);
+                return ("text-extended", reference, []);
             }
 
             default:
             {
-                string q = t.Word(0, n - 1) + "c";
                 List<WideMatch> unique = p >= 2 ? [new WideMatch(0, 0, n - 1)] : [];
-                return ("last-symbol-changed", q, unique, unique);
+                return ("last-symbol-changed", unique, unique);
             }
         }
+    }
+
+    /// <summary>The query of the case <paramref name="which"/> as a string (small n only).</summary>
+    internal static string MumQuery(PeriodicText t, int which) => which switch
+    {
+        0 => t.Materialize(),
+        1 => t.Word(0, t.N + (2 * t.P) + 3),
+        _ => t.Word(0, t.N - 1) + "c",
+    };
+
+    internal static (string Name, string Query, List<WideMatch> Reference, List<WideMatch> Both) MumCase(PeriodicText t, int which, long min)
+    {
+        (string name, List<WideMatch> reference, List<WideMatch> both) = MumExpected(t, which);
+        return (name, MumQuery(t, which), reference, both);
     }
 
     [Test]

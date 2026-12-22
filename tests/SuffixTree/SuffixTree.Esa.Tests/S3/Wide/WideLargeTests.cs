@@ -15,23 +15,22 @@ public class WideLargeTests : LargeFixtureBase
 {
     private const long TwoTo31 = 1L << 31;
     private const long TwoTo32 = 1L << 32;
-    private const int MinLength = 6;
     private const int Chunk = 1 << 20;
 
-    private static IEnumerable<(string Name, string Query)> ShortQueries(PeriodicText t) => WideLargeSelfTests.Queries(t, 90).Where(q => q.Name != "random-ab");
+    private const int QueryLength = 3000;
 
     private static void Mem(PeriodicText t)
     {
         var rig = new WideRig(WideRig.FormOf(t));
         LongWideNavigator nav = rig.Navigator;
-        foreach ((string name, string query) in ShortQueries(t))
+        foreach ((string name, string query, long min) in WideLargeSelfTests.CellQueries(t, QueryLength))
         {
-            List<MemGroup> groups = PeriodicOracle.MemGroups(t, query, MinLength);
+            List<MemGroup> groups = PeriodicOracle.MemGroups(t, query, min);
             MemSummary expected = PeriodicOracle.Summary(groups);
             long maxPerStart = groups.GroupBy(g => g.Query).Select(g => g.Sum(x => x.Count)).DefaultIfEmpty(0).Max();
             MatchOrder order = maxPerStart <= WideMatching.MaxSortedHitsPerStart ? MatchOrder.TextPosition : MatchOrder.SuffixArray;
             var sink = new SummarySink();
-            WideEngine.Mem<EsaNode64, LongWideNavigator, SpanQuery, SummarySink>(ref nav, new SpanQuery(query), MinLength, order, ref sink);
+            WideEngine.Mem<EsaNode64, LongWideNavigator, SpanQuery, SummarySink>(ref nav, new SpanQuery(query), min, order, ref sink);
             TestContext.Out.WriteLine($"S33-REPORT definition=large-mem text={t} query={name} order={order} {sink}");
             Assert.That((sink.Count, sink.SumText, sink.SumQuery, sink.SumLength), Is.EqualTo((expected.Count, expected.SumText, expected.SumQuery, expected.SumLength)), $"{t} {name}: the count and the sums");
             if (order == MatchOrder.TextPosition)
@@ -46,7 +45,7 @@ public class WideLargeTests : LargeFixtureBase
     {
         var rig = new WideRig(WideRig.FormOf(t));
         LongWideNavigator nav = rig.Navigator;
-        foreach ((string name, string query) in ShortQueries(t))
+        foreach ((string name, string query, long _) in WideLargeSelfTests.CellQueries(t, QueryLength))
         {
             (long length, List<LcsGroup> ends) = PeriodicOracle.Lcs(t, query);
             LcsSummary first = WideEngine.LcsFirst<EsaNode64, LongWideNavigator, SpanQuery>(ref nav, new SpanQuery(query));
@@ -68,7 +67,7 @@ public class WideLargeTests : LargeFixtureBase
         long min = t.P + 1;
         foreach ((int which, MumUniqueness u) in new[] { (1, MumUniqueness.Reference), (2, MumUniqueness.Both) })
         {
-            (string name, string _, List<WideMatch> reference, List<WideMatch> both) = WideLargeSelfTests.MumCase(t, which, min);
+            (string name, List<WideMatch> reference, List<WideMatch> both) = WideLargeSelfTests.MumExpected(t, which);
             long length = which == 1 ? t.N + (2 * t.P) + 3 : t.N;
             var sink = new ListSink([]);
             long retained = 0;
