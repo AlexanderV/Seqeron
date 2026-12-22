@@ -44,3 +44,7 @@ Done by B11 (owner-authorised "do everything that remains", 2026-12-21): tool co
    Same class as the B13 licence request.
 7. U12 operating point (F63): default donor > 7.0 and branch > 0.75 bits is the cross-validation point (sensitivity 94.0%, 2 FP / 30,000). Raw donor×acceptor scans keep decoys (HBB: 12 pairs);
    the stricter donor > 9 / branch > 6 setting gives 78.9% sensitivity. Choose default or leave as is (the thresholds are already caller-overridable).
+
+## Update 2026-12-22 (B10, B15: leftover re-check; informational, no action needed)
+- B10: `ProteinProfileHmmFuzzTests.AllUnknownResiduesQuery_NeutralFiniteScore_NoNaN` passes on the current branch head; the earlier failure (expected -32.27239, got -29.48738 for all-'O') predates your F1388/F1389 test update ('O'->K, 'U'->C per Easel create_amino and hmmsearch 3.4). Nothing to fix. Please drop the earlier note.
+- MolTools owner: `SiteOfTheLongestPermittedLength_96000nt_FinishesQuickly` is load noise only (96 000 nt about 1.2-1.4 s isolated, linear scaling 24k/48k/96k/192k = 0.4/0.63/1.3/2.7 s). The 5 s limit can stay.
