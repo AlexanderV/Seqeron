@@ -2,7 +2,7 @@
 """B09 WP114e (audit R15-14d): turns the TSV that `extract_fasta_ag_parameters.py` MEASURED (response of `ssearch36 -z 3` per matrix and gap pair) into the C# source of `FastaAltschulGishTable`.
 Per matrix: the distinct (Lambda, K, H) triples that the program answered and, for every extension g = 0..20, the run-length coded answer along the open penalty f = 0..40 (index of the triple, -1 = the program answers 0 / dies:
 undefined behaviour of the program, refused by the port). Writes only to the given relative output path (REFUSES absolute / `..` / `~`).
-Usage: python3 scripts/alignment/emit_fasta_ag_table.py CELLS.tsv OUT.cs"""
+Usage: python3 scripts/alignment/emit_fasta_ag_table.py CELLS.tsv OUT.cs [FIELD]   (FIELD: name of the C# array, default Data; WP114e2 emits the nucleotide classes NT54 NT32 NT13 NTX as DataNucleotide)"""
 import collections
 import os
 import sys
@@ -10,6 +10,7 @@ import sys
 
 def main():
     src, out = sys.argv[1], sys.argv[2]
+    field = sys.argv[3] if len(sys.argv) > 3 else "Data"
     for pth in (src, out):
         if os.path.isabs(pth) or pth.startswith("~") or ".." in pth.replace("\\", "/").split("/"):
             sys.exit("refused: paths must be relative, without '..' and without '~'")
@@ -24,7 +25,7 @@ def main():
     lines.append("internal static partial class FastaAltschulGishTable")
     lines.append("{")
     lines.append("    // matrix -> (triples \"lambda K H;...\", rows for g = 0..20, each \"f:index,f:index,...\" run-length coded over f = 0..40, index -1 = undefined)")
-    lines.append("    private static readonly (string Name, string Triples, string[] Rows)[] Data =")
+    lines.append("    private static readonly (string Name, string Triples, string[] Rows)[] %s =" % field)
     lines.append("    [")
     for name, cells in mats.items():
         triples = []

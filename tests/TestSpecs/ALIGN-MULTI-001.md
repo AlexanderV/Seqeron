@@ -1259,3 +1259,10 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `FastaShuffleStatistics_Oracle_Tests`: `RowsOfTheOtherBranches_AreReproducedSince_WP114e_NotRefused` (the 48 rows F493 refused).
 - `FastaShuffleSignificanceToolTests`: the options `zStatistics` / `shuffleWindow`, the three branches, refusals.
 - Not covered (rows): R15-14d2 DNA; R15-14d3 `-z 6` and `-z 11 .. 26`; R15-14e libraries of several sequences; R15-14f the printed report.
+
+## Audit R15-14d2 + R15-14d3 (B09 WP114e2, F520 - F525): PRSS for nucleotides, `-z 6`, `-z 10 .. 26`
+
+- `FastaShuffleStatistics_Dna_Oracle_Tests` (`Seqeron.Genomics.Tests`, oracle `fasta_prss_dna_oracle.jsonl.gz`, 4 480 rows of `ssearch36 -T 1 -q [-n]`, each run twice, valgrind on a sample and on every failing / undefined row; 11 groups with >= 320 measured rows each: m, s, n, a, k, z, x, p6, p1, p2, p3): `Corpus_HasAtLeast320MeasuredRowsPerGroup_AndEveryBranchAndOption`, one test per group (every 6th measured row and every refused row; statistics line with extra lines, parameters line, score line of every strand, bits / E of the hit list), `EveryRefusedRow_HasAProof_AndEveryRefusedMeasuredRowHasAValgrindProof`, `EveryMeasuredRow_WasRunTwiceByTheGenerator_AndTheValgrindSampleIsClean`, `SeedOfEveryRow_IsTheMeasuredMicrosecondReading`, `[Explicit] EveryRow_IsEqualToSsearch36` (all rows).
+- `FastaShuffleStatistics_Dna_Tests` (12 tests): worked examples measured from the program (both strands, `-3`, `-i`, `-U`, `-r`, `-k 5`, `-z 0 / 6 / 13 / 24 / -1 / 31`, the 16 protein matrices read as nucleotide matrices, the protein `(h:l)` of the NCBI table, the reader, the complement of X, the default table, refusals, the second flag, the empty library).
+- `FastaShuffleSignificanceToolTests`: the nucleotide options of the tool (strands, `-r`, matrix, `-z 6`, no statistics, E2), argument errors.
+- Not covered (rows): R15-14e libraries of several sequences; R15-14f the printed report.

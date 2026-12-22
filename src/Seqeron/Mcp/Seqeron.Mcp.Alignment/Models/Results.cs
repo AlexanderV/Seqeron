@@ -694,4 +694,8 @@ public record ContrafoldPairDto(int Left, int Right, double Probability);
 public record ContrafoldPredictResultDto(string Mode, string Output, string Sequence, string? Structure, ContrafoldPairDto[]? Pairs);
 
 /// <summary>PRSS shuffle statistics of the FASTA package (ssearch36 / prss36): the Smith-Waterman score of the pair, the extreme-value fit of the shuffled scores and the printed lines.</summary>
-public record FastaShuffleSignificanceResult(int Score, int QueryLength, int LibraryLength, int Shuffles, double Lambda, double K, double ZScore, double BitScore, double EValue, string Matrix, int GapOpen, int GapExtend, int Seed, string StatisticsLine, string ScoreLine, string Branch, int ZStatistics, int ShuffleWindow);
+public record FastaShuffleSignificanceResult(int Score, int QueryLength, int LibraryLength, int Shuffles, double Lambda, double K, double ZScore, double BitScore, double EValue, string Matrix, int GapOpen, int GapExtend, int Seed, string StatisticsLine, string ScoreLine, string Branch, int ZStatistics, int ShuffleWindow,
+    bool Nucleotide = false, string? ParametersLine = null, double? Composition = null, double? Entropy = null, FastaShuffleHitDto[]? Hits = null);
+
+/// <summary>One compared strand of a <c>fasta_shuffle_significance</c> run: <c>Strand</c> is <c>forward</c> or <c>reverse</c> (the reverse complement of the query, printed as <c>rev-comp s-w opt</c>), the others are the numbers of the program's score line.</summary>
+public record FastaShuffleHitDto(string Strand, int Score, double ZScore, double BitScore, double EValue, string ScoreLine, double? Composition, double? Entropy);

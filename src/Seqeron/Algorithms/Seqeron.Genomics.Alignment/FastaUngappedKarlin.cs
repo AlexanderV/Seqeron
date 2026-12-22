@@ -59,6 +59,49 @@ internal static class FastaUngappedKarlin
         return KarlinK(low, high, p, out block);
     }
 
+    /// <summary>
+    /// <c>do_karlin_a</c> for nucleotide sequences (<c>nt_align</c>): four residues of frequency 0.25 each, the first index runs over A C G T, the second over A C G only (the program's <c>j &lt; kar_nsq</c>), the score range is
+    /// the matrix extreme pair <paramref name="low"/> / <paramref name="high"/> (<c>pam_l</c> / <c>pam_h</c>). False: the program returns 0 (non-negative expected score).
+    /// </summary>
+    /// <exception cref="NotSupportedException">A score outside the extreme pair (the program then writes outside its array).</exception>
+    internal static bool TryComputeNucleotide(int[,] table, int low, int high, out Block block)
+    {
+        block = default;
+        CheckNucleotideRange(table, low, high);
+        var p = new double[high - low + 2];
+        for (int i = 1; i <= 4; i++)
+        {
+            for (int j = 1; j < 4; j++)
+                p[table[i, j] - low] += 0.25 * (0.25 / 1.0);
+        }
+
+        double sum = 0;
+        foreach (double v in p)
+            sum += v;
+        if (sum <= 0.00001)
+            return false;
+        for (int i = 0; i < p.Length; i++)
+            p[i] /= sum;
+        return KarlinK(low, high, p, out block);
+    }
+
+    /// <summary>
+    /// <c>init_karlin_a</c> runs when every search starts. A score of the A C G T block outside the extreme pair <c>pam_l</c> .. <c>pam_h</c> (the asymmetric RNA matrix puts <c>G:G - 3</c> into three cells after the pair was taken) makes
+    /// the program index its <c>kar_p</c> array outside its bounds (heap corruption: <c>double free or corruption</c>, SIGABRT; valgrind: invalid read / write).
+    /// </summary>
+    /// <exception cref="NotSupportedException">A score outside the extreme pair.</exception>
+    internal static void CheckNucleotideRange(int[,] table, int low, int high)
+    {
+        for (int i = 1; i <= 4; i++)
+        {
+            for (int j = 1; j < 4; j++)
+            {
+                if (table[i, j] < low || table[i, j] > high)
+                    throw new NotSupportedException("A matrix score outside the extreme pair of the matrix: the program writes outside its Karlin array (heap corruption, SIGABRT; refused).");
+            }
+        }
+    }
+
     private static int Gcd(int a, int b)
     {
         if (b < 0)
@@ -75,10 +118,15 @@ internal static class FastaUngappedKarlin
         return a;
     }
 
-    // karlin.c karlin_k, statement by statement
-    private static bool KarlinK(int low, int high, double[] pr, out Block block)
+    /// <summary>karlin.c <c>karlin</c> (no K): lambda and H of a score distribution; false = the program returns 0 (non-negative expected score, or no root).</summary>
+    internal static bool Karlin(int low, int high, double[] pr, out double lambda, out double h)
+        => LambdaAndH(low, high, pr, out lambda, out h, out _, out _);
+
+    // the part that karlin.c karlin() and karlin_k() share: lambda by bisection, then H = lambda * sum(pr * i * exp(...)); beta stays what the last bisection step set (the program reuses it)
+    private static bool LambdaAndH(int low, int high, double[] pr, out double lambda, out double h, out double beta, out double av)
     {
-        block = default;
+        lambda = h = av = 0;
+        beta = 0;
         int range = high - low;
         double sum = 0;
         for (int i = low; i <= high; i++)
@@ -86,7 +134,7 @@ internal static class FastaUngappedKarlin
         if (sum >= 0.0)
             return false;
 
-        double up = 0.5, beta, ftemp;
+        double up = 0.5, ftemp;
         do
         {
             up *= 2.0;
@@ -101,7 +149,7 @@ internal static class FastaUngappedKarlin
         }
         while (sum < 1.0);
 
-        double lambda = 0.0;
+        lambda = 0.0;
         int nit = 0;
         bool done = false;
         while (nit++ < MaxIterations)
@@ -133,17 +181,31 @@ internal static class FastaUngappedKarlin
         }
 
         if (!done && lambda <= 1e-10)
+        {
+            lambda = -1.0;
             return false;
+        }
 
         ftemp = Math.Exp(lambda * (low - 1));
-        double av = 0.0;
+        av = 0.0;
         for (int i = low; i <= high; i++)
         {
             ftemp *= beta;
             av += pr[i - low] * i * ftemp;
         }
 
-        double h = lambda * av;
+        h = lambda * av;
+        return true;
+    }
+
+    // karlin.c karlin_k, statement by statement
+    private static bool KarlinK(int low, int high, double[] pr, out Block block)
+    {
+        block = default;
+        int range = high - low;
+        if (!LambdaAndH(low, high, pr, out double lambda, out double h, out double beta, out double av))
+            return false;
+        double sum, ftemp;
 
         // parameter K
         double bigSum = 0;

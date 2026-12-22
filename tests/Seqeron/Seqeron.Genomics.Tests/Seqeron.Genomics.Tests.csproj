@@ -234,6 +234,8 @@
     <!-- B09 WP114 (R15-14a): the PRSS procedure of FASTA 36.3.8i (ssearch36 -T 1 under libfaketime with a fractional frozen second); scripts/alignment/generate_prss_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_options_oracle.jsonl.gz" />
+    <!-- B09 WP114e2 (R15-14d2, R15-14d3): the PRSS procedure for nucleotides (ssearch36 -n) and -z 6 / 10 .. 30 / -z A,B / -z < 0 under libfaketime; scripts/alignment/generate_prss_oracle_dna.py. -->
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_dna_oracle.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Nexus.Nexus 1.88 on generated NEXUS texts; scripts/alignment/generate_nexus_reader_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\nexus_reader_oracle.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Align.stockholm 1.88 reader and writer with alignment.operations; scripts/alignment/generate_stockholm_operations_oracle.py. -->

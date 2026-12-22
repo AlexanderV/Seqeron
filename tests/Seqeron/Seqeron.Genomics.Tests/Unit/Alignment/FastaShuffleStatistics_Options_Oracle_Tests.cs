@@ -193,8 +193,8 @@ public class FastaShuffleStatistics_Options_Oracle_Tests
     [Test]
     public void Run_RefusesWhatItDoesNotPort()
     {
-        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", new FastaShuffleStatistics.Options { ZFlag = 6 }));
-        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", new FastaShuffleStatistics.Options { ZFlag = 11 }));
+        // WP114e2: -z 6 and -z 11 .. 26 are ported; -z above 20 with -k 1 reads behind an array in the program (valgrind) and is refused
+        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", new FastaShuffleStatistics.Options { ZFlag = 21, Shuffles = 1 }));
         Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", new FastaShuffleStatistics.Options { Matrix = SubstitutionMatrix.Get("BLOSUM62"), ZFlag = 3 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => FastaShuffleStatistics.Run("MKV", "MKV", new FastaShuffleStatistics.Options { Window = -1 }));
     }

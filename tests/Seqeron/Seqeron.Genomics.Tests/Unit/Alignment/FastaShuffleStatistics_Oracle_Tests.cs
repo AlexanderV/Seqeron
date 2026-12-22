@@ -146,7 +146,8 @@ public class FastaShuffleStatistics_Oracle_Tests
     [Test]
     public void Run_RefusesWhatItDoesNotPort()
     {
-        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", new FastaShuffleStatistics.Options { ZFlag = 6 }));
+        // -z 6 is ported since WP114e2; -z above 20 with -k 1 reads behind an array in the program (valgrind) and is refused
+        Assert.Throws<NotSupportedException>(() => FastaShuffleStatistics.Run("MKVLAAGIVGLL", "MKVLAAGIVGLLL", new FastaShuffleStatistics.Options { ZFlag = 22, Shuffles = 1 }));
         Assert.Throws<ArgumentException>(() => FastaShuffleStatistics.Run("", "MKV"));
     }
 }

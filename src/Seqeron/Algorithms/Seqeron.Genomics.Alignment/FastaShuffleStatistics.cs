@@ -20,7 +20,7 @@ namespace Seqeron.Genomics.Alignment;
 /// ungapped Karlin parameters of the matrix, <c>calc_thresh</c>), the Altschul/Gish parameters (<c>proc_hist_a</c>, measured table, see <c>FastaAltschulGishTable</c>), every <c>-k</c> (fewer than 10 scores use the Altschul/Gish branch;
 /// beyond 1000 shuffles the saved order of the result buffers follows the buffer ring), <c>-z 0 .. 5</c> and the window shuffle <c>-v</c>.
 /// </remarks>
-public static class FastaShuffleStatistics
+public static partial class FastaShuffleStatistics
 {
     /// <summary><c>MAX_RSTATS</c>: the default number of shuffles.</summary>
     public const int DefaultShuffles = 500;
@@ -28,7 +28,6 @@ public static class FastaShuffleStatistics
     private const int LengthCutoff = 10;      // scaleswn.c LENGTH_CUTOFF
     private const int BufferRing = 4;         // buffers of the worker ring (max_work_buf of one worker thread)
     private const int ScanPops = 2;           // get_rbuf() calls of the library scan before the shuffles: position of the ring pointer
-    private const int BufferCapacity = 1875;  // max_buf2_res of a protein search with one worker (max_chain_seqs)
     private const double EulerG = 0.57721566490153286060;
     private const double PiSqrt6 = 1.28254983016186409554;
     private const double Tiny = 1.0e-6;       // scaleswn.c TINY
@@ -46,6 +45,12 @@ public static class FastaShuffleStatistics
 
         /// <summary><c>proc_hist_a</c>: the precomputed Altschul/Gish parameters of the matrix and gap pair.</summary>
         AltschulGish,
+
+        /// <summary><c>proc_hist_ml2</c> (<c>-z 6</c>): maximum likelihood with the composition of the library sequence (a0, a1, a2, b1).</summary>
+        MaximumLikelihoodComposition,
+
+        /// <summary><c>-z</c> below 0: the program computes no statistics (no shuffles; the score line has the score only).</summary>
+        NoStatistics,
     }
 
     /// <summary>The options of the program that the port covers.</summary>
@@ -63,8 +68,16 @@ public static class FastaShuffleStatistics
         /// <summary><c>-k</c>: the number of shuffles (default 500; fewer than 10 scores take the Altschul/Gish branch).</summary>
         public int Shuffles { get; init; } = DefaultShuffles;
 
-        /// <summary><c>-z</c>: 0 unscaled, 1 regression (default), 2 maximum likelihood, 3 Altschul/Gish, 4 regression with outlier removal, 5 regression with scaled variance.</summary>
+        /// <summary>
+        /// <c>-z</c>: 0 unscaled, 1 regression (default), 2 maximum likelihood, 3 Altschul/Gish, 4 regression with outlier removal, 5 regression with scaled variance, 6 maximum likelihood with the sequence composition (MLE-2).
+        /// 10 .. 19 shuffle the library sequence once more inside the library scan before the <c>k + 1</c> shuffles (the worker generator is advanced), then use the statistics of <c>z - 10</c>; 20 and above use, after the shuffles
+        /// without the extra scan shuffle, the statistics of the second flag (<see cref="ZFlag2"/>, default <c>z % 10</c>; 3 gives maximum likelihood), 21 .. 29 those of <c>z - 20</c> without trimming. 7 .. 9 are the unscaled statistics as
+        /// the program's dispatcher treats them. Below 0 the program computes no statistics.
+        /// </summary>
         public int ZFlag { get; init; } = 1;
+
+        /// <summary><c>-z A,B</c> (or <c>-z "A B"</c>): the second flag B, the statistics of the shuffled scores for A = 20 and A &gt;= 30; outside 1 .. 6 the program takes 2. Null: <c>A % 10</c>.</summary>
+        public int? ZFlag2 { get; init; }
 
         /// <summary><c>-v</c>: the local shuffle window (0 = whole-sequence shuffle).</summary>
         public int Window { get; init; }
@@ -82,16 +95,39 @@ public static class FastaShuffleStatistics
     /// <param name="EValue">E-value for one library sequence (<c>E(1)</c>).</param>
     /// <param name="Branch">The branch.</param>
     /// <param name="StatisticsText">The printed statistics text without the <c>Statistics: </c> prefix; null = the maximum-likelihood text.</param>
+    /// <param name="Composition">The <c>comp</c> of the score line (<c>-z 6</c>: 1 / lambda of the composition); null when the program does not print it.</param>
+    /// <param name="Entropy">The <c>H</c> of the score line (<c>-z 6</c>).</param>
+    /// <param name="ReverseStrand">The score of the reverse complement of the query (<c>rev-comp s-w opt</c>), nucleotide searches only.</param>
+    /// <param name="SecondStatistics"><c>-z</c> above 30: the program prints the line <c>Statistics E2:</c> (empty) and the column <c>E2()</c> (always 1 for one library sequence, as measured).</param>
     public sealed record Estimate(int Score, int QueryLength, int LibraryLength, int Shuffles, double Lambda, double K, double ZScore, double BitScore, double EValue,
-        StatisticsBranch Branch = StatisticsBranch.MaximumLikelihood, string? StatisticsText = null)
+        StatisticsBranch Branch = StatisticsBranch.MaximumLikelihood, string? StatisticsText = null, double? Composition = null, double? Entropy = null, bool ReverseStrand = false, bool SecondStatistics = false)
     {
         /// <summary>The line the program prints: <c>Statistics: (shuffled [500]) MLE statistics: Lambda= 0.2493;  K=0.2892</c> (other branches: <c>Unscaled statistics: mu= ..  var=..; Lambda= ..</c>, <c>Altschul/Gish params: n0: .. Lambda: .. K: .. H: ..</c>).</summary>
-        public string StatisticsLine => "Statistics: " + (StatisticsText ?? "(shuffled [" + Shuffles.ToString(CultureInfo.InvariantCulture) + "]) MLE statistics: Lambda= "
-            + CFormatF(Lambda, 4).PadLeft(6) + ";  K=" + CFormatG(K, 4).PadLeft(6));
+        public string StatisticsLine
+        {
+            get
+            {
+                if (Branch == StatisticsBranch.NoStatistics)
+                    return string.Empty;
+                string text = StatisticsText ?? "(shuffled [" + Shuffles.ToString(CultureInfo.InvariantCulture) + "]) MLE statistics: Lambda= " + CFormatF(Lambda, 4).PadLeft(6) + ";  K=" + CFormatG(K, 4).PadLeft(6);
+                return "Statistics: " + text + (SecondStatistics ? "\n Statistics E2: " : string.Empty);
+            }
+        }
 
         /// <summary>The line the program prints under the library sequence: <c> s-w opt: 115  Z-score: 229.6  bits: 43.2 E(1): 5.6e-11</c>.</summary>
-        public string ScoreLine => " s-w opt: " + Score.ToString(CultureInfo.InvariantCulture).PadLeft(3) + "  Z-score: " + CFormatF(ZScore, 1).PadLeft(4)
-            + "  bits: " + CFormatF(BitScore, 1) + " E(1): " + CFormatG(EValue, 2).PadLeft(4);
+        public string ScoreLine
+        {
+            get
+            {
+                string line = (ReverseStrand ? "rev-comp s-w opt: " : " s-w opt: ") + Score.ToString(CultureInfo.InvariantCulture).PadLeft(3);
+                if (Composition is { } comp)
+                    line += " comp: " + CFormatF(comp, 5) + " H: " + CFormatF(Entropy ?? -1.0, 5);
+                if (Branch == StatisticsBranch.NoStatistics)
+                    return line;
+                line += "  Z-score: " + CFormatF(ZScore, 1).PadLeft(4) + "  bits: " + CFormatF(BitScore, 1) + " E(1): " + CFormatG(EValue, 2).PadLeft(4);
+                return SecondStatistics ? line + " E2():    1" : line;
+            }
+        }
     }
 
     /// <summary>The seed of <c>my_srand</c> for a clock reading: <c>tv_usec % 65535</c>, made odd.</summary>
@@ -125,7 +161,8 @@ public static class FastaShuffleStatistics
     /// <param name="options">Matrix, gap costs, <c>-k</c>, <c>-z</c>, <c>-v</c>.</param>
     /// <param name="workerSeed">Seed of the worker generator (<see cref="SeedFromMicroseconds"/>).</param>
     /// <param name="mainSeed">Seed of the main generator.</param>
-    /// <exception cref="NotSupportedException">The program takes a path that is not ported (<c>-z 6</c>, <c>-z</c> above 5) or runs into undefined behaviour (a gap pair without Altschul/Gish parameters): refused, never approximated.</exception>
+    /// <exception cref="NotSupportedException">The program takes a path that is not ported (<c>-z</c> above 26) or runs into undefined behaviour (a gap pair without Altschul/Gish parameters, <c>-z 6</c> where the Karlin lambda of the
+    /// composition is undefined and the program never ends): refused, never approximated.</exception>
     public static Estimate Run(string query, string library, Options options, int workerSeed = 1, int mainSeed = 1)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -133,50 +170,160 @@ public static class FastaShuffleStatistics
         ArgumentNullException.ThrowIfNull(options);
         if (query.Length == 0 || library.Length == 0)
             throw new ArgumentException("Both sequences must be non-empty.");
-        if (options.Shuffles < 1)
-            throw new ArgumentOutOfRangeException(nameof(options), "At least one shuffle (-k).");
-        if (options.Window < 0)
-            throw new ArgumentOutOfRangeException(nameof(options), "The shuffle window (-v) is not negative.");
-        if (options.ZFlag is < 0 or > 5)
-            throw new NotSupportedException("-z 6 (MLE with composition) and the shuffled-library statistics -z 11 .. 26 are not ported (row R15-14d3 of B09.md, sub-WP WP114e3).");
-        if (workerSeed < 1 || mainSeed < 1)
-            throw new ArgumentOutOfRangeException(nameof(workerSeed), "Seeds are positive.");
+        ValidateCommon(options.Shuffles, options.Window, workerSeed, mainSeed);
         var matrix = options.Matrix ?? FastaBuiltInMatrices.Get("BL50");
         if (options.GapOpen < 0 || options.GapExtend < 0)
             throw new ArgumentOutOfRangeException(nameof(options), "Gap costs are positive numbers (-f 10 -g 2 is gapOpen 10, gapExtend 2).");
         query = query.ToUpperInvariant();
         library = library.ToUpperInvariant();
-        var table = ScoreTable(matrix);
         int[] q = Encode(query, matrix), lib = Encode(library, matrix);
-        int score = SmithWaterman(q, lib, table, options.GapOpen, options.GapExtend);
-        int k = options.Shuffles;
-
-        // process_hist: fewer than 10 scores, and -z 3, use the Altschul/Gish parameters (-z 3 does not shuffle at all)
-        if (options.ZFlag == 3 || k < 10)
-            return Finish(AltschulGish(matrix, options, query.Length), score, query.Length, library.Length, k);
-
-        int[] kept = KeptScores(q, lib, table, options, workerSeed, mainSeed);
-        var stat = ProcessHist(kept, query.Length, library.Length, matrix, options);
-        return Finish(stat, score, query.Length, library.Length, k);
+        var setup = new Setup
+        {
+            Queries = [q],
+            ReverseFrames = [false],
+            Table = ScoreTable(matrix),
+            GapOpen = options.GapOpen,
+            GapExtend = options.GapExtend,
+            BufferCapacity = 1875,
+            LFact = 0.7,
+            AltschulGish = n0 => ProteinAltschulGish(matrix, options, n0),
+            UngappedKarlin = () => FastaUngappedKarlin.TryCompute(matrix, out var kar) ? kar : throw new NotSupportedException($"The ungapped Karlin-Altschul parameters of {matrix.Name} cannot be computed."),
+            Composition = (frame, library2) => ProteinComposition(matrix, q, library2),
+        };
+        return Execute(setup, lib, options.Shuffles, options.ZFlag, options.ZFlag2, options.Window, workerSeed, mainSeed)[0];
     }
 
-    // buf_shuf_seq / buf_shuf_work / save_shuf: the k + 1 shuffled scores in the order the main thread saves the result buffers, the reservoir keeps k of them
-    private static int[] KeptScores(int[] q, int[] lib, int[,] table, Options options, int workerSeed, int mainSeed)
+    private static void ValidateCommon(int shuffles, int window, int workerSeed, int mainSeed)
     {
-        int shuffles = options.Shuffles;
+        if (shuffles < 1)
+            throw new ArgumentOutOfRangeException(nameof(shuffles), "At least one shuffle (-k).");
+        if (window < 0)
+            throw new ArgumentOutOfRangeException(nameof(window), "The shuffle window (-v) is not negative.");
+        if (workerSeed < 1 || mainSeed < 1)
+            throw new ArgumentOutOfRangeException(nameof(workerSeed), "Seeds are positive.");
+    }
+
+    /// <summary>What differs between a protein and a nucleotide search in the procedure.</summary>
+    internal sealed class Setup
+    {
+        /// <summary>The query of every frame (protein: one; nucleotide: forward and / or reverse complement), residue codes.</summary>
+        public required int[][] Queries { get; init; }
+
+        /// <summary>True for the frames of the reverse complement.</summary>
+        public required bool[] ReverseFrames { get; init; }
+
+        /// <summary>The scores indexed [query code, library code].</summary>
+        public required int[,] Table { get; init; }
+
+        /// <summary>
+        /// The table of the 16-bit kernel when it differs from <see cref="Table"/>: a query residue of code 0 (the reverse complement of an <c>X</c>: the program's complement table has no entry for it) scores
+        /// 0 against everything in the 8-bit kernel (the table of the byte profile wraps -BIGNUM to the bias) and acts as a barrier in the 16-bit kernel (the profile word wraps to -25856). Null: no such residue.
+        /// </summary>
+        public int[,]? WordTable { get; init; }
+
+        /// <summary>The 8-bit kernel hands over to the 16-bit one when its score reaches this value (<c>255 - bias</c>).</summary>
+        public int ByteLimit { get; init; } = int.MaxValue;
+
+        /// <summary>Gap open and extension (positive).</summary>
+        public required int GapOpen { get; init; }
+
+        /// <summary>Gap extension (positive).</summary>
+        public required int GapExtend { get; init; }
+
+        /// <summary><c>max_chain_seqs</c> of the search: the number of library entries of one buffer per frame (1875 protein, 625 nucleotide).</summary>
+        public required int BufferCapacity { get; init; }
+
+        /// <summary>The factor of the high-score threshold of <c>calc_thresh</c> (0.7 protein, 1.0 nucleotide).</summary>
+        public required double LFact { get; init; }
+
+        /// <summary>The Altschul/Gish parameters of the matrix and gap pair (<c>proc_hist_a</c>); refuses where the program has none.</summary>
+        public required Func<int, Stat> AltschulGish { get; init; }
+
+        /// <summary>The ungapped Karlin-Altschul parameters of the matrix (<c>do_karlin_a</c>).</summary>
+        public required Func<FastaUngappedKarlin.Block> UngappedKarlin { get; init; }
+
+        /// <summary><c>-z 6</c>: the composition lambda and H (<c>do_karlin</c>) of a frame and the library sequence; comp = -1 where the program's Karlin routine fails.</summary>
+        public required Func<int, int[], (double Comp, double H)> Composition { get; init; }
+    }
+
+    // the whole procedure for a prepared setup; one estimate per frame
+    internal static Estimate[] Execute(Setup s, int[] lib, int shuffles, int zflag, int? zflag2, int window, int workerSeed, int mainSeed)
+    {
+        int frames = s.Queries.Length;
+        int n0 = s.Queries[0].Length, n1 = lib.Length;
+        var scores = new int[frames];
+        var kernel = new Kernel(s);
+        for (int f = 0; f < frames; f++)
+            scores[f] = kernel.Score(s.Queries[f], lib, null, null);
+
+        // -z below 0: no statistics (zsflag < 0), no shuffles
+        if (zflag < 0)
+        {
+            var none = new Estimate[frames];
+            for (int f = 0; f < frames; f++)
+                none[f] = new Estimate(scores[f], n0, n1, 0, 0.0, 0.0, 0.0, 0.0, 0.0, StatisticsBranch.NoStatistics, string.Empty, ReverseStrand: s.ReverseFrames[f]);
+            return none;
+        }
+
+        int flag = StatisticsFlag(zflag, zflag2);
+
+        // -z above 20 with -k not above the number of frames (one for protein and -3 / -i / -U, two for both strands): the program reads the best-score array behind its end (valgrind: invalid read of size 4, and the run
+        // ends with a segmentation fault; measured: all 15 rows with k = 1, the six two-frame rows with k = 2 crash, the one-frame rows with k = 2 and every row with k = 3 do not)
+        if (zflag > 20 && shuffles <= frames)
+            throw new NotSupportedException("-z above 20 with -k not above the number of strands compared: the program reads the best-score array behind its end (invalid read, segmentation fault under valgrind; refused).");
+
+        Stat stat;
+        // process_hist: fewer than 10 scores, and -z 3 / 13 / 23, use the Altschul/Gish parameters (-z 3 does not shuffle at all). The scan of the library also computes them for its single score (nstats = 1); where the table has no entry
+        // the program prints 0.000 / 0.000 / 0.000 there and goes on with uninitialised values (valgrind: log() of an uninitialised value), which do not reach the printed result unless it uses the parameters itself
+        if (flag == 3 || shuffles < 10)
+            stat = s.AltschulGish(n0);
+        else
+            stat = ProcessHist(KeptEntries(s, lib, shuffles, zflag, flag, window, workerSeed, mainSeed, kernel), n0, n1, flag, window, s);
+
+        var result = new Estimate[frames];
+        for (int f = 0; f < frames; f++)
+        {
+            (double Comp, double H)? ch = zflag % 10 == 6 ? s.Composition(f, lib) : null;
+            result[f] = Finish(stat, scores[f], n0, n1, shuffles, ch, s.ReverseFrames[f], zflag > 30);
+        }
+
+        return result;
+    }
+
+    // process_hist for the final statistics: the flag of the shuffled scores is z + 10 (z < 10) or z - 10 (z > 20); a flag of 20 and above uses the second flag of the program (-z A,B; default A % 10, 3 is replaced by 2), a flag
+    // of 10 .. 19 the flag minus 10
+    private static int StatisticsFlag(int zflag, int? zflag2)
+    {
+        int shuffled = zflag;
+        if (zflag < 10)
+            shuffled = zflag + 10;
+        else if (zflag > 20)
+            shuffled = zflag - 10;
+        if (shuffled < 20)
+            return shuffled - 10;
+        int second = zflag % 10;
+        if (zflag2 is { } b)
+            second = b is < 1 or > 6 ? 2 : b;
+        return second == 3 ? 2 : second;
+    }
+
+    // buf_shuf_seq / buf_shuf_work / save_shuf: the k + 1 shuffles, one entry per frame each, scored and saved in the order of the result buffers; the reservoir keeps k of them
+    private static Entry[] KeptEntries(Setup s, int[] lib, int shuffles, int zflag, int flag, int window, int workerSeed, int mainSeed, Kernel kernel)
+    {
+        int frames = s.Queries.Length;
         int total = shuffles + 1;
         var worker = new ParkMiller(workerSeed);
-        var raw = new int[total];
         int[] shuffled = new int[lib.Length];
-        var prev = new int[q.Length + 1];
-        var gapCol = new int[q.Length + 1];
+        var prev = new int[s.Queries[0].Length + 1];
+        var gapCol = new int[s.Queries[0].Length + 1];
         bool even = false;
-        for (int s = 0; s < total; s++)
+
+        void Shuffle()
         {
             lib.CopyTo(shuffled, 0);
-            if (options.Window > 0)
+            if (window > 0)
             {
-                WindowShuffle(shuffled, options.Window, worker, ref even);
+                WindowShuffle(shuffled, window, worker, ref even);
             }
             else
             {
@@ -186,41 +333,79 @@ public static class FastaShuffleStatistics
                     (shuffled[j], shuffled[i - 1]) = (shuffled[i - 1], shuffled[j]);
                 }
             }
-
-            raw[s] = SmithWaterman(q, shuffled, table, options.GapOpen, options.GapExtend, prev, gapCol);
         }
 
-        // save_shuf: the first k scores fill rstats[], every further one replaces rstats[nrand_main(++kstats)] when that index is below k
-        var kept = new int[shuffles];
+        // -z 10 .. 19: the library scan shuffles every library entry (one per frame) with the worker generator before the shuffles of buf_shuf_seq
+        if (zflag is >= 10 and < 20)
+        {
+            for (int f = 0; f < frames; f++)
+                Shuffle();
+        }
+
+        var raw = new int[total * frames];
+        for (int sIdx = 0; sIdx < total; sIdx++)
+        {
+            for (int f = 0; f < frames; f++)
+            {
+                Shuffle();
+                raw[sIdx * frames + f] = kernel.Score(s.Queries[f], shuffled, prev, gapCol);
+            }
+        }
+
+        // the composition of the shuffles is the library's: the stats of an entry carry the comp / H of its last frame
+        (double Comp, double H) ch = zflag % 10 == 6 ? s.Composition(frames - 1, lib) : (-1.0, -1.0);
+
+        // save_shuf: the first k best scores fill rstats[], every further one replaces rstats[nrand_main(++kstats)] when that index is below k; the best score of a shuffle is the maximum over its frames
+        // inside one result buffer (a shuffle whose frames fall into two buffers is counted by the frame of the second one)
+        var kept = new Entry[shuffles];
         var main = new ParkMiller(mainSeed);
         int kstats = 0;
         int position = 0;
-        foreach (int shuffleIndex in BufferOrder(total, Math.Min(BufferCapacity, shuffles / 2)))
+        foreach (var (start, count) in BufferRanges(total * frames, Math.Min(s.BufferCapacity * frames, shuffles / 2)))
         {
-            int sc = raw[shuffleIndex];
-            if (position < shuffles)
+            int best = int.MinValue;
+            for (int e = start; e < start + count; e++)
             {
-                kept[position] = sc;
-                kstats = position;
-            }
-            else
-            {
-                int j = main.Next(++kstats);
-                if (j < shuffles)
-                    kept[j] = sc;
-            }
+                if (raw[e] > best)
+                    best = raw[e];
+                if (e % frames != frames - 1)
+                    continue;
+                var entry = new Entry { Score = best, N1 = lib.Length, Comp = ch.Comp, H = ch.H };
+                if (position < shuffles)
+                {
+                    kept[position] = entry;
+                    kstats = position;
+                }
+                else
+                {
+                    int j = main.Next(++kstats);
+                    if (j < shuffles)
+                        kept[j] = entry;
+                }
 
-            position++;
+                position++;
+                best = int.MinValue;
+            }
         }
 
         return kept;
     }
 
     /// <summary>
-    /// The order in which the main thread saves the shuffled scores: the shuffles are sent in buffers of <paramref name="batch"/> entries through a ring of <see cref="BufferRing"/> buffers (<c>get_rbuf</c> / <c>put_rbuf</c>); a buffer
+    /// The order in which the main thread saves the entries of the shuffles: they are sent in buffers of <paramref name="batch"/> entries through a ring of <see cref="BufferRing"/> buffers (<c>get_rbuf</c> / <c>put_rbuf</c>); a buffer
     /// that comes round again is saved when it is taken, the last buffers are saved in ring-slot order after <c>wait_rbuf</c>.
     /// </summary>
     internal static IEnumerable<int> BufferOrder(int total, int batch)
+    {
+        foreach (var (start, count) in BufferRanges(total, batch))
+        {
+            for (int i = 0; i < count; i++)
+                yield return start + i;
+        }
+    }
+
+    // the result buffers in the order they are saved: (first entry, number of entries)
+    internal static IEnumerable<(int Start, int Count)> BufferRanges(int total, int batch)
     {
         if (batch < 1)
             batch = 1;
@@ -231,17 +416,11 @@ public static class FastaShuffleStatistics
             starts.Add((total, 0));   // the buffer that was taken after the last full one is put back empty
         int count = starts.Count;
         for (int b = 0; b + BufferRing < count; b++)
-        {
-            for (int i = 0; i < starts[b].Count; i++)
-                yield return starts[b].Start + i;
-        }
+            yield return starts[b];
 
         var rest = Enumerable.Range(Math.Max(0, count - BufferRing), Math.Min(count, BufferRing)).OrderBy(b => (ScanPops + b) % BufferRing).ToList();
         foreach (int b in rest)
-        {
-            for (int i = 0; i < starts[b].Count; i++)
-                yield return starts[b].Start + i;
-        }
+            yield return starts[b];
     }
 
     // wshuffle: windows of wsiz residues, the direction alternates from call to call (the static ieven of the program, 0 at the start)
@@ -276,33 +455,61 @@ public static class FastaShuffleStatistics
 
     // ---- scaleswn.c: the statistics of the shuffled scores -------------------------------------------------------------------------------------------------------------
 
-    private sealed class Stat
+    internal sealed class Stat
     {
         public StatisticsBranch Branch;
         public string Text = string.Empty;
         public double Lambda, K, H;            // proc_hist_ml, proc_hist_a
         public double ANo, ANof;               // proc_hist_a: n0, log(K n0) / H
         public double Mu, MeanVar, MeanVarSqrt;  // proc_hist_n
+        public double A0, A1, A2, B1, AveComp;   // proc_hist_ml2
     }
 
     private static string ShuffledLabel(int nstats, int window)
         => window > 0 ? $"(shuffled [{nstats.ToString(CultureInfo.InvariantCulture)}], win: {window.ToString(CultureInfo.InvariantCulture)})" : $"(shuffled [{nstats.ToString(CultureInfo.InvariantCulture)}])";
 
-    // process_hist for shuffled scores (do_trim = 0): nstats >= 10 here
-    private static Stat ProcessHist(int[] kept, int n0, int n1, SubstitutionMatrix matrix, Options options)
+    // the conversion of a double to int by the x86 instruction of the program: NaN and values outside the range give the "integer indefinite" value
+    internal static int CInt(double value) => double.IsNaN(value) || value >= 2147483648.0 || value <= -2147483649.0 ? int.MinValue : (int)value;
+
+    // dropgsw2.c: the library scan scores with the 8-bit kernel first and redoes the comparison with the 16-bit kernel when the byte score reaches 255 - bias; after 500 byte runs of which more than a third had to be redone the
+    // worker uses the 16-bit kernel only. The two kernels agree unless the query holds a residue of code 0 (see Setup.WordTable).
+    private sealed class Kernel(Setup setup)
+    {
+        private int done8, done16;
+        private bool try8 = true;
+
+        public int Score(int[] q, int[] lib, int[]? hBuffer, int[]? fBuffer)
+        {
+            if (setup.WordTable is null)
+                return SmithWaterman(q, lib, setup.Table, setup.GapOpen, setup.GapExtend, hBuffer, fBuffer);
+            if (!try8)
+                return SmithWaterman(q, lib, setup.WordTable, setup.GapOpen, setup.GapExtend, hBuffer, fBuffer);
+            int score = SmithWaterman(q, lib, setup.Table, setup.GapOpen, setup.GapExtend, hBuffer, fBuffer);
+            done8++;
+            if (score < setup.ByteLimit)
+                return score;
+            score = SmithWaterman(q, lib, setup.WordTable, setup.GapOpen, setup.GapExtend, hBuffer, fBuffer);
+            done16++;
+            if (done8 > 500 && 3 * done16 > done8)
+                try8 = false;
+            return score;
+        }
+    }
+
+    // process_hist for shuffled scores (do_trim = 0): nstats >= 10 here; statFlag is the dispatch flag of the program (0 unscaled .. 6 MLE-2; 7 .. 9 fall into the unscaled branch)
+    private static Stat ProcessHist(Entry[] kept, int n0, int n1, int statFlag, int window, Setup s)
     {
         // process_hist converts -z 1/4/5 to the MLE statistics for a query of at most LENGTH_CUTOFF residues only before the shuffle offset
         // (zsflag 11/14/15) is removed, so it does not apply to shuffled scores (measured: query of 10 residues, -z 1, unscaled statistics)
-        int zsflag = options.ZFlag;
-        string label = ShuffledLabel(kept.Length, options.Window);
-        var entries = kept.Select(s => new Entry { Score = s, N1 = n1 }).ToArray();
-        return zsflag switch
+        string label = ShuffledLabel(kept.Length, window);
+        return statFlag switch
         {
-            2 => ProcHistMl(entries, n0, label, matrix, options),
-            1 or 5 => ProcHistR(entries, n0, label, matrix, options),
-            4 => ProcHistRi(entries, n0, label, matrix, options),
-            0 => ProcHistN(entries, n0, label, matrix, options),
-            _ => AltschulGish(matrix, options, n0),
+            2 => ProcHistMl(kept, n0, label, s),
+            1 or 5 => ProcHistR(kept, n0, label, s),
+            4 => ProcHistRi(kept, n0, label, s),
+            3 => s.AltschulGish(n0),
+            6 => ProcHistMl2(kept, n0, label, s),
+            _ => ProcHistN(kept, n0, label, s),
         };
     }
 
@@ -310,11 +517,14 @@ public static class FastaShuffleStatistics
     {
         public int Score;
         public int N1;
+        public double Comp;
+        public double H;
     }
 
     // proc_hist_r with do_trim = 0, one library length: the score range test, then the length regression cannot be fitted (fewer than 5 length bins) and falls back to proc_hist_ml
-    private static Stat ProcHistR(Entry[] e, int n0, string label, SubstitutionMatrix matrix, Options options)
+    private static Stat ProcHistR(Entry[] e, int n0, string label, Setup s)
     {
+        _ = s.UngappedKarlin();   // proc_hist_r calls calc_thresh (lambda and K of the matrix) before anything else; where they are undefined the program reads uninitialised values
         int max = -1, min = 10000;
         foreach (var x in e)
         {
@@ -329,17 +539,21 @@ public static class FastaShuffleStatistics
         }
 
         if (max - min < 10)
-            return ProcHistN(e, n0, label, matrix, options);
-        return ProcHistMl(e, n0, label, matrix, options);
+            return ProcHistN(e, n0, label, s);
+        return ProcHistMl(e, n0, label, s);
     }
 
     // proc_hist_ri with do_trim = 0: no iteration, the single-length regression fails, proc_hist_ml
-    private static Stat ProcHistRi(Entry[] e, int n0, string label, SubstitutionMatrix matrix, Options options) => ProcHistMl(e, n0, label, matrix, options);
+    private static Stat ProcHistRi(Entry[] e, int n0, string label, Setup s)
+    {
+        _ = s.UngappedKarlin();   // proc_hist_ri calls calc_thresh first, too
+        return ProcHistMl(e, n0, label, s);
+    }
 
-    private static Stat ProcHistMl(Entry[] e, int n0, string label, SubstitutionMatrix matrix, Options options)
+    private static Stat ProcHistMl(Entry[] e, int n0, string label, Setup s)
     {
         if (!MleCen(e, e.Length, n0, 0.0, out double lambda, out double k))
-            return ProcHistN(e, n0, label, matrix, options);
+            return ProcHistN(e, n0, label, s);
         return new Stat
         {
             Branch = StatisticsBranch.MaximumLikelihood,
@@ -350,37 +564,38 @@ public static class FastaShuffleStatistics
         };
     }
 
-    // proc_hist_a
-    private static Stat AltschulGish(SubstitutionMatrix matrix, Options options, int n0)
+    // proc_hist_a for a protein matrix
+    private static Stat ProteinAltschulGish(SubstitutionMatrix matrix, Options options, int n0)
     {
         if (!FastaBuiltInMatrices.Names.Contains(matrix.Name, StringComparer.OrdinalIgnoreCase))
             throw new NotSupportedException($"The Altschul/Gish parameters were measured for the built-in matrices only (not for '{matrix.Name}').");
         if (!FastaAltschulGishTable.TryGet(matrix.Name, options.GapOpen, options.GapExtend, out var p))
             throw new NotSupportedException($"No Altschul/Gish parameters for {matrix.Name} with gap costs -f {options.GapOpen} -g {options.GapExtend}: the program prints 0.000 / 0.000 / 0.000 and scores with uninitialised memory (undefined behaviour, refused).");
-        return new Stat
-        {
-            Branch = StatisticsBranch.AltschulGish,
-            Lambda = p.Lambda,
-            K = p.K,
-            H = p.H,
-            ANo = n0,
-            ANof = Math.Log(p.K * n0) / p.H,
-            Text = "Altschul/Gish params: n0: " + n0.ToString(CultureInfo.InvariantCulture) + " Lambda: " + CFormatF(p.Lambda, 3).PadLeft(5) + " K: " + CFormatF(p.K, 3).PadLeft(5)
-                + " H: " + CFormatF(p.H, 3).PadLeft(5),
-        };
+        return AltschulGishStat(p.Lambda, p.K, p.H, n0);
     }
 
-    // calc_thresh for a protein search and one library length: the high-score threshold of the unscaled statistics and the z-trim limit (shuffled scores: every comparison counts, so tot_scores / (nstats s_cnt) = 1 / k)
-    private static (int MaxHighScore, double ZsTrim) CalcThresh(int nstats, int n0, double aveN1, SubstitutionMatrix matrix)
+    internal static Stat AltschulGishStat(double lambda, double k, double h, int n0) => new()
     {
-        if (!FastaUngappedKarlin.TryCompute(matrix, out var kar))
-            throw new NotSupportedException($"The ungapped Karlin-Altschul parameters of {matrix.Name} cannot be computed.");
+        Branch = StatisticsBranch.AltschulGish,
+        Lambda = lambda,
+        K = k,
+        H = h,
+        ANo = n0,
+        ANof = Math.Log(k * n0) / h,
+        Text = "Altschul/Gish params: n0: " + n0.ToString(CultureInfo.InvariantCulture) + " Lambda: " + CFormatF(lambda, 3).PadLeft(5) + " K: " + CFormatF(k, 3).PadLeft(5)
+            + " H: " + CFormatF(h, 3).PadLeft(5),
+    };
+
+    // calc_thresh for one library length: the high-score threshold of the unscaled statistics and the z-trim limit (shuffled scores: every comparison counts, so tot_scores / (nstats s_cnt) = 1 / k)
+    private static (int MaxHighScore, double ZsTrim) CalcThresh(int nstats, int n0, double aveN1, Setup s)
+    {
+        var kar = s.UngappedKarlin();
         double k = kar.K;
         if (k < 1.0e-50)
             k = 0.02;
         double tmp = 0.01 / (nstats * k * n0 * aveN1);
-        tmp = -Math.Log(tmp) / (kar.Lambda * 0.7);
-        int maxHscore = (int)(tmp + 0.5);
+        tmp = -Math.Log(tmp) / (kar.Lambda * s.LFact);
+        int maxHscore = CInt(tmp + 0.5);
         // z = tot_scores / (nstats * s_cnt) with tot_scores = s_cnt = nstats + 1 (every shuffle plus the unshuffled pair is counted)
         double z = (double)(nstats + 1) / (nstats * (double)(nstats + 1));
         z = (Math.Log(z) + EulerG) / -PiSqrt6;
@@ -388,14 +603,14 @@ public static class FastaShuffleStatistics
     }
 
     // proc_hist_n with do_trim = 0
-    private static Stat ProcHistN(Entry[] e, int n0, string label, SubstitutionMatrix matrix, Options options)
+    private static Stat ProcHistN(Entry[] e, int n0, string label, Setup s)
     {
         int nstats = e.Length;
         double ave = 0;
         foreach (var x in e)
             ave += x.N1;
         ave /= nstats;
-        var (maxHscore, zsTrim) = CalcThresh(nstats, n0, ave, matrix);
+        var (maxHscore, zsTrim) = CalcThresh(nstats, n0, ave, s);
 
         double sScore = 0, s2Score = 0, mean, variance;
         int j = 0;
@@ -435,7 +650,7 @@ public static class FastaShuffleStatistics
         }
 
         if (st.MeanVar < 0.01)
-            return AltschulGish(matrix, options, n0);
+            return s.AltschulGish(n0);
 
         // the trimming loop runs although do_trim is 0 (no_trim is set only when do_trim and zstrim < 0)
         int nit = 5, nTrimmed = 0;
@@ -596,7 +811,7 @@ public static class FastaShuffleStatistics
     }
 
     // find_z of the branch, zs_to_bit, zs_to_E
-    private static Estimate Finish(Stat st, int score, int n0, int n1, int shuffles)
+    private static Estimate Finish(Stat st, int score, int n0, int n1, int shuffles, (double Comp, double H)? composition = null, bool reverse = false, bool secondStatistics = false)
     {
         double zs;
         switch (st.Branch)
@@ -626,6 +841,22 @@ public static class FastaShuffleStatistics
                 break;
             }
 
+            case StatisticsBranch.MaximumLikelihoodComposition:
+            {
+                // find_ze2: the composition of the hit, or the average one when the program's Karlin routine failed for it
+                double comp = composition is { } c && c.Comp > 0.0 ? c.Comp : st.AveComp;
+                double mp = n0, np = n1;
+                if (np < 1.0)
+                    np = 1.0;
+                if (mp < 1.0)
+                    mp = 1.0;
+                double z = (-(st.A0 + st.A1 * comp + st.A2 * comp * Math.Log(np * mp)) + score) / (st.B1 * comp);
+                z = -z + EulerG;
+                z /= -PiSqrt6;
+                zs = 50.0 + z * 10.0;
+                break;
+            }
+
             default:
             {
                 double z = (score - st.Mu) / st.MeanVarSqrt;
@@ -647,7 +878,7 @@ public static class FastaShuffleStatistics
             e = ex > .01 ? 1.0 - Math.Exp(-ex) : ex;
         }
 
-        return new Estimate(score, n0, n1, shuffles, st.Lambda, st.Branch == StatisticsBranch.UnscaledNormal ? 0.0 : st.K, zs, bit, e, st.Branch, st.Text);
+        return new Estimate(score, n0, n1, shuffles, st.Lambda, st.Branch == StatisticsBranch.UnscaledNormal ? 0.0 : st.K, zs, bit, e, st.Branch, st.Text, composition?.Comp, composition?.H, reverse, secondStatistics);
     }
 
     private static int[,] ScoreTable(SubstitutionMatrix matrix)

@@ -8,6 +8,8 @@ namespace Seqeron.Genomics.Alignment;
 /// from the printed line, refining the digits the line hides (K below 0.01, a fourth decimal) against Z-scores, bit scores and E-values of 150 random pairs per parameter triple; <c>emit_fasta_ag_table.py</c> writes
 /// <c>FastaAltschulGishTable.Data.cs</c>. A gap pair outside the measured grid answers like the nearest edge of the grid (an open penalty above 40 and an extension above 20 select the same parameters as 40 and 20). The pairs for which the
 /// program answers 0.000 / 0.000 / 0.000 and then scores with uninitialised memory (valgrind: <c>Conditional jump or move depends on uninitialised value</c>) have no parameters: <see cref="TryGet"/> returns false and the callers refuse.
+/// Since WP114e2 (row R15-14d2) the table also holds the four nucleotide classes of <c>ssearch36 -n</c> (<c>NT54</c>, <c>NT32</c>, <c>NT13</c>, <c>NTX</c>; <c>extract_fasta_nt_ag_parameters.py</c>, <c>DataNucleotide</c>): the answer of the program for the
+/// matrix class that its name and extreme scores select, including the cells where the table of the class has no entry and the program falls back to the BLOSUM62 table.
 /// </summary>
 internal static partial class FastaAltschulGishTable
 {
@@ -21,7 +23,7 @@ internal static partial class FastaAltschulGishTable
     private static readonly Lazy<Dictionary<string, Matrix>> Parsed = new(() =>
     {
         var map = new Dictionary<string, Matrix>(StringComparer.Ordinal);
-        foreach (var (name, triples, rows) in Data)
+        foreach (var (name, triples, rows) in Data.Concat(DataNucleotide))
         {
             var list = new List<Parameters>();
             foreach (string t in triples.Split(';', StringSplitOptions.RemoveEmptyEntries))
