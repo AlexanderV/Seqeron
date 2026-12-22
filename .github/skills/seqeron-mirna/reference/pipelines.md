@@ -133,5 +133,5 @@ Caveat: alpha.
 - **General RNA folding / MFE / stem-loops / pseudoknots / dot-bracket** → [`seqeron-rna-structure`](../../seqeron-rna-structure/SKILL.md).
   `MiRnaAnalyzer.CanPair` / `.IsWobblePair` here are the **miRNA** copies (distinct Method IDs).
 - **mRNA 3'UTR / ORFs / gene structure / splicing** → [`bio-annotation`](../../bio-annotation/SKILL.md).
-- **Full context++ / TargetScan tables / small-RNA-seq read support** → out of scope; supply the data
-  or use the named external tool (see the STOP rules above).
+- **PCT evidence and the ORF sequence** → caller inputs (TargetScan tables are bundled); **small-RNA-seq read support** → out of
+  scope; use the named external tool (see the STOP rules above).

@@ -15,7 +15,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `create_mirna` | `MiRnaAnalyzer.CreateMiRna` | Build a `MiRna` record: upper-case + T→U normalise, extract seed 2–8 (`seedStart=1`, `seedEnd=7`). | `create_mirna.md` |
 | `mirna_seed_sequence` | `MiRnaAnalyzer.GetSeedSequence` | Seed only (positions 2–8, upper-cased). Requires ≥ 8 nt; `""` if shorter. | `mirna_seed_sequence.md` |
-| `rna_reverse_complement` | `MiRnaAnalyzer.GetReverseComplement` | RNA reverse complement (A↔U, G↔C; T→A; unknown→N). Derives a seed's target pattern (`GAGGUAG`→`CUACCUC`). | `rna_reverse_complement.md` |
+| `rna_reverse_complement` | `MiRnaAnalyzer.GetReverseComplement` | RNA reverse complement (A↔U, G↔C; T→A; IUPAC codes complemented R↔Y, K↔M, B↔V, D↔H; S, W, N unchanged; other characters pass through). Derives a seed's target pattern (`GAGGUAG`→`CUACCUC`). | `rna_reverse_complement.md` |
 
 ## Target-site prediction (⚠ MIRNA-TARGET-001)
 
@@ -48,7 +48,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `can_pair` | `MiRnaAnalyzer.CanPair` | `true` for A-U, G-C, or G-U wobble (case-insensitive; T→U). | `can_pair.md` |
 | `is_wobble_pair` | `MiRnaAnalyzer.IsWobblePair` | `true` only for G-U / U-G (Watson-Crick → `false`). | `is_wobble_pair.md` |
 
-## Envelope — three guarded units
+## Envelope — one runtime-guarded unit (MIRNA-TARGET-001) plus documented-only MIRNA-PRECURSOR-001; MIRNA-CLEAVAGE-001 retired
 
 Authoritative: [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md).
 
@@ -65,8 +65,8 @@ Authoritative: [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LI
 - **General RNA folding / MFE / stem-loops / pseudoknots / dot-bracket** → [`seqeron-rna-structure`](../../seqeron-rna-structure/SKILL.md)
   (`RnaSecondaryStructure.*`). The `can_pair`/`is_wobble_pair` here are the **miRNA** copies.
 - **mRNA 3'UTR / ORFs / gene structure / splicing** → [`bio-annotation`](../../bio-annotation/SKILL.md).
-- **Full context++ / TargetScan tables, small-RNA-seq read support** → out of scope (supply the data
-  or use the named external tool — see Envelope).
+- **PCT evidence and the ORF sequence** → caller inputs (TargetScan tables are bundled); **small-RNA-seq read support** → out of
+  scope (use the named external tool — see Envelope).
 
 ## Additional tools (added by the B13 review, 2026-12)
 

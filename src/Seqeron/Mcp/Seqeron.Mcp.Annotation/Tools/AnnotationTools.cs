@@ -1815,8 +1815,8 @@ public partial class AnnotationTools
             throw new ArgumentOutOfRangeException(nameof(orfLength), "orfLength must be a finite value > 0");
         if (orf8mCount is < 0)
             throw new ArgumentOutOfRangeException(nameof(orf8mCount), "orf8mCount must be >= 0");
-        if (plfoldUnpairedProbability is { } pf && (!double.IsFinite(pf) || pf < 0 || pf > 1))
-            throw new ArgumentOutOfRangeException(nameof(plfoldUnpairedProbability), "plfoldUnpairedProbability must be in [0, 1]");
+        if (plfoldUnpairedProbability is { } pf)
+            RequireUnitInterval(pf, nameof(plfoldUnpairedProbability), "plfoldUnpairedProbability must be in [0, 1]");
 
         MiRnaAnalyzer.PctConservation? pct = null;
         if (conservation is not null)

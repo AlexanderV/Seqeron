@@ -15,7 +15,8 @@ description: >-
   two miRNA/target bases pair", "reverse-complement a seed to get its target
   motif", "miRNA target accessibility / context score". A context-free
   base-pairing / G-U question with no miRNA framing → seqeron-rna-structure.
-  Server: annotation (all MiRnaAnalyzer.*). THREE guarded units — see the
+  Server: annotation (all MiRnaAnalyzer.*). One runtime-guarded unit (MIRNA-TARGET-001) plus
+  documented-only MIRNA-PRECURSOR-001 (MIRNA-CLEAVAGE-001 retired) — see the
   Envelope section.
 allowed-tools: Read, Bash, Grep, Glob
 ---
@@ -25,8 +26,8 @@ allowed-tools: Read, Bash, Grep, Glob
 Routing + orchestration skill for the microRNA family on the **annotation** server (40 MiRNA tools, one
 backing class: `MiRnaAnalyzer.*`). It picks the right tool for a target-site / seed-family /
 pre-miRNA / pairing question and gives a **dual-mode** recipe (MCP tool name **and** the equivalent
-`Seqeron.Genomics` C# `Method ID`). This is the **densest guarded family in the repo — three guarded
-units** — so the ⚠ Envelope section below is the point of the skill.
+`Seqeron.Genomics` C# `Method ID`). It has **one runtime-guarded unit (MIRNA-TARGET-001) plus documented-only
+MIRNA-PRECURSOR-001; MIRNA-CLEAVAGE-001 is retired** — so the ⚠ Envelope section below is the point of the skill.
 
 - **Rigor is delegated.** Tool-only computation, provenance, cross-check, units/0-based coords, and
   the alpha / not-for-clinical caveat are owned by **[`bio-rigor`](../bio-rigor/SKILL.md)** — applies

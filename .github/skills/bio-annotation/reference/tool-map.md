@@ -211,7 +211,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `predict_chromatin_state` | A | State from histone-mod signals | `EpigeneticsAnalyzer.PredictChromatinState` |
 | `find_accessible_regions` | A | ATAC-like accessible peaks | `EpigeneticsAnalyzer.FindAccessibleRegions` |
 
-## 10. miRNA ⚠ — owned by **seqeron-mirna** (see [../../seqeron-mirna/SKILL.md](../../seqeron-mirna/SKILL.md)) (MIRNA-TARGET-001 / MIRNA-CLEAVAGE-001 / MIRNA-PRECURSOR-001 guarded)
+## 10. miRNA ⚠ — owned by **seqeron-mirna** (see [../../seqeron-mirna/SKILL.md](../../seqeron-mirna/SKILL.md)) (MIRNA-TARGET-001 guarded; MIRNA-PRECURSOR-001 documented-only)
 
 | Tool | Srv | Purpose | Method ID |
 |---|---|---|---|
@@ -229,6 +229,8 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `can_pair` (A) | A | RNA base-pair test | `MiRnaAnalyzer.CanPair` |
 | `is_wobble_pair` | A | G-U wobble test | `MiRnaAnalyzer.IsWobblePair` |
 | `rna_reverse_complement` | A | RNA reverse complement | `MiRnaAnalyzer.GetReverseComplement` |
+
++26 more MiRNA tools (context++, TargetScan conservation, classifiers, cleavage): see seqeron-mirna tool-map.
 
 ## 11. Transcriptome / RNA-seq — owned by **seqeron-transcriptome** (see [../../seqeron-transcriptome/SKILL.md](../../seqeron-transcriptome/SKILL.md))
 
