@@ -1264,7 +1264,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     private static readonly object[][] RealPriMiRnas =
     {
         new object[] { "hsa-mir-21 MI0000077", 30,
-            "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU",
+            B13HeavyData.PriMir21,
             "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................",
             23, 37, 58, 76, 96, 59, 75, false, false },
         new object[] { "hsa-let-7a-1 MI0000060", 30,
@@ -1571,7 +1571,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     // held-out metric deterministically.
     private static readonly string[] MiRBasePositives =
     {
-        "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA",                       // hsa-mir-21
+        B13HeavyData.PreMir21,                       // hsa-mir-21
         "UGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA",               // hsa-let-7a-1
         "CGGGGUGAGGUAGUAGGUUGUGUGGUUUCAGGGCAGUGAUGUUGCCCCUCGGAAGAUAACUAUACAACCUACUGCCUUCCCUG",            // hsa-let-7b
         "CCUUGGCCAUGUAAAAGUGCUUACAGUGCAGGUAGCUUUUUGAGAUCUACUGCAAUGUAAGCACUUCUUACAUUACCAUGG",              // hsa-mir-106a
@@ -1586,7 +1586,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
         "AGGAAGCUUCUGGAGAUCCUGCUCCGUCGCCCCAGUGUUCAGACUACCUGUUCAGGACAAUGCCGUUGUACAGUAGUCUGCACAUUGGUUAGACUGGGCAAGGGAGAGCA", // hsa-mir-199a-2
     };
 
-    private const string HsaMir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+    private const string HsaMir21 = B13HeavyData.PreMir21;
     private const string HsaLet7a1 = "UGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA";
 
     private const int TrainSeed = 20060101;
@@ -1917,7 +1917,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     [TestCase("acgtacgtnnACGTTTGCAAAGGGCCCNNNNacgt",
         new[] { 1, 1, 6, 0, 5, 3, 7, 1, 4, 0, 0, 1, 0, 3, 3, 1, 0, 6, 4, 2, 2, 0, 1, 2, 4, 3, 2, 0, 1, 2, 1, 2, 0, 0, 3, 0, 0 },
         "ACAGGUUACGUGCGCCGGUNAAACCNNNNNACGUU")]
-    [TestCase("UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA",
+    [TestCase(B13HeavyData.PreMir21,
         new[] { 12, 13, 15, 8, 2, 7, 0, 14, 6, 12, 11, 12, 6, 11, 10, 0, 5, 7, 5, 4, 2, 2, 0, 1, 13, 16, 7, 14, 14, 11, 7, 3, 5,
                 1, 8, 3, 5, 2, 4, 2, 2, 0, 5, 7, 4, 0, 7, 7, 4, 3, 4, 0, 0, 2, 1, 0, 9, 0, 8, 3, 8, 1, 6, 4, 1, 2, 1, 1, 1 },
         "UUCAGUGUCUAUACACUUCAGCAUCUGAUGCGGAAUGUCCUGACGGACUUGUGCAUCUGGGACAAGUGGUGA")]
@@ -2072,20 +2072,9 @@ public class MiRnaAnalyzer_PreMiRna_Tests
 
         string loop = new string('A', loopSize);
 
-        var stem3 = new char[stemLength];
-        for (int i = 0; i < stemLength; i++)
-        {
-            stem3[i] = stem5[stemLength - 1 - i] switch
-            {
-                'A' => 'U',
-                'U' => 'A',
-                'G' => 'C',
-                'C' => 'G',
-                _ => stem5[stemLength - 1 - i]
-            };
-        }
+        string stem3 = B13HeavyData.ReverseComplement(new string(stem5));
 
-        return new string(stem5) + loop + new string(stem3);
+        return new string(stem5) + loop + stem3;
     }
 
     #endregion

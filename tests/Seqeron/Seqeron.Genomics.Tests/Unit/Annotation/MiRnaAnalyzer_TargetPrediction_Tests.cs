@@ -15,7 +15,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     // hsa-let-7a-5p: UGAGGUAGUAGGUUGUAUAGUU
     // Seed (pos 2-8): GAGGUAG
     // Seed RC: CUACCUC
-    private static readonly MiRna Let7a = CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+    private static readonly MiRna Let7a = CreateMiRna("let-7a", B13HeavyData.Let7a);
     private const string Let7aSeedRC = "CUACCUC";
 
     // hsa-miR-21-5p: UAGCUUAUCAGACUGAUGUUGA
@@ -323,7 +323,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     public void AlignMiRnaToTarget_WellPairedDuplex_NegativeFreeEnergy()
     {
         // Evidence: thermodynamic principle — stable duplexes have negative ΔG
-        string mirna = "UGAGGUAGUAGGUUGUAUAGUU";
+        string mirna = B13HeavyData.Let7a;
         string target = GetReverseComplement(mirna);
 
         var duplex = AlignMiRnaToTarget(mirna, target);

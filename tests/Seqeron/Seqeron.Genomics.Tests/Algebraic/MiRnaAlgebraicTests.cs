@@ -25,7 +25,7 @@ public class MiRnaAlgebraicTests
     // ═══════════════════════════════════════════════════════════════════════
 
     private static readonly MiRnaAnalyzer.MiRna Let7a =
-        MiRnaAnalyzer.CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+        MiRnaAnalyzer.CreateMiRna("let-7a", B13HeavyData.Let7a);
     private const string Let7aSeedRC = "CUACCUC";
 
     private static MiRnaAnalyzer.ContextPlusPlusScore ScoreLet7a8mer()
@@ -108,7 +108,7 @@ public class MiRnaAlgebraicTests
     // ═══════════════════════════════════════════════════════════════════════
 
     private const string HsaMir21 =
-        "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+        B13HeavyData.PreMir21;
 
     [Test]
     public void Classify_Identity_ProbabilityIsLogisticAndDrivesCall()
@@ -145,7 +145,7 @@ public class MiRnaAlgebraicTests
 
     // Real pri-miR-21 (miRBase MI0000077 ± 30 nt hg38 flank) and its RNAfold 2.8 structure; junction 23.
     private const string CleavagePri =
-        "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU";
+        B13HeavyData.PriMir21;
     private const string CleavageFold =
         "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................";
 
