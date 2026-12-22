@@ -1,3 +1,4 @@
+using SuffixTree.Esa.External;
 using SuffixTree.Esa.Tests.TestSupport;
 using SuffixTree.Esa.Tests.External;
 using ProductMatch = SuffixTree.Esa.StrandMatch;
@@ -130,5 +131,69 @@ public class WideAuditTests
         var ex = Assert.Throws<ArgumentException>(() => stream.Feed("ACGXT".AsSpan(), ref sink));
         Assert.That(ex!.Message, Does.Contain("'X'").And.Contain("U+0058").And.Contain("index 3"));
         Assert.That(stream.Consumed, Is.Zero, "a refused chunk is not consumed");
+    }
+    [Test]
+    public void ASuffixArrayEntry_ThatIsNoPositionOfTheText_OfAContainer_IsRefusedByName_NeverReturnedAsAMatch()
+    {
+        const string text = "mississippi";
+        byte[] clean = SesaTestFile.Image(LcpChildCase.Of(text));
+        OracleSection sa = SesaTestFile.Section(clean, SesaFormat.KindSa);
+        int refused = 0, answered = 0, otherKinds = 0;
+        for (long b = 0; b < sa.Length; b++)
+        {
+            foreach (byte value in new[] { (byte)text.Length, (byte)200 })
+            {
+                if (clean[sa.Offset + b] == value) continue;
+                byte[] image = (byte[])clean.Clone();
+                image[sa.Offset + b] = value;
+                SesaTestFile.Reseal(image);
+                using var dir = new TempDir();
+                using EsaSuffixTree tree = SesaTestFile.OpenImage(dir, image);
+                foreach (WideVariant v in WideRun.Variants)
+                {
+                    try
+                    {
+                        List<WideMatch> got = WideRun.Mem(tree, text, 1, v);
+                        answered++;
+                        Assert.That(got.All(m => m.PositionInText >= 0 && m.PositionInText + m.Length <= text.Length), Is.True, $"byte {b} = {value} [{v}]: a match outside the text");
+                    }
+                    catch (InvalidDataException)
+                    {
+                        refused++;
+                    }
+                    catch (Exception e) when (e is not AssertionException)
+                    {
+                        otherKinds++;
+                        TestContext.Out.WriteLine($"byte {b} = {value} [{v}]: {e.GetType().Name}");
+                    }
+                }
+            }
+        }
+
+        TestContext.Out.WriteLine($"S33-REPORT definition=damaged-sa refused={refused} answered={answered} otherKinds={otherKinds}");
+        Assert.That(refused, Is.GreaterThan(0), "an entry that is the length of the text must be refused by name");
+    }
+    [Test]
+    public void TheListFormOfMem_PassesTheOrder_AndTheSuffixArrayOrderDiffersFromTheTextOrder()
+    {
+        using EsaSuffixTree tree = WideRun.Memory("mississippi");
+        const string query = "issi";
+        IReadOnlyList<WideMatch> byText = WideMatching.FindMaximalExactMatchesToList(tree, query, 2, MatchOrder.TextPosition);
+        IReadOnlyList<WideMatch> bySuffixArray = WideMatching.FindMaximalExactMatchesToList(tree, query, 2, MatchOrder.SuffixArray);
+        var sink = new ListSink([]);
+        WideMatching.FindMaximalExactMatches(tree, query, 2, ref sink, MatchOrder.SuffixArray);
+        Assert.That(bySuffixArray, Is.EqualTo(sink.List), "the list form of the suffix-array order is the sink form of it");
+        Assert.That(bySuffixArray, Is.Not.EqualTo(byText), "the two orders differ on this query (the suffixes at 4 and 1 sort the other way round)");
+        Assert.That(bySuffixArray.OrderBy(m => m.PositionInQuery).ThenBy(m => m.PositionInText), Is.EqualTo(byText), "the same matches");
+        IReadOnlyList<WideMatch> byDefault = WideMatching.FindMaximalExactMatchesToList(tree, query, 2);
+        Assert.That(byDefault, Is.EqualTo(byText), "the default order is the text order");
+    }
+
+    [Test]
+    public void ThePublicPath_ChoosesTheNarrowNavigator_ForAnIndexThatTheThirtyTwoBitFormsHold()
+    {
+        using EsaSuffixTree tree = WideRun.Memory("mississippi");
+        Assert.That(tree.Index.IsNarrow, Is.True);
+        Assert.That(WideNavigators.UsesNarrow(tree.Index), Is.True, "an index of 11 symbols is served by the narrow navigator, as the 32-bit code serves it");
     }
 }
