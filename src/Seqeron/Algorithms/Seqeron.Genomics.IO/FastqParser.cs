@@ -10,25 +10,6 @@ public static class FastqParser
 {
     #region Records
 
-    /// <summary>Represents a FASTQ record with sequence and quality</summary>
-    public readonly record struct FastqRecord(
-        string Id,
-        string Description,
-        string Sequence,
-        string QualityString,
-        IReadOnlyList<int> QualityScores);
-
-    /// <summary>Quality encoding format</summary>
-    public enum QualityEncoding
-    {
-        /// <summary>Phred+33 (Sanger, Illumina 1.8+)</summary>
-        Phred33,
-        /// <summary>Phred+64 (Illumina 1.3-1.7)</summary>
-        Phred64,
-        /// <summary>Auto-detect from quality string</summary>
-        Auto
-    }
-
     /// <summary>Statistics for a FASTQ file</summary>
     public readonly record struct FastqStatistics(
         int TotalReads,
@@ -206,7 +187,7 @@ public static class FastqParser
     private static string Abbreviate(string line) => line.Length <= 40 ? line : line[..40] + "...";
 
     private static QualityEncoding DetectFileEncoding(IEnumerable<RawFastqRecord> records)
-        => FromCanonical(QualityScoreAnalyzer.DetectEncoding(records.Select(r => r.Quality)).Encoding);
+        => QualityScoreAnalyzer.DetectEncoding(records.Select(r => r.Quality)).Encoding;
 
     private static FastqRecord CreateRecord(RawFastqRecord raw, QualityEncoding encoding)
     {
@@ -227,16 +208,6 @@ public static class FastqParser
 
     #region Quality Encoding
 
-    private static QualityScoreAnalyzer.QualityEncoding ToCanonical(QualityEncoding encoding) => encoding switch
-    {
-        QualityEncoding.Phred64 => QualityScoreAnalyzer.QualityEncoding.Phred64,
-        QualityEncoding.Auto => QualityScoreAnalyzer.QualityEncoding.Auto,
-        _ => QualityScoreAnalyzer.QualityEncoding.Phred33,
-    };
-
-    private static QualityEncoding FromCanonical(QualityScoreAnalyzer.QualityEncoding encoding)
-        => encoding == QualityScoreAnalyzer.QualityEncoding.Phred64 ? QualityEncoding.Phred64 : QualityEncoding.Phred33;
-
     /// <summary>
     /// Detects the quality encoding of a single quality string. Delegates to the canonical
     /// <see cref="QualityScoreAnalyzer.DetectEncoding(string)"/>: a character below ASCII 64 proves
@@ -251,7 +222,7 @@ public static class FastqParser
         if (string.IsNullOrEmpty(qualityString))
             return QualityEncoding.Phred33;
 
-        return FromCanonical(QualityScoreAnalyzer.DetectEncoding(qualityString));
+        return QualityScoreAnalyzer.DetectEncoding(qualityString);
     }
 
     /// <summary>
@@ -267,7 +238,7 @@ public static class FastqParser
         if (string.IsNullOrEmpty(qualityString))
             return Array.Empty<int>();
 
-        return QualityScoreAnalyzer.ParseQualityString(qualityString, ToCanonical(encoding));
+        return QualityScoreAnalyzer.ParseQualityString(qualityString, encoding);
     }
 
     /// <summary>
@@ -281,7 +252,7 @@ public static class FastqParser
         ArgumentNullException.ThrowIfNull(scores);
         int maxScore = encoding == QualityEncoding.Phred64 ? MaxPhred64Score : MaxPhred33Score;
         var clamped = scores.Select(score => Math.Clamp(score, 0, maxScore)).ToArray();
-        return QualityScoreAnalyzer.ToQualityString(clamped, ToCanonical(encoding));
+        return QualityScoreAnalyzer.ToQualityString(clamped, encoding);
     }
 
     // Highest Phred score representable in each encoding (ASCII 126 '~' minus the offset; Cock et al., 2010).

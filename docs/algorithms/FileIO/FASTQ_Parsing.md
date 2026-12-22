@@ -74,7 +74,7 @@ Example Phred values from the current document are:[1][2]
 | `filePath` | `string` | required | Path passed to `ParseFile(...)` | Missing or empty paths yield no records |
 | `content` | `string` | required | FASTQ text passed to `Parse(...)` | Null or empty input yields no records |
 | `reader` | `TextReader` | required | Reader passed to `Parse(...)` | Parsed line by line |
-| `encoding` | `FastqParser.QualityEncoding` | `Auto` | Quality encoding used during decoding | `Auto` uses the repository's heuristic detector |
+| `encoding` | `QualityEncoding` (shared with `QualityScoreAnalyzer`; one enum, F72) | `Auto` | Quality encoding used during decoding | `Auto` uses the repository's heuristic detector |
 | `minAverageQuality` | `double` | required | Average-quality threshold for `FilterByQuality(...)` | Compared against decoded Phred values |
 | `minQuality` | `int` | `20` | End-trimming threshold for `TrimByQuality(...)` | Applied to decoded scores |
 | `adapter` | `string` | required | Adapter sequence for `TrimAdapter(...)` | No trimming occurs when adapter is null, empty, or shorter than `minOverlap` |

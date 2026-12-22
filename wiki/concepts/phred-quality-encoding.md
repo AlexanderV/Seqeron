@@ -27,7 +27,9 @@ graph:
 
 # Phred quality-score encoding (Phred+33 / Phred+64)
 
-> **Updated 2026-12-21 (B11 F71).** `QualityScoreAnalyzer.ErrorProbabilityToPhred` now delegates to `FastqParser.ErrorProbabilityToPhred` (Q93 cap, domain check; the old unsourced 60 for p ≤ 0 is gone), `QualityStringToPhred` range-checks characters, `QualityScoreAnalyzer.ParseFastq` uses the strict `FastqParser` reader ([[fastq-parsing]]).
+> **Updated 2026-12-22 (B11 F72, owner-authorised breaking change).** One `QualityEncoding` enum and one `FastqRecord` type now serve `FastqParser` and `QualityScoreAnalyzer`; `QualityStringToPhred` / `CharToPhred` / `PhredToChar` / `PhredToQualityString` are strict (out-of-range throws); the tolerance used by `CalculateStatistics` is the named `DecodeQualityStringLenient` (no range check, may give negative scores).
+>
+> **Updated 2026-12-21 (B11 F71).** `QualityScoreAnalyzer.ErrorProbabilityToPhred` now delegates to `FastqParser.ErrorProbabilityToPhred` (Q93 cap, domain check; the old unsourced 60 for p ≤ 0 is gone), `QualityScoreAnalyzer.ParseFastq` uses the strict `FastqParser` reader ([[fastq-parsing]]).
 
 A **Phred quality score** attaches a per-base error probability to a sequencing read. It is the
 numeric payload of the FASTQ quality line and the input to quality trimming, filtering, and QC
@@ -136,5 +138,4 @@ The offsets (33/64) and valid ranges (`[0,93]` / `[0,62]`) are **named constants
 `ArgumentNullException`; a character or score **outside the encoding's valid range** (including the
 Phred+33→Phred+64 overflow for `Q > 62`) raises `ArgumentOutOfRangeException`; empty input yields empty
 output. This is a specification-driven exact re-offset, not a search/matching unit, so the repository
-suffix tree does not apply. Pre-existing `QualityStringToPhred` / `PhredToQualityString` helpers remain
-for other callers; the canonical methods above add the explicit range validation those helpers lack.
+suffix tree does not apply. `QualityStringToPhred` / `PhredToQualityString` / `CharToPhred` / `PhredToChar` are strict aliases of the canonical methods since F72; `DecodeQualityStringLenient` is the separate, named non-validating decoder.

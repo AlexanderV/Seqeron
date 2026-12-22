@@ -108,7 +108,7 @@ Inputs are 0-based, ASCII. Null inputs raise `ArgumentNullException`. On parse, 
 
 ### 5.2 Current Behavior
 
-Offsets and valid ranges are named constants citing Cock et al. (2010). `ParseQualityString` resolves `Auto` via the existing `DetectEncoding` heuristic; `ToQualityString` treats `Auto` as the modern `Phred+33` default. This is not a search/matching unit, so the repository suffix tree is not applicable. The pre-existing `QualityStringToPhred`/`PhredToQualityString` helpers remain for other callers; the new canonical methods add explicit range validation that those helpers do not perform.
+Offsets and valid ranges are named constants citing Cock et al. (2010). `ParseQualityString` resolves `Auto` via the existing `DetectEncoding` heuristic; `ToQualityString` treats `Auto` as the modern `Phred+33` default. This is not a search/matching unit, so the repository suffix tree is not applicable. Since F72 (B20 package done by B11, owner-authorised breaking change) there is one `QualityEncoding` enum and one `FastqRecord` type in `Seqeron.Genomics.IO` (the nested duplicates in `FastqParser` / `QualityScoreAnalyzer` were removed), and `QualityStringToPhred`, `CharToPhred`, `PhredToChar` and `PhredToQualityString` delegate to the canonical strict decoder / encoder: a character or score outside the encoding's range throws `ArgumentOutOfRangeException`. Tolerant decoding is a separate named behaviour, `DecodeQualityStringLenient` (plain `ord(c) - offset`, no range check, may be negative or above the cap); it is used only by `CalculateStatistics`, whose contract is to stay total on arbitrary text. Solexa (Q = -10 log10(P/(1-P)), offset 64) is not an encoding of this enum.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -155,12 +155,12 @@ Handles only the Phred+33 and Phred+64 ASCII encodings; Solexa scores are not su
 **API usage example:**
 
 ```csharp
-int[] q = QualityScoreAnalyzer.ParseQualityString("!5?I~", QualityScoreAnalyzer.QualityEncoding.Phred33);
+int[] q = QualityScoreAnalyzer.ParseQualityString("!5?I~", QualityEncoding.Phred33);
 // q == [0, 20, 30, 40, 93]
-string s = QualityScoreAnalyzer.ToQualityString(q, QualityScoreAnalyzer.QualityEncoding.Phred33);
+string s = QualityScoreAnalyzer.ToQualityString(q, QualityEncoding.Phred33);
 // s == "!5?I~"
 string p33 = QualityScoreAnalyzer.ConvertEncoding("@h~",
-    QualityScoreAnalyzer.QualityEncoding.Phred64, QualityScoreAnalyzer.QualityEncoding.Phred33);
+    QualityEncoding.Phred64, QualityEncoding.Phred33);
 // p33 == "!I_"  (Phred scores 0, 40, 62 preserved)
 ```
 

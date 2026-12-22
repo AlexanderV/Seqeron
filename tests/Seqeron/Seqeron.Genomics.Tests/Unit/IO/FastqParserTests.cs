@@ -110,7 +110,7 @@ ACGTACGT
     {
         // Quality string with chars < '@' indicates Phred33 (Evidence: Wikipedia)
         var encoding = FastqParser.DetectEncoding("!!!!!IIIII");
-        Assert.That(encoding, Is.EqualTo(FastqParser.QualityEncoding.Phred33));
+        Assert.That(encoding, Is.EqualTo(QualityEncoding.Phred33));
     }
 
     [Test]
@@ -118,7 +118,7 @@ ACGTACGT
     {
         // Quality string with chars > 'I' indicates Phred64 (Evidence: Wikipedia)
         var encoding = FastqParser.DetectEncoding("hhhhhhhh");
-        Assert.That(encoding, Is.EqualTo(FastqParser.QualityEncoding.Phred64));
+        Assert.That(encoding, Is.EqualTo(QualityEncoding.Phred64));
     }
 
     [Test]
@@ -126,14 +126,14 @@ ACGTACGT
     {
         // '@' to 'I' range is ambiguous; should default to Phred33 (modern standard)
         var encoding = FastqParser.DetectEncoding("ABCDEFGHI");
-        Assert.That(encoding, Is.EqualTo(FastqParser.QualityEncoding.Phred33));
+        Assert.That(encoding, Is.EqualTo(QualityEncoding.Phred33));
     }
 
     [Test]
     public void DetectEncoding_EmptyString_ReturnsPhred33()
     {
         var encoding = FastqParser.DetectEncoding("");
-        Assert.That(encoding, Is.EqualTo(FastqParser.QualityEncoding.Phred33));
+        Assert.That(encoding, Is.EqualTo(QualityEncoding.Phred33));
     }
 
     [Test]
@@ -141,7 +141,7 @@ ACGTACGT
     {
         // '!' = ASCII 33 → Q0, 'I' = ASCII 73 → Q40, '~' = ASCII 126 → Q93
         // Evidence: Wikipedia FASTQ encoding table, Sanger format ASCII 33-126
-        var scores = FastqParser.DecodeQualityScores("!I~", FastqParser.QualityEncoding.Phred33);
+        var scores = FastqParser.DecodeQualityScores("!I~", QualityEncoding.Phred33);
 
         Assert.That(scores[0], Is.EqualTo(0));
         Assert.That(scores[1], Is.EqualTo(40));
@@ -153,7 +153,7 @@ ACGTACGT
     {
         // '@' = ASCII 64 → Q0, 'h' = ASCII 104 → Q40, '~' = ASCII 126 → Q62
         // Evidence: Wikipedia FASTQ encoding table, Phred+64 ASCII 64-126
-        var scores = FastqParser.DecodeQualityScores("@h~", FastqParser.QualityEncoding.Phred64);
+        var scores = FastqParser.DecodeQualityScores("@h~", QualityEncoding.Phred64);
 
         Assert.That(scores[0], Is.EqualTo(0));
         Assert.That(scores[1], Is.EqualTo(40));
@@ -163,14 +163,14 @@ ACGTACGT
     [Test]
     public void DecodeQualityScores_EmptyString_ReturnsEmptyArray()
     {
-        var scores = FastqParser.DecodeQualityScores("", FastqParser.QualityEncoding.Phred33);
+        var scores = FastqParser.DecodeQualityScores("", QualityEncoding.Phred33);
         Assert.That(scores, Is.Empty);
     }
 
     [Test]
     public void DecodeQualityScores_NullString_ReturnsEmptyArray()
     {
-        var scores = FastqParser.DecodeQualityScores(null!, FastqParser.QualityEncoding.Phred33);
+        var scores = FastqParser.DecodeQualityScores(null!, QualityEncoding.Phred33);
         Assert.That(scores, Is.Empty);
     }
 
@@ -280,7 +280,7 @@ ACGTACGT
     {
         // Q0 → '!' (ASCII 33), Q40 → 'I' (ASCII 73), Q93 → '~' (ASCII 126)
         // Evidence: Wikipedia FASTQ - Sanger encodes Q 0-93 using ASCII 33-126
-        var encoded = FastqParser.EncodeQualityScores(new[] { 0, 40, 93 }, FastqParser.QualityEncoding.Phred33);
+        var encoded = FastqParser.EncodeQualityScores(new[] { 0, 40, 93 }, QualityEncoding.Phred33);
         Assert.That(encoded, Is.EqualTo("!I~"));
     }
 
@@ -289,7 +289,7 @@ ACGTACGT
     {
         // Q0 → '@' (ASCII 64), Q40 → 'h' (ASCII 104), Q62 → '~' (ASCII 126)
         // Evidence: Wikipedia FASTQ - Phred+64 encodes Q 0-62 using ASCII 64-126
-        var encoded = FastqParser.EncodeQualityScores(new[] { 0, 40, 62 }, FastqParser.QualityEncoding.Phred64);
+        var encoded = FastqParser.EncodeQualityScores(new[] { 0, 40, 62 }, QualityEncoding.Phred64);
         Assert.That(encoded, Is.EqualTo("@h~"));
     }
 
@@ -299,8 +299,8 @@ ACGTACGT
         // Round-trip must work across full Sanger range Q 0-93
         // Evidence: Wikipedia FASTQ - Sanger encodes Q 0-93 (ASCII 33-126)
         var originalScores = new[] { 0, 10, 20, 30, 40, 50, 60, 93 };
-        var encoded = FastqParser.EncodeQualityScores(originalScores, FastqParser.QualityEncoding.Phred33);
-        var decoded = FastqParser.DecodeQualityScores(encoded, FastqParser.QualityEncoding.Phred33);
+        var encoded = FastqParser.EncodeQualityScores(originalScores, QualityEncoding.Phred33);
+        var decoded = FastqParser.DecodeQualityScores(encoded, QualityEncoding.Phred33);
 
         Assert.That(decoded, Is.EqualTo(originalScores));
     }
@@ -311,8 +311,8 @@ ACGTACGT
         // Round-trip must work across full Phred+64 range Q 0-62
         // Evidence: Wikipedia FASTQ - Phred+64 encodes Q 0-62 (ASCII 64-126)
         var originalScores = new[] { 0, 10, 20, 30, 40, 50, 62 };
-        var encoded = FastqParser.EncodeQualityScores(originalScores, FastqParser.QualityEncoding.Phred64);
-        var decoded = FastqParser.DecodeQualityScores(encoded, FastqParser.QualityEncoding.Phred64);
+        var encoded = FastqParser.EncodeQualityScores(originalScores, QualityEncoding.Phred64);
+        var decoded = FastqParser.DecodeQualityScores(encoded, QualityEncoding.Phred64);
 
         Assert.That(decoded, Is.EqualTo(originalScores));
     }
@@ -584,7 +584,7 @@ HHHH";
     [Test]
     public void FilterByQuality_EmptyInput_ReturnsEmpty()
     {
-        var filtered = FastqParser.FilterByQuality(Array.Empty<FastqParser.FastqRecord>(), 30).ToList();
+        var filtered = FastqParser.FilterByQuality(Array.Empty<FastqRecord>(), 30).ToList();
         Assert.That(filtered, Is.Empty);
     }
 
@@ -671,7 +671,7 @@ HHHH";
     [Test]
     public void ToFastqString_FormatsCorrectly()
     {
-        var record = new FastqParser.FastqRecord("test_id", "description", "ACGT", "IIII", new[] { 40, 40, 40, 40 });
+        var record = new FastqRecord("test_id", "description", "ACGT", "IIII", new[] { 40, 40, 40, 40 });
         var fastqString = FastqParser.ToFastqString(record);
 
         var lines = fastqString.TrimEnd().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
@@ -727,7 +727,7 @@ HHHH";
     [Test]
     public void CalculateStatistics_EmptyInput_ReturnsZeros()
     {
-        var stats = FastqParser.CalculateStatistics(Array.Empty<FastqParser.FastqRecord>());
+        var stats = FastqParser.CalculateStatistics(Array.Empty<FastqRecord>());
 
         Assert.Multiple(() =>
         {
@@ -930,7 +930,7 @@ IIII";
     {
         // F5: the old scan returned Phred+64 on the first char > 'I' ('J') before seeing '5' (53),
         // which cannot occur in Phred+64 (ASCII 64-126). Biopython 'fastq' "J5" ⇒ [41, 20].
-        Assert.That(FastqParser.DetectEncoding("J5"), Is.EqualTo(FastqParser.QualityEncoding.Phred33));
+        Assert.That(FastqParser.DetectEncoding("J5"), Is.EqualTo(QualityEncoding.Phred33));
         Assert.That(FastqParser.Parse("@x\nAC\n+\nJ5\n").Single().QualityScores, Is.EqualTo(new[] { 41, 20 }));
     }
 
@@ -940,12 +940,12 @@ IIII";
         // F7: '5' (53) - 64 < 0 is not a Phred+64 symbol. Biopython 'fastq-illumina' raises
         // InvalidCharError for "J5hh"; the old code clamped it silently to Q0.
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => FastqParser.DecodeQualityScores("J5hh", FastqParser.QualityEncoding.Phred64));
+            () => FastqParser.DecodeQualityScores("J5hh", QualityEncoding.Phred64));
         // An explicit Phred+64 parse of Phred+33 data is rejected rather than silently corrupted.
         Assert.Throws<FormatException>(
-            () => FastqParser.Parse("@x\nACGT\n+\nJ5hh\n", FastqParser.QualityEncoding.Phred64).ToList());
+            () => FastqParser.Parse("@x\nACGT\n+\nJ5hh\n", QualityEncoding.Phred64).ToList());
         // Valid Phred+64 (Biopython 'fastq-illumina' "@h~~" ⇒ [0, 40, 62, 62]).
-        Assert.That(FastqParser.DecodeQualityScores("@h~~", FastqParser.QualityEncoding.Phred64),
+        Assert.That(FastqParser.DecodeQualityScores("@h~~", QualityEncoding.Phred64),
             Is.EqualTo(new[] { 0, 40, 62, 62 }));
     }
 
@@ -1016,7 +1016,7 @@ IIII";
         Assert.That(rec.Description, Is.EqualTo("desc here"));
     }
 
-    private static FastqParser.FastqRecord Rec(string seq) =>
+    private static FastqRecord Rec(string seq) =>
         new("r", "", seq, new string('I', seq.Length), Enumerable.Repeat(40, seq.Length).ToList());
 
     [TestCase("AGATCGGAAGAGCACACGTC", "")]                    // full adapter at position 0 ⇒ empty read
