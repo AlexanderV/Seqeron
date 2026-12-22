@@ -14,7 +14,7 @@ public class PhylogeneticsTools
 
     /// <summary>Build a phylogenetic tree from aligned sequences.</summary>
     [McpServerTool(Name = "build_phylogenetic_tree", Title = "Phylogenetics — Build Tree", ReadOnly = true)]
-    [Description("Build a phylogenetic tree from a set of named, pre-aligned sequences. Computes a pairwise distance matrix using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming) and constructs the tree using UPGMA or NeighborJoining. Returns the Newick string, taxa, distance matrix, and method name.")]
+    [Description("Build a phylogenetic tree from a set of named, pre-aligned sequences. Computes a pairwise distance matrix using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming) and constructs the tree using UPGMA or NeighborJoining. Returns the Newick string, taxa, distance matrix, and method name. Fails if any pair has a non-finite distance (no comparable site, or saturated JukesCantor/Kimura2Parameter distance).")]
     public static PhyloTreeBuildResult BuildPhylogeneticTree(
         [Description("Aligned sequences keyed by taxon name. All values must be the same length.")] Dictionary<string, string> sequences,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? distanceMethod = null,
@@ -38,7 +38,7 @@ public class PhylogeneticsTools
 
     /// <summary>Build a phylogenetic tree from a precomputed distance matrix.</summary>
     [McpServerTool(Name = "build_tree_from_matrix", Title = "Phylogenetics — Build Tree From Matrix", ReadOnly = true)]
-    [Description("Build a phylogenetic tree directly from a precomputed symmetric distance matrix (UPGMA or NeighborJoining). Useful for verifying tree-construction algorithms against reference matrices.")]
+    [Description("Build a phylogenetic tree directly from a precomputed symmetric distance matrix (UPGMA or NeighborJoining). Useful for verifying tree-construction algorithms against reference matrices. The matrix must be finite, symmetric with a zero diagonal, and taxon names unique.")]
     public static PhyloTreeBuildResult BuildTreeFromMatrix(
         [Description("Taxon names in the same order as the matrix rows/columns.")] string[] taxa,
         [Description("Symmetric square distance matrix; size must equal the length of taxa.")] double[][] distanceMatrix,
@@ -199,7 +199,7 @@ public class PhylogeneticsTools
 
     /// <summary>Non-parametric bootstrap support for clades of the reference tree.</summary>
     [McpServerTool(Name = "bootstrap_support", Title = "Phylogenetics — Bootstrap Support", ReadOnly = true)]
-    [Description("Non-parametric bootstrap support for clades of a reference tree. Resamples alignment columns with replacement and reports the proportion of replicates in which each non-trivial reference clade reappears. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L).")]
+    [Description("Non-parametric bootstrap support for clades of a reference tree. Resamples alignment columns with replacement and reports the proportion of replicates in which each non-trivial reference clade reappears. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance).")]
     public static BootstrapSupportResult BootstrapSupport(
         [Description("Aligned sequences keyed by taxon name (equal length).")] Dictionary<string, string> sequences,
         [Description("Number of bootstrap replicates. Default: 100.")] int replicates = 100,

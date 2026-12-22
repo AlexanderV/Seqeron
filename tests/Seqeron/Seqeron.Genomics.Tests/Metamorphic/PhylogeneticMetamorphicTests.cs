@@ -543,13 +543,13 @@ public class PhylogeneticMetamorphicTests
         const int seed = 123;
         const int replicates = 50;
 
-        var first = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, seed: seed);
-        var again = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, seed: seed);
+        var first = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: seed);
+        var again = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: seed);
 
         again.Should().BeEquivalentTo(first, because: "the bootstrap is deterministic for a fixed seed");
 
         // Taxa supplied in a different order: the symmetric distance makes the trees — and support — identical.
-        var reordered = PhylogeneticAnalyzer.Bootstrap(BootAlignment("D", "C", "B", "A"), replicates, seed: seed);
+        var reordered = PhylogeneticAnalyzer.Bootstrap(BootAlignment("D", "C", "B", "A"), replicates, PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: seed);
         reordered.Should().BeEquivalentTo(first, because: "support depends on the symmetric distance, not on taxa input order");
 
         first.Should().NotBeEmpty(because: "the reference tree has non-trivial clades to score — a non-vacuous fixture");

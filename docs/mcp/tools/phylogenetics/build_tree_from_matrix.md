@@ -14,11 +14,11 @@ Build a phylogenetic tree directly from a precomputed symmetric distance matrix.
 
 ## Description
 
-Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square distance matrix, bypassing sequence-to-distance computation. Useful for verifying tree-construction algorithms against reference matrices (e.g. the Wikipedia worked examples). The matrix must be square with size equal to the number of taxa, and the taxa order must match the matrix rows/columns.
+Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square distance matrix, bypassing sequence-to-distance computation. Useful for verifying tree-construction algorithms against reference matrices (e.g. the Wikipedia worked examples). The matrix must be finite, symmetric with a zero diagonal, square with size equal to the number of taxa (taxon names unique), and the taxa order must match the matrix rows/columns.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L174](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L174)
+- Source: [PhylogeneticAnalyzer.cs#L178](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L178)
 
 ## Input Schema
 
@@ -45,6 +45,9 @@ Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square d
 | 1002 | Distance matrix is required |
 | 1003 | Distance matrix dimensions must match the number of taxa |
 | 1004 | Unknown tree method |
+| 1005 | Taxon names must be unique |
+| 1006 | Distance is not finite (NaN / Infinity) |
+| 1007 | Distance matrix must be symmetric with a zero diagonal |
 
 ## Example
 
@@ -82,7 +85,7 @@ This matches the hand-derived ultrametric tree of the Wikipedia UPGMA working ex
 ## References
 
 - Wikipedia: UPGMA — Neighbor joining (worked examples).
-- [PhylogeneticAnalyzer.BuildTreeFromMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L174)
+- [PhylogeneticAnalyzer.BuildTreeFromMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L178)
 
 ## See Also
 

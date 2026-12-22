@@ -130,6 +130,10 @@ public static class PhylogeneticAnalyzer
     /// <param name="distanceMethod">Method for calculating distances.</param>
     /// <param name="treeMethod">Method for tree construction.</param>
     /// <returns>The constructed phylogenetic tree.</returns>
+    /// <exception cref="ArgumentException">Fewer than 2 sequences, unequal lengths, or a pair whose
+    /// distance is not finite (<see cref="double.NaN"/>: no comparable site; +∞: saturated JC69/K80).
+    /// Neither UPGMA nor NJ is defined for such a matrix (as ape <c>nj</c>, SciPy <c>linkage</c> and
+    /// scikit-bio <c>upgma</c>, which reject it).</exception>
     public static PhylogeneticTree BuildTree(
         IReadOnlyDictionary<string, string> sequences,
         DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
@@ -148,6 +152,7 @@ public static class PhylogeneticAnalyzer
 
         // Calculate distance matrix
         var distMatrix = CalculateDistanceMatrix(seqs, distanceMethod);
+        ValidateDistanceMatrix(taxa, distMatrix, nameof(sequences));
 
         // Build tree
         PhyloNode root = treeMethod switch
@@ -165,9 +170,11 @@ public static class PhylogeneticAnalyzer
     /// Allows direct testing against known reference matrices (e.g., Wikipedia examples).
     /// </summary>
     /// <param name="taxa">Taxon names in the same order as the distance matrix.</param>
-    /// <param name="distanceMatrix">Pre-computed symmetric distance matrix.</param>
+    /// <param name="distanceMatrix">Pre-computed distance matrix: finite, symmetric, zero diagonal.</param>
     /// <param name="treeMethod">Method for tree construction.</param>
     /// <returns>The constructed phylogenetic tree.</returns>
+    /// <exception cref="ArgumentException">Fewer than 2 taxa, duplicate taxon names, wrong matrix
+    /// dimensions, or a matrix that is not finite, symmetric and zero on the diagonal.</exception>
     public static PhylogeneticTree BuildTreeFromMatrix(
         IReadOnlyList<string> taxa,
         double[,] distanceMatrix,
@@ -179,6 +186,9 @@ public static class PhylogeneticAnalyzer
             throw new ArgumentException("Distance matrix is required.", nameof(distanceMatrix));
         if (distanceMatrix.GetLength(0) != taxa.Count || distanceMatrix.GetLength(1) != taxa.Count)
             throw new ArgumentException("Distance matrix dimensions must match the number of taxa.");
+        if (taxa.Distinct(StringComparer.Ordinal).Count() != taxa.Count)
+            throw new ArgumentException("Taxon names must be unique.", nameof(taxa));
+        ValidateDistanceMatrix(taxa, distanceMatrix, nameof(distanceMatrix));
 
         PhyloNode root = treeMethod switch
         {
@@ -188,6 +198,36 @@ public static class PhylogeneticAnalyzer
         };
 
         return new PhylogeneticTree(root, taxa, distanceMatrix, treeMethod.ToString());
+    }
+
+    /// <summary>Relative tolerance for the symmetry and zero-diagonal checks (round-off only).</summary>
+    private const double MatrixTolerance = 1e-9;
+
+    /// <summary>
+    /// Rejects a matrix that is not a distance matrix both builders are defined on: every entry finite,
+    /// symmetric, zero diagonal (the input contract of SciPy <c>linkage</c> / scikit-bio
+    /// <c>DistanceMatrix</c>; ape <c>nj</c> likewise rejects missing and infinite values).
+    /// </summary>
+    private static void ValidateDistanceMatrix(IReadOnlyList<string> taxa, double[,] matrix, string paramName)
+    {
+        for (int i = 0; i < taxa.Count; i++)
+        {
+            for (int j = i; j < taxa.Count; j++)
+            {
+                double d = matrix[i, j];
+                double mirror = matrix[j, i];
+                if (!double.IsFinite(d) || !double.IsFinite(mirror))
+                    throw new ArgumentException(
+                        $"Distance between '{taxa[i]}' and '{taxa[j]}' is not finite (NaN: no comparable " +
+                        "site; infinity: saturated JC69/K80 distance); no tree is defined. " +
+                        "Use PDistance or remove the taxon.", paramName);
+
+                double tolerance = MatrixTolerance * Math.Max(1.0, Math.Abs(d));
+                if (i == j ? Math.Abs(d) > MatrixTolerance : Math.Abs(d - mirror) > tolerance)
+                    throw new ArgumentException(
+                        $"Distance matrix must be symmetric with a zero diagonal (entry [{i},{j}]).", paramName);
+            }
+        }
     }
 
     /// <summary>
@@ -355,8 +395,8 @@ public static class PhylogeneticAnalyzer
 
         while (active.Count > 1)
         {
-            // Find minimum distance pair
-            double minDist = double.MaxValue;
+            // Find minimum distance pair (all distances are finite, see ValidateDistanceMatrix)
+            double minDist = double.PositiveInfinity;
             int minI = -1, minJ = -1;
 
             var activeList = active.ToList();
@@ -366,27 +406,14 @@ public static class PhylogeneticAnalyzer
                 {
                     int a = activeList[ii];
                     int b = activeList[jj];
-                    var key = a < b ? (a, b) : (b, a);
-                    if (dist.TryGetValue(key, out double d) && d < minDist)
+                    double d = dist[(a, b)];
+                    if (d < minDist)
                     {
                         minDist = d;
                         minI = a;
                         minJ = b;
                     }
-                    else if (!dist.ContainsKey(key) && 0 < minDist)
-                    {
-                        minDist = 0;
-                        minI = a;
-                        minJ = b;
-                    }
                 }
-            }
-
-            if (minI == -1 || minJ == -1)
-            {
-                minI = activeList[0];
-                minJ = activeList[1];
-                minDist = 0;
             }
 
             // New cluster height = d(i,j) / 2 (ultrametric property)
@@ -410,13 +437,7 @@ public static class PhylogeneticAnalyzer
             {
                 if (k != minI && k != minJ)
                 {
-                    var keyIK = minI < k ? (minI, k) : (k, minI);
-                    var keyJK = minJ < k ? (minJ, k) : (k, minJ);
-                    double dIK = dist.GetValueOrDefault(keyIK, 0);
-                    double dJK = dist.GetValueOrDefault(keyJK, 0);
-                    double newDist = (dIK * clusterSizes[minI] + dJK * clusterSizes[minJ]) / newSize;
-                    var newKey = minI < k ? (minI, k) : (k, minI);
-                    dist[newKey] = newDist;
+                    double newDist = (dist[(minI, k)] * clusterSizes[minI] + dist[(minJ, k)] * clusterSizes[minJ]) / newSize;
                     dist[(k, minI)] = newDist;
                     dist[(minI, k)] = newDist;
                 }
@@ -495,17 +516,6 @@ public static class PhylogeneticAnalyzer
                         minJ = j;
                     }
                 }
-            }
-
-            // Guard: if no pair was selected (e.g. every Q value is NaN because the distance
-            // matrix carries the saturation sentinel +Infinity → Inf − Inf = NaN, and NaN
-            // comparisons are always false), fall back to the first two active OTUs so the
-            // join still proceeds — mirroring the UPGMA min-search fallback. Without this the
-            // sentinel-laden matrix would index dist[-1, …] and throw IndexOutOfRangeException.
-            if (minI == -1 || minJ == -1)
-            {
-                minI = active[0];
-                minJ = active[1];
             }
 
             // Calculate branch lengths
@@ -1250,7 +1260,8 @@ public static class PhylogeneticAnalyzer
     /// <param name="seed">RNG seed for column resampling; fixed value makes results reproducible.</param>
     /// <returns>Map from clade (sorted, '|'-joined leaf names) to bootstrap support in [0,1].</returns>
     /// <exception cref="ArgumentNullException">When <paramref name="sequences"/> is null.</exception>
-    /// <exception cref="ArgumentException">When fewer than 2 sequences are supplied, or <paramref name="replicates"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentException">When fewer than 2 sequences are supplied, <paramref name="replicates"/> &lt; 1,
+    /// or the alignment or a resampled replicate yields a non-finite distance (see <see cref="BuildTree"/>).</exception>
     public static IReadOnlyDictionary<string, double> Bootstrap(
         IReadOnlyDictionary<string, string> sequences,
         int replicates = DefaultBootstrapReplicates,

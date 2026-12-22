@@ -519,6 +519,8 @@ public class PhylogeneticProperties
     // Tree summary statistics: GetTreeDepth ≥ 0, leaf count equals the number of input taxa, and the
     // tree length is non-negative.
 
+    // Random sequences reach p >= 3/4, where JC69 is undefined and BuildTree rejects the matrix,
+    // so the tree-statistics properties use p-distance.
     private static Arbitrary<Dictionary<string, string>> TaxonSetArbitrary() =>
         Gen.Choose(0, int.MaxValue).Select(seed =>
         {
@@ -543,7 +545,7 @@ public class PhylogeneticProperties
     {
         return Prop.ForAll(TaxonSetArbitrary(), taxa =>
         {
-            var tree = PhylogeneticAnalyzer.BuildTree(taxa);
+            var tree = PhylogeneticAnalyzer.BuildTree(taxa, PhylogeneticAnalyzer.DistanceMethod.PDistance);
             int depth = PhylogeneticAnalyzer.GetTreeDepth(tree.Root);
             int leaves = PhylogeneticAnalyzer.GetLeaves(tree.Root).Count();
             double length = PhylogeneticAnalyzer.CalculateTreeLength(tree.Root);
@@ -560,8 +562,8 @@ public class PhylogeneticProperties
     {
         return Prop.ForAll(TaxonSetArbitrary(), taxa =>
         {
-            int d1 = PhylogeneticAnalyzer.GetTreeDepth(PhylogeneticAnalyzer.BuildTree(taxa).Root);
-            int d2 = PhylogeneticAnalyzer.GetTreeDepth(PhylogeneticAnalyzer.BuildTree(taxa).Root);
+            int d1 = PhylogeneticAnalyzer.GetTreeDepth(PhylogeneticAnalyzer.BuildTree(taxa, PhylogeneticAnalyzer.DistanceMethod.PDistance).Root);
+            int d2 = PhylogeneticAnalyzer.GetTreeDepth(PhylogeneticAnalyzer.BuildTree(taxa, PhylogeneticAnalyzer.DistanceMethod.PDistance).Root);
             return (d1 == d2).Label("tree depth must be deterministic");
         });
     }

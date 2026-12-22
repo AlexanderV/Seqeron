@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.BuildTreeFromMatrix",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L174",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L178",
   "description": "Build a phylogenetic tree directly from a precomputed symmetric distance matrix.",
   "inputSchema": {
     "type": "object",
@@ -48,7 +48,10 @@
     { "code": 1001, "message": "At least 2 taxa required" },
     { "code": 1002, "message": "Distance matrix is required" },
     { "code": 1003, "message": "Distance matrix dimensions must match the number of taxa" },
-    { "code": 1004, "message": "Unknown tree method" }
+    { "code": 1004, "message": "Unknown tree method" },
+    { "code": 1005, "message": "Taxon names must be unique" },
+    { "code": 1006, "message": "Distance is not finite (NaN / Infinity)" },
+    { "code": 1007, "message": "Distance matrix must be symmetric with a zero diagonal" }
   ],
   "examples": [
     {

@@ -166,7 +166,8 @@ public class PhylogeneticAnalyzer_TreeConstruction_Tests
             ["C"] = "GGGG"
         };
 
-        var tree = PhylogeneticAnalyzer.BuildTree(sequences);
+        var tree = PhylogeneticAnalyzer.BuildTree(
+            sequences, PhylogeneticAnalyzer.DistanceMethod.PDistance); // JC69 is undefined for p >= 3/4
         var leaves = PhylogeneticAnalyzer.GetLeaves(tree.Root).ToList();
 
         Assert.Multiple(() =>
@@ -332,7 +333,8 @@ public class PhylogeneticAnalyzer_TreeConstruction_Tests
             ["C"] = "TTTTTTTT"   // Different
         };
 
-        var tree = PhylogeneticAnalyzer.BuildTree(sequences);
+        var tree = PhylogeneticAnalyzer.BuildTree(
+            sequences, PhylogeneticAnalyzer.DistanceMethod.PDistance); // JC69 is undefined for p >= 3/4
 
         // Distance between A and B should be 0
         Assert.That(tree.DistanceMatrix[0, 1], Is.EqualTo(0).Within(1e-10),
@@ -791,6 +793,110 @@ public class PhylogeneticAnalyzer_TreeConstruction_Tests
 
     #endregion
 
+    #region R01-R05: reference cross-check (scikit-bio 0.7.4) and input contract
+
+    private static double[,] ReferenceMatrix => new double[,]
+    {
+        { 0, 7, 11, 14, 9, 13 },
+        { 7, 0, 6, 9, 7, 10 },
+        { 11, 6, 0, 7, 12, 8 },
+        { 14, 9, 7, 0, 11, 9 },
+        { 9, 7, 12, 11, 0, 15 },
+        { 13, 10, 8, 9, 15, 0 }
+    };
+
+    private static readonly string[] ReferenceTaxa = { "A", "B", "C", "D", "E", "F" };
+
+    private static void AssertPatristic(PhylogeneticAnalyzer.TreeMethod method, double[] upperTriangle)
+    {
+        var tree = PhylogeneticAnalyzer.BuildTreeFromMatrix(ReferenceTaxa, ReferenceMatrix, method);
+
+        Assert.Multiple(() =>
+        {
+            int k = 0;
+            for (int i = 0; i < ReferenceTaxa.Length; i++)
+                for (int j = i + 1; j < ReferenceTaxa.Length; j++)
+                    Assert.That(
+                        PhylogeneticAnalyzer.PatristicDistance(tree.Root, ReferenceTaxa[i], ReferenceTaxa[j]),
+                        Is.EqualTo(upperTriangle[k++]).Within(1e-9),
+                        $"{method} d({ReferenceTaxa[i]},{ReferenceTaxa[j]})");
+        });
+    }
+
+    [Test]
+    [Description("R01: UPGMA patristic distances equal scikit-bio upgma (size-weighted average; WPGMA would give 12.4375, not 11.25)")]
+    public void BuildTreeFromMatrix_UPGMA_MatchesScikitBio()
+    {
+        // order: AB AC AD AE AF BC BD BE BF CD CE CF DE DF EF
+        AssertPatristic(PhylogeneticAnalyzer.TreeMethod.UPGMA, new[]
+        {
+            11.25, 11.25, 11.25, 9, 11.25, 6, 8, 11.25, 9, 8, 11.25, 9, 11.25, 9, 11.25
+        });
+    }
+
+    [Test]
+    [Description("R02: NJ patristic distances equal scikit-bio nj(neg_as_zero=False) on a non-additive matrix")]
+    public void BuildTreeFromMatrix_NJ_MatchesScikitBio()
+    {
+        // order: AB AC AD AE AF BC BD BE BF CD CE CF DE DF EF
+        AssertPatristic(PhylogeneticAnalyzer.TreeMethod.NeighborJoining, new[]
+        {
+            7, 10.916666666666668, 12.979166666666668, 9, 14.104166666666668,
+            6.583333333333333, 8.645833333333332, 7, 9.770833333333332,
+            6.9375, 10.916666666666668, 8.0625, 12.979166666666668, 9, 14.104166666666668
+        });
+    }
+
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.UPGMA)]
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.NeighborJoining)]
+    [Description("R03: non-finite distances are rejected (ape nj, SciPy linkage, scikit-bio upgma); previously joined saturated taxa at height 0")]
+    public void BuildTreeFromMatrix_NonFiniteDistance_Throws(PhylogeneticAnalyzer.TreeMethod method)
+    {
+        var taxa = new[] { "A", "B", "C" };
+        foreach (double bad in new[] { double.PositiveInfinity, double.NegativeInfinity, double.NaN })
+        {
+            var m = new double[,] { { 0, bad, 1 }, { bad, 0, 1 }, { 1, 1, 0 } };
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.BuildTreeFromMatrix(taxa, m, method), $"{bad}");
+        }
+    }
+
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.UPGMA)]
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.NeighborJoining)]
+    [Description("R04: saturated (JC69 p=1) or non-overlapping sequence pairs give no tree; p-distance stays finite")]
+    public void BuildTree_UndefinedDistance_Throws(PhylogeneticAnalyzer.TreeMethod method)
+    {
+        var saturated = new Dictionary<string, string> { ["A"] = "AAAA", ["B"] = "GGGG", ["C"] = "AAAA" };
+        var disjoint = new Dictionary<string, string> { ["A"] = "AC--", ["B"] = "--GT", ["C"] = "ACGT" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.BuildTree(saturated, treeMethod: method));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.BuildTree(disjoint, treeMethod: method));
+            Assert.DoesNotThrow(() => PhylogeneticAnalyzer.BuildTree(
+                saturated, PhylogeneticAnalyzer.DistanceMethod.PDistance, method));
+        });
+    }
+
+    [Test]
+    [Description("R05: asymmetric matrix, non-zero diagonal and duplicate taxa are rejected (SciPy / scikit-bio DistanceMatrix contract)")]
+    public void BuildTreeFromMatrix_InvalidMatrixOrTaxa_Throws()
+    {
+        var taxa = new[] { "A", "B", "C" };
+        var asymmetric = new double[,] { { 0, 2, 1 }, { 3, 0, 1 }, { 1, 1, 0 } };
+        var diagonal = new double[,] { { 5, 2, 1 }, { 2, 0, 1 }, { 1, 1, 0 } };
+        var valid = new double[,] { { 0, 2, 1 }, { 2, 0, 1 }, { 1, 1, 0 } };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.BuildTreeFromMatrix(taxa, asymmetric));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.BuildTreeFromMatrix(taxa, diagonal));
+            Assert.Throws<ArgumentException>(
+                () => PhylogeneticAnalyzer.BuildTreeFromMatrix(new[] { "A", "A", "C" }, valid));
+        });
+    }
+
+    #endregion
+
     #region C01-C05: Extended Coverage
 
     [Test]
@@ -809,7 +915,8 @@ public class PhylogeneticAnalyzer_TreeConstruction_Tests
         }
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var tree = PhylogeneticAnalyzer.BuildTree(sequences);
+        var tree = PhylogeneticAnalyzer.BuildTree(
+            sequences, PhylogeneticAnalyzer.DistanceMethod.PDistance); // JC69 is undefined for p >= 3/4
         sw.Stop();
 
         var leaves = PhylogeneticAnalyzer.GetLeaves(tree.Root).ToList();
