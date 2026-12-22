@@ -86,4 +86,78 @@ public class MsDamageTests
         Assert.That(wrong, Is.Zero, "a wrong answer over a damaged container: " + firstWrong);
         Assert.That(detected, Is.GreaterThan(images / 2), "most single-entry damages are met by the walk of the suffixes and are named");
     }
+
+    public static IEnumerable<TestCaseData> PyramidTexts()
+    {
+        yield return new TestCaseData(StringFamilies.RandomDna(400, 11)).SetArgDisplayNames("dna 400");
+        yield return new TestCaseData(string.Concat(Enumerable.Repeat("abcab", 80))).SetArgDisplayNames("(abcab)^80");
+        yield return new TestCaseData(new string('a', 300)).SetArgDisplayNames("a^300");
+    }
+
+    [TestCaseSource(nameof(PyramidTexts))]
+    public void ADamagedPyramidEntry_IsRefusedAtTheLevelStructure_AndWalkedAtTheLevelHeaderWithNothingButInvalidDataAsAnException(string text)
+    {
+        // the container carries the RMQ section; one entry of its first level is made smaller (a block that claims a value below its true minimum: a border where there is none) or larger (a border that is skipped)
+        byte[] clean = SesaTestFile.Image(LcpChildCase.Of(text), psi: true, rmq: true);
+        OracleSection rmq = SesaOracle.FromBytes(clean).Get(SesaFormat.KindRmq);
+        long entries = rmq.Count;
+        using EsaSuffixTree memory = MsRun.Memory(text);
+        string[] queries = [text, .. Enumerable.Range(1, text.Length - 1).Where(i => i % 7 == 1).Select(i => text[i..]), string.Concat(text.Reverse())];
+        var expected = new Dictionary<string, List<MsEvent>>();
+        foreach (string q in queries) expected[q] = MsRun.Events(memory, q, MsVariant.Public);
+        string dir = Path.Combine(Path.GetTempPath(), "ms-damage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        int images = 0, detected = 0, wrong = 0;
+        string firstWrong = string.Empty;
+        try
+        {
+            string path = Path.Combine(dir, "d.sesa");
+            for (long j = 0; j < entries; j++)
+            {
+                int at = (int)(rmq.Offset + (4 * j));
+                uint v = BitConverter.ToUInt32(clean, at);
+                foreach (uint bad in new uint[] { 0, v + 7, 1_000_000 })
+                {
+                    if (bad == v) continue;
+                    byte[] image = (byte[])clean.Clone();
+                    BitConverter.TryWriteBytes(image.AsSpan(at), bad);
+                    SesaTestFile.Reseal(image);
+                    File.WriteAllBytes(path, image);
+                    images++;
+                    // the contract of the reader: the level Structure verifies the RMQ section against the LCP array and refuses the container at the open
+                    Assert.Throws<InvalidDataException>(() => SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = EsaValidationLevel.Structure, Access = EsaAccessMode.Checked, NavigationInPlaceFrom = 0 }).Dispose(), $"RMQ[{j}] = {bad} (was {v}) at the level Structure");
+                    using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header, Access = EsaAccessMode.Checked, NavigationInPlaceFrom = 0 });
+                    bool caught = false;
+                    foreach (MsVariant variant in MsRun.Variants)
+                    {
+                        if (!MsRun.Applies(tree, variant)) continue;
+                        foreach (string q in queries)
+                        {
+                            try
+                            {
+                                if (!MsRun.Events(tree, q, variant).SequenceEqual(expected[q]))
+                                {
+                                    wrong++;
+                                    if (firstWrong.Length == 0) firstWrong = $"RMQ[{j}] = {bad} (was {v}), {variant}, query '{q.Length}'";
+                                }
+                            }
+                            catch (InvalidDataException)
+                            {
+                                caught = true;
+                            }
+                        }
+                    }
+
+                    if (caught) detected++;
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+
+        TestContext.Out.WriteLine($"S34-REPORT definition=damaged-pyramid text={text.Length} images={images} detected={detected} wrongAnswers={wrong} first={firstWrong}");
+        Assert.That(images, Is.GreaterThan(0));
+    }
 }
