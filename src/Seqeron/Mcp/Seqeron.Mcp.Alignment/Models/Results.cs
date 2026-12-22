@@ -695,7 +695,14 @@ public record ContrafoldPredictResultDto(string Mode, string Output, string Sequ
 
 /// <summary>PRSS shuffle statistics of the FASTA package (ssearch36 / prss36): the Smith-Waterman score of the pair, the extreme-value fit of the shuffled scores and the printed lines.</summary>
 public record FastaShuffleSignificanceResult(int Score, int QueryLength, int LibraryLength, int Shuffles, double Lambda, double K, double ZScore, double BitScore, double EValue, string Matrix, int GapOpen, int GapExtend, int Seed, string StatisticsLine, string ScoreLine, string Branch, int ZStatistics, int ShuffleWindow,
-    bool Nucleotide = false, string? ParametersLine = null, double? Composition = null, double? Entropy = null, FastaShuffleHitDto[]? Hits = null);
+    bool Nucleotide = false, string? ParametersLine = null, double? Composition = null, double? Entropy = null, FastaShuffleHitDto[]? Hits = null,
+    FastaShuffleLibraryDto? Library = null);
+
+/// <summary>The part of a <c>fasta_shuffle_significance</c> result that exists only for a library of several sequences (the library is given as FASTA text): the lines the program prints between <c>Library:</c> and <c>Algorithm:</c>, the second estimate of <c>-z 21</c> and above, the sampling counts and every score of the library in the order of the program. The scalar members of the result describe the best score.</summary>
+public record FastaShuffleLibraryDto(string[] Block, string? SecondStatisticsLine, string? SecondBranch, long SampledFrom, int SampledOf, long SampledTo, double ECutoff, long ListEntries, int Listed, FastaShuffleLibraryHitDto[] Hits);
+
+/// <summary>One score of the library: the title and the length n1 of the library sequence and the numbers of the program's score line (<c>SecondEValue</c> is the <c>E2()</c> column of <c>-z 21</c> and above); <c>Listed</c> is true for the scores the program lists (E-value below -E).</summary>
+public record FastaShuffleLibraryHitDto(string Name, int Length, string Strand, int Score, double ZScore, double BitScore, double EValue, double? SecondEValue, string ScoreLine, double? Composition, double? Entropy, bool Listed);
 
 /// <summary>One compared strand of a <c>fasta_shuffle_significance</c> run: <c>Strand</c> is <c>forward</c> or <c>reverse</c> (the reverse complement of the query, printed as <c>rev-comp s-w opt</c>), the others are the numbers of the program's score line.</summary>
 public record FastaShuffleHitDto(string Strand, int Score, double ZScore, double BitScore, double EValue, string ScoreLine, double? Composition, double? Entropy);

@@ -1266,3 +1266,11 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `FastaShuffleStatistics_Dna_Tests` (12 tests): worked examples measured from the program (both strands, `-3`, `-i`, `-U`, `-r`, `-k 5`, `-z 0 / 6 / 13 / 24 / -1 / 31`, the 16 protein matrices read as nucleotide matrices, the protein `(h:l)` of the NCBI table, the reader, the complement of X, the default table, refusals, the second flag, the empty library).
 - `FastaShuffleSignificanceToolTests`: the nucleotide options of the tool (strands, `-r`, matrix, `-z 6`, no statistics, E2), argument errors.
 - Not covered (rows): R15-14e libraries of several sequences; R15-14f the printed report.
+
+## Audit R15-14e (B09 WP114f, F526 - F531): PRSS / `ssearch36` statistics of a library of several sequences
+
+- `FastaShuffleStatistics_Library_Oracle_Tests` (`Seqeron.Genomics.Tests`, oracle `fasta_prss_library_a .. l.jsonl.gz`, 5 264 rows of `ssearch36 -T 1 -q [-n]` with a library of several sequences, each run twice, valgrind on every ~100th row and on every refused row; 12 sets with >= 320 measured rows each): per set `Corpus_HasAtLeast320MeasuredRows_AndEveryRefusedRowHasAProof`, `Library_EqualsSsearch36_OnEveryEighthMeasuredRow_AndEveryRefusedRow` (the block between `Library:` and `Algorithm:`, the parameters line, every line of the list of best scores with E2, the `s-w opt` line of every alignment), the `[Explicit]` `Library_EqualsSsearch36_OnEveryRow` (all 5 153 measured rows), `ParseRange_ReadsTheOptionAsTheProgramDoes`. Sets: a `-z 1 / 4 / 5` regression, b `-z 0 .. 5` censored fit, c / d library sizes against `-k`, e `-z 20 .. 26` second estimate and `-E`, f `-z 10 .. 20`, g `-z 6` composition, h nucleotide libraries, i options `-M` `-Z` `-E` `-v`, short / empty / duplicate sequences, j libraries of 1 900 .. 90 000 sequences (sample, buffer ring, pruning), k sequences cut into overlapping pieces, l `-z 4`.
+- The older protein and nucleotide oracle tests (single library sequence, 6 167 rows) run through the same engine unchanged.
+- `FastaShuffleSignificanceToolTests` (11): FASTA library against the program (`-H`), `-M` / `-Z` / `-E` / `-z 21`, nucleotide library with both strands, library options need a FASTA library.
+- Not covered (rows): R15-14f the printed report; R15-14l `-N`, `-S`, other library formats.
+

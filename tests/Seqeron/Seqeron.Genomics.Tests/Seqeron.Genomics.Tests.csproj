@@ -236,6 +236,19 @@
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_options_oracle.jsonl.gz" />
     <!-- B09 WP114e2 (R15-14d2, R15-14d3): the PRSS procedure for nucleotides (ssearch36 -n) and -z 6 / 10 .. 30 / -z A,B / -z < 0 under libfaketime; scripts/alignment/generate_prss_oracle_dna.py. -->
     <EmbeddedResource Include="TestData\Alignment\fasta_prss_dna_oracle.jsonl.gz" />
+    <!-- B09 WP114f (R15-14e, F526 ff.): the PRSS statistics of a library of SEVERAL sequences (ssearch36 -T 1 under libfaketime; sets a .. l: length regression, censored fit, -z 21 .. 26, options, nucleotide libraries, libraries of 1 900 .. 90 000 sequences, sequences cut into pieces); scripts/alignment/generate_prss_library_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_a.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_b.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_c.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_d.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_e.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_f.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_g.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_h.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_i.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_j.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_k.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\fasta_prss_library_l.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Nexus.Nexus 1.88 on generated NEXUS texts; scripts/alignment/generate_nexus_reader_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\nexus_reader_oracle.jsonl.gz" />
     <!-- B09 WP106 (F398, R15-7): Bio.Align.stockholm 1.88 reader and writer with alignment.operations; scripts/alignment/generate_stockholm_operations_oracle.py. -->

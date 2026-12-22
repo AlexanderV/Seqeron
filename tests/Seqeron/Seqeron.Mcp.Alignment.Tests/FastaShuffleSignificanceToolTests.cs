@@ -114,4 +114,94 @@ public class FastaShuffleSignificanceToolTests
         var protein = AlignmentTools.FastaShuffleSignificance(Query, Library);
         Assert.That((protein.Nucleotide, protein.ParametersLine, protein.Hits!.Length), Is.EqualTo((false, (string?)null, 1)));
     }
+
+    // WP114f (R15-14e): a library of several sequences. Truth: ssearch36 36.3.8i, `ssearch36 -T 1 -q [-n] -k 100 ... query.fa library.fa` under libfaketime frozen at a whole second (seed 1);
+    // the 3000 and more oracle rows per group are in the library tests (FastaShuffleStatistics_Library_Oracle_Tests).
+    private const string LibQuery = "RVRRTWHGTSYGERLFDVCYPRYGYATDCC";
+
+    private static readonly string[] LibNames = ["lib0 sample", "lib1 sample", "lib2 sample", "lib3 sample", "lib4 sample", "lib5 sample", "lib6 sample", "lib7 sample", "lib8 sample", "lib9 sample", "lib10 sample", "lib11 sample"];
+
+    private static readonly string[] LibResidues =
+    [
+        "IYARMRWHTILSADRKQVDKMITLADWEPELPDAAHHCSPPQDWHKMDL",
+        "AQEFIEACRSGVHRTHFQPEPQHAKWLAHGPYWECFHRKAYMLPDDDHWIAYNNYRFWSWFPGFLIY",
+        "HGVHPSYDQCEECTKIPKQYSLTGDFISVYYDKHHADKQRICCGLNTWFDNFRMTW",
+        "WCASNRTWHGTSYGERLFDVCYPRYGYATLCAYDSDLMFDDRVNCFMNDSDQASWAYPPWAYDDDE",
+        "QMPWRRRVDTTALYDSAIESYSKANLFYHTGMRSIMPKHQHHPIWMHFFSNCDKGER",
+        "KHQPTSMYRMDCKYCKWNLWAFPRHAKIFCEREVNDHHSKGASVCGIKNVTTYGPIDQPFRRHAPVWTMRMHEEHIPDLVMKANT",
+        "CRMVQKSAHDQCGVMFSFTTRSWDIRTVLVGTTVK",
+        "PYHLFVTKWSHQVETAYPAVCTPVWESDGDVRQPKISSFMQSTMEHQYAKFACHFIALMNIYSE",
+        "WETYKRTWHGTSYGERLFDVCYPRYGYATHTQAPQTYGVHVHTHVYWFINGMYMHHHEFIFDKPEQQVFHPAEHWNNETMTHDSEACVYTWSFHGEHGGLEWCFRDEMPRQT",
+        "QHYNACHGQRNNPHYGETAMDPWYHTWMKKEGPFMVNQGPHGDMLSEANYCIKLMHPWGVDPTSHEPWAE",
+        "IKRPTCHPAEKKKMVVTQTWERDVYCPGPSGSVYYCQS",
+        "LTPYLNTLSKVLLAAIWCGQPCMPCWMDIQSKICTERFIYECYQREHCNTFENRFQRYKWQNTFLFISETLTYNKKYW",
+    ];
+
+    private static string LibFasta(string[] names, string[] residues) => string.Concat(names.Select((n, i) => ">" + n + "\n" + residues[i] + "\n"));
+
+    [Test]
+    public void FastaShuffleSignificance_LibraryOfSeveralSequences_EqualsSsearch36()
+    {
+        var r = AlignmentTools.FastaShuffleSignificance(LibQuery, LibFasta(LibNames, LibResidues), shuffles: 100, histogram: true);
+        Assert.That(r.Library, Is.Not.Null);
+        var lib = r.Library!;
+        Assert.That(r.StatisticsLine, Is.EqualTo("Statistics: (shuffled [100]) MLE statistics: Lambda= 0.2698;  K=0.5698"));
+        Assert.That((r.Score, r.QueryLength, r.LibraryLength, r.Branch), Is.EqualTo((191, 30, 66, "MaximumLikelihood")));
+        Assert.That(lib.Block, Does.Contain("      777 residues in    12 sequences"));
+        Assert.That(lib.Block, Does.Contain(" statistics sampled from 12 (12) to 100 sequences"));
+        Assert.That((lib.SampledFrom, lib.SampledOf, lib.SampledTo, lib.ListEntries, lib.ECutoff, lib.Listed), Is.EqualTo((12L, 12, 100L, 12L, 10.0, 11)));
+        var names = lib.Hits.Take(4).Select(h => h.Name).ToArray();
+        Assert.That(names, Is.EqualTo(new[] { "lib3 sample", "lib8 sample", "lib11 sample", "lib0 sample" }));
+        Assert.That(lib.Hits[0].ScoreLine, Is.EqualTo(" s-w opt: 191  Z-score: 392.5  bits: 75.2 E(12): 5.6e-19"));
+        Assert.That(lib.Hits[1].ScoreLine, Is.EqualTo(" s-w opt: 185  Z-score: 375.8  bits: 72.8 E(12): 4.8e-18"));
+        Assert.That(lib.Hits[2].ScoreLine, Is.EqualTo(" s-w opt:  35  Z-score: 63.0  bits: 14.4 E(12):  1.2"));
+        Assert.That(lib.Hits.Select(h => h.Length).Take(3), Is.EqualTo(new[] { 66, 112, 78 }));
+        Assert.That(r.Hits, Is.Null, "the per-strand list of the single pair is not part of a library result");
+    }
+
+    [Test]
+    public void FastaShuffleSignificance_LibraryOptions_RangeDatabaseSizeAndECutoff()
+    {
+        var r = AlignmentTools.FastaShuffleSignificance(LibQuery, LibFasta(LibNames, LibResidues), shuffles: 100, zStatistics: 21, range: "30-80", databaseSize: 500, eCutoff: 3);
+        var lib = r.Library!;
+        Assert.That(lib.Block, Does.Contain(" statistics sampled from 10 (10) to 100 sequences"));
+        Assert.That((lib.ListEntries, lib.ECutoff, lib.Listed), Is.EqualTo((500L, 3.0, 1)));
+        Assert.That(lib.Hits[0].Name, Is.EqualTo("lib3 sample"));
+        Assert.That(lib.Hits[0].Listed, Is.True);
+        Assert.That(lib.Hits[0].ScoreLine, Does.StartWith(" s-w opt: 191  Z-score: 392.5  bits: 75.2 E(500): 2.3e-17"));
+        Assert.That(lib.Hits.All(h => h.Length is >= 30 and <= 80), Is.True, "-M 30-80 scores only the library sequences of that length");
+    }
+
+    [Test]
+    public void FastaShuffleSignificance_NucleotideLibrary_ScoresBothStrands()
+    {
+        const string q = "CTTGTCTCCAAGTACCCATTTAGTAGACAAATCGTTCCAT";
+        string fasta = string.Concat(
+            ">d0\nACCAATTCGCTGGTTGTTGAACTATACGACCGGGGCACACTGCACTCAGTTCCCATTTAGAGGATCCTAGCCTAGCTACGCGTTTGCGCA\n",
+            ">d1\nCAGGCTGTCCCATACATCAAGCGGTTCCCCTCAAATTATCCGGACTCGGTAAGGGCAGCGAGTAAATATTTTACAATACGTTTCTTGTCAATCTGCTGCTTTGTACGC\n",
+            ">d2\nTCACAGTTACCTCCAAGTACCCATTTAGTAGACAAATCGTTCGGCGAAGGCCCGTCTTTTTGCTGACCAGGAAATTTCACAGCTGAGCCTAGCTTCCTAAATCCATTTGCGCGGGAAACACGGGACATG\n",
+            ">d3\nTCAACGGTCCTAGCCAGCAGTTCTAGACAGTCTGAGCGATCCTCCGTGACTCGGCATACACGGACCTTTCCGCTTCTTGATCAGTGCCCTCTAAGTCTCTAAGCTGTGTTAGAGGTACGAGCCCGAGCCCTTCAGGACCGAGTAAAC\n",
+            ">d4\nTTGTAGCGTTTCTCATCAGTCCAGGGGCATCCCACCCACATAACCAACCACCTATGGGTATATTCAAGTGCGGGTGTGAAGATGCCGGTAGTCAGTATCGCATGGTCATCCACCCGACTCGTCGCGTCGGCGAACG\n",
+            ">d5\nTCTAGGCCAACTCTCCTTGCGAACGATTTGTCTACTAAATGGGTACTTGGTACAACTATAAGACGTGTTAGGATGTGGGCGGCCAGCAGACGCAAACGCCGCCACGTGGCTTGACGGCGTCATTCCTATTA\n",
+            ">d6\nTCAAAGCAATATGTTTGCGCGACCTGGGTAGAACCTGTGCTGCGGTTCGCCCACGTTGCGAAGACCACTTTGCTCAGTTCGTTGCAGGGGTAGCCCAGCCCGAAATCCTTGTACCCTTCTTGACCAAGAATGTTGATAGCGTAGATTTTTG\n",
+            ">d7\nATCAGCTGGTCTTGCGGGGTAAGAATTGTGTCGACCACGTTTACATTCTCCGCACCAGTCATGAGACTTTGAGTGAACATTGTAGAGGGCACCAGCTCAAGTAGTTTGATGCGCACTTCAATGACCGACCTCCGTGACC\n"
+        );
+        var r = AlignmentTools.FastaShuffleSignificance(q, fasta, shuffles: 100, nucleotide: true, eCutoff: 5);
+        var lib = r.Library!;
+        Assert.That(r.ParametersLine, Is.EqualTo("Parameters: +5/-4 matrix (5:-4), open/ext: -12/-4"));
+        Assert.That(lib.Hits[0].Name, Is.EqualTo("d2"));
+        Assert.That(lib.Hits[0].ScoreLine, Is.EqualTo(" s-w opt: 162  Z-score: 242.4  bits: 48.8 E(8): 8.6e-11"));
+        Assert.That((lib.Listed, lib.Hits[2].Name, lib.Hits[2].ScoreLine), Is.EqualTo((4, "d0", " s-w opt:  58  Z-score: 81.2  bits: 18.4 E(8): 0.12")));
+        Assert.That(lib.Hits[1], Has.Property("Strand").EqualTo("reverse"));
+        Assert.That(lib.Hits[1].Name, Is.EqualTo("d5"));
+    }
+
+    [Test]
+    public void FastaShuffleSignificance_LibraryOptions_RequireAFastaLibrary()
+    {
+        Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, eCutoff: 3));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(Query, Library, histogram: true));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.FastaShuffleSignificance(Query, ">only\nACGT\n", nucleotide: false, strands: "forward"));
+    }
 }
+

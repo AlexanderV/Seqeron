@@ -79,11 +79,19 @@ public static partial class FastaShuffleStatistics
     /// <exception cref="NotSupportedException">The program takes a path that is not ported, crashes, never ends or runs into undefined behaviour (refused, never approximated).</exception>
     public static NucleotideEstimate RunNucleotide(string query, string library, NucleotideOptions options, int workerSeed = 1, int mainSeed = 1)
     {
-        ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(library);
+        var (setup, parameters) = PrepareNucleotide(query, options, workerSeed, mainSeed);
+        int[] lib = FastaNucleotideScoring.Encode(library);
+        var hits = Execute(setup, lib, options.Shuffles, options.ZFlag, options.ZFlag2, options.Window, workerSeed, mainSeed);
+        return new NucleotideEstimate(hits, parameters);
+    }
+
+    private static (Setup Setup, string Parameters) PrepareNucleotide(string query, NucleotideOptions options, int workerSeed, int mainSeed)
+    {
+        ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(options);
         ValidateCommon(options.Shuffles, options.Window, workerSeed, mainSeed);
-        int[] q = FastaNucleotideScoring.Encode(query), lib = FastaNucleotideScoring.Encode(library);
+        int[] q = FastaNucleotideScoring.Encode(query);
         if (q.Length == 0)
             throw new ArgumentException("The query must hold at least one residue.");
 
@@ -147,13 +155,13 @@ public static partial class FastaShuffleStatistics
             AltschulGish = n0 => NucleotideAltschulGish(scoring, gapOpen, gapExtend, n0),
             UngappedKarlin = () => FastaUngappedKarlin.TryComputeNucleotide(scoring.Table, scoring.Low, scoring.High, out var kar)
                 ? kar
-                : throw new NotSupportedException("The ungapped Karlin-Altschul parameters of the matrix are undefined (non-negative expected score under equal base frequencies): the statistics that need them read uninitialised memory in the program (valgrind: use of uninitialised values; refused)."),
+                : throw new UndefinedBehaviourException("The ungapped Karlin-Altschul parameters of the matrix are undefined (non-negative expected score under equal base frequencies): the statistics that need them read uninitialised memory in the program (valgrind: use of uninitialised values; refused)."),
             Composition = (frame, lib2) => NucleotideComposition(queries[frame], lib2, scoring),
+            Nucleotide = true,
         };
-        var hits = Execute(setup, lib, options.Shuffles, options.ZFlag, options.ZFlag2, options.Window, workerSeed, mainSeed);
         string parameters = scoring.Name + " matrix (" + scoring.High.ToString(CultureInfo.InvariantCulture) + ":" + scoring.Low.ToString(CultureInfo.InvariantCulture) + "), open/ext: "
             + (-gapOpen).ToString(CultureInfo.InvariantCulture) + "/" + (-gapExtend).ToString(CultureInfo.InvariantCulture);
-        return new NucleotideEstimate(hits, parameters);
+        return (setup, parameters);
     }
 
     private const int BigNumber = 500000000;   // defs.h BIGNUM: pam2[0][i][j] of the program
@@ -206,7 +214,7 @@ public static partial class FastaShuffleStatistics
         else
             cls = "NTX";
         if (!FastaAltschulGishTable.TryGet(cls, gapOpen, gapExtend, out var p))
-            throw new NotSupportedException($"No Altschul/Gish parameters for the nucleotide matrix class with gap costs -f {gapOpen} -g {gapExtend}: the program prints 0.000 / 0.000 / 0.000 and scores with uninitialised memory (undefined behaviour, refused).");
+            throw new UndefinedBehaviourException($"No Altschul/Gish parameters for the nucleotide matrix class with gap costs -f {gapOpen} -g {gapExtend}: the program prints 0.000 / 0.000 / 0.000 and scores with uninitialised memory (undefined behaviour, refused).");
         return AltschulGishStat(p.Lambda, p.K, p.H, n0);
     }
 }

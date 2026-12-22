@@ -271,10 +271,10 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "fasta_shuffle_significance", Title = "FASTA ssearch36 / prss36 - Shuffle Statistics (Z-score, bits, E(1)) of a Protein or Nucleotide Pair", ReadOnly = true)]
-    [Description("The PRSS procedure of the FASTA package as `ssearch36 -T 1 -q [-n] -k K -s MATRIX -f -OPEN -g -EXT -z Z -v W query library` runs it for two sequences (prss36 is a link to ssearch36; EMBOSS 6.6.0 has no prss): the library sequence is shuffled K + 1 times (window W > 0: only inside windows of W residues) with the program's own Park-Miller generator seeded by the clock microsecond reading (usec % 65535, made odd), every shuffle is aligned to the query by Smith-Waterman (a gap of n residues costs open + n * extend), and the kept scores give the statistics of the branch the program takes: maximum likelihood of an extreme-value distribution (Lambda, K; -z 1, 2, 4, 5), unscaled normal statistics (-z 0, and the fall-back for shuffled scores spanning fewer than 10 points or a failed fit), the Altschul/Gish parameters (-z 3, and fewer than 10 shuffles; measured from the program for the 16 built-in protein matrices and gap pairs and for the four classes of nucleotide matrices; pairs for which the program prints nothing and scores with uninitialised memory are refused) or, with -z 6, the maximum-likelihood fit of the length-and-composition model (a0, a1, a2, b1; the score line gets comp and H). zStatistics 10 .. 19 and 20 .. 26 are the flags of the program with a further shuffled library entry in the scan (10 .. 16) and the final statistics of 0 .. 6 (20 is the unscaled normal; 21 .. 26 need at least 3 shuffles). With nucleotide = true the search is `ssearch36 -n`: DNA (or, with rna, RNA) alphabet of the program, the default +5/-4 matrix (or matchScore/mismatchScore = -r, a matrix file text = -s FILE, or a built-in protein matrix name read as nucleotide matrix), gap costs 12 / 4, strands both (forward and reverse complement, one score line each) / forward (-3) / reverse (-i). The score of the unshuffled pair gets its Z-score (50 + 10 z), bit score and E(1). Returns the lines the program prints (`Statistics: (shuffled [K]) MLE statistics: Lambda= ..;  K=..` / `Unscaled statistics: mu= ..  var=..; Lambda= ..` / `Altschul/Gish params: n0: .. Lambda: .. K: .. H: ..` / `MLE-2 statistics: a0= ..` and ` s-w opt: .. Z-score: .. bits: .. E(1): ..`), the `Parameters:` line of nucleotide runs and the branch; exact over the oracle rows measured from the installed ssearch36 36.3.8i. Refused (not approximated): where the program crashes, never ends or reads uninitialised memory (a gap pair without Altschul/Gish parameters, a nucleotide matrix with a non-negative expected score where the statistics need its Karlin parameters, -z 21 .. 26 with fewer than 3 shuffles, a -z 6 fit that does not end, scores spanning more than 255), a protein matrix that is not built in (-z 3), -z above 26.")]
+    [Description("The PRSS procedure of the FASTA package as `ssearch36 -T 1 -q [-n] -k K -s MATRIX -f -OPEN -g -EXT -z Z -v W query library` runs it for two sequences (prss36 is a link to ssearch36; EMBOSS 6.6.0 has no prss): the library sequence is shuffled K + 1 times (window W > 0: only inside windows of W residues) with the program's own Park-Miller generator seeded by the clock microsecond reading (usec % 65535, made odd), every shuffle is aligned to the query by Smith-Waterman (a gap of n residues costs open + n * extend), and the kept scores give the statistics of the branch the program takes: maximum likelihood of an extreme-value distribution (Lambda, K; -z 1, 2, 4, 5), unscaled normal statistics (-z 0, and the fall-back for shuffled scores spanning fewer than 10 points or a failed fit), the Altschul/Gish parameters (-z 3, and fewer than 10 shuffles; measured from the program for the 16 built-in protein matrices and gap pairs and for the four classes of nucleotide matrices; pairs for which the program prints nothing and scores with uninitialised memory are refused) or, with -z 6, the maximum-likelihood fit of the length-and-composition model (a0, a1, a2, b1; the score line gets comp and H). zStatistics 10 .. 19 and 20 .. 26 are the flags of the program with a further shuffled library entry in the scan (10 .. 16) and the final statistics of 0 .. 6 (20 is the unscaled normal; 21 .. 26 need at least 3 shuffles). With nucleotide = true the search is `ssearch36 -n`: DNA (or, with rna, RNA) alphabet of the program, the default +5/-4 matrix (or matchScore/mismatchScore = -r, a matrix file text = -s FILE, or a built-in protein matrix name read as nucleotide matrix), gap costs 12 / 4, strands both (forward and reverse complement, one score line each) / forward (-3) / reverse (-i). The score of the unshuffled pair gets its Z-score (50 + 10 z), bit score and E(1). Returns the lines the program prints (`Statistics: (shuffled [K]) MLE statistics: Lambda= ..;  K=..` / `Unscaled statistics: mu= ..  var=..; Lambda= ..` / `Altschul/Gish params: n0: .. Lambda: .. K: .. H: ..` / `MLE-2 statistics: a0= ..` and ` s-w opt: .. Z-score: .. bits: .. E(1): ..`), the `Parameters:` line of nucleotide runs and the branch; exact over the oracle rows measured from the installed ssearch36 36.3.8i. A library of SEVERAL sequences (library = FASTA text starting with `>`; eCutoff = -E, range = -M, databaseSize = -Z, histogram = -H) is the full search `ssearch36 -T 1 -q query library`: the statistics come from the scores of the library sequences (length-dependent regression -z 1 / 4 / 5, censored maximum likelihood, -z 21 .. 26 second estimate from the shuffled best sequences, a sample of more than 60000 sequences, sequences longer than 44990 / 149990 residues cut into overlapping pieces), `library` of the result holds the lines between `Library:` and `Algorithm:`, the sampling counts and every score (title, length, strand, score, Z-score, bits, E-value, E2, the score line) in the order of the program, and the scalar members describe the best score. Refused (not approximated): where the program crashes, never ends or reads uninitialised memory (a gap pair without Altschul/Gish parameters, a nucleotide matrix with a non-negative expected score where the statistics need its Karlin parameters, -z 21 .. 26 with fewer than 3 shuffles, a -z 6 fit that does not end, scores spanning more than 255), a protein matrix that is not built in (-z 3), -z above 26.")]
     public static FastaShuffleSignificanceResult FastaShuffleSignificance(
         [Description("Query sequence (protein, or nucleotide with nucleotide = true).")] string query,
-        [Description("Library sequence (the one that is shuffled).")] string library,
+        [Description("Library sequence (the one that is shuffled), or the text of a FASTA file of several sequences (it starts with `>`): then the statistics are those of a library of several sequences as `ssearch36 -T 1 -q query library` prints them (length-dependent regression, censored maximum-likelihood fit, histogram processing, the second estimate of -z 21 .. 26, sampling of more than 60000 sequences, the pieces of a sequence longer than 44 990 (protein) / 149 990 (nucleotide) residues) and the result carries the `library` member with every score.")] string library,
         [Description("Built-in FASTA matrix: BL50 (default for protein), BL62, BL80, P250, OPT5, VT200, VT160, P120, VT120, VT80, MD40, VT40, MD20, VT20, MD10, VT10. With nucleotide = true the default is the +5/-4 DNA matrix; a name given here is read as nucleotide matrix.")] string? matrix = null,
         [Description("-f as a positive number: the gap open penalty (default 10 for protein, 12 for nucleotide; a gap of n residues costs open + n * extend).")] int? gapOpen = null,
         [Description("-g as a positive number: the gap extension penalty (default 2 for protein, 4 for nucleotide).")] int? gapExtend = null,
@@ -289,6 +289,10 @@ public partial class AlignmentTools
         [Description("Nucleotide: -r MATCH/MISMATCH, the mismatch score.")] int? mismatchScore = null,
         [Description("Nucleotide: -s FILE, the text of a scoring-matrix file (residue letters line, then one row per letter).")] string? matrixFile = null,
         [Description("Nucleotide: the name the program prints for the matrix file (the path on its command line, default `matrix`).")] string? matrixFileName = null,
+        [Description("Library of several sequences (FASTA text) only: -E, the E-value above which the program lists no score (default 10 for protein, 2 for nucleotide); it also decides how many best library sequences are shuffled for the second estimate of -z 21 .. 26.")] double? eCutoff = null,
+        [Description("Library of several sequences only: -M low-high, only the library sequences of that length are scored and counted (`100-300`, `-300` and `0-300` at most 300, `100-0` at least 100).")] string? range = null,
+        [Description("Library of several sequences only: -Z, the database size of the E-values (default the number of library sequences).")] long? databaseSize = null,
+        [Description("Library of several sequences only: -H, the printed histogram of the Z-scores and the Kolmogorov-Smirnov line are part of `library.block` (default false: the program of the Debian package prints none).")] bool histogram = false,
         CancellationToken cancellationToken = default)
     {
         using var cancelScope = global::Seqeron.Genomics.Alignment.SequenceAligner.BeginCancellationScope(cancellationToken);
@@ -297,6 +301,11 @@ public partial class AlignmentTools
         if (microseconds is < 0 or > 999999)
             throw new ArgumentOutOfRangeException(nameof(microseconds), "microseconds must be between 0 and 999999.");
         int seed = FastaShuffleStatistics.SeedFromMicroseconds(microseconds);
+        if (library.TrimStart().StartsWith('>'))
+            return RunLibraryShuffle(query, ParseLibraryFasta(library), matrix, gapOpen, gapExtend, shuffles, seed, zStatistics, shuffleWindow, nucleotide, strands, rna, matchScore, mismatchScore, matrixFile, matrixFileName,
+                new FastaShuffleStatistics.LibrarySettings { ECut = eCutoff, Range = range, DatabaseSize = databaseSize, Histogram = histogram });
+        if (eCutoff is not null || range is not null || databaseSize is not null || histogram)
+            throw new ArgumentException("eCutoff, range, databaseSize and histogram belong to a library of several sequences (FASTA text starting with '>').");
         if (nucleotide)
             return RunNucleotideShuffle(query, library, matrix, gapOpen, gapExtend, shuffles, seed, zStatistics, shuffleWindow, strands, rna, matchScore, mismatchScore, matrixFile, matrixFileName);
 
@@ -313,8 +322,8 @@ public partial class AlignmentTools
     private static FastaShuffleHitDto HitOf(FastaShuffleStatistics.Estimate e) =>
         new(e.ReverseStrand ? "reverse" : "forward", e.Score, e.ZScore, e.BitScore, e.EValue, e.ScoreLine, e.Composition, e.Entropy);
 
-    private static FastaShuffleSignificanceResult RunNucleotideShuffle(string query, string library, string? matrix, int? gapOpen, int? gapExtend, int shuffles, int seed, int zStatistics, int shuffleWindow,
-        string strands, bool rna, int? matchScore, int? mismatchScore, string? matrixFile, string? matrixFileName)
+    private static FastaShuffleStatistics.NucleotideOptions NucleotideOptionsOf(int? gapOpen, int? gapExtend, int? matchScore, int? mismatchScore, string? matrixFile, string? matrixFileName, string? matrix,
+        string strands, bool rna, int shuffles, int zStatistics, int shuffleWindow)
     {
         var strandMode = (strands ?? "both").ToLowerInvariant() switch
         {
@@ -323,7 +332,7 @@ public partial class AlignmentTools
             "reverse" => FastaShuffleStatistics.NucleotideStrands.Reverse,
             _ => throw new ArgumentException("strands must be both, forward or reverse.", nameof(strands)),
         };
-        var options = new FastaShuffleStatistics.NucleotideOptions
+        return new FastaShuffleStatistics.NucleotideOptions
         {
             GapOpen = gapOpen,
             GapExtend = gapExtend,
@@ -338,6 +347,12 @@ public partial class AlignmentTools
             ZFlag = zStatistics,
             Window = shuffleWindow,
         };
+    }
+
+    private static FastaShuffleSignificanceResult RunNucleotideShuffle(string query, string library, string? matrix, int? gapOpen, int? gapExtend, int shuffles, int seed, int zStatistics, int shuffleWindow,
+        string strands, bool rna, int? matchScore, int? mismatchScore, string? matrixFile, string? matrixFileName)
+    {
+        var options = NucleotideOptionsOf(gapOpen, gapExtend, matchScore, mismatchScore, matrixFile, matrixFileName, matrix, strands, rna, shuffles, zStatistics, shuffleWindow);
         var r = FastaShuffleStatistics.RunNucleotide(query, library, options, seed, seed);
         var first = r.Hits[0];
         string name = r.Parameters.Substring(0, r.Parameters.IndexOf(" matrix (", StringComparison.Ordinal));
@@ -346,5 +361,82 @@ public partial class AlignmentTools
         return new FastaShuffleSignificanceResult(first.Score, first.QueryLength, first.LibraryLength, first.Shuffles, first.Lambda, first.K, first.ZScore, first.BitScore, first.EValue, name, open, extend, seed,
             first.StatisticsLine, first.ScoreLine, first.Branch.ToString(), zStatistics, shuffleWindow,
             Nucleotide: true, ParametersLine: "Parameters: " + r.Parameters, Composition: first.Composition, Entropy: first.Entropy, Hits: [.. r.Hits.Select(HitOf)]);
+    }
+
+    /// <summary>The records of a FASTA text as the program reads a library: the title is the text after <c>&gt;</c>, lines starting with <c>;</c> or <c>#</c> are comments, blanks inside the residues are dropped.</summary>
+    private static List<FastaShuffleStatistics.LibrarySequence> ParseLibraryFasta(string text)
+    {
+        var records = new List<FastaShuffleStatistics.LibrarySequence>();
+        string? name = null;
+        var residues = new System.Text.StringBuilder();
+        void Flush()
+        {
+            if (name is not null)
+                records.Add(new FastaShuffleStatistics.LibrarySequence(name, residues.ToString()));
+            residues.Clear();
+        }
+
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r');
+            if (line.StartsWith('>'))
+            {
+                Flush();
+                name = line[1..];
+            }
+            else if (line.Length > 0 && line[0] is not (';' or '#') && name is not null)
+            {
+                foreach (char c in line)
+                    if (!char.IsWhiteSpace(c))
+                        residues.Append(c);
+            }
+        }
+
+        Flush();
+        return records;
+    }
+
+    private static FastaShuffleSignificanceResult RunLibraryShuffle(string query, List<FastaShuffleStatistics.LibrarySequence> records, string? matrix, int? gapOpen, int? gapExtend, int shuffles, int seed, int zStatistics, int shuffleWindow,
+        bool nucleotide, string strands, bool rna, int? matchScore, int? mismatchScore, string? matrixFile, string? matrixFileName, FastaShuffleStatistics.LibrarySettings settings)
+    {
+        FastaShuffleStatistics.LibraryEstimate r;
+        string matrixName;
+        int open, extend;
+        string? parameters = null;
+        if (nucleotide)
+        {
+            var options = NucleotideOptionsOf(gapOpen, gapExtend, matchScore, mismatchScore, matrixFile, matrixFileName, matrix, strands, rna, shuffles, zStatistics, shuffleWindow);
+            r = FastaShuffleStatistics.RunNucleotideLibrary(query, records, options, settings, seed, seed);
+            parameters = "Parameters: " + r.Parameters;
+            matrixName = r.Parameters!.Substring(0, r.Parameters.IndexOf(" matrix (", StringComparison.Ordinal));
+            string[] gaps = r.Parameters.Substring(r.Parameters.LastIndexOf(' ') + 1).Split('/');
+            open = Math.Abs(int.Parse(gaps[0], System.Globalization.CultureInfo.InvariantCulture));
+            extend = Math.Abs(int.Parse(gaps[1], System.Globalization.CultureInfo.InvariantCulture));
+        }
+        else
+        {
+            if (strands != "both" || rna || matchScore is not null || mismatchScore is not null || matrixFile is not null || matrixFileName is not null)
+                throw new ArgumentException("strands, rna, matchScore, mismatchScore, matrixFile and matrixFileName belong to nucleotide = true.");
+            open = gapOpen ?? 10;
+            extend = gapExtend ?? 2;
+            var m = FastaBuiltInMatrices.Get(matrix ?? "BL50");
+            matrixName = m.Name;
+            var options = new FastaShuffleStatistics.Options { Matrix = m, GapOpen = open, GapExtend = extend, Shuffles = shuffles, ZFlag = zStatistics, Window = shuffleWindow };
+            r = FastaShuffleStatistics.RunLibrary(query, records, options, settings, seed, seed);
+        }
+
+        var hits = new FastaShuffleLibraryHitDto[r.Hits.Count];
+        for (int i = 0; i < hits.Length; i++)
+        {
+            var h = r.Hits[i];
+            hits[i] = new FastaShuffleLibraryHitDto(h.Name, h.Length, h.ReverseStrand ? "reverse" : "forward", h.Score, h.ZScore, h.BitScore, h.EValue, h.SecondEValue, r.ScoreLine(i), h.Composition, h.Entropy, i < r.Listed);
+        }
+
+        var best = r.Hits.Count > 0 ? r.Hits[0] : null;
+        string statistics = r.Branch is null ? string.Empty : "Statistics: " + r.StatisticsText;
+        var library = new FastaShuffleLibraryDto([.. r.Block], r.SecondStatisticsText is null ? null : " Statistics E2: " + r.SecondStatisticsText, r.SecondBranch?.ToString(), r.SampledFrom, r.SampledOf, r.SampledTo, r.ECut, r.ListEntries, r.Listed, hits);
+        return new FastaShuffleSignificanceResult(best?.Score ?? 0, r.QueryLength, best?.Length ?? 0, shuffles, r.Lambda, r.K, best?.ZScore ?? 0, best?.BitScore ?? 0, best?.EValue ?? 0, matrixName, open, extend, seed,
+            statistics, best is null ? string.Empty : r.ScoreLine(0), r.Branch?.ToString() ?? string.Empty, zStatistics, shuffleWindow,
+            Nucleotide: nucleotide, ParametersLine: parameters, Composition: best?.Composition, Entropy: best?.Entropy, Hits: null, Library: library);
     }
 }

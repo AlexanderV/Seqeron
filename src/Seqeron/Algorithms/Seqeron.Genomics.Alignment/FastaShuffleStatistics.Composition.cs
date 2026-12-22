@@ -8,12 +8,12 @@ public static partial class FastaShuffleStatistics
 {
     private const int SimplexIterationLimit = 50_000;   // the program has no limit; the 548 measured fits end within 166 iterations, a fit that needs more is one of those the program never ends (every such oracle row is a timeout)
 
-    // proc_hist_ml2 with do_trim = 0 (shuffled scores): geometric mean of the compositions, then the four-parameter fit
-    private static Stat ProcHistMl2(Entry[] e, int n0, string label, Setup s)
+    // proc_hist_ml2 (-z 6): geometric mean of the compositions, then the four-parameter fit; with do_trim the lowest and highest f_cen/2 of the scores are censored
+    private static Stat ProcHistMl2(Entry[] e, int nstats, HistContext c, bool doTrim)
     {
-        int nstats = e.Length;
+        int n0 = c.N0;
         double aveComp = 0.0;
-        int ns = 0, nneg = 0;
+        int ns = 0;
         for (int i = 0; i < nstats; i++)
         {
             if (e[i].Comp > 0.0)
@@ -21,14 +21,10 @@ public static partial class FastaShuffleStatistics
                 aveComp += Math.Log(e[i].Comp);
                 ns++;
             }
-            else
-            {
-                nneg++;
-            }
         }
 
         if (ns == 0)
-            throw new NotSupportedException("-z 6 where the Karlin lambda of the composition is undefined for every shuffle (non-negative expected score): the average composition is not a number and the Nelder-Mead fit of the program never ends (refused).");
+            throw new NotSupportedException("-z 6 where the Karlin lambda of the composition is undefined for every sequence (non-negative expected score): the average composition is not a number and the Nelder-Mead fit of the program never ends (refused).");
         aveComp /= ns;
         aveComp = Math.Exp(aveComp);
         for (int i = 0; i < nstats; i++)
@@ -37,9 +33,19 @@ public static partial class FastaShuffleStatistics
                 e[i].Comp = aveComp;
         }
 
-        _ = nneg;
-        var p = MleCen2(e, nstats, n0);
+        double fCen = 0.0;
+        if (doTrim)
+            fCen = nstats / 20 > 500 ? 500.0 / nstats : 0.05;
+        var p = MleCen2(e, nstats, n0, fCen);
+        if (p is null)
+            return ProcHistN(e, nstats, c, doTrim);
         double aveLambda = 1.0 / (aveComp * p[3]);
+        string label = c.ShuffledLabel(nstats);
+        string text = doTrim
+            ? label + " MLE-2-cen statistics: a0= " + CFormatF(p[0], 4).PadLeft(6) + ";  a1=" + CFormatF(p[1], 4).PadLeft(6) + "; a2=" + CFormatF(p[2], 4).PadLeft(6) + "; b1=" + CFormatF(p[3], 4).PadLeft(6)
+                + " (cen=" + Inv((int)((double)nstats * fCen)) + ")\n  ave Lambda:" + CFormatF(aveLambda, 4).PadLeft(6)
+            : label + " MLE-2 statistics: a0= " + CFormatF(p[0], 4).PadLeft(6) + ";  a1=" + CFormatF(p[1], 4).PadLeft(6) + "; a2=" + CFormatF(p[2], 4).PadLeft(6) + "; b1=" + CFormatF(p[3], 4).PadLeft(6)
+                + "\n  ave Lamdba: " + CFormatF(aveLambda, 4).PadLeft(6);
         return new Stat
         {
             Branch = StatisticsBranch.MaximumLikelihoodComposition,
@@ -50,33 +56,78 @@ public static partial class FastaShuffleStatistics
             AveComp = aveComp,
             Lambda = aveLambda,
             ANo = n0,
-            Text = label + " MLE-2 statistics: a0= " + CFormatF(p[0], 4).PadLeft(6) + ";  a1=" + CFormatF(p[1], 4).PadLeft(6) + "; a2=" + CFormatF(p[2], 4).PadLeft(6) + "; b1=" + CFormatF(p[3], 4).PadLeft(6)
-                + "\n  ave Lamdba: " + CFormatF(aveLambda, 4).PadLeft(6),
+            Text = text,
         };
     }
 
-    // mle_cen2 with fc = 0 (no censoring)
-    private static double[] MleCen2(Entry[] sptr, int n, int m)
+    // mle_cen2: the censored fit (null = the program returns -1 and proc_hist_n follows)
+    private static double[]? MleCen2(Entry[] sptr, int n, int m, double fc)
     {
+        int nf = (int)((fc / 2.0) * n);
+        int start = nf, stop = n - nf;
         StSort(sptr, n);
+        double avglenL, avglenH, avgcompL, avgcompH, cenL, cenH;
+        if (nf > 0)
+        {
+            avglenL = avglenH = 0.0;
+            avgcompL = avgcompH = 0.0;
+            for (int i = 0; i < start; i++)
+            {
+                avglenL += sptr[i].N1;
+                avgcompL += sptr[i].Comp;
+            }
+
+            avglenL /= start;
+            avgcompL /= start;
+            for (int i = stop; i < n; i++)
+            {
+                avglenH += sptr[i].N1;
+                avgcompH += sptr[i].Comp;
+            }
+
+            avglenH /= n - stop;
+            avgcompH /= n - stop;
+            cenL = sptr[start].Score;
+            cenH = sptr[stop].Score;
+            if (cenL >= cenH)
+                return null;
+        }
+        else
+        {
+            avglenL = avglenH = cenL = cenH = 0.0;
+            avgcompL = avgcompH = 1.0;
+        }
+
         double[] prm = [10.0, -10.0, 1.0, 1.0];
         double[] lambdas = [1.0, 0.5, 0.1, 0.01];
-        Simplex(prm, lambdas, p => Mle2Func(p, sptr, n, m));
+        Simplex(prm, lambdas, p => Mle2Func(p, sptr, n, start, stop, m, cenL, cenH, avglenL, avglenH, avgcompL, avgcompH));
         return prm;
     }
 
-    // mle2_func with start = 0, stop = n (no censoring)
-    private static double Mle2Func(double[] prm, Entry[] values, int n, int m)
+    // mle2_func: the log-likelihood of the scores start .. stop with the censored low and high scores counted by their averages
+    private static double Mle2Func(double[] prm, Entry[] values, int n, int start, int stop, int m, double cenL, double cenH, double avglenL, double avglenH, double avgcompL, double avgcompH)
     {
         double a0 = prm[0], a1 = prm[1], a2 = prm[2], b1 = prm[3];
-        double l = 0;
-        for (int i = 0; i < n; i++)
+        double l = 0, y;
+        if (start > 0)
+        {
+            y = -(cenL - (a0 + a1 * avgcompL + a2 * avgcompL * Math.Log(m * avglenL))) / (b1 * avgcompL);
+            l += (double)start * Math.Exp(y);
+        }
+
+        for (int i = start; i < stop; i++)
         {
             double score = values[i].Score;
             double length = values[i].N1;
             double comp = values[i].Comp;
-            double y = -(score - (a0 + a1 * comp + a2 * comp * Math.Log(m * length))) / (b1 * comp);
+            y = -(score - (a0 + a1 * comp + a2 * comp * Math.Log(m * length))) / (b1 * comp);
             l += -y + Math.Exp(y) + Math.Log(b1 * comp);
+        }
+
+        if (stop < n)
+        {
+            y = -(cenH - (a0 + a1 * avgcompH + a2 * avgcompH * Math.Log(m * avglenH))) / (b1 * avgcompH);
+            l -= (double)(n - stop) * Math.Exp(y);
         }
 
         return l;
