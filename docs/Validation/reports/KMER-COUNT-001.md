@@ -4,6 +4,7 @@
 - **Canonical method(s):** `KmerAnalyzer.CountKmers(string, int)` (+ overloads: CancellationToken/IProgress, `DnaSequence`, async `CountKmersAsync`); `SequenceExtensions.CountKmersSpan(ReadOnlySpan<char>, int)` (and `KmerAnalyzer.CountKmersSpan` forwarder); `KmerAnalyzer.CountKmersBothStrands(string, int)` (+ `DnaSequence` overload)
 - **Stage A verdict:** PASS
 - **Stage B verdict:** PASS
+- **Revision 2026-12-22:** folding is ASCII-only since B04 F66/F71 (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded); `ToUpperInvariant` quoted below is the code as reviewed.
 
 ## Stage A — Description
 

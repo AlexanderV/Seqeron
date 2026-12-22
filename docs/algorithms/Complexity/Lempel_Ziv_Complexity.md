@@ -68,7 +68,7 @@ Normalization removes the length dependence of `c` [4][5]: with `b` the alphabet
 
 ### 3.3 Preconditions and Validation
 
-Null `DnaSequence` throws `ArgumentNullException`. Null/empty `string` returns 0 (raw) or 0 (normalized). Input is upper-cased (`ToUpperInvariant`); parsing is alphabet-agnostic (works for DNA `{A,C,G,T}` and the binary examples). For normalization, `b` is the number of distinct symbols actually present, clamped to `b := max(b, 2)` as in antropy [4]; for `n = 1` (`log_b 1 = 0`, where antropy raises a division-by-zero) the raw count 1 is returned.
+Null `DnaSequence` throws `ArgumentNullException`. Null/empty `string` returns 0 (raw) or 0 (normalized). Input is upper-cased by ASCII rules only (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded and stay distinct symbols, F66); parsing is alphabet-agnostic (works for DNA `{A,C,G,T}` and the binary examples). For normalization, `b` is the number of distinct symbols actually present, clamped to `b := max(b, 2)` as in antropy [4]; for `n = 1` (`log_b 1 = 0`, where antropy raises a division-by-zero) the raw count 1 is returned.
 
 ## 4. Algorithm
 

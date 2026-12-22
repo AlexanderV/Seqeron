@@ -71,8 +71,9 @@ public static partial class MotifFinder
     /// With <paramref name="bothStrands"/> = true the orientation-independent CCAAT and GC boxes are scanned on
     /// both strands (<see cref="ScanWithPwmBothStrands"/>); TATA box and cap signal are strand-specific and
     /// scanned on the given strand only (<see cref="ScanWithPwm"/>). Bucher's own cut-off values (e.g. −8.16
-    /// for the TATA box) are defined on his smoothed natural-log weight scale, not on these log2-odds scores,
-    /// and are therefore not used. Order: matrix order, then ascending position, '+' before '-'.
+    /// for the TATA box) are defined on his native natural-log weight scale, not on these log2-odds scores;
+    /// for them use <see cref="FindPromoterElementsByNativeCutoff(DnaSequence, bool)"/>. Order: matrix order,
+    /// then ascending position, '+' before '-'.
     /// </remarks>
     /// <param name="sequence">DNA sequence to scan.</param>
     /// <param name="falsePositiveRate">Background false-positive rate per window and strand, in [0, 1].</param>
@@ -142,14 +143,14 @@ public sealed class PromoterElementMatrix
     public PositionWeightMatrix Pwm { get; }
 }
 
-/// <summary>A promoter-element PWM hit (<see cref="MotifFinder.FindPromoterElementsByMatrix"/>).</summary>
+/// <summary>A promoter-element PWM hit (<see cref="MotifFinder.FindPromoterElementsByMatrix"/>, <see cref="MotifFinder.FindPromoterElementsByNativeCutoff(DnaSequence, bool)"/>).</summary>
 /// <param name="Name">Element name.</param>
 /// <param name="MatrixId">Source matrix ID.</param>
 /// <param name="Position">0-based forward-strand window start.</param>
 /// <param name="Strand">'+' or '-'.</param>
 /// <param name="Sequence">The site read 5'→3' on its own strand.</param>
-/// <param name="Score">Log2-odds score.</param>
-/// <param name="Threshold">Score threshold used (from the false-positive rate).</param>
+/// <param name="Score">Log2-odds score (native natural-log weight score for <see cref="MotifFinder.FindPromoterElementsByNativeCutoff(DnaSequence, bool)"/>).</param>
+/// <param name="Threshold">Score threshold used (from the false-positive rate, or Bucher's native cut-off).</param>
 public readonly record struct PromoterMatrixHit(
     string Name,
     string MatrixId,

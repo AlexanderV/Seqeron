@@ -28,7 +28,7 @@ public static partial class MotifFinder
     {
         if (string.IsNullOrEmpty(motif)) yield break;
 
-        string motifUpper = motif.ToUpperInvariant();
+        string motifUpper = SequenceCase.ToUpperAscii(motif);
 
         // Use SuffixTree for efficient pattern matching
         var positions = sequence.SuffixTree.FindAllOccurrences(motifUpper);
@@ -88,7 +88,7 @@ public static partial class MotifFinder
         if (string.IsNullOrEmpty(motif)) yield break;
 
         // DnaSequence is already upper-case ACGT; the motif is validated even for an empty sequence.
-        string motifUpper = motif.ToUpperInvariant();
+        string motifUpper = SequenceCase.ToUpperAscii(motif);
         ValidateIupacPattern(motifUpper);
         foreach (var match in ScanDegenerate(sequence.Sequence, motifUpper, CancellationToken.None))
             yield return match;
@@ -131,8 +131,8 @@ public static partial class MotifFinder
         if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(motif))
             yield break;
 
-        var seq = sequence.ToUpperInvariant();
-        var motifUpper = motif.ToUpperInvariant();
+        var seq = SequenceCase.ToUpperAscii(sequence);
+        var motifUpper = SequenceCase.ToUpperAscii(motif);
         ValidateIupacPattern(motifUpper);
         foreach (var match in ScanDegenerate(seq, motifUpper, cancellationToken))
             yield return match;
@@ -425,7 +425,7 @@ public static partial class MotifFinder
             var seq = seqList[s];
             for (int i = 0; i < length; i++)
             {
-                char c = char.ToUpperInvariant(seq[i]);
+                char c = SequenceCase.ToUpperAscii(seq[i]);
                 int baseIndex = AcgtIndex(c);
                 if (baseIndex < 0)
                     throw new ArgumentException(
@@ -529,7 +529,7 @@ public static partial class MotifFinder
             Array.Clear(counts);
             foreach (var seq in seqList)
             {
-                int baseIndex = AcgtIndex(char.ToUpperInvariant(seq[i]));
+                int baseIndex = AcgtIndex(SequenceCase.ToUpperAscii(seq[i]));
                 if (baseIndex >= 0)
                     counts[baseIndex]++;
             }

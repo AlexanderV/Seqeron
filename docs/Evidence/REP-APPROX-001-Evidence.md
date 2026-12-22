@@ -445,3 +445,33 @@ results `res_main.txt`, `res_single.txt`, `res_singles.txt`)
   - Each string contains a single "--", so the fields must line up. Containment then needs d to begin with the
     digits of c' while d ≠ c', so d ≥ 10·c' > c'. That contradicts d < c'.
   - The "Fo" / "Do" tests in `CleanAlignments` need a lower-case 'o', which an upper-cased flank line never has.
+
+## Binary parity (B10 hand-off protocol, run natively 2026-12-22; B04-R2 / R6-WP5, B04 F70)
+
+The B10 hand-off (`tools/review/b10-binaries-handoff/`, `docs/Validation/review-2026-09/B10-binaries-handoff.md`, TRF step
+`container-run.sh` `run_trf`) was reproduced in the review container instead of waiting for the owner's container run.
+
+- **Reference binary:** TRF 4.10.0, `git clone https://github.com/Benson-Genomics-Lab/TRF` checked out at
+  `355c1f92b24f6b2e71650eda3549d46f0316e571` (tag `v4.10.0`, the commit B04 compiled before); `./configure && make` in a
+  `build/` subdirectory (no `autoreconf` needed); `trf -v` → "Tandem Repeats Finder, Version 4.10.0". Compiled and run in the
+  scratchpad for the cross-check only (AGPL); no TRF code or data is in the repository.
+- **Cases:** `python3 -I tools/review/oracles/B10/binaries_handoff_compare.py trf-gen 11 300 D` (seed 11, 300 cases,
+  `repeat_trf_wdp_oracle.gen_params`): 53–731 bp (83 440 bp in all), parameter sets (M X G) 1 3 3 ×68, 2 3 3 ×56,
+  2 4 6 ×51, 2 5 5 ×47, 3 7 7 ×42, 2 7 7 ×36; `trf_cases.json` sha256 `4c51f19c…5724cc0`.
+- **TRF run:** `binaries_handoff_compare.py trf-run D <trf>` = `trf trf_<i>.fa M X G 80 10 50 500 -h -d` per case.
+- **Seqeron side (got.json):** scratch C# driver (not in the repo) calling the public
+  `RepeatFinder.FindApproximateTandemRepeats(seq, new TandemRepeatsFinderParameters { MatchWeight = M, MismatchPenalty = X,
+  IndelPenalty = G, MatchProbability = 80, IndelProbability = 10, MinScore = 50, MaxPeriod = 500 })` (minPeriod 1, the
+  library's exact apparent-size table), rows `[Start, Start + SpanLength − 1, Consensus, CopyNumber, PercentMatches,
+  AlignmentScore]`; it also wrote each case's whole `.dat` file with the public `FormatTrfDatFileHeader()` +
+  `FormatTrfDatLines(seq, rows, "case<i>", parameters)`.
+- **Result, hand-off criterion** (`binaries_handoff_compare.py trf-cmp D got.json`; ≥ 99 % required): `TRF rows 386
+  reproduced 386` (100 %).
+- **Result, stricter (both directions, every column):** Seqeron reports 386 rows, TRF 386; all 386 rows identical in
+  all 15 `.dat` columns (indices, period, copies, consensus size, %matches, %indels, score, A C G T, entropy, consensus,
+  repeat text); **300/300 `.dat` files byte-identical** to TRF's. Periods 1–179, 164 rows with consensus > 20 (narrow-band
+  WDP, F45); 272 cases with ≥ 1 repeat, 28 with none (also identical).
+- **F46 residual:** did not occur on this set. Re-running with TRF's own `waitdata80` loaded at run time into
+  `ApparentSizeTable` (via `ApparentSizeTableFromWaitingTimes`, scratch only) gives the same 386/386 and 300/300, so the
+  exact table and TRF's Monte-Carlo table select the same candidates on all 300 cases.
+- **Mismatches:** none, so no defect and no code change.
