@@ -2751,17 +2751,6 @@ public static class KmerAnalyzer
     }
 
     /// <summary>
-    /// Shannon entropy in bits of a multiplicity table: the canonical
-    /// <see cref="StatisticsHelper.ShannonIndex"/> (nats) divided by ln 2 — the same operation, in the
-    /// same order, as <see cref="SequenceComplexity.CalculateKmerEntropy(string, int)"/>, so a table taken
-    /// from <see cref="CountKmers(string, int)"/> gives a bit-identical value. Requires a positive total.
-    /// </summary>
-    private static double ShannonEntropyBits(IReadOnlyList<int> counts)
-        => StatisticsHelper.ShannonIndex(counts) / Ln2;
-
-    private static readonly double Ln2 = Math.Log(2.0);
-
-    /// <summary>
     /// Finds all distinct k-mers forming (L, t)-clumps: a k-mer forms an (L, t)-clump if some
     /// window (substring) of length L of the sequence contains at least t occurrences of it.
     /// </summary>
@@ -3192,7 +3181,9 @@ public static class KmerAnalyzer
             MaxCount: maxCount,
             MinCount: minCount,
             AverageCount: (double)total / retained.Count,
-            Entropy: ShannonEntropyBits(retained))
+            // Shared B04 kernel: ShannonIndex(retained) / ln 2, the same operation and order as
+            // CalculateKmerEntropy, so the two stay bit-identical (retained is non-empty here).
+            Entropy: SequenceComplexity.ShannonEntropyBits(retained))
         {
             SingletonKmers = singletons,
         };

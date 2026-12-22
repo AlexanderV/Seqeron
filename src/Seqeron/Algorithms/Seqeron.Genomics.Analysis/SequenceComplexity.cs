@@ -242,11 +242,14 @@ public static partial class SequenceComplexity
     /// Shannon entropy H = −Σ p_i·log₂(p_i), p_i = n_i / Σ n, of a frequency table (Shannon 1948), in bits.
     /// Zero counts contribute nothing (0·log 0 := 0); an empty or all-zero table has entropy 0.
     /// Delegates to the canonical <see cref="StatisticsHelper.ShannonIndex"/> (natural log) and converts
-    /// to bits by dividing by ln 2 — the same computation as <c>scipy.stats.entropy(counts, base=2)</c>
-    /// (shared with <c>SequenceStatistics.CalculateShannonEntropy</c>). <c>ShannonIndex</c> rejects a zero
-    /// total, so the empty-sum convention (entropy 0) is handled here.
+    /// to bits by dividing by ln 2 — the same computation as <c>scipy.stats.entropy(counts, base=2)</c>.
+    /// <c>ShannonIndex</c> rejects a zero total, so the empty-sum convention (entropy 0) is handled here.
+    /// This is the ONE host of the nats → bits entropy conversion in the Analysis assembly (B04-R4):
+    /// <c>SequenceStatistics.CalculateShannonEntropy</c> and <c>KmerAnalyzer.AnalyzeKmers</c> call it, and
+    /// for any table with a positive total the result is bit-identical to
+    /// <c>StatisticsHelper.ShannonIndex(counts) / Math.Log(2.0)</c> (same operation, same order).
     /// </summary>
-    private static double ShannonEntropyBits(IReadOnlyList<int> counts)
+    internal static double ShannonEntropyBits(IReadOnlyList<int> counts)
     {
         long total = 0;
         foreach (int count in counts)
