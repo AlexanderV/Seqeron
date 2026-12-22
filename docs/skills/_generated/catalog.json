@@ -207,21 +207,21 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.GetDamerauLevenshteinAlignment",
     "docPath": "docs/mcp/tools/alignment/damerau_alignment.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L151"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L163"
   },
   {
     "tool": "damerau_levenshtein_distance",
     "server": "Alignment",
     "methodId": "ApproximateMatcher.DamerauLevenshteinDistance",
     "docPath": "docs/mcp/tools/alignment/damerau_levenshtein_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1016"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L984"
   },
   {
     "tool": "edit_alignment",
     "server": "Alignment",
     "methodId": "ApproximateMatcher.GetEditAlignment",
     "docPath": "docs/mcp/tools/alignment/edit_alignment.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L555"
   },
   {
     "tool": "error_correct_reads",
@@ -312,14 +312,14 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindBestMatch",
     "docPath": "docs/mcp/tools/alignment/find_best_match.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L248"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1088"
   },
   {
     "tool": "find_edit_end_positions",
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindEditEndPositions",
     "docPath": "docs/mcp/tools/alignment/find_edit_end_positions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L211"
   },
   {
     "tool": "find_maximal_non_branching_paths",
@@ -354,14 +354,14 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindWithEdits",
     "docPath": "docs/mcp/tools/alignment/find_with_edits.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L118"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137"
   },
   {
     "tool": "find_with_mismatches",
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindWithMismatches",
     "docPath": "docs/mcp/tools/alignment/find_with_mismatches.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L26"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L28"
   },
   {
     "tool": "fit_spades_coverage_model",
@@ -382,14 +382,14 @@
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindFrequentKmersWithMismatches",
     "docPath": "docs/mcp/tools/alignment/frequent_kmers_with_mismatches.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L312"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1167"
   },
   {
     "tool": "frequent_kmers_with_mismatches_and_revcomp",
     "server": "Alignment",
     "methodId": "ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements",
     "docPath": "docs/mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L967"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1239"
   },
   {
     "tool": "gap_observation_std_dev",
@@ -592,14 +592,14 @@
     "server": "Analysis",
     "methodId": "MotifFinder.AlphabetPwmScorePValue",
     "docPath": "docs/mcp/tools/analysis/alphabet_pwm_score_pvalue.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L190"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L176"
   },
   {
     "tool": "alphabet_pwm_score_thresholds",
     "server": "Analysis",
     "methodId": "AlphabetPositionWeightMatrix.ScoreDistribution",
     "docPath": "docs/mcp/tools/analysis/alphabet_pwm_score_thresholds.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L394"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L401"
   },
   {
     "tool": "analyze_gc_content",
@@ -697,14 +697,14 @@
     "server": "Analysis",
     "methodId": "MotifFinder.CreateAlphabetPwm",
     "docPath": "docs/mcp/tools/analysis/create_alphabet_pwm.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L42"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L71"
   },
   {
     "tool": "create_pwm",
     "server": "Analysis",
     "methodId": "MotifFinder.CreatePwm",
     "docPath": "docs/mcp/tools/analysis/create_pwm.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L213"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L198"
   },
   {
     "tool": "cumulative_gc_skew",
@@ -753,7 +753,7 @@
     "server": "Analysis",
     "methodId": "MotifFinder.DiscoverMotifs",
     "docPath": "docs/mcp/tools/analysis/discover_motifs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L515"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L733"
   },
   {
     "tool": "disorder_propensity",
@@ -851,7 +851,7 @@
     "server": "Analysis",
     "methodId": "MotifFinder.FindExactMotif",
     "docPath": "docs/mcp/tools/analysis/find_exact_motif.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L24"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L21"
   },
   {
     "tool": "find_inverted_repeats",
@@ -949,7 +949,7 @@
     "server": "Analysis",
     "methodId": "MotifFinder.FindPromoterElementsByMatrix",
     "docPath": "docs/mcp/tools/analysis/find_promoter_elements_by_matrix.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L81"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L89"
   },
   {
     "tool": "find_protein_domains",
@@ -984,14 +984,14 @@
     "server": "Analysis",
     "methodId": "MotifFinder.FindRegulatoryElements",
     "docPath": "docs/mcp/tools/analysis/find_regulatory_elements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L685"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1051"
   },
   {
     "tool": "find_regulatory_elements_both_strands",
     "server": "Analysis",
     "methodId": "MotifFinder.FindRegulatoryElements",
     "docPath": "docs/mcp/tools/analysis/find_regulatory_elements_both_strands.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1026"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1098"
   },
   {
     "tool": "find_repeats",
@@ -1019,7 +1019,7 @@
     "server": "Analysis",
     "methodId": "MotifFinder.FindSharedMotifs",
     "docPath": "docs/mcp/tools/analysis/find_shared_motifs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L585"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L891"
   },
   {
     "tool": "find_sigma70_promoters",
@@ -1089,14 +1089,14 @@
     "server": "Analysis",
     "methodId": "MotifFinder.GenerateCavenerConsensus",
     "docPath": "docs/mcp/tools/analysis/generate_cavener_consensus.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L492"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L562"
   },
   {
     "tool": "generate_consensus",
     "server": "Analysis",
     "methodId": "MotifFinder.GenerateConsensus",
     "docPath": "docs/mcp/tools/analysis/generate_consensus.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L441"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L511"
   },
   {
     "tool": "generate_decipher_consensus",
@@ -1117,14 +1117,14 @@
     "server": "Analysis",
     "methodId": "MotifFinder.GenerateDumbConsensus",
     "docPath": "docs/mcp/tools/analysis/generate_dumb_consensus.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L454"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L431"
   },
   {
     "tool": "generate_emboss_consensus",
     "server": "Analysis",
     "methodId": "MotifFinder.GenerateEmbossConsensus",
     "docPath": "docs/mcp/tools/analysis/generate_emboss_consensus.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L152"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L163"
   },
   {
     "tool": "generate_random_rna",
@@ -1369,14 +1369,14 @@
     "server": "Analysis",
     "methodId": "MotifFinder.PwmScorePValue",
     "docPath": "docs/mcp/tools/analysis/pwm_score_pvalue.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L45"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L89"
   },
   {
     "tool": "pwm_score_thresholds",
     "server": "Analysis",
     "methodId": "PositionWeightMatrix.ScoreDistribution",
     "docPath": "docs/mcp/tools/analysis/pwm_score_thresholds.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L322"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L376"
   },
   {
     "tool": "reversal_distance",
@@ -1467,21 +1467,21 @@
     "server": "Analysis",
     "methodId": "MotifFinder.ScanWithAlphabetPwm",
     "docPath": "docs/mcp/tools/analysis/scan_with_alphabet_pwm.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L142"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L171"
   },
   {
     "tool": "scan_with_pwm",
     "server": "Analysis",
     "methodId": "MotifFinder.ScanWithPwm",
     "docPath": "docs/mcp/tools/analysis/scan_with_pwm.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L282"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L455"
   },
   {
     "tool": "scan_with_pwm_both_strands",
     "server": "Analysis",
     "methodId": "MotifFinder.ScanWithPwmBothStrands",
     "docPath": "docs/mcp/tools/analysis/scan_with_pwm_both_strands.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L100"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L172"
   },
   {
     "tool": "shared_motifs_significance",
@@ -2979,14 +2979,14 @@
     "server": "Core",
     "methodId": "ApproximateMatcher.CountApproximateOccurrences",
     "docPath": "docs/mcp/tools/core/count_approximate_occurrences.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L283"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1146"
   },
   {
     "tool": "edit_distance",
     "server": "Core",
     "methodId": "ApproximateMatcher.EditDistance",
     "docPath": "docs/mcp/tools/core/edit_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L186"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L402"
   },
   {
     "tool": "find_longest_common_region",
@@ -3007,7 +3007,7 @@
     "server": "Core",
     "methodId": "ApproximateMatcher.HammingDistance",
     "docPath": "docs/mcp/tools/core/hamming_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L163"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L377"
   },
   {
     "tool": "suffix_tree_all_lcs",

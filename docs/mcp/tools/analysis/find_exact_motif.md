@@ -21,7 +21,7 @@ overlapping occurrences are reported. Positions are enumerated in suffix-tree or
 
 ## Core Documentation Reference
 
-- Source: [MotifFinder.cs#L24](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L24)
+- Source: [MotifFinder.cs#L21](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L21)
 
 ## Input Schema
 

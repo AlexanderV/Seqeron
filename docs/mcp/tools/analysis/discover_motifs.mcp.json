@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.DiscoverMotifs",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L515",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L733",
   "description": "De novo discovery of overrepresented k-mers. Reports k-mers with count >= minCount, positions, and O/E enrichment = observed / ((N-k+1)/4^k).",
   "inputSchema": {
     "type": "object",

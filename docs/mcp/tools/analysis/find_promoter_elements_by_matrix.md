@@ -18,7 +18,7 @@ Scans a DNA sequence with the four Bucher (1990) promoter count matrices from th
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L81](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L81)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L89](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L89)
 - Native cut-offs: [Seqeron.Genomics.Analysis/MotifFinder.BucherNative.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.BucherNative.cs)
 
 ## Input Schema
@@ -315,5 +315,5 @@ Example 2: identical to EPD SSA FindM (epd.expasy.org/ssa/findm.php, "all matche
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L81](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L81)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L89](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L89)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

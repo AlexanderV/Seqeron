@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.CreateAlphabetPwm",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L42",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L71",
   "description": "Builds a log-odds position weight matrix over an arbitrary alphabet from aligned instances — Biopython `motifs.create(instances, alphabet).counts.normalize(pseudocounts).log_odds(background)`: W[a,j] = log2(((c[a,j] + p[a]) / (Σ c[·,j] + Σ p)) / q[a]). Returns the K×L matrix (rows in alphabet order), the consensus / anticonsensus (first symbol in alphabet order on ties, as Biopython), the maximal / minimal score (Biopython `max` / `min`) and the mean / standard deviation of the score of a random background window (Biopython `mean` / `std`, −∞ cells skipped). Matching is case-insensitive. Symbols outside the alphabet are rejected, or skipped when `ignoreUnknownSymbols` (Biopython keeps only alphabet letters). JSON has no −∞: matrix cells and `minScore` are null where the value is −∞ (unseen symbol with zero pseudocount).",
   "inputSchema": {
     "type": "object",
