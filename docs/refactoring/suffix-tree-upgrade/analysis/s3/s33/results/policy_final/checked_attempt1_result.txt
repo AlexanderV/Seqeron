@@ -1,0 +1,6 @@
+  Skipped TextsOf1e6_PipelineLcpEqualsKasai_AndPicksTheExpectedKind [< 1 ms]
+  Failed TheIndexOfAPackedText_RetainsNineAndAQuarterBytesPerSymbol_WithTheSourceReleased [516 ms]
+     managed bytes retained: 8.987 B/char (SA 4 + LCP 1 + CHILD 4)
+  Expected: in range (8990000,9030000)
+  But was:  8987024
+Failed!  - Failed:     1, Passed: 15266, Skipped:    20, Total: 15287, Duration: 43 m 7 s - SuffixTree.Esa.Tests.dll (net10.0)
