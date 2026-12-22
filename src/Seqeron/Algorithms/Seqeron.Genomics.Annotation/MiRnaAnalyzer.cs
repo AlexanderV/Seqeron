@@ -2208,7 +2208,7 @@ public static partial class MiRnaAnalyzer
             return 0.0;
 
         // calculatePCTthisBL: $pct = $b0 + ( $b1 / (1 + e ** ( (0 - $b2) * $BL + $b3)));
-        double pct = p.B0 + p.B1 / (1.0 + Math.Exp(-p.B2 * branchLengthScore + p.B3));
+        double pct = p.B0 + p.B1 * StatisticsHelper.Sigmoid(p.B2 * branchLengthScore - p.B3);
         // $pct = sprintf ("%.4f", $pct); if ($pct < 0) { $pct = "0.0"; }
         pct = RoundPerl(pct, "F4");
         return pct <= 0.0 ? 0.0 : pct;
