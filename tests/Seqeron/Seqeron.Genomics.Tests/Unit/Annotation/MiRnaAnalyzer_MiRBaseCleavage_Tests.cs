@@ -44,11 +44,18 @@ public class MiRnaAnalyzer_MiRBaseCleavage_Tests
         return Compare(r, cut, 0, ChainPairs(fold, j) < 12 ? "unbranched stem < 12 pairs" : "products off the hairpin / not on opposite arms");
     }).ToArray());
 
-    /// <summary>Independent count of the pairs of the unbranched helix chain starting at pair (j, partner(j)) (loops and bulges crossed, branch ends it).</summary>
-    private static int ChainPairs(string fold, int j)
+    /// <summary>Base-pair partner index per position of a dot-bracket fold (-1 = unpaired).</summary>
+    private static int[] PartnerTable(string fold)
     {
         var partner = Enumerable.Repeat(-1, fold.Length).ToArray();
         foreach (var (a, b) in RnaSecondaryStructure.ParseDotBracket(fold)) { partner[a] = b; partner[b] = a; }
+        return partner;
+    }
+
+    /// <summary>Independent count of the pairs of the unbranched helix chain starting at pair (j, partner(j)) (loops and bulges crossed, branch ends it).</summary>
+    private static int ChainPairs(string fold, int j)
+    {
+        var partner = PartnerTable(fold);
         int n = 1, i = j, k = partner[j];
         while (true)
         {
@@ -123,8 +130,7 @@ public class MiRnaAnalyzer_MiRBaseCleavage_Tests
         foreach (var o in Predicted((mode == "A" ? ModeA : ModeB).Value))
         {
             var c = o.Cut!.Value;
-            int[] partner = Enumerable.Repeat(-1, c.Sequence.Length).ToArray();
-            foreach (var (i, j) in RnaSecondaryStructure.ParseDotBracket(c.Structure)) { partner[i] = j; partner[j] = i; }
+            int[] partner = PartnerTable(c.Structure);
             string id = mode + " " + o.Row.Name;
             Assert.Multiple(() =>
             {
@@ -157,8 +163,7 @@ public class MiRnaAnalyzer_MiRBaseCleavage_Tests
             var (pri, shift) = (a.Sequence, 0);
             var c3 = PredictDroshaDicerCleavage(pri, a.BasalJunction, a.Structure, DicerCountingRule.ThreePrimeCounting);
             if (c3 is not { } c) continue;
-            int[] partner = Enumerable.Repeat(-1, pri.Length).ToArray();
-            foreach (var (i, j) in RnaSecondaryStructure.ParseDotBracket(a.Structure)) { partner[i] = j; partner[j] = i; }
+            int[] partner = PartnerTable(a.Structure);
             Assert.Multiple(() =>
             {
                 Assert.That(c.StarEnd - c.StarStart + 1, Is.EqualTo(22), o.Row.Name);

@@ -1332,8 +1332,7 @@ public partial class AnnotationTools
         [Description("Minimum site score to report (default 0 = every site)")] double minScore = 0.0)
     {
         RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
-        if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
-            throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
+        RequireMiRna(miRna);
 
         var sites = MiRnaAnalyzer
             .FindTargetSites(mRnaSequence, FromDto(miRna), minScore)
@@ -1737,8 +1736,7 @@ public partial class AnnotationTools
         [Description("Query miRNA (>= 15 nt)")] MiRnaDto miRna)
     {
         RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
-        if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
-            throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
+        RequireMiRna(miRna);
 
         var sites = MiRnaAnalyzer.FindCenteredSites(mRnaSequence, FromDto(miRna)).Select(ToDto).ToList();
         return new FindCenteredSitesResult(sites);
@@ -1792,8 +1790,7 @@ public partial class AnnotationTools
         [Description("Optional multi-species conservation input: newick OR targetScanBin (1-10), plus speciesWithSite, optional sigmoidParameters {b0,b1,b2,b3}")] ContextConservationInputDto? conservation = null)
     {
         RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
-        if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
-            throw new ArgumentException("miRNA sequence must have at least 8 nt (seed region nt 2-8)", nameof(miRnaSequence));
+        RequireMatureMiRna8Nt(miRnaSequence);
         if (siteStart < 0 || siteEnd >= mRnaSequence.Length || siteStart > siteEnd)
             throw new ArgumentOutOfRangeException(nameof(siteStart),
                 $"Site indices [{siteStart}, {siteEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -1824,24 +1821,7 @@ public partial class AnnotationTools
         MiRnaAnalyzer.PctConservation? pct = null;
         if (conservation is not null)
         {
-            bool hasNewick = !string.IsNullOrWhiteSpace(conservation.Newick);
-            if (hasNewick == conservation.TargetScanBin.HasValue)
-                throw new ArgumentException("conservation requires exactly one of newick or targetScanBin", nameof(conservation));
-            if (conservation.TargetScanBin is < 1 or > 10)
-                throw new ArgumentOutOfRangeException(nameof(conservation), "targetScanBin must be 1-10");
-            if (conservation.SpeciesWithSite is null || conservation.SpeciesWithSite.Count == 0)
-                throw new ArgumentException("conservation.speciesWithSite cannot be null or empty", nameof(conservation));
-            Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode tree;
-            try
-            {
-                tree = hasNewick
-                    ? Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(conservation.Newick!)
-                    : MiRnaAnalyzer.GetTargetScanBinTree(conservation.TargetScanBin!.Value);
-            }
-            catch (FormatException ex)
-            {
-                throw new ArgumentException($"Invalid Newick tree: {ex.Message}", nameof(conservation), ex);
-            }
+            var tree = ResolveTree(conservation.Newick, conservation.TargetScanBin, nameof(conservation), conservation.SpeciesWithSite);
             MiRnaAnalyzer.PctSigmoidParameters? sig = conservation.SigmoidParameters is { } q
                 ? new MiRnaAnalyzer.PctSigmoidParameters(q.B0, q.B1, q.B2, q.B3)
                 : null;
@@ -1872,8 +1852,7 @@ public partial class AnnotationTools
         [Description("miRNA nucleotide sequence (>= 8 nt; seed = nt 2-8)")] string miRnaSequence,
         [Description("3'UTR sequences (RNA or DNA, any case) that define the transcriptome")] IReadOnlyList<string> threePrimeUtrs)
     {
-        if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
-            throw new ArgumentException("miRNA sequence must have at least 8 nt (seed region nt 2-8)", nameof(miRnaSequence));
+        RequireMatureMiRna8Nt(miRnaSequence);
         if (threePrimeUtrs is null)
             throw new ArgumentException("threePrimeUtrs cannot be null", nameof(threePrimeUtrs));
 
@@ -1937,16 +1916,8 @@ public partial class AnnotationTools
         [Description("Reference species (default 9606; must be a leaf of the tree)")] string referenceSpecies = "9606",
         [Description("Optional single-line Newick tree; default the bundled TargetScan 7.0 generic tree")] string? newick = null)
     {
-        if (alignedUtrs is null || alignedUtrs.Count == 0)
-            throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
+        RequireAlignedUtrs(alignedUtrs);
         RequireNotEmpty(referenceSpecies, nameof(referenceSpecies), "referenceSpecies");
-        foreach (var (species, utr) in alignedUtrs)
-        {
-            if (string.IsNullOrEmpty(species))
-                throw new ArgumentException("A species key is empty", nameof(alignedUtrs));
-            if (utr is null)
-                throw new ArgumentException($"The aligned UTR of species '{species}' is null", nameof(alignedUtrs));
-        }
         Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode? tree = null;
         if (newick is not null)
             tree = ParseNewickOrThrow(newick, nameof(newick));
@@ -1967,13 +1938,7 @@ public partial class AnnotationTools
         if (speciesWithSite is null)
             throw new ArgumentException("speciesWithSite cannot be null", nameof(speciesWithSite));
         bool hasNewick = !string.IsNullOrEmpty(newick);
-        if (hasNewick == targetScanBin.HasValue)
-            throw new ArgumentException("Provide exactly one of newick or targetScanBin");
-        if (targetScanBin is < 1 or > 10)
-            throw new ArgumentOutOfRangeException(nameof(targetScanBin), "targetScanBin must be 1-10");
-        var tree = hasNewick
-            ? ParseNewickOrThrow(newick!, nameof(newick))
-            : MiRnaAnalyzer.GetTargetScanBinTree(targetScanBin!.Value);
+        var tree = ResolveTree(newick, targetScanBin);
         double bls = MiRnaAnalyzer.ComputeBranchLengthScore(tree, speciesWithSite.ToList());
         return new ComputeBranchLengthScoreResult(bls, hasNewick ? "newick" : $"targetScanBin {targetScanBin}");
     }
@@ -2018,9 +1983,8 @@ public partial class AnnotationTools
             throw new ArgumentException("siteType is required with seedRegion", nameof(siteType));
         if (type is not (MiRnaAnalyzer.TargetSiteType.Seed8mer or MiRnaAnalyzer.TargetSiteType.Seed7merM8 or MiRnaAnalyzer.TargetSiteType.Seed7merA1))
             throw new ArgumentException("TargetScan has PCT rows only for Seed8mer, Seed7merM8 and Seed7merA1", nameof(siteType));
-        if (seedRegion!.Length != 7)
-            throw new ArgumentException("seedRegion must be 7 nt (miRNA nt 2-8)", nameof(seedRegion));
-        if (!MiRnaAnalyzer.TryGetTargetScanPctParameters(seedRegion, type.Value, out var row))
+        RequireSeedRegion7Nt(seedRegion);
+        if (!MiRnaAnalyzer.TryGetTargetScanPctParameters(seedRegion!, type.Value, out var row))
         {
             // Validate Bls through the library even when there is no row.
             MiRnaAnalyzer.PctFromBranchLength(branchLengthScore, default(MiRnaAnalyzer.PctSigmoidParameters));
@@ -2096,9 +2060,62 @@ public partial class AnnotationTools
     {
         if (orfSequence is null)
             throw new ArgumentException("orfSequence cannot be null", nameof(orfSequence));
+        RequireSeedRegion7Nt(seedRegion);
+        return new CountTargetScanOrf8merSitesResult(MiRnaAnalyzer.CountTargetScanOrf8merSites(orfSequence, seedRegion));
+    }
+
+    /// <summary>
+    /// Resolve "exactly one of newick / targetScanBin" to a tree. <paramref name="owner"/> null = flat tool parameters
+    /// (newick, targetScanBin); otherwise both are members of that parameter object (e.g. conservation).
+    /// With an owner, <paramref name="ownerSpecies"/> (its speciesWithSite) must be non-empty; checked after the
+    /// source/bin validation and before the tree is built.
+    /// </summary>
+    private static Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode ResolveTree(
+        string? newick, int? targetScanBin, string? owner = null, IReadOnlyCollection<string>? ownerSpecies = null)
+    {
+        bool hasNewick = owner is null ? !string.IsNullOrEmpty(newick) : !string.IsNullOrWhiteSpace(newick);
+        if (hasNewick == targetScanBin.HasValue)
+            throw owner is null
+                ? new ArgumentException("Provide exactly one of newick or targetScanBin")
+                : new ArgumentException($"{owner} requires exactly one of newick or targetScanBin", owner);
+        if (targetScanBin is < 1 or > 10)
+            throw new ArgumentOutOfRangeException(owner ?? nameof(targetScanBin), "targetScanBin must be 1-10");
+        if (owner is not null && (ownerSpecies is null || ownerSpecies.Count == 0))
+            throw new ArgumentException($"{owner}.speciesWithSite cannot be null or empty", owner);
+        return hasNewick
+            ? ParseNewickOrThrow(newick!, owner ?? nameof(newick))
+            : MiRnaAnalyzer.GetTargetScanBinTree(targetScanBin!.Value);
+    }
+
+    private static void RequireMiRna(MiRnaDto miRna)
+    {
+        if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
+            throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
+    }
+
+    private static void RequireMatureMiRna8Nt(string miRnaSequence)
+    {
+        if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
+            throw new ArgumentException("miRNA sequence must have at least 8 nt (seed region nt 2-8)", nameof(miRnaSequence));
+    }
+
+    private static void RequireSeedRegion7Nt(string? seedRegion)
+    {
         if (string.IsNullOrEmpty(seedRegion) || seedRegion.Length != 7)
             throw new ArgumentException("seedRegion must be 7 nt (miRNA nt 2-8)", nameof(seedRegion));
-        return new CountTargetScanOrf8merSitesResult(MiRnaAnalyzer.CountTargetScanOrf8merSites(orfSequence, seedRegion));
+    }
+
+    private static void RequireAlignedUtrs(Dictionary<string, string> alignedUtrs)
+    {
+        if (alignedUtrs is null || alignedUtrs.Count == 0)
+            throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
+        foreach (var (species, utr) in alignedUtrs)
+        {
+            if (string.IsNullOrEmpty(species))
+                throw new ArgumentException("A species key is empty", nameof(alignedUtrs));
+            if (utr is null)
+                throw new ArgumentException($"The aligned UTR of species '{species}' is null", nameof(alignedUtrs));
+        }
     }
 
     private static Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode ParseNewickOrThrow(string newick, string paramName)
@@ -2119,15 +2136,7 @@ public partial class AnnotationTools
     {
         if (string.IsNullOrEmpty(miRnaSeedOrMature) || miRnaSeedOrMature.Length < 7)
             throw new ArgumentException("Expected the 7-nt seed region or a mature miRNA of >= 8 nt", nameof(miRnaSeedOrMature));
-        if (alignedUtrs is null || alignedUtrs.Count == 0)
-            throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
-        foreach (var (species, utr) in alignedUtrs)
-        {
-            if (string.IsNullOrEmpty(species))
-                throw new ArgumentException("A species key is empty", nameof(alignedUtrs));
-            if (utr is null)
-                throw new ArgumentException($"The aligned UTR of species '{species}' is null", nameof(alignedUtrs));
-        }
+        RequireAlignedUtrs(alignedUtrs);
     }
 
     private static TargetScanAlignedSiteDto ToDto(MiRnaAnalyzer.TargetScanAlignedSite s) =>

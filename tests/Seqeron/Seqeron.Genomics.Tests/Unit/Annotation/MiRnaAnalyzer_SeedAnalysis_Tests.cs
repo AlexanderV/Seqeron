@@ -26,7 +26,7 @@ public class MiRnaAnalyzer_SeedAnalysis_Tests
     private const string Let7c_Seed = "GAGGUAG";
 
     // hsa-miR-21-5p: UAGCUUAUCAGACUGAUGUUGA → seed AGCUUAU
-    private const string MiR21_Sequence = "UAGCUUAUCAGACUGAUGUUGA";
+    private const string MiR21_Sequence = B13HeavyData.MiR21_5p;
 
     #endregion
 
@@ -71,7 +71,7 @@ public class MiRnaAnalyzer_SeedAnalysis_Tests
 
     #region M-002: GetSeedSequence — Multiple known miRNAs
 
-    [TestCase("UAGCUUAUCAGACUGAUGUUGA", "AGCUUAU", TestName = "miR-21")]
+    [TestCase(B13HeavyData.MiR21_5p, "AGCUUAU", TestName = "miR-21")]
     [TestCase("UUAAUGCUAAUUGUGAUAGGGGU", "UAAUGCU", TestName = "miR-155")]
     [TestCase("UGGAAUGUAAAGAAGUAUGUAU", "GGAAUGU", TestName = "miR-1")]
     public void GetSeedSequence_KnownMiRNAs_ReturnsExpectedSeed(string sequence, string expectedSeed)
@@ -87,7 +87,7 @@ public class MiRnaAnalyzer_SeedAnalysis_Tests
     #region M-003: GetSeedSequence — Seed is always 7 nucleotides
 
     [TestCase(B13HeavyData.Let7a, TestName = "let-7a (22 nt)")]
-    [TestCase("UAGCUUAUCAGACUGAUGUUGA", TestName = "miR-21 (22 nt)")]
+    [TestCase(B13HeavyData.MiR21_5p, TestName = "miR-21 (22 nt)")]
     [TestCase("UUAAUGCUAAUUGUGAUAGGGGU", TestName = "miR-155 (23 nt)")]
     [TestCase("ABCDEFGH", TestName = "minimum 8 nt")]
     [TestCase("ABCDEFGHIJKLMNOP", TestName = "16 nt")]

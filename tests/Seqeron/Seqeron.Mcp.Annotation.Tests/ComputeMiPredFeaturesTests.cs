@@ -32,7 +32,7 @@ public class ComputeMiPredFeaturesTests
     [Test]
     public void ComputeMiPredFeatures_Binding_MatchesLibrary_DnaEqualsRna()
     {
-        string seq = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+        string seq = MiRnaTestSequences.Mir21;
         string db = "((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))";
         var r = AnnotationTools.ComputeMiPredFeatures(seq.Replace('U', 'T'), db, -34.6, 0.001);
         Assert.That(r.Features, Is.EqualTo(MiRnaAnalyzer.ComputeMiPredFeatures(seq, db, -34.6, 0.001)));

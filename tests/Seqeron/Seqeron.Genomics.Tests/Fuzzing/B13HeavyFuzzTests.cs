@@ -15,6 +15,8 @@ internal static class B13HeavyData
     public const string Let7a = "UGAGGUAGUAGGUUGUAUAGUU";
     public const string Let7aDna = "TGAGGTAGTAGGTTGTATAGTT";
     public const string Let7aSeed = "GAGGUAG";
+    // hsa-miR-21-5p mature (miRBase MIMAT0000076), 22 nt; seed AGCUUAU.
+    public const string MiR21_5p = "UAGCUUAUCAGACUGAUGUUGA";
 
     public static string Rna(Random r, int min, int max, string alphabet = "ACGU")
     {

@@ -701,7 +701,7 @@ public class MiRnaMetamorphicTests
     private const int PriMir21Junction = 23;
 
     // hsa-miR-21-5p 22-nt form (miRBase MIMAT0000076; the current entry lists a 24-nt read isoform 8–31).
-    private const string HsaMiR21_5p = "UAGCUUAUCAGACUGAUGUUGA";
+    private const string HsaMiR21_5p = B13HeavyData.MiR21_5p;
 
     [Test]
     [Description("INV: on the real pri-miR-21 with the basal junction 11 bp below the annotated 5p start, the 5p product is hsa-miR-21-5p and the 3p product lies on the opposite arm.")]

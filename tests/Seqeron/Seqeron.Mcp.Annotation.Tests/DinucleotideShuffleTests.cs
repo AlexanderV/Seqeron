@@ -7,7 +7,6 @@ namespace Seqeron.Mcp.Annotation.Tests;
 [TestFixture]
 public class DinucleotideShuffleTests
 {
-    private const string Mir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
 
     private static Dictionary<string, int> Doublets(string s)
     {
@@ -22,8 +21,8 @@ public class DinucleotideShuffleTests
     {
         Assert.Throws<ArgumentException>(() => AnnotationTools.DinucleotideShuffle(""));
         Assert.Throws<ArgumentException>(() => AnnotationTools.DinucleotideShuffle(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.DinucleotideShuffle(Mir21, 1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.DinucleotideShuffle(Mir21, 1, 1001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.DinucleotideShuffle(MiRnaTestSequences.Mir21, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.DinucleotideShuffle(MiRnaTestSequences.Mir21, 1, 1001));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.DinucleotideShuffle(new string('A', 10001)));
     }
 
@@ -31,16 +30,16 @@ public class DinucleotideShuffleTests
     public void DinucleotideShuffle_ManySeeds_PreservesDinucleotideCountsFirstLastLength()
     {
         // Altschul & Erickson 1985 invariant (library CL6), over many seeds and shuffles.
-        var orig = Doublets(Mir21);
+        var orig = Doublets(MiRnaTestSequences.Mir21);
         for (int seed = 0; seed < 50; seed++)
         {
-            var r = AnnotationTools.DinucleotideShuffle(Mir21, seed, 5);
+            var r = AnnotationTools.DinucleotideShuffle(MiRnaTestSequences.Mir21, seed, 5);
             Assert.That(r.Shuffles, Has.Count.EqualTo(5));
             foreach (var s in r.Shuffles)
             {
-                Assert.That(s.Length, Is.EqualTo(Mir21.Length));
-                Assert.That(s[0], Is.EqualTo(Mir21[0]));
-                Assert.That(s[^1], Is.EqualTo(Mir21[^1]));
+                Assert.That(s.Length, Is.EqualTo(MiRnaTestSequences.Mir21.Length));
+                Assert.That(s[0], Is.EqualTo(MiRnaTestSequences.Mir21[0]));
+                Assert.That(s[^1], Is.EqualTo(MiRnaTestSequences.Mir21[^1]));
                 Assert.That(Doublets(s), Is.EquivalentTo(orig));
             }
         }
@@ -49,14 +48,14 @@ public class DinucleotideShuffleTests
     [Test]
     public void DinucleotideShuffle_Binding_EqualsLibrarySequentialDraws()
     {
-        var r = AnnotationTools.DinucleotideShuffle(Mir21, 7, 3);
+        var r = AnnotationTools.DinucleotideShuffle(MiRnaTestSequences.Mir21, 7, 3);
         var rng = new Random(7);
         for (int i = 0; i < 3; i++)
-            Assert.That(r.Shuffles[i], Is.EqualTo(MiRnaAnalyzer.DinucleotideShuffle(Mir21, rng)));
+            Assert.That(r.Shuffles[i], Is.EqualTo(MiRnaAnalyzer.DinucleotideShuffle(MiRnaTestSequences.Mir21, rng)));
         Assert.That(r.Seed, Is.EqualTo(7));
         Assert.That(r.Count, Is.EqualTo(3));
-        Assert.That(AnnotationTools.DinucleotideShuffle(Mir21, 7, 3).Shuffles, Is.EqualTo(r.Shuffles)); // deterministic
-        Assert.That(AnnotationTools.DinucleotideShuffle(Mir21, 8, 3).Shuffles, Is.Not.EqualTo(r.Shuffles));
+        Assert.That(AnnotationTools.DinucleotideShuffle(MiRnaTestSequences.Mir21, 7, 3).Shuffles, Is.EqualTo(r.Shuffles)); // deterministic
+        Assert.That(AnnotationTools.DinucleotideShuffle(MiRnaTestSequences.Mir21, 8, 3).Shuffles, Is.Not.EqualTo(r.Shuffles));
     }
 
     [Test]

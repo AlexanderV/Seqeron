@@ -7,22 +7,21 @@ namespace Seqeron.Mcp.Annotation.Tests;
 [TestFixture]
 public class ScoreTargetSiteGrimsonTests
 {
-    private const string Let7a = "UGAGGUAGUAGGUUGUAUAGUU";
 
     [Test]
     public void ScoreTargetSiteGrimson_Schema_ValidatesCorrectly()
     {
         string utr = new string('G', 100) + "CUACCUC" + "A" + new string('G', 100);
-        Assert.DoesNotThrow(() => AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 100, 107, "Seed8mer"));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson("", Let7a, 0, 1, "Seed8mer"));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(null!, Let7a, 0, 1, "Seed8mer"));
+        Assert.DoesNotThrow(() => AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 100, 107, "Seed8mer"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson("", MiRnaTestSequences.Let7a, 0, 1, "Seed8mer"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(null!, MiRnaTestSequences.Let7a, 0, 1, "Seed8mer"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, "", 100, 107, "Seed8mer"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, null!, 100, 107, "Seed8mer"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, -1, 107, "Seed8mer"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 100, utr.Length, "Seed8mer"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 107, 100, "Seed8mer"));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 100, 107, "Bogus"));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 100, 107, "99"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, -1, 107, "Seed8mer"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 100, utr.Length, "Seed8mer"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 107, 100, "Seed8mer"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 100, 107, "Bogus"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 100, 107, "99"));
     }
 
     [Test]
@@ -30,7 +29,7 @@ public class ScoreTargetSiteGrimsonTests
     {
         // Mirrors Seqeron.Genomics.Tests WorkedExample_8merPolyG_HandDerived (TargetScan 5.0 regression constants).
         string utr = new string('G', 100) + "CUACCUC" + "A" + new string('G', 100);
-        var r = AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 100, 107, "Seed8mer");
+        var r = AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 100, 107, "Seed8mer");
 
         Assert.That(r.Scored, Is.True);
         double h30 = 0, down = 0;
@@ -54,7 +53,7 @@ public class ScoreTargetSiteGrimsonTests
     public void ScoreTargetSiteGrimson_NearStopCodon_ContextScoreNull_ContributionsKept()
     {
         string utr = "GGGGGGG" + "CUACCUC" + "A" + new string('G', 60);   // 1-based start 8 < 15 -> too_close
-        var r = AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 7, 14, "seed8mer");
+        var r = AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 7, 14, "seed8mer");
         Assert.That(r.Scored, Is.True);
         Assert.That(r.Score!.ContextScore, Is.Null);
         Assert.That(r.Score.SiteTypeContribution, Is.EqualTo(-0.310));
@@ -66,7 +65,7 @@ public class ScoreTargetSiteGrimsonTests
     public void ScoreTargetSiteGrimson_TypesWithoutCoefficients_NotScored(string type)
     {
         const string utr = "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGCUACCUGGGGGGGGGGGGGGGGGGGGGGGGGG";
-        var r = AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, 40, 45, type);
+        var r = AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, 40, 45, type);
         Assert.That(r.Scored, Is.False);
         Assert.That(r.Score, Is.Null);
     }
@@ -77,8 +76,8 @@ public class ScoreTargetSiteGrimsonTests
     public void ScoreTargetSiteGrimson_DelegatesToLibrary(string type, int start, int end)
     {
         string utr = new string('A', 60) + new string('G', 40) + "CUACCUC" + "A" + new string('U', 70);
-        var direct = MiRnaAnalyzer.ScoreTargetSiteGrimson(utr, Let7a, start, end, Enum.Parse<MiRnaAnalyzer.TargetSiteType>(type))!.Value;
-        var g = AnnotationTools.ScoreTargetSiteGrimson(utr, Let7a, start, end, type).Score!;
+        var direct = MiRnaAnalyzer.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, start, end, Enum.Parse<MiRnaAnalyzer.TargetSiteType>(type))!.Value;
+        var g = AnnotationTools.ScoreTargetSiteGrimson(utr, MiRnaTestSequences.Let7a, start, end, type).Score!;
         Assert.Multiple(() =>
         {
             Assert.That(g.SiteTypeContribution, Is.EqualTo(direct.SiteTypeContribution));

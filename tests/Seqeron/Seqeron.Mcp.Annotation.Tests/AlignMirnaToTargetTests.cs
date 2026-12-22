@@ -37,7 +37,7 @@ public class AlignMirnaToTargetTests
         });
 
         // let-7a vs its perfect complement: Turner 2004 −35.90 (ViennaRNA 2.8 eval_structure −35.6).
-        var let7a = AnnotationTools.AlignMiRnaToTarget("UGAGGUAGUAGGUUGUAUAGUU", "AACUAUACAACCUACUACCUCA");
+        var let7a = AnnotationTools.AlignMiRnaToTarget(MiRnaTestSequences.Let7a, "AACUAUACAACCUACUACCUCA");
         Assert.That(let7a.FreeEnergy, Is.EqualTo(-35.90).Within(1e-9));
 
         // G:U wobble pairs (Crick 1966) — 4 wobbles, 0 Watson-Crick matches.

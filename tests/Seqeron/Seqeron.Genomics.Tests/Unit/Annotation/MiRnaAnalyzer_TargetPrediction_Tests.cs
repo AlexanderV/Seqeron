@@ -21,7 +21,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     // hsa-miR-21-5p: UAGCUUAUCAGACUGAUGUUGA
     // Seed (pos 2-8): AGCUUAU
     // Seed RC: AUAAGCU
-    private static readonly MiRna MiR21 = CreateMiRna("miR-21", "UAGCUUAUCAGACUGAUGUUGA");
+    private static readonly MiRna MiR21 = CreateMiRna("miR-21", B13HeavyData.MiR21_5p);
     private const string MiR21SeedRC = "AUAAGCU";
 
     #endregion
