@@ -123,7 +123,7 @@ public static partial class MotifFinder
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentNullException.ThrowIfNull(pwm);
 
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         int windows = seq.Length - pwm.Length + 1;
         if (windows <= 0)
             return Array.Empty<double>();
