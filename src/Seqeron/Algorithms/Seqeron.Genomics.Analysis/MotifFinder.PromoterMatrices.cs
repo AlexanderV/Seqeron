@@ -101,10 +101,8 @@ public static partial class MotifFinder
         foreach (var element in BucherPromoterMatrices.All)
         {
             double threshold = element.Pwm.ScoreDistribution().ThresholdFpr(falsePositiveRate);
-            IEnumerable<PwmStrandMatch> hits = bothStrands && element.OrientationIndependent
-                ? ScanWithPwmBothStrands(sequence, element.Pwm, threshold)
-                : ScanWithPwm(sequence, element.Pwm, threshold)
-                    .Select(m => new PwmStrandMatch(m.Position, m.Position, '+', m.MatchedSequence, m.Pattern, m.Score));
+            var hits = ScanPromoterElement(sequence, element.Pwm, threshold,
+                bothStrands && element.OrientationIndependent);
 
             foreach (var hit in hits)
             {
@@ -113,6 +111,15 @@ public static partial class MotifFinder
             }
         }
     }
+
+    // One promoter element's scan, shared by the FPR (JASPAR log2-odds) and the native-cut-off (Bucher) scans:
+    // both strands through ScanWithPwmBothStrands, otherwise the given strand through ScanWithPwm as '+' hits.
+    private static IEnumerable<PwmStrandMatch> ScanPromoterElement(
+        DnaSequence sequence, PositionWeightMatrix pwm, double threshold, bool scanBothStrands)
+        => scanBothStrands
+            ? ScanWithPwmBothStrands(sequence, pwm, threshold)
+            : ScanWithPwm(sequence, pwm, threshold)
+                .Select(m => new PwmStrandMatch(m.Position, m.Position, '+', m.MatchedSequence, m.Pattern, m.Score));
 }
 
 /// <summary>

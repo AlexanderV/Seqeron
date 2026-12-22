@@ -1314,12 +1314,7 @@ public class AnalysisTools
         // DnaSequence, so an N-containing contig is scanned instead of rejected. Pure-ACGT input takes the
         // same ScanDegenerate path over the same upper-cased string as before (identical output); a
         // character outside the 15 IUPAC DNA codes is still rejected, with its symbol and position.
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        int bad = sequence.AsSpan().IndexOfInvalidIupacDna();
-        if (bad >= 0)
-            throw new ArgumentException(
-                $"Invalid IUPAC DNA symbol '{sequence[bad]}' at position {bad}", nameof(sequence));
+        RequireIupacDnaSymbols(sequence, nameof(sequence));
         var items = global::Seqeron.Genomics.Analysis.MotifFinder
             .FindDegenerateMotif(sequence, motif ?? string.Empty, CancellationToken.None)
             .Select(m => new MotifMatchItem(m.Position, m.MatchedSequence, m.Pattern, m.Score))
@@ -2501,6 +2496,16 @@ public class AnalysisTools
         if (!global::Seqeron.Genomics.Core.SequenceExtensions.IsValidIupacDna(sequence.AsSpan()))
             throw new ArgumentException("Invalid DNA sequence (A/C/G/T and IUPAC codes only)", paramName);
         return sequence;
+    }
+
+    // As RequireIupacDna, naming the first offending symbol and its 0-based position (SequenceExtensions.IndexOfInvalidIupacDna).
+    private static void RequireIupacDnaSymbols(string sequence, string paramName)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", paramName);
+        int bad = sequence.AsSpan().IndexOfInvalidIupacDna();
+        if (bad >= 0)
+            throw new ArgumentException($"Invalid IUPAC DNA symbol '{sequence[bad]}' at position {bad}", paramName);
     }
 
     [McpServerTool(Name = "compression_ratio", Title = "Complexity — Compression Ratio", ReadOnly = true)]

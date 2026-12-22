@@ -163,10 +163,8 @@ public static partial class MotifFinder
     {
         foreach (var element in BucherNativeMatrices.All)
         {
-            IEnumerable<PwmStrandMatch> hits = bothStrands && element.OrientationIndependent
-                ? ScanWithPwmBothStrands(sequence, element.HundredthsPwm, element.CutOffHundredths)
-                : ScanWithPwm(sequence, element.HundredthsPwm, element.CutOffHundredths)
-                    .Select(m => new PwmStrandMatch(m.Position, m.Position, '+', m.MatchedSequence, m.Pattern, m.Score));
+            var hits = ScanPromoterElement(sequence, element.HundredthsPwm, element.CutOffHundredths,
+                bothStrands && element.OrientationIndependent);
 
             foreach (var hit in hits)
             {
@@ -278,7 +276,7 @@ public sealed class BucherNativeMatrix
         ArgumentNullException.ThrowIfNull(window);
         if (window.Length != Length)
             throw new ArgumentException($"Window length must be {Length}.", nameof(window));
-        return MotifFinder.ScorePwmWindow(window.ToUpperInvariant(), 0, HundredthsPwm) / 100.0;
+        return MotifFinder.ScorePwmWindow(SequenceCase.ToUpperAscii(window), 0, HundredthsPwm) / 100.0;
     }
 
     internal bool InPreferredRegion(int windowStart, char strand, int tss)
