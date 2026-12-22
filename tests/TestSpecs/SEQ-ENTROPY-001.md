@@ -98,7 +98,7 @@ No extractable k-mers (length < k) → $H = 0.0$ (empty sum = 0)
 
 | ID | Test Case | Input | Expected | Source |
 |----|-----------|-------|----------|--------|
-| S01 | Case insensitivity | `"atgc"` vs `"ATGC"` | Bitwise equal | `ToUpperInvariant()` produces same core input |
+| S01 | Case insensitivity | `"atgc"` vs `"ATGC"` | Bitwise equal | ASCII-only upper-casing (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded, B04 F66) produces same core input |
 | S02 | String = DnaSequence overload | Same uppercase seq | Bitwise equal | Same core function, same input |
 | S03 | Three bases equal | `DnaSequence("ATGATGATG")` | $\log_2(3) \approx 1.58496$ | Shannon; $n = 3$ uniform |
 | S04 | K-mer varied | `DnaSequence("ATGCATGCATGCATGC")`, k=2 | hand-calculated exact | Shannon formula on k-mer distribution |
