@@ -342,7 +342,7 @@ public static class KmerAnalyzer
             return CountKmers(sequence, k, options, cancellationToken, progress);
 
         cancellationToken.ThrowIfCancellationRequested();
-        var upper = sequence.ToUpperInvariant();
+        var upper = SequenceCase.ToUpperAscii(sequence);
         var tables = new Dictionary<string, int>[ranges];
         var gate = new object();
         long scanned = 0;
@@ -2197,7 +2197,7 @@ public static class KmerAnalyzer
             return counts;
 
         int[] matchPositions = Enumerable.Range(0, pattern.Length).Where(j => pattern[j] == '1').ToArray();
-        var seq = sequence.ToUpperInvariant();
+        var seq = SequenceCase.ToUpperAscii(sequence);
         var buffer = new char[matchPositions.Length];
         var lookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
 
@@ -2423,7 +2423,7 @@ public static class KmerAnalyzer
         {
             if (!char.IsAsciiLetter(ch))
                 continue;
-            char c = char.ToUpperInvariant(ch);
+            char c = SequenceCase.ToUpperAscii(ch);
             read.Append(IsAcgt(c) ? c : 'N');
         }
         return read.ToString();
@@ -2783,7 +2783,7 @@ public static class KmerAnalyzer
             yield break;
 
         var clumps = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var transition in ScanClumpTransitions(sequence.ToUpperInvariant(), k, windowSize, minOccurrences))
+        foreach (var transition in ScanClumpTransitions(SequenceCase.ToUpperAscii(sequence), k, windowSize, minOccurrences))
         {
             if (transition.Qualifies && clumps.Add(transition.Kmer))
                 yield return transition.Kmer;
@@ -2826,7 +2826,7 @@ public static class KmerAnalyzer
 
         var runsByKmer = new Dictionary<string, List<ClumpWindowRun>>(StringComparer.Ordinal);
         var openRunStart = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (kmer, window, qualifies) in ScanClumpTransitions(sequence.ToUpperInvariant(), k, windowSize, minOccurrences))
+        foreach (var (kmer, window, qualifies) in ScanClumpTransitions(SequenceCase.ToUpperAscii(sequence), k, windowSize, minOccurrences))
         {
             if (qualifies)
             {
@@ -2942,8 +2942,8 @@ public static class KmerAnalyzer
         if (kmer.Length > sequence.Length)
             yield break;
 
-        var text = sequence.ToUpperInvariant();
-        var pattern = kmer.ToUpperInvariant();
+        var text = SequenceCase.ToUpperAscii(sequence);
+        var pattern = SequenceCase.ToUpperAscii(kmer);
         int m = pattern.Length;
         int[] prefix = ComputeKmpPrefixFunction(pattern);
 
