@@ -197,7 +197,7 @@
             "contigs"
           ]
         },
-        "description": "Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; not with mode sc."
+        "description": "Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal)."
       }
     },
     "required": [

@@ -69,16 +69,16 @@ public class SequenceAssembler_VelvetR19c_Tests
     [Test]
     public void ReferenceBehindAnotherRead_EqualsRealVelvet() => Assert.That(Describe("latequirk"), Is.Empty);
 
-    /// <summary>F1654: evidence for the Rock Band default (not flipped): on the 20 single-library -long rows with an odd k the node route equals real velvetg on all of them, the default unitig-string route on none (with the F954 corpus: 30/30 vs 2/30).</summary>
+    /// <summary>F1654 / F1510 (default flipped in R21a): on the 20 single-library -long rows with an odd k the default route of ResolveRepeatsWithLongReads (the node graph) equals real velvetg on all of them (the retired unitig-string route did on none; with the F954 corpus: 30/30 vs 2/30).</summary>
     [Test]
-    public void RockBandRoutes_NodeRouteEqualsRealVelvetg_StringRouteDoesNot()
+    public void RockBandDefaultRoute_EqualsRealVelvetg()
     {
         var routes = Rows("long").Select(VelvetR19cRunner.RockBandRoutes).Where(x => x is not null).Select(x => x!.Value).ToList();
         Assert.Multiple(() =>
         {
             Assert.That(routes, Has.Count.EqualTo(20));
+            Assert.That(routes.Count(x => x.DefaultRoute), Is.EqualTo(20));
             Assert.That(routes.Count(x => x.NodeRoute), Is.EqualTo(20));
-            Assert.That(routes.Count(x => x.StringRoute), Is.LessThanOrEqualTo(2));
         });
     }
 

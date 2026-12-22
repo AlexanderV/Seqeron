@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_path_consensus",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssPathConsensus",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathConsensus.cs#L34",
+  "description": "ABySS 2.3.7 PathConsensus: fills the gaps A+ nN B+ of contig paths with the paths of the contig graph (constrained search) or with a consensus contig of the aligned alternatives; outputs equal the real binary on 700 generated graphs and 80 abyss-pe libraries.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "Contigs in FASTA format, in the order of the vertex lines of adj (for abyss-pe: cat x-3.fa x-4.fa)."
+      },
+      "adj": {
+        "type": "string",
+        "description": "Contig adjacency graph in ADJ format."
+      },
+      "paths": {
+        "type": "string",
+        "description": "Path file text; a gap is an nN node between two contigs."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "distanceError": {
+        "type": "integer",
+        "description": "-d acceptable error of a distance estimate. (default: 6)"
+      },
+      "branches": {
+        "type": "integer",
+        "description": "-a maximum number of sequences to align. (default: 4)"
+      },
+      "identity": {
+        "type": "number",
+        "description": "-p minimum identity. (default: 0.9)"
+      },
+      "writeGraph": {
+        "type": "boolean",
+        "description": "-g: also return the ADJ graph with the consensus contigs. (default: false)"
+      }
+    },
+    "required": [
+      "fasta",
+      "adj",
+      "paths",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "outPath": {
+        "type": "string",
+        "description": "The -o file."
+      },
+      "consensusFasta": {
+        "type": "string",
+        "description": "The -s file (consensus contigs)."
+      },
+      "stderr": {
+        "type": "string",
+        "description": "Warnings and the counters Ambiguous paths, Merged, No paths, Too many paths, Too complex, Dissimilar."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The -g ADJ graph (empty unless requested)."
+      }
+    },
+    "required": [
+      "outPath",
+      "consensusFasta",
+      "stderr",
+      "graph"
+    ]
+  }
+}

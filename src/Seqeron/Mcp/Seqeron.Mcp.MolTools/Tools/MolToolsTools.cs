@@ -109,8 +109,7 @@ public class MolToolsTools
         [Description("PRIMER_WT_MASK_FAILURE_RATE: per-primer penalty weight of the predicted failure rate (default 0; effective only with mask_template).")] double? wt_mask_failure_rate = null,
         [Description("PRIMER_LOWERCASE_MASKING: reject primers and internal oligos whose 3'-terminal template base is lower case (a/c/g/t of the template as given; lower case elsewhere in an oligo is accepted). Default false; mask_template implies it.")] bool? lowercase_masking = null)
     {
-        if (string.IsNullOrEmpty(template))
-            throw new System.ArgumentException("Template cannot be null or empty.", nameof(template));
+        RequireNotEmpty(template, nameof(template), "Template");
         if (target_start < 0)
             throw new System.ArgumentException("Target start must be non-negative.", nameof(target_start));
         if (target_end >= template.Length)
@@ -377,8 +376,7 @@ public class MolToolsTools
         [Description("PRIMER_WT_BOUND_GT: penalty weight of the fraction bound above opt_bound (default 0; only with annealing_temp > 0).")] double? wt_bound_gt = null,
         [Description("PRIMER_WT_BOUND_LT: penalty weight of the fraction bound below opt_bound (default 0; only with annealing_temp > 0).")] double? wt_bound_lt = null)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         parameters = ApplyPrimerConditions(parameters, salt_monovalent, salt_divalent, dntp_conc, dna_conc,
             opt_gc_percent, wt_gc_percent_gt, wt_gc_percent_lt);
@@ -391,8 +389,7 @@ public class MolToolsTools
     public static TmResult primer_melting_temperature(
         [Description("Primer sequence.")] string primer)
     {
-        if (string.IsNullOrEmpty(primer))
-            throw new System.ArgumentException("Primer cannot be null or empty.", nameof(primer));
+        RequireNotEmpty(primer, nameof(primer), "Primer");
 
         return new TmResult(PrimerDesigner.CalculateMeltingTemperature(primer));
     }
@@ -402,8 +399,7 @@ public class MolToolsTools
         [Description("Primer sequence.")] string primer,
         [Description("Na+ concentration in mM (default 50).")] double na_concentration = 50)
     {
-        if (string.IsNullOrEmpty(primer))
-            throw new System.ArgumentException("Primer cannot be null or empty.", nameof(primer));
+        RequireNotEmpty(primer, nameof(primer), "Primer");
         if (na_concentration <= 0)
             throw new System.ArgumentException("Na+ concentration must be positive.", nameof(na_concentration));
 
@@ -414,8 +410,7 @@ public class MolToolsTools
     public static HomopolymerLengthResult longest_homopolymer(
         [Description("Nucleotide sequence.")] string sequence)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         return new HomopolymerLengthResult(PrimerDesigner.FindLongestHomopolymer(sequence));
     }
@@ -424,8 +419,7 @@ public class MolToolsTools
     public static DinucleotideRepeatResult longest_dinucleotide_repeat(
         [Description("Nucleotide sequence.")] string sequence)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         return new DinucleotideRepeatResult(PrimerDesigner.FindLongestDinucleotideRepeat(sequence));
     }
@@ -436,8 +430,7 @@ public class MolToolsTools
         [Description("Minimum stem length (default 4).")] int min_stem_length = 4,
         [Description("Minimum loop length (default 3).")] int min_loop_length = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (min_stem_length <= 0)
             throw new System.ArgumentException("Minimum stem length must be positive.", nameof(min_stem_length));
         if (min_loop_length < 0)
@@ -452,10 +445,8 @@ public class MolToolsTools
         [Description("Second primer sequence (5'->3').")] string primer2,
         [Description("Minimum 3'-end complementarity score to flag a dimer (default 4).")] int min_complementarity = 4)
     {
-        if (string.IsNullOrEmpty(primer1))
-            throw new System.ArgumentException("First primer cannot be null or empty.", nameof(primer1));
-        if (string.IsNullOrEmpty(primer2))
-            throw new System.ArgumentException("Second primer cannot be null or empty.", nameof(primer2));
+        RequireNotEmpty(primer1, nameof(primer1), "First primer");
+        RequireNotEmpty(primer2, nameof(primer2), "Second primer");
 
         double score = PrimerDesigner.CalculatePrimerDimerEndComplementarity(primer1, primer2);
         return new PrimerDimerResult(
@@ -469,8 +460,7 @@ public class MolToolsTools
     public static ThreePrimeStabilityResult three_prime_stability(
         [Description("Primer sequence.")] string sequence)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         double dg = PrimerDesigner.Calculate3PrimeStability(sequence);
         if (double.IsNaN(dg))
@@ -486,8 +476,7 @@ public class MolToolsTools
         [Description("True for forward-strand candidates, false for reverse-complement candidates.")] bool forward = true,
         [Description("Optional primer design parameters.")] PrimerParameters? parameters = null)
     {
-        if (string.IsNullOrEmpty(template))
-            throw new System.ArgumentException("Template cannot be null or empty.", nameof(template));
+        RequireNotEmpty(template, nameof(template), "Template");
         if (region_start < 0)
             throw new System.ArgumentException("Region start must be non-negative.", nameof(region_start));
         if (region_end > template.Length)
@@ -857,8 +846,7 @@ public class MolToolsTools
     public static CodonCountsResult count_codons(
         [Description("Coding sequence, DNA or RNA (frame 0).")] string sequence)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         return new CodonCountsResult(CodonUsageAnalyzer.CountCodons(sequence));
     }
@@ -870,8 +858,7 @@ public class MolToolsTools
         [Description("Pseudocount added to every codon count before normalising within its synonymous family (finite, >= 0; default 0 = no pseudocount, CodonW; codonbias and cubar default to 1).")] double pseudocount = 0,
         [Description("Synonymous grouping: AminoAcid (default; one family per amino acid plus the stop family, Sharp & Li / CodonW) or Subfamily (cubar est_rscu level = \"subfam\", its default: amino acid + first two codon bases, e.g. Leu_TT {TTA, TTG} and Leu_CT {CTN}).")] RscuFamilyLevel family_level = RscuFamilyLevel.AminoAcid)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         var code = ResolveGeneticCode(genetic_code);
         if (!double.IsFinite(pseudocount) || pseudocount < 0)
             throw new System.ArgumentException($"pseudocount must be a finite non-negative number (got {pseudocount}).", nameof(pseudocount));
@@ -889,8 +876,7 @@ public class MolToolsTools
         [Description("Reference RSCU table: codon (DNA alphabet) → RSCU value.")] Dictionary<string, double> reference_rscu,
         [Description("NCBI translation table number defining the synonymous codon families and stop codons (default 1 = Standard; e.g. 2 = vertebrate mitochondrial, 11 = bacterial/plastid). Must be one of the NCBI gc.prt tables (1-6, 9-16, 21-33).")] int genetic_code = 1)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (reference_rscu is null)
             throw new System.ArgumentException("Reference RSCU table cannot be null.", nameof(reference_rscu));
         var code = ResolveGeneticCode(genetic_code);
@@ -908,8 +894,7 @@ public class MolToolsTools
         [Description("Novembre2002/SunYangXia2013 with background correction, or EncPrimeNcPrime: sequence whose A/C/G/T composition is the background (omitted = the gene itself; ENCprime: the SeqCount -n nucleotide-composition input).")] string? background = null,
         [Description("Wright1990 only: re-adjust Nc to CodonW's fixed 61 (codon_us.c enc_out) instead of the genetic code's sense-codon count (differs for codes with other than 61 sense codons, e.g. table 2 caps at 60, tables 3/9 at 62). Default false.")] bool codonw_cap = false)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         var code = ResolveGeneticCode(genetic_code);
         if (!System.Enum.IsDefined(method))
             throw new System.ArgumentException(
@@ -953,8 +938,7 @@ public class MolToolsTools
         [Description("CodonW built-in optimal-codon set for Fop/CBI (CodonW -f_type): EscherichiaColi (default, Ikemura 1985), BacillusSubtilis, DictyosteliumDiscoideum, AspergillusNidulans, SaccharomycesCerevisiae, DrosophilaMelanogaster, CaenorhabditisElegans, NeurosporaCrassa (case/spaces ignored; 'E. coli' style accepted). Ignored when optimal_codons is given or include_fop_cbi is false.")] string fop_cbi_organism = "EscherichiaColi",
         [Description("Omitted/null (default): use fop_cbi_organism. A list of optimal codons (DNA or RNA, any case) instead, like a CodonW -fop_file/-cbi_file; codons of stops or single-codon amino acids are ignored.")] string[]? optimal_codons = null)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         var code = ResolveGeneticCode(genetic_code);
         if (!System.Enum.IsDefined(gc_convention))
             throw new System.ArgumentException(
@@ -1015,8 +999,7 @@ public class MolToolsTools
         [Description(GeneticCodeParameterDescription)] int genetic_code = 1,
         [Description("Omitted/null (default): no restriction-site avoidance. A list of recognition sequences (DNA or RNA, IUPAC codes allowed, same form as remove_restriction_sites) instead runs the site-removal pass on the optimized sequence AFTER codon selection, the GC pass and the structure pass, so no later pass can re-introduce a site (DNA Chisel composes CodonOptimize with AvoidPattern(EnzymeSitePattern(...)) + EnforceTranslation in one problem and resolves the hard constraints last). Both strands are cleared; each removal changes exactly one codon; an occurrence no single synonymous substitution can remove is left in place. Each site is at most 64 characters long (the scan costs sequence length x site length); a longer site, or one with a character that is not an IUPAC nucleotide code, is refused whatever the sequence is (an empty one included). The pass costs time linear in the sequence length, except that with a GC target every candidate is also scored against the whole sequence. For the strategies with a GC target (BalancedOptimization, MinimizeSecondary) the pass is GC-constraint-aware: it keeps gc_target_min/gc_target_max, and every gc_window window, satisfied whenever a site-removing synonymous codon can (preferring, in order, GC-satisfying candidates, then codon frequency, then the leftmost codon, then NCBI codon order); if none can, the least-breach candidate is used and the site is still removed (site avoidance stays the hard constraint). Reported CAI, GC and codon changes always describe the final sequence.")] string[]? avoid_sites = null)
     {
-        if (string.IsNullOrEmpty(coding_sequence))
-            throw new System.ArgumentException("Coding sequence cannot be null or empty.", nameof(coding_sequence));
+        RequireNotEmpty(coding_sequence, nameof(coding_sequence), "Coding sequence");
         if (gc_target_min < 0 || gc_target_min > 1)
             throw new System.ArgumentException("GC target minimum must be a fraction in [0, 1].", nameof(gc_target_min));
         if (gc_target_max < 0 || gc_target_max > 1)
@@ -1052,8 +1035,7 @@ public class MolToolsTools
         [Description("Target organism: preset id (EColiK12 | Yeast | Human) or inline custom table.")] CodonUsageTableInput target_organism,
         [Description(GeneticCodeParameterDescription)] int genetic_code = 1)
     {
-        if (string.IsNullOrEmpty(coding_sequence))
-            throw new System.ArgumentException("Coding sequence cannot be null or empty.", nameof(coding_sequence));
+        RequireNotEmpty(coding_sequence, nameof(coding_sequence), "Coding sequence");
         var code = ResolveGeneticCode(genetic_code);
 
         var table = ResolveCodonUsageTable(target_organism, code);
@@ -1067,8 +1049,7 @@ public class MolToolsTools
         [Description("Target organism: preset id or inline custom table (used for synonymous-codon lookup).")] CodonUsageTableInput target_organism,
         [Description(GeneticCodeParameterDescription)] int genetic_code = 1)
     {
-        if (string.IsNullOrEmpty(coding_sequence))
-            throw new System.ArgumentException("Coding sequence cannot be null or empty.", nameof(coding_sequence));
+        RequireNotEmpty(coding_sequence, nameof(coding_sequence), "Coding sequence");
         if (restriction_sites is null || restriction_sites.Length == 0)
             throw new System.ArgumentException("At least one restriction site is required.", nameof(restriction_sites));
         var code = ResolveGeneticCode(genetic_code);
@@ -1085,8 +1066,7 @@ public class MolToolsTools
         [Description("Window scoring model: PairCount (default, canonical-pair fraction heuristic) or Turner2004Mfe (Turner 2004 nearest-neighbour free energy; thermodynamic but much slower).")] CodonOptimizer.SecondaryStructureScoring scoring = CodonOptimizer.SecondaryStructureScoring.PairCount,
         [Description(GeneticCodeParameterDescription)] int genetic_code = 1)
     {
-        if (string.IsNullOrEmpty(coding_sequence))
-            throw new System.ArgumentException("Coding sequence cannot be null or empty.", nameof(coding_sequence));
+        RequireNotEmpty(coding_sequence, nameof(coding_sequence), "Coding sequence");
         if (window_size <= 0)
             throw new System.ArgumentException("Window size must be positive.", nameof(window_size));
         if (!System.Enum.IsDefined(scoring))
@@ -1107,8 +1087,7 @@ public class MolToolsTools
         [Description("false (default): frequency < threshold; true: frequency <= threshold (Sherlocc 'equal or lower than the threshold', Chartier et al. 2012).")] bool inclusive_threshold = false,
         [Description(GeneticCodeParameterDescription)] int genetic_code = 1)
     {
-        if (string.IsNullOrEmpty(coding_sequence))
-            throw new System.ArgumentException("Coding sequence cannot be null or empty.", nameof(coding_sequence));
+        RequireNotEmpty(coding_sequence, nameof(coding_sequence), "Coding sequence");
         var code = ResolveGeneticCode(genetic_code);
 
         var table = ResolveCodonUsageTable(target_organism, code);
@@ -1126,8 +1105,7 @@ public class MolToolsTools
         [Description("Usage values: PerThousandWhenAvailable (default; preset per-thousand usage when present, as the reference) or CodonFrequencies (always the per-amino-acid fractions / inline values).")] CodonOptimizer.MinMaxUsageBasis usage_basis = CodonOptimizer.MinMaxUsageBasis.PerThousandWhenAvailable,
         [Description(GeneticCodeParameterDescription)] int genetic_code = 1)
     {
-        if (string.IsNullOrEmpty(coding_sequence))
-            throw new System.ArgumentException("Coding sequence cannot be null or empty.", nameof(coding_sequence));
+        RequireNotEmpty(coding_sequence, nameof(coding_sequence), "Coding sequence");
         if (!System.Enum.IsDefined(usage_basis))
             throw new System.ArgumentException(
                 $"Unknown usage basis: {usage_basis}. Supported: PerThousandWhenAvailable, CodonFrequencies.", nameof(usage_basis));
@@ -1149,8 +1127,7 @@ public class MolToolsTools
         [Description("Minimum rare codons in a window to call a cluster (default 4, Sherlocc); must be >= 1.")] int min_rare_codons = 4,
         [Description("true (default, Sherlocc): frequency <= threshold is a pause; false: frequency < threshold.")] bool inclusive_threshold = true)
     {
-        if (string.IsNullOrEmpty(coding_sequence))
-            throw new System.ArgumentException("Coding sequence cannot be null or empty.", nameof(coding_sequence));
+        RequireNotEmpty(coding_sequence, nameof(coding_sequence), "Coding sequence");
 
         var table = ResolveCodonUsageTable(target_organism);
         var clusters = CodonOptimizer.FindRareCodonClusters(coding_sequence, table, threshold, window_size, min_rare_codons, inclusive_threshold)
@@ -1231,8 +1208,7 @@ public class MolToolsTools
         [Description("Organism name to attach to the resulting table.")] string organism_name,
         [Description(GeneticCodeParameterDescription)] int genetic_code = 1)
     {
-        if (string.IsNullOrEmpty(reference_sequence))
-            throw new System.ArgumentException("Reference sequence cannot be null or empty.", nameof(reference_sequence));
+        RequireNotEmpty(reference_sequence, nameof(reference_sequence), "Reference sequence");
         if (string.IsNullOrWhiteSpace(organism_name))
             throw new System.ArgumentException("Organism name cannot be null or blank.", nameof(organism_name));
         var code = ResolveGeneticCode(genetic_code);
@@ -1461,8 +1437,7 @@ public class MolToolsTools
         [Description("Maximum probes to return (default 10).")] int max_probes = 10,
         [Description("THAL_MAX_ALIGN of the ntthal thermodynamic self-structure screen: longest A/C/G/T probe (nt) screened by ntthal self-dimer / 3' self-dimer / hairpin Tm (ProbeParameters.ThermodynamicScreenMaxLength; null = the parameters' value, default 60 = Primer3). Opt-in 61..10000 screens longer probes with the unchanged ntthal recursions (= thal.c compiled with -DTHAL_MAX_ALIGN); cost grows as n^2 per probe.")] int? thermodynamic_screen_max_length = null)
     {
-        if (string.IsNullOrEmpty(target_sequence))
-            throw new System.ArgumentException("Target sequence cannot be null or empty.", nameof(target_sequence));
+        RequireNotEmpty(target_sequence, nameof(target_sequence), "Target sequence");
         if (max_probes <= 0)
             throw new System.ArgumentException("Maximum probes must be positive.", nameof(max_probes));
 
@@ -1480,8 +1455,7 @@ public class MolToolsTools
         [Description("Optional probe-design parameters (Tm/GC bounds etc.).")] ProbeDesigner.ProbeParameters? parameters = null,
         [Description("THAL_MAX_ALIGN of the ntthal thermodynamic self-structure screen: longest A/C/G/T probe (nt) screened by ntthal self-dimer / 3' self-dimer / hairpin Tm (ProbeParameters.ThermodynamicScreenMaxLength; null = the parameters' value, default 60 = Primer3). Opt-in 61..10000 screens longer probes with the unchanged ntthal recursions (= thal.c compiled with -DTHAL_MAX_ALIGN); cost grows as n^2 per probe.")] int? thermodynamic_screen_max_length = null)
     {
-        if (string.IsNullOrEmpty(target_sequence))
-            throw new System.ArgumentException("Target sequence cannot be null or empty.", nameof(target_sequence));
+        RequireNotEmpty(target_sequence, nameof(target_sequence), "Target sequence");
         if (probe_length <= 0)
             throw new System.ArgumentException("Probe length must be positive.", nameof(probe_length));
         if (overlap < 0 || overlap >= probe_length)
@@ -1502,8 +1476,7 @@ public class MolToolsTools
         [Description("Maximum probes to return (default 5).")] int max_probes = 5,
         [Description("THAL_MAX_ALIGN of the ntthal thermodynamic self-structure screen: longest A/C/G/T probe (nt) screened by ntthal self-dimer / 3' self-dimer / hairpin Tm (ProbeParameters.ThermodynamicScreenMaxLength; null = the parameters' value, default 60 = Primer3). Opt-in 61..10000 screens longer probes with the unchanged ntthal recursions (= thal.c compiled with -DTHAL_MAX_ALIGN); cost grows as n^2 per probe.")] int? thermodynamic_screen_max_length = null)
     {
-        if (string.IsNullOrEmpty(mrna_sequence))
-            throw new System.ArgumentException("mRNA sequence cannot be null or empty.", nameof(mrna_sequence));
+        RequireNotEmpty(mrna_sequence, nameof(mrna_sequence), "mRNA sequence");
         if (max_probes <= 0)
             throw new System.ArgumentException("Maximum probes must be positive.", nameof(max_probes));
 
@@ -1521,8 +1494,7 @@ public class MolToolsTools
         [Description("Optional detection (annealing) temperature in °C for the Tyagi & Kramer 7–10 °C rules.")] double? detection_temperature = null,
         [Description("THAL_MAX_ALIGN of the ntthal stem-loop (hairpin) Tm: longest beacon (nt) that gets it (default 60 = Primer3; opt-in 61..10000 = thal.c compiled with -DTHAL_MAX_ALIGN, for beacons longer than 60 nt).")] int max_align_length = PrimerDesigner.NtthalMaxAlignLength)
     {
-        if (string.IsNullOrEmpty(target_sequence))
-            throw new System.ArgumentException("Target sequence cannot be null or empty.", nameof(target_sequence));
+        RequireNotEmpty(target_sequence, nameof(target_sequence), "Target sequence");
         if (probe_length <= 0)
             throw new System.ArgumentException("Probe (loop) length must be positive.", nameof(probe_length));
         if (stem_length <= 0)
@@ -1632,8 +1604,7 @@ public class MolToolsTools
         [Description("PRIMER_INTERNAL_WT_BOUND_GT: penalty weight of the fraction bound above opt_bound (default 0).")] double wt_bound_gt = 0.0,
         [Description("PRIMER_INTERNAL_WT_BOUND_LT: penalty weight of the fraction bound below opt_bound (default 0). As in Primer3 the internal-oligo bound terms are not gated by annealing_temp: without it the bound is OLIGOTM_ERROR -999999.9999, so wt_bound_lt adds wt_bound_lt x (opt_bound + 999999.9999).")] double wt_bound_lt = 0.0)
     {
-        if (string.IsNullOrEmpty(template))
-            throw new System.ArgumentException("Template sequence cannot be null or empty.", nameof(template));
+        RequireNotEmpty(template, nameof(template), "Template sequence");
         if (num_return < 1)
             throw new System.ArgumentException("num_return must be at least 1 (Primer3: PRIMER_NUM_RETURN < 1).", nameof(num_return));
         if (min_size < 1 || max_size < min_size || max_size > 36)
@@ -1673,8 +1644,7 @@ public class MolToolsTools
     public static OligoAnalysisResult analyze_oligo(
         [Description("Oligonucleotide sequence (non-empty; A/C/G/T/U, case-insensitive).")] string sequence)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         var (tm, gc, mw, eps) = ProbeDesigner.AnalyzeOligo(sequence);
         return new OligoAnalysisResult(double.IsNaN(tm) ? null : tm, gc, mw, eps);
@@ -1686,8 +1656,7 @@ public class MolToolsTools
         [Description("Use the nearest-neighbour model (default false = mononucleotide sum).")] bool nearest_neighbor = false,
         [Description("For nearest_neighbor: true = DNA table (A/C/G/T), false = RNA table (A/C/G/U) (default true).")] bool is_dna = true)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new System.ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         if (!nearest_neighbor)
             return new ExtinctionCoefficientResult(ProbeDesigner.CalculateExtinctionCoefficient(sequence));

@@ -31,7 +31,7 @@ public class SequenceAssembler_DeBruijnSpadesR13_Tests
         return new SpadesPairInfoResult(new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), edges, 0, new[] { lib });
     }
 
-    private static SpadesPairInfoResult BuildRow(JsonElement row)
+    internal static SpadesPairInfoResult BuildRow(JsonElement row)
     {
         var lib = row.GetProperty("lib");
         var dist = lib.GetProperty("dist").EnumerateObject().ToDictionary(p => int.Parse(p.Name), p => p.Value.GetInt64());
@@ -40,7 +40,7 @@ public class SequenceAssembler_DeBruijnSpadesR13_Tests
             row.GetProperty("raw").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32(), p[2].GetInt32(), p[3].GetDouble())));
     }
 
-    private static void AssertPoints(IReadOnlyList<SpadesClusteredPoint> actual, JsonElement expected, double weightTolerance, string where)
+    internal static void AssertPoints(IReadOnlyList<SpadesClusteredPoint> actual, JsonElement expected, double weightTolerance, string where)
     {
         var exp = expected.EnumerateArray().Select(p => (First: p[0].GetInt32(), Second: p[1].GetInt32(), D: p[2].GetDouble(), W: p[3].GetDouble(), V: p[4].GetDouble())).ToList();
         Assert.That(actual, Has.Count.EqualTo(exp.Count), where + " number of points");

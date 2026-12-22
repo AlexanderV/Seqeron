@@ -4,6 +4,7 @@
 - **Canonical method(s):** `RepeatFinder.FindPalindromes(DnaSequence, minLength, maxLength)`; overload `FindPalindromes(string, ...)`; alternate `GenomicAnalyzer.FindPalindromes(...)`
 - **Stage A verdict:** PASS-WITH-NOTES (REVP "every reverse palindrome, length 4–12, any order" re-sourced; ACGT-only alphabet added; TestSpec TATA/ATAT label swap fixed)
 - **Stage B verdict:** FAIL → fixed (review campaign 2026-09, batch B04: F12, F13) — supersedes the 2026-06 "PASS / CLEAN" below
+- **Revision 2026-12-22:** folding is ASCII-only since F66/F67 (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded); `ToUpperInvariant` quoted below is the code as reviewed.
 
 ## Review campaign 2026-09 revision (B04) — supersedes the 2026-06 verdicts below
 

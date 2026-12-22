@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.FindPromoterElementsByMatrix",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L81",
-  "description": "Scans a DNA sequence with the four Bucher (1990) promoter count matrices from the JASPAR POLII collection — TATA box (POL012.1), cap signal / Inr (POL002.1), CCAAT box (POL004.1), GC box (POL003.1) — converted to log2-odds PWMs with JASPAR pseudocounts. Each matrix is scanned at the score threshold whose background false-positive rate is `falsePositiveRate` (Biopython `threshold_fpr`, precision 1000). With `bothStrands` the orientation-independent CCAAT and GC boxes are also scanned on the minus strand; TATA and cap are strand-specific. Bucher's own cut-off scores (natural-log weight scale) are not used. Order: matrix order, then position, `+` before `-`.",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PromoterMatrices.cs#L89",
+  "description": "Scans a DNA sequence with the four Bucher (1990) promoter count matrices from the JASPAR POLII collection — TATA box (POL012.1), cap signal / Inr (POL002.1), CCAAT box (POL004.1), GC box (POL003.1) — converted to log2-odds PWMs with JASPAR pseudocounts. Each matrix is scanned at the score threshold whose background false-positive rate is `falsePositiveRate` (Biopython `threshold_fpr`, precision 1000). With `bothStrands` the orientation-independent CCAAT and GC boxes are also scanned on the minus strand; TATA and cap are strand-specific. Order: matrix order, then position, `+` before `-`. With `cutoff` = \"native\" the scan instead uses Bucher's own weight matrices on their native natural-log scale and his optimised cut-offs as published on the EPD promoter-element pages (TATA −8.16, cap −3.75, CCAAT −4.54, GC −4.90; `MotifFinder.FindPromoterElementsByNativeCutoff`): every window with score ≥ the cut-off is a hit (the EPD SSA FindM \"all matches\" rule) and `score` / `threshold` are on the native scale; an optional `transcriptionStartSite` (0-based index of the +1 nucleotide) keeps only hits in EPD's preferred region (TATA position 0 in −36…−20, cap +1…+5, CCAAT whole motif in −212…−57, GC position 0 in −164…+1; EPD coordinates, TSS = +1, no 0).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,7 +17,7 @@
       },
       "falsePositiveRate": {
         "type": "number",
-        "description": "Background false-positive rate per window and strand in [0,1] (default 0.001)",
+        "description": "Background false-positive rate per window and strand in [0,1] (default 0.001; cutoff \"fpr\" only)",
         "minimum": 0,
         "maximum": 1,
         "default": 0.001
@@ -26,6 +26,23 @@
         "type": "boolean",
         "description": "Scan CCAAT / GC boxes on both strands (default true)",
         "default": true
+      },
+      "cutoff": {
+        "type": "string",
+        "description": "Threshold rule: \"fpr\" (JASPAR log2-odds at the false-positive rate) or \"native\" (Bucher's native weights and optimised cut-offs, EPD)",
+        "enum": [
+          "fpr",
+          "native"
+        ],
+        "default": "fpr"
+      },
+      "transcriptionStartSite": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Optional 0-based index of the TSS (+1 nucleotide); cutoff \"native\" only: keep hits in EPD's preferred region",
+        "default": null
       }
     },
     "required": [
@@ -94,6 +111,14 @@
     {
       "code": 1002,
       "message": "falsePositiveRate must be in [0, 1]"
+    },
+    {
+      "code": 1001,
+      "message": "cutoff must be \"fpr\" or \"native\""
+    },
+    {
+      "code": 1001,
+      "message": "transcriptionStartSite requires cutoff \"native\""
     }
   ],
   "examples": [
@@ -167,6 +192,146 @@
             "sequence": "AATGGGCGGGGCGC",
             "score": 13.070203850439766,
             "threshold": 6.836719879834334
+          }
+        ]
+      }
+    },
+    {
+      "name": "Synthetic promoter, Bucher native cut-offs",
+      "input": {
+        "sequence": "GGGGCTATAAAAGGGGGTGGGGGCGCGTTCGTCCTCACTCTCTTCCGCATCGCTGTCTGCGAGGGCCAGCCAATCAGCGCCCCGCCCATTGGCTGGGCGGAGCC",
+        "cutoff": "native"
+      },
+      "output": {
+        "items": [
+          {
+            "name": "TATA Box",
+            "matrixId": "POL012.1",
+            "position": 4,
+            "strand": "+",
+            "sequence": "CTATAAAAGGGGGTG",
+            "score": -0.91,
+            "threshold": -8.16
+          },
+          {
+            "name": "Cap Signal",
+            "matrixId": "POL002.1",
+            "position": 34,
+            "strand": "+",
+            "sequence": "TCACTCTC",
+            "score": -0.59,
+            "threshold": -3.75
+          },
+          {
+            "name": "Cap Signal",
+            "matrixId": "POL002.1",
+            "position": 46,
+            "strand": "+",
+            "sequence": "GCATCGCT",
+            "score": -2.64,
+            "threshold": -3.75
+          },
+          {
+            "name": "Cap Signal",
+            "matrixId": "POL002.1",
+            "position": 65,
+            "strand": "+",
+            "sequence": "CCAGCCAA",
+            "score": -3.34,
+            "threshold": -3.75
+          },
+          {
+            "name": "Cap Signal",
+            "matrixId": "POL002.1",
+            "position": 73,
+            "strand": "+",
+            "sequence": "TCAGCGCC",
+            "score": -1.78,
+            "threshold": -3.75
+          },
+          {
+            "name": "Cap Signal",
+            "matrixId": "POL002.1",
+            "position": 85,
+            "strand": "+",
+            "sequence": "CCATTGGC",
+            "score": -2.87,
+            "threshold": -3.75
+          },
+          {
+            "name": "CCAAT Box",
+            "matrixId": "POL004.1",
+            "position": 64,
+            "strand": "+",
+            "sequence": "GCCAGCCAATCA",
+            "score": -2.03,
+            "threshold": -4.54
+          },
+          {
+            "name": "CCAAT Box",
+            "matrixId": "POL004.1",
+            "position": 85,
+            "strand": "-",
+            "sequence": "CCCAGCCAATGG",
+            "score": -1.86,
+            "threshold": -4.54
+          },
+          {
+            "name": "GC Box",
+            "matrixId": "POL003.1",
+            "position": 11,
+            "strand": "+",
+            "sequence": "AGGGGGTGGGGGCG",
+            "score": -3.88,
+            "threshold": -4.9
+          },
+          {
+            "name": "GC Box",
+            "matrixId": "POL003.1",
+            "position": 76,
+            "strand": "-",
+            "sequence": "AATGGGCGGGGCGC",
+            "score": -2.69,
+            "threshold": -4.9
+          }
+        ]
+      }
+    },
+    {
+      "name": "Native cut-offs within the EPD preferred regions (TSS at index 36)",
+      "input": {
+        "sequence": "GGGGCTATAAAAGGGGGTGGGGGCGCGTTCGTCCTCACTCTCTTCCGCATCGCTGTCTGCGAGGGCCAGCCAATCAGCGCCCCGCCCATTGGCTGGGCGGAGCC",
+        "cutoff": "native",
+        "transcriptionStartSite": 36
+      },
+      "output": {
+        "items": [
+          {
+            "name": "TATA Box",
+            "matrixId": "POL012.1",
+            "position": 4,
+            "strand": "+",
+            "sequence": "CTATAAAAGGGGGTG",
+            "score": -0.91,
+            "threshold": -8.16
+          },
+          {
+            "name": "Cap Signal",
+            "matrixId": "POL002.1",
+            "position": 34,
+            "strand": "+",
+            "sequence": "TCACTCTC",
+            "score": -0.59,
+            "threshold": -3.75
+          },
+          {
+            "name": "GC Box",
+            "matrixId": "POL003.1",
+            "position": 11,
+            "strand": "+",
+            "sequence": "AGGGGGTGGGGGCG",
+            "score": -3.88,
+            "threshold": -4.9
           }
         ]
       }

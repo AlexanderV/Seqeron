@@ -18,7 +18,7 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3897](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3897)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3907](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3907)
 
 ## Input Schema
 
@@ -161,5 +161,5 @@ Cutadapt documentation example: qualities 42,40,26,27,8,7,11,4,2,3 (Phred+64 `jh
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3897](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3897)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3907](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3907)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -112,3 +112,4 @@ Genome-scale **k-tuple seeding** (the R(d,k,PM) sum-of-heads percentile cut-offs
 
 ## Verdict & follow-ups
 - **Stage A: ✅ PASS · Stage B: ✅ PASS · State: ✅ CLEAN.** No defect found; coverage strengthened with 3 sourced edge-case tests. Full unfiltered `dotnet test Seqeron.sln -c Debug` green (Seqeron.Genomics.Tests 18778 passed, 0 failed). No follow-ups.
+- **Binary parity, 2026-12-22 (B04 F70, R6-WP5):** compiled TRF 4.10.0 (`355c1f9`) on the B10 hand-off set (`binaries_handoff_compare.py trf-gen 11 300`, six M/X/G sets, 80 10 50 500): `trf-cmp` 386/386 TRF rows reproduced, and 300/300 `.dat` files byte-identical to `FormatTrfDatLines` output, with the library's exact apparent-size table. Details: `docs/Evidence/REP-APPROX-001-Evidence.md` "Binary parity".

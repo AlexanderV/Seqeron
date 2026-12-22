@@ -67,6 +67,7 @@ rounds to 1.98990 — confirmed correct. No description changes needed this sess
     (l.143,159). String overloads short-circuit null/empty → 0 (l.89,160).
   - String overload uppercases via `ToUpperInvariant()` (l.90,161); DnaSequence overload feeds
     `sequence.Sequence` (already canonical uppercase) — both reach the same Core.
+  - **Revision 2026-12-22:** the string overload now upper-cases by ASCII rules only (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded) since B04 F66 (B04 reopened R6-WP1); the `ToUpperInvariant()` statement above is historical.
 
 ### Formula realised correctly?
 Yes. `entropy -= p * Math.Log2(p)` over `p = count/total` is exactly `−Σ p log2 p` in bits, with

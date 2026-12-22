@@ -55,7 +55,7 @@ public static partial class SequenceAssembler
     /// </summary>
     /// <param name="reference">Reference sequence (one record).</param>
     /// <param name="read">Read bases.</param>
-    /// <param name="options">Placement model; <see cref="ReadPlacementOptions.Heuristic"/> must be set.</param>
+    /// <param name="options">Placement model; the Bowtie 2 heuristic search (the default); <see cref="ReadPlacementOptions.ExhaustiveSearch"/> is rejected.</param>
     /// <param name="includeReverseComplement"><c>false</c> = <c>--norc</c>.</param>
     /// <param name="quality">FASTQ quality string, or null (all <c>I</c>).</param>
     /// <param name="phredOffset">ASCII offset of <paramref name="quality"/>.</param>
@@ -68,7 +68,7 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
-        if (options.Heuristic is null) throw new ArgumentException("options: AlignReadMulti requires ReadPlacementOptions.Heuristic (the Bowtie 2 heuristic search).", nameof(options));
+        if (options.EffectiveHeuristic is null) throw new ArgumentException("options: AlignReadMulti requires the Bowtie 2 heuristic search (ReadPlacementOptions.ExhaustiveSearch / Ungapped / Bowtie1Exact have no -k/-a model).", nameof(options));
         IReadOnlyList<byte>? phred = quality is null ? null : new QualitySequence(read, quality, phredOffset).Qualities;
         var ctx = new PlacementContext(reference, useSeedIndex: false);
         var outcome = PlaceReadHeuristicAll(ctx, read, phred, readName, includeReverseComplement, options);

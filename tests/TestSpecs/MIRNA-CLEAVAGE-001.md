@@ -24,6 +24,7 @@
 | 5 | miRDeep2 `find_star` (rajewsky-lab/mirdeep2 `src/miRDeep2_core_algorithm.pl`, opened) | Star from mature: start = bp(end − 2 − off) − off, end = bp(start + off) + off + 2. |
 | 6 | Gu et al. (2012), *Cell* 151:900 (PMC3499986) | Loop counting = precision condition (cut 2 nt from a loop/bulge), not a placement rule. |
 | 7 | Zeng, Yi & Cullen (2005), *EMBO J* 24:138 (PMC544904, opened) | "From the junction of the loop and the adjacent stem, Drosha then cleaves approximately two helical RNA turns" (~22 bp along the stem, "allowance for distortions"): the opt-in `DroshaCountingRule.ApicalJunction` ruler (test DD2b). |
+| 9 | miRBase 23.1 (hairpin.fa, mature.fa, hsa.gff3; public domain per README §4 / `download/LICENSE`) + UCSC hg38 flanks (93 x ±30 nt) | Oracle for the 5p/3p product positions on 371 human hairpins (F54): `docs/Evidence/MIRNA-CLEAVAGE-001-Evidence.md`. |
 | 8 | miRBase hairpins MI0000077, MI0000060, MI0000070, MI0000088, MI0000681 + UCSC hg38 flanks + ViennaRNA 2.8 RNA.fold | Real pri-miRNA oracle (see §4). |
 
 ## 2. Canonical Method(s)
@@ -58,7 +59,20 @@ Python re-implementation on RNAfold 2.8 structures of the miRBase hairpin ± 30 
 
 Canonical MFE equals RNAfold for 4/5 (mir-16-1 differs: B12 energy discrepancy, see report).
 
+### 4.1 miRBase 23.1 bulk oracle (F54, `MiRnaAnalyzer_MiRBaseCleavage_Tests`, fixture `MiRBaseCleavageFixture`)
+
+Oracle: miRBase mature 5p/3p coordinates on the hairpin (public domain), 371 human hairpins with both arms, 55-120 nt (every 3rd of 1 111); 93 of them with UCSC hg38 ±30 nt flanks. Offsets = predicted − miRBase (nt), 5' counting, canonical MFE fold; locked as regression numbers, the implementation was not tuned.
+
+| ID | Row | Check |
+|----|-----|-------|
+| MC0 | Fixture shape | 371 / 93 rows, 55-120 nt, 5p before 3p, RNA alphabet |
+| MC1 | Overhang arithmetic (modes A, B) | `DroshaCut3'` = partner(`DroshaCut5'`) + 2; 5p = 22 nt from the cut; `StarEnd` = `DroshaCut3'`; partner(`MatureStart`) = `StarEnd` − 2; 3p start = partner(5p end − 2) when paired; 3' counting gives a 22-nt 3p, same Drosha cuts |
+| MC2 | Mode A (hairpin only, junction = 5'-most paired base) | 269/371 predicted (102 null: 98 products beyond the hairpin end, 4 stem < 12 pairs). exact / ±1 / ±2 (n=269): 5p start 15/55/96 (mean +0.93, median +1); 5p end 18/48/95 (+0.87, +1); 3p start 21/62/99 (−0.92, −1); 3p end 23/68/105 (−0.80, −1) |
+| MC3 | Mode B (flanked, junction 11 bp below the annotated 5p start's pair) | 62/93 predicted (31 without such a junction). exact / ±1 / ±2 (n=62): 5p start (given) 46/58/59; 5p end 24/46/54 (mean +0.56, median 0); 3p start 22/49/56 (−0.48, 0); 3p end 25/46/55 (−0.32, 0) |
+| MC4 | miRBase 5p length distribution | 162/371 are 22 nt, 298 are 21-23 nt, range 16-26 (bound for exact 5p ends) |
+
 ## 5. Validation Checklist
 
 - [x] Stage A: sources opened (Auyeung PDF, miRDeep2 code, miRBase pages, PMC3499986); constants confirmed.
+- [x] F54: miRBase 23.1 bulk oracle (MC0-MC4, licence recorded in the Evidence file); no defect found.
 - [x] Stage B: fold-based implementation; oracle numbers locked in DD1–DD3; hand-derived synthetic geometry DD4–DD13.

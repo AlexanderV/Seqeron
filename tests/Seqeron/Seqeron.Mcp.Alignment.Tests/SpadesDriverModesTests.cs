@@ -99,7 +99,39 @@ public class SpadesDriverModesTests
         Assert.That(sc.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreSc.Scaffolds.Select(c => c.Sequence)));
 
         var mp = new SpadesLibraryInput(3000, 200, "rf", null, "hq-mate-pairs");
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(reads, [21, 33], [libs[0], mp], mode: "sc"), "--sc selects scaffolding_mode old for mate pairs (not ported)");
+        // R22b (F1843): --sc selects scaffolding_mode old; an hq-mate-pair library then adds no extender (spades_r22b_scmp_real.jsonl: 100 of 100 real spades 3.15.5 rows equal in the Genomics tests)
+        var scMate = AlignmentTools.EstimateSpadesPaths(reads, [21, 33], [libs[0], mp], mode: "sc");
+        var coreMate = Core.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, [21, 33], [coreLib[0], new Core.SpadesPairedLibrary(3000, 200, Core.SpadesLibraryOrientation.ReverseForward, null, Core.SpadesLibraryType.HighQualityMatePairs)], mode: Core.SpadesAssemblyMode.SingleCell);
+        Assert.That(scMate.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreMate.Scaffolds.Select(c => c.Sequence)));
+        Assert.That(scMate.UniqueEdgeStorages, Is.Empty, "scaffolding_mode old builds no unique-edge storage");
+    }
+
+    [Test]
+    public void PathExtendTool_CoordinatedCoverage_AndSingleCellTrustedContigs_DelegateToTheCore()
+    {
+        // R22b (F1840, F1844): the new options reach the core; the values are locked against the real binary in the Genomics tests (SequenceAssembler_DeBruijnSpadesR22b_Tests)
+        var reads = PairedReads(7);
+        var libs = new[] { new SpadesLibraryInput(300, 20) };
+        var coreLib = new[] { new Core.SpadesPairedLibrary(300, 20) };
+        var tool = AlignmentTools.EstimateSpadesPaths(reads, [21, 33], libs, useCoordinatedCoverage: true, coordinatedCoverageMinPathLength: 10, coordinatedCoverageDelta: 0.4, coordinatedCoverageMaxEdgeLength: 200);
+        var core = Core.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, [21, 33], coreLib,
+            pathExtendOptions: new Core.SpadesPathExtendOptions { UseCoordinatedCoverage = true, CoordinatedCoverageMinPathLength = 10, CoordinatedCoverageDelta = 0.4, CoordinatedCoverageMaxEdgeLength = 200 });
+        Assert.That(tool.Contigs.Select(c => c.Sequence), Is.EqualTo(core.Contigs.Select(c => c.Sequence)));
+        Assert.That(tool.Scaffolds.Select(c => c.Sequence), Is.EqualTo(core.Scaffolds.Select(c => c.Sequence)));
+
+        string contig = string.Concat(reads.Take(2).Select(r => r[..60]));
+        var sc = AlignmentTools.EstimateSpadesPaths(reads, [21, 33], libs, mode: "sc", contigLibraries: [new SpadesContigLibraryInput([contig])]);
+        var coreSc = Core.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, [21, 33], coreLib, mode: Core.SpadesAssemblyMode.SingleCell, contigLibraries: [new Core.SpadesContigLibrary([contig])]);
+        Assert.That(sc.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreSc.Scaffolds.Select(c => c.Sequence)));
+        Assert.That(sc.UniqueEdgeStorages, Is.Empty, "scaffolding_mode old builds no unique-edge storage");
+    }
+
+    [Test]
+    public void PathExtendTool_MateLibrariesAlone_AreRejectedLikeSpadesPy()
+    {
+        var reads = PairedReads(8);
+        var ex = Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(reads, [21, 33], [new SpadesLibraryInput(2000, 100, "rf", null, "mate-pairs")]))!;
+        Assert.That(ex.Message, Does.Contain("you should specify at least one unpaired, paired-end, or high-quality mate-pairs library"));
     }
 
     [Test]

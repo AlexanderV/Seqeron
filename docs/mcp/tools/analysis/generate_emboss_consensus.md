@@ -18,7 +18,7 @@ Line-by-line port of EMBOSS 6.6.0 `cons` (`embConsCalc`): per column the residue
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L152](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L152)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L163)
 
 ## Input Schema
 
@@ -130,5 +130,5 @@ Line-by-line port of EMBOSS 6.6.0 `cons` (`embConsCalc`): per column the residue
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L152](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L152)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs#L163)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

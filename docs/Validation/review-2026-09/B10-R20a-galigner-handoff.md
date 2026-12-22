@@ -22,3 +22,12 @@ Oracle rows for step 1 / 2: the real runs on a three-copy repeat were already ob
 ## Why nothing was committed as a partial port
 
 The only observable of steps 2 and 3 is the final assembly, so a transcription of `pac_index.hpp` or `gap_filler.cpp` alone cannot be compared with a reference number; shipping it would break the campaign rule "sourced, confirmed changes only". The existing `NotSupportedException` messages for these library types stay (they state the reason and now point to this file).
+
+## R22b status (2026-12-22): still not started as code; what was checked
+
+Nothing of the five steps was ported in R22b (the round's real-row work is in `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md`, R22b). Findings that change the plan above:
+
+- **Step 1 (seeds) cannot be pinned by a real `bwa mem` row for the SPAdes option set as a whole.** `bwa mem` 0.7.17 (apt) exposes `-k -r -D -W -B -O -E -L -a` (and the presets `-x pacbio` = `-k17 -W40 -r10 -A1 -B1 -O1 -E1 -L0`, `-x ont2d` = `-k14 -W20 -r10 -A1 -B1 -O1 -E1 -L0`) but **no flag for `mask_level`** (usage text read, `bwa mem` with no arguments): the SPAdes `PacBio` / `Ont2D` case of `bwa_index.cpp` sets it in code, so only the options that have a flag can be checked against a real row (positions, scores and CIGARs of the primary alignments; the secondary flags depend on `mask_level`). `BwaMemOptions.SpadesPacBio` therefore stays verified only through the end-to-end rows of steps 2-3.
+- **The intermediate results stay unobservable.** The real `spades.py --pacbio` / `--untrusted-contigs` run writes `before_rr.fasta`, `contigs.fasta`, `scaffolds.fasta` and `spades.log` counters only; the gap-filler paths, chains and the consensus have no output, so no fragment of `pac_index.hpp` / `gap_filler.cpp` / `hybrid_gap_closer.hpp` was committed behind an internal name (the rule of this file stands: end-to-end equality before the `NotSupportedException` is lifted).
+- **The `--sc` environment is ready for step 1 / 2:** `--sc` with trusted contigs now equals the real binary on 100 of 100 rows (`SpadesPathExtendOptions.OldScaffoldingMode`, `UnevenDepth`; under `scaffolding_mode old` the long-read scaffolder and the PB unique-edge storage are not used, so `--sc --pacbio` needs only the aligner, the gap closer and the `TrustedContigsExtensionChooser`-like long-read chooser).
+

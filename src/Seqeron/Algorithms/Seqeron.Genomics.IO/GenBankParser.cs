@@ -679,48 +679,11 @@ public static partial class GenBankParser
         if (string.IsNullOrEmpty(dnaSeq))
             return null;
 
-        // Simple translation
-        return Translate(dnaSeq);
-    }
-
-    private static string Translate(string dna)
-    {
-        var sb = new StringBuilder();
-        for (int i = 0; i + 2 < dna.Length; i += 3)
-        {
-            var codon = dna.Substring(i, 3);
-            sb.Append(CodonToAminoAcid(codon));
-        }
-        return sb.ToString();
-    }
-
-    private static char CodonToAminoAcid(string codon)
-    {
-        return codon.ToUpperInvariant() switch
-        {
-            "TTT" or "TTC" => 'F',
-            "TTA" or "TTG" or "CTT" or "CTC" or "CTA" or "CTG" => 'L',
-            "ATT" or "ATC" or "ATA" => 'I',
-            "ATG" => 'M',
-            "GTT" or "GTC" or "GTA" or "GTG" => 'V',
-            "TCT" or "TCC" or "TCA" or "TCG" or "AGT" or "AGC" => 'S',
-            "CCT" or "CCC" or "CCA" or "CCG" => 'P',
-            "ACT" or "ACC" or "ACA" or "ACG" => 'T',
-            "GCT" or "GCC" or "GCA" or "GCG" => 'A',
-            "TAT" or "TAC" => 'Y',
-            "TAA" or "TAG" or "TGA" => '*',
-            "CAT" or "CAC" => 'H',
-            "CAA" or "CAG" => 'Q',
-            "AAT" or "AAC" => 'N',
-            "AAA" or "AAG" => 'K',
-            "GAT" or "GAC" => 'D',
-            "GAA" or "GAG" => 'E',
-            "TGT" or "TGC" => 'C',
-            "TGG" => 'W',
-            "CGT" or "CGC" or "CGA" or "CGG" or "AGA" or "AGG" => 'R',
-            "GGT" or "GGC" or "GGA" or "GGG" => 'G',
-            _ => 'X'
-        };
+        // Translation is the canonical Translator's job: NCBI Table 1, IUPAC-ambiguous codons resolved
+        // where they are unambiguous (Biopython semantics), trailing partial codon dropped, stops as '*'.
+        // Review 2026-09 (B02 for B20): this replaced a private 64-codon switch that returned 'X' for
+        // every codon it did not list — including resolvable ambiguous codons and RNA spelling.
+        return Core.Translator.Translate(dnaSeq).Sequence;
     }
 
     #endregion

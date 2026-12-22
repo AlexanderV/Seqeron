@@ -29,7 +29,7 @@ JASPAR pseudocounts √N·q[b] (Biopython `Bio.motifs.jaspar.calculate_pseudocou
 
 ## Core Documentation Reference
 
-- Source: [MotifFinder.cs#L213](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L213)
+- Source: [MotifFinder.cs#L198](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L198)
 
 ## Input Schema
 

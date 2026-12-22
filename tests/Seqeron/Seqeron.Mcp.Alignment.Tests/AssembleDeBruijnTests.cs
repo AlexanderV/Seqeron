@@ -24,8 +24,8 @@ public class AssembleDeBruijnTests
         var reads = new[] { "ACGT", "CGTT" };
         // R3-WP2 (A20-1): Velvet arcs are the default; arcsFromReadAdjacencyOnly: false is the textbook k-mer-composition mode.
         var textbook = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false,
-            arcsFromReadAdjacencyOnly: false);
-        var velvet = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false);
+            arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
+        var velvet = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, velvethHashLength: false);
         Assert.That(textbook.Contigs, Is.EqualTo(new[] { "ACGTT" }));
         Assert.That(velvet.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
     }
@@ -105,7 +105,7 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "ATGGCGT", "GGCGTGCA" }, 4, 4, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "ATGGCGT", "GGCGTGCA" }, 4, 4, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
         Assert.Multiple(() =>
         {
             Assert.That(r.Contigs, Is.EqualTo(new[] { "ATGGCGTGCA" }));
@@ -156,7 +156,7 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_NonAcgtSymbols_AreReadAsA()
     {
         // A2-5: Velvet velvetifySequence + writeNucleotide (N and every other non-ACGT symbol -> A).
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "ACGTNGGTCA" }, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "ACGTNGGTCA" }, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
         Assert.That(r.Contigs, Is.EqualTo(new[] { "ACGTAGGTCA" }));
     }
 
@@ -221,8 +221,8 @@ public class AssembleDeBruijnTests
         // Velvet estimated_cov: unitigs A (length 11, coverage 3 per k-mer), B and C (length 2, coverage 1): weighted
         // median 3 -> cut-off 1.5; B and C go. An unweighted median (1 -> cut-off 0.5) would keep them.
         var reads = new[] { "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "ACATG", "GCTGG" };
-        var auto = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true, arcsFromReadAdjacencyOnly: false);
-        var off = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var auto = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
+        var off = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
         Assert.Multiple(() =>
         {
             Assert.That(auto.Contigs, Is.EqualTo(new[] { "GAATTCAGGTCCAC" }));

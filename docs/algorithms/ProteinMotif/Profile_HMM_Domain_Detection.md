@@ -204,8 +204,10 @@ exact-substring search, so the repository suffix tree does not apply.
   HMM, `L1 = M/8`, `pi = (0.999, 0.001)`, rescaled Forward of `esl_hmm_Forward` plus the null1 length term) and the cascade of `p7_Pipeline`
   in `RunHmmerFilters` / `SearchSequence(sequence, options)`: MSV P <= F1 (0.02), bias-filtered MSV P <= F1, Viterbi P <= F2 (1e-3; skipped
   when the MSV P is already <= F2), Forward against the filter null P <= F3 (1e-5); thresholds from the STATS lines, `Plan7SearchOptions.Max` = `--max`.
-  The plain `SearchSequence(sequence)` is unchanged (no filters). The generic float routines stand in for the 8/16-bit SIMD `p7_MSVFilter` /
-  `p7_ViterbiFilter` (a borderline P-value can differ from the binary). Oracle `plan7_filters_oracle.py` (150/150); against the real
+  The plain `SearchSequence(sequence)` is unchanged (no filters). Since R22c (F2190-F2191) the cascade thresholds the integer SSE filters, not the generic float
+  routines: `MsvFilterScore` is `p7_MSVFilter` / `p7_SSVFilter` (8-bit, 1/3-bit units, base 190, N/C/J loops = -3 nats; equal to the real binary within 0.005 bit on ten
+  tandem-repeat targets, where the generic MSV is up to 6 bits higher) and `ViterbiFilterScore` is `p7_ViterbiFilter` (16-bit, 1/500-bit units, lazy-F rule); `MsvScore` and
+  `LocalViterbiScore` keep their generic meaning. Oracle `plan7_filters_oracle.py` (150/150); against the real
   `hmmsearch` 3.4 the cascade lists exactly the same targets in every configuration measured (R16-WP18: 96 runs, see the `HmmSearch` bullet below).
 - **`hmmsearch` thresholds over a target set (R16-WP18, F1530-F1534):** `Plan7ProfileHmm.HmmSearch(targets, HmmSearchOptions)` = `p7_Pipeline` per target (filter cascade, `SearchSequence`)
   + `p7_tophits_Threshold`: `-E`/`-T` (sequence reporting), `--domE`/`--domT`, `--incE`/`--incT`, `--incdomE`/`--incdomT`, `-Z`/`--domZ`, `--cut_ga`/`--cut_tc`/`--cut_nc`
@@ -270,7 +272,7 @@ exact-substring search, so the repository suffix tree does not apply.
   is the residual. Measured (R13): on the 163 real hmmsearch 3.4 rows (including the 10 rows that were
   outside tolerance before) the sequence score and every domain score are within 0.05 bit, so the residual
   has no observable effect on this corpus.
-- **MSV / bias prefilters** are not reimplemented: they only gate which sequences reach the Forward
+- **MSV / bias prefilters** (gate only; see the R22c note above for the integer filters now used by `RunHmmerFilters`): they only gate which sequences reach the Forward
   stage; they do not change a reported hit's bit score, so they are not needed for score parity.
 - The full Pfam library beyond the three bundled (caller-supplied `.hmm`) profiles is out of scope.
 

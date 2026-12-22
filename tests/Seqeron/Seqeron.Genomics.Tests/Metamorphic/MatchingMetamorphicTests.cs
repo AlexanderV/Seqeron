@@ -611,8 +611,8 @@ public class MatchingMetamorphicTests
     {
         var result = new List<int>();
         if (pattern.Length == 0 || pattern.Length > text.Length) return result;
-        string t = text.ToUpperInvariant();
-        string p = pattern.ToUpperInvariant();
+        string t = SequenceCase.ToUpperAscii(text); // ASCII fold as the unit (B05-R3 / D29)
+        string p = SequenceCase.ToUpperAscii(pattern);
         for (int i = 0; i <= t.Length - p.Length; i++)
         {
             int d = 0;

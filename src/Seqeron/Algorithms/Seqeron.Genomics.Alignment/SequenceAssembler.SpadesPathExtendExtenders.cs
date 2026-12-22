@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Alignment;
 public static partial class SequenceAssembler
 {
     /// <summary>Paired library view, ideal paired info, weight counter, extension choosers and path extenders of the SPAdes PathExtend stage (<c>sm_old_pe_2015</c>, paired-end libraries).</summary>
-    internal static class PeExtend
+    internal static partial class PeExtend
     {
         // ------------------------------------------------------------------ PairedInfoLibrary + IdealPairInfoCounter
         internal sealed class PeLib
@@ -140,7 +140,20 @@ public static partial class SequenceAssembler
         {
             private readonly PeLib _lib;
             private readonly double _libCoverage;
-            public GlobalIdealProvider(PeLib lib, double libCoverage) { _lib = lib; _libCoverage = libCoverage; }
+            private readonly PeGraph? _coverageGraph;
+
+            /// <param name="coverageGraph">Not <c>null</c>: <c>CoverageAwareIdealInfoProvider</c> (the path coverage is the minimum edge coverage along the path, <see cref="EstimatePathCoverage"/>) instead of the library-wide value.</param>
+            public GlobalIdealProvider(PeLib lib, double libCoverage, PeGraph? coverageGraph = null) { _lib = lib; _libCoverage = libCoverage; _coverageGraph = coverageGraph; }
+
+            /// <summary><c>CoverageAwareIdealInfoProvider::EstimatePathCoverage</c>: the minimum edge coverage of the path (<c>GlobalCoverageAwareIdealInfoProvider</c>: the library coverage).</summary>
+            public double EstimatePathCoverage(PePath path)
+            {
+                if (_coverageGraph == null) return _libCoverage;
+                if (path.Size == 0) throw new InvalidOperationException("VERIFY(path.Size() > 0) failed.");
+                double answer = double.MaxValue;
+                for (int i = 0; i < path.Size; i++) answer = Math.Min(_coverageGraph.Coverage(path.At(i)), answer);
+                return answer;
+            }
 
             public List<(int Index, double Pi)> CoveredEdges(PePath path, int candidate, int gap = 0)
             {
@@ -151,7 +164,7 @@ public static partial class SequenceAssembler
                     if (XMath.Gr(w, 0.0)) covered.Add((i, w));
                 }
 
-                double est = Math.Max(_libCoverage, 1.0);
+                double est = Math.Max(EstimatePathCoverage(path), 1.0);
                 int rl = _lib.ReadLength, k = _lib.K;
                 // (read_length - k) * MAGIC_COEFF: the product is formed first in the reference
                 double corr = rl > k ? est / (((double)rl - (double)k) * 2.0) : est;
@@ -216,14 +229,14 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>SimpleExtensionChooser</c> (an <c>ExcludingExtensionChooser</c>).</summary>
-        internal sealed class SimpleChooser : IExtensionChooser
+        internal class SimpleChooser : IExtensionChooser
         {
-            private readonly PeGraph _g;
+            protected readonly PeGraph _g;
             public readonly PathCoverWeightCounter Wc;
             private readonly double _threshold, _priority;
 
             public SimpleChooser(PeGraph g, PathCoverWeightCounter wc, double threshold, double priority) { _g = g; Wc = wc; _threshold = threshold; _priority = priority; }
-            public bool WeightCounterBased => true;
+            public virtual bool WeightCounterBased => true;
 
             private static int ExcludeTrivial(PeGraph g, PePath path, ISet<int> edges, int from)
             {
@@ -261,9 +274,9 @@ public static partial class SequenceAssembler
                 while (last >= 0);
             }
 
-            private bool HasIdeal(int e1, int e2, long dist) => XMath.Gr(Wc.Lib.IdealPairedInfo(e1, e2, (int)dist), 0.0);
+            protected bool HasIdeal(int e1, int e2, long dist) => XMath.Gr(Wc.Lib.IdealPairedInfo(e1, e2, (int)dist), 0.0);
 
-            private HashSet<int> Exclude(PePath path, List<(int Edge, int Distance)> edges)
+            protected virtual HashSet<int> Exclude(PePath path, List<(int Edge, int Distance)> edges)
             {
                 var toExclude = new HashSet<int>();
                 ExcludeTrivialWithBulges(_g, path, toExclude);
@@ -287,7 +300,7 @@ public static partial class SequenceAssembler
                 return toExclude;
             }
 
-            public List<(int Edge, int Distance)> Filter(PePath path, List<(int Edge, int Distance)> edges)
+            public virtual List<(int Edge, int Distance)> Filter(PePath path, List<(int Edge, int Distance)> edges)
             {
                 if (edges.Count == 0) return edges;
                 var toExclude = Exclude(path, edges);
@@ -425,7 +438,10 @@ public static partial class SequenceAssembler
                 int incoming = path.At(path.Size - 2);
                 double inCov = _g.EndFlank(incoming), outCov = _g.StartFlank(exitEdge);
                 double avg = (inCov + outCov) / 2.0;
-                if (avg == 0.0) return 1;   // division by zero in the reference (inf / nan cast to size_t): the paired-info count stands
+                // division by zero in the reference: fwd_count and back_count are inf (or nan for 0 / 0), std::max(0.0, std::min(fwd_count - 1.0, back_count)) is inf (or 0.0 for nan) and the
+                // (size_t) cast of inf is 0 on x86-64 (gcc emits cvttsd2si of x - 2^63 = 0x8000000000000000 xor 0x8000000000000000; a compiled copy of the expression at -O0 and -O2 prints 0 for both):
+                // the estimator reports "no loop" (0), which leaves the paired-info count of CombinedLoopEstimator unchanged (0 is not > 1)
+                if (avg == 0.0) return 0;
                 double fwdCount = XMath.Round(_g.Coverage(fwd) / avg);
                 double backCount = XMath.Round(_g.Coverage(backEdge) / avg);
                 return (int)XMath.Round(Math.Max(0.0, Math.Min(fwdCount - 1.0, backCount)));
@@ -706,14 +722,16 @@ public static partial class SequenceAssembler
 
         internal sealed class SimpleExtender : LoopDetectingExtender
         {
-            private readonly SimpleChooser _chooser;
-            private readonly ShortLoopResolver _loopResolver;
+            private readonly IExtensionChooser _chooser;
+            private readonly ShortLoopResolver? _loopResolver;
 
-            public SimpleExtender(PeGraph g, PeCoverMap map, SimpleChooser chooser, bool investigateShortLoops, long isz, double weightThreshold)
+            /// <param name="chooser">A weight-counter based chooser (<see cref="SimpleChooser"/>) or one without a weight counter (<c>JointExtensionChooser</c>: <c>WeightCounterBased</c> false, no short-loop resolution).</param>
+            public SimpleExtender(PeGraph g, PeCoverMap map, IExtensionChooser chooser, bool investigateShortLoops, long isz, double weightThreshold)
                 : base(g, map, investigateShortLoops, isz)
             {
                 _chooser = chooser;
-                _loopResolver = new ShortLoopResolver(g, new PairedInfoLoopEstimator(g, chooser.Wc, weightThreshold));
+                if (chooser is SimpleChooser simple)
+                    _loopResolver = new ShortLoopResolver(g, new PairedInfoLoopEstimator(g, simple.Wc, weightThreshold));
             }
 
             protected override bool CanInvestigateShortLoop => _chooser.WeightCounterBased;
@@ -725,7 +743,7 @@ public static partial class SequenceAssembler
                 bool result = false;
                 while (path.Size >= 1 && EdgeInShortLoop(G, path.Back))
                 {
-                    _loopResolver.Resolve(path);
+                    _loopResolver!.Resolve(path);
                     if (initLen == path.Length) return result;
                     result = true;
                     initLen = path.Length;

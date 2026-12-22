@@ -30,7 +30,7 @@ public class SequenceAssembler_DeBruijnSpadesR19a_Tests
     private static string Rc(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', 'N' => 'N', _ => 'A' }).ToArray());
 
     /// <summary>The reads of a row; the mate-pair rows have their own read length per library (<c>readLengths</c>).</summary>
-    private static List<string> Reads(JsonElement row)
+    internal static List<string> Reads(JsonElement row)
     {
         string genome = row.GetProperty("genome").GetString()!;
         int rl = row.GetProperty("readLength").GetInt32();
@@ -52,7 +52,7 @@ public class SequenceAssembler_DeBruijnSpadesR19a_Tests
         return reads;
     }
 
-    private static List<SpadesPairedLibrary> Libs(JsonElement row, SpadesLibraryType? forceMate = null)
+    internal static List<SpadesPairedLibrary> Libs(JsonElement row, SpadesLibraryType? forceMate = null)
     {
         var libs = new List<SpadesPairedLibrary>();
         foreach (var l in row.GetProperty("libs").EnumerateArray())
@@ -69,7 +69,7 @@ public class SequenceAssembler_DeBruijnSpadesR19a_Tests
     }
 
     /// <summary>The contigs of a trusted-contig row: genome intervals (reverse-complemented when <c>strand</c> is 1) with the listed substitutions / runs of N.</summary>
-    private static List<string> Contigs(JsonElement row)
+    internal static List<string> Contigs(JsonElement row)
     {
         string genome = row.GetProperty("genome").GetString()!;
         var contigs = new List<string>();
@@ -184,13 +184,15 @@ public class SequenceAssembler_DeBruijnSpadesR19a_Tests
     }
 
     [Test]
-    public void ContigLibraries_UntrustedAndSingleCell_AreRejected()
+    public void ContigLibraries_Untrusted_AreRejected_AndSingleCellTrustedIsAccepted()
     {
         var row = R11.ResourceRows("spades_r19a_longlib_real.jsonl").First();
         var reads = Reads(row);
         var contigs = Contigs(row);
         Assert.Throws<NotSupportedException>(() => AssembleDeBruijnSpadesPairInfo(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, contigLibraries: new[] { new SpadesContigLibrary(contigs, SpadesContigLibraryType.Untrusted) }));
-        Assert.Throws<NotSupportedException>(() => AssembleDeBruijnSpadesPathExtend(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, mode: SpadesAssemblyMode.SingleCell, contigLibraries: new[] { new SpadesContigLibrary(contigs) }));
+        // R22b (F1843): --sc with a trusted-contig library is ported (scaffolding_mode old); an untrusted library is still rejected
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpadesPathExtend(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, mode: SpadesAssemblyMode.SingleCell, contigLibraries: new[] { new SpadesContigLibrary(contigs) }));
+        Assert.Throws<NotSupportedException>(() => AssembleDeBruijnSpadesPathExtend(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, mode: SpadesAssemblyMode.SingleCell, contigLibraries: new[] { new SpadesContigLibrary(contigs, SpadesContigLibraryType.Untrusted) }));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpadesPairInfo(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, contigLibraries: new[] { new SpadesContigLibrary(contigs, (SpadesContigLibraryType)9) }));
     }
 

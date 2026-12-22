@@ -72,7 +72,7 @@ public class B01SequenceCoreFuzzTests
         {
             string s = Garbage(rng, rng.Next(13, 70));
             int m = rng.Next(13, 90);
-            string u = s.ToUpperInvariant();
+            string u = SequenceCase.ToUpperAscii(s); // ASCII-only fold (B04 F66; UnicodeData.txt U+017F → U+0053 under ToUpperInvariant)
             int n = u.Length, mm = Math.Min(m, n);
             // Alphabet a = {A,C,G,T/U} ∪ symbols(u) (Troyanskaya 2002 / Rosalind LING "alphabet of size a"; B04 F20).
             var alphabet = new HashSet<char>(u) { 'A', 'C', 'G' };
