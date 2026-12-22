@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_scaffold",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssScaffold",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L46",
+  "description": "ABySS 2.3.7 abyss-scaffold on branching distance-estimate graphs (--complex, --SS, -n A-B:S, -s A-B, --grid / --line); paths, standard error and -g graph equal the real binary on 700 generated graphs and 80 abyss-pe libraries.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "inputs": {
+        "type": "array",
+        "description": "Graph files in command-line order (.fai or ADJ, then .dist / dot files)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "minPairs": {
+        "type": "integer",
+        "description": "-n minimum number of pairs (start of -n A-B:S). (default: 0)"
+      },
+      "minPairsEnd": {
+        "type": "integer",
+        "description": "-n A-B:S: B."
+      },
+      "minPairsStep": {
+        "type": "integer",
+        "description": "-n A-B:S: S. (default: 1)"
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-s minimum contig length (start of -s A-B). (default: 1000)"
+      },
+      "seedLengthEnd": {
+        "type": "integer",
+        "description": "-s A-B: B."
+      },
+      "lineSearch": {
+        "type": "boolean",
+        "description": "--line (default --grid). (default: false)"
+      },
+      "genomeSize": {
+        "type": "integer",
+        "description": "-G. (default: 0)"
+      },
+      "minGap": {
+        "type": "integer",
+        "description": "--min-gap. (default: 50)"
+      },
+      "maxGap": {
+        "type": "integer",
+        "description": "--max-gap (-1: none). (default: -1)"
+      },
+      "complex": {
+        "type": "boolean",
+        "description": "--complex. (default: false)"
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS. (default: false)"
+      },
+      "writeGraph": {
+        "type": "boolean",
+        "description": "-g: also return the dot graph. (default: false)"
+      }
+    },
+    "required": [
+      "inputs",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "description": "Scaffold paths {id, path}."
+      },
+      "stderr": {
+        "type": "string",
+        "description": "Warning, contiguity table, search summary."
+      },
+      "minPairs": {
+        "type": "integer",
+        "description": "The n used."
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "The s used."
+      },
+      "graph": {
+        "type": "string",
+        "description": "The -g dot graph (empty unless requested)."
+      }
+    },
+    "required": [
+      "paths",
+      "stderr",
+      "minPairs",
+      "seedLength",
+      "graph"
+    ]
+  }
+}

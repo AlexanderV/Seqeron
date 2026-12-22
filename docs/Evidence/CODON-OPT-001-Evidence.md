@@ -19,12 +19,20 @@
 
 2. **Wikipedia - Codon Adaptation Index (CAI)**
    - URL: https://en.wikipedia.org/wiki/Codon_Adaptation_Index
+   - Opened: 2026-12-22 (whole article re-read for the SRC citation audit, O039)
    - Reference: Sharp, P.M. & Li, W.H. (1987). "The codon adaptation index-a measure of directional synonymous codon usage bias, and its potential applications." Nucleic Acids Research. 15(3): 1281–1295.
-   - Key concepts:
+   - Key concepts **this page states**:
      - CAI measures deviation from reference gene set
-     - Relative adaptiveness (wi) = fi / max(fj) for synonymous codons
-     - CAI = geometric mean of weights: CAI = (∏wi)^(1/L)
-     - Range: 0 < CAI ≤ 1
+     - Relative adaptiveness (wi) = fi / max(fj) for synonymous codons — "the ratio between the observed frequency of the codon fi and the frequency of the most frequent synonymous codon fj"
+     - CAI = geometric mean of weights: CAI = (∏wi)^(1/L) — "defined as the geometric mean of the weight associated to each codon over the length (L) of the gene sequence"
+   - Key concepts this page **does NOT state** (SRC citation audit O039, re-verified by fetching the article 2026-12-22): it gives **no numeric range or bound for CAI** — no "0 to 1", no maximum, and no logarithmic form. The `0 < CAI ≤ 1` bound previously listed here is therefore cited to source 2b below instead.
+
+2b. **Puigbò, Bravo & Garcia-Vallvé (2008) — CAIcal** (the CAI range)
+   - URL: https://pmc.ncbi.nlm.nih.gov/articles/PMC2553769/ — *Biology Direct* 3:38, doi:10.1186/1745-6150-3-38 (open access)
+   - Opened: 2026-12-22 (PMC article page, Background section)
+   - Verbatim: "The index ranges from 0 to 1, being 1 if a gene always uses the most frequently used synonymous codons in the reference set."
+   - Corroborating reference implementation: seqinr `cai` documentation, https://search.r-project.org/CRAN/refmans/seqinr/html/cai.html, opened 2026-12-22 — "Its values range from 0 (low) to 1 (high)."
+   - Primary not reachable from this container: Sharp & Li (1987) full text. https://pmc.ncbi.nlm.nih.gov/articles/PMC340524/ was opened 2026-12-22 and carries only the abstract plus scanned page images (no extracted text); the academic.oup.com PDF returns a tokened redirect (recorded in CODON-STATS-001 Evidence). Attribution of the range therefore follows CAIcal (2008) and seqinr, both opened 2026-12-22.
 
 3. **Kazusa Codon Usage Database**
    - URL: https://www.kazusa.or.jp/codon/
@@ -72,7 +80,9 @@
    - Source: Definition of synonymous codon substitution
 
 2. **CAI range**: 0 < CAI ≤ 1
-   - Source: Sharp & Li (1987) - geometric mean of values 0 < wi ≤ 1
+   - Source of the 0–1 range and of the upper bound: CAIcal (Puigbò, Bravo & Garcia-Vallvé 2008, PMC2553769, opened 2026-12-22) — "The index ranges from 0 to 1, being 1 if a gene always uses the most frequently used synonymous codons in the reference set"; same range in the seqinr `cai` documentation (opened 2026-12-22): "Its values range from 0 (low) to 1 (high)."
+   - Source of the *strict* lower bound (CAI is never exactly 0): this implementation, not a published bound — every w entering the product is strictly positive because w < 0.0001 is floored to 0.01 (CodonW `cai_out`; see Implementation Notes and CODON-CAI-001 F12/F13), and the geometric mean of strictly positive values is strictly positive.
+   - **Not** attributed to Sharp & Li (1987) (full text not retrievable here, see source 2b) nor to the Wikipedia CAI page, which states only w_i = f_i/max(f_j) and the geometric mean and gives no bound (SRC citation audit O039, re-verified 2026-12-22).
 
 3. **Methionine/Tryptophan unchanged**: AUG and UGG are unique codons
    - Source: Standard genetic code
@@ -524,5 +534,22 @@ is not re-run: the site pass is GC-aware only, documented as such.
 - Oracle: 464 stored cases of the old code and 3 x 3 105 random cases (seeds 11, 22, 33), identical byte for byte, including `OptimizeSequence` with `BalancedOptimization` / `MinimizeSecondary` / `MaximizeCAI`, GC bounds and windows, genetic codes 1 / 2 / 11 and the refusals.
 - Release timings after the fix (96 000 nt): `N` 22 ms, tandem `GAATTC` 26 ms, 64 x `N` 199 ms.
 
+## R8 — citation re-attribution: the CAI range (review 2026-09, SRC citation audit O039; 2026-12-22)
+
+Doc-only. The audit found the invariant `0 < CAI ≤ 1` (Sources §2 and "Invariants" §2) attributed to the
+Wikipedia "Codon Adaptation Index" page, which states w_i = f_i/max(f_j) and the geometric mean but **no**
+range or bound. The value is correct; only the attribution was wrong. Pages opened 2026-12-22:
+
+| URL | What was opened | What it establishes |
+|---|---|---|
+| https://en.wikipedia.org/wiki/Codon_Adaptation_Index | whole article | w_i = f_i/max(f_j); CAI = (∏ w_i)^(1/L) as a geometric mean. No range, no bound, no logarithmic form — defect confirmed |
+| https://pmc.ncbi.nlm.nih.gov/articles/PMC2553769/ | CAIcal (Puigbò, Bravo & Garcia-Vallvé 2008, Biology Direct 3:38), Background | "The index ranges from 0 to 1, being 1 if a gene always uses the most frequently used synonymous codons in the reference set." |
+| https://search.r-project.org/CRAN/refmans/seqinr/html/cai.html | seqinr `cai` reference page | "Its values range from 0 (low) to 1 (high)."; "To aid computation, the CAI is calculated as using a natural log summation" |
+| https://pmc.ncbi.nlm.nih.gov/articles/PMC340524/ | Sharp & Li (1987) PMC record | abstract + scanned page images only, no extracted text — primary not reachable from this container |
+
+The range is now cited to CAIcal 2008 + seqinr; the strict lower bound is recorded as a property of this
+implementation's w floor (0.01, CodonW `cai_out`), not as a published claim. The Wikipedia citation is kept
+for what it does state. No numeric value changed, no code or test touched.
+
 ## Date
-2026-03-10 (reviewed 2026-09-28; F43 windowed GC, F54 avoidSites, F55 AvoidRareCodons, F60 GC-aware avoidSites 2026-10-14; R14 2026-11-02)
+2026-03-10 (reviewed 2026-09-28; F43 windowed GC, F54 avoidSites, F55 AvoidRareCodons, F60 GC-aware avoidSites 2026-10-14; R14 2026-11-02; R8 citation re-attribution 2026-12-22)

@@ -179,7 +179,7 @@ These are intentional scope boundaries, documented with their spec basis.
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
 | Binary trees only | Wikipedia Grammar: `BranchSet → Branch \| Branch "," BranchSet` supports N children; implementation restricted to 2 | UPGMA/NJ produce bifurcating trees; multifurcation not needed for current algorithms |
-| Quoted names (serializer) | Olsen: `quoted_label ==> ' string '`; serializer never quotes. `ParseNewick` reads quoted labels (B13 F52) | Serializer out of scope |
+| Quoted names (serializer) | Olsen: `quoted_label ==> ' string '`; serializer never quotes. `ParseNewick` reads single-quoted labels and whitespace between tokens (B13 F52, see "Post-completion addition" below) | Serializer out of scope |
 | No `[]` comments | Wikipedia Notes: "Comments are enclosed in square brackets"; not implemented | Out of scope; no use case for comment parsing |
 | No underscore→blank | PHYLIP: "underscore stands for a blank"; not implemented | Out of scope; no taxa use underscores |
 | F4 branch length precision | Wikipedia Grammar: `Length → ":" number`; spec imposes no precision limit; F4 chosen for readability | Adequate for UPGMA/NJ round-trip (±0.00005); matches typical bioinformatics output |

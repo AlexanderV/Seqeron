@@ -1250,10 +1250,36 @@ public partial class AnnotationTools
     #endregion
 
     // ================================================================
-    // MiRnaAnalyzer tools (14)
+    // MiRnaAnalyzer tools (40)
     // ================================================================
 
     #region MiRnaAnalyzer
+
+    // Shared argument guards of the miRNA wrappers: one place for the repeated throw blocks (B13 round 5, WP1).
+    // Exception types and messages are exactly those the inline blocks produced.
+    private static void RequireNotEmpty(string? value, string paramName, string label)
+    {
+        if (string.IsNullOrEmpty(value))
+            throw new ArgumentException($"{label} cannot be null or empty", paramName);
+    }
+
+    private static void RequireFinite(double value, string paramName)
+    {
+        if (!double.IsFinite(value))
+            throw new ArgumentOutOfRangeException(paramName, $"{paramName} must be finite");
+    }
+
+    private static void RequireFiniteNonNegative(double value, string paramName)
+    {
+        if (!double.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(paramName, $"{paramName} must be a finite value >= 0");
+    }
+
+    private static void RequireUnitInterval(double value, string paramName, string message)
+    {
+        if (!double.IsFinite(value) || value < 0 || value > 1)
+            throw new ArgumentOutOfRangeException(paramName, message);
+    }
 
     /// <summary>Extract the canonical seed region (positions 2–8) from a miRNA sequence.</summary>
     [McpServerTool(Name = "mirna_seed_sequence", Title = "miRNA — Seed Sequence", ReadOnly = true)]
@@ -1261,8 +1287,7 @@ public partial class AnnotationTools
     public static MiRnaSeedResult MiRnaSeedSequence(
         [Description("miRNA nucleotide sequence (must be at least 8 nt long)")] string miRnaSequence)
     {
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(miRnaSequence));
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "Sequence");
         if (miRnaSequence.Length < 8)
             throw new ArgumentException("miRNA sequence must be at least 8 nt long to extract seed", nameof(miRnaSequence));
 
@@ -1276,10 +1301,8 @@ public partial class AnnotationTools
         [Description("miRNA name / identifier")] string name,
         [Description("miRNA nucleotide sequence")] string sequence)
     {
-        if (string.IsNullOrEmpty(name))
-            throw new ArgumentException("Name cannot be null or empty", nameof(name));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(name, nameof(name), "Name");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         return new CreateMiRnaResult(ToDto(MiRnaAnalyzer.CreateMiRna(name, sequence)));
     }
@@ -1308,8 +1331,7 @@ public partial class AnnotationTools
         [Description("Query miRNA")] MiRnaDto miRna,
         [Description("Minimum site score to report (default 0 = every site)")] double minScore = 0.0)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
             throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
 
@@ -1326,8 +1348,7 @@ public partial class AnnotationTools
     public static RnaReverseComplementResult RnaReverseComplement(
         [Description("RNA (or DNA) nucleotide sequence")] string rnaSequence)
     {
-        if (string.IsNullOrEmpty(rnaSequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
+        RequireNotEmpty(rnaSequence, nameof(rnaSequence), "Sequence");
 
         return new RnaReverseComplementResult(MiRnaAnalyzer.GetReverseComplement(rnaSequence));
     }
@@ -1369,10 +1390,8 @@ public partial class AnnotationTools
         [Description("miRNA nucleotide sequence")] string miRnaSequence,
         [Description("Target nucleotide sequence")] string targetSequence)
     {
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("miRNA sequence cannot be null or empty", nameof(miRnaSequence));
-        if (string.IsNullOrEmpty(targetSequence))
-            throw new ArgumentException("Target sequence cannot be null or empty", nameof(targetSequence));
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "miRNA sequence");
+        RequireNotEmpty(targetSequence, nameof(targetSequence), "Target sequence");
 
         var d = MiRnaAnalyzer.AlignMiRnaToTarget(miRnaSequence, targetSequence);
         return new AlignMiRnaToTargetResult(
@@ -1397,10 +1416,8 @@ public partial class AnnotationTools
         [Description("false (default) = MFE-fold based detection (accurate; one banded fill for all windows); true = consecutive-pairing screen (no bulges)")] bool useConsecutiveScreen = false,
         [Description("MFEI threshold of the default mode (Zhang 2006: 0.85); ignored when useConsecutiveScreen=true")] double minMfei = 0.85)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (!double.IsFinite(minMfei) || minMfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireFiniteNonNegative(minMfei, nameof(minMfei));
 
         var hairpins = MiRnaAnalyzer
             .FindPreMiRnaHairpins(sequence, minHairpinLength, maxHairpinLength, matureLength, useConsecutiveScreen, minMfei)
@@ -1418,8 +1435,7 @@ public partial class AnnotationTools
         [Description("Seed of the System.Random that drives the shuffles (default 42); fixed seed = reproducible P")] int seed = 42,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (iterations < 0 || iterations > MaxRandfoldIterations)
             throw new ArgumentOutOfRangeException(nameof(iterations), $"iterations must be in [0, {MaxRandfoldIterations}]");
         if (minLoopSize < 0)
@@ -1441,10 +1457,8 @@ public partial class AnnotationTools
         [Description("Decision threshold on P(natural), default 0.5")] double threshold = 0.5,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (!double.IsFinite(threshold) || threshold < 0 || threshold > 1)
-            throw new ArgumentOutOfRangeException(nameof(threshold), "threshold must be in [0, 1]");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireUnitInterval(threshold, nameof(threshold), "threshold must be in [0, 1]");
         if (minLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
 
@@ -1466,8 +1480,7 @@ public partial class AnnotationTools
         [Description("Minimum paired bases per arm of a retrieved stem-loop (>= 1; default 22, the package example)")] int minBasePairs = MiRnaAnalyzer.TripletSvmDefaultMinBasePairs,
         [Description("Minimum hairpin loop size of the fold (>= 0; only used when folding; values below the NNDB minimum 3 are raised to 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (minBasePairs < 1)
             throw new ArgumentOutOfRangeException(nameof(minBasePairs), "minBasePairs must be >= 1");
         if (minLoopSize < 0)
@@ -1490,8 +1503,7 @@ public partial class AnnotationTools
         [Description("Number of dinucleotide shuffles for the p-value feature (default 999 = package and training value, 1..10000; other values change the distribution the forest was trained on)")] int shuffleCount = MiRnaAnalyzer.MiPredDefaultShuffleCount,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (shuffleCount < 1 || shuffleCount > MaxMiPredShuffles)
             throw new ArgumentOutOfRangeException(nameof(shuffleCount), $"shuffleCount must be in [1, {MaxMiPredShuffles}]");
         if (minLoopSize < 0)
@@ -1513,14 +1525,10 @@ public partial class AnnotationTools
         [Description("MFE (kcal/mol) -> V33")] double freeEnergy,
         [Description("Shuffle p-value in [0, 1] -> V34")] double pValue)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (string.IsNullOrEmpty(dotBracket))
-            throw new ArgumentException("dotBracket cannot be null or empty", nameof(dotBracket));
-        if (!double.IsFinite(freeEnergy))
-            throw new ArgumentOutOfRangeException(nameof(freeEnergy), "freeEnergy must be finite");
-        if (!double.IsFinite(pValue) || pValue < 0 || pValue > 1)
-            throw new ArgumentOutOfRangeException(nameof(pValue), "pValue must be in [0, 1]");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireNotEmpty(dotBracket, nameof(dotBracket), "dotBracket");
+        RequireFinite(freeEnergy, nameof(freeEnergy));
+        RequireUnitInterval(pValue, nameof(pValue), "pValue must be in [0, 1]");
 
         return new ComputeMiPredFeaturesResult(MiRnaAnalyzer.ComputeMiPredFeatures(sequence, dotBracket, freeEnergy, pValue));
     }
@@ -1540,12 +1548,10 @@ public partial class AnnotationTools
         [Description("Minimum MFEI to accept (Zhang 2006: 0.85)")] double minMfei = 0.85,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(candidate))
-            throw new ArgumentException("Candidate cannot be null or empty", nameof(candidate));
+        RequireNotEmpty(candidate, nameof(candidate), "Candidate");
         if (candidate.Length > MaxAssessCandidateLength)
             throw new ArgumentOutOfRangeException(nameof(candidate), $"candidate must be at most {MaxAssessCandidateLength} nt");
-        if (!double.IsFinite(minMfei) || minMfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        RequireFiniteNonNegative(minMfei, nameof(minMfei));
         if (minLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
 
@@ -1564,14 +1570,12 @@ public partial class AnnotationTools
         [Description("Minimum MFEI to accept (Zhang 2006: 0.85)")] double minMfei = 0.85,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (minHairpinLength < 1)
             throw new ArgumentOutOfRangeException(nameof(minHairpinLength), "minHairpinLength must be >= 1");
         if (maxHairpinLength < minHairpinLength)
             throw new ArgumentOutOfRangeException(nameof(maxHairpinLength), "maxHairpinLength must be >= minHairpinLength");
-        if (!double.IsFinite(minMfei) || minMfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        RequireFiniteNonNegative(minMfei, nameof(minMfei));
         if (minLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
 
@@ -1602,8 +1606,7 @@ public partial class AnnotationTools
         [Description("Seed of the System.Random driving the shuffles (default 42)")] int seed = 42,
         [Description("Number of shuffles to return (1..1000, default 1)")] int count = 1)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (sequence.Length > MaxShuffleSequenceLength)
             throw new ArgumentOutOfRangeException(nameof(sequence), $"sequence must be at most {MaxShuffleSequenceLength} nt");
         if (count < 1 || count > MaxShuffleCount)
@@ -1626,16 +1629,11 @@ public partial class AnnotationTools
         [Description("G+C content as a fraction in [0, 1]")] double gcContent,
         [Description("Fraction of nucleotides paired, 2*bp/length, in [0, 1]")] double pairedFraction)
     {
-        if (!double.IsFinite(freeEnergy))
-            throw new ArgumentOutOfRangeException(nameof(freeEnergy), "freeEnergy must be finite");
-        if (!double.IsFinite(amfe) || amfe < 0)
-            throw new ArgumentOutOfRangeException(nameof(amfe), "amfe must be a finite value >= 0");
-        if (!double.IsFinite(mfei) || mfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(mfei), "mfei must be a finite value >= 0");
-        if (!double.IsFinite(gcContent) || gcContent < 0 || gcContent > 1)
-            throw new ArgumentOutOfRangeException(nameof(gcContent), "gcContent must be in [0, 1]");
-        if (!double.IsFinite(pairedFraction) || pairedFraction < 0 || pairedFraction > 1)
-            throw new ArgumentOutOfRangeException(nameof(pairedFraction), "pairedFraction must be in [0, 1]");
+        RequireFinite(freeEnergy, nameof(freeEnergy));
+        RequireFiniteNonNegative(amfe, nameof(amfe));
+        RequireFiniteNonNegative(mfei, nameof(mfei));
+        RequireUnitInterval(gcContent, nameof(gcContent), "gcContent must be in [0, 1]");
+        RequireUnitInterval(pairedFraction, nameof(pairedFraction), "pairedFraction must be in [0, 1]");
 
         // StemBasePairs / LoopSize / Length are not model inputs (PreMiRnaModelInputs uses the five above only).
         var f = new MiRnaAnalyzer.PreMiRnaFeatures(freeEnergy, amfe, mfei, gcContent, pairedFraction, 0, 0, 0);
@@ -1649,10 +1647,8 @@ public partial class AnnotationTools
         [Description("Stem-loop nucleotide sequence (RNA or DNA, A/C/G/T/U only)")] string sequence,
         [Description("Secondary structure in '.()' notation, same length as the sequence")] string dotBracket)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (string.IsNullOrEmpty(dotBracket))
-            throw new ArgumentException("dotBracket cannot be null or empty", nameof(dotBracket));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireNotEmpty(dotBracket, nameof(dotBracket), "dotBracket");
 
         return MiRnaAnalyzer.ComputeTripletFeatures(sequence, dotBracket) is { } f
             ? new ComputeTripletFeaturesResult(true, f)
@@ -1684,10 +1680,8 @@ public partial class AnnotationTools
         [Description("Target nucleotide sequence")] string targetSequence,
         [Description("Maximum unpaired nucleotides per side of an internal loop / bulge (default 30, as RNAduplex)")] int maxLoopSize = 30)
     {
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("miRNA sequence cannot be null or empty", nameof(miRnaSequence));
-        if (string.IsNullOrEmpty(targetSequence))
-            throw new ArgumentException("Target sequence cannot be null or empty", nameof(targetSequence));
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "miRNA sequence");
+        RequireNotEmpty(targetSequence, nameof(targetSequence), "Target sequence");
         if (maxLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(maxLoopSize), "maxLoopSize must be >= 0");
 
@@ -1712,8 +1706,7 @@ public partial class AnnotationTools
         [Description("Dicer counting rule: FivePrimeCounting (default) or ThreePrimeCounting")] string dicerRule = "FivePrimeCounting",
         [Description("Drosha counting rule: BasalJunction (default) or ApicalJunction")] string droshaRule = "BasalJunction")
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (basalJunction < 0 || basalJunction >= sequence.Length)
             throw new ArgumentOutOfRangeException(nameof(basalJunction),
                 $"basalJunction {basalJunction} is out of range for sequence of length {sequence.Length}");
@@ -1743,8 +1736,7 @@ public partial class AnnotationTools
         [Description("mRNA nucleotide sequence (DNA T→U is applied internally)")] string mRnaSequence,
         [Description("Query miRNA (>= 15 nt)")] MiRnaDto miRna)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
             throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
 
@@ -1762,10 +1754,8 @@ public partial class AnnotationTools
         [Description("0-based inclusive site end")] int siteEnd,
         [Description("Site type: Seed8mer, Seed7merM8 or Seed7merA1 (others are not scored)")] string siteType)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("miRNA sequence cannot be null or empty", nameof(miRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "miRNA sequence");
         if (siteStart < 0 || siteEnd >= mRnaSequence.Length || siteStart > siteEnd)
             throw new ArgumentOutOfRangeException(nameof(siteStart),
                 $"Site indices [{siteStart}, {siteEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -1801,8 +1791,7 @@ public partial class AnnotationTools
         [Description("Optional exact RNAplfold unpaired probability (0-1) of the site's 14-nt accessibility window; 0 or omitted ⇒ computed by the library's RNAplfold -W 80 -L 40 -u 14 (windowed McCaskill)")] double? plfoldUnpairedProbability = null,
         [Description("Optional multi-species conservation input: newick OR targetScanBin (1-10), plus speciesWithSite, optional sigmoidParameters {b0,b1,b2,b3}")] ContextConservationInputDto? conservation = null)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
             throw new ArgumentException("miRNA sequence must have at least 8 nt (seed region nt 2-8)", nameof(miRnaSequence));
         if (siteStart < 0 || siteEnd >= mRnaSequence.Length || siteStart > siteEnd)
@@ -1821,10 +1810,10 @@ public partial class AnnotationTools
         };
         if (siteEnd - siteStart + 1 != length)
             throw new ArgumentException($"A {type} site spans {length} nt; got [{siteStart}, {siteEnd}]", nameof(siteEnd));
-        if (sps is { } s && !double.IsFinite(s))
-            throw new ArgumentOutOfRangeException(nameof(sps), "sps must be finite");
-        if (ta is { } a && !double.IsFinite(a))
-            throw new ArgumentOutOfRangeException(nameof(ta), "ta must be finite");
+        if (sps is { } s)
+            RequireFinite(s, nameof(sps));
+        if (ta is { } a)
+            RequireFinite(a, nameof(ta));
         if (orfLength is { } ol && (!double.IsFinite(ol) || ol <= 0))
             throw new ArgumentOutOfRangeException(nameof(orfLength), "orfLength must be a finite value > 0");
         if (orf8mCount is < 0)
@@ -1919,8 +1908,7 @@ public partial class AnnotationTools
         [Description("Conservation thresholds: TargetScanHuman7 (default) or TargetScanMouse7")] string thresholds = "TargetScanHuman7")
     {
         ValidateTargetScanInputs(miRnaSeedOrMature, alignedUtrs);
-        if (string.IsNullOrEmpty(referenceSpecies))
-            throw new ArgumentException("referenceSpecies cannot be null or empty", nameof(referenceSpecies));
+        RequireNotEmpty(referenceSpecies, nameof(referenceSpecies), "referenceSpecies");
         if (utrBin is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(utrBin), "utrBin must be 1-10");
         MiRnaAnalyzer.BranchLengthConservationThresholds th;
@@ -1951,8 +1939,7 @@ public partial class AnnotationTools
     {
         if (alignedUtrs is null || alignedUtrs.Count == 0)
             throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
-        if (string.IsNullOrEmpty(referenceSpecies))
-            throw new ArgumentException("referenceSpecies cannot be null or empty", nameof(referenceSpecies));
+        RequireNotEmpty(referenceSpecies, nameof(referenceSpecies), "referenceSpecies");
         foreach (var (species, utr) in alignedUtrs)
         {
             if (string.IsNullOrEmpty(species))
@@ -2078,8 +2065,7 @@ public partial class AnnotationTools
         [Description("7-nt seed region (miRNA nt 2-8)")] string seedRegion,
         [Description("Optional site type: Seed8mer, Seed7merM8, Seed7merA1, Seed6mer (selects the PCT row and the SPS column)")] string? siteType = null)
     {
-        if (string.IsNullOrEmpty(seedRegion))
-            throw new ArgumentException("seedRegion cannot be null or empty", nameof(seedRegion));
+        RequireNotEmpty(seedRegion, nameof(seedRegion), "seedRegion");
         MiRnaAnalyzer.TargetSiteType? type = null;
         if (siteType is not null)
         {
@@ -2167,8 +2153,7 @@ public partial class AnnotationTools
         [Description("0-based inclusive end of the target site")] int targetEnd,
         [Description("Flanking context window (nt) on each side of the site")] int contextWindow = 30)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         if (targetStart < 0 || targetEnd >= mRnaSequence.Length || targetStart > targetEnd)
             throw new ArgumentOutOfRangeException(nameof(targetStart),
                 $"Target indices [{targetStart}, {targetEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -2186,8 +2171,7 @@ public partial class AnnotationTools
         [Description("0-based inclusive site start")] int siteStart,
         [Description("0-based inclusive site end")] int siteEnd)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         if (siteStart < 0 || siteEnd >= mRnaSequence.Length || siteStart > siteEnd)
             throw new ArgumentOutOfRangeException(nameof(siteStart),
                 $"Site indices [{siteStart}, {siteEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -2235,8 +2219,7 @@ public partial class AnnotationTools
     public static GenerateSeedVariantsResult GenerateSeedVariants(
         [Description("Seed nucleotide sequence")] string seedSequence)
     {
-        if (string.IsNullOrEmpty(seedSequence))
-            throw new ArgumentException("Seed sequence cannot be null or empty", nameof(seedSequence));
+        RequireNotEmpty(seedSequence, nameof(seedSequence), "Seed sequence");
 
         var variants = MiRnaAnalyzer.GenerateSeedVariants(seedSequence).ToList();
         return new GenerateSeedVariantsResult(variants);

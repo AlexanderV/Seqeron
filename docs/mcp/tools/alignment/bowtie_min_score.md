@@ -18,7 +18,7 @@ Bowtie 2 minimum valid alignment score of a read of the given length: the --scor
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3403](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3403)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3413](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3413)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema

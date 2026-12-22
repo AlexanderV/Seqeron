@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L100",
-  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported; for an odd k the stage runs on Velvet's node graph (persistent connection list, gap markers, dubious reads, -cov_cutoff auto), velvetNodeGraph=false selects the earlier sequence model. The multi-k driver `velveth DIR m,M,s` (kMax, kStep) assembles every hash length on its own (F1191). runReport returns the -exportFiltered contigs and the -unused_reads usage (F1192).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L101",
+  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported; the stage runs on Velvet's node graph (persistent connection list, gap markers, dubious reads, -cov_cutoff auto; an even k is decremented as velveth does); the earlier sequence model was retired in R21a and velvetNodeGraph=false is an error. The multi-k driver `velveth DIR m,M,s` (kMax, kStep) assembles every hash length on its own (F1191). runReport returns the -exportFiltered contigs and the -unused_reads usage (F1192).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -96,7 +96,7 @@
       },
       "velvetNodeGraph": {
         "type": "boolean",
-        "description": "Run Pebble on Velvet's node graph (per-node read starts, persistent connection list with incremental recentering, gap markers, renumbered nodes, dubious reads); false = the earlier sequence model; omitted = node graph for odd k, earlier model for even k."
+        "description": "Run Pebble on Velvet's node graph (per-node read starts, persistent connection list with incremental recentering, gap markers, renumbered nodes, dubious reads); true or omitted = the node graph (the only model since R21a); false is an error."
       },
       "autoCoverageCutoff": {
         "type": "boolean",
@@ -108,7 +108,7 @@
       },
       "velvethHashLength": {
         "type": "boolean",
-        "description": "velveth hash length (k > 31 -> 31, even k -> k-1); default false = k as given."
+        "description": "velveth hash length (k > 31 -> 31, even k -> k-1); default true since R21a (velveth always does this); false = k as given, an even k is then an error."
       },
       "longReads": {
         "type": "array",
@@ -257,20 +257,20 @@
       "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength"
     },
     {
-      "message": "ArgumentException: kStep without kMax; kMax with velvetNodeGraph = false"
+      "message": "ArgumentException: kStep without kMax; velvetNodeGraph = false (the earlier sequence model was retired)"
     },
     {
       "message": "ArgumentOutOfRangeException: kMax not above the first hash length (velveth: hashLengthMin < hashLengthMax is required)"
     },
     {
-      "message": "ArgumentException: runReport with kMax or velvetNodeGraph = false"
+      "message": "ArgumentException: runReport with kMax"
     },
     {
-      "message": "ArgumentException: emulatePackagedVelvetgUnguardedRead with velvetNodeGraph = false"
+      "message": "ArgumentException: velvetNodeGraph = false (the earlier sequence model was retired)"
     },
     {
       "code": "-",
-      "message": "ArgumentException: samLines / bamBase64 with a non-empty pairs or velvetNodeGraph = false; samLines together with bamBase64; strandSpecific with velvetNodeGraph = false; exportFiles without runReport"
+      "message": "ArgumentException: samLines / bamBase64 with a non-empty pairs; samLines together with bamBase64; exportFiles without runReport"
     }
   ],
   "examples": [

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.AlphabetPwmScorePValue",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L190",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.PwmPValue.cs#L176",
   "description": "Build a PWM over an arbitrary alphabet (protein, RNA, …) from aligned instances (as create_alphabet_pwm; positive pseudocount so every cell is finite) and return the exact p-value of a score, P(S >= score) for a random i.i.d. background word (S = the window score of scan_with_alphabet_pwm), or the exact score threshold of a p-value (smallest word score t with P(S >= t) <= pValue) — the Touzet & Varré 2007 TFM-Pvalue engine of pwm_score_pvalue with K rows. Give exactly one of score / pValue.",
   "inputSchema": {
     "type": "object",

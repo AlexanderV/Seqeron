@@ -785,7 +785,7 @@ public sealed class OligoCalibration
     {
         if (string.IsNullOrEmpty(raw))
             throw new ArgumentException("Empty word in the calibration table.");
-        string word = raw.ToUpperInvariant();
+        string word = SequenceCase.ToUpperAscii(raw);
         foreach (char c in word)
         {
             if (MotifFinder.AcgtIndex(c) < 0)

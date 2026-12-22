@@ -69,7 +69,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///
 /// (2) The LENIENT string overloads — Calculate*…(string) (lines 469–522).
 ///     LENIENT by documented design (§3.3, §6.1): null/empty short-circuits to 0,
-///     the input is upper-cased (ToUpperInvariant), and the parse is alphabet-
+///     the input is upper-cased by ASCII rules only (SequenceCase.ToUpperAscii, B04 F66), and the parse is alphabet-
 ///     agnostic — ANY character (digits, gaps, the binary {0,1} alphabet of the
 ///     worked example, '\0', unicode, surrogate halves) is parsed as an opaque
 ///     symbol and NEVER throws. We pin that this surface stays finite and never
@@ -568,8 +568,9 @@ public class ComplexityFuzzTests
             act.Should().NotThrow("the lenient string parse is alphabet-agnostic and total over char (§3.3)");
 
             // Compare against the reference on the UPPER-CASED input, because the
-            // surface upper-cases (ToUpperInvariant) before parsing (§3.3).
-            raw.Should().Be(ReferenceLempelZiv(s.ToUpperInvariant()),
+            // surface upper-cases by ASCII rules only (SequenceCase.ToUpperAscii; B04 F66 —
+            // UnicodeData.txt: U+017F → U+0053 under ToUpperInvariant, which aliased sequence text) before parsing (§3.3).
+            raw.Should().Be(ReferenceLempelZiv(SequenceCase.ToUpperAscii(s)),
                 "raw count must equal the reference parse of the upper-cased input");
             double.IsNaN(norm).Should().BeFalse("never NaN");
             double.IsInfinity(norm).Should().BeFalse("never Infinity");
@@ -665,7 +666,7 @@ public class ComplexityFuzzTests
      *      already passed strict ctor validation, so only A/C/G/T reach the core.
      *      null DnaSequence ⇒ ArgumentNullException (explicit guard, never an NRE).
      *  (2) LENIENT CalculateDustScore(string, wordSize=3): null/empty ⇒ 0; the input
-     *      is upper-cased (ToUpperInvariant) and the word tally is alphabet-agnostic,
+     *      is upper-cased by ASCII rules (SequenceCase.ToUpperAscii, F66) and the word tally is alphabet-agnostic,
      *      so ANY character (digits, gaps, '\0', unicode, surrogate halves) is parsed
      *      as an opaque symbol and NEVER throws.
      *  Both surfaces: wordSize < 1 ⇒ ArgumentOutOfRangeException; fewer than two
@@ -1011,7 +1012,7 @@ public class ComplexityFuzzTests
             double.IsNaN(score).Should().BeFalse("never NaN on garbage");
             double.IsInfinity(score).Should().BeFalse("never Infinity on garbage");
             score.Should().BeGreaterThanOrEqualTo(0.0, "S ≥ 0 (INV-01)");
-            score.Should().BeApproximately(ReferenceDustScore(s.ToUpperInvariant()), Tolerance,
+            score.Should().BeApproximately(ReferenceDustScore(SequenceCase.ToUpperAscii(s)), Tolerance,
                 "must equal the reference score of the upper-cased input (§3.3)");
         }
     }
@@ -1166,7 +1167,7 @@ public class ComplexityFuzzTests
      *      passed strict ctor validation, so only A/C/G/T reach the core.
      *      null DnaSequence ⇒ ArgumentNullException (explicit guard, never an NRE).
      *  (2) LENIENT CalculateKmerEntropy(string, k=2): null/empty ⇒ 0; the input is
-     *      upper-cased (ToUpperInvariant) and the k-mer tally is alphabet-agnostic,
+     *      upper-cased by ASCII rules (SequenceCase.ToUpperAscii, F66) and the k-mer tally is alphabet-agnostic,
      *      so ANY character (digits, gaps, '\0', unicode, surrogate halves) is parsed
      *      as an opaque k-mer symbol and NEVER throws.
      *  Both surfaces: k < 1 ⇒ ArgumentOutOfRangeException (the degenerate-k guard,
@@ -1523,7 +1524,7 @@ public class ComplexityFuzzTests
             double.IsNaN(h).Should().BeFalse("never NaN on garbage");
             double.IsInfinity(h).Should().BeFalse("never Infinity on garbage");
             h.Should().BeGreaterThanOrEqualTo(0.0, "H ≥ 0 (INV-01)");
-            h.Should().BeApproximately(ReferenceKmerEntropy(s.ToUpperInvariant(), k), Tolerance,
+            h.Should().BeApproximately(ReferenceKmerEntropy(SequenceCase.ToUpperAscii(s), k), Tolerance,
                 "must equal the reference entropy of the upper-cased input (§3.3)");
         }
     }

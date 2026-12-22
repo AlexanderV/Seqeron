@@ -18,7 +18,7 @@ Strand-annotated variant of `find_regulatory_elements` (`MotifFinder.FindRegulat
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.cs#L1026](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1026)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.cs#L1098](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1098)
 
 ## Input Schema
 
@@ -127,5 +127,5 @@ Strand-annotated variant of `find_regulatory_elements` (`MotifFinder.FindRegulat
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.cs#L1026](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1026)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.cs#L1098](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L1098)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

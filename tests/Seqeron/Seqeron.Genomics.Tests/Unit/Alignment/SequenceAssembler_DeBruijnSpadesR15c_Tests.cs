@@ -258,9 +258,9 @@ public class SequenceAssembler_DeBruijnSpadesR15c_Tests
     }
 
     // ------------------------------------------------------------------ hand-derived units (k = 5)
-    private const string V0 = "ACGTA", V1 = "GATCC", V2 = "TTGCA", V3 = "CAGGT", V4 = "AGCTT", V5 = "GGTAC", V6 = "CCATG", V7 = "TGACA";
+    internal const string V0 = "ACGTA", V1 = "GATCC", V2 = "TTGCA", V3 = "CAGGT", V4 = "AGCTT", V5 = "GGTAC", V6 = "CCATG", V7 = "TGACA";
 
-    private static PeCore.PeGraph Build(out Dictionary<string, int> id, params (string Name, string S, string E, int Len, double Cov)[] edges)
+    internal static PeCore.PeGraph Build(out Dictionary<string, int> id, params (string Name, string S, string E, int Len, double Cov)[] edges)
     {
         var rng = new Random(11);
         var seqs = edges.Select(e => (e.Name, e.Cov, Seq: e.S + new string(Enumerable.Range(0, e.Len - 5).Select(_ => "ACGT"[rng.Next(4)]).ToArray()) + e.E)).ToList();

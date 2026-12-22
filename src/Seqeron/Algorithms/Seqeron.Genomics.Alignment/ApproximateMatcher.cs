@@ -17,7 +17,7 @@ namespace Seqeron.Genomics.Alignment
         /// Uses Hamming distance (substitutions only, no indels): every 0-based start
         /// i ∈ [0, n − m] whose length-m window has Hamming distance ≤ k from the pattern is
         /// reported, overlapping occurrences included (Navarro 2001 "k mismatches";
-        /// Compeau &amp; Pevzner ch.1, ROSALIND BA1H). Comparison is case-insensitive and
+        /// Compeau &amp; Pevzner ch.1, ROSALIND BA1H). Comparison is case-insensitive (ASCII folding, SequenceCase) and
         /// MatchedSequence is returned upper-cased; MismatchPositions are pattern-relative.
         /// A null/empty sequence or pattern, or a pattern longer than the sequence, yields no matches.
         /// </summary>
@@ -59,8 +59,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
 
             if (pat.Length > seq.Length)
                 yield break;
@@ -148,8 +148,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
             int m = pat.Length;
 
             // Window lengths considered: pattern ± maxEdits (no longer/shorter window can be
@@ -222,8 +222,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
 
             // Myers (1999) bit-parallel engine with the Sellers boundary (horizontal delta 0 in
             // row 0 ⇔ C[0, j] = 0); column scores are identical to the DP reference
@@ -248,8 +248,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
             int m = pat.Length;
 
             var prev = new int[m + 1];
@@ -295,8 +295,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
             int m = pat.Length;
 
             var prev = new long[m + 1];
@@ -367,7 +367,7 @@ namespace Seqeron.Genomics.Alignment
         /// <summary>
         /// Calculates the Hamming distance between two strings of equal length
         /// (number of positions whose symbols differ; Hamming 1950; ROSALIND HAMM).
-        /// Comparison is case-insensitive (ordinal, invariant upper-casing).
+        /// Comparison is case-insensitive for ASCII letters (ordinal, ASCII upper-casing; non-ASCII characters are compared as they are).
         /// </summary>
         /// <exception cref="ArgumentNullException">Either string is null.</exception>
         /// <exception cref="ArgumentException">The strings differ in length (the distance is undefined).</exception>
@@ -1090,8 +1090,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 return null;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
 
             if (pat.Length > seq.Length)
                 return null;

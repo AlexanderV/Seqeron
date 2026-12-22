@@ -21,7 +21,7 @@ sequence regardless of internal repetition.
 
 ## Core Documentation Reference
 
-- Source: [MotifFinder.cs#L585](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L585)
+- Source: [MotifFinder.cs#L891](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L891)
 
 ## Input Schema
 

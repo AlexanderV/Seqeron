@@ -3,7 +3,9 @@
 - **Validated:** 2026-06-24   **Area:** MiRNA
 - **Re-reviewed:** 2026-11-25 (campaign 2026-09, batch B13) — Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED (F8–F10, see below and `docs/Validation/review-2026-09/B13.md`).
 
-> **2026-11-25 B13 review (F40).** `FindPreMiRnaHairpins` is now MFE-fold based by default: every window is folded with the canonical MFE engine and accepted by the Ambros ≥ 16 bp / Bartel loop 3–25 / Zhang MFEI ≥ 0.85 criteria of `AssessHairpinByMfe` (the `FindPreMiRnaHairpinsByMfe` scan, now parallelised over window starts with ordered output), then mapped onto the unchanged `PreMiRna` record: Structure/FreeEnergy = MFE fold, mature = 22 nt from the 5′ base of the outermost pair, star = Dicer 2-nt-3′-overhang partner (miRDeep2 `find_star`, same code as `PredictDroshaDicerCleavage`; no basal-junction knowledge ⇒ no Drosha ruler). The previous consecutive-pairing screen is the opt-in `useConsecutiveScreen: true` (signature backward compatible: `…, matureLength = 22, bool useConsecutiveScreen = false, double minMfei = 0.85`). ViennaRNA 2.8 `RNA.fold` on the 5 miRBase pri-miRNA hairpins of `RealPriMiRnas`: hsa-mir-21 and let-7a-1 (and mir-16-1, mir-155, mir-30a) are detected by default — all 554 accepted windows have the Vienna dot-bracket, |ΔG° − Vienna| ≤ 0.53 (mir-21 [1,71] −35.17/−34.70; let-7a-1 [0,79] −34.31/−34.20). Cost: ≈ 20 ms per window; use the screen for very long sequences. Tests: the screen-semantics tests of Unit/Properties/Metamorphic/Fuzz/Combinatorial now pass `useConsecutiveScreen: true`; new F40 tests lock the default (Vienna structure/energy, find_star star, screen option). Earlier text below that calls the heuristic "the default" describes the screen mode.
+> **2026-11-25 B13 review (F40).** `FindPreMiRnaHairpins` is now MFE-fold based by default: every window is folded with the canonical MFE engine and accepted by the Ambros ≥ 16 bp / Bartel loop 3–25 / Zhang MFEI ≥ 0.85 criteria of `AssessHairpinByMfe` (the `FindPreMiRnaHairpinsByMfe` scan, now parallelised over window starts with ordered output), then mapped onto the unchanged `PreMiRna` record: Structure/FreeEnergy = MFE fold, mature = 22 nt from the 5′ base of the outermost pair, star = Dicer 2-nt-3′-overhang partner (miRDeep2 `find_star`, same code as `PredictDroshaDicerCleavage`; no basal-junction knowledge ⇒ no Drosha ruler). The previous consecutive-pairing screen is the opt-in `useConsecutiveScreen: true` (signature backward compatible: `…, matureLength = 22, bool useConsecutiveScreen = false, double minMfei = 0.85`). ViennaRNA 2.8 `RNA.fold` on the 5 miRBase pri-miRNA hairpins of `RealPriMiRnas`: hsa-mir-21 and let-7a-1 (and mir-16-1, mir-155, mir-30a) are detected by default — all 554 accepted windows have the Vienna dot-bracket, |ΔG° − Vienna| ≤ 0.53 (mir-21 [1,71] −35.17/−34.70; let-7a-1 [0,79] −34.31/−34.20). Cost: ≈ 20 ms per window (superseded by F51, 2026-12-21: the scan is one banded fill through `RnaSecondaryStructure.CalculateWindowMfe` (B12 F39), 150-nt input 5.7 s -> 0.8 s, identical records on 70 475 windows; the screen stays as the documented operational option). Tests: the screen-semantics tests of Unit/Properties/Metamorphic/Fuzz/Combinatorial now pass `useConsecutiveScreen: true`; new F40 tests lock the default (Vienna structure/energy, find_star star, screen option). Earlier text below that calls the heuristic "the default" describes the screen mode.
+
+> **2026-12-21 B13 review (F51, F53).** (F51) The default scan folds all 55-120-nt windows with one banded Zuker fill (`RnaSecondaryStructure.CalculateWindowMfe`, B12 F39) and screens by MFEI before tracing; `AssessHairpinByMfe` and the scan share `AssessFoldedHairpin`; records identical to the per-window fold on 70 475 accepted windows (515 inputs), 150-nt input 5.7 s (PLINQ) -> 0.8 s. `DuplexLoopEnergy` (MIRNA-PAIR-001) delegates to `RnaSecondaryStructure.CalculateLoopEnergy`. (F53) The ridge logistic fit of the pre-miRNA classifier is `StatisticsHelper.FitLogisticRegressionIrls(.., ridgeLambda)` (sklearn newton-cg oracle, 24 cases).
 
 > **2026-11-25 B13 review.** (F8) The heuristic's `FreeEnergy` was an inline Turner sum (stacks + initiation +
 > terminal mismatch + AU/GU on outer/closing pair) without the NNDB special hairpin loops, UU/GA and GG
@@ -97,7 +99,7 @@
 > first/last base + length) → 52 negatives, 65 examples. **Features (model inputs):** MFE (Bonnet
 > 2004), AMFE/MFEI (Zhang 2006), GC%, %paired (base-pairing propensity; microPred Batuwita & Palade
 > 2009), all computed from the real RNA-STRUCT-001 MFE structure. **Model:** logistic regression fit
-> by batch gradient ascent on the log-likelihood (Hastie/Tibshirani/Friedman §4.4.1), features
+> by Newton/IRLS on the ridge-penalised log-likelihood (Hastie/Tibshirani/Friedman §4.4.1; since F53 (2026-12-21) the shared `StatisticsHelper.FitLogisticRegressionIrls(x, y, ridgeLambda)` replaces the private fitter, same algorithm, bundled constants unchanged), features
 > standardised by train-set mean/std, L2 λ=1e-3; **fixed RNG seed 20060101** and a **fixed
 > deterministic 70/30 split** (45 train / 20 held-out) make the fit + metric reproducible. Coefficients
 > are bundled constants in `MiRnaAnalyzer.cs`. **Held-out metric:** accuracy = **1.0000**, AUC =
@@ -170,9 +172,9 @@ Re-implemented `AnalyzeHairpin` + `CalculateHairpinEnergy` in Python this sessio
    but M11 compares stem-23/loop-11 vs stem-20/loop-15 (stem *and* loop differ). The ordering still
    holds and is asserted with exact values; only the "all else equal" implication is loose. Cosmetic.
 2. **Checklist method-name staleness** (see header note). Non-blocking.
-3. Scope is honestly stated: a **simplified consecutive-pairing hairpin heuristic**, not a
-   folding-based pre-miRNA classifier (Zuker/Nussinov/miRDeep). M18/M19 lock that real miRBase
-   pre-miRNAs (hsa-mir-21, hsa-let-7a-1) are *not* detected — an honest, documented design limitation.
+3. (Historical, 2026-06-24; superseded by F40/F51.) The consecutive-pairing screen is a heuristic, not a
+   folding-based classifier; M18/M19 lock that real miRBase pre-miRNAs (hsa-mir-21, hsa-let-7a-1) are *not* detected by the screen.
+   The default (`FindPreMiRnaHairpins`) is the MFE-fold scan on `RnaSecondaryStructure.CalculateWindowMfe` (F51), which detects them.
 
 Stage A: biology, thresholds, and the MFE model are correct and sourced. **PASS-WITH-NOTES.**
 

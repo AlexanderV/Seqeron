@@ -13,6 +13,7 @@ Usage:  python3 -I spades_longlib_real.py SEED N OUT.jsonl [mode]      mode = ex
   nrun     as exact, 1-2 runs of 1-60 N inside every contig (the mapping splits the contig; gap sequences)
   conflict genome S0 R S1 R S2 R S3 (repeat R in three copies), contigs crossing single copies plus misjoined contigs (competing candidates for the extension chooser); contigSeqs holds the sequences
   multi    as exact but two paired-end libraries and 2-4 contigs
+The environment variable SPADES_EXTRA adds spades.py options to the real run (R22b: `SPADES_EXTRA=--sc` records the --sc rows of the trusted-contig libraries; the rows then carry `extra`).
 Nothing here is built or run from downloaded code (the binary is the installed apt package)."""
 import json, os, random, re, subprocess, sys, tempfile
 
@@ -90,7 +91,7 @@ def run_real(w, ks, libs, reads, contigs, flavour):
     with open(cf, 'w') as f:
         for i, c in enumerate(contigs):
             f.write(f'>c{i}\n{c["seq"]}\n')
-    args += [f'--{flavour}-contigs', cf]
+    args += [f'--{flavour}-contigs', cf] + os.environ.get('SPADES_EXTRA', '').split()
     p = subprocess.run(args, cwd=w, capture_output=True, text=True)
     out = f'{w}/out'
     if not os.path.exists(f'{out}/scaffolds.fasta'):
@@ -144,7 +145,7 @@ def gen(seed, n, outp, mode, flavour):
             res = run_real(w, ks, libs, reads, contigs, flavour)
         if res is None:
             continue
-        rows.append(dict(id=len(rows), mode=mode, flavour=flavour, ks=ks, genome=genome, readLength=rl, reads=[sp[0] * 2 + sp[1] for sp in specs],
+        rows.append(dict(id=len(rows), mode=mode, flavour=flavour, extra=os.environ.get('SPADES_EXTRA', ''), ks=ks, genome=genome, readLength=rl, reads=[sp[0] * 2 + sp[1] for sp in specs],
                          edits={str(i): sp[2] for i, sp in enumerate(specs) if sp[2]},
                          libs=[dict(l, idx=[l['idx'][0], l['idx'][-1] + 1]) for l in libs],
                          contigIn=[dict(start=c['start'], length=c['length'], strand=c['strand'], edits=c['edits']) for c in contigs],

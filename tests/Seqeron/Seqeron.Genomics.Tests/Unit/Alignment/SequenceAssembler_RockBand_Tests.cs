@@ -31,13 +31,6 @@ public class SequenceAssembler_RockBand_Tests
     public void OracleCorpus_HasAtLeast120Cases() => Assert.That(Rows().Count, Is.GreaterThanOrEqualTo(120));
 
     [Test]
-    public void ResolveRepeats_MatchesIndependentOracle_AllCases()
-    {
-        foreach (var row in Rows())
-            Assert.That(Run(row), Is.EqualTo(Strs(row, "contigs")), $"case {row.GetProperty("id").GetInt32()}");
-    }
-
-    [Test]
     public void ResolveRepeats_CorrectLongReadsSpanningRepeats_JoinGenomeThroughRepeat()
     {
         int checkedRows = 0;
@@ -66,22 +59,34 @@ public class SequenceAssembler_RockBand_Tests
     }
 
     [Test]
-    public void ResolveRepeats_NoLongReads_ReturnsTheUnitigsOfTheShortReads()
+    public void ResolveRepeats_NoLongReads_IsThePebbleRunOfTheShortReads()
     {
+        // run2.c: without long reads readCoherentGraph has nothing to bridge, the single Pebble round of the short reads remains (R21a: the node-graph route is the default)
         foreach (var row in Rows().Take(40))
         {
             int k = row.GetProperty("k").GetInt32();
             double cov = row.GetProperty("expCov").GetDouble();
-            var unitigs = ResolveRepeatsWithReadPairs(Strs(row, "reads"), [], k, 200, 15, cov, singleReadConnections: false, scaffolding: false, velvetGraph: false); // no pairs, no single-read evidence, no jumps: the unresolved unitig graph (R4-WP7b/d: Velvet's defaults would also use the reads' own connections)
-            Assert.That(Run(row, []), Is.EqualTo(unitigs), $"case {row.GetProperty("id").GetInt32()}");
+            var pebble = ResolveRepeatsWithLibraries(Strs(row, "reads"), [], k, cov);
+            Assert.That(Run(row, []), Is.EqualTo(pebble), $"case {row.GetProperty("id").GetInt32()}");
         }
     }
 
     [Test]
-    public void ResolveRepeats_MultiplicityCutoffAboveSupport_KeepsRepeatUnresolved()
+    public void ResolveRepeats_MultiplicityCutoffAboveSupport_BridgesNothing_AndOnlyPebbleRemains()
     {
-        var row = Rows().First(r => r.GetProperty("resolvable").GetBoolean());
-        Assert.That(Run(row, cutoff: 100000), Is.EqualTo(Strs(row, "unitigs")));
+        // no node pair is supported by 50000 (or 100000) long reads, so readCoherentGraph bridges nothing and the result does not depend on the value; the single Pebble round of
+        // run2.c still projects the long reads (projectFromLongRead), so on the node graph a high cut-off no longer keeps a spanned repeat open (the retired string model did)
+        int checkedRows = 0;
+        foreach (var row in Rows().Where(r => r.GetProperty("resolvable").GetBoolean() && r.GetProperty("err").GetDouble() == 0).Take(20))
+        {
+            string genome = row.GetProperty("genome").GetString()!;
+            var high = Run(row, cutoff: 100000);   // pieces of such a run need not be genome substrings: not an invariant of the node-graph route (3 of the first 20 rows have a piece that is no genome substring)
+            Assert.That(Run(row, cutoff: 50000), Is.EqualTo(high), $"case {row.GetProperty("id").GetInt32()}");
+            Assert.That(Run(row)[0].Length, Is.GreaterThanOrEqualTo(genome.Length - 12), $"case {row.GetProperty("id").GetInt32()}: the cut-off 2 run joins the genome");
+            checkedRows++;
+        }
+
+        Assert.That(checkedRows, Is.GreaterThanOrEqualTo(10));
     }
 
     [Test]

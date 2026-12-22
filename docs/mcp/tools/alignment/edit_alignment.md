@@ -18,8 +18,8 @@ Optimal global unit-cost (Levenshtein) alignment of `query` (rows) against `targ
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403)
-- Source (GetEditAlignmentLinearSpace): [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L446](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L446)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L555](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L555)
+- Source (GetEditAlignmentLinearSpace): [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L616](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L616)
 
 ## Input Schema
 
@@ -164,5 +164,5 @@ With non-unit costs the tool delegates to `ApproximateMatcher.GetEditAlignment(q
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L555](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L555)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -18,7 +18,7 @@ Builds the PWM of `create_alphabet_pwm` from the aligned instances, then returns
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L142](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L142)
+- Source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L171](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L171)
 
 ## Input Schema
 
@@ -146,5 +146,5 @@ Window scores equal Σ_j `pssm[letter][j]` of the Biopython 1.88 PSSM (≤ 1e-14
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L142](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L142)
+- Algorithm source: [Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L171](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlphabetPwm.cs#L171)
 - Binding: [AnalysisTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis/Tools/AnalysisTools.cs)

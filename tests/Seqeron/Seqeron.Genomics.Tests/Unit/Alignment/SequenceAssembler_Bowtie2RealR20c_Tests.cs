@@ -146,8 +146,7 @@ public class SequenceAssembler_Bowtie2RealR20c_Tests
         foreach (var row in rows.Where(r => r.GetProperty("kind").GetString() == "xn"))
         {
             var args = row.GetProperty("args").EnumerateArray().Select(a => a.GetString()!).ToList();
-            // F1913 (OPEN): `--local -N 1` over N-bearing references misses 2 of 440 alignments the real binary reports (the seed search of the port stops at the reference N); not part of this lock
-            if (args.Contains("-N") && args.Contains("--local")) continue;
+            // F1913 (closed in R22c): the index is the joined text of the N-free fragments, so `--local -N 1` over N-bearing references is part of this lock again
             n++;
             var p = ParseArgs(args);
             string name = row.GetProperty("name").GetString()!;

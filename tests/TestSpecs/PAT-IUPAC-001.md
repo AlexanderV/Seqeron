@@ -113,7 +113,7 @@ From the IUPAC codes reference:
 | `FindDegenerateMotif(string, string, CancellationToken)` | MotifFinder | Variant | String API |
 | `MatchesIupac(char, char)` | IupacHelper | **Canonical** | IUPAC code matching — all 3 overloads delegate to it through one private scan (`ScanDegenerate`) since review 2026-09 |
 | `IsNucleotideCode(char)` | IupacHelper | **Canonical** | Motif validation (15 codes) |
-| MCP `find_degenerate_motif` | AnalysisTools | Wrapper | Delegates to `FindDegenerateMotif(DnaSequence, string)` |
+| MCP `find_degenerate_motif` | AnalysisTools | Wrapper | Validates the 15 IUPAC DNA codes (case-insensitive; else symbol + position error), delegates to `FindDegenerateMotif(string, string, CancellationToken)` (review 2026-09 R11; pure ACGT identical to the former `DnaSequence` path) |
 
 ---
 
@@ -240,6 +240,7 @@ From the IUPAC codes reference:
 | R3 | Sequence-side ambiguity is literal (string overload) | ACNGT / N | [0,1,3,4] | `nt_search("ACNGT","N")` |
 | R4 | U is not matched by T (string overload) | ACGU / T | [] | `nt_search("ACGU","T")` |
 | R5 | Invalid motif throws on enumeration only (iterator contract), all overloads | ACGT / AXG | no throw at call; ArgumentException on enumeration | Contract |
+| R6 | MCP tool on IUPAC sequences (R11) | nnnGAATTCnnnGGATCCNNN / GAATTC; ACNGT / N; 5000 LCG cases | [3]; [0,1,3,4]; 7136 positions, SHA-256 cda6dab6…9939 | Biopython 1.89 `nt_search(seq.upper(), motif.upper())` |
 
 ---
 

@@ -81,7 +81,7 @@ units** — so the ⚠ Envelope section below is the point of the skill.
 
 ### (b) Context + accessibility scoring of a found site
 1. **[MCP]** `analyze_target_context`(mRnaSequence, targetStart, targetEnd, contextWindow?=30) → `auContent`, `nearStart/nearEnd`, `contextScore∈[0,1]`. (`.AnalyzeTargetContext`)
-2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` (±50 nt window). (`.CalculateSiteAccessibility`)
+2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` = probability that the whole site is unpaired under windowed RNAplfold (`-W 80 -L 40 -u` = site length; Turner-2004 McCaskill, Bernhart 2006); a site > 80 nt uses the whole-sequence partition function. (`.CalculateSiteAccessibility`)
 - ⚠ **MIRNA-TARGET-001:** `contextScore` is a **partial** context proxy (AU + position), not TargetScan context++. See Envelope.
 
 ### (c) Seed families / similarity / variants

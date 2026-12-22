@@ -27,7 +27,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
    Request: expose the state count (e.g. make `CalculateBulgeLoopEnergy`'s `numStates` optional: `null` = derive from the neighbouring bases, as the MFE recursion does) or a public
    `CalculateLoopEnergy(string seq, int i, int j, int p, int q)` positional evaluator. Acceptance: bit-identical to `InteriorTerm` on all loop shapes (1×0 … 6×6, special-C bulge, GGUC); B13 then deletes its copy
    (its tests `Fold_OneNtBulge_*`, `OneNtCBulge_*` pin the values: F31 / RL1).
-3. **(information, optional)** `CalculateWindowedUnpairedProbabilities` equals ViennaRNA's default-parameter `pfl_fold_up` only to max |Δp| 0.25 on 1228 random cases (median log10 0.05) because the library uses NNDB-precision
+3. **[CLOSED 2026-12-22: answered by B12 df404c71e, no action]** **(information, optional)** `CalculateWindowedUnpairedProbabilities` equals ViennaRNA's default-parameter `pfl_fold_up` only to max |Δp| 0.25 on 1228 random cases (median log10 0.05) because the library uses NNDB-precision
    Turner tables (B13 F50). Isolating the cause (default parameter-file rounding vs the 2015 Vienna version) would close the residual vs TargetScan's `_lunp`.
 
 ## To B16 (Phylogenetics / PopGen) — `Phylogenetics/PhylogeneticAnalyzer.cs`
@@ -48,7 +48,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 7. `ImmuneAnalyzer.SolveLinearSystem` (`:1466`, Gaussian elimination, general matrix) vs the new canonical `StatisticsHelper.SolveSymmetricPositiveDefinite` (Cholesky, SPD only, throws/NaN for non-SPD):
    adoption only if the NNLS normal equations are SPD for every caller and a singular system is acceptable to fail loudly — a behaviour decision for B26; leave as is if not.
 
-## To the orchestrator — items 8–10 and 12 DONE 2026-12-21 (owner approval, commit e2e32fa3b); item 11 (wiki re-ingest) deferred by owner decision OD2
+## To the orchestrator — items 8–10 and 12 DONE 2026-12-21 (owner approval, commit e2e32fa3b); item 11 (wiki re-ingest) DONE (f208c18b9; re-ingested again in WP4 2026-12-22)
 
 8. **Apply `B13-orchestrator-handoff.patch`** (verified: `git apply --check` clean; with it applied `LimitationPolicy*` + MiRna context++ tests 115/0): retires the stale `MIRNA-CLEAVAGE-001` entry of
    `Core/LimitationPolicy.cs` (the 3p span is now taken on the opposite arm of the fold, F27; the method no longer calls `LimitationPolicy.Enforce`), rewrites the `MIRNA-TARGET-001` text (TA/SPS/SA are computed;
@@ -61,7 +61,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 10. **ALGORITHMS_CHECKLIST_V2.md rows (orchestrator-only file):** `ScoreTargetSite(site)` (~5143) no longer exists (site `Score` is the TargetScan 5.0 context score, F37); MIRNA-CLEAVAGE-001 row (~5799)
     "3p linear-geometry approximation" is obsolete (F27–F30); the "[ ] Supplementary pairing" row (~1832): `TargetSiteType.Supplementary` was removed (F45), 3′-supplementary pairing is a Grimson/TargetScan context term (ported, F37);
     `REVIEW_PROVENANCE.md:144-149` still shows 6 B13 units as not reviewed.
-11. **Wiki re-ingest** (stale pages whose `sources:` changed): `wiki/concepts/pre-mirna-hairpin-detection.md`, `wiki/concepts/mirna-target-site-prediction.md`, `wiki/sources/mirna-*-evidence.md`, `wiki/sources/mirna-*-report.md`
+11. **[CLOSED: wiki re-ingest done f208c18b9]** **Wiki re-ingest** (stale pages whose `sources:` changed): `wiki/concepts/pre-mirna-hairpin-detection.md`, `wiki/concepts/mirna-target-site-prediction.md`, `wiki/sources/mirna-*-evidence.md`, `wiki/sources/mirna-*-report.md`
     (AGENTS.md staleness rule).
 12. **Owner decision:** licence of bundled model/parameter data — Triplet-SVM (Xue 2005; package and mirror state no licence) and MiPred (Jiang 2007; none stated): only numeric parameters are bundled, headers carry source URL + SHA-256;
     TargetScan tables are free for research with citation (cited). Veto = delete `MiRnaAnalyzer.TripletSvmModel.cs` / `MiRnaAnalyzer.MiPredModel.cs` and the two classifiers' MCP tools.

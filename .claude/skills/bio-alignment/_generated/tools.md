@@ -8,8 +8,13 @@
 |------|--------|-----------|-----|
 | `abyss_contiguity_stats` | Alignment | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../../../docs/mcp/tools/alignment/abyss_contiguity_stats.md) |
 | `abyss_distance_est` | Alignment | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../../../docs/mcp/tools/alignment/abyss_distance_est.md) |
+| `abyss_filter_graph` | Alignment | `SequenceAssembler.AbyssFilterGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_filter_graph.md) |
 | `abyss_fixmate` | Alignment | `SequenceAssembler.AbyssFixMate` | [doc](../../../../docs/mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_merge_paths` | Alignment | `SequenceAssembler.AbyssMergePaths` | [doc](../../../../docs/mcp/tools/alignment/abyss_merge_paths.md) |
+| `abyss_path_consensus` | Alignment | `SequenceAssembler.AbyssPathConsensus` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_consensus.md) |
 | `abyss_path_overlap` | Alignment | `SequenceAssembler.AbyssPathOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_overlap.md) |
+| `abyss_pop_bubbles` | Alignment | `SequenceAssembler.AbyssPopBubbles` | [doc](../../../../docs/mcp/tools/alignment/abyss_pop_bubbles.md) |
+| `abyss_scaffold` | Alignment | `SequenceAssembler.AbyssScaffold` | [doc](../../../../docs/mcp/tools/alignment/abyss_scaffold.md) |
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | Alignment | `SequenceAssembler.AlignReadMulti` | [doc](../../../../docs/mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | Alignment | `SequenceAssembler.AlignReadPair` | [doc](../../../../docs/mcp/tools/alignment/align_read_pair.md) |

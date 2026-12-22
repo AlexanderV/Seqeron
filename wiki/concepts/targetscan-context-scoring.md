@@ -21,9 +21,9 @@ sources:
   - docs/Validation/review-2026-09/B13.md
   - tests/TestSpecs/MIRNA-CONTEXT-001.md
   - tests/TestSpecs/MIRNA-PCT-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: 9c0c33338bbdfc5949820229eb1a6938a8e30020
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -82,7 +82,7 @@ supplied (`PlfoldUnpairedProbability`) to override.
 `FindTargetScanSiteGroups` ports `targetscan_70.pl` site grouping from a multi-species UTR alignment
 (213/213 kit rows, perl quirks copied). `AssignTargetScanUtrBin` + bundled bin trees pick the tree;
 `ScoreTargetScanConservation` runs end to end (Bls to 4 dp, `getPCT` rules, "NA" for seeds outside the
-111 families, `Conserved` call). `ParseNewick` reads the raw multi-line kit trees since B13 F52.
+111 families, `Conserved` call). `ParseNewick` reads the raw multi-line kit trees since B13 F52 (whitespace between tokens and single-quoted labels accepted; the `parse_newick` MCP description and `Newick_Format.md` say so).
 
 ## 4. Centered sites (Shin 2010)
 

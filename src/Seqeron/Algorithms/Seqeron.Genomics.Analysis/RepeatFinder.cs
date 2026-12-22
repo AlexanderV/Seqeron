@@ -95,7 +95,7 @@ public static class RepeatFinder
             return [];
 
         return FindMicrosatellitesCore(
-            sequence.ToUpperInvariant(), UniformThresholds(sequence.Length, minUnitLength, maxUnitLength, minRepeats), CancellationToken.None, null);
+            SequenceCase.ToUpperAscii(sequence), UniformThresholds(sequence.Length, minUnitLength, maxUnitLength, minRepeats), CancellationToken.None, null);
     }
 
     /// <summary>
@@ -118,7 +118,7 @@ public static class RepeatFinder
         }
 
         return FindMicrosatellitesCore(
-            sequence.ToUpperInvariant(), UniformThresholds(sequence.Length, minUnitLength, maxUnitLength, minRepeats), cancellationToken, progress);
+            SequenceCase.ToUpperAscii(sequence), UniformThresholds(sequence.Length, minUnitLength, maxUnitLength, minRepeats), cancellationToken, progress);
     }
 
     /// <summary>
@@ -250,7 +250,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return [];
 
-        return FindMicrosatellitesCore(sequence.ToUpperInvariant(), thresholds, cancellationToken, progress);
+        return FindMicrosatellitesCore(SequenceCase.ToUpperAscii(sequence), thresholds, cancellationToken, progress);
     }
 
     /// <summary>
@@ -300,7 +300,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return [];
 
-        return FindMicrosatellitesCore(sequence.ToUpperInvariant(), thresholds, cancellationToken, progress, scanMode);
+        return FindMicrosatellitesCore(SequenceCase.ToUpperAscii(sequence), thresholds, cancellationToken, progress, scanMode);
     }
 
     private static void ValidateScanMode(MicrosatelliteScanMode scanMode)
@@ -742,7 +742,7 @@ public static class RepeatFinder
                 else
                 {
                     // misa.pl: $interssr = lc substr($seq, end, start − end − 1) (1-based) = the gap bases.
-                    string interruption = sequence.Substring(End(ordered[j]), gap).ToLowerInvariant();
+                    string interruption = SequenceCase.ToLowerAscii(sequence.Substring(End(ordered[j]), gap));
                     interruptions.Add(interruption);
                     notation.Append(interruption);
                     AppendComponent(notation, ordered[j + 1]);
@@ -767,7 +767,7 @@ public static class RepeatFinder
         static int End(MicrosatelliteResult m) => m.Position + m.TotalLength;
         static int Gap(MicrosatelliteResult a, MicrosatelliteResult b) => b.Position - End(a);
         static void AppendComponent(System.Text.StringBuilder sb, MicrosatelliteResult m) =>
-            sb.Append('(').Append(m.RepeatUnit.ToUpperInvariant()).Append(')').Append(m.RepeatCount);
+            sb.Append('(').Append(SequenceCase.ToUpperAscii(m.RepeatUnit)).Append(')').Append(m.RepeatCount);
     }
 
     #endregion
@@ -883,7 +883,7 @@ public static class RepeatFinder
                 throw new ArgumentException($"Motif must contain only A/C/G/T; found '{c}'.", nameof(motif));
         }
 
-        return motif.ToUpperInvariant();
+        return SequenceCase.ToUpperAscii(motif);
     }
 
     private static string MinimalRotation(string s, Comparison<string> compare)
@@ -1038,7 +1038,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<ApproximateTandemRepeatResult>();
 
-        return FindApproximateTandemRepeatsCore(sequence.ToUpperInvariant(), TrfModel.Legacy(maxPeriod, minScore), minPeriod);
+        return FindApproximateTandemRepeatsCore(SequenceCase.ToUpperAscii(sequence), TrfModel.Legacy(maxPeriod, minScore), minPeriod);
     }
 
     /// <summary>
@@ -1073,7 +1073,7 @@ public static class RepeatFinder
             return Array.Empty<ApproximateTandemRepeatResult>();
 
         return FindApproximateTandemRepeatsCore(
-            sequence.ToUpperInvariant(), TrfModel.FromParameters(parameters, sequence.Length), minPeriod);
+            SequenceCase.ToUpperAscii(sequence), TrfModel.FromParameters(parameters, sequence.Length), minPeriod);
     }
 
     /// <summary>
@@ -1096,7 +1096,7 @@ public static class RepeatFinder
             return Array.Empty<ApproximateTandemRepeatResult>();
 
         return FindApproximateTandemRepeatsCore(
-            sequence.ToUpperInvariant(), TrfModel.FromParameters(parameters, sequence.Length), minPeriod, out outputCount);
+            SequenceCase.ToUpperAscii(sequence), TrfModel.FromParameters(parameters, sequence.Length), minPeriod, out outputCount);
     }
 
     /// <summary>
@@ -1149,7 +1149,7 @@ public static class RepeatFinder
             if (repeat.Start < 0 || repeat.SpanLength < 0 || repeat.Start + repeat.SpanLength > masked.Length)
                 throw new ArgumentOutOfRangeException(nameof(repeats), "A repeat lies outside the sequence.");
             for (int p = repeat.Start; p < repeat.Start + repeat.SpanLength; p++)
-                masked[p] = softMask ? char.ToLowerInvariant(masked[p]) : 'N';
+                masked[p] = softMask ? SequenceCase.ToLowerAscii(masked[p]) : 'N';
         }
 
         return new string(masked);
@@ -1227,7 +1227,7 @@ public static class RepeatFinder
             throw new ArgumentOutOfRangeException(nameof(layout));
         }
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
         foreach (var r in rows)
         {
             int first = r.Start + 1, last = r.Start + r.SpanLength;
@@ -1489,7 +1489,7 @@ public static class RepeatFinder
                 throw new ArgumentException("A repeat has no valid alignment rows.", nameof(repeats));
         }
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
         string stem = filePrefix + "." + TrfParameterString(parameters);
         int total = outputCount ?? (rows.Count > 0 ? rows.Max(r => r.OutputCount) : 0);
         int lastKept = rows.Count == 0 ? 0 : rows.Max(r => r.OutputIndex);
@@ -1561,7 +1561,7 @@ public static class RepeatFinder
 
         // Columns left to right with TRF's indices: the 1-based sequence index (a deleted symbol takes the next one)
         // and the consensus position, counted from the first column (an inserted symbol takes the next one).
-        string seqRow = r.AlignedSequence!.ToUpperInvariant(), patRow = r.AlignedConsensus!.ToUpperInvariant();
+        string seqRow = SequenceCase.ToUpperAscii(r.AlignedSequence!), patRow = SequenceCase.ToUpperAscii(r.AlignedConsensus!);
         int length = seqRow.Length;
         var seqIndex = new int[length];
         var patIndex = new int[length];
@@ -3603,7 +3603,7 @@ public static class RepeatFinder
 
         int n = repeatTract.Length;
         var s = new char[n + 1];
-        repeatTract.ToUpperInvariant().CopyTo(0, s, 1, n);
+        SequenceCase.ToUpperAscii(repeatTract).CopyTo(0, s, 1, n);
         var pattern = new char[period];
         Array.Copy(s, n - period + 1, pattern, 0, period);
 
@@ -3746,13 +3746,15 @@ public static class RepeatFinder
             return Array.Empty<InvertedRepeatResult>();
 
         return FindInvertedRepeatsDispatch(
-            sequence.ToUpperInvariant(), minArmLength, maxLoopLength, minLoopLength, maxMismatches, maxArmLength, allowWobble);
+            SequenceCase.ToUpperAscii(sequence), minArmLength, maxLoopLength, minLoopLength, maxMismatches, maxArmLength, allowWobble);
     }
 
     /// <summary>
-    /// Maximal-stem engine shared with <c>RnaSecondaryStructure.FindInvertedRepeats</c> (RNA-INVERT-001): same model as
-    /// <see cref="FindInvertedRepeats(string, int, int, int, int, int, bool)"/> on an already upper-cased sequence, but a
-    /// single base pair (<paramref name="minArmLength"/> = 1) is admitted. Parameters must already be valid.
+    /// Maximal-stem engine shared with <c>RnaSecondaryStructure.FindInvertedRepeats</c> (RNA-INVERT-001; internal hook
+    /// added by B12): same model as <see cref="FindInvertedRepeats(string, int, int, int, int, int, bool)"/> with an
+    /// unbounded <c>maxArmLength</c>, on a sequence the caller has already upper-cased ASCII-only
+    /// (<see cref="SequenceCase.ToUpperAscii(string)"/>). The arm floor is the public one (<paramref name="minArmLength"/>
+    /// ≥ 1 since R15, B11 for B04). Parameters are not validated here and must already be valid.
     /// </summary>
     internal static List<InvertedRepeatResult> FindMaximalStemsUpper(
         string upperSequence, int minArmLength, int maxLoopLength, int minLoopLength,
@@ -4147,7 +4149,7 @@ public static class RepeatFinder
         ValidateScoredInvertedRepeatParameters(gapPenalty, threshold, matchScore, mismatchScore, maxRepeatLength);
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<ScoredInvertedRepeatResult>();
-        return new EinvertedScanner(sequence.ToUpperInvariant(), gapPenalty, threshold, matchScore, mismatchScore, maxRepeatLength).Run();
+        return new EinvertedScanner(SequenceCase.ToUpperAscii(sequence), gapPenalty, threshold, matchScore, mismatchScore, maxRepeatLength).Run();
     }
 
     /// <summary>
@@ -4482,7 +4484,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<DirectRepeatResult>();
 
-        return FindDirectRepeatsCore(sequence.ToUpperInvariant(), minLength, maxLength, minSpacing);
+        return FindDirectRepeatsCore(SequenceCase.ToUpperAscii(sequence), minLength, maxLength, minSpacing);
     }
 
     /// <summary>Left-character class for a suffix start with no matchable left neighbour (p = 0 or non-ACGT).</summary>
@@ -4794,7 +4796,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<ReverseComplementRepeatResult>();
 
-        return FindReverseComplementRepeatsCore(sequence.ToUpperInvariant(), minLength, maxLength, minSpacing);
+        return FindReverseComplementRepeatsCore(SequenceCase.ToUpperAscii(sequence), minLength, maxLength, minSpacing);
     }
 
     private static List<ReverseComplementRepeatResult> FindReverseComplementRepeatsCore(
@@ -4959,7 +4961,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<ApproximateDirectRepeatResult>();
 
-        return FindApproximateDirectRepeatsCore(sequence.ToUpperInvariant(), minLength, maxMismatches, maxLength, minSpacing, excludeContained);
+        return FindApproximateDirectRepeatsCore(SequenceCase.ToUpperAscii(sequence), minLength, maxMismatches, maxLength, minSpacing, excludeContained);
     }
 
     /// <summary>
@@ -4992,7 +4994,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<ApproximateDirectRepeatResult>();
 
-        return FindDegenerateRepeatsCore(sequence.ToUpperInvariant(), minLength, maxMismatches, ApproximateRepeatDistance.Hamming,
+        return FindDegenerateRepeatsCore(SequenceCase.ToUpperAscii(sequence), minLength, maxMismatches, ApproximateRepeatDistance.Hamming,
                 palindromic: false, maxLength, minSpacing, reporting, vmatchCompatible)
             .ConvertAll(static r => new ApproximateDirectRepeatResult(
                 r.FirstPosition, r.SecondPosition, r.FirstLength, r.Distance, r.Spacing, r.FirstCopy, r.SecondCopy));
@@ -5340,7 +5342,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<DegenerateRepeatResult>();
 
-        return FindDegenerateRepeatsCore(sequence.ToUpperInvariant(), minLength, maxDifferences, distance, reverseComplement, maxLength, minSpacing,
+        return FindDegenerateRepeatsCore(SequenceCase.ToUpperAscii(sequence), minLength, maxDifferences, distance, reverseComplement, maxLength, minSpacing,
             DegenerateRepeatReporting.AllMaximal, vmatchCompatible: false);
     }
 
@@ -5365,7 +5367,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<DegenerateRepeatResult>();
 
-        return FindDegenerateRepeatsCore(sequence.ToUpperInvariant(), minLength, maxDifferences, distance, reverseComplement, maxLength, minSpacing,
+        return FindDegenerateRepeatsCore(SequenceCase.ToUpperAscii(sequence), minLength, maxDifferences, distance, reverseComplement, maxLength, minSpacing,
             reporting, vmatchCompatible);
     }
 
@@ -6257,7 +6259,7 @@ public static class RepeatFinder
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<SupermaximalRepeatResult>();
 
-        return FindSupermaximalRepeatsCore(sequence.ToUpperInvariant(), minLength);
+        return FindSupermaximalRepeatsCore(SequenceCase.ToUpperAscii(sequence), minLength);
     }
 
     private static List<SupermaximalRepeatResult> FindSupermaximalRepeatsCore(string seq, int minLength)
@@ -6492,7 +6494,7 @@ public static class RepeatFinder
 
         return SummarizeMicrosatellites(
             sequence.Length,
-            FindMicrosatellitesCore(sequence.ToUpperInvariant(), thresholds, CancellationToken.None, null, scanMode).ToList(),
+            FindMicrosatellitesCore(SequenceCase.ToUpperAscii(sequence), thresholds, CancellationToken.None, null, scanMode).ToList(),
             UnitLengthsOf(thresholds));
     }
 
@@ -6656,7 +6658,7 @@ public static class RepeatFinder
 
         return string.IsNullOrEmpty(sequence)
             ? Array.Empty<PalindromeResult>()
-            : FindPalindromesCore(sequence.ToUpperInvariant(), minLength, maxLength);
+            : FindPalindromesCore(SequenceCase.ToUpperAscii(sequence), minLength, maxLength);
     }
 
     private static void ValidatePalindromeParameters(int minLength, int maxLength)

@@ -21,7 +21,7 @@ matched subsequence, PWM consensus and score (Wikipedia PWM scoring rule).
 
 ## Core Documentation Reference
 
-- Source: [MotifFinder.cs#L282](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L282)
+- Source: [MotifFinder.cs#L455](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L455)
 
 ## Input Schema
 
