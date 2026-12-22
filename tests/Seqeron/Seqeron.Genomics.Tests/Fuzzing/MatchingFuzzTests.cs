@@ -215,7 +215,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///         line 92) — but it is lazy, so it fires only on enumeration;
 ///       – null OR empty motif         → no matches (IsNullOrEmpty guard, line 93,
 ///         yield break — NOT a crash);
-///       – the motif is UPPER-CASED (ToUpperInvariant, line 96) BEFORE validation,
+///       – the motif is UPPER-CASED (ASCII fold, SequenceCase.ToUpperAscii) BEFORE validation,
 ///         so lowercase IUPAC codes are accepted and fold to the same result;
 ///       – an INVALID IUPAC code in the motif (an amino-acid-only protein letter,
 ///         a digit, punctuation, a control byte, or non-ASCII Unicode) →
@@ -1065,8 +1065,9 @@ public class MatchingFuzzTests
         string sequence, string pattern, int maxEdits)
     {
         var result = new List<(int, string, int)>();
-        string seq = sequence.ToUpperInvariant();
-        string pat = pattern.ToUpperInvariant();
+        // ASCII fold, as the unit (B05-R3 / D29: SequenceCase.ToUpperAscii; U+017F is not S).
+        string seq = SequenceCase.ToUpperAscii(sequence);
+        string pat = SequenceCase.ToUpperAscii(pattern);
 
         int minLen = Math.Max(1, pat.Length - maxEdits);
         long maxLen = (long)pat.Length + maxEdits; // no int overflow at maxEdits = int.MaxValue
@@ -1457,7 +1458,7 @@ public class MatchingFuzzTests
     /// <summary>
     /// Positive sanity: a real degenerate motif over a known sequence reports
     /// EXACTLY the theory-correct windows (every base in its per-position code set),
-    /// and a lowercase motif folds to the identical result (ToUpperInvariant before
+    /// and a lowercase motif folds to the identical result (ASCII fold before
     /// validation). IUPAC_Degenerate_Matching.md §2.2, §6.1, INV-01.
     /// </summary>
     [Test]
@@ -1583,7 +1584,7 @@ public class MatchingFuzzTests
     /// INJ: non-ASCII Unicode, a null byte, a tab, punctuation, and a gap character
     /// injected into the motif are all NON-IUPAC and must be rejected with an
     /// ArgumentException — never a KeyNotFound from the dictionary lookup, never an
-    /// IndexOutOfRange, never a hang. Greek/accented letters survive ToUpperInvariant
+    /// IndexOutOfRange, never a hang. Greek/accented letters survive the ASCII fold
     /// as non-ASCII code points and still hit the default validation branch. Pinned
     /// across a spread of injection code points; the lazy scan materializes on ToList.
     /// </summary>
