@@ -4,7 +4,7 @@ title: "Operating envelope and LimitationPolicy"
 tags: [rigor, governance, limitations]
 sources:
   - docs/Validation/LIMITATIONS.md
-source_commit: 45545719fbdd7689c20bb680104862f6098adf32
+source_commit: 3c615b168c9799acc7c6862d211c026c10ecf6e8
 created: 2026-07-10
 updated: 2026-12-22
 graph:
