@@ -12,7 +12,32 @@ public sealed record SpadesPathExtendOptions
 {
     /// <summary>The <c>pe.params</c> block of the config files of <paramref name="mode"/>: <c>--sc</c> (<c>mda_mode.info</c>) sets <c>extension_options.single_threshold 0.3</c> and <c>weight_threshold 0.6</c>; the other modes keep the defaults.</summary>
     public static SpadesPathExtendOptions ForMode(SpadesAssemblyMode mode)
-        => mode == SpadesAssemblyMode.SingleCell ? new SpadesPathExtendOptions { SingleThreshold = 0.3, WeightThreshold = 0.6 } : new SpadesPathExtendOptions();
+        => mode == SpadesAssemblyMode.SingleCell ? new SpadesPathExtendOptions { SingleThreshold = 0.3, WeightThreshold = 0.6, OldScaffoldingMode = true, UnevenDepth = true } : new SpadesPathExtendOptions();
+
+    /// <summary>
+    /// <c>pe.params.scaffolding_mode old</c> (<c>mda_mode.info</c>, i.e. <c>--sc</c>; F1843): <c>NeedsUniqueEdgeStorage</c> is false (no unique-edge storage at all), the launcher "will not use mate-pairs in this mode" and
+    /// "will not use new long read scaffolding algorithm": hq-mate-pair libraries add no extender (their paired index still reaches the library list of the polisher and the gap and insert limits),
+    /// trusted-contig libraries keep only the <c>TrustedContigsExtensionChooser</c> extender (no <c>LongReadsLibConnectionCondition</c> scaffolder).
+    /// </summary>
+    public bool OldScaffoldingMode { get; init; }
+
+    /// <summary>
+    /// <c>uneven_depth</c> (<c>mode mda</c>, i.e. <c>--sc</c>; F1844): <c>ExtendersGenerator::MakePEExtender</c> builds its weight counter on a <c>CoverageAwareIdealInfoProvider</c> (the coverage of the path = the minimum edge coverage along it)
+    /// instead of the <c>GlobalCoverageAwareIdealInfoProvider</c> (library coverage), and the <c>LongReadsUniqueEdgeAnalyzer</c> of the trusted-contig chooser skips <c>FindAllUniqueCoverageEdges</c>.
+    /// </summary>
+    public bool UnevenDepth { get; init; }
+
+    /// <summary><c>use_coordinated_coverage</c> (false in every shipped config; F1840): appends the <c>MakeCoordCoverageExtender</c> of library 0 (<c>CoverageAwareIdealInfoProvider</c>, <c>IdealBasedExtensionChooser</c> joined with the <c>CoordinatedCoverageExtensionChooser</c>) after all other extenders.</summary>
+    public bool UseCoordinatedCoverage { get; init; }
+
+    /// <summary><c>coordinated_coverage.max_edge_length_repeat</c> (300): edges up to this length belong to a repeat component.</summary>
+    public int CoordinatedCoverageMaxEdgeLength { get; init; } = 300;
+
+    /// <summary><c>coordinated_coverage.delta</c> (0.5): an edge is compatible when its coverage is at least path coverage times this.</summary>
+    public double CoordinatedCoverageDelta { get; init; } = 0.5;
+
+    /// <summary><c>coordinated_coverage.min_path_len</c> (1000): shorter paths are not extended by this chooser.</summary>
+    public int CoordinatedCoverageMinPathLength { get; init; } = 1000;
 
     /// <summary><c>use_scaffolder</c> and <c>scaffolder.enabled</c> (true): the scaffolding extender over the scaffolding index (<c>SmoothingDistanceEstimator</c>) joins path ends with gaps or overlaps; false = no scaffolding extender and no loop traversal (stretches of N can still come from the loop resolver of tandem repeats and from the polisher).</summary>
     public bool Scaffolding { get; init; } = true;
@@ -104,6 +129,12 @@ public sealed record SpadesPathExtendOptions
     /// <summary><c>uniqueness_analyser.uniformity_fraction_threshold</c> (0.8): the share of the long-edge length near the median that makes the coverage uniform (strictly greater).</summary>
     public double UniformityFractionThreshold { get; init; } = 0.8;
 
+    /// <summary><c>extension_options.max_repeat_length</c> (8000): an edge longer than this is unique for <c>LongReadsUniqueEdgeAnalyzer</c> (contig / long-read libraries); also the length from which an edge counts for the coverage-based uniqueness.</summary>
+    public int MaxRepeatLength { get; init; } = 8000;
+
+    /// <summary><c>long_reads.contigs</c> of <c>pe_params.info</c> (trusted contigs): <c>filtering</c> 0.0, <c>weight_priority</c> 1.5, <c>unique_edge_priority</c> 2.0, <c>min_significant_overlap</c> 0.</summary>
+    public SpadesLongReadsOptions ContigsLongReads { get; init; } = new(0.0, 1.5, 2.0, 0);
+
     /// <summary><c>scaffolding2015.relative_weight_cutoff</c> (2.0): <c>ExtensionChooser2015</c> keeps the next-best unique edge only when twice its weight exceeds the weight of the better one.</summary>
     public double RelativeWeightCutoff { get; init; } = 2.0;
 
@@ -119,6 +150,13 @@ public sealed record SpadesPathExtendOptions
     /// <summary><c>contig_output.output_broken_scaffolds</c> = <c>break_gaps</c> (true, default): the contigs are the scaffolds broken at stretches of N; false = <c>break_all</c> (every overlap shorter than k breaks as well).</summary>
     public bool BreakGapsOnly { get; init; } = true;
 }
+
+/// <summary>A <c>long_reads</c> block of <c>pe_params.info</c> (<c>pe_config::LongReads</c>).</summary>
+/// <param name="Filtering"><c>filtering</c>: minimal total weight of the best extension.</param>
+/// <param name="WeightPriority"><c>weight_priority</c>: the best extension wins when its weight exceeds this multiple of the second best (weaker ones, below best / this, are dropped).</param>
+/// <param name="UniqueEdgePriority"><c>unique_edge_priority</c>: the weight ratio at which diverging contig paths still leave an edge unique.</param>
+/// <param name="MinSignificantOverlap"><c>min_significant_overlap</c>: a unique edge supports an extension only when it is at least this long.</param>
+public sealed record SpadesLongReadsOptions(double Filtering, double WeightPriority, double UniqueEdgePriority, long MinSignificantOverlap);
 
 /// <summary>
 /// A path-cleaning preset (<c>path_cleaning_presets</c>, the <c>path_cleaning</c> / <c>&lt;name&gt;_path_cleaning</c> blocks of <c>pe_params.info</c>; only <c>rna_mode.info</c> of the shipped configs defines them, as <c>default</c>, <c>soft</c> and <c>hard</c>):
@@ -175,7 +213,7 @@ public static partial class SequenceAssembler
     /// the <c>PathPolisher</c> (<c>DijkstraGapCloser</c>), <c>LoopTraverser</c>, the same finalisation again; the contigs are the scaffolds broken at gaps (<c>ScaffoldBreaker</c>) and deduplicated.
     /// <para><b>Declared deviations:</b> edge ids are those of <see cref="SpadesGraphEdge"/> (SPAdes: ids of its own numbering), so ties SPAdes resolves by id (path order of equal length, the canonical edge of a pair, the order of the outgoing edges of a vertex,
     /// the vertex order of the loop traverser) follow this numbering; the coverage check of <c>CombinedLoopEstimator</c> (flanking coverage of the edge ends, <c>CoverageLoopEstimator</c>) is not available, the paired-info cycle count stands;
-    /// mate-pair, long-read / contig libraries, the RNA / meta / plasmid / moleculo pipelines, <c>use_coordinated_coverage</c>, strand-specific selection and path filtration (<c>path_cleaning_presets ""</c> in base mode) are not part of the stage;
+    /// the RNA / meta / plasmid / moleculo pipelines, strand-specific selection and path filtration (<c>path_cleaning_presets ""</c> in base mode) are not part of the stage;
     /// the <c>IS</c> unique-edge storage (<c>NeedsUniqueEdgeStorage</c> is false for paired-end only data) is therefore not used.</para>
     /// </summary>
     /// <param name="distances">Result of <see cref="EstimateSpadesDistances"/> (clustered index and scaffolding index per library).</param>
@@ -186,18 +224,20 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(distances);
         options ??= new SpadesPathExtendOptions();
         var pairInfo = distances.PairInfo;
-        bool hasMatePairs = pairInfo.Libraries.Any(l => l.Type == SpadesLibraryType.HighQualityMatePairs);
+        bool hasMatePairs = pairInfo.Libraries.Any(l => IsSpadesMatePair(l.Type));
         if (hasMatePairs && !pairInfo.Libraries.Any(l => l.Type == SpadesLibraryType.PairedEnd))
             throw new NotSupportedException("A mate-pair library without a paired-end library: SPAdes then maps the single reads of the library and adds the long-read extender (HasOnlyMP, ShouldObtainSingleReadsPaths), which is not ported.");
-        if (pairInfo.Edges.Count == 0 || (distances.Libraries.Count == 0 && !pairInfo.Libraries.Any(l => l.Usable && l.Type == SpadesLibraryType.HighQualityMatePairs)))
+        var contigLibs = pairInfo.ContigLibraries.Where(l => l.Type == SpadesContigLibraryType.Trusted).ToList();
+        if (pairInfo.Edges.Count == 0 || (distances.Libraries.Count == 0 && contigLibs.Count == 0 && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type))))
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), Array.Empty<SpadesPathExtendPath>());
 
         var g = new PeGraph(new SpadesDeGraph(pairInfo.Edges));
         double covSum = 0.0, lenSum = 0.0;
         foreach (int e in g.Edges) { covSum += g.Coverage(e) * g.Length(e); lenSum += g.Length(e); }
         double avgCoverage = covSum / lenSum;
-        long totalNucl = pairInfo.Libraries.Sum(l => l.TotalNucleotides);
-        int datasetReadLength = pairInfo.Libraries.Max(l => l.ReadLength);
+        // TotalNuclsInGraph / dataset RL: the graph-constructable libraries (mate-pair libraries `--mp` are not)
+        long totalNucl = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Sum(l => l.TotalNucleotides);
+        int datasetReadLength = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Max(l => l.ReadLength);
 
         var libs = new List<(PeLib Clustered, PeLib Scaffolding)>();
         foreach (var d in distances.Libraries)
@@ -211,7 +251,7 @@ public static partial class SequenceAssembler
         var mateLibs = new List<(PeLib Raw, PeLib Chosen)>();
         foreach (var li in pairInfo.Libraries)
         {
-            if (li.Type != SpadesLibraryType.HighQualityMatePairs) continue;
+            if (!IsSpadesMatePair(li.Type)) continue;
             var points = li.RawIndex.Select(p => new SpadesClusteredPoint(p.First, p.Second, p.Distance, p.Weight, 0.0)).ToList();
             var raw = new PeLib(g, li.Estimate, li.ReadLength, points, li.TotalNucleotides, li.Library);
             // MakeMatePairScaffoldingExtender: "paired_indices[lib_index].size() > clustered_indices[lib_index].size()" (the clustered index of a mate-pair library holds only the (e, e, 0) points: one per edge)
@@ -230,7 +270,7 @@ public static partial class SequenceAssembler
         foreach (var (clus, scf) in libs)
         {
             double libCov = (double)clus.TotalNucleotides / (double)totalNucl * avgCoverage;
-            var wc = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov), options.NormalizeWeight, options.SingleThreshold);
+            var wc = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
             basic.Add(new SimpleExtender(g, map, new SimpleChooser(g, wc, options.WeightThreshold, options.PriorityCoefficient), false, clus.IsMax, options.WeightThreshold));
             if (options.Scaffolding)
             {
@@ -243,21 +283,23 @@ public static partial class SequenceAssembler
                 scaff.Add(new ScaffoldingExtender(g, map, new ScaffoldingChooser(g, scf, options.ClusterThreshold, options.VarianceCoefficient), gap, scf.IsMax, false, options.AvoidReverseComplementConnections));
             }
 
-            var wc2 = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov), options.NormalizeWeight, options.SingleThreshold);
+            var wc2 = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
             loops.Add(new SimpleExtender(g, map, new SimpleChooser(g, wc2, options.WeightThreshold, options.PriorityCoefficient), true, clus.IsMax, options.WeightThreshold));
         }
 
-        // unique-edge storages (PELaunchSupport::NeedsUniqueEdgeStorage: mate-pair libraries; launcher.cpp EstimateUniqueEdgesParams / FillUniqueEdgeStorage / ConstructMPExtenders)
+        // unique-edge storages (PELaunchSupport::NeedsUniqueEdgeStorage: mate-pair libraries or a long-read / contig scaffolding library; launcher.cpp EstimateUniqueEdgesParams / FillUniqueEdgeStorage / ConstructMPExtenders)
+        PeMate.UniqueStorage[] pbStorages = Array.Empty<PeMate.UniqueStorage>();
         var mainStorage = new PeMate.UniqueStorage();
         var extra = new List<PeMate.UniqueStorage>();
         var mate = new List<LoopDetectingExtender>();
-        if (hasMatePairs)
+        bool needsUniqueStorage = !options.OldScaffoldingMode && (hasMatePairs || contigLibs.Count > 0);      // PELaunchSupport::NeedsUniqueEdgeStorage: false for sm_old
+        if (needsUniqueStorage)
         {
             long minUnique = options.UniqueLengthUpperBound;
             double variation = options.UniqueCoverageVariation;
             if (options.UniquenessAnalyser)
             {
-                long maxMpIs = pairInfo.Libraries.Where(l => l.Type == SpadesLibraryType.HighQualityMatePairs).Select(l => l.Usable ? (long)l.Estimate!.Mean : 0L).DefaultIfEmpty(0).Max();
+                long maxMpIs = pairInfo.Libraries.Where(l => IsSpadesMatePair(l.Type)).Select(l => l.Usable ? (long)l.Estimate!.Mean : 0L).DefaultIfEmpty(0).Max();
                 minUnique = Math.Max(minUnique, maxMpIs);
                 double median = PeMate.CountMedianCoverage(g, minUnique);
                 double fraction = PeMate.UniformityFraction(g, minUnique, variation, median);
@@ -265,29 +307,76 @@ public static partial class SequenceAssembler
             }
 
             mainStorage = PeMate.FillUniqueEdgeStorage(g, minUnique, variation);
-            long cur = minUnique - options.UniqueLengthStep;
-            long lower = Math.Max(options.UniqueLengthLowerBound, options.UniqueLengthStep);
-            while (cur > lower)
+            if (hasMatePairs && !options.OldScaffoldingMode)
             {
-                extra.Add(PeMate.FillUniqueEdgeStorage(g, cur, variation));
-                cur -= options.UniqueLengthStep;
-            }
-
-            if (minUnique > lower) extra.Add(PeMate.FillUniqueEdgeStorage(g, lower, variation));
-            bool useGraphConnectivity = g.Vertices().Count <= options.GraphConnectivityMaxEdges;
-            foreach (var storage in new[] { mainStorage }.Concat(extra))
-            {
-                foreach (var (_, chosen) in mateLibs)
+                long cur = minUnique - options.UniqueLengthStep;
+                long lower = Math.Max(options.UniqueLengthLowerBound, options.UniqueLengthStep);
+                while (cur > lower)
                 {
-                    var condition = new PeMate.PairedLibConnectionCondition(g, chosen);
-                    var chooser = new PeMate.ExtensionChooser2015(g, condition, storage, options.RelativeWeightCutoff, useGraphConnectivity);
-                    mate.Add(new ScaffoldingExtender(g, map, chooser, null, chosen.IsMax, false, options.AvoidReverseComplementConnections, false));
+                    extra.Add(PeMate.FillUniqueEdgeStorage(g, cur, variation));
+                    cur -= options.UniqueLengthStep;
+                }
+
+                if (minUnique > lower) extra.Add(PeMate.FillUniqueEdgeStorage(g, lower, variation));
+                bool useGraphConnectivity = g.Vertices().Count <= options.GraphConnectivityMaxEdges;
+                foreach (var storage in new[] { mainStorage }.Concat(extra))
+                {
+                    foreach (var (_, chosen) in mateLibs)
+                    {
+                        var condition = new PeMate.PairedLibConnectionCondition(g, chosen);
+                        var chooser = new PeMate.ExtensionChooser2015(g, condition, storage, options.RelativeWeightCutoff, useGraphConnectivity);
+                        mate.Add(new ScaffoldingExtender(g, map, chooser, null, chosen.IsMax, false, options.AvoidReverseComplementConnections, false));
+                    }
                 }
             }
         }
 
+        // contig libraries (--trusted-contigs): FillLongReadsCoverageMaps, MakeLongReadsExtender (basic extenders, before the paired-end ones: GetPriority), FillPBUniqueEdgeStorages + MakePBScaffoldingExtenders (after the basic, scaffolding and loop extenders)
+        var longBasic = new List<LoopDetectingExtender>();
+        var longScaffolding = new List<LoopDetectingExtender>();
+        if (contigLibs.Count > 0)
+        {
+            var longMaps = new List<PeCoverMap>();
+            foreach (var lib in contigLibs)
+            {
+                var (_, lmap) = PeLong.BuildLibrary(g, lib);
+                longMaps.Add(lmap);
+                var lr = options.ContigsLongReads;
+                var tc = new PeLong.TrustedContigsChooser(g, lmap, lr.Filtering, lr.WeightPriority, lr.UniqueEdgePriority, lr.MinSignificantOverlap, options.MaxRepeatLength, options.UnevenDepth);
+                longBasic.Add(new PeLong.TrustedContigsExtender(g, map, tc, true, 10000));
+            }
+
+            // ScaffoldingUniqueEdgeAnalyzer(gp, 500, 0.5).FillUniqueEdgeStorage (not uneven depth); sm_old: "Will not use new long read scaffolding algorithm in this mode" (no PB storage, no scaffolder)
+            var pbStorage = options.OldScaffoldingMode ? null : PeMate.FillUniqueEdgeStorage(g, 500, 0.5);
+            if (pbStorage != null) pbStorages = new[] { pbStorage };
+            for (int ci = 0; pbStorage != null && ci < contigLibs.Count; ci++)
+            {
+                var condition = new PeLong.LongReadsLibConnectionCondition(2, longMaps[ci]);
+                var chooser = new PeMate.ExtensionChooser2015(g, condition, pbStorage, options.RelativeWeightCutoff, true);
+                var joiners = new List<SpadesGapAnalyzers.IGapAnalyzer>();
+                if (options.UseLocalAlignmentGapJoiner)
+                    joiners.Add(new SpadesGapAnalyzers.LaGapAnalyzer(g, options.MinOverlapLength, options.FlankMultiplicationCoefficient, options.FlankAdditionCoefficient));
+                joiners.Add(new SpadesGapAnalyzers.HammingGapAnalyzer(g, options.MinGapScore, options.ShortOverlap, (int)options.BasicOverlapCoefficient * datasetReadLength));
+                var gap = new SpadesGapAnalyzers.CompositeGapAnalyzer(joiners, (int)XMath.Round(options.MaxCanOverlap * 1000.0),
+                    (int)XMath.Round(-options.VarianceCoefficient * 1000.0), options.ArtificialGap);
+                longScaffolding.Add(new ScaffoldingExtender(g, map, chooser, gap, 10000, false, options.AvoidReverseComplementConnections));
+            }
+        }
+
+        // PathExtendLauncher::ConstructExtenders: the coordinated coverage extender of library 0 is appended last
+        var coordinated = new List<LoopDetectingExtender>();
+        if (options.UseCoordinatedCoverage && libs.Count > 0 && libs[0].Clustered.LibraryIndex == 0)
+        {
+            var lib0 = libs[0].Clustered;
+            var provider = new GlobalIdealProvider(lib0, 0.0, g);
+            var wcc = new PathCoverWeightCounter(lib0, provider, options.NormalizeWeight, options.SingleThreshold);
+            var joint = new JointChooser(new IdealBasedChooser(g, wcc, options.WeightThreshold, options.PriorityCoefficient),
+                new CoordinatedCoverageChooser(g, provider, options.CoordinatedCoverageMaxEdgeLength, options.CoordinatedCoverageDelta, options.CoordinatedCoverageMinPathLength));
+            coordinated.Add(new SimpleExtender(g, map, joint, false, long.MaxValue, options.WeightThreshold));
+        }
+
         var used = new PeMate.UsedUniqueStorage(mainStorage, g);
-        var all = basic.Concat(scaff).Concat(loops).Concat(mate).ToList();
+        var all = longBasic.Concat(basic).Concat(scaff).Concat(loops).Concat(longScaffolding).Concat(mate).Concat(coordinated).ToList();
         foreach (var ex in all) ex.Used = used;
         var composite = new CompositeExtender(map, all, used);
         var paths = new PeContainer();
@@ -303,8 +392,10 @@ public static partial class SequenceAssembler
         }
 
         FinalizePaths(paths, map);
-        var closers = new List<IPathGapCloser> { new DijkstraGapCloser(g, options.MaxPolisherGap ?? maxIs) };
-        foreach (var (raw, _) in mateLibs) closers.Add(new PeMate.MatePairGapCloser(g, options.MaxPolisherGap ?? maxIs, raw, mainStorage));
+        // PathExtendParamsContainer: max_polisher_gap = FindMaxISRightQuantile(dataset); with a long-read or contig library (HasLongReads) at least 10000
+        long polisherGap = options.MaxPolisherGap ?? (contigLibs.Count > 0 ? Math.Max(maxIs, 10000) : maxIs);
+        var closers = new List<IPathGapCloser> { new DijkstraGapCloser(g, polisherGap) };
+        foreach (var (raw, _) in mateLibs) closers.Add(new PeMate.MatePairGapCloser(g, polisherGap, raw, mainStorage));
         var contigPaths = PolishPaths(g, paths, closers);
         contigPaths.SortByLength();
         var polishedMap = new PeCoverMap();
@@ -330,8 +421,8 @@ public static partial class SequenceAssembler
         }
 
         if (defaultFiltration != null) CleanPaths(g, contigPaths, defaultFiltration, datasetReadLength);
-        var storages = hasMatePairs
-            ? new[] { mainStorage }.Concat(extra).Select(st => new SpadesUniqueEdgeStorage(st.MinLength, st.Edges.ToList())).ToList()
+        var storages = needsUniqueStorage
+            ? new[] { mainStorage }.Concat(pbStorages).Concat(extra).Select(st => new SpadesUniqueEdgeStorage(st.MinLength, st.Edges.ToList())).ToList()
             : new List<SpadesUniqueEdgeStorage>();
         if (contigPaths.Count == 0)
         {
@@ -383,20 +474,18 @@ public static partial class SequenceAssembler
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,
         SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null, SpadesDistanceEstimationOptions? distanceOptions = null,
         SpadesPathExtendOptions? pathExtendOptions = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
-        bool disableRepeatResolution = false)
+        bool disableRepeatResolution = false, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
     {
         ArgumentNullException.ThrowIfNull(libraries);
-        if (mode == SpadesAssemblyMode.SingleCell && libraries.Any(l => l.Type == SpadesLibraryType.HighQualityMatePairs))
-            throw new NotSupportedException("--sc selects scaffolding_mode old (mda_mode.info), under which spades-core scaffolds hq-mate-pair libraries with the old scaffolder (sm_old); only paired-end libraries are ported for --sc (real spades 3.15.5: contigs and scaffolds differ from scaffolding_mode old_pe_2015 on 22 of 22 mate-pair rows, none of 33 paired-end rows).");
         if (disableRepeatResolution)
         {
-            var info = AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff);
+            var info = AssembleDeBruijnSpadesPairInfo(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff, contigLibraries);
             var contigs = info.Edges.Where(e => e.Id <= e.Conjugate)
                 .Select(e => new SpadesPathExtendPath(new[] { e.Id }, new[] { 0 }, e.Sequence, e.Coverage)).ToList();
             return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(info, Array.Empty<SpadesLibraryDistances>()), Array.Empty<SpadesPathExtendPath>(), contigs);
         }
 
-        return ExtendSpadesPaths(AssembleDeBruijnSpadesDistances(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, distanceOptions, mode, coverageCutoff),
+        return ExtendSpadesPaths(AssembleDeBruijnSpadesDistances(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, distanceOptions, mode, coverageCutoff, contigLibraries),
             pathExtendOptions ?? SpadesPathExtendOptions.ForMode(mode));
     }
 }

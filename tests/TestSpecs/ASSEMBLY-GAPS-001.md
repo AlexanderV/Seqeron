@@ -167,3 +167,7 @@ Evidence: see each unit's Evidence file (R4-WP2 addendum).
 
 ## R4-WP3 addendum (F493)
 MCP Chromosome `AssemblyR4Wp3ToolsTests.AgpComponentTypeOf_Binding` (lengths 10, 99, 100, 101).
+
+## R17-WP5 tests (2026-12-21): real seqtk gap / comp (F1361)
+
+`GenomeAssemblyAnalyzer_RealSeqtk_Tests.FindGaps_EqualsRealSeqtkGap_AtMinLengths1To10` (150 inputs x 5 minimum lengths, 1,809 rows) and `CalculateStatistics_GcContentAndGapTotals_EqualRealSeqtkCompAndGap`; corpus `seqtk_real_oracle.jsonl.gz`, oracle `tools/review/oracles/B10/seqtk_real_oracle.py`. Evidence: `docs/Evidence/ASSEMBLY-GAPS-001-Evidence.md` (R17-WP5 addendum).

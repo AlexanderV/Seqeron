@@ -4,6 +4,7 @@
 - **Canonical method(s):** `SequenceComplexity.CalculateKmerEntropy(DnaSequence, int k = 2)`; delegate `CalculateKmerEntropy(string, int k = 2)`; private core `CalculateKmerEntropyCore(string, int)`
 - **Stage A verdict:** PASS-WITH-NOTES (2026-09: citation corrected — the formula is Shannon k-mer entropy, not Li 2025 longdust)
 - **Stage B verdict:** PASS (2026-09: no numeric defect; dedup only)
+- **Revision 2026-12-22:** folding is ASCII-only since F66/F67 (`SequenceCase.ToUpperAscii`; non-ASCII letters are not folded); `ToUpperInvariant` quoted below is the code as reviewed.
 
 ## Review campaign 2026-09 revision (B04) — supersedes the 2026-06 notes below where they conflict
 

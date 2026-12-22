@@ -10,7 +10,7 @@ public class CompareSeedRegionsTests
         AnnotationTools.CreateMiRna(name, seq).MiRna;
 
     // Seeds: A = GAGGUAG, C = GAGGUCG (differ at one position).
-    private static MiRnaDto MirA() => Make("a", "UGAGGUAGUAGGUUGUAUAGUU");
+    private static MiRnaDto MirA() => Make("a", MiRnaTestSequences.Let7a);
     private static MiRnaDto MirC() => Make("c", "UGAGGUCGUAGGUUGUAUAGUU");
 
     [Test]

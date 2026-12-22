@@ -10,7 +10,7 @@
 
 ## 1. Overview
 
-The Newick format is a compact text representation for phylogenetic trees. In this repository it appears as both a serializer (`ToNewick`) and a parser (`ParseNewick`) for the `PhyloNode` tree type. The implementation supports the core parenthesized tree grammar, internal names when they are valid unquoted labels, optional branch lengths, optional root branch lengths during parsing, and invariant-culture numeric formatting. It is simplified relative to the full ecosystem of Newick dialects because it only handles binary trees and omits quoted labels and comments.
+The Newick format is a compact text representation for phylogenetic trees. In this repository it appears as both a serializer (`ToNewick`) and a parser (`ParseNewick`) for the `PhyloNode` tree type. The implementation supports the core parenthesized tree grammar, internal names when they are valid unquoted labels, optional branch lengths, optional root branch lengths during parsing, and invariant-culture numeric formatting. It is simplified relative to the full ecosystem of Newick dialects because it omits comments. `ParseNewick` accepts blanks/tabs/CR/LF between all tokens (multi-line trees; PHYLIP Newick spec) and single-quoted labels (`''` = literal quote); unquoted labels end at whitespace and underscores are kept.
 
 ## 2. Scientific / Formal Basis
 
@@ -63,7 +63,7 @@ Serializer and parser both rely on the same core constructs: parentheses for int
 
 ### 3.3 Preconditions and Validation
 
-The parser trims the input string and strips a trailing semicolon if present. It then performs recursive descent over parentheses, commas, labels, and branch lengths. Only binary branch sets are supported by the current tree model because `PhyloNode` exposes only `Left` and `Right` children. Serializer-side internal-node label emission is restricted to valid unquoted labels; internal labels containing spaces or Newick metacharacters are omitted rather than quoted. `ParseNewick(...)` itself is more permissive and reads labels as raw runs up to the next structural delimiter rather than enforcing Olsen-style unquoted-label restrictions.
+The parser trims the input string and strips a trailing semicolon if present. It then performs recursive descent over parentheses, commas, labels, and branch lengths. Only binary branch sets are supported by the current tree model because `PhyloNode` exposes only `Left` and `Right` children. Serializer-side internal-node label emission is restricted to valid unquoted labels; internal labels containing spaces or Newick metacharacters are omitted rather than quoted. `ParseNewick(...)` itself is more permissive: since B13 F52 (2026-12-21) it accepts whitespace (space, tab, CR, LF) between all tokens, so multi-line trees such as TargetScan `Tree.generic.txt` parse raw (PHYLIP Newick spec; Biopython 1.88 oracle); unquoted labels end at whitespace or the next structural delimiter, and single-quoted labels (`'...'`, `''` = a quote, inner blanks kept) are read as one label. It does not enforce Olsen-style unquoted-label restrictions beyond that.
 
 ## 4. Algorithm
 
@@ -113,11 +113,11 @@ The current serializer always emits binary trees because the `PhyloNode` type co
 **Intentionally simplified:**
 
 - Only binary trees are supported; **consequence:** multifurcating `BranchSet` forms from the broader Newick grammar are out of scope for this parser and serializer.
-- Labels are never quoted; **consequence:** internal labels requiring quoting are omitted on serialization, while parsing remains permissive and does not enforce the same unquoted-label restrictions.
+- Labels are never quoted; **consequence:** internal labels requiring quoting are omitted on serialization, while parsing is permissive (whitespace between tokens and single-quoted labels are accepted, F52) and does not enforce the same unquoted-label restrictions.
 
 **Not implemented:**
 
-- Square-bracket comments and underscore-to-blank translation; **users should rely on:** no current alternative in this class.
+- Square-bracket comments and underscore-to-blank translation (the parser keeps underscores, as Biopython 1.88 does); **users should rely on:** no current alternative in this class.
 
 ## 6. Edge Cases and Limitations
 
@@ -127,12 +127,14 @@ The current serializer always emits binary trees because the `PhyloNode` type co
 |------|-------------------|-----------|
 | `ToNewick(null)` | Returns an empty string | Explicit null branch in the serializer |
 | Empty or whitespace-only parse input | Throws `ArgumentException` | Parser rejects missing tree text |
+| Whitespace (space, tab, CR, LF) between tokens, e.g. `"(A:1, (B:2,C:3):1);"` | Accepted; equals the compact form (F52) | PHYLIP Newick spec; Biopython 1.88 reads 3 leaves |
+| Single-quoted label `'a b'`, `''` inside | Accepted; inner blanks kept, `''` = one quote (F52) | Olsen quoted_label grammar |
 | Root branch length after the subtree | Parsed into `root.BranchLength` | Dedicated post-root `:` handling in `ParseNewick` |
 | Scientific notation in branch lengths | Accepted | `ParseNumber` allows `e`, `E`, `+`, and `-` |
 
 ### 6.2 Limitations
 
-This implementation omits several Newick dialect features: multifurcations, quoted labels, comments, and underscore-to-blank conversion. It is also asymmetric about labels: internal names are filtered to a conservative unquoted subset during serialization, while parsing accepts permissive raw label tokens up to the next delimiter. It is appropriate for the binary trees produced by the repository's UPGMA and Neighbor-Joining builders, but not for general-purpose Newick interoperability across all tools.
+This implementation omits several Newick dialect features: multifurcations, comments, and underscore-to-blank conversion (the parser reads single-quoted labels and whitespace between tokens since F52; the serializer never quotes). It is also asymmetric about labels: internal names are filtered to a conservative unquoted subset during serialization, while parsing accepts permissive raw label tokens up to the next delimiter. It is appropriate for the binary trees produced by the repository's UPGMA and Neighbor-Joining builders, but not for general-purpose Newick interoperability across all tools.
 
 ## 7. Examples and Related Material
 

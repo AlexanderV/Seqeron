@@ -13,7 +13,7 @@ public class GroupBySeedFamilyTests
     private static List<MiRnaDto> MiRnas() =>
         new()
         {
-            Make("let-7a", "UGAGGUAGUAGGUUGUAUAGUU"),  // seed GAGGUAG
+            Make("let-7a", MiRnaTestSequences.Let7a),  // seed GAGGUAG
             Make("let-7c", "UGAGGUAGUAGGUUGUGUGGUU"),  // seed GAGGUAG (same family)
             Make("other",  "UGAGGUCGUAGGUUGUAUAGUU"),  // seed GAGGUCG (different)
         };

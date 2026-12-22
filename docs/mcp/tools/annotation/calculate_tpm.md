@@ -24,7 +24,7 @@ When all counts are zero the denominator is undefined, so every TPM and FPKM is 
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L112](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L112)
+- Source: [TranscriptomeAnalyzer.cs#L107](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L107)
 
 ## Input Schema
 

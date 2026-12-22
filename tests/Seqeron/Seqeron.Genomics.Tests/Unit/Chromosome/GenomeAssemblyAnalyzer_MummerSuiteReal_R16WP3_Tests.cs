@@ -15,7 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
 {
-    private static List<(string Id, string Sequence)> Recs(JsonElement e) => e.EnumerateArray().Select(r => (r[0].GetString()!, r[1].GetString()!)).ToList();
+    internal static List<(string Id, string Sequence)> Recs(JsonElement e) => e.EnumerateArray().Select(r => (r[0].GetString()!, r[1].GetString()!)).ToList();
 
     private static NucmerOptions Opts(JsonElement o)
     {
@@ -41,13 +41,11 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
         };
     }
 
-    private static List<NucmerAlignment> FromDelta(DeltaFile d) => d.Records.SelectMany(r => r.Alignments.Select(a => new NucmerAlignment(
-        r.Reference, r.Query, (int)r.ReferenceLength, (int)r.QueryLength, (int)a.ReferenceStart, (int)a.ReferenceEnd, (int)a.QueryStart, (int)a.QueryEnd,
-        (int)a.Errors, (int)a.SimilarityErrors, (int)a.NonAlphas, a.Delta.Select(x => (int)x).ToArray()))).ToList();
+    internal static List<NucmerAlignment> FromDelta(DeltaFile d) => DeltaAlignments(d).ToList();
 
-    private static string Strs(JsonElement e) => e.GetString()!;
+    internal static string Strs(JsonElement e) => e.GetString()!;
 
-    private static void Report(List<string> fails, string what)
+    internal static void Report(List<string> fails, string what)
     {
         Assert.That(fails, Is.Empty, what + ": " + fails.Count + " mismatches, first: " + string.Join("\n---\n", fails.Take(3)));
     }
@@ -113,9 +111,17 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
     [Test]
     public void ShowCoordsOptionMatrix_MatchesRealBinary()
     {
+        var (texts, withRows) = ReplayShowCoords("mummer_suite_tools_real_oracle.jsonl");
+        Assert.That(texts, Is.GreaterThan(800));
+        Assert.That(withRows, Is.GreaterThan(500));
+    }
+
+    /// <summary>Replays the show-coords runs of a corpus (F1670: also the promer corpus); returns the number of runs and of runs with rows.</summary>
+    internal static (int Texts, int WithRows) ReplayShowCoords(string corpus)
+    {
         var fails = new List<string>();
         int texts = 0, withRows = 0;
-        foreach (var (c, i) in OracleData.ReadRows("mummer_suite_tools_real_oracle.jsonl").Select((c, i) => (c, i)))
+        foreach (var (c, i) in OracleData.ReadRows(corpus).Select((c, i) => (c, i)))
         {
             var delta = ParseDeltaFile(Strs(c.GetProperty("delta")));
             foreach (var run in c.GetProperty("coords").EnumerateArray())
@@ -133,8 +139,7 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
         }
 
         Report(fails, "show-coords");
-        Assert.That(texts, Is.GreaterThan(800));
-        Assert.That(withRows, Is.GreaterThan(500));
+        return (texts, withRows);
     }
 
     private static ShowSnpsOptions SnpArgs(IReadOnlyList<string> args)
@@ -163,17 +168,26 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
     [Test]
     public void ShowSnpsOptionMatrix_MatchesRealBinary()
     {
+        var (texts, records) = ReplayShowSnps("mummer_suite_tools_real_oracle.jsonl");
+        Assert.That(texts, Is.GreaterThan(600));
+        Assert.That(records, Is.GreaterThan(3000));
+    }
+
+    /// <summary>Replays the show-snps runs of a corpus (F1670: also the promer corpus); returns the number of runs and of SNP records.</summary>
+    internal static (int Texts, int Records) ReplayShowSnps(string corpus)
+    {
         var fails = new List<string>();
         int texts = 0, records = 0;
-        foreach (var (c, i) in OracleData.ReadRows("mummer_suite_tools_real_oracle.jsonl").Select((c, i) => (c, i)))
+        foreach (var (c, i) in OracleData.ReadRows(corpus).Select((c, i) => (c, i)))
         {
             var refs = Recs(c.GetProperty("refs"));
             var qrys = Recs(c.GetProperty("qrys"));
-            var alns = FromDelta(ParseDeltaFile(Strs(c.GetProperty("delta"))));
+            var parsed = ParseDeltaFile(Strs(c.GetProperty("delta")));
+            var alns = FromDelta(parsed);
             foreach (var run in c.GetProperty("snps").EnumerateArray())
             {
                 var args = run.GetProperty("args").EnumerateArray().Select(Strs).ToList();
-                var o = SnpArgs(args);
+                var o = SnpArgs(args) with { Promer = parsed.IsPromer };
                 var snps = ShowSnps(alns, refs, qrys, o);
                 string got = FormatShowSnps(snps, o, "reference.fa", "query.fa");
                 texts++;
@@ -184,8 +198,7 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
         }
 
         Report(fails, "show-snps");
-        Assert.That(texts, Is.GreaterThan(600));
-        Assert.That(records, Is.GreaterThan(3000));
+        return (texts, records);
     }
 
     private static DeltaFilterOptions FilterArgs(IReadOnlyList<string> args)
@@ -238,9 +251,17 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
     [Test]
     public void ShowAlignsOptionMatrix_MatchesRealBinary()
     {
+        var (texts, ok) = ReplayShowAligns("mummer_suite_tools_real_oracle.jsonl");
+        Assert.That(texts, Is.GreaterThan(150));
+        Assert.That(ok, Is.GreaterThan(100));
+    }
+
+    /// <summary>Replays the show-aligns runs of a corpus (F1670: also the promer corpus); returns the number of runs and of runs that printed alignments.</summary>
+    internal static (int Texts, int Ok) ReplayShowAligns(string corpus)
+    {
         var fails = new List<string>();
         int texts = 0, ok = 0;
-        foreach (var (c, i) in OracleData.ReadRows("mummer_suite_tools_real_oracle.jsonl").Select((c, i) => (c, i)))
+        foreach (var (c, i) in OracleData.ReadRows(corpus).Select((c, i) => (c, i)))
         {
             var refs = Recs(c.GetProperty("refs"));
             var qrys = Recs(c.GetProperty("qrys"));
@@ -278,8 +299,7 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
         }
 
         Report(fails, "show-aligns");
-        Assert.That(texts, Is.GreaterThan(150));
-        Assert.That(ok, Is.GreaterThan(100));
+        return (texts, ok);
     }
 
     private static string DiffText(IEnumerable<DnadiffFeature> features) => string.Concat(features.Select(f => f.Type switch

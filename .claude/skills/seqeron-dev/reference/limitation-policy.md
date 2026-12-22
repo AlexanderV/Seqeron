@@ -78,7 +78,7 @@ The authoritative, current list is [`LIMITATIONS.md`](../../../../docs/Validatio
 (mirrored by `LimitationCatalog`, `LimitationPolicy.cs:177-319`). As of last review they group as:
 
 - **MinimumMode `Permissive`** — non-ideal output, blocked in Strict **and** Moderate:
-  `PARSE-FASTQ-001`, `CHROM-CENT-001`, `DISORDER-REGION-001`, `MIRNA-TARGET-001`, `MIRNA-CLEAVAGE-001`.
+  `PARSE-FASTQ-001`, `CHROM-CENT-001`, `DISORDER-REGION-001`, `MIRNA-TARGET-001`.
 - **MinimumMode `Moderate`** — correct-but-incomplete / narrower-contract, blocked only in Strict:
   `ONCO-MHC-001`, `ONCO-IMMUNE-001`, `META-BIN-001`, `PROBE-DESIGN-001`.
 

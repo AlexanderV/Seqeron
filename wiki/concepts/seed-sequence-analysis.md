@@ -6,12 +6,14 @@ mcp_tools:
   - compare_seed_regions
   - group_by_seed_family
   - mirna_seed_sequence
+  - find_similar_mirnas
+  - generate_seed_variants
 sources:
   - docs/Evidence/MIRNA-SEED-001-Evidence.md
   - docs/algorithms/MiRNA/Seed_Sequence_Analysis.md
-source_commit: 989c8a14c92271602bfd8ee10f709009b73178b3
+source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
 created: 2026-07-09
-updated: 2026-07-09
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -66,7 +68,7 @@ seed to a target and assigning a site class is deliberately **out of scope** and
 
 ## 2. The `MiRna` record — `CreateMiRna`
 
-`CreateMiRna(name, sequence)` normalises the sequence (`ToUpperInvariant()` then `T→U`), extracts the
+`CreateMiRna(name, sequence)` normalises the sequence (ASCII-only `SequenceCase.ToUpperRna`: upper-case, `T→U`; non-ASCII letters such as U+017F no longer fold to `S`, B13 round 5 WP2), extracts the
 seed from the **normalised** sequence, and stores `Name`, `Sequence`, `SeedSequence`, and fixed
 `SeedStart = 1` / `SeedEnd = 7`. `O(n)` (dominated by normalisation).
 
@@ -87,6 +89,18 @@ positions, `Mismatches` = count of unequal positions **plus any seed-length diff
 - **Empty seed short-circuit:** if either stored seed is empty, the result is zeroed
   (`Matches = 0`, `Mismatches = 0`, `IsSameFamily = false`) rather than a partial comparison.
 
+## 4. Review changes (B13 F1-F4, F43, F45)
+
+- **Seedless entries are excluded.** `FindSimilarMiRnas` counts mismatches by `CompareSeedRegions`
+  (Hamming plus length difference) and skips empty seeds (before, `let7a` matched a 3-nt miRNA with 0
+  mismatches). `GroupBySeedFamily` no longer groups seedless miRNAs into family `""`.
+- **Normalised comparison.** Seed comparison and grouping upper-case and convert T to U (TargetScan
+  `targetscan_70.pl` does the same), so DNA lower-case `gaggtag` equals `GAGGUAG`. Null arguments throw
+  `ArgumentNullException`.
+- **`GenerateSeedVariants(seed)`** yields the 1 + 3 x 7 = 22 distinct single-substitution seeds of a 7-nt
+  seed. The `includeWobble` overload and the MCP parameter were removed: no source defines wobble
+  variants of a seed (Bartel 2009 G:U tolerance is a pairing rule).
+
 ## Invariants and edge cases
 
 - **INV:** `GetSeedSequence` returns `""` or a 7-char uppercase seed (`Substring(1,7)`).
@@ -94,7 +108,7 @@ positions, `Mismatches` = count of unequal positions **plus any seed-length diff
   from the normalised sequence); `SeedStart = 1`, `SeedEnd = 7`.
 - **INV:** `IsSameFamily` ⟺ the two stored seed strings are exactly equal.
 - **INV:** for two present canonical seeds, `Matches + Mismatches = 7`.
-- `GetSeedSequence` uppercases only (T survives); `CreateMiRna` normalises `T→U`. Length `< 8` → `""`.
+- `GetSeedSequence` uppercases only (ASCII `SequenceCase.ToUpperAscii`, T survives); `CreateMiRna` normalises `T→U`. Length `< 8` → `""`.
 
 ## Scope and limitations
 

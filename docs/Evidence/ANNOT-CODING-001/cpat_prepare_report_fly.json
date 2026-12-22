@@ -1,0 +1,46 @@
+{
+ "cds_records": 30802,
+ "format": "ensembl",
+ "held_out_mod": 5,
+ "input_sha256": {
+  "Drosophila_melanogaster.BDGP6.54.cdna.all.fa.gz": "9ddb50ca3eb4f8612b4402b7328ab3655ebf68164abb4604d6d00f3e127106d4",
+  "Drosophila_melanogaster.BDGP6.54.cds.all.fa.gz": "112c99442c2ad59c6f012ea803cd6c51dbb96eba491e8d33d810873381fb6112",
+  "Drosophila_melanogaster.BDGP6.54.ncrna.fa.gz": "fba86306f30a1b544fb1976a39d7a0b6cdba0357a47677370db511d26e9c6d8d"
+ },
+ "lnc_bad_chars": 0,
+ "lnc_filtered_biotype_or_length": 1522,
+ "lnc_records": 4536,
+ "organism": "fly",
+ "outputs": {
+  "test_coding_mrna": {
+   "bytes": 6019814,
+   "records": 2753,
+   "sha256": "56e64d61ae5d3c33d4d71bd14130364244d5ac80cc1a7b0df12a89e5395aaf60"
+  },
+  "test_noncoding": {
+   "bytes": 471340,
+   "records": 489,
+   "sha256": "6b2165a3ca57cd53580083ad2af98ccf4d5344ea65be51106a8aedd7cb4bd5c2"
+  },
+  "train_coding_cds": {
+   "bytes": 3307419,
+   "records": 2022,
+   "sha256": "2e30b3382ec3d54b597196f8707291b0346f9899d44855c7888f994f798131e7"
+  },
+  "train_coding_mrna": {
+   "bytes": 4423389,
+   "records": 2022,
+   "sha256": "07d38d89838d336306870ef2658522911076a89af65b92fe52d424f4151eb8af"
+  },
+  "train_noncoding": {
+   "bytes": 2124504,
+   "records": 2022,
+   "sha256": "00c613ff4fbb9def4c12f2f7ceedeb6d9172be3bb1cd2f8f65b12d49b3844377"
+  }
+ },
+ "pc_complete_cds": 30084,
+ "pc_records": 31168,
+ "salt": "seqeron-cpat-fly-v1:",
+ "train_coding_before_subsample": 11131,
+ "train_noncoding_before_subsample": 2022
+}

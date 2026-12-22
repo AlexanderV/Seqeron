@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.FindTargetSites",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L157",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L240",
   "description": "Find miRNA target sites in an mRNA (8mer / 7mer-m8 / 7mer-A1 / 6mer / offset-6mer per Bartel 2009 and TargetScan).",
   "inputSchema": {
     "type": "object",

@@ -87,7 +87,7 @@ public static partial class SequenceComplexity
         ArgumentOutOfRangeException.ThrowIfLessThan(alphabetSize, 1);
         if (string.IsNullOrEmpty(sequence)) return 0;
 
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         ValidateLcAlphabetSize(seq, alphabetSize);
         return CalculateLinguisticComplexityCore(seq, maxWordLength, alphabetSize);
     }
@@ -121,7 +121,7 @@ public static partial class SequenceComplexity
     public static double CalculateLinguisticComplexity(string sequence, int maxWordLength = 10)
     {
         if (string.IsNullOrEmpty(sequence)) return 0;
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         return CalculateLinguisticComplexityCore(seq, maxWordLength, LcAlphabetSize(seq));
     }
 
@@ -214,7 +214,7 @@ public static partial class SequenceComplexity
     public static double CalculateShannonEntropy(string sequence)
     {
         if (string.IsNullOrEmpty(sequence)) return 0;
-        return CalculateShannonEntropyCore(sequence.ToUpperInvariant());
+        return CalculateShannonEntropyCore(SequenceCase.ToUpperAscii(sequence));
     }
 
     private static double CalculateShannonEntropyCore(string seq)
@@ -242,11 +242,14 @@ public static partial class SequenceComplexity
     /// Shannon entropy H = −Σ p_i·log₂(p_i), p_i = n_i / Σ n, of a frequency table (Shannon 1948), in bits.
     /// Zero counts contribute nothing (0·log 0 := 0); an empty or all-zero table has entropy 0.
     /// Delegates to the canonical <see cref="StatisticsHelper.ShannonIndex"/> (natural log) and converts
-    /// to bits by dividing by ln 2 — the same computation as <c>scipy.stats.entropy(counts, base=2)</c>
-    /// (shared with <c>SequenceStatistics.CalculateShannonEntropy</c>). <c>ShannonIndex</c> rejects a zero
-    /// total, so the empty-sum convention (entropy 0) is handled here.
+    /// to bits by dividing by ln 2 — the same computation as <c>scipy.stats.entropy(counts, base=2)</c>.
+    /// <c>ShannonIndex</c> rejects a zero total, so the empty-sum convention (entropy 0) is handled here.
+    /// This is the ONE host of the nats → bits entropy conversion in the Analysis assembly (B04-R4):
+    /// <c>SequenceStatistics.CalculateShannonEntropy</c> and <c>KmerAnalyzer.AnalyzeKmers</c> call it, and
+    /// for any table with a positive total the result is bit-identical to
+    /// <c>StatisticsHelper.ShannonIndex(counts) / Math.Log(2.0)</c> (same operation, same order).
     /// </summary>
-    private static double ShannonEntropyBits(IReadOnlyList<int> counts)
+    internal static double ShannonEntropyBits(IReadOnlyList<int> counts)
     {
         long total = 0;
         foreach (int count in counts)
@@ -301,7 +304,7 @@ public static partial class SequenceComplexity
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(k, 1);
         if (string.IsNullOrEmpty(sequence)) return 0;
-        return CalculateKmerEntropyCore(sequence.ToUpperInvariant(), k);
+        return CalculateKmerEntropyCore(SequenceCase.ToUpperAscii(sequence), k);
     }
 
     private static double CalculateKmerEntropyCore(string seq, int k)
@@ -353,7 +356,7 @@ public static partial class SequenceComplexity
     {
         ValidateKmerEntropyOptions(k, correction);
         if (string.IsNullOrEmpty(sequence)) return 0;
-        return CalculateKmerEntropyCore(sequence.ToUpperInvariant(), k, correction, normalize);
+        return CalculateKmerEntropyCore(SequenceCase.ToUpperAscii(sequence), k, correction, normalize);
     }
 
     /// <summary>
@@ -476,7 +479,7 @@ public static partial class SequenceComplexity
         ArgumentNullException.ThrowIfNull(sequence);
         ValidateWindowedParameters(windowSize, stepSize, lcMaxWordLength);
 
-        return CalculateWindowedComplexityCore(sequence.ToUpperInvariant(), windowSize, stepSize, lcMaxWordLength);
+        return CalculateWindowedComplexityCore(SequenceCase.ToUpperAscii(sequence), windowSize, stepSize, lcMaxWordLength);
     }
 
     private static void ValidateWindowedParameters(int windowSize, int stepSize, int lcMaxWordLength)
@@ -608,7 +611,7 @@ public static partial class SequenceComplexity
         ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
         ValidateEntropyThreshold(entropyThreshold);
 
-        return FindLowComplexityRegionsCore(sequence.ToUpperInvariant(), windowSize, entropyThreshold);
+        return FindLowComplexityRegionsCore(SequenceCase.ToUpperAscii(sequence), windowSize, entropyThreshold);
     }
 
     private static void ValidateEntropyThreshold(double entropyThreshold)
@@ -865,7 +868,7 @@ public static partial class SequenceComplexity
     {
         ValidateDustWordSize(wordSize);
         if (string.IsNullOrEmpty(sequence)) return 0;
-        return CalculateDustScoreCore(sequence.ToUpperInvariant(), wordSize);
+        return CalculateDustScoreCore(SequenceCase.ToUpperAscii(sequence), wordSize);
     }
 
     private static double CalculateDustScoreCore(string seq, int wordSize)
@@ -986,7 +989,7 @@ public static partial class SequenceComplexity
         DustEngine engine = DustEngine.Sdust)
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
         return ApplySdustMask(upper, FindDustIntervals(upper, windowSize, threshold, linker, engine), maskChar, softMask);
     }
 
@@ -1050,7 +1053,7 @@ public static partial class SequenceComplexity
             case DustEngine.Sdust:
                 return FindSdustIntervals(seq, windowSize, threshold, linker);
             case DustEngine.Dustmasker:
-                string upper = seq.ToUpperInvariant();
+                string upper = SequenceCase.ToUpperAscii(seq);
                 int level = ValidateDustmaskerParameters(upper, windowSize, threshold);
                 return FindDustmaskerIntervals(upper, windowSize, level, linker);
             default:
@@ -1082,7 +1085,7 @@ public static partial class SequenceComplexity
         {
             if (softMask)
             {
-                for (int i = start; i < end; i++) masked[i] = char.ToLowerInvariant(masked[i]);
+                for (int i = start; i < end; i++) masked[i] = SequenceCase.ToLowerAscii(masked[i]);
             }
             else
             {
@@ -1754,7 +1757,7 @@ public static partial class SequenceComplexity
     public static int CalculateLempelZivComplexity(DnaSequence sequence)
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        return CalculateLempelZivComplexityCore(sequence.Sequence.ToUpperInvariant());
+        return CalculateLempelZivComplexityCore(SequenceCase.ToUpperAscii(sequence.Sequence));
     }
 
     /// <summary>
@@ -1764,7 +1767,7 @@ public static partial class SequenceComplexity
     public static int CalculateLempelZivComplexity(string sequence)
     {
         if (string.IsNullOrEmpty(sequence)) return 0;
-        return CalculateLempelZivComplexityCore(sequence.ToUpperInvariant());
+        return CalculateLempelZivComplexityCore(SequenceCase.ToUpperAscii(sequence));
     }
 
     /// <summary>
@@ -1782,7 +1785,7 @@ public static partial class SequenceComplexity
     public static double CalculateNormalizedLempelZivComplexity(DnaSequence sequence)
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        return CalculateNormalizedLempelZivComplexityCore(sequence.Sequence.ToUpperInvariant());
+        return CalculateNormalizedLempelZivComplexityCore(SequenceCase.ToUpperAscii(sequence.Sequence));
     }
 
     /// <summary>
@@ -1791,7 +1794,7 @@ public static partial class SequenceComplexity
     public static double CalculateNormalizedLempelZivComplexity(string sequence)
     {
         if (string.IsNullOrEmpty(sequence)) return 0;
-        return CalculateNormalizedLempelZivComplexityCore(sequence.ToUpperInvariant());
+        return CalculateNormalizedLempelZivComplexityCore(SequenceCase.ToUpperAscii(sequence));
     }
 
     /// <summary>

@@ -1,0 +1,17 @@
+# probe built from the head 8bde65a841978b53417b90f01d04ac7831db9027
+# load average before the job 0.94 1.16 1.08
+# command strand --text dna_100m.txt --reps 7
+# host cores 4; runtime 10.0.14; server GC False; load 0.94
+# index of 100000000 symbols built in 14.2 s; RssAnon 1029 MB
+R	M14-1e8	count 20-mers forward only queries/s (1 thread)	296097	q/s	[2.7379E+05..4.3095E+05] reps 7
+R	M14-1e8	count 20-mers both strands (pattern + revcomp) queries/s	148241	q/s	[1.4176E+05..2.1106E+05]
+R	M14-1e8	(a) both / forward, count	1.9974	ratio	registered number: between 1.8 and 2.2
+R	M14-1e8	null forward'/forward	1.00072	ratio	
+R	M14-1e8	locate 8-mers forward only patterns/s	538343	q/s	[5.3522E+05..8.5274E+05]
+R	M14-1e8	locate 8-mers both strands patterns/s	268903	q/s	
+R	M14-1e8	(b) both / forward, locate	2.002	ratio	registered number: <= 2.2
+R	M14-1e8	answers: forward / both (checksums)	100007 / 100023	-	locate 6400000 / 12800000
+R	M14-1e8	(d) reverse complement of a 32-letter pattern by a table	24.8453	ns	[23.767..27.925] 2x10^6 per repeat, guard 861000000
+# exit code 0
+# load average after the job 0.97 1.14 1.08
+# done

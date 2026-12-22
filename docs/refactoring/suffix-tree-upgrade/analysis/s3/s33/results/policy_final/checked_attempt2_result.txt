@@ -1,0 +1,12 @@
+11:11:19 chain start head c1e0a4a0 stages checked
+11:11:19 S checked
+11:13:26 build checked rc=0
+11:53:23 checked rc=0
+11:53:24 skips checked rc=0
+11:53:24 ALLDONE
+Passed!  - Failed:     0, Passed: 15267, Skipped:    20, Total: 15287, Duration: 39 m 49 s - SuffixTree.Esa.Tests.dll (net10.0)
+    0 Warning(s)
+    0 Error(s)
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1344 explicit not selected)

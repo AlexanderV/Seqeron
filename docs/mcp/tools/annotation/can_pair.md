@@ -19,7 +19,7 @@ pair. Input is case-insensitive and DNA `T` is treated as RNA `U`.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L326](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L326)
+- Source: [MiRnaAnalyzer.cs#L422](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L422)
 
 ## Input Schema
 

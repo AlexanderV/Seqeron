@@ -1,0 +1,45 @@
+{
+ "repeatmasker_out": "rm/brca1.fa.out",
+ "seqeron_tsv": "./hits_seqeron.tsv",
+ "seconds": {},
+ "hits": {
+  "repeatmasker": 343,
+  "seqeron": 224
+ },
+ "base_level_repeatmasker_as_reference": {
+  "ref_bp": 54347,
+  "test_bp": 45794,
+  "inter_bp": 45415,
+  "test_precision": 0.9917,
+  "test_recall": 0.8356,
+  "jaccard": 0.8299
+ },
+ "base_label_agreement_best_hit_per_base": {
+  "shared_bp": 45415,
+  "class_family_label_agree": 0.8392,
+  "top_level_class_agree": 0.8623,
+  "family_name_agree": 0.3769
+ },
+ "hit_level_repeatmasker_as_reference": {
+  "ref_hits": 343,
+  "matched": 270,
+  "label_agree": "136/270",
+  "name_agree": "66/270",
+  "strand_agree": "219/270",
+  "median_abs_start_err": 18.5,
+  "median_abs_end_err": 18.5,
+  "p90_abs_start_err": 192,
+  "p90_abs_end_err": 155
+ },
+ "hit_level_seqeron_as_reference": {
+  "ref_hits": 224,
+  "matched": 218,
+  "label_agree": "156/218",
+  "name_agree": "71/218",
+  "strand_agree": "189/218",
+  "median_abs_start_err": 11.5,
+  "median_abs_end_err": 7.0,
+  "p90_abs_start_err": 181,
+  "p90_abs_end_err": 140
+ }
+}

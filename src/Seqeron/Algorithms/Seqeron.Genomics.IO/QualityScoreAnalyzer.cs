@@ -9,19 +9,6 @@ namespace Seqeron.Genomics.IO;
 public static class QualityScoreAnalyzer
 {
     /// <summary>
-    /// Quality encoding format.
-    /// </summary>
-    public enum QualityEncoding
-    {
-        /// <summary>Phred+33 (Sanger, Illumina 1.8+). ASCII 33-126, quality 0-93.</summary>
-        Phred33,
-        /// <summary>Phred+64 (Illumina 1.3-1.7). ASCII 64-126, quality 0-62.</summary>
-        Phred64,
-        /// <summary>Auto-detect encoding from data.</summary>
-        Auto
-    }
-
-    /// <summary>
     /// Confidence of a file-level <see cref="DetectEncoding(IEnumerable{string})"/> result.
     /// </summary>
     public enum EncodingConfidence
@@ -46,15 +33,6 @@ public static class QualityScoreAnalyzer
         /// </summary>
         Ambiguous
     }
-
-    /// <summary>
-    /// FASTQ record containing sequence and quality data.
-    /// </summary>
-    public readonly record struct FastqRecord(
-        string Id,
-        string Sequence,
-        string QualityString,
-        string? Description = null);
 
     /// <summary>
     /// Quality statistics for a sequence or dataset.
@@ -216,44 +194,60 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Converts a quality character to Phred score.
+    /// Converts one quality character to its Phred score, Q = ord(c) - offset (Cock et al., 2010).
+    /// Strict: same validity rule as <see cref="ParseQualityString"/>. <see cref="QualityEncoding.Auto"/>
+    /// cannot be resolved from a single character and is read as Phred+33.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The character decodes outside the encoding's valid range.</exception>
     public static int CharToPhred(char qualityChar, QualityEncoding encoding = QualityEncoding.Phred33)
-    {
-        int offset = encoding == QualityEncoding.Phred64 ? 64 : 33;
-        return qualityChar - offset;
-    }
+        => ParseQualityString(qualityChar.ToString(), encoding == QualityEncoding.Auto ? QualityEncoding.Phred33 : encoding)[0];
 
     /// <summary>
-    /// Converts a Phred score to quality character.
+    /// Converts a Phred score to its quality character, c = chr(Q + offset). Strict: same validity rule as
+    /// <see cref="ToQualityString"/>. Auto is written as Phred+33.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The score is outside the encoding's valid range.</exception>
     public static char PhredToChar(int phredScore, QualityEncoding encoding = QualityEncoding.Phred33)
+        => ToQualityString(new[] { phredScore }, encoding)[0];
+
+    /// <summary>
+    /// Converts a quality string to Phred scores. Alias of <see cref="ParseQualityString"/> (strict
+    /// canonical decoder): a null or empty string yields no scores, Auto is detected from the string.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A character decodes outside the encoding's valid range.</exception>
+    public static int[] QualityStringToPhred(string qualityString, QualityEncoding encoding = QualityEncoding.Phred33)
+        => string.IsNullOrEmpty(qualityString) ? Array.Empty<int>() : ParseQualityString(qualityString, encoding);
+
+    /// <summary>
+    /// Converts Phred scores to a quality string. Alias of <see cref="ToQualityString"/> (strict canonical encoder).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A score is outside the encoding's valid range.</exception>
+    public static string PhredToQualityString(IEnumerable<int> phredScores, QualityEncoding encoding = QualityEncoding.Phred33)
     {
-        int offset = encoding == QualityEncoding.Phred64 ? 64 : 33;
-        return (char)(phredScore + offset);
+        ArgumentNullException.ThrowIfNull(phredScores);
+        return ToQualityString(phredScores as IReadOnlyList<int> ?? phredScores.ToArray(), encoding);
     }
 
     /// <summary>
-    /// Converts a quality string to array of Phred scores.
+    /// Lenient decoding, used only by <see cref="CalculateStatistics(string, QualityEncoding)"/> and its
+    /// multi-read overload. This is a named behaviour, not a decoder of valid FASTQ: each character is mapped
+    /// by plain offset arithmetic, Q = ord(c) - offset, with NO validity check, so a character outside the
+    /// encoding's range yields a negative score or one above the cap (e.g. NUL gives -33). It exists so that
+    /// summary statistics of arbitrary text stay total (finite, never throwing); the statistics of such
+    /// input describe the arithmetic offsets, not Phred qualities. To validate input use
+    /// <see cref="ParseQualityString"/>. A null or empty string yields no scores; Auto is detected from the string.
     /// </summary>
-    public static int[] QualityStringToPhred(string qualityString, QualityEncoding encoding = QualityEncoding.Phred33)
+    public static int[] DecodeQualityStringLenient(string qualityString, QualityEncoding encoding = QualityEncoding.Phred33)
     {
         if (string.IsNullOrEmpty(qualityString))
             return Array.Empty<int>();
 
-        var actualEncoding = encoding == QualityEncoding.Auto
-            ? DetectEncoding(qualityString)
-            : encoding;
-
-        return qualityString.Select(c => CharToPhred(c, actualEncoding)).ToArray();
-    }
-
-    /// <summary>
-    /// Converts Phred scores to quality string.
-    /// </summary>
-    public static string PhredToQualityString(IEnumerable<int> phredScores, QualityEncoding encoding = QualityEncoding.Phred33)
-    {
-        return new string(phredScores.Select(p => PhredToChar(p, encoding)).ToArray());
+        var actual = encoding == QualityEncoding.Auto ? DetectEncoding(qualityString) : encoding;
+        var (offset, _) = GetEncodingParameters(actual);
+        var scores = new int[qualityString.Length];
+        for (int i = 0; i < scores.Length; i++)
+            scores[i] = qualityString[i] - offset;
+        return scores;
     }
 
     /// <summary>
@@ -362,14 +356,12 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Converts error probability to Phred score.
+    /// Converts error probability to Phred score: Q = round(-10 log10 p), capped at Q93 (Phred+33 maximum, Cock et al. 2010;
+    /// p = 0 gives 93, like Biopython). Delegates to <see cref="FastqParser.ErrorProbabilityToPhred"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the probability is NaN or outside [0, 1].</exception>
     public static int ErrorProbabilityToPhred(double errorProbability)
-    {
-        if (errorProbability <= 0) return 60; // Max practical quality
-        if (errorProbability >= 1) return 0;
-        return (int)Math.Round(-10 * Math.Log10(errorProbability));
-    }
+        => FastqParser.ErrorProbabilityToPhred(errorProbability);
 
     /// <summary>
     /// Calculates comprehensive quality statistics for a quality string.
@@ -394,7 +386,7 @@ public static class QualityScoreAnalyzer
                 PerPositionMeanQuality: Array.Empty<double>());
         }
 
-        var phredScores = QualityStringToPhred(qualityString, encoding);
+        var phredScores = DecodeQualityStringLenient(qualityString, encoding);
         return CalculateStatisticsFromPhred(phredScores);
     }
 
@@ -410,7 +402,7 @@ public static class QualityScoreAnalyzer
 
         foreach (var qualityString in qualityStrings)
         {
-            var phred = QualityStringToPhred(qualityString, encoding);
+            var phred = DecodeQualityStringLenient(qualityString, encoding);
             allScores.AddRange(phred);
 
             for (int i = 0; i < phred.Length; i++)
@@ -702,37 +694,20 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Parses FASTQ format text into records.
+    /// Parses FASTQ format text into records with the strict reader of <see cref="FastqParser"/>.
     /// </summary>
+    /// <exception cref="FormatException">Thrown (during enumeration) when a record is malformed.</exception>
     public static IEnumerable<FastqRecord> ParseFastq(IEnumerable<string> lines)
     {
-        using var enumerator = lines.GetEnumerator();
+        ArgumentNullException.ThrowIfNull(lines);
+        return ParseFastqCore(lines);
+    }
 
-        while (enumerator.MoveNext())
-        {
-            string headerLine = enumerator.Current;
-            if (string.IsNullOrWhiteSpace(headerLine) || !headerLine.StartsWith('@'))
-                continue;
-
-            // Parse header
-            string header = headerLine.Substring(1);
-            string id = header.Split([' ', '\t'], StringSplitOptions.None)[0];
-            string? description = header.Contains(' ') ? header.Substring(header.IndexOf(' ') + 1) : null;
-
-            // Sequence line
-            if (!enumerator.MoveNext()) yield break;
-            string sequence = enumerator.Current;
-
-            // Plus line
-            if (!enumerator.MoveNext()) yield break;
-            // Skip the '+' line
-
-            // Quality line
-            if (!enumerator.MoveNext()) yield break;
-            string quality = enumerator.Current;
-
-            yield return new FastqRecord(id, sequence, quality, description);
-        }
+    private static IEnumerable<FastqRecord> ParseFastqCore(IEnumerable<string> lines)
+    {
+        // One FASTQ reader: FastqParser (Biopython FastqGeneralIterator semantics, strict). Phred+33 decoding only
+        // validates the quality range; the quality string is returned verbatim.
+        return FastqParser.Parse(string.Join('\n', lines), QualityEncoding.Phred33);
     }
 
     /// <summary>

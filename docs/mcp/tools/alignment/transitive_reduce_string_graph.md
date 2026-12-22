@@ -18,7 +18,7 @@ Myers' (2005) transitive edge reduction of a string graph (Algorithm 1 as implem
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L135)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L165](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L165)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema

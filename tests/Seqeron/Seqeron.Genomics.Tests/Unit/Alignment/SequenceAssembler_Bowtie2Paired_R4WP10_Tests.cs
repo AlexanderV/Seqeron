@@ -113,9 +113,12 @@ public class SequenceAssembler_Bowtie2Paired_R4WP10_Tests
     }
 
     [Test]
-    public void AlignReadPair_RequiresHeuristicOption_AndValidatesPolicy()
+    public void AlignReadPair_RequiresHeuristicSearch_ExhaustiveIsRejected_AndValidatesPolicy()
     {
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadPair("ACGTACGTACGT", "ACGTAC", "ACGTAC", SequenceAssembler.ReadPlacementOptions.EndToEnd));
+        // R21b (F1520): the Bowtie 2 heuristic is the default placement; the explicit exhaustive models have no pair model.
+        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadPair("ACGTACGTACGT", "ACGTAC", "ACGTAC", SequenceAssembler.ReadPlacementOptions.Exhaustive));
+        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadPair("ACGTACGTACGT", "ACGTAC", "ACGTAC", SequenceAssembler.ReadPlacementOptions.Bowtie1Exact));
+        Assert.DoesNotThrow(() => SequenceAssembler.AlignReadPair("ACGTACGTACGT", "ACGTAC", "ACGTAC", SequenceAssembler.ReadPlacementOptions.EndToEnd));
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignReadPair("ACGTACGTACGT", "ACGTAC", "ACGTAC", Heuristic,
             new SequenceAssembler.Bowtie2PairedEndPolicy { MinFragment = 600, MaxFragment = 500 }));
     }

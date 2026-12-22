@@ -179,7 +179,7 @@ These are intentional scope boundaries, documented with their spec basis.
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
 | Binary trees only | Wikipedia Grammar: `BranchSet → Branch \| Branch "," BranchSet` supports N children; implementation restricted to 2 | UPGMA/NJ produce bifurcating trees; multifurcation not needed for current algorithms |
-| No quoted names | Olsen: `quoted_label ==> ' string '`; not implemented | Out of scope; all current taxa use simple alphanumeric names |
+| Quoted names (serializer) | Olsen: `quoted_label ==> ' string '`; serializer never quotes. `ParseNewick` reads single-quoted labels and whitespace between tokens (B13 F52, see "Post-completion addition" below) | Serializer out of scope |
 | No `[]` comments | Wikipedia Notes: "Comments are enclosed in square brackets"; not implemented | Out of scope; no use case for comment parsing |
 | No underscore→blank | PHYLIP: "underscore stands for a blank"; not implemented | Out of scope; no taxa use underscores |
 | F4 branch length precision | Wikipedia Grammar: `Length → ":" number`; spec imposes no precision limit; F4 chosen for readability | Adequate for UPGMA/NJ round-trip (±0.00005); matches typical bioinformatics output |
@@ -193,3 +193,10 @@ These are intentional scope boundaries, documented with their spec basis.
 - Wikipedia: [Newick format](https://en.wikipedia.org/wiki/Newick_format) — Grammar, examples, notes
 - PHYLIP: [The Newick tree format](https://phylipweb.github.io/phylip/newicktree.html) — Felsenstein, original specification
 - Olsen: [Interpretation of Newick's 8:45 Tree Format](https://phylipweb.github.io/phylip/newick_doc.html) — Formal grammar (1990)
+
+---
+
+## Post-completion addition (B13 F52, 2026-12-21): whitespace between tokens
+
+Rule (PHYLIP Newick spec, Felsenstein): space, tab, CR, LF may occur between ALL tokens (`( , ) : ;`, around labels and numbers); unquoted labels end at whitespace; `'...'` quoted labels keep inner blanks (`''` = quote); underscore kept (Biopython 1.88); errors/MaxParseDepth unchanged.
+Tests (PhylogeneticAnalyzer_NewickIO_Tests.cs, region "Whitespace between tokens"): `ParseNewick_WhitespaceBetweenTokens_MatchesBiopython` (12 Biopython 1.88 cases), `_EachWhitespaceKind_BeforeOpenParen`, `_WhitespaceEverywhere_EqualsCompactForm`, `_QuotedLabel_KeepsInnerBlanksAndEscapes`, `_UnquotedLabelEndsAtWhitespace_UnderscoreKept`, `_UnbalancedWithWhitespace_Throws`, `_TrailingGarbageWithWhitespace_Throws`, `_UnterminatedQuote_Throws`, `_DepthGuard_WithWhitespace`, `_TargetScanRawExcerpts_EqualStrippedForm`, `_TargetScanFullRawFiles_MatchBiopython`.

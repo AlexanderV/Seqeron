@@ -52,7 +52,7 @@ public class LimitationPolicy_Strict_Tests
 
     // Non-ideal-output branches: allowed ONLY under Permissive (throw in Strict AND Moderate).
     private static readonly string[] NonIdealIds =
-        { "PARSE-FASTQ-001", "CHROM-CENT-001", "DISORDER-REGION-001", "MIRNA-TARGET-001", "MIRNA-CLEAVAGE-001" };
+        { "PARSE-FASTQ-001", "CHROM-CENT-001", "DISORDER-REGION-001", "MIRNA-TARGET-001" };
 
     // Correct-but-incomplete / narrower-contract branches: allowed under Moderate+Permissive (throw in Strict).
     private static readonly string[] IncompleteIds =
@@ -61,7 +61,7 @@ public class LimitationPolicy_Strict_Tests
     private static readonly string[] GuardedIds = NonIdealIds.Concat(IncompleteIds).ToArray();
 
     [Test]
-    public void Catalog_HasExactlyTheNineGuardedUnits()
+    public void Catalog_HasExactlyTheEightGuardedUnits()
         => Assert.That(LimitationCatalog.Entries.Keys.OrderBy(x => x),
             Is.EqualTo(GuardedIds.OrderBy(x => x)));
 
@@ -165,7 +165,7 @@ public class LimitationPolicy_Strict_Tests
         {
             var r = QualityScoreAnalyzer.DetectEncoding(new[] { OverlapOnly });
             Assert.That(r.Confidence, Is.EqualTo(QualityScoreAnalyzer.EncodingConfidence.Ambiguous));
-            Assert.That(r.Encoding, Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+            Assert.That(r.Encoding, Is.EqualTo(QualityEncoding.Phred33));
         }
     }
 
@@ -180,9 +180,9 @@ public class LimitationPolicy_Strict_Tests
         using (LimitationPolicy.UsePermissive())
         {
             Assert.That(QualityScoreAnalyzer.DetectEncoding(OverlapOnly),
-                Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+                Is.EqualTo(QualityEncoding.Phred33));
             Assert.That(FastqParser.DetectEncoding(OverlapOnly),
-                Is.EqualTo(FastqParser.QualityEncoding.Phred33));
+                Is.EqualTo(QualityEncoding.Phred33));
         }
     }
 

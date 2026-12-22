@@ -1,10 +1,12 @@
 # Validation Report: MIRNA-CONTEXT-001 — TargetScan context++ Scoring
 
 - **Validated:** 2026-06-25   **Area:** MiRNA
-- **Canonical method(s):** `MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus` (+ SA wiring via the McCaskill partition function; PCT via Friedman 2009 Bls + sigmoid)
+- **Canonical method(s):** `MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus` (+ SA wiring via the windowed RNAplfold `-W 80 -L 40 -u` partition function (F50); PCT via Friedman 2009 Bls + sigmoid)
 - **Stage A verdict:** ✅ PASS (2026-06-25) → 🟡 PASS-WITH-NOTES (B13 re-review 2026-11-25)
 - **Stage B verdict:** ✅ PASS (2026-06-25) → FAIL→FIXED (B13 re-review 2026-11-25, F15–F18; see the last section)
-- **State:** ✅ CLEAN (SA estimate without a supplied RNAplfold value documented as an approximation)
+- **State:** ✅ CLEAN (SA without a supplied value is the real windowed RNAplfold -W 80 -L 40 -u since F50; kit SA within 0.03 on 675/675 rows; exact value via `PlfoldUnpairedProbability`)
+
+> **SUPERSEDED (2026-12-22, B13).** The sections from here to "Verdict & follow-ups" are the 2026-06-25 record: "Findings / defects: none", "No defect logged", "Stage B ✅ PASS · CLEAN", the 2026-06-25 SA (one McCaskill window, `CalculateRegionUnpairedProbability`), and the caller-supplied SPS / TA / Len_ORF / ORF8m / PCT parameters are history. B13 found and fixed F15-F18 (rounding / ceiling / `too_close`, Local_AU rounding, SA zero and 3'-end rules, Off6m non-overlap), then F32-F36 (TargetScan 7.0 PCT / TA / SPS tables bundled; ORF features and species-with-site derived) and F50 (windowed RNAplfold SA). Current state: see the B13 re-review sections at the end and `docs/algorithms/MiRNA/Target_Site_Prediction.md`.
 
 ## Authoritative sources opened THIS session
 
@@ -39,6 +41,8 @@ used **raw** (not scaled). Scaled values are **not** clamped to [0,1].
 - *SA* — `getSA_contribution`: `log10` of the unpaired probability of the 14-nt RNAplfold window
   (`-u` column 14) of the row 7 nt 3′ of the seed-match start → the 14-nt region centred on the
   match to miRNA nt 7–8 (eLife Fig 4A), then min-max scaled. Missing/zero plfold ⇒ contribution 0.
+  **Update 2026-12-09 (B13 F50):** without a supplied value the library computes it with
+  `RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(sub, 80, 40, 14)` (RNAplfold `-W 80 -L 40 -u`, B12 F28).
 - *3P_score* — `get3primePairingContribution`: best single-gap-offset 3′-supplementary pairing run
   score (1.0 per pair in offset-adjusted positions 4–7, else 0.5; only runs ≥2; minus
   `max(0,(offset−2)/2)`), min-max scaled (min 1, max 3.5).
@@ -50,15 +54,16 @@ used **raw** (not scaled). Scaled values are **not** clamped to [0,1].
   boundary), each computed FAITHFULLY (verbatim coeff × scaling) when supplied. **Update 2026-11-25
   (B13 WP-4/5, F33/F34):** TA/SPS now default to the bundled TargetScan `TA_SPS_by_seed_region.txt`
   (the table `targetscan_70_context_scores.pl` itself reads); Len_ORF/ORF8m are derived from an ORF
-  sequence (`ContextPlusPlusInputs.OrfSequence`) as `targetscan_count_8mers.pl` does. See the section
-  at the end.
+  sequence (`ContextPlusPlusInputs.OrfSequence`) as `targetscan_count_8mers.pl` does; **since then** the
+  species with the site derive from an alignment (F35/F36) and SA from the windowed RNAplfold (F50, 2026-12-09), so only the ORF
+  and the alignment remain inputs. See the section at the end.
 - *PCT* — Friedman 2009 branch-length score (Bls) of the minimal subtree connecting the conserved
   species → PCT via `calculatePCTthisBL` `pct = b0 + b1/(1 + e^((0−b2)·BL + b3))` (truncate at 0),
   then min-max scaled by the Agarwal PCT coefficient. The per-family b0..b3 are in TargetScan's
   BL/PCT kit (`PCT_parameters/*_PCT_parameters.txt`, 111 seed families × 3 site types). **Update
   2026-11-25 (B13 WP-2, F32):** bundled verbatim (`MiRnaAnalyzer.TargetScanPctParameters.cs`) and used
   by default when the caller gives no row; a seed outside the table ⇒ PCT "NA" ⇒ contribution 0 (as
-  TargetScan). The bin tree and the species-with-site list are still caller inputs.
+  TargetScan). The bin tree and the species-with-site list were still caller inputs at that date (F35/F36 later derive them from a UTR alignment and bundle the TargetScan trees).
 
 **Coefficient byte-check (every row of `Agarwal_2015_parameters.txt` vs the C# constants):** all
 22 rows match exactly — Intercept (−0.589 / −0.224 / −0.195 / −0.079), 3P_score, Len_3UTR, Len_ORF,
@@ -102,7 +107,8 @@ per-feature helpers).
   mapping verified (utrUpStart = utrStart−31 ⇒ idx siteStart−1−i; utrDownStart = utrEnd ⇒ idx siteEnd+1+i).
 - **sRNA1/sRNA8** (929/947): U-gate then A/C/G indicator → coefficient — matches the perl `ne "U"` gate.
 - **Site8** (968): only 7mer-A1/6mer; reads the base opposite miRNA pos 8 (`mrna[Start−1]`); U-gate.
-- **SA** (1000): window-fit check; **plfold = `RnaSecondaryStructure.CalculateRegionUnpairedProbability`**,
+- **SA** (1000; superseded by F50, see below: the default is now the windowed RNAplfold, the text here describes the 2026-06-25 state):
+  window-fit check; **plfold = `RnaSecondaryStructure.CalculateRegionUnpairedProbability`**,
   which is `Z_open/Z` from the Turner-2004 **McCaskill partition function** (`FillPartitionDp` with the
   window's bases forbidden from pairing) — **not** an MFE approximation (verified by reading
   RnaSecondaryStructure.cs §2645–2719). `log10`, then min-max scale. Window mapping (utrStart+7 row,
@@ -135,25 +141,22 @@ removal from residual); invalid-site-type throw; honest-residual reporting. No g
 **Cross-verification:** see Stage-A numbers; all recomputed values equal the test expectations and
 the parameter file.
 
-**Findings / defects:** none.
+**Findings / defects (2026-06-25):** none — **SUPERSEDED: B13 F15-F18 below found four defects in the very surface this section called verified.**
 
 ## Verdict & follow-ups
 
-- **Stage A: ✅ PASS · Stage B: ✅ PASS · State: ✅ CLEAN.**
+- **2026-06-25: Stage A ✅ PASS · Stage B ✅ PASS · State: ✅ CLEAN (Stage B SUPERSEDED: FAIL→FIXED by B13 F15-F18, F32-F36, F50).**
 - The score is, by design, a PARTIAL context++ (the locally-computable subset + faithfully-computed
-  caller-supplied features). Full-transcript inputs (TA / SPS / Len_ORF / ORF8m) and the conservation
-  evidence for PCT (bin tree + species with the site) are **caller-supplied** because they require a
-  seed-stability table / transcriptome / the ORF / a multi-species alignment+tree that the library
-  cannot derive from a single miRNA+3′UTR. (PCT is no longer data-blocked on its sigmoid parameters:
-  the TargetScan 7.0 b0..b3 tables are bundled since B13 WP-2 / F32, 2026-11-25.)
-  This is an explicit, documented boundary (each computed verbatim when supplied; reported in
-  `OmittedFeatures` otherwise) — **NOT** a limitation. The computable-subset coefficients + feature
+  caller-supplied features) as of the 2026-06-25 review. **History:** TA/SPS (F33), PCT b0..b3 / bin trees (F32/F36), Len_ORF/ORF8m from `OrfSequence` (F34), the
+  species with the site from a multi-species alignment (F35) and the windowed RNAplfold SA (F50, 2026-12-09) were later bundled or derived. **State now:** the library cannot derive only
+  the transcript ORF (or its two numbers) and the multi-species alignment / PCT evidence; whatever is missing is reported in
+  `OmittedFeatures` — an explicit, documented boundary, **NOT** a limitation. The computable-subset coefficients + feature
   math verify byte-exact against Agarwal 2015 / the perl reference.
 - SA derives from the validated McCaskill partition function (RNA-ACCESS-001), confirmed by source
-  read — not an MFE proxy.
+  read — not an MFE proxy. Since F50 the default is the windowed RNAplfold (`CalculateWindowedUnpairedProbabilities`, -W 80 -L 40 -u).
 - Full unfiltered `dotnet test Seqeron.sln -c Debug` green: Seqeron.Genomics.Tests 18762 passed /
   0 failed (all other projects pass; the empty Annotation.Tests project reports "no test available").
-- No defect logged.
+- No defect logged (2026-06-25; B13 logged F15-F18 etc.).
 
 ## Re-review 2026-11-25 (review campaign B13, F15–F18)
 
@@ -190,6 +193,9 @@ the only differences are the two reference defects below (Off6m −0.080 vs −0
   `PlfoldUnpairedProbability` (exact TargetScan SA); estimate documented as an approximation. (b) A zero
   probability now contributes 0 (perl `! $plfold`). (c) A site within 7 nt of the 3' end reads the last
   `_lunp` row (`grep -A7 | tail -1`) instead of being omitted.
+  **(a) superseded by F50 (2026-12-09):** B12 F28 added the span-limited windowed partition function; the default SA is now
+  `CalculateWindowedUnpairedProbabilities(sub, 80, 40, 14)` (the "estimate" and the "RNA-STRUCT request" above are closed; see
+  `docs/Validation/review-2026-09/B13.md` F50). Kit SA within 0.03 on 675/675 rows.
 - **F18** — Off6m counted overlapping occurrences; the perl `/g` regex counts non-overlapping ones
   (`ACACACACACAC` → 2, not 4). Fixed. Reference defect, not reproduced: the public perl matches against
   `$utr_seq{$transcriptID}` (a hash reference) and stores the list in scalar context, so its Off6m is 1
@@ -235,7 +241,10 @@ ORF → 1500 nt / 1 8mer; the perl context run on those files prints the same ro
 A second ORF (2535 nt, 3 8mers) → perl Len_ORF/ORF8m 0.131/−0.354, 0.019/−0.180, 0.042/−0.174, scores −0.929,
 −0.231, −0.358: equal. Non-overlap: AUUUUUUA in `…AUUUUUUAUUUUUUA…auuuuuua…ATTTTTTAG` → 3 (script) = library.
 
-**Remaining caller inputs.** Only the PCT alignment evidence (bin tree + species with the site) and, for TargetScan's
-exact SA, the RNAplfold value (span-limited partition function blocked in the canonical RNA code, see F17). With an
+**Remaining caller inputs (state at WP-4/5; later narrowed by F35/F36 and F50: the species with the site and the bin tree derive from a UTR alignment, the SA is computed by default).** Only the PCT alignment evidence (bin tree + species with the site) and, for TargetScan's
+exact SA, the RNAplfold value (optional since F50: the default is the windowed RNAplfold -W 80 -L 40 -u; see F17/F50). With an
 ORF sequence, the RNAplfold value and a conservation input, `OmittedFeatures` is empty.
+**Update 2026-12-09 (F50):** the span-limited partition function is no longer blocked (B12 F28 landed); without a supplied value the
+library's SA is the windowed RNAplfold (all 675 kit rows: max |dSA| 0.0276, 266/675 equal to the printed 3 dp; log10 p median 0.049);
+`PlfoldUnpairedProbability` stays as the exact-TargetScan override.
 

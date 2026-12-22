@@ -18,7 +18,7 @@ One lookup over `IsTargetScanPctSeedFamily`, `TryGetTargetScanPctParameters` and
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2294](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2294)
+- Source: [MiRnaAnalyzer.cs#L2263](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2263)
 
 ## Input Schema
 

@@ -18,7 +18,7 @@ Finds the best-matching adapter in one read without trimming (cutadapt MultipleA
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L306](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L306)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L331](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L331)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema
@@ -34,6 +34,7 @@ Finds the best-matching adapter in one read without trimming (cutadapt MultipleA
 | `readWildcards` | boolean | No | Interpret IUPAC codes in the reads (default false). |
 | `cutadaptAdapters` | array | No | cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'. |
 | `adapterFiles` | array | No | FASTA texts for the 'file:' notation: {path, content}. |
+| `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true = the real tool, as in `trim_adapters`). false = plain aligner. (default: true) |
 
 ## Output Schema
 

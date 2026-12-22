@@ -262,8 +262,10 @@ public static partial class SequenceAssembler
     private static (AssemblyResult Result, SpadesRun? Run) AssembleSpadesCore(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage,
         bool careful, int minContigLength, SpadesSimplificationOptions? options, SpadesPairedLibrary? pairedLibrary,
-        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
     {
+        var trustedContigs = ValidateContigLibraries(contigLibraries);
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown assembly mode.");
         if (mode == SpadesAssemblyMode.Isolate)
         {
@@ -384,7 +386,7 @@ public static partial class SequenceAssembler
         foreach (string? read in reads)
             folded.Add(read == null ? string.Empty : FoldToAcgt(read));
 
-        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode);
+        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode, trustedContigs);
         var contigs = run.Contigs;
 
         var kept = contigs.Where(c => c.Length >= minContigLength)
@@ -403,12 +405,14 @@ public static partial class SequenceAssembler
     /// </summary>
     private static SpadesRun RunSpadesIterations(
         IReadOnlyList<string> folded, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage, bool careful,
-        SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default)
+        SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default,
+        IReadOnlyList<string>? trustedContigs = null)
     {
         var cfg = SpadesConfig.Create(careful, options, mode);
         var readPairs = BuildSpadesReadPairs(folded, libraries);
+        folded = SpadesConstructionReads(folded, libraries);        // the reads of the graph-constructable libraries only (not of `--mp` libraries)
         var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
-        int readLength = folded.Max(r => r.Length);
+        int readLength = folded.Count == 0 ? 0 : folded.Max(r => r.Length);
         int nonEmpty = folded.Count(r => r.Length > 0);
         double averageReadLength = nonEmpty == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
         IReadOnlyList<string> contigs = Array.Empty<string>();
@@ -434,7 +438,7 @@ public static partial class SequenceAssembler
             bool gapCloserEnabledK = SpadesGapCloserEnabledAt(options, i, kSizes);
             var gapCloserK = gapCloser is { } && gapCloserEnabledK ? gapCloser : null;
             int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
-            graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound,
+            graph = SpadesGraph.Build(kSizes[i], counts, trustedContigs is { Count: > 0 } ? contigs.Concat(trustedContigs).ToList() : contigs, earlyBound,
                 options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0);
             if (mode == SpadesAssemblyMode.SingleCell && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK);
@@ -1040,6 +1044,10 @@ public static partial class SequenceAssembler
             _lastAllocated = 0;
         }
 
+        /// <summary><c>Graph::clear_state()</c> = <c>ReclaimingIdDistributor::clear_state()</c> (<c>last_allocated_ = 0</c>), called by <c>GraphPack::PrepareForStage</c> at the start of every pipeline stage
+        /// (<c>AssemblyStage::prepare</c>): the first allocation of a stage takes the lowest free id (F1403).</summary>
+        private void ClearIdState() => _lastAllocated = 0;
+
         private int AllocateId()
         {
             var map = _freeMap!;
@@ -1167,22 +1175,115 @@ public static partial class SequenceAssembler
             return acc;
         }
 
-        /// <summary><c>CompressVertex</c> = <c>MergePath</c>: the new edge is added (<c>HiddenAddEdge</c>), the old ones are announced as deleted, the new one as added, then the old ones are removed.</summary>
+        /// <summary>
+        /// <c>ObservableGraph::CorrectMergePath</c>: a path that contains a self-conjugate edge is completed to the symmetric path around it
+        /// (<c>[e1, self] → [e1, self, conj e1]</c>, <c>[self, e2] → [conj e2, self, e2]</c>), so that the merged edge is itself self-conjugate.
+        /// </summary>
+        private List<int> CorrectMergePath(List<int> path)
+        {
+            int self = path.FindIndex(e => Conj(e) == e);
+            if (self < 0) return path;
+            List<int> result;
+            int center = self;
+            if (self < path.Count - 1 - self)
+            {
+                result = path.Select(Conj).Reverse().ToList();
+                center = path.Count - 1 - self;
+            }
+            else
+            {
+                result = new List<int>(path);
+            }
+
+            int size = 2 * center + 1;
+            for (int j = result.Count; j < size; j++) result.Add(Conj(result[size - 1 - j]));
+            return result;
+        }
+
+        /// <summary>
+        /// <c>CompressVertex</c> = <c>UnsafeCompressVertex</c> = <c>MergePath([incoming, outgoing])</c>: the path is corrected for self-conjugate edges, the new edge is added
+        /// (<c>HiddenAddEdge</c>; self-conjugate when its sequence is palindromic), the old ones are announced as deleted (<c>EdgesToDelete</c>: one edge per conjugate pair), the new one as added, then the old ones are removed.
+        /// </summary>
         public void Compress(string v)
         {
             if (!CanCompress(v)) return;
-            int e1 = _in[v].First(), e2 = _out[v].First();
-            if (Conj(e1) == e1 || Conj(e2) == e2 || Conj(e1) == e2) return;
-            var d1 = _edges[e1];
-            var d2 = _edges[e2];
-            string seq = d1.Seq + d2.Seq[_k..];
-            long raw = d1.Raw + d2.Raw;
-            int n = AddPair(d1.Start, d2.End, seq, raw, MergeFlank(new[] { e1, e2 }), MergeFlank(new[] { Conj(e2), Conj(e1) }));
-            FireDelete(e1);
-            FireDelete(e2);
+            MergePath(new List<int> { _in[v].First(), _out[v].First() });
+        }
+
+        /// <summary><c>ObservableGraph::MergePath</c>: the path is corrected for self-conjugate edges, the new edge is added (<c>HiddenAddEdge</c>), the old ones are announced deleted (<c>EdgesToDelete</c>: one edge per conjugate pair), the new one as added, then the old ones are removed.</summary>
+        private void MergePath(List<int> path)
+        {
+            path = CorrectMergePath(path);
+            var first = _edges[path[0]];
+            var sb = new StringBuilder(first.Seq);
+            long raw = first.Raw;
+            for (int i = 1; i < path.Count; i++)
+            {
+                sb.Append(_edges[path[i]].Seq.AsSpan(_k));
+                raw += _edges[path[i]].Raw;
+            }
+
+            var conjPath = path.Select(Conj).Reverse().ToArray();
+            int n = AddPair(first.Start, _edges[path[^1]].End, sb.ToString(), raw, MergeFlank(path.ToArray()), MergeFlank(conjPath));
+            var toDelete = new List<int> { path[0] };
+            for (int i = 1; i < path.Count; i++)
+                if (!toDelete.Contains(Conj(path[i]))) toDelete.Add(path[i]);
+            foreach (int e in toDelete) FireDelete(e);
             FireAdd(n);
-            HiddenDeletePair(e1);
-            HiddenDeletePair(e2);
+            foreach (int e in toDelete) HiddenDeletePair(e);
+        }
+
+        /// <summary>
+        /// <c>omnigraph::CompressAllVertices</c> (<c>compressor.hpp</c>: <c>CompressingProcessor</c> over the canonical vertices that satisfy <c>CompressCondition</c>): the vertex is compressed as part of the <b>longest</b> path of
+        /// unique-way vertices that contains it (<c>Compressor::CompressWithoutChecks</c>: walk backwards, then collect forwards, one <c>MergePath</c>), not edge pair by edge pair. The reference visits the vertices
+        /// in the order of its vertex ids; the port visits the ordinal vertex strings (a declared deviation that only changes the order of independent merges).
+        /// </summary>
+        public void CompressAllVertices()
+        {
+            foreach (string v in _out.Keys.Concat(_in.Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
+            {
+                if (string.CompareOrdinal(v, ReverseComplement(v)) > 0 || !CanCompress(v)) continue;
+                CompressLongestPath(v);
+            }
+        }
+
+        private bool UniqueWay(string u) => OutCount(u) == 1 && InCount(u) == 1;
+
+        private void CompressLongestPath(string v)
+        {
+            int e = _out[v].First();
+            int startEdge = e;
+            bool GoBackward()
+            {
+                string u = St(e);
+                if (!UniqueWay(u)) return false;
+                e = _in[u].First();
+                return true;
+            }
+
+            bool GoForward()
+            {
+                string u = En(e);
+                if (!UniqueWay(u)) return false;
+                e = _out[u].First();
+                return true;
+            }
+
+            bool back;
+            do
+            {
+                back = GoBackward() && e != startEdge && !Related(St(e), En(e));
+            }
+            while (back);
+
+            var path = new List<int>();
+            startEdge = e;
+            do
+            {
+                path.Add(e);
+            }
+            while (GoForward() && e != startEdge && !Related(St(e), En(e)));
+            MergePath(path);
         }
 
         private void RemoveIsolatedOrCompress(string v)
@@ -1718,7 +1819,11 @@ public static partial class SequenceAssembler
                 return (bestCov, bestPath);
             }
 
-            /// <summary><c>BulgeGluer::InnerProcessBulge</c>: split the bulge by the aligned prefix lengths and glue the parts onto the path edges (<c>GlueEdges</c>: a new edge is added, both old ones are announced deleted, the new one added, then removed).</summary>
+            /// <summary>
+            /// <c>BulgeGluer::InnerProcessBulge</c> on the real graph operations: per path edge the remainder of the bulge is split by the aligned prefix length
+            /// (<c>SplitEdge</c>: both pieces are allocated, then the split edge is freed) and the first piece is glued onto the path edge (<c>GlueEdges</c>: the new edge is allocated, then both glued edges
+            /// are freed), so the edge ids (the reclaiming id map) follow the reference allocation sequence (F1403).
+            /// </summary>
             protected void Glue(int e, List<int> path)
             {
                 string start = G.St(e), end = G.En(e);
@@ -1727,11 +1832,7 @@ public static partial class SequenceAssembler
                 int Pos(long p) => low == 1 ? 1 : (int)((2 * p * low + up) / (2 * up));
                 long prefix = 0;
                 int prev = 0;
-                long remRaw = G._edges[e].Raw;
-                int remLen = low;
-                long remFs = G._edges[e].Flank, remFe = G._edges[G.Conj(e)].Flank;
-                var glues = new List<(int edge, long raw, long fs, long fe, string part)>();
-                string remSeq = G._edges[e].Seq;
+                int toSplit = e;
                 bool selfConjugate = G.Conj(e) == e;
                 foreach (int x in path)
                 {
@@ -1740,47 +1841,31 @@ public static partial class SequenceAssembler
                     if (p > prev)
                     {
                         int part = p - prev;
-                        if (part != remLen)
-                        {
-                            double avg = (double)remRaw / remLen;
-                            long r1 = Math.Max(1, SpadesRound(avg * part));
-                            long r2 = Math.Max(1, SpadesRound(avg * (remLen - part)));
-                            int n = remLen;
-                            long fs1 = SpadesRound(remFs / (double)Math.Min(n, SpadesFlankRange) * Math.Min(part, SpadesFlankRange));
-                            long fe1 = SpadesRound(avg * Math.Min(part, SpadesFlankRange));
-                            long fs2 = SpadesRound(avg * Math.Min(n - part, SpadesFlankRange));
-                            long fe2 = SpadesRound(remFe / (double)Math.Min(n, SpadesFlankRange) * Math.Min(n - part, SpadesFlankRange));
-                            glues.Add((x, r1, fs1, fe1, remSeq[..(part + G._k)]));
-                            remSeq = remSeq[part..];
-                            remRaw = r2;
-                            remLen -= part;
-                            remFs = fs2;
-                            remFe = fe2;
-                        }
-                        else
-                        {
-                            glues.Add((x, remRaw, remFs, remFe, remSeq));
-                            remRaw = 0;
-                            remLen = 0;
-                        }
+                        int piece = toSplit;
+                        if (part != G.Length(toSplit))
+                            (piece, toSplit) = G.SplitEdge(toSplit, part);
+                        GlueEdges(piece, x, selfConjugate);
                     }
 
                     prev = p;
                 }
 
-                G.DeleteNow(e);
-                foreach (var (x, r, fs, fe, partSeq) in glues)
-                {
-                    var d = G._edges[x];
-                    G.HandleGlue(partSeq, d.Seq, selfConjugate);
-                    int n = G.AddPair(d.Start, d.End, d.Seq, d.Raw + r, d.Flank + fs, G._edges[G.Conj(x)].Flank + fe);
-                    G.FireDelete(x);
-                    G.FireAdd(n);
-                    G.HiddenDeletePair(x);
-                }
-
                 if (!Related(start, end)) G.Compress(start);
                 G.Compress(end);
+            }
+
+            /// <summary><c>ObservableGraph::GlueEdges</c>: a new edge with the data of <paramref name="onto"/> plus the coverage of <paramref name="piece"/> is added, both old ones are announced deleted, the new one added, then both removed.</summary>
+            private void GlueEdges(int piece, int onto, bool selfConjugate)
+            {
+                var pd = G._edges[piece];
+                var d = G._edges[onto];
+                G.HandleGlue(pd.Seq, d.Seq, selfConjugate);
+                int n = G.AddPair(d.Start, d.End, d.Seq, d.Raw + pd.Raw, d.Flank + pd.Flank, G._edges[G.Conj(onto)].Flank + G._edges[G.Conj(piece)].Flank);
+                G.FireDelete(piece);
+                G.FireDelete(onto);
+                G.FireAdd(n);
+                G.HiddenDeletePair(piece);
+                G.HiddenDeletePair(onto);
             }
 
             protected bool AllExist(int e, List<int> path) => G.Exists(e) && path.All(G.Exists);
@@ -1929,6 +2014,7 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ pipeline
+        
         public void Simplify(int readLength, bool mainIteration, double ecBound, double meanCoverage, double trustedBound, SpadesConfig cfg,
             (SpadesGapCloserOptions Options, IReadOnlyList<SpadesReadPairs> Library)? gapCloser = null)
         {
@@ -1941,7 +2027,12 @@ public static partial class SequenceAssembler
 
             bool initial = !(cfg.InitEarlyOnly && mainIteration) && (cfg.InitActivation < 0 || meanCoverage >= cfg.InitActivation);
             if (gapCloser is { } early && early.Options.BeforeRawSimplify)
+            {
+                ClearIdState();
                 CloseGaps(early.Options, early.Library);        // early_gapcloser (before RawSimplification)
+            }
+
+            ClearIdState();                                       // RawSimplification stage
             Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && SpadesLe(Cov(e), 1.0))).Run(true);
             if (initial)
             {
@@ -1956,7 +2047,12 @@ public static partial class SequenceAssembler
 
             DetachAll();
             if (gapCloser is { } mid && mid.Options.BeforeSimplify)
+            {
+                ClearIdState();
                 CloseGaps(mid.Options, mid.Library);            // early_gapcloser (between RawSimplification and Simplification)
+            }
+
+            ClearIdState();                                       // Simplification stage
             var tc = Track(new TipClipper(this, cfg.TipConditions.Select(c => (SpadesMaxTipLength(rl, k, c.Coefficient), c.CoverageBound ?? ecBound, c.RelativeCoverage)).ToArray()));
             var deadEnd = NewDeadEndClipper(cfg.Options.DeadEndCondition, rl, ecBound);
             var br = Track(NewBulgeRemover(cfg));
@@ -1967,11 +2063,15 @@ public static partial class SequenceAssembler
                 _ = Composite(i == 0, (i + 1) / 10.0);
             LoopedRun(Composite, 1, 10, false, true);
 
-            foreach (string v in _out.Keys.Concat(_in.Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
-                Compress(v);
+            CompressAllVertices();
             DetachAll();
             if (gapCloser is { } late && late.Options.AfterSimplify)
+            {
+                ClearIdState();
                 CloseGaps(late.Options, late.Library);          // late_gapcloser (after Simplification, before SimplificationCleanup)
+            }
+
+            ClearIdState();                                       // SimplificationCleanup stage
 
             // PostSimplification (cfg.simp): fresh instances of the tip clipper and bulge remover, looped with two primary openings
             var rcec = cfg.Options.RelativeCoverageEcRemover

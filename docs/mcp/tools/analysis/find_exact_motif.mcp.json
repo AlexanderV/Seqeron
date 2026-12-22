@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.FindExactMotif",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L24",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L21",
   "description": "Exact-match motif positions in a DNA sequence via suffix tree (overlapping occurrences, case-insensitive).",
   "inputSchema": {
     "type": "object",

@@ -21,7 +21,7 @@ Because merging is over consecutive sorted entries, only adjacent overlapping SV
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1055](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1055)
+- Source: [StructuralVariantAnalyzer.cs#L1070](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1070)
 
 ## Input Schema
 

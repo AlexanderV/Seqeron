@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L434",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L431",
   "description": "Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference.",
   "inputSchema": {
     "type": "object",

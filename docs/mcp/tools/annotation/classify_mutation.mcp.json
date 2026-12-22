@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.ClassifyMutation",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L184",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L220",
   "description": "Classify a SNP as transition, transversion, or other.",
   "inputSchema": {
     "type": "object",

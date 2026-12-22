@@ -1,6 +1,4 @@
 using static Seqeron.Genomics.IO.QualityScoreAnalyzer;
-using QualityEncoding = Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding;
-using FastqRecord = Seqeron.Genomics.IO.QualityScoreAnalyzer.FastqRecord;
 
 namespace Seqeron.Genomics.Tests.Mutation;
 
@@ -88,7 +86,7 @@ public class QualityScoreAnalyzerMutationTests
     #region FilterReads
 
     private static FastqRecord Read(string id, int length, int phred)
-        => new(id, new string('A', length), Q(Enumerable.Repeat(phred, length).ToArray()));
+        => FastqRecord.FromQualityString(id, null, new string('A', length), Q(Enumerable.Repeat(phred, length).ToArray()));
 
     [Test]
     public void FilterReads_LengthBoundsAreInclusive()

@@ -22,7 +22,9 @@ Runs the k iteration of `assemble_de_bruijn_spades` (same defaults; the contigs 
 
 Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean, deviation, median, MAD, quantiles, the whole histogram) and the count of "paired reads aligned to long edges" of real spades 3.15.5 (apt) on 14 generated assemblies (15 libraries: fr, rf, ff; one or two libraries; 6 frozen in the test corpus), and an independent Python transcription (`spades_pairinfo_oracle.py`) incl. the raw index on 20 assemblies.
 
-**Deviations:** the 2-bit counting Bloom filter of `DEFilter` is an exact counter (the reference can only over-count on hash collisions); `distinctEdgePairs` is exact ("Edge pairs" in `spades.log` is a HyperLogLog estimate that only sizes that filter); reads shorter than k are mapped by SPAdes with BWA-mem (`ChooseProperMapper`), which is not ported (`ArgumentException`). **Not part of the tool:** the clustering of the raw points (`DistanceEstimation`, tool `estimate_spades_distances`), repeat resolution (`PathExtend`).
+**Deviations:** the `DEFilter` is the reference's 2-bit counting Bloom filter (3 XXH3 hashes of the edge ids, 12 cells per estimated edge pair), so a pair seen once or twice is kept exactly when the reference's filter over-counts it by a hash collision; that needs the port's edge ids to equal the reference ids (id + 3, `ID_BIAS`), which holds when the reference's final ids are compacted (3, 5, 7, ...) and is open otherwise (F1403); `distinctEdgePairs` is the `hll<24>` estimate of `spades.log` ("Edge pairs"); reads shorter than k are mapped by SPAdes with BWA-mem (`ChooseProperMapper`), which is not ported (`ArgumentException`). **Not part of the tool:** the clustering of the raw points (`DistanceEstimation`, tool `estimate_spades_distances`), repeat resolution (`PathExtend`).
+
+**Mate-pairs (`--mp`) and contig libraries (R19a, F1430-F1479).** `type: mate-pairs` is a `--mp` library: its reads do not build the graph (no k-mer counting, read length, coverage model or mismatch correction) and are mapped by the BWA-mem mapper of SPAdes (`BWAReadMapper`: `bwa mem` 0.7.17 `mem_align1` over the canonical edges, primary regions longer than k as k-mer ranges; one `lrand48` value per aligned read as in the `spades-core` process); a paired-end library of reads shorter than k is mapped the same way. The raw index, unique-edge storages and extenders are those of `hq-mate-pairs`. `contigLibraries` (`--trusted-contigs`): the contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k with coverage 0, they are mapped on the final graph (`HybridLibrariesAligning`: `GappedPathExtractorForTrustedContigs`, `TryCloseGap` within 70 bases, gapped paths) and PathExtend adds the `TrustedContigsExtensionChooser` extender before the paired-end ones, the long-read unique-edge storage (length 500, variation 0.5) and the long-read scaffolding extender (`estimate_spades_paths`; `estimate_spades_pair_info` returns the mapped `contigLibraries`). Verified against real `spades.py` 3.15.5 on 214 `--trusted-contigs` rows and 90 `--mp` rows (before_rr, contigs, scaffolds, insert sizes, unique-edge storages) and `bwa mem` 0.7.17 on 6,900 reads (`tools/review/oracles/B10/{spades_longlib_real,spades_mp_bwa_real,bwa_mem_real_oracle}.py`). `untrusted-contigs`, `--pacbio`, `--nanopore`, `--sanger` libraries (the BWA-based `GAligner`) are not supported; neither is `mode: sc` with a contig library.
 
 ## Input Schema
 
@@ -30,7 +32,7 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries (non-ACGT read as A). |
 | `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
-| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`)}`. |
+| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`\|`mate-pairs`)}`. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
 | `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
@@ -46,6 +48,7 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 | `roundingThreshold` | number | No | `de.rounding_threshold` (default 0 = no rounding). |
 | `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
 | `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
+| `contigLibraries` | array<object> | No | Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal). |
 
 ## Output Schema
 
@@ -55,12 +58,13 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 | `edges` | Both strands of every edge: `id`, `conjugate`, `sequence`, `length` (k-mers), `coverage`. |
 | `minEdgeLengthForEstimation` | The edge length bound of the insert size estimation. |
 | `libraries` | Per library: `library`, `usable`, `insertSize` {`mean`, `deviation`, `median`, `medianAbsoluteDeviation`, `leftQuantile`, `rightQuantile`, `distributionInsertSizes`, `distributionCounts`}, `totalPairs`, `mappedPairs`, `negativePairs`, `distinctEdgePairs`, `rawIndex` [{`first`, `second`, `distance`, `weight`}] (edge ids of `edges`). |
+| `contigLibraries` | Only with `contigLibraries` in the input: per contig library `library` (index after the paired libraries), `type`, `paths` {`edges`, `gaps` (gap before each edge, 0 for adjacent edges), `gapSequences`} - the contigs mapped on the final graph. |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
-| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); NotSupportedException (paths): `mode: sc` with an `hq-mate-pairs` library (`--sc` selects `scaffolding_mode old`, not ported); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported) |
+| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); NotSupportedException (paths): a dataset whose only reads belong to `mate-pairs` (`--mp`) libraries (`spades.py`: "you should specify at least one unpaired, paired-end, or high-quality mate-pairs library!", R22b F1842); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported) |
 | — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range, negative options |
 
 ## Examples

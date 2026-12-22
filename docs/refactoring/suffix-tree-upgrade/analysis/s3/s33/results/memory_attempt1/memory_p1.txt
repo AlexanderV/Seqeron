@@ -1,0 +1,35 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S33-MEM size=1e8 kind=mem peakRssAnonMb=166.9 samples=1221 beforeMb=148.6 matches=65077 queryLength=10000000 limitMb=320
+S33-MEM size=1e8 kind=mum-reference peakRssAnonMb=168.7 samples=1022 beforeMb=166.8 matches=64510 queryLength=10000000 limitMb=320
+S33-MEM size=1e8 kind=mum-both peakRssAnonMb=165.6 samples=899 beforeMb=165.0 matches=64505 queryLength=10000000 limitMb=320
+S33-MEM size=1e8 kind=anchors peakRssAnonMb=162.6 samples=754 beforeMb=162.6 matches=64500 queryLength=10000000 limitMb=320
+S33-MEM size=5e8 kind=mem peakRssAnonMb=243.0 samples=1281 beforeMb=178.5 matches=67685 queryLength=10000000 limitMb=320
+S33-MEM size=5e8 kind=mum-reference peakRssAnonMb=240.7 samples=906 beforeMb=239.2 matches=64865 queryLength=10000000 limitMb=320
+S33-MEM size=5e8 kind=mum-both peakRssAnonMb=236.7 samples=915 beforeMb=236.7 matches=64858 queryLength=10000000 limitMb=320
+S33-MEM size=5e8 kind=anchors peakRssAnonMb=231.2 samples=929 beforeMb=231.2 matches=64810 queryLength=10000000 limitMb=320
+S33-MEM worstPeakRssAnonMb=243.0 limitMb=320
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed RssAnon_AtMost320MB_At1e8_And5e8 [1 m 20 s]
+  Standard Output Messages:
+ S33-MEM size=1e8 kind=mem peakRssAnonMb=166.9 samples=1221 beforeMb=148.6 matches=65077 queryLength=10000000 limitMb=320
+ S33-MEM size=1e8 kind=mum-reference peakRssAnonMb=168.7 samples=1022 beforeMb=166.8 matches=64510 queryLength=10000000 limitMb=320
+ S33-MEM size=1e8 kind=mum-both peakRssAnonMb=165.6 samples=899 beforeMb=165.0 matches=64505 queryLength=10000000 limitMb=320
+ S33-MEM size=1e8 kind=anchors peakRssAnonMb=162.6 samples=754 beforeMb=162.6 matches=64500 queryLength=10000000 limitMb=320
+ S33-MEM size=5e8 kind=mem peakRssAnonMb=243.0 samples=1281 beforeMb=178.5 matches=67685 queryLength=10000000 limitMb=320
+ S33-MEM size=5e8 kind=mum-reference peakRssAnonMb=240.7 samples=906 beforeMb=239.2 matches=64865 queryLength=10000000 limitMb=320
+ S33-MEM size=5e8 kind=mum-both peakRssAnonMb=236.7 samples=915 beforeMb=236.7 matches=64858 queryLength=10000000 limitMb=320
+ S33-MEM size=5e8 kind=anchors peakRssAnonMb=231.2 samples=929 beforeMb=231.2 matches=64810 queryLength=10000000 limitMb=320
+ S33-MEM worstPeakRssAnonMb=243.0 limitMb=320
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 1.3599 Minutes

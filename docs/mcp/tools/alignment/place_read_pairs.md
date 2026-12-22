@@ -1,6 +1,6 @@
 # place_read_pairs
 
-Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 score model, not Bowtie 1 -v.
+Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 model (heuristic search by default since R21b), not Bowtie 1 -v.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Places both mates of every read pair on the contigs with the Bowtie 2 placement 
 
 ## Description
 
-Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 score model, not Bowtie 1 -v.
+Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 model (heuristic search by default since R21b), not Bowtie 1 -v.
 
 ## Core Documentation Reference
 
@@ -28,7 +28,7 @@ Places both mates of every read pair on the contigs with the Bowtie 2 placement 
 | `contigs` | array | Yes | Contig sequences (non-empty). |
 | `pairs` | array | Yes | Read pairs {read1, read2} in the library's sequenced orientation. |
 | `uniqueOnly` | boolean | No | Bowtie -m 1: use only uniquely placed mates (default true). (default: true) |
-| `placementMode` | string | No | Placement model: 'end-to-end' (default) or 'local'. (default: "end-to-end") |
+| `placementMode` | string | No | Placement model: 'end-to-end' (default, Bowtie 2 heuristic search) or 'local'; 'exhaustive' / 'exhaustive-local' = the exhaustive model that was the default before R21b. (default: "end-to-end") |
 | `readGapOpen` | integer | No | --rdg constant (default 5). (default: 5) |
 | `readGapExtend` | integer | No | --rdg linear term (default 3). (default: 3) |
 | `refGapOpen` | integer | No | --rfg constant (default 5). (default: 5) |

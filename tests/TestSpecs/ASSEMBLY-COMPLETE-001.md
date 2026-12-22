@@ -350,3 +350,35 @@ Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R13 addendum). Algo
 
 `Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests`: `SearchSequence_F983Rows_ReachHmmsearch` (the ten rows: sequence score, every domain's score and bias within 0.051 bit), `MultidomainRegion_EnsembleNull2_DiffersFromEnvelopeExpectation` (f0_t36: 0.33 vs 1.3 bit); the counts `EXPECTED_OK` / `EXPECTED_SEARCH_OK` / `EXPECTED_DOM` raised from 153 / 153 / 154 to 163. Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` R13.
 
+## R16-WP9 tests (2026-12-21): BUSCO protein mode vs real `busco -m proteins` 5.5.0 (F1385-F1389)
+
+Oracle: `tools/review/oracles/B10/busco_proteins_real_oracle.py` (apt busco 5.5.0-2, hmmer 3.4, bacteria_odb10 subset); corpora `TestData/Profile/busco_proteins_real_profiles.jsonl.gz`, `busco_proteins_real_oracle.jsonl.gz`.
+
+`GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests`: `Busco5_ProteinMode_EqualsRealBusco_ClassesGenesAndScores_144ProfileCalls`, `Busco5_ProteinMode_SummaryCountsEqualRealFullTable`, `UnusualResidues_UAndO_ScoreAsCAndK`, `DomtblScore_RoundsToOneDecimalAsPrinted` (4 cases), `ReleaseRowHandling_SingleRow1To80_FragmentIn5_CompleteIn6`, `Busco5_RepeatedDomainRows_AreSummed`, `Busco5_OverlappingCoordinateIds_LowerScoreRemoved`, `Busco5_NonOverlappingOrOtherSequenceIds_StayDuplicated`, `Busco5_UnparsableIds_SkipOverlapFiltering`, `Busco5_IdenticalCoordinatesAndScores_RemoveBoth_StaggeredStartKeepsTheFirst`, `Busco5_RequiresOdb10AndProteinMode`, `AssessProfileProteinCompleteness_InvalidInput_Throws`.
+Fuzz (`BuscoProteinsFuzzTests`): `AssessProfileProteinCompleteness_RandomProteomes_CountsConsistent_ForBothReleases`, `Busco5_RandomCoordinateIds_NeverCrash_AndKeepAtMostTheInput`.
+MCP (`AssemblyToolsR3Wp4bTests`): `ClassifyProfileDomainRows_Release_SelectsTheRowHandlingOfBusco5Or6`.
+Open: F1389 (X/B/Z/J expected-score degeneracies; the real-run test allows 5 bits for genes containing them).
+
+## R16-WP18 tests (2026-12-21): real hmmsearch 3.4 without `--max` (F1530-F1534)
+
+`Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests.HmmSearch_AllConfigurations_MatchHmmsearch`: 96 runs (8 families x 12 option sets: default, -E, -T / --domT / --incT / --incdomT, --incE / --incdomE, -Z / --domZ, --cut_ga, --cut_tc, --cut_nc, --nobias, --F1/--F2/--F3 loose and tight) of `Plan7ProfileHmm.HmmSearch` against the parsed real text output: reported sequence set, domZ, score / bias / E-value, every reported domain (coordinates exact, score / bias 0.051, c-Evalue, i-Evalue, `!` / `?`); 4517 sequences, 7108 domains, 0 differences. Oracle `hmmer_default_oracle.py`; Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R16-WP18).
+
+
+## R19d tests (2026-12-21): degenerate amino letters, `--nonull2`, `workaround_bug_h74` vs real hmmsearch 3.4 / busco 5.5.0 (F1389, F1630-F1639)
+
+`Plan7ProfileHmm_HmmsearchDegenerateReal_R19d_Tests`: `HmmSearch_DegenerateLetters_AllOptionSets_MatchHmmsearch(family 0..7)` (104 real runs = 8 families x 13 option sets over targets with X/B/Z/J/U/O: default, -E/--domE, --nonull2 (x2), five inclusion-threshold sets, --cut_ga, --nobias, --max; the only allowed differences are the six weak biased sequences of `--max` (F1630, closed in R20d, F2000)), `Corpus_HoldsAtLeast100DegenerateTargetsThatHmmsearchReports` (492 reported sequences with X/B/Z/J in the default-filter run), `DegenerateScore_IsTheBackgroundWeightedMeanOfTheMembers` (U = C, O = K; X, B within the member extremes). `GenomeAssemblyAnalyzer_BuscoProteinsReal_Tests` now compares every best score exactly (the 5-bit allowance for X/B/Z/J genes was removed; 144 profile calls vs busco 5.5.0). Corpus `hmmer_degenerate_oracle.jsonl.gz`, oracle `tools/review/oracles/B10/hmmer_degenerate_oracle.py`.
+
+
+## R20d tests (2026-12-21): F1630 closed (F2000-F2002)
+
+`Plan7ProfileHmm_HmmsearchDegenerateReal_R19d_Tests.HmmSearch_DegenerateLetters_AllOptionSets_MatchHmmsearch(family 0..7)` now allows no difference at all: the regular-expression allowance for the six weak biased `--max` sequences and the "at most 9 known divergences" assertion are removed (104 real runs, 7045 reported sequences, 0 mismatches). The change under test: `Plan7ProfileHmm.AddEnvelope` produces no envelope when the stochastic-traceback ensemble of a multi-domain region holds no cluster (hmmsearch `nc = 0`). Oracle for the `workaround_bug_h74` search: `tools/review/oracles/B10/hmmer_h74_oracle.py` (not frozen: no hidden envelope was found, nothing to lock). Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R20d).
+
+
+## R16-WP19 addendum (C3): MCP value test for `genomescope_mixture_coefficients`
+
+`Seqeron.Mcp.Chromosome.Tests.McpValueTestsR22a.GenomeScopeMixtureCoefficients_MatchModelFunctionsR`: every coefficient alpha_j of predict2_1 (r = 0.01, k = 21, d = 0.1; full and `_unique`), predict3_1 (r = 0.01, 0.02) and predict4_1 (r = 0.005, 0.01, 0.02, d = 0.15) equals the transcription of GenomeScope 2.0 `model_functions.R` in `tools/review/oracles/B10/genomescope_models.py` within 1e-12 (printed by oracle `tools/review/oracles/B10/mcp_value_oracle_r22a.py` (reuses the independent oracles; sequences from a 31-bit LCG that the C# test re-implements)). The existing mass-conservation tests stay. `fit_genomescope_model` (python oracle values in `GenomeScopeToolsTests`) and `windowmasker_counts` / `convert_windowmasker_counts` (real windowmasker sha-256 in `WindowMaskerCountsToolsTests`) already assert oracle numbers.
+
+
+## R22c tests (2026-12-22): the integer SSE filters (F2190-F2193)
+
+`Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests` (Genomics.Tests, `Unit/Chromosome`): `MsvFilterScore_EqualsTheRealEightBitFilter_OnTandemRepeats` (ten real MSV bit scores, within 0.005; the generic MSV is more than 4 bits off), `RepeatTargetsThatHmmsearchDropsAtTheViterbiStage_AreNotPassedByTheFilters` (8 sequences that the port used to report alone), `HmmSearch_RepeatCorpus_SequenceSetAndDomZMatchHmmsearch(family 0..7)` (the 32 real runs of `hmmer_h74_oracle`: no sequence reported by one program only, domZ equal, and no difference outside the 11 pinned residual sequences of F2193). Oracle `tools/review/oracles/B10/hmmer_h74_oracle.py` (seed 2000, 8 families x 400 targets), corpus `TestData/Assembly/hmmer_h74_oracle.jsonl.gz`. `Plan7ProfileHmm_HmmerFilters_Tests` (re-based): new `FilterScores_MatchIntegerOracle_150Cases` (`MsvFilterScore` / `ViterbiFilterScore` against the independent integer transcription, corpus `TestData/Profile/plan7_filters_int_oracle.jsonl.gz`), `Cascade_MatchesNumpyOracle_StageAndPValues` and `SearchSequence_WithFilters_...` now read the integer-cascade corpus (the generic-score corpus `plan7_filters_oracle` still locks `MsvScore` / `LocalViterbiScore` / `LocalForwardScore` / `BiasFilterScore`). Unchanged and re-run: `Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests` (96 runs), `Plan7ProfileHmm_HmmsearchDegenerateReal_R19d_Tests` (104 runs), `Plan7ProfileHmm_HmmerRealBinary_R10WP11_Tests`. Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R22c).

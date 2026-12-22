@@ -173,7 +173,9 @@ log-odds.
   multi-domain envelope decomposition — returns one `DomainEnvelope` (env coords + null2-corrected
   bit score + i-Evalue) per domain. `clusterOverlapping` (default `true`) resolves a region flagged
   multi-domain by the `rt3` test via stochastic-traceback clustering (`region_trace_ensemble`); set
-  `false` to keep the prior behaviour (such a region emitted as a single envelope).
+  `false` to keep the prior behaviour (such a region emitted as a single envelope). A region whose
+  ensemble holds no cluster of posterior >= 0.25 yields no envelope, as in hmmsearch (F2000; `nc = 0`
+  in `p7_domaindef_ByPosteriorHeuristics`, the sequence is then not reported).
 - `ProteinMotifFinder.FindDomainEnvelopes(seq[, minBitScore])` / `FindDomainEnvelopes(seq, accession)`:
   decompose a protein into per-domain envelope hits against the bundled / one named profile.
 
@@ -202,9 +204,19 @@ exact-substring search, so the repository suffix tree does not apply.
   HMM, `L1 = M/8`, `pi = (0.999, 0.001)`, rescaled Forward of `esl_hmm_Forward` plus the null1 length term) and the cascade of `p7_Pipeline`
   in `RunHmmerFilters` / `SearchSequence(sequence, options)`: MSV P <= F1 (0.02), bias-filtered MSV P <= F1, Viterbi P <= F2 (1e-3; skipped
   when the MSV P is already <= F2), Forward against the filter null P <= F3 (1e-5); thresholds from the STATS lines, `Plan7SearchOptions.Max` = `--max`.
-  The plain `SearchSequence(sequence)` is unchanged (no filters). The generic float routines stand in for the 8/16-bit SIMD `p7_MSVFilter` /
-  `p7_ViterbiFilter` (a borderline P-value can differ from the binary; no `hmmsearch` binary was available as oracle). Oracle
-  `plan7_filters_oracle.py` (150/150).
+  The plain `SearchSequence(sequence)` is unchanged (no filters). Since R22c (F2190-F2191) the cascade thresholds the integer SSE filters, not the generic float
+  routines: `MsvFilterScore` is `p7_MSVFilter` / `p7_SSVFilter` (8-bit, 1/3-bit units, base 190, N/C/J loops = -3 nats; equal to the real binary within 0.005 bit on ten
+  tandem-repeat targets, where the generic MSV is up to 6 bits higher) and `ViterbiFilterScore` is `p7_ViterbiFilter` (16-bit, 1/500-bit units, lazy-F rule); `MsvScore` and
+  `LocalViterbiScore` keep their generic meaning. Oracle `plan7_filters_oracle.py` (150/150); against the real
+  `hmmsearch` 3.4 the cascade lists exactly the same targets in every configuration measured (R16-WP18: 96 runs, see the `HmmSearch` bullet below).
+- **`hmmsearch` thresholds over a target set (R16-WP18, F1530-F1534):** `Plan7ProfileHmm.HmmSearch(targets, HmmSearchOptions)` = `p7_Pipeline` per target (filter cascade, `SearchSequence`)
+  + `p7_tophits_Threshold`: `-E`/`-T` (sequence reporting), `--domE`/`--domT`, `--incE`/`--incT`, `--incdomE`/`--incdomT`, `-Z`/`--domZ`, `--cut_ga`/`--cut_tc`/`--cut_nc`
+  (`GatheringCutoff`/`TrustedCutoff`/`NoiseCutoff` parsed from the two numbers of the GA/TC/NC lines; absent line = HMMER's "bit thresholds unavailable" error), `--F1/--F2/--F3`, `--nobias`.
+  Z = number of targets, domZ = number of reported sequences (`p7_ZSETBY_NTARGETS`), E-value = `P x Z`, c-Evalue = `P x domZ`, i-Evalue = `P x Z`; with a model cutoff the domain
+  thresholds apply to the bit score and a domain is included even when its sequence is not (`p7_Pipeline`), otherwise a domain is included only inside an included sequence.
+  Oracle `hmmer_default_oracle.py` (real hmmsearch 3.4, no `--max`, bias filter on, default filter cascade): 8 families x 80 targets (homologs, fragments, flanked, 2- and 3-domain,
+  biased composition) x 12 option sets = 96 runs: **4517 reported sequences and 7108 reported domains, 0 differences** in the reported set, sequence score / bias / E-value, domain
+  score / bias / c-Evalue / i-Evalue / envelope / alignment / HMM coordinates, '!'/'?' flag and domZ (`Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests`).
 - **Opt-in HMMER `hmmsearch`-parity layer** (defaults unchanged): the **local-multihit** Forward
   score (occupancy-weighted local entry `t(B→M_k)=occ[k]/Σ occ[i]·(M−i+1)`, local exit `esc=0` for
   all k, multihit E→{C,J} split `−ln 2`, length config `pmove=(2+nj)/(L+2+nj)`), scored against
@@ -260,7 +272,7 @@ exact-substring search, so the repository suffix tree does not apply.
   is the residual. Measured (R13): on the 163 real hmmsearch 3.4 rows (including the 10 rows that were
   outside tolerance before) the sequence score and every domain score are within 0.05 bit, so the residual
   has no observable effect on this corpus.
-- **MSV / bias prefilters** are not reimplemented: they only gate which sequences reach the Forward
+- **MSV / bias prefilters** (gate only; see the R22c note above for the integer filters now used by `RunHmmerFilters`): they only gate which sequences reach the Forward
   stage; they do not change a reported hit's bit score, so they are not needed for score parity.
 - The full Pfam library beyond the three bundled (caller-supplied `.hmm`) profiles is out of scope.
 

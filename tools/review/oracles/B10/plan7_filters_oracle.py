@@ -11,7 +11,12 @@ Transcribed from the HMMER 3.4 sources read as text from raw.githubusercontent.c
   easel esl_gumbel_surv / esl_exp_surv.
 The full DP matrices MMX/IMX/DMX/XMX are kept as numpy arrays indexed [i][k], like the C macros; no C# code is shared.
 
-Usage (python3 -I): plan7_filters_oracle.py <seed> <n> <out.jsonl>
+R22c (F2190-F2191): with a 4th argument `int` the rows also hold the scores of the INTEGER SSE filters that p7_Pipeline really thresholds, transcribed from
+impl_sse/msvfilter.c + ssvfilter.c (8-bit: scale 3/ln 2, base 190, bias = rounded max residue score, tbm / tec / tjb, saturating unsigned arithmetic, N/C/J loops = -3 nats) and
+impl_sse/vitfilter.c (16-bit: scale 500/ln 2, base 12000, wordify, II <= -1, the lazy-F rule Dmax + ddbound > xB, N/C/J loops = -3 nats) with p7_oprofile.c mf_conversion /
+vf_conversion, and the cascade `res` is computed from them ("msv8" / "vit16" in nats; null = overflow = +inf). Validated against the real hmmsearch 3.4 (hmmer_h74_oracle).
+
+Usage (python3 -I): plan7_filters_oracle.py <seed> <n> <out.jsonl> [int]
 JSONL line: {"hmm": "<HMMER3/f text>", "seq": "...", "opts": {"on","f1","f2","f3","bias"}, "msv": nats, "vit": nats, "fwd": nats,
              "filter": nats, "null": nats, "res": {"passed","stage","msvP","biasP","vitP","fwdP"}}
 (P-values are null when the stage is not run.)
@@ -159,13 +164,109 @@ def filter_score(compo, M, seq):
     return logsc + L * math.log(p1) + math.log(1 - p1)
 
 
+def f32(x):
+    return float(np.float32(x))
+
+
+def rnd(x):
+    return math.floor(x + 0.5) if x >= 0 else -math.floor(-x + 0.5)       # roundf: half away from zero
+
+
+def eprob(mat, k, x):
+    return f32(math.exp(mat[k][x])) if mat[k][x] != NEG else 0.0
+
+
+def msv8(mat, M, seq):
+    """p7_MSVFilter (the exact SSV shortcut returns the same score) in nats; +inf on overflow. Scores log(p/bg) of the float parameters, bg = p7_AminoFrequencies."""
+    L = len(seq)
+    scale = f32(3.0 / math.log(2.0))
+    sc = [[None] * 20 for _ in range(M + 1)]
+    for k in range(1, M + 1):
+        for x in range(20):
+            sc[k][x] = f32(math.log(eprob(mat, k, x) / f32(BG[x]))) if eprob(mat, k, x) > 0 else NEG
+    mx = max(0.0, max(sc[k][x] for k in range(1, M + 1) for x in range(20)))
+    unb = lambda v: min(255, int(-rnd(f32(scale * v))))
+    bias = unb(-mx)
+    def biased(v):
+        if v == NEG: return 255
+        c = int(-rnd(f32(scale * v)))
+        return 255 if c > 255 - bias else c + bias
+    tbm, tec, tjb = unb(f32(math.log(f32(2.0 / (M * (M + 1)))))), unb(f32(math.log(0.5))), unb(f32(math.log(f32(3.0 / (L + 3)))))
+    rbv = [[255] * 20] + [[biased(sc[k][x]) for x in range(20)] for k in range(1, M + 1)]
+    sat = lambda v: max(0, min(255, v))
+    dp = [0] * (M + 1)
+    xJ = 0
+    xB = sat(190 - (tjb + tbm))
+    for ch in seq:
+        x = AA.index(ch)
+        nxt = [0] * (M + 1)
+        xE = 0
+        for k in range(1, M + 1):
+            v = sat(sat(max(dp[k - 1], xB) + bias) - rbv[k][x])
+            nxt[k] = v
+            xE = max(xE, v)
+        if xE + bias >= 255:
+            return math.inf
+        dp = nxt
+        xE = sat(xE - tec)
+        xJ = max(xJ, xE)
+        xB = sat(max(190, xJ) - (tjb + tbm))
+    return ((xJ - tjb) - 190) / scale - 3.0
+
+
+def vit16(mat, tr, M, seq):
+    """p7_ViterbiFilter in nats; +inf on overflow, -inf when C is never reached."""
+    L = len(seq)
+    scale = f32(500.0 / math.log(2.0))
+    NI = -32768
+    sat = lambda v: max(-32768, min(32767, v))
+    def W(v):
+        if v == NEG: return NI
+        r = rnd(f32(scale * f32(v)))
+        return 32767 if r >= 32767 else NI if r <= -32768 else int(r)
+    bm = local_entry(M, tr)
+    tBM = [0] * (M + 2); tMM = [0] * (M + 2); tIM = [0] * (M + 2); tDM = [0] * (M + 2)
+    tMD = [NI] * (M + 2); tMI = [NI] * (M + 2); tII = [NI] * (M + 2); tDD = [NI] * (M + 2)
+    for k in range(1, M + 1):
+        tBM[k] = min(0, W(bm[k])); tMM[k] = min(0, W(tr[k - 1][0])); tIM[k] = min(0, W(tr[k - 1][3])); tDM[k] = min(0, W(tr[k - 1][5]))
+        if k < M:
+            tMD[k] = min(0, W(tr[k][2])); tMI[k] = min(0, W(tr[k][1])); tII[k] = min(-1, W(tr[k][4])); tDD[k] = min(0, W(tr[k][6]))
+    dd = NI
+    for k in range(2, M - 1):
+        dd = max(dd, W(tr[k][6]) + W(tr[k + 1][5]) - W(bm[k + 2]))
+    pm = f32(3.0 / (L + 3.0))
+    xwN, xwE = W(f32(math.log(pm))), W(f32(math.log(0.5)))
+    em = [[(W(f32(math.log(eprob(mat, k, x) / f32(BG[x])))) if eprob(mat, k, x) > 0 else NI) for x in range(20)] for k in range(M + 1)]
+    pM = [NI] * (M + 1); pI = [NI] * (M + 1); pD = [NI] * (M + 1)
+    xN = 12000; xB = xN + xwN; xJ = NI; xC = NI
+    for ch in seq:
+        x = AA.index(ch)
+        cM = [NI] * (M + 1); cI = [NI] * (M + 1); cD = [NI] * (M + 1); xE = NI
+        for k in range(1, M + 1):
+            sv = max(sat(xB + tBM[k]), sat(pM[k - 1] + tMM[k]), sat(pI[k - 1] + tIM[k]), sat(pD[k - 1] + tDM[k]))
+            sv = sat(sv + em[k][x]); cM[k] = sv; xE = max(xE, sv)
+            cI[k] = max(sat(pM[k] + tMI[k]), sat(pI[k] + tII[k]))
+        dmax = NI
+        for k in range(1, M):
+            cD[k + 1] = sat(cM[k] + tMD[k]); dmax = max(dmax, cD[k + 1])
+        if xE >= 32767:
+            return math.inf
+        xC = max(xC, xE + xwE); xJ = max(xJ, xE + xwE); xB = max(xJ + xwN, xN + xwN)
+        if dmax + dd > xB:
+            for k in range(2, M + 1): cD[k] = max(cD[k], sat(cD[k - 1] + tDD[k - 1]))
+        pM, pI, pD = cM, cI, cD
+    return (xC + xwN - 12000) / scale - 3.0 if xC > NI else -math.inf
+
+
 def gumbel_surv(x, mu, lam):
+    if x == math.inf: return 0.0
     y = lam * (x - mu)
     ey = -math.exp(-y)
     return -ey if abs(ey) < 5e-9 else 1.0 - math.exp(ey)
 
 
 def exp_surv(x, mu, lam):
+    if x == math.inf: return 0.0
     return 1.0 if x < mu else math.exp(-lam * (x - mu))
 
 
@@ -259,6 +360,7 @@ def gen_seq(rng, M, compo, cons, mat_text):
 
 def main():
     seed, n, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+    integer = len(sys.argv) > 4 and sys.argv[4] == "int"
     rng = random.Random(seed)
     hist = {}
     with open(out, "w") as f:
@@ -281,10 +383,17 @@ def main():
             vit = run_dp(mat, tr, M, seq, True)
             fwd = run_dp(mat, tr, M, seq, False)
             filt = filter_score(compo, M, seq)
-            res = cascade(msv, lambda: vit, lambda: fwd, lambda: filt, null, stats, o)
+            row = {"hmm": text, "seq": seq, "opts": o, "msv": msv, "vit": vit, "fwd": fwd, "filter": filt, "null": null}
+            if integer:
+                m8, v16 = msv8(mat, M, seq), vit16(mat, tr, M, seq)
+                row["msv8"] = None if m8 == math.inf else m8
+                row["vit16"] = None if v16 == math.inf else v16
+                res = cascade(m8, lambda: v16, lambda: fwd, lambda: filt, null, stats, o)
+            else:
+                res = cascade(msv, lambda: vit, lambda: fwd, lambda: filt, null, stats, o)
             hist[res["stage"]] = hist.get(res["stage"], 0) + 1
-            f.write(json.dumps({"hmm": text, "seq": seq, "opts": o, "msv": msv, "vit": vit, "fwd": fwd, "filter": filt,
-                                "null": null, "res": res}) + "\n")
+            row["res"] = res
+            f.write(json.dumps(row) + "\n")
     print("stage histogram (0 = passed):", dict(sorted(hist.items())))
 
 

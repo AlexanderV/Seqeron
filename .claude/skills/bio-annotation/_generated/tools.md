@@ -149,6 +149,7 @@
 | `analyze_target_context` | Annotation | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../../../docs/mcp/tools/annotation/analyze_target_context.md) |
 | `annotate_histone_modifications` | Annotation | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | [doc](../../../../docs/mcp/tools/annotation/annotate_histone_modifications.md) |
 | `annotate_regulatory_elements` | Annotation | `VariantAnnotator.AnnotateRegulatoryElements` | [doc](../../../../docs/mcp/tools/annotation/annotate_regulatory_elements.md) |
+| `annotate_repeats_with_library` | Annotation | `RepeatLibraryAnnotator.AnnotateRepeats` | [doc](../../../../docs/mcp/tools/annotation/annotate_repeats_with_library.md) |
 | `annotate_svs` | Annotation | `StructuralVariantAnalyzer.AnnotateSVs` | [doc](../../../../docs/mcp/tools/annotation/annotate_svs.md) |
 | `annotate_variant_on_transcripts` | Annotation | `VariantAnnotator.AnnotateVariant` | [doc](../../../../docs/mcp/tools/annotation/annotate_variant_on_transcripts.md) |
 | `annotate_variants` | Annotation | `VariantCaller.AnnotateVariants` | [doc](../../../../docs/mcp/tools/annotation/annotate_variants.md) |

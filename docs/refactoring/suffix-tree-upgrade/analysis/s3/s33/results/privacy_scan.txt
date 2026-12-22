@@ -1,0 +1,3 @@
+# privacy_scan.sh 6d8ecb1e3 STAGED (before the commit of this record: the index against the start commit, the files of the package's commits and the staged ones)
+files of the package's commits: 83; hits: 0
+files outside docs/refactoring/suffix-tree-upgrade and tests/SuffixTree/SuffixTree.Esa.Tests: 11

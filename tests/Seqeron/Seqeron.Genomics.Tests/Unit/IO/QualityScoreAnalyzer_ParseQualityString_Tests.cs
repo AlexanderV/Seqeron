@@ -8,8 +8,8 @@ namespace Seqeron.Genomics.Tests.Unit.IO;
 [TestFixture]
 public class QualityScoreAnalyzer_ParseQualityString_Tests
 {
-    private const QualityScoreAnalyzer.QualityEncoding Phred33 = QualityScoreAnalyzer.QualityEncoding.Phred33;
-    private const QualityScoreAnalyzer.QualityEncoding Phred64 = QualityScoreAnalyzer.QualityEncoding.Phred64;
+    private const QualityEncoding Phred33 = QualityEncoding.Phred33;
+    private const QualityEncoding Phred64 = QualityEncoding.Phred64;
 
     #region ParseQualityString
 

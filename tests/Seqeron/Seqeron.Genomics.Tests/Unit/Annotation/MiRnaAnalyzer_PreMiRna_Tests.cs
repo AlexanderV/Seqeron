@@ -1264,7 +1264,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     private static readonly object[][] RealPriMiRnas =
     {
         new object[] { "hsa-mir-21 MI0000077", 30,
-            "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU",
+            B13HeavyData.PriMir21,
             "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................",
             23, 37, 58, 76, 96, 59, 75, false, false },
         new object[] { "hsa-let-7a-1 MI0000060", 30,
@@ -1380,9 +1380,11 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     }
 
     // DD3 — the 2-argument overload folds with the canonical MFE (RNA-STRUCT-001). For these four pri-miRNAs
-    // the canonical fold equals RNAfold 2.8 and the cuts equal DD1. (pri-mir-16-1 is excluded: the canonical
-    // folder returns a different structure whose energy it scores −42.23 kcal/mol where RNAfold's eval gives
-    // −40.80 — an energy-model discrepancy reported to the RNA-structure owner, not a cleavage-rule issue.)
+    // the canonical fold equals RNAfold 2.8 and the cuts equal DD1. (pri-mir-16-1 is excluded here and pinned
+    // separately below: canonical MFE −42.23 vs RNAfold −41.60 kcal/mol; the difference is the NNDB special-C
+    // 1-nt bulge term (and state degeneracy) that ViennaRNA omits — the canonical structure re-evaluates to
+    // −40.80 in ViennaRNA, the ViennaRNA structure to −41.61 in the canonical model. A model difference,
+    // not a cleavage-rule or folding defect.)
     private static IEnumerable<object[]> RealPriMiRnasCanonicalFoldAgrees() =>
         RealPriMiRnas.Where(r => !((string)r[0]).StartsWith("hsa-mir-16-1", StringComparison.Ordinal));
 
@@ -1395,6 +1397,39 @@ public class MiRnaAnalyzer_PreMiRna_Tests
         Assert.That(canonical, Is.EqualTo(fold), name + ": canonical MFE equals RNAfold");
         var cut = MiRnaAnalyzer.PredictDroshaDicerCleavage(pri, junction)!.Value;
         Assert.That((cut.MatureStart, cut.MatureEnd, cut.StarStart, cut.StarEnd), Is.EqualTo((m5s, m5e, m3s, m3e)));
+    }
+
+    // DD3b — regression pin on the CANONICAL (NNDB/Turner 2004) fold of hsa-mir-16-1 (MI0000070 pri-miRNA, the
+    // DD1 sequence). NOT RNAfold equality: the canonical MFE (-42.23) differs from RNAfold (-41.60) by the NNDB
+    // special-C 1-nt bulge term that ViennaRNA omits, so the dot-bracket differs from DD1's. The values below
+    // were computed with the 2-argument overload (canonical fold, junction 29 = pair 11 bp below the
+    // miRBase 5p start 43 on that fold) and are locked as they stand; the cuts coincide with DD1/miRBase-based
+    // oracle: 5p [43,64], 3p [85,107], basal UG and CNNC set.
+    private const string Mir161CanonicalFold =
+        ".........((((((.....((.(((..((((((((..(((.((((((((((((.((((((((.(.(((..........))).).)))))))).)).)))))))))).)))..))))).)))...)))))))))))............."; // 149 nt
+
+    [Test]
+    public void PredictDroshaDicerCleavage_CanonicalFold_Mir161_RegressionPin()
+    {
+        string pri = (string)RealPriMiRnas[2][2];
+        var mfe = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(pri);
+        Assert.That(mfe.DotBracket, Is.EqualTo(Mir161CanonicalFold));
+        Assert.That(mfe.DotBracket, Is.Not.EqualTo((string)RealPriMiRnas[2][3]), "differs from RNAfold (NNDB special-C bulge)");
+        Assert.That(mfe.FreeEnergy, Is.EqualTo(-42.23).Within(0.005));
+        Assert.That(Seqeron.Genomics.Analysis.RnaSecondaryStructure.TryParseDotBracket(Mir161CanonicalFold, out var pairs), Is.True);
+        Assert.That(pairs.Count, Is.EqualTo(Mir161CanonicalFold.Count(c => c == '(')));
+        Assert.That(pairs.All(p => p.Position1 < p.Position2), Is.True);
+        Assert.That(pairs.Any(p => p.Position1 == 29), "junction 29 is a 5' pair base");
+        var cut = MiRnaAnalyzer.PredictDroshaDicerCleavage(pri, 29)!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Structure, Is.EqualTo(Mir161CanonicalFold));
+            Assert.That((cut.MatureStart, cut.MatureEnd), Is.EqualTo((43, 64)), "5p");
+            Assert.That((cut.StarStart, cut.StarEnd), Is.EqualTo((85, 107)), "3p");
+            Assert.That((cut.DroshaCut5Prime, cut.DroshaCut3Prime), Is.EqualTo((43, 107)));
+            Assert.That(cut.HasBasalUgMotif, Is.True);
+            Assert.That(cut.HasCnncMotif, Is.True);
+        });
     }
 
     // Synthetic perfect hairpin: 10-nt 5' flank, 35-bp stem, 8-nt loop, 35-bp stem, 25-nt 3' flank (113 nt).
@@ -1571,7 +1606,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     // held-out metric deterministically.
     private static readonly string[] MiRBasePositives =
     {
-        "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA",                       // hsa-mir-21
+        B13HeavyData.PreMir21,                       // hsa-mir-21
         "UGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA",               // hsa-let-7a-1
         "CGGGGUGAGGUAGUAGGUUGUGUGGUUUCAGGGCAGUGAUGUUGCCCCUCGGAAGAUAACUAUACAACCUACUGCCUUCCCUG",            // hsa-let-7b
         "CCUUGGCCAUGUAAAAGUGCUUACAGUGCAGGUAGCUUUUUGAGAUCUACUGCAAUGUAAGCACUUCUUACAUUACCAUGG",              // hsa-mir-106a
@@ -1586,7 +1621,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
         "AGGAAGCUUCUGGAGAUCCUGCUCCGUCGCCCCAGUGUUCAGACUACCUGUUCAGGACAAUGCCGUUGUACAGUAGUCUGCACAUUGGUUAGACUGGGCAAGGGAGAGCA", // hsa-mir-199a-2
     };
 
-    private const string HsaMir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+    private const string HsaMir21 = B13HeavyData.PreMir21;
     private const string HsaLet7a1 = "UGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA";
 
     private const int TrainSeed = 20060101;
@@ -1884,19 +1919,23 @@ public class MiRnaAnalyzer_PreMiRna_Tests
         });
     }
 
-    // CL16 — the fitter returns the maximum-likelihood estimate. Hand-solvable case: x = −1 with y = {0,0,1} and
+    // CL16 — the shared fitter (StatisticsHelper.FitLogisticRegressionIrls ridge overload) returns the maximum-likelihood estimate. Hand-solvable case: x = −1 with y = {0,0,1} and
     // x = +1 with y = {1,1,0}. The model is saturated, so the MLE reproduces the group frequencies:
     // σ(b0 − b) = 1/3 and σ(b0 + b) = 2/3 ⇒ b0 = 0, b = ln 2 (λ = 0). With λ > 0 the score equation
     // mean((y − p)·x) = λ·b holds at the returned b.
     [Test]
-    public void FitRidgeLogisticRegression_SaturatedCase_EqualsMle()
+    public void RidgeLogisticFit_SaturatedCase_EqualsMle()
     {
-        var x = new[] { new[] { -1.0 }, new[] { -1.0 }, new[] { -1.0 }, new[] { 1.0 }, new[] { 1.0 }, new[] { 1.0 } };
-        var y = new[] { 0, 0, 1, 1, 1, 0 };
-        var (b0, w) = FitRidgeLogisticRegression(x, y, 0.0);
-        var (rb0, rw) = FitRidgeLogisticRegression(x, y, 0.1);
+        var x = new[] { -1.0, -1.0, -1.0, 1.0, 1.0, 1.0 };
+        var y = new[] { 0.0, 0, 1, 1, 1, 0 };
+        var d = new double[6, 2];
+        for (int i = 0; i < 6; i++) { d[i, 0] = 1; d[i, 1] = x[i]; }
+        var mle = Seqeron.Genomics.Infrastructure.StatisticsHelper.FitLogisticRegressionIrls(d, y, 0.0);
+        var ridge = Seqeron.Genomics.Infrastructure.StatisticsHelper.FitLogisticRegressionIrls(d, y, 0.1);
+        double b0 = mle.Coefficients[0], rb0 = ridge.Coefficients[0];
+        double[] w = { mle.Coefficients[1] }, rw = { ridge.Coefficients[1] };
         double score = 0;
-        for (int i = 0; i < x.Length; i++) score += (y[i] - 1.0 / (1.0 + Math.Exp(-(rb0 + rw[0] * x[i][0])))) * x[i][0];
+        for (int i = 0; i < x.Length; i++) score += (y[i] - 1.0 / (1.0 + Math.Exp(-(rb0 + rw[0] * x[i])))) * x[i];
         Assert.Multiple(() =>
         {
             Assert.That(b0, Is.EqualTo(0.0).Within(1e-12), "symmetric data ⇒ zero intercept");
@@ -1913,7 +1952,7 @@ public class MiRnaAnalyzer_PreMiRna_Tests
     [TestCase("acgtacgtnnACGTTTGCAAAGGGCCCNNNNacgt",
         new[] { 1, 1, 6, 0, 5, 3, 7, 1, 4, 0, 0, 1, 0, 3, 3, 1, 0, 6, 4, 2, 2, 0, 1, 2, 4, 3, 2, 0, 1, 2, 1, 2, 0, 0, 3, 0, 0 },
         "ACAGGUUACGUGCGCCGGUNAAACCNNNNNACGUU")]
-    [TestCase("UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA",
+    [TestCase(B13HeavyData.PreMir21,
         new[] { 12, 13, 15, 8, 2, 7, 0, 14, 6, 12, 11, 12, 6, 11, 10, 0, 5, 7, 5, 4, 2, 2, 0, 1, 13, 16, 7, 14, 14, 11, 7, 3, 5,
                 1, 8, 3, 5, 2, 4, 2, 2, 0, 5, 7, 4, 0, 7, 7, 4, 3, 4, 0, 0, 2, 1, 0, 9, 0, 8, 3, 8, 1, 6, 4, 1, 2, 1, 1, 1 },
         "UUCAGUGUCUAUACACUUCAGCAUCUGAUGCGGAAUGUCCUGACGGACUUGUGCAUCUGGGACAAGUGGUGA")]
@@ -2068,20 +2107,9 @@ public class MiRnaAnalyzer_PreMiRna_Tests
 
         string loop = new string('A', loopSize);
 
-        var stem3 = new char[stemLength];
-        for (int i = 0; i < stemLength; i++)
-        {
-            stem3[i] = stem5[stemLength - 1 - i] switch
-            {
-                'A' => 'U',
-                'U' => 'A',
-                'G' => 'C',
-                'C' => 'G',
-                _ => stem5[stemLength - 1 - i]
-            };
-        }
+        string stem3 = B13HeavyData.ReverseComplement(new string(stem5));
 
-        return new string(stem5) + loop + new string(stem3);
+        return new string(stem5) + loop + stem3;
     }
 
     #endregion

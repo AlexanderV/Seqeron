@@ -18,7 +18,7 @@ Find all approximate matches of pattern in sequence allowing up to maxEdits Leve
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L118)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137)
 
 ## Input Schema
 
@@ -129,5 +129,5 @@ Windows of length 2..4 are scored against `AGT`; three windows have edit distanc
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L118)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

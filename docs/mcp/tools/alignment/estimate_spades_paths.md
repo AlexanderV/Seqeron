@@ -27,6 +27,10 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 **Deviations:** edge ids are the port's ids (ties SPAdes resolves by its own ids: the order of equal-length paths, the canonical edge of a pair, the order of the outgoing edges of a vertex, the vertex order of the loop traverser); the coverage check of `CombinedLoopEstimator` (flanking coverage of the edge ends) is not available - the paired-info cycle count stands; the SIMD passes of SSW are replaced by their scalar equivalent. **Not part of the tool:** mate-pair, long-read, contig and trusted-contig libraries (`ExtensionChooser2015`, scaffold graph, long-read mapping), the RNA / meta / plasmid / moleculo pipelines, `use_coordinated_coverage`, strand-specific selection.
 
+**Single-cell mode, coordinated coverage (R22b, F1840-F1848).** `mode: sc` selects `scaffolding_mode old` and `uneven_depth` (`mda_mode.info`): hq-mate-pair libraries add no extender, trusted-contig libraries keep only the long-read extender (no unique-edge storage, no long-read scaffolding), and the paired-end extender uses the coverage of the path (`CoverageAwareIdealInfoProvider`) instead of the library coverage; 100 of 100 generated real `--sc` runs with an hq-mate-pair library and 100 of 100 with a trusted-contig library are equal (before `uneven_depth` was ported 92 and 99 were). `useCoordinatedCoverage` (default false, `pe_params.info use_coordinated_coverage`) appends the coordinated-coverage extender of library 0: real spades changes the contigs on 59 of 220 generated repeat rows, the port equals the real output on 105 of them. `--mp` libraries alone are rejected like `spades.py` does. The polisher gap is at least 10000 when a contig library exists. `-t 16` against `-t 1` (110 rows): the improver counters are equal; one row differs in the raw-pair filter (open).
+
+**Mate-pairs (`--mp`) and contig libraries (R19a, F1430-F1479).** `type: mate-pairs` is a `--mp` library: its reads do not build the graph (no k-mer counting, read length, coverage model or mismatch correction) and are mapped by the BWA-mem mapper of SPAdes (`BWAReadMapper`: `bwa mem` 0.7.17 `mem_align1` over the canonical edges, primary regions longer than k as k-mer ranges; one `lrand48` value per aligned read as in the `spades-core` process); a paired-end library of reads shorter than k is mapped the same way. The raw index, unique-edge storages and extenders are those of `hq-mate-pairs`. `contigLibraries` (`--trusted-contigs`): the contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k with coverage 0, they are mapped on the final graph (`HybridLibrariesAligning`: `GappedPathExtractorForTrustedContigs`, `TryCloseGap` within 70 bases, gapped paths) and PathExtend adds the `TrustedContigsExtensionChooser` extender before the paired-end ones, the long-read unique-edge storage (length 500, variation 0.5) and the long-read scaffolding extender (`estimate_spades_paths`; `estimate_spades_pair_info` returns the mapped `contigLibraries`). Verified against real `spades.py` 3.15.5 on 214 `--trusted-contigs` rows and 90 `--mp` rows (before_rr, contigs, scaffolds, insert sizes, unique-edge storages) and `bwa mem` 0.7.17 on 6,900 reads (`tools/review/oracles/B10/{spades_longlib_real,spades_mp_bwa_real,bwa_mem_real_oracle}.py`). `untrusted-contigs`, `--pacbio`, `--nanopore`, `--sanger` libraries (the BWA-based `GAligner`) are not supported; neither is `mode: sc` with a contig library.
+
 ## Input Schema
 
 | Parameter | Type | Required | Description |
@@ -49,6 +53,10 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `normalizeWeight` | boolean | No | normalize_weight (default true). |
 | `clusterThreshold` | number | No | scaffolder.cl_threshold (default 0). |
 | `varianceCoefficient` | number | No | scaffolder.var_coeff (default 3.0). |
+| `useCoordinatedCoverage` | boolean | No | pe_params.info use_coordinated_coverage (default false): appends the coordinated-coverage extender of library 0 after all other extenders (real spades 3.15.5 changes the output on 59 of 220 generated repeat rows). |
+| `coordinatedCoverageMaxEdgeLength` | integer | No | coordinated_coverage.max_edge_length_repeat (default 300). |
+| `coordinatedCoverageDelta` | number | No | coordinated_coverage.delta (default 0.5). |
+| `coordinatedCoverageMinPathLength` | integer | No | coordinated_coverage.min_path_len (default 1000). |
 | `useLocalAlignmentGapJoiner` | boolean | No | scaffolder.use_la_gap_joiner (default true). |
 | `minGapScore` | number | No | scaffolder.min_gap_score (default 0.7). |
 | `maxCanOverlap` | number | No | scaffolder.max_can_overlap (default 1.0). |
@@ -70,6 +78,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
 | `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
 | `disableRepeatResolution` | boolean | No | spades.py `--disable-rr` (`rr_enable false`): no pair info, distance estimation or path extension; the contigs are `before_rr.fasta` (the canonical simplified graph edges, one single-edge path each, edge id order), there are no scaffolds. Default false. |
+| `contigLibraries` | array<object> | No | Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal). |
 
 ## Output Schema
 
@@ -84,10 +93,10 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 | Code | Message |
 |------|---------|
-| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); also ArgumentException (paths): `mode: sc` with an `hq-mate-pairs` library (`--sc` selects `scaffolding_mode old`, not ported); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported); a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
+| — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); also ArgumentException (paths): a dataset whose only reads belong to `mate-pairs` (`--mp`) libraries (`spades.py`: "you should specify at least one unpaired, paired-end, or high-quality mate-pairs library!", R22b F1842); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
 | — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range |
 
 ## Source
 
-- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L381)
+- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L472)
 - Test spec: `tests/TestSpecs/ASSEMBLY-DBG-001.md`

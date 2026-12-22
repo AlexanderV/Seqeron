@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.GetImpactLevel",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L783",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L784",
   "description": "Map a ConsequenceType to an ImpactLevel (High/Moderate/Low/Modifier).",
   "inputSchema": {
     "type": "object",

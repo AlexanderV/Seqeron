@@ -1,0 +1,14 @@
+# The far-query cells (WideFarQueryLargeTests, K = 2^31 + 5 junk symbols then the match), one run under the load of the audit
+start 2026-12-22T05:22:16Z
+  Passed AnchorsAndLcs [2 m 30 s]
+  Passed Mem [1 m 29 s]
+  Passed Mum [1 m 21 s]
+S33-REPORT definition=far-stream kind=MaximalExact k=2147483653 seconds=44 matches=1
+S33-REPORT definition=far-stream kind=MaximalUnique k=2147483653 seconds=44 matches=1
+S33-REPORT definition=far-stream kind=Anchors k=2147483653 seconds=29 matches=1
+S33-REPORT definition=far-stream kind=LongestCommonSubstring k=2147483653 seconds=30 matches=1
+  Passed Stream_EveryKind [2 m 28 s]
+Total tests: 4
+     Passed: 4
+ Total time: 7.8754 Minutes
+end 2026-12-22T05:30:09Z

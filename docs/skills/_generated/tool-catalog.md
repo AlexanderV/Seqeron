@@ -4,11 +4,21 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (77 tools)
+## Alignment (89 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `abyss_contiguity_stats` | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../mcp/tools/alignment/abyss_contiguity_stats.md) |
+| `abyss_distance_est` | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../mcp/tools/alignment/abyss_distance_est.md) |
+| `abyss_filter_graph` | `SequenceAssembler.AbyssFilterGraph` | [doc](../../mcp/tools/alignment/abyss_filter_graph.md) |
+| `abyss_fixmate` | `SequenceAssembler.AbyssFixMate` | [doc](../../mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_merge_paths` | `SequenceAssembler.AbyssMergePaths` | [doc](../../mcp/tools/alignment/abyss_merge_paths.md) |
+| `abyss_path_consensus` | `SequenceAssembler.AbyssPathConsensus` | [doc](../../mcp/tools/alignment/abyss_path_consensus.md) |
+| `abyss_path_overlap` | `SequenceAssembler.AbyssPathOverlap` | [doc](../../mcp/tools/alignment/abyss_path_overlap.md) |
+| `abyss_pop_bubbles` | `SequenceAssembler.AbyssPopBubbles` | [doc](../../mcp/tools/alignment/abyss_pop_bubbles.md) |
+| `abyss_scaffold` | `SequenceAssembler.AbyssScaffold` | [doc](../../mcp/tools/alignment/abyss_scaffold.md) |
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
+| `align_read_multi` | `SequenceAssembler.AlignReadMulti` | [doc](../../mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
 | `alignment_statistics` | `SequenceAligner.CalculateStatistics` | [doc](../../mcp/tools/alignment/alignment_statistics.md) |
 | `assemble_de_bruijn` | `SequenceAssembler.AssembleDeBruijn` | [doc](../../mcp/tools/alignment/assemble_de_bruijn.md) |
@@ -81,10 +91,12 @@
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
 | `sga_filter_reads` | `SequenceAssembler.SgaFilterReads` | [doc](../../mcp/tools/alignment/sga_filter_reads.md) |
+| `sspace_scaffold` | `SequenceAssembler.RunSspace` | [doc](../../mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | `SequenceAssembler.GetStringGraphStats` | [doc](../../mcp/tools/alignment/string_graph_stats.md) |
 | `transitive_reduce_links` | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
+| `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
 ## Analysis (139 tools)
 
@@ -230,7 +242,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (130 tools)
+## Annotation (131 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -238,6 +250,7 @@
 | `analyze_target_context` | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../mcp/tools/annotation/analyze_target_context.md) |
 | `annotate_histone_modifications` | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | [doc](../../mcp/tools/annotation/annotate_histone_modifications.md) |
 | `annotate_regulatory_elements` | `VariantAnnotator.AnnotateRegulatoryElements` | [doc](../../mcp/tools/annotation/annotate_regulatory_elements.md) |
+| `annotate_repeats_with_library` | `RepeatLibraryAnnotator.AnnotateRepeats` | [doc](../../mcp/tools/annotation/annotate_repeats_with_library.md) |
 | `annotate_svs` | `StructuralVariantAnalyzer.AnnotateSVs` | [doc](../../mcp/tools/annotation/annotate_svs.md) |
 | `annotate_variant_on_transcripts` | `VariantAnnotator.AnnotateVariant` | [doc](../../mcp/tools/annotation/annotate_variant_on_transcripts.md) |
 | `annotate_variants` | `VariantCaller.AnnotateVariants` | [doc](../../mcp/tools/annotation/annotate_variants.md) |
@@ -365,7 +378,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (69 tools)
+## Chromosome (70 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -435,6 +448,7 @@
 | `show_aligns` | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../mcp/tools/chromosome/show_aligns.md) |
 | `show_coords` | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../mcp/tools/chromosome/show_snps_assemblies.md) |
+| `show_tiling` | `GenomeAssemblyAnalyzer.ShowTiling` | [doc](../../mcp/tools/chromosome/show_tiling.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |
 | `windowmasker_counts` | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../mcp/tools/chromosome/windowmasker_counts.md) |

@@ -49,18 +49,29 @@ public static partial class SequenceAssembler
         public bool BothStrands { get; init; } = true;
     }
 
+    /// <summary>One entry of a <c>sga overlap</c> hits file: block of read <paramref name="Query"/> against read <paramref name="Target"/> in output order.</summary>
+    /// <param name="Query">Query read index.</param>
+    /// <param name="Target">Target read index (suffix array order of the block).</param>
+    /// <param name="QueryRev">The reverse complement of the query was searched (SGA <c>isQueryRev</c>).</param>
+    /// <param name="TargetRev">The match is on the reverse-complement strand of the target (SGA <c>isTargetRev</c>).</param>
+    /// <param name="OverlapLength">Overlap length.</param>
+    /// <param name="Differences">Mismatches of the overlap.</param>
+    public readonly record struct FmHit(int Query, int Target, bool QueryRev, bool TargetRev, int OverlapLength, int Differences);
+
     /// <summary>Result of <see cref="FindOverlapsFmIndex"/>.</summary>
     /// <param name="Overlaps">Dovetail overlaps as <see cref="Overlap"/> (node ids as in <see cref="FmOverlapOptions.BothStrands"/>, <c>Position1</c> = |from| − length), sorted by (from, to).</param>
     /// <param name="IsSubstring">Per read: SGA <c>OverlapResult.isSubstring</c> (the read lies inside another read; exact or, with an error rate, with mismatches).</param>
     /// <param name="Identical">Pairs (read, other) of reads whose sequences are identical or reverse-complement identical (read ≠ other), from the containment blocks.</param>
     /// <param name="ContainedReads">Reads removed by SGA containment handling: substrings, and the later read of an identical pair (exact rule of <see cref="RemoveContainedReads(IReadOnlyList{string}, string[]?, ResolvedOverlapParameters)"/>).</param>
     /// <param name="SearchAborted">Reads whose inexact search was aborted by <see cref="FmOverlapOptions.MaxSeeds"/> (they have no overlaps).</param>
+    /// <param name="Hits">Every block entry of the <c>sga overlap</c> hits file in output order (reads in input order; per read the blocks in SGA's list order, per block the suffix array ranks), self hits omitted. Containments are included (<c>OverlapLength</c> = read length).</param>
     public sealed record FmOverlapResult(
         IReadOnlyList<Overlap> Overlaps,
         IReadOnlyList<bool> IsSubstring,
         IReadOnlyList<(int Read, int Other)> Identical,
         IReadOnlyList<bool> ContainedReads,
-        IReadOnlyList<int> SearchAborted);
+        IReadOnlyList<int> SearchAborted,
+        IReadOnlyList<FmHit>? Hits = null);
 
     // ---------------------------------------------------------------- BWT with occurrence counts (RLBWT.getOcc / getPC / getFullOcc)
 
@@ -884,8 +895,10 @@ public static partial class SequenceAssembler
             var contained = new List<FmBlock>();
             foreach (var b in working)
                 (b.OverlapLen == len ? contained : overlapList).Add(b);
-            foreach (var b in contained)   // terminateContainedBlocks
-                FmUpdateBothR(ref b.Ranges, 0, b.ExtensionBwt(bwt, rbwt));
+            // terminateContainedBlocks: iter->getExtensionBWT(m_pBWT, m_pRevBWT) with the class members, not with this call's (possibly swapped) arguments. The call is
+            // swapped exactly when TargetRev, so the extension BWT (TargetRev ? m_pBWT : m_pRevBWT) is always the second argument.
+            foreach (var b in contained)
+                FmUpdateBothR(ref b.Ranges, 0, rbwt);
             containList.AddRange(contained);
         }
 
@@ -1165,10 +1178,11 @@ public static partial class SequenceAssembler
         var contained = new bool[n];
         var identical = new List<(int, int)>();
         var aborted = new List<int>();
+        var hits = new List<FmHit>();
 
         for (int q = 0; q < n; q++)
         {
-            if (folded[q].Length < minOverlap) continue;
+            if (folded[q].Length < minOverlap) continue;   // OverlapAlgorithm::overlapRead: a read shorter than -m returns at once (not a substring, no blocks)
             int[] seq = FmCodes(folded[q]);
             bool sub = false;
             List<FmBlock>? blocks = exact
@@ -1189,6 +1203,7 @@ public static partial class SequenceAssembler
                 for (int k = b.Ranges.L.Lo; k <= b.Ranges.L.Hi; k++)
                 {
                     int t = primary.ReadOfRank(k);
+                    if (t != q) hits.Add(new FmHit(q, t, b.QueryRev, b.TargetRev, b.OverlapLen, b.NumDiff));
                     if (b.OverlapLen == seq.Length)
                     {
                         if (t != q) identical.Add((q, t));
@@ -1212,7 +1227,7 @@ public static partial class SequenceAssembler
         var distinct = identical.Distinct().OrderBy(x => x.Item1).ThenBy(x => x.Item2).ToList();
         for (int r = 0; r < n; r++)
             contained[r] = isSub[r] || distinct.Any(p => p.Item1 == r && p.Item2 < r);
-        return new FmOverlapResult(edges, isSub, distinct, contained, aborted);
+        return new FmOverlapResult(edges, isSub, distinct, contained, aborted, hits);
     }
 
     #endregion

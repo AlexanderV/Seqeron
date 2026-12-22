@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.AnalyzeTargetContext",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2591",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3789",
   "description": "Compute AU content and positional context score around a miRNA target site within an mRNA.",
   "inputSchema": {
     "type": "object",

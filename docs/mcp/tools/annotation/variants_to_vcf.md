@@ -22,7 +22,7 @@ for ID/QUAL/INFO, `PASS` for FILTER, `GT` for FORMAT and `0/1` for the sample ge
 
 ## Core Documentation Reference
 
-- Source: [VariantCaller.cs#L350](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L350)
+- Source: [VariantCaller.cs#L398](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L398)
 
 ## Input Schema
 

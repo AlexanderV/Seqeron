@@ -18,7 +18,7 @@ TargetScan context++ feature TA_3UTR (Garcia et al. 2011; Agarwal et al. 2015): 
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L1358](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1358)
+- Source: [MiRnaAnalyzer.cs#L1343](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1343)
 
 ## Input Schema
 

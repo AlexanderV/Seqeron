@@ -226,7 +226,7 @@ public class MiRnaAnalyzer_TargetScanAlignment_Tests
         };
         Assert.That(PerlRows("GENE1", "let-7/98", FindTargetScanSiteGroups("GAGGUAG", utrs)), Is.EqualTo(perl));
         // The mature miRNA (nt 2–8 = GAGGUAG) and the DNA seed give the same groups.
-        Assert.That(PerlRows("GENE1", "let-7/98", FindTargetScanSiteGroups("UGAGGUAGUAGGUUGUAUAGUU", utrs)), Is.EqualTo(perl));
+        Assert.That(PerlRows("GENE1", "let-7/98", FindTargetScanSiteGroups(B13HeavyData.Let7a, utrs)), Is.EqualTo(perl));
         Assert.That(PerlRows("GENE1", "let-7/98", FindTargetScanSiteGroups("gaggtag", utrs)), Is.EqualTo(perl));
     }
 

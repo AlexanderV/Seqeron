@@ -17,6 +17,13 @@ public static partial class MotifFinder
     public static class BucherPromoterMatrices
     {
         /// <summary>TATA box, JASPAR POL012.1 (389 sites, 15 columns; TSS −39…−23 to −25…−9).</summary>
+        /// <remarks>
+        /// The column at index 6 (EPD position 3) sums to 379, not 389: JASPAR POL012.1 has G = 10 there, whereas
+        /// EPD (Bucher 1990 Table 3) and TRANSFAC M00252 have G = 20. This is a JASPAR transcription error; the matrix
+        /// is kept exactly as JASPAR distributes it because the background-FPR / p-value scans built on it are locked
+        /// against Biopython with the JASPAR counts. The corrected counts are in
+        /// <see cref="BucherNativeMatrices.TataBox"/>.
+        /// </remarks>
         public static PromoterElementMatrix TataBox { get; } = new(
             "TATA Box", "POL012.1", orientationIndependent: false, new double[,]
             {
@@ -71,8 +78,9 @@ public static partial class MotifFinder
     /// With <paramref name="bothStrands"/> = true the orientation-independent CCAAT and GC boxes are scanned on
     /// both strands (<see cref="ScanWithPwmBothStrands"/>); TATA box and cap signal are strand-specific and
     /// scanned on the given strand only (<see cref="ScanWithPwm"/>). Bucher's own cut-off values (e.g. −8.16
-    /// for the TATA box) are defined on his smoothed natural-log weight scale, not on these log2-odds scores,
-    /// and are therefore not used. Order: matrix order, then ascending position, '+' before '-'.
+    /// for the TATA box) are defined on his native natural-log weight scale, not on these log2-odds scores;
+    /// for them use <see cref="FindPromoterElementsByNativeCutoff(DnaSequence, bool)"/>. Order: matrix order,
+    /// then ascending position, '+' before '-'.
     /// </remarks>
     /// <param name="sequence">DNA sequence to scan.</param>
     /// <param name="falsePositiveRate">Background false-positive rate per window and strand, in [0, 1].</param>
@@ -93,10 +101,8 @@ public static partial class MotifFinder
         foreach (var element in BucherPromoterMatrices.All)
         {
             double threshold = element.Pwm.ScoreDistribution().ThresholdFpr(falsePositiveRate);
-            IEnumerable<PwmStrandMatch> hits = bothStrands && element.OrientationIndependent
-                ? ScanWithPwmBothStrands(sequence, element.Pwm, threshold)
-                : ScanWithPwm(sequence, element.Pwm, threshold)
-                    .Select(m => new PwmStrandMatch(m.Position, m.Position, '+', m.MatchedSequence, m.Pattern, m.Score));
+            var hits = ScanPromoterElement(sequence, element.Pwm, threshold,
+                bothStrands && element.OrientationIndependent);
 
             foreach (var hit in hits)
             {
@@ -105,6 +111,15 @@ public static partial class MotifFinder
             }
         }
     }
+
+    // One promoter element's scan, shared by the FPR (JASPAR log2-odds) and the native-cut-off (Bucher) scans:
+    // both strands through ScanWithPwmBothStrands, otherwise the given strand through ScanWithPwm as '+' hits.
+    private static IEnumerable<PwmStrandMatch> ScanPromoterElement(
+        DnaSequence sequence, PositionWeightMatrix pwm, double threshold, bool scanBothStrands)
+        => scanBothStrands
+            ? ScanWithPwmBothStrands(sequence, pwm, threshold)
+            : ScanWithPwm(sequence, pwm, threshold)
+                .Select(m => new PwmStrandMatch(m.Position, m.Position, '+', m.MatchedSequence, m.Pattern, m.Score));
 }
 
 /// <summary>
@@ -142,14 +157,14 @@ public sealed class PromoterElementMatrix
     public PositionWeightMatrix Pwm { get; }
 }
 
-/// <summary>A promoter-element PWM hit (<see cref="MotifFinder.FindPromoterElementsByMatrix"/>).</summary>
+/// <summary>A promoter-element PWM hit (<see cref="MotifFinder.FindPromoterElementsByMatrix"/>, <see cref="MotifFinder.FindPromoterElementsByNativeCutoff(DnaSequence, bool)"/>).</summary>
 /// <param name="Name">Element name.</param>
 /// <param name="MatrixId">Source matrix ID.</param>
 /// <param name="Position">0-based forward-strand window start.</param>
 /// <param name="Strand">'+' or '-'.</param>
 /// <param name="Sequence">The site read 5'→3' on its own strand.</param>
-/// <param name="Score">Log2-odds score.</param>
-/// <param name="Threshold">Score threshold used (from the false-positive rate).</param>
+/// <param name="Score">Log2-odds score (native natural-log weight score for <see cref="MotifFinder.FindPromoterElementsByNativeCutoff(DnaSequence, bool)"/>).</param>
+/// <param name="Threshold">Score threshold used (from the false-positive rate, or Bucher's native cut-off).</param>
 public readonly record struct PromoterMatrixHit(
     string Name,
     string MatrixId,

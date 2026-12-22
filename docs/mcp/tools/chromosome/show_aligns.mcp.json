@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ShowAligns",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1238",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1242",
   "description": "MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id) record of a delta file as text. Each alignment prints '-- BEGIN alignment [ +1 sR - eR | +1 sQ - eQ ]' (frames +1..+3 / -1..-3), then blocks of the reference line, the query line and the mark line under them with a position prefix and position markers every markerWidth columns. Nucmer: '^' marks a mismatch or an indel ('.' is the gap symbol); promer: the amino acid of the frame is repeated where both agree, '+' marks a similar pair (matrix score > 0 in BLOSUM45/62/80 by matrixType), amino-acid sequences are the six-frame translation (esttrans table). Sequences are lower-cased FASTA records (id = header up to the first space or tab). screenWidth defaults to 60 (non-terminal stdout), must exceed 12; sortByReference / sortByQuery order the alignments by the delta start coordinate; colorize emits ANSI colours for nucleotide bases.",
   "inputSchema": {
     "type": "object",
@@ -56,7 +56,7 @@
       },
       "mummer323Layout": {
         "type": "boolean",
-        "description": "Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11 (default false = 4.0.1). (default: false)"
+        "description": "Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11, and for a PROMER delta the match line is printed between the reference and the query line (default false = 4.0.1). (default: false)"
       }
     },
     "required": []

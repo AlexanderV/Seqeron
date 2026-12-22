@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.DetectIsoformSwitching",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1028",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1025",
   "description": "Detect genes where the dominant transcript isoform switches between two conditions based on changes in usage proportions.",
   "inputSchema": {
     "type": "object",

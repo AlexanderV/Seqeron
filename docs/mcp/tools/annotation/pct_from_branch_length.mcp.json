@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.PctFromBranchLength",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2229",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2228",
   "description": "Probability of conserved targeting (PCT) from a branch-length score: explicit sigmoid row or bundled TargetScan seed row.",
   "inputSchema": {
     "type": "object",

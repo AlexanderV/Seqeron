@@ -21,7 +21,7 @@ FR pairs with an in-window span are excluded (Medvedev et al. 2009; BreakDancer/
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L154](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L154)
+- Source: [StructuralVariantAnalyzer.cs#L150](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L150)
 
 ## Input Schema
 

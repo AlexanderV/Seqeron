@@ -72,6 +72,7 @@
 | `show_aligns` | Chromosome | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../../../docs/mcp/tools/chromosome/show_aligns.md) |
 | `show_coords` | Chromosome | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../../../docs/mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../../../docs/mcp/tools/chromosome/show_snps_assemblies.md) |
+| `show_tiling` | Chromosome | `GenomeAssemblyAnalyzer.ShowTiling` | [doc](../../../../docs/mcp/tools/chromosome/show_tiling.md) |
 | `sort_by_length` | Chromosome | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../../../docs/mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | Chromosome | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../../../docs/mcp/tools/chromosome/window_masker_thresholds.md) |
 | `windowmasker_counts` | Chromosome | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../../../docs/mcp/tools/chromosome/windowmasker_counts.md) |

@@ -50,7 +50,7 @@
             },
             "type": {
               "type": "string",
-              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
+              "description": "paired-end (default), hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well) or mate-pairs (--mp: as hq-mate-pairs, but the reads are mapped by the BWA-mem mapper and do not build the graph)"
             }
           },
           "required": [
@@ -176,6 +176,28 @@
           "null"
         ],
         "description": "spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold."
+      },
+      "contigLibraries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "trusted-contigs (default); untrusted-contigs is not supported"
+            }
+          },
+          "required": [
+            "contigs"
+          ]
+        },
+        "description": "Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal)."
       }
     },
     "required": [

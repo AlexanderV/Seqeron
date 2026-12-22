@@ -379,10 +379,15 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
     }
 
     [Test]
-    public void PairInfo_ReadsShorterThanK_NeedBwaMapper_IsNotSupported()
+    public void PairInfo_ReadsShorterThanK_AreMappedWithBwa_AndLeaveAnUnusableLibraryWithoutGraph()
     {
+        // R19a (F1452): ChooseProperMapper maps a paired-end library of reads shorter than k with the BWA-mem mapper (the port threw NotSupportedException before); 40-base reads at k = 41
+        // give no (k+1)-mer, so there is no edge to map on and the library is unusable (the mapped-pair counts of a real graph are in SequenceAssembler_DeBruijnSpadesR19a_Tests)
         var (_, reads) = PairedGenome(800, 300, 100, 5, 6);
-        Assert.Throws<NotSupportedException>(() => AssembleDeBruijnSpadesPairInfo(reads.Select(r => r[..40]).ToList(), new[] { 41 }, new[] { new SpadesPairedLibrary(300, 10) }, 0.0, 0.0));
+        var info = AssembleDeBruijnSpadesPairInfo(reads.Select(r => r[..40]).ToList(), new[] { 41 }, new[] { new SpadesPairedLibrary(300, 10) }, 0.0, 0.0);
+        Assert.That(info.Edges, Is.Empty);
+        Assert.That(info.Libraries.Single().Usable, Is.False);
+        Assert.That(info.Libraries.Single().MappedPairs, Is.Zero);
     }
 
     [Test]

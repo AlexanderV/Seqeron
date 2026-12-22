@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L130",
   "description": "SPAdes BayesHammer read error correction (k = 21 quality-aware k-mer statistics, Hamming components, Bayesian subclustering, solid k-mer expansion, best-first read correction); drops reads without a solid k-mer.",
   "inputSchema": {
     "type": "object",
@@ -36,7 +36,7 @@
       },
       "qualityOffset": {
         "type": "integer",
-        "description": "input_qvoffset (33 or 64); omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error)."
+        "description": "input_qvoffset (`--phred-offset`: 33 or 64 documented, any 0..255 accepted); omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error)."
       },
       "trimQuality": {
         "type": "integer",

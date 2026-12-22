@@ -1,0 +1,22 @@
+size 10m: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  count_both_over_forward              median 1.910  min 1.888  max 2.307   per process 1.888 2.307 1.910
+  count_null                           median 0.961  min 0.883  max 1.151   per process 0.883 1.151 0.961
+  locate_pages64_both_over_forward     median 1.145  min 1.129  max 1.206   per process 1.206 1.129 1.145
+  locate_pages64_null                  median 1.003  min 0.827  max 1.118   per process 1.118 0.827 1.003
+  locate_two_slices_over_forward       median 2.390  min 1.766  max 3.036   per process 2.390 1.766 3.036
+  locate_whole_both_over_forward       median 2.206  min 2.109  max 2.486   per process 2.486 2.109 2.206
+  locate_whole_both_over_forward_same_type median 1.969  min 1.767  max 2.004   per process 1.767 1.969 2.004
+  locate_whole_forward_product_over_interface median 1.101  min 1.072  max 1.407   per process 1.407 1.072 1.101
+  locate_whole_null                    median 1.005  min 0.870  max 1.247   per process 1.247 0.870 1.005
+  answersEqual ['True', 'True', 'True']  load ['0.53', '0.90', '0.97']
+size 100m: 3 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt)
+  count_both_over_forward              median 1.966  min 1.888  max 2.300   per process 1.966 1.888 2.300
+  count_null                           median 0.984  min 0.804  max 1.266   per process 0.984 0.804 1.266
+  locate_pages64_both_over_forward     median 1.085  min 1.051  max 1.087   per process 1.087 1.051 1.085
+  locate_pages64_null                  median 1.006  min 0.998  max 1.016   per process 1.016 0.998 1.006
+  locate_two_slices_over_forward       median 2.051  min 1.715  max 2.167   per process 2.167 2.051 1.715
+  locate_whole_both_over_forward       median 3.425  min 3.415  max 3.475   per process 3.415 3.475 3.425
+  locate_whole_both_over_forward_same_type median 1.992  min 1.924  max 2.009   per process 2.009 1.992 1.924
+  locate_whole_forward_product_over_interface median 1.744  min 1.700  max 1.780   per process 1.700 1.744 1.780
+  locate_whole_null                    median 1.007  min 0.993  max 1.064   per process 1.007 1.064 0.993
+  answersEqual ['True', 'True', 'True']  load ['0.84', '0.96', '0.99']

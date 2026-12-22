@@ -476,12 +476,11 @@ public static class MhcflurryAffinityPredictor
             {
                 output[j] = activation == Activation.Tanh
                     ? Math.Tanh(output[j])
-                    : Sigmoid(output[j]);
+                    : StatisticsHelper.Sigmoid(output[j]);
             }
             return output;
         }
 
-        private static double Sigmoid(double x) => 1.0 / (1.0 + Math.Exp(-x));
     }
 
     /// <summary>

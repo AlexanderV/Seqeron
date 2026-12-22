@@ -18,7 +18,7 @@ Sellers (1980) approximate string matching (the k-differences problem; Navarro 2
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L211](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L211)
 
 ## Input Schema
 
@@ -179,5 +179,5 @@ Non-unit costs delegate to `ApproximateMatcher.FindEditEndPositions(sequence, pa
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L211](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L211)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -1,0 +1,27 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S32-MEM arm=Forward peakRssAnonMb=89.4 samples=224 sum=1000109 queries=1000000
+S32-MEM arm=Both peakRssAnonMb=94.6 samples=559 sum=1000206 queries=1000000
+S32-MEM arm=Forward peakRssAnonMb=97.4 samples=295 sum=1000109 queries=1000000
+S32-MEM arm=Both peakRssAnonMb=101.7 samples=459 sum=1000206 queries=1000000
+S32-MEM forwardPeakMb=97.4 bothPeakMb=101.7 differenceMb=4.2 limitMb=5
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed RssAnon_IsUnchanged_ByTheStrandQueries [36 s]
+  Standard Output Messages:
+ S32-MEM arm=Forward peakRssAnonMb=89.4 samples=224 sum=1000109 queries=1000000
+ S32-MEM arm=Both peakRssAnonMb=94.6 samples=559 sum=1000206 queries=1000000
+ S32-MEM arm=Forward peakRssAnonMb=97.4 samples=295 sum=1000109 queries=1000000
+ S32-MEM arm=Both peakRssAnonMb=101.7 samples=459 sum=1000206 queries=1000000
+ S32-MEM forwardPeakMb=97.4 bothPeakMb=101.7 differenceMb=4.2 limitMb=5
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 37.2601 Seconds

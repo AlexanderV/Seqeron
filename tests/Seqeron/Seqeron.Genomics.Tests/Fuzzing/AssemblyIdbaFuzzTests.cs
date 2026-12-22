@@ -95,7 +95,7 @@ public class AssemblyIdbaFuzzTests
                 reads, ks, minLen, support, dbl, true, true, 0, edges, correct, opts, firstHash, minCount).Contigs, Is.EqualTo(got.Contigs));
             if (ks.Count == 1 && !firstHash)
             {
-                var plain = SequenceAssembler.AssembleDeBruijn(reads, new SequenceAssembler.AssemblyParameters(KmerSize: ks[0], MinContigLength: minLen), dbl, arcsFromReadAdjacencyOnly: false);
+                var plain = SequenceAssembler.AssembleDeBruijn(reads, new SequenceAssembler.AssemblyParameters(KmerSize: ks[0], MinContigLength: minLen), dbl, arcsFromReadAdjacencyOnly: false, velvethHashLength: false);
                 Assert.That(got.Contigs, Is.EqualTo(plain.Contigs));
             }
         }

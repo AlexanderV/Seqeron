@@ -18,7 +18,7 @@ Folds every window of `minHairpinLength`..`maxHairpinLength` nt with the canonic
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2771](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2771)
+- Source: [MiRnaAnalyzer.cs#L2744](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2744)
 
 ## Input Schema
 

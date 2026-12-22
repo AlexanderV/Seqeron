@@ -99,7 +99,8 @@ public class IdbaUdSgaToolsTests
             Assert.That(dto.Vertices.Select(v => v.Id), Is.EqualTo(core.Vertices.Select(v => v.Id)));
             Assert.That(dto.ContainedRemoved, Is.EqualTo(core.ContainedRemoved));
             Assert.That(dto.Vertices.Select(v => v.Edges.Length), Is.EqualTo(core.Vertices.Select(v => v.Edges.Count)));
-            Assert.That(dto.Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }));
+            Assert.That(dto.Vertices.Select(v => v.Id), Is.EquivalentTo(new[] { "W", "X", "Z" }));
+            Assert.That(AlignmentTools.ProcessSgaStringGraph(vs, os, minOverlap: 5, hashOrder: false).Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }), "hashOrder = false: ascending id order (the earlier convention)");
         });
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(null!, os));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(vs, null!));

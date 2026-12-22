@@ -258,7 +258,7 @@ public static partial class SequenceAssembler
                 DeleteComponent(toRemove, false);
             }
 
-            foreach (string v in ExistingVertices().ToList()) Compress(v);
+            CompressAllVertices();
         }
 
         // ------------------------------------------------------------ rcc (relative_coverage_remover.hpp)

@@ -7,7 +7,7 @@ namespace Seqeron.Mcp.Annotation.Tools;
 /// MCP tools for genome annotation (ORFs, gene prediction, GFF3, motifs, repeats, codon usage).
 /// </summary>
 [McpServerToolType]
-public class AnnotationTools
+public partial class AnnotationTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private AnnotationTools() { }
@@ -96,19 +96,19 @@ public class AnnotationTools
 
     /// <summary>Predict gene annotations from DNA using ORF-based heuristics.</summary>
     [McpServerTool(Name = "predict_genes", Title = "Annotation — Predict Genes", ReadOnly = true)]
-    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
+    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model; Metagenomic: Prodigal's -p meta procedure with the library's built-in clean-room models (trained on RefSeq genomes; no training on the input, works on short contigs of any length; the model with the best gene-model score inside Prodigal's GC window decides, genes carry partial (left/right end incomplete) and model attributes, translationTable is ignored because it is the model's). The other Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
     public static PredictGenesResult PredictGenes(
         [Description("DNA sequence to annotate")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minOrfLength = 100,
         [Description("Gene identifier prefix")] string prefix = "gene",
-        [Description("Start selection: LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming")] string startSelection = "LongestOrf",
+        [Description("Start selection: LongestOrf (default), ProdigalScore, ProdigalDynamicProgramming or Metagenomic")] string startSelection = "LongestOrf",
         [Description("Prodigal translation table (-g): NCBI tables 1-25 except 7, 8, 17-20 (default 11)")] int translationTable = 11,
         [Description("Further records of a multi-record input (dnaSequence is record 0); null/empty = single sequence")] IReadOnlyList<string>? additionalRecords = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
         if (!Enum.TryParse<StartSelection>(startSelection, ignoreCase: true, out var selection) || !Enum.IsDefined(selection))
-            throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore or ProdigalDynamicProgramming", nameof(startSelection));
+            throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore, ProdigalDynamicProgramming or Metagenomic", nameof(startSelection));
 
         if (additionalRecords is { Count: > 0 })
         {
@@ -233,30 +233,47 @@ public class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. Requires the hexamer tables and logistic coefficients of a CPAT model (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364).")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
-        [Description("Coding hexamer table: 6-mer -> frequency")] IReadOnlyDictionary<string, double> codingHexamerFrequencies,
-        [Description("Non-coding hexamer table: 6-mer -> frequency (same units)")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies,
-        [Description("Logistic intercept")] double intercept,
-        [Description("Coefficient of transcript length")] double mrnaLengthCoefficient,
-        [Description("Coefficient of ORF length")] double orfLengthCoefficient,
-        [Description("Coefficient of the Fickett score")] double fickettCoefficient,
-        [Description("Coefficient of the hexamer score")] double hexamerCoefficient,
-        [Description("Coding-probability cutoff (e.g. 0.364 for CPAT Human)")] double codingProbabilityCutoff,
+        [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
+        [Description("Non-coding hexamer table: 6-mer -> frequency, same units (omit with builtInModel)")] IReadOnlyDictionary<string, double>? noncodingHexamerFrequencies = null,
+        [Description("Logistic intercept (omit with builtInModel)")] double? intercept = null,
+        [Description("Coefficient of transcript length (omit with builtInModel)")] double? mrnaLengthCoefficient = null,
+        [Description("Coefficient of ORF length (omit with builtInModel)")] double? orfLengthCoefficient = null,
+        [Description("Coefficient of the Fickett score (omit with builtInModel)")] double? fickettCoefficient = null,
+        [Description("Coefficient of the hexamer score (omit with builtInModel)")] double? hexamerCoefficient = null,
+        [Description("Coding-probability cutoff, e.g. 0.364 for CPAT Human (omit with builtInModel)")] double? codingProbabilityCutoff = null,
         [Description("Also search the antisense strand (CPAT --antisense)")] bool searchAntisense = false,
         [Description("Number of longest ORF candidates scored (CPAT --top-orf, default 5)")] int topOrfCount = 5,
         [Description("ORFs must be longer than this many nt (CPAT --min-orf, default 75)")] int minOrfLength = 75,
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
-        [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false)
+        [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
+        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var model = new GenomeAnnotator.CpatModel(codingHexamerFrequencies, noncodingHexamerFrequencies,
-            intercept, mrnaLengthCoefficient, orfLengthCoefficient, fickettCoefficient, hexamerCoefficient,
-            codingProbabilityCutoff);
+        bool anyExplicit = codingHexamerFrequencies is not null || noncodingHexamerFrequencies is not null || intercept is not null
+            || mrnaLengthCoefficient is not null || orfLengthCoefficient is not null || fickettCoefficient is not null
+            || hexamerCoefficient is not null || codingProbabilityCutoff is not null;
+        GenomeAnnotator.CpatModel model;
+        if (builtInModel is not null)
+        {
+            if (anyExplicit) throw new ArgumentException("Give builtInModel or the explicit model values, not both.", nameof(builtInModel));
+            model = GenomeAnnotator.CpatModel.BuiltIn(builtInModel);
+        }
+        else
+        {
+            if (codingHexamerFrequencies is null || noncodingHexamerFrequencies is null || intercept is null || mrnaLengthCoefficient is null
+                || orfLengthCoefficient is null || fickettCoefficient is null || hexamerCoefficient is null || codingProbabilityCutoff is null)
+                throw new ArgumentException("Give builtInModel or all of: both hexamer tables, intercept, the four coefficients and the cutoff.", nameof(builtInModel));
+            model = new GenomeAnnotator.CpatModel(codingHexamerFrequencies, noncodingHexamerFrequencies,
+                intercept.Value, mrnaLengthCoefficient.Value, orfLengthCoefficient.Value, fickettCoefficient.Value, hexamerCoefficient.Value,
+                codingProbabilityCutoff.Value);
+        }
+
         var options = new GenomeAnnotator.CpatOptions { SearchAntisense = searchAntisense, TopOrfCount = topOrfCount, MinOrfLength = minOrfLength };
         if (startCodons is not null) options = options with { StartCodons = startCodons };
         if (stopCodons is not null) options = options with { StopCodons = stopCodons };
@@ -1233,10 +1250,36 @@ public class AnnotationTools
     #endregion
 
     // ================================================================
-    // MiRnaAnalyzer tools (14)
+    // MiRnaAnalyzer tools (40)
     // ================================================================
 
     #region MiRnaAnalyzer
+
+    // Shared argument guards of the miRNA wrappers: one place for the repeated throw blocks (B13 round 5, WP1).
+    // Exception types and messages are exactly those the inline blocks produced.
+    private static void RequireNotEmpty(string? value, string paramName, string label)
+    {
+        if (string.IsNullOrEmpty(value))
+            throw new ArgumentException($"{label} cannot be null or empty", paramName);
+    }
+
+    private static void RequireFinite(double value, string paramName)
+    {
+        if (!double.IsFinite(value))
+            throw new ArgumentOutOfRangeException(paramName, $"{paramName} must be finite");
+    }
+
+    private static void RequireFiniteNonNegative(double value, string paramName)
+    {
+        if (!double.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(paramName, $"{paramName} must be a finite value >= 0");
+    }
+
+    private static void RequireUnitInterval(double value, string paramName, string message)
+    {
+        if (!double.IsFinite(value) || value < 0 || value > 1)
+            throw new ArgumentOutOfRangeException(paramName, message);
+    }
 
     /// <summary>Extract the canonical seed region (positions 2–8) from a miRNA sequence.</summary>
     [McpServerTool(Name = "mirna_seed_sequence", Title = "miRNA — Seed Sequence", ReadOnly = true)]
@@ -1244,8 +1287,7 @@ public class AnnotationTools
     public static MiRnaSeedResult MiRnaSeedSequence(
         [Description("miRNA nucleotide sequence (must be at least 8 nt long)")] string miRnaSequence)
     {
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(miRnaSequence));
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "Sequence");
         if (miRnaSequence.Length < 8)
             throw new ArgumentException("miRNA sequence must be at least 8 nt long to extract seed", nameof(miRnaSequence));
 
@@ -1259,10 +1301,8 @@ public class AnnotationTools
         [Description("miRNA name / identifier")] string name,
         [Description("miRNA nucleotide sequence")] string sequence)
     {
-        if (string.IsNullOrEmpty(name))
-            throw new ArgumentException("Name cannot be null or empty", nameof(name));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(name, nameof(name), "Name");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
 
         return new CreateMiRnaResult(ToDto(MiRnaAnalyzer.CreateMiRna(name, sequence)));
     }
@@ -1291,10 +1331,8 @@ public class AnnotationTools
         [Description("Query miRNA")] MiRnaDto miRna,
         [Description("Minimum site score to report (default 0 = every site)")] double minScore = 0.0)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
-        if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
-            throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
+        RequireMiRna(miRna);
 
         var sites = MiRnaAnalyzer
             .FindTargetSites(mRnaSequence, FromDto(miRna), minScore)
@@ -1309,8 +1347,7 @@ public class AnnotationTools
     public static RnaReverseComplementResult RnaReverseComplement(
         [Description("RNA (or DNA) nucleotide sequence")] string rnaSequence)
     {
-        if (string.IsNullOrEmpty(rnaSequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
+        RequireNotEmpty(rnaSequence, nameof(rnaSequence), "Sequence");
 
         return new RnaReverseComplementResult(MiRnaAnalyzer.GetReverseComplement(rnaSequence));
     }
@@ -1352,10 +1389,8 @@ public class AnnotationTools
         [Description("miRNA nucleotide sequence")] string miRnaSequence,
         [Description("Target nucleotide sequence")] string targetSequence)
     {
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("miRNA sequence cannot be null or empty", nameof(miRnaSequence));
-        if (string.IsNullOrEmpty(targetSequence))
-            throw new ArgumentException("Target sequence cannot be null or empty", nameof(targetSequence));
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "miRNA sequence");
+        RequireNotEmpty(targetSequence, nameof(targetSequence), "Target sequence");
 
         var d = MiRnaAnalyzer.AlignMiRnaToTarget(miRnaSequence, targetSequence);
         return new AlignMiRnaToTargetResult(
@@ -1380,10 +1415,8 @@ public class AnnotationTools
         [Description("false (default) = MFE-fold based detection (accurate; one banded fill for all windows); true = consecutive-pairing screen (no bulges)")] bool useConsecutiveScreen = false,
         [Description("MFEI threshold of the default mode (Zhang 2006: 0.85); ignored when useConsecutiveScreen=true")] double minMfei = 0.85)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (!double.IsFinite(minMfei) || minMfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireFiniteNonNegative(minMfei, nameof(minMfei));
 
         var hairpins = MiRnaAnalyzer
             .FindPreMiRnaHairpins(sequence, minHairpinLength, maxHairpinLength, matureLength, useConsecutiveScreen, minMfei)
@@ -1401,8 +1434,7 @@ public class AnnotationTools
         [Description("Seed of the System.Random that drives the shuffles (default 42); fixed seed = reproducible P")] int seed = 42,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (iterations < 0 || iterations > MaxRandfoldIterations)
             throw new ArgumentOutOfRangeException(nameof(iterations), $"iterations must be in [0, {MaxRandfoldIterations}]");
         if (minLoopSize < 0)
@@ -1424,10 +1456,8 @@ public class AnnotationTools
         [Description("Decision threshold on P(natural), default 0.5")] double threshold = 0.5,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (!double.IsFinite(threshold) || threshold < 0 || threshold > 1)
-            throw new ArgumentOutOfRangeException(nameof(threshold), "threshold must be in [0, 1]");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireUnitInterval(threshold, nameof(threshold), "threshold must be in [0, 1]");
         if (minLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
 
@@ -1449,8 +1479,7 @@ public class AnnotationTools
         [Description("Minimum paired bases per arm of a retrieved stem-loop (>= 1; default 22, the package example)")] int minBasePairs = MiRnaAnalyzer.TripletSvmDefaultMinBasePairs,
         [Description("Minimum hairpin loop size of the fold (>= 0; only used when folding; values below the NNDB minimum 3 are raised to 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (minBasePairs < 1)
             throw new ArgumentOutOfRangeException(nameof(minBasePairs), "minBasePairs must be >= 1");
         if (minLoopSize < 0)
@@ -1473,8 +1502,7 @@ public class AnnotationTools
         [Description("Number of dinucleotide shuffles for the p-value feature (default 999 = package and training value, 1..10000; other values change the distribution the forest was trained on)")] int shuffleCount = MiRnaAnalyzer.MiPredDefaultShuffleCount,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (shuffleCount < 1 || shuffleCount > MaxMiPredShuffles)
             throw new ArgumentOutOfRangeException(nameof(shuffleCount), $"shuffleCount must be in [1, {MaxMiPredShuffles}]");
         if (minLoopSize < 0)
@@ -1496,14 +1524,10 @@ public class AnnotationTools
         [Description("MFE (kcal/mol) -> V33")] double freeEnergy,
         [Description("Shuffle p-value in [0, 1] -> V34")] double pValue)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (string.IsNullOrEmpty(dotBracket))
-            throw new ArgumentException("dotBracket cannot be null or empty", nameof(dotBracket));
-        if (!double.IsFinite(freeEnergy))
-            throw new ArgumentOutOfRangeException(nameof(freeEnergy), "freeEnergy must be finite");
-        if (!double.IsFinite(pValue) || pValue < 0 || pValue > 1)
-            throw new ArgumentOutOfRangeException(nameof(pValue), "pValue must be in [0, 1]");
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireNotEmpty(dotBracket, nameof(dotBracket), "dotBracket");
+        RequireFinite(freeEnergy, nameof(freeEnergy));
+        RequireUnitInterval(pValue, nameof(pValue), "pValue must be in [0, 1]");
 
         return new ComputeMiPredFeaturesResult(MiRnaAnalyzer.ComputeMiPredFeatures(sequence, dotBracket, freeEnergy, pValue));
     }
@@ -1523,12 +1547,10 @@ public class AnnotationTools
         [Description("Minimum MFEI to accept (Zhang 2006: 0.85)")] double minMfei = 0.85,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(candidate))
-            throw new ArgumentException("Candidate cannot be null or empty", nameof(candidate));
+        RequireNotEmpty(candidate, nameof(candidate), "Candidate");
         if (candidate.Length > MaxAssessCandidateLength)
             throw new ArgumentOutOfRangeException(nameof(candidate), $"candidate must be at most {MaxAssessCandidateLength} nt");
-        if (!double.IsFinite(minMfei) || minMfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        RequireFiniteNonNegative(minMfei, nameof(minMfei));
         if (minLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
 
@@ -1547,14 +1569,12 @@ public class AnnotationTools
         [Description("Minimum MFEI to accept (Zhang 2006: 0.85)")] double minMfei = 0.85,
         [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (minHairpinLength < 1)
             throw new ArgumentOutOfRangeException(nameof(minHairpinLength), "minHairpinLength must be >= 1");
         if (maxHairpinLength < minHairpinLength)
             throw new ArgumentOutOfRangeException(nameof(maxHairpinLength), "maxHairpinLength must be >= minHairpinLength");
-        if (!double.IsFinite(minMfei) || minMfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        RequireFiniteNonNegative(minMfei, nameof(minMfei));
         if (minLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
 
@@ -1585,8 +1605,7 @@ public class AnnotationTools
         [Description("Seed of the System.Random driving the shuffles (default 42)")] int seed = 42,
         [Description("Number of shuffles to return (1..1000, default 1)")] int count = 1)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (sequence.Length > MaxShuffleSequenceLength)
             throw new ArgumentOutOfRangeException(nameof(sequence), $"sequence must be at most {MaxShuffleSequenceLength} nt");
         if (count < 1 || count > MaxShuffleCount)
@@ -1609,16 +1628,11 @@ public class AnnotationTools
         [Description("G+C content as a fraction in [0, 1]")] double gcContent,
         [Description("Fraction of nucleotides paired, 2*bp/length, in [0, 1]")] double pairedFraction)
     {
-        if (!double.IsFinite(freeEnergy))
-            throw new ArgumentOutOfRangeException(nameof(freeEnergy), "freeEnergy must be finite");
-        if (!double.IsFinite(amfe) || amfe < 0)
-            throw new ArgumentOutOfRangeException(nameof(amfe), "amfe must be a finite value >= 0");
-        if (!double.IsFinite(mfei) || mfei < 0)
-            throw new ArgumentOutOfRangeException(nameof(mfei), "mfei must be a finite value >= 0");
-        if (!double.IsFinite(gcContent) || gcContent < 0 || gcContent > 1)
-            throw new ArgumentOutOfRangeException(nameof(gcContent), "gcContent must be in [0, 1]");
-        if (!double.IsFinite(pairedFraction) || pairedFraction < 0 || pairedFraction > 1)
-            throw new ArgumentOutOfRangeException(nameof(pairedFraction), "pairedFraction must be in [0, 1]");
+        RequireFinite(freeEnergy, nameof(freeEnergy));
+        RequireFiniteNonNegative(amfe, nameof(amfe));
+        RequireFiniteNonNegative(mfei, nameof(mfei));
+        RequireUnitInterval(gcContent, nameof(gcContent), "gcContent must be in [0, 1]");
+        RequireUnitInterval(pairedFraction, nameof(pairedFraction), "pairedFraction must be in [0, 1]");
 
         // StemBasePairs / LoopSize / Length are not model inputs (PreMiRnaModelInputs uses the five above only).
         var f = new MiRnaAnalyzer.PreMiRnaFeatures(freeEnergy, amfe, mfei, gcContent, pairedFraction, 0, 0, 0);
@@ -1632,10 +1646,8 @@ public class AnnotationTools
         [Description("Stem-loop nucleotide sequence (RNA or DNA, A/C/G/T/U only)")] string sequence,
         [Description("Secondary structure in '.()' notation, same length as the sequence")] string dotBracket)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (string.IsNullOrEmpty(dotBracket))
-            throw new ArgumentException("dotBracket cannot be null or empty", nameof(dotBracket));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        RequireNotEmpty(dotBracket, nameof(dotBracket), "dotBracket");
 
         return MiRnaAnalyzer.ComputeTripletFeatures(sequence, dotBracket) is { } f
             ? new ComputeTripletFeaturesResult(true, f)
@@ -1667,10 +1679,8 @@ public class AnnotationTools
         [Description("Target nucleotide sequence")] string targetSequence,
         [Description("Maximum unpaired nucleotides per side of an internal loop / bulge (default 30, as RNAduplex)")] int maxLoopSize = 30)
     {
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("miRNA sequence cannot be null or empty", nameof(miRnaSequence));
-        if (string.IsNullOrEmpty(targetSequence))
-            throw new ArgumentException("Target sequence cannot be null or empty", nameof(targetSequence));
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "miRNA sequence");
+        RequireNotEmpty(targetSequence, nameof(targetSequence), "Target sequence");
         if (maxLoopSize < 0)
             throw new ArgumentOutOfRangeException(nameof(maxLoopSize), "maxLoopSize must be >= 0");
 
@@ -1695,8 +1705,7 @@ public class AnnotationTools
         [Description("Dicer counting rule: FivePrimeCounting (default) or ThreePrimeCounting")] string dicerRule = "FivePrimeCounting",
         [Description("Drosha counting rule: BasalJunction (default) or ApicalJunction")] string droshaRule = "BasalJunction")
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
         if (basalJunction < 0 || basalJunction >= sequence.Length)
             throw new ArgumentOutOfRangeException(nameof(basalJunction),
                 $"basalJunction {basalJunction} is out of range for sequence of length {sequence.Length}");
@@ -1726,10 +1735,8 @@ public class AnnotationTools
         [Description("mRNA nucleotide sequence (DNA T→U is applied internally)")] string mRnaSequence,
         [Description("Query miRNA (>= 15 nt)")] MiRnaDto miRna)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
-        if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
-            throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
+        RequireMiRna(miRna);
 
         var sites = MiRnaAnalyzer.FindCenteredSites(mRnaSequence, FromDto(miRna)).Select(ToDto).ToList();
         return new FindCenteredSitesResult(sites);
@@ -1745,10 +1752,8 @@ public class AnnotationTools
         [Description("0-based inclusive site end")] int siteEnd,
         [Description("Site type: Seed8mer, Seed7merM8 or Seed7merA1 (others are not scored)")] string siteType)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
-        if (string.IsNullOrEmpty(miRnaSequence))
-            throw new ArgumentException("miRNA sequence cannot be null or empty", nameof(miRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
+        RequireNotEmpty(miRnaSequence, nameof(miRnaSequence), "miRNA sequence");
         if (siteStart < 0 || siteEnd >= mRnaSequence.Length || siteStart > siteEnd)
             throw new ArgumentOutOfRangeException(nameof(siteStart),
                 $"Site indices [{siteStart}, {siteEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -1768,7 +1773,7 @@ public class AnnotationTools
 
     /// <summary>TargetScan 7 context++ score (Agarwal et al. 2015) of a canonical seed site.</summary>
     [McpServerTool(Name = "score_target_site_context_plus_plus", Title = "miRNA — Score Target Site (context++)", ReadOnly = true)]
-    [Description("TargetScan 7 context++ score (Agarwal et al. 2015, eLife 4:e05005; port of targetscan_70_context_scores.pl) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site in a 3'UTR (siteStart/siteEnd 0-based inclusive; lengths 8/7/7/6). Returns every feature contribution (intercept, local AU, sRNA1/8, Site8, SA, 3P, Min_dist, Len_3UTR, Off6m, SPS, TA, Len_ORF, ORF8m, PCT), the unrounded partial sum and contextScore as TargetScan reports it (3-decimal contributions, per-site-type ceiling; null when the site starts within 14 nt of the CDS). SPS and TA default to the bundled TargetScan 7.0 seed-region table. All optional inputs are sparse; a feature without data contributes 0 and is listed in omittedFeatures. orfSequence derives Len_ORF and ORF8m as targetscan_count_8mers.pl does (orfLength/orf8mCount override it); plfoldUnpairedProbability is the exact RNAplfold -L 40 -W 80 -u 20 value (row utrStart+7, column 14) and replaces the library's single-window SA estimate; a score with any omitted feature is a guarded limitation (MIRNA-TARGET-001) and throws outside Permissive mode unless every optional feature is supplied; conservation (a Newick tree or a TargetScan bin tree 1-10, plus the species with the site, optional PCT sigmoid row) gives the Friedman 2009 branch length and PCT.")]
+    [Description("TargetScan 7 context++ score (Agarwal et al. 2015, eLife 4:e05005; port of targetscan_70_context_scores.pl) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site in a 3'UTR (siteStart/siteEnd 0-based inclusive; lengths 8/7/7/6). Returns every feature contribution (intercept, local AU, sRNA1/8, Site8, SA, 3P, Min_dist, Len_3UTR, Off6m, SPS, TA, Len_ORF, ORF8m, PCT), the unrounded partial sum and contextScore as TargetScan reports it (3-decimal contributions, per-site-type ceiling; null when the site starts within 14 nt of the CDS). SPS and TA default to the bundled TargetScan 7.0 seed-region table. All optional inputs are sparse; a feature without data contributes 0 and is listed in omittedFeatures. orfSequence derives Len_ORF and ORF8m as targetscan_count_8mers.pl does (orfLength/orf8mCount override it); plfoldUnpairedProbability is the exact RNAplfold -L 40 -W 80 -u 20 value (row utrStart+7, column 14) and replaces the library's own RNAplfold -W 80 -L 40 computation; a score with any omitted feature is a guarded limitation (MIRNA-TARGET-001) and throws outside Permissive mode unless every optional feature is supplied; conservation (a Newick tree or a TargetScan bin tree 1-10, plus the species with the site, optional PCT sigmoid row) gives the Friedman 2009 branch length and PCT.")]
     public static ScoreTargetSiteContextPlusPlusResult ScoreTargetSiteContextPlusPlus(
         [Description("3'UTR nucleotide sequence (DNA T→U is applied internally)")] string mRnaSequence,
         [Description("miRNA nucleotide sequence (>= 8 nt)")] string miRnaSequence,
@@ -1781,13 +1786,11 @@ public class AnnotationTools
         [Description("Optional ORF (CDS) length in nt (> 0); overrides the length derived from orfSequence")] double? orfLength = null,
         [Description("Optional count of cognate 8mer sites in the ORF (>= 0); overrides the count derived from orfSequence")] int? orf8mCount = null,
         [Description("Optional ORF sequence (RNA/DNA, any case, '-'/'.' gaps accepted); Len_ORF and ORF8m are derived as targetscan_count_8mers.pl does")] string? orfSequence = null,
-        [Description("Optional exact RNAplfold unpaired probability (0-1) of the site's 14-nt accessibility window; 0 or omitted ⇒ computed by the library's RNAplfold -W 80 -L 40 -u 14 (windowed McCaskill)")] double? plfoldUnpairedProbability = null,
+        [Description("Optional exact RNAplfold unpaired probability (0-1) of the site's 14-nt accessibility window; 0 ⇒ SA contribution 0 and SA omitted (TargetScan rule); omit the parameter to compute it with the library's RNAplfold -W 80 -L 40 -u 20, column l=14 (windowed McCaskill)")] double? plfoldUnpairedProbability = null,
         [Description("Optional multi-species conservation input: newick OR targetScanBin (1-10), plus speciesWithSite, optional sigmoidParameters {b0,b1,b2,b3}")] ContextConservationInputDto? conservation = null)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
-        if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
-            throw new ArgumentException("miRNA sequence must have at least 8 nt (seed region nt 2-8)", nameof(miRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
+        RequireMatureMiRna8Nt(miRnaSequence);
         if (siteStart < 0 || siteEnd >= mRnaSequence.Length || siteStart > siteEnd)
             throw new ArgumentOutOfRangeException(nameof(siteStart),
                 $"Site indices [{siteStart}, {siteEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -1804,38 +1807,21 @@ public class AnnotationTools
         };
         if (siteEnd - siteStart + 1 != length)
             throw new ArgumentException($"A {type} site spans {length} nt; got [{siteStart}, {siteEnd}]", nameof(siteEnd));
-        if (sps is { } s && !double.IsFinite(s))
-            throw new ArgumentOutOfRangeException(nameof(sps), "sps must be finite");
-        if (ta is { } a && !double.IsFinite(a))
-            throw new ArgumentOutOfRangeException(nameof(ta), "ta must be finite");
+        if (sps is { } s)
+            RequireFinite(s, nameof(sps));
+        if (ta is { } a)
+            RequireFinite(a, nameof(ta));
         if (orfLength is { } ol && (!double.IsFinite(ol) || ol <= 0))
             throw new ArgumentOutOfRangeException(nameof(orfLength), "orfLength must be a finite value > 0");
         if (orf8mCount is < 0)
             throw new ArgumentOutOfRangeException(nameof(orf8mCount), "orf8mCount must be >= 0");
-        if (plfoldUnpairedProbability is { } pf && (!double.IsFinite(pf) || pf < 0 || pf > 1))
-            throw new ArgumentOutOfRangeException(nameof(plfoldUnpairedProbability), "plfoldUnpairedProbability must be in [0, 1]");
+        if (plfoldUnpairedProbability is { } pf)
+            RequireUnitInterval(pf, nameof(plfoldUnpairedProbability), "plfoldUnpairedProbability must be in [0, 1]");
 
         MiRnaAnalyzer.PctConservation? pct = null;
         if (conservation is not null)
         {
-            bool hasNewick = !string.IsNullOrWhiteSpace(conservation.Newick);
-            if (hasNewick == conservation.TargetScanBin.HasValue)
-                throw new ArgumentException("conservation requires exactly one of newick or targetScanBin", nameof(conservation));
-            if (conservation.TargetScanBin is < 1 or > 10)
-                throw new ArgumentOutOfRangeException(nameof(conservation), "targetScanBin must be 1-10");
-            if (conservation.SpeciesWithSite is null || conservation.SpeciesWithSite.Count == 0)
-                throw new ArgumentException("conservation.speciesWithSite cannot be null or empty", nameof(conservation));
-            Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode tree;
-            try
-            {
-                tree = hasNewick
-                    ? Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(conservation.Newick!)
-                    : MiRnaAnalyzer.GetTargetScanBinTree(conservation.TargetScanBin!.Value);
-            }
-            catch (FormatException ex)
-            {
-                throw new ArgumentException($"Invalid Newick tree: {ex.Message}", nameof(conservation), ex);
-            }
+            var tree = ResolveTree(conservation.Newick, conservation.TargetScanBin, nameof(conservation), conservation.SpeciesWithSite);
             MiRnaAnalyzer.PctSigmoidParameters? sig = conservation.SigmoidParameters is { } q
                 ? new MiRnaAnalyzer.PctSigmoidParameters(q.B0, q.B1, q.B2, q.B3)
                 : null;
@@ -1866,8 +1852,7 @@ public class AnnotationTools
         [Description("miRNA nucleotide sequence (>= 8 nt; seed = nt 2-8)")] string miRnaSequence,
         [Description("3'UTR sequences (RNA or DNA, any case) that define the transcriptome")] IReadOnlyList<string> threePrimeUtrs)
     {
-        if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
-            throw new ArgumentException("miRNA sequence must have at least 8 nt (seed region nt 2-8)", nameof(miRnaSequence));
+        RequireMatureMiRna8Nt(miRnaSequence);
         if (threePrimeUtrs is null)
             throw new ArgumentException("threePrimeUtrs cannot be null", nameof(threePrimeUtrs));
 
@@ -1902,8 +1887,7 @@ public class AnnotationTools
         [Description("Conservation thresholds: TargetScanHuman7 (default) or TargetScanMouse7")] string thresholds = "TargetScanHuman7")
     {
         ValidateTargetScanInputs(miRnaSeedOrMature, alignedUtrs);
-        if (string.IsNullOrEmpty(referenceSpecies))
-            throw new ArgumentException("referenceSpecies cannot be null or empty", nameof(referenceSpecies));
+        RequireNotEmpty(referenceSpecies, nameof(referenceSpecies), "referenceSpecies");
         if (utrBin is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(utrBin), "utrBin must be 1-10");
         MiRnaAnalyzer.BranchLengthConservationThresholds th;
@@ -1926,23 +1910,14 @@ public class AnnotationTools
 
     /// <summary>TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl).</summary>
     [McpServerTool(Name = "assign_targetscan_utr_bin", Title = "miRNA — Assign TargetScan UTR Bin", ReadOnly = true)]
-    [Description("TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl): for every alignment column where the reference species has a nucleotide, the branch length (minimal connecting subtree on the generic tree) of the species sharing that nucleotide; the median over columns picks bin 1-10 (largest k whose threshold the median exceeds; 1 if none). Input: alignedUtrs (species id → aligned UTR, '-' gaps). Returns bin, medianBranchLength (null when the reference row has no nucleotide) and the 10 bin thresholds (valid for the bundled generic tree). Optional newick replaces the generic tree (single-line recommended, passed unchanged to ParseNewick, no normalisation; the bundled thresholds then no longer apply).")]
+    [Description("TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl): for every alignment column where the reference species has a nucleotide, the branch length (minimal connecting subtree on the generic tree) of the species sharing that nucleotide; the median over columns picks bin 1-10 (largest k whose threshold the median exceeds; 1 if none). Input: alignedUtrs (species id → aligned UTR, '-' gaps). Returns bin, medianBranchLength (null when the reference row has no nucleotide) and the 10 bin thresholds (valid for the bundled generic tree). Optional newick replaces the generic tree (passed unchanged to ParseNewick, which skips whitespace between tokens, so raw multi-line TargetScan trees parse; the bundled thresholds then no longer apply).")]
     public static AssignTargetScanUtrBinResult AssignTargetScanUtrBin(
         [Description("Species identifier → aligned 3'UTR (gaps '-')")] Dictionary<string, string> alignedUtrs,
         [Description("Reference species (default 9606; must be a leaf of the tree)")] string referenceSpecies = "9606",
-        [Description("Optional single-line Newick tree; default the bundled TargetScan 7.0 generic tree")] string? newick = null)
+        [Description("Optional Newick tree (multi-line accepted); default the bundled TargetScan 7.0 generic tree")] string? newick = null)
     {
-        if (alignedUtrs is null || alignedUtrs.Count == 0)
-            throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
-        if (string.IsNullOrEmpty(referenceSpecies))
-            throw new ArgumentException("referenceSpecies cannot be null or empty", nameof(referenceSpecies));
-        foreach (var (species, utr) in alignedUtrs)
-        {
-            if (string.IsNullOrEmpty(species))
-                throw new ArgumentException("A species key is empty", nameof(alignedUtrs));
-            if (utr is null)
-                throw new ArgumentException($"The aligned UTR of species '{species}' is null", nameof(alignedUtrs));
-        }
+        RequireAlignedUtrs(alignedUtrs);
+        RequireNotEmpty(referenceSpecies, nameof(referenceSpecies), "referenceSpecies");
         Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode? tree = null;
         if (newick is not null)
             tree = ParseNewickOrThrow(newick, nameof(newick));
@@ -1954,22 +1929,16 @@ public class AnnotationTools
 
     /// <summary>Friedman 2009 branch-length score (TargetScan 7.0 getBranchLength).</summary>
     [McpServerTool(Name = "compute_branch_length_score", Title = "miRNA — Compute Branch-Length Score", ReadOnly = true)]
-    [Description("Branch-length score Bls (Friedman et al. 2009; targetscan_70_BL_PCT.pl getBranchLength): total branch length of the minimal subtree connecting speciesWithSite on a phylogenetic tree, rounded to 4 decimals (one species or none = 0; species that are not tree leaves are ignored). Give exactly one tree: newick (passed unchanged to PhylogeneticAnalyzer.ParseNewick: single-line recommended, no whitespace normalisation by the tool) or targetScanBin 1-10 (the bundled TargetScan 7.0 Tree.bin_NN, 84 species as NCBI taxonomy ids).")]
+    [Description("Branch-length score Bls (Friedman et al. 2009; targetscan_70_BL_PCT.pl getBranchLength): total branch length of the minimal subtree connecting speciesWithSite on a phylogenetic tree, rounded to 4 decimals (one species or none = 0; species that are not tree leaves are ignored). Give exactly one tree: newick (passed unchanged to PhylogeneticAnalyzer.ParseNewick, which skips whitespace between tokens, so raw multi-line trees parse) or targetScanBin 1-10 (the bundled TargetScan 7.0 Tree.bin_NN, 84 species as NCBI taxonomy ids).")]
     public static ComputeBranchLengthScoreResult ComputeBranchLengthScore(
         [Description("Species (tree leaf names) in which the site is conserved")] IReadOnlyList<string> speciesWithSite,
-        [Description("Single-line Newick tree (leaf names = species, branch lengths = edge lengths); exclusive with targetScanBin")] string? newick = null,
+        [Description("Newick tree (multi-line accepted; leaf names = species, branch lengths = edge lengths); exclusive with targetScanBin")] string? newick = null,
         [Description("Bundled TargetScan 7.0 bin tree 1-10; exclusive with newick")] int? targetScanBin = null)
     {
         if (speciesWithSite is null)
             throw new ArgumentException("speciesWithSite cannot be null", nameof(speciesWithSite));
         bool hasNewick = !string.IsNullOrEmpty(newick);
-        if (hasNewick == targetScanBin.HasValue)
-            throw new ArgumentException("Provide exactly one of newick or targetScanBin");
-        if (targetScanBin is < 1 or > 10)
-            throw new ArgumentOutOfRangeException(nameof(targetScanBin), "targetScanBin must be 1-10");
-        var tree = hasNewick
-            ? ParseNewickOrThrow(newick!, nameof(newick))
-            : MiRnaAnalyzer.GetTargetScanBinTree(targetScanBin!.Value);
+        var tree = ResolveTree(newick, targetScanBin);
         double bls = MiRnaAnalyzer.ComputeBranchLengthScore(tree, speciesWithSite.ToList());
         return new ComputeBranchLengthScoreResult(bls, hasNewick ? "newick" : $"targetScanBin {targetScanBin}");
     }
@@ -2014,9 +1983,8 @@ public class AnnotationTools
             throw new ArgumentException("siteType is required with seedRegion", nameof(siteType));
         if (type is not (MiRnaAnalyzer.TargetSiteType.Seed8mer or MiRnaAnalyzer.TargetSiteType.Seed7merM8 or MiRnaAnalyzer.TargetSiteType.Seed7merA1))
             throw new ArgumentException("TargetScan has PCT rows only for Seed8mer, Seed7merM8 and Seed7merA1", nameof(siteType));
-        if (seedRegion!.Length != 7)
-            throw new ArgumentException("seedRegion must be 7 nt (miRNA nt 2-8)", nameof(seedRegion));
-        if (!MiRnaAnalyzer.TryGetTargetScanPctParameters(seedRegion, type.Value, out var row))
+        RequireSeedRegion7Nt(seedRegion);
+        if (!MiRnaAnalyzer.TryGetTargetScanPctParameters(seedRegion!, type.Value, out var row))
         {
             // Validate Bls through the library even when there is no row.
             MiRnaAnalyzer.PctFromBranchLength(branchLengthScore, default(MiRnaAnalyzer.PctSigmoidParameters));
@@ -2061,8 +2029,7 @@ public class AnnotationTools
         [Description("7-nt seed region (miRNA nt 2-8)")] string seedRegion,
         [Description("Optional site type: Seed8mer, Seed7merM8, Seed7merA1, Seed6mer (selects the PCT row and the SPS column)")] string? siteType = null)
     {
-        if (string.IsNullOrEmpty(seedRegion))
-            throw new ArgumentException("seedRegion cannot be null or empty", nameof(seedRegion));
+        RequireNotEmpty(seedRegion, nameof(seedRegion), "seedRegion");
         MiRnaAnalyzer.TargetSiteType? type = null;
         if (siteType is not null)
         {
@@ -2093,9 +2060,62 @@ public class AnnotationTools
     {
         if (orfSequence is null)
             throw new ArgumentException("orfSequence cannot be null", nameof(orfSequence));
+        RequireSeedRegion7Nt(seedRegion);
+        return new CountTargetScanOrf8merSitesResult(MiRnaAnalyzer.CountTargetScanOrf8merSites(orfSequence, seedRegion));
+    }
+
+    /// <summary>
+    /// Resolve "exactly one of newick / targetScanBin" to a tree. <paramref name="owner"/> null = flat tool parameters
+    /// (newick, targetScanBin); otherwise both are members of that parameter object (e.g. conservation).
+    /// With an owner, <paramref name="ownerSpecies"/> (its speciesWithSite) must be non-empty; checked after the
+    /// source/bin validation and before the tree is built.
+    /// </summary>
+    private static Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode ResolveTree(
+        string? newick, int? targetScanBin, string? owner = null, IReadOnlyCollection<string>? ownerSpecies = null)
+    {
+        bool hasNewick = owner is null ? !string.IsNullOrEmpty(newick) : !string.IsNullOrWhiteSpace(newick);
+        if (hasNewick == targetScanBin.HasValue)
+            throw owner is null
+                ? new ArgumentException("Provide exactly one of newick or targetScanBin")
+                : new ArgumentException($"{owner} requires exactly one of newick or targetScanBin", owner);
+        if (targetScanBin is < 1 or > 10)
+            throw new ArgumentOutOfRangeException(owner ?? nameof(targetScanBin), "targetScanBin must be 1-10");
+        if (owner is not null && (ownerSpecies is null || ownerSpecies.Count == 0))
+            throw new ArgumentException($"{owner}.speciesWithSite cannot be null or empty", owner);
+        return hasNewick
+            ? ParseNewickOrThrow(newick!, owner ?? nameof(newick))
+            : MiRnaAnalyzer.GetTargetScanBinTree(targetScanBin!.Value);
+    }
+
+    private static void RequireMiRna(MiRnaDto miRna)
+    {
+        if (miRna is null || string.IsNullOrEmpty(miRna.Sequence))
+            throw new ArgumentException("miRNA cannot be null or empty", nameof(miRna));
+    }
+
+    private static void RequireMatureMiRna8Nt(string miRnaSequence)
+    {
+        if (string.IsNullOrEmpty(miRnaSequence) || miRnaSequence.Length < 8)
+            throw new ArgumentException("miRNA sequence must have at least 8 nt (seed region nt 2-8)", nameof(miRnaSequence));
+    }
+
+    private static void RequireSeedRegion7Nt(string? seedRegion)
+    {
         if (string.IsNullOrEmpty(seedRegion) || seedRegion.Length != 7)
             throw new ArgumentException("seedRegion must be 7 nt (miRNA nt 2-8)", nameof(seedRegion));
-        return new CountTargetScanOrf8merSitesResult(MiRnaAnalyzer.CountTargetScanOrf8merSites(orfSequence, seedRegion));
+    }
+
+    private static void RequireAlignedUtrs(Dictionary<string, string> alignedUtrs)
+    {
+        if (alignedUtrs is null || alignedUtrs.Count == 0)
+            throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
+        foreach (var (species, utr) in alignedUtrs)
+        {
+            if (string.IsNullOrEmpty(species))
+                throw new ArgumentException("A species key is empty", nameof(alignedUtrs));
+            if (utr is null)
+                throw new ArgumentException($"The aligned UTR of species '{species}' is null", nameof(alignedUtrs));
+        }
     }
 
     private static Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode ParseNewickOrThrow(string newick, string paramName)
@@ -2116,15 +2136,7 @@ public class AnnotationTools
     {
         if (string.IsNullOrEmpty(miRnaSeedOrMature) || miRnaSeedOrMature.Length < 7)
             throw new ArgumentException("Expected the 7-nt seed region or a mature miRNA of >= 8 nt", nameof(miRnaSeedOrMature));
-        if (alignedUtrs is null || alignedUtrs.Count == 0)
-            throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
-        foreach (var (species, utr) in alignedUtrs)
-        {
-            if (string.IsNullOrEmpty(species))
-                throw new ArgumentException("A species key is empty", nameof(alignedUtrs));
-            if (utr is null)
-                throw new ArgumentException($"The aligned UTR of species '{species}' is null", nameof(alignedUtrs));
-        }
+        RequireAlignedUtrs(alignedUtrs);
     }
 
     private static TargetScanAlignedSiteDto ToDto(MiRnaAnalyzer.TargetScanAlignedSite s) =>
@@ -2150,8 +2162,7 @@ public class AnnotationTools
         [Description("0-based inclusive end of the target site")] int targetEnd,
         [Description("Flanking context window (nt) on each side of the site")] int contextWindow = 30)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         if (targetStart < 0 || targetEnd >= mRnaSequence.Length || targetStart > targetEnd)
             throw new ArgumentOutOfRangeException(nameof(targetStart),
                 $"Target indices [{targetStart}, {targetEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -2169,8 +2180,7 @@ public class AnnotationTools
         [Description("0-based inclusive site start")] int siteStart,
         [Description("0-based inclusive site end")] int siteEnd)
     {
-        if (string.IsNullOrEmpty(mRnaSequence))
-            throw new ArgumentException("mRNA sequence cannot be null or empty", nameof(mRnaSequence));
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         if (siteStart < 0 || siteEnd >= mRnaSequence.Length || siteStart > siteEnd)
             throw new ArgumentOutOfRangeException(nameof(siteStart),
                 $"Site indices [{siteStart}, {siteEnd}] are out of range for sequence of length {mRnaSequence.Length}");
@@ -2218,8 +2228,7 @@ public class AnnotationTools
     public static GenerateSeedVariantsResult GenerateSeedVariants(
         [Description("Seed nucleotide sequence")] string seedSequence)
     {
-        if (string.IsNullOrEmpty(seedSequence))
-            throw new ArgumentException("Seed sequence cannot be null or empty", nameof(seedSequence));
+        RequireNotEmpty(seedSequence, nameof(seedSequence), "Seed sequence");
 
         var variants = MiRnaAnalyzer.GenerateSeedVariants(seedSequence).ToList();
         return new GenerateSeedVariantsResult(variants);

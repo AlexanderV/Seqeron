@@ -33,16 +33,6 @@ public class MiRnaCleavageFuzzTests
 {
     #region Helpers
 
-    private static string RandomRna(int length, int seed)
-    {
-        const string bases = "ACGU";
-        var rng = new Random(seed);
-        var chars = new char[length];
-        for (int i = 0; i < length; i++)
-            chars[i] = bases[rng.Next(bases.Length)];
-        return new string(chars);
-    }
-
     private const int LowerStemBp = 11; // Han 2006
     private const int MatureLength = 22; // Park 2011
     private const int Overhang = 2;      // Lee 2003 / Han 2006
@@ -96,10 +86,10 @@ public class MiRnaCleavageFuzzTests
     // Real pri-miR-21: miRBase MI0000077 ± 30 nt hg38 flank; RNAfold 2.8 structure; junction 23 (11 bp below
     // the annotated 5p start). Expected: 5p [37,58] = hsa-miR-21-5p 22-nt form, 3p [76,96].
     private const string Mir21Pri =
-        "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU";
+        B13HeavyData.PriMir21;
     private const string Mir21Fold =
         "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................";
-    private const string HsaMir21_5p = "UAGCUUAUCAGACUGAUGUUGA";
+    private const string HsaMir21_5p = B13HeavyData.MiR21_5p;
 
     // Perfect hairpin: 5-nt flank, 35 G·C pairs, 8-nt loop, 25-nt flank (108 nt).
     private static readonly string Hairpin = new string('A', 5) + new string('G', 35) + new string('A', 8) + new string('C', 35) + new string('A', 25);
@@ -134,7 +124,7 @@ public class MiRnaCleavageFuzzTests
     {
         for (int len = 1; len <= 30; len++)
         {
-            foreach (string s in new[] { new string('G', len), RandomRna(len, len) })
+            foreach (string s in new[] { new string('G', len), B13HeavyData.RandomRna(len, len) })
             {
                 var act = () => PredictDroshaDicerCleavage(s, 0);
                 act.Should().NotThrow($"len {len}").Subject.Should().BeNull($"len {len} cannot hold a 12-bp stem + 22-nt products");
@@ -234,7 +224,7 @@ public class MiRnaCleavageFuzzTests
         {
             foreach (int len in new[] { 60, 90, 120 })
             {
-                string raw = RandomRna(len, seed);
+                string raw = B13HeavyData.RandomRna(len, seed);
                 string fold = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(raw).DotBracket;
                 var p = Partners(fold);
                 for (int j = 0; j < len; j++)

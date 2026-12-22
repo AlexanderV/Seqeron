@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.CountTargetScanOrf8merSites",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2049",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2018",
   "description": "ORF8m: 8mer sites of a seed region in an ORF as counted by targetscan_count_8mers.pl.",
   "inputSchema": {
     "type": "object",

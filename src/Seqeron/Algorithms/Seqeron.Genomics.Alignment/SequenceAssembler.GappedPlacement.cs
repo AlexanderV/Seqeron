@@ -141,7 +141,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Gapped placement model (the default since R3-WP2) of <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>,
+    /// Gapped placement model (the default since R3-WP2; searched with the Bowtie 2 heuristic since R21b, see <see cref="ExhaustiveSearch"/>) of <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>,
     /// following Bowtie 2 (<c>scoring.h</c>, <c>bt2_search.cpp</c>, <c>aligner_seed_policy.cpp</c>, <c>aligner_swsse_ee_u8.cpp</c>):
     /// <c>--rdg 5,3</c> / <c>--rfg 5,3</c> (a gap of length n costs open + n·extend), <c>--mp 6,2</c> (quality-aware mismatch),
     /// <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>--gbar 4</c>, <c>--score-min</c>, and in local mode <c>--ma 2</c>.
@@ -208,14 +208,35 @@ public static partial class SequenceAssembler
         public bool IncludeDeletions { get; init; }
 
         /// <summary>
-        /// Opt-in Bowtie 2 heuristic search (<see cref="Bowtie2SearchOptions"/>: exact / 1-mismatch end-to-end hits, <c>-L 22 -i S,1,1.15 -N 0</c> seeds,
-        /// <c>-D 15 -R 2</c> extension, deterministic <c>RandomSource</c> prioritisation, <c>AlnSetSumm</c> second best) instead of the exhaustive
-        /// placement; null (default) keeps the exhaustive model. End-to-end and <see cref="PlacementMode.Local"/> (single reads; the paired-end heuristic is end-to-end only).
+        /// Bowtie 2 heuristic search parameters (<see cref="Bowtie2SearchOptions"/>: exact / 1-mismatch end-to-end hits, <c>-L 22 -i S,1,1.15 -N 0</c> seeds,
+        /// <c>-D 15 -R 2</c> extension, deterministic <c>RandomSource</c> prioritisation, <c>AlnSetSumm</c> second best). The heuristic is the default placement model
+        /// (R21b, F1520: verified equal to the real bowtie2 2.5.2 on every compared axis); <c>null</c> = the <c>--sensitive</c> defaults of <c>new Bowtie2SearchOptions()</c>.
+        /// Set to override the search parameters (<c>-L</c>, <c>-i</c>, <c>-D</c>, <c>-R</c>, <c>-N</c>, <c>-k</c>, presets). End-to-end and <see cref="PlacementMode.Local"/>
+        /// (single reads; the paired-end heuristic is end-to-end only). Ignored (and rejected by <see cref="Validate"/> when set) with <see cref="ExhaustiveSearch"/>.
         /// </summary>
         public Bowtie2SearchOptions? Heuristic { get; init; }
 
-        /// <summary>Bowtie 2 <c>--end-to-end</c> defaults (also the default placement of <c>CalculateCoverage</c> and <c>PlaceReadPairs</c>).</summary>
+        /// <summary>
+        /// Explicit exhaustive model (the placement default before R21b): the best alignment under the score model inside the pigeonhole seed windows, without the Bowtie 2
+        /// seed rounds, <c>-D</c>/<c>-R</c> limits or random tie order. It aligns reads real bowtie2 leaves unaligned (F864: 23/52 end-to-end, 13/22 local) and has no pair model, presets,
+        /// <c>-k/-a</c> or <c>-N 1</c>. <see cref="Ungapped"/> and <see cref="Bowtie1Exact"/> (SSPACE's Bowtie 1 <c>-v 0</c> model) are exhaustive by construction.
+        /// </summary>
+        public bool ExhaustiveSearch { get; init; }
+
+        /// <summary>The heuristic search in effect (<see cref="Heuristic"/> or the Bowtie 2 defaults), or null when the exhaustive model places reads.</summary>
+        internal Bowtie2SearchOptions? EffectiveHeuristic =>
+            ExhaustiveSearch || Mode == PlacementMode.Ungapped ? null : Heuristic ?? DefaultHeuristic;
+
+        private static readonly Bowtie2SearchOptions DefaultHeuristic = new();
+
+        /// <summary>Bowtie 2 <c>--end-to-end</c> defaults with the Bowtie 2 heuristic search (also the default placement of <c>CalculateCoverage</c>, <c>PlaceReadPairs</c> and <c>BuildScaffoldLinksFromPairs</c>).</summary>
         public static ReadPlacementOptions EndToEnd { get; } = new();
+
+        /// <summary>The exhaustive end-to-end model (the default before R21b): the best score-model alignment inside the pigeonhole windows; see <see cref="ExhaustiveSearch"/>.</summary>
+        public static ReadPlacementOptions Exhaustive { get; } = new() { ExhaustiveSearch = true };
+
+        /// <summary>The exhaustive <c>--local</c> model (<c>--ma 2</c>, <c>--score-min G,20,8</c>); see <see cref="ExhaustiveSearch"/>.</summary>
+        public static ReadPlacementOptions ExhaustiveLocal { get; } = new() { Mode = PlacementMode.Local, ExhaustiveSearch = true };
 
         /// <summary>
         /// Explicit ungapped / Hamming placement for <c>CalculateCoverage</c> (the behaviour before R3-WP2): each read at the window of minimum Hamming
@@ -223,6 +244,13 @@ public static partial class SequenceAssembler
         /// <see cref="AlignRead"/> / <see cref="PlaceReadPairs"/>.
         /// </summary>
         public static ReadPlacementOptions Ungapped { get; } = new() { Mode = PlacementMode.Ungapped };
+
+        /// <summary>
+        /// Whole-read exact placement (minimum alignment score 0), the model of Bowtie 1 <c>-v 0</c> that SSPACE-Basic maps with by default (<c>bowtie -v $gaps -m 1</c>, <c>-g 0</c>); pair it
+        /// with <c>uniqueOnly</c> (<c>-m 1</c>) in <see cref="PlaceReadPairs"/> / <see cref="BuildScaffoldLinksFromPairs"/>. Against the real sspace 2.1.1 it gives the same links and gaps on
+        /// every frozen run (R16-WP8); the Bowtie 2 end-to-end default also places reads with mismatches and so counts pairs SSPACE does not.
+        /// </summary>
+        public static ReadPlacementOptions Bowtie1Exact { get; } = new() { ScoreMin = new BowtieFunction('C', 0, 0), ExhaustiveSearch = true };
 
         /// <summary>Bowtie 2 <c>--local</c> defaults (<c>--ma 2</c>, <c>--score-min G,20,8</c>).</summary>
         public static ReadPlacementOptions Local { get; } = new() { Mode = PlacementMode.Local };
@@ -248,6 +276,7 @@ public static partial class SequenceAssembler
             if (!Enum.IsDefined(Mode)) throw new ArgumentException("Unknown placement mode.");
             if (Heuristic is not null)
             {
+                if (ExhaustiveSearch) throw new ArgumentException("Heuristic: ExhaustiveSearch and the Bowtie 2 heuristic parameters are mutually exclusive.");
                 Heuristic.Validate();
                 if (Mode == PlacementMode.Ungapped) throw new ArgumentException("Heuristic: the Bowtie 2 heuristic search runs in end-to-end or local mode.");
             }
@@ -283,8 +312,9 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// Places one read with the gapped Bowtie 2 model of <see cref="ReadPlacementOptions"/> (primary alignment, second-best score and
-    /// MAPQ). Exhaustive within the pigeonhole seed windows (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>);
-    /// null when no valid alignment exists.
+    /// MAPQ). The search is Bowtie 2's own seed-extension heuristic by default (R21b, F1520); with <see cref="ReadPlacementOptions.ExhaustiveSearch"/> it is exhaustive within the pigeonhole seed windows
+    /// (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>); null when no valid alignment exists
+    /// (the heuristic leaves a read unaligned when no exact seed or 1-mismatch end-to-end hit exists, as real bowtie2 does).
     /// </summary>
     /// <param name="reference">Reference (case-insensitive).</param>
     /// <param name="read">Read.</param>
@@ -510,6 +540,16 @@ public static partial class SequenceAssembler
     // ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>One alignment: strand, reference span, operations (in reference orientation) and score.</summary>
+    /// <summary>
+    /// Out-parameter of the Bowtie 2 DP enumerators: <see cref="Found"/> is the return value of <c>SwAligner::align()</c> (a candidate cell with score at least the minimum exists),
+    /// which <c>extendSeeds</c> counts as a DP success (<c>nDpFail = 0</c>) even when every backtrace from the candidates is then rejected (core diagonals, redundant start cell, N ceiling).
+    /// Set before the first alignment is yielded.
+    /// </summary>
+    private sealed class DpProbe
+    {
+        public bool Found;
+    }
+
     private sealed class GappedHit
     {
         public bool Reverse;
@@ -623,7 +663,7 @@ public static partial class SequenceAssembler
         /// reaching a marked cell fails the attempt (a popped branch cell is marked too, so the branch stack never helps); a path touching no core diagonal
         /// (<paramref name="corel"/>..<paramref name="corer"/> of <c>col - row + triml</c>) or with more than <paramref name="nCeil"/> N columns is rejected.
         /// </summary>
-        public IEnumerable<GappedHit> BowtieAlignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd)
+        public IEnumerable<GappedHit> BowtieAlignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd, DpProbe? probe = null)
         {
             int gbar = _o.GapBarrier, rdgO = _o.ReadGapOpen + _o.ReadGapExtend, rdgE = _o.ReadGapExtend;
             int rfgO = _o.RefGapOpen + _o.RefGapExtend, rfgE = _o.RefGapExtend, nPen = _o.NPenalty;
@@ -634,6 +674,7 @@ public static partial class SequenceAssembler
                 if (sc > Unreachable / 2 && sc >= minsc) cands.Add((sc, j));
             }
 
+            if (probe is not null) probe.Found = cands.Count > 0; // SwAligner::align() = !btncand_.empty(): a candidate cell >= minsc exists, whether or not a backtrace later succeeds
             cands.Sort((a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : b.Col.CompareTo(a.Col));
             var reported = new HashSet<long>();
             int n = 0;
@@ -899,7 +940,7 @@ public static partial class SequenceAssembler
         int length = read.Length;
         if (length == 0 || ctx.Upper.Length == 0) return null;
         o.Validate();
-        if (o.Heuristic is not null)
+        if (o.EffectiveHeuristic is not null)
             return PlaceReadHeuristic(ctx, read, phred, readName, minOverlap, bothStrands, excludeMultiMapped, minMapq, o, out secondBest, out mapq);
 
         string fwd = SequenceExtensions.ToUpperAscii(read);

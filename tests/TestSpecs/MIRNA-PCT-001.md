@@ -22,7 +22,7 @@
 >
 > **PCT evidence from a multi-species UTR alignment (B13 WP-3, F35/F36, 2026-11-25).** `FindTargetScanSiteGroups`
 > ports `targetscan_70.pl` 7.0 (site finding + cross-species grouping), `AssignTargetScanUtrBin` ports
-> `targetscan_70_BL_bins.pl`, the 10 bin trees + generic tree are bundled as single-line Newick
+> `targetscan_70_BL_bins.pl`, the 10 bin trees + generic tree are bundled as single-line Newick (raw multi-line trees also parse since F52)
 > (`MiRnaAnalyzer.TargetScanTrees.cs`), and `ScoreTargetScanConservation` chains alignment → groups → bin → Bls →
 > PCT → Conserved. From the raw kit alignment the library reproduces `targetscan_70_output.txt` (213 rows verbatim),
 > `UTRs_median_BLs_bins.txt` (6 genes) and every Bls / PCT / Conserved of `targetscan_70_output.BL_PCT.txt`. The

@@ -141,12 +141,12 @@ Campaign start: `baa72cf06~1`. Commits scanned: 224. Units: 258.
 | RNA-PKRECURSIVE-001 | B12 | — | — | not reviewed | — | ☐ |
 | MIRNA-SEED-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `579f163a8` | ☐ |
 | MIRNA-TARGET-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `937d2ae66` | ☐ |
-| MIRNA-PRECURSOR-001 | B13 | — | — | not reviewed | — | ☐ |
-| MIRNA-PAIR-001 | B13 | — | — | not reviewed | — | ☐ |
-| MIRNA-CONTEXT-001 | B13 | — | — | not reviewed | — | ☐ |
-| MIRNA-PCT-001 | B13 | — | — | not reviewed | — | ☐ |
-| MIRNA-CLASSIFY-001 | B13 | — | — | not reviewed | — | ☐ |
-| MIRNA-CLEAVAGE-001 | B13 | — | — | not reviewed | — | ☐ |
+| MIRNA-PRECURSOR-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `1843d6155` | ☐ |
+| MIRNA-PAIR-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `ed211cd99` | ☐ |
+| MIRNA-CONTEXT-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `3d812b688` | ☐ |
+| MIRNA-PCT-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `05fdf20fa` | ☐ |
+| MIRNA-CLASSIFY-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `1907ccb7f` | ☐ |
+| MIRNA-CLEAVAGE-001 | B13 | PASS-WITH-NOTES | FAIL→FIXED | FIXED | `f7b7abd42` | ☐ |
 | PROTMOTIF-FIND-001 | B14 | — | — | not reviewed | `566c54697` | ☐ |
 | PROTMOTIF-PROSITE-001 | B14 | — | — | not reviewed | `de4ddcdb1` | ☐ |
 | PROTMOTIF-DOMAIN-001 | B14 | — | — | not reviewed | — | ☐ |

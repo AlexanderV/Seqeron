@@ -16,11 +16,11 @@ SPAdes BayesHammer read error correction: quality-aware k-mer statistics, Hammin
 
 Port of BayesHammer (Nikolenko, Korobeynikov, Alekseyev 2013, BMC Genomics 14 Suppl 1:S7) from ablab/spades v3.15.5 `assembler/src/projects/hammer` (`main.cpp`, `kmer_data.cpp`, `valid_kmer_generator.hpp`, `hamcluster.cpp`, `kmer_cluster.cpp`, `expander.cpp`, `read_corrector.cpp`, `hammer_tools.cpp`, `configs/hammer/config.info`), read as text. k = 21; reads are trimmed of `N` and Phred <= 4 ends; the k-mers of both strands get count, error-probability product and per-position quality sums; the components of the Hamming-distance-1 graph are subclustered by l-means with the BIC (centre quality > 0.995 and cluster quality > 0.9, or > 0.98); reads fully covered by solid k-mers make their k-mers solid (<= 25 rounds); every read is corrected by a best-first search from its longest solid stretch to the right and to the left. Reads without a solid k-mer or shorter than 21 are dropped; of a pair the surviving mate of a dropped partner becomes a single read. `spades.py` runs this stage by default before the assembler (not with `--only-assembler`, `--isolate`, `--rna`); `assemble_de_bruijn_spades` has the opt-in `bayesHammer` parameter for the same order.
 
-Single thread; the k-mer index order is the ascending 2-bit order (reference: perfect-hash order; only ties of equal-count k-mers), `tau > 1` is not ported (SPAdes never sets it), reads without quality get Phred 40. Oracle `bayeshammer_oracle.py`: 143 rows identical.
+This tool corrects ONE library (single reads or one mate pair set); hammer itself builds one k-mer index over all libraries, which `assemble_de_bruijn_spades` does with `bayesHammer` + `additionalLibraries` (R16-WP12: corrected reads of every library equal the real `spades.py` corrected FASTQ on 52 datasets of 2-3 libraries; the C# API `CorrectReadsBayesHammerLibraries` takes the library list). The result lists the trimmed corrected reads (the real files pad the trimmed ends with `N`, available in C# as `Padded*Reads`). Single thread; the k-mer index order is the ascending 2-bit order (reference: perfect-hash order; only ties of equal-count k-mers), `tau > 1` is not ported (SPAdes never sets it), reads without quality get Phred 40. Oracle `bayeshammer_oracle.py`: 143 rows identical.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L130](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L130)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.5)
 
 ## Input Schema
@@ -33,7 +33,7 @@ Single thread; the k-mer index order is the ascending 2-bit order (reference: pe
 | `leftQualities` | array<string|null> | No | Quality strings of `leftReads`. |
 | `rightReads` | array<string> | No | Right mates of a paired library. |
 | `rightQualities` | array<string|null> | No | Quality strings of `rightReads`. |
-| `qualityOffset` | integer | No | `input_qvoffset` (33 or 64); omitted = `determine_offset` (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error). |
+| `qualityOffset` | integer | No | `input_qvoffset` (`spades.py --phred-offset`: 33 or 64 documented, any 0..255 accepted, 40 verified on 100 real rows; this tool is `--only-error-correction`); omitted = `determine_offset` (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error). |
 | `trimQuality` | integer | No | `input_trim_quality` (default 4). |
 | `filterSingletons` | boolean | No | `count_filter_singletons` (default false; `spades.py` sets it for `--meta`/`--large-genome`). |
 | `singletonThreshold` | number | No | `bayes_singleton_threshold` (default 0.995). |

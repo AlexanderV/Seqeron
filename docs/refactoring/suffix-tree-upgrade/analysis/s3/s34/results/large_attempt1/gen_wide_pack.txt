@@ -1,0 +1,22 @@
+S34-REPORT definition=large-ms text=a^2147483658 query=factor starts=3000 intervalsWithRanksAbove2e31=3000 maxLength=3000
+S34-REPORT definition=large-ms text=a^2147483658 query=tail-then-head starts=3001 intervalsWithRanksAbove2e31=3000 maxLength=1500
+S34-REPORT definition=large-ms text=a^2147483658 query=with-c starts=3001 intervalsWithRanksAbove2e31=3000 maxLength=1500
+S34-REPORT definition=large-ms text=a^2147483658 query=random-ab starts=3000 intervalsWithRanksAbove2e31=2396 maxLength=28
+S34-REPORT definition=large-ms text=a^2147483658 query=a-then-b starts=3000 intervalsWithRanksAbove2e31=2999 maxLength=1500
+S34-REPORT definition=large-ms text=(a^1000 b)* n=2147483658 query=factor starts=3000 intervalsWithRanksAbove2e31=3 maxLength=3000
+S34-REPORT definition=large-ms text=(a^1000 b)* n=2147483658 query=tail-then-head starts=3001 intervalsWithRanksAbove2e31=3 maxLength=1500
+S34-REPORT definition=large-ms text=(a^1000 b)* n=2147483658 query=with-c starts=3001 intervalsWithRanksAbove2e31=2 maxLength=1500
+S34-REPORT definition=large-ms text=(a^1000 b)* n=2147483658 query=random-ab starts=3000 intervalsWithRanksAbove2e31=615 maxLength=34
+S34-REPORT definition=large-ms text=(a^1000 b)* n=2147483658 query=a-then-b starts=3000 intervalsWithRanksAbove2e31=1 maxLength=2001
+Passed WidePack_Above2e31_EqualsTheClosedForm_APowerN(2147483658L) [209 ms]
+Passed WidePack_Above2e31_EqualsTheClosedForm_APowKB(2147483658L) [229 ms]
+S34-REPORT definition=large-ms text=(ab)^1073741829 query=factor starts=3000 intervalsWithRanksAbove2e31=1500 maxLength=3000
+S34-REPORT definition=large-ms text=(ab)^1073741829 query=tail-then-head starts=3001 intervalsWithRanksAbove2e31=1500 maxLength=1500
+S34-REPORT definition=large-ms text=(ab)^1073741829 query=with-c starts=3001 intervalsWithRanksAbove2e31=1500 maxLength=1500
+S34-REPORT definition=large-ms text=(ab)^1073741829 query=random-ab starts=3000 intervalsWithRanksAbove2e31=614 maxLength=8
+S34-REPORT definition=large-ms text=(ab)^1073741829 query=a-then-b starts=3000 intervalsWithRanksAbove2e31=1 maxLength=3
+Passed WidePack_Above2e31_EqualsTheClosedForm_PeriodicAbm(2147483658L) [313 ms]
+Test Run Successful.
+Total tests: 3
+Passed: 3
+Total time: 2.2287 Seconds

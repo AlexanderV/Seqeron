@@ -4,9 +4,9 @@ title: "FASTQ parsing (4-line records; tolerant assembly + quality/filter/trim/p
 tags: [file-io, algorithm]
 sources:
   - docs/algorithms/FileIO/FASTQ_Parsing.md
-source_commit: bfe0725d505fc6e6ee78ee0fe2c4ed25704ca9cd
+source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-13
-updated: 2026-07-13
+updated: 2026-12-21
 graph:
   relationships:
     - predicate: relates_to
@@ -88,7 +88,7 @@ Implementation: `src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs`.
 | **Write / pair** | `WriteToStream`, `ToFastqString`, `InterleavePairedReads`, `SplitInterleavedReads` | Serialization + paired-end interleave/split. |
 
 `FastqRecord` exposes `Id`, `Description`, `Sequence`, `QualityString`, and decoded
-`QualityScores` (`IReadOnlyList<int>`). `FastqStatistics` exposes `TotalReads`, `TotalBases`,
+`QualityScores` (`IReadOnlyList<int>`); since F72 it is a top-level `Seqeron.Genomics.IO.FastqRecord` shared with `QualityScoreAnalyzer` (as is `QualityEncoding`), with `FastqRecord.FromQualityString(...)` as a strict-decoding factory. `FastqStatistics` exposes `TotalReads`, `TotalBases`,
 `MeanReadLength`, `MeanQuality`, `Q20Percentage` / `Q30Percentage`, and `GcContent`.
 
 ### Complexity

@@ -21,8 +21,10 @@ public class CalculateCoverageTests
     {
         // Reference "ACGTACGTAC" (len 10). Read "ACGTA" best-places at 0 (covers [0,5));
         // read "GTACG" best-places at 2 (covers [2,7)). Per-base depth follows.
-        var r = AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5);
+        // R21b: both reads tie between several loci; the leftmost rule is the explicit exhaustive model, the default Bowtie 2 model draws.
+        var r = AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, placementMode: "exhaustive");
         Assert.That(r.Coverage, Is.EqualTo(new[] { 1, 1, 2, 2, 2, 1, 1, 0, 0, 0 }));
+        Assert.That(AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5).Coverage.Sum(), Is.EqualTo(10), "default: each read placed once");
     }
 
     [Test]
@@ -49,8 +51,10 @@ public class CalculateCoverageTests
     {
         // pysam samtools depth -a -Q 2 over the BowtieMapq2 SAM: both reads multi-map -> all dropped; -Q 1 keeps the perfect-score ties.
         Assert.That(AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, minMapq: 2).Coverage, Is.EqualTo(new int[10]));
-        Assert.That(AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, minMapq: 1).Coverage,
+        // R21b: -Q 1 keeps the perfect-score ties; the leftmost tie placement is the explicit exhaustive model (the default Bowtie 2 model draws the locus)
+        Assert.That(AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, minMapq: 1, placementMode: "exhaustive").Coverage,
             Is.EqualTo(new[] { 1, 1, 2, 2, 2, 1, 1, 0, 0, 0 }));
+        Assert.That(AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, minMapq: 1).Coverage.Sum(), Is.EqualTo(10), "default: both tied reads are kept once each");
         // pysam samtools depth -a -q 6 (reverse read: qualities reversed as in SAM).
         Assert.That(AlignmentTools.CalculateCoverage("ACGGTCAATGCC", new[] { "TTGACC" }, 6,
                 qualities: new[] { "I#I#I#" }, minBaseQuality: 6).Coverage,
@@ -68,13 +72,16 @@ public class CalculateCoverageTests
     public void CalculateCoverage_GappedPlacementModes_DelegateToCore()
     {
         // Read lacks ref[30]: end-to-end gapped placement (CIGAR 20M1D19M); D columns only with includeDeletions (samtools depth -J).
+        // R21b: this 39-base read has no 22-base seed on either side of the gap, so Bowtie 2 (and the default model) leave it unaligned; the affine gap model is
+        // the explicit exhaustive one (placementMode 'exhaustive'); the default's gapped placement is covered by AssemblyToolsR21bTests with a 90-base read.
         string read = Reference60[10..30] + Reference60[31..50];
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false).Coverage.Sum(), Is.EqualTo(0));
         var expected = new int[60];
         for (int i = 10; i < 50; i++) expected[i] = i == 30 ? 0 : 1;
-        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end").Coverage,
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "exhaustive").Coverage,
             Is.EqualTo(expected));
         expected[30] = 1;
-        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end", includeDeletions: true).Coverage,
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "exhaustive", includeDeletions: true).Coverage,
             Is.EqualTo(expected));
         // The ungapped default cannot place the 39-base read with a deletion at its minimum-Hamming window as a 20M1D19M alignment.
         Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 39).Coverage.Sum(), Is.Not.EqualTo(40));
@@ -84,9 +91,9 @@ public class CalculateCoverageTests
         Assert.That(local.Sum(), Is.EqualTo(35));
         Assert.That(local[10], Is.EqualTo(1));
         // Custom penalties and --score-min: an unaffordable gap (open 1000) leaves the read unplaced.
-        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end",
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "exhaustive",
             readGapOpen: 1000).Coverage.Sum(), Is.EqualTo(0));
-        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end",
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "exhaustive",
             scoreMin: "C,-7,0").Coverage.Sum(), Is.EqualTo(0), "gap costs 8 > 7");
         Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, placementMode: "banded"));
         Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, placementMode: "local", scoreMin: "X,1,1"));
@@ -115,13 +122,14 @@ public class CalculateCoverageTests
     [Test]
     public void CalculateCoverage_DefaultPlacementMode_IsGappedEndToEnd_UngappedIsExplicit()
     {
-        const string reference = "GATTACAGGCTCATGCCAGTTACGGATCCTAGCATGCAAGGTCCATTGACGTTAGC";
-        string read = reference[10..25] + reference[26..42]; // reference base 25 (A, not in a homopolymer) deleted from the read
+        // R21b: 90-base read (the default Bowtie 2 heuristic needs a 22-base seed beside the gap; real bowtie2 2.5.2: 45M1D45M, AS -8)
+        const string reference = "CAGTAGCTAACAGACATGGCAAGAGTCAGCGAAGAGTCTATGGCTCCGGACTAATGGTACTGAGTTCTGATTCTGGACTGTTAAATACTACCTTTCTTTTCCGCTTAAAGCGATTCCCCACGATGAGTATGGTTAATTCT";
+        string read = reference[10..55] + reference[56..101]; // reference base 55 deleted from the read
         var byDefault = AlignmentTools.CalculateCoverage(reference, new[] { read }, 20, includeReverseComplement: false).Coverage;
         var gapped = AlignmentTools.CalculateCoverage(reference, new[] { read }, 20, includeReverseComplement: false, placementMode: "end-to-end").Coverage;
         var ungapped = AlignmentTools.CalculateCoverage(reference, new[] { read }, 20, includeReverseComplement: false, placementMode: "ungapped").Coverage;
         Assert.That(byDefault, Is.EqualTo(gapped));
-        Assert.That(byDefault.Sum(), Is.EqualTo(31));
+        Assert.That(byDefault.Sum(), Is.EqualTo(90));
         Assert.That(ungapped, Is.Not.EqualTo(byDefault));
     }
 }

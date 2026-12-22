@@ -18,7 +18,7 @@ PCT = b0 + b1 / (1 + exp(-b2·Bls + b3)), rounded to 4 decimals, negative → 0,
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L2229](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2229)
+- Source: [MiRnaAnalyzer.cs#L2228](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2228)
 
 ## Input Schema
 

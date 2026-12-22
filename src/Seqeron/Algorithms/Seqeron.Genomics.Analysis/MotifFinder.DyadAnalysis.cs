@@ -397,7 +397,7 @@ public sealed class DyadBackgroundModel
         int length = -1;
         foreach (var (raw, value) in frequencies)
         {
-            string word = (raw ?? string.Empty).ToUpperInvariant();
+            string word = SequenceCase.ToUpperAscii(raw ?? string.Empty);
             if (word.Length == 0 || word.Any(c => MotifFinder.AcgtIndex(c) < 0))
                 throw new ArgumentException($"Monad '{raw}' is not an A/C/G/T word.", nameof(frequencies));
             if (length < 0) length = word.Length;
@@ -472,7 +472,7 @@ public sealed class DyadBackgroundModel
         if (open <= 0 || close < 0
             || !int.TryParse(text.AsSpan(open + 2, close - open - 2), NumberStyles.None, CultureInfo.InvariantCulture, out int s))
             throw new ArgumentException($"Dyad '{raw}' is not in MONADn{{s}}MONAD notation.", paramName);
-        string m1 = text[..open].ToUpperInvariant(), m2 = text[(close + 1)..].ToUpperInvariant();
+        string m1 = SequenceCase.ToUpperAscii(text[..open]), m2 = SequenceCase.ToUpperAscii(text[(close + 1)..]);
         if (m1.Length != m2.Length || m1.Any(c => MotifFinder.AcgtIndex(c) < 0) || m2.Any(c => MotifFinder.AcgtIndex(c) < 0))
             throw new ArgumentException($"Dyad '{raw}' must join two A/C/G/T monads of equal length.", paramName);
         return (m1, s, m2);

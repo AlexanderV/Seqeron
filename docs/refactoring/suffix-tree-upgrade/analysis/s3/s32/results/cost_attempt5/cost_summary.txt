@@ -1,0 +1,30 @@
+size 10m: 5 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt, cost_p4.txt, cost_p5.txt)
+  forward_count_us                     median 1.607  min 1.224  max 1.979   per process 1.979 1.224 1.688 1.480 1.607
+  forward_locate_page64_us             median 1.191  min 0.871  max 1.438   per process 1.438 0.871 1.266 0.888 1.191
+  count_both_over_forward              median 1.937  min 1.779  max 2.015   per process 1.937 1.932 1.951 1.779 2.015
+  count_null                           median 0.967  min 0.902  max 1.019   per process 0.966 0.967 0.993 0.902 1.019
+  locate_pages64_both_over_forward     median 1.054  min 1.000  max 1.134   per process 1.134 1.000 1.054 1.130 1.032
+  locate_pages64_null                  median 0.983  min 0.870  max 1.006   per process 1.000 0.870 0.962 1.006 0.983
+  locate_two_slices_over_forward       median 2.034  min 2.020  max 2.295   per process 2.264 2.034 2.020 2.295 2.020
+  locate_two_raw_calls_over_forward    median 1.975  min 1.830  max 2.025   per process 2.025 1.830 1.950 1.999 1.975
+  locate_whole_both_over_forward       median 2.194  min 1.957  max 2.619   per process 1.957 2.619 1.989 2.464 2.194
+  locate_whole_both_over_forward_same_type median 2.090  min 2.022  max 2.132   per process 2.022 2.132 2.093 2.090 2.047
+  locate_whole_forward_product_over_interface median 1.072  min 0.950  max 1.228   per process 0.968 1.228 0.950 1.179 1.072
+  locate_whole_null                    median 0.990  min 0.895  max 1.127   per process 1.006 0.969 0.895 1.127 0.990
+  S3.2b B2: two slices median 2.034 (<= 2.2: MET), count median 1.937 (in 1.8 - 2.2: MET), 5 processes of 11 rounds
+  answersEqual ['True', 'True', 'True', 'True', 'True']  load ['0.77', '0.97', '1.00', '1.00', '1.10']
+size 100m: 5 fresh processes (cost_p1.txt, cost_p2.txt, cost_p3.txt, cost_p4.txt, cost_p5.txt)
+  forward_count_us                     median 3.326  min 2.423  max 3.363   per process 3.326 3.363 3.219 3.350 2.423
+  forward_locate_page64_us             median 1.796  min 1.267  max 1.969   per process 1.969 1.833 1.779 1.796 1.267
+  count_both_over_forward              median 2.012  min 1.938  max 2.102   per process 2.102 2.012 1.990 1.938 2.028
+  count_null                           median 1.020  min 0.989  max 1.047   per process 1.047 0.994 1.020 0.989 1.029
+  locate_pages64_both_over_forward     median 1.018  min 0.996  max 1.030   per process 1.014 1.026 1.018 1.030 0.996
+  locate_pages64_null                  median 0.971  min 0.924  max 0.984   per process 0.971 0.965 0.973 0.984 0.924
+  locate_two_slices_over_forward       median 2.066  min 1.603  max 2.125   per process 1.603 2.073 2.125 2.066 2.035
+  locate_two_raw_calls_over_forward    median 1.964  min 1.787  max 1.980   per process 1.787 1.967 1.964 1.980 1.857
+  locate_whole_both_over_forward       median 3.438  min 3.414  max 3.705   per process 3.414 3.442 3.429 3.705 3.438
+  locate_whole_both_over_forward_same_type median 2.107  min 2.008  max 2.240   per process 2.008 2.075 2.107 2.168 2.240
+  locate_whole_forward_product_over_interface median 1.659  min 1.535  max 1.709   per process 1.700 1.659 1.628 1.709 1.535
+  locate_whole_null                    median 1.011  min 0.992  max 1.053   per process 1.053 1.011 1.008 1.051 0.992
+  S3.2b B2: two slices median 2.066 (<= 2.2: MET), count median 2.012 (in 1.8 - 2.2: MET), 5 processes of 11 rounds
+  answersEqual ['True', 'True', 'True', 'True', 'True']  load ['0.95', '1.00', '1.00', '1.00', '1.03']

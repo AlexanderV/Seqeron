@@ -326,7 +326,7 @@ public class MiRnaAnalyzer_PctTargetScanParity_Tests
     [Test]
     public void ContextPlusPlus_NoCallerRow_UsesBundledRow_CallerRowOverrides()
     {
-        var let7a = CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+        var let7a = CreateMiRna("let-7a", B13HeavyData.Let7a);
         string mrna = "GGGGG" + "CUACCUC" + "G" + "GGGGG";
         var site = FindTargetSites(mrna, let7a, minScore: 0.0).First(s => s.Type == TargetSiteType.Seed7merM8);
         var tree = PhylogeneticAnalyzer.ParseNewick(MiRnaPctTargetScanKitData.TreeBin01);

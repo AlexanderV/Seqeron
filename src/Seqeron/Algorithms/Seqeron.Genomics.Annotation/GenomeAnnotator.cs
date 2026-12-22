@@ -1,6 +1,7 @@
 using System.Text;
 using Seqeron.Genomics.Analysis;
 using Seqeron.Genomics.Infrastructure;
+using Gff = Seqeron.Genomics.IO.GffParser;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -528,6 +529,8 @@ public static partial class GenomeAnnotator
         int translationTable = 11)
     {
         ProdigalEngine.CodonRules.For(translationTable);
+        if (startSelection == StartSelection.Metagenomic)
+            return PredictGenesMetagenomic(dnaSequence, prefix).Genes;
         if (startSelection == StartSelection.ProdigalDynamicProgramming)
             return PredictGenesProdigalDp(dnaSequence, prefix, model, translationTable);
 
@@ -569,7 +572,7 @@ public static partial class GenomeAnnotator
     {
         var list = RequireRecords(records);
         ProdigalEngine.CodonRules.For(translationTable);
-        if (startSelection != StartSelection.LongestOrf)
+        if (startSelection is not (StartSelection.LongestOrf or StartSelection.Metagenomic))
             model = ProdigalEngine.ResolveRecordModel(list, model, translationTable);
         return PredictRecords(list, minOrfLength, prefix, startSelection, model, translationTable);
     }
@@ -606,9 +609,15 @@ public static partial class GenomeAnnotator
         return best ?? group.MaxBy(o => o.End - o.Start);
     }
 
-    private static IEnumerable<GeneAnnotation> PredictGenesProdigalDp(string dnaSequence, string prefix, RbsModel? model, int translationTable)
+    private static IEnumerable<GeneAnnotation> PredictGenesProdigalDp(string dnaSequence, string prefix, RbsModel? model, int translationTable) =>
+        EmitDpGenes(ProdigalEngine.RunDp(dnaSequence, model, translationTable), dnaSequence, prefix, translationTable, partialAndModel: null);
+
+    /// <summary>
+    /// Converts Prodigal gene-model genes to annotations. <paramref name="partialAndModel"/> (metagenomic mode) adds the
+    /// <c>partial</c> (left/right end incomplete, Prodigal "&lt;" / "&gt;") and <c>model</c> attributes; null leaves the attribute set unchanged.
+    /// </summary>
+    private static IEnumerable<GeneAnnotation> EmitDpGenes(IEnumerable<ProdigalEngine.DpGene> genes, string dnaSequence, string prefix, int translationTable, string? partialAndModel)
     {
-        var genes = ProdigalEngine.RunDp(dnaSequence, model, translationTable);
         var rules = ProdigalEngine.CodonRules.For(translationTable);
         var code = rules.Code;
         int geneCount = 0;
@@ -620,6 +629,21 @@ public static partial class GenomeAnnotator
             // An initiating codon is translated as Met (Prodigal / getorf convention, as in FindOrfs).
             string protein = 'M' + Translator.Translate(cds, code, 0, false, false).Sequence[1..];
             if (protein[^1] != '*' && rules.IsStopCodon(cds[^3..])) protein = protein[..^1] + '*';
+            var attributes = new Dictionary<string, string>
+            {
+                ["protein_length"] = protein.TrimEnd('*').Length.ToString(),
+                ["translation"] = protein,
+                ["start_codon"] = cds[..3],
+                ["cscore"] = g.Cscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                ["sscore"] = g.Sscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                ["rbs_bin"] = g.RbsBin.ToString(),
+            };
+            if (partialAndModel is not null)
+            {
+                attributes["partial"] = (g.LeftPartial ? "1" : "0") + (g.RightPartial ? "1" : "0");
+                attributes["model"] = partialAndModel;
+            }
+
             yield return new GeneAnnotation(
                 GeneId: $"{prefix}_{geneCount:D4}",
                 Start: g.Start,
@@ -627,15 +651,7 @@ public static partial class GenomeAnnotator
                 Strand: g.Strand,
                 Type: "CDS",
                 Product: "hypothetical protein",
-                Attributes: new Dictionary<string, string>
-                {
-                    ["protein_length"] = protein.TrimEnd('*').Length.ToString(),
-                    ["translation"] = protein,
-                    ["start_codon"] = cds[..3],
-                    ["cscore"] = g.Cscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-                    ["sscore"] = g.Sscore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-                    ["rbs_bin"] = g.RbsBin.ToString(),
-                });
+                Attributes: attributes);
         }
     }
 
@@ -701,146 +717,32 @@ public static partial class GenomeAnnotator
         return ParseGff3Lines(lines);
     }
 
+    // Thin adapter: the GFF3 line grammar lives in IO (GffParser.ParseGff3 / TryParseGff3Line).
     private static IEnumerable<GenomicFeature> ParseGff3Lines(IEnumerable<string> lines)
     {
         int featureCount = 0;
-
-        foreach (string rawLine in lines)
+        foreach (var record in Gff.ParseGff3(lines))
         {
-            if (rawLine is null)
-                continue;
-
-            string line = rawLine.EndsWith('\r') ? rawLine[..^1] : rawLine;
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            // End of the annotation section: explicit ##FASTA or the implied one ('>' line).
-            if (line[0] == '>' || line.TrimEnd() == Gff3FastaDirective)
-                yield break;
-
-            if (line[0] == '#')
-                continue;
-
-            if (!TryParseGff3FeatureLine(line, featureCount + 1, out var feature))
-                continue;
-
             featureCount++;
-            yield return feature;
+            yield return new GenomicFeature(
+                FeatureId: record.Attributes.GetValueOrDefault("ID", $"feature_{featureCount}"),
+                Type: record.Type,
+                Start: record.Start,
+                End: record.End,
+                Strand: record.Strand,
+                Score: record.Score,
+                Phase: record.Phase,
+                Attributes: record.Attributes,
+                Seqid: record.Seqid,
+                Source: record.Source,
+                AttributeValues: record.AttributeValues);
         }
-    }
-
-    private const int Gff3ColumnCount = 9;
-    private const string Gff3FastaDirective = "##FASTA";
-    private const string Gff3StrandSymbols = "+-.?";
-
-    private static bool TryParseGff3FeatureLine(string line, int featureNumber, out GenomicFeature feature)
-    {
-        feature = default;
-
-        string[] parts = line.Split('\t');
-        if (parts.Length != Gff3ColumnCount)
-            return false;
-
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
-
-        // Columns 4/5: "positive 1-based integer coordinates … Start is always less than or equal to end".
-        if (!int.TryParse(parts[3], System.Globalization.NumberStyles.None, invariant, out int start) ||
-            !int.TryParse(parts[4], System.Globalization.NumberStyles.None, invariant, out int end) ||
-            start < 1 || end < start)
-            return false;
-
-        double? score = null;
-        if (parts[5] != UndefinedFieldPlaceholder)
-        {
-            if (!double.TryParse(parts[5], System.Globalization.NumberStyles.Float, invariant, out double parsedScore))
-                return false;
-            score = parsedScore;
-        }
-
-        // Column 7: one of '+', '-', '.', '?'.
-        if (parts[6].Length != 1 || !Gff3StrandSymbols.Contains(parts[6][0]))
-            return false;
-        char strand = parts[6][0];
-
-        // Column 8: "The phase is one of the integers 0, 1, or 2" ('.' when undefined).
-        int? phase = null;
-        if (parts[7] != UndefinedFieldPlaceholder)
-        {
-            if (parts[7].Length != 1 || parts[7][0] < '0' || parts[7][0] > '2')
-                return false;
-            phase = parts[7][0] - '0';
-        }
-
-        if (!TryParseGff3Attributes(parts[8], out var attributeValues))
-            return false;
-
-        var attributes = new Dictionary<string, string>(attributeValues.Count, StringComparer.Ordinal);
-        foreach (var (tag, values) in attributeValues)
-            attributes[tag] = string.Join(',', values);
-
-        feature = new GenomicFeature(
-            FeatureId: attributes.GetValueOrDefault("ID", $"feature_{featureNumber}"),
-            Type: DecodeGff3(parts[2]),
-            Start: start,
-            End: end,
-            Strand: strand,
-            Score: score,
-            Phase: phase,
-            Attributes: attributes,
-            Seqid: DecodeGff3(parts[0]),
-            Source: DecodeGff3(parts[1]),
-            AttributeValues: attributeValues);
-        return true;
     }
 
     /// <summary>
-    /// Splits GFF3 column 9 into tag → decoded value list. Returns false — as
-    /// <c>gt gff3validator</c> does — for a token that is not tag=value, an empty tag or value, or
-    /// a tag that occurs twice (multiple values of one tag must be comma-separated in a single
-    /// tag=value pair).
+    /// The GFF3 undefined-field placeholder ("."; GFF3 Spec v1.26), see <see cref="Gff.UndefinedField"/>.
     /// </summary>
-    private static bool TryParseGff3Attributes(
-        string column,
-        out Dictionary<string, IReadOnlyList<string>> attributeValues)
-    {
-        attributeValues = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        if (column == UndefinedFieldPlaceholder)
-            return true;
-
-        foreach (string pair in column.Split(';'))
-        {
-            // Empty tokens come from a trailing ';' or "; " separators and carry nothing.
-            if (string.IsNullOrWhiteSpace(pair))
-                continue;
-
-            // Every token must be tag=value with a non-empty tag and value.
-            int eqPos = pair.IndexOf('=');
-            if (eqPos < 0 || eqPos == pair.Length - 1)
-                return false;
-
-            string tag = DecodeGff3(pair[..eqPos].Trim());
-            if (tag.Length == 0)
-                return false;
-
-            string[] values = pair[(eqPos + 1)..].Split(',');
-            for (int i = 0; i < values.Length; i++)
-                values[i] = DecodeGff3(values[i]);
-
-            if (!attributeValues.TryAdd(tag, values))
-                return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>RFC 3986 percent-decoding of one GFF3 field (GFF3 Spec v1.26, "Description of the Format").</summary>
-    private static string DecodeGff3(string value) => Uri.UnescapeDataString(value);
-
-    /// <summary>
-    /// The GFF3 undefined-field placeholder: "Undefined fields are replaced with the '.' character"
-    /// (Sequence Ontology GFF3 Spec v1.26, column-definition preamble).
-    /// </summary>
-    private const string UndefinedFieldPlaceholder = ".";
+    private const string UndefinedFieldPlaceholder = Gff.UndefinedField;
 
     /// <summary>
     /// Exports annotations in GFF3 format: the <c>##gff-version 3</c> directive, then one
@@ -895,35 +797,27 @@ public static partial class GenomeAnnotator
         // emission order (and thus output line order) is preserved exactly.
         var annotationList = annotations as IReadOnlyList<GeneAnnotation> ?? annotations.ToList();
         var cdsPhases = ComputeCdsPhases(annotationList);
-        string seqidColumn = EncodeGff3Seqid(seqId);
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
 
         var output = new List<string>(annotationList.Count + 1) { "##gff-version 3" };
         for (int i = 0; i < annotationList.Count; i++)
         {
             var ann = annotationList[i];
-            if (string.IsNullOrEmpty(ann.Type))
-                throw new ArgumentException($"Annotation {i} has no feature type (GFF3 column 3).", nameof(annotations));
-            if (!Gff3StrandSymbols.Contains(ann.Strand))
-                throw new ArgumentException($"Annotation {i} has strand '{ann.Strand}'; GFF3 column 7 allows only '+', '-', '.', '?'.", nameof(annotations));
             if (ann.Start < 0 || ann.End < ann.Start || (ann.End == ann.Start && ann.Start == 0))
                 throw new ArgumentException($"Annotation {i} has the interval [{ann.Start}, {ann.End}), which has no GFF3 representation (positive 1-based start ≤ end).", nameof(annotations));
 
             int gffStart = ann.End == ann.Start ? ann.Start : ann.Start + 1;
+            int? phase = cdsPhases.TryGetValue(i, out int p) ? p : null;
 
-            string source = string.IsNullOrEmpty(ann.Source) ? UndefinedFieldPlaceholder : EncodeGff3Text(ann.Source, encodeAttributeReserved: false);
-            string score = ann.Score.HasValue
-                ? ann.Score.Value.ToString(invariant)
-                : UndefinedFieldPlaceholder;
-            string phase = cdsPhases.TryGetValue(i, out int p)
-                ? p.ToString(invariant)
-                : UndefinedFieldPlaceholder;
-            string type = EncodeGff3Text(ann.Type, encodeAttributeReserved: false);
-
-            output.Add(string.Join('\t',
-                seqidColumn, source, type,
-                gffStart.ToString(invariant), ann.End.ToString(invariant),
-                score, ann.Strand.ToString(), phase, FormatGff3Attributes(ann)));
+            // Column encoding and validation (type, strand) are the IO encoder's job.
+            try
+            {
+                output.Add(Gff.FormatGff3Line(seqId, ann.Source, ann.Type, gffStart, ann.End,
+                    ann.Score, ann.Strand, phase, BuildGff3Attributes(ann)));
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ArgumentException($"Annotation {i} cannot be written as a GFF3 feature line: {ex.Message}", nameof(annotations), ex);
+            }
         }
 
         return output;
@@ -988,25 +882,19 @@ public static partial class GenomeAnnotator
         return phases;
     }
 
-    private static string FormatGff3Attributes(GeneAnnotation ann)
+    /// <summary>
+    /// Column 9 content in encoder order: <c>ID</c> = <see cref="GeneAnnotation.GeneId"/> and
+    /// <c>product</c> = <see cref="GeneAnnotation.Product"/> first (these two tags come only from those
+    /// properties), then <see cref="GeneAnnotation.Attributes"/> (except <c>translation</c>) and
+    /// <see cref="GeneAnnotation.AttributeValues"/>. Empty values are dropped by the encoder.
+    /// </summary>
+    private static IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> BuildGff3Attributes(GeneAnnotation ann)
     {
-        var pairs = new List<string>();
-
-        void Add(string tag, IEnumerable<string?> values)
-        {
-            var encoded = values
-                .Where(v => !string.IsNullOrEmpty(v))
-                .Select(v => EncodeGff3Text(v!, encodeAttributeReserved: true))
-                .ToList();
-            if (tag.Length > 0 && encoded.Count > 0)
-                pairs.Add($"{EncodeGff3Text(tag, encodeAttributeReserved: true)}={string.Join(',', encoded)}");
-        }
-
         static bool IsReservedOrSkipped(string tag) =>
             tag is "ID" or "product" or "translation"; // ID/product come from GeneId/Product; translation is too large
 
-        Add("ID", new[] { ann.GeneId });
-        Add("product", new[] { ann.Product });
+        yield return new("ID", new[] { ann.GeneId });
+        yield return new("product", new[] { ann.Product });
 
         var multi = ann.AttributeValues;
         if (ann.Attributes is not null)
@@ -1014,7 +902,7 @@ public static partial class GenomeAnnotator
             foreach (var (tag, value) in ann.Attributes)
             {
                 if (!IsReservedOrSkipped(tag) && (multi is null || !multi.ContainsKey(tag)))
-                    Add(tag, new[] { value });
+                    yield return new(tag, new[] { value });
             }
         }
 
@@ -1023,62 +911,10 @@ public static partial class GenomeAnnotator
             foreach (var (tag, values) in multi)
             {
                 if (!IsReservedOrSkipped(tag) && values is not null)
-                    Add(tag, values);
+                    yield return new(tag, values.ToList());
             }
         }
-
-        return pairs.Count == 0 ? UndefinedFieldPlaceholder : string.Join(';', pairs);
     }
-
-    /// <summary>
-    /// Percent-encodes a GFF3 field per the GFF3 Specification v1.26: tab (%09), newline (%0A),
-    /// CR (%0D), percent (%25) and control characters (%00–%1F, %7F) everywhere; with
-    /// <paramref name="encodeAttributeReserved"/> also the column-9 reserved characters
-    /// ';' (%3B), '=' (%3D), '&amp;' (%26), ',' (%2C). "No other characters may be encoded" —
-    /// in particular spaces stay literal ("unescaped spaces are allowed within fields").
-    /// </summary>
-    private static string EncodeGff3Text(string value, bool encodeAttributeReserved)
-    {
-        var sb = new StringBuilder(value.Length);
-        foreach (char c in value)
-        {
-            bool encode = c < 0x20 || c == 0x7F || c == '%'
-                || (encodeAttributeReserved && c is ';' or '=' or '&' or ',');
-            if (encode)
-                sb.Append('%').Append(((int)c).ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
-            else
-                sb.Append(c);
-        }
-        return sb.ToString();
-    }
-
-    /// <summary>
-    /// Encodes GFF3 column 1: "IDs may contain any characters, but must escape any characters not
-    /// in the set [a-zA-Z0-9.:^*$@!+_?-|]. In particular, IDs may not contain unescaped whitespace
-    /// and must not begin with an unescaped '&gt;'" (GFF3 Spec v1.26). Characters outside the set
-    /// are written as the percent-encoded bytes of their UTF-8 form (RFC 3986 §2.1).
-    /// </summary>
-    private static string EncodeGff3Seqid(string seqId)
-    {
-        var sb = new StringBuilder(seqId.Length);
-        Span<byte> utf8 = stackalloc byte[4];
-        foreach (Rune rune in seqId.EnumerateRunes())
-        {
-            if (rune.IsAscii && IsGff3SeqidChar((char)rune.Value))
-            {
-                sb.Append((char)rune.Value);
-                continue;
-            }
-
-            int count = rune.EncodeToUtf8(utf8);
-            for (int i = 0; i < count; i++)
-                sb.Append('%').Append(utf8[i].ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
-        }
-        return sb.ToString();
-    }
-
-    private static bool IsGff3SeqidChar(char c) =>
-        char.IsAsciiLetterOrDigit(c) || ".:^*$@!+_?-|".Contains(c);
 
     /// <summary>
     /// Finds bacterial σ70 promoter boxes: the −35 and −10 hexamers of every −35/−10 pair returned by the canonical
@@ -1491,9 +1327,10 @@ public static partial class GenomeAnnotator
     /// </summary>
     /// <remarks>
     /// CPAT's prebuilt Human/Mouse/Fly/Zebrafish tables and models are distributed under the GNU
-    /// GPL (CPAT <c>LICENSE.txt</c>) and are therefore not bundled with this MIT library; load
-    /// them with <see cref="ParseHexamerTable"/> and the coefficients printed by
-    /// <c>coef(mylogit)</c> (the Human values are listed in the ANNOT-CODING-001 Evidence).
+    /// GPL (CPAT <c>LICENSE.txt</c>) and are therefore not bundled with this MIT library. The library
+    /// ships its own clean-room model instead (<see cref="BuiltIn"/>), trained with <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
+    /// on openly licensed data; CPAT's own tables can still be loaded with <see cref="ParseHexamerTable"/> and the
+    /// coefficients printed by <c>coef(mylogit)</c> (the Human values are listed in the ANNOT-CODING-001 Evidence).
     /// </remarks>
     public sealed class CpatModel
     {
@@ -1605,6 +1442,93 @@ public static partial class GenomeAnnotator
             foreach (string kmer in CodingHexamerFrequencies.Keys.Where(NoncodingHexamerFrequencies.ContainsKey).OrderBy(k => k, StringComparer.Ordinal))
                 lines.Add($"{kmer}\t{PythonFloat(CodingHexamerFrequencies[kmer])}\t{PythonFloat(NoncodingHexamerFrequencies[kmer])}");
             return lines;
+        }
+
+        private const string ModelResourcePrefix = "Seqeron.Genomics.Annotation.Data.cpat_";
+        private const string ModelResourceSuffix = "_model.txt";
+
+        /// <summary>Names accepted by <see cref="BuiltIn"/> (models trained by this library on openly licensed data).</summary>
+        public static IReadOnlyList<string> BuiltInNames { get; } = Array.AsReadOnly(new[] { "human", "mouse", "fly" });
+
+        /// <summary>
+        /// Loads a built-in CPAT model by name (case-insensitive): <c>human</c> (GENCODE v50), <c>mouse</c> (GENCODE vM39) or <c>fly</c>
+        /// (Ensembl 116 / FlyBase BDGP6.54), each trained by <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
+        /// on that organism's open-access protein-coding and long non-coding transcripts. The models are clean-room: they contain none of
+        /// the GPL CPAT prebuilt tables; provenance, licence, sizes and held-out accuracy are in <c>Data/cpat_&lt;name&gt;_model.LICENSE.md</c>.
+        /// Zebrafish is not shipped (held-out AUC 0.01001 below CPAT, outside the 0.01 criterion; B11 F68).
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is not one of <see cref="BuiltInNames"/>.</exception>
+        public static CpatModel BuiltIn(string name)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            string key = BuiltInNames.FirstOrDefault(n => string.Equals(n, name.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"Unknown CPAT built-in model '{name}'; available: {string.Join(", ", BuiltInNames)}.", nameof(name));
+            string resource = ModelResourcePrefix + key + ModelResourceSuffix;
+            using Stream stream = typeof(CpatModel).Assembly.GetManifestResourceStream(resource)
+                ?? throw new InvalidOperationException($"Embedded CPAT model '{resource}' was not found.");
+            using var reader = new StreamReader(stream);
+            var lines = new List<string>();
+            string? line;
+            while ((line = reader.ReadLine()) is not null) lines.Add(line);
+            return ParseModel(lines);
+        }
+
+        private static readonly string[] ModelCoefficientNames = { "intercept", "mrna_length", "orf_length", "fickett", "hexamer", "cutoff" };
+
+        /// <summary>
+        /// Writes the whole model (coefficients, cutoff and the <see cref="ToHexamerTable"/> rows) in the text format
+        /// <see cref="ParseModel"/> reads: <c>#</c> comment lines, <c>@coefficients</c> (name TAB value, shortest round-trip),
+        /// then <c>@hexamers</c> followed by the CPAT hexamer-table rows.
+        /// </summary>
+        public IReadOnlyList<string> ToModelText()
+        {
+            double[] values = { Intercept, MrnaLengthCoefficient, OrfLengthCoefficient, FickettCoefficient, HexamerCoefficient, CodingProbabilityCutoff };
+            var lines = new List<string> { "@coefficients" };
+            for (int i = 0; i < values.Length; i++) lines.Add($"{ModelCoefficientNames[i]}\t{PythonFloat(values[i])}");
+            lines.Add("@hexamers");
+            lines.AddRange(ToHexamerTable());
+            return lines;
+        }
+
+        /// <summary>Parses the <see cref="ToModelText"/> format (blank and <c>#</c> lines skipped).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+        /// <exception cref="FormatException">A section or coefficient is missing, repeated or malformed.</exception>
+        public static CpatModel ParseModel(IEnumerable<string> lines)
+        {
+            ArgumentNullException.ThrowIfNull(lines);
+            var coefficients = new Dictionary<string, double>(StringComparer.Ordinal);
+            var hexamerLines = new List<string>();
+            string? section = null;
+            foreach (string raw in lines)
+            {
+                string line = raw.TrimEnd();
+                if (line.Length == 0 || line[0] == '#') continue;
+                if (line[0] == '@')
+                {
+                    section = line.Substring(1).Trim();
+                    if (section != "coefficients" && section != "hexamers")
+                        throw new FormatException($"Unknown CPAT model section '{section}'.");
+                    continue;
+                }
+
+                if (section == "coefficients")
+                {
+                    string[] parts = line.Split('\t');
+                    if (parts.Length != 2 || !ModelCoefficientNames.Contains(parts[0]) || coefficients.ContainsKey(parts[0]))
+                        throw new FormatException($"Bad CPAT model coefficient row '{line}'.");
+                    coefficients[parts[0]] = double.Parse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                else if (section == "hexamers") hexamerLines.Add(line);
+                else throw new FormatException("CPAT model row before a section header.");
+            }
+
+            foreach (string name in ModelCoefficientNames)
+                if (!coefficients.ContainsKey(name)) throw new FormatException($"CPAT model has no '{name}' coefficient.");
+            if (hexamerLines.Count == 0) throw new FormatException("CPAT model has no hexamer rows.");
+
+            var (coding, noncoding) = ParseHexamerTable(hexamerLines);
+            return new CpatModel(coding, noncoding, coefficients["intercept"], coefficients["mrna_length"], coefficients["orf_length"],
+                coefficients["fickett"], coefficients["hexamer"], coefficients["cutoff"]);
         }
 
         private static string PythonFloat(double value)

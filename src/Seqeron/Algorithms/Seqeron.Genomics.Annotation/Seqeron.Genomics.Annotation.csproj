@@ -56,6 +56,24 @@
     <EmbeddedResource Include="Data\u12_typing_model.txt">
       <LogicalName>Seqeron.Genomics.Annotation.Data.u12_typing_model.txt</LogicalName>
     </EmbeddedResource>
+    <!-- ANNOT-CODING-001 (B11 F66): built-in human CPAT model trained by CpatModel.Train on GENCODE v50 (open access); provenance, sha256,
+         licence and held-out comparison with CPAT 3.0.5 in Data/cpat_human_model.LICENSE.md. -->
+    <EmbeddedResource Include="Data\cpat_human_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_human_model.txt</LogicalName>
+    </EmbeddedResource>
+    <!-- ANNOT-CODING-001 (B11 F68): built-in mouse (GENCODE vM39) and fly (Ensembl 116 / FlyBase BDGP6.54) CPAT models, same pipeline;
+         provenance, sha256, licence and held-out comparison in Data/cpat_mouse_model.LICENSE.md and Data/cpat_fly_model.LICENSE.md. -->
+    <EmbeddedResource Include="Data\cpat_mouse_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_mouse_model.txt</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\cpat_fly_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_fly_model.txt</LogicalName>
+    </EmbeddedResource>
+    <!-- ANNOT-GENE-001 (B11 F67): built-in metagenomic models (Prodigal -p meta analogue), one Prodigal-trained model per RefSeq genome
+         (gzip text); accessions, sha256, licence and held-out comparison with Prodigal 2.6.3 in Data/prodigal_meta_models.LICENSE.md. -->
+    <EmbeddedResource Include="Data\prodigal_meta_models.txt.gz">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.prodigal_meta_models.txt.gz</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>

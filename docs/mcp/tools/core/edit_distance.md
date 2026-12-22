@@ -20,7 +20,7 @@ Optional `insertionCost`, `deletionCost`, `substitutionCost` (default 1 each; un
 
 ## Core Documentation Reference
 
-- Source: [ApproximateMatcher.cs#L186](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L186)
+- Source: [ApproximateMatcher.cs#L402](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L402)
 - Algorithm: Myers (1999) bit-parallel engine (unit costs); weighted Wagner–Fischer dynamic programming (non-unit costs)
 
 ## Input Schema

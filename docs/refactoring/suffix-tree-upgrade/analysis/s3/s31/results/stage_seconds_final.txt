@@ -1,0 +1,40 @@
+S3.1 row R9: the package-end list on the final code head 0bdf61ce9 (the head after it differs by result files and text only).
+command: analysis/ci/run_package_end_policy.sh <out dir> build default checked   (one stage at a time on the idle machine, the build server shut down first; a --no-incremental Release build of the project ran just before, row R8)
+
+progress.log:
+14:51:19 chain start head 0bdf61ce stages build default checked
+14:51:19 S build
+14:51:22 build rc=0
+14:51:22 S default
+15:17:41 default rc=0
+15:17:41 skips default rc=0
+15:17:41 S checked
+15:18:44 build checked rc=0
+15:44:50 checked rc=0
+15:44:50 skips checked rc=0
+15:44:50 ALLDONE
+
+default stage:  Passed!  - Failed:     0, Passed: 15089, Skipped:    39, Total: 15128, Duration: 26 m 13 s - SuffixTree.Esa.Tests.dll (net10.0)
+  ### Skip accounting (default build)
+  - results in the run: 16395
+  - executed: 15089
+  - skipped (ignore rows of the list): 39
+  - explicit, not selected: 1267
+  - unlisted skips: 0
+  the skips of the run are exactly the skips of the list: holds (39 skipped, 1267 explicit not selected)
+
+checked stage:  Passed!  - Failed:     0, Passed: 15108, Skipped:    20, Total: 15128, Duration: 25 m 59 s - SuffixTree.Esa.Tests.dll (net10.0)
+  ### Skip accounting (checked build)
+  - results in the run: 16395
+  - executed: 15108
+  - skipped (ignore rows of the list): 20
+  - explicit, not selected: 1267
+  - unlisted skips: 0
+  the skips of the run are exactly the skips of the list: holds (20 skipped, 1267 explicit not selected)
+
+S3 tests, default: S3 tests in the trx: 95, not passed: 10, sum of durations 17.0 s  (the 10 not passed are the 9 + 1 [Explicit] tests that a run without a selecting filter does not execute: S3ExhaustiveTests and RegenerateTheCommittedVectors, both listed in skips.tsv)
+S3 tests, checked: S3 tests in the trx: 95, not passed: 10, sum of durations 17.4 s
+
+STAGE SECONDS (progress.log): default 1579 s on the final head (14:51:22 -> 15:17:41) against 1600 s on the start head (13:21:35 -> 13:48:15, stage_seconds_start.txt): difference -21 s (the row asks for at most +60 s).
+dotnet test durations: 26 m 13 s (final) against 26 m 33 s (start). Checked stage: build 63 s, tests 1566 s (15:18:44 -> 15:44:50).
+Default stage counts: 15,089 passed on the final head against 15,004 on the start head: +85 tests (the 85 tests of namespace SuffixTree.Esa.Tests.S3), the 39 skips and the explicit list as before plus the 10 explicit tests of the package.

@@ -1,6 +1,6 @@
 # calculate_coverage
 
-Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
+Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement with Bowtie 2's own heuristic search (exact / 1-mismatch hits, -L 22 -i S,1,1.15 seeds, -D 15 -R 2 extension, deterministic per-read random stream; equal to real bowtie2 2.5.2 on every compared axis; the default since R21b, so a read the real tool leaves unaligned adds no depth and tied loci are drawn as bowtie2 draws them); placementMode 'exhaustive' / 'exhaustive-local' = the exhaustive affine-gap DP within pigeonhole seed windows that was the default before R21b (aligns reads real bowtie2 leaves unaligned; ties at the leftmost locus). Gapped model: read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
 
 ## Overview
 
@@ -14,11 +14,11 @@ Align each read to the reference and return per-base coverage depth (samtools de
 
 ## Description
 
-Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
+Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement with Bowtie 2's own heuristic search (exact / 1-mismatch hits, -L 22 -i S,1,1.15 seeds, -D 15 -R 2 extension, deterministic per-read random stream; equal to real bowtie2 2.5.2 on every compared axis; the default since R21b, so a read the real tool leaves unaligned adds no depth and tied loci are drawn as bowtie2 draws them); placementMode 'exhaustive' / 'exhaustive-local' = the exhaustive affine-gap DP within pigeonhole seed windows that was the default before R21b (aligns reads real bowtie2 leaves unaligned; ties at the leftmost locus). Gapped model: read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3167](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3167)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254)
 
 ## Input Schema
 
@@ -33,7 +33,7 @@ Align each read to the reference and return per-base coverage depth (samtools de
 | `qualities` | array<string> | No | Per-read FASTQ quality strings (same count/lengths as `reads`), decoded by the Core `QualitySequence`; set the mismatch penalty for `minMapq` and feed `minBaseQuality`. |
 | `minBaseQuality` | integer | No | Minimum Phred base quality of a counted base = `samtools depth -q` (bases with quality < q skipped; reverse-strand reads use the reversed quality string); 0 = no filter; requires `qualities`. (default: 0) |
 | `phredOffset` | integer | No | ASCII offset of `qualities`: 33 (default) or 64; any value in [33, 126]. (default: 33) |
-| `placementMode` | string | No | `end-to-end` (default; Bowtie 2 `--end-to-end` with read/reference gaps, `--rdg 5,3 --rfg 5,3`), `ungapped` (explicit opt-out: end-to-end without gaps at the min-Hamming position) or `local` (Bowtie 2 `--local`, soft clipping). |
+| `placementMode` | string | No | `end-to-end` (default; Bowtie 2 `--end-to-end` with read/reference gaps, `--rdg 5,3 --rfg 5,3`, Bowtie 2 heuristic search since R21b), `ungapped` (explicit opt-out: end-to-end without gaps at the min-Hamming position), `local` (Bowtie 2 `--local`, soft clipping) or the explicit exhaustive models `exhaustive` / `exhaustive-local` (the default before R21b). |
 | `readGapOpen`, `readGapExtend` | integer | No | Gapped modes: `--rdg 5,3`; a read gap (deletion, CIGAR D) of n columns costs open + n·extend. (default: 5, 3) |
 | `refGapOpen`, `refGapExtend` | integer | No | Gapped modes: `--rfg 5,3`; a reference gap (insertion, CIGAR I) of n columns costs open + n·extend. (default: 5, 3) |
 | `maxMismatchPenalty`, `minMismatchPenalty` | integer | No | Gapped modes: `--mp 6,2`; mismatch penalty 2 + ⌊4·min(Q,40)/40⌋ (constant Q40 without `qualities`). (default: 6, 2) |
@@ -144,25 +144,25 @@ Response: `{ "coverage": [0,0,1,1,1,1,1,1,0,0,0,0] }` (both strands by default; 
   "arguments": { "reference": "ACGTACGTAC", "reads": ["ACGTA", "GTACG"], "minOverlap": 5, "minMapq": 2 } }
 ```
 
-Response: all zeros (both reads multi-map, Bowtie 2 MAPQ <= 1; `"minMapq": 1` keeps them: `[1,1,2,2,2,1,1,0,0,0]`). With `{ "reference": "ACGGTCAATGCC", "reads": ["TTGACC"], "minOverlap": 6, "qualities": ["I#I#I#"], "minBaseQuality": 6 }` the reverse-strand read's reversed qualities give `[0,0,0,1,0,1,0,1,0,0,0,0]` (pysam `samtools depth -a -q 6`).
+Response: all zeros (both reads multi-map, Bowtie 2 MAPQ <= 1; `"minMapq": 1` keeps them, each at one locus: with `"placementMode": "exhaustive"` the leftmost one, `[1,1,2,2,2,1,1,0,0,0]`; the default Bowtie 2 model draws the locus). With `{ "reference": "ACGGTCAATGCC", "reads": ["TTGACC"], "minOverlap": 6, "qualities": ["I#I#I#"], "minBaseQuality": 6 }` the reverse-strand read's reversed qualities give `[0,0,0,1,0,1,0,1,0,0,0,0]` (pysam `samtools depth -a -q 6`).
 
 ### Example 5: Gapped placement (read gap)
 
-The read `ref[10:30] + ref[31:50]` lacks the reference base at index 30:
+The 90-base read `ref[10:55] + ref[56:101]` (R21b: Bowtie 2's seeds need 22 bases on one side of a gap, so the older 39-base form `ref[10:30] + ref[31:50]` is left unaligned by the default exactly as by the real tool and needs `"placementMode": "exhaustive"`) lacks the reference base at index 55 of this random 140-base reference (real bowtie2 2.5.2: POS 11, `45M1D45M`, AS -8):
 
 ```json
 { "tool": "calculate_coverage",
-  "arguments": { "reference": "GATCGGCTAAGCTTCGGATCCATGCAATTGCCGTAGGCTATCGACGGATTCAGCTAGGCT", "reads": ["GCTTCGGATCCATGCAATTGCGTAGGCTATCGACGGATT"],
+  "arguments": { "reference": "CAGTAGCTAACAGACATGGCAAGAGTCAGCGAAGAGTCTATGGCTCCGGACTAATGGTACTGAGTTCTGATTCTGGACTGTTAAATACTACCTTTCTTTTCCGCTTAAAGCGATTCCCCACGATGAGTATGGTTAATTCT", "reads": ["CAGACATGGCAAGAGTCAGCGAAGAGTCTATGGCTCCGGACTAATGTACTGAGTTCTGATTCTGGACTGTTAAATACTACCTTTCTTTTC"],
                  "minOverlap": 1, "includeReverseComplement": false, "placementMode": "end-to-end" } }
 ```
 
-Placement CIGAR `20M1D19M` (score −(5+3) = −8, `--rdg 5,3`); depth 1 on [10,30) and [31,50) and 0 at index 30 (`samtools depth` does not count D); with `"includeDeletions": true` (`-J`) index 30 is 1 too. `"placementMode": "local"` soft-clips unalignable read ends (`--ma 2`, `--score-min G,20,8`). The CIGAR/score/second-best/MAPQ and the depth were cross-checked with an independent Python Bowtie 2 DP and pysam `samtools depth` (1000 cases, Evidence ASSEMBLY-COVER-001).
+Placement CIGAR `45M1D45M` (score −(5+3) = −8, `--rdg 5,3`); depth 1 on [10,55) and [56,101) and 0 at index 55 (`samtools depth` does not count D); with `"includeDeletions": true` (`-J`) index 55 is 1 too. `"placementMode": "local"` soft-clips unalignable read ends (`--ma 2`, `--score-min G,20,8`). The CIGAR/score/second-best/MAPQ and the depth were cross-checked with an independent Python Bowtie 2 DP and pysam `samtools depth` (1000 cases, Evidence ASSEMBLY-COVER-001).
 
 ## Worked Example
 
-Read `ACGTA` matches at positions 0 and 4 and is counted once at the leftmost (0, covers [0,5)); read `GTACG` places at position 2 (covers [2,7)). Depths sum per position. With `excludeMultiMapped: true` the multi-mapped `ACGTA` is skipped: `[0,0,1,1,1,1,1,0,0,0]`. All values cross-checked with `samtools depth -a` (Evidence ASSEMBLY-COVER-001).
+Read `ACGTA` matches at positions 0 and 4 (and as its reverse complement `TACGT` at 3) and is counted once: at the leftmost locus (0, covers [0,5)) with `"placementMode": "exhaustive"`, at a locus drawn from the read's random stream by the default Bowtie 2 model; read `GTACG` places at position 2 (covers [2,7)) in the exhaustive model. Depths sum per position. With `excludeMultiMapped: true` the multi-mapped `ACGTA` is skipped: `[0,0,1,1,1,1,1,0,0,0]` (forward strand only, either model). All values cross-checked with `samtools depth -a` (Evidence ASSEMBLY-COVER-001).
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3167](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3167)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

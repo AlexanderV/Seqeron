@@ -1,0 +1,32 @@
+# S3.2 rows R6 and R10: the own non-merge commits (title 'ST-S3: S3.2') over a3bee2159 .. HEAD (ecd398d21); the merge rule brings other sessions' commits into the range, so the figures are taken over these commits and not over the literal range
+commits:
+  25b036aef ST-S3: S3.2 pre-registered rows (the strand layer; before any code or measurement)
+  f46bea764 ST-S3: S3.2 the red suite of the strand layer (tests written against members that do not exist yet)
+  cacb5100c ST-S3: S3.2 the strand layer (Strand, StrandMode, StrandHit, StrandMatch, StrandAlphabet, StrandSearch): gre
+  18931c21d ST-S3: S3.2 the cost test and its runner, attempts 1 and 2 of row R3, a leaner widening of the hits, four mo
+  7e4402947 ST-S3: S3.2 attempts 1 and 2 of row R5 (RssAnon), attempt 3 of row R3, the mutant list and runner, a sampler
+  1695392e1 ST-S3: S3.2 the product against the golden vectors of S3.1, a chunk-sized cast in the page widening, the REA
+  b480da526 ST-S3: S3.2 the audit, attempt 1: 104 judged, 89 killed, 12 equivalent (argued), 3 survived; two tests for t
+  3818cd2cd ST-S3: S3.2 the audit, attempt 2 (the three survivors killed), attempt 4 of row R3 on the final code, the fi
+  ecd398d21 ST-S3: S3.2 results of the package-end list, the rows added after the run, the agent hand-off (awaiting orch
+
+net diff of the project and the apps over the whole range (src/SuffixTree, apps): name-status
+  A	src/SuffixTree/Algorithms/SuffixTree.Esa/Strand.cs
+  A	src/SuffixTree/Algorithms/SuffixTree.Esa/StrandAlphabet.cs
+  A	src/SuffixTree/Algorithms/SuffixTree.Esa/StrandHit.cs
+  A	src/SuffixTree/Algorithms/SuffixTree.Esa/StrandMatch.cs
+  A	src/SuffixTree/Algorithms/SuffixTree.Esa/StrandSearch.Matches.cs
+  A	src/SuffixTree/Algorithms/SuffixTree.Esa/StrandSearch.cs
+lines changed under src/SuffixTree and apps that are not in a new file: 0 deleted lines; modified or deleted files: 0
+EsaSuffixTree*.cs changed lines: 0
+
+files of the own commits by area (distinct paths):
+       42 docs/refactoring/suffix-tree-upgrade
+        6 src/SuffixTree/Algorithms/SuffixTree.Esa
+       16 tests/SuffixTree/SuffixTree.Esa.Tests
+files of the own commits outside the three paths: 0
+csproj, props or workflow files of the own commits: 0
+own commits with a file under src that is not a new Strand*.cs: 0
+public API snapshot: added lines 58, removed 0; frozen file changed lines: 0
+grep gate (git grep -nw 'Tick|beforeRemove|afterOpen|EsaBuildSeam|BuildWith' -- src apps): 0 lines
+native / knob / unsafe in the new product files: 0 lines

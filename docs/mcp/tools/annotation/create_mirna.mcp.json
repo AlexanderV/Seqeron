@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.CreateMiRna",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L107",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L148",
   "description": "Build a MiRna record (T→U normalized) with seed metadata.",
   "inputSchema": {
     "type": "object",

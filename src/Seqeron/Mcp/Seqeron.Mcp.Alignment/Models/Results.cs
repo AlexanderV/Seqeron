@@ -119,7 +119,20 @@ public record SpadesLibraryPairInfoDto(
 
 /// <summary>SPAdes PairInfoCount: the assembly graph's contigs and edges plus the insert size estimate and raw paired index of every library.</summary>
 public record SpadesPairInfoResultDto(
-    AssemblyResultDto Assembly, SpadesGraphEdgeDto[] Edges, int MinEdgeLengthForEstimation, SpadesLibraryPairInfoDto[] Libraries);
+    AssemblyResultDto Assembly, SpadesGraphEdgeDto[] Edges, int MinEdgeLengthForEstimation, SpadesLibraryPairInfoDto[] Libraries)
+{
+    /// <summary>The contig libraries (<c>--trusted-contigs</c>) mapped on the final graph; null without a contig library.</summary>
+    public SpadesContigLibraryPathsDto[]? ContigLibraries { get; init; }
+}
+
+/// <summary>A contig library of <c>spades.py</c>: the contigs and the kind (<c>trusted-contigs</c> default; <c>untrusted-contigs</c> is not supported).</summary>
+public record SpadesContigLibraryInput(string[] Contigs, string? Type = "trusted-contigs");
+
+/// <summary>A contig mapped on the final graph: edge ids, the gap before each edge (0 for adjacent edges) and the filling sequence of a gap (<c>Gap::gap_seq</c>) or null.</summary>
+public record SpadesContigPathDto(int[] Edges, int[] Gaps, string?[] GapSequences);
+
+/// <summary>The paths of one contig library (library index = after the paired libraries).</summary>
+public record SpadesContigLibraryPathsDto(int Library, string Type, SpadesContigPathDto[] Paths);
 
 /// <summary>A point of a clustered paired-info index (<c>omnigraph::de::Point</c>): distance between the starts of the two edges, weight, variance.</summary>
 public record SpadesClusteredPointDto(int First, int Second, double Distance, double Weight, double Variance);
@@ -174,7 +187,7 @@ public record BayesHammerResultDto(
     long TotalNucleotides,
     int Iterations);
 
-/// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages.</summary>
+/// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages. With layout "sga" the contigs are in <c>-contigs.fa</c> order on the SGA strand, <c>ContigIds</c> are the <c>contig-N</c> names and <c>VariantsFasta</c> is <c>-variants.fa</c>; "compact-unitig" leaves them null.</summary>
 public record StringGraphResultDto(
     string[] Contigs,
     int TotalReads,
@@ -194,7 +207,10 @@ public record StringGraphResultDto(
     int SuperRepeatReads = 0,
     int DuplicateEdges = 0,
     string? InputStats = null,
-    string? FinalStats = null);
+    string? FinalStats = null,
+    string? Layout = null,
+    string[]? ContigIds = null,
+    string? VariantsFasta = null);
 
 /// <summary>A pair of read indices (identical or reverse-complement-identical reads).</summary>
 public record ReadPairIndexDto(int Read, int Other);
@@ -406,13 +422,26 @@ public record BowtieMinScoreResult(int MinScore);
 public record AlignReadResult(
     bool Aligned, int Position, int ReferenceEnd, bool Reverse, string? Cigar, int Score, int? SecondBestScore, int Mapq, int Matches);
 
+/// <summary>One SAM record of <c>align_read_multi</c> (Bowtie 2 2.5.2 field semantics: AS, XS, MAPQ, XM, XO, XG, NM, MD:Z, ZS).</summary>
+public record ReportedAlignmentDto(
+    int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int Matches, bool IsPrimary, int SamFlag,
+    int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, long ReadSeed, int ReferenceNs = 0);
+
+/// <summary>All records Bowtie 2 reports for one read (<c>align_read_multi</c>); <c>Aligned = false</c> with an empty list when the read has no valid alignment.</summary>
+public record AlignReadMultiResult(bool Aligned, ReportedAlignmentDto[] Alignments);
+
 /// <summary>One mate of <c>align_read_pair</c>: alignment, XS (best unchosen score), pair MAPQ, SAM TLEN and FLAG.</summary>
 public record AlignReadPairMateDto(
     int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int TemplateLength, int SamFlag);
 
 /// <summary>Result of <c>align_read_pair</c>: kind concordant / discordant / unpaired; <c>Aligned = false</c> when nothing aligns.</summary>
 public record AlignReadPairResult(
-    bool Aligned, string? Kind, AlignReadPairMateDto? Mate1, AlignReadPairMateDto? Mate2, int? PairScore, int? SecondBestPairScore);
+    bool Aligned, string? Kind, AlignReadPairMateDto? Mate1, AlignReadPairMateDto? Mate2, int? PairScore, int? SecondBestPairScore, PairReportedAlignmentDto[]? Records = null);
+
+/// <summary>One SAM record of a pair under <c>-k</c> / <c>-a</c> (<c>align_read_pair</c> <c>records</c>; Bowtie 2 2.5.2 semantics, see <c>SequenceAssembler.PairReportedAlignment</c>).</summary>
+public record PairReportedAlignmentDto(
+    int Mate, int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int? MateScore, int Mapq, int TemplateLength, int SamFlag, int MatePosition,
+    string Kind, bool IsPrimary, int Mismatches, int GapOpens, int GapExtensions, int EditDistance, string MdZ, int ReferenceNs, long ReadSeed);
 
 /// <summary>Read pairs with both mates placed on the contigs (reference footprint, mate bases on the contig's forward strand).</summary>
 public record ReadPairPlacementsResult(ReadPairPlacementDto[] Placements);
@@ -455,6 +484,16 @@ public record QualityReadInput(string Sequence, string Quality);
 
 public record FindAdapterMatchResult(AdapterMatchDto? Match);
 
+/// <summary>A sequencing read for <c>trim_read_pairs</c>: name, bases and optional Phred+base quality characters (null = FASTA).</summary>
+public record SequencingReadDto(string Name, string Sequence, string? Quality = null);
+
+/// <summary>Read counts of <c>trim_read_pairs</c> (pairs for paired input), as the read_counts of cutadapt's JSON report.</summary>
+public record TrimReadPairsCounts(int Input, int Output, int WithAdapter1, int WithAdapter2, int TooShort, int TooLong, int TooManyN,
+    int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed);
+
+/// <summary>Surviving reads of <c>trim_read_pairs</c>: <c>Reads1</c> (read 1, or the interleaved output for interleaved input), <c>Reads2</c> (read 2; null for single-end or interleaved input) and the counts.</summary>
+public record TrimReadPairsResult(SequencingReadDto[] Reads1, SequencingReadDto[]? Reads2, TrimReadPairsCounts Counts);
+
 public record ProteinLocalAlignResult(int Score, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd,
     int Identities, int Positives, int Columns, double Identity);
 
@@ -462,3 +501,66 @@ public record BlastEvalueResult(double Lambda, double K, double H, double Alpha,
     double BitScore, int LengthAdjustment, double EValue, double? SpougeEValue);
 
 public record KarlinPToEResult(double EValue);
+
+/// <summary>A fragment-size histogram bin of an ABySS library (<c>abyss-fixmate -h</c>).</summary>
+public record AbyssHistogramBin(int Size, int Count);
+
+/// <summary>A fixmate'd SAM alignment as read by ABySS <c>DistanceEst</c>.</summary>
+public record AbyssAlignmentInput(int Contig, int Position, int Flag, int MapQ, string Cigar, int MateContig, int InsertSize);
+
+/// <summary>One neighbour estimate of a <c>DistanceEst</c> line.</summary>
+public record AbyssDistanceEdgeDto(int Contig, bool Reverse, int Distance, int Pairs, double StdDev);
+
+/// <summary>The <c>.dist</c> line of a seed contig (forward-strand estimates, then reverse-strand estimates after the semicolon).</summary>
+public record AbyssDistanceRecordDto(int Contig, AbyssDistanceEdgeDto[] ForwardStrand, AbyssDistanceEdgeDto[] ReverseStrand);
+
+/// <summary>ABySS <c>DistanceEst</c> result: structured records and the exact <c>--dist</c> text.</summary>
+public record AbyssDistanceEstResult(AbyssDistanceRecordDto[] Records, string Dist);
+
+/// <summary>ABySS <c>abyss-fac</c> contiguity row (single-precision N50 rule, ACGT-only lengths).</summary>
+public record AbyssContiguityResult(
+    int Count, int CountAtLeastMin, int L50, int Min, int N75, int N50, int N25, int ESize, int Max, long Sum, int? LG50, int? NG50, string Text);
+
+/// <summary>One SSPACE library (R19f): name, read pairs as sequenced, insert size, error fraction, orientation FR/RF/FF/RR.</summary>
+public record SspaceLibraryDto(string Name, ReadPairDto[] Pairs, double InsertSize, double InsertSizeError, string Orientation = "FR");
+
+/// <summary>One record of SSPACE's <c>.extendedcontigs.fasta</c>.</summary>
+public record SspaceExtendedContigDto(string Header, string Sequence, int Reads, double Coverage, bool Extended);
+
+/// <summary>Per-library "READ PAIRS STATS" of the SSPACE summary file with the mapping counters.</summary>
+public record SspaceLibraryStatsDto(
+    string Library, int ReadsAligned, int PairsFound, int PairsUsed, int SatisfiedWithinContigs, int UnsatisfiedDistanceWithinContigs, int IllogicalWithinContigs,
+    int SatisfiedAcrossContigs, int UnsatisfiedAcrossContigs, int InsertSizePairs, double MeanInsertSize, double MedianInsertSize, ContigLinkInput[] Links);
+
+/// <summary>SSPACE-Basic as a whole: final scaffolds, the extension step (null without extend) and the per-library statistics.</summary>
+public record SspaceResultDto(
+    string[] Scaffolds, SspaceExtendedContigDto[]? ExtendedContigs, int? UnmappedReads, int? ContigsWithN, int? ContigsExtended, SspaceLibraryStatsDto[] Libraries);
+
+/// <summary>Counters of <c>abyss-fixmate</c> (its standard-error report).</summary>
+public record AbyssFixMateStatsDto(int Mateless, int Unaligned, int Singleton, int Fr, int Rf, int Ff, int Different, int Total);
+
+/// <summary>Result of <c>abyss_fixmate</c> (R19f): stdout lines, the properly paired records, the fragment-size histogram (bins and <c>abyss-fixmate -h</c> text), the physical coverage and the counters; <c>Error</c> is set where the binary exits with status 1.</summary>
+public record AbyssFixMateResultDto(
+    string[] Output, string[] Same, AbyssHistogramBin[] Histogram, string HistogramText, string[] Coverage, AbyssFixMateStatsDto Stats, string? Error);
+
+/// <summary>One path written by <c>abyss_path_overlap</c> (id and the space-separated nodes).</summary>
+public record AbyssPathDto(string Id, string Path);
+
+/// <summary>Result of <c>abyss_path_overlap</c> (R20c): the written paths, the contigs removed by <c>trim</c> and the number of trim rounds.</summary>
+public record AbyssPathOverlapResultDto(AbyssPathDto[] Paths, string[] RepeatContigs, int OverlapRounds, string Graph);
+
+/// <summary>Result of <c>abyss_merge_paths</c> (R23a): the merged paths (<c>-o</c> file), standard output, the contiguity statistics line (standard error) and the <c>-g</c> graph.</summary>
+public record AbyssMergePathsResultDto(AbyssPathDto[] Paths, string Stdout, string Stats, string Graph);
+
+/// <summary>Result of <c>abyss_path_consensus</c> (R23a): the <c>-o</c> file, the <c>-s</c> consensus FASTA, standard error (warnings and the six counters) and the <c>-g</c> graph.</summary>
+public record AbyssPathConsensusResultDto(string OutPath, string ConsensusFasta, string Stderr, string Graph);
+
+/// <summary>Result of <c>abyss_pop_bubbles</c> (R23a): standard output, the popped contigs, the bubble counters and the <c>-g</c> graph.</summary>
+public record AbyssPopBubblesResultDto(string Stdout, string[] Popped, int Bubbles, int PoppedBubbles, int Scaffolded, int Complex, int TooLong, int TooMany, int Dissimilar, string Graph);
+
+/// <summary>Result of <c>abyss_scaffold</c> (R23a): the scaffold paths, standard error (warning, contiguity table, search), the used <c>n</c> / <c>s</c> and the <c>-g</c> dot graph.</summary>
+public record AbyssScaffoldResultDto(AbyssPathDto[] Paths, string Stderr, int MinPairs, int SeedLength, string Graph);
+
+/// <summary>Result of <c>abyss_filter_graph</c> (R23a): the filtered graph (ADJ) and the assembled paths (standard output).</summary>
+public record AbyssFilterGraphResultDto(string Graph, string Stdout);
+

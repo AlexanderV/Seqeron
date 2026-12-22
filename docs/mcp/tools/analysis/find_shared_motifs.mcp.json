@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MotifFinder.FindSharedMotifs",
-  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L585",
+  "docRef": "Seqeron.Genomics.Analysis/MotifFinder.cs#L891",
   "description": "k-mers present in at least minSequences of the input DNA sequences, with the indices of the sequences containing them and their prevalence (fraction of sequences).",
   "inputSchema": {
     "type": "object",

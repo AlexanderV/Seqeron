@@ -1,0 +1,3 @@
+# S3.2b row B4: analysis/s3/s32/privacy_scan.sh 0b9b613e2 (the NET added lines of the files that the commits titled 'ST-S3: S3.2...' touched since the start head of S3.2b; the S3.2b commits are the only ones in the range), 13 patterns built at run time.
+files of the package's commits: 17; hits: 0
+files outside docs/refactoring/suffix-tree-upgrade and tests/SuffixTree/SuffixTree.Esa.Tests: 2

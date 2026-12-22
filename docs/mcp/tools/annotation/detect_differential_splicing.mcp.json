@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.DetectDifferentialSplicing",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L974",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L972",
   "description": "Detect splicing events whose PSI differs between two conditions by more than the given delta-PSI threshold.",
   "inputSchema": {
     "type": "object",

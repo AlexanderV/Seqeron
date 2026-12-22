@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.CallVariants",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L27",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L40",
   "description": "Detect SNPs and indels between a reference and a query DNA sequence using global alignment.",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.CalculateStatistics",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L229",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L273",
   "description": "Compute summary variant statistics between reference and query (totals, Ti/Tv, density).",
   "inputSchema": {
     "type": "object",

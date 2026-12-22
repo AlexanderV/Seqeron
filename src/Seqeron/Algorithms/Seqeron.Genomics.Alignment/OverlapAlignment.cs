@@ -270,4 +270,17 @@ public static class OverlapAlignment
         int j = EdnaFullLabels.IndexOf(SequenceCase.ToUpperAscii(y));
         return i < 0 || j < 0 ? -4 : EdnaFullTable[i, j];
     }
+
+    /// <summary>
+    /// Row/column labels of the EMBOSS 6.6.0 <c>EDNAFULL</c> data file in file order (<c>ATGCSWRYKMBVHDNU</c>,
+    /// upper case). A residue outside this set is not a matrix symbol (EMBOSS <c>ajSeqcvtNewStr</c> code 0).
+    /// </summary>
+    public static string EdnaFullAlphabet => EdnaFullLabels;
+
+    /// <summary>
+    /// EMBOSS <c>EDNAFULL</c> (= NCBI NUC.4.4) integer score of two residues, case-insensitive (ASCII folding);
+    /// a symbol outside <see cref="EdnaFullAlphabet"/> scores −4, the matrix minimum. Same values as the
+    /// substitution of <see cref="Scoring.EdnaFull"/>.
+    /// </summary>
+    public static int EdnaFullMatrixScore(char x, char y) => (int)EdnaFullScore(x, y);
 }

@@ -20,9 +20,9 @@ public class QualityScoreAnalyzerTests
     public void CharToPhred_Phred64_ConvertsCorrectly()
     {
         // '@' = ASCII 64 = Phred 0 in Phred+64
-        Assert.That(QualityScoreAnalyzer.CharToPhred('@', QualityScoreAnalyzer.QualityEncoding.Phred64), Is.EqualTo(0));
+        Assert.That(QualityScoreAnalyzer.CharToPhred('@', QualityEncoding.Phred64), Is.EqualTo(0));
         // 'h' = ASCII 104 = Phred 40 in Phred+64
-        Assert.That(QualityScoreAnalyzer.CharToPhred('h', QualityScoreAnalyzer.QualityEncoding.Phred64), Is.EqualTo(40));
+        Assert.That(QualityScoreAnalyzer.CharToPhred('h', QualityEncoding.Phred64), Is.EqualTo(40));
     }
 
     [Test]
@@ -36,8 +36,8 @@ public class QualityScoreAnalyzerTests
     [Test]
     public void PhredToChar_Phred64_ConvertsCorrectly()
     {
-        Assert.That(QualityScoreAnalyzer.PhredToChar(0, QualityScoreAnalyzer.QualityEncoding.Phred64), Is.EqualTo('@'));
-        Assert.That(QualityScoreAnalyzer.PhredToChar(40, QualityScoreAnalyzer.QualityEncoding.Phred64), Is.EqualTo('h'));
+        Assert.That(QualityScoreAnalyzer.PhredToChar(0, QualityEncoding.Phred64), Is.EqualTo('@'));
+        Assert.That(QualityScoreAnalyzer.PhredToChar(40, QualityEncoding.Phred64), Is.EqualTo('h'));
     }
 
     [Test]
@@ -82,7 +82,7 @@ public class QualityScoreAnalyzerTests
 
         var encoding = QualityScoreAnalyzer.DetectEncoding(quality);
 
-        Assert.That(encoding, Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+        Assert.That(encoding, Is.EqualTo(QualityEncoding.Phred33));
     }
 
     [Test]
@@ -92,14 +92,14 @@ public class QualityScoreAnalyzerTests
 
         var encoding = QualityScoreAnalyzer.DetectEncoding(quality);
 
-        Assert.That(encoding, Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred64));
+        Assert.That(encoding, Is.EqualTo(QualityEncoding.Phred64));
     }
 
     [Test]
     public void DetectEncoding_Empty_ReturnsPhred33()
     {
         var encoding = QualityScoreAnalyzer.DetectEncoding("");
-        Assert.That(encoding, Is.EqualTo(QualityScoreAnalyzer.QualityEncoding.Phred33));
+        Assert.That(encoding, Is.EqualTo(QualityEncoding.Phred33));
     }
 
     #endregion
@@ -128,7 +128,7 @@ public class QualityScoreAnalyzerTests
     [Test]
     public void ErrorProbabilityToPhred_EdgeCases()
     {
-        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(0), Is.EqualTo(60));
+        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(0), Is.EqualTo(93));
         Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(1), Is.EqualTo(0));
     }
 
@@ -257,16 +257,19 @@ public class QualityScoreAnalyzerTests
 
     #endregion
 
+    private static FastqRecord Rec(string id, string sequence, string quality, string? description = null)
+        => FastqRecord.FromQualityString(id, description, sequence, quality);
+
     #region Read Filtering Tests
 
     [Test]
     public void FilterReads_ByLength_FiltersCorrectly()
     {
-        var reads = new List<QualityScoreAnalyzer.FastqRecord>
+        var reads = new List<FastqRecord>
         {
-            new("read1", "ACGT", "IIII"),
-            new("read2", "ACGTACGT", "IIIIIIII"),
-            new("read3", "AC", "II")
+            Rec("read1", "ACGT", "IIII"),
+            Rec("read2", "ACGTACGT", "IIIIIIII"),
+            Rec("read3", "AC", "II")
         };
 
         var filtered = QualityScoreAnalyzer.FilterReads(reads, minLength: 4).ToList();
@@ -278,11 +281,11 @@ public class QualityScoreAnalyzerTests
     [Test]
     public void FilterReads_ByMeanQuality_FiltersCorrectly()
     {
-        var reads = new List<QualityScoreAnalyzer.FastqRecord>
+        var reads = new List<FastqRecord>
         {
-            new("good", "ACGT", "IIII"),  // Q40
-            new("bad", "ACGT", "!!!!"),   // Q0
-            new("medium", "ACGT", "5555") // Q20
+            Rec("good", "ACGT", "IIII"),  // Q40
+            Rec("bad", "ACGT", "!!!!"),   // Q0
+            Rec("medium", "ACGT", "5555") // Q20
         };
 
         var filtered = QualityScoreAnalyzer.FilterReads(reads, minMeanQuality: 25).ToList();
@@ -294,10 +297,10 @@ public class QualityScoreAnalyzerTests
     [Test]
     public void FilterReads_ByExpectedErrors_FiltersCorrectly()
     {
-        var reads = new List<QualityScoreAnalyzer.FastqRecord>
+        var reads = new List<FastqRecord>
         {
-            new("good", "ACGT", "IIII"),  // Very low expected errors
-            new("bad", "ACGT", "!!!!"),   // ~4 expected errors
+            Rec("good", "ACGT", "IIII"),  // Very low expected errors
+            Rec("bad", "ACGT", "!!!!"),   // ~4 expected errors
         };
 
         var filtered = QualityScoreAnalyzer.FilterReads(reads, maxExpectedErrors: 1.0).ToList();
@@ -416,19 +419,19 @@ public class QualityScoreAnalyzerTests
     }
 
     [Test]
-    public void ParseFastq_NoDescription_DescriptionIsNull()
+    public void ParseFastq_NoDescription_DescriptionIsEmpty()
     {
         var lines = new[] { "@read1", "ACGT", "+", "IIII" };
 
         var records = QualityScoreAnalyzer.ParseFastq(lines).ToList();
 
-        Assert.That(records[0].Description, Is.Null);
+        Assert.That(records[0].Description, Is.Empty);
     }
 
     [Test]
     public void ToFastq_FormatsCorrectly()
     {
-        var record = new QualityScoreAnalyzer.FastqRecord("read1", "ACGT", "IIII", "desc");
+        var record = Rec("read1", "ACGT", "IIII", "desc");
 
         var lines = QualityScoreAnalyzer.ToFastq(record).ToList();
 
@@ -442,7 +445,7 @@ public class QualityScoreAnalyzerTests
     [Test]
     public void ToFastq_NoDescription_OmitsDescription()
     {
-        var record = new QualityScoreAnalyzer.FastqRecord("read1", "ACGT", "IIII");
+        var record = Rec("read1", "ACGT", "IIII");
 
         var lines = QualityScoreAnalyzer.ToFastq(record).ToList();
 
@@ -452,7 +455,7 @@ public class QualityScoreAnalyzerTests
     [Test]
     public void RoundTrip_FastqParsing_PreservesData()
     {
-        var original = new QualityScoreAnalyzer.FastqRecord("read1", "ACGTACGT", "IIIIIIII", "test");
+        var original = Rec("read1", "ACGTACGT", "IIIIIIII", "test");
 
         var lines = QualityScoreAnalyzer.ToFastq(original).ToList();
         var parsed = QualityScoreAnalyzer.ParseFastq(lines).First();
@@ -552,6 +555,28 @@ public class QualityScoreAnalyzerTests
     {
         string masked = QualityScoreAnalyzer.MaskLowQualityBases("", "");
         Assert.That(masked, Is.EqualTo(""));
+    }
+
+    #endregion
+
+    #region B20 leftovers: shared cap / strict reader (B11 package)
+
+    [Test]
+    public void ErrorProbabilityToPhred_TinyProbability_CappedAtQ93_AndDomainChecked()
+    {
+        // Biopython 1.88 Bio.SeqIO.QualityIO caps written Sanger qualities at 93; -10 log10(1e-10) = 100.
+        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(1e-10), Is.EqualTo(93));
+        Assert.That(QualityScoreAnalyzer.ErrorProbabilityToPhred(1e-9), Is.EqualTo(90));
+        Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ErrorProbabilityToPhred(1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ErrorProbabilityToPhred(double.NaN));
+    }
+
+    [Test]
+    public void ParseFastq_MalformedRecords_AreRejected_LikeFastqParser()
+    {
+        // Biopython FastqGeneralIterator: length mismatch and differing '+' caption are errors (the old reader returned the record).
+        Assert.Throws<FormatException>(() => QualityScoreAnalyzer.ParseFastq(new[] { "@r", "ACGT", "+", "II" }).ToList());
+        Assert.Throws<FormatException>(() => QualityScoreAnalyzer.ParseFastq(new[] { "@r", "ACGT", "+other", "IIII" }).ToList());
     }
 
     #endregion

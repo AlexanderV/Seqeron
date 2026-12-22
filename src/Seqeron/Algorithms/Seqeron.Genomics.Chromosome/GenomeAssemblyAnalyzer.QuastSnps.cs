@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Chromosome;
@@ -33,6 +34,12 @@ public static partial class GenomeAssemblyAnalyzer
         public bool Tabular { get; init; }
         /// <summary><c>-H</c>: do not print the header (default prints it).</summary>
         public bool NoHeader { get; init; }
+        /// <summary>
+        /// The delta file is a PROMER delta (<c>graph.datatype == PROMER_DATA</c>): the alignment coordinates are nucleotide coordinates of a reading frame, the
+        /// deltas count amino acids, and the records are the amino acid differences of the translated frames (<see cref="PromerTranslate"/>; no IUPAC
+        /// compatibility rule); [P1] / [P2] are nucleotide positions of the codon start (<c>Norm</c>), [FRM] is 1..3 / -1..-3.
+        /// </summary>
+        public bool Promer { get; init; }
     }
 
     /// <summary>
@@ -112,10 +119,42 @@ public static partial class GenomeAssemblyAnalyzer
         return ShowSnpsCore(alignments, refSeqs, qrySeqs, o);
     }
 
+    /// <summary>The alignments of a parsed delta file as <see cref="NucmerAlignment"/> records (nucmer coordinates, or the nucleotide frame coordinates of a PROMER delta).</summary>
+    /// <param name="delta">Parsed delta file.</param>
+    /// <returns>One record per alignment, in file order.</returns>
+    public static IReadOnlyList<NucmerAlignment> DeltaAlignments(DeltaFile delta)
+    {
+        ArgumentNullException.ThrowIfNull(delta);
+        return delta.Records.SelectMany(r => r.Alignments.Select(a => new NucmerAlignment(
+            r.Reference, r.Query, checked((int)r.ReferenceLength), checked((int)r.QueryLength), checked((int)a.ReferenceStart), checked((int)a.ReferenceEnd),
+            checked((int)a.QueryStart), checked((int)a.QueryEnd), checked((int)a.Errors), checked((int)a.SimilarityErrors), checked((int)a.NonAlphas),
+            a.Delta.Select(x => checked((int)x)).ToArray()))).ToList();
+    }
+
+    /// <summary>
+    /// <c>show-snps</c> of a parsed delta file: the data type (<c>NUCMER</c> / <c>PROMER</c>) is taken from the delta header, so a PROMER delta reports the
+    /// amino acid substitutions of the translated frames (<see cref="ShowSnpsOptions.Promer"/>), and the text carries the two paths of the delta header.
+    /// </summary>
+    /// <param name="delta">Parsed delta file.</param>
+    /// <param name="reference">Reference sequences (id, DNA).</param>
+    /// <param name="query">Query sequences (id, DNA).</param>
+    /// <param name="options">Switches (<see cref="ShowSnpsOptions.Promer"/> is overridden by the delta header).</param>
+    /// <returns>The records and the text of the tool.</returns>
+    public static (IReadOnlyList<SnpRecord> Snps, string Text) ShowSnpsOfDelta(
+        DeltaFile delta, IEnumerable<(string Id, string Sequence)> reference, IEnumerable<(string Id, string Sequence)> query, ShowSnpsOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(delta);
+        var o = (options ?? new ShowSnpsOptions()) with { Promer = delta.IsPromer };
+        var snps = ShowSnps(DeltaAlignments(delta), reference, query, o);
+        return (snps, FormatShowSnps(snps, o, delta.ReferencePath, delta.QueryPath));
+    }
+
     private static List<SnpRecord> ShowSnpsCore(
         IReadOnlyList<NucmerAlignment> alignments, Dictionary<string, string> refSeqs, Dictionary<string, string> qrySeqs,
         ShowSnpsOptions o)
     {
+        bool promer = o.Promer;
+        var promerSeqs = new Dictionary<(bool IsReference, string Id, int Frame), char[]>();
         var forwardR = new Dictionary<string, char[]>(StringComparer.Ordinal);
         var forwardQ = new Dictionary<string, char[]>(StringComparer.Ordinal);
         var reverseR = new Dictionary<string, char[]>(StringComparer.Ordinal);
@@ -124,7 +163,11 @@ public static partial class GenomeAssemblyAnalyzer
         int ctx = o.Context;
 
         static long RevC(long c, long l) => l - c + 1;
-        static long Norm(long c, long l, int f) => f < 0 ? RevC(c, l) : c;
+        long Norm(long c, long l, int f)
+        {
+            long v = promer ? c * 3 - (3 - Math.Abs(f)) : c;
+            return f < 0 ? RevC(v, l) : v;
+        }
 
         foreach (var a in alignments)
         {
@@ -142,13 +185,31 @@ public static partial class GenomeAssemblyAnalyzer
             int frameR = 1, frameQ = 1;
             if (dirR) { sR = RevC(hiR, lenR); eR = RevC(loR, lenR); frameR = -1; } else { sR = loR; eR = hiR; }
             if (dirQ) { sQ = RevC(hiQ, lenQ); frameQ = -1; } else { sQ = loQ; }
-
-            var dr = dirR ? reverseR : forwardR;
-            if (!dr.TryGetValue(a.Reference, out var R))
-                dr[a.Reference] = R = DnadiffLoad(rs, dirR);
-            var dq = dirQ ? reverseQ : forwardQ;
-            if (!dq.TryGetValue(a.Query, out var Q))
-                dq[a.Query] = Q = DnadiffLoad(qs, dirQ);
+            long alenR = lenR, alenQ = lenQ;
+            char[] R, Q;
+            if (promer)
+            {
+                // FindSNPs: frame = 1 (+3 for a reverse alignment) + (s + 2) % 3 of the forward-strand start; coordinates become amino acid positions
+                alenR /= 3;
+                alenQ /= 3;
+                int fr = (dirR ? 4 : 1) + (int)((sR + 2) % 3), fq = (dirQ ? 4 : 1) + (int)((sQ + 2) % 3);
+                sR = (sR + 2) / 3;
+                eR /= 3;
+                sQ = (sQ + 2) / 3;
+                frameR = fr > 3 ? -(fr - 3) : fr;
+                frameQ = fq > 3 ? -(fq - 3) : fq;
+                R = PromerFrame(promerSeqs, true, a.Reference, rs, fr);
+                Q = PromerFrame(promerSeqs, false, a.Query, qs, fq);
+            }
+            else
+            {
+                var dr = dirR ? reverseR : forwardR;
+                if (!dr.TryGetValue(a.Reference, out R!))
+                    dr[a.Reference] = R = DnadiffLoad(rs, dirR);
+                var dq = dirQ ? reverseQ : forwardQ;
+                if (!dq.TryGetValue(a.Query, out Q!))
+                    dq[a.Query] = Q = DnadiffLoad(qs, dirQ);
+            }
 
             var snps = new List<ShowSnpsRow>();
             long rpos = sR, qpos = sQ, remain = eR - sR + 1;
@@ -156,7 +217,7 @@ public static partial class GenomeAssemblyAnalyzer
             // A delta that runs past a sequence end would read out of the C array; reject it instead.
             void Check(long rp, long qp)
             {
-                if (rp < 1 || rp > lenR || qp < 1 || qp > lenQ)
+                if (rp < 1 || rp > R.Length - 2 || qp < 1 || qp > Q.Length - 2)
                     throw new ArgumentException($"Delta of alignment {a.Reference}/{a.Query} leaves the sequences.");
             }
 
@@ -178,7 +239,7 @@ public static partial class GenomeAssemblyAnalyzer
                 {
                     A = a, FrmR = frameR, FrmQ = frameQ,
                     PR = Norm(rpos - 1, lenR, frameR), PQ = Norm(qpos - 1, lenQ, frameQ), CR = cr, CQ = cq,
-                    CtxR = CtxAround(R, rpos, lenR, cr), CtxQ = CtxAround(Q, qpos, lenQ, cq),
+                    CtxR = CtxAround(R, rpos, alenR, cr), CtxQ = CtxAround(Q, qpos, alenQ, cq),
                 };
             }
 
@@ -190,7 +251,7 @@ public static partial class GenomeAssemblyAnalyzer
                 for (i = 1; i < delta; i++)
                 {
                     Check(rpos, qpos);
-                    if (R[rpos++] != Q[qpos++] && !CompareIupac(R[rpos - 1], Q[qpos - 1]))
+                    if (R[rpos++] != Q[qpos++] && (promer || !CompareIupac(R[rpos - 1], Q[qpos - 1])))
                         snps.Add(Sub());
                 }
 
@@ -225,10 +286,10 @@ public static partial class GenomeAssemblyAnalyzer
                 }
                 cr.Append(snp.CR);
                 for (; rctx < rpos + ctx; rctx++)
-                    cr.Append(rctx > lenR ? '-' : SequenceCase.ToUpperAscii(R[rctx]));
+                    cr.Append(rctx > alenR ? '-' : SequenceCase.ToUpperAscii(R[rctx]));
                 cq.Append(snp.CQ);
                 for (; qctx < qpos + ctx; qctx++)
-                    cq.Append(qctx > lenQ ? '-' : SequenceCase.ToUpperAscii(Q[qctx]));
+                    cq.Append(qctx > alenQ ? '-' : SequenceCase.ToUpperAscii(Q[qctx]));
                 snp.CtxR = cr.ToString();
                 snp.CtxQ = cq.ToString();
                 snps.Add(snp);
@@ -237,7 +298,7 @@ public static partial class GenomeAssemblyAnalyzer
             for (long i = 0; i < remain; i++)
             {
                 Check(rpos, qpos);
-                if (R[rpos++] != Q[qpos++] && !CompareIupac(R[rpos - 1], Q[qpos - 1]))
+                if (R[rpos++] != Q[qpos++] && (promer || !CompareIupac(R[rpos - 1], Q[qpos - 1])))
                     snps.Add(Sub());
             }
 
@@ -282,8 +343,10 @@ public static partial class GenomeAssemblyAnalyzer
                 if (qc[i] < byte.MaxValue) qc[i]++;
         }
 
+        // main(): the SNPs are collected in graph order (reference nodes by id, the edges and edgelets in delta order) and sorted with std::sort, so equal keys
+        // (the same position in two alignments, e.g. two frames of a promer delta) keep the libstdc++ order.
         var rows = new List<ShowSnpsRow>();
-        foreach (var (a, snps) in perAlignment)
+        foreach (var (a, snps) in perAlignment.Select((x, i) => (x, i)).OrderBy(x => x.x.A.Reference, StringComparer.Ordinal).ThenBy(x => x.i).Select(x => x.x))
             foreach (var s in snps)
             {
                 var rc = refCov[a.Reference];
@@ -294,17 +357,52 @@ public static partial class GenomeAssemblyAnalyzer
                     rows.Add(s);
             }
 
-        IEnumerable<ShowSnpsRow> sorted = o.SortByQuery
-            ? rows.OrderBy(s => s.A.Query, StringComparer.Ordinal).ThenBy(s => s.PQ).ThenBy(s => s.A.Reference, StringComparer.Ordinal).ThenBy(s => s.PR)
-            : rows.OrderBy(s => s.A.Reference, StringComparer.Ordinal).ThenBy(s => s.PR).ThenBy(s => s.A.Query, StringComparer.Ordinal).ThenBy(s => s.PQ);
+        if (o.SortByQuery)
+            LibstdcxxSort.Sort(rows, (x, y) =>
+            {
+                int c = string.CompareOrdinal(x.A.Query, y.A.Query);
+                if (c != 0) return c < 0;
+                if (x.PQ != y.PQ) return x.PQ < y.PQ;
+                c = string.CompareOrdinal(x.A.Reference, y.A.Reference);
+                return c != 0 ? c < 0 : x.PR < y.PR;
+            });
+        else
+            LibstdcxxSort.Sort(rows, (x, y) =>
+            {
+                int c = string.CompareOrdinal(x.A.Reference, y.A.Reference);
+                if (c != 0) return c < 0;
+                if (x.PR != y.PR) return x.PR < y.PR;
+                c = string.CompareOrdinal(x.A.Query, y.A.Query);
+                return c != 0 ? c < 0 : x.PQ < y.PQ;
+            });
+        IEnumerable<ShowSnpsRow> sorted = rows;
 
         return sorted.Select(s =>
         {
             long lenR = s.A.ReferenceLength, lenQ = s.A.QueryLength;
             long distR = Math.Min(s.PR, lenR - s.PR + 1), distQ = Math.Min(s.PQ, lenQ - s.PQ + 1);
             return new SnpRecord(s.A.Reference, s.A.Query, s.PR, s.CR, s.CQ, s.PQ, s.Buff, Math.Min(distR, distQ),
-                s.ConR, s.ConQ, lenR, lenQ, s.CtxR, s.CtxQ, s.FrmR, s.FrmQ);
+                s.ConR, s.ConQ, lenR, lenQ, CStr(s.CtxR), CStr(s.CtxQ), s.FrmR, s.FrmQ);
         }).ToList();
+    }
+
+    /// <summary><c>std::string::c_str()</c> as printed: a translated frame shorter than the sequence length / 3 leaves a NUL that ends the context text.</summary>
+    private static string CStr(string s)
+    {
+        int n = s.IndexOf('\0');
+        return n < 0 ? s : s[..n];
+    }
+
+    /// <summary>One translated frame (1-based, like <c>Translate_DNA</c> output) of a sequence of a PROMER delta, cached per sequence and frame.</summary>
+    private static char[] PromerFrame(Dictionary<(bool, string, int), char[]> cache, bool isReference, string id, string sequence, int frame)
+    {
+        if (cache.TryGetValue((isReference, id, frame), out var cached))
+            return cached;
+        var lower = DnadiffLoad(sequence, false);
+        string aa = PromerTranslate(new string(lower, 1, sequence.Length), frame);
+        var arr = new char[aa.Length + 2];
+        aa.CopyTo(0, arr, 1, aa.Length);
+        return cache[(isReference, id, frame)] = arr;
     }
 
     /// <summary>
@@ -331,7 +429,7 @@ public static partial class GenomeAssemblyAnalyzer
 
         if (!o.NoHeader)
         {
-            sb.Append(referencePath).Append(' ').Append(queryPath).Append("\nNUCMER\n\n");
+            sb.Append(referencePath).Append(' ').Append(queryPath).Append(o.Promer ? "\nPROMER\n\n" : "\nNUCMER\n\n");
             if (o.Tabular)
             {
                 sb.Append("[P1]\t[SUB]\t[SUB]\t[P2]\t[BUFF]\t[DIST]\t");

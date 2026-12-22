@@ -18,7 +18,7 @@ Find the most-frequent k-mers within sequence allowing up to d mismatches (each 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L312](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L312)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1167](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1167)
 
 ## Input Schema
 
@@ -102,5 +102,5 @@ Find the most-frequent k-mers within sequence allowing up to d mismatches (each 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L312](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L312)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1167](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1167)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

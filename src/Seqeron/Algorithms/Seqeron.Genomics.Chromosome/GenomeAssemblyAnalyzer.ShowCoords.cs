@@ -1055,7 +1055,11 @@ public static partial class GenomeAssemblyAnalyzer
                 buff3.Append(AnsiReset);
             }
 
-            sb.Append(buff1).Append('\n').Append(buff2).Append('\n').Append(' ', pre).Append(buff3).Append('\n');
+            // MUMmer 3.23 prints the amino acid alignment of a promer delta as reference, match line, query (4.0.1 and nucmer: reference, query, match line).
+            if (v323 && promer)
+                sb.Append(buff1).Append('\n').Append(' ', pre).Append(buff3).Append('\n').Append(buff2).Append('\n');
+            else
+                sb.Append(buff1).Append('\n').Append(buff2).Append('\n').Append(' ', pre).Append(buff3).Append('\n');
             buff1.Clear();
             buff2.Clear();
             buff3.Clear();

@@ -18,7 +18,7 @@ End-to-end TargetScan 7.0 conservation of a miRNA family's sites: site groups (`
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.TargetScanConservation.cs#L612](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L612)
+- Source: [MiRnaAnalyzer.TargetScanConservation.cs#L599](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L599)
 
 ## Input Schema
 

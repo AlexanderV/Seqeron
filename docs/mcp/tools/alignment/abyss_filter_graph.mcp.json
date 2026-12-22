@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_filter_graph",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssFilterGraph",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFilterGraph.cs#L40",
+  "description": "ABySS 2.3.7 abyss-filtergraph (x-1-rr -> x-2): removes listed contigs, shims, islands, tips, short / long / low- / high-coverage contigs and sequence-inconsistent edges from a contig adjacency graph; graph and standard output equal the real binary on 700 generated graphs and 80 abyss-pe libraries.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "adj": {
+        "type": "string",
+        "description": "Contig adjacency graph in ADJ format."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "minCoverage": {
+        "type": "number",
+        "description": "-c. (default: 0)"
+      },
+      "maxCoverage": {
+        "type": "number",
+        "description": "-C. (default: 0)"
+      },
+      "minLength": {
+        "type": "integer",
+        "description": "-l. (default: 0)"
+      },
+      "maxLength": {
+        "type": "integer",
+        "description": "-L. (default: 0)"
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "-m minimum overlap allowed after a shim is removed. (default: 10)"
+      },
+      "islandLength": {
+        "type": "integer",
+        "description": "-T. (default: 0)"
+      },
+      "tipLength": {
+        "type": "integer",
+        "description": "-t. (default: 0)"
+      },
+      "shim": {
+        "type": "boolean",
+        "description": "--shim / --no-shim. (default: true)"
+      },
+      "shimMaxDegree": {
+        "type": "integer",
+        "description": "--shim-max-degree. (default: 1)"
+      },
+      "assemble": {
+        "type": "boolean",
+        "description": "--assemble. (default: false)"
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS. (default: false)"
+      },
+      "ignorePaths": {
+        "type": "string",
+        "description": "-i: path file text; its contigs are kept."
+      },
+      "removeList": {
+        "type": "string",
+        "description": "-r: contig names to remove first."
+      },
+      "fasta": {
+        "type": "string",
+        "description": "Contigs in FASTA format: remove inconsistent edges."
+      }
+    },
+    "required": [
+      "adj",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "graph": {
+        "type": "string",
+        "description": "The filtered ADJ graph."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "Assembled paths (empty without assemble)."
+      }
+    },
+    "required": [
+      "graph",
+      "stdout"
+    ]
+  }
+}

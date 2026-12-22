@@ -138,9 +138,9 @@ public class FileIoCombinatorialTests
         int offset = encoding == FastqEncoding.Phred64 ? 64 : 33; // Auto-detect resolves to 33 for these low scores
         var parseEncoding = encoding switch
         {
-            FastqEncoding.Phred33 => FastqParser.QualityEncoding.Phred33,
-            FastqEncoding.Phred64 => FastqParser.QualityEncoding.Phred64,
-            _ => FastqParser.QualityEncoding.Auto,
+            FastqEncoding.Phred33 => QualityEncoding.Phred33,
+            FastqEncoding.Phred64 => QualityEncoding.Phred64,
+            _ => QualityEncoding.Auto,
         };
 
         var records = new List<(string Id, string Seq, int[] Scores, string Qual)>();
@@ -175,9 +175,9 @@ public class FileIoCombinatorialTests
     {
         // 'h' = 104 ⇒ Phred33 score 71, Phred64 score 40.
         const string fastq = "@r\nACGT\n+\nhhhh\n";
-        FastqParser.Parse(fastq, FastqParser.QualityEncoding.Phred33).Single().QualityScores
+        FastqParser.Parse(fastq, QualityEncoding.Phred33).Single().QualityScores
             .Should().AllBeEquivalentTo(104 - 33);
-        FastqParser.Parse(fastq, FastqParser.QualityEncoding.Phred64).Single().QualityScores
+        FastqParser.Parse(fastq, QualityEncoding.Phred64).Single().QualityScores
             .Should().AllBeEquivalentTo(104 - 64);
     }
 
@@ -189,7 +189,7 @@ public class FileIoCombinatorialTests
     public void ParseFastq_EncodeDecode_RoundTrips()
     {
         int[] scores = { 0, 10, 20, 30, 40 };
-        foreach (var enc in new[] { FastqParser.QualityEncoding.Phred33, FastqParser.QualityEncoding.Phred64 })
+        foreach (var enc in new[] { QualityEncoding.Phred33, QualityEncoding.Phred64 })
         {
             string q = FastqParser.EncodeQualityScores(scores, enc);
             FastqParser.DecodeQualityScores(q, enc).Should().Equal(scores);

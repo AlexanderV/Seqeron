@@ -58,7 +58,8 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
 
     #region Seed index and difference array are identical to the exhaustive scan (A6-5)
 
-    // Legacy minimum-Hamming placement. minOverlap close to the read length keeps the pigeonhole seed >= 5 bases so the index is used.
+    // Exhaustive placement (explicit since R21b: the pigeonhole seed index belongs to the exhaustive model, the default is the Bowtie 2 heuristic).
+    // minOverlap close to the read length keeps the pigeonhole seed >= 5 bases so the index is used.
     [Test]
     public void SeedIndex_MinHammingPlacement_IsIdenticalToExhaustiveScan_5000Cases()
     {
@@ -81,8 +82,8 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
 
             int minOverlap = Math.Max(1, reads.Min(r => r.Length) - rng.Next(0, 5));
             bool both = rng.Next(4) != 0, exclude = rng.Next(3) == 0;
-            int[] indexed = SequenceAssembler.CalculateCoverageCore(reference, reads, minOverlap, both, exclude, 0, null, 0, 33, null, useSeedIndex: true);
-            int[] scan = SequenceAssembler.CalculateCoverageCore(reference, reads, minOverlap, both, exclude, 0, null, 0, 33, null, useSeedIndex: false);
+            int[] indexed = SequenceAssembler.CalculateCoverageCore(reference, reads, minOverlap, both, exclude, 0, null, 0, 33, SequenceAssembler.ReadPlacementOptions.Exhaustive, useSeedIndex: true);
+            int[] scan = SequenceAssembler.CalculateCoverageCore(reference, reads, minOverlap, both, exclude, 0, null, 0, 33, SequenceAssembler.ReadPlacementOptions.Exhaustive, useSeedIndex: false);
             Assert.That(indexed, Is.EqualTo(scan), $"case {t}: ref {reference}, reads {string.Join("|", reads)}, minOverlap {minOverlap}, both {both}, excl {exclude}");
         }
 
@@ -116,12 +117,12 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
             bool both = rng.Next(4) != 0, exclude = rng.Next(4) == 0;
             int minOverlap = rng.Next(1, 30);
             int[] indexed = SequenceAssembler.CalculateCoverageCore(reference, reads, minOverlap, both, exclude, minMapq, useQual ? quals : null,
-                useQual && rng.Next(3) == 0 ? 10 : 0, 33, null, useSeedIndex: true);
+                useQual && rng.Next(3) == 0 ? 10 : 0, 33, SequenceAssembler.ReadPlacementOptions.Exhaustive, useSeedIndex: true);
             int[] scan = SequenceAssembler.CalculateCoverageCore(reference, reads, minOverlap, both, exclude, minMapq, useQual ? quals : null,
-                0, 33, null, useSeedIndex: false);
+                0, 33, SequenceAssembler.ReadPlacementOptions.Exhaustive, useSeedIndex: false);
             // The base-quality filter above is only a per-base filter on the same placement: compare placement-level coverage without it.
             int[] indexedNoFilter = SequenceAssembler.CalculateCoverageCore(reference, reads, minOverlap, both, exclude, minMapq, useQual ? quals : null,
-                0, 33, null, useSeedIndex: true);
+                0, 33, SequenceAssembler.ReadPlacementOptions.Exhaustive, useSeedIndex: true);
             Assert.That(indexedNoFilter, Is.EqualTo(scan), $"case {t}: ref {reference}, reads {string.Join("|", reads)}, minMapq {minMapq}, both {both}, excl {exclude}");
             Assert.That(indexed.Zip(scan, (a, b) => a <= b).All(x => x), Is.True);
         }
@@ -143,7 +144,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
             for (int r = rng.Next(1, 4); r > 0; r--)
                 reads.Add(MutatedRead(rng, reference, rng.Next(40, 100), 0.04, 0.03, rng.Next(2) == 0));
 
-            var options = new SequenceAssembler.ReadPlacementOptions { GapBarrier = rng.Next(1, 6), ReadGapOpen = rng.Next(3, 8), RefGapOpen = rng.Next(3, 8) };
+            var options = new SequenceAssembler.ReadPlacementOptions { ExhaustiveSearch = true, GapBarrier = rng.Next(1, 6), ReadGapOpen = rng.Next(3, 8), RefGapOpen = rng.Next(3, 8) };
             int minMapq = new[] { 0, 0, 1, 20 }[rng.Next(4)];
             bool both = rng.Next(3) != 0, exclude = rng.Next(4) == 0;
             int[] indexed = SequenceAssembler.CalculateCoverageCore(reference, reads, 1, both, exclude, minMapq, null, 0, 33, options, useSeedIndex: true);
@@ -168,7 +169,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
     public void GappedPlacement_WithGapsDisabled_EqualsUngappedBowtieModel_1500Cases()
     {
         var rng = new Random(20260904);
-        var noGaps = new SequenceAssembler.ReadPlacementOptions { ReadGapOpen = 10_000, RefGapOpen = 10_000 };
+        var noGaps = new SequenceAssembler.ReadPlacementOptions { ExhaustiveSearch = true, ReadGapOpen = 10_000, RefGapOpen = 10_000 };
         for (int t = 0; t < 1500; t++)
         {
             string reference = RandomDna(rng, rng.Next(30, 200));
@@ -186,7 +187,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
             bool useQual = rng.Next(2) == 0, both = rng.Next(4) != 0, exclude = rng.Next(4) == 0;
             int minMapq = new[] { 1, 2, 20, 40 }[rng.Next(4)], minOverlap = rng.Next(1, 8);
             int[] gapped = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap, both, exclude, minMapq, useQual ? quals : null, 0, 33, noGaps);
-            int[] ungapped = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap, both, exclude, minMapq, useQual ? quals : null, 0, 33);
+            int[] ungapped = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap, both, exclude, minMapq, useQual ? quals : null, 0, 33, SequenceAssembler.ReadPlacementOptions.Exhaustive);
             Assert.That(gapped, Is.EqualTo(ungapped), $"case {t}: ref {reference}, reads {string.Join("|", reads)}, minMapq {minMapq}, both {both}, excl {exclude}, minOverlap {minOverlap}");
         }
     }
@@ -195,6 +196,8 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
 
     #region Known gapped placements
 
+    // R21b: these 39-base reads cannot be aligned by the Bowtie 2 heuristic (no 22-base seed fits either half: real bowtie2 leaves such reads unaligned, F864), so the affine
+    // gap model is checked with the explicit exhaustive model; the heuristic gap placements are covered by the real-binary corpora (F860, set C/D, 90-base reads).
     // 60-base reference; the read skips ref[30] (a read gap = deletion, CIGAR 20M1D19M, score -(5+3) = -8) or carries one extra base.
     private const string Reference60 = "GATCGGCTAAGCTTCGGATCCATGCAATTGCCGTAGGCTATCGACGGATTCAGCTAGGCT";
 
@@ -202,7 +205,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
     public void AlignRead_ReadGap_IsADeletionWithAffineCost()
     {
         string read = Reference60[10..30] + Reference60[31..50];
-        var a = SequenceAssembler.AlignRead(Reference60, read, SequenceAssembler.ReadPlacementOptions.EndToEnd, includeReverseComplement: false)!.Value;
+        var a = SequenceAssembler.AlignRead(Reference60, read, SequenceAssembler.ReadPlacementOptions.Exhaustive, includeReverseComplement: false)!.Value;
         Assert.That(a.Score, Is.EqualTo(-8));   // --rdg 5,3: 5 + 1*3
         Assert.That(a.Position, Is.EqualTo(10));
         Assert.That(a.ReferenceEnd, Is.EqualTo(50));
@@ -214,7 +217,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
     public void AlignRead_ReferenceGap_IsAnInsertionWithAffineCost()
     {
         string read = Reference60[10..30] + "TT" + Reference60[30..50]; // 2 extra bases: 5 + 2*3 = 11
-        var a = SequenceAssembler.AlignRead(Reference60, read, SequenceAssembler.ReadPlacementOptions.EndToEnd, includeReverseComplement: false)!.Value;
+        var a = SequenceAssembler.AlignRead(Reference60, read, SequenceAssembler.ReadPlacementOptions.Exhaustive, includeReverseComplement: false)!.Value;
         Assert.That(a.Score, Is.EqualTo(-11));
         Assert.That(a.Position, Is.EqualTo(10));
         Assert.That(a.ReferenceEnd, Is.EqualTo(50));
@@ -225,7 +228,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
     public void CalculateCoverage_Gapped_DeletionColumnsNeedIncludeDeletions_LikeSamtoolsJ()
     {
         string read = Reference60[10..30] + Reference60[31..50];
-        var options = SequenceAssembler.ReadPlacementOptions.EndToEnd;
+        var options = SequenceAssembler.ReadPlacementOptions.Exhaustive;
         int[] noJ = SequenceAssembler.CalculateCoverage(Reference60, [read], 1, false, false, 0, null, 0, 33, options);
         var expected = new int[60];
         for (int i = 10; i < 50; i++) expected[i] = i == 30 ? 0 : 1;
@@ -239,7 +242,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
     public void CalculateCoverage_Gapped_InsertionAddsNoReferenceColumn()
     {
         string read = Reference60[10..30] + "TT" + Reference60[30..50];
-        int[] depth = SequenceAssembler.CalculateCoverage(Reference60, [read], 1, false, false, 0, null, 0, 33, SequenceAssembler.ReadPlacementOptions.EndToEnd);
+        int[] depth = SequenceAssembler.CalculateCoverage(Reference60, [read], 1, false, false, 0, null, 0, 33, SequenceAssembler.ReadPlacementOptions.Exhaustive);
         var expected = new int[60];
         for (int i = 10; i < 50; i++) expected[i] = 1;
         Assert.That(depth, Is.EqualTo(expected));
@@ -361,6 +364,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
     {
         var o = new SequenceAssembler.ReadPlacementOptions
         {
+            ExhaustiveSearch = true, // the independent Python DP is the exhaustive model
             Mode = c.GetProperty("mode").GetString() == "local" ? SequenceAssembler.PlacementMode.Local : SequenceAssembler.PlacementMode.EndToEnd,
             ReadGapOpen = c.GetProperty("rdg")[0].GetInt32(),
             ReadGapExtend = c.GetProperty("rdg")[1].GetInt32(),
@@ -459,6 +463,7 @@ public class SequenceAssembler_CalculateCoverage_Gapped_Tests
             var quals = reads.Select(r => new string(Enumerable.Range(0, r.Length).Select(_ => (char)(33 + rng.Next(0, 41))).ToArray())).ToList();
             var options = new SequenceAssembler.ReadPlacementOptions
             {
+                ExhaustiveSearch = true,
                 Mode = local ? SequenceAssembler.PlacementMode.Local : SequenceAssembler.PlacementMode.EndToEnd,
                 GapBarrier = rng.Next(5) == 0 ? rng.Next(1, 8) : 4,
                 IncludeDeletions = rng.Next(3) == 0,

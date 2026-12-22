@@ -1,0 +1,19 @@
+# S3.2b row B4: the own non-merge commits (title 'ST-S3: S3.2b') over 0b9b613e2 .. HEAD (08febf294)
+commits:
+  6cefa60db ST-S3: S3.2b pre-registered rows (the two-slice locate arm of R3; before any code or measurement)
+  8ec07b89a ST-S3: S3.2b StrandHit takes 24 bytes (automatic layout), a test pins the size; row B2 attempt 1 (5 processe
+  08febf294 ST-S3: S3.2b the mutant rerun (22 of 22 killed), the Release build with --no-incremental (0 / 0), the scope 
+files of the own commits by area (distinct paths):
+       13 docs/refactoring/suffix-tree-upgrade
+        2 src/SuffixTree/Algorithms/SuffixTree.Esa/Strand*.cs
+        2 tests/SuffixTree/SuffixTree.Esa.Tests/S3/Strands
+files of the own commits outside the product files Strand*.cs, the Strands tests and docs/refactoring/suffix-tree-upgrade: 0
+csproj, props or workflow files of the own commits: 0
+net diff of src/SuffixTree and apps over 0b9b613e2 .. HEAD (name-status):
+  M	src/SuffixTree/Algorithms/SuffixTree.Esa/StrandHit.cs
+  M	src/SuffixTree/Algorithms/SuffixTree.Esa/StrandSearch.cs
+files under src/SuffixTree and apps changed by this follow-up that are not product files Strand*.cs of S3.2: 0; new files there: 0; deleted: 0
+EsaSuffixTree*.cs changed lines: 0
+public API snapshot (Api/public_api_additions.txt and public_api_s1_head.txt): changed lines 0
+grep gate (git grep -nw 'Tick|beforeRemove|afterOpen|EsaBuildSeam|BuildWith' -- src apps): 0 lines
+native / knob / unsafe keyword in the product files Strand*.cs: 0 lines

@@ -46,7 +46,8 @@ public class SequenceAssembler_AdapterTrimming_Tests
             var read = c.GetProperty("read").GetString()!;
             var got = TrimAdapters(new[] { read }, specs, o.GetProperty("errorRate").GetDouble(), o.GetProperty("minOverlap").GetInt32(),
                 o.GetProperty("times").GetInt32(), o.GetProperty("indels").GetBoolean(),
-                o.GetProperty("adapterWildcards").GetBoolean(), o.GetProperty("readWildcards").GetBoolean())[0];
+                o.GetProperty("adapterWildcards").GetBoolean(), o.GetProperty("readWildcards").GetBoolean(),
+                kmerHeuristic: false)[0];   // plain-aligner transcription oracle; the real-binary class (Cutadapt44Real) covers cutadapt's k-mer pre-filter
             string label = $"case {cases}: read {read}";
             Assert.That(got.Sequence, Is.EqualTo(c.GetProperty("trimmed").GetString()), label);
             var exp = c.GetProperty("matches").EnumerateArray().Select(m => (
