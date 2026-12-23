@@ -41,7 +41,7 @@ IUPred2A parameter tables (not exposed as an MCP tool because the tables cannot 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | MoRFs `{ start, end, score }` |
+| `items` | array | MoRFs `{ start, end, score }`; `score` is the **dip depth** (0.5 − mean TOP-IDP disorder over the dip) / 0.5, a monotone rescaling of the mean score in [0,1] — not a probability (for probabilities use ANCHOR2) |
 
 ## Errors
 

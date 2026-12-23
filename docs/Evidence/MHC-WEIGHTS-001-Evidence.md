@@ -181,6 +181,19 @@ Hand check of the combiner for SIINFEKL: `from_ic50(11927.16) = 1 - ln(11927.16)
 
 ---
 
+## U2 addendum (oracle run, 2026-12-23): observations that correct or extend the U1 recommendations
+
+Source: `tools/review/oracles/B29/mhc_weights_oracle.py` run with mhcflurry 2.5.45 / numpy 2.5.5 / pandas 3.1.2 / torch 2.16.0+cpu (Python 3.13.18) on the sha256-verified 2020 pan archive. Outputs: `TestData/Mhcflurry/mhc_weights_{synthetic,allele_names,real}_oracle.jsonl.gz`, `mhcflurry_tiny_pack.bin`, `mhcflurry_tiny_model_dir.zip`.
+
+1. **M10 correction (percent rank at the last edge).** `transform(x)` is `cdf[searchsorted(edges, x)]` with the left side; for `x == edges[-1]` (50000.0) the index is `len(edges)-1`, i.e. the CDF *before* the last bin, not 100. Real file, `HLA-A*02:01`: 50000.0 -> 100.00000000000001 clipped to 100 (last bin empty); `HLA-B*07:02`: 50000.0 -> 99.99999999999996 (NOT exactly 100). Only `x > edges[-1]` is guaranteed 100 (index `len(edges)` -> `cdf[-2]`, the full cumulative sum, 100 up to float noise). Synthetic 10-bin table: 50000.0 -> 98.0, 60000.0 -> 100.0.
+2. **M13 correction (lowercase peptides).** The predictor upper-cases peptides first: `siinfekl` gives the same IC50 as `SIINFEKL` (11927.1589 vs 11927.1605, float noise of batch size) and percentile 6.296. Rejected (NaN): length 4, length 16, `X`, `*`.
+3. **Percent-rank fallback is real.** `HLA-A*24:02` is absent from the 6,417 columns of `percent_ranks.csv` but `allele_sequences.csv` gives it the sequence of `HLA-A*24:01`; the reference returns for SIINFEKL percentile 9.652375 for both (same for `HLA-A*01:09` -> `HLA-A*01:01` 21.69375).
+4. **Allele-name normalisation** (`mhcflurry.common.normalize_allele_name`, mhcgnomes): `HLA-A0201`, `HLA-A*0201`, `A*02:01`, `A0201`, `a*02:01`, whitespace-padded -> `HLA-A*02:01`; `HLA-Cw0702`, `Cw*0702` -> `HLA-C*07:02`; `HLA-A*02:01:01(:01)` -> `HLA-A*02:01` (two fields); `HLA-A*02` stays `HLA-A*02`; `HLA-A2`, `HLA-A*02:01N`, `HLA-DRB1*01:01`, `foo`, empty -> unparsable (None). With IMGT alias table (default): `HLA-C*01:01` -> `HLA-C*01:02`, `HLA-B*44:01` -> `HLA-B*44:02`; without (`use_allele_aliases=False`): unchanged. Non-HLA (`H-2-Kb` -> `H2-K*b`) is mhcgnomes-specific.
+5. **Numeric agreement.** Across 105 real (peptide x allele) rows: independent float64 numpy per-model IC50 vs torch per-model IC50: max relative difference 3.2e-6; numpy geometric mean vs reference ensemble: <= 2e-7. Smallest relative distance of any oracle IC50 to a percent-rank bin edge: 3.0e-5 (an end-to-end percentile is therefore stable at a 1e-5 IC50 tolerance).
+6. **Independent pack of the real models.** The oracle writes the `MHCF` v1 pack of the 10 real networks from the format specification (hash only): 80,029,068 bytes, sha256 `23268304339134557388f0e787c9431194c770e07830379ccc1c0276131056d3`. A correct C# converter must reproduce exactly these bytes (checksum trailer disabled).
+7. **Presentation combiner** reproduced by plain numpy to 2e-16 relative for 5 peptides (rows `presentation` in the real oracle; the numbers need no model files).
+8. **Synthetic pack validated against the existing C# loader**: `LoadWeightPack(mhcflurry_tiny_pack.bin)` gives per-network IC50 for SIINFEKL / HLA-A*02:01 of 90.72432448610334 / 26.50898459812111 / 227.62468943646712 vs oracle 90.72432448610334 / 26.50898459812111 / 227.62468943646738 (agreement 1e-15): the layout understood by the oracle writer is the one the C# reader expects.
+
 ## Stage A findings: mapping of the existing C# `LoadWeightPack` to the real models (for the lead)
 
 | # | Aspect | Real MHCflurry 2020 pan model | C# `MhcflurryAffinityPredictor` | Verdict |

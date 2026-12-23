@@ -17,6 +17,7 @@ Parse BED format content into genomic region records.
 Parses BED (Browser Extensible Data) format content into genomic region records. BED format is widely used to describe genomic features like genes, regulatory elements, and alignment regions. Coordinates are 0-based, half-open. With `format: "auto"` the first data line's field count fixes the layout (3-9 fields = BED3-BED9, 12+ = BED12) and lines with another count are skipped; an explicit `bed3`/`bed4`/`bed5`/`bed6`/`bed12` reads exactly that many BED fields and ignores further custom fields (GA4GH BEDv1 "BEDn+m"), so `bed6` reads BED6+4 narrowPeak files. Fields may be separated by tabs or spaces. A line that breaks the BED rules of GA4GH BEDv1 / UCSC `bedToBigBed` is skipped: negative or non-integer coordinates, start > end, a strand other than `+`/`-`/`.`, thickStart/thickEnd outside the feature, an invalid itemRgb, or invalid BED12 blocks. Scores outside 0-1000 are clamped.
 
 **BED Format Variants:**
+- **Coordinates**: 64-bit (as bedtools); values above 2^63-1 are skipped.
 - **BED3**: chrom, chromStart, chromEnd (minimal)
 - **BED6**: + name, score, strand
 - **BED12**: + thickStart, thickEnd, itemRgb, blockCount, blockSizes, blockStarts

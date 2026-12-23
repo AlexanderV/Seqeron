@@ -21,7 +21,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `differential_expression` | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | Two-group log2FC + p (`method`: `welch-t` on linear values, `moderated-t` on log2 values, `negative-binomial` on raw counts) + BH-adjusted p; `isSignificant` iff \|log2FC\|≥`foldChangeThreshold`(1.0) & adjP<`pValueThreshold`(0.05); regulation Up/Down/Unchanged. | `differential_expression.md` |
+| `differential_expression` | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | Two-group log2FC + p (`method`: `welch-t` on linear values, `moderated-t`/`moderated-t-trend` on log2 values, `negative-binomial` on raw counts) + BH-adjusted p; `isSignificant` iff \|log2FC\|≥`foldChangeThreshold`(1.0) & adjP<`pValueThreshold`(0.05); regulation Up/Down/Unchanged. | `differential_expression.md` |
 | `over_representation_analysis` | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | Exact hypergeometric pathway ORA among DE genes vs `backgroundGeneCount`; per-pathway overlap, enrichmentScore(>1=enriched), p-value, BH-adjusted p. | `over_representation_analysis.md` |
 | `enrichment_score` | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | GSEA running sum over a ranked gene list vs a gene set → max deviation (score); weighted with `rankingMetric`; NES, p and leading edge with `permutations`>0. | `enrichment_score.md` |
 

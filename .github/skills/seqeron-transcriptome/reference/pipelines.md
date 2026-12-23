@@ -53,7 +53,7 @@ Provenance
 1) calculate_tpm(geneCounts) → tpm,fpkm (TPM sums to 1e6; FPKM = count·1e9/(length·N))
 2) quantile_normalize(samples); log2_transform(values,pseudocount=1)
 3) differential_expression(expressionData,foldChangeThreshold=1.0,pValueThreshold=0.05)
-   → log2FoldChange, pValue(Welch t-test; method="moderated-t"|"negative-binomial" for log2 values|raw counts), adjustedPValue(BH), isSignificant, regulation(Up/Down/Unchanged)
+   → log2FoldChange, pValue(Welch t-test; method="moderated-t"|"moderated-t-trend"|"negative-binomial" for log2 values|raw counts), adjustedPValue(BH), isSignificant, regulation(Up/Down/Unchanged)
 Cross-check: regulation direction matches raw TPM group means; replicate pearson_correlation high.
 Envelope: no guarded unit. Caveat: alpha — validate before use.
 ```

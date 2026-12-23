@@ -7,6 +7,12 @@ Reference programs (Ubuntu packages): `segmasker` (ncbi-blast+ 2.12.0, blast_seg
   low_complexity_seg_oracle.py table                 regions of the sequences locked in the unit tests
   low_complexity_seg_oracle.py cases N SEED [ALPHA]  random cases, one per line: name W K1 K2 sequence (tab separated)
   low_complexity_seg_oracle.py compare CASES OURS    OURS lines: name <tab> start-end:complexity,...
+  low_complexity_seg_oracle.py seg CASES OURS FLAG.. the same against `ncbi-seg -l` with the given flags (-t N, -m N, -o)
+  low_complexity_seg_oracle.py masker CASES OURS     the same against the unmerged list that segmasker prints
+  low_complexity_seg_oracle.py options               regions of the option cases locked in the unit tests
+
+SegOptions settings: seg = SegOptions.NcbiSeg with MaxTrim = -t, MinHighComplexityLength = -m, MergeOverlaps = not -o;
+masker = Compatibility BlastPlus, MergeOverlaps false.
 """
 import math
 import random
@@ -36,6 +42,72 @@ LOCKED = [
     ("polyX", 12, 2.2, 2.5, "X" * 20),
     ("homopolymer7", 7, 0.0, 0.0, "MKLA" + "S" * 9 + "DEFGHIK"),
 ]
+
+
+LEFT_TRIM = "WSQQSSSWWSSEMMMEEMFFFFMEEFEFERRRRVVRVVVVVVVVRVRRVRVVVVRVVVRVVV"
+LEFT_TRIM_2 = "PPQQQQPQPQQIYIIGKGKGMKKKG" + "L" * 20
+LONG_RAW = "TRTETETRTKRNRTNEEEERRTNTKRNKNTNTEEERRNKRKEKKKLKLKLKLCLKKKCKDSSSDDSDSDSSDDSDSSDDSDDDDDSSDSDSDDDDDSSSDDSSD"
+MERGE_INSIDE = "IFQLGIICIFGILCCCKFFFILILFFKLQCLFLIIKQQF"
+OPTION_CASES = [
+    ("prio_m31", PRIO_HUMAN, 12, 2.2, 2.5, ["-m", "31"]),
+    ("prio_m36", PRIO_HUMAN, 12, 2.2, 2.5, ["-m", "36"]),
+    ("polyQ_m13", FLANK + "Q" * 20 + KNALF, 12, 2.2, 2.5, ["-m", "13"]),
+    ("polyQ_m12", FLANK + "Q" * 20 + KNALF, 12, 2.2, 2.5, ["-m", "12"]),
+    ("long_t100", LONG_RAW, 12, 2.2, 2.5, []),
+    ("long_t50", LONG_RAW, 12, 2.2, 2.5, ["-t", "50"]),
+    ("long_t0", LONG_RAW, 12, 2.2, 2.5, ["-t", "0"]),
+    ("merge_inside", MERGE_INSIDE, 7, 2.2, 2.5, []),
+    ("X3_in_Q", "QQQQXXXQQQQQ", 12, 2.2, 2.5, []),
+    ("gap_in_Q", "QQQQQQ-QQQQQ", 12, 2.2, 2.5, []),
+    ("W12_tie_2.0", "AAACCCDDDEEE", 12, 2.0, 2.0, []),
+    ("W10_tie_1.0", "AAAAACCCCC", 10, 1.0, 1.0, []),
+    ("left_trim", LEFT_TRIM, 10, 1.8, 2.1, []),
+    ("left_trim_2", LEFT_TRIM_2, 12, 2.2, 2.5, []),
+]
+
+
+def run_seg(name, window, k1, k2, seq, flags):
+    """0-based regions of `ncbi-seg -l`; None if the program crashes."""
+    with tempfile.NamedTemporaryFile("w", suffix=".fa") as f:
+        f.write(f">{name}\n{seq}\n")
+        f.flush()
+        p = subprocess.run(["ncbi-seg", f.name, str(window), str(k1), str(k2), "-l", *flags], capture_output=True, text=True)
+    if p.returncode < 0:
+        return None
+    heads = [line for line in p.stdout.splitlines() if line.startswith(">")]
+    spans = [h[h.rindex("(", 0, h.index(" complexity")) + 1:h.index(") complexity")].split("-") for h in heads]
+    return sorted((int(a) - 1, int(b) - 1, h.split("complexity=")[1].split()[0]) for h, (a, b) in zip(heads, spans))
+
+
+def run_masker(name, window, k1, k2, seq):
+    """0-based segments that segmasker prints, not merged."""
+    with tempfile.NamedTemporaryFile("w", suffix=".fa") as f:
+        f.write(f">{name}\n{seq}\n")
+        f.flush()
+        out = subprocess.run(["segmasker", "-in", f.name, "-window", str(window), "-locut", str(k1), "-hicut", str(k2)],
+                             capture_output=True, text=True, check=True).stdout
+    return sorted(tuple(int(x) for x in line.split(" - ")) for line in out.splitlines()[1:] if line.strip())
+
+
+def compare_options(mode, cases_file, ours_file, flags):
+    ours = dict(line.rstrip("\n").split("\t") for line in open(ours_file))
+    n = regions = bad = crashed = bad_k = 0
+    for line in open(cases_file):
+        name, w, k1, k2, seq = line.rstrip("\n").split("\t")
+        got = sorted((*(int(x) for x in r.split(":")[0].split("-")), float(r.split(":")[1])) for r in ours[name].split(",") if r)
+        ref = run_seg(name, w, k1, k2, seq, flags) if mode == "seg" else run_masker(name, w, k1, k2, seq)
+        n += 1
+        if ref is None:
+            crashed += 1
+            continue
+        regions += len(ref)
+        if [g[:2] for g in got] != [r[:2] for r in ref]:
+            bad += 1
+            if bad <= 5:
+                print("DIFF", name, w, k1, k2, seq, "\n  ours", got, "\n  reference", ref)
+        elif mode == "seg":
+            bad_k += sum(abs(g[2] - float(r[2])) > 0.00501 for g, r in zip(got, ref))
+    print(f"{mode} {' '.join(flags)}: {n} cases, {regions} regions, {bad} differ, {bad_k} complexity mismatches, {crashed} reference crashes")
 
 
 def run(tool, name, window, k1, k2, seq):
@@ -91,6 +163,12 @@ def main():
     elif mode == "cases":
         for c in cases(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else "ACDEFGHIKLMNPQRSTVWY"):
             print(*c, sep="\t")
+    elif mode in ("seg", "masker"):
+        compare_options(mode, sys.argv[2], sys.argv[3], sys.argv[4:])
+    elif mode == "options":
+        for name, seq, w, k1, k2, flags in OPTION_CASES:
+            print(name, w, k1, k2, *flags, "| merged", run_seg(name, w, k1, k2, seq, flags),
+                  "| -o", run_seg(name, w, k1, k2, seq, [*flags, "-o"]), "| segmasker list", run_masker(name, w, k1, k2, seq))
     elif mode == "compare":
         ours = dict(line.rstrip("\n").split("\t") for line in open(sys.argv[3]))
         n = bad = bad_seg = regions = bad_k = 0

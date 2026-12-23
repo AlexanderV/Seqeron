@@ -265,6 +265,56 @@ public record HaplotypeIhsResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhDerived,
     double DerivedAlleleFrequency);
 
+/// <summary>Result of ihs_unphased operation (selscan MLG; natural log).</summary>
+public record UnphasedIhsToolResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Score,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhDerived,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhAncestral,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? CihhDerived,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? CihhAncestral,
+    double DerivedAlleleFrequency);
+
+/// <summary>Result of nsl_from_haplotypes operation (ln(SL derived / SL ancestral)).</summary>
+public record NslToolResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? UnstandardizedNsl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? SlAncestral,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? SlDerived,
+    double DerivedAlleleFrequency);
+
+/// <summary>Result of ihh12_from_haplotypes operation.</summary>
+public record Ihh12ToolResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ihh12,
+    double DerivedAlleleFrequency);
+
+/// <summary>Result of xpehh_scan operation: one score per marker.</summary>
+public record XpEhhScanResult(IReadOnlyList<double?> Scores);
+
+/// <summary>One marker of a rehh_scan result.</summary>
+public record RehhScanRowItem(
+    int Position,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? FreqFirst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? FreqSecond,
+    int NhaploFirst,
+    int NhaploSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhFirst,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? IhhSecond,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ies,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Ihs);
+
+/// <summary>Result of rehh_scan operation.</summary>
+public record RehhScanToolResult(IReadOnlyList<RehhScanRowItem> Markers);
+
+/// <summary>One merged marker of a rehh_cross_population result.</summary>
+public record RehhCrossPopulationItem(
+    int Position,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Unstandardized,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Score,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? PValue);
+
+/// <summary>Result of rehh_cross_population operation.</summary>
+public record RehhCrossPopulationResult(IReadOnlyList<RehhCrossPopulationItem> Markers);
+
 /// <summary>Result of ehh_decay operation.</summary>
 public record EhhDecayResult(
     int Carriers,
@@ -298,13 +348,31 @@ public record IndividualItem(string IndividualId, IReadOnlyList<int> Genotypes);
 /// <summary>Reference population with per-SNP allele frequencies.</summary>
 public record RefPopItem(string PopulationId, IReadOnlyList<double> AlleleFrequencies);
 
-/// <summary>Ancestry proportion for one individual across reference populations.</summary>
+/// <summary>Ancestry proportion for one individual across reference populations; standard errors and bias
+/// only when bootstrap replicates were requested.</summary>
 public record AncestryProportionItem(
     string IndividualId,
-    IReadOnlyDictionary<string, double> Proportions);
+    IReadOnlyDictionary<string, double> Proportions,
+    IReadOnlyDictionary<string, double>? StandardErrors = null,
+    IReadOnlyDictionary<string, double>? Bias = null);
 
 /// <summary>Result of estimate_ancestry operation.</summary>
-public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items);
+public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items, int? BlockSize = null);
+
+/// <summary>Chromosome and base-pair position of one SNP (bootstrap block size).</summary>
+public record SnpPositionItem(string Chromosome, long Position);
+
+/// <summary>Estimated allele frequencies of one ancestral population (null for a SNP without genotypes).</summary>
+public record AncestralPopulationItem(string PopulationId, IReadOnlyList<double?> AlleleFrequencies);
+
+/// <summary>Result of estimate_ancestry_unsupervised operation.</summary>
+public record EstimateAncestryUnsupervisedResult(
+    IReadOnlyList<AncestryProportionItem> Items,
+    IReadOnlyList<AncestralPopulationItem> Populations,
+    double LogLikelihood,
+    int Iterations,
+    bool Converged,
+    int? BlockSize = null);
 
 // ================================
 // Inbreeding / ROH

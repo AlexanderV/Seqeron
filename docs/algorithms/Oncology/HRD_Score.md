@@ -5,12 +5,12 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-HRD-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-23 |
+| Implementation Status | Production |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-The HRD score is a composite genomic-instability biomarker used to identify tumours with homologous-recombination repair deficiency (e.g. *BRCA1/2*, *PALB2*), which predicts response to platinum chemotherapy and PARP inhibitors. It is the unweighted sum of three independent genomic-scar metrics: loss of heterozygosity (LOH), telomeric allelic imbalance (TAI), and large-scale state transitions (LST) [1]. A tumour is classified HRD-high when the sum is at or above a fixed clinical cutoff of 42 [1]. This implementation **derives all three components end-to-end from allele-specific copy-number segments** — LOH (Abkevich 2012 / scarHRD `calc.hrd` [2][7]), TAI (Birkbak 2012 / scarHRD `calc.ai_new` [3][7]), and LST (Popova 2012 / scarHRD `calc.lst` [4][7]) — using an embedded per-build centromere coordinate table (UCSC cytoBand `acen` [8], cross-verified vs NCBI GRC [9]), then computes the composite sum and the threshold classification. A caller-supplied-TAI/LST overload remains for externally computed components. The status is "Simplified" because TAI uses scarHRD's default even-ploidy allelic-imbalance rule and does not reproduce the odd-ploidy ploidy-renormalization branch (see §5.3).
+The HRD score is a composite genomic-instability biomarker used to identify tumours with homologous-recombination repair deficiency (e.g. *BRCA1/2*, *PALB2*), which predicts response to platinum chemotherapy and PARP inhibitors. It is the unweighted sum of three independent genomic-scar metrics: loss of heterozygosity (LOH), telomeric allelic imbalance (TAI), and large-scale state transitions (LST) [1]. A tumour is classified HRD-high when the sum is at or above a fixed clinical cutoff of 42 [1]. This implementation **derives all three components end-to-end from allele-specific copy-number segments** — LOH (Abkevich 2012 / scarHRD `calc.hrd` [2][7]), TAI (Birkbak 2012 / scarHRD `calc.ai_new` [3][7]), and LST (Popova 2012 / scarHRD `calc.lst` [4][7]) — using an embedded per-build centromere coordinate table (UCSC cytoBand `acen` [8], cross-verified vs NCBI GRC [9]), then computes the composite sum and the threshold classification. A caller-supplied-TAI/LST overload remains for externally computed components. Segment preprocessing and all three component rules follow scarHRD and were cross-checked against it numerically (§5.3).
 
 ## 2. Scientific / Formal Basis
 
@@ -29,7 +29,7 @@ HRD = LOH + TAI + LST
 where each component is a non-negative integer count of genomic events:
 
 - **LOH** — number of LOH regions longer than 15 Mb but shorter than a whole chromosome [2][6].
-- **TAI** — number of allelic-imbalance regions that extend to a sub-telomere but do not cross the centromere; allelic imbalance is when "the copy number of the two alleles were not equal, and at least one allele was present" [3]. Operationally (scarHRD `calc.ai_new` [7]): per chromosome, after dropping < 1 Mb segments and merging same-allele-state runs, the first segment counts when it is imbalanced and its end is before the centromere start (p-telomeric), and the last segment counts when it is imbalanced and its start is after the centromere end (q-telomeric); a single imbalanced segment is whole-chromosome AI, not telomeric.
+- **TAI** — number of allelic-imbalance regions that extend to a sub-telomere but do not cross the centromere; allelic imbalance is when "the copy number of the two alleles were not equal, and at least one allele was present" [3]. Operationally (scarHRD `calc.ai_new` [7]): per chromosome, after preprocessing, dropping < 1 Mb segments and merging same-allele-state runs, imbalance is judged against the modal total copy number (major ≠ minor when it is 1 or even; when odd, only segments of that total with a retained minor allele are balanced); the first segment counts when it is imbalanced and its end is before the centromere start (p-telomeric), and the last segment counts when it is imbalanced and its start is after the centromere end (q-telomeric); a single imbalanced segment is whole-chromosome AI, not telomeric.
 - **LST** — number of chromosomal breaks between two adjacent regions each ≥ 10 Mb, after iteratively smoothing away regions < 3 Mb, with the gap between the pair < 3 Mb, counted per chromosome arm (Popova 2012 [4]; scarHRD `calc.lst` [7]).
 
 Classification [1]:
@@ -62,7 +62,7 @@ status = HRD-high   if HRD ≥ 42
 | lst | int | required | LST component count | ≥ 0 |
 | score | int | required | combined HRD score for classification | ≥ 0 |
 | components | HrdComponents | required | bundle of (Loh, Tai, Lst) for `DetectHRD` | each ≥ 0 |
-| segments | IEnumerable&lt;AlleleSpecificSegment&gt; | required | allele-specific CN segments the components are derived from | non-null; End > Start; CN ≥ 0 |
+| segments | IEnumerable&lt;AlleleSpecificSegment&gt; | required | allele-specific CN segments the components are derived from | non-null; End > Start; CN ≥ 0; alleles in either order; no overlap within a chromosome |
 | genome | ReferenceGenome | GRCh38 | reference assembly supplying the centromere table for TAI/LST | GRCh38 or GRCh37 |
 
 ### 3.2 Output / Return Value
@@ -79,7 +79,7 @@ status = HRD-high   if HRD ≥ 42
 
 ### 3.3 Preconditions and Validation
 
-Any negative component count throws `ArgumentOutOfRangeException` (`CalculateHRDScore`, `DetectHRD`). A negative score throws `ArgumentOutOfRangeException` (`ClassifyHRDStatus`). The cutoff comparison is inclusive at 42. The segment-driven `DetectHRD(segments, tai, lst)` throws `ArgumentNullException` for null segments, `ArgumentException` for a segment with non-positive length or negative copy number (via `DetectLOH`), and `ArgumentOutOfRangeException` for a negative `tai`/`lst`.
+Any negative component count throws `ArgumentOutOfRangeException` (`CalculateHRDScore`, `DetectHRD`). A negative score throws `ArgumentOutOfRangeException` (`ClassifyHRDStatus`). The cutoff comparison is inclusive at 42. The segment-driven `DetectHRD(segments, tai, lst)` throws `ArgumentNullException` for null segments, `ArgumentException` for a segment with non-positive length or negative copy number, or overlapping segments on a chromosome (via `DetectLOH`), and `ArgumentOutOfRangeException` for a negative `tai`/`lst`.
 
 ## 4. Algorithm
 
@@ -93,9 +93,10 @@ For the supplied-counts path:
 
 For the all-derived path `DetectHRD(segments, genome)`:
 
-1. Derive HRD-LOH via `DetectLOH` (Abkevich/scarHRD `calc.hrd`).
-2. Derive HRD-TAI via `CalculateHrdTaiScore`: per autosome, drop < 1 Mb segments, merge same-allele-state runs; count the first segment if imbalanced with end < centromere start (p-telomeric) and the last if imbalanced with start > centromere end (q-telomeric); a single imbalanced segment is whole-chromosome AI (not counted).
-3. Derive HRD-LST via `CalculateHrdLstScore`: per autosome, split into p-arm (start ≤ centromere start) and q-arm (end ≥ centromere end), clamp arm edges to the centromere, merge same-state, iteratively remove < 3 Mb segments (re-merging), then count adjacent pairs both ≥ 10 Mb with a < 3 Mb gap.
+0. Preprocess as scarHRD `preprocess.hrd` (sex chromosomes removed, alleles ordered, equal-state neighbours merged).
+1. Derive HRD-LOH via `DetectLOH` (whole-chromosome exclusion, major capped at 1 and re-merged, > 15 Mb).
+2. Derive HRD-TAI via `CalculateHrdTaiScore`: per autosome, drop < 1 Mb segments, merge same-allele-state runs, take the modal total copy number; count the first segment if imbalanced (relative to it) with end < centromere start (p-telomeric) and the last if imbalanced with start > centromere end (q-telomeric); a single imbalanced segment is whole-chromosome AI (not counted).
+3. Derive HRD-LST via `CalculateHrdLstScore`: per autosome, split into p-arm (start ≤ centromere start) and q-arm (end ≥ centromere end), clamp arm edges to the centromere, merge same-state, iteratively remove < 3 Mb segments (re-merging; the arm edge is not clamped again), then count adjacent pairs both ≥ 10 Mb with a < 3 Mb gap.
 4. Sum and classify as above.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
@@ -103,6 +104,7 @@ For the all-derived path `DetectHRD(segments, genome)`:
 | Constant | Value | Source |
 |----------|-------|--------|
 | HRD-high cutoff | 42 (inclusive) | Telli 2016 [1]; Stewart 2022 [5] |
+| Preprocessing (all three) | drop X / Y / 23 / 24; order alleles major ≥ minor; merge consecutive equal (major, minor) segments across any gap | scarHRD `preprocess.hrd`, `shrink.seg.ai` [7] |
 | TAI minimum segment length | 1 Mb | scarHRD `calc.ai_new` `min.size=1e6` [7] |
 | LST smoothing / adjacency gap | 3 Mb | Popova 2012 [4]; scarHRD `calc.lst` `3e6` [7] |
 | LST large-segment threshold | 10 Mb | Popova 2012 [4]; scarHRD `calc.lst` `10e6` [7] |
@@ -122,19 +124,19 @@ For the all-derived path `DetectHRD(segments, genome)`:
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.HrdLoh.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.HrdLoh.cs)
 
 - `OncologyAnalyzer.CalculateHRDScore(int, int, int)`: returns the unweighted sum.
 - `OncologyAnalyzer.ClassifyHRDStatus(int)`: returns `HrdStatus` against the 42 cutoff.
 - `OncologyAnalyzer.DetectHRD(HrdComponents)`: end-to-end sum + classification from supplied counts.
 - `OncologyAnalyzer.DetectHRD(IEnumerable<AlleleSpecificSegment>, int tai, int lst)`: derives the HRD-LOH count from segments via `DetectLOH` (Abkevich 2012 / scarHRD `calc.hrd`), then sums with caller-supplied TAI/LST and classifies.
 - `OncologyAnalyzer.DetectHRD(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`: derives all three components (LOH, TAI, LST) from segments, sums (`sum_HRD0`), and classifies.
-- `OncologyAnalyzer.CalculateHrdTaiScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`: derives the HRD-TAI count (scarHRD `calc.ai_new`, even-ploidy path).
+- `OncologyAnalyzer.CalculateHrdTaiScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`: derives the HRD-TAI count (scarHRD `calc.ai_new`, ploidy by chromosome).
 - `OncologyAnalyzer.CalculateHrdLstScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`: derives the HRD-LST count (scarHRD `calc.lst`, `chr.arm='no'`).
 
 ### 5.2 Current Behavior
 
-`CalculateHRDScore` / `ClassifyHRDStatus` / `DetectHRD(HrdComponents)` take the three counts as already-computed inputs. `DetectHRD(segments, genome)` derives all three components end-to-end from allele-specific segments using the embedded per-build centromere table; `DetectHRD(segments, tai, lst)` derives only LOH and accepts caller-supplied TAI/LST (for externally computed components). The cutoff is exposed as the public constant `HrdHighScoreThreshold = 42`. TAI/LST derivation reuses the per-chromosome grouping + a same-allele-state merge (equal major AND minor) and the `ReferenceGenome` enum / `TryGetAutosomeNumber` helper shared with the WGD/ploidy code. No substring/pattern search is involved, so the repository suffix tree is not applicable (N/A).
+`CalculateHRDScore` / `ClassifyHRDStatus` / `DetectHRD(HrdComponents)` take the three counts as already-computed inputs. `DetectHRD(segments, genome)` derives all three components end-to-end from allele-specific segments using the embedded per-build centromere table; `DetectHRD(segments, tai, lst)` derives only LOH and accepts caller-supplied TAI/LST (for externally computed components). The cutoff is exposed as the public constant `HrdHighScoreThreshold = 42`. All three derivations share one preprocessing step; TAI/LST derivation reuses the per-chromosome grouping + a same-allele-state merge (equal major AND minor) and the `ReferenceGenome` enum / `TryGetAutosomeNumber` helper shared with the WGD/ploidy code. No substring/pattern search is involved, so the repository suffix tree is not applicable (N/A).
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -142,18 +144,18 @@ For the all-derived path `DetectHRD(segments, genome)`:
 
 - HRD = LOH + TAI + LST as an unweighted sum [1] (scarHRD `scar_score.R`: `sum_HRD0 <- res_lst + res_hrd + res_ai[1]` [7]).
 - HRD-high classification at score ≥ 42, boundary inclusive [1][5].
-- **HRD-LOH derived from allele-specific segments** via `DetectLOH` — LOH regions with minor==0 & major≠0, length > 15 Mb, whole-chromosome-LOH excluded, after same-state merge (Abkevich 2012 [2]; scarHRD `calc.hrd.R` [7]; oncoscanR `score_loh` [6]).
-- **HRD-TAI derived from segments** (`CalculateHrdTaiScore`): the telomeric-downgrade rule of scarHRD `calc.ai_new` [7] — < 1 Mb filter, same-state merge, first-segment-end < centromere start → p-telomeric, last-segment-start > centromere end → q-telomeric, single imbalanced segment → whole-chr (not counted) [3].
+- **HRD-LOH derived from allele-specific segments** via `DetectLOH` — LOH regions with minor==0 & major≠0, length > 15 Mb, sex chromosomes and whole-chromosome-LOH excluded, after same-state merge (Abkevich 2012 [2]; scarHRD `calc.hrd.R` [7]; oncoscanR `score_loh` [6]).
+- **HRD-TAI derived from segments** (`CalculateHrdTaiScore`): the telomeric-downgrade rule of scarHRD `calc.ai_new` [7] — < 1 Mb filter, same-state merge, modal-total-copy-number imbalance call, first-segment-end < centromere start → p-telomeric, last-segment-start > centromere end → q-telomeric, single imbalanced segment → whole-chr (not counted) [3].
 - **HRD-LST derived from segments** (`CalculateHrdLstScore`): the per-arm rule of scarHRD `calc.lst` [7] — p/q-arm split at the centromere with edge clamping, iterative < 3 Mb smoothing, adjacent ≥ 10 Mb pair with < 3 Mb gap counted as a break [4].
 - **Centromere coordinate table** embedded from UCSC cytoBand `acen` (hg38 + hg19) [8], cross-verified vs NCBI GRC modeled centromeres [9], replacing scarHRD's binary `chrominfo` object with citable public coordinates.
 
-**Intentionally simplified:**
+**Reference cross-check (2026-12-23).** scarHRD (commit 874c6ab) sourced in R 4.3: LOH, TAI and LST of `DetectHRD(segments, genome)` equal scarHRD's on 600 random segment tables under GRCh38 and GRCh37 (1200 of 1200 cases), and on the bundled `examples/test2.txt` (25 / 35 / 33 on GRCh38, 25 / 34 / 33 on GRCh37; the one row with `End < Start` removed, which leaves scarHRD's counts unchanged).
 
-- **TAI even-ploidy path only.** Allelic imbalance is assigned by the literal even/diploid rule major ≠ minor (scarHRD `calc.ai_new` `seg[,7]==seg[,8]` path [7]). **Consequence:** on odd-ploidy chromosomes scarHRD applies an additional ploidy-renormalized AI rule using its ASCAT per-sample ploidy and aberrant-cell-fraction columns, which `AlleleSpecificSegment` does not carry; that branch is not reproduced, so TAI may differ from scarHRD on odd-ploidy chromosomes.
+**Difference from scarHRD's plain-table path.** For the modal copy number used by TAI, scarHRD reads column 6: the total copy number on the Sequenza path, but the A-allele copy number on the `seqz=FALSE` table path (the table's `total_cn` column is left one place to the left). This implementation uses the total (major + minor). On `test2.txt` both give 35; on the random tables TAI differed in 902 of 1200 cases.
 
-**Not implemented:**
+**Input handling.** scarHRD accepts a row with `End ≤ Start` and overlapping rows; here both are rejected with `ArgumentException`.
 
-- **scarHRD's ASCAT ploidy/cellularity preprocessing** (per-sample ploidy and aberrant-cell-fraction columns); **users should rely on:** supplying already-segmented allele-specific copy number (major/minor CN) — the contamination filter (`cont`) and ploidy-by-chromosome renormalization are out of scope because the inputs they need are not part of `AlleleSpecificSegment`.
+**Not implemented:** allele-specific segmentation from reads (Sequenza / ASCAT preprocessing) is upstream of this unit; see ONCO-CNA-001 and the ASCAT / ASPCF methods.
 
 ## 6. Edge Cases and Limitations
 
@@ -168,7 +170,7 @@ For the all-derived path `DetectHRD(segments, genome)`:
 
 ### 6.2 Limitations
 
-All three components (LOH, TAI, LST) are derived from segments. TAI uses scarHRD's even-ploidy allelic-imbalance rule and does not reproduce the odd-ploidy ploidy-renormalization branch (which needs ASCAT ploidy/cellularity columns absent from `AlleleSpecificSegment`; see §5.3). TAI and LST are computed on autosomes only (the centromere table is autosome-only, matching scarHRD's exclusion of chr23/24/X/Y). Centromere coordinates are the UCSC cytoBand `acen` band boundaries (band-resolution, the same lineage scarHRD's `chrominfo` derives from); the all-derived path is therefore a faithful reproduction of scarHRD's diploid/even-ploidy behavior rather than a bit-for-bit match of a specific scarHRD release's internal coordinates. The 42 cutoff is the myChoice/Telli-2016 value validated primarily in breast and ovarian carcinoma [1][5]; tissue-specific cutoffs are out of scope.
+All three components (LOH, TAI, LST) are derived from segments. Sex chromosomes are excluded from all three; TAI and LST additionally require an autosome with a centromere-table entry. Segments are assumed not to overlap. Centromere coordinates equal scarHRD's `chrominfo_grch37` / `chrominfo_grch38` (read from `R/sysdata.rda`). The 42 cutoff is the myChoice/Telli-2016 value validated primarily in breast and ovarian carcinoma [1][5]; tissue-specific cutoffs are out of scope.
 
 ## 7. Examples and Related Material
 
