@@ -114,7 +114,18 @@ Columns: col1 A,A,T (A:2,T:1 → singleton, not PI); col2 C,C,C (mono); col3 G,G
 
 ## Assumptions
 
-1. **ASSUMPTION: Per-cluster member alignment = equal-length member sequences (ungapped columns).** panX/Roary align each single-copy core cluster (MAFFT/PRANK) before reading columns. This unit has no in-repo multiple aligner, so parsimony-informative sites are counted directly over the cluster's member sequences when they share a common length (treating them as already aligned, position-by-position) — the same ungapped, position-wise convention CD-HIT global identity uses elsewhere in `PanGenomeAnalyzer`. When member sequences differ in length, no common alignment exists and PIS is defined as 0 (the cluster carries no usable column-wise signal here). This affects only how the alignment is obtained, not the parsimony-informative criterion itself (which is copied verbatim from Zvelebil 2008); the criterion and the single-copy-core selection rule are fully source-backed.
+1. **Former Assumption 1 removed (2026-12-23).** Members are no longer compared as ungapped equal-length rows; they are aligned (panX and Roary align every core cluster). The old claim that the repository has no multiple or affine aligner was wrong.
+2. **Default aligner** is centre-star over `SequenceAligner.GlobalAlignAffine` with BLASTN scores; MAFFT/PRANK can be passed in.
+
+---
+
+## Re-review 2026-12-23 (B18): sources opened and reference values
+
+Sources opened: IQ-TREE 2 `alignment/alignment.cpp` (`computeConst`, `buildStateMap`, `detectSequenceType`); Roary `lib/Bio/Roary/MergeMultifastaAlignments.pm`, `ExtractCoreGenesFromSpreadsheet.pm`; panX `scripts/sf_core_diversity.py` (raw.githubusercontent.com).
+
+- **Site count vs IQ-TREE 2.0.7:** 600 random DNA/protein alignments with gaps, N, X, ambiguity codes, U, lower case: 0 mismatches. Single columns: `AAUU` 1, `TTUU` 0, `aaCC` 1, `AA--` 0, `AANN` 0 (DNA) / 1 (protein), `AARR` 0, `AABB`/`AAXX`/`AA**` 0 (protein).
+- **MAFFT 7:** internal 3-nt deletion family → rows identical to `AlignGeneSequences`, IQ-TREE 2 sites. `AACC/AAC/GGCC/GGCC` → `AAC-`, 2 sites. One deletion plus one insertion at equal length: 26 sites position by position, 0 aligned (MAFFT L-INS-i rows identical).
+- **Simulation (known true alignment), 300 DNA and 150 protein families:** mean |PIS − true| DNA 1.53 (MAFFT 1.30, mean true PIS 41), protein 1.23 (MAFFT 0.69); two-sequence scores equal the Biopython `PairwiseAligner` optimum (120/120).
 
 ---
 
@@ -127,7 +138,7 @@ Columns: col1 A,A,T (A:2,T:1 → singleton, not PI); col2 C,C,C (mono); col3 G,G
 5. **MUST Test:** excludes single-copy core clusters with 0 parsimony-informative sites (fully conserved) — Evidence: panX "extracts all variable positions"; conserved columns carry no signal.
 6. **MUST Test:** ranks retained markers by descending parsimony-informative-site count and caps at `maxMarkers` — Evidence: panX uses the most informative variable positions; informativeness ↔ PIS (Wikipedia/Zvelebil).
 7. **MUST Test:** null/empty inputs (no clusters, no genomes) → empty marker set, no exception — Evidence: corner cases (degenerate input).
-8. **SHOULD Test:** member sequences of unequal length → PIS 0 (no common alignment) → cluster not selected — Evidence: Assumption 1 (alignment precondition).
+8. **SHOULD Test:** member sequences of unequal length are aligned, then counted — Evidence: panX/Roary align each core cluster; MAFFT reference rows.
 9. **COULD Test:** PIS is symmetric to sequence/row order and to relabeling states (A↔C) — Rationale: column-content property, independent of row order.
 
 ---
@@ -144,3 +155,4 @@ Columns: col1 A,A,T (A:2,T:1 → singleton, not PI); col2 C,C,C (mono); col3 G,G
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: B18 re-review: members aligned; IQ-TREE state handling; per-genome gene lookup; core alignment with gaps.

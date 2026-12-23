@@ -1,0 +1,33 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=128.8 afterOpenMb=128.8 peakMb=342.7 samples=10215 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Failed RssAnon_AtMost320MB_For1e6Reads [1 m 43 s]
+  Error Message:
+     n=100000000: the peak of RssAnon (MB)
+Assert.That(peak, Is.LessThanOrEqualTo(LimitMb))
+  Expected: less than or equal to 320.0d
+  But was:  342.70412800000003d
+
+  Stack Trace:
+     at SuffixTree.Esa.Tests.S3.Seeds.SeedMemoryTests.Run(Double reseed)
+   at SuffixTree.Esa.Tests.S3.Seeds.SeedMemoryTests.RssAnon_AtMost320MB_For1e6Reads() in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedMemoryTests.cs:line 21
+
+1)    at SuffixTree.Esa.Tests.S3.Seeds.SeedMemoryTests.Run(Double reseed)
+   at SuffixTree.Esa.Tests.S3.Seeds.SeedMemoryTests.RssAnon_AtMost320MB_For1e6Reads() in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedMemoryTests.cs:line 21
+
+
+  Standard Output Messages:
+ S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=128.8 afterOpenMb=128.8 peakMb=342.7 samples=10215 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+
+
+
+Test Run Failed.
+Total tests: 1
+     Failed: 1
+ Total time: 1.7511 Minutes

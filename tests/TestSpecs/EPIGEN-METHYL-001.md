@@ -237,3 +237,4 @@ Targeted MCP tests: `find_methylation_sites` with `includeReverseStrand`, `methy
 ## 7. Open Questions / Decisions
 
 1. Registry lists the profile method as `CalculateMethylationProfile`; the implemented/established name is `GenerateMethylationProfile` (used by MCP tools and prior tests). Decision: keep `GenerateMethylationProfile` for API stability; documented here and in the Processing Registry note.
+2. Declared-not-implemented items of the review (2026-12): estimating the non-conversion rate from a control region and merging the two strands of a symmetric CpG (optionally CAG/CTG) into one unit are implemented in EPIGEN-BISULF-001 (`EstimateNonConversionRate`, `MergeStrands`; methylpy and Bismark `coverage2cytosine` oracles) and are no longer open here.

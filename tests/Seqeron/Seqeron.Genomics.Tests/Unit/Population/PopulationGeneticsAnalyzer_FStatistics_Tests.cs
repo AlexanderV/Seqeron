@@ -269,20 +269,20 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
     /// <summary>
     /// CalculateFStatistics should return all three components with correct values.
     ///
-    /// Data: [(20,50,25,50,0.4,0.5), (30,50,15,50,0.5,0.3)]
+    /// Data: [(20,50,24,50,0.4,0.5), (30,50,14,50,0.5,0.3)] (heterozygote counts must have the parity of 2n·p)
     ///
-    /// Locus 1: pBar=0.45, hetObs=45, hetExp=49, hetTotal=49.5
-    /// Locus 2: pBar=0.4,  hetObs=45, hetExp=46, hetTotal=48
-    /// hi=90/200=0.45,  hs=95/200=0.475,  ht=97.5/200=0.4875
-    /// Fis = 1 - hi/hs = 1/19,  Fit = 1 - hi/ht = 1/13,  Fst = 1 - hs/ht = 1/39
+    /// Locus 1: pBar=0.45, hetObs=44, hetExp=49, hetTotal=49.5
+    /// Locus 2: pBar=0.4,  hetObs=44, hetExp=46, hetTotal=48
+    /// hi=88/200=0.44,  hs=95/200=0.475,  ht=97.5/200=0.4875
+    /// Fis = 1 - hi/hs = 7/95,  Fit = 1 - hi/ht = 19/195,  Fst = 1 - hs/ht = 1/39
     /// </summary>
     [Test]
     public void CalculateFStatistics_ReturnsAllComponents()
     {
         var data = new List<(int, int, int, int, double, double)>
         {
-            (20, 50, 25, 50, 0.4, 0.5),
-            (30, 50, 15, 50, 0.5, 0.3)
+            (20, 50, 24, 50, 0.4, 0.5),
+            (30, 50, 14, 50, 0.5, 0.3)
         };
 
         var stats = PopulationGeneticsAnalyzer.CalculateFStatistics("Pop1", "Pop2", data);
@@ -291,8 +291,8 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
         {
             Assert.That(stats.Population1, Is.EqualTo("Pop1"));
             Assert.That(stats.Population2, Is.EqualTo("Pop2"));
-            Assert.That(stats.Fis, Is.EqualTo(1.0 / 19.0).Within(1e-10), "Fis = 1/19");
-            Assert.That(stats.Fit, Is.EqualTo(1.0 / 13.0).Within(1e-10), "Fit = 1/13");
+            Assert.That(stats.Fis, Is.EqualTo(7.0 / 95.0).Within(1e-10), "Fis = 7/95");
+            Assert.That(stats.Fit, Is.EqualTo(19.0 / 195.0).Within(1e-10), "Fit = 19/195");
             Assert.That(stats.Fst, Is.EqualTo(1.0 / 39.0).Within(1e-10), "Fst = 1/39");
         });
     }
@@ -345,9 +345,9 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
     {
         var data = new List<(int, int, int, int, double, double)>
         {
-            (20, 50, 25, 50, 0.4, 0.5),
-            (30, 50, 15, 50, 0.5, 0.3),
-            (25, 50, 20, 50, 0.6, 0.4)
+            (20, 50, 24, 50, 0.4, 0.5),
+            (30, 50, 14, 50, 0.5, 0.3),
+            (24, 50, 20, 50, 0.6, 0.4)
         };
 
         var stats = PopulationGeneticsAnalyzer.CalculateFStatistics("Pop1", "Pop2", data);
@@ -373,8 +373,8 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
         var data = new List<(int, int, int, int, double, double)>
         {
             (20, 100, 30, 100, 0.4, 0.6),
-            (35, 100, 25, 100, 0.5, 0.4),
-            (15, 100, 40, 100, 0.3, 0.7)
+            (34, 100, 24, 100, 0.5, 0.4),
+            (14, 100, 40, 100, 0.3, 0.7)
         };
 
         var stats = PopulationGeneticsAnalyzer.CalculateFStatistics("Pop1", "Pop2", data);
@@ -390,15 +390,15 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
     /// <summary>
     /// Hand-calculated F-statistics with exact expected values.
     /// 
-    /// Data: [(20, 100, 30, 100, 0.4, 0.6), (35, 100, 25, 100, 0.5, 0.4), (15, 100, 40, 100, 0.3, 0.7)]
+    /// Data: [(20, 100, 30, 100, 0.4, 0.6), (34, 100, 24, 100, 0.5, 0.4), (14, 100, 40, 100, 0.3, 0.7)]
     /// 
     /// Locus 1: pBar=0.5, hetObs=50, hetExp=96, hetTotal=100
-    /// Locus 2: pBar=0.45, hetObs=60, hetExp=98, hetTotal=99
-    /// Locus 3: pBar=0.5, hetObs=55, hetExp=84, hetTotal=100
+    /// Locus 2: pBar=0.45, hetObs=58, hetExp=98, hetTotal=99
+    /// Locus 3: pBar=0.5, hetObs=54, hetExp=84, hetTotal=100
     /// 
-    /// hi = 165/600 = 0.275,  hs = 278/600 ≈ 0.46333,  ht = 299/600 ≈ 0.49833
-    /// Fis = 1 - hi/hs ≈ 0.40647
-    /// Fit = 1 - hi/ht ≈ 0.44832
+    /// hi = 162/600 = 0.27,  hs = 278/600 ≈ 0.46333,  ht = 299/600 ≈ 0.49833
+    /// Fis = 1 - hi/hs ≈ 0.41727
+    /// Fit = 1 - hi/ht ≈ 0.45819
     /// Fst = 1 - hs/ht ≈ 0.07020
     /// 
     /// Source: Heterozygosity-based definitions from Wikipedia F-statistics §Definitions.
@@ -409,15 +409,15 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
         var data = new List<(int, int, int, int, double, double)>
         {
             (20, 100, 30, 100, 0.4, 0.6),
-            (35, 100, 25, 100, 0.5, 0.4),
-            (15, 100, 40, 100, 0.3, 0.7)
+            (34, 100, 24, 100, 0.5, 0.4),
+            (14, 100, 40, 100, 0.3, 0.7)
         };
 
         var stats = PopulationGeneticsAnalyzer.CalculateFStatistics("Pop1", "Pop2", data);
 
-        // Hand-calculated: hi=165/600, hs=278/600, ht=299/600
-        double expectedFis = 1.0 - (165.0 / 278.0); // 1 - hi/hs
-        double expectedFit = 1.0 - (165.0 / 299.0); // 1 - hi/ht
+        // Hand-calculated: hi=162/600, hs=278/600, ht=299/600
+        double expectedFis = 1.0 - (162.0 / 278.0); // 1 - hi/hs
+        double expectedFit = 1.0 - (162.0 / 299.0); // 1 - hi/ht
         double expectedFst = 1.0 - (278.0 / 299.0); // 1 - hs/ht
 
         Assert.Multiple(() =>
@@ -852,9 +852,28 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
     [TestCase(80, 100, 0.7)]   // at most 2·100·0.3 = 60 heterozygotes
     [TestCase(1, 100, 1.5)]
     [TestCase(0, -1, 0.5)]
+    // Exact genotype-count rule (p = (2·n_hom + H)/2n): was accepted by the unsourced 0.5 + 0.001n allowance.
+    [TestCase(1, 1000, 0.0)]   // monomorphic: no heterozygote possible
+    [TestCase(1, 1000, 1.0)]
+    [TestCase(2, 1000, 0.0004)] // c <= 1 within +-0.0005 of 2n·p
+    [TestCase(61, 100, 0.3)]   // one above 2·100·min(p, 1−p) = 60
+    [TestCase(25, 50, 0.5)]    // c = 50: c − H = 25 is odd (n(AA) = 12.5)
+    [TestCase(0, 3, 0.25)]     // no allele count c/6 within 0.0005 of 0.25
     public void CalculateFStatistics_InvalidInput_Throws(int hetObs, int sampleSize, double frequency)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateFStatistics(
+            "a", "b", new[] { (hetObs, sampleSize, 10, 100, frequency, 0.5) }));
+    }
+
+    [TestCase(0, 1000, 0.0)]
+    [TestCase(0, 1000, 1.0)]
+    [TestCase(1, 1000, 0.0005)]  // c = 1
+    [TestCase(60, 100, 0.3)]     // all 60 copies in heterozygotes
+    [TestCase(1, 3, 0.167)]      // 1/6 rounded to three decimals
+    [TestCase(333, 1000, 0.167)] // c = 333 or 335, odd like H
+    public void CalculateFStatistics_PossibleGenotypeCounts_Accepted(int hetObs, int sampleSize, double frequency)
+    {
+        Assert.DoesNotThrow(() => PopulationGeneticsAnalyzer.CalculateFStatistics(
             "a", "b", new[] { (hetObs, sampleSize, 10, 100, frequency, 0.5) }));
     }
 

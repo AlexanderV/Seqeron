@@ -28,12 +28,12 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `haplotype_blocks` | Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview / PLINK --blocks. |
 | `hardy_weinberg_test` | Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p. |
 | `inbreeding_from_roh` | Estimate the genomic inbreeding coefficient F_ROH as Σ(ROH lengths) / genomeLength. |
-| `integrated_haplotype_score` | Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) by trapezoidal integration of EHH curves over genomic positions. |
+| `integrated_haplotype_score` | Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) (derived over ancestral; selscan / scikit-allel sign) by trapezoidal integration of precomputed EHH curves over genomic positions. Null when an integrated area is zero; invalid curves are an error. |
 | `linkage_disequilibrium` | Pairwise linkage disequilibrium (D, D', r²) between two variants from unphased diploid genotypes (0/1/2). |
 | `minor_allele_frequency` | Compute minor allele frequency (MAF) from a vector of diploid genotypes encoded as 0 (hom-ref), 1 (het), or 2 (hom-alt). |
 | `nucleotide_diversity` | Compute nucleotide diversity π — average pairwise per-site differences across an aligned set of equal-length sequences. |
 | `pairwise_fst` | Compute pairwise Fst for a set of populations; |
 | `runs_of_homozygosity` | Identify runs of homozygosity (ROH) from per-SNP genotype calls (0/1/2) using minimum SNP count, minimum length, and maximum heterozygote… |
-| `scan_selection_signals` | Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. |
+| `scan_selection_signals` | Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. pValue is the two-sided normal tail 2Φ(−|z|) for TajimasD and (standardized) iHS, and null for Fst (a bare Fst has no sourced null distribution). |
 | `tajimas_d` | Compute Tajima's D (Tajima 1989) from average pairwise differences k̂, segregating sites S, and sample size n, with normal and beta P-values (null when S = 0 or n < 4). |
 | `wattersons_theta` | Compute Watterson's θ estimator from segregating site count, sample size, and sequence length. |

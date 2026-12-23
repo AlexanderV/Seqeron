@@ -23,12 +23,13 @@ Where:
 - P = probability of incorrect base call
 
 Special cases:
-- P = 0 returns Q = 40 (maximum practical quality)
+- P = 0 returns Q = 93 (highest Sanger FASTQ score); any larger result is capped at 93
+- Ties round to even
 - P = 1 returns Q = 0
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L214](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L214)
+- Source: [FastqParser.cs#L288](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L288)
 
 ## Input Schema
 

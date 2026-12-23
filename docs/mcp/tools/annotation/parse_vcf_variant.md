@@ -14,16 +14,7 @@ Build a `Variant` record from VCF fields and classify its type.
 
 ## Description
 
-Assembles a variant record from the core VCF columns (CHROM, POS, ID, REF, ALT, QUAL), preserving each
-field verbatim, and assigns a `type` by delegating to `VariantAnnotator.ClassifyVariant`. Classification
-is purely allele-length based:
-
-- 1 bp REF and 1 bp ALT ⇒ `SNV`
-- equal-length REF/ALT longer than 1 bp ⇒ `MNV`
-- 1 bp REF where ALT starts with REF ⇒ `Insertion`
-- 1 bp ALT where REF starts with ALT ⇒ `Deletion`
-- any other length mismatch ⇒ `Indel`
-- empty REF or ALT ⇒ `Complex`
+Build a Variant record from VCF fields and classify its type (one ALT allele per call; symbolic/*/breakend ALT = Complex).
 
 ## Core Documentation Reference
 
