@@ -617,7 +617,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict the protein-level effect of a variant.</summary>
     [McpServerTool(Name = "predict_variant_effect", Title = "Variant — Predict Effect", ReadOnly = true)]
-    [Description("Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/Frameshift/InframeInsertion/InframeDeletion/Unknown).")]
+    [Description("Predict the protein-level effect of a variant in a coding sequence starting at its initiation codon, by Ensembl VEP consequence rules (Synonymous/Missense/Nonsense/StopLoss/StartLost/Frameshift/InframeInsertion/InframeDeletion/Unknown).")]
     public static PredictVariantEffectResult PredictVariantEffect(
         [Description("Variant to evaluate")] VariantDto variant,
         [Description("Coding DNA sequence (CDS)")] string codingSequence,
@@ -718,13 +718,14 @@ public partial class AnnotationTools
 
     /// <summary>Normalize a variant (left-trim prefix, right-trim suffix).</summary>
     [McpServerTool(Name = "normalize_variant", Title = "Variant Annotator — Normalize Variant", ReadOnly = true)]
-    [Description("Normalize a variant by left-trimming common prefixes and right-trimming common suffixes; classifies type.")]
+    [Description("Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.")]
     public static AnnotatorVariantResult NormalizeVariant(
         [Description("Chromosome / contig identifier")] string chromosome,
         [Description("1-based genomic position of the reference allele")] int position,
         [Description("Reference allele")] string reference,
         [Description("Alternate allele")] string alternate,
-        [Description("Optional reference sequence (currently unused by algorithm; reserved for left-alignment)")] string? referenceSequence = null)
+        [Description("Optional forward-strand reference sequence; enables left-alignment (its first base is at sequenceStart)")] string? referenceSequence = null,
+        [Description("1-based genomic position of the first base of referenceSequence")] int sequenceStart = 1)
     {
         if (string.IsNullOrEmpty(chromosome))
             throw new ArgumentException("Chromosome cannot be null or empty", nameof(chromosome));
@@ -733,18 +734,19 @@ public partial class AnnotationTools
         if (string.IsNullOrEmpty(alternate))
             throw new ArgumentException("Alternate allele cannot be null or empty", nameof(alternate));
 
-        var v = VariantAnnotator.NormalizeVariant(chromosome, position, reference, alternate, referenceSequence);
+        var v = VariantAnnotator.NormalizeVariant(chromosome, position, reference, alternate, referenceSequence, sequenceStart);
         return new AnnotatorVariantResult(ToDto(v));
     }
 
     /// <summary>VEP-like annotation of a variant against transcripts.</summary>
     [McpServerTool(Name = "annotate_variant_on_transcripts", Title = "Variant Annotator — Annotate On Transcripts", ReadOnly = true)]
-    [Description("VEP-like annotation: predict consequence, impact, codon/AA change, SIFT/PolyPhen for one variant against transcripts.")]
+    [Description("VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/AA change for one variant against transcripts, both strands. SIFT/PolyPhen/CADD are not computed (null).")]
     public static AnnotateVariantOnTranscriptsResult AnnotateVariantOnTranscripts(
         [Description("Variant to annotate")] AnnotatorVariantDto variant,
         [Description("Transcript models to annotate against")] IReadOnlyList<TranscriptDto> transcripts,
         [Description("Optional reference sequence (used for codon/AA change prediction)")] string? referenceSequence = null,
-        [Description("Optional population frequencies map (e.g., AF, gnomAD_AF)")] Dictionary<string, double>? populationFrequencies = null)
+        [Description("Optional population frequencies map (e.g., AF, gnomAD_AF)")] Dictionary<string, double>? populationFrequencies = null,
+        [Description("1-based genomic position of the first base of referenceSequence")] int sequenceStart = 1)
     {
         ArgumentNullException.ThrowIfNull(variant);
         if (string.IsNullOrEmpty(variant.Chromosome) || string.IsNullOrEmpty(variant.Reference) || string.IsNullOrEmpty(variant.Alternate))
@@ -753,7 +755,7 @@ public partial class AnnotationTools
             throw new ArgumentException("Transcripts cannot be null or empty", nameof(transcripts));
 
         var annotations = VariantAnnotator
-            .AnnotateVariant(FromDto(variant), transcripts.Select(FromDto), referenceSequence, populationFrequencies)
+            .AnnotateVariant(FromDto(variant), transcripts.Select(FromDto), referenceSequence, populationFrequencies, sequenceStart)
             .Select(ToDto)
             .ToList();
         return new AnnotateVariantOnTranscriptsResult(annotations);
@@ -776,14 +778,16 @@ public partial class AnnotationTools
 
     /// <summary>ACMG-like pathogenicity prediction from annotation + evidence.</summary>
     [McpServerTool(Name = "predict_pathogenicity", Title = "Variant Annotator — Predict Pathogenicity", ReadOnly = true)]
-    [Description("ACMG-like pathogenicity prediction combining annotation, frequency, conservation, ClinVar, and functional evidence.")]
+    [Description("ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotation, frequency, GERP++ conservation, ClinVar and functional evidence. ConfidenceScore is the posterior probability of pathogenicity.")]
     public static PredictPathogenicityResult PredictPathogenicity(
         [Description("Variant annotation (one transcript)")] VariantAnnotationDto annotation,
         [Description("Population allele frequency (0..1)")] double? populationFrequency = null,
-        [Description("Conservation score (e.g., PhyloP)")] double? conservationScore = null,
+        [Description("GERP++ rejected-substitution score of the position (conserved > 2)")] double? conservationScore = null,
         [Description("Whether variant is present in ClinVar")] bool inClinvar = false,
         [Description("ClinVar clinical significance string")] string? clinvarSignificance = null,
-        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null)
+        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null,
+        [Description("Whether loss of function is a known disease mechanism for this gene (required for PVS1)")] bool lossOfFunctionIsKnownMechanism = false,
+        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null)
     {
         ArgumentNullException.ThrowIfNull(annotation);
 
@@ -793,7 +797,9 @@ public partial class AnnotationTools
             conservationScore,
             inClinvar,
             clinvarSignificance,
-            functionalEvidence);
+            functionalEvidence,
+            lossOfFunctionIsKnownMechanism,
+            maxCredibleAlleleFrequency);
 
         return new PredictPathogenicityResult(new PathogenicityPredictionDto(
             pred.Classification.ToString(),
@@ -803,20 +809,30 @@ public partial class AnnotationTools
             pred.IsActionable));
     }
 
-    /// <summary>PhyloP/PhastCons/GERP-like conservation scores per position.</summary>
+    /// <summary>phyloP, phastCons and GERP conservation scores per position under a neutral model.</summary>
     [McpServerTool(Name = "calculate_conservation", Title = "Variant Annotator — Calculate Conservation", ReadOnly = true)]
-    [Description("Compute PhyloP-, PhastCons-, GERP-like conservation scores from per-position multi-species alleles.")]
+    [Description("Compute phyloP (LRT, -log10 p, negative = accelerated), phastCons (posterior probability) and GERP (rejected substitutions) scores from aligned columns under an HKY85 neutral model. neutralTree is required.")]
     public static CalculateConservationResult CalculateConservation(
-        [Description("Aligned positions with concatenated species alleles (one nucleotide per species).")]
-        IReadOnlyList<ConservationPositionInputDto> positions)
+        [Description("Aligned positions with concatenated species alleles (one character per species, in the order of 'species' or of the tree's leaves; gap/N = missing).")]
+        IReadOnlyList<ConservationPositionInputDto> positions,
+        [Description("Required. Neutral phylogenetic tree in Newick format with branch lengths in substitutions per site.")] string? neutralTree = null,
+        [Description("Species (tree leaf names) in the order of the alleles; defaults to the tree's leaf order")] IReadOnlyList<string>? species = null,
+        [Description("Equilibrium frequencies of A, C, G, T (default 0.25 each)")] IReadOnlyList<double>? baseFrequencies = null,
+        [Description("HKY85 transition/transversion rate ratio kappa (1 = no bias)")] double kappa = 1,
+        [Description("phastCons expected conserved-element length")] double expectedLength = 45,
+        [Description("phastCons expected conserved fraction")] double targetCoverage = 0.3,
+        [Description("phastCons conserved-state tree scale rho")] double rho = 0.3)
     {
         if (positions is null || positions.Count == 0)
             throw new ArgumentException("Positions cannot be null or empty", nameof(positions));
+        if (string.IsNullOrWhiteSpace(neutralTree))
+            throw new ArgumentException("A neutral tree (Newick with branch lengths) is required to score conservation", nameof(neutralTree));
 
+        var model = VariantAnnotator.NeutralModel.Hky85(neutralTree, baseFrequencies ?? [0.25, 0.25, 0.25, 0.25], kappa);
         var input = positions.Select(p =>
             (p.Chromosome, p.Position, (IReadOnlyList<char>)(p.SpeciesAlleles ?? string.Empty).ToCharArray()));
 
-        var scores = VariantAnnotator.CalculateConservation(input)
+        var scores = VariantAnnotator.CalculateConservation(input, model, species, expectedLength, targetCoverage, rho)
             .Select(s => new ConservationScoreDto(
                 s.Chromosome, s.Position, s.PhyloP, s.PhastCons, s.Gerp, s.ConservedSpeciesCount))
             .ToList();
@@ -825,11 +841,12 @@ public partial class AnnotationTools
 
     /// <summary>Identify conserved elements from per-position scores.</summary>
     [McpServerTool(Name = "find_conserved_elements", Title = "Variant Annotator — Find Conserved Elements", ReadOnly = true)]
-    [Description("Identify conserved genomic elements from per-position conservation scores (runs above threshold).")]
+    [Description("Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart.")]
     public static FindConservedElementsResult FindConservedElements(
         [Description("Per-position conservation scores (PhastCons used for thresholding)")] IReadOnlyList<ConservationScoreDto> scores,
         [Description("PhastCons threshold for a conserved position")] double threshold = 0.8,
-        [Description("Minimum element length (positions)")] int minLength = 20)
+        [Description("Minimum element length (positions)")] int minLength = 20,
+        [Description("Maximum distance between joined positions")] int maxGap = 10)
     {
         if (scores is null || scores.Count == 0)
             throw new ArgumentException("Scores cannot be null or empty", nameof(scores));
@@ -837,7 +854,7 @@ public partial class AnnotationTools
         var input = scores.Select(s => new VariantAnnotator.ConservationScore(
             s.Chromosome, s.Position, s.PhyloP, s.PhastCons, s.Gerp, s.ConservedSpeciesCount));
 
-        var elements = VariantAnnotator.FindConservedElements(input, threshold, minLength)
+        var elements = VariantAnnotator.FindConservedElements(input, threshold, minLength, maxGap)
             .Select(e => new ConservedElementDto(e.Chromosome, e.Start, e.End, e.Score))
             .ToList();
         return new FindConservedElementsResult(elements);
@@ -865,7 +882,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict TF binding score changes induced by a SNV.</summary>
     [McpServerTool(Name = "predict_tf_binding_change", Title = "Variant Annotator — Predict TF Binding Change", ReadOnly = true)]
-    [Description("Predict transcription-factor binding score changes induced by a SNV against IUPAC motifs.")]
+    [Description("Compare IUPAC motif matches (both strands) between the reference and alternate allele of a SNV; reports motifs whose best match fraction changes and reaches the threshold.")]
     public static PredictTfBindingChangeResult PredictTfBindingChange(
         [Description("Variant (must be type SNV)")] AnnotatorVariantDto variant,
         [Description("Transcription factor motifs (IUPAC, with score thresholds)")] IReadOnlyList<TfMotifInputDto> motifs,
@@ -889,7 +906,7 @@ public partial class AnnotationTools
 
     /// <summary>Build a Variant record from VCF fields.</summary>
     [McpServerTool(Name = "parse_vcf_variant", Title = "Variant Annotator — Parse VCF Variant", ReadOnly = true)]
-    [Description("Build a Variant record from VCF fields and classify its type.")]
+    [Description("Build a Variant record from VCF fields and classify its type (one ALT allele per call; symbolic/*/breakend ALT = Complex).")]
     public static AnnotatorVariantResult ParseVcfVariant(
         [Description("Chromosome / contig (CHROM)")] string chromosome,
         [Description("1-based position (POS)")] int position,
@@ -911,7 +928,7 @@ public partial class AnnotationTools
 
     /// <summary>Format an annotation as a VCF INFO field string.</summary>
     [McpServerTool(Name = "format_vcf_info", Title = "Variant Annotator — Format VCF INFO", ReadOnly = true)]
-    [Description("Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN).")]
+    [Description("Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN), values percent-encoded per VCF 4.3.")]
     public static FormatVcfInfoResult FormatVcfInfo(
         [Description("Variant annotation to serialise")] VariantAnnotationDto annotation)
     {
