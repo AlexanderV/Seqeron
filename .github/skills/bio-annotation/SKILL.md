@@ -81,7 +81,7 @@ says otherwise (`call_variants` `position` is 0-based; `predict_variant_effect` 
 1. **[MCP]** `call_variants`(reference, query) → `variants[{position(0-based),referenceAllele,alternateAllele,type,queryPosition}]`. (Pre-aligned inputs: `call_variants_from_alignment`.)
 2. **[MCP]** `annotate_variants`(reference, query, isCodingSequence=true) → per-variant `{variant, effect, mutationType}` in one shot.
 3. **[MCP]** `classify_variant`(reference, alternate) → SNV/Insertion/Deletion/MNV/Indel/Complex; `predict_variant_effect`(cds, variantPosition, alternate) → protein consequence.
-4. **[MCP]** `variant_statistics`(reference, query) → totals + Ti/Tv + density; `variants_to_vcf`(variants) → VCF v4.2 lines.
+4. **[MCP]** `variant_statistics`(reference, query) → totals + Ti/Tv + density; `variants_to_vcf`(variants, referenceSequence — required for indels) → VCF v4.2 lines.
 - **[C# API]** `VariantCaller.CallVariants` → `VariantCaller.AnnotateVariants` → `VariantAnnotator.ClassifyVariant` / `VariantCaller.PredictEffect` → `VariantCaller.CalculateStatistics` / `VariantCaller.ToVcfLines`.
 - **Pathogenicity (decision-relevant):** `predict_pathogenicity`/`VariantAnnotator.PredictPathogenicity` (ACMG-like) — surface the alpha / not-for-clinical caveat and independently validate.
 - **Cross-check:** `find_snps`+`find_indels` should reconcile with `call_variants`; `classify_mutation`/`VariantCaller.ClassifyMutation` (Ti/Tv/other) should match the type in `variant_statistics`.

@@ -774,7 +774,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.DetectRearrangements",
     "docPath": "docs/mcp/tools/analysis/detect_rearrangements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L582"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L777"
   },
   {
     "tool": "dinucleotide_frequencies",
@@ -4240,13 +4240,6 @@
     "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
     "docPath": "docs/mcp/tools/population/estimate_ancestry.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
-  },
-  {
-    "tool": "estimate_ancestry_unsupervised",
-    "server": "Population",
-    "methodId": "PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised",
-    "docPath": "docs/mcp/tools/population/estimate_ancestry_unsupervised.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.Ancestry.cs"
   },
   {
     "tool": "f_statistics",

@@ -129,9 +129,9 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 ## Envelope — STOP rule (guarded unit in scope)
 
 - **CHROM-CENT-001** (`AssignSuprachromosomalFamily`, output `Sf1OrSf2Dimeric`) is **Permissive-only**
-  (blocked in Strict & Moderate; default is Moderate). Resolving SF1 vs SF2 needs an SF-resolved
-  consensus-monomer reference the library does not ship. If a task asks to *assign suprachromosomal
-  family / distinguish SF1 vs SF2*, **STOP** and report the envelope — do not force a result. The
+  (blocked in Strict & Moderate; default is Moderate). It is reached only with a caller-supplied reference
+  whose monomers carry no `Family` (e.g. the Dfam set). Without a reference the bundled family-resolved
+  monomers separate SF1-SF5; SF6 and older layers are reported together (`Sf6OrOlder`). The
   general centromere tools above (`analyze_centromere`, etc.) are **not** guarded.
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)
