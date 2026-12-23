@@ -156,7 +156,7 @@ public sealed partial class PrositeProfile
         var residues = new int[sequence.Length];
         for (int i = 0; i < residues.Length; i++)
         {
-            int index = Alphabet.IndexOf(char.ToUpperInvariant(sequence[i]));
+            int index = Alphabet.IndexOf(SequenceCase.ToUpperAscii(sequence[i]));
             residues[i] = index < 0 ? Alphabet.Length : index;
         }
 
@@ -352,7 +352,7 @@ public sealed partial class PrositeProfile
             target = source - Source.Match;
             if (source == Source.Insert)
             {
-                symbols.Add(char.ToLowerInvariant(sequence[--j]));
+                symbols.Add(SequenceCase.ToLowerAscii(sequence[--j]));
                 Bar(j, _columns[c].InsertIsProtected, ref barsResidues);
                 continue;
             }
@@ -361,7 +361,7 @@ public sealed partial class PrositeProfile
             c = trace.PreviousColumn(c, isMatch ? trace.MatchWraps[j] : trace.DeletionWraps[j]);
             if (isMatch)
             {
-                symbols.Add(char.ToUpperInvariant(sequence[--j]));
+                symbols.Add(SequenceCase.ToUpperAscii(sequence[--j]));
                 Bar(j, _columns[c].NextMatchIsProtected, ref barsResidues);
             }
             else

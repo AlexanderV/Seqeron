@@ -1,3 +1,4 @@
+using System.Globalization;
 using NUnit.Framework;
 using Seqeron.Genomics.Tests.Helpers;
 using Seqeron.Mcp.Analysis.Tools;
@@ -125,6 +126,41 @@ public class ScanPrositeDatabaseTests
         });
     }
 
+    // ps_scan.pl 1.91 with pfscan 2.3 on artificial profiles (prosite_profile_ps_scan_oracle.py); --nopp = postProcessProfiles: false.
+    [TestCase("", 0, true, 134)]
+    [TestCase("--nopp", 0, false, 131)]
+    [TestCase("-l -1", -1, true, 173)]
+    [TestCase("-l -1 --nopp", -1, false, 191)]
+    public void ScanPrositeDatabase_PostProcessing_EqualsPsScan(string psScanOptions, int profileLevel, bool postProcess, int hitCount)
+    {
+        string[] expected = OracleData.ReadLines("prosite_profile_synthetic_ps_scan_oracle.tsv")
+            .Where(line => line.StartsWith(psScanOptions + "\t", StringComparison.Ordinal)).ToArray();
+        string database = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(database, OracleData.ReadAllText("prosite_profile_synthetic.dat"));
+            var actual = new List<string>();
+            foreach (string record in OracleData.ReadAllText("prosite_profile_sequences.fa").Split('>', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] lines = record.Split('\n');
+                var result = AnalysisTools.ScanPrositeDatabase(
+                    string.Concat(lines.Skip(1)), database, profileLevel: profileLevel, postProcessProfiles: postProcess);
+                actual.AddRange(result.ProfileHits.Select(h => string.Create(CultureInfo.InvariantCulture,
+                    $"{psScanOptions}\t{lines[0].Split(' ')[0]}\t{h.Accession}\t{h.Start + 1}\t{h.End + 1}\t{h.NormalizedScore:F3}\t{h.Level}\t{h.LevelTag}")));
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(expected, Has.Length.EqualTo(hitCount));
+                Assert.That(actual, Is.EquivalentTo(expected));
+            });
+        }
+        finally
+        {
+            File.Delete(database);
+        }
+    }
+
     [Test]
     public void ScanPrositeDatabase_MatchingOptions_EqualPsScan()
     {
@@ -142,6 +178,74 @@ public class ScanPrositeDatabaseTests
                 Is.EqualTo("SYN00002:8-10 SYN00002:11-12"));
             Assert.That(Format(AnalysisTools.ScanPrositeDatabase(withUnknown, _database, accessions: ["SYN00002"], maxUnknownResidues: 1)),
                 Is.EqualTo("SYN00002:8-10 SYN00002:11-13"));
+        });
+    }
+
+    private static string WriteTemp(string resource)
+    {
+        string path = Path.GetTempFileName();
+        File.WriteAllText(path, OracleData.ReadAllText(resource));
+        return path;
+    }
+
+    // ps_scan.pl 1.93 with pfscan 2.3 on synthetic data (tools/review/oracles/B14/prosite_postprocessing_options_oracle.py).
+    [TestCase("-r -b", 0, false, null, false)]
+    [TestCase("-r -b -l 1", 1, false, null, false)]
+    [TestCase("-r -b -s", 0, true, null, false)]
+    [TestCase("-m -a", 0, false, null, true)]
+    [TestCase("-m -f SYN00051", 0, false, "SYN00051", false)]
+    [TestCase("-m -f SYN00052 -l -1", -1, false, "SYN00052", false)]
+    public void ScanPrositeDatabase_EvaluatorFollowAndRepeatOptions_EqualPsScan(
+        string psScanOptions, int level, bool skipFrequent, string? follow, bool repeatRulesForAll)
+    {
+        string[] expected = OracleData.ReadLines("prosite_options_ps_scan_oracle.tsv")
+            .Where(line => line.StartsWith(psScanOptions + "\t", StringComparison.Ordinal)).ToArray();
+        bool evaluate = psScanOptions.Contains("-b");
+        string database = WriteTemp("prosite_options_synthetic.dat");
+        string evaluator = WriteTemp("prosite_options_evaluator.dat");
+        try
+        {
+            var actual = new List<string>();
+            foreach (string record in OracleData.ReadAllText("prosite_options_sequences.fa").Split('>', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] lines = record.Split('\n');
+                var result = AnalysisTools.ScanPrositeDatabase(
+                    string.Concat(lines.Skip(1)).Trim(), database, skipFrequent, scanProfiles: !evaluate, profileLevel: level,
+                    evaluatorPath: evaluate ? evaluator : null, postProcessingAccessions: follow is null ? null : [follow],
+                    repeatRulesForAllProfiles: repeatRulesForAll);
+                string name = lines[0].Trim();
+                if (evaluate)
+                {
+                    actual.AddRange(result.Hits.Select(h =>
+                        $"{psScanOptions}\t{name}\t{h.Accession}\t{h.Start + 1}\t{h.End + 1}\t\t{h.LevelTag}\t"));
+                }
+                else
+                {
+                    actual.AddRange(result.ProfileHits.Select(h => string.Create(CultureInfo.InvariantCulture,
+                        $"{psScanOptions}\t{name}\t{h.Accession}\t{h.Start + 1}\t{h.End + 1}\t{h.Level}\t{h.LevelTag}\t{h.NormalizedScore:F3}")));
+                }
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(expected, Is.Not.Empty);
+                Assert.That(actual, Is.EquivalentTo(expected));
+            });
+        }
+        finally
+        {
+            File.Delete(database);
+            File.Delete(evaluator);
+        }
+    }
+
+    [Test]
+    public void ScanPrositeDatabase_InvalidOptionValues_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("RGD", _database, evaluatorPath: _database + ".missing"));
+            Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("RGD", _database, postProcessingAccessions: ["PS99999"]));
         });
     }
 }

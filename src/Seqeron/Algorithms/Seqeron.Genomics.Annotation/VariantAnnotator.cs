@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Analysis;
 using Seqeron.Genomics.Core;
 using System.Text;
 using System.Globalization;
@@ -1117,19 +1118,24 @@ public static partial class VariantAnnotator
     }
 
     /// <summary>
-    /// Compares how well each IUPAC consensus motif matches the reference and the alternate allele of a SNV.
-    /// The score of an allele is the best fraction of motif positions matched over all windows of either
-    /// strand that cover the variant; a motif is reported when the two scores differ and the higher one reaches
-    /// its threshold (the allele creates or destroys a site).
+    /// Compares the best position-weight-matrix site of each transcription factor on the reference and the
+    /// alternate allele of a SNV. The score of an allele is the highest log-odds score (bits) over all windows of
+    /// either strand that cover the variant, scored by <see cref="MotifFinder.CalculatePwmScores(string, PositionWeightMatrix)"/>
+    /// (Biopython <c>pssm.calculate</c>); this is motifbreakR's <c>method="log"</c> (Coetzee et al. 2015,
+    /// Bioinformatics 31:3847), whose matrix is
+    /// <c>MotifFinder.CreatePwm(sites, pseudocounts: background, background)</c>. A motif is reported when the
+    /// two scores differ and the higher one is at least its threshold (the allele creates, destroys or changes a
+    /// site). Windows with a non-ACGT base are not scored; a motif with no scorable window is not reported.
     /// </summary>
     /// <param name="variant">SNV; other types yield nothing.</param>
-    /// <param name="motifs">Motif name, IUPAC consensus and minimum match fraction of a site.</param>
-    /// <param name="referenceContext">Reference sequence around the variant.</param>
+    /// <param name="motifs">Factor name, log-odds PWM (plus-strand orientation) and minimum score of a site.</param>
+    /// <param name="referenceContext">Reference sequence around the variant; it should extend at least
+    /// motif length − 1 bases on both sides.</param>
     /// <param name="contextOffset">0-based index of the variant in <paramref name="referenceContext"/>.</param>
-    /// <returns>Scores and <c>ScoreDifference = RefScore − AltScore</c>.</returns>
+    /// <returns>Scores in bits and <c>ScoreDifference = RefScore − AltScore</c>.</returns>
     public static IEnumerable<(string TfName, double RefScore, double AltScore, double ScoreDifference)> PredictTfBindingChange(
         Variant variant,
-        IEnumerable<(string TfName, string Motif, double Threshold)> motifs,
+        IEnumerable<(string TfName, PositionWeightMatrix Pwm, double Threshold)> motifs,
         string referenceContext,
         int contextOffset = 20)
     {
@@ -1154,46 +1160,38 @@ public static partial class VariantAnnotator
     }
 
     private static IEnumerable<(string TfName, double RefScore, double AltScore, double ScoreDifference)> CompareSites(
-        IEnumerable<(string TfName, string Motif, double Threshold)> motifs,
+        IEnumerable<(string TfName, PositionWeightMatrix Pwm, double Threshold)> motifs,
         string reference,
         string alternate,
         int offset) =>
         motifs.Select(m =>
             {
-                if (string.IsNullOrEmpty(m.Motif))
-                    throw new ArgumentException("Motifs cannot be empty.");
+                if (m.Pwm is null || m.Pwm.Length == 0)
+                    throw new ArgumentException("Motifs need a non-empty position weight matrix.");
 
-                string consensus = m.Motif.ToUpperInvariant();
-                double refScore = BestSiteScore(reference, consensus, offset);
-                double altScore = BestSiteScore(alternate, consensus, offset);
-                return (m.TfName, RefScore: refScore, AltScore: altScore, m.Threshold);
+                return (m.TfName, Ref: BestSiteScore(reference, m.Pwm, offset),
+                    Alt: BestSiteScore(alternate, m.Pwm, offset), m.Threshold);
             })
-            .Where(m => m.RefScore != m.AltScore && Math.Max(m.RefScore, m.AltScore) >= m.Threshold)
-            .Select(m => (m.TfName, m.RefScore, m.AltScore, m.RefScore - m.AltScore));
+            .Where(m => m.Ref is { } r && m.Alt is { } a && Math.Abs(r - a) > EqualScoreTolerance && Math.Max(r, a) >= m.Threshold)
+            .Select(m => (m.TfName, m.Ref!.Value, m.Alt!.Value, m.Ref.Value - m.Alt.Value));
 
-    private static double BestSiteScore(string sequence, string motif, int offset)
+    // Sums of the same log-odds terms in another order differ by rounding only; such alleles score equally.
+    private const double EqualScoreTolerance = 1e-9;
+
+    // Best score over the windows of both strands that contain position offset; null when none can be scored.
+    private static double? BestSiteScore(string sequence, PositionWeightMatrix pwm, int offset)
     {
-        double best = 0;
-        int last = Math.Min(offset, sequence.Length - motif.Length);
-        for (int start = Math.Max(0, offset - motif.Length + 1); start <= last; start++)
-        {
-            string window = sequence.Substring(start, motif.Length);
-            best = Math.Max(best, Math.Max(MatchFraction(window, motif), MatchFraction(ReverseComplement(window), motif)));
-        }
+        int from = Math.Max(0, offset - pwm.Length + 1);
+        int to = Math.Min(sequence.Length, offset + pwm.Length);
+        if (to - from < pwm.Length)
+            return null;
 
-        return best;
-    }
-
-    private static double MatchFraction(string window, string motif)
-    {
-        int matches = 0;
-        for (int i = 0; i < motif.Length; i++)
-        {
-            if (IupacHelper.MatchesIupac(window[i], motif[i]))
-                matches++;
-        }
-
-        return matches / (double)motif.Length;
+        string segment = sequence[from..to];
+        var scores = MotifFinder.CalculatePwmScores(segment, pwm)
+            .Concat(MotifFinder.CalculatePwmScores(ReverseComplement(segment), pwm))
+            .Where(score => !double.IsNaN(score))
+            .ToList();
+        return scores.Count == 0 ? null : scores.Max();
     }
 
     #endregion

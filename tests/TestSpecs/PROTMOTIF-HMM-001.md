@@ -69,7 +69,9 @@ ScoreDomainHmm, FindDomainHitsByHmm, ScoreDomainHmmEValue, FindDomainEnvelopes(�
 | R6 | Parser rejects what `hmmsearch` rejects | "bad file format": one GA number, missing / GLOBAL STATS line, LENG mismatch, no NAME, unknown revision | `Parse_FormatViolation_ThrowsFormatException` |
 | R7 | Revision 3/a, multi-profile file, missing COMPO | `hmmconvert --outfmt 3/a`, `hmmstat`, `p7_hmm_SetComposition` | `Parse_Format3a_*`, `ParseAll_*`, `Parse_WithoutCompoLine_*` |
 | R8 | O = K, U = C | `hmmsearch` scores O×50 as K×50 (−3.6 bits, PF00595) | `PyrrolysineAndSelenocysteine_ScoreAsLysineAndCysteine` |
+| R9 | Filter cascade in single precision | HMMER 3.4 `p7_MSVFilter`, `p7_bg_FilterScore`, `p7_ViterbiFilter`, `p7_ForwardParser`: 537 pairs, equal floats; P-values within 1e-13 of their value | `FilterScores_EqualHmmerToTheLastBit`, `FilterPValues_EqualHmmer` |
+| R10 | Threshold next to a P-value | `hmmsearch` passes at P and rejects below it (1,422 checks with the binary) | `Thresholds_NextToThePValue_DecideAsHmmsearch` |
 
-Oracles: `tools/review/oracles/B14/hmmer_bundled_domains_oracle.py`, `hmmer_glocal_oracle.c` (HMMER 3.4).
+Oracles: `tools/review/oracles/B14/hmmer_bundled_domains_oracle.py`, `hmmer_glocal_oracle.c`, `hmmer_filter_thresholds_oracle.py` with `hmmer_filter_scores_oracle.c` (HMMER 3.4).
 Expected values replaced because they locked defects: glocal SH3 Forward 41.78686 nats (scored against `COMPO`; HMMER: 34.46626),
 whole-sequence spans of `FindDomainsByHmm`, one-number GA and partial STATS accepted by the parser.
