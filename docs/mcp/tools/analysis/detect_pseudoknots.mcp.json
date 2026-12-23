@@ -48,6 +48,7 @@
     "required": ["items"]
   },
   "errors": [
+    {"code": 1001, "message": "Base pairs cannot contain a null element", "condition": "a basePairs element is null"},
     {"code": 1001, "message": "Unknown base pair type: {type}", "condition": "a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical"}
   ],
   "examples": [
