@@ -84,6 +84,8 @@
 | M8 | CalculateLOHFraction partial | chr1: (0–20M minor0)+(20M–60M minor1) | 20M/60M = 0.3333333333 | INV-2, LOH length/total |
 | M9 | CalculateLOHFraction none | chr2: single het 0–50M | 0.0 | INV-2 |
 | M10 | CalculateLOHFraction full | chr3: single LOH 0–40M minor0 | 1.0 | INV-2 |
+| M11 | CalculateLOHFraction with homozygous deletion | (1,0) 30M, (0,0) 10M, (1,1) 50M, (4,0) 10M | 0.5 (0.4 with `includeHomozygousDeletions: false`) | ASCAT `ascat.metrics`, facets-suite `calculate_loh` |
+| M12 | Overlapping segments rejected | conflicting, duplicated or nested segments on a chromosome | ArgumentException | segmentation is a partition; repaired INV-6 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -140,7 +142,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `OncologyAnalyzer_DetectLOH_Tests.cs` | canonical (all cases) | 18 |
+| `OncologyAnalyzer_DetectLOH_Tests.cs` | canonical (all cases) | 24 |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -193,11 +195,11 @@
 
 ## 6. Assumption Register
 
-**Total assumptions:** 2
+**Total assumptions:** 1 open (input shape)
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | LOH fraction = length-weighted fraction of a chromosome under LOH (Registry invariant; aggregation is a definitional choice, segment criterion is source-backed) | M8–M10, S5, INV-2 |
+| 1 | (resolved 2026-12) LOH fraction = covered-length fraction with minor == 0, sourced from ASCAT and facets-suite | M8–M11, S5, INV-2 |
 | 2 | Input is allele-specific copy-number segments (scarHRD `seg` shape), not raw VCF text | All |
 
 ---

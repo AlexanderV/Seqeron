@@ -3805,7 +3805,8 @@ public class OncologyProperties
             }
 
             total += s.End - s.Start;
-            if (OracleIsLoh(OracleOrderAlleles(s)))
+            // Fraction-LOH numerator (ASCAT ascat.metrics / facets-suite calculate_loh): minor == 0, 0|0 included.
+            if (OracleOrderAlleles(s).MinorCopyNumber == 0)
             {
                 loh += s.End - s.Start;
             }

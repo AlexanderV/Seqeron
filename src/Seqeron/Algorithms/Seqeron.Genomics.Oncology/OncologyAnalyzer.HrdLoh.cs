@@ -144,7 +144,8 @@ public static partial class OncologyAnalyzer
     /// <param name="lst">Caller-supplied large-scale-state-transition count (Popova et al. 2012); must be ≥ 0.</param>
     /// <returns>The components (LOH derived, TAI/LST as supplied), the combined HRD score, and the HRD status.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tai"/> or <paramref name="lst"/> is negative.</exception>
     public static HrdResult DetectHRD(IEnumerable<AlleleSpecificSegment> segments, int tai, int lst)
     {
@@ -234,7 +235,8 @@ public static partial class OncologyAnalyzer
     /// <param name="segments">Allele-specific copy-number segments. Must not be null.</param>
     /// <returns>The qualifying LOH regions and the HRD-LOH score.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     public static LohResult DetectLOH(IEnumerable<AlleleSpecificSegment> segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
@@ -275,24 +277,52 @@ public static partial class OncologyAnalyzer
     /// <param name="segments">Allele-specific copy-number segments. Must not be null.</param>
     /// <returns>The HRD-LOH score (≥ 0).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     public static int CalculateHrdLohScore(IEnumerable<AlleleSpecificSegment> segments)
         => DetectLOH(segments).Score;
 
     /// <summary>
     /// Computes the length-weighted fraction of a single chromosome that lies under loss of heterozygosity:
-    /// (total length of LOH segments on the chromosome) ÷ (total covered length on the chromosome). The
-    /// result is in [0, 1] (Registry invariant). A segment is LOH per the Abkevich/scarHRD rule
-    /// (minor == 0 &amp; major != 0). Unlike the HRD-LOH score, this fraction applies no 15 Mb size filter and
-    /// no whole-chromosome exclusion — it is a raw per-chromosome LOH burden. If the chromosome has no
-    /// covered length (absent from <paramref name="segments"/>), the fraction is 0.
+    /// Σ length(segments with minor == 0) ÷ Σ length(all segments of the chromosome), in [0, 1]. The
+    /// denominator is the <b>covered</b> (segmented) length, not the reference chromosome length. No 15 Mb size
+    /// filter and no whole-chromosome exclusion apply. If the chromosome has no covered length (absent from
+    /// <paramref name="segments"/>), the fraction is 0.
+    /// <para>
+    /// LOH here is the fraction-LOH definition of the allele-specific copy-number tools — the minor allele copy
+    /// number is 0, <b>including homozygous deletions</b> (0|0): ASCAT <c>ascat.metrics</c>
+    /// (<c>sum(size[nMinor==0])/sum(size)</c>, see also <see cref="ComputeAscatGenomeMetrics"/> for that
+    /// genome-wide autosomal value) and facets-suite <c>calculate_loh</c> (per chromosome
+    /// <c>sum(length[lcn==0])/sum(length[!is.na(lcn)])</c>). This differs from the HRD-LOH <i>count</i>
+    /// (<see cref="DetectLOH(IEnumerable{AlleleSpecificSegment})"/>), where scarHRD skips homozygous deletions;
+    /// use the overload with <c>includeHomozygousDeletions: false</c> for the fraction under that rule.
+    /// </para>
     /// </summary>
-    /// <param name="segments">Allele-specific copy-number segments. Must not be null.</param>
-    /// <param name="chromosome">The chromosome identifier to score. Must not be null.</param>
+    /// <param name="segments">Allele-specific copy-number segments; segments of a chromosome must not overlap.
+    /// Must not be null.</param>
+    /// <param name="chromosome">The chromosome identifier to score (ordinal match). Must not be null.</param>
     /// <returns>The LOH fraction of the chromosome in [0, 1].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> or <paramref name="chromosome"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     public static double CalculateLOHFraction(IEnumerable<AlleleSpecificSegment> segments, string chromosome)
+        => CalculateLOHFraction(segments, chromosome, includeHomozygousDeletions: true);
+
+    /// <summary>
+    /// <see cref="CalculateLOHFraction(IEnumerable{AlleleSpecificSegment}, string)"/> with an explicit treatment
+    /// of homozygous deletions in the numerator (they stay in the denominator either way).
+    /// </summary>
+    /// <param name="segments">Allele-specific copy-number segments; segments of a chromosome must not overlap.
+    /// Must not be null.</param>
+    /// <param name="chromosome">The chromosome identifier to score (ordinal match). Must not be null.</param>
+    /// <param name="includeHomozygousDeletions"><c>true</c>: LOH = minor == 0 (ASCAT / facets-suite);
+    /// <c>false</c>: LOH = minor == 0 and major != 0 (scarHRD segment criterion).</param>
+    /// <returns>The LOH fraction of the chromosome in [0, 1].</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> or <paramref name="chromosome"/> is null.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
+    public static double CalculateLOHFraction(
+        IEnumerable<AlleleSpecificSegment> segments, string chromosome, bool includeHomozygousDeletions)
     {
         ArgumentNullException.ThrowIfNull(segments);
         ArgumentNullException.ThrowIfNull(chromosome);
@@ -300,31 +330,31 @@ public static partial class OncologyAnalyzer
         long totalLength = 0;
         long lohLength = 0;
 
-        foreach (var input in segments)
+        foreach (var group in GroupValidatedByChromosome(segments))
         {
-            var segment = ValidateSegment(input);
-            if (!string.Equals(segment.Chromosome, chromosome, StringComparison.Ordinal))
+            if (!string.Equals(group[0].Chromosome, chromosome, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            totalLength += segment.Length;
-            if (IsLohSegment(segment))
+            foreach (var segment in group)
             {
-                lohLength += segment.Length;
+                totalLength += segment.Length;
+                if (includeHomozygousDeletions ? segment.MinorCopyNumber == 0 : IsLohSegment(segment))
+                {
+                    lohLength += segment.Length;
+                }
             }
         }
 
-        if (totalLength == 0)
-        {
-            return 0.0;
-        }
-
-        return (double)lohLength / totalLength;
+        return totalLength == 0 ? 0.0 : (double)lohLength / totalLength;
     }
 
     /// <summary>
-    /// Groups validated, allele-ordered segments by chromosome, preserving first-seen chromosome order.
+    /// Groups validated, allele-ordered segments by chromosome, preserving first-seen chromosome order, and
+    /// rejects overlapping segments: an allele-specific segmentation assigns one state to each position, and
+    /// overlaps would double-count length and make the merge depend on input order. Shared boundaries
+    /// (next Start = previous End) are allowed.
     /// </summary>
     private static IEnumerable<IReadOnlyList<AlleleSpecificSegment>> GroupValidatedByChromosome(
         IEnumerable<AlleleSpecificSegment> segments)
@@ -347,7 +377,30 @@ public static partial class OncologyAnalyzer
 
         foreach (var chromosome in order)
         {
+            ThrowIfSegmentsOverlap(byChromosome[chromosome]);
+        }
+
+        foreach (var chromosome in order)
+        {
             yield return byChromosome[chromosome];
+        }
+    }
+
+    /// <summary>Throws when two segments of one chromosome share more than a boundary.</summary>
+    private static void ThrowIfSegmentsOverlap(IReadOnlyList<AlleleSpecificSegment> segments)
+    {
+        long coveredEnd = long.MinValue;
+        foreach (var segment in segments.OrderBy(static s => s.Start).ThenBy(static s => s.End))
+        {
+            if (segment.Start < coveredEnd)
+            {
+                throw new ArgumentException(
+                    $"Segments on '{segment.Chromosome}' must not overlap (segment {segment.Start}-{segment.End} " +
+                    $"starts before {coveredEnd}).",
+                    nameof(segments));
+            }
+
+            coveredEnd = segment.End;
         }
     }
 
@@ -616,7 +669,8 @@ public static partial class OncologyAnalyzer
     /// <param name="genome">Reference assembly supplying the centromere table (default GRCh38).</param>
     /// <returns>The HRD-TAI score (≥ 0).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
     public static int CalculateHrdTaiScore(
         IEnumerable<AlleleSpecificSegment> segments,
@@ -707,7 +761,8 @@ public static partial class OncologyAnalyzer
     /// <param name="genome">Reference assembly supplying the centromere table (default GRCh38).</param>
     /// <returns>The HRD-LST score (≥ 0).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
     public static int CalculateHrdLstScore(
         IEnumerable<AlleleSpecificSegment> segments,
@@ -882,7 +937,8 @@ public static partial class OncologyAnalyzer
     /// <param name="genome">Reference assembly supplying the centromere table for TAI/LST (default GRCh38).</param>
     /// <returns>The derived components (LOH, TAI, LST), the combined HRD score, and the HRD status.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is null.</exception>
-    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number.</exception>
+    /// <exception cref="ArgumentException">A segment has non-positive length or a negative copy number, or two
+    /// segments of a chromosome overlap.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
     public static HrdResult DetectHRD(
         IEnumerable<AlleleSpecificSegment> segments,

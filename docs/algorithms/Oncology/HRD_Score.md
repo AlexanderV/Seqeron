@@ -62,7 +62,7 @@ status = HRD-high   if HRD ≥ 42
 | lst | int | required | LST component count | ≥ 0 |
 | score | int | required | combined HRD score for classification | ≥ 0 |
 | components | HrdComponents | required | bundle of (Loh, Tai, Lst) for `DetectHRD` | each ≥ 0 |
-| segments | IEnumerable&lt;AlleleSpecificSegment&gt; | required | allele-specific CN segments the components are derived from | non-null; End > Start; CN ≥ 0; alleles in either order |
+| segments | IEnumerable&lt;AlleleSpecificSegment&gt; | required | allele-specific CN segments the components are derived from | non-null; End > Start; CN ≥ 0; alleles in either order; no overlap within a chromosome |
 | genome | ReferenceGenome | GRCh38 | reference assembly supplying the centromere table for TAI/LST | GRCh38 or GRCh37 |
 
 ### 3.2 Output / Return Value
@@ -79,7 +79,7 @@ status = HRD-high   if HRD ≥ 42
 
 ### 3.3 Preconditions and Validation
 
-Any negative component count throws `ArgumentOutOfRangeException` (`CalculateHRDScore`, `DetectHRD`). A negative score throws `ArgumentOutOfRangeException` (`ClassifyHRDStatus`). The cutoff comparison is inclusive at 42. The segment-driven `DetectHRD(segments, tai, lst)` throws `ArgumentNullException` for null segments, `ArgumentException` for a segment with non-positive length or negative copy number (via `DetectLOH`), and `ArgumentOutOfRangeException` for a negative `tai`/`lst`.
+Any negative component count throws `ArgumentOutOfRangeException` (`CalculateHRDScore`, `DetectHRD`). A negative score throws `ArgumentOutOfRangeException` (`ClassifyHRDStatus`). The cutoff comparison is inclusive at 42. The segment-driven `DetectHRD(segments, tai, lst)` throws `ArgumentNullException` for null segments, `ArgumentException` for a segment with non-positive length or negative copy number, or overlapping segments on a chromosome (via `DetectLOH`), and `ArgumentOutOfRangeException` for a negative `tai`/`lst`.
 
 ## 4. Algorithm
 
@@ -153,7 +153,7 @@ For the all-derived path `DetectHRD(segments, genome)`:
 
 **Difference from scarHRD's plain-table path.** For the modal copy number used by TAI, scarHRD reads column 6: the total copy number on the Sequenza path, but the A-allele copy number on the `seqz=FALSE` table path (the table's `total_cn` column is left one place to the left). This implementation uses the total (major + minor). On `test2.txt` both give 35; on the random tables TAI differed in 902 of 1200 cases.
 
-**Input handling.** scarHRD accepts a row with `End ≤ Start`; here it is rejected with `ArgumentException`.
+**Input handling.** scarHRD accepts a row with `End ≤ Start` and overlapping rows; here both are rejected with `ArgumentException`.
 
 **Not implemented:** allele-specific segmentation from reads (Sequenza / ASCAT preprocessing) is upstream of this unit; see ONCO-CNA-001 and the ASCAT / ASPCF methods.
 
