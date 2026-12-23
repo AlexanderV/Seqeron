@@ -237,6 +237,10 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(MorfItem))]
 [JsonSerializable(typeof(MorfItem[]))]
 [JsonSerializable(typeof(PredictMorfsResult))]
+[JsonSerializable(typeof(ClassifyDisorderFlavorResult))]
+[JsonSerializable(typeof(DisorderSpanItem[]))]
+[JsonSerializable(typeof(DisorderFlavorSubregionsResult))]
+[JsonSerializable(typeof(ResidueScoresResult))]
 [JsonSerializable(typeof(DisorderPropensityResult))]
 [JsonSerializable(typeof(IsDisorderPromotingResult))]
 

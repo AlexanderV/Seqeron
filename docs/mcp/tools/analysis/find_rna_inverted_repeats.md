@@ -24,7 +24,7 @@ repeats: `find_inverted_repeats_scored`.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2331](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2331) (`FindInvertedRepeats`), delegating to `RepeatFinder` ([Inverted_Repeats.md](../../../algorithms/RnaStructure/Inverted_Repeats.md))
+- Source: [RnaSecondaryStructure.cs#L2520](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2520) (`FindInvertedRepeats`), delegating to `RepeatFinder` ([Inverted_Repeats.md](../../../algorithms/RnaStructure/Inverted_Repeats.md))
 
 ## Input Schema
 
@@ -45,9 +45,10 @@ repeats: `find_inverted_repeats_scored`.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Sequence cannot be null or empty |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | maxMismatches ('{value}') must be a non-negative value. | maxMismatches < 0 |
 
 ## Examples
 

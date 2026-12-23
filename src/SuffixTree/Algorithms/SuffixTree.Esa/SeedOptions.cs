@@ -14,7 +14,11 @@ public sealed record SeedOptions
     /// <summary>Options with the minimum length of a seed and the defaults for the rest.</summary>
     /// <param name="minLength">The minimum length of a seed, at least 1.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minLength"/> is below 1.</exception>
-    public SeedOptions(long minLength) => MinLength = minLength;
+    public SeedOptions(long minLength)
+    {
+        // the argument the caller passed is named by its own name; the init accessor below names the property
+        _minLength = minLength >= 1 ? minLength : throw new ArgumentOutOfRangeException(nameof(minLength), minLength, "The minimum length of a seed is at least 1.");
+    }
 
     /// <summary>The minimum length of a seed (the query interval); at least 1.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>

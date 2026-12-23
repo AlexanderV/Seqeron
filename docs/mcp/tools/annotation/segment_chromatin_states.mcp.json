@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "segment_chromatin_states",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.SegmentChromatinStates",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L431",
+  "description": "Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "bins": {
+        "description": "Binarized bins in genomic order, one 0/1/2 value per mark in the model's mark order (see marks in the result)",
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      },
+      "model": {
+        "description": "'Roadmap18' (default) or 'Roadmap15'; ignored with modelText",
+        "type": "string",
+        "default": "Roadmap18"
+      },
+      "modelText": {
+        "description": "ChromHMM model file text to use instead of the embedded models",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "binSize": {
+        "description": "Bin size in bp (ChromHMM default 200)",
+        "type": "integer",
+        "default": 200
+      },
+      "chromosome": {
+        "description": "Chromosome name written on the segments",
+        "type": "string",
+        "default": "chr1"
+      },
+      "includePosteriors": {
+        "description": "Also return the posterior probability of every state for every bin",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "bins"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "marks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "integer"
+            },
+            "stateName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "state",
+            "stateName"
+          ]
+        }
+      },
+      "posteriors": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "required": [
+      "marks",
+      "segments"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Every bin must hold one observation per mark"
+    },
+    {
+      "code": 1001,
+      "message": "An observation must be 0, 1 or 2"
+    },
+    {
+      "code": 1001,
+      "message": "binSize must be >= 1"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown model"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three bins",
+      "input": {
+        "bins": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "output": {
+        "marks": [
+          "H3K27ac",
+          "H3K27me3",
+          "H3K36me3",
+          "H3K4me1",
+          "H3K4me3",
+          "H3K9me3"
+        ],
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 600,
+            "state": 16,
+            "stateName": "ReprPC"
+          }
+        ]
+      }
+    }
+  ]
+}

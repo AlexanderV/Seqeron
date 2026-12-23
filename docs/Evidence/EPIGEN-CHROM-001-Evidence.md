@@ -219,6 +219,12 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - MACS `bdgpeakcall` output is a narrowPeak → `AccessibilityRegion.PeakType = "narrowPeak"`; the Strong/Moderate/Weak tiers had no source and were removed.
 - Roadmap 15-/18-state ChromHMM models (already embedded, F26): single-locus decode is the sourced path for `PredictChromatinState`/`AnnotateHistoneModifications`; oracle = numpy decode of the model files over all 64/32 patterns.
 
+## Audit A9 + A10 (ChromHMM learning and utilities)
+
+- **ChromHMM v1.28 source — opened** (raw.githubusercontent.com/jernst98/ChromHMM/master/edu/mit/compbio/ChromHMM/{ChromHMM,StateAnalysis,BrowserOutput,Util,NestedEliminateInitialize,Preprocessing}.java): initialisation, incremental EM, transition elimination, state ordering, enrichment and browser-file definitions. ChromHMM is GPL-3; the C# code is an independent implementation of the documented behaviour.
+- **Roadmap colormaps — opened** (egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/{coreMarks,core_K27ac}/jointModel/final/{colormap,labelmap}_*.tab).
+- **Oracle:** `ChromHMM.jar` v1.28 on synthetic binarized data (4 files, 4 marks, seeded generator); outputs committed under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/ChromHmmLearn/`.
+
 ## Change History
 
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.

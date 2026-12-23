@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_modified_substitute",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaModifiedNucleosides.Substitute",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs",
+  "description": "Chooses the positions of an mRNA at which a modified nucleoside replaces its parent base: pseudouridine, m1Psi and 5moU replace U, m5C replaces C. fraction = 1 is full substitution (Kariko 2008), 0.25 / 0.5 are partial (Miles 2026); count = round-half-away(fraction x N), positions by a seeded shuffle, increasing, 0-based. Also returns the ViennaRNA-style text (P = Psi, 1 = m1Psi, ? = m5C; none for 5moU). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "rna": {
+        "type": "string",
+        "description": "RNA sequence (DNA T read as U; case-insensitive)."
+      },
+      "nucleoside": {
+        "type": "string",
+        "description": "pseudouridine | m1psi | m5c | 5mou (default pseudouridine)."
+      },
+      "fraction": {
+        "type": "number",
+        "description": "Fraction of the parent bases to modify, 0..1 (default 1)."
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the partial-substitution shuffle (default 0)."
+      }
+    },
+    "required": [
+      "rna"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "nucleoside": {
+        "type": "string",
+        "description": "Nucleoside name."
+      },
+      "parentBase": {
+        "type": "string",
+        "description": "Parent base (U or C)."
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "0-based positions, increasing."
+      },
+      "modifiedText": {
+        "type": "string",
+        "description": "ViennaRNA-style text (P, 1, ?); null for 5moU."
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of modified positions."
+      }
+    },
+    "required": [
+      "nucleoside",
+      "parentBase",
+      "positions",
+      "modifiedText",
+      "count"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "RNA cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Unknown nucleoside 'X'. Expected: pseudouridine | m1psi | m5c | 5mou."
+    },
+    {
+      "code": 1003,
+      "message": "The fraction of modified nucleosides must lie in [0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Choose the positions of a modified nucleoside substitution.",
+      "input": {
+        "rna": "GCAUACGGAAACGUAUGC"
+      },
+      "output": {
+        "nucleoside": "Pseudouridine",
+        "parentBase": "U",
+        "positions": [
+          3,
+          13,
+          15
+        ],
+        "modifiedText": "GCAPACGGAAACGPAPGC",
+        "count": 3
+      }
+    }
+  ]
+}

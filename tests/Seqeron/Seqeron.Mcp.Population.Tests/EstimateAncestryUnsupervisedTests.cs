@@ -89,4 +89,15 @@ public class EstimateAncestryUnsupervisedTests
                 NUnit.Framework.Throws.ArgumentException);
         });
     }
+
+    [Test]
+    public void EstimateAncestryUnsupervised_Haploid_HalvesTheLogLikelihood()
+    {
+        var diploid = PopulationTools.EstimateAncestryUnsupervised(Separated, 2);
+        // Chromosomes are taken from snpPositions when snpChromosomes is not given.
+        var haploid = PopulationTools.EstimateAncestryUnsupervised(Separated, 2, haploid: "*:1",
+            snpPositions: Enumerable.Range(0, 6).Select(j => new SnpPositionItem("1", j + 1)).ToArray());
+
+        Assert.That(haploid.LogLikelihood, Is.EqualTo(diploid.LogLikelihood / 2).Within(1e-9));
+    }
 }

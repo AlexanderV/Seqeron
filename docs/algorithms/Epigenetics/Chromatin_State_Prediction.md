@@ -76,7 +76,7 @@ H3K27ac [3]. The canonical mark-set → state mapping used here [3]:
 |--------|----------------------------|-----------------|
 | Parameters | fixed canonical mark→state map | the Roadmap 15/18-state emission/transition probabilities (learned on 127 epigenomes, embedded) |
 | Spatial context | none (per-locus) | HMM transitions across the genome (`Posterior`, `SegmentChromatinStates`); a single locus uses prior × emissions |
-| Determinism | deterministic, dataset-independent | deterministic given the model; `LearnModel` (training) is not implemented |
+| Determinism | deterministic, dataset-independent | deterministic given the model; `LearnChromHmmModel` training is deterministic given the seed |
 
 Conformance of the legacy `SignatureTable` with the 18-state model (stationary prior, 64 patterns of the six marks, collapsed to the
 nine classes): 39 agree, 25 differ. The differences are the model's finer states: any H3K9me3 together with H3K36me3 or
@@ -197,9 +197,19 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 - `PredictChromatinState`/`AnnotateHistoneModifications` are context-free single-locus calls over a fixed presence threshold (default 0.5 on a normalized signal): by default the Roadmap model argmax with the stationary prior (no transition context); the legacy `SignatureTable` is a hand-written rule. Whole-chromosome decoding with the transition matrix is `SegmentChromatinStates`; read counts are binarized with `BinarizeReadCounts`.
 - The collapse of the 15-/18-state mnemonics to the nine-class `ChromatinState` is a library summary (not part of the Roadmap release); the 15-state model has no H3K27ac, so its enhancers are all `WeakEnhancer`.
 
-**Not implemented:**
+**Also implemented (audit A9/A10), oracle-checked against `ChromHMM.jar` v1.28:**
 
-- Model learning (`LearnModel`: EM training of a new model on user data), and the ChromHMM enrichment/browser utilities; **users should rely on:** ChromHMM for de novo state discovery.
+- `LearnChromHmmModel` — ChromHMM `LearnModel`: Baum-Welch training with the information, random (`java.util.Random`
+  replicated) and load initialisations, incremental (default) or standard (`-p`) EM, pseudocounts, `-z` transition
+  elimination, `-d`/`-r` stopping and the emission / transition / fixed state orderings. Initial, transition and emission
+  probabilities agree with the jar to 1e-9 on ten option sets; `ChromHmmModel.Write` writes the jar's model file format.
+- `OverlapEnrichment`, `NeighborhoodEnrichment`, `CompareModels`, `ReorderStates` / `ReorderSegments`,
+  `ToBrowserDenseBed` / `ToBrowserExpandedBed` (with the Roadmap 15/18-state colormaps).
+- MCP: `learn_chromatin_model`, `reorder_chromatin_model`, `compare_chromatin_models`, `chromatin_overlap_enrichment`,
+  `chromatin_neighborhood_enrichment`, `chromatin_browser_bed`.
+
+**Outside this API:** ChromHMM's file-system layer (directory/gzip input, image and web-page output); callers pass the
+matrices and intervals. Binary files must be passed in ordinal file-name order to reproduce the jar's visiting order.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -223,7 +233,7 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 ### 6.2 Limitations
 
 `PredictChromatinState` is per-locus only and assumes pre-normalized (or ChromHMM-binarized) signals (use `ChromHmmModel`/`BinarizeReadCounts` for the
-model with spatial context); ChromHMM model *training* is not implemented; the single-locus 18-state posterior depends on
+model with spatial context); the single-locus 18-state posterior depends on
 the chosen prior and is near-tied for some patterns (H3K9me3 alone: ZNF/Rpts 0.441 vs Het 0.416).
 
 ## 7. Examples and Related Material (Optional)
@@ -262,3 +272,7 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 12. Zhang Y et al. 2008. Model-based analysis of ChIP-Seq (MACS). Genome Biology 9:R137; MACS3 3.1.0 `bdgpeakcall` (`MACS3/Signal/BedGraph.py`).
 13. Akbari V et al. 2022. Genome-wide detection of imprinted differentially methylated regions using nanopore sequencing. eLife 11:e77898 (allelic DMR p < 0.001, |Δ| > 0.20).
 14. Court F et al. 2014. Genome-wide parent-of-origin DNA methylation analysis reveals the intricacies of human imprinting. Genome Research 24:554–569.
+
+## MCP exposure
+
+MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.

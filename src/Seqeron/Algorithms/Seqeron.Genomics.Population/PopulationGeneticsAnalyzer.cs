@@ -4214,6 +4214,10 @@ public static partial class PopulationGeneticsAnalyzer
     /// the objective is L(q) − λ Σ_k ln(1 + q_k/ε) / ln(1 + 1/ε). 0 (default) = maximum likelihood.
     /// </param>
     /// <param name="epsilon">Penalty shape ε in (0, 1) (ADMIXTURE <c>-e</c>, default 0.1).</param>
+    /// <param name="haploidy">
+    /// Haploid genotypes (ADMIXTURE <c>--haploid</c>): each contributes one allele, half of the diploid term.
+    /// Null (default) = all diploid.
+    /// </param>
     /// <returns>
     /// One <see cref="AncestryProportion"/> per individual of matching genotype length, whose
     /// <c>Proportions</c> are keyed by reference-population id and sum to 1. The result is the
@@ -4239,7 +4243,8 @@ public static partial class PopulationGeneticsAnalyzer
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">
     /// Panels differ in length, contain a frequency outside [0,1] or repeat an id, a list is null, or an individual
-    /// has no informative genotype (ADMIXTURE rejects individuals with all genotypes missing).
+    /// has no informative genotype (ADMIXTURE rejects individuals with all genotypes missing), or the haploid
+    /// specification is invalid, lacks the sexes or chromosomes it needs, or covers a heterozygous genotype.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="maxIterations"/> or <paramref name="tolerance"/> is negative or not a number,
@@ -4252,7 +4257,8 @@ public static partial class PopulationGeneticsAnalyzer
         AncestryAlgorithm algorithm = AncestryAlgorithm.BlockRelaxation,
         double tolerance = AncestryLogLikelihoodTolerance,
         double lambda = 0,
-        double epsilon = DefaultAncestryPenaltyEpsilon)
+        double epsilon = DefaultAncestryPenaltyEpsilon,
+        AncestryHaploidy? haploidy = null)
     {
         ArgumentNullException.ThrowIfNull(individuals);
         ArgumentNullException.ThrowIfNull(referencePops);
@@ -4275,8 +4281,11 @@ public static partial class PopulationGeneticsAnalyzer
         int k = refList.Count;
         int m = refList[0].AlleleFrequencies.Count;
 
-        foreach (var (indId, genotypes) in indList)
+        var haploid = haploidy is null ? null : new AncestryHaploidMask(haploidy, indList.Count, m);
+
+        for (int individual = 0; individual < indList.Count; individual++)
         {
+            var (indId, genotypes) = indList[individual];
             if (genotypes is null)
                 throw new ArgumentException($"Individual '{indId}' has no genotype list.", nameof(individuals));
             if (genotypes.Count != m)
@@ -4288,15 +4297,16 @@ public static partial class PopulationGeneticsAnalyzer
                     $"Individual '{indId}' has no informative genotype; its ancestry is undefined.",
                     nameof(individuals));
 
+            double[]? weights = haploid?.Weights(individual, indId, genotypes);
             var q = new double[k];
             Array.Fill(q, 1.0 / k);
             if (lambda > 0 && maxIterations > 0)
             {
                 // The uniform point is a symmetric point of the penalty; leave it as ADMIXTURE does.
                 for (int step = 0; step < AncestryEmPrimingSteps; step++)
-                    q = AncestryEmStep(genotypes, informative, refList, q);
+                    q = AncestryEmStep(genotypes, informative, refList, q, weights);
             }
-            double previous = AncestryLogLikelihood(genotypes, informative, refList, q)
+            double previous = AncestryLogLikelihood(genotypes, informative, refList, q, weights)
                 - AncestryPenalty(q, lambda, epsilon);
 
             for (int iteration = 0; iteration < maxIterations; iteration++)
@@ -4304,13 +4314,13 @@ public static partial class PopulationGeneticsAnalyzer
                 double current;
                 if (algorithm == AncestryAlgorithm.FrappeEm)
                 {
-                    q = AncestryEmStep(genotypes, informative, refList, q);
-                    current = AncestryLogLikelihood(genotypes, informative, refList, q);
+                    q = AncestryEmStep(genotypes, informative, refList, q, weights);
+                    current = AncestryLogLikelihood(genotypes, informative, refList, q, weights);
                 }
                 else
                 {
                     (q, current) = AncestrySqpStep(
-                        genotypes, informative, refList, q, previous, 0, lambda, epsilon);
+                        genotypes, informative, refList, q, previous, 0, lambda, epsilon, weights);
                 }
 
                 if (current - previous < tolerance)
@@ -4385,49 +4395,57 @@ public static partial class PopulationGeneticsAnalyzer
     }
 
     // Equation 2 for one individual; -infinity when q gives an observed allele probability 0.
+    // weights[j] (null = 1) is 1/2 for a haploid genotype.
     private static double AncestryLogLikelihood(
         IReadOnlyList<int> genotypes,
         int[] informative,
         List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
-        double[] q)
+        double[] q,
+        double[]? weights = null)
     {
         double logLik = 0;
         foreach (int snp in informative)
         {
             int g = genotypes[snp];
             var (allele1, allele2) = MixAlleleFrequencies(refList, q, snp);
+            double weight = weights?[snp] ?? 1;
             if (g > 0)
-                logLik += g * Math.Log(allele1);
+                logLik += weight * g * Math.Log(allele1);
             if (g < 2)
-                logLik += (2 - g) * Math.Log(allele2);
+                logLik += weight * (2 - g) * Math.Log(allele2);
         }
         return logLik;
     }
 
-    // Equation 4: q_k' = (1/2J) Σ_j [ g_j a_jk + (2−g_j) b_jk ], J = informative SNP count.
+    // Equation 4: q_k' = (1/2J) Σ_j [ g_j a_jk + (2−g_j) b_jk ], J = informative SNP count; with haploid
+    // genotypes every term carries its weight w_j and 2J becomes 2 Σ_j w_j (the number of alleles).
     private static double[] AncestryEmStep(
         IReadOnlyList<int> genotypes,
         int[] informative,
         List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
-        double[] q)
+        double[] q,
+        double[]? weights = null)
     {
         var next = new double[q.Length];
+        double genotypeWeight = 0;
         foreach (int snp in informative)
         {
+            double weight = weights?[snp] ?? 1;
+            genotypeWeight += weight;
             int g = genotypes[snp];
             var (allele1, allele2) = MixAlleleFrequencies(refList, q, snp);
             for (int pop = 0; pop < q.Length; pop++)
             {
                 double f = refList[pop].AlleleFrequencies[snp];
                 if (g > 0)
-                    next[pop] += g * q[pop] * f / allele1;
+                    next[pop] += weight * g * q[pop] * f / allele1;
                 if (g < 2)
-                    next[pop] += (2 - g) * q[pop] * (1 - f) / allele2;
+                    next[pop] += weight * (2 - g) * q[pop] * (1 - f) / allele2;
             }
         }
 
         for (int pop = 0; pop < q.Length; pop++)
-            next[pop] /= 2.0 * informative.Length;
+            next[pop] /= 2.0 * genotypeWeight;
         return next;
     }
 
@@ -4443,7 +4461,8 @@ public static partial class PopulationGeneticsAnalyzer
         double logLik,
         double lowerBound = 0,
         double lambda = 0,
-        double epsilon = DefaultAncestryPenaltyEpsilon)
+        double epsilon = DefaultAncestryPenaltyEpsilon,
+        double[]? weights = null)
     {
         int k = q.Length;
         var gradient = new double[k];
@@ -4453,20 +4472,21 @@ public static partial class PopulationGeneticsAnalyzer
         {
             int g = genotypes[snp];
             var (allele1, allele2) = MixAlleleFrequencies(refList, q, snp);
+            double weight = weights?[snp] ?? 1;
             for (int a = 0; a < k; a++)
             {
                 double fa = refList[a].AlleleFrequencies[snp];
                 if (g > 0)
-                    gradient[a] += g * fa / allele1;
+                    gradient[a] += weight * g * fa / allele1;
                 if (g < 2)
-                    gradient[a] += (2 - g) * (1 - fa) / allele2;
+                    gradient[a] += weight * (2 - g) * (1 - fa) / allele2;
                 for (int b = 0; b < k; b++)
                 {
                     double fb = refList[b].AlleleFrequencies[snp];
                     if (g > 0)
-                        information[a, b] += g * fa * fb / (allele1 * allele1);
+                        information[a, b] += weight * g * fa * fb / (allele1 * allele1);
                     if (g < 2)
-                        information[a, b] += (2 - g) * (1 - fa) * (1 - fb) / (allele2 * allele2);
+                        information[a, b] += weight * (2 - g) * (1 - fa) * (1 - fb) / (allele2 * allele2);
                 }
             }
         }
@@ -4485,7 +4505,7 @@ public static partial class PopulationGeneticsAnalyzer
         {
             for (int pop = 0; pop < k; pop++)
                 trial[pop] = step == 1.0 ? target[pop] : q[pop] + step * (target[pop] - q[pop]);
-            double value = AncestryLogLikelihood(genotypes, informative, refList, trial)
+            double value = AncestryLogLikelihood(genotypes, informative, refList, trial, weights)
                 - AncestryPenalty(trial, lambda, epsilon);
             if (value >= logLik)
                 return (trial, value);

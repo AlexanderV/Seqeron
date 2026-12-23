@@ -224,3 +224,17 @@ File: `PopulationGeneticsAnalyzer_AncestrySupervisedCv_Tests.cs` (ADMIXTURE 1.3.
 | CV1 | `CrossValidateAncestry_LeaveOneOut_IsTheMeanDevianceResidual` | ✅ |
 | CV2 | `CrossValidateAncestry_IsDeterministic_AndSupportsSupervisedMode` | ✅ |
 | V1 | `SupervisedCvAndPenalty_InvalidInput_Throws` | ✅ |
+
+## Haploid data (ADMIXTURE `--haploid`)
+
+Class: `PopulationGeneticsAnalyzer_AncestryHaploid_Tests`; MCP: `EstimateAncestryTests`, `EstimateAncestryUnsupervisedTests`.
+
+| ID | Case | Expected (source) |
+|----|------|-------------------|
+| HAP-01 | Projection, `male:23` | ADMIXTURE 1.3.0 Q within 2e-5, logL -101.375958; females unchanged |
+| HAP-02 | EM and penalized (λ = 5) | same logL; penalized objective -146.389964 |
+| HAP-03 | Unsupervised / supervised | logL -79.301002 / -81.014406, supervised Q as the binary |
+| HAP-04 | Cross-validation, all haploid, K = 1, leave-one-out | mean Bernoulli deviance (closed form) |
+| HAP-05 | All haploid vs homozygous diploid | same Q and bootstrap SE; half the logL |
+| HAP-06 | `*` sex with unknown sexes; specification matching nothing | haploid (manual 2.13); diploid |
+| HAP-07 | Heterozygous haploid genotype, malformed specification, missing sexes/chromosomes | `ArgumentException` |

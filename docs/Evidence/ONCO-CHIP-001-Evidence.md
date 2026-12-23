@@ -80,11 +80,12 @@
 |---|---|---|
 | Steensma 2015, Fig. 2A | PDF at labs.dana-farber.org/ebertlab, figure viewed | The 19 genes: DNMT3A, TET2, JAK2, SF3B1, ASXL1, TP53, CBL, GNB1, BCOR, U2AF1, CREBBP, CUX1, SRSF2, MLL2, SETD2, SETDB1, GNAS, PPM1D, BCORL1 |
 | Razavi 2019, Methods (PMC7061455) and code (ndbrown6/MSK-GRAIL-TECHVAL @ 4fa6d77: `R/label_bio_source.R`, `R/update_filter.R`, `R/0_exec_config.R`, `R/0_exec_01_assay_reproducibility.R`) | WebFetch; git | Label rules, `germline_alpha = 0.15`, posterior thresholds 0.79 / 0.82 / 0.79 / 0.8, 15 `chip_genes`. The gene is not used to assign origin |
+| Same code, audit A9: `label_bio_source.R` (all labels), `delta_germ.R`, `update_filter.R` (`min_qual = 60`), `R/0_exec_02_concordance_analysis.R` (`bio_source` rebuilt with the biopsy call first; `IM-T.alt_count > 2`) | git | Order edge, low_depth, low_qual, germline, germlineish, artifact, SSV, blood, bloodish, bloodier, somatic. Germline: mean squared distance < 0.005. Artifact: `gf_recur > 0.05`, denominator = distinct patients in the table |
 | US 11,961,589 B2 (GRAIL), section VI, Fig. 13 | patents.google.com text; drawing viewed | Joint cfDNA–WBC model behind `PGTKXGDNA`; k(AF) curves |
 | Bolton 2020, Methods (author manuscript, escholarship.org/content/qt2tb9v01q) | PDF text | The 2× / 1.5× rule compares *blood with the solid tumour*; afterwards variants with gnomAD frequency > 0.005 are removed |
 | Khoury 2022 (PMC9252913) and Supplemental Table S1 (Springer ESM docx) | WebFetch; docx parsed | VAF "≥ 2% (≥4% for X-linked gene mutations in males)"; driver criteria for 55 genes |
 
-**Oracles:** `tools/review/oracles/B25/chip_razavi_labels_oracle.R` runs the original R functions; `chip_joint_model_oracle.py` integrates the patent's double integral with scipy. Both agree with the closed form `I_z(a_w + 1, a_c + 1)` to 1e-12 when noise and truncation are absent.
+**Oracles:** `tools/review/oracles/B25/chip_razavi_labels_oracle.R` runs the original R functions (22 annotated cases and a cohort of 25 patients added for audit A9; the source rule of the analysis script is transcribed there because the script needs unpublished tables); `chip_joint_model_oracle.py` integrates the patent's double integral with scipy. Both agree with the closed form `I_z(a_w + 1, a_c + 1)` to 1e-12 when noise and truncation are absent.
 
 | cfDNA | WBC | Label (original R code) | P(AF_c ≥ k·AF_w) |
 |---|---|---|---|
