@@ -50,8 +50,8 @@
 [SuffixTree.Esa] F SuffixTree.Esa.MatchOrder.SuffixArray : SuffixTree.Esa.MatchOrder = 1 const
 [SuffixTree.Esa] F SuffixTree.Esa.MatchOrder.TextPosition : SuffixTree.Esa.MatchOrder = 0 const
 [SuffixTree.Esa] F SuffixTree.Esa.MatchOrder.value__ : System.Int32
-[SuffixTree.Esa] F SuffixTree.Esa.MatchingStatistics.MaxHeapPyramidSymbols : System.Int64 = 1000000000 const
-[SuffixTree.Esa] F SuffixTree.Esa.MatchingStatistics.MaxHeapPyramidSymbolsWide : System.Int64 = 500000000 const
+[SuffixTree.Esa] F SuffixTree.Esa.MatchingStatistics.MaxHeapPyramidSymbols : System.Int64 = 500000000 const
+[SuffixTree.Esa] F SuffixTree.Esa.MatchingStatistics.MaxHeapPyramidSymbolsWide : System.Int64 = 100000000 const
 [SuffixTree.Esa] F SuffixTree.Esa.PackedDnaText.MaxLetters : System.Int32 = 8 const
 [SuffixTree.Esa] F SuffixTree.Esa.Strand.Forward : SuffixTree.Esa.Strand = 0 const
 [SuffixTree.Esa] F SuffixTree.Esa.Strand.Reverse : SuffixTree.Esa.Strand = 1 const

@@ -177,6 +177,9 @@ Property/metamorphic oracles (`MiRnaProperties.ExtendedWindow`, `BuildClean8mer`
 
 ---
 
+### Seed-counting kernels (08_DIFFERENTIAL)
+`MiRnaAnalyzer_SeedCountingKernels_Tests.cs` (categories MIRNA-TARGET-001 / MIRNA-PCT-001): closed-form killers with hand-derived expected values for non-overlapping seed-site counting (`CountSeedSitesInUtr`: 8mer / 7mer-m8 / 7mer-A1, bare 6mer not counted; Garcia 2011 TA), the TA log10, the LocalAU flank-length boundary, the offset-6mer pass of `FindTargetSites`, and dot-bracket edge guards.
+
 ## Could Tests
 
 ### C-001: Context (AU-rich) may influence scoring indirectly via supplementary pairing bonuses

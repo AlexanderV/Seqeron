@@ -66,6 +66,8 @@ R: probability ∈ [0,1]; D: deterministic; threshold split positive/negative
 
 Not committed: 300 random ViennaRNA 2.8 folds × min arm 22/12/6 (981 coded candidates) compared with the Perl scripts + libsvm: 0 differences (decision values < 1e-6, spans, sequences, structures, labels).
 
+Test class: `MiRnaAnalyzer_TripletSvm_Tests.cs` (+ data `MiRnaTripletSvmReferenceData.cs`) holds TS1-TS6 above.
+
 ## 4c. WP-R2-1 — published classifier (MiPred, 2026-11-25)
 
 Tests: `MiRnaAnalyzer_MiPred_Tests.cs` (data: `MiPredReferenceData.cs`, `MiPredOracleData.cs`).

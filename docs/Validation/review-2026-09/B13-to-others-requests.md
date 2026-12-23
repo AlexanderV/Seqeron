@@ -37,6 +37,8 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
    (B13 bundles single-line trees to avoid it). Acceptance: whitespace (space/tab/CR/LF) allowed between all tokens (not inside unquoted labels), quoted labels keep their blanks, trees from `Tree.generic.txt` /
    `Tree.bin_*.txt` of TargetScan 7 parse unchanged; tests for each rule + the Biopython oracle on 50 random trees. B13 follow-up: none (its bundled trees stay valid).
 
+4b. **[OPEN, found by B13 WP6 2026-12-22]** **`ParseNewick` silently reads a malformed branch length as 0.** `PhylogeneticAnalyzer.ParseNumber` returns 0 when `double.TryParse` fails, so `"(A:1.2.3,B:e);"` and `"(A:,B);"` parse with both lengths 0 instead of failing. Acceptance: a `:` followed by a non-number throws `FormatException` (check what existing B16 tests expect for an empty length first).
+
 ## To B15 (Disorder / Epigenetics) — DONE 2026-12-21 (B15.md Post-completion) — `Analysis/DisorderPredictor.cs`
 
 5. `DisorderPredictor.cs:794` private `Reverse(string)` is a copy of the canonical `SequenceExtensions.ReverseSequence` (Core, public, null-guarded; added by B13 as the shared reverse).
