@@ -47,11 +47,11 @@ public class PredictChromatinStateTests
     [Test]
     public void PredictChromatinState_MethodParameter_SelectsDecoder()
     {
-        // H3K9me3 alone: Roadmap18 → ZnfRepeats (ZNF/Rpts), Roadmap15 → Het, legacy table → Heterochromatin.
+        // H3K9me3 alone: Roadmap18 → ZnfRepeats (ZNF/Rpts), Roadmap15 → Het.
         Assert.That(AnnotationTools.PredictChromatinState(0, 0, 0, 0, 0, 1, "Roadmap18").State, Is.EqualTo("ZnfRepeats"));
         Assert.That(AnnotationTools.PredictChromatinState(0, 0, 0, 0, 0, 1, "Roadmap15").State, Is.EqualTo("Heterochromatin"));
-        Assert.That(AnnotationTools.PredictChromatinState(0, 0, 0, 0, 0, 1, "SignatureTable").State, Is.EqualTo("Heterochromatin"));
-        // H3K27ac alone: EnhA2 in the 18-state model; ignored (→ Quies) by the 15-state model; the legacy table has no H3K27ac-only rule.
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictChromatinState(0, 0, 0, 0, 0, 1, "SignatureTable"));   // retired (R2-A7.3)
+        // H3K27ac alone: EnhA2 in the 18-state model; ignored (→ Quies) by the 15-state model.
         Assert.That(AnnotationTools.PredictChromatinState(0, 0, 1, 0, 0, 0).State, Is.EqualTo("ActiveEnhancer"));
         Assert.That(AnnotationTools.PredictChromatinState(0, 0, 1, 0, 0, 0, "Roadmap15").State, Is.EqualTo("LowSignal"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.PredictChromatinState(0, 0, 0, 0, 0, 1, "ChromHMM"));

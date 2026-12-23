@@ -8,27 +8,21 @@ TOP-IDP intrinsic-disorder prediction for a protein.
 |----------|-------|
 | **Server** | Analysis |
 | **Tool Name** | `predict_disorder` |
-| **Method ID** | `DisorderPredictor.PredictDisorderRegions` |
+| **Method ID** | `DisorderPredictor.PredictDisorder` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
 ## Description
 
-With `includeConfidence=true` the tool calls `DisorderPredictor.PredictDisorder` instead.
-
 Predicts **intrinsic disorder** using the TOP-IDP scale (Campen et al. 2008): a
 sliding-window normalized disorder score per residue, plus contiguous disordered
-regions (IDRs) with subtype classification, and the overall disorder
+regions (IDRs) with the MobiDB-lite 3.0 disorder flavor, and the overall disorder
 content. A residue is disordered when its normalized score exceeds `disorderThreshold`;
 a region must be at least `minRegionLength` residues.
 
-> Note: by default the tool calls `DisorderPredictor.PredictDisorderRegions` (limitation
-> DISORDER-REGION-001, validated TOP-IDP boundaries, no confidence) and therefore works under
-> every limitation mode (Strict, Moderate = library default, Permissive); each region's
-> `confidence` is `null`. With `includeConfidence=true` the tool calls the guarded
-> `DisorderPredictor.PredictDisorder`, whose heuristic per-region confidence is **uncalibrated**
-> and requires Permissive mode; under Moderate/Strict the guard error (naming
-> DISORDER-REGION-001 and how to enable it) is surfaced.
+> Note: only sourced attributes are returned (R2-A7.1): the Campen 2008 TOP-IDP boundaries, `scoreMargin` and the MobiDB-lite
+> flavor. The former uncalibrated per-region `confidence` (a rescaled margin) and the 0.25-cut-off composition labels were retired
+> (C# `PredictDisorderLegacyHeuristics`, `[Obsolete]`, is their only remaining producer); the tool works under every limitation mode.
 
 ## Core Documentation Reference
 
@@ -42,7 +36,6 @@ a region must be at least `minRegionLength` residues.
 | `windowSize` | integer | No | Sliding window size (default 21) |
 | `disorderThreshold` | number | No | Threshold on TOP-IDP normalized score (default 0.542) |
 | `minRegionLength` | integer | No | Minimum reported region length (default 5) |
-| `includeConfidence` | boolean | No | Return the uncalibrated heuristic per-region confidence (default false; needs Permissive mode) |
 
 ## Output Schema
 
@@ -50,7 +43,7 @@ a region must be at least `minRegionLength` residues.
 |-------|------|-------------|
 | `sequence` | string | Echoed sequence |
 | `residuePredictions` | array | Per-residue `{ position, residue, disorderScore, isDisordered }` |
-| `disorderedRegions` | array | IDRs `{ start, end, meanScore, confidence (null unless includeConfidence), regionType, scoreMargin, flavor }`. `scoreMargin` = meanScore − 0.542 (Campen 2008 cut-off; no calibration) and `flavor` = MobiDB-lite 3.0 / Das-Pappu disorder flavor of the region (Necci 2020: Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar, WeaklyCharged) are the sourced fields; `regionType` is the legacy library label (0.25 composition rule) and `confidence` the legacy rescaling of `scoreMargin` |
+| `disorderedRegions` | array | IDRs `{ start, end, meanScore, regionType, scoreMargin, flavor }`. `scoreMargin` = meanScore − 0.542 (Campen 2008 cut-off; no calibration) and `flavor` = MobiDB-lite 3.0 / Das-Pappu disorder flavor of the region (Necci 2020: Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar, WeaklyCharged) are the sourced fields; `regionType` is the name of `flavor` |
 | `overallDisorderContent` | number | Fraction of disordered residues |
 | `meanDisorderScore` | number | Mean per-residue disorder score |
 
@@ -59,7 +52,6 @@ a region must be at least `minRegionLength` residues.
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
-| — | `LimitationException` (DISORDER-REGION-001) when `includeConfidence=true` under Moderate/Strict |
 
 ## Examples
 

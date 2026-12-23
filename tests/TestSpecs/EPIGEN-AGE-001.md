@@ -62,7 +62,7 @@
 | `CalculatePhenoAge(methylation, handling, referenceMeans)` and caller-table overloads | EpigeneticsAnalyzer | Canonical | Levine 2018 513-CpG DNAm PhenoAge (no transform), built-in default `ImputeReferenceMeans` with `Sesame450kClockMedians` |
 | `Sesame450kClockMedians` / `HybridImputeClockMatrix(samples, referenceMeans, requiredCpGs, threshold)` | EpigeneticsAnalyzer | Canonical | Embedded Sesame 450K medians of the 1,119 clock CpGs (source #12); cohort `hybrid_impute` (≥ 80 % observed → column mean, else reference) |
 | `CalculatePhenotypicAge(PhenotypicAgeBiomarkers)` / `CalculatePhenotypicMortalityScore` | EpigeneticsAnalyzer | Canonical | Levine 2018 clinical Phenotypic Age (Gompertz), sources #8, #10 |
-| `PredictImprintedGenes(...)` | EpigeneticsAnalyzer | Out of scope | Listed under unit in Registry but unrelated to the age clock; its ad-hoc imprinting score has no retrieved authoritative basis — see §7. Not modified, not tested here. |
+| `PredictImprintedGenes(...)` | EpigeneticsAnalyzer | Out of scope | Listed under unit in Registry but unrelated to the age clock; its former ad-hoc imprinting score was replaced by the Akbari 2022 criterion (R2-A7.2; tested in EPIGEN-CHROM-001) — see §7. Not modified, not tested here. |
 
 ---
 

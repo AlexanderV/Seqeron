@@ -54,7 +54,8 @@
 | `PredictDisorder(sequence, windowSize, threshold, minRegionLength)` | DisorderPredictor | Public API | Entry point for testing both canonical methods |
 | `ClassifyRegionFlavorMobiDbLite(regionSequence)` | DisorderPredictor | Canonical (public, opt-in) | Sourced MobiDB-lite 3.0 disorder-flavor label (Necci et al. 2020); does not affect boundaries |
 | `PredictFlavorSubregionsMobiDbLite(sequence, regions?, lcMask?)` | DisorderPredictor | Canonical (public, opt-in) | Verbatim port of MobiDB-lite v3 `get_region_features` (7-residue mirrored window, math_morphology rmax 5, merge, runs ≥ 10 within IDRs) |
-| `PredictDisorderRegions(sequence, …)` | DisorderPredictor | Public API | Same boundaries as `PredictDisorder`, `Confidence = NaN`, never blocked by the limitation policy |
+| `PredictDisorderRegions(sequence, …)` | DisorderPredictor | Public API | Alias of `PredictDisorder` (R2-A7.1): `Confidence = NaN`, `RegionType` = flavor name, never blocked by the limitation policy |
+| `PredictDisorderLegacyHeuristics(sequence, …)` | DisorderPredictor | `[Obsolete]` legacy | Pre-R2-A7.1 result: legacy `Confidence` (rescaled margin) and 0.25-cut-off `RegionType` labels; guarded by DISORDER-REGION-001 (Permissive only) |
 
 ---
 
@@ -114,13 +115,13 @@
 | FS6 | Windowed split | G12+D12 | GlycineRich (0,10), NPE (11,23); region-level NPE | MobiDB-lite v3 code run verbatim |
 | FS7 | Short / lowercase | "RK"; 12×e | none; NPE (0,11) | `tokenize` n = L−1 for short input |
 | FS8 | Invalid input | "", null, mask length ≠ L, region out of range / End<Start | ArgumentException / ArgumentOutOfRangeException | Input validation |
-| R1 | PredictDisorderRegions α-synuclein | P37840 | (10,43,Long IDR),(47,66,Standard IDR),(94,139,Acidic); MeanScore 0.5851639426, 0.5699485887, 0.6185213383; Confidence NaN | Independent Python TOP-IDP recompute (Campen 2008) |
+| R1 | PredictDisorder α-synuclein | P37840 | (10,43,WeaklyCharged),(47,66,WeaklyCharged),(94,139,Polyampholyte) [legacy overload: Long IDR, Standard IDR, Acidic]; MeanScore 0.5851639426, 0.5699485887, 0.6185213383; Confidence NaN | Independent Python TOP-IDP recompute (Campen 2008) |
 
 ---
 
 ## Audit A14.3 additions (B15, 2026-12-23)
 
-`DisorderedRegion` gained two sourced init properties: `ScoreMargin` = MeanScore − 0.542 (Campen 2008 cut-off; plain distance, no calibration) and `Flavor` = `ClassifyRegionFlavorMobiDbLite(region residues)` (MobiDB-lite 3.0, Necci 2020; Das & Pappu 2013). `RegionType` (library 0.25 composition rule) and `Confidence` (= ScoreMargin / (1 − 0.542) clamped, a rescaling of the margin) are documented as legacy library conventions and kept for compatibility. Tests: `DisorderPredictor_PolicyValues_Tests` (ScoreMargin identity, Confidence = rescaled margin, Flavor == MobiDB-lite classifier for P/E/K/EK/G/S regions, legacy RegionType still reported). MCP `predict_disorder` regions carry `scoreMargin` and `flavor`.
+`DisorderedRegion` gained two sourced init properties: `ScoreMargin` = MeanScore − 0.542 (Campen 2008 cut-off; plain distance, no calibration) and `Flavor` = `ClassifyRegionFlavorMobiDbLite(region residues)` (MobiDB-lite 3.0, Necci 2020; Das & Pappu 2013). `RegionType` (library 0.25 composition rule) and `Confidence` (= ScoreMargin / (1 − 0.542) clamped, a rescaling of the margin) were legacy library conventions; **retired in R2-A7.1**: the default `PredictDisorder` now returns `RegionType = Flavor.ToString()` and `Confidence = NaN` (obsolete), under every limitation mode; the legacy values exist only in the `[Obsolete]` `PredictDisorderLegacyHeuristics` (the DISORDER-REGION-001 guard now applies only there). The legacy-label tests (M7–M13, C1, C3, confidence formula) call that overload; new tests lock the α-synuclein flavor names (WeaklyCharged, WeaklyCharged, Polyampholyte; independent Python re-implementation of the MobiDB-lite rule), Strict-mode success and legacy-vs-default boundary identity. MCP `predict_disorder` lost `includeConfidence`/`confidence`. Tests: `DisorderPredictor_PolicyValues_Tests` (ScoreMargin identity, Confidence = rescaled margin, Flavor == MobiDB-lite classifier for P/E/K/EK/G/S regions, legacy RegionType still reported). MCP `predict_disorder` regions carry `scoreMargin` and `flavor`.
 
 ---
 

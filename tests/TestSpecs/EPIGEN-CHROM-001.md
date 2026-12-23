@@ -47,13 +47,13 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, method)` | EpigeneticsAnalyzer | Canonical | Binary marks → ChromatinState; `method` = `Roadmap18` (default, published 18-state ChromHMM model argmax, stationary prior), `Roadmap15`, or the legacy `SignatureTable` (39/64 agreement with Roadmap18) |
+| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, method)` | EpigeneticsAnalyzer | Canonical | Binary marks → ChromatinState; `method` = `Roadmap18` (default, published 18-state ChromHMM model argmax, stationary prior), `Roadmap15` (the unsourced `SignatureTable` was retired in R2-A7.3) |
 | `AnnotateHistoneModifications(modifications, presenceThreshold, method)` | EpigeneticsAnalyzer | Delegate | Per-region single mark → state: the mark vector is decoded by the chosen `ChromatinStateMethod` (marks outside the model → LowSignal) |
 | `FindAccessibleRegions(signal, threshold, minWidth, maxGap[, binWidth])` | EpigeneticsAnalyzer | Canonical | MACS3 `bdgpeakcall` narrow-peak calling over a score track (verified against `macs3 bdgpeakcall` 3.1.0) |
 | `ChromHmmModel` (`Parse`, `Roadmap15CoreMarks`, `Roadmap18CoreK27ac`, `Posterior`, `DecodeStates`, `LocusPosterior`, `StationaryDistribution`) | EpigeneticsAnalyzer | Canonical | The published ChromHMM HMM with the Roadmap 15/18-state models embedded; verified against `ChromHMM.jar` v1.28 `MakeSegmentation` |
 | `SegmentChromatinStates`, `PredictRoadmapChromatinState`, `CollapseRoadmap18Mnemonic` | EpigeneticsAnalyzer | Canonical | ChromHMM segmentation (max-posterior) / single-locus Roadmap 18-state call |
 | `BinarizeReadCounts` | EpigeneticsAnalyzer | Canonical | ChromHMM Poisson-background binarization (`BinarizeSignal`), verified against `ChromHMM.jar` |
-| `PredictImprintedGenesByCriterion` (Court2014 / Akbari2022Delta), `PredictImprintedGenesFromAlleleCounts` | EpigeneticsAnalyzer | Canonical | Published allelic-DMR criteria (score = \|Δ\|, HasDMR = criterion passed) / Fisher + BH test (Akbari 2022); the legacy `PredictImprintedGenes` (0.4, relative score) is declared library policy |
+| `PredictImprintedGenesByCriterion` (Court2014 / Akbari2022Delta), `PredictImprintedGenesFromAlleleCounts` | EpigeneticsAnalyzer | Canonical | Published allelic-DMR criteria (score = \|Δ\|, HasDMR = criterion passed) / Fisher + BH test (Akbari 2022); `PredictImprintedGenes(genes)` is the Akbari 2022 Δ call (R2-A7.2); the old 0.4 / relative-score / `HasDMR = |Δ| > 0.5` formulas are only the `[Obsolete]` `PredictImprintedGenesLegacy` |
 | `FindAccessibleRegions(..., genes)` | EpigeneticsAnalyzer | Delegate | `PeakType` = `narrowPeak`; `NearbyGenes` = overlapping feature ids (`AnnotateDMRs` overlap rule) |
 
 ---
@@ -109,11 +109,11 @@
 | R2 | `DecodeStates` / `Posterior` / `SegmentChromatinStates` on 2 × 500 simulated bins (3 % missing) | state per bin and segments identical to `*_statebyline.txt` / `*_segments.bed`; posteriors within the 4-decimal print precision | `ChromHMM.jar` v1.28 `MakeSegmentation -printposterior -printstatebyline` |
 | R3 | `BinarizeReadCounts` – 34 mark columns (no control, control w/u, `-p`, `-strictthresh`, `-f`, `-g`, missing = -1, all-zero mark, λ ≈ 1e-4) | identical 0/1/2 calls | `ChromHMM.jar` v1.28 `BinarizeSignal` |
 | R4 | `PredictRoadmapChromatinState` for 10 signatures | model argmax mnemonic + collapsed class | independent numpy evaluation of the emission table |
-| R5 | Signature table vs 18-state model over all 64 patterns | agree on 39, differ on 25 (declared); K9me3-only posterior ZNF/Rpts 0.4412 vs Het 0.4156 | numpy |
+| R5 | K9me3-only posterior (the retired signature table agreed with Roadmap18 on 39/64 patterns; test removed with the table, R2-A7.3) | ZNF/Rpts 0.4412 vs Het 0.4156 | numpy |
 | R6 | `FindAccessibleRegions` – 900-sample track, 10 (cutoff, min length, max gap) sets | peaks (start, end, summit) identical | `macs3 bdgpeakcall` 3.1.0 |
 | R7 | MACS boundaries (gap = maxGap, length = minWidth, cutoff inclusive), tied-maximum summit, `binWidth` = 1-bp expansion, eager validation | exact | MACS3 `BedGraph.call_peaks` source |
 | R8 | `PredictImprintedGenesFromAlleleCounts` – six tables | Fisher p, BH q, origin, selection | `scipy.stats.fisher_exact` + BH |
-| R9 | `PredictImprintedGenes` input-domain contract | fractions in [0,1], minDifference in (0,1] | contract |
+| R9 | `PredictImprintedGenes` (Akbari Δ > 0.20; score = \|Δ\|, HasDMR true) input-domain contract; `PredictImprintedGenesLegacy` minDifference in (0,1] | fractions in [0,1] | contract |
 | R10 | `AnnotateHistoneModifications`: single-mark label = collapsed 18-state call (5 marks), K9me3 near tie, NaN signal absent, null mark/input, ASCII case fold | exact | numpy evaluation of the model; contract |
 
 Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_AccessibleRegions_Tests.cs` (15), `EpigeneticsAnalyzer_Imprinting_Tests.cs` (6), `EpigeneticsAnalyzer_HistoneAnnotation_Tests.cs` (11); oracles in `TestData/Epigenetics/chromhmm_*_oracle.tsv`, `macs3_bdgpeakcall_oracle.tsv`.
@@ -229,11 +229,11 @@ Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_Access
 Tests: `EpigeneticsAnalyzer_PolicyValues_Tests` (Unit/Annotation). Oracles: independent numpy decode of the embedded Roadmap model files
 (stationary prior = leading left eigenvector of the transition matrix, Bernoulli emissions) over **all 64** six-mark patterns
 (`Roadmap18_AllSixtyFourPatterns_…`) and **all 32** five-mark patterns (`Roadmap15_AllThirtyTwoPatterns_…`, H3K27ac must not matter),
-single-locus posteriors (15-state Het 0.742221, Quies 0.7264289318774744), the legacy-table agreement (39/64), and per-method single-mark
+single-locus posteriors (15-state Het 0.742221, Quies 0.7264289318774744), and per-method single-mark
 labels (`AnnotateHistoneModifications_SingleMark_ByMethod`). Court 2014 (≥ 3 probes, |Δ| > 0.3, normal β conditions) and Akbari 2022 Δ > 0.20
 criteria are locked with exactly representable fractions; `PeakType = narrowPeak`; `NearbyGenes` overlap boundaries (A,B,C overlap; D, E do not).
 Existing tests that locked the legacy table (K9me3 → Heterochromatin, H3K9ac → ActivePromoter, `Strong` peak label) were re-pointed to
-`method: SignatureTable` or to the sourced values (K9me3 alone → ZnfRepeats under the default; H3K9ac → LowSignal under Roadmap models).
+the sourced values (R2-A7.3: the `SignatureTable` decoder was deleted) (K9me3 alone → ZnfRepeats under the default; H3K9ac → LowSignal under Roadmap models).
 
 ---
 
