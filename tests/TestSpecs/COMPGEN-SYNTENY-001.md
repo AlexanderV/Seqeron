@@ -5,7 +5,7 @@
 **Algorithm:** Synteny / Collinearity Block Detection (MCScanX collinearity model)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -43,11 +43,34 @@
 
 ---
 
+## 1.5 Review 2026-12-23 (B18) — sourced from the compiled MCScanX program
+
+The unit is now a port of MCScanX; sections 3, 4 and 5 below are replaced by this table.
+
+| ID | Invariant / case | Expected (MCScanX output) |
+|----|------------------|---------------------------|
+| M1/M2 | 7 collinear / reversed anchors | 1 block, score 350, E 4.6e-6, forward / inverted |
+| M3 | 4 anchors | no block (score 200 < 250) |
+| M9 | 5 / 6 / 8 anchors | E 0.0037 / 0.00015 / 1.2e-7; only 8 reported with E_VALUE 1e-5 |
+| M10 | one misplaced anchor inside 10 | 1 block of 9, score 449, E 1.6e-9 |
+| M11 | gaps of 39 genes on genome 1 | no block |
+| M12 | gap 25 / 26 | 9 genes score 425 / 8 genes score 400 |
+| M13 | tandem extra hit | collapsed: 8 genes, score 400 |
+| M14 | duplicated segment (anchor pairs) | 2 blocks, score 400 each |
+| M15 | two chromosome pairs | 2 blocks, none crossing |
+| M16 | shuffled input order | same block (order from coordinates) |
+| S1 | 8 anchors, one gap | score 399, E 9.3e-8 |
+| M4–M8, S2–S4, C1, C2 | chain break, empty input, coordinates, nulls, direction switch, absent target, rendering | as in the tests |
+
+Invariants: block size ≥ minAnchors; score ≥ 50·minAnchors; E < maxEValue; per-step gaps ≤ maxGap on both
+genomes; `IsInverted` iff genome-2 order decreases; ordered coordinates; no crash on empty input.
+
 ## 2. Canonical Methods Under Test
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `FindSyntenicBlocks(genome1Genes, genome2Genes, orthologMap, minAnchors, maxGap)` | ComparativeGenomics | Canonical | DP collinearity chaining with MCScanX scoring |
+| `FindSyntenicBlocksFromAnchorPairs(genome1Genes, genome2Genes, anchorPairs, …)` | ComparativeGenomics | Canonical | many-to-many anchors |
 | `VisualizeSynteny(blocks)` | ComparativeGenomics | Delegate | Text rendering of blocks (smoke only) |
 
 ---

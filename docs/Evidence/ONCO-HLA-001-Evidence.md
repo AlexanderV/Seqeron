@@ -62,6 +62,31 @@
 1. **Paired t-test for imbalance (verbatim):** `PairedTtest <- t.test(tmpOut[,2],tmpOut[,4],paired=TRUE)` and `PVal <- PairedTtest$p.value` — confirms allelic imbalance is assessed by a paired Student's t-test and the p-value drives the call.
 2. **Per-allele copy-number variables:** `HLA_type1copyNum_withoutBAF`, `HLA_type1copyNum_withBAF`, `HLA_type2copyNum_withoutBAF`, `HLA_type2copyNum_withBAF` — confirms LOHHLA reports an estimated copy number for each of the two homologous HLA alleles, which is the input our classifier consumes.
 
+### Review 2026-12-23 (campaign 2026-09, batch B25)
+
+**Opened:** hla.alleles.org "Naming Alleles", "Assigning Suffixes", "P Groups", "G Groups", "Nomenclature update April 2010"; IPD-IMGT/HLA 3.66.0 `Allelelist.txt`, `wmda/hla_nom_p.txt`, `wmda/hla_nom_g.txt` (raw.githubusercontent.com/ANHIG/IMGTHLA/Latest); McGranahan 2017 STAR Methods (PMC5720478, read through WebFetch extracts); mskcc/lohhla `LOHHLAscript.R`, README, `example-file/correct-example-out`; slagtermaarten/LOHHLA `functions.R` (same formulas). Marsh 2010 (PMC2848993): WebSearch snippet only.
+
+1. **Padding:** "a single leading zero must be added to all fields containing the values 1–9, but beyond that no leading zeros are allowed" (Marsh 2010, snippet). Site: "It will be mandatory to include the leading zeros currently included in the alleles … but no further leading zeros will be added". Release 3.66.0: 47 424 names; no one-digit field; no extra leading zero except the three-digit first field of MICA, MICB, HFE (1153 names, 312 of them with one field); no zero-valued field.
+2. **Group codes:** `P` "follows the 2 field allele designation"; `G` "follows the first 3 fields". Files: 1580 P codes, all two fields; 793 G codes, all three fields.
+3. **Parser check:** all 47 424 allele names (prefix `HLA-` added except for MICA, MICB, TAP1, TAP2, HFE) and all 2373 group codes parse and round-trip.
+4. **LOHHLA step 5 (paper):** "For each bin, the median Allele 1 and Allele 2 copy number is then determined. To estimate copy number of Allele 1, the median value across bins is calculated." The code takes the first mismatch site of a bin (`combinedTable[!duplicated(combinedTable$binNum),]`).
+5. **Negative copy numbers are regular LOHHLA output:** (ρ − 1)/ρ for BAF = 0. The site table of LOHHLA's published example contains e.g. −0.0216, −0.1608, −0.1648.
+6. **LOHHLA's published example** (A\*01:01:01:01 / A\*24:02:01:01, 92 mismatch sites) recomputed with `EstimateHlaAlleleLoss` from the site coverages of `example.10.DNA.IntegerCPN_CI.xls`, minimum normal depth 10. The table solves to ρ = 0.8, ψ = 1.8 (the repository's `solutions.txt` now lists ploidy 2, which does not reproduce it).
+
+| Quantity | LOHHLA output | Seqeron |
+|---|---|---|
+| median logR at sites | 0.66861580007795 / −2.05370075960292 | 0.6686158000779501 / −2.053700759602921 |
+| CN with BAF, allele 1 (CI) | 1.56859637600393 (1.48272401875186–1.62258450838091) | 1.5685963760039257 (1.4827240187518642–1.6225845083809096) |
+| CN with BAF, allele 2 (CI) | 0.0382551457054185 (0.0216406755762378–0.0911590895551092) | 0.038255145705418485 (0.02164067557623784–0.09115908955510929) |
+| CN without BAF | 1.57797951711704 / 0.0271278146516966 | 1.5779795171170377 / 0.027127814651696606 |
+| PVal / UnPairedPval | 8.87177401213185e-48 / 9.1784758279317e-54 | 8.871774012131809e-48 / 9.178475827931365e-54 |
+
+The binned columns need the coverage of the non-mismatch positions, which the example table does not contain; its binned site values follow from its bin logR and BAF by the same formula to 6e-15. The complete procedure (bins, unique reads, gaps, no normal, other bin size) is compared with the original code on synthetic loci: `tools/review/oracles/B25/hla_lohhla_oracle.R`.
+
+7. **Mismatch positions:** Biostrings 2.70.2 `pairwiseAlignment` + LOHHLA's `getMisMatchPositionsPairwiseAlignment`. For an alignment that starts at base 6 / 3 LOHHLA returns 7 / 7 for the difference at bases 12 / 9 (offset of the local alignment ignored).
+8. **Unique reads:** bedtools 2.31.1 `intersect -loj` + first row per read name: 2, 2, 1 reads at positions 10, 20, 30 of the test.
+9. **Licence:** LOHHLA is non-commercial, not redistributable, and names patent application PCT/GB2018/052004 (README). No LOHHLA code or data is stored in this repository.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -140,3 +165,4 @@
 ## Change History
 
 - **2026-06-15**: Initial documentation.
+- **2026-12-23**: Review B25: padding rule, group codes, MICA/MICB/TAP/HFE names, coverage-based LOHHLA estimate, negative raw copy numbers.

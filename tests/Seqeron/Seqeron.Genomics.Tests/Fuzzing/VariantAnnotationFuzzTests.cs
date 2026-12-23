@@ -188,10 +188,9 @@ public class VariantAnnotationFuzzTests
 
     // ════════════════════════════════════════════════════════════════════════
     // MC TARGET 1 — OUT-OF-BOUNDS
-    // The codon read is a guarded Substring (ExtractCodon: offset<0 OR offset+3 >
-    // length ⇒ null). When the codon falls outside the window the refinement is
-    // skipped and the coarse coding term is retained — NEVER an OOB throw. We
-    // probe every boundary of that guard.
+    // Bases outside the reference window are read as N. A codon that falls outside
+    // is unknown, so the term is coding_sequence_variant — NEVER an OOB throw. We
+    // probe every boundary of the window.
     // ════════════════════════════════════════════════════════════════════════
 
     [Test]
@@ -486,6 +485,7 @@ public class VariantAnnotationFuzzTests
         ConsequenceType.InframeInsertion => true,
         ConsequenceType.InframeDeletion => true,
         ConsequenceType.MissenseVariant => true,
+        ConsequenceType.CodingSequenceVariant => true, // coding, codon unknown (outside the reference window)
         ConsequenceType.SynonymousVariant => true,
         ConsequenceType.ProteinAlteringVariant => true,
         _ => false

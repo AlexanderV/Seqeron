@@ -80,135 +80,141 @@ public class VariantAnnotator_MutationKillers6_Tests
         new(new Variant("chr1", 100, "A", "G", VariantType.SNV),
             "ENST", "ENSG", "GENE", c, imp, null, null, null, null, sift, poly, null, null, null);
 
-    // Net evidence points (= pathogenicPoints − benignPoints, surfaced as ClinicalSignificance)
-    // driven purely by population frequency on a missense variant with no other evidence.
-    // PM2 extreme < 0.01% ⇒ +2; PM2 rare < 0.1% ⇒ +1; BS1 > 1% ⇒ −2; BA1 > 5% ⇒ −4 (Richards 2015).
-    [TestCase(0.00005, 2)]   // < 0.0001 ⇒ PM2 strong
-    [TestCase(0.0001, 1)]    // boundary: NOT < 0.0001 ⇒ falls to < 0.001 ⇒ +1
-    [TestCase(0.0005, 1)]    // < 0.001 ⇒ PM2
-    [TestCase(0.001, 0)]     // boundary: NOT < 0.001, NOT > 0.05/0.01 ⇒ 0
-    [TestCase(0.01, 0)]      // boundary: NOT > 0.01 ⇒ 0
-    [TestCase(0.02, -2)]     // > 0.01 ⇒ BS1
-    [TestCase(0.05, -2)]     // boundary: NOT > 0.05 ⇒ falls to > 0.01 ⇒ BS1
-    [TestCase(0.1, -4)]      // > 0.05 ⇒ BA1
+    // Net evidence points (Tavtigian et al. 2020: supporting 1, moderate 2, strong 4, very strong 8),
+    // surfaced as ClinicalSignificance. Rarity alone is evidence only when the allele is absent from
+    // controls (ClinGen SVI PM2_Supporting); BA1 (> 5%) is stand-alone; BS1 needs a disorder-specific maximum.
+    [TestCase(0.0, 1)]
+    [TestCase(0.00005, 0)]
+    [TestCase(0.02, 0)]
+    [TestCase(0.05, 0)]
+    [TestCase(0.1, -8)]
     public void PredictPathogenicity_PopulationFrequencyPoints(double freq, int expectedNet)
     {
         var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate), populationFrequency: freq);
         Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(expectedNet).Within(Tol));
     }
 
-    [TestCase(0.04, 1)]   // SIFT < 0.05 ⇒ PP3 deleterious ⇒ +1
-    [TestCase(0.05, 0)]   // boundary: NOT < 0.05 ⇒ 0
-    public void PredictPathogenicity_SiftDeleteriousPoint(double sift, int expectedNet)
+    [TestCase(0.02, -4)]
+    [TestCase(0.01, 0)]
+    public void PredictPathogenicity_Bs1AboveMaximumCredibleFrequency(double freq, int expectedNet)
     {
-        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate, sift: sift));
+        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
+            populationFrequency: freq, maxCredibleAlleleFrequency: 0.01);
         Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(expectedNet).Within(Tol));
     }
 
-    [TestCase(0.95, 1)]    // PolyPhen > 0.908 ⇒ PP3 probably damaging ⇒ +1
-    [TestCase(0.908, 0)]   // boundary: NOT > 0.908 ⇒ 0
-    public void PredictPathogenicity_PolyphenDamagingPoint(double poly, int expectedNet)
+    // PP3 / BP4 need at least two computational lines, all agreeing (Richards 2015).
+    [TestCase(0.01, null, null, 0)]     // one line only
+    [TestCase(0.04, 0.447, null, 1)]    // both deleterious ⇒ PP3
+    [TestCase(0.05, 0.446, null, -1)]   // boundaries: both benign ⇒ BP4
+    [TestCase(0.01, 0.1, null, 0)]      // discordant
+    [TestCase(0.01, null, 5.0, 1)]      // SIFT + conserved (GERP++ > 2)
+    [TestCase(0.9, null, 2.0, -1)]      // tolerated + not conserved
+    public void PredictPathogenicity_ComputationalEvidence(double sift, double? polyphen, double? gerp, int expectedNet)
     {
-        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate, poly: poly));
+        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate, sift: sift, poly: polyphen),
+            conservationScore: gerp);
         Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(expectedNet).Within(Tol));
     }
 
-    [TestCase(0.96, 0.05, -1)]  // BP4: SIFT > 0.95 AND PolyPhen < 0.1 ⇒ benign +1
-    [TestCase(0.95, 0.05, 0)]   // boundary: SIFT NOT > 0.95 ⇒ no BP4
-    [TestCase(0.96, 0.1, 0)]    // boundary: PolyPhen NOT < 0.1 ⇒ no BP4
-    public void PredictPathogenicity_Bp4ComputationalBenign(double sift, double poly, int expectedNet)
+    [TestCase(null, -1)]
+    [TestCase(2.0, -1)]
+    [TestCase(2.1, 0)]   // conserved nucleotide ⇒ no BP7
+    public void PredictPathogenicity_Bp7SynonymousBenignPoint(double? gerp, int expectedNet)
     {
-        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate, sift: sift, poly: poly));
+        var p = PredictPathogenicity(Ann(ConsequenceType.SynonymousVariant, ImpactLevel.Low), conservationScore: gerp);
         Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(expectedNet).Within(Tol));
     }
 
-    [Test]
-    public void PredictPathogenicity_Bp7SynonymousBenignPoint()
+    [TestCase(true, "Pathogenic", 1)]
+    [TestCase(true, "Benign", -1)]
+    [TestCase(false, "Pathogenic", 0)]
+    [TestCase(true, "Conflicting interpretations of pathogenicity", 0)]
+    public void PredictPathogenicity_ClinVarIsSupportingEvidence(bool inClinvar, string significance, int expectedNet)
     {
-        var p = PredictPathogenicity(Ann(ConsequenceType.SynonymousVariant, ImpactLevel.Low));
-        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(-1).Within(Tol)); // BP7 ⇒ benign +1
-    }
-
-    [TestCase(5.0, 1)]    // conservation > 4.0 ⇒ PP3 conserved ⇒ +1
-    [TestCase(4.0, 0)]    // boundary: NOT > 4.0
-    [TestCase(-3.0, -1)]  // conservation < -2.0 ⇒ BP4 non-conserved ⇒ benign +1
-    [TestCase(-2.0, 0)]   // boundary: NOT < -2.0
-    public void PredictPathogenicity_ConservationPoints(double cons, int expectedNet)
-    {
-        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate), conservationScore: cons);
+        var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
+            inClinvar: inClinvar, clinvarSignificance: significance);
         Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(expectedNet).Within(Tol));
-    }
-
-    [Test]
-    public void PredictPathogenicity_ClinVarRequiresBothInClinvarAndSignificance()
-    {
-        // significance present but inClinvar=false ⇒ NO points (the guard is a conjunction).
-        var noFlag = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
-            inClinvar: false, clinvarSignificance: "Pathogenic");
-        Assert.That(noFlag.ClinicalSignificance!.Value, Is.EqualTo(0).Within(Tol));
-
-        var pathogenic = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
-            inClinvar: true, clinvarSignificance: "Pathogenic");
-        Assert.That(pathogenic.ClinicalSignificance!.Value, Is.EqualTo(4).Within(Tol)); // PP5 +4
-
-        var benign = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
-            inClinvar: true, clinvarSignificance: "Benign");
-        Assert.That(benign.ClinicalSignificance!.Value, Is.EqualTo(-4).Within(Tol)); // BP6 −4
     }
 
     [Test]
     public void PredictPathogenicity_FunctionalLofPoint()
     {
         var p = PredictPathogenicity(Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate),
-            functionalEvidence: new[] { "LOF functional assay" });
-        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(4).Within(Tol)); // PS3 +4
+            functionalEvidence: new[] { "LOF functional assay", "LOF in vivo" });
+        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(4).Within(Tol)); // PS3, counted once
+    }
+
+    [Test]
+    public void PredictPathogenicity_Pvs1RequiresLossOfFunctionMechanism()
+    {
+        var annotation = Ann(ConsequenceType.StopGained, ImpactLevel.High);
+
+        Assert.That(PredictPathogenicity(annotation).ClinicalSignificance, Is.EqualTo(0));
+        Assert.That(PredictPathogenicity(annotation, lossOfFunctionIsKnownMechanism: true).ClinicalSignificance, Is.EqualTo(8));
+    }
+
+    [Test]
+    public void PredictPathogenicity_FrequencyOutsideUnitInterval_Throws()
+    {
+        var annotation = Ann(ConsequenceType.MissenseVariant, ImpactLevel.Moderate);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => PredictPathogenicity(annotation, populationFrequency: 1.5));
     }
 
     #endregion
 
-    #region ClassifyByPoints thresholds + CalculateConfidence
+    #region Point thresholds and posterior probability
+
+    // Posterior = O·0.1 / ((O−1)·0.1 + 1) with O = 350^(points/8) (Tavtigian et al. 2018, 2020).
+    private static double Posterior(int points)
+    {
+        double odds = Math.Pow(350, points / 8.0);
+        return odds * 0.1 / ((odds - 1) * 0.1 + 1);
+    }
 
     [Test]
     public void Classify_NetExactly10_IsPathogenic()
     {
-        // PVS1 high impact(8) + PM2 extreme(2) ⇒ net 10 ⇒ Pathogenic (inclusive ≥ 10).
-        var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0.00005);
-        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(10).Within(Tol));
+        // PVS1(8) + PM2_Supporting(1) + PP5(1).
+        var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
+            inClinvar: true, clinvarSignificance: "Pathogenic", lossOfFunctionIsKnownMechanism: true);
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(10));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
+        Assert.That(p.ConfidenceScore, Is.EqualTo(Posterior(10)).Within(Tol));
     }
 
     [Test]
-    public void Classify_PathogenicPointsAtLeast10EvenWhenNetBelow10_IsPathogenic()
+    public void Classify_Net9_IsLikelyPathogenic()
     {
-        // High(8)+PM2(2)=10 pathogenic points; conservation −3 ⇒ benign 1 ⇒ net 9, but pathogenic ≥ 10 ⇒ Pathogenic.
-        var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High),
-            populationFrequency: 0.00005, conservationScore: -3.0);
-        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(9).Within(Tol));
-        Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
-    }
-
-    [Test]
-    public void Classify_NetExactly6_IsLikelyPathogenic_AndConfidenceFormula()
-    {
-        // High(8) pathogenic + BS1(2) benign ⇒ net 6 ⇒ Likely Pathogenic.
-        // confidence = min(0.99, 0.5 + |8−2|/(8+2) * 0.5) = 0.5 + 0.6*0.5 = 0.8.
-        var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0.02);
-        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(6).Within(Tol));
+        var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
+            lossOfFunctionIsKnownMechanism: true);
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(9));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
-        Assert.That(p.ConfidenceScore, Is.EqualTo(0.8).Within(Tol));
+    }
+
+    [Test]
+    public void Classify_NetExactly6_IsLikelyPathogenic()
+    {
+        // PM4 stop loss(2) + PS3(4).
+        var p = PredictPathogenicity(Ann(ConsequenceType.StopLost, ImpactLevel.High),
+            functionalEvidence: new[] { "LOF" });
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(6));
+        Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
+        Assert.That(p.ConfidenceScore, Is.EqualTo(Posterior(6)).Within(Tol));
         Assert.That(p.IsActionable, Is.True);
     }
 
-    [Test]
-    public void Classify_NetExactlyMinus6_IsBenign_AndConfidenceClamped()
+    [TestCase(false, -6, PathogenicityClass.LikelyBenign)]
+    [TestCase(true, -7, PathogenicityClass.Benign)]
+    public void Classify_BenignThresholds(bool synonymous, int expectedNet, PathogenicityClass expected)
     {
-        // BA1(4) + BP7 synonymous(1) + non-conserved(1) ⇒ benign 6, net −6 ⇒ Benign.
-        // confidence = min(0.99, 0.5 + 6/6*0.5) = min(0.99, 1.0) = 0.99 (clamp).
-        var p = PredictPathogenicity(Ann(ConsequenceType.SynonymousVariant, ImpactLevel.Low),
-            populationFrequency: 0.1, conservationScore: -3.0);
-        Assert.That(p.ClinicalSignificance!.Value, Is.EqualTo(-6).Within(Tol));
-        Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Benign));
-        Assert.That(p.ConfidenceScore, Is.EqualTo(0.99).Within(Tol));
+        // BS1(4) + BP4(1) + BP6(1), plus BP7(1) for the synonymous variant.
+        var consequence = synonymous ? ConsequenceType.SynonymousVariant : ConsequenceType.MissenseVariant;
+        var p = PredictPathogenicity(Ann(consequence, ImpactLevel.Low, sift: 0.9, poly: 0.1), populationFrequency: 0.02,
+            inClinvar: true, clinvarSignificance: "Likely benign", maxCredibleAlleleFrequency: 0.001);
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(expectedNet));
+        Assert.That(p.Classification, Is.EqualTo(expected));
         Assert.That(p.IsActionable, Is.False);
     }
 
@@ -301,14 +307,14 @@ public class VariantAnnotator_MutationKillers6_Tests
     [Test]
     public void PredictTfBindingChange_IupacMotif_AllDegenerateCodesMatch()
     {
-        // Motif RYWSN scores a perfect 5/5 against ACAGT (R=A, Y=C, W=A, S=G, N=T); the SNV (G→A)
-        // breaks only the S position ⇒ 4/5.
+        // Motif RYWSNGGG scores 8/8 against ACAGTGGG (R=A, Y=C, W=A, S=G, N=T); the SNV (G→A)
+        // breaks only the S position ⇒ 7/8.
         var v = new Variant("chr1", 100, "G", "A", VariantType.SNV);
-        var motifs = new[] { ("TF2", "RYWSN", 0.5) };
-        var result = PredictTfBindingChange(v, motifs, "TACAGTTTT", contextOffset: 4).Single();
+        var motifs = new[] { ("TF2", "RYWSNGGG", 0.9) };
+        var result = PredictTfBindingChange(v, motifs, "TACAGTGGGTT", contextOffset: 4).Single();
 
         Assert.That(result.RefScore, Is.EqualTo(1.0).Within(Tol));
-        Assert.That(result.AltScore, Is.EqualTo(0.8).Within(Tol));
+        Assert.That(result.AltScore, Is.EqualTo(0.875).Within(Tol));
     }
 
     [Test]

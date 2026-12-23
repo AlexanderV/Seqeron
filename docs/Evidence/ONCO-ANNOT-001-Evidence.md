@@ -24,7 +24,7 @@
 4. **Population-frequency benign cutoff (verbatim, Population Databases section):** "There is no standardized cutoff for MAF to be used for eliminating polymorphic or benign variants. In the absence of paired normal tissue, the work group recommends using 1% (0.01) as a primary cutoff, which is also commonly used across many clinical laboratories."
 5. **Tier IV population criterion (Table 7):** Population database row reads "MAF [≥] 1% in the general population; or high MAF in some ethnic populations." (The "≥" glyph was lost in PDF extraction but is fixed by point 4's 1% primary cutoff for benign.) Tier IV "FDA-approved therapies, PG, investigational therapies" row = "None".
 6. **Tier III population criterion (Table 6):** Population database row = "Absent or extremely low MAF"; FDA/guideline therapies = "Cancer genes: none"; publications = "None or no convincing evidence to determine clinical/biological significance". Figure 2 Tier III box: "Not observed at a significant allele frequency in the general or specific subpopulation databases" AND "No convincing published evidence of cancer association".
-7. **Figure 2 Tier IV box (verbatim):** "Observed at significant allele frequency in the general or specific subpopulation databases" / "No existing published evidence of cancer association". This makes population frequency the discriminator between Tier III (rare, cancer association) and Tier IV (common, or no association).
+7. **Figure 2 Tier IV box (verbatim):** "Observed at significant allele frequency in the general or specific subpopulation databases" / "No existing published evidence of cancer association". Both boxes state the absence of (convincing) published cancer association; the boxes differ on population frequency. Absence of a cancer association therefore does not make a rare variant Tier IV.
 8. **Evidence categories:** the levels apply across three categories — Therapeutic, Diagnosis, Prognosis (Table 3 columns).
 
 ### Tate JG et al. (2019) — "COSMIC: the Catalogue Of Somatic Mutations In Cancer" (Nucleic Acids Research)
@@ -48,8 +48,8 @@
 
 1. **Common polymorphism with no clinical evidence:** MAF ≥ 1% in population databases ⇒ Tier IV benign/likely benign (Table 7).
 2. **Clinically significant variant that also appears in population databases:** assigned by evidence level (Tier I for Level A/B), not downgraded by frequency — Tables 4/5 list Tier I/II variants as "Absent or extremely low MAF" but the categorization criterion is the evidence level (Figure 2), and the guideline notes well-studied germline-counterpart variants (TP53, PTEN) may be present in databases yet remain significant.
-3. **Rare variant with a cancer association but no clinical evidence level:** Tier III (unknown significance) — distinguished from Tier IV by the presence of a cancer association and absence of a significant population frequency (Figure 2; Table 6).
-4. **No cancer association and not common:** Figure 2 Tier IV box lists "No existing published evidence of cancer association" as a Tier IV criterion ⇒ benign/likely benign.
+3. **Rare variant without a clinical evidence level:** Tier III (Figure 2; Table 6; Tier III section: "somatic variants in cancer genes reported in the same or different cancer types with unknown clinical significance and variants in cancer genes that have not been reported in any cancers").
+4. **Rare variant with reported benign evidence:** Table 7 publications "Reported evidence supportive of benign/likely benign; or none", germline database "Absent or present but downgraded to benign/likely benign" ⇒ Tier IV when there is no published cancer association.
 
 ### From COSMIC (Tate 2019)
 
@@ -70,8 +70,9 @@
 | C | (any) | (any) | Tier II (potential) |
 | D | (any) | (any) | Tier II (potential) |
 | None | ≥ 0.01 | (any) | Tier IV (benign) |
-| None | < 0.01 | false | Tier IV (benign — no cancer association) |
-| None | < 0.01 | true | Tier III (unknown) |
+| None | < 0.01 | any, no benign evidence | Tier III (unknown) |
+| None | < 0.01 | false, benign evidence | Tier IV (benign) |
+| None | < 0.01 | true, benign evidence | Tier III (conflicting) |
 
 ### Dataset: Canonical example variants (illustrative, named in Li et al. 2017)
 
@@ -82,6 +83,7 @@
 | BRAF | p.V600E | A | 0.0 | true | Tier I |
 | (rare VUS) | p.X | None | 0.0001 | true | Tier III |
 | (common SNP) | p.Y | None | 0.25 | false | Tier IV |
+| (novel variant) | p.Z | None | 0.0 | false | Tier III |
 
 ### Dataset: COSMIC lookup (caller-supplied catalog)
 
@@ -97,7 +99,7 @@
 ## Assumptions
 
 1. **ASSUMPTION: Caller-supplied evidence inputs.** The AMP/ASCO/CAP guideline classifies variants from external curated knowledge (professional guidelines, population databases, somatic databases, literature). This library does not reproduce those resources; the evidence level, population MAF and cancer-association flag are supplied by the caller (who performed the lookups). This is an input-shape decision, not a correctness-affecting one — the tiering decision rule (Figure 2) is applied verbatim to whatever evidence is supplied.
-2. **ASSUMPTION: Tier III vs Tier IV discriminator.** When no clinical evidence level (A–D) is present, Figure 2 distinguishes Tier III ("not observed at significant allele frequency" + "no convincing evidence of cancer association") from Tier IV ("observed at significant allele frequency" or "no published evidence of cancer association"). The implementation uses MAF ≥ 1% OR absence of a cancer association ⇒ Tier IV, otherwise Tier III. This is a direct reading of the Figure 2 boxes and Table 6/7, not invented.
+2. **ASSUMPTION: conflicting evidence.** A rare variant with both reported benign evidence and a published cancer association is not covered by either Figure 2 box; it is kept Tier III (the Tier IV box requires no published evidence of cancer association).
 
 ---
 
@@ -106,8 +108,8 @@
 1. **MUST Test:** Level A and Level B evidence ⇒ Tier I (strong clinical significance). — Evidence: Li et al. (2017) Figure 2 ("level A and B evidence").
 2. **MUST Test:** Level C and Level D evidence ⇒ Tier II (potential clinical significance). — Evidence: Li et al. (2017) Figure 2 ("level C or D evidence").
 3. **MUST Test:** No evidence level, MAF ≥ 1% ⇒ Tier IV (benign / likely benign). — Evidence: Li et al. (2017) Table 7 + 1% primary cutoff.
-4. **MUST Test:** No evidence level, MAF < 1%, no cancer association ⇒ Tier IV (no published cancer association). — Evidence: Li et al. (2017) Figure 2 Tier IV box.
-5. **MUST Test:** No evidence level, MAF < 1%, cancer association present ⇒ Tier III (unknown significance). — Evidence: Li et al. (2017) Table 6 / Figure 2 Tier III box.
+4. **MUST Test:** No evidence level, MAF < 1%, no cancer association ⇒ Tier III. — Evidence: Li et al. (2017) Figure 2 Tier III box and Tier III section.
+5. **MUST Test:** No evidence level, MAF < 1%, benign evidence, no cancer association ⇒ Tier IV. — Evidence: Li et al. (2017) Table 7.
 6. **MUST Test:** Clinical evidence (Level A) takes priority over a high MAF (a significant biomarker is still Tier I). — Evidence: Li et al. (2017) Figure 2 (categorization by evidence level).
 7. **MUST Test:** `AnnotateCancerVariants` returns one annotation per input variant, in input order, with correct tiers for a mixed batch. — Evidence: composition of the per-variant rule.
 8. **MUST Test:** `GetCOSMICAnnotation` returns the catalog value on a hit and null on a miss. — Evidence: Tate et al. (2019); external-catalog lookup.
@@ -127,3 +129,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23**: Corrected the Tier III/IV rule after re-reading Figure 2, Tables 6/7 and the Tier III section (the earlier "no cancer association ⇒ Tier IV" reading was wrong); "MAF ≥ 1%" confirmed on the rendered Table 7 page.

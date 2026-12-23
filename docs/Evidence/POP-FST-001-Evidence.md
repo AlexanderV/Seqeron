@@ -145,18 +145,18 @@ Where:
 |------|-------------------|--------|
 | Identical populations | Fst = 0 | Wikipedia (panmixia) |
 | Fixed differences (p1=1, p2=0) | Fst = 1.0 exactly | Wikipedia; math proof: pBar=0.5, var=0.25, het=0.25 |
-| Empty populations | Fst = 0 (undefined, return 0) | Design decision (0/0 case) |
+| Empty populations | NaN (0/0) | scikit-allel / hierfstat report NaN |
 | Single variant | Valid Fst calculation | Mathematical |
 | Unequal sample sizes | Weighted by population size | Wright (1965) — $c_i = n_i/N$ |
-| All monomorphic sites | Fst = 0 (no variation) | Mathematical |
+| All loci fixed for one shared allele | NaN (0/0) | scikit-allel / hierfstat |
 
 ### 5.2 Numerical Considerations
 
 | Issue | Handling | Source |
 |-------|----------|--------|
-| Division by zero (pBar = 0 or 1) | Return 0 | Design decision (denominator = 0) |
+| Division by zero (pBar = 0 or 1) | NaN | scikit-allel / hierfstat |
 | High polymorphism | Arbitrarily low upper bound possible | Wikipedia |
-| Small sample sizes | No Weir-Cockerham correction (uses Wright's formula directly) | Implementation |
+| Small sample sizes | `Hudson` (Fst) and `WeirCockerham` (F-statistics) options correct for sampling; `Wright` is the plug-in value | Bhatia 2013; Weir & Cockerham 1984 |
 
 ---
 
@@ -241,7 +241,15 @@ $(H_I/H_S)(H_S/H_T) = H_I/H_T$ — algebraic, not approximate.
 
 ## 9. Deviations and Assumptions
 
-None.
+`Wright` (default) is the plug-in value of Wright's definition; `SampleSize` is the number of diploid individuals.
+
+## 9.1 Reference cross-check (2026-12-23)
+
+Opened: scikit-allel 1.3.13 `allel/stats/fst.py` (installed package, `weir_cockerham_fst`, `hudson_fst`); hierfstat 0.5-11 source (CRAN tarball, `R/nwc.R` `wc`). Bhatia et al. (2013) eq. 10 and Weir & Cockerham (1984) eqs. 2-4 are realised by these two implementations.
+
+200 random diploid data sets (1–7 biallelic loci, 2–59 individuals per population): library vs scikit-allel θ/f/F/Hudson max |Δ| 4.4e-16; vs hierfstat θ/f max |Δ| 9.9e-16.
+
+Test data (hetObs, n, p): locus 1 (20, 50, 0.4) / (24, 50, 0.5); locus 2 (30, 50, 0.5) / (14, 50, 0.3) → θ = 0.039591836734693873, f = 0.08372290692732665, F = 0.12, Hudson = 0.040404040404040. Single locus p = 0.8 vs 0.2, n = 100 → Hudson = 0.5270469997044044; 0.5 vs 0.5 → −0.005025125628140614.
 
 ---
 
@@ -262,7 +270,7 @@ None.
 | Test | Before | After |
 |------|--------|-------|
 | `UnequalSampleSizes_WeightedCalculation` | `> 0` and `≤ 1` | Exact: 0.006274… + comparison with equal-size Fst (4/21) |
-| `ReturnsAllComponents` | `Fst ≥ 0`, `IsFinite` | Exact: Fis = 1/19, Fit = 1/13, Fst = 1/39 |
+| `ReturnsAllComponents` | `Fst ≥ 0`, `IsFinite` | Exact: Fis = 7/95, Fit = 19/195, Fst = 1/39 (data (24, 50, 0.5) / (14, 50, 0.3): B16 round 1 A4) |
 | `HumanPopulationLikeDifferentiation` | Range 0.01–0.25 | Replaced with `MultiLocusModerate_ExactValue`: Fst = 1/19 (binary-exact inputs) |
 | `WrightInterpretationScale` | `< 0.05` / `> 0.15` | Exact: 1/2499 (little) and 61/198 (very great) |
 | `IslandModelConsistency` | Monotonicity only | Exact: 1/2499, 9/391, 49/351 + monotonicity |
@@ -290,3 +298,10 @@ All expected values are derived from Wright's formulas independently:
 - **CalculateFStatistics**: $F_{IS} = 1 - H_I/H_S$, $F_{IT} = 1 - H_I/H_T$, $F_{ST} = 1 - H_S/H_T$ — each test hand-calculates $H_I$, $H_S$, $H_T$ from raw counts
 - **Partition identity**: $(1-F_{IT}) = (1-F_{IS})(1-F_{ST})$ — algebraic, holds exactly for heterozygosity ratios
 - No test expected value was obtained by running the implementation first
+
+## Heterozygote-count consistency rule (2026-12, B16 A4)
+
+p is by definition the allele frequency of the genotyped individuals, p = c/(2n) with c = 2·n(AA) + H and
+n(aa) = (2n − c − H)/2. So counts exist only if H ≤ min(c, 2n − c) and c − H is even. Frequencies are accepted
+rounded to three decimals (|c/(2n) − p| ≤ 0.0005); p = 0 or 1 is taken as monomorphic (H = 0). This replaces
+the earlier unsourced allowance 0.5 + 0.001n, which accepted e.g. H = 1 at p = 0, n = 1000.

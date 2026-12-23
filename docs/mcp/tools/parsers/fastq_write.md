@@ -22,7 +22,7 @@ The output file is written in UTF-8 encoding with standard FASTQ format:
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L437](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L437)
+- Source: [FastqParser.cs#L473](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L473)
 
 ## Input Schema
 
@@ -30,7 +30,7 @@ The output file is written in UTF-8 encoding with standard FASTQ format:
 |-----------|------|----------|---------|-------------|
 | `filePath` | string | Yes | - | File path to write FASTQ output |
 | `content` | string | Yes | - | FASTQ format content to write |
-| `encoding` | string | No | `"auto"` | Quality encoding for parsing: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding for parsing: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 
@@ -46,7 +46,7 @@ The output file is written in UTF-8 encoding with standard FASTQ format:
 |------|---------|
 | 1001 | File path cannot be null or empty |
 | 1002 | Content cannot be null or empty |
-| 1003 | Invalid encoding. Use 'phred33', 'phred64', or 'auto' |
+| 1003 | Invalid encoding. Use 'phred33', 'phred64', 'solexa', or 'auto' |
 
 ## Examples
 

@@ -1,0 +1,19 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S35-COST size=1e8 threads=1 reads_per_s=15050 null_reads_per_s=13516 null_ratio=1.113 with_positions_reads_per_s=14052 with_positions_minus_without_us_per_read=4.719 locate_us_per_read=0.3235 seeds_per_read=1.92 occurrences_per_read=1.92 positions_per_read=1.92 mean_seed_length=75.0 s3_0_reference_reads_per_s=17060 ratio_to_s3_0=0.882 rounds=7
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed ReadsPerSecondPerThread_AtLeast10000_At1e8 [1 m 3 s]
+  Standard Output Messages:
+ S35-COST size=1e8 threads=1 reads_per_s=15050 null_reads_per_s=13516 null_ratio=1.113 with_positions_reads_per_s=14052 with_positions_minus_without_us_per_read=4.719 locate_us_per_read=0.3235 seeds_per_read=1.92 occurrences_per_read=1.92 positions_per_read=1.92 mean_seed_length=75.0 s3_0_reference_reads_per_s=17060 ratio_to_s3_0=0.882 rounds=7
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 1.0819 Minutes

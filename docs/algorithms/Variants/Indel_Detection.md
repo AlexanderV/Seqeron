@@ -85,7 +85,7 @@ A null `reference` or `query` throws `ArgumentNullException`. Two empty sequence
 
 `VariantCaller.HaplotypeToReferenceScoring` = GATK `NEW_SW_PARAMETERS`, the HaplotypeCaller haplotype-to-reference set: match 200, mismatch −150, gap open −260, extend −11 (gap of length k = −260 − 11(k−1)) [4]. The former linear `SimpleDna` scoring (gap = mismatch) scattered multi-base deletions: in 652 of 1000 random 3–6 bp deletions from 30-mers the gap was split into several runs.
 
-`PredictEffect` classifies an indel by net length: not a multiple of 3 → `Frameshift`, otherwise `InframeInsertion` / `InframeDeletion` (Sequence Ontology SO:0001589, SO:0001821, SO:0001822).
+`PredictEffect` applies the Ensembl VEP consequence rules (see Variant_Annotation.md): a length change that is not a multiple of 3 is `Frameshift` (never in-frame, SO:0001589), otherwise `InframeInsertion` / `InframeDeletion` (SO:0001821, SO:0001822); an indel that creates a stop is `Nonsense`, and a lost initiation codon is `StartLost`.
 
 `ToVcfLines(variants, reference)` pads an indel with the base before it (after it at position 1) and combines records whose REF spans overlap, as GATK `EventMap.makeCompoundEvents` [4], and trims the combined allele to its parsimonious form [2]. The overload without a reference accepts only variants with non-empty alleles.
 

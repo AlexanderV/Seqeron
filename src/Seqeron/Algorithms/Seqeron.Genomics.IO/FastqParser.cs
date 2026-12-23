@@ -1,16 +1,24 @@
 using System.Text;
+using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.IO;
 
 /// <summary>
 /// Parser for FASTQ format files containing sequences with quality scores.
-/// Supports Phred+33 (Sanger/Illumina 1.8+) and Phred+64 (Illumina 1.3-1.7) encodings.
+/// Supports Phred+33 (Sanger/Illumina 1.8+), Phred+64 (Illumina 1.3-1.7) and, when requested explicitly,
+/// Solexa+64 encodings.
 /// </summary>
 public static class FastqParser
 {
     #region Records
 
-    /// <summary>Statistics for a FASTQ file</summary>
+    /// <summary>
+    /// Statistics for a FASTQ file. Quality means and percentages are over all quality scores
+    /// (Q20/Q30 inclusive, 0-100). <c>GcContent</c> is a fraction 0-1 of (G+C)/(A+C+G+T+U): N and other
+    /// non-nucleotide symbols are excluded from the denominator (FastQC "%GC"; Biopython
+    /// <c>gc_fraction(..., "remove")</c>).
+    /// </summary>
     public readonly record struct FastqStatistics(
         int TotalReads,
         long TotalBases,
@@ -34,11 +42,9 @@ public static class FastqParser
     /// (two streaming passes; see <see cref="Parse(TextReader, QualityEncoding)"/>).
     /// </remarks>
     /// <exception cref="FormatException">Thrown (during enumeration) when a record is malformed.</exception>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<FastqRecord> ParseFile(string filePath, QualityEncoding encoding = QualityEncoding.Auto)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
         var actualEncoding = encoding;
         if (encoding == QualityEncoding.Auto)
         {
@@ -226,7 +232,8 @@ public static class FastqParser
     }
 
     /// <summary>
-    /// Decodes a quality string to Phred scores (Q = ASCII - offset; offset 33 or 64). Delegates to the
+    /// Decodes a quality string to Phred scores (Q = ASCII - offset; offset 33 or 64; Solexa+64 scores are
+    /// converted to rounded Phred scores). Delegates to the
     /// canonical <see cref="QualityScoreAnalyzer.ParseQualityString"/>. A null or empty string yields no
     /// scores. <see cref="QualityEncoding.Auto"/> is resolved per string.
     /// </summary>
@@ -244,19 +251,21 @@ public static class FastqParser
     /// <summary>
     /// Encodes Phred scores to a quality string (char = Q + offset). Scores are first clamped to the
     /// representable range of the encoding (0-93 Phred+33, 0-62 Phred+64) — Biopython likewise truncates
-    /// at 93 / 62 when writing — and then encoded by the canonical
+    /// at 93 / 62 when writing (62 also for Solexa+64) — and then encoded by the canonical
     /// <see cref="QualityScoreAnalyzer.ToQualityString"/>. Auto encodes as Phred+33.
     /// </summary>
     public static string EncodeQualityScores(IEnumerable<int> scores, QualityEncoding encoding = QualityEncoding.Phred33)
     {
         ArgumentNullException.ThrowIfNull(scores);
-        int maxScore = encoding == QualityEncoding.Phred64 ? MaxPhred64Score : MaxPhred33Score;
+        int maxScore = encoding is QualityEncoding.Phred64 or QualityEncoding.Solexa64
+            ? MaxPhred64Score
+            : MaxPhred33Score;
         var clamped = scores.Select(score => Math.Clamp(score, 0, maxScore)).ToArray();
         return QualityScoreAnalyzer.ToQualityString(clamped, encoding);
     }
 
     // Highest Phred score representable in each encoding (ASCII 126 '~' minus the offset; Cock et al., 2010).
-    private const int MaxPhred33Score = 93;
+    private const int MaxPhred33Score = QualitySequence.MaxSangerPhred;
     private const int MaxPhred64Score = 62;
 
     /// <summary>
@@ -269,19 +278,13 @@ public static class FastqParser
     /// <summary>
     /// Converts an error probability to a Phred score, Q = round(-10·log10(p)), capped at Q93 — the
     /// highest score representable in Sanger/Phred+33 FASTQ (ASCII 126 − 33). p = 0 maps to Q93, and any
-    /// p small enough to exceed Q93 is capped there too, so the mapping stays monotone.
+    /// p small enough to exceed Q93 is capped there too, so the mapping stays monotone. Delegates to the
+    /// canonical <see cref="QualitySequence.ErrorProbabilityToPhred"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="errorProbability"/> is
     /// NaN or outside [0, 1].</exception>
     public static int ErrorProbabilityToPhred(double errorProbability)
-    {
-        if (double.IsNaN(errorProbability) || errorProbability < 0 || errorProbability > 1)
-            throw new ArgumentOutOfRangeException(nameof(errorProbability), errorProbability,
-                "Error probability must be in [0, 1].");
-        if (errorProbability == 0)
-            return MaxPhred33Score;
-        return (int)Math.Min(MaxPhred33Score, Math.Round(-10 * Math.Log10(errorProbability)));
-    }
+        => QualitySequence.ErrorProbabilityToPhred(errorProbability);
 
     #endregion
 
@@ -324,7 +327,8 @@ public static class FastqParser
     }
 
     /// <summary>
-    /// Trims low quality bases from ends.
+    /// Trims low quality bases from both ends (Trimmomatic LEADING:q + TRAILING:q; an 'N' base counts as
+    /// quality 0).
     /// </summary>
     public static FastqRecord TrimByQuality(FastqRecord record, int minQuality = 20)
     {
@@ -332,7 +336,7 @@ public static class FastqParser
             return record;
 
         var (start, end) = QualityScoreAnalyzer.FindQualityTrimBounds(
-            record.QualityScores, record.Sequence.Length, minQuality);
+            record.Sequence, record.QualityScores, record.Sequence.Length, minQuality);
 
         if (start >= end)
         {
@@ -351,28 +355,59 @@ public static class FastqParser
         record.QualityScores.Skip(start).Take(end - start).ToList());
 
     /// <summary>
-    /// Removes a 3' adapter and everything after it (cutadapt regular 3' adapter, <c>-a ADAPTER -e 0
-    /// -O minOverlap</c>): the read is cut at the leftmost position i where the read from i onward matches
-    /// the adapter exactly (case-insensitive) — either a full adapter occurrence anywhere, including at
-    /// position 0 (the whole read is removed), or an adapter prefix of at least
-    /// <paramref name="minOverlap"/> bases running off the 3' end.
+    /// Removes a 3' adapter and everything after it, as cutadapt 5.2 does for a regular 3' adapter
+    /// (<c>-a ADAPTER -e errorRate -O minOverlap</c>): error-tolerant semi-global alignment (mismatches and, unless
+    /// <paramref name="indels"/> is <c>false</c>, insertions/deletions) with at most <c>errorRate × aligned adapter length</c>
+    /// errors; IUPAC wildcards in the adapter (<c>N</c> matches any base and is not counted in the length); a full
+    /// occurrence anywhere in the read, or an adapter prefix of at least <c>min(minOverlap, adapter length)</c> bases at the
+    /// 3' end; the leftmost of the best matches is removed. Reads are compared case-insensitively and keep their case.
+    /// cutadapt's k-mer pre-filter is applied too, so the result is that of the tool, not only of its aligner.
     /// </summary>
-    /// <remarks>Exact matching only (cutadapt's default error rate 0.1 is not modelled).</remarks>
-    public static FastqRecord TrimAdapter(FastqRecord record, string adapter, int minOverlap = 5)
+    /// <param name="record">The read.</param>
+    /// <param name="adapter">Adapter sequence (IUPAC; <c>U</c> reads as <c>T</c>, <c>I</c> as <c>N</c>). Null or empty: no trimming.
+    /// cutadapt's placement notation (<c>X</c>, <c>^</c>, <c>$</c>), 5' and linked adapters are offered by
+    /// <c>SequenceAssembler.TrimAdapters</c> (Alignment).</param>
+    /// <param name="minOverlap">cutadapt <c>-O</c>; at least 1 (cutadapt's own default is 3; this method's is 5).</param>
+    /// <param name="errorRate">cutadapt <c>-e</c>, default 0.1; a value ≥ 1 is an absolute number of errors; 0 = exact matching.</param>
+    /// <param name="indels">Allow insertions/deletions (cutadapt default); <c>false</c> = <c>--no-indels</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> &lt; 1, or <paramref name="errorRate"/> negative or NaN.</exception>
+    /// <exception cref="ArgumentException">The adapter is not an IUPAC sequence or consists of <c>N</c> only, or the read is not ASCII.</exception>
+    public static FastqRecord TrimAdapter(FastqRecord record, string adapter, int minOverlap = 5,
+        double errorRate = 0.1, bool indels = true)
     {
-        if (string.IsNullOrEmpty(adapter) || adapter.Length < minOverlap)
+        if (string.IsNullOrEmpty(adapter))
             return record;
 
-        var sequence = record.Sequence;
-        int minLength = Math.Max(1, minOverlap);
-        for (int i = 0; i <= sequence.Length - minLength; i++)
-        {
-            int overlap = Math.Min(adapter.Length, sequence.Length - i);
-            if (string.Compare(sequence, i, adapter, 0, overlap, StringComparison.OrdinalIgnoreCase) == 0)
-                return Slice(record, 0, i);
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(minOverlap, 1);
+        if (!(errorRate >= 0))
+            throw new ArgumentOutOfRangeException(nameof(errorRate), errorRate, "The error rate must not be negative.");
 
-        return record;
+        // cutadapt adapters.py SingleAdapter.__init__
+        string reference = SequenceCase.ToUpperAscii(adapter).Replace('U', 'T').Replace('I', 'N');
+        foreach (char c in reference)
+        {
+            if (!(IupacHelper.IsNucleotideCode(c) || c == 'X'))
+                throw new ArgumentException($"Character '{c}' in adapter sequence '{adapter}' is not a valid IUPAC code.", nameof(adapter));
+        }
+        if (reference[0] == 'X' || reference[^1] == 'X')
+            throw new ArgumentException("A leading or trailing X is cutadapt placement notation, not adapter sequence; use SequenceAssembler.TrimAdapters.", nameof(adapter));
+
+        int nCount = reference.Count(c => c == 'N');
+        if (nCount == reference.Length)
+            throw new ArgumentException("Cannot have only N wildcards in the sequence.", nameof(adapter));
+        double maxErrorRate = errorRate >= 1 ? errorRate / (reference.Length - nCount) : errorRate;
+        int overlap = Math.Min(minOverlap, reference.Length);
+        bool wildcards = reference.Any(c => c is not ('A' or 'C' or 'G' or 'T'));
+
+        var filter = CutadaptKmerFilter.Create(reference, overlap, maxErrorRate, backAdapter: true, frontAdapter: false,
+            internalMatch: true, refWildcards: wildcards, queryWildcards: false);
+        if (filter is not null && !filter.KmersPresent(record.Sequence))
+            return record;
+
+        var aligner = new CutadaptAligner(reference, maxErrorRate, CutadaptAligner.Back, wildcards, wildcardQuery: false,
+            indelCost: indels ? 1 : 100000, overlap);
+        // (refStart, refStop, queryStart, queryStop, score, errors): the read is cut where the match starts.
+        return aligner.Locate(record.Sequence) is { } match ? Slice(record, 0, match.Item3) : record;
     }
 
     #endregion
@@ -387,11 +422,13 @@ public static class FastqParser
         int totalReads = 0;
         long totalBases = 0;
         long totalQuality = 0;
+        long totalScores = 0;
         int minLength = int.MaxValue;
         int maxLength = 0;
         long q20Bases = 0;
         long q30Bases = 0;
-        int gcCount = 0;
+        long gcCount = 0;
+        long acgtCount = 0;
 
         foreach (var record in records)
         {
@@ -403,18 +440,16 @@ public static class FastqParser
             if (record.Sequence.Length > maxLength)
                 maxLength = record.Sequence.Length;
 
-            foreach (var score in record.QualityScores)
-            {
+            var scores = record.QualityScores;
+            totalScores += scores.Count;
+            foreach (var score in scores)
                 totalQuality += score;
-                if (score >= 20) q20Bases++;
-                if (score >= 30) q30Bases++;
-            }
+            q20Bases += QualityScoreAnalyzer.CountAtLeast(scores, QualityScoreAnalyzer.Q20Threshold);
+            q30Bases += QualityScoreAnalyzer.CountAtLeast(scores, QualityScoreAnalyzer.Q30Threshold);
 
-            foreach (var c in record.Sequence.ToUpperInvariant())
-            {
-                if (c == 'G' || c == 'C')
-                    gcCount++;
-            }
+            var (gc, valid) = record.Sequence.AsSpan().CountGcAndValidNucleotides();
+            gcCount += gc;
+            acgtCount += valid;
         }
 
         if (totalReads == 0)
@@ -426,16 +461,18 @@ public static class FastqParser
             totalReads,
             totalBases,
             (double)totalBases / totalReads,
-            totalBases > 0 ? (double)totalQuality / totalBases : 0,
+            totalScores > 0 ? (double)totalQuality / totalScores : 0,
             minLength == int.MaxValue ? 0 : minLength,
             maxLength,
-            totalBases > 0 ? 100.0 * q20Bases / totalBases : 0,
-            totalBases > 0 ? 100.0 * q30Bases / totalBases : 0,
-            totalBases > 0 ? (double)gcCount / totalBases : 0);
+            totalScores > 0 ? 100.0 * q20Bases / totalScores : 0,
+            totalScores > 0 ? 100.0 * q30Bases / totalScores : 0,
+            acgtCount > 0 ? (double)gcCount / acgtCount : 0);
     }
 
     /// <summary>
-    /// Calculates per-position quality statistics.
+    /// Calculates per-position mean and population standard deviation of the quality scores (1-based
+    /// positions). For medians and percentiles use
+    /// <see cref="QualityScoreAnalyzer.CalculatePerPositionQualityDistribution"/>.
     /// </summary>
     public static IReadOnlyList<(int Position, double MeanQuality, double StdDev)>
         CalculatePositionQuality(IEnumerable<FastqRecord> records)
@@ -443,26 +480,13 @@ public static class FastqParser
         var qualityByPosition = new List<List<int>>();
 
         foreach (var record in records)
-        {
-            for (int i = 0; i < record.QualityScores.Count; i++)
-            {
-                while (qualityByPosition.Count <= i)
-                    qualityByPosition.Add(new List<int>());
-                qualityByPosition[i].Add(record.QualityScores[i]);
-            }
-        }
+            QualityScoreAnalyzer.AddByPosition(qualityByPosition, record.QualityScores);
 
         var result = new List<(int, double, double)>();
         for (int i = 0; i < qualityByPosition.Count; i++)
         {
-            var scores = qualityByPosition[i];
-            if (scores.Count == 0) continue;
-
-            double mean = scores.Average();
-            double variance = scores.Sum(s => (s - mean) * (s - mean)) / scores.Count;
-            double stdDev = Math.Sqrt(variance);
-
-            result.Add((i + 1, mean, stdDev));
+            var scores = qualityByPosition[i].ConvertAll(q => (double)q);
+            result.Add((i + 1, scores.Average(), Math.Sqrt(StatisticsHelper.PopulationVariance(scores))));
         }
 
         return result;
@@ -531,42 +555,95 @@ public static class FastqParser
     #region Paired-End Support
 
     /// <summary>
-    /// Interleaves paired-end reads.
+    /// Interleaves paired-end reads (R1, R2, R1, R2, …). Both inputs must hold the same number of records: as
+    /// cutadapt/dnaio and BBTools do, unequal inputs are an error instead of being cut to the shorter one. The sequence is
+    /// lazy, so the exception is raised when the enumeration reaches the point where one input ends.
     /// </summary>
+    /// <param name="read1">Forward reads.</param>
+    /// <param name="read2">Reverse reads, in the same order.</param>
+    /// <param name="checkNames">Also require every pair to have matching names (dnaio <c>SequenceRecord.is_mate</c>: equal
+    /// ids, ignoring a final <c>1</c>/<c>2</c>/<c>3</c> when both ids end in one).</param>
+    /// <exception cref="FormatException">The inputs have different record counts, or (with <paramref name="checkNames"/>) a
+    /// pair's names do not match.</exception>
     public static IEnumerable<FastqRecord> InterleavePairedReads(
         IEnumerable<FastqRecord> read1,
-        IEnumerable<FastqRecord> read2)
+        IEnumerable<FastqRecord> read2,
+        bool checkNames = false)
     {
         using var enum1 = read1.GetEnumerator();
         using var enum2 = read2.GetEnumerator();
 
-        while (enum1.MoveNext() && enum2.MoveNext())
+        while (true)
         {
+            bool has1 = enum1.MoveNext();
+            bool has2 = enum2.MoveNext();
+            if (!has1 && !has2)
+                yield break;
+            if (has1 != has2)
+            {
+                throw new FormatException(
+                    $"Reads are improperly paired. There are more reads in file {(has1 ? 1 : 2)} than in file {(has1 ? 2 : 1)}.");
+            }
+
+            if (checkNames)
+                RequireMates(enum1.Current, enum2.Current);
+
             yield return enum1.Current;
             yield return enum2.Current;
         }
     }
 
     /// <summary>
-    /// Splits interleaved paired-end reads.
+    /// Splits interleaved paired-end reads (R1, R2, R1, R2, …). An odd number of records is an error (cutadapt/dnaio
+    /// "Interleaved input file incomplete"), not a silently unpaired last read.
     /// </summary>
+    /// <param name="interleaved">Interleaved reads.</param>
+    /// <param name="checkNames">Also require every pair to have matching names (see <see cref="InterleavePairedReads"/>).</param>
+    /// <exception cref="FormatException">The last record has no partner, or (with <paramref name="checkNames"/>) a pair's
+    /// names do not match.</exception>
     public static (IReadOnlyList<FastqRecord> Read1, IReadOnlyList<FastqRecord> Read2)
-        SplitInterleavedReads(IEnumerable<FastqRecord> interleaved)
+        SplitInterleavedReads(IEnumerable<FastqRecord> interleaved, bool checkNames = false)
     {
         var read1 = new List<FastqRecord>();
         var read2 = new List<FastqRecord>();
-        bool isRead1 = true;
 
         foreach (var record in interleaved)
         {
-            if (isRead1)
+            if (read1.Count == read2.Count)
+            {
                 read1.Add(record);
-            else
-                read2.Add(record);
-            isRead1 = !isRead1;
+                continue;
+            }
+
+            if (checkNames)
+                RequireMates(read1[^1], record);
+            read2.Add(record);
+        }
+
+        if (read1.Count != read2.Count)
+        {
+            throw new FormatException(
+                $"Interleaved input file incomplete: Last record '{read1[^1].Id}' has no partner.");
         }
 
         return (read1, read2);
+    }
+
+    // dnaio record_names_match: the id is the name up to the first whitespace; a final 1/2/3 on both ids is ignored.
+    private static void RequireMates(FastqRecord first, FastqRecord second)
+    {
+        ReadOnlySpan<char> a = first.Id, b = second.Id;
+        if (a.Length > 0 && b.Length > 0 && a[^1] is '1' or '2' or '3' && b[^1] is '1' or '2' or '3')
+        {
+            a = a[..^1];
+            b = b[..^1];
+        }
+
+        if (!a.SequenceEqual(b))
+        {
+            throw new FormatException(
+                $"Reads are improperly paired. Read name '{first.Id}' does not match '{second.Id}'.");
+        }
     }
 
     #endregion

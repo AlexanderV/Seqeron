@@ -347,8 +347,8 @@ public record MethylationProfileDto(
 /// <summary>CpG island record.</summary>
 public record CpGIslandDto(int Start, int End, double GcContent, double CpGRatio);
 
-/// <summary>Bisulfite read input.</summary>
-public record BisulfiteReadDto(string ReadSequence, int StartPosition);
+/// <summary>Bisulfite read input (<c>ReverseStrand</c> = read of the original bottom strand, G→A in forward orientation).</summary>
+public record BisulfiteReadDto(string ReadSequence, int StartPosition, bool ReverseStrand = false);
 
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(
@@ -357,7 +357,8 @@ public record DmrDto(
     double MeanDifference,
     double PValue,
     int CpGCount,
-    string Annotation);
+    string Annotation,
+    double QValue = double.NaN);
 
 /// <summary>Histone modification interval (input to annotation).</summary>
 public record HistoneModificationInputDto(int Start, int End, string Mark, double Signal);
@@ -379,7 +380,8 @@ public record AccessibilityRegionDto(
     int End,
     double AccessibilityScore,
     string PeakType,
-    IReadOnlyList<string> NearbyGenes);
+    IReadOnlyList<string> NearbyGenes,
+    int SummitPosition = 0);
 
 /// <summary>Allele-specific methylation gene input for imprinting prediction.</summary>
 public record ImprintedGeneInputDto(

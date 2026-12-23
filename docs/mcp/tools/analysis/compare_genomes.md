@@ -33,7 +33,7 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 | `genome1Genes` | Gene[] | Yes | Genes of genome 1 (≥ 1) |
 | `genome2Genes` | Gene[] | Yes | Genes of genome 2 (≥ 1) |
 | `minOrthologIdentity` | number | No | Minimum ortholog identity (default 0.3) |
-| `minSyntenicBlockSize` | integer | No | Minimum syntenic block size (default 3) |
+| `minSyntenicBlockSize` | integer | No | MCScanX `MATCH_SIZE` for synteny blocks (default 5); blocks also need E-value < 1e-5 |
 
 Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 

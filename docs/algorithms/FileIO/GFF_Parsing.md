@@ -75,7 +75,7 @@ Reserved-character encodings from the current document are:[1]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | Path passed to `ParseFile(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | Path passed to `ParseFile(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `content` | `string` | required | GFF or GTF text passed to `Parse(...)` | Null or empty input yields no records |
 | `reader` | `TextReader` | required | Reader passed to `Parse(...)` | Parsed line by line |
 | `format` | `GffParser.GffFormat` | `Auto` | Selected annotation dialect | An explicit value is never overridden by the file; `Auto` see 5.2 |
