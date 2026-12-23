@@ -35,7 +35,7 @@ public enum PathViolation
     TrailingDotOrSpace,
     /// <summary>A segment names a Windows device (<c>CON</c>, <c>NUL.txt</c>, <c>COM1</c>, ...).</summary>
     ReservedDeviceName,
-    /// <summary>The first segment is the reserved provenance directory.</summary>
+    /// <summary>The handle addresses the reserved provenance directory, lexically or after every link is followed.</summary>
     ReservedPath,
     /// <summary>After following every link the path leaves the workspace root (or cannot be resolved).</summary>
     EscapesRoot,
@@ -93,5 +93,9 @@ public sealed class WorkspaceException : ArgumentException
 /// </summary>
 public readonly record struct FileHandle(string Path, long Size, string Sha256);
 
-/// <summary>Directory entry returned by <see cref="WorkspaceRoot.List"/>. Links are reported as non-directories of size 0 and never followed.</summary>
+/// <summary>
+/// Directory entry returned by <see cref="WorkspaceRoot.List"/>. A link encountered while listing is reported as a
+/// non-directory of size 0 and is not descended (a recursive listing therefore cannot be steered out of the root); a
+/// link passed to <see cref="WorkspaceRoot.List"/> as the directory handle is resolved like any other handle.
+/// </summary>
 public readonly record struct FileEntry(string Path, long Size, bool IsDirectory);

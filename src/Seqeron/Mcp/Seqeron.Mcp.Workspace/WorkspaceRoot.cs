@@ -112,7 +112,7 @@ public sealed class WorkspaceRoot
         PathViolation.IllegalCharacter => "a segment contains a reserved or control character",
         PathViolation.TrailingDotOrSpace => "a segment ends with a space or a period",
         PathViolation.ReservedDeviceName => "a segment is a reserved device name",
-        PathViolation.ReservedPath => "the first segment is reserved for the provenance log",
+        PathViolation.ReservedPath => "the path is inside the directory reserved for the provenance log",
         PathViolation.EscapesRoot => "the path leaves the workspace root",
         _ => "the handle is not acceptable",
     };
@@ -145,8 +145,18 @@ public sealed class WorkspaceRoot
         if (segment.Length == 0) return PathViolation.EmptySegment;
         if (segment == ".") return PathViolation.DotSegment;
         if (segment == "..") return PathViolation.ParentSegment;
-        foreach (char c in segment)
+        int index = 0;
+        while (index < segment.Length)
+        {
+            char c = segment[index];
             if (c < ' ' || IllegalChars.Contains(c)) return PathViolation.IllegalCharacter;
+            // An unpaired surrogate is invalid Unicode: RFC 8785 3.2.2.2 forbids canonicalizing it, so a handle that
+            // carried one could never appear in a provenance record (and UTF-8 encoding would silently turn it into
+            // U+FFFD, colliding with the handle that really contains U+FFFD).
+            if (!char.IsSurrogate(c)) { index++; continue; }
+            if (char.IsHighSurrogate(c) && index + 1 < segment.Length && char.IsLowSurrogate(segment[index + 1])) index += 2;
+            else return PathViolation.IllegalCharacter;
+        }
         char last = segment[^1];
         if (last == '.' || last == ' ') return PathViolation.TrailingDotOrSpace;
 
@@ -157,12 +167,28 @@ public sealed class WorkspaceRoot
         return PathViolation.None;
     }
 
-    // Step 8: canonicalize the existing prefix (links, loops, dangling links) and compare with the canonical root.
+    // Step 8: canonicalize the existing prefix (links, loops, dangling links), then decide containment AND the
+    // reserved-path rule on that canonical form. Deciding the reserved rule lexically (on the handle text) is the
+    // validate-before-canonicalize ordering error of CWE-180 that CWE-22 names: "Inputs should be decoded and
+    // canonicalized to the application's current internal representation before being validated". Without this, any
+    // link whose target is the root (`a/up_to_root -> ..`, or an absolute link to the root) makes the reserved
+    // directory - and therefore the provenance log - readable, listable and overwritable through a handle.
     private PathViolation CheckContainment(string handle, out string canonical)
     {
         string? c = Canonicalize(Path.Join(_canonicalRoot, handle.Replace('/', Path.DirectorySeparatorChar)));
         canonical = c ?? string.Empty;
-        return c is not null && IsInside(c) ? PathViolation.None : PathViolation.EscapesRoot;
+        if (c is null || !IsInside(c)) return PathViolation.EscapesRoot;
+        return IsReserved(c) ? PathViolation.ReservedPath : PathViolation.None;
+    }
+
+    /// <summary>True when a canonical path inside the root is, or lies under, the reserved directory (rule 7, canonical form).</summary>
+    private bool IsReserved(string canonicalPath)
+    {
+        if (!canonicalPath.StartsWith(_rootWithSeparator, PathComparison)) return false;
+        string relative = canonicalPath[_rootWithSeparator.Length..];
+        int separator = relative.IndexOfAny(Separators);
+        string first = separator < 0 ? relative : relative[..separator];
+        return string.Equals(first, ReservedDirectory, StringComparison.OrdinalIgnoreCase);
     }
 
     private bool IsInside(string canonicalPath) =>
@@ -223,8 +249,13 @@ public sealed class WorkspaceRoot
 
     #region Files
 
-    /// <summary>Size and streaming SHA-256 of a file.</summary>
-    /// <exception cref="WorkspaceException"><see cref="WorkspaceError.NotFound"/> if absent or a directory.</exception>
+    /// <summary>
+    /// Size and streaming SHA-256 of a file. <paramref name="cancellationToken"/> is checked before the file is opened
+    /// and between read chunks, so an MCP <c>notifications/cancelled</c> (or <c>job_cancel</c>) stops a long hash.
+    /// </summary>
+    /// <exception cref="WorkspaceException"><see cref="WorkspaceError.NotFound"/> if absent or a directory;
+    /// <see cref="WorkspaceError.NotRegularFile"/> if the handle names a FIFO, socket or device node.</exception>
+    /// <exception cref="OperationCanceledException">The token was signalled.</exception>
     public FileHandle Describe(string handle, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -245,13 +276,15 @@ public sealed class WorkspaceRoot
     }
 
     /// <summary>Opens a file for reading.</summary>
-    /// <exception cref="WorkspaceException">Invalid handle, or NotFound if absent or a directory.</exception>
+    /// <exception cref="WorkspaceException">Invalid handle, NotFound if absent or a directory, or
+    /// <see cref="WorkspaceError.NotRegularFile"/> if the handle names a FIFO, socket or device node.</exception>
     public Stream OpenRead(string handle) => OpenExisting(ResolveCanonical(handle), handle);
 
     private static FileStream OpenExisting(string path, string handle)
     {
         if (!File.Exists(path))
             throw new WorkspaceException(WorkspaceError.NotFound, $"No file at '{handle}'.");
+        EnsureRegularFile(path, handle);
         try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -259,40 +292,87 @@ public sealed class WorkspaceRoot
         }
     }
 
-    /// <summary>Writes a file (creating parent directories inside the root).</summary>
-    /// <exception cref="WorkspaceException"><see cref="WorkspaceError.AlreadyExists"/> unless <paramref name="overwrite"/>.</exception>
+    /// <summary>Writes a file (creating parent directories inside the root). A write that fails leaves nothing behind:
+    /// the directories this call created are removed again.</summary>
+    /// <exception cref="WorkspaceException"><see cref="WorkspaceError.AlreadyExists"/> unless <paramref name="overwrite"/>;
+    /// <see cref="WorkspaceError.NotRegularFile"/> when the target is a FIFO, socket or device node.</exception>
+    /// <exception cref="OperationCanceledException">The token was signalled.</exception>
     public FileHandle Write(string handle, ReadOnlySpan<byte> content, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string path = ResolveCanonical(handle);
         if (Directory.Exists(path) || (!overwrite && File.Exists(path)))
             throw new WorkspaceException(WorkspaceError.AlreadyExists, $"'{handle}' already exists.");
+        if (File.Exists(path)) EnsureRegularFile(path, handle);   // overwriting a FIFO would block in open(2) for ever
 
+        List<string> created = CreateMissingDirectories(Path.GetDirectoryName(path)!);
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var stream = new FileStream(path, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             stream.Write(content);
         }
         catch (IOException) when (File.Exists(path) && !overwrite)
         {
+            RemoveDirectories(created);
             throw new WorkspaceException(WorkspaceError.AlreadyExists, $"'{handle}' already exists.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            RemoveDirectories(created);
             throw new WorkspaceException(WorkspaceError.NotFound, $"'{handle}' cannot be written (a parent is a file, or permission denied).");
         }
 
         // Re-check containment of what was created (narrows, but cannot close, the check-then-use window; CWE-367).
-        if (CheckContainment(handle, out _) != PathViolation.None)
+        PathViolation afterCreation = CheckContainment(handle, out _);
+        if (afterCreation != PathViolation.None)
         {
             File.Delete(path);
-            throw InvalidHandle(PathViolation.EscapesRoot);
+            RemoveDirectories(created);
+            throw InvalidHandle(afterCreation);
         }
         return new FileHandle(handle, content.Length, Sha256Hex(content));
     }
 
-    /// <summary>Lists a directory ("" is the root). Links are listed but never followed; the reserved directory is never listed.</summary>
+    private static void EnsureRegularFile(string path, string handle)
+    {
+        if (NativeFileType.Of(path) == FileKind.Other)
+            throw new WorkspaceException(WorkspaceError.NotRegularFile,
+                $"'{handle}' is not a regular file (a pipe, socket or device node is never read or written through a handle).");
+    }
+
+    /// <summary>Creates the missing ancestors of <paramref name="directory"/> and returns them, outermost first.</summary>
+    private static List<string> CreateMissingDirectories(string directory)
+    {
+        var missing = new Stack<string>();
+        for (string? current = directory; !string.IsNullOrEmpty(current) && !Directory.Exists(current); current = Path.GetDirectoryName(current))
+            missing.Push(current);
+
+        var created = new List<string>(missing.Count);
+        while (missing.Count > 0)
+        {
+            string next = missing.Pop();
+            Directory.CreateDirectory(next);
+            created.Add(next);
+        }
+        return created;
+    }
+
+    // Undo of CreateMissingDirectories, innermost first; a directory that is no longer empty (someone else used it)
+    // is kept, and the walk stops there.
+    private static void RemoveDirectories(List<string> created)
+    {
+        for (int i = created.Count - 1; i >= 0; i--)
+        {
+            try { Directory.Delete(created[i], recursive: false); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        }
+    }
+
+    /// <summary>
+    /// Lists a directory ("" is the root). A link <em>encountered while listing</em> is reported and not descended; a
+    /// link passed as <paramref name="directoryHandle"/> is resolved like any other handle. The reserved directory is
+    /// never listed, whichever handle addresses the root.
+    /// </summary>
     public IReadOnlyList<FileEntry> List(string directoryHandle = "", bool recursive = false)
     {
         string directory = directoryHandle.Length == 0 ? _canonicalRoot : ResolveCanonical(directoryHandle);
@@ -300,7 +380,10 @@ public sealed class WorkspaceRoot
             throw new WorkspaceException(WorkspaceError.NotFound, $"No directory at '{directoryHandle}'.");
 
         var entries = new List<FileEntry>();
-        ListInto(entries, new DirectoryInfo(directory), directoryHandle, recursive, atRoot: directoryHandle.Length == 0);
+        // The reserved directory is hidden whenever the listed directory *canonicalizes* to the root, not only when the
+        // handle is the empty string: `a/up_to_root` and an absolute link to the root address the same directory (D1).
+        ListInto(entries, new DirectoryInfo(directory), directoryHandle, recursive,
+            atRoot: string.Equals(directory, _canonicalRoot, PathComparison));
         return entries;
     }
 

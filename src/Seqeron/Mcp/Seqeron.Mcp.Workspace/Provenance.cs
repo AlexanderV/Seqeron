@@ -59,9 +59,56 @@ public static class ProvenanceHash
         IReadOnlyDictionary<string, string> parameters) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalJson(tool, toolVersion, inputs, parameters))));
 
-    /// <summary>JSON string literal per RFC 8785 section 3.2.2.2.</summary>
+    /// <summary>
+    /// Throws when <paramref name="text"/> contains an unpaired surrogate. RFC 8785 section 3.2.2.2: "invalid Unicode
+    /// data like 'lone surrogates' ... MUST cause a compliant JCS implementation to terminate with an appropriate
+    /// error". Emitting one instead lets UTF-8 encoding substitute U+FFFD, which makes the digest of the lone
+    /// surrogate equal the digest of its U+FFFD twin (INV-11 requires the hash to depend on every value).
+    /// </summary>
+    /// <exception cref="ArgumentException">An unpaired surrogate (an <see cref="ArgumentException"/>, so the servers'
+    /// existing error filter passes the message to the model).</exception>
+    internal static void EnsureValidUnicode(string text, string parameterName)
+    {
+        int i = 0;
+        while (i < text.Length)
+        {
+            if (!char.IsSurrogate(text[i])) { i++; continue; }
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])) { i += 2; continue; }
+            throw new ArgumentException(
+                "RFC 8785 section 3.2.2.2: a lone surrogate is invalid Unicode and cannot be canonicalized; " +
+                "use a paired surrogate or remove it.", parameterName);
+        }
+    }
+
+    /// <summary>
+    /// The same text with every unpaired surrogate replaced by U+FFFD, for a string the helper only *stores* and did
+    /// not produce (the message of a foreign exception). Used so that one invalid character in a tool body's message
+    /// cannot stop the record from being written at all (INV-10).
+    /// </summary>
+    internal static string ToValidUnicode(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        int i = 0;
+        while (i < text.Length)
+        {
+            if (!char.IsSurrogate(text[i])) { sb.Append(text[i]); i++; continue; }
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                sb.Append(text[i]).Append(text[i + 1]);
+                i += 2;
+                continue;
+            }
+            sb.Append('\uFFFD');
+            i++;
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>JSON string literal per RFC 8785 section 3.2.2.2 (characters outside U+0000-U+001F are emitted as is).</summary>
+    /// <exception cref="ArgumentException">An unpaired surrogate (RFC 8785 section 3.2.2.2).</exception>
     internal static string Quote(string value)
     {
+        EnsureValidUnicode(value, nameof(value));
         var sb = new StringBuilder(value.Length + 2);
         sb.Append('"');
         foreach (char c in value)
@@ -91,9 +138,13 @@ internal sealed partial class WorkspaceJsonContext : JsonSerializerContext;
 
 /// <summary>
 /// Append-only provenance store: <c>&lt;root&gt;/.seqeron/provenance.jsonl</c>, one record per line. Each line is one
-/// RFC 8785 canonical JSON object (members sorted, control characters escaped, so a record never spans lines). The reserved
-/// directory cannot be addressed by any handle, so the log cannot be rewritten through a tool. Appends are serialized
-/// within the process. Also renders the bio-rigor "Provenance" block.
+/// RFC 8785 canonical JSON object (members sorted, every C0 control character escaped). <b>The framing is U+000A (LF)
+/// alone</b>: RFC 8785 section 3.2.2.2 requires every character outside U+0000-U+001F to be emitted "as is", so
+/// U+2028, U+2029 and U+0085 stay literal inside a value and a reader must split the file on LF, never on "any Unicode
+/// line break". The reserved directory cannot be addressed by any handle - after every link is followed - so the log
+/// cannot be rewritten through a tool. Appends are serialized by an operating-system lock on
+/// <see cref="LockFileName"/>, so appends from several server processes cannot interleave; <see cref="Read"/> takes no
+/// lock and tolerates an unusable line instead. Also renders the bio-rigor "Provenance" block.
 /// <para>Sources: W3C PROV-O; RFC 8785; the bio-rigor provenance format (<c>.claude/skills/bio-rigor/reference/provenance-format.md</c>).
 /// Research-grade, alpha, not for clinical or diagnostic use.</para>
 /// </summary>
@@ -108,52 +159,122 @@ public sealed class ProvenanceLog
     /// <summary>Name of the lock file inside the reserved directory that serializes appends across processes.</summary>
     public const string LockFileName = "provenance.lock";
 
-    private const string FileName = LogFileName;
-    private static readonly object Gate = new();
+    private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(30);
+    private const int LockRetryMilliseconds = 2;
 
+    private readonly object _gate = new();
     private readonly WorkspaceRoot _root;
 
     /// <summary>Creates the log of a workspace root (nothing is written until the first append).</summary>
     public ProvenanceLog(WorkspaceRoot root) => _root = root ?? throw new ArgumentNullException(nameof(root));
 
-    /// <summary>Appends one record as one line (thread-safe, append-only).</summary>
+    /// <summary>
+    /// Appends one record as one line. The append is serialized by an <em>operating-system</em> lock on
+    /// <see cref="LockFileName"/> inside the reserved directory, not merely by a lock inside this process: eleven
+    /// separate server executables share one workspace (DEC-1), so two processes would otherwise interleave their
+    /// writes and tear a record in half. The line is written in a single call while the lock is held.
+    /// </summary>
+    /// <exception cref="WorkspaceException"><see cref="WorkspaceError.Busy"/> when another process keeps the lock for
+    /// longer than 30 seconds.</exception>
     public void Append(ProvenanceRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
         byte[] line = Encoding.UTF8.GetBytes(ToCanonicalLine(record) + "\n");
-        lock (Gate)
+        lock (_gate)
         {
-            string path = Path.Join(_root.EnsureReservedDirectory(), FileName);
-            using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+            string directory = _root.EnsureReservedDirectory();
+            using FileStream guard = AcquireAppendLock(Path.Join(directory, LockFileName));
+            using var stream = new FileStream(Path.Join(directory, LogFileName), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
             stream.Write(line);
         }
     }
 
-    /// <summary>Reads all records in call order, or the last <paramref name="last"/> of them.</summary>
-    public IReadOnlyList<ProvenanceRecord> Read(int? last, out int skippedLines)
+    // FileShare.None is an exclusive share mode on Windows and an exclusive advisory flock(2) on POSIX, so it excludes
+    // an appender in any other process (flock treats each open file description independently).
+    private static FileStream AcquireAppendLock(string lockPath)
     {
-        skippedLines = 0;
-        return Read(last);
+        long start = Environment.TickCount64;
+        while (true)
+        {
+            try { return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (Environment.TickCount64 - start < (long)LockTimeout.TotalMilliseconds)
+            {
+                Thread.Sleep(LockRetryMilliseconds);
+            }
+            catch (IOException)
+            {
+                throw new WorkspaceException(WorkspaceError.Busy,
+                    "The provenance log of this workspace is held by another process and did not become available.");
+            }
+        }
     }
 
     /// <summary>Reads all records in call order, or the last <paramref name="last"/> of them.</summary>
-    public IReadOnlyList<ProvenanceRecord> Read(int? last = null)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="last"/> is negative.</exception>
+    public IReadOnlyList<ProvenanceRecord> Read(int? last = null) => Read(last, out _);
+
+    /// <summary>
+    /// Reads all records in call order, or the last <paramref name="last"/> of them, and reports in
+    /// <paramref name="skippedLines"/> how many lines were not usable.
+    /// <para><b>Contract for a damaged line.</b> A line is skipped, never thrown on, when it is not valid JSON, when it
+    /// does not deserialize to a record, or when a required member of the record is absent. Two things produce such a
+    /// line: a process that was killed in the middle of its write (before the lock of <see cref="Append"/> existed, or
+    /// by a signal that no lock can prevent), and a read that races with an append still in flight, whose last line is
+    /// then incomplete and becomes complete on the next read. Every intact record before and after a damaged line is
+    /// returned, so one torn line can never make <c>provenance_list</c> / <c>provenance_block</c> fail for good.</para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="last"/> is negative.</exception>
+    public IReadOnlyList<ProvenanceRecord> Read(int? last, out int skippedLines)
     {
+        if (last is { } requested && requested < 0)
+            throw new ArgumentOutOfRangeException(nameof(last), requested,
+                "last must not be negative: it is the number of records to return, counted back from the newest.");
+
         var records = new List<ProvenanceRecord>();
-        lock (Gate)
+        int skipped = 0;
+        string path = Path.Join(_root.EnsureReservedDirectory(), LogFileName);
+        if (File.Exists(path))
         {
-            string path = Path.Join(_root.EnsureReservedDirectory(), FileName);
-            if (!File.Exists(path)) return records;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             string? line;
             while ((line = reader.ReadLine()) is not null)
-                if (line.Length > 0)
-                    records.Add(JsonSerializer.Deserialize(line, WorkspaceJsonContext.Default.ProvenanceRecord)
-                        ?? throw new JsonException("The provenance log contains a null record."));
+            {
+                if (line.Length == 0) continue;
+                ProvenanceRecord? parsed = TryParse(line);
+                if (parsed is null) skipped++;
+                else records.Add(parsed);
+            }
         }
-        if (last is { } n && n >= 0 && n < records.Count) records.RemoveRange(0, records.Count - n);
+
+        skippedLines = skipped;
+        if (last is { } n && n < records.Count) records.RemoveRange(0, records.Count - n);
         return records;
+    }
+
+    private static ProvenanceRecord? TryParse(string line)
+    {
+        try
+        {
+            ProvenanceRecord? record = JsonSerializer.Deserialize(line, WorkspaceJsonContext.Default.ProvenanceRecord);
+            return record is not null && IsComplete(record) ? record : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // A line may be valid JSON and still not be a record (the members are absent, so a positional record is built with
+    // nulls in its non-nullable members); such a line is as unusable as a torn one.
+    private static bool IsComplete(ProvenanceRecord record)
+    {
+        object?[] required =
+        {
+            record.Schema, record.Id, record.Server, record.Tool, record.ToolVersion, record.InputsHash,
+            record.Status, record.Disclaimer, record.Inputs, record.Parameters, record.Outputs, record.Limitations,
+        };
+        return Array.TrueForAll(required, member => member is not null) && record.Schema.Length > 0 && record.Id.Length > 0;
     }
 
     /// <summary>
@@ -243,18 +364,25 @@ public sealed class ToolCallScope : IDisposable
     public FileHandle Output(string handle) => Remember(_outputs, _context.Root.Describe(handle));
 
     /// <summary>Records a parameter; the value is formatted by the caller with the invariant culture.</summary>
+    /// <exception cref="ArgumentException">A name or value with an unpaired surrogate (RFC 8785 section 3.2.2.2).
+    /// It is rejected here, at the point of entry, so that <see cref="Complete"/> can never fail inside the
+    /// canonicaliser and leave the call without a record (INV-10).</exception>
     public ToolCallScope Param(string name, string value)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(value);
+        ProvenanceHash.EnsureValidUnicode(name, nameof(name));
+        ProvenanceHash.EnsureValidUnicode(value, nameof(value));
         lock (_lock) _parameters[name] = value;
         return this;
     }
 
     /// <summary>Records a note about the validated operating envelope that applied to this call.</summary>
+    /// <exception cref="ArgumentException">A note with an unpaired surrogate (RFC 8785 section 3.2.2.2).</exception>
     public ToolCallScope Limitation(string envelopeNote)
     {
         ArgumentNullException.ThrowIfNull(envelopeNote);
+        ProvenanceHash.EnsureValidUnicode(envelopeNote, nameof(envelopeNote));
         lock (_lock) _limitations.Add(envelopeNote);
         return this;
     }
@@ -266,7 +394,10 @@ public sealed class ToolCallScope : IDisposable
     public ProvenanceRecord Fail(Exception error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        return Finish(error is OperationCanceledException ? "cancelled" : "failed", error.Message);
+        // The message of a foreign exception is stored verbatim (it is the diagnostic value of the record and the
+        // intended use by the domain tools), except that an unpaired surrogate in it is substituted, because RFC 8785
+        // cannot canonicalize one and the record must still be written (INV-10, INV-14 as scoped).
+        return Finish(error is OperationCanceledException ? "cancelled" : "failed", ProvenanceHash.ToValidUnicode(error.Message));
     }
 
     /// <inheritdoc />
