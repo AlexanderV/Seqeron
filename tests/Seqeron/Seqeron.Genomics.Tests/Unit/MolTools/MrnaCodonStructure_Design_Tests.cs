@@ -234,6 +234,20 @@ public class MrnaCodonStructure_Design_Tests
 
     private static string ProteinOf(JsonElement r) => Rows.Str(r, "proteinSequence");
 
+    // At lambda > 0 the optimum is unique for these proteins and the CAI equals the oracle's. At lambda = 0 the CAI is NOT determined by the
+    // objective: many codings share the minimum MFE (INV-12; TestSpec M11 "sequence not compared (ties)") and the oracle tool's CAI is that of one
+    // arbitrary tied optimum (its sequence has the oracle MFE). The independent statement the source supports is that the designed CAI is
+    // internally consistent and is not below the tool's tied optimum when the implementation reports the most codon-optimal of the tied codings
+    // (unit tie policy ASM-06, the lambda -> 0+ limit); equality with one tool-specific tie is not asserted.
+    private static void AssertCaiAgainstOracle(JointDesignResult d, double oracleCai, double lambda, string label)
+    {
+        Assert.That(d.Cai, Is.EqualTo(Math.Exp(d.SumLogAdaptiveness / (d.Sequence.Length / 3))).Within(1e-12), $"{label} lambda {lambda}: CAI = exp(sum ln w / codons)");
+        if (lambda == 0.0)
+            Assert.That(d.Cai, Is.GreaterThanOrEqualTo(oracleCai - 5e-4), $"{label} lambda 0: the tool's tied optimum has CAI {oracleCai}; the unit reports the most codon-optimal tied coding");
+        else
+            Assert.That(d.Cai, Is.EqualTo(oracleCai).Within(5e-4 + 1e-9), $"{label} lambda {lambda}: CAI (oracle caiIndependent)");
+    }
+
     // M11 - insulin P01308 (110 aa): lambda 0 -> Mfe -247.3, CAI 0.734; lambda 4 -> Mfe -200.7, CAI 0.966, Objective -185.6369 (oracle design; tool = ViennaRNA d0).
     [TestCase(0.0)]
     [TestCase(4.0)]
@@ -245,7 +259,7 @@ public class MrnaCodonStructure_Design_Tests
 
         Assert.That(protein, Has.Length.EqualTo(110), "insulin precursor P01308, 110 aa (oracle design.length)");
         Assert.That(d.Mfe, Is.EqualTo(Rows.Num(r.GetProperty("tool"), "mfe")).Within(0.005), $"insulin lambda {lambda}: MFE (oracle design.tool.mfe = ViennaRNA d0)");
-        Assert.That(d.Cai, Is.EqualTo(Rows.Num(r, "caiIndependent")).Within(5e-4 + 1e-9), $"insulin lambda {lambda}: CAI (oracle caiIndependent)");
+        AssertCaiAgainstOracle(d, Rows.Num(r, "caiIndependent"), lambda, "insulin");
         Assert.That(d.Objective, Is.EqualTo(Rows.Num(r, "toolObjective")).Within(Obj), $"insulin lambda {lambda}: objective (oracle toolObjective)");
         Rows.AssertValidDesign(protein, d.Sequence, d.Structure, $"insulin lambda {lambda}");
         Assert.That(d.Mfe, Is.EqualTo(MrnaCodonStructure.CalculateMfeNoDangles(d.Sequence)).Within(0.005), "INV-5");
@@ -262,7 +276,7 @@ public class MrnaCodonStructure_Design_Tests
 
         Assert.That(protein, Has.Length.EqualTo(238), "GFP P42212, 238 aa (oracle design.length)");
         Assert.That(d.Mfe, Is.EqualTo(Rows.Num(r.GetProperty("tool"), "mfe")).Within(0.005), $"GFP lambda {lambda}: MFE (oracle)");
-        Assert.That(d.Cai, Is.EqualTo(Rows.Num(r, "caiIndependent")).Within(5e-4 + 1e-9), $"GFP lambda {lambda}: CAI (oracle)");
+        AssertCaiAgainstOracle(d, Rows.Num(r, "caiIndependent"), lambda, "GFP");
         Assert.That(d.Objective, Is.EqualTo(Rows.Num(r, "toolObjective")).Within(Obj), $"GFP lambda {lambda}: objective (oracle)");
         Rows.AssertValidDesign(protein, d.Sequence, d.Structure, $"GFP lambda {lambda}");
     }

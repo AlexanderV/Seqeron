@@ -29,8 +29,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • peptide length &lt; 5 or &gt; 15 (outside the left_pad_centered_right_pad window) → ArgumentOutOfRangeException;
 ///   • null peptide / null allele / null pseudosequence → ArgumentNullException;
 ///   • unknown allele name → KeyNotFoundException (NOT a silent wrong prediction);
-///   • non-amino-acid residues (B/J/O/U/X, digits, unicode) → the BLOSUM62 X (unknown) column, never a throw;
-///   • empty pseudosequence → a wrong-width network input → ArgumentException at the forward pass (not a crash);
+///   • a peptide with a residue outside the 20 standard amino acids (B/J/O/U/X, digits, '*', space, unicode) →
+///     ArgumentException from every PREDICTION entry point, exactly as the reference
+///     Class1AffinityPredictor.predict rejects it (regex ^[ACDEFGHIKLMNPQRSTVWY]+$ after upper-casing; ValueError
+///     "peptides have nonstandard amino acids", NaN with throw=False). The bare EncodePeptide encoder stays
+///     lenient (allow_unsupported_amino_acids=True: such letters become the BLOSUM62 X column, never a throw);
+///   • empty / non-37-residue / non-alphabet pseudosequence → ArgumentException (not a crash);
 ///   • empty ensemble → ArgumentException.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
@@ -43,8 +47,9 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • left_pad_centered_right_pad: 3 copies (left, centred, right) at 15 positions, each a 21-wide BLOSUM62
 ///     vector ⇒ PeptideFlatLength=945. Padding uses the X vector. (source lines 250–308.)
 ///   • Allele encoding: residues×21, position-major; a 37-residue pseudosequence ⇒ AlleleFlatLength=777.
-///   • Non-canonical residues fall back to the X (unknown) column (allow_unsupported_amino_acids); lowercase is
-///     folded case-insensitively to its canonical residue (BuildAminoAcidIndex, IndexOfResidue, lines 140–160).
+///   • EncodePeptide: non-canonical residues fall back to the X (unknown) column (allow_unsupported_amino_acids);
+///     lowercase is folded case-insensitively to its canonical residue. The prediction entry points reject
+///     non-standard residues instead (see above).
 ///   • ToIc50(x) = 50000^(1−x); strictly decreasing; for x∈[0,1] the IC50 ∈ [1, 50000] nM (MaxIc50Nm=50000).
 ///   • Network output is a sigmoid ∈ (0,1) ⇒ a VALID (peptide, allele) gives a FINITE, POSITIVE IC50 in the
 ///     documented (1, 50000) nM range. The forward pass is DETERMINISTIC.
@@ -223,7 +228,7 @@ public sealed class OncologyMhcNnFuzzTests
 
     #endregion
 
-    #region MHC-NN-001 — MC: non-amino-acid residues fall back to the BLOSUM62 X column (never throw)
+    #region MHC-NN-001 — MC: non-amino-acid residues — encoder falls back to X, prediction rejects (reference parity)
 
     // §IndexOfResidue / allow_unsupported_amino_acids: B, J, O, U, X, digits, unicode all encode as the X
     // (unknown) BLOSUM62 column — the X row is all-zero except its own channel (=1). No exception, no IndexOOR.
@@ -267,31 +272,42 @@ public sealed class OncologyMhcNnFuzzTests
         }
     }
 
-    // Case-insensitivity: a lowercase peptide encodes IDENTICALLY to its uppercase form (folded to canonical),
-    // and a mixed-junk peptide still scores to a finite in-range IC50 through the full forward pass.
+    // Case-insensitivity: a lowercase peptide encodes IDENTICALLY to its uppercase form (folded to canonical) and
+    // scores identically (the reference upper-cases only for its regex check and encodes lowercase through
+    // AMINO_ACID_INDEX, which holds both cases: live mhcflurry 2.5.45 'siinfekl' == 'SIINFEKL').
+    // Review 2026-12-23 (MHC-NN-001): a peptide containing a NON-standard residue is no longer scored through the
+    // X fallback. Class1AffinityPredictor.predict (mhcflurry 2.0.6 / 2.1.5 / 2.5.45) raises ValueError
+    // "peptides have nonstandard amino acids" for it (NaN with throw=False), so the port throws ArgumentException.
     [Test]
-    public void EncodePeptide_Lowercase_FoldsToUppercase_And_JunkPeptideScoresInRange()
+    public void EncodePeptide_Lowercase_FoldsToUppercase_And_JunkPeptideIsRejectedByPrediction()
     {
         MhcflurryAffinityPredictor.EncodePeptide("gilgfvftl")
             .Should().Equal(MhcflurryAffinityPredictor.EncodePeptide("GILGFVFTL"),
                 "lowercase residues fold case-insensitively to the canonical encoding");
 
         var nets = LoadSingleNet();
-        // A peptide mixing canonical, lowercase, and unknown residues still produces a well-formed IC50.
-        double ic50 = MhcflurryAffinityPredictor.PredictIc50(nets, "GxLBfVuTl", "HLA-A*02:01");
-        AssertWellFormedIc50(ic50, "mixed canonical/lowercase/unknown peptide");
+        MhcflurryAffinityPredictor.PredictIc50(nets, "gilgfvftl", "HLA-A*02:01")
+            .Should().Be(MhcflurryAffinityPredictor.PredictIc50(nets, "GILGFVFTL", "HLA-A*02:01"),
+                "lowercase is accepted and scores like the uppercase peptide");
+
+        // A peptide mixing canonical, lowercase, and unknown residues is rejected like the reference does.
+        Action junk = () => MhcflurryAffinityPredictor.PredictIc50(nets, "GxLBfVuTl", "HLA-A*02:01");
+        junk.Should().Throw<ArgumentException>("B and U are not standard residues; the reference raises ValueError");
     }
 
-    // Fuzz: random peptides over an ARBITRARY printable+junk alphabet (length in window) never throw and always
-    // score to a finite, positive, in-range IC50 — the X fallback fully absorbs malformed content.
+    // Fuzz: random peptides over an ARBITRARY printable+junk alphabet (length in window). The outcome is decided
+    // by the reference rule only: all residues in ACDEFGHIKLMNPQRSTVWY (either case) → a finite, positive,
+    // in-range IC50; anything else → ArgumentException (never a number, never another exception type).
     [Test]
     [CancelAfter(60_000)]
-    public void PredictIc50_RandomMalformedAlphabet_AlwaysFiniteInRange()
+    public void PredictIc50_RandomMalformedAlphabet_ScoresIffStandardResidues()
     {
         var nets = LoadSingleNet();
         var rng = new Random(245_0002);
         const string alphabet = "ACDEFGHIKLMNPQRSTVWYacdefBJOUXZ*?#0123456789 .-";
+        var referenceRule = new System.Text.RegularExpressions.Regex("^[ACDEFGHIKLMNPQRSTVWY]+$");
 
+        int scored = 0, rejected = 0;
         for (int i = 0; i < 4_000; i++)
         {
             int len = rng.Next(MhcflurryAffinityPredictor.PeptideMinLength,
@@ -303,9 +319,23 @@ public sealed class OncologyMhcNnFuzzTests
             }
             string pep = new(chars);
 
-            double ic50 = MhcflurryAffinityPredictor.PredictIc50(nets, pep, "HLA-A*02:01");
-            AssertWellFormedIc50(ic50, $"malformed peptide '{pep}'");
+            if (referenceRule.IsMatch(pep.ToUpperInvariant()))
+            {
+                scored++;
+                AssertWellFormedIc50(MhcflurryAffinityPredictor.PredictIc50(nets, pep, "HLA-A*02:01"), $"peptide '{pep}'");
+                MhcflurryAffinityPredictor.IsSupportedPeptide(pep).Should().BeTrue();
+            }
+            else
+            {
+                rejected++;
+                Action act = () => MhcflurryAffinityPredictor.PredictIc50(nets, pep, "HLA-A*02:01");
+                act.Should().Throw<ArgumentException>($"'{pep}' contains a non-standard residue").Which
+                    .Should().NotBeOfType<ArgumentOutOfRangeException>("the length is inside the window");
+                MhcflurryAffinityPredictor.IsSupportedPeptide(pep).Should().BeFalse();
+            }
         }
+        scored.Should().BeGreaterThan(0, "the corpus must contain accepted peptides (non-vacuity)");
+        rejected.Should().BeGreaterThan(1000, "the corpus must contain rejected peptides (non-vacuity)");
     }
 
     #endregion
@@ -339,10 +369,10 @@ public sealed class OncologyMhcNnFuzzTests
     }
 
     // §EncodePseudosequence: an empty pseudosequence is itself encodable (→ a zero-length vector, no throw), but
-    // feeding it through the network yields a wrong-width (945 ≠ 1722) input ⇒ the documented ArgumentException
-    // from the forward pass — never an IndexOutOfRange or a NaN affinity from a malformed allele.
+    // scoring with it is rejected up front (a pseudosequence has exactly 37 residues) with ArgumentException —
+    // never an IndexOutOfRange or a NaN affinity from a malformed allele.
     [Test]
-    public void EmptyPseudosequence_EncodesEmpty_ButForwardPassThrowsWrongWidth()
+    public void EmptyPseudosequence_EncodesEmpty_ButScoringRejectsIt()
     {
         MhcflurryAffinityPredictor.EncodePseudosequence("").Length
             .Should().Be(0, "an empty pseudosequence encodes to a zero-length vector");
@@ -350,23 +380,31 @@ public sealed class OncologyMhcNnFuzzTests
         var nets = LoadSingleNet();
         Action act = () => MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(nets, "GILGFVFTL", "");
         act.Should().Throw<ArgumentException>(
-            "a 945-wide (peptide-only) input is the wrong width for the 1722-wide network");
+            "an empty pseudosequence is not a 37-residue allele sequence");
 
         // Null pseudosequence is the documented ArgumentNullException.
         ((Action)(() => MhcflurryAffinityPredictor.EncodePseudosequence(null!)))
             .Should().Throw<ArgumentNullException>();
     }
 
-    // A non-37-residue (but non-empty) pseudosequence of junk residues also yields a wrong-width input and the
-    // same documented ArgumentException — the malformed allele never silently produces a bogus IC50.
+    // A non-37-residue (but non-empty) pseudosequence of junk residues gets the same documented
+    // ArgumentException — the malformed allele never silently produces a bogus IC50. A 37-residue sequence with a
+    // letter outside ACDEFGHIKLMNPQRSTVWYX (e.g. Z, digits, '*') is rejected too instead of being scored as X.
     [Test]
-    public void WrongLengthPseudosequence_ForwardPassThrowsWrongWidth()
+    public void WrongLengthOrNonAlphabetPseudosequence_IsRejected()
     {
         var nets = LoadSingleNet();
         foreach (string ps in new[] { "AAAA", new string('X', 36), new string('Z', 38), "12345" })
         {
             Action act = () => MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(nets, "GILGFVFTL", ps);
-            act.Should().Throw<ArgumentException>($"a {ps.Length}-residue pseudosequence is the wrong network width");
+            act.Should().Throw<ArgumentException>($"a {ps.Length}-residue pseudosequence is not a 37-residue allele sequence");
+        }
+
+        foreach (string ps in new[] { new string('Z', 37), HlaA0201Pseudo[..36] + "*", HlaA0201Pseudo[..36] + "7", HlaA0201Pseudo[..35] + "B" + "A" })
+        {
+            ps.Length.Should().Be(MhcflurryAffinityPredictor.PseudosequenceLength);
+            Action act = () => MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(nets, "GILGFVFTL", ps);
+            act.Should().Throw<ArgumentException>($"'{ps}' has a letter outside the 21-letter alphabet");
         }
     }
 

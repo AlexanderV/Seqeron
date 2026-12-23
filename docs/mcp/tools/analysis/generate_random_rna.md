@@ -38,7 +38,7 @@ Each position is G or C with total probability `gcContent` (half each) and A or 
 
 | Code | Message | When |
 |------|---------|------|
-| 1002 | capacity ('{value}') must be a non-negative value. | length < 0 |
+| 1002 | length ('{value}') must be a non-negative value. | length < 0 |
 | 1002 | gcContent must be in [0, 1]. | gcContent outside [0, 1] or NaN |
 | 1002 | Array dimensions exceeded supported range. | length near 2147483647 (exceeds the largest array) |
 

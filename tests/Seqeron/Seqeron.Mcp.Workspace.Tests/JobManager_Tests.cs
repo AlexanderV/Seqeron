@@ -369,4 +369,28 @@ public class JobManager_Tests
     }
 
     #endregion
+
+    #region Null outputs (S10; defect D5)
+
+    // S10 - JobSnapshot.Outputs is declared non-nullable (TestSpec section 2) and M19 says it equals the handles the
+    // work returned, so a work function that returns null must still leave an *empty* list: a consumer of job_status
+    // reads Outputs.Count without a null check, and the result is serialized into a tool payload.
+    [Test]
+    public async Task Job_ThatReturnsNullOutputs_CompletesWithAnEmptyList()
+    {
+        var jobs = new JobManager();
+
+        string id = jobs.Start("sloppy", (_, _) => Task.FromResult<IReadOnlyList<FileHandle>>(null!));
+        JobSnapshot done = await Within(jobs.WaitAsync(id));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(done.State, Is.EqualTo(JobState.Completed), "the work returned normally, so the job completed");
+            Assert.That(done.Outputs, Is.Not.Null, "D5: Outputs is non-nullable; a consumer must never get a NullReferenceException");
+            Assert.That(done.Outputs, Is.Empty, "no handles were returned, so the list is empty");
+            Assert.That(jobs.List().Single().Outputs, Is.Empty, "job_list reports the same");
+        });
+    }
+
+    #endregion
 }

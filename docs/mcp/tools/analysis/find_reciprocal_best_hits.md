@@ -80,3 +80,5 @@ Unknown `method` or a gene id repeated within one genome is an argument error; e
 
 - [find_orthologs](find_orthologs.md)
 - [find_syntenic_blocks](find_syntenic_blocks.md)
+
+> Nucleotide pairs of 50 nt or more must also be significant: BLASTN-style E-value ≤ 1e-6 (11-mer seed, ungapped segment, +2/−3), so chance 5-mer overlap of long genes is not a hit.

@@ -69,4 +69,19 @@ public class CompareGenomesTests
             Assert.That(r.GenomeSpecificGenes2, Is.EqualTo(2));
         });
     }
+
+    // P1 vs Q1: every 5th residue substituted, no shared 5-mer (BLAST+ blastp: 64/80 identities, E 8.6e-52).
+    [Test]
+    public void CompareGenomes_AlignmentMethod_UsesProteinReciprocalBestHits()
+    {
+        var g1 = GenomeOf("p", "G1", "MSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTFSYGVQCFSRYPDHMKQ");
+        var g2 = GenomeOf("q", "G2", "MSKGDELFTAVVPIMVELDADVNGYKFSVTGEGEADATYAKLTLRFICTSGKLPIPWPTMVTTFTYGVQSFSRYADHMKE");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.CompareGenomes(g1, g2).ConservedGenes, Is.Zero);
+            Assert.That(AnalysisTools.CompareGenomes(g1, g2, orthologMethod: "alignment").ConservedGenes, Is.EqualTo(1));
+            Assert.Throws<ArgumentException>(() => AnalysisTools.CompareGenomes(g1, g2, orthologMethod: "blast"));
+        });
+    }
 }

@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_codon_design",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaCodonStructure.Design",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L100",
+  "description": "Minimises MFE - lambda * sum ln w(codon) over every synonymous codon choice together with the structure (Zhang et al. 2023, eq. 5; lattice parsing). Turner 2004 without dangling ends (ViennaRNA dangles = 0); w = f / f_max within the synonymous family (stop codons form a family); CAI over ALL codons including Met, Trp and the stop. beam_size null = exact (coding sequence at most 4000 nt = 1333 codons); beam_size b prunes to the top b items per right end (never better than exact). leader_unpaired applies the 5' leader step (slow). Not implemented: 33-bp helix limit, alternative genetic codes, adjacent-codon and restriction-site constraints. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "protein": {
+        "type": "string",
+        "description": "Protein, one-letter, case-insensitive: 20 amino acids and optionally a trailing '*'."
+      },
+      "target_organism": {
+        "type": "object",
+        "description": "Expression host codon usage: preset id (EColiK12 | Yeast | Human) or inline custom table of all 64 RNA codons with positive frequencies."
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Weight of the codon-adaptation term (finite; default 0)."
+      },
+      "beam_size": {
+        "type": "integer",
+        "description": "Beam size (>= 1) or null for the exact search."
+      },
+      "leader_unpaired": {
+        "type": "boolean",
+        "description": "Apply the 5' leader step (default false)."
+      }
+    },
+    "required": [
+      "protein",
+      "target_organism"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "protein": {
+        "type": "string",
+        "description": "Upper-cased protein."
+      },
+      "sequence": {
+        "type": "string",
+        "description": "Designed coding sequence (RNA)."
+      },
+      "structure": {
+        "type": "string",
+        "description": "Dot-bracket of the sequence (its dangle-free MFE structure)."
+      },
+      "mfe": {
+        "type": "number",
+        "description": "kcal/mol, rounded to 0.01."
+      },
+      "cai": {
+        "type": "number",
+        "description": "exp(mean ln w) over all codons."
+      },
+      "sumLogAdaptiveness": {
+        "type": "number",
+        "description": "Sum of ln w."
+      },
+      "objective": {
+        "type": "number",
+        "description": "mfe - lambda * sumLogAdaptiveness."
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Echo of lambda."
+      },
+      "beamSize": {
+        "type": "integer",
+        "description": "Echo of beam_size (null = exact)."
+      }
+    },
+    "required": [
+      "protein",
+      "sequence",
+      "structure",
+      "mfe",
+      "cai",
+      "sumLogAdaptiveness",
+      "objective",
+      "lambda"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Protein cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "A residue is not one of the 20 amino acids or '*', an internal '*', a table that is not 64 positive codon frequencies, or a coding sequence above 4000 nt."
+    },
+    {
+      "code": 1003,
+      "message": "lambda is NaN or infinite, or beam_size < 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Design the coding sequence of a protein jointly with its secondary structure (LinearDesign class).",
+      "input": {
+        "protein": "MPNTLACP",
+        "target_organism": {
+          "preset": "Human"
+        },
+        "lambda": 3.0
+      },
+      "output": {
+        "protein": "MPNTLACP",
+        "sequence": "AUGCCAAACACCCUGGCAUGCCCC",
+        "structure": "((((((.......)))))).....",
+        "mfe": -6.0,
+        "cai": 0.9177,
+        "sumLogAdaptiveness": -0.6869,
+        "objective": -3.9393,
+        "lambda": 3.0,
+        "beamSize": null
+      }
+    }
+  ]
+}

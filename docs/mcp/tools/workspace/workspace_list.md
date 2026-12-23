@@ -1,6 +1,6 @@
 # workspace_list
 
-List files and directories of the workspace; links are listed but never followed.
+List files and directories of the workspace; a link met while listing is reported but not descended.
 
 ## Overview
 
@@ -18,10 +18,14 @@ List files and directories of the workspace; links are listed but never followed
 Lists one directory of the workspace, or the whole sub-tree when `recursive` is true. `directory` is a root-relative
 handle with `/` separators; the empty string (the default) lists the workspace root. Entries are returned
 directory-by-directory, sorted by name with an ordinal comparison, and each carries its root-relative `path`, its
-`size` in bytes and an `isDirectory` flag. A symbolic link is reported as an entry with `size` 0 and
-`isDirectory` false and is **never** followed, so a recursive listing cannot be steered outside the root and the
-target of a link is not disclosed. The reserved directory (`.seqeron`, which holds the provenance log) is never
-listed and cannot be addressed: `directory = ".seqeron"` is rejected on every operating system. `directory` must
+`size` in bytes and an `isDirectory` flag. A symbolic link *met while listing a directory* is reported as an entry
+with `size` 0 and `isDirectory` false and is **not** descended, so a recursive listing cannot be steered outside the
+root and the target of a link is not disclosed. A link given as `directory` is a handle like any other and is resolved
+by the usual canonicalize-then-compare rule, so `directory = "link_in"` lists the entries of the link's target; nothing
+is weakened by that, because containment is decided on the canonical path. The reserved directory (`.seqeron`, which
+holds the provenance log) is never listed and cannot be addressed: `directory = ".seqeron"` is rejected on every
+operating system, and so is any handle whose canonical form lands inside it — a directory that resolves back to the
+root through a link does not list `.seqeron` either. `directory` must
 name an existing directory; a `..` segment, an absolute, drive, UNC or device path, a backslash, a Windows reserved
 device name or a path that leaves the root after every link has been followed is rejected without touching the file
 system.
@@ -36,7 +40,7 @@ system.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `directory` | string | No | `""` | Root-relative directory handle with `/` separators; empty string lists the workspace root |
-| `recursive` | boolean | No | false | List sub-directories recursively (links are still not followed) |
+| `recursive` | boolean | No | false | List sub-directories recursively (a link met while listing is not descended) |
 
 ## Output Schema
 

@@ -14,10 +14,9 @@ Locate the centromere region of a chromosome sequence and classify its type.
 
 ## Description
 
-Scans a chromosome sequence in overlapping windows for alpha-satellite-like content (high k-mer
-repeat content combined with low GC variability), anchors the best-scoring window, extends its
-boundaries while repeat content stays above 70% of the threshold, and classifies the centromere
-position by arm ratio (q/p) per Levan et al. (1964):
+Predicts the centromere from the sequence alone. Tandem repeats with a monomer of 100-200 bp are clustered into families, and
+the largest region of the most abundant family is reported (Melters et al. 2013; limits of quarTeT CentroMiner). The class
+follows from the arm ratio (q/p) about the midpoint of the region, per Levan et al. (1964):
 
 | Arm ratio (q/p) | Type |
 |-----------------|------|
@@ -27,11 +26,14 @@ position by arm ratio (q/p) per Levan et al. (1964):
 | 3.0 – 7.0 | Subtelocentric |
 | ≥ 7.0 | Acrocentric |
 
-If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `start`/`end` are null.
+Without such a region the type is `Unknown` and `start`/`end` are null. This also holds for homopolymers and microsatellites.
+The position of a functional centromere is set by CENP-A chromatin, so the result is a prediction. The search takes minutes
+for tens of megabases.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L761](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L761)
+- Source: [ChromosomeAnalyzer.Centromere.cs#L135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L135)
+- Reference: Melters DP et al. (2013). *Genome Biology* 14:R10. Lin Y et al. (2023). *Horticulture Research* 10:uhad127.
 - Reference: Levan A, Fredga K, Sandberg AA (1964). "Nomenclature for centromeric position on chromosomes." *Hereditas* 52(2):201–220.
 
 ## Input Schema
@@ -40,8 +42,8 @@ If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `star
 |-----------|------|----------|-------------|
 | `chromosomeName` | string | Yes | Chromosome name (echoed in result). |
 | `sequence` | string | Yes | Chromosome nucleotide sequence. |
-| `windowSize` | integer | No | Scan window size in bp (default 100000, must be > 0). |
-| `minAlphaSatelliteContent` | number | No | Minimum alpha-satellite-like content in [0, 1] (default 0.3). |
+| `windowSize` | integer | No | Shortest region reported, in bp (default 100000, must be > 0). Arrays up to half of it apart are joined. |
+| `minAlphaSatelliteContent` | number | No | Minimum fraction of the region covered by the repeat, in [0, 1] (default 0.3). Applies to any satellite. |
 
 ## Output Schema
 
@@ -52,7 +54,9 @@ If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `star
 | `end` | integer \| null | Centromere end (bp); null if not detected. |
 | `length` | integer | Centromere length (bp) = end − start; 0 if not detected. |
 | `centromereType` | string | Metacentric / Submetacentric / Subtelocentric / Acrocentric / Telocentric / Unknown. |
-| `alphaSatelliteContent` | number | Repeat-content score of the best window (≥ 0). |
+| `alphaSatelliteContent` | number | Fraction of the region covered by human alpha-satellite monomers, 0-1. |
+| `tandemRepeatContent` | number | Fraction of the region covered by the candidate repeat, 0-1. |
+| `monomerLength` | integer | Length of the candidate monomer in bp; 0 if not detected. |
 | `isAcrocentric` | boolean | True when `centromereType` is Acrocentric. |
 
 ## Errors
@@ -66,16 +70,16 @@ If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `star
 
 ## Examples
 
-### Example 1: Uniform highly-repetitive sequence
+### Example 1: Alpha-satellite array
 
 **User Prompt:**
-> Find the centromere in this 300 kb poly-A chromosome (10 kb windows).
+> Find the centromere in this sequence: 100 copies of the alpha-satellite consensus between runs of N.
 
 **Expected Tool Call:**
 ```json
 {
   "tool": "analyze_centromere",
-  "arguments": { "chromosomeName": "chr1", "sequence": "AAAA…(300000×A)", "windowSize": 10000, "minAlphaSatelliteContent": 0.3 }
+  "arguments": { "chromosomeName": "chr1", "sequence": "N…(2000)CATTCTCAG…(171 bp × 100)N…(30000)", "windowSize": 10000, "minAlphaSatelliteContent": 0.3 }
 }
 ```
 
@@ -83,12 +87,14 @@ If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `star
 ```json
 {
   "chromosome": "chr1",
-  "start": 0,
-  "end": 295000,
-  "length": 295000,
-  "centromereType": "Metacentric",
+  "start": 2000,
+  "end": 19100,
+  "length": 17100,
+  "centromereType": "Subtelocentric",
   "alphaSatelliteContent": 1.0,
-  "isAcrocentric": false
+  "isAcrocentric": false,
+  "tandemRepeatContent": 1.0,
+  "monomerLength": 171
 }
 ```
 
@@ -106,11 +112,13 @@ If no window exceeds `minAlphaSatelliteContent`, the type is `Unknown` and `star
   "length": 0,
   "centromereType": "Unknown",
   "alphaSatelliteContent": 0.0,
-  "isAcrocentric": false
+  "isAcrocentric": false,
+  "tandemRepeatContent": 0.0,
+  "monomerLength": 0
 }
 ```
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeCentromere](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L761)
+- [ChromosomeAnalyzer.AnalyzeCentromere](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L135)
 - Levan et al. (1964), *Hereditas* 52(2):201–220.

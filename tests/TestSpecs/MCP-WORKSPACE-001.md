@@ -3,9 +3,9 @@
 **Test Unit ID:** MCP-WORKSPACE-001
 **Area:** MCP (shared helper of the MCP servers)
 **Algorithm:** Workspace handles (path containment + SHA-256 content hash), long-running jobs (start / poll / cancel / progress), per-call provenance record
-**Status:** ☐ In Progress (U1-U3 done: sources, oracle data, this spec; no production code yet)
+**Status:** ☑ Implemented and reviewed (U1-U7 done; independent Stage A/B at U8 returned A PASS-WITH-NOTES / B FAIL, and its defects D1-D12 and notes A1-A5 are fixed - see `docs/Validation/review-2026-09/B34.md`)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-23 (fix phase of the independent Stage A/B review)
 
 Research-grade, alpha, not for clinical or diagnostic use.
 
@@ -71,7 +71,8 @@ Proposed public API (namespace `Seqeron.Mcp.Workspace`, project `src/Seqeron/Mcp
 // ---- handles ----
 public enum PathViolation { None, Empty, NulCharacter, DriveOrUnc, Absolute, Backslash, EmptySegment, DotSegment,
                             ParentSegment, IllegalCharacter, TrailingDotOrSpace, ReservedDeviceName, ReservedPath, EscapesRoot }
-public enum WorkspaceError { NotConfigured, InvalidHandle, NotFound, AlreadyExists, StaleHandle, TooLarge, JobNotFound }
+public enum WorkspaceError { NotConfigured, InvalidHandle, NotFound, AlreadyExists, StaleHandle, TooLarge, JobNotFound,
+                            NotRegularFile, Busy }   // NotRegularFile: FIFO/socket/device; Busy: the provenance lock stayed held
 public sealed class WorkspaceException : ArgumentException {          // ArgumentException: the existing ToolErrorMessages filter passes the message on
     public WorkspaceError Error { get; }  public PathViolation Violation { get; } }
 public readonly record struct FileHandle(string Path, long Size, string Sha256);   // Path: root-relative, '/' separated; Sha256: 64 lower-case hex
@@ -84,13 +85,13 @@ public sealed class WorkspaceRoot {
     public static WorkspaceRoot FromEnvironment();                     // WorkspaceError.NotConfigured when unset/empty
     public PathViolation Validate(string handle);                      // None = acceptable; never throws for bad input
     public string Resolve(string handle);                              // absolute path inside the root, or WorkspaceException(InvalidHandle, violation)
-    public FileHandle Describe(string handle);                         // size + streaming SHA-256; NotFound if absent or a directory
-    public FileHandle Verify(FileHandle expected);                     // re-describes; StaleHandle when size or hash differ
+    public FileHandle Describe(string handle, CancellationToken ct = default);   // size + streaming SHA-256; NotFound if absent or a directory
+    public FileHandle Verify(FileHandle expected, CancellationToken ct = default);   // re-describes; StaleHandle when size or hash differ
     public Stream OpenRead(string handle);
-    public FileHandle Write(string handle, ReadOnlySpan<byte> content, bool overwrite = false);   // creates parent dirs inside the root; AlreadyExists unless overwrite
+    public FileHandle Write(string handle, ReadOnlySpan<byte> content, bool overwrite = false, CancellationToken ct = default);
     public IReadOnlyList<FileEntry> List(string directoryHandle = "", bool recursive = false);   // "" = the root; never lists ReservedDirectory
     public static string Sha256Hex(ReadOnlySpan<byte> data);
-    public static string Sha256Hex(Stream data);                       // streaming, 81,920-byte buffer or similar; no allocation proportional to the size
+    public static string Sha256Hex(Stream data, CancellationToken ct = default);   // streaming, 81,920-byte buffer or similar; no allocation proportional to the size
 }
 
 // ---- jobs ----
@@ -117,8 +118,11 @@ public static class ProvenanceHash { public static string CanonicalJson(string t
     IReadOnlyList<FileHandle> inputs, IReadOnlyDictionary<string,string> parameters);
     public static string InputsHash(string tool, string toolVersion, IReadOnlyList<FileHandle> inputs, IReadOnlyDictionary<string,string> parameters); }
 public sealed class ProvenanceLog { public ProvenanceLog(WorkspaceRoot root);
-    public void Append(ProvenanceRecord record);                       // one line in <root>/.seqeron/provenance.jsonl, thread-safe, append-only
-    public IReadOnlyList<ProvenanceRecord> Read(int? last = null);
+    public const string LogFileName = "provenance.jsonl"; public const string LockFileName = "provenance.lock";
+    public void Append(ProvenanceRecord record);                       // one line in <root>/.seqeron/provenance.jsonl, append-only,
+                                                                       // serialized by an OS lock (cross-process, not only cross-thread)
+    public IReadOnlyList<ProvenanceRecord> Read(int? last = null);      // ArgumentOutOfRangeException when last < 0
+    public IReadOnlyList<ProvenanceRecord> Read(int? last, out int skippedLines);   // skips an unusable line, never throws for one
     public static string RenderBlock(IEnumerable<ProvenanceRecord> records); }   // bio-rigor "Provenance" block text
 
 // ---- composition: what a tool author writes ----
@@ -175,18 +179,20 @@ Justification of the shape (kept small): one root, one handle type, one job mana
 | INV-6 | A job's state is `Working` until it becomes exactly one of `Completed / Failed / Cancelled`; a terminal state never changes | Yes | S3 item 2, S4 item 3 |
 | INV-7 | Recorded progress values strictly increase; a report that is not greater than the last recorded one is ignored; `Total` is optional | Yes | S1 item 3 |
 | INV-8 | `Cancel` is cooperative: it signals the `CancellationToken` of a working job and returns true once; for unknown or finished jobs it returns false and changes nothing | Yes | S2 items 3, 4; S3 item 3 |
-| INV-9 | The assembly never writes to `Console.Out` and references no network namespace (`System.Net.Http`, `System.Net.Sockets`) | Yes | S5 item 1; S6 item 2 |
+| INV-9 | The helper assembly never writes to `Console.Out`, references no network assembly (`System.Net.Http`, `System.Net.Sockets`, `System.Net.Primitives`) of its own and no member of its own types mentions a `System.Net` type, so the helper itself makes no network call. (Scope: the MCP SDK and `Microsoft.Extensions.Hosting` pull HTTP into the *server process* transitively; that is outside what this unit can assert.) | Yes | S5 item 1; S6 item 2 |
 | INV-10 | Every `ToolCallScope` leaves exactly one record in the log, `ok` or `failed`/`cancelled` (including when disposed without `Complete`) | Yes | S16 (provenance rule: result without provenance is not reportable) |
 | INV-11 | `InputsHash` = SHA-256 of the JCS text of `{"inputs":[{"path","sha256"}],"parameters":{...},"tool","toolVersion"}`; it is independent of parameter insertion order, depends on input order, on every input hash, on every parameter value, tool and version | Yes | S14 items 2-4; oracle vectors |
-| INV-12 | The log is append-only; each record is one line without embedded newline; a record read back equals the record written | Yes | S14 (control characters escaped, so one line) |
+| INV-12 | The log is append-only and **framed on U+000A (LF)**: each record occupies exactly one LF-delimited line, holds no U+000A or U+000D, and a record read back equals the record written - including appends from several processes, which an operating-system lock serializes. A reader must split on LF alone: RFC 8785 3.2.2.2 requires U+2028, U+2029 and U+0085 to be emitted *as is*, so they can occur inside a value and "any Unicode line break" is not the framing | Yes | S14 3.2.2.2 and 3.2.3 (C0 controls escaped, everything else literal); DEC-1 (eleven executables) |
 | INV-13 | Every record carries `Disclaimer` containing "research-grade", "alpha", "not for clinical or diagnostic use" | Yes | PREAMBLE rule (campaign requirement RESEARCH-GRADE) |
-| INV-14 | Exception messages and tool results never contain the absolute root path or any absolute path | Yes | design (privacy of the machine layout; S6 item 1) - SHOULD, see S1 |
-| INV-15 | `.seqeron/` is not addressable by any handle (read, write, list) | Yes | DEC-3 / DEC-5 (the log cannot be rewritten through a tool) |
+| INV-14 | Every message the helper **itself raises**, and every field the helper itself fills in a tool result, names handles only and never the root path or any absolute path. A message the helper only **stores** - the `Message` of a foreign exception handed to `ToolCallScope.Fail` or thrown by the work of a job - is kept verbatim, because that is its diagnostic value and the intended use by the B27-B33 tool bodies; sanitising it is the tool author's duty | Yes | design (privacy of the machine layout; S6 item 1) - SHOULD, see S1 |
+| INV-15 | `.seqeron/` is not addressable by any handle (read, write, list). The rule is decided on the **canonical** path, after every link is followed, so no link that resolves back to the root makes the reserved directory reachable; this is also the order CWE-22 prescribes ("decoded and canonicalized ... before being validated (CWE-180)") | Yes | DEC-3 / DEC-5 (the log cannot be rewritten through a tool); S8 item 4 |
 | INV-16 | `WorkspaceException` is an `ArgumentException` | Yes | S16 (existing `ToolErrorMessages` filter) |
 
 ### 3.2 Check order of `Validate` (so that the table has one answer per input)
 
-1. `Empty` (empty string) - 2. `NulCharacter` - 3. `DriveOrUnc` (starts with `\\`, or an ASCII letter followed by `:`) - 4. `Absolute` (starts with `/`) - 5. `Backslash` (contains `\`) - 6. per segment, left to right: `EmptySegment`, `DotSegment` (`.`), `ParentSegment` (`..`), `IllegalCharacter` (`< > : " | ? *` or code unit 1-31), `TrailingDotOrSpace`, `ReservedDeviceName` (stem before the first `.`, trimmed, case-insensitive, equals one of the S11 list) - 7. `ReservedPath` (first segment equals `.seqeron`, ordinal-ignore-case) - 8. `EscapesRoot` (file-system step: canonicalization of the existing prefix, including links, loops and dangling links). Each rejected row of the oracle case table has exactly one expected code under this order.
+1. `Empty` (empty string) - 2. `NulCharacter` - 3. `DriveOrUnc` (starts with `\\`, or an ASCII letter followed by `:`) - 4. `Absolute` (starts with `/`) - 5. `Backslash` (contains `\`) - 6. per segment, left to right: `EmptySegment`, `DotSegment` (`.`), `ParentSegment` (`..`), `IllegalCharacter` (`< > : " | ? *` or code unit 1-31), `TrailingDotOrSpace`, `ReservedDeviceName` (stem before the first `.`, trimmed, case-insensitive, equals one of the S11 list) - 7. `ReservedPath`, lexical half (first segment equals `.seqeron`, ordinal-ignore-case) - 8. file-system step: canonicalization of the existing prefix, including links, loops and dangling links, then `EscapesRoot` when the canonical path is neither the canonical root nor below it, and `ReservedPath` when it **is** below the canonical root but inside `.seqeron` (rule 7 on the canonical form). Each rejected row of the oracle case table has exactly one expected code under this order.
+
+**Resolution of the M12 / INV-15 contradiction (Stage-A note A1).** Under a purely *lexical* rule 7, M12 ("a link to `..` that lands on the root is accepted") and INV-15 (".seqeron is not addressable by any handle") cannot both hold: a handle such as `a/up_to_root/.seqeron/provenance.jsonl` passes the lexical rule and resolves into the reserved directory. Both halves are individually sourced, so neither is dropped; rule 7 is instead stated on the **canonical** form. M12 keeps its accept rule for ordinary files (`a/up_to_root/a/b.txt` is still accepted, M36 asserts it), and INV-15 becomes true for every handle, lexical or link-borne. The reserved rule is the canonical one; the lexical half stays only so that the obvious spelling fails without a file-system round trip.
 
 ---
 
@@ -232,7 +238,14 @@ Data files (committed, small): `tests/Seqeron/Seqeron.Mcp.Workspace.Tests/TestDa
 | M32 | stdout silence | with `Console.Out` replaced by a StringWriter, run M8, M15, M19, M25 operations | writer empty | S5 item 1 |
 | M33 | No network dependency | the assembly's referenced assemblies contain neither `System.Net.Http` nor `System.Net.Sockets` nor `System.Net.Primitives` types used by the helper (reflection over `GetReferencedAssemblies` and over its own types' members) | none | S6 item 2, roadmap "servers stay local over stdio" |
 | M34 | Error type compatibility | `WorkspaceException` is assignable to `ArgumentException`; the repo's `ToolErrorMessages.Filter` shape turns it into an `McpException` carrying the message (test uses a copy of the filter delegate or the Population filter via InternalsVisibleTo-free reflection-free harness: the test calls the SDK `McpException` wrap itself) | message preserved | S16 |
-| M35 | Tool schema and binding | each `WorkspaceTools` tool: name, `ReadOnly` flag, `[Description]`, parameter names; input validation errors surface as `WorkspaceException`; `workspace_describe` of the abc fixture returns the oracle digest and size (delegation) | as stated | S16 (neighbour tests), S7 item 4 |
+| M35 | Tool schema and binding | each `WorkspaceTools` tool: name, `ReadOnly` flag, `[Description]`, model-facing parameter names (a `CancellationToken` is injected by the SDK, carries no `[Description]` and is not part of the input schema); input validation errors surface as `WorkspaceException`; `workspace_describe` of the abc fixture returns the oracle digest and size (delegation) | as stated | S16 (neighbour tests), S7 item 4, S4 item 2 |
+| M36 | Reserved directory on the canonical form | with `a/up_to_root -> ..` and an absolute `selfroot -> <root>`: `Validate`, `OpenRead`, `Write(overwrite: true)` and `Describe` of `<link>/.seqeron/provenance.jsonl` -> `ReservedPath`, the log on disk unchanged, `List("<link>")` omits `.seqeron`; `<link>/a/b.txt` still accepted (M12) | `ReservedPath`; the provenance log is not readable, listable or forgeable through any link | INV-15, S8 item 4 (CWE-180 ordering), DEC-5 |
+| M37 | Non-regular files and cancellation | `mkfifo <root>/pipe.fifo`: `Describe` and `Write(overwrite: true)` return within 10 s with `WorkspaceError.NotRegularFile` instead of blocking in `open(2)`; `List` reports the entry without blocking; `Describe`/`Write` with an already-signalled `CancellationToken` throw `OperationCanceledException`; `workspace_describe` / `workspace_read_text` / `workspace_write_text` each take the SDK-injected token | as stated | S2 items 2 and 5 (stop processing, enforce a maximum timeout), S4 item 2, S8 item 3 (accept known good - the file *type* too) |
+| M38 | Cross-process append and tolerant read | an exclusive lock held on `.seqeron/provenance.lock` through a second descriptor (what another process does) makes `Append` wait and then succeed, with both records intact; a second workspace's `Append` is unaffected; a log holding a torn line, a valid-JSON non-record and a non-JSON line yields every intact record and `skippedLines = 3` without throwing | as stated | INV-12, DEC-1 (eleven executables), S16 (the error filter only passes `ArgumentException`/`FormatException`) |
+| M39 | Lone surrogates | `CanonicalJson` / `InputsHash` throw `ArgumentException` for an unpaired surrogate in a parameter value, a parameter name, the tool, the version or an input path; a valid surrogate pair is still emitted as is; `Validate` of a handle with an unpaired surrogate -> `IllegalCharacter` and nothing is created; `Param` / `Limitation` / `BeginCall` reject one and the scope still leaves exactly one record | throws; no digest equal to the U+FFFD twin exists | S14 item 3 (3.2.2.2 MUST), INV-11, INV-10 |
+| M40 | Negative `last` | `ProvenanceLog.Read(-1 / -5 / int.MinValue)` -> `ArgumentOutOfRangeException` (an `ArgumentException`); `Read(0)` returns no records | as stated | `provenance_list.mcp.json` `"minimum": 0`; INV-16 |
+| M41 | `maxBytes` out of range | `workspace_read_text` with 0, -1, 1,048,577, `int.MaxValue` -> `WorkspaceException` with `Error = TooLarge`, message naming the range, no absolute path | as stated | M35 ("input validation errors surface as `WorkspaceException`"); ASM-02 for the numbers |
+| M42 | `workspace_info` read caps | result carries `maxReadBytes` = 1,048,576 **and** `defaultReadBytes` = 65,536, and both are accepted caps | as stated | ASM-02; the field names of `workspace_info.mcp.json` |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -247,6 +260,11 @@ Data files (committed, small): `tests/Seqeron/Seqeron.Mcp.Workspace.Tests/TestDa
 | S7 | Parameters with non-ASCII keys sorted by UTF-16 units | covered by M27 row 3; additionally 3 keys incl. surrogate pairs | order per S14 | S14 item 2 |
 | S8 | `Write` re-check | a link replaced after resolution is not testable deterministically; test that `Write` re-validates containment of the created file (create via a path whose canonical form is inside) | no escape | L2 narrowed, not closed |
 | S9 | Case sensitivity | on Windows `.SEQERON` and `Con.TXT` rejected; on POSIX `.SEQERON` is rejected too (reserved name is compared case-insensitively on every OS) | rejected | S11 "do not assume case sensitivity" |
+| S10 | Null job outputs | work returning `Task.FromResult<IReadOnlyList<FileHandle>>(null!)` -> state `Completed`, `Outputs` empty and never null in `job_status` and `job_list` | as stated | `JobSnapshot.Outputs` is non-nullable (section 2); M19 |
+| S11 | Failed write leaves nothing | `Write("p1/p2/p3/<300 x 'z'>")` -> `NotFound` and `p1` gone again; a pre-existing `keep/me` is kept while the `sub` this call created is removed | file system unchanged | M14 ("nothing created on disk"), section 4.1 step 5 |
+| S12 | Unicode line terminators | two records whose parameter value holds U+2028, U+2029, U+0085 and U+000B -> 2 LF-delimited lines, the first three present literally in the bytes, U+000B escaped, both values round-tripped | as stated | S14 item 3 (3.2.2.2: outside U+0000-U+001F "as is"); INV-12 framing |
+| S13 | `List` on a link handle | `List("link_in")` lists the target's entries (a link passed as the directory handle is resolved like any other handle), while `link_in` encountered in a recursive listing is reported and not descended; every entry still satisfies INV-1 | as stated | S8 item 4 (canonicalize, then compare); algorithm doc 5.2 |
+| S14 | Stage-A edge cases | bare `...` / `....` / `a/...` -> `TrailingDotOrSpace` while `...x` and `.hidden` are accepted; a hard link to a file outside the root is read through its handle (limitation L1); a 300-byte component is lexically acceptable but `NotFound` on create and a 5,000-byte path is lexically acceptable (POSIX leaves `{NAME_MAX}`/`{PATH_MAX}` implementation-defined, so no length rule is part of the grammar); NFC and NFD spellings of one name address two files and two case-differing handles address two files on POSIX | as stated | S11 items 2-3, S10, L1, INV-3 |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -281,19 +299,31 @@ Data files (committed, small): `tests/Seqeron/Seqeron.Mcp.Workspace.Tests/TestDa
 
 | File | Role | Test Count |
 |------|------|------------|
-| 7 files above | canonical | to be filled at U4 |
+| `WorkspaceRoot_Hashing_Tests.cs` | canonical | 37 |
+| `WorkspaceRoot_PathContainment_Tests.cs` | canonical | 112 |
+| `JobManager_Tests.cs` | canonical | 14 |
+| `ProvenanceHash_Tests.cs` | canonical | 17 |
+| `ToolCallScope_Provenance_Tests.cs` | canonical | 20 |
+| `Workspace_Architecture_Tests.cs` | canonical | 7 |
+| `WorkspaceTools_Tests.cs` | canonical | 27 |
+| **total** | | **234** (0 failed, 0 skipped) |
 
 ### 5.5 Phase 7 Work Queue
 
 | # | Test Case ID | §5.2 Status | Action Taken | Final Status |
 |---|-------------|-------------|--------------|--------------|
-| 1 | M1-M35 | ❌ | write tests first (red), then code | pending |
+| 1 | M1-M35, S1-S9 | ❌ | written first (red), then the code | ✅ done (U4/U5) |
+| 2 | M36-M42, S10-S14 | ❌ | fix phase of the independent Stage A/B review: written first (30 of 234 tests red for the reviewer's stated reasons), then the fixes | ✅ done (U8 fix phase) |
 
-**Total items:** 1 group (49 test ids) **✅ Done:** 0 | **⛔ Blocked:** 0 | **Remaining:** 49 (to be resolved at U4/U5)
+**Total items:** 2 groups (61 test ids) **✅ Done:** 61 | **⛔ Blocked:** 0 | **Remaining:** 0
 
 ### 5.6 Post-Implementation Coverage
 
-To be completed after U5.
+Every M and S row above has at least one test; the C rows stay as declared (C1/C2 not implemented, C3 is the Windows
+hand-off, C4/C5 heavy tier). The fix phase of the independent Stage A/B review added M36-M42 and S10-S14 (49 test
+cases, 234 total) and changed no existing assertion; the three shape assertions the reviewer named as tautological
+(`OracleTable_Has62Cases_14Ok_8Escapes_40Lexical`, `OracleCorpus_HasTenRows`, `OracleVectors_AreThree`) are kept as
+corpus guards and are not counted as behaviour coverage.
 
 ---
 

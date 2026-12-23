@@ -24,6 +24,12 @@ the reference on the strand that carries the cytosine; cytosines with an incompl
 `methylationLevel = methylated / (methylated + unmethylated)` and `coverage` = the number of valid calls; uncovered cytosines are
 omitted; bases beyond the reference are ignored.
 
+**Paired-end, trimming and quality (Bismark methylation extractor).** Give `readPairs` instead of `bisulfiteReads` for paired-end
+data: positions covered by both mates are counted from read 1 only (`--no_overlap`, the Bismark default) unless `includeOverlap`.
+`ignoreFivePrime` / `ignoreThreePrime` (read 2: `ignoreFivePrimeRead2` / `ignoreThreePrimeRead2`) drop read-end bases in sequencing
+orientation, chosen from [bisulfite_mbias](bisulfite_mbias.md). `minBaseQuality` skips calls of low-quality bases (methylKit
+`processBismarkAln` `minqual`, which defaults to 20 there and to 0 = off here).
+
 `mergeStrands` pools the two strands of every CpG into one unit (Schultz 2012; Bismark `coverage2cytosine --merge_CpG`, checked on 60
 genomes; methylKit `destrand`): position of the top-strand `C`, context `CG`, counts added, a strand measured alone keeps its counts.
 `maxStrandDiscordance` (fraction; Bismark `--discordance`/100) leaves out CpGs whose two measured strands differ by more than that;
@@ -32,14 +38,19 @@ genomes; methylKit `destrand`): position of the top-strand `C`, context `CG`, co
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L59](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L59)
+- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L71](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L71)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `referenceSequence` | string | Yes | Reference DNA sequence (min length: 1) |
-| `bisulfiteReads` | array | Yes | Reads as `{ readSequence, startPosition, reverseStrand? }`; at least one |
+| `bisulfiteReads` | array | One of the two | Single-end reads as `{ readSequence, startPosition, reverseStrand?, complementaryStrand?, qualities? }` |
+| `readPairs` | array | One of the two | Pairs as `{ read1, read2 }` |
+| `ignoreFivePrime`, `ignoreThreePrime` | integer | No (default 0) | Bases ignored at the read ends (read 1) |
+| `ignoreFivePrimeRead2`, `ignoreThreePrimeRead2` | integer | No (default 0) | Same for read 2 (pairs only) |
+| `includeOverlap` | boolean | No (default false) | Pairs: count the mate overlap twice |
+| `minBaseQuality` | integer | No (default 0) | Minimum Phred quality of a called base (needs `qualities`) |
 | `contexts` | string[] | No (default `["CpG"]`) | Any of `CpG`, `CHG`, `CHH` (case-insensitive) |
 | `mergeStrands` | boolean | No (default false) | Pool the two strands of each CpG (Bismark `--merge_CpG`) |
 | `mergeChg` | boolean | No (default false) | With `mergeStrands`: also pair CHG sites |
@@ -61,7 +72,8 @@ genomes; methylKit `destrand`): position of the top-strand `C`, context `CG`, co
 | Code | Message |
 |------|---------|
 | 1001 | Reference sequence cannot be null or empty |
-| 1001 | Bisulfite reads cannot be null or empty |
+| 1001 | Give either bisulfiteReads or readPairs (non-empty) |
+| 1003 | Negative ignore/quality option, pair-only option with single-end reads, `minBaseQuality` without `qualities`, or an invalid pair |
 | 1003 | Unknown context (expected CpG, CHG or CHH), or `maxStrandDiscordance` outside [0, 1] |
 
 ## Examples
