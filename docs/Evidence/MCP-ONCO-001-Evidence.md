@@ -99,6 +99,26 @@ For every member the Evidence file of its unit (column "Backing Evidence" below)
 
 Not reached (listed, not cited): Telli et al. 2016 full text (PDF 404), Marcus et al. 2021 full text, any `ncbi.nlm.nih.gov` / `europepmc` page (blocked by the sandbox). The primary papers behind each remaining unit are cited in that unit's Evidence file as retrieved there.
 
+### S8. OncoKB reference implementation (opened at U4 to close ASM-9)
+
+| Source | URL | Retrieved by | What was read | Used for |
+|---|---|---|---|---|
+| `FdaAlterationUtils.convertToFdaLevel` (rank 3, reference implementation) | `https://raw.githubusercontent.com/oncokb/oncokb/master/core/src/main/java/org/mskcc/cbio/oncokb/util/FdaAlterationUtils.java` | curl (HTTP 200, 2026-12-23) | `LEVEL_1 \| LEVEL_R1 \| LEVEL_2 -> LEVEL_Fda2`; `LEVEL_3A \| LEVEL_3B \| LEVEL_4 \| LEVEL_R2 -> LEVEL_Fda3`; `default -> null` | `to_fda_evidence_level` delegation values (TestSpec row D184) |
+| `LevelUtils.getDefaultPropagationLevelByTumorForm` (rank 3) | `https://raw.githubusercontent.com/oncokb/oncokb/master/core/src/main/java/org/mskcc/cbio/oncokb/util/LevelUtils.java` | curl (HTTP 200, 2026-12-23) | solid evidence form + solid tumour form and level in {1, 2, 3A} -> `LEVEL_3B`; level 4 -> no propagation; every other form combination -> no propagation | `default_propagation_level` delegation values (D064) |
+| `LevelUtils` level orders (rank 3) | same file | curl (HTTP 200, 2026-12-23) | `PUBLIC_LEVELS` / `compareLevel` combined order `R1 > 1 > 2 > 3A > 3B > 4 > R2` with unlisted values last; `DIAGNOSTIC_LEVELS = [Dx3, Dx2, Dx1]`, `PROGNOSTIC_LEVELS = [Px3, Px2, Px1]`; `getHighestDiagnosticImplicationLevel` / `getHighestPrognosticImplicationLevel` return the highest level present | `compare_oncokb_levels` (D055), `assess_diagnostic_implications` (D010), `assess_prognostic_implications` (D011) |
+
+### S9. oncokb-annotator reference implementation (opened at U4 to close ASM-9)
+
+| Source | URL | Retrieved by | What was read | Used for |
+|---|---|---|---|---|
+| `AnnotatorCore.process_clinical_data` (rank 3) | `https://raw.githubusercontent.com/oncokb/oncokb-annotator/master/AnnotatorCore.py` | curl (HTTP 200, 2026-12-23) | `samplealterationcount[sample] += 1` per **row** (so `#MUTATIONS` counts rows); `sample_tx_sensitive_count[sample][variant] = True` keyed by **variant** (distinct variants); `LEVEL_R*` rows feed the resistance tally; `samplemutationswithdiagnosis[sample].append(variant)` per row with a non-empty highest diagnostic level; highest levels via `get_highest_tx_level` / `get_highest_dxpx_level` | `assess_sample_actionability` delegation values (D012) |
+
+### S10. UCSC hg38 chromosome sizes (opened at U4)
+
+| Source | URL | Retrieved by | What was read | Used for |
+|---|---|---|---|---|
+| `hg38.chrom.sizes` (rank 2, assembly authority) | `https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes` | curl (HTTP 200, 2026-12-23) | `chr1 248956422`, `chr22 50818468`; sum of chr1-chr22 = `2875001522` | `autosome_lengths` (D015) and `autosomal_genome_length` (D014) delegation values, so that no constant in those tests is written from memory |
+
 ---
 
 ## Design decisions fixed by the sources
@@ -460,6 +480,17 @@ Of the 187: 6 guarded (limitation error), 4 handle-dependent in their file-based
 5. **Optional library parameters stay optional** with the library default stated in the description and in `.mcp.json`.
 6. Phylogeny / deconvolution objects that the library passes between calls (`ClonalPhylogeny`, `FragmentSizeProfile`, `CcfClusterSummary`, `PurityPloidyFit`, `AspcfSegmentation`) are **JSON in, JSON out**: the model feeds a previous result back unchanged (stateless server; no hidden session state).
 
+### Naming fixed at U4 (the tests pin it; U5 must implement it)
+
+The tests written at U4 call a shape that U5 has to provide, so the shape is recorded here rather than left to U5:
+
+1. **Tool class** `Seqeron.Mcp.Oncology.Tools.OncologyTools` (`[McpServerToolType]`), one `public static` method per tool, **method name = PascalCase of the tool name** (`calculate_tmb` -> `CalculateTmb`, `to_fda_evidence_level` -> `ToFdaEvidenceLevel`). Models live in the same `Seqeron.Mcp.Oncology.Tools` namespace (Population convention: `Models/Results.cs` uses the `.Tools` namespace).
+2. **Input records mirror the library record field by field with an `Item` suffix**: `VariantObservationItem`, `SomaticCallItem`, `TmbVariantItem`, `AlleleSpecificSegmentItem`, `AlleleSpecificLocusItem`, `AlleleSpecificSegmentSummaryItem`, `CopyNumberArmSegmentItem`, `HrdComponentsItem`, `ClonalityVariantItem`, `CcfClusterItem`, `ChipVariantItem`, `TumorMarkerItem`, `FusionCandidateItem`, `FusionCallItem`, `FusionBreakpointItem`, `GeneMutationItem`, `HotspotItem`, `ArtifactObservationItem`, `SignatureExposureItem`, `ComplexRearrangementInputItem`, `CancerVariantAnnotationInputItem`, `VariantActionabilityInputItem`, `CuratedImplicationItem`, `CuratedPrognosticImplicationItem`, `AnnotatedSampleVariantItem`. The suffix keeps the MCP DTO distinct from the library record in a file that uses both.
+3. **Result record = `<MethodName>Result`** with the library's property names; a tool whose library member returns a scalar gets a single domain-named property (`TmbPerMb`, `Score`, `Status`, `Tier`, `Level`, `Purity`, `Ploidy`, `Length`, `Lengths`, `VariantAlleleFraction`, `SomaticScore`, `AbsoluteCopyNumber`, `IntegerCopyNumber`, `IsFocalAmplification`, `IsHomozygousDeletion`, `LohFraction`, `Channel`, `Channels`, `CosineSimilarity`, `ZScore`, `Pseudosequence`, `BindingStrength`, `Comparison`, `IsHotspot`, `IsDetected`, `DetectionProbability`, `GenomeEquivalents`, `Multiplicity`, `OscillationCount`, `DriverScore`, `CosmicId`, `Designation`, `Process`, `MathScore`, `ShannonDiversity`, `TotalSupport`, `IsInFrame`, `Indices`, `ClusterIds`). Three TMB tools share the result record `TmbResult` (Population precedent: a shared `MinorAlleleFrequencyResult`).
+4. **Undefined statistics are nullable properties** (`double?`), so `null` reaches the model as a JSON null (INV-7): `VariantAlleleFraction`, `ZScore`, `CosineSimilarity`, `MathScore`, `CosmicId`, `Annotation`.
+5. **Per-tool Schema coverage for all 187 tools is data-driven** (`Contracts/ToolSurfaceContractTests.cs`, one NUnit case per tool for each assertion family) rather than 187 hand-written Schema fixtures; the per-tool `<Tool>Tests.cs` files carry the Schema **and** the delegation assertions for the tools whose value is sourced.
+6. **Changed TestSpec row assignment (U4):** section 4.4 row D071 (`detect_hrd`) quoted the HRD *components* expectation (20, 15, 12 -> 47), but `detect_hrd` is the **segments** overload; the components overload is `detect_hrd_from_components` (D072). D071 now asserts ONCO-HRD-001 M11 two-path consistency on the ONCO-LOH-001 seven-segment dataset (LOH 1, score 8, `HrdNegative`) and the 47 / `HrdHigh` case moved to D072. The same applies to D073 (`detect_loh`), which quoted the HRD two-path expectation and now asserts ONCO-LOH-001 M1/C2 (score 1, one chr1 0-20 Mb region).
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -534,5 +565,7 @@ All of them are transcribed with their sources in the cited unit TestSpecs; the 
 7. **ASSUMPTION ASM-7: required `seed`** for wall-clock-defaulted parameters (D-5).
 8. **ASSUMPTION ASM-8: tool count 187 in one server is acceptable** (largest neighbour: Analysis 139). The roadmap fixes one server; a split is an owner decision (OQ-4).
 9. **ASSUMPTION ASM-9: expected values for tools whose unit TestSpec MUST rows were not individually re-read here** are taken from those rows at U4 (the row id is already named in the TestSpec table); a value that cannot be traced to an Evidence dataset makes that tool's delegation test BLOCKED, not guessed.
+   **CLOSED at U4 for the five tools whose TestSpec row cited no value** (`to_fda_evidence_level`, `default_propagation_level`, `assess_diagnostic_implications`, `assess_prognostic_implications`, `assess_sample_actionability`): the published reference implementations were opened at U4 (S8-S10 below) and the expected values are transcribed from them, with the citation in each test's comment and assertion message. No assumption is needed for these five, and no expected value anywhere in the test project is taken from the C# implementation's output.
+   **STILL OPEN for the 86 tools listed in the TestSpec section 5.5 work queue**, whose rows still read "value row to be transcribed" - those tools have Schema coverage at U4 (and, where guarded, a limitation-error test) but no delegation test yet. ASM-9 closes for each of them when its unit Evidence / TestSpec row is read and the value transcribed, or the tool is recorded here as having no published value.
 
 Open questions: **OQ-6** F-1: `EstimateInfiltration` returns the ESTIMATE-transformed `TumorPurity` without `LimitationPolicy.Enforce("ONCO-IMMUNE-001")`; the MCP tool must not add logic, so the fix belongs in the library (request to the owner of ONCO-IMMUNE-001: enforce in `EstimateInfiltration`, or split the purity field out); until then `estimate_immune_infiltration` is listed as a leak in the limitation contract and its test L-6 is expected-red/BLOCKED by the library, not weakened; **OQ-5** `OncoTreeTumorType` has an internal constructor tied to its `OncoTree` and no OncoTree file is bundled, so the three actionability tools (`assess_tumor_type_actionability`, `assess_diagnostic_implications`, `assess_prognostic_implications`) take `oncoTreeJson` (inline, the nested or flat OncoTree document) **or** `oncoTreeHandle` plus a `tumorType` string (code / subtype / main type) resolved with `OncoTree.Parse` + `FindByName` (`FindMainType` when `mainTypeOnly = true`) - argument shaping only; the handle form is WAITING ON MCP-WORKSPACE-001, and an unknown name gives `null` tumour type exactly as the library parameter allows; s`, `assess_prognostic_implications`) take `oncoTreeJson` (inline, the nested or flat OncoTree document) **or** `oncoTreeHandle` plus a `tumorType` string (code / subtype / main type) resolved with `OncoTree.Parse` + `FindByName` (`FindMainType` when `mainTypeOnly = true`) - argument shaping only; the handle form is WAITING ON MCP-WORKSPACE-001, and an unknown name gives `null` tumour type exactly as the library parameter allows; 

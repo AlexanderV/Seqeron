@@ -143,9 +143,9 @@ Rules: S-row = `<Tool>_Schema_ValidatesCorrectly` + `<Tool>_Binding_InvokesSucce
 | `annotate_cancer_variants` | ONCO-ANNOT-001 | S007 | D007: Mixed batch (A, C, common SNP, rare VUS) -> Tiers [I, II, IV, III], same order, count = 4 | tests/TestSpecs/ONCO-ANNOT-001.md M11 (`AnnotateCancerVariants` batch) |
 | `ascat_genome_metrics` | ONCO-PLOIDY-001 | S008 | D008: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_EstimatePloidy_Tests.cs, OncologyFinisherMetamorphicTests.cs | ONCO-PLOIDY-001 Evidence datasets, cited in that test file header (ASM-9) |
 | `assess_actionability` | ONCO-ACTION-001 | S009 | D009: List of 3 variants -> 3 assessments, same order | tests/TestSpecs/ONCO-ACTION-001.md M10 (AssessActionability preserves order & count) |
-| `assess_diagnostic_implications` (oncoTreeHandle variant WAITING) | ONCO-ACTION-001 | S010 | D010: value row **to be transcribed at U4** from ONCO-ACTION-001 section 4.1 (first MUST row with a scalar/list result for this member) | tests/TestSpecs/ONCO-ACTION-001.md §4.1 (ASM-9) |
-| `assess_prognostic_implications` (oncoTreeHandle variant WAITING) | ONCO-ACTION-001 | S011 | D011: value row **to be transcribed at U4** from ONCO-ACTION-001 section 4.1 (first MUST row with a scalar/list result for this member) | tests/TestSpecs/ONCO-ACTION-001.md §4.1 (ASM-9) |
-| `assess_sample_actionability` | ONCO-ACTION-001 | S012 | D012: value row **to be transcribed at U4** from ONCO-ACTION-001 section 4.1 (first MUST row with a scalar/list result for this member) | tests/TestSpecs/ONCO-ACTION-001.md §4.1 (ASM-9) |
+| `assess_diagnostic_implications` (oncoTreeHandle variant WAITING) | ONCO-ACTION-001 | S010 | D010 (**transcribed at U4, ASM-9 closed**): implications [Dx3, Dx2, Dx1], tumorType null -> HighestLevel `Dx1`, 3 implications preserved; no implication -> `None` | Evidence S8: oncokb/oncokb `LevelUtils` `DIAGNOSTIC_LEVELS = [Dx3, Dx2, Dx1]` + `getHighestDiagnosticImplicationLevel` (opened 2026-12-23) |
+| `assess_prognostic_implications` (oncoTreeHandle variant WAITING) | ONCO-ACTION-001 | S011 | D011 (**transcribed at U4, ASM-9 closed**): implications [Px3, Px2, Px1], tumorType null -> HighestLevel `Px1`, 3 implications preserved; no implication -> `None` | Evidence S8: oncokb/oncokb `LevelUtils` `PROGNOSTIC_LEVELS = [Px3, Px2, Px1]` + `getHighestPrognosticImplicationLevel` (opened 2026-12-23) |
+| `assess_sample_actionability` | ONCO-ACTION-001 | S012 | D012 (**transcribed at U4, ASM-9 closed**): 3 rows (BRAF p.V600E Level1 twice, EGFR p.T790M R1 + Dx2 + Px1) -> HighestLevel `R1`, sensitive `Level1`, resistance `R1`, diagnostic `Dx2`, prognostic `Px1`, SensitiveVariantCount 1, ResistanceVariantCount 1, DiagnosticVariantCount 1, PrognosticVariantCount 1, VariantCount 3 (rows, not distinct variants) | Evidence S9: oncokb-annotator `AnnotatorCore.process_clinical_data` (opened 2026-12-23) |
 | `assess_tumor_type_actionability` (oncoTreeHandle variant WAITING) | ONCO-ACTION-001 | S013 | D013: value row to be copied at U4 from the sourced assertions of the library test OncologyActionabilityFuzzTests.cs | ONCO-ACTION-001 Evidence datasets, cited in that test file header (ASM-9) |
 | `autosomal_genome_length` | ONCO-CNA-002 | S014 | D014: `GetAutosomalGenomeLength` -> GRCh38 = 2,875,001,522; GRCh37 = 2,881,033,286 bp | tests/TestSpecs/ONCO-PLOIDY-001.md M16 (autosomal genome sums) |
 | `autosome_lengths` | ONCO-CNA-002 | S015 | D015: `GetAutosomeLengths(GRCh38)` -> equals 22 UCSC hg38.chrom.sizes values exactly | tests/TestSpecs/ONCO-PLOIDY-001.md M14 (GRCh38 autosome table matches UCSC) |
@@ -197,16 +197,16 @@ Rules: S-row = `<Tool>_Schema_ValidatesCorrectly` + `<Tool>_Binding_InvokesSucce
 | `deconstruct_ziggurat` | ONCO-CNA-002 | S061 | D061: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_ZigguratDeconstruction_Tests.cs, OncologyFinisherMetamorphicTests.cs | ONCO-CNA-002 Evidence datasets, cited in that test file header (ASM-9) |
 | `deconvolute_immune_cells` +L (limitation) | ONCO-IMMUNE-001 | S062 | D062: see L-1..L-4 (Strict: error; Moderate: the library value from ONCO-IMMUNE-001 MUST row) | Evidence D6 + ONCO-IMMUNE-001 M-rows |
 | `deconvolute_immune_cells_nusvr` +L (limitation) | ONCO-IMMUNE-001 | S063 | D063: see L-1..L-4 (Strict: error; Moderate: the library value from ONCO-IMMUNE-001 MUST row) | Evidence D6 + ONCO-IMMUNE-001 M-rows |
-| `default_propagation_level` | ONCO-ACTION-001 | S064 | D064: value row **to be transcribed at U4** from ONCO-ACTION-001 section 4.1 (first MUST row with a scalar/list result for this member) | tests/TestSpecs/ONCO-ACTION-001.md §4.1 (ASM-9) |
+| `default_propagation_level` | ONCO-ACTION-001 | S064 | D064 (**transcribed at U4, ASM-9 closed**): (1\|2\|3A, Solid, Solid) -> `Level3B`; (4, Solid, Solid) -> `None`; (1, Solid, Liquid) / (1, Liquid, Liquid) / (1, Unknown, Solid) -> `None` | Evidence S8: oncokb/oncokb `LevelUtils.getDefaultPropagationLevelByTumorForm` (opened 2026-12-23) |
 | `derive_mutation_multiplicity` | ONCO-ASCAT-001 | S065 | D065: VAF=0.40 from m=1, CN=2(1+1), ρ=0.80 -> DeriveMultiplicity = 1 | tests/TestSpecs/ONCO-ASCAT-001.md M5 (Multiplicity m=1 recovered) |
 | `detect_focal_amplification_events` | ONCO-CNA-002 | S066 | D066: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_ZigguratDeconstruction_Tests.cs | ONCO-CNA-002 Evidence datasets, cited in that test file header (ASM-9) |
 | `detect_focal_amplifications` | ONCO-CNA-002 | S067 | D067: M1..M4 segments of ONCO-CNA-002 -> only the 17q segment | ONCO-CNA-002 M1-M4 |
 | `detect_fusions` | ONCO-FUSION-001 | S068 | D068: EML4-ALK split 3+2, disc 4; NCOA4-RET split 0, disc 4 -> detected total 9; rejected (4<5) | ONCO-FUSION-001 M1/M3 |
 | `detect_hla_loh` | ONCO-HLA-001 | S069 | D069: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_HlaAnalysis_Tests.cs, OncologyProperties.cs | ONCO-HLA-001 Evidence datasets, cited in that test file header (ASM-9) |
 | `detect_homozygous_deletions` | ONCO-CNA-003 | S070 | D070: segments log2 -2.0, -0.5, 0.0, 0.5, 1.0 -> only the -2.0 segment | ONCO-CNA-003 M1-M4 |
-| `detect_hrd` | ONCO-HRD-001 | S071 | D071: DetectHRD(20,15,12) -> Score 47, HrdHigh, components preserved | tests/TestSpecs/ONCO-HRD-001.md M8 (End-to-end high) |
-| `detect_hrd_from_components` | ONCO-HRD-001 | S072 | D072: loh 5, tai 4, lst 3 -> sum 12, not high | ONCO-HRD-001 M2 |
-| `detect_loh` | ONCO-LOH-001 | S073 | D073: DetectHRD(segments,4,3) == DetectHRD(HrdComponents(DetectLOH(segments).Score,4,3)) -> equal; Score 8, HrdNegative | tests/TestSpecs/ONCO-HRD-001.md M11 (Two-path consistency) |
+| `detect_hrd` | ONCO-HRD-001 | S071 | D071 (**re-assigned at U4**: this tool is the *segments* overload, so the (20,15,12) row belongs to D072): DetectHRD(segments, tai 4, lst 3) on the ONCO-LOH-001 seven-segment dataset == DetectHRD(HrdComponents(DetectLOH(segments).Score, 4, 3)) -> LOH 1, Score 8, HrdNegative | tests/TestSpecs/ONCO-HRD-001.md M11 (Two-path consistency); ONCO-LOH-001 Evidence "Test Datasets" |
+| `detect_hrd_from_components` | ONCO-HRD-001 | S072 | D072: loh 5, tai 4, lst 3 -> sum 12, HrdNegative (ONCO-HRD-001 M2); loh 20, tai 15, lst 12 -> sum 47, HrdHigh, components preserved (**moved here from D071 at U4**) | ONCO-HRD-001 M2 and M8 (End-to-end high) |
+| `detect_loh` | ONCO-LOH-001 | S073 | D073 (**re-assigned at U4**: the two-path row belongs to D071): the ONCO-LOH-001 seven-segment dataset -> Score 1 and one region chr1 0-20 Mb (length 20 Mb) | tests/TestSpecs/ONCO-LOH-001.md M1/C2; ONCO-LOH-001 Evidence "Test Datasets" |
 | `detect_mrd` | ONCO-MRD-001 | S074 | D074: 3 markers, 2 with alt reads -> MRD-positive, detected 2 | ONCO-MRD-001 M1 |
 | `detect_msi` | ONCO-MSI-001 | S075 | D075: 25 flags, 5 true -> score 0.20, high | ONCO-MSI-001 M1 + MSIsensor2 |
 | `detect_oxog_artifacts` | ONCO-ARTIFACT-001 | S076 | D076: variant set with one G>T at GIV 2.0 -> that variant flagged OxoG | tests/TestSpecs/ONCO-ARTIFACT-001.md M10 (DetectOxoGArtifacts) |
@@ -317,7 +317,7 @@ Rules: S-row = `<Tool>_Schema_ValidatesCorrectly` + `<Tool>_Binding_InvokesSucce
 | `summarize_ccf_cluster` | ONCO-PHYLO-001 | S181 | D181: t02150 / p1 member rows -> centroid Σ/n, population SD bit-identical to the Java doubles (e.g. 0.5379999999999999 / 0 | tests/TestSpecs/ONCO-PHYLO-001.md M13 (`FromMembers` = LICHeE `recomputeCentroidAndStdDev`) |
 | `suppress_outlier_loci` | ONCO-MRD-001 | S182 | D182: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_DetectMRD_Tests.cs | ONCO-MRD-001 Evidence datasets, cited in that test file header (ASM-9) |
 | `test_breakpoint_clustering` | ONCO-SV-001 | S183 | D183: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs, OncologyProperties.cs | ONCO-SV-001 Evidence datasets, cited in that test file header (ASM-9) |
-| `to_fda_evidence_level` | ONCO-ACTION-001 | S184 | D184: value row **to be transcribed at U4** from ONCO-ACTION-001 section 4.1 (first MUST row with a scalar/list result for this member) | tests/TestSpecs/ONCO-ACTION-001.md §4.1 (ASM-9) |
+| `to_fda_evidence_level` | ONCO-ACTION-001 | S184 | D184 (**transcribed at U4, ASM-9 closed**): Level1 / R1 / Level2 -> FDA `Level2`; Level3A / Level3B / Level4 / R2 -> FDA `Level3`; None -> `None` | Evidence S8: oncokb/oncokb `FdaAlterationUtils.convertToFdaLevel` (opened 2026-12-23) |
 | `track_variants_over_time` | ONCO-MRD-001 | S185 | D185: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_DetectMRD_Tests.cs, OncologyProperties.cs | ONCO-MRD-001 Evidence datasets, cited in that test file header (ASM-9) |
 | `vaf_confidence_interval` | ONCO-VAF-001 | S186 | D186: value row to be copied at U4 from the sourced assertions of the library test OncologyAnalyzer_CalculateVAF_Tests.cs, OncologyProperties.cs | ONCO-VAF-001 Evidence datasets, cited in that test file header (ASM-9) |
 | `variant_allele_fraction` | ONCO-VAF-001 | S187 | D187: 25/100, 10/10, 0/10 -> 0.25, 1.0, 0.0 | ONCO-VAF-001 M1-M4: GATK Mutect2 AF definition |
@@ -351,6 +351,46 @@ Filled at U9 (file / role / test count).
 
 Filled at U4 (all rows of 5.2).
 
+**State after U4 (tests first).** The test project `tests/Seqeron/Seqeron.Mcp.Oncology.Tests` exists with:
+
+* **Schema coverage for all 187 tools**, data-driven in `Contracts/ToolSurfaceContractTests.cs` (one NUnit case per tool per assertion family: gold-standard annotation, research-grade description, documented parameters + string enums, optional handle parameters, no limitation-policy switch), plus `Contracts/ToolRegistrationContractTests.cs` (the 187-name surface) and `Contracts/StdioServerContractTests.cs`.
+* **Delegation tests with sourced expected values for 95 tools** (the 90 rows of 5.2 that already carried a value, plus the five ASM-9 rows D010, D011, D012, D064 and D184, closed at U4 against the published OncoKB sources recorded as Evidence S8/S9).
+* **Limitation-error tests for the six guarded tools** in `LimitationErrorTests.cs` (M10-M16, L-1..L-6).
+
+**Still to do (next phase): delegation tests for the 86 tools below.** Each one's TestSpec row still reads "value row to be copied/transcribed at U4"; the next phase must open the named unit Evidence / TestSpec (or the published source behind it), transcribe the value with its citation, and never take it from the C# implementation's output.
+
+| `adjust_vaf_for_purity` | `analyze_complex_karyotype_peaks` | `analyze_purity_peaks` |
+| `analyze_subclonal_purity_peaks` | `ascat_genome_metrics` | `assess_tumor_type_actionability` |
+| `build_battenberg_segments` | `build_fragment_size_profile` | `build_sbs96_catalog` |
+| `bundled_abis_signature_matrix` | `calibrate_invar_detection_threshold` | `call_battenberg_subclones` |
+| `call_cfdna_variant_origin` | `call_somatic_mutations_mutect2` | `call_variant_origin` |
+| `cfdna_exceeds_wbc_probability` | `chromosome_arm_lengths` | `classify_binding_rank` |
+| `classify_mhc_binding` | `classify_who_chip_driver` | `count_hla_unique_reads` |
+| `deconstruct_ziggurat` | `detect_focal_amplification_events` | `detect_hla_loh` |
+| `detect_whole_genome_doubling` | `detect_whole_genome_doubling_supplied_length` | `estimate_context_backgrounds` |
+| `estimate_hla_allele_loss` | `estimate_invar_signal` | `estimate_invar_signal_with_size` |
+| `estimate_locus_background` | `estimate_oxidative_damage` | `estimate_purity` |
+| `evaluate_purity_ploidy` | `evaluate_purity_ploidy_from_aspcf` | `exclude_sample_mutant_molecules` |
+| `expected_mutant_molecules` | `expression_signature_score` | `extract_signatures` |
+| `find_hla_mismatch_sites` | `fit_binomial_mixture` | `fit_purity_ploidy_from_aspcf` |
+| `fit_subclonal_copy_number` | `fit_subclonal_copy_number_bootstrap` | `fit_subclonal_copy_number_snp_test` |
+| `get_therapy_recommendations` | `giv_score` | `hrd_lst_score` |
+| `hrd_tai_score` | `identify_amplified_oncogenes_by_arm` | `identify_amplified_oncogenes_by_region` |
+| `identify_branch_mutations` | `identify_deleted_tumor_suppressors_by_arm` | `identify_deleted_tumor_suppressors_by_region` |
+| `identify_who_chip_drivers` | `infer_subclones` | `integrated_mutant_allele_fraction` |
+| `is_canonical_chip_gene` | `is_invar_contamination_risk` | `is_mrd_variant_detected` |
+| `is_standard_care_level` | `is_valid_peptide_length` | `learn_read_orientation_model` |
+| `mask_high_copy_number_segments` | `match_to_reference_signatures` | `merge_battenberg_segments` |
+| `mhcflurry_predict_ic50` | `mutect2_normal_log10_odds` | `mutect2_tumor_log10_odds` |
+| `parse_hla_allele_group` | `passes_both_strands_filter` | `predict_fusion_protein` |
+| `read_orientation_artifact_probability` | `reconstruct_phylogeny_from_cluster_summaries` | `reconstruct_signature_catalog` |
+| `score_invar_control` | `segment_allele_specific_as_multipcf` | `segment_allele_specific_aspcf_samples` |
+| `segment_phased_baf` | `select_signature_rank` | `strand_bias` |
+| `strand_odds_ratio` | `suppress_outlier_loci` | `test_breakpoint_clustering` |
+| `track_variants_over_time` | `vaf_confidence_interval` |  |
+
+The six guarded tools (`deconvolute_immune_cells`, `deconvolute_immune_cells_nusvr`, `estimate_tumor_purity_from_estimate_score`, `predict_and_classify_smm`, `predict_binding_half_life_bimas`, `predict_ic50_smm`) have Schema and limitation-error coverage at U4; their **Moderate-mode numeric** delegation values are part of the same queue (TestSpec rows D061-D063, D081, D161-D163: "see L-1..L-4").
+
 ### 5.6 Post-Implementation Coverage
 
 Filled at U8/U9.
@@ -372,6 +412,7 @@ Filled at U8/U9.
 | ASM-7 | Required seed for wall-clock defaults | S-1 |
 | ASM-8 | 187 tools in one server | M1 |
 | ASM-9 | Values of the delegation rows not transcribed here are copied at U4 from reviewed unit tests / TestSpecs, else BLOCKED | M18 |
+| ASM-9 (U4) | **Closed for D010, D011, D012, D064 and D184** - the five rows that cited no value at all: the published reference implementations (oncokb/oncokb `FdaAlterationUtils` + `LevelUtils`, oncokb-annotator `AnnotatorCore`) were opened at U4 and the values transcribed with their citation (Evidence S8/S9). **Still open for the 86 tools of section 5.5**, which have Schema coverage only. UCSC `hg38.chrom.sizes` was opened as well (Evidence S10) so that D014/D015 carry no constant written from memory. | M18, section 5.5 |
 | (S-7) | element cap for large inputs has no source | S-7 |
 
 ---
