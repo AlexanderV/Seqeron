@@ -152,3 +152,10 @@ Derivation of 5/6: P(X = 0) = C(2,0)·C(2,2)/C(4,2) = 1/6 ⇒ P(X ≥ 1) = 1 −
 
 - **2026-12-23**: Query genes outside the background are discarded; BH adjustment; degenerate-tail claim corrected.
 - **2026-06-13**: Initial documentation.
+
+## Length-bias correction (GOseq) - B17 WP16
+
+Opened 2026-12-23: goseq 1.54.0 source package (bioconductor.org, `R/nullp.R`, `R/makespline.R`, `R/goseq.R`),
+mgcv 1.9-1 and BiasedUrn 2.0.11 source packages (cloud.r-project.org); installed `r-bioc-goseq` 1.54.0 used as oracle
+(`tools/review/oracles/B17/goseq_oracle.R`). Primary paper: Young et al. 2010, Genome Biology 11:R14 (the paper itself
+was not re-opened; the implementation follows the package of its authors).

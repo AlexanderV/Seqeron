@@ -549,6 +549,7 @@
 | estimate_bin_quality | Metagenomics | MetagenomicsAnalyzer.AssessBinFromGenes | MetagenomicsAnalyzer.CheckM.cs#L126 | 0/0 | – | – | Build-Ready |
 | estimate_bracken_abundance | Metagenomics | MetagenomicsAnalyzer.EstimateBrackenAbundance | MetagenomicsAnalyzer.Bracken.cs#L218 | 0/0 | – | – | Build-Ready |
 | find_genome_specific_genes | Metagenomics | PanGenomeAnalyzer.FindGenomeSpecificGenes | PanGenomeAnalyzer.cs#L533 | 0/0 | – | – | Build-Ready |
+| find_length_biased_pathway_enrichment | Metagenomics | MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased | MetagenomicsAnalyzer.LengthBias.cs | 0/0 | – | – | Build-Ready |
 | find_pathway_enrichment | Metagenomics | MetagenomicsAnalyzer.FindPathwayEnrichment | MetagenomicsAnalyzer.cs#L1724 | 0/0 | – | – | Build-Ready |
 | find_resistance_genes | Metagenomics | MetagenomicsAnalyzer.FindResistanceGenes | MetagenomicsAnalyzer.Resistance.cs | 0/0 | – | – | Build-Ready |
 | find_significant_taxa | Metagenomics | MetagenomicsAnalyzer.FindSignificantTaxa | MetagenomicsAnalyzer.cs#L2079 | 0/0 | – | – | Build-Ready |

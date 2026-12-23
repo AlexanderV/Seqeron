@@ -217,6 +217,10 @@ public static partial class MetagenomicsAnalyzer
         /// <see cref="PathwayEnrichmentOptions.Pi0Method"/>); 1 for a pathway that was not tested, NaN when
         /// <c>qvalue</c> cannot estimate π0 from the p-values.</summary>
         public double QValue { get; init; } = double.NaN;
+
+        /// <summary>P(X ≤ <see cref="Overlap"/>) (goseq <c>under_represented_pvalue</c>); set only by
+        /// <see cref="FindPathwayEnrichmentLengthBiased"/>, NaN otherwise.</summary>
+        public double UnderRepresentedPValue { get; init; } = double.NaN;
     }
 
     /// <summary>How π0 of the pathway q-values is estimated (Bioconductor <c>qvalue::pi0est</c>).</summary>

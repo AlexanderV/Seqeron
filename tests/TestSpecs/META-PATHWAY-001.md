@@ -49,6 +49,13 @@
 
 ---
 
+`FindPathwayEnrichmentLengthBiased` / `FitProbabilityWeightingFunction` (GOseq, Young et al. 2010; goseq 1.54.0) are
+covered by `MetagenomicsAnalyzer_LengthBiasEnrichment_Tests` (reference weights and p-values from goseq; decreasing
+trend against goseq with an exact constrained solve; Wallenius values from BiasedUrn) and the differential oracle
+`tools/review/oracles/B17/goseq_oracle.R`. Algorithm and declared deviations: Pathway_Enrichment_ORA.md §9.
+
+---
+
 ## 3. Invariants
 
 | ID | Invariant | Verifiable | Evidence |

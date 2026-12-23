@@ -148,6 +148,23 @@ public record PathwayEnrichmentItem(
 /// <summary>Result of find_pathway_enrichment.</summary>
 public record PathwayEnrichmentResult(IReadOnlyList<PathwayEnrichmentItem> Items);
 
+/// <summary>One gene of the universe with its length (null when unknown).</summary>
+public record GeneLengthInput(string Gene, double? Length = null);
+
+/// <summary>One pathway's GOseq enrichment; <c>PValue</c> is goseq's over_represented_pvalue.</summary>
+public record LengthBiasedEnrichmentItem(
+    string Pathway,
+    int Overlap,
+    int PathwaySize,
+    int QuerySize,
+    int BackgroundSize,
+    double PValue,
+    double UnderRepresentedPValue,
+    double AdjustedPValue);
+
+/// <summary>Result of find_length_biased_pathway_enrichment.</summary>
+public record LengthBiasedEnrichmentResult(IReadOnlyList<LengthBiasedEnrichmentItem> Items);
+
 /// <summary>Result of find_significant_taxa.</summary>
 public record FindSignificantTaxaResult(
     IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.SignificantTaxon> Items);

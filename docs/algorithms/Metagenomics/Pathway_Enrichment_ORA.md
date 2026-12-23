@@ -161,8 +161,6 @@ task, so the repository suffix tree is **not applicable** (operations are set me
 
 **Not implemented:**
 
-- Gene-length bias correction (GOseq); **users should rely on:** applying their own procedure over the returned
-  p-values.
 - Built-in KEGG/MetaCyc pathway definitions; **users should rely on:** supplying pathway membership.
 
 ### 5.4 Deviations and Assumptions
@@ -186,8 +184,8 @@ task, so the repository suffix tree is **not applicable** (operations are set me
 
 ### 6.2 Limitations
 
-No built-in pathway databases; BH is the only adjustment; assumes gene exchangeability (no
-length/abundance weighting). Not a search algorithm — suffix tree not applicable.
+No built-in pathway databases; `FindPathwayEnrichment` assumes gene exchangeability (for length or other
+selection bias use `FindPathwayEnrichmentLengthBiased`, §7). Not a search algorithm — suffix tree not applicable.
 
 ## 7. Examples and Related Material
 
@@ -223,6 +221,11 @@ var results = MetagenomicsAnalyzer.FindPathwayEnrichment(query, pathways, backgr
 
 ## 8. References
 
+Length-bias correction (§9): 7. Young MD, Wakefield MJ, Smyth GK, Oshlack A. 2010. *Genome Biology* 11:R14.
+8. goseq 1.54.0 `R/{nullp,makespline,goseq}.R`; mgcv 1.9-1 `src/mgcv.c`, `R/{smooth.r,mgcv.r,gam.fit3.r}`;
+BiasedUrn 2.0.11.
+
+
 1. Boyle EI, Weng S, Gollub J, Jin H, Botstein D, Cherry JM, Sherlock G. 2004. GO::TermFinder — open
    source software for accessing Gene Ontology information and finding significantly enriched Gene
    Ontology terms associated with a list of genes. *Bioinformatics* 20(18):3710–3715.
@@ -234,3 +237,39 @@ var results = MetagenomicsAnalyzer.FindPathwayEnrichment(query, pathways, backgr
 5. Sherlock G. GO-TermFinder 0.86 `lib/GO/TermFinder.pm` (CPAN): genes outside a supplied population are discarded.
 6. Benjamini Y, Hochberg Y. 1995. Controlling the false discovery rate. *J R Stat Soc B* 57:289-300 (as
    implemented by R `p.adjust(method="BH")` and SciPy `false_discovery_control`).
+
+## 9. Length-Bias Correction (GOseq)
+
+When the chance that a gene is selected depends on its length (RNA-seq and read-count based analyses), the
+hypergeometric test favours pathways of long genes [7]. `FindPathwayEnrichmentLengthBiased(selectedGenes,
+pathwayDatabase, geneLengths, options?)` ports `goseq(nullp(...), gene2cat = ...)` [8]:
+
+1. **Probability weighting function** (`FitProbabilityWeightingFunction`, goseq `nullp`): a cubic regression spline
+   with 6 knots at quantiles of the distinct lengths, fitted to the 0/1 selection indicator by penalised least squares
+   under Fritsch-Carlson monotonicity constraints. The direction is the sign of the difference of the selection counts
+   in the shortest and longest tenth; a decreasing trend is fitted on `1e10 − length`, an increasing one is anchored
+   with an extra point (0, 0). The smoothing parameter is that of the unconstrained binomial GAM (mgcv UBRE, Newton
+   search). Weights below 0.001 are shifted up to that floor.
+2. Genes of unknown length (NaN) get the weight of the median-length gene. Genes in no pathway are removed unless
+   `UseGenesWithoutCategory`.
+3. **Test** per pathway (`options.Method`): `Wallenius` (default) - Wallenius noncentral hypergeometric distribution
+   with odds w̄_in·(N−M)/(Σw − M·w̄_in), computed exactly by `StatisticsHelper.WalleniusHypergeometricProbabilities`;
+   `Sampling` - weighted sampling without replacement, p = (count + 1)/(replicates + 1); `Hypergeometric`.
+4. `PValue` = P(X ≥ x), `UnderRepresentedPValue` = P(X ≤ x), `AdjustedPValue` over all reported pathways (default BH).
+
+**Agreement with the reference** (`tools/review/oracles/B17/goseq_oracle.R`, goseq 1.54.0, 400 random universes,
+two seeds): weights within 3·10⁻⁵ relative, Wallenius p-values within 3·10⁻⁶, hypergeometric within 2·10⁻¹⁵,
+sampling within 3.8 standard errors, **when goseq's one call of `mgcv::pcls` is replaced by the exact
+`quadprog::solve.QP`** on the same matrices.
+
+**Deviations from the unmodified package:**
+
+- `mgcv::pcls` is not exact here: for a decreasing trend goseq starts it at the knot positions (about 10¹⁰) and it can
+  return a solution with a much larger penalised residual than the optimum (also seen in a few increasing cases).
+  In the same 400 universes 42 weight functions differ from the unmodified package by more than 0.1 % (p-values by up
+  to 0.2). This port returns the optimum of the stated problem.
+- A constant response (no gene or every gene selected) gives a constant weight function; goseq's solve then returns
+  rounding noise around it, and it can fail with "Invalid value for odds".
+- `Sampling` uses .NET's seeded generator, not R's.
+- `goseq` also adds GO term names; not applicable to caller-supplied pathways. Length databases
+  (`geneLenDataBase`) are not bundled: the caller supplies lengths.

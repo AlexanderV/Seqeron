@@ -22,27 +22,12 @@ public partial class MetagenomicsTools
         [Description("Adjustment, R p.adjust names: \"BH\" (default), \"bonferroni\", \"holm\", \"hochberg\", \"hommel\", \"BY\" or \"none\".")] string pAdjustMethod = "BH",
         [Description("pi0 of the q-values: \"fixed\" (lambda = 0.05, clusterProfiler; default), \"smoother\" (qvalue default) or \"bootstrap\".")] string pi0Method = "fixed")
     {
-        var database = new Dictionary<string, IReadOnlyCollection<string>>(pathways.Count);
-        foreach (var pathway in pathways)
-        {
-            if (!database.TryAdd(pathway.PathwayId, pathway.Genes))
-                throw new ArgumentException($"Duplicate pathway id '{pathway.PathwayId}'.", nameof(pathways));
-        }
+        var database = ToPathwayDatabase(pathways);
 
         var options = new MetagenomicsAnalyzer.PathwayEnrichmentOptions(
             minPathwaySize, maxPathwaySize, restrictBackgroundToAnnotated, correctOverAllPathways)
         {
-            PAdjustMethod = pAdjustMethod.ToUpperInvariant() switch
-            {
-                "BH" or "FDR" => PAdjustMethod.BenjaminiHochberg,
-                "BY" => PAdjustMethod.BenjaminiYekutieli,
-                "BONFERRONI" => PAdjustMethod.Bonferroni,
-                "HOLM" => PAdjustMethod.Holm,
-                "HOCHBERG" => PAdjustMethod.Hochberg,
-                "HOMMEL" => PAdjustMethod.Hommel,
-                "NONE" => PAdjustMethod.None,
-                _ => throw new ArgumentException($"Unknown pAdjustMethod '{pAdjustMethod}'.", nameof(pAdjustMethod))
-            },
+            PAdjustMethod = ParsePAdjust(pAdjustMethod),
             Pi0Method = pi0Method.ToLowerInvariant() switch
             {
                 "fixed" => MetagenomicsAnalyzer.PathwayPi0Method.FixedLambda,
@@ -58,6 +43,71 @@ public partial class MetagenomicsTools
             .ToList();
         return new PathwayEnrichmentResult(items);
     }
+
+    /// <summary>GOseq: pathway over-representation corrected for gene-length (selection) bias.</summary>
+    [McpServerTool(Name = "find_length_biased_pathway_enrichment", Title = "Metagenomics — Length-Bias Corrected Pathway Enrichment (GOseq)", ReadOnly = true)]
+    [Description("GOseq (Young et al. 2010) pathway over-representation correcting for gene-length (or other) selection bias, as the R package goseq: monotone spline probability weighting function over the gene universe, then Wallenius noncentral hypergeometric (default), weighted resampling or plain hypergeometric test per pathway. Returns over- and under-representation p-values and the adjusted over-representation p-value (default BH).")]
+    public static LengthBiasedEnrichmentResult FindLengthBiasedPathwayEnrichment(
+        [Description("Selected genes of interest (e.g. differentially abundant); ids absent from geneLengths are ignored.")] IReadOnlyList<string> selectedGenes,
+        [Description("Pathways (pathway id + member gene ids; unique ids).")] IReadOnlyList<PathwayInput> pathways,
+        [Description("The whole assayed gene universe with each gene's length or other bias value (null when unknown); unique ids.")] IReadOnlyList<GeneLengthInput> geneLengths,
+        [Description("\"wallenius\" (default), \"sampling\" or \"hypergeometric\" (ignores length).")] string method = "wallenius",
+        [Description("Keep genes without any pathway in the null population (goseq use_genes_without_cat, default false).")] bool useGenesWithoutCategory = false,
+        [Description("Random gene sets for \"sampling\" (default 2000).")] int replicates = 2000,
+        [Description("Seed for \"sampling\" (default 1).")] int seed = 1,
+        [Description("Adjustment, R p.adjust names: \"BH\" (default), \"bonferroni\", \"holm\", \"hochberg\", \"hommel\", \"BY\" or \"none\".")] string pAdjustMethod = "BH")
+    {
+        var lengths = new Dictionary<string, double>(geneLengths.Count, StringComparer.Ordinal);
+        foreach (var gene in geneLengths)
+        {
+            if (!lengths.TryAdd(gene.Gene, gene.Length ?? double.NaN))
+                throw new ArgumentException($"Duplicate gene '{gene.Gene}'.", nameof(geneLengths));
+        }
+
+        var options = new MetagenomicsAnalyzer.LengthBiasOptions
+        {
+            Method = method.ToLowerInvariant() switch
+            {
+                "wallenius" => MetagenomicsAnalyzer.LengthBiasMethod.Wallenius,
+                "sampling" => MetagenomicsAnalyzer.LengthBiasMethod.Sampling,
+                "hypergeometric" => MetagenomicsAnalyzer.LengthBiasMethod.Hypergeometric,
+                _ => throw new ArgumentException($"Unknown method '{method}'.", nameof(method))
+            },
+            UseGenesWithoutCategory = useGenesWithoutCategory,
+            Replicates = replicates,
+            Seed = seed,
+            PAdjustMethod = ParsePAdjust(pAdjustMethod)
+        };
+
+        var items = MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased(selectedGenes, ToPathwayDatabase(pathways), lengths, options)
+            .Select(r => new LengthBiasedEnrichmentItem(r.Pathway, r.Overlap, r.PathwaySize, r.QuerySize, r.BackgroundSize,
+                r.PValue, r.UnderRepresentedPValue, r.AdjustedPValue))
+            .ToList();
+        return new LengthBiasedEnrichmentResult(items);
+    }
+
+    private static Dictionary<string, IReadOnlyCollection<string>> ToPathwayDatabase(IReadOnlyList<PathwayInput> pathways)
+    {
+        var database = new Dictionary<string, IReadOnlyCollection<string>>(pathways.Count);
+        foreach (var pathway in pathways)
+        {
+            if (!database.TryAdd(pathway.PathwayId, pathway.Genes))
+                throw new ArgumentException($"Duplicate pathway id '{pathway.PathwayId}'.", nameof(pathways));
+        }
+        return database;
+    }
+
+    private static PAdjustMethod ParsePAdjust(string pAdjustMethod) => pAdjustMethod.ToUpperInvariant() switch
+    {
+        "BH" or "FDR" => PAdjustMethod.BenjaminiHochberg,
+        "BY" => PAdjustMethod.BenjaminiYekutieli,
+        "BONFERRONI" => PAdjustMethod.Bonferroni,
+        "HOLM" => PAdjustMethod.Holm,
+        "HOCHBERG" => PAdjustMethod.Hochberg,
+        "HOMMEL" => PAdjustMethod.Hommel,
+        "NONE" => PAdjustMethod.None,
+        _ => throw new ArgumentException($"Unknown pAdjustMethod '{pAdjustMethod}'.", nameof(pAdjustMethod))
+    };
 
     /// <summary>Mann-Whitney U (Wilcoxon rank-sum) test of two samples.</summary>
     [McpServerTool(Name = "mann_whitney_u", Title = "Metagenomics — Mann-Whitney U Test", ReadOnly = true)]
