@@ -203,7 +203,9 @@ public static partial class RnaSecondaryStructure
     /// Zuker–Stiegler (1981) V(i,j) recursion restricted to degree-2 loops — stacks, bulges and internal loops
     /// with at most <paramref name="maxInternalLoopSize"/> unpaired nucleotides (ViennaRNA MAXLOOP semantics,
     /// default 30 there) — scored with the same Turner 2004 loop functions as the MFE folder, over every outer
-    /// closing pair; the optimum is then dropped if it has fewer than <paramref name="minStemLength"/> pairs.</para>
+    /// closing pair; the optimum is then dropped if it has fewer than <paramref name="minStemLength"/> pairs. The optimum
+    /// is that of <see cref="StemLoop.TotalFreeEnergy"/>, including the special G·U closure of a G·U closing pair after GG,
+    /// which counts only when the stem reaches two nucleotides 5′ of that pair.</para>
     /// <para><see cref="StemLoop.TotalFreeEnergy"/> is the free energy of the stem-loop as an isolated
     /// structure (its own sub-sequence <c>[Start..End]</c> and <see cref="StemLoop.DotBracketNotation"/>), the
     /// counterpart of ViennaRNA <c>eval_structure</c> on that sub-sequence: stacks, bulge/internal loops,
@@ -268,7 +270,8 @@ public static partial class RnaSecondaryStructure
         // A/C/G/U-keyed, so T-containing pairs must be scored as their U equivalents.
         string upper = NormalizeRna(rnaSequence);
 
-        int[]? chainPredecessor = maxInternalLoopSize > 0
+        (int[] Pred, Dictionary<int, (int Second, int First)> RestrictedChain, Dictionary<int, int[]> Closing)? chainPredecessor =
+            maxInternalLoopSize > 0
             ? FillUnbranchedStemDp(upper, minLoopSize, allowWobble, maxInternalLoopSize, model)
             : null;
 
@@ -281,7 +284,8 @@ public static partial class RnaSecondaryStructure
 
                 var stemLoop = chainPredecessor == null
                     ? TryBuildStemLoop(upper, loopStart, loopEnd, minStemLength, allowWobble, model)
-                    : TryBuildUnbranchedStemLoop(upper, chainPredecessor, loopStart, loopEnd, minStemLength, allowWobble, model);
+                    : TryBuildUnbranchedStemLoop(upper, chainPredecessor.Value.Pred, chainPredecessor.Value.RestrictedChain,
+                        chainPredecessor.Value.Closing, loopStart, loopEnd, minStemLength, allowWobble, model);
                 if (stemLoop != null)
                 {
                     yield return stemLoop.Value;
@@ -324,11 +328,15 @@ public static partial class RnaSecondaryStructure
     /// Outside DP for unbranched stems: G(k,l) = min{ AU/GU end penalty of (k,l) as the outermost pair,
     /// min over enclosing (i,j) with n1 + n2 ≤ maxInternal of G(i,j) + InteriorTerm(i,j,k,l),
     /// G(k−3,l+3) + GGUC/CUGG 3-stack }. The optimal stem closing a hairpin at (p,q) is the argmin chain
-    /// of G(p,q) (the hairpin term is fixed by (p,q)). Returns the predecessor of each pair state:
+    /// of G(p,q), the hairpin term being fixed by (p,q) — except for the special G·U closure (G·U preceded by GG), whose
+    /// bonus also needs the chain to reach p−2: for such pairs the two cases are compared and, where the result differs,
+    /// recorded in <c>Closing</c> (predecessors to follow from (p,q)). Returns the predecessor of each pair state:
     /// −1 = outermost pair, ≥ 0 = enclosing pair index i·n + j, ≤ −2 = GGUC step from index −2 − value;
     /// int.MinValue = pair not allowed.
     /// </summary>
-    private static int[] FillUnbranchedStemDp(string seq, int minLoopSize, bool allowWobble, int maxInternal, TurnerModel model)
+    private static (int[] Pred, Dictionary<int, (int Second, int First)> RestrictedChain, Dictionary<int, int[]> Closing)
+        FillUnbranchedStemDp(
+        string seq, int minLoopSize, bool allowWobble, int maxInternal, TurnerModel model)
     {
         int n = seq.Length;
         byte[] sc = TurnerModel.Encode(seq);
@@ -336,6 +344,31 @@ public static partial class RnaSecondaryStructure
         var pred = new int[g.Length];
         Array.Fill(pred, int.MinValue);
         const double tieEps = 1e-9;
+        var restrictedChain = new Dictionary<int, (int Second, int First)>();
+
+        double EndPenalty(int k, int l)
+            => Turner2004InteriorLoopTables.IsAuGu(TurnerModel.PairType(sc[k], sc[l])) ? model.TerminalAu : 0.0;
+
+        // Best predecessor of the state (k,l). stacked, when given, replaces G of the pair stacked directly outside
+        // (+∞ = that stack does not exist): see the GGUC/CUGG rule below. mustExtend excludes the chain that starts at (k,l).
+        (double Best, int Arg) Choose(int k, int l, double? stacked, bool mustExtend = false)
+        {
+            double best = mustExtend ? double.PositiveInfinity : EndPenalty(k, l);
+            int arg = -1;
+            for (int i = k - 1; i >= 0 && k - i - 1 <= maxInternal; i--)
+            {
+                int n1 = k - i - 1;
+                for (int j = l + 1; j < n && n1 + j - l - 1 <= maxInternal; j++)
+                {
+                    int o = i * n + j;
+                    if (pred[o] == int.MinValue) continue;
+                    double outer = stacked is { } value && i == k - 1 && j == l + 1 ? value : g[o];
+                    double e = outer + model.InteriorTerm(sc, i, j, k, l);
+                    if (e < best - tieEps) { best = e; arg = o; }
+                }
+            }
+            return (best, arg);
+        }
 
         for (int span = n - 1; span > minLoopSize; span--)
         {
@@ -344,23 +377,22 @@ public static partial class RnaSecondaryStructure
                 int l = k + span;
                 if (!IsStemPair(seq, k, l, allowWobble)) continue;
 
-                double best = Turner2004InteriorLoopTables.IsAuGu(TurnerModel.PairType(sc[k], sc[l])) ? model.TerminalAu : 0.0;
-                int arg = -1;
-                for (int i = k - 1; i >= 0 && k - i - 1 <= maxInternal; i--)
-                {
-                    int n1 = k - i - 1;
-                    for (int j = l + 1; j < n && n1 + j - l - 1 <= maxInternal; j++)
-                    {
-                        int o = i * n + j;
-                        if (pred[o] == int.MinValue) continue;
-                        double e = g[o] + model.InteriorTerm(sc, i, j, k, l);
-                        if (e < best - tieEps) { best = e; arg = o; }
-                    }
-                }
+                var (best, arg) = Choose(k, l, null);
 
                 if (k >= 3 && l + 3 < n && pred[(k - 3) * n + l + 3] != int.MinValue && allowWobble &&
                     TurnerModel.IsSpecialGgucCuggStack(sc, k - 3, l + 3))
                 {
+                    // NNDB: the special total replaces the three stacks. Where it is less stable than they are, the three
+                    // stacks from (k−3,l+3) are not a path: (k−2,l+2) is taken without the stack from (k−3,l+3), (k−1,l+1)
+                    // over that, and (k,l) over that; the predecessors so chosen are remembered for the traceback.
+                    if (model.SeparateGgucCuggStacksExcluded)
+                    {
+                        var first = Choose(k - 2, l + 2, double.PositiveInfinity);
+                        var second = Choose(k - 1, l + 1, first.Best);
+                        (best, arg) = Choose(k, l, second.Best);
+                        if (arg == (k - 1) * n + l + 1) restrictedChain[k * n + l] = (second.Arg, first.Arg);
+                    }
+
                     int o = (k - 3) * n + l + 3;
                     double e = g[o] + model.GgucCugg3Stack;
                     if (e < best - tieEps) { best = e; arg = -2 - o; }
@@ -370,11 +402,58 @@ public static partial class RnaSecondaryStructure
                 pred[k * n + l] = arg;
             }
         }
-        return pred;
+
+        // NNDB special G·U closure: the hairpin closed by a G·U pair (p,q) preceded by GG gets its bonus only when the
+        // stem-loop reaches two bases 5′ of p (outermost 5′ end ≤ p−2), so the best chain closing that hairpin is not the
+        // minimum of G(p,q) alone. Compare the best chain ending at p or p−1 (no bonus) with the best one reaching further
+        // (bonus, which is a penalty at high T) and record the predecessors where they differ from pred.
+        var closing = new Dictionary<int, int[]>();
+        // Choose(p−1, j, mustExtend) per outer pair, evaluated once. (s[p−1] = G, so (p−1,j) never ends a GGUC/CUGG
+        // motif and its predecessors need no motif case.)
+        var further = new Dictionary<int, (double Best, int Arg)>();
+        for (int p = 2; p < n; p++)
+            for (int q = p + minLoopSize + 1; q < n; q++)
+            {
+                if (pred[p * n + q] == int.MinValue || !TurnerModel.IsSpecialGuClosure(sc, p, q, 0)) continue;
+                double bonus = model.HairpinTerm(sc, p, q, 0) - model.HairpinTerm(sc, p, q, p - 1);
+
+                double shortBest = EndPenalty(p, q), longBest = double.PositiveInfinity;
+                int[] shortChain = [-1], longChain = [];
+                for (int i = p - 1; i >= 0 && p - i - 1 <= maxInternal; i--)
+                {
+                    for (int j = q + 1; j < n && p - i - 1 + j - q - 1 <= maxInternal; j++)
+                    {
+                        int o = i * n + j;
+                        if (pred[o] == int.MinValue) continue;
+                        double loop = model.InteriorTerm(sc, i, j, p, q);
+                        if (i < p - 1)
+                        {
+                            if (g[o] + loop < longBest - tieEps) { longBest = g[o] + loop; longChain = [o]; }
+                            continue;
+                        }
+                        if (EndPenalty(i, j) + loop < shortBest - tieEps) { shortBest = EndPenalty(i, j) + loop; shortChain = [o, -1]; }
+                        if (!further.TryGetValue(o, out var beyond))
+                            further[o] = beyond = Choose(i, j, null, mustExtend: true); // from (i,j) further out
+                        var (extended, from) = beyond;
+                        if (extended + loop < longBest - tieEps) { longBest = extended + loop; longChain = [o, from]; }
+                    }
+                }
+
+                // The chain pred already describes, kept when nothing is better.
+                int first = pred[p * n + q];
+                bool reaches = first <= -2 || (first >= 0 && (first / n < p - 1 || pred[first] != -1));
+                double current = g[p * n + q] + (reaches ? bonus : 0.0);
+                if (longChain.Length > 0 && longBest + bonus < Math.Min(current, shortBest) - tieEps)
+                    closing[p * n + q] = longChain;
+                else if (shortBest < current - tieEps)
+                    closing[p * n + q] = shortChain;
+            }
+        return (pred, restrictedChain, closing);
     }
 
     private static StemLoop? TryBuildUnbranchedStemLoop(
-        string sequence, int[] pred, int loopStart, int loopEnd, int minStemLength, bool allowWobble, TurnerModel model)
+        string sequence, int[] pred, Dictionary<int, (int Second, int First)> restrictedChain,
+        Dictionary<int, int[]> closing, int loopStart, int loopEnd, int minStemLength, bool allowWobble, TurnerModel model)
     {
         int n = sequence.Length;
         int p = loopStart - 1, q = loopEnd + 1;
@@ -385,10 +464,19 @@ public static partial class RnaSecondaryStructure
         var chain = new List<(int I, int J)> { (p, q) };
         int cur = p * n + q;
         bool perfectHelix = true;
-        while (pred[cur] != -1)
+        // Predecessors that override pred: of this hairpin's own chain (special G·U closure) and of a restricted
+        // GGUC/CUGG chain (see FillUnbranchedStemDp).
+        var forced = closing.TryGetValue(cur, out var own) ? new Queue<int>(own) : new Queue<int>();
+        while (true)
         {
-            int v = pred[cur];
+            int v = forced.Count > 0 ? forced.Dequeue() : pred[cur];
+            if (v == -1) break;
             int ci = cur / n, cj = cur % n;
+            if (restrictedChain.TryGetValue(cur, out var chained) && v == (ci - 1) * n + cj + 1)
+            {
+                forced.Enqueue(chained.Second);
+                if (chained.Second == (ci - 2) * n + cj + 2) forced.Enqueue(chained.First);
+            }
             if (v <= -2)
             {
                 chain.Add((ci - 1, cj + 1));
@@ -1225,6 +1313,7 @@ public static partial class RnaSecondaryStructure
         const int MAXLOOP = Dp_MAXLOOP;
         if (!TurnerModel.CanPair(s[i], s[j])) return;
 
+        var restricted = ExcludeSeparateGgucStacks(m, s, n, vBuf, wmBuf, i, j, lo, wb);
         double vBest = m.HairpinTerm(s, i, j, lo);
 
         // Stack, bulge and interior loops with inner pair (ip,jp), n1+n2 ≤ MAXLOOP.
@@ -1275,6 +1364,31 @@ public static partial class RnaSecondaryStructure
         }
 
         vBuf[i * n + j] = vBest;
+        if (restricted is var (v1, v2))
+        {
+            vBuf[(i + 1) * n + (j - 1)] = v1;
+            vBuf[(i + 2) * n + (j - 2)] = v2;
+        }
+    }
+
+    // NNDB (GU pairs, note b): the special GGUC/CUGG total replaces the three stacks. While it is at least as stable as
+    // they are, FillDp's min takes it by itself. Otherwise (TurnerModel.SeparateGgucCuggStacksExcluded) the path
+    // (i,j)→(i+1,j−1)→(i+2,j−2)→(i+3,j−3) of stacks must not exist: for the time cell (i,j) is evaluated (or traced back),
+    // V(i+2,j−2) is replaced by its value without the stack to (i+3,j−3), and V(i+1,j−1) by its value over that restricted
+    // V(i+2,j−2) — every other loop of the two cells, and every other use of them, is unaffected. Returns the two original
+    // values to restore, or null when there is nothing to restrict.
+    private static (double V1, double V2)? ExcludeSeparateGgucStacks(
+        TurnerModel m, byte[] s, int n, double[] vBuf, double[] wmBuf, int i, int j, int lo, WmBounds? wb)
+    {
+        if (!m.SeparateGgucCuggStacksExcluded || !TurnerModel.IsSpecialGgucCuggStack(s, i, j)) return null;
+        int c1 = (i + 1) * n + (j - 1), c2 = (i + 2) * n + (j - 2), c3 = (i + 3) * n + (j - 3);
+        double v1 = vBuf[c1], v2 = vBuf[c2], v3 = vBuf[c3];
+        if (v1 >= Dp_INF || v2 >= Dp_INF || v3 >= Dp_INF) return null; // the path does not exist anyway
+        vBuf[c3] = Dp_INF;
+        FillVCell(m, s, n, vBuf, wmBuf, i + 2, j - 2, lo, wb);
+        vBuf[c3] = v3;
+        FillVCell(m, s, n, vBuf, wmBuf, i + 1, j - 1, lo, wb);
+        return (v1, v2);
     }
 
     // WM(i,j): part of a multiloop with ≥ 1 branch (only meaningful for 0 < i, j < n−1).
@@ -1479,6 +1593,11 @@ public static partial class RnaSecondaryStructure
 
         var pairs = new List<(int, int)>();
 
+        // Cells restricted by ExcludeSeparateGgucStacks: their original values (restored at the end: the tables are reused)
+        // and the cells whose direct stack is the excluded one.
+        List<(int Cell, double V)>? originals = null;
+        HashSet<int>? noStack = null;
+
         // Work items. 'W' → prefix [0..j]; 'V' → pair (i,j), reconstruct what it encloses;
         // 'M' → multiloop region [i..j] with ≥ 1 branch.
         var stack = new Stack<(char Kind, int I, int J)>();
@@ -1538,6 +1657,13 @@ public static partial class RnaSecondaryStructure
             {
                 pairs.Add((i, j));
                 double target = vBuf[i * n + j];
+                if (ExcludeSeparateGgucStacks(m, s, n, vBuf, wmBuf, i, j, lo, null) is var (v1, v2))
+                {
+                    (originals ??= []).Add(((i + 1) * n + (j - 1), v1));
+                    originals.Add(((i + 2) * n + (j - 2), v2));
+                    (noStack ??= []).Add((i + 2) * n + (j - 2));
+                }
+                bool excludedStack = noStack is not null && noStack.Contains(i * n + j);
 
                 if (Math.Abs(target - m.HairpinTerm(s, i, j, lo)) <= EPS) continue;
 
@@ -1548,6 +1674,7 @@ public static partial class RnaSecondaryStructure
                     for (int jp = j - 1; jp >= jpMin; jp--)
                     {
                         if (!TurnerModel.CanPair(s[ip], s[jp])) continue;
+                        if (excludedStack && ip == i + 1 && jp == j - 1) continue;
                         double vInner = vBuf[ip * n + jp];
                         if (vInner >= INF) continue;
                         if (Math.Abs(target - (m.InteriorTerm(s, i, j, ip, jp) + vInner)) <= EPS)
@@ -1632,6 +1759,9 @@ public static partial class RnaSecondaryStructure
             }
         }
 
+        if (originals is not null)
+            foreach (var (cell, v) in originals)
+                vBuf[cell] = v;
         return pairs;
     }
 
@@ -2424,6 +2554,7 @@ public static partial class RnaSecondaryStructure
     public static string GenerateRandomRna(int length, Random random, double gcContent = 0.5)
     {
         ArgumentNullException.ThrowIfNull(random);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (!(gcContent >= 0 && gcContent <= 1))
             throw new ArgumentOutOfRangeException(nameof(gcContent), gcContent, "gcContent must be in [0, 1].");
         var sb = new StringBuilder(length);

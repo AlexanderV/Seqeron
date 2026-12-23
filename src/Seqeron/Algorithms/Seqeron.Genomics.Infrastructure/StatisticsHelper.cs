@@ -241,53 +241,6 @@ namespace Seqeron.Genomics.Infrastructure
                 : LogGamma(n + 1.0) - LogGamma(k + 1.0) - LogGamma(n - k + 1.0);
 
         /// <summary>
-        /// Two-sided Fisher exact test p-value of the 2×2 table <c>[[a, b], [c, d]]</c>: the sum of the hypergeometric
-        /// probabilities of all tables with the same margins whose probability does not exceed that of the observed
-        /// table. The default tie rule is that of R <c>fisher.test</c> / <c>scipy.stats.fisher_exact</c>
-        /// (P ≤ P<sub>obs</sub>·(1 + 1e-7)). An empty table, or margins that admit a single table, give 1.
-        /// </summary>
-        /// <param name="a">Cell (row 1, column 1), ≥ 0.</param>
-        /// <param name="b">Cell (row 1, column 2), ≥ 0.</param>
-        /// <param name="c">Cell (row 2, column 1), ≥ 0.</param>
-        /// <param name="d">Cell (row 2, column 2), ≥ 0.</param>
-        /// <param name="logTieThreshold">
-        /// Optional replacement of the tie rule: maps ln P<sub>obs</sub> to the largest ln P still summed (GATK's
-        /// <c>FisherExactTest</c> uses <c>lnP_obs * (1 − 10e-7)</c>).
-        /// </param>
-        /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
-        public static double FisherExactTwoSided(long a, long b, long c, long d, Func<double, double>? logTieThreshold = null)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(a);
-            ArgumentOutOfRangeException.ThrowIfNegative(b);
-            ArgumentOutOfRangeException.ThrowIfNegative(c);
-            ArgumentOutOfRangeException.ThrowIfNegative(d);
-
-            long rowOne = a + b;
-            long rowTwo = c + d;
-            long colOne = a + c;
-            long minA = Math.Max(0, colOne - rowTwo);
-            long maxA = Math.Min(rowOne, colOne);
-            if (maxA <= minA)
-                return 1.0;
-
-            double logDenominator = LogChoose(rowOne + rowTwo, colOne);
-            double LogProbability(long x) => LogChoose(rowOne, x) + LogChoose(rowTwo, colOne - x) - logDenominator;
-
-            double observed = LogProbability(a);
-            double threshold = logTieThreshold?.Invoke(observed) ?? observed + 1e-7;
-
-            double pValue = 0.0;
-            for (long x = minA; x <= maxA; x++)
-            {
-                double logProbability = LogProbability(x);
-                if (logProbability <= threshold)
-                    pValue += Math.Exp(logProbability);
-            }
-
-            return Math.Min(1.0, pValue);
-        }
-
-        /// <summary>
         /// ln P(X = k) of the beta-binomial distribution with n trials and shape parameters α, β:
         /// ln C(n, k) + ln B(k+α, n−k+β) − ln B(α, β) (Apache Commons Math <c>BetaBinomialDistribution</c>);
         /// −∞ outside 0..n.
@@ -1284,6 +1237,29 @@ namespace Seqeron.Genomics.Infrastructure
         /// <returns>The p-value in [0, 1]; 1 when a row or column total is 0 (only one table exists) or the table is empty.</returns>
         /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
         public static double FisherExactTwoSidedPValue(long a, long b, long c, long d)
+            => FisherExactTwoSidedCore(a, b, c, d, null);
+
+        /// <summary>
+        /// <see cref="FisherExactTwoSidedPValue(long, long, long, long)"/> with another tie rule: the tables summed
+        /// are those with ln P ≤ <paramref name="logTieThreshold"/>(ln P<sub>obs</sub>) (GATK's
+        /// <c>FisherExactTest</c> uses <c>lnP_obs * (1 − 10e-7)</c>).
+        /// </summary>
+        /// <param name="a">Cell (row 1, column 1), ≥ 0.</param>
+        /// <param name="b">Cell (row 1, column 2), ≥ 0.</param>
+        /// <param name="c">Cell (row 2, column 1), ≥ 0.</param>
+        /// <param name="d">Cell (row 2, column 2), ≥ 0.</param>
+        /// <param name="logTieThreshold">Maps ln P<sub>obs</sub> to the largest ln P still summed.</param>
+        /// <returns>The p-value in [0, 1]; 1 when only one table has the observed margins.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">A cell is negative.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="logTieThreshold"/> is null.</exception>
+        public static double FisherExactTwoSidedPValue(long a, long b, long c, long d, Func<double, double> logTieThreshold)
+        {
+            ArgumentNullException.ThrowIfNull(logTieThreshold);
+            return FisherExactTwoSidedCore(a, b, c, d, logTieThreshold);
+        }
+
+        // The one two-sided enumeration; logTieThreshold == null selects R's relative-error tie rule.
+        private static double FisherExactTwoSidedCore(long a, long b, long c, long d, Func<double, double>? logTieThreshold)
         {
             if (a < 0 || b < 0 || c < 0 || d < 0)
                 throw new ArgumentOutOfRangeException(nameof(a), "Contingency-table cells must be non-negative.");
@@ -1307,21 +1283,25 @@ namespace Seqeron.Genomics.Infrastructure
                     max = logPmf[i];
             }
 
+            int observedIndex = (int)(a - lo);
+            double? logThreshold = logTieThreshold?.Invoke(logPmf[observedIndex]);
+
+            var weight = new double[count];
             for (int i = 0; i < count; i++)
-                logPmf[i] = Math.Exp(logPmf[i] - max);
+                weight[i] = Math.Exp(logPmf[i] - max);
 
             // R sums in an 80-bit accumulator (sum(d), sum(d[mask])); reproduced exactly (ExtendedPrecisionSum). The tail
             // is divided by the total once, so a tail covering every table is exactly 1 (SLIM compares p < lambda up
             // to lambda = 1: 1 - 2^-52 would change the pi0 estimate).
-            double total = ExtendedPrecisionSum(logPmf);
+            double total = ExtendedPrecisionSum(weight);
 
             const double RelativeTolerance = 1.0 + 1e-7;
-            double observed = logPmf[(int)(a - lo)] * RelativeTolerance;
+            double observed = weight[observedIndex] * RelativeTolerance;
             var tail = new List<double>(count);
             for (int i = 0; i < count; i++)
             {
-                if (logPmf[i] <= observed)
-                    tail.Add(logPmf[i]);
+                if (logThreshold is { } limit ? logPmf[i] <= limit : weight[i] <= observed)
+                    tail.Add(weight[i]);
             }
 
             double sum = ExtendedPrecisionSum(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(tail)) / total;

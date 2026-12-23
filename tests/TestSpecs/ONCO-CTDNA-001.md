@@ -53,7 +53,8 @@
 | `CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant>)` | OncologyAnalyzer | Canonical | mean of 2v/(m + 2v − n·v) |
 | `CalculateMeanVaf(IEnumerable<VariantObservation>)` | OncologyAnalyzer | Canonical | mean of altReads/totalReads |
 | `HaploidGenomeEquivalents(double cfDnaNanograms)` | OncologyAnalyzer | Canonical | ng → GE via 3.3 pg/GE |
-| `CalculateCtDnaMutationPValue`, `CalculateCtDnaPanelDetection`, `CalculateCtDnaSpecificity`, `CalculateCtDnaSensitivity`, `CalculateCtDnaSensitivityForGenomeEquivalents`, `ExpectedCirculatingTumorGenomes`, `CalculatePositivePredictiveValue`, `CalculateNegativePredictiveValue` | OncologyAnalyzer | Canonical | panel test with sequencing errors (audit A1) |
+| `CalculateCtDnaMutationPValue`, `CalculateCtDnaPanelDetection`, `CalculateCtDnaSpecificity`, `CalculateCtDnaSensitivity`, `CalculateCtDnaSensitivityForGenomeEquivalents`, `CalculateCtDnaPValueThreshold`, `ExpectedCirculatingTumorGenomes`, `CalculatePositivePredictiveValue`, `CalculateNegativePredictiveValue` | OncologyAnalyzer | Canonical | panel test with sequencing errors (audit A1) |
+| `CtDnaFragmentSizeDistribution`, `CalculateCtDnaFragmentSizeFeatures`, `CharacterizeInvarFragmentSizes` | OncologyAnalyzer | Canonical | fragment sizes (audit A3) |
 
 ---
 
@@ -100,6 +101,13 @@
 | M24 | Sensitivity by tumour size | 1, 1.5, 2 cm | 0.17622353, 0.55962951, 0.90654751 | published test values of the package |
 | M25 | Sensitivity by genome equivalents | 100, 1000, 5000 | 0.014723305154444307, 0.6568225252818588, 0.99999999994417987 | `calculate_sensitivity(hge_tumors)` |
 | M26, M27 | Mean circulating genomes; PPV / NPV | | 299.60334524354084; 0.23166023166023167 / 0.997973760194519 | `get_bms_at_size`; `calculate_ppv`, `calculate_npv` |
+| M28, M29 | p-value threshold | 8 parameter sets | e.g. 2.0964202180924727e-05 (published 2.1e-5), 0.037448321636971565 (published 0.03744832) | `compute_pval_th` |
+| M30 | with benign lesions | 2 sets | 0.00010698246297129054; 0.00054879258142541062 | same |
+| M31 | strongly shedding benign lesion | 5e9 cells, q_d 1.4e-4 | 4.5608959473825334e-16 (9 fragments, FPR 0.00615) | scipy; reference returns 0.0792 with FPR 1 |
+| M32 | Fragment-size statistics | 27 452 fragments, 60–340 bp | mean 200.62618388459856, median 201, SD 80.94525115294478 | finaletoolkit 1.1.0 |
+| M33 | Size features | same | P(20–150) = 0.32252659186944482, amplitude 0.0033877313128369523, short/long 0.74501108647450121, … | PMC6483061, PMC6284385; independent numpy script |
+| M34, M35 | Local extrema; amplitude | same; 4 fragments | listed positions; 0.25 | PMC6284385 ±2 bp rule |
+| M36 | INVAR2 size tables | 12 reads, 3 filtered | 8 per-sample rows, 7 group rows | `sizeCharacterisation.R` run in R |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -123,6 +131,9 @@
 | S16 | Fixed normal cfDNA amount | 2.5e6 GE | 1 − specificity = 0.002480272955472252 | `calculate_detection_probability` |
 | S17 | No genomes, no errors, r > positions | | probability 0 | degenerate cases |
 | S18 | Argument checks of the panel model | | exceptions | domain guards |
+| S19 | Threshold used in `CalculateCtDnaSpecificity` | FPR 0.01 | specificity ≥ 0.99 | definition |
+| S20 | No errors, unreachable limit, argument checks | | 1; `InvalidOperationException`; range exceptions | domain guards |
+| S21 | Empty ranges, invalid sizes | | ∞ / NaN; exceptions | domain guards |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -215,7 +226,8 @@
 | M15–M17 | ✅ | CalculateTumorFractionFromCopyNumber_* |
 | S14 | ✅ | IsCtDnaDetected_LambdaBelowOne_FollowsPoissonProbability |
 | S15 | ✅ | CalculateTumorFractionFromCopyNumber_InvalidInput_Throws |
-| M18–M27, S16–S18 | ✅ | `OncologyAnalyzer_CtDnaErrorModel_Tests`; quantiles in `StatisticsHelper_Quantiles_Tests` |
+| M18–M31, S16–S20 | ✅ | `OncologyAnalyzer_CtDnaErrorModel_Tests`; quantiles in `StatisticsHelper_Quantiles_Tests` |
+| M32–M36, S21 | ✅ | `OncologyAnalyzer_CtDnaFragmentSize_Tests` |
 | C1 | ✅ | DetectionProbability_IncreasingAlleleFraction_IsMonotone |
 | C2 | ✅ | DetectionProbability_LargeLambda_BoundedByOne |
 
@@ -234,4 +246,4 @@
 ## 7. Open Questions / Decisions
 
 1. The Avanzini et al. 2020 *Science Advances* primary (DOI 10.1126/sciadv.abc4308) was paywalled (HTTP 403) this session; the identical detection equations were retrieved verbatim from US Patent 11,085,084 and corroborated by the Pessoa 2023 worked molecule count (n·d = 15). The probability formula is therefore source-backed; no value depends on the unretrieved primary.
-2. `AnalyzeFragmentSizeDistribution(bamFile)` from the Registry method list is **out of scope** for this unit: it requires BAM parsing infrastructure (not present) and is a fragmentomics analysis, not one of the quantitative ctDNA pieces specified. Recorded in the algorithm doc §5.3 "Not implemented".
+2. `AnalyzeFragmentSizeDistribution(bamFile)` from the Registry: the analysis is implemented on supplied fragment lengths (audit A3, M32–M36); reading a BAM file is left to the caller.

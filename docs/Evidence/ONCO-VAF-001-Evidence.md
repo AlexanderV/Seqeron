@@ -17,7 +17,7 @@
 **Key Extracted Points:**
 
 1. **AF FORMAT field:** Mutect2 emits a per-sample `AF` FORMAT field documented as "Allele fractions of alternate alleles in the tumor".
-2. **Mutect2 AF is a model estimate, not the raw ratio:** Mutect2's `AF` is *not* the empirical ratio alt/total; it is a posterior/mean-likelihood estimate marginalised over allele fractions. The *empirical* allele fraction (alt-supporting reads / total reads at the locus, derived from the `AD` field) is the simple, model-free quantity. This unit implements the empirical VAF = altReads / totalReads, matching the `AD`-based definition (alt AD / sum AD), which is the standard textbook VAF.
+2. **Mutect2 AF is a model estimate, not the raw ratio:** Mutect2's `AF` is *not* the empirical ratio alt/total; it is a posterior/mean-likelihood estimate marginalised over allele fractions. The *empirical* allele fraction (alt-supporting reads / total reads at the locus, derived from the `AD` field) is the simple, model-free quantity. This unit implements the empirical VAF = altReads / totalReads, matching the `AD`-based definition (alt AD / sum AD), which is the standard textbook VAF. Mutect2's model `AF` itself is implemented under ONCO-SOMATIC-001 (`CalculateMutect2AlleleFraction`).
 
 ### Wikipedia — Binomial proportion confidence interval (Wilson score interval)
 
@@ -118,7 +118,7 @@
 ## Assumptions
 
 1. **Quantile (revised 2026-12-22):** z = Φ⁻¹(1 − α/2), not the rounded 1.96; this is what the reference implementations use and it allows any confidence level.
-2. **ASSUMPTION: `AdjustVAFForPurity` normal copy number = 2 and assumes the observed VAF is from a heterozygous-eligible diploid-normal background.** The CNAqc/Tarabichi formulas fix normal ploidy at 2 (autosomal diploid). Sex chromosomes / non-diploid normals are out of scope.
+2. **Normal copy number (revised 2026-12-22):** the 3-argument `AdjustVAFForPurity` assumes a diploid normal (CN_n = 2). The 4-argument overload and `PurityVariant.NormalCopyNumber` accept another normal copy number (e.g. 1 on non-PAR X/Y of an XY individual).
 
 ---
 

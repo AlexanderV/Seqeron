@@ -56,6 +56,7 @@ refused and nothing is created outside it. This is the only non-read-only worksp
 | 1001 | '<handle>' already exists. |
 | 1001 | '<handle>' cannot be written (a parent is a file, or permission denied). |
 | 1001 | Invalid workspace handle: … (`ParentSegment`, `Absolute`, `Backslash`, `ReservedPath`, `EscapesRoot`, …) |
+| 1001 | '<handle>' is not a regular file (a pipe, socket or device node is never read or written through a handle). |
 
 ## Examples
 

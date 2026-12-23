@@ -500,6 +500,33 @@ public class OncologyAnalyzer_IdentifyDriverMutations_Tests
     }
 
     // C3 — Property: every returned mutation is present in the input (INV-01), and order is preserved.
+    // 8 nonsense + 5 missense at one codon: f_OG = 5/13 > 0.20 but 5 < onco_min = 10, so with the count floors the
+    // gene is a TSG on its truncations only (vogelstein_classifier.py predict_by_cts(5, 8, 13) = 'tsg'; the
+    // oncogene criterion 'recur_pct >= .2 and recur_ct >= onco_min' is not met). Without floors both count.
+    // With 10 missense the floor is reached and the recurrent ones are drivers too.
+    [TestCase(5, true, 8)]
+    [TestCase(5, false, 13)]
+    [TestCase(9, true, 8)]
+    [TestCase(10, true, 18)]
+    public void IdentifyDriverMutations_TsgRecurrentMissense_NeedsTheOncogeneCountFloor(
+        int missense, bool floors, int expectedDrivers)
+    {
+        var mutations = Enumerable.Range(1, 8)
+            .Select(i => new OncologyAnalyzer.GeneMutation("G", 100 + i, OncologyAnalyzer.MutationConsequence.Nonsense))
+            .Concat(Enumerable.Repeat(
+                new OncologyAnalyzer.GeneMutation("G", 7, OncologyAnalyzer.MutationConsequence.Missense), missense))
+            .ToList();
+        var options = floors
+            ? OncologyAnalyzer.DriverGeneRuleOptions.VogelsteinCountThresholds
+            : OncologyAnalyzer.DriverGeneRuleOptions.Default;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.ClassifyGene(mutations, options).Role, Is.EqualTo(Role.TumorSuppressor));
+            Assert.That(OncologyAnalyzer.IdentifyDriverMutations(mutations, null, options), Has.Count.EqualTo(expectedDrivers));
+        });
+    }
+
     [Test]
     public void IdentifyDriverMutations_Property_ResultIsSubsetInInputOrder()
     {

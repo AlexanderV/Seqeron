@@ -87,6 +87,23 @@
 | 3000 random loci, both strands | 8426 SUPPA events (SE 1480, RI 1514, MX 185, A5 2196, A3 2258, AF 397, AL 396): same identifiers, transcripts and Ψ (≤ 2.2e-16) |
 | MX events from unequal flanks with equal sum | 13, only in SUPPA (defect of `coord_match`) |
 | 3 × 1500 differential tests (window 1000/101/100, cut-off 0/0.05/0) | ΔΨ equal, p ≤ 5.6e-17, adjusted p ≤ 5.4e-16 |
+| 3000 random loci, variable boundaries, tolerance 0/10/15/25 | 38,918 events, 9,552 of them with merged transcripts: all equal to SUPPA's rules applied to direct neighbours; unmodified SUPPA differs in 1,109 because it merges in place (`var_event.py`, `merge_events`) |
+| 12 × 500 classical tests (Mann-Whitney, Wilcoxon; ties, missing values, median) | ΔΨ ≤ 1.3e-15, p ≤ 5e-15 (scipy 1.18.1) |
+| 3000 genes, transcript usage, 3 + 3 replicates | the same 655 switches at threshold 0.1; p and adjusted p ≤ 6e-16 |
+
+### Shen et al. (2014), likelihood-ratio test (added 2026-12-23)
+
+**Opened:** the article at PMC4280593 (Eq. 1–4, Materials and Methods). **Not obtained:** the SI PDF with the parameter estimation (PMC serves a browser check, pnas.org 403, not in Europe PMC). The rMATS program (non-commercial licence) was not read or run.
+
+1. Eq. 3: binomial counts with f(ψ) = lᵢψ/(lᵢψ + lₛ(1 − ψ)); logit ψ of the replicates normal around the logit of the group mean, one variance per group. Eq. 4: bivariate normal with correlation ρ for pairs; ρ = 0 is the unpaired model.
+2. H₀ |ψ₁ − ψ₂| ≤ c; the test compares the maximum likelihood under H₀ with the unconstrained maximum. c = 5 % in the paper's analyses. Pooled data use "a reduced version" of the model.
+3. The paper calls the link function unique because of f. It is the logit link with offset ln(lᵢ/lₛ), so lme4 fits each group.
+
+**Reference runs** (`tools/review/oracles/B19/splice_lrt_oracle.py`, `.R`): 80 unpaired events against the scipy implementation (nested one-dimensional searches, `scipy.integrate.quad`): statistic within 2e-6, p within 4e-8; 30 paired events (Nelder-Mead on a grid): within 1e-6 for all but one, where the grid step of 0.1 is too coarse (4e-4, gone with step 0.04); group means and standard deviations of 200 unpaired events against `lme4::glmer` (offset, 60 quadrature points): within 4e-6. When a condition has no inclusion reads at all, its mean is 0; the scipy search stops at a finite value there.
+
+### Isoform switching (added 2026-12-23)
+
+SUPPA `README.md`, `lib/tools.py` (`ioi_writer`) and `psiPerGene.py`: transcript usage, every isoform of every gene is an event with the gene's expression. IsoformSwitchAnalyzeR vignette: a switch is an isoform with q < alpha and |dIF| above the cut-off together with a compensating isoform changing by as much in the opposite direction.
 
 ---
 
@@ -178,4 +195,5 @@
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: variable boundaries, rank tests, likelihood-ratio test, isoform switch test.
 - **2026-12-23**: SUPPA code and reference runs; A5SS dataset given a flanking exon; strand assumption resolved.

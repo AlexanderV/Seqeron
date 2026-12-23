@@ -16,6 +16,7 @@
 | `calculate_ani` | Analysis | `ComparativeGenomics.CalculateANI` | [doc](../../../../docs/mcp/tools/analysis/calculate_ani.md) |
 | `can_pair` | Analysis | `RnaSecondaryStructure.CanPair` | [doc](../../../../docs/mcp/tools/analysis/can_pair.md) |
 | `chou_fasman_assign` | Analysis | `SequenceStatistics.PredictSecondaryStructureChouFasman` | [doc](../../../../docs/mcp/tools/analysis/chou_fasman_assign.md) |
+| `classify_disorder_flavor` | Analysis | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` | [doc](../../../../docs/mcp/tools/analysis/classify_disorder_flavor.md) |
 | `codon_frequencies` | Analysis | `SequenceStatistics.CalculateCodonFrequencies` | [doc](../../../../docs/mcp/tools/analysis/codon_frequencies.md) |
 | `coiled_coil_profile` | Analysis | `ProteinMotifFinder.PredictCoiledCoilProfile` | [doc](../../../../docs/mcp/tools/analysis/coiled_coil_profile.md) |
 | `compare_genomes` | Analysis | `ComparativeGenomics.CompareGenomes` | [doc](../../../../docs/mcp/tools/analysis/compare_genomes.md) |
@@ -31,6 +32,7 @@
 | `dinucleotide_frequencies` | Analysis | `SequenceStatistics.CalculateDinucleotideFrequencies` | [doc](../../../../docs/mcp/tools/analysis/dinucleotide_frequencies.md) |
 | `dinucleotide_ratios` | Analysis | `SequenceStatistics.CalculateDinucleotideRatios` | [doc](../../../../docs/mcp/tools/analysis/dinucleotide_ratios.md) |
 | `discover_motifs` | Analysis | `MotifFinder.DiscoverMotifs` | [doc](../../../../docs/mcp/tools/analysis/discover_motifs.md) |
+| `disorder_flavor_subregions` | Analysis | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` | [doc](../../../../docs/mcp/tools/analysis/disorder_flavor_subregions.md) |
 | `disorder_propensity` | Analysis | `DisorderPredictor.GetDisorderPropensity` | [doc](../../../../docs/mcp/tools/analysis/disorder_propensity.md) |
 | `dust_score` | Analysis | `SequenceComplexity.CalculateDustScore` | [doc](../../../../docs/mcp/tools/analysis/dust_score.md) |
 | `dyad_analysis` | Analysis | `MotifFinder.AnalyzeDyads` | [doc](../../../../docs/mcp/tools/analysis/dyad_analysis.md) |
@@ -109,11 +111,14 @@
 | `multibranch_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateMultibranchLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/multibranch_loop_energy.md) |
 | `oligo_analysis` | Analysis | `MotifFinder.DiscoverMotifs` | [doc](../../../../docs/mcp/tools/analysis/oligo_analysis.md) |
 | `parse_dot_bracket` | Analysis | `RnaSecondaryStructure.ParseDotBracket` | [doc](../../../../docs/mcp/tools/analysis/parse_dot_bracket.md) |
+| `predict_anchor2` | Analysis | `DisorderPredictor.PredictAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_anchor2.md) |
 | `predict_chou_fasman` | Analysis | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | Analysis | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../../../docs/mcp/tools/analysis/predict_coiled_coils.md) |
 | `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorderRegions` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
+| `predict_iupred2_long` | Analysis | `DisorderPredictor.PredictIupred2Long` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_long.md) |
 | `predict_low_complexity_seg` | Analysis | `DisorderPredictor.PredictLowComplexityRegions` | [doc](../../../../docs/mcp/tools/analysis/predict_low_complexity_seg.md) |
 | `predict_morfs` | Analysis | `DisorderPredictor.PredictMoRFs` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs.md) |
+| `predict_morfs_anchor2` | Analysis | `DisorderPredictor.PredictMoRFsAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs_anchor2.md) |
 | `predict_replication_origin` | Analysis | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../../../docs/mcp/tools/analysis/predict_replication_origin.md) |
 | `predict_rna_structure` | Analysis | `RnaSecondaryStructure.PredictStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_rna_structure.md) |
 | `predict_sigma70_promoters` | Analysis | `MotifFinder.PredictSigma70Promoters` | [doc](../../../../docs/mcp/tools/analysis/predict_sigma70_promoters.md) |

@@ -33,9 +33,13 @@ sets); give either `nonConversionRate` or `controlSites`. `subtractNonConversion
 level of the profile (Schultz 2012: "the estimated non-conversion rate can be subtracted from the mean or weighted methylation
 levels"), clamped at 0.
 
+`controlReference` with `controlReads` (bisulfite reads of the unmethylated control, optionally restricted by `controlContexts`)
+estimates the rate from reads instead (`EpigeneticsAnalyzer.EstimateNonConversionRate`); it excludes `nonConversionRate` and
+`controlSites`.
+
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L764](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L764)
+- Source: [EpigeneticsAnalyzer.cs#L780](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L780)
 
 ## Input Schema
 
@@ -45,7 +49,10 @@ levels"), clamped at 0.
 | `nonConversionRate` | number | No | Background rate in [0, 1]; enables the binomial gate (omit for the ungated profile) |
 | `fdr` | number | No (default 0.01) | Benjamini–Hochberg cutoff in (0, 1]; used only with a non-conversion rate |
 | `controlSites` | array | No | Unmethylated-control sites; the non-conversion rate is estimated from them (not together with `nonConversionRate`) |
-| `subtractNonConversionRate` | boolean | No (default false) | Subtract the rate from every level (needs `nonConversionRate` or `controlSites`) |
+| `subtractNonConversionRate` | boolean | No | Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate, controlSites or controlReads; default false |
+| `controlReference` | string or null | No | Reference sequence of an unmethylated control (e.g. lambda); with controlReads, instead of nonConversionRate / controlSites |
+| `controlReads` | array or null | No | Bisulfite reads aligned to controlReference; the rate is Σ methylated / Σ informative calls over both strands |
+| `controlContexts` | array or null | No | Contexts counted in the control reads: any of CpG, CHG, CHH; default all three |
 
 ## Output Schema
 
@@ -53,8 +60,8 @@ levels"), clamped at 0.
 |-------|------|-------------|
 | `globalMethylation` | number | Weighted mean over all sites |
 | `cpGMethylation` | number | Weighted mean over CpG sites |
-| `cHGMethylation` | number | Weighted mean over CHG sites |
-| `cHHMethylation` | number | Weighted mean over CHH sites |
+| `chgMethylation` | number | Weighted mean over CHG sites |
+| `chhMethylation` | number | Weighted mean over CHH sites |
 | `totalCpGSites` | integer | Number of CpG sites |
 | `methylatedCpGSites` | integer | CpG sites with level ≥ 0.5 (descriptive); with `nonConversionRate`: CpG sites that passed the binomial test |
 | `methylationByPosition` | array | Per-position `{ position, level }`, sorted by position |
@@ -78,8 +85,8 @@ Two CpG sites (levels 1.0 and 0.0, coverage 10 each) and one CHG site (level 0.5
 {
   "globalMethylation": 0.5,
   "cpGMethylation": 0.5,
-  "cHGMethylation": 0.5,
-  "cHHMethylation": 0.0,
+  "chgMethylation": 0.5,
+  "chhMethylation": 0.0,
   "totalCpGSites": 2,
   "methylatedCpGSites": 1,
   "methylationByPosition": [
@@ -96,7 +103,7 @@ Sites with 1/100 and 50/100 methylated reads, `nonConversionRate` 0.01: P(X ≥ 
 50 methylated reads count over 200 reads:
 
 ```json
-{ "globalMethylation": 0.25, "cpGMethylation": 0.25, "cHGMethylation": 0, "cHHMethylation": 0,
+{ "globalMethylation": 0.25, "cpGMethylation": 0.25, "chgMethylation": 0, "chhMethylation": 0,
   "totalCpGSites": 2, "methylatedCpGSites": 1,
   "methylationByPosition": [ { "position": 0, "level": 0.01 }, { "position": 1, "level": 0.5 } ] }
 ```
@@ -109,7 +116,19 @@ Sites with 1/100 and 50/100 methylated reads, `nonConversionRate` 0.01: P(X ≥ 
 
 **Response:**
 ```json
-{ "globalMethylation": 0, "cpGMethylation": 0, "cHGMethylation": 0, "cHHMethylation": 0, "totalCpGSites": 0, "methylatedCpGSites": 0, "methylationByPosition": [] }
+{ "globalMethylation": 0, "cpGMethylation": 0, "chgMethylation": 0, "chhMethylation": 0, "totalCpGSites": 0, "methylatedCpGSites": 0, "methylationByPosition": [] }
+```
+
+### Example 4: Rate from control reads
+
+**Request:**
+```json
+{"sites": [{"position": 10, "type": "CpG", "context": "CG", "methylationLevel": 1.0, "coverage": 100}, {"position": 20, "type": "CpG", "context": "CG", "methylationLevel": 0.5, "coverage": 2}], "controlReference": "ACAGCTTA", "controlReads": [{"readSequence": "ATAGCTTA", "startPosition": 0}, {"readSequence": "ACAGCTTA", "startPosition": 0, "reverseStrand": true}]}
+```
+
+**Response:**
+```json
+{"globalMethylation": 0.9803921568627451, "cpGMethylation": 0.9803921568627451, "chgMethylation": 0, "chhMethylation": 0, "totalCpGSites": 2, "methylatedCpGSites": 1, "methylationByPosition": [{"position": 10, "level": 1}, {"position": 20, "level": 0.5}]}
 ```
 
 ## Performance

@@ -143,7 +143,7 @@ At p̂ = 0 the lower bound, and at p̂ = 1 the upper bound, are returned exactly
 
 **Not implemented:**
 
-- Mutect2-style Bayesian `AF` estimate; **users should rely on:** an external caller (GATK Mutect2) for the modelled allele fraction — this unit computes the empirical ratio by design [2].
+- Mutect2-style Bayesian `AF` estimate inside this unit: `CalculateVAF` is the empirical ratio by design [2]. The modelled allele fraction is provided by the somatic-calling unit: `OncologyAnalyzer.CalculateMutect2AlleleFraction` and `Mutect2SomaticCall.TumorAlleleFraction` (biallelic site; see [Somatic_Mutation_Calling.md](Somatic_Mutation_Calling.md) §5.5).
 
 ## 6. Edge Cases and Limitations
 

@@ -164,6 +164,19 @@
 7. **`models_class1_pan` 20200610 ensemble:** 10 networks; topologies/`layer_sizes`: `[1024,512]`, `[256,512,512]`*, `[1024,1024]`, `[256,512]`*, `[1024,512]`, `[1024,1024]`, `[256,256,512]`*, `[256,512,512]`*, `[512,512]`, `[1024,512]` (`*` = with-skip-connections). Total ≈ 20.0 M parameters ≈ 80 MB of float32 weights.
 8. **Apache-2.0 licence (verbatim header):** "`Apache License / Version 2.0, January 2004`". MHCflurry source and the bundled `models_class1_pan` weights/pseudosequences are redistributable with attribution; the `NOTICE`/attribution is preserved in `Resources/MHCFLURRY_NOTICE.txt`.
 
+**MHC-NN-001 review 2026-12-23 (B26) — additional sources opened and facts extracted:**
+
+*Sources (all downloaded into isolated scratch directories and read as data, never executed):* the PyPI sdists `mhcflurry-2.0.6.tar.gz` (sha256 `06f68b39…c741`), `mhcflurry-2.1.5.tar.gz` (`7536096d…29ae`) and `mhcflurry-2.5.45.tar.gz` (`e747ece7…bbe6e`); the model archive `models_class1_pan.selected.20200610.tar.bz2` from `https://github.com/openvax/mhcflurry/releases/download/pre-2.0/` (164 078 746 B, sha256 `8ad0f8ca09945889a1772f482f01d0500b6a8e38142a1882d0280c6fbc1aac61`; `info.txt`: "package mhcflurry 1.7.0, trained Wed Jun 10 2020", Keras 2.3.1 / TensorFlow graphs). A live `Class1AffinityPredictor` of mhcflurry 2.5.45 (torch 2.16.0 CPU, numpy 2.5.5, pandas 3.1.2) was run on that archive. `amino_acid.py`, `regression_target.py` and `ensemble_centrality.py` are identical in meaning across 2.0.6 / 2.1.5 / 2.5.45.
+
+9. **BLOSUM62 / order, cell by cell (`amino_acid.py`):** the literal table re-indexed to `ACDEFGHIKLMNPQRSTVWYX` equals the former C# table in 441/441 cells; its 20×20 standard block equals the canonical NCBI matrix in `ProteinAligner` in 400/400 cells, but `ProteinAligner`'s X row/column (−2…0, X,X = −1) is not MHCflurry's (all 0, X,X = +1), so only the 20×20 block is delegated (DUP_MAP A19-12).
+10. **Layout (`encodable_sequences.left_pad_centered_right_pad`):** `result[:len]`, `result[−len:]` and `result[max_length + floor((max_length−len)/2) : … + len]` are written into a 3·`max_length` X-filled index array; for `max_length = 15` the blocks never overlap (lengths 5…15 checked, both centring parities).
+11. **Network (`class1_neural_network.make_network`, plus the Keras `network_json` of every member):** all ten members have `activation = tanh`, `output_activation = sigmoid`, `dropout_probability = 0.5` (Dropout is the identity at inference), `batch_normalization = False`, `locally_connected_layers = []`, `peptide_dense_layer_sizes = []`, `allele_dense_layer_sizes = []`, merge `concatenate`, one output; six are `feedforward`, four `with-skip-connections` (the graph shows `concatenate_1 ← [merged, dense_0 output]`, `concatenate_2 ← [dense_0, dense_1]`, output ← last hidden layer without skip). The pack therefore does not need to store the activations.
+12. **Regression target:** `to_ic50(x) = 50000^(1−x)` is not clipped; `from_ic50(ic50) = clip(1 − ln(max(ic50, 1e-12)) / ln(50000), 0, 1)`; to_ic50(0.25) = 3343.701524882110, to_ic50(0.5) = 223.606797749979, to_ic50(0.75) = 14.953487812212.
+13. **Ensemble (`predict_to_dataframe`):** per-model predictions are `log`-ed, `centrality_measure = "mean"` is `nanmean` along the model axis, then `exp` (geometric mean of the IC50s = `to_ic50(mean of the raw outputs)`). Hence a test with identical networks cannot tell the geometric mean from the arithmetic mean; with two distinct networks they differ by more than 40 % here.
+14. **Input contract of the predictor (live, mhcflurry 2.5.45; source `class1_affinity_predictor.predict_to_dataframe`):** `supported_peptide_lengths` is **(5, 15)** (not 8–15); the peptide filter is `peptide.str.upper().str.match("^[ACDEFGHIKLMNPQRSTVWY]+$")` — `SIINFEKLX`, `SIINFEK*`, `SIIN FEKL` raise `ValueError` (`NaN` with `throw=False`), lower case `siinfekl` is accepted with the identical IC50, lengths 4 and 16 raise; alleles go through `normalize_allele_name` (`HLA-A0201`, `A*02:01`, `HLA-A*02:01:01` → 11927.15894153 nM, the same as `HLA-A*02:01`), an unknown allele (`HLA-A*99:99`, `foo`) raises. The network-level encoder alone (`Class1NeuralNetwork.predict`) accepts `X` and raises `KeyError` for other letters unless `allow_unsupported_amino_acids=True`.
+15. **Pseudosequence file:** the bundled `Resources/mhcflurry.allele_sequences.csv` equals the release's `models.combined/allele_sequences.csv` (14 993 rows, 11 609 `HLA-`, every sequence 37 residues over `ACDEFGHIKLMNPQRSTVWXY`; some contain `X`, e.g. `H-2-Kq` begins `XX`; 0 differing rows). sha256 of the sorted `"allele,sequence\n"` listing `94b98db1ca20ffc91e73966cc8083a0792368c216514ee5f44732ea7b9cb3b32`, of the raw file `077f8ed415f4fe2519e03a9e396c0aa1799879b0e0ce6bc2f1b17232c01f4d48`.
+16. **Weight pack:** the MHCF v1 pack (80 029 068 B, sha256 `23268304339134557388f0e787c9431194c770e07830379ccc1c0276131056d3`, written by the oracle from the ten `weights_*.npz`) is byte-for-byte the pack MHC-WEIGHTS-001 documents (same size and sha256).
+
 ---
 
 ### Class I peptide-length window — re-confirmed for the 8→14 widening (2026-06-26)
@@ -311,11 +324,71 @@ Cell (residue index i in `ACDEFGHIKLMNPQRSTVWY`, position j) = `(((7i + 3j) mod 
 
 The C# port reproduces both the single-network IC50s (tested in CI against the embedded member) and the full-ensemble IC50s (verified in-session against the live model) to within **< 0.03%** relative error. The length-12/13/14 rows confirm the widened class I window (8 → 14): the `left_pad_centered_right_pad` encoding (`max_length = 15`) and the forward pass score 12/13/14-mers unchanged. The 8–11 results are byte-identical to the previous session (the encoding constants are untouched). Single-net 12/13/14 values are from an independent NumPy forward pass over the embedded member's `weights_*.npz` (the same reference reproducing the 8/9-mer goldens exactly); full-ensemble values are from `Class1AffinityPredictor.predict` over all 10 `models_class1_pan` members, re-run in-session.
 
+#### MHC-NN-001 review 2026-12-23 — 49-case cross-check (lengths 5…15, 18 alleles, all ten networks)
+
+Independent oracle `tools/review/oracles/B26/mhc_nn_oracle.py` (numpy float64, written from the MHCflurry source and the Keras graphs, never reading the C# port) over the ten `weights_*.npz`, against the real `Class1AffinityPredictor.predict` of mhcflurry 2.5.45 (torch float32). "Single net" = member `PAN-CLASS1-1-3ed9fb2d2dcc9803` (the embedded fixture, numpy float64); "numpy ensemble" = geometric mean of the ten numpy IC50s; "mhcflurry" = its `prediction` column; "rel" = |numpy ensemble − mhcflurry| / mhcflurry.
+
+| Peptide | Allele | Len | Single net (nM) | numpy ensemble (nM) | mhcflurry 2.5.45 (nM) | rel |
+|---------|--------|-----|-----------------|---------------------|-----------------------|-----|
+| SIINFEKL | HLA-A\*02:01 | 8 | 11483.195201 | 11927.160413 | 11927.158942 | 1.2e-07 |
+| GILGFVFTL | HLA-A\*02:01 | 9 | 19.123150 | 19.955122 | 19.955126 | 1.6e-07 |
+| NLVPMVATV | HLA-A\*02:01 | 9 | 17.542640 | 16.570969 | 16.570970 | 7.9e-08 |
+| ELAGIGILTV | HLA-A\*02:01 | 10 | 119.054961 | 83.553826 | 83.553840 | 1.6e-07 |
+| AAAWYLWEV | HLA-A\*02:01 | 9 | 16.559303 | 18.886903 | 18.886902 | 4.4e-08 |
+| SIINFEKL | HLA-B\*07:02 | 8 | 28830.796646 | 29061.956599 | 29061.957983 | 4.8e-08 |
+| SLYNTVATL | HLA-A\*02:01 | 9 | 28.972028 | 35.353629 | 35.353627 | 5.7e-08 |
+| CINGVCWTV | HLA-A\*02:01 | 9 | 92.105940 | 99.784630 | 99.784643 | 1.3e-07 |
+| GILGFVFTLAAA | HLA-A\*02:01 | 12 | 25274.910033 | 26924.586724 | 26924.585374 | 5.0e-08 |
+| GILGFVFTLAAAA | HLA-A\*02:01 | 13 | 32389.125801 | 31120.603935 | 31120.604327 | 1.3e-08 |
+| GILGFVFTLAAAAA | HLA-A\*02:01 | 14 | 32972.178346 | 32737.843826 | 32737.844540 | 2.2e-08 |
+| GILGF | HLA-A\*02:01 | 5 | 20913.713441 | 22484.252323 | 22484.252412 | 4.0e-09 |
+| GILGFV | HLA-A\*02:01 | 6 | 2549.110775 | 2875.959426 | 2875.959274 | 5.3e-08 |
+| GILGFVF | HLA-A\*02:01 | 7 | 21275.033973 | 23990.496129 | 23990.495916 | 8.9e-09 |
+| GILGFVFTLT | HLA-A\*02:01 | 10 | 1659.254459 | 700.144728 | 700.144830 | 1.4e-07 |
+| GILGFVFTLTV | HLA-A\*02:01 | 11 | 1452.842500 | 1923.019128 | 1923.019571 | 2.3e-07 |
+| GILGFVFTLTVP | HLA-A\*02:01 | 12 | 33308.989492 | 31870.908442 | 31870.909023 | 1.8e-08 |
+| GILGFVFTLTVPS | HLA-A\*02:01 | 13 | 33567.003730 | 32337.134531 | 32337.133846 | 2.1e-08 |
+| GILGFVFTLTVPSE | HLA-A\*02:01 | 14 | 31919.500318 | 32426.593197 | 32426.592998 | 6.1e-09 |
+| GILGFVFTLTVPSER | HLA-A\*02:01 | 15 | 32155.954484 | 32468.766308 | 32468.766330 | 7.0e-10 |
+| RAKFKQLL | HLA-B\*08:01 | 8 | 74.853199 | 93.668474 | 93.668480 | 6.5e-08 |
+| FLRGRAYGL | HLA-B\*08:01 | 9 | 25.555149 | 37.905452 | 37.905452 | 1.7e-08 |
+| CTELKLSDY | HLA-A\*01:01 | 9 | 77.895959 | 64.027306 | 64.027310 | 6.0e-08 |
+| VTEHDTLLY | HLA-A\*01:01 | 9 | 28.054746 | 28.695202 | 28.695201 | 3.7e-08 |
+| RLRAEAQVK | HLA-A\*03:01 | 9 | 50.718744 | 52.913737 | 52.913734 | 6.5e-08 |
+| IVTDFSVIK | HLA-A\*11:01 | 9 | 44.089745 | 42.382599 | 42.382593 | 1.4e-07 |
+| AVFDRKSDAK | HLA-A\*11:01 | 10 | 43.048183 | 48.473178 | 48.473188 | 2.1e-07 |
+| TPRVTGGGAM | HLA-B\*07:02 | 10 | 36.640747 | 35.711653 | 35.711650 | 7.8e-08 |
+| RPHERNGFTVL | HLA-B\*07:02 | 11 | 36.359477 | 41.843832 | 41.843838 | 1.3e-07 |
+| RPPIFIRRL | HLA-B\*07:02 | 9 | 67.796081 | 76.306493 | 76.306495 | 2.2e-08 |
+| HPVGEADYFEY | HLA-B\*35:01 | 11 | 30.033739 | 33.207816 | 33.207812 | 1.2e-07 |
+| EPLPQGQLTAY | HLA-B\*35:01 | 11 | 39.502348 | 37.918690 | 37.918689 | 2.7e-08 |
+| KRWIILGLNK | HLA-B\*27:05 | 10 | 57.962963 | 73.037107 | 73.037093 | 1.8e-07 |
+| TSTLQEQIGW | HLA-B\*57:01 | 10 | 62.722125 | 55.732688 | 55.732691 | 5.3e-08 |
+| KAFSPEVIPMF | HLA-B\*57:01 | 11 | 55.624423 | 58.161931 | 58.161931 | 4.9e-09 |
+| QASQEVKNW | HLA-B\*57:01 | 9 | 57.082879 | 49.819211 | 49.819209 | 4.4e-08 |
+| YLQPRTFLL | HLA-A\*24:02 | 9 | 250.412114 | 207.543470 | 207.543471 | 7.2e-09 |
+| KTWGQYWQV | HLA-A\*02:01 | 9 | 24.335894 | 22.388123 | 22.388126 | 1.1e-07 |
+| GLCTLVAML | HLA-A\*02:01 | 9 | 37.575486 | 58.585829 | 58.585836 | 1.3e-07 |
+| SLLMWITQC | HLA-A\*02:01 | 9 | 202.747166 | 332.123168 | 332.123124 | 1.3e-07 |
+| KLVALGINAV | HLA-A\*02:01 | 10 | 27.505598 | 33.406514 | 33.406515 | 2.9e-08 |
+| ACDEFGHIKLMNPQR | HLA-C\*07:02 | 15 | 23406.939317 | 25336.554676 | 25336.555304 | 2.5e-08 |
+| STVWYACDEFGHIK | HLA-C\*04:01 | 14 | 25833.787158 | 25368.144139 | 25368.144648 | 2.0e-08 |
+| MNPQRSTVWYACD | HLA-C\*06:02 | 13 | 27659.616681 | 25412.752484 | 25412.751516 | 3.8e-08 |
+| HIKLMNPQRSTV | HLA-A\*68:02 | 12 | 31103.616377 | 29994.563015 | 29994.563069 | 1.8e-09 |
+| WYACDEFGH | HLA-B\*58:01 | 9 | 27101.471795 | 27154.945204 | 27154.945293 | 3.3e-09 |
+| LMNPQRSTV | HLA-B\*44:02 | 9 | 30174.877557 | 30294.603012 | 30294.603302 | 9.6e-09 |
+| EFGHIKLM | HLA-B\*15:01 | 8 | 31571.259285 | 32399.812136 | 32399.812590 | 1.4e-08 |
+| YFYFYFYFY | HLA-B\*40:01 | 9 | 30509.095552 | 30875.029497 | 30875.029344 | 5.0e-09 |
+
+Worst relative difference over the 49 ensemble values **2.3e-7**; over all 490 single-network values **1.4e-6** (float32 vs float64 arithmetic). The same 49 cases through the C# port with the full 80 MB pack (all ten networks, four of them `with-skip-connections`, loaded locally) differ from the numpy oracle by at most **3.6e-15** (ensemble) / **4.9e-15** (per network) and from mhcflurry by **2.3e-7** / **1.4e-6** — so the C# skip-connection wiring is verified with real weights, not only with the synthetic pack. The first eleven rows reproduce the 2026-06-25 table above to six decimals (differences in the 7th digit come from float32 vs float64: the older numbers were the numpy ones).
+
+Locked in CI (`MhcflurryAffinityPredictor_PredictIc50_Tests`): all 49 single-network values at 1e-9 relative (numpy) and 5e-6 (real mhcflurry model); the distinct-network ensemble (real `3ed9fb2d…` member + synthetic skip member): SIINFEKL/A\*02:01 single 11483.195200734, skip 220.931890989, geometric 1592.797548432, arithmetic 5852.063545861; GILGFVFTL/A\*02:01 geometric 65.002151210, arithmetic 120.037090136; NLVPMVATV/A\*02:01 62.240954714 / 119.186182852; SIINFEKL/B\*07:02 2523.378460593 / 14525.826053128.
+
 ---
 
 ## Assumptions
 
-1. **ASSUMPTION: Full 10-network ensemble weights not embedded (size).** The MHCflurry `models_class1_pan` weights total ≈ 80 MB of float32, which are near-incompressible (the `.npz` files are already zip-format; gzip → 75 MB). Embedding 80 MB in the source repo would be the single largest data artifact and is declined for repo health. The peptide/allele encoders, the pseudosequence table (Apache-2.0, bundled, ~0.7 MB), the forward-pass engine, the `to_ic50` transform, and the geometric-mean combiner are all ported and source-verified; **one** ensemble member (~4.6 MB) is embedded as a test fixture for CI-portable forward-pass parity; the full ensemble is loaded from a caller-supplied MHCflurry weight pack via `LoadWeightPack`. This is not a correctness assumption — the algorithm is exact; it is a packaging boundary (analogous to the caller-supplied LM22 matrix in ONCO-IMMUNE-001).
+1. **ASSUMPTION: Full 10-network ensemble weights not embedded (size).** The MHCflurry `models_class1_pan` weights total ≈ 80 MB of float32, which are near-incompressible (the `.npz` files are already zip-format; gzip → 75 MB). Embedding 80 MB in the source repo would be the single largest data artifact and is declined for repo health. The peptide/allele encoders, the pseudosequence table (Apache-2.0, bundled, ~0.7 MB), the forward-pass engine, the `to_ic50` transform, and the geometric-mean combiner are all ported and source-verified; **one** ensemble member (~4.6 MB) is embedded as a test fixture for CI-portable forward-pass parity; the full ensemble is loaded from a caller-supplied MHCflurry weight pack via `LoadWeightPack`. This is not a correctness assumption — the algorithm is exact; it is a packaging boundary (analogous to the caller-supplied LM22 matrix in ONCO-IMMUNE-001). *(Review 2026-12-23: the boundary is now checked with the real 80 MB pack — all ten networks, including the four `with-skip-connections` members, reproduce the numpy oracle to 3.6e-15 and mhcflurry 2.5.45 to 2.3e-7; an opt-in `[Explicit]` test, `SEQERON_MHCFLURRY_WEIGHT_PACK`, repeats the ensemble check for anyone holding the pack.)*
 
 1. **ASSUMPTION: Caller-supplied coefficient matrix (matrix-based prediction).** No redistributable, cross-verifiable trained HLA coefficient matrix could be retrieved this session: the public BIMAS coefficient files are served by a now-defunct dynamic CGI (not archived), the Parker (1994) 180-value table is paywalled, and the IEDB SMM matrices carry a non-commercial / no-redistribution licence. The library therefore embeds only the published *scoring rules* (BIMAS product; SMM `IC50 = 10^score`) and the loaders `LoadScoringMatrix` (generic rows) and `LoadIedbSmmMatrix` (IEDB SMM file layout), and the caller supplies the matrix values under their own licence. This mirrors ONCO-IMMUNE-001 (CIBERSORT LM22 caller-supplied). The scoring rules are fully sourced and cross-verifiable; the trained weights are not embedded.
 
@@ -353,6 +426,7 @@ The C# port reproduces both the single-network IC50s (tested in CI against the e
 9. IEDB `mhc_i` standalone package IEDB_MHC_I-3.1.7, `src/seqpredictor.py` (`SMMMatrix`) and the HLA-A-0201-9 SMM matrix; live IEDB API (`method=smm`). Accessed 2026-12-23. https://downloads.iedb.org/tools/mhci/LATEST/ . (The NN-target transform `log50k = 1 − log(IC50)/log(50000)` — dmnfarrell tutorial — is **not** the SMM scale.) Also: Peters & Sette 2005 PDF https://link.springer.com/content/pdf/10.1186/1471-2105-6-132.pdf ; EpitopePrediction R package https://rdrr.io/rforge/EpitopePrediction/src/R/peptide-mhc.R ; DTU NetMHCpan-4.1 / NetMHCIIpan-4.0 service pages.
 10. O'Donnell TJ, Rubinsteyn A, Laserson U (2020). MHCflurry 2.0: Improved Pan-Allele Prediction of MHC Class I-Presented Peptides by Incorporating Antigen Processing. *Cell Systems* 11(1):42–48.e7. https://doi.org/10.1016/j.cels.2020.06.010
 11. MHCflurry source code and trained models (Apache License 2.0), OpenVax. Source modules `amino_acid.py`, `encodable_sequences.py`, `allele_encoding.py`, `class1_neural_network.py`, `regression_target.py`, `ensemble_centrality.py`, `class1_affinity_predictor.py`; `models_class1_pan` release 20200610. https://github.com/openvax/mhcflurry ; licence https://github.com/openvax/mhcflurry/blob/master/LICENSE
+12. MHCflurry sdists `mhcflurry-2.0.6`, `mhcflurry-2.1.5`, `mhcflurry-2.5.45` (PyPI, Apache-2.0) and the model archive `models_class1_pan.selected.20200610.tar.bz2` — https://pypi.org/project/mhcflurry/ ; https://github.com/openvax/mhcflurry/releases/download/pre-2.0/models_class1_pan.selected.20200610.tar.bz2 (sha256 `8ad0f8ca09945889a1772f482f01d0500b6a8e38142a1882d0280c6fbc1aac61`). Accessed 2026-12-23 (B26 review, MHC-NN-001).
 
 ---
 
@@ -362,4 +436,5 @@ The C# port reproduces both the single-network IC50s (tested in CI against the e
 - **2026-06-25**: Added matrix-based prediction — BIMAS product rule (Parker 1994 / BIMAS docs) and SMM `IC50 = 50000^(1−score)` (Peters & Sette 2005 / IEDB log50k). Documented that no redistributable trained matrix was obtainable → matrix is caller-supplied (Framework).
 - **2026-06-25**: Added the ported MHCflurry 2.0 Class I pan-allele binding-AFFINITY neural network (O'Donnell et al. 2020; Apache-2.0 source + weights) — BLOSUM62 `left_pad_centered_right_pad` peptide encoding, 37-residue allele pseudosequence (bundled), feed-forward forward pass (feedforward + with-skip-connections), `IC50 = 50000^(1−x)`, geometric-mean ensemble. Oracle = `mhcflurry` 2.1.5 / `models_class1_pan` 20200610; C# port verified to <0.03%. Full 80 MB ensemble weights not embedded (size); one member embedded for CI parity, full ensemble loaded via `LoadWeightPack`.
 - **2026-12-23 (B26 review)**: **Corrected the SMM score scale**: `IC50 = 10^score` (IEDB `mhc_i` `SMMMatrix`; Peters & Sette 2005 fit log(IC50)), replacing the NN-target transform `50000^(1−score)` that had been applied to SMM (real HLA-A*02:01 matrix: 50.95 / 2931.64 / 48.65 nM reproduced to the IEDB API's precision; the old formula gave 1e-4…1e-12 nM). Added `LoadIedbSmmMatrix` (IEDB matrix file layout), a convention-aware default constant for `LoadScoringMatrix` (SMM 0.0 / BIMAS 1.0), removed the dead `constantSet`, documented that only `CONST=VALUE` (not a bare `CONST VALUE`) is accepted, re-opened IEDB tier text and the DTU service pages (class II length is IEDB's *typical* range). `SmmIc50Base` (= 50000) replaced by `SmmLogBase` (= 10).
+- **2026-12-23 (B26 review, MHC-NN-001)**: Re-reviewed the MHCflurry port against the mhcflurry 2.0.6 / 2.1.5 / 2.5.45 sources, the real `models_class1_pan` 20200610 archive and an independent numpy oracle (49 cases × 10 networks, ensemble 2.3e-7 / per-network 1.4e-6 vs the real predictor). Findings: **F1** prediction entry points scored non-standard residues (`X`, `*`, `B`, space …) through the X fallback whereas `Class1AffinityPredictor.predict` rejects them → now `ArgumentException` (public `IsSupportedPeptide`; `EncodePeptide` stays lenient); **F2** the geometric-mean ensemble claim was "proven" with duplicated networks (any mean passes) → proven with two distinct networks; **F3** `LoadWeightPack` rejected valid packs from short-read streams, overflowed `inDim·outDim`, allocated from untrusted headers, accepted NaN/∞ and inconsistent layer chains → rewritten (exact reads, bounded chunked allocation, chain validation before data, finite weights, trailing bytes tolerated for the MHC-WEIGHTS-001 trailer); **F4** the private BLOSUM62 literal duplicated `ProteinAligner` (DUP_MAP A19-12) → 20×20 block delegated (400/400 identical), X row kept; **F5** `GetAllelePseudosequences()` exposed a mutable dictionary → read-only; **F6** pseudosequences were accepted with any width/letters until the forward pass → validated (37 residues of the 21-letter alphabet); **F7** doc corrections (test path / header, source versions, supported length 5–15 verified live). Allele-name normalisation is deliberately not duplicated here (MHC-WEIGHTS-001).
 - **2026-06-26**: Widened the class I peptide-length window 8–11 → **8–14** (`MhcClassIMaxPeptideLength` 11 → 14), the full NetMHCpan-4.1 class I window (re-fetched the service page + MHCflurry `encodable_sequences.py`/`class1_neural_network.py` source this session). This propagates to `IsValidPeptideLength` and the `GenerateNeoantigenPeptides` default. Verified lengths 12/13/14 reproduce the live `mhcflurry` 2.1.5 single-net oracle (25274.910033 / 32389.125801 / 32972.178346 nM) within RelTol 1e-3; 8–11 results are byte-identical. The "8–11 default" clause of the ONCO-MHC-001 limitation is resolved.

@@ -41,6 +41,10 @@ positive test (≥ r calls):    Σ_{i<r} P(C₁ = i)·P(C₀ ≥ r − i) + P(C�
 
 C₁ and C₀ are the binomial numbers of called positions among the covered tumour mutations and the other panel positions. Specificity (no tumour) and sensitivity average this probability over the percentiles of the gamma-distributed plasma DNA concentration; for a tumour of M cells, T is Poisson with mean M·d·q_d / (ε + b − d), ε = ln 2 / half-life.
 
+The p-value threshold for a requested false-positive rate α is the largest attainable p-value t with mean P(positive test without a tumour | t) ≤ α over the plasma DNA percentiles (α is divided by 365/interval for repeated tests). Benign lesions can add mutated positions with p₁ computed from their own allele fraction.
+
+**Fragment sizes.** ctDNA fragments are shorter than other cfDNA, with the largest enrichment at 90–150 bp [9]. From supplied fragment lengths the library computes the features of [9], with P(a–b) the share of all fragments of a to b bp, ends included: P(20–150), P(100–150), P(160–180), P(180–220), P(250–320), the ratios P(20–150)/P(160–180), P(100–150)/P(163–169), P(20–150)/P(180–220), and the amplitude of the 10 bp oscillation. The amplitude is the sum of the heights (shares) at the peaks 81, 92, 102, 112, 122, 134, 144 bp minus the sum at the valleys 84, 96, 106, 116, 126, 137, 148 bp; a peak is the largest value within ±2 bp [10]. The short/long ratio of DELFI is 100–150 over 151–220 bp [11].
+
 **Mass → genome equivalents.** One haploid human genome = 3.3 pg of DNA [5]; therefore genome equivalents = mass(ng) · 1000 / 3.3 (≈ 303 GE per ng) [6].
 
 **Tumour fraction.** For a clonal heterozygous somatic SNV at a copy-neutral diploid locus the expected VAF is v = π/2 (the m = 1, n_tot = 2 case of the CNAqc expected-VAF relation v = m·π / [2(1−π) + π·n_tot]) [4], so the tumour-derived fraction = 2·v. For any known multiplicity m and tumour total copy number n the relation inverts to
@@ -99,6 +103,7 @@ C₁ and C₀ are the binomial numbers of called positions among the covered tum
 | `CalculateCtDnaMutationPValue` | `double` | P(X ≥ k) under sequencing errors |
 | `CalculateCtDnaPanelDetection` | `CtDnaPanelDetection` | probability of a positive panel test; fragments required per call |
 | `CalculateCtDnaSpecificity`, `CalculateCtDnaSensitivity`, `CalculateCtDnaSensitivityForGenomeEquivalents` | `double` | averages over the plasma DNA (and Poisson tumour) percentiles |
+| `CalculateCtDnaPValueThreshold` | `double` | calling threshold in (0, 1] for a requested false-positive rate |
 | `ExpectedCirculatingTumorGenomes` | `double` | M·d·q_d / (ε + b − d) |
 | `CalculatePositivePredictiveValue`, `CalculateNegativePredictiveValue` | `double` | PPV / NPV at a given prevalence; NaN when 0/0 |
 
@@ -147,6 +152,7 @@ C₁ and C₀ are the binomial numbers of called positions among the covered tum
 - `OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant>)`: mean of the per-variant inversion used by `EstimatePurity` (which reports the median).
 - `OncologyAnalyzer.CalculateMeanVaf(IEnumerable<VariantObservation>)`: mean of alt/total.
 - `OncologyAnalyzer.HaploidGenomeEquivalents(double)`: ng → GE.
+- Fragment sizes: [OncologyAnalyzer.CtdnaFragmentSizes.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaFragmentSizes.cs): `CtDnaFragmentSizeDistribution`, `CalculateCtDnaFragmentSizeFeatures`, and `CharacterizeInvarFragmentSizes` (counts by length per sample and per case/control group, as in INVAR2 `sizeCharacterisation.R`).
 - Sequencing-error model: [OncologyAnalyzer.CtdnaSequencingErrorModel.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.CtdnaSequencingErrorModel.cs); parameters in `CtDnaAssayModel` and `CtDnaSheddingModel` (defaults of the reference program), call rule `CtDnaMutationCallRule`. Quantiles are in `StatisticsHelper.Quantiles.cs`.
 
 ### 5.2 Current Behavior
@@ -162,11 +168,13 @@ C₁ and C₀ are the binomial numbers of called positions among the covered tum
 - Tumour fraction = 2 · VAF for clonal heterozygous copy-neutral diploid SNVs [4].
 - Mean variant allele fraction across reporters [3].
 
-- Sequencing-error panel model: detection probability, specificity, sensitivity, PPV, NPV [2][8].
+- Fragment-size features [9][10], DELFI short/long ratio [11] and the INVAR2 size tables. Choices the sources leave open: range ends are included; a tie within ±2 bp gives no peak.
+- Sequencing-error panel model: detection probability, specificity, sensitivity, p-value threshold for a false-positive rate, PPV, NPV [2][8].
 
 **Differences from the reference program [8]:**
 
 - For a p-value threshold below its internal fragment cap (about 1e-13), `calculate_detection_probability` falls back to one required fragment and reports a detection probability near 1. This library uses the true critical value (11 fragments at 1e-20 in the tested case).
+- `compute_pval_th` caps the fragment count by the sequencing error rate. With strongly shedding benign lesions the cap is too low and it returns its largest p-value; in the tested case the false-positive rate becomes 1 instead of 0.01. This library extends the count until the threshold is exact, and throws `InvalidOperationException` when no representable threshold meets the limit.
 - `calculate_specificity` and `calculate_sensitivity` fail in the reference when a fixed fragment count is given (a log line formats a missing p-value); here both rules work.
 - `simulate_pval_th`, an unseeded Monte Carlo version of the analytical threshold, is not provided.
 
@@ -178,7 +186,7 @@ C₁ and C₀ are the binomial numbers of called positions among the covered tum
 
 **Not implemented:**
 
-- `AnalyzeFragmentSizeDistribution(bamFile)` (fragmentomics) — requires BAM-parsing infrastructure absent from this library and is a separate analysis from the quantitative ctDNA pieces in scope. **Users should rely on:** no current in-repo alternative; out of scope for ONCO-CTDNA-001.
+- Reading fragment lengths from a BAM file (no BAM reader is used here; the caller supplies the lengths), and the trained cancer classifiers of the fragment-size studies (not published).
 - CHIP-background filtering and matched-tumour VCF cross-referencing — covered by separate units (ONCO-CHIP-001). **Users should rely on:** those units.
 
 ## 6. Edge Cases and Limitations
@@ -195,7 +203,7 @@ C₁ and C₀ are the binomial numbers of called positions among the covered tum
 
 ### 6.2 Limitations
 
-`CtDnaDetectionProbability` assumes independent Poisson sampling without sequencing errors; use the panel model when errors matter. Neither models PCR duplication or strand-specific recovery; UMI error suppression enters only through a lower error rate. In the panel model the tumour mutations are clonal, on one of two copies, and all positions share one error rate. Tumour-fraction estimation assumes clonal mutations; `CalculateTumorFraction` also assumes heterozygous copy-neutral diploid loci (use the copy-number form elsewhere). Sub-clonal variants bias both. No fragmentomics (fragment-size distribution) is provided.
+`CtDnaDetectionProbability` assumes independent Poisson sampling without sequencing errors; use the panel model when errors matter. Neither models PCR duplication or strand-specific recovery; UMI error suppression enters only through a lower error rate. In the panel model the tumour mutations are clonal, on one of two copies, and all positions share one error rate. Tumour-fraction estimation assumes clonal mutations; `CalculateTumorFraction` also assumes heterozygous copy-neutral diploid loci (use the copy-number form elsewhere). Sub-clonal variants bias both. Fragment-size features are descriptive; no cancer call is derived from them.
 
 ## 7. Examples and Related Material
 
@@ -236,3 +244,6 @@ double tf = OncologyAnalyzer.CalculateTumorFraction(variants); // 2 * 0.15 = 0.3
 6. Alcaide M., Cheung M., Hillman J., et al. 2020. Evaluating the quantity, quality and size distribution of cell-free DNA by multiplex droplet digital PCR. Scientific Reports 10:12564. https://doi.org/10.1038/s41598-020-69432-x
 7. Pessoa L.S., et al. 2023. Genomic approaches to cancer and minimal residual disease detection using circulating tumor DNA. https://pmc.ncbi.nlm.nih.gov/articles/PMC10314661/
 8. Reiter J.G., Avanzini S. ctdna 0.1.2 (commit a23aa0ca). https://github.com/reiterlab/ctdna
+9. Mouliere F., et al. 2018. Enhanced detection of circulating tumor DNA by fragment size analysis. Science Translational Medicine 10(466):eaat4921. https://pmc.ncbi.nlm.nih.gov/articles/PMC6483061/
+10. Mouliere F., et al. 2018. Detection of cell-free DNA fragmentation and copy number alterations in cerebrospinal fluid from glioma patients. EMBO Molecular Medicine 10(12):e9323. https://pmc.ncbi.nlm.nih.gov/articles/PMC6284385/
+11. Cristiano S., et al. 2019. Genome-wide cell-free DNA fragmentation in patients with cancer. Nature 570:385-389 (paper not opened; bounds taken from finaletoolkit 1.1.0 `_delfi.py`).

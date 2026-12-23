@@ -5,7 +5,7 @@
 **Algorithm:** Loss of Heterozygosity (LOH) detection and HRD-LOH genomic-scar score
 **Status:** ☑ Validated (2026-06-16 — Stage A PASS, Stage B PASS-WITH-NOTES, CLEAN; see docs/Validation/reports/ONCO-LOH-001.md)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-16
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -208,3 +208,21 @@
 
 1. **Decision:** `DetectLOH` operates on allele-specific segments rather than `(tumorVcf, normalVcf)` text because the retrievable Abkevich/scarHRD/oncoscanR algorithm is defined over segmented allele-specific copy number; raw segmentation/BAF is upstream (ONCO-CNA-001). Recorded in Evidence Assumptions.
 2. **Decision:** segment merging of consecutive same-state LOH is applied before the size filter, per scarHRD; absent merging, two adjacent < 15 Mb LOH pieces could be wrongly missed.
+
+---
+
+## 8. LOH classes, arm-level LOH and percent genomic LOH (audit WP4, 2026-12)
+
+Sources: PureCN `R/callLOH.R`; FDA P160018/S001 SSED (Evidence, "2026-12 audit WP4").
+Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_GenomicLoh_Tests.cs` (17 cases).
+
+| ID | Test Case | Expected | Evidence |
+|----|-----------|----------|----------|
+| G1 | `ClassifyLohSegment` over (major, minor) | retained / hemizygous / copy-neutral / amplified / homozygous deletion | PureCN C, M; SSED Ci ≠ 0 |
+| G2 | `CallLoh` 7-segment fixture | rows equal to `callLOH.R` output | R 4.3.3 run |
+| G3 | arm fraction 181/200 | 0.9, not whole arm | R `round` |
+| G4 | merge, chrX, chrY / MT | merged whole-p-arm X call; others dropped | PureCN merge; centromere table |
+| G5 | gLOH fixture | 100 × 30 / 404.6; arm and chromosome events excluded from both | SSED formula |
+| G6 | LOH covering exactly 90% / 90% − 1 bp of an arm | excluded / included | SSED "≥ 90%" |
+| G7 | arm loss split by copy number | one excluded event | implementation convention (algorithm doc §2.6) |
+| G8 | nothing assessable; null; bad arguments | `null` percent; exceptions | contract |

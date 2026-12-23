@@ -961,7 +961,7 @@ public record RearrangementEventItem(
     string? TargetPosition);
 
 /// <summary>Result of <c>detect_rearrangements</c>.</summary>
-public record DetectRearrangementsResult(RearrangementEventItem[] Items);
+public record DetectRearrangementsResult(RearrangementEventItem[] Items, double BreakpointDistance = 0);
 
 /// <summary>Result of <c>compare_genomes</c>.</summary>
 public record CompareGenomesResult(
@@ -1017,6 +1017,21 @@ public record MorfItem(int Start, int End, double Score);
 
 /// <summary>Result of <c>predict_morfs</c>.</summary>
 public record PredictMorfsResult(MorfItem[] Items);
+
+/// <summary>Result of <c>classify_disorder_flavor</c>.</summary>
+public record ClassifyDisorderFlavorResult(string Flavor);
+
+/// <summary>A residue span, 0-based inclusive.</summary>
+public record DisorderSpanItem(int Start, int End);
+
+/// <summary>MobiDB-lite disorder-flavor sub-region.</summary>
+public record DisorderFlavorSubregionItem(int Start, int End, string Flavor);
+
+/// <summary>Result of <c>disorder_flavor_subregions</c>.</summary>
+public record DisorderFlavorSubregionsResult(DisorderSpanItem[] DisorderedRegions, DisorderFlavorSubregionItem[] Subregions);
+
+/// <summary>Per-residue scores (<c>predict_iupred2_long</c>, <c>predict_anchor2</c>).</summary>
+public record ResidueScoresResult(double[] Scores);
 
 /// <summary>Result of <c>disorder_propensity</c>.</summary>
 public record DisorderPropensityResult(double Propensity);

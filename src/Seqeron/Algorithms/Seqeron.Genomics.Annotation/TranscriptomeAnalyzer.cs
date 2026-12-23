@@ -1170,7 +1170,8 @@ public static partial class TranscriptomeAnalyzer
     /// <param name="switchThreshold">Smallest change of the isoform fraction (exclusive).</param>
     /// <returns>Per gene, the isoform with the largest fall, the one with the largest rise, and the sum of the two changes. The
     /// most expressed isoform need not change. Genes not expressed in both conditions are left out.</returns>
-    /// <remarks>An effect-size filter on the difference in isoform fraction (dIF), without a significance test.</remarks>
+    /// <remarks>An effect-size filter on the difference in isoform fraction (dIF), without a significance test. With replicates
+    /// use <see cref="TestIsoformSwitching"/>.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">An expression value or the threshold is negative, NaN or infinite.</exception>
     public static IEnumerable<(string GeneId, string TranscriptId1, string TranscriptId2, double SwitchScore)>
         DetectIsoformSwitching(
@@ -1196,17 +1197,119 @@ public static partial class TranscriptomeAnalyzer
                 if (total1 == 0 || total2 == 0)
                     continue;
 
-                var changes = gene
-                    .Select(i => (i.Isoform.TranscriptId, Delta: i.Expression2 / total2 - i.Expression1 / total1))
-                    .ToList();
-                var increased = changes.MaxBy(c => c.Delta);
-                var decreased = changes.MinBy(c => c.Delta);
-
-                if (increased.Delta > switchThreshold && decreased.Delta < -switchThreshold)
-                    yield return (gene.Key, decreased.TranscriptId, increased.TranscriptId, increased.Delta - decreased.Delta);
+                if (FindSwitch(gene.Select(i =>
+                        (i.Isoform.TranscriptId, i.Expression2 / total2 - i.Expression1 / total1)), switchThreshold) is var (down, up))
+                    yield return (gene.Key, down.TranscriptId, up.TranscriptId, up.UsageChange - down.UsageChange);
             }
         }
     }
+
+    /// <summary>Result of the significance test of an isoform switch.</summary>
+    /// <param name="GeneId">Gene identifier.</param>
+    /// <param name="DecreasedTranscript">Isoform with the largest fall in usage from condition 1 to condition 2.</param>
+    /// <param name="IncreasedTranscript">Isoform with the largest rise.</param>
+    /// <param name="DecreasedUsageChange">Difference in isoform fraction (dIF) of the first, negative.</param>
+    /// <param name="IncreasedUsageChange">dIF of the second, positive.</param>
+    /// <param name="DecreasedPValue">p-value of the first isoform's change.</param>
+    /// <param name="IncreasedPValue">p-value of the second isoform's change.</param>
+    /// <param name="DecreasedAdjustedPValue">Benjamini-Hochberg adjusted over all isoforms of all genes.</param>
+    /// <param name="IncreasedAdjustedPValue">Benjamini-Hochberg adjusted over all isoforms of all genes.</param>
+    public readonly record struct IsoformSwitch(
+        string GeneId,
+        string DecreasedTranscript,
+        string IncreasedTranscript,
+        double DecreasedUsageChange,
+        double IncreasedUsageChange,
+        double DecreasedPValue,
+        double IncreasedPValue,
+        double DecreasedAdjustedPValue,
+        double IncreasedAdjustedPValue)
+    {
+        /// <summary>Sum of the two changes, as in <see cref="DetectIsoformSwitching"/>.</summary>
+        public double SwitchScore => IncreasedUsageChange - DecreasedUsageChange;
+    }
+
+    /// <summary>
+    /// Finds isoform switches between two conditions with replicates and tests the change in usage of both isoforms.
+    /// </summary>
+    /// <param name="isoformData">Every isoform of every gene with its expression (e.g. TPM) in each replicate.</param>
+    /// <param name="switchThreshold">Smallest change of the isoform fraction (exclusive).</param>
+    /// <param name="window">See <see cref="TestDifferentialSplicing"/>.</param>
+    /// <returns>The genes that <see cref="DetectIsoformSwitching"/> would report for the mean isoform fractions, whatever their
+    /// p-values. Genes that are not expressed in some replicate are left out.</returns>
+    /// <remarks>
+    /// <para>The test is the differential transcript usage of SUPPA2 (Trincado et al. 2018, Genome Biology 19:40): the isoform
+    /// fraction takes the place of the PSI, and the expression of the gene that of the event, in
+    /// <see cref="TestDifferentialSplicing"/>. All isoforms given, those of genes without a switch or with a single isoform
+    /// included, make up its null distribution, so pass the whole transcriptome. It is an empirical test that needs at least two
+    /// replicates in one condition; otherwise the p-values are NaN.</para>
+    /// <para>IsoformSwitchAnalyzeR (Vitting-Seerup &amp; Sandelin 2017) calls a switch when one isoform changes significantly by
+    /// more than the cut-off (its default: q &lt; 0.05 and |dIF| &gt; 0.1) and another one compensates by as much in the
+    /// opposite direction, so the smaller of the two adjusted p-values decides.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">A condition has no replicate, or the isoforms of a gene differ in their number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An expression value or the threshold is negative, NaN or infinite.</exception>
+    public static IReadOnlyList<IsoformSwitch> TestIsoformSwitching(
+        IEnumerable<(TranscriptIsoform Isoform, IReadOnlyList<double> Expression1, IReadOnlyList<double> Expression2)> isoformData,
+        double switchThreshold = 0.3,
+        int window = DefaultReplicateWindow)
+    {
+        ArgumentNullException.ThrowIfNull(isoformData);
+        RequireNonNegativeFinite(switchThreshold, nameof(switchThreshold));
+
+        var genes = isoformData.GroupBy(d => d.Isoform.GeneId).Select(g => (GeneId: g.Key, Isoforms: g.ToList())).ToList();
+        var usage = new List<(string, IReadOnlyList<double>, IReadOnlyList<double>, IReadOnlyList<double>, IReadOnlyList<double>)>();
+        foreach (var (geneId, isoforms) in genes)
+        {
+            double[] total1 = TotalExpression(geneId, isoforms.ConvertAll(i => i.Expression1), nameof(isoformData));
+            double[] total2 = TotalExpression(geneId, isoforms.ConvertAll(i => i.Expression2), nameof(isoformData));
+            foreach (var (isoform, expression1, expression2) in isoforms)
+                usage.Add((isoform.TranscriptId, IsoformFractions(expression1, total1), total1,
+                    IsoformFractions(expression2, total2), total2));
+        }
+
+        var tests = TestDifferentialSplicing(usage, window: window);
+        var switches = new List<IsoformSwitch>();
+        int first = 0;
+        foreach (var (geneId, isoforms) in genes)
+        {
+            var results = tests.Skip(first).Take(isoforms.Count).ToList();
+            first += isoforms.Count;
+            if (!results.Exists(r => double.IsNaN(r.DeltaPSI))
+                && FindSwitch(results.Select((r, i) => (i, r.DeltaPSI)), switchThreshold) is var (down, up))
+            {
+                var decreased = results[down.TranscriptId];
+                var increased = results[up.TranscriptId];
+                switches.Add(new IsoformSwitch(
+                    geneId, decreased.EventId, increased.EventId, decreased.DeltaPSI, increased.DeltaPSI,
+                    decreased.PValue, increased.PValue, decreased.AdjustedPValue, increased.AdjustedPValue));
+            }
+        }
+
+        return switches;
+    }
+
+    private static ((TId TranscriptId, double UsageChange) Decreased, (TId TranscriptId, double UsageChange) Increased)?
+        FindSwitch<TId>(IEnumerable<(TId TranscriptId, double UsageChange)> isoforms, double threshold)
+    {
+        var changes = isoforms.ToList();
+        var increased = changes.MaxBy(c => c.UsageChange);
+        var decreased = changes.MinBy(c => c.UsageChange);
+        return increased.UsageChange > threshold && decreased.UsageChange < -threshold ? (decreased, increased) : null;
+    }
+
+    private static double[] TotalExpression(string geneId, List<IReadOnlyList<double>> isoforms, string parameterName)
+    {
+        if (isoforms.Exists(e => e is null || e.Count == 0 || e.Count != isoforms[0].Count))
+            throw new ArgumentException(
+                $"The isoforms of gene '{geneId}' need the same number of replicates, and at least one.", parameterName);
+        foreach (double value in isoforms.SelectMany(e => e))
+            RequireNonNegativeFinite(value, parameterName);
+        return Enumerable.Range(0, isoforms[0].Count).Select(k => isoforms.Sum(e => e[k])).ToArray();
+    }
+
+    private static double[] IsoformFractions(IReadOnlyList<double> expression, double[] geneExpression) =>
+        geneExpression.Select((total, k) => total > 0 ? Math.Min(1, expression[k] / total) : double.NaN).ToArray();
 
     #endregion
 

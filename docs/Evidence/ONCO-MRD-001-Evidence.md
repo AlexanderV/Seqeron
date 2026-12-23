@@ -272,6 +272,50 @@ two differ by the factor depth; `p̂` is the same.
 | context background | A[C>T]G 7/25000, A[C>A]G 0/15000, A[T>G]A 3/1450 |
 | cut-point | threshold 0.0014, specificity 0.8; all controls 0 ⇒ 1e−31 |
 
+### Dataset: INVAR2 per-sample final call (review B25, 2026-12-23)
+
+**Source:** `getIFPatientData` / `scaleInvarScores` / `cutPointGLRT` of `R/5_analysis/analysisCalculations.R` (INVAR2 commit 6b9ecf36),
+unmodified, run by `tools/review/oracles/B25/mrd_invar2_calls_oracle.R` (inputs in the script): 6 patient samples, 10 control scores of which
+one is dropped for contamination (own ADJUSTED_IMAF 0.05 > 0.01) and one for depth (20 000 reads, the limit is strict).
+
+| Sample | DP | ADJUSTED_IMAF | DETECTED no size / with size | SPECIFICITY no size / with size | LOW_SENSITIVITY |
+|---|---|---|---|---|---|
+| S1 | 50 000 | 0.004 | yes / yes | 0.875 / 0.875 | no |
+| S2 | 70 000 | 0.05 | yes / yes | 1 / 1 | no |
+| S3 | 40 000 | 2.5e−5 (= 1/DP) | yes / no | 0.625 / 0.5 | no |
+| S4 (no mutant read) | 15 000 | 6.67e−5 (= 1/DP) | no / no | 0 / 0 | yes |
+| S5 | 18 000 | 0.0008 | yes / yes | 0.75 / 1 | no (detected) |
+| S6 | 12 000 | 8.33e−5 (= 1/DP) | no / no | 0.25 / 0.375 | yes |
+
+Cut-offs: 0.0003125 (specificity 0.625) without sizes, 0.00085 (0.875) with sizes.
+
+### Dataset: INVAR2 pileup filters (review B25, 2026-12-23)
+
+**Source:** `R/1_parse/formatAndAnnotateMutations.R` (run as a script) and `main()` of `R/1_parse/createMutationsTable.R` (INVAR2 6b9ecf36),
+unmodified, run by `tools/review/oracles/B25/mrd_invar2_pileup_oracle.R` on 32 records of three samples (listed in the script, repeated in the test).
+
+| Setting | Dropped besides missing/≤ 0.01 MQSB, SNP, soft-masked, 1 read deep | Blacklist (alleles, min, max reads) |
+|---|---|---|
+| script defaults | depth ≥ 1500; < 5 reference reads; off-target COSMIC | 300 (3, 2, 3) |
+| `nextflow.config` | depth ≥ 500; 0 reference reads; off-target COSMIC | 300 (3, 2, 3) |
+| minor allele ≥ 1 read | as script | 300 (3, 2, 3), 301 (3, 1, 8) |
+| ≥ 2 alleles | as script | 300, 302 (2, 18, 18), 303 (2, 18, 18) |
+| COSMIC threshold 1 | as script, off-target COSMIC with one entry kept | 300 (3, 2, 3) |
+
+The minor-allele count is summed over samples (position 300: allele A has one read in each of two samples), and an allele whose record already
+failed a filter does not count (position 303).
+
+### Dataset: INVAR2 fragment-size sampling (review B25, 2026-12-23)
+
+**Source:** `equaliseSizeCounts` / `sampleFragments` / `resample` (`R/2_size_annotation/sizeAnnotation.R`) and the read-pair reduction of `doMain`
+(INVAR2 6b9ecf36), unmodified, run by `tools/review/oracles/B25/mrd_invar2_size_sampling_oracle.R`.
+
+| Case | R result | Theory |
+|---|---|---|
+| 4 loci, numbers matching or 0 | 13 reads → 7 molecules (145, 190, 160, 180, 150, 165, 200 bp) | no random choice |
+| 3 of 10 lengths, 20 000 seeds | no repeats; share per length 0.2944–0.3080; a given pair 0.0633 | 0.3; 1/15 |
+| 12 from 4 lengths, 20 000 seeds | count per length 2.985–3.021, variance 2.2569 | 3; 2.25 |
+
 ---
 
 ## Assumptions

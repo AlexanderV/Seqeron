@@ -22,7 +22,7 @@ mispairing such as `(]` is rejected even though the total count is balanced.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2281](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2281)
+- Source: [RnaSecondaryStructure.cs#L2470](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2470)
 
 ## Input Schema
 
@@ -38,9 +38,9 @@ mispairing such as `(]` is rejected even though the total count is balanced.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Dot-bracket string cannot be null or empty (MCP layer; the library itself, `ValidateDotBracket("")`, returns `true` for the empty structure) |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Dot-bracket string cannot be null or empty | dotBracket is null or empty (MCP layer; the library itself returns true for an empty structure) |
 
 ## Examples
 

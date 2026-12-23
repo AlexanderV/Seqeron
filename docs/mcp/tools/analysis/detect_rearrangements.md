@@ -20,10 +20,13 @@ genome-1 order, relabelled to genome-2 rank with a sign for relative strand, and
 sentinels. Every consecutive pair that is not an identity adjacency (`y ≠ x + 1`) is a
 breakpoint, reported as one event and classified `Inversion` (sign flip across the boundary) or
 `Transposition` (orientation-preserving discontinuity). Identical gene order yields no events.
+`genomeId` names the chromosome: with several chromosomes or any circular one, genomes are compared
+as adjacency/telomere sets (Tannier et al. 2009), adding the type `Translocation`. The result also
+carries `breakpointDistance = n − a − e/2`. Deletions, insertions and duplications are not reported.
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L582](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L582)
+- Source: [ComparativeGenomics.cs#L777](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L777)
 
 ## Input Schema
 
@@ -31,13 +34,15 @@ breakpoint, reported as one event and classified `Inversion` (sign flip across t
 |-----------|------|----------|-------------|
 | `genome1Genes` | object[] | Yes | Genome-1 genes `{ id, genomeId, start, end, strand, sequence? }` |
 | `genome2Genes` | object[] | Yes | Genome-2 genes |
-| `orthologMap` | object | Yes | Map genome-1 gene id → genome-2 gene id |
+| `orthologMap` | object | Yes | Map genome-1 gene id → genome-2 gene id (one-to-one) |
+| `circularChromosomes` | string[] | No | `genomeId` values that are circular |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `items` | array | Rearrangement events: `type, genomeId, position, length, targetPosition` |
+| `breakpointDistance` | number | `n − a − e/2`; unoriented chromosomes, so it can be smaller than the number of items |
 
 ## Errors
 

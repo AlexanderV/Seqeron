@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "get_methylation_context",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.GetMethylationContext",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L248",
+  "description": "Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. null when it is not a cytosine or the context is incomplete or contains non-ACGT letters.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Forward-strand DNA sequence",
+        "type": "string"
+      },
+      "index": {
+        "description": "0-based position on the forward strand",
+        "type": "integer"
+      },
+      "reverseStrand": {
+        "description": "Classify the cytosine of the complementary strand",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "sequence",
+      "index"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "context": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": []
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "index must lie inside the sequence"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Bottom-strand CpG",
+      "input": {
+        "sequence": "ACGT",
+        "index": 2,
+        "reverseStrand": true
+      },
+      "output": {
+        "context": "CpG"
+      }
+    }
+  ]
+}
