@@ -206,22 +206,16 @@ public class PopulationGeneticsAnalyzer_EstimateAncestry_Tests
             "Without reference panels there is nothing to estimate against.");
     }
 
-    // S4 — individual whose genotype length != panel SNP count is skipped.
+    // S4 — individual whose genotype length != panel SNP count is an input error naming it.
     [Test]
-    public void EstimateAncestry_MismatchedGenotypeLength_SkipsIndividual()
+    public void EstimateAncestry_MismatchedGenotypeLength_ThrowsNamingIndividual()
     {
-        var inds = Inds(("SHORT", new[] { 2 }), ("OK", new[] { 2, 0 }));
+        var inds = Inds(("OK", new[] { 2, 0 }), ("SHORT", new[] { 2 }));
         var refs = Refs(("A", new[] { 0.8, 0.2 }), ("B", new[] { 0.2, 0.8 }));
 
-        var results = EstimateAncestry(inds, refs, maxIterations: 1).ToList();
+        var error = Assert.Throws<ArgumentException>(() => EstimateAncestry(inds, refs, maxIterations: 1).ToList());
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(results, Has.Count.EqualTo(1),
-                "The genotype of wrong length cannot be index-aligned to the panels; it is skipped.");
-            Assert.That(results[0].IndividualId, Is.EqualTo("OK"),
-                "Only the correctly sized individual is returned.");
-        });
+        Assert.That(error!.Message, Does.Contain("'SHORT'"));
     }
 
     // S6 — missing genotype (value outside {0,1,2}) is skipped; result equals the

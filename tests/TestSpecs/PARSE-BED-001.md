@@ -218,3 +218,11 @@ Spec-conformance tests added by the B20 review (F12-F20) live in `Unit/IO/BedPar
 
 All deep, evidence-based tests for BedParser consolidated here.
 MCP wrapper tests remain separate with smoke-level coverage only.
+
+## Audit R2-WP3 tests
+
+`BedParser_ZeroLength_StrictScore_Tests` (bedtools 2.31.1, bedToBigBed), `BigBedReader_Summaries_AutoSql_Tests` (bigBedSummary, pyBigWig, bedToBigBed -as).
+
+## Audit R2-WP4 tests
+
+`BinaryWriterTests` (`BigBed_*`: bytes of `bedToBigBed -unc`, compressed round trip, BED15, 32-bit zoom limit, invalid input writes nothing); MCP `BinaryWriteToolTests`.

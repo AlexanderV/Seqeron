@@ -1455,9 +1455,9 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Minimum number of oscillating copy-number changes (per-segment CN state transitions) required by
-    /// the first-pass chromothripsis screen. Source: Magrangeas et al. (2011), Blood 118(3):675–678 — the
-    /// lowest first-pass operational cutoff of "10, 20, or 50 oscillating copy number changes" cited by the
-    /// Korbel &amp; Campbell (2013) framework (Cell 152:1226–1236; review PMC3861665). Default = 10.
+    /// the first-pass chromothripsis screen. Source: the review of Zhang et al. (2013), Genes Dev. 27:2513–2530
+    /// (PMC3861665), which describes operational definitions "that would require, say, 10, 20, or 50 oscillating copy
+    /// number changes"; 10 is the lowest of these examples, not a calibrated cutoff.
     /// </summary>
     public const int MinOscillatingCopyNumberChanges = 10;
 
@@ -1511,7 +1511,7 @@ public static partial class OncologyAnalyzer
 
         /// <summary>
         /// Passes the first-pass chromothripsis screen: ≥ 10 copy-number changes over ≤ 3 (canonically 2)
-        /// states and ≥ 6 clustered SVs.
+        /// states, of which ≥ 4 contiguous segments alternate between two states, and ≥ 6 clustered SVs.
         /// </summary>
         Chromothripsis
     }
@@ -1577,7 +1577,7 @@ public static partial class OncologyAnalyzer
     /// Counts the number of oscillating copy-number changes along a region: the number of adjacent segments
     /// whose copy-number state differs from the immediately preceding segment. This is the "oscillating
     /// copy number changes" quantity used by the first-pass chromothripsis screen.
-    /// Source: Magrangeas et al. (2011), Blood 118(3):675–678; Korbel &amp; Campbell (2013), Cell 152:1226–1236.
+    /// Source: Zhang et al. (2013), Genes Dev. 27:2513–2530; Korbel &amp; Campbell (2013), Cell 152:1226–1236.
     /// For <c>n</c> segments the count is in [0, n−1]; fewer than two segments yields 0.
     /// </summary>
     /// <param name="segmentCopyNumbers">Per-segment integer copy numbers in genomic order.</param>
@@ -1639,11 +1639,13 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// First-pass chromothripsis screen for a region of which only the copy-number profile and the number of clustered SVs are
     /// known. The type is <see cref="ComplexRearrangementType.Chromothripsis"/> when the profile has at least
-    /// <see cref="MinOscillatingCopyNumberChanges"/> copy-number changes (Magrangeas et al. 2011) over 2 to
-    /// <see cref="MaxChromothripsisCopyNumberStates"/> states (Korbel &amp; Campbell 2013) and at least
-    /// <see cref="MinChromothripsisSvBurden"/> clustered SVs (Cortés-Ciriano et al. 2020).
-    /// The confidence is reported separately: it is the Cortés-Ciriano tier of the longest run of contiguous segments that
-    /// alternate between two states (≥ <see cref="HighConfidenceOscillatingSegments"/> → High;
+    /// <see cref="MinOscillatingCopyNumberChanges"/> copy-number changes (Zhang et al. 2013) over 2 to
+    /// <see cref="MaxChromothripsisCopyNumberStates"/> states (Korbel &amp; Campbell 2013), at least
+    /// <see cref="MinChromothripsisSvBurden"/> clustered SVs and a confidence other than
+    /// <see cref="ChromothripsisConfidence.None"/> (Cortés-Ciriano et al. 2020). A repeated staircase (1, 2, 3, 1, 2, 3, …)
+    /// changes often but does not oscillate, and is therefore not called.
+    /// The confidence is the Cortés-Ciriano tier of the longest run of contiguous segments that alternate
+    /// between two states (≥ <see cref="HighConfidenceOscillatingSegments"/> → High;
     /// ≥ <see cref="LowConfidenceOscillatingSegments"/> → Low; else None).
     /// </summary>
     /// <remarks>
@@ -1666,8 +1668,9 @@ public static partial class OncologyAnalyzer
 
         ChromothripsisConfidence confidence = OscillationConfidence(oscillatingSegments);
 
-        // First-pass screen: 2-3 states, ≥10 copy-number changes, ≥6 clustered SVs.
+        // First-pass screen: 2-3 states, ≥10 copy-number changes, a two-state run, ≥6 clustered SVs.
         bool isChromothripsis =
+            confidence != ChromothripsisConfidence.None &&
             distinctStates >= 2 &&
             distinctStates <= MaxChromothripsisCopyNumberStates &&
             oscillations >= MinOscillatingCopyNumberChanges &&

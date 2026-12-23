@@ -134,6 +134,12 @@ public static partial class OncologyAnalyzer
         /// the rule that lets sensitivity evidence for the exact alteration win over broader resistance evidence.
         /// </summary>
         public IReadOnlyList<string> BroaderAlterations { get; init; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Position ranges the row is curated for in addition to <see cref="Alterations"/>; used by
+        /// <see cref="SelectEvidence"/>.
+        /// </summary>
+        public IReadOnlyList<AlterationTag> Tags { get; init; } = Array.Empty<AlterationTag>();
     }
 
     /// <summary>A therapy with its level in the assessed tumour.</summary>
@@ -488,6 +494,7 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(row.ExcludedTumorTypes);
         ArgumentNullException.ThrowIfNull(row.Alterations);
         ArgumentNullException.ThrowIfNull(row.BroaderAlterations);
+        ArgumentNullException.ThrowIfNull(row.Tags);
         if (row.Level == OncoKbLevel.Level3B)
         {
             throw new ArgumentException("Level 3B is not a curated level; it results from propagation to another indication.", nameof(row));

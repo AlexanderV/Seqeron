@@ -2927,17 +2927,26 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_reciprocal_best_hits", Title = "Comparative — Reciprocal Best Hits", ReadOnly = true)]
-    [Description("Reciprocal best hits (RBH) for stricter ortholog identification. Requires Gene.sequence populated.")]
+    [Description("Reciprocal best hits (RBH) between two genomes: a pair is returned only when each gene is the other's best hit. method 'kmer' (default): alignment-free 5-mer Jaccard ranking, for closely related coding sequences. method 'protein_alignment': Moreno-Hagelsieb & Latimer (2008) - amino-acid sequences, Smith-Waterman BLOSUM62, best hit by bit score then E-value, E-value and coverage filters. Requires Gene.sequence populated; gene ids unique within a genome.")]
     public static FindReciprocalBestHitsResult FindReciprocalBestHits(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
-        [Description("Minimum identity (default 0.3).")] double minIdentity = 0.3)
+        [Description("Minimum 5-mer Jaccard identity, method 'kmer' only (default 0.3).")] double minIdentity = 0.3,
+        [Description("Minimum coverage of at least one of the two sequences (default 0.5).")] double minCoverage = 0.5,
+        [Description("'kmer' (default) or 'protein_alignment'.")] string method = "kmer",
+        [Description("Maximum E-value, method 'protein_alignment' only (default 1e-6).")] double maxEValue = 1e-6)
     {
-        var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .FindReciprocalBestHits(ToGenes(genome1Genes), ToGenes(genome2Genes), minIdentity)
-            .Select(MapOrtholog)
-            .ToArray();
-        return new FindReciprocalBestHitsResult(items);
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        var pairs = method switch
+        {
+            "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindReciprocalBestHits(genes1, genes2, minIdentity, minCoverage),
+            "protein_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage),
+            _ => throw new ArgumentException($"Unknown method '{method}': expected 'kmer' or 'protein_alignment'.", nameof(method)),
+        };
+        return new FindReciprocalBestHitsResult(pairs.Select(MapOrtholog).ToArray());
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Comparative — Rearrangements", ReadOnly = true)]
@@ -3423,8 +3432,16 @@ public class AnalysisTools
     private static BasePairItem ToItem(RnaSecondaryStructure.BasePair bp) =>
         new(bp.Position1, bp.Position2, bp.Base1, bp.Base2, bp.Type.ToString());
 
+    // A JSON array may carry null elements; reject them as an argument error rather than a NullReferenceException.
+    private static void RequirePairElement(object? pair)
+    {
+        if (pair is null)
+            throw new ArgumentException("Base pairs cannot contain a null element");
+    }
+
     private static RnaSecondaryStructure.BasePair FromItem(BasePairItem b)
     {
+        RequirePairElement(b);
         var t = b.Type switch
         {
             "WatsonCrick" => RnaSecondaryStructure.BasePairType.WatsonCrick,
@@ -3895,7 +3912,8 @@ public class AnalysisTools
         [Description("Base pairs as 0-based positions (either orientation).")] BasePairCoord[] basePairs,
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
-        var pairs = (basePairs ?? Array.Empty<BasePairCoord>()).Select(b => (b.Position1, b.Position2));
+        var pairs = (basePairs ?? Array.Empty<BasePairCoord>())
+            .Select(b => { RequirePairElement(b); return (b.Position1, b.Position2); });
         return new RnaToDotBracketResult(RnaSecondaryStructure.ToDotBracket(length, pairs));
     }
 

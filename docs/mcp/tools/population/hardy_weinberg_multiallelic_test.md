@@ -16,6 +16,8 @@ Exact Hardy-Weinberg equilibrium test for a marker with any number of alleles.
 
 Conditional on the allele counts of N diploid genotypes, a genotype table has probability `N! ∏n_a! 2^H / (∏n_ij! (2N)!)` (H = number of heterozygotes; Louis & Dempster 1987). The p-value is the total probability of the tables no more probable than the observed one. `exact` enumerates all tables; `montecarlo` estimates the same value from random pairings of the alleles (Guo & Thompson 1992). With `maleAlleleCounts` the marker is X-chromosomal: males are hemizygous and the null hypothesis also requires equal allele frequencies in the sexes (Graffelman & Weir). The number of tables grows quickly with sample size and allele number: when it exceeds `maxTables` the exact test fails and `montecarlo` is the alternative.
 
+Work budgets (a call above them fails): `maxTables` ≤ 200,000,000; the exact enumeration takes at most 2·10⁹ allele-pair steps (relevant for thousands of alleles, where one table alone takes millions); `montecarlo` needs `permutations × (2N + k) ≤ 10⁹` (N diploid individuals, k observed alleles, a male counting as one allele), so the default 100,000 permutations cover about N ≤ 4,999 and larger samples need fewer permutations.
+
 `genotypeCounts` is lower-triangular: for alleles A, B, C it is `[[AA], [AB, BB], [AC, BC, CC]]`.
 
 ## Core Documentation Reference
@@ -32,7 +34,7 @@ Conditional on the allele counts of N diploid genotypes, a genotype table has pr
 | `maleAlleleCounts` | integer[] | No | Males per allele (X markers) |
 | `significanceLevel` | number | No | α (default 0.05) |
 | `method` | string | No | `exact` (default) or `montecarlo` |
-| `permutations` | integer | No | Monte Carlo replicates (default 100000, max 10000000) |
+| `permutations` | integer | No | Monte Carlo replicates (default 100000, max 10000000; `permutations × (2N + k)` ≤ 10⁹) |
 | `seed` | integer | No | Monte Carlo seed (default 1) |
 | `maxTables` | integer | No | Exact enumeration limit (default 20000000, max 200000000) |
 
@@ -52,7 +54,7 @@ Conditional on the allele counts of N diploid genotypes, a genotype table has pr
 
 ## Errors
 
-Negative counts, a non-triangular table, male counts of another length, an unknown `method`, or an exact test that would exceed `maxTables`.
+Negative counts, a non-triangular table, male counts of another length, an unknown `method`, an exact test that would exceed `maxTables` or the step budget, or a Monte Carlo run above the work budget.
 
 ## Examples
 
@@ -83,7 +85,7 @@ Negative counts, a non-triangular table, male counts of another length, an unkno
 ## Performance
 
 - **Time Complexity:** exact: proportional to the number of tables; Monte Carlo: permutations × alleles
-- **Space Complexity:** O(alleles)
+- **Space Complexity:** exact: O(k²) for k alleles (the size of the input table); Monte Carlo: O(N + k²), k ≤ 2048
 
 ## References
 

@@ -20,6 +20,16 @@ public class HardyWeinbergMultiallelicTestTests
     }
 
     [Test]
+    public void HardyWeinbergMultiallelicTest_WorkBudgets_AreInputErrors()
+    {
+        // 10,000 individuals at the default 100,000 permutations: 2.0e9 allele draws, above 1e9.
+        int[][] large = [[2_500], [5_000, 2_500]];
+        var error = Assert.Throws<ArgumentException>(
+            () => PopulationTools.HardyWeinbergMultiallelicTest("v", large, method: "montecarlo"));
+        Assert.That(error!.Message, Does.Contain("at most 49995 permutations"));
+    }
+
+    [Test]
     public void HardyWeinbergMultiallelicTest_Binding_MatchesRHWTriExact()
     {
         // CRAN HardyWeinberg 1.7.9 HWTriExact: autosomal and with male allele counts.

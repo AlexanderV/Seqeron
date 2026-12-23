@@ -62,6 +62,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Classify C into CpG / CHG / CHH context (sequence-only) | `find_methylation_sites` / `EpigeneticsAnalyzer.FindMethylationSites` |
 | Forward-simulate bisulfite conversion of a strand | `simulate_bisulfite_conversion` / `EpigeneticsAnalyzer.SimulateBisulfiteConversion` |
 | Call per-CpG methylation level from bisulfite reads | `methylation_from_bisulfite` / `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` |
+| Read-position methylation bias (M-bias) of bisulfite reads | `bisulfite_mbias` / `EpigeneticsAnalyzer.ComputeMBias` |
 | Aggregate sites → weighted global/CpG/CHG/CHH profile | `methylation_profile` / `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | DMRs between two samples (hyper/hypomethylated) | `find_dmrs` / `EpigeneticsAnalyzer.FindDMRs` |
 | Epigenetic (DNAm) age from clock CpGs | `epigenetic_age` / `EpigeneticsAnalyzer.CalculateEpigeneticAge` |
@@ -70,6 +71,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Chromatin state from six histone marks | `predict_chromatin_state` / `EpigeneticsAnalyzer.PredictChromatinState` |
 | Per-interval state from a single histone mark | `annotate_histone_modifications` / `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | Accessible (ATAC-seq-like) chromatin peaks | `find_accessible_regions` / `EpigeneticsAnalyzer.FindAccessibleRegions` |
+| Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
 | Imprinted genes from allele-specific methylation | `predict_imprinted_genes` / `EpigeneticsAnalyzer.PredictImprintedGenes` |
 
 > Coordinates 0-based; island `end` is exclusive. Methylation levels & β-values are fractions

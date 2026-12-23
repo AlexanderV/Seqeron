@@ -37,6 +37,7 @@ Parse a whole GFF3 document: version, ##sequence-region lines, other ## directiv
 | `directives` | array | Other ## lines |
 | `records` | array | Feature records as in gff_parse |
 | `comments` | array | recordIndex, text |
+| `directivePositions` | array | recordIndex, commentIndex, text of each `##` directive |
 | `sequences` | array | id, description, sequence, length |
 | `count` | integer | Number of records |
 
