@@ -27,7 +27,7 @@ The result is rounded to two decimals.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L712](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L712)
+- Source: [RnaSecondaryStructure.cs#L807](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L807)
 
 ## Input Schema
 
