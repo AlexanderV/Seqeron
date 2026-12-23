@@ -59,7 +59,7 @@ public class MrnaImmunostim_Robustness_Tests
         Assert.That(MrnaImmunostim.AnalyzeCpg("").CgCount, Is.EqualTo(0));
         Assert.That(MrnaImmunostim.AnalyzeCpg("AACGTT").KriegHexamerStarts, Is.EqualTo(new[] { 0 }));
         Assert.That(MrnaImmunostim.AnalyzeCpg("CCCGTT").KriegHexamerStarts, Is.Empty, "pyrimidine at 5' side");
-        Assert.That(MrnaImmunostim.AnalyzeCpg("GGGAACGTTGG").KriegHexamerStarts, Is.EqualTo(new[] { 4 }));
+        Assert.That(MrnaImmunostim.AnalyzeCpg("GGGAACGTTGG").KriegHexamerStarts, Is.EqualTo(new[] { 3 }));
     }
 
     [Test]
