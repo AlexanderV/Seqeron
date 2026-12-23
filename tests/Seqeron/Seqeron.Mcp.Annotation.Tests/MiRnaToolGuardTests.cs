@@ -22,6 +22,7 @@ public class MiRnaToolGuardTests
             Assert.That(AnnotationTools.ClassifyPreMiRna(s, 0.5, minLoop).Features!.StemBasePairs, Is.Zero);
             Assert.That(AnnotationTools.ClassifyPreMiRnaTripletSvm(s, null, 22, minLoop).Found, Is.False);
             Assert.That(AnnotationTools.ClassifyPreMiRnaMiPred(s, 1, 2, minLoop).IsHairpinLike, Is.False);
+            Assert.That(AnnotationTools.ClassifyPreMiRnaMicroPred(s, null, 1, 2, minLoop).Found, Is.False);
         });
     }
 

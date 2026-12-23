@@ -12,7 +12,7 @@
     "properties": {
       "segments": { "type": "array", "description": "Copy-number segments", "items": { "type": "object" } },
       "normalCopyNumber": { "type": "integer", "description": "Diploid baseline copy number", "default": 2 },
-      "minLength": { "type": "integer", "description": "Minimum segment length (nt) to emit as a CNV", "default": 10000 }
+      "minLength": { "type": "integer", "description": "Minimum segment length (nt, End - Start + 1) to emit as a CNV", "default": 10000 }
     },
     "required": ["segments"]
   },
@@ -29,7 +29,7 @@
             "start": { "type": "integer" }, "end": { "type": "integer" },
             "type": { "type": "string", "description": "Deletion (CN < normal) or Duplication (CN > normal)" },
             "length": { "type": "integer" },
-            "quality": { "type": "number", "description": "|logRatio| * 50" },
+            "quality": { "type": "number", "description": "Number of probes of the segment" },
             "supportingReads": { "type": "integer", "description": "segment probe count" }
           },
           "required": ["id", "chromosome", "start", "end", "type", "length", "quality", "supportingReads"]
@@ -50,7 +50,7 @@
           { "chromosome": "chr1", "start": 30000, "end": 60000, "logRatio": 1.0, "copyNumber": 4, "bAlleleFrequency": 0.5, "probeCount": 10 }
         ]
       },
-      "output": { "variants": [ { "type": "Deletion", "length": 19000, "quality": 50 }, { "type": "Duplication", "length": 30000 } ] }
+      "output": { "variants": [ { "type": "Deletion", "length": 19001, "quality": 10 }, { "type": "Duplication", "length": 30001 } ] }
     },
     {
       "name": "Baseline segment only",
