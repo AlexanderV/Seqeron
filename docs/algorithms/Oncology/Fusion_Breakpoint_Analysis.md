@@ -216,6 +216,8 @@ Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`Argu
 | Partner fused in antisense orientation | no isoform pairs, NotPredicted, no domains for this partner | Arriba `get_transcripts`, `annotate_retained_protein_domains` |
 | 3' reads match no isoform | `Selected.ThreePrime = null` | Arriba `transcript_id2 = .` |
 | Gene > 3 Mb, six malformed GENCODE transcripts | dropped while loading | Arriba `read_annotation_gtf` |
+| Reference base `N` in a transcribed part | counts as a base; the codon is `?` unless the residue does not depend on it | Arriba `get_fusion_transcript_sequence`, `dna_to_protein` |
+| Two genes share a transcript identifier | only the exons of the gene itself count for its site and its isoforms | Arriba `get_fusion_site`, `get_transcripts` |
 | Domain record without `Name`/`gene_id`/`gene_name`, unknown gene or contig | skipped and counted in `SkippedRecords` | Arriba `load_protein_domains` |
 | ThreePrimeStartPhase ∉ {0,1,2} in `AnalyzeBreakpoint` (CDS::CDS) | ArgumentOutOfRangeException via IsInFrame | Phase is a codon offset (0,1,2) |
 
