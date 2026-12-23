@@ -2699,7 +2699,7 @@
     "server": "Annotation",
     "methodId": "VariantAnnotator.PredictTfBindingChange",
     "docPath": "docs/mcp/tools/annotation/predict_tf_binding_change.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1316"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
     "tool": "predict_variant_effect",
@@ -3878,11 +3878,25 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/PrimerDesigner.cs#L1673"
   },
   {
+    "tool": "mrna_aup_init",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateAupInit",
+    "docPath": "docs/mcp/tools/moltools/mrna_aup_init.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+  },
+  {
     "tool": "mrna_cap_start_check",
     "server": "MolTools",
     "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
     "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
+    "tool": "mrna_cleavage_rate",
+    "server": "MolTools",
+    "methodId": "MrnaStability.EstimateCleavageRatePerMinute",
+    "docPath": "docs/mcp/tools/moltools/mrna_cleavage_rate.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_codon_count_codings",
@@ -3911,6 +3925,13 @@
     "methodId": "MrnaCodonStructure.CalculateObjective",
     "docPath": "docs/mcp/tools/moltools/mrna_codon_score.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L171"
+  },
+  {
+    "tool": "mrna_degscore",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateDegScore",
+    "docPath": "docs/mcp/tools/moltools/mrna_degscore.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_immunostim_profile",
@@ -4030,6 +4051,20 @@
     "methodId": "MrnaSignal.Insert",
     "docPath": "docs/mcp/tools/moltools/mrna_signal_insert.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaSignal.cs#L60"
+  },
+  {
+    "tool": "mrna_stability_assess",
+    "server": "MolTools",
+    "methodId": "MrnaStability.AssessStability",
+    "docPath": "docs/mcp/tools/moltools/mrna_stability_assess.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+  },
+  {
+    "tool": "mrna_unpaired_profile",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateUnpairedProfile",
+    "docPath": "docs/mcp/tools/moltools/mrna_unpaired_profile.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_utr_analyze_five_prime",

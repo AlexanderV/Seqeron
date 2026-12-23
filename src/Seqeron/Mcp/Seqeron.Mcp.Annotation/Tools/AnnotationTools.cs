@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using Seqeron.Genomics.Analysis;
 
 namespace Seqeron.Mcp.Annotation.Tools;
 
@@ -936,12 +937,13 @@ public partial class AnnotationTools
 
     /// <summary>Predict TF binding score changes induced by a SNV.</summary>
     [McpServerTool(Name = "predict_tf_binding_change", Title = "Variant Annotator — Predict TF Binding Change", ReadOnly = true)]
-    [Description("Compare IUPAC motif matches (both strands) between the reference and alternate allele of a SNV; reports motifs whose best match fraction changes and reaches the threshold.")]
+    [Description("Compare the best PWM log-odds site (bits, both strands, windows covering the variant; motifbreakR log method) on the reference and alternate allele of a SNV; reports motifs whose score changes and whose higher score reaches the threshold.")]
     public static PredictTfBindingChangeResult PredictTfBindingChange(
         [Description("Variant (must be type SNV)")] AnnotatorVariantDto variant,
-        [Description("Transcription factor motifs (IUPAC, with score thresholds)")] IReadOnlyList<TfMotifInputDto> motifs,
+        [Description("Transcription factor motifs: aligned binding sites or a 4 x L count matrix (rows A, C, G, T), each with a minimum log-odds score in bits")] IReadOnlyList<TfMotifInputDto> motifs,
         [Description("Reference sequence context centred near the variant")] string referenceContext,
-        [Description("0-based offset of the variant within the reference context")] int contextOffset = 20)
+        [Description("0-based offset of the variant within the reference context")] int contextOffset = 20,
+        [Description("Background frequencies of A, C, G, T (default 0.25 each); also the per-base pseudocounts")] IReadOnlyList<double>? background = null)
     {
         ArgumentNullException.ThrowIfNull(variant);
         if (string.IsNullOrEmpty(referenceContext))
@@ -951,11 +953,30 @@ public partial class AnnotationTools
         if (!string.Equals(variant.Type, nameof(VariantAnnotator.VariantType.SNV), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Variant must be of type SNV", nameof(variant));
 
-        var motifInput = motifs.Select(m => (m.TfName, m.Motif, m.Threshold));
+        var frequencies = background ?? [0.25, 0.25, 0.25, 0.25];
+        var motifInput = motifs.Select(m => (m.TfName, BuildTfPwm(m, frequencies), m.Threshold)).ToList();
         var changes = VariantAnnotator.PredictTfBindingChange(FromDto(variant), motifInput, referenceContext, contextOffset)
             .Select(c => new TfBindingChangeDto(c.TfName, c.RefScore, c.AltScore, c.ScoreDifference))
             .ToList();
         return new PredictTfBindingChangeResult(changes);
+    }
+
+    // motifbreakR method="log": pseudocounts equal to the background, log2 odds against it.
+    private static PositionWeightMatrix BuildTfPwm(TfMotifInputDto motif, IReadOnlyList<double> background)
+    {
+        if ((motif.Sites is null) == (motif.Counts is null))
+            throw new ArgumentException($"Motif '{motif.TfName}' needs either sites or counts.", nameof(motif));
+        if (motif.Sites is not null)
+            return MotifFinder.CreatePwm(motif.Sites, background, background);
+
+        var rows = motif.Counts!;
+        if (rows.Count != 4 || rows.Any(r => r is null || r.Count != rows[0].Count))
+            throw new ArgumentException($"Motif '{motif.TfName}': counts must be 4 rows (A, C, G, T) of equal length.", nameof(motif));
+        var counts = new double[4, rows[0].Count];
+        for (int b = 0; b < 4; b++)
+            for (int i = 0; i < rows[b].Count; i++)
+                counts[b, i] = rows[b][i];
+        return PositionWeightMatrix.FromCounts(counts, background, background);
     }
 
     /// <summary>Build a Variant record from VCF fields.</summary>
