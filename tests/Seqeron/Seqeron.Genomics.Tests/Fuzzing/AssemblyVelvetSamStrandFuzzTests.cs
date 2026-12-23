@@ -75,10 +75,10 @@ public class AssemblyVelvetSamStrandFuzzTests
             }
 
             var libs = new[] { new PebbleLibrary(Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1)).ToList(), 120, 12) };
-            var a = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 15, null, cleanGraph: true, strandSpecific: true);
-            var b = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 15, null, cleanGraph: true, strandSpecific: true);
+            var a = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 15, null, strandSpecific: true);
+            var b = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 15, null, strandSpecific: true);
             Assert.That(b, Is.EqualTo(a));
-            Assert.That(a.All(c => c.All(x => x is 'A' or 'C' or 'G' or 'T' or 'N')), Is.True);
+            Assert.That(a.All(c => c.All(x => char.ToUpperInvariant(x) is 'A' or 'C' or 'G' or 'T' or 'N')), Is.True); // -coverage_mask 1: lower case allowed
         }
     }
 
@@ -91,8 +91,8 @@ public class AssemblyVelvetSamStrandFuzzTests
             string genome = Genome(rng, 300);
             var reads = Enumerable.Range(0, 70).Select(i => genome.Substring(rng.Next(0, 260), 40)).ToList();
             var report = new VelvetRunReport { ExportFiles = true };
-            var withFiles = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, cleanGraph: true, report: report);
-            var without = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, cleanGraph: true);
+            var withFiles = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, report: report);
+            var without = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null);
             Assert.That(withFiles, Is.EqualTo(without));
             var stats = report.StatsText!.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             Assert.That(stats[0], Does.StartWith("ID\tlgth\tout\tin\tlong_cov"));

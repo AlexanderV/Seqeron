@@ -39,13 +39,12 @@ public class VelvetRemainderToolsTests
     public void ResolveRepeatsWithLongReads_NodeGraph_DelegatesToCore_WithExpCovAuto()
     {
         var (shorts, longs) = Reads(5);
-        var tool = AlignmentTools.ResolveRepeatsWithLongReads(longs, 21, null, shorts, cleanGraph: true, velvetNodeGraph: true, autoCoverageCutoff: true);
-        var core = SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, 21, null, cleanGraph: true, velvetGraph: true, autoCoverageCutoff: true);
+        var tool = AlignmentTools.ResolveRepeatsWithLongReads(longs, 21, null, shorts, cleanGraph: true, autoCoverageCutoff: true);
+        var core = SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, 21, null, cleanGraph: true, autoCoverageCutoff: true);
         Assert.That(tool.Contigs, Is.EqualTo(core));
         Assert.That(tool.ContigCount, Is.GreaterThan(0));
         // R21a: the node graph is the default, -exp_cov auto needs no flag; the retired string model throws
         Assert.DoesNotThrow(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 21, null, shorts));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 21, 5.0, shorts, velvetNodeGraph: false));
     }
 
     [Test]
