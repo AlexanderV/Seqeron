@@ -152,3 +152,17 @@ public sealed record LinkedConstructResult(string Sequence, IReadOnlyList<SpanDt
 public sealed record JunctionKmerDto(int Start, int Length, string Peptide);
 public sealed record JunctionKmersResult(IReadOnlyList<JunctionKmerDto> Kmers);
 public sealed record SignalConstructResult(string Protein, int SignalPeptideLength, int PayloadStart, int PayloadEnd, int? MitdStart, int? MitdEnd);
+
+// MRNA-UTR-001 result wrappers (research-grade, alpha, not for clinical or diagnostic use)
+public sealed record UtrSegmentDto(string Name, int Start, int End, string Reference, int Identities, int AlignedLength);
+public sealed record UtrElementDto(string Id, string Part, string Sequence, string Source, IReadOnlyList<UtrSegmentDto> Segments);
+public sealed record UtrLibraryResult(IReadOnlyList<UtrElementDto> Elements);
+public sealed record KozakContextDto(int AugIndex, string Context, string? MinusThree, string? PlusFour, string Strength, int ConsensusMatches, int NodererMotifMatches);
+public sealed record UpstreamAugDto(int Start, int Frame, int? StopEnd, string Kind, KozakContextDto Context);
+public sealed record FivePrimeStructureDto(double MfeUtr, string DotBracketUtr, double MfeWithCdsHead, string DotBracketWithCdsHead, int CdsHeadLength, string Risk);
+public sealed record FivePrimeUtrResult(string Utr, KozakContextDto Kozak, IReadOnlyList<UpstreamAugDto> UpstreamAugs, FivePrimeStructureDto Structure);
+public sealed record MiRnaInput(string Name, string Sequence);
+public sealed record MiRnaSiteDto(int Start, int End, string Type, string TargetSequence, int SeedMatchLength, double Score, double? ContextScore);
+public sealed record MiRnaSiteScreenDto(string MiRnaName, IReadOnlyList<MiRnaSiteDto> Sites);
+public sealed record MiRnaScreenResult(IReadOnlyList<MiRnaSiteScreenDto> Screens);
+public sealed record TargetSiteDesignResult(string Sequence, int Copies, int Length);
