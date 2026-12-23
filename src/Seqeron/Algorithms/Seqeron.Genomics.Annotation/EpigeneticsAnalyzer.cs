@@ -1586,7 +1586,8 @@ public static partial class EpigeneticsAnalyzer
     {
         /// <summary>
         /// Replace the missing β by the CpG's reference mean (the "gold standard" of the Horvath 2013 clock,
-        /// or the caller-supplied <c>referenceMeans</c>) — the NA procedure of Horvath's reference script
+        /// the Sesame 450K medians <see cref="Sesame450kClockMedians"/> of the skin &amp; blood / PhenoAge clocks as
+        /// in biolearn, or the caller-supplied <c>referenceMeans</c>) — the NA procedure of Horvath's reference script
         /// (<c>StepwiseAnalysis.R</c>: <c>datMethUsed[i, NA] = probeAnnotation21kdatMethUsed$goldstandard2</c>).
         /// Throws <see cref="ArgumentException"/> if a missing CpG has no reference mean.
         /// </summary>
@@ -1632,6 +1633,11 @@ public static partial class EpigeneticsAnalyzer
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="missingHandling">Treatment of missing clock CpGs (default: gold-standard imputation).</param>
+    /// <param name="referenceMeans">
+    /// Reference mean β per CpG for <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>; default (null) is the
+    /// clock's own <see cref="HorvathMultiTissueGoldStandard"/>. Pass <see cref="Sesame450kClockMedians"/> to impute
+    /// the way biolearn does.
+    /// </param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath multi-tissue clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -1639,14 +1645,15 @@ public static partial class EpigeneticsAnalyzer
     /// </exception>
     public static double CalculateEpigeneticAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
-        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans)
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
+        IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathMultiTissueCoefficientsTable,
             HorvathMultiTissueIntercept,
             missingHandling,
-            HorvathMultiTissueGoldStandardTable);
+            referenceMeans ?? HorvathMultiTissueGoldStandardTable);
     }
 
     /// <summary>
@@ -1803,21 +1810,25 @@ public static partial class EpigeneticsAnalyzer
     /// &amp; blood clock uses the SAME inverse calibration F⁻¹ as the 2013 multi-tissue clock
     /// (<see cref="HorvathAntiTransform"/>, adult.age = 20). CpGs that are not in the clock are ignored.
     /// <para>
-    /// <b>Missing CpGs.</b> The paper publishes no reference means for this clock, so the default is
-    /// <see cref="ClockMissingCpGHandling.Throw"/> (as biolearn does). Pass
-    /// <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/> with <paramref name="referenceMeans"/>
-    /// (e.g. cohort means) to impute, or <see cref="ClockMissingCpGHandling.Skip"/> for a partial sum.
+    /// <b>Missing CpGs.</b> The paper publishes no reference means for this clock, but the reference tool does:
+    /// biolearn imputes every clock with the Sesame 450K per-probe medians (<see cref="Sesame450kClockMedians"/>,
+    /// covering all 391 CpGs), so that is the default (<see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/>
+    /// with <paramref name="referenceMeans"/> = null). Pass <paramref name="referenceMeans"/> (e.g. cohort means)
+    /// to use another reference, <see cref="ClockMissingCpGHandling.Throw"/> to reject incomplete profiles, or
+    /// <see cref="ClockMissingCpGHandling.Skip"/> for a partial sum. For a cohort matrix see
+    /// <see cref="HybridImputeClockMatrix"/>. A sample dominated by imputed CpGs is dominated by the reference
+    /// profile — check coverage before trusting the age.
     /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
-    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
-    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath skin &amp; blood clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculateSkinBloodAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
-        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
         IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculateEpigeneticAge(
@@ -1825,7 +1836,7 @@ public static partial class EpigeneticsAnalyzer
             HorvathSkinBloodCoefficientsTable,
             HorvathSkinBloodIntercept,
             missingHandling,
-            referenceMeans);
+            referenceMeans ?? Sesame450kClockMediansTable.Value);
     }
 
     /// <summary>
@@ -1839,21 +1850,22 @@ public static partial class EpigeneticsAnalyzer
     /// transform — the linear predictor is already in years (Levine et al. 2018, Methods). CpGs that are
     /// not in the clock are ignored.
     /// <para>
-    /// <b>Missing CpGs.</b> The paper publishes no reference means, so the default is
-    /// <see cref="ClockMissingCpGHandling.Throw"/>; see <see cref="CalculateSkinBloodAge"/> for the options.
+    /// <b>Missing CpGs.</b> The paper publishes no reference means; the default is the reference tool's
+    /// (biolearn): <see cref="ClockMissingCpGHandling.ImputeReferenceMeans"/> with the Sesame 450K medians
+    /// (<see cref="Sesame450kClockMedians"/>, covering all 513 CpGs); see <see cref="CalculateSkinBloodAge"/> for the options.
     /// This is the <i>DNA-methylation</i> estimator; the blood-chemistry Phenotypic Age it was trained to
     /// predict is <see cref="CalculatePhenotypicAge"/>.
     /// </para>
     /// </remarks>
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
-    /// <param name="missingHandling">Treatment of missing clock CpGs (default: throw).</param>
-    /// <param name="referenceMeans">Reference mean β per CpG for imputation (optional).</param>
+    /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
+    /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
     /// <returns>Estimated DNAm PhenoAge in years from the built-in Levine PhenoAge clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculatePhenoAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
-        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Throw,
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
         IReadOnlyDictionary<string, double>? referenceMeans = null)
     {
         return CalculatePhenoAge(
@@ -1861,7 +1873,7 @@ public static partial class EpigeneticsAnalyzer
             PhenoAgeCoefficientsTable,
             PhenoAgeIntercept,
             missingHandling,
-            referenceMeans);
+            referenceMeans ?? Sesame450kClockMediansTable.Value);
     }
 
     /// <summary>
