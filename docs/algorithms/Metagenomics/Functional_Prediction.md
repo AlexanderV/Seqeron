@@ -61,14 +61,14 @@ Given a background universe of N genes containing M members of a pathway, and a 
 | maxEValue | double | 10 | E-value threshold (alignment mode) | > 0 |
 | queryGenes | `IEnumerable<string>` | required | gene set of interest | non-null |
 | pathwayDatabase | `IReadOnlyDictionary<string, IReadOnlyCollection<string>>` | required | pathway id → member genes | non-null |
-| backgroundGenes | `IEnumerable<string>?` | null | background universe; null/empty ⇒ union of all pathway members | — |
+| backgroundGenes | `IEnumerable<string>?` | null | background universe; null/empty ⇒ union of all pathway members; query genes outside it are discarded | — |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `FunctionalAnnotation` | record struct | Best-hit annotation per matched gene: Function, Pathway, KoNumber, CogCategory, EValue, BitScore |
-| `PathwayEnrichment` | record struct | Per-pathway Overlap, PathwaySize, QuerySize, BackgroundSize, PValue (right-tail) |
+| `PathwayEnrichment` | record struct | Per-pathway Overlap, PathwaySize, QuerySize, BackgroundSize, PValue (right-tail), AdjustedPValue (BH; see [Pathway_Enrichment_ORA](./Pathway_Enrichment_ORA.md)) |
 
 ### 3.3 Preconditions and Validation
 
@@ -98,7 +98,7 @@ lowest E-value, then highest score, then database order. These are the statistic
 
 #### High-Level Steps
 
-1. Build the query set and the background universe (explicit, else union of all pathway members; the query is always added).
+1. Build the query set and the background universe (explicit, else union of all pathway members; query genes outside it are discarded).
 2. For each pathway, intersect its members with the background to get M, and count the overlap x with the query (n = query size, N = background size).
 3. Compute P(X ≥ x) in log-space (log-Gamma); sort pathways ascending by p-value.
 
@@ -112,7 +112,7 @@ lowest E-value, then highest score, then database order. These are the statistic
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `PredictFunctions` | O(g × d × L) | O(1) per hit | g genes × d database signatures × substring scan cost L; matches Registry O(n×g) [META-FUNC-001] |
-| `FindPathwayEnrichment` | O(P·M̄ + Σ_p x_p) | O(N) | P pathways; hypergeometric tail sums up to x_p terms; log-Gamma O(1) per term |
+| `FindPathwayEnrichment` | O(P·M̄ + Σ_p x_p) | O(N) | P pathways; hypergeometric tail by `StatisticsHelper.HypergeometricUpperTail` |
 
 ## 5. Implementation Notes
 

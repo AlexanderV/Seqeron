@@ -32,20 +32,20 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// FindPathwayEnrichment implements hypergeometric over-representation analysis:
 /// for each caller-supplied pathway it counts the pathway members within the
 /// background universe (M), the distinct query genes (n), the background size (N,
-/// with the query unioned into it), and the query∩pathway overlap (x), then
+/// query and pathway genes outside it being discarded), and the overlap (x), then
 /// returns the right-tail probability
 ///   P(X ≥ x) = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M, n−i) / C(N, n)
-/// computed in log-space via the Lanczos ln Γ, clamped to [0, 1]. Pathways are
+/// computed by StatisticsHelper.HypergeometricUpperTail. Pathways are
 /// returned ascending by p-value (most significant first).
 ///   — docs/algorithms/Metagenomics/Pathway_Enrichment_ORA.md §2.2, §4;
 ///     src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs
-///     (FindPathwayEnrichment lines 1025–1068, HypergeometricUpperTail 1081–1099).
+///     (FindPathwayEnrichment, HypergeometricUpperTail).
 ///
 /// Documented invariants this fixture pins (Pathway_Enrichment_ORA.md §2.4):
 ///   • INV-01: 0 ≤ p-value ≤ 1 (it is a probability; clamped).
 ///   • INV-02: x = 0 ⇒ p-value = 1 (empty upper sum: 1 − 0 = 1). — §6.1.
-///   • INV-03: N, M, or n ≤ 0 ⇒ p-value = 1 (no success drawable from a
-///     degenerate population). — §6.1 (Degenerate N/M/n ≤ 0).
+///   • INV-03: M = 0 or n = 0 ⇒ P(X ≥ x) = 0 for x ≥ 1 (X = 0 surely);
+///     impossible counts throw. — §6.1.
 ///   • INV-04: P(X ≥ x) invariant under swapping M ↔ n (hypergeometric symmetry).
 ///   • INV-05: pathways returned ascending by p-value.
 ///
@@ -55,7 +55,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       – empty pathway database → empty result list, no crash. — §6.1.
 ///       – empty query set → every pathway has overlap x = 0 ⇒ p = 1.0 (INV-02).
 ///       – empty/null background → background defaults to the union of all pathway
-///         members (then the query is unioned in). — §3.3, §5.2, source 1035–1045.
+///         members. — §3.3, §5.2, source 1035–1045.
 ///   • NO PATHWAY GENES (BE): a query whose genes are members of NO pathway ⇒
 ///     overlap x = 0 for every pathway ⇒ p = 1.0. Over-representation is NEVER
 ///     fabricated when nothing is shared. — INV-02, §6.1.
@@ -265,21 +265,20 @@ public class MetagenomicsPathwayFuzzTests
     }
 
     // ───────────────────────────────────────────────────────────────────────
-    // BE: degenerate population N, M, or n ≤ 0 (including the -1 boundary) ⇒
-    // p-value = 1.0 — no success drawable from a degenerate population (INV-03).
-    // Also exercises the int.MaxValue boundary on x (overlap larger than any
-    // feasible population) which yields an empty feasible sum ⇒ clamps to ≤ 1.
+    // BE: empty population successes or draws ⇒ X = 0 surely ⇒ P(X ≥ x≥1) = 0
+    // (SciPy hypergeom.sf, R phyper); impossible (negative / oversized) counts are
+    // rejected. Also exercises the int.MaxValue boundary on x.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
     public void HypergeometricUpperTail_DegenerateOrBoundaryArguments_StayInUnitInterval()
     {
-        // INV-03 degenerate cases — all p = 1.0.
-        MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: 0, bigM: 5, n: 3).Should().Be(1.0, "N = 0 (INV-03)");
-        MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: 10, bigM: 0, n: 3).Should().Be(1.0, "M = 0 (INV-03)");
-        MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: 10, bigM: 5, n: 0).Should().Be(1.0, "n = 0 (INV-03)");
+        MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: 0, bigM: 0, n: 0).Should().Be(0.0, "N = 0");
+        MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: 10, bigM: 0, n: 3).Should().Be(0.0, "M = 0");
+        MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: 10, bigM: 5, n: 0).Should().Be(0.0, "n = 0");
 
-        // -1 boundary (BE) — negative population/sample is degenerate ⇒ 1.0.
-        MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: -1, bigM: 5, n: 3).Should().Be(1.0, "N = -1 (BE)");
+        // -1 boundary (BE): a negative population is impossible; x = -1 is a certain event.
+        Action negative = () => MetagenomicsAnalyzer.HypergeometricUpperTail(x: 1, bigN: -1, bigM: 5, n: 3);
+        negative.Should().Throw<ArgumentOutOfRangeException>("N = -1 (BE)");
         MetagenomicsAnalyzer.HypergeometricUpperTail(x: -1, bigN: 10, bigM: 5, n: 3).Should().Be(1.0, "x = -1 ⇒ x ≤ 0 (BE)");
 
         // int.MaxValue overlap (BE): infeasible (x > min(n,M)) ⇒ empty sum ⇒ p = 0,

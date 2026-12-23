@@ -57,8 +57,8 @@
 
 1. **x = 0 (no overlap):** the sum Σ_{i=0}^{x−1} is empty, so P = 1 − 0 = 1. No over-representation
    is possible, so the largest p-value (1.0) is correct.
-2. **Empty / degenerate population (N = 0, M = 0, or n = 0):** no successes can be drawn; the
-   probability of "at least one" success is 0, hence P(X ≥ x) = 1 for any x.
+2. **No successes or no draws (M = 0 or n = 0):** X = 0 surely, hence P(X ≥ x) = 0 for x ≥ 1 and 1 for
+   x ≤ 0 (corrected 2026-12-23; `scipy.stats.hypergeom.sf(0, 10, 0, 3)` = 0.0).
 3. **Sampling-without-replacement constraint:** terms with i > M or (n − i) > (N − M) are infeasible
    (C(·,·) = 0) and contribute 0 to the cumulative sum.
 
@@ -137,6 +137,18 @@ Derivation of 5/6: P(X = 0) = C(2,0)·C(2,2)/C(4,2) = 1/6 ⇒ P(X ≥ 1) = 1 −
 
 ---
 
+## Reference tools for the gene-universe and correction conventions (opened 2026-12-23)
+
+- enrichit 0.2.8 (CRAN tarball; the engine behind clusterProfiler `enricher`): `ora_gson.R` intersects a supplied
+  universe with the annotated genes unless `enrichment_force_universe`; `enrichit.cpp` counts only query genes in
+  the universe; only sets with `Count > 0` enter `p.adjust(method="BH")`; `minGSSize`=10, `maxGSSize`=500.
+- GOATOOLS 1.6.11 `go_enrichment.py` (`study_in_pop = pop & study`), GSEApy 1.3.2 `stats.py`
+  (`query.intersection(background)`), GO-TermFinder 0.86 `TermFinder.pm` (genes outside a supplied population
+  are discarded).
+- Cross-check: `tools/review/oracles/B17/pathway_enrichment_oracle.py` (600 random cases, 3510 rows vs SciPy,
+  2568 vs enrichit, 665 vs GSEApy, 0 mismatches).
+
 ## Change History
 
+- **2026-12-23**: Query genes outside the background are discarded; BH adjustment; degenerate-tail claim corrected.
 - **2026-06-13**: Initial documentation.

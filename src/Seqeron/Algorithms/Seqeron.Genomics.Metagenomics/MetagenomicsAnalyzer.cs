@@ -156,17 +156,41 @@ public static partial class MetagenomicsAnalyzer
 
     /// <summary>
     /// Result of a pathway over-representation (enrichment) test.
-    /// <paramref name="PValue"/> is the right-tail hypergeometric probability
-    /// P(X ≥ Overlap): the chance of seeing at least this many query genes in the
-    /// pathway by random sampling from the background.
     /// </summary>
+    /// <param name="Pathway">Pathway id.</param>
+    /// <param name="Overlap">Query genes (within the background) that belong to the pathway, x.</param>
+    /// <param name="PathwaySize">Pathway members within the background, M.</param>
+    /// <param name="QuerySize">Distinct query genes within the background, n.</param>
+    /// <param name="BackgroundSize">Genes in the background, N.</param>
+    /// <param name="PValue">Right-tail hypergeometric probability P(X ≥ Overlap).</param>
+    /// <param name="AdjustedPValue">Benjamini-Hochberg adjusted <paramref name="PValue"/>; 1 for a pathway that was not
+    /// tested (no query gene, unless <see cref="PathwayEnrichmentOptions.CorrectOverAllPathways"/>).</param>
     public readonly record struct PathwayEnrichment(
         string Pathway,
         int Overlap,
         int PathwaySize,
         int QuerySize,
         int BackgroundSize,
-        double PValue);
+        double PValue,
+        double AdjustedPValue = 1.0);
+
+    /// <summary>
+    /// Optional conventions of <see cref="FindPathwayEnrichment(IEnumerable{string}, IReadOnlyDictionary{string, IReadOnlyCollection{string}}, IEnumerable{string}?, PathwayEnrichmentOptions?)"/>.
+    /// </summary>
+    /// <param name="MinPathwaySize">Pathways with fewer members in the background are not reported (clusterProfiler
+    /// <c>minGSSize</c>, default there 10; here 0, so that every pathway of the database is reported).</param>
+    /// <param name="MaxPathwaySize">Pathways with more members in the background are not reported (clusterProfiler
+    /// <c>maxGSSize</c>, default there 500; here unlimited).</param>
+    /// <param name="RestrictBackgroundToAnnotated">Intersect a supplied background with the union of all pathway members,
+    /// as clusterProfiler <c>enricher</c> does unless <c>enrichment_force_universe</c> is set. Off by default: the supplied
+    /// background is used as given (GO::TermFinder, GOATOOLS, GSEApy).</param>
+    /// <param name="CorrectOverAllPathways">Benjamini-Hochberg over every reported pathway, including those without a query
+    /// gene (GOATOOLS). Off by default: only pathways sharing a gene with the query are hypotheses (clusterProfiler).</param>
+    public sealed record PathwayEnrichmentOptions(
+        int MinPathwaySize = 0,
+        int MaxPathwaySize = int.MaxValue,
+        bool RestrictBackgroundToAnnotated = false,
+        bool CorrectOverAllPathways = false);
 
     /// <summary>
     /// K-mer database entry for taxonomic classification.
@@ -1424,42 +1448,49 @@ public static partial class MetagenomicsAnalyzer
            * Math.Exp(-BlastStatistics.Blosum62Ungapped.Lambda * rawScore);
 
     /// <summary>
-    /// Pathway over-representation (enrichment) analysis using the hypergeometric test.
-    /// For each pathway, computes the right-tail probability of observing at least as many
-    /// query genes in the pathway as were observed, by random sampling from the background:
-    /// P(X ≥ x) = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M, n−i) / C(N, n), where N = background size,
-    /// M = pathway size, n = query size, x = overlap. Source: PNNL Proteomics Data Analysis
-    /// §8.2 Over-Representation Analysis.
+    /// Pathway over-representation analysis (ORA): the one-sided hypergeometric (Fisher exact) test of every pathway,
+    /// with Benjamini-Hochberg adjusted p-values. For each pathway P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n),
+    /// where N = background size, M = pathway members in the background, n = query genes in the background, x = overlap
+    /// (Boyle et al. 2004, Bioinformatics 20:3710).
     /// </summary>
+    /// <remarks>
+    /// Query genes and pathway members outside the background are discarded, as in GO::TermFinder, clusterProfiler
+    /// <c>enricher</c>, GOATOOLS and GSEApy. Gene ids are compared ordinally (case-sensitive).
+    /// </remarks>
     /// <param name="queryGenes">The gene set of interest (e.g. predicted/differential genes).</param>
     /// <param name="pathwayDatabase">Maps pathway id → its member genes.</param>
     /// <param name="backgroundGenes">
-    /// The background gene universe. If null or empty, the union of all pathway members is
-    /// used as the background.
+    /// The background gene universe. If null or empty, the union of all pathway members (the annotated genes) is used.
     /// </param>
-    /// <returns>One <see cref="PathwayEnrichment"/> per pathway, ascending by p-value.</returns>
+    /// <param name="options">Size limits, background restriction and correction family; null for the defaults.</param>
+    /// <returns>One <see cref="PathwayEnrichment"/> per pathway within the size limits, ascending by p-value
+    /// (ties in database order).</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="queryGenes"/> or <paramref name="pathwayDatabase"/> is null.</exception>
     public static IReadOnlyList<PathwayEnrichment> FindPathwayEnrichment(
         IEnumerable<string> queryGenes,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> pathwayDatabase,
-        IEnumerable<string>? backgroundGenes = null)
+        IEnumerable<string>? backgroundGenes = null,
+        PathwayEnrichmentOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(queryGenes);
         ArgumentNullException.ThrowIfNull(pathwayDatabase);
-
-        var query = new HashSet<string>(queryGenes, StringComparer.Ordinal);
+        options ??= new PathwayEnrichmentOptions();
 
         var background = backgroundGenes is not null
             ? new HashSet<string>(backgroundGenes, StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
-        if (background.Count == 0)
+        bool supplied = background.Count > 0;
+        if (!supplied || options.RestrictBackgroundToAnnotated)
         {
-            foreach (var members in pathwayDatabase.Values)
-                foreach (var gene in members)
-                    background.Add(gene);
+            var annotated = new HashSet<string>(pathwayDatabase.Values.SelectMany(m => m), StringComparer.Ordinal);
+            if (supplied)
+                background.IntersectWith(annotated);
+            else
+                background = annotated;
         }
-        // The query is part of the universe being sampled from.
-        background.UnionWith(query);
+
+        var query = new HashSet<string>(queryGenes, StringComparer.Ordinal);
+        query.IntersectWith(background);
 
         int n = query.Count;            // sample size (interesting genes)
         int bigN = background.Count;    // population size (background)
@@ -1467,40 +1498,40 @@ public static partial class MetagenomicsAnalyzer
         var results = new List<PathwayEnrichment>(pathwayDatabase.Count);
         foreach (var (pathwayId, rawMembers) in pathwayDatabase)
         {
-            // Count pathway members and overlap relative to the background universe.
             var members = new HashSet<string>(rawMembers, StringComparer.Ordinal);
             members.IntersectWith(background);
 
             int bigM = members.Count;   // successes in population (pathway size)
-            int x = 0;                  // observed successes in sample (overlap)
-            foreach (var gene in query)
-                if (members.Contains(gene)) x++;
+            if (bigM < options.MinPathwaySize || bigM > options.MaxPathwaySize)
+                continue;
+            int x = query.Count(members.Contains);   // observed successes in sample (overlap)
 
-            double pValue = HypergeometricUpperTail(x, bigN, bigM, n);
-            results.Add(new PathwayEnrichment(pathwayId, x, bigM, n, bigN, pValue));
+            results.Add(new PathwayEnrichment(pathwayId, x, bigM, n, bigN, HypergeometricUpperTail(x, bigN, bigM, n)));
         }
 
-        results.Sort((a, b) => a.PValue.CompareTo(b.PValue));
-        return results;
+        var tested = Enumerable.Range(0, results.Count)
+            .Where(i => options.CorrectOverAllPathways || results[i].Overlap > 0)
+            .ToList();
+        var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tested.Select(i => results[i].PValue).ToList());
+        for (int k = 0; k < tested.Count; k++)
+            results[tested[k]] = results[tested[k]] with { AdjustedPValue = adjusted[k] };
+
+        return results.OrderBy(r => r.PValue).ToList();
     }
 
     /// <summary>
-    /// Right-tail hypergeometric probability P(X ≥ x) for drawing <paramref name="n"/> items
+    /// Right-tail hypergeometric probability P(X ≥ x) for drawing <paramref name="n"/> items without replacement
     /// from a population of <paramref name="bigN"/> containing <paramref name="bigM"/> successes:
-    /// P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n). Degenerate inputs
-    /// (x, M, n or N ≤ 0) give 1; the value is computed by
-    /// <see cref="StatisticsHelper.HypergeometricUpperTail"/>.
-    /// Source: PNNL ORA §8.2; Boyle et al. (2004), Bioinformatics 20(18):3710-3715.
+    /// P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n). Equals
+    /// <c>scipy.stats.hypergeom.sf(x−1, M=bigN, n=bigM, N=n)</c> (note that SciPy's <c>M</c> is the population size) and R
+    /// <c>phyper(x−1, bigM, bigN−bigM, n, lower.tail=FALSE)</c>. P is 1 when x is not above the smallest possible count
+    /// (in particular x ≤ 0) and 0 when x exceeds min(n, M) (in particular x ≥ 1 with M = 0 or n = 0).
+    /// Delegates to <see cref="StatisticsHelper.HypergeometricUpperTail"/>.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bigM"/> or <paramref name="n"/> exceeds <paramref name="bigN"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative, or <paramref name="bigM"/> or
+    /// <paramref name="n"/> exceeds <paramref name="bigN"/>.</exception>
     public static double HypergeometricUpperTail(int x, int bigN, int bigM, int n)
-    {
-        // Degenerate / empty-sum cases: no over-representation possible ⇒ p = 1.
-        if (x <= 0 || bigM <= 0 || n <= 0 || bigN <= 0)
-            return 1.0;
-
-        return StatisticsHelper.HypergeometricUpperTail(x, bigN, bigM, n);
-    }
+        => StatisticsHelper.HypergeometricUpperTail(x, bigN, bigM, n);
 
     /// <summary>
     /// Calculates functional diversity metrics.

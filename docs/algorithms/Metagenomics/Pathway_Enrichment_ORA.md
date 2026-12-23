@@ -6,7 +6,7 @@
 | Test Unit ID | META-PATHWAY-001 |
 | Related Projects | Seqeron.Genomics.Metagenomics |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -52,7 +52,7 @@ is more accurate for finite gene universes [1].
 |----|-----------|---------------|
 | INV-01 | 0 ≤ p-value ≤ 1 | It is a probability; result is clamped to [0, 1] [1] |
 | INV-02 | x = 0 ⇒ p-value = 1 | Empty upper sum: 1 − 0 = 1 [2] |
-| INV-03 | N, M, or n ≤ 0 ⇒ p-value = 1 | No success can be drawn from a degenerate population |
+| INV-03 | M = 0 or n = 0 ⇒ P(X ≥ x) = 0 for x ≥ 1 | X = 0 surely (SciPy `hypergeom.sf`, R `phyper`) |
 | INV-04 | P(X ≥ x) is invariant under swapping M ↔ n | Symmetry of the hypergeometric distribution |
 | INV-05 | Pathways returned ascending by p-value | Significance ranking [1] |
 
@@ -70,9 +70,10 @@ is more accurate for finite gene universes [1].
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| queryGenes | IEnumerable&lt;string&gt; | required | Genes of interest | de-duplicated by ordinal equality |
+| queryGenes | IEnumerable&lt;string&gt; | required | Genes of interest | de-duplicated (ordinal); genes outside the background are discarded |
 | pathwayDatabase | IReadOnlyDictionary&lt;string, IReadOnlyCollection&lt;string&gt;&gt; | required | Pathway id → member genes (caller-supplied) | each value de-duplicated |
 | backgroundGenes | IEnumerable&lt;string&gt;? | null | Background universe | if null/empty → union of pathway members |
+| options | PathwayEnrichmentOptions? | null | MinPathwaySize (0), MaxPathwaySize (unlimited), RestrictBackgroundToAnnotated (false), CorrectOverAllPathways (false) | see §5.2 |
 | x, bigN, bigM, n | int | required (HypergeometricUpperTail) | overlap, N, M, n | integers |
 
 ### 3.2 Output / Return Value
@@ -82,40 +83,39 @@ is more accurate for finite gene universes [1].
 | Pathway | string | Pathway id |
 | Overlap | int | Query genes in the pathway (x) |
 | PathwaySize | int | Pathway members within the background (M) |
-| QuerySize | int | Distinct query genes (n) |
+| QuerySize | int | Distinct query genes within the background (n) |
 | BackgroundSize | int | Background universe size (N) |
 | PValue | double | Right-tail hypergeometric P(X ≥ Overlap) |
+| AdjustedPValue | double | Benjamini-Hochberg adjusted p-value; 1 for an untested (zero-overlap) pathway |
 
 ### 3.3 Preconditions and Validation
 
 `queryGenes` and `pathwayDatabase` null → `ArgumentNullException`. Empty pathway database → empty list.
-Gene matching is ordinal, case-sensitive. The query is unioned into the background so the query is part
-of the sampled universe. `HypergeometricUpperTail` returns 1.0 for degenerate inputs (x ≤ 0 or any of
-N, M, n ≤ 0).
+Gene matching is ordinal, case-sensitive. Query and pathway genes outside the background are discarded.
+`HypergeometricUpperTail` returns 1 when x is not above the smallest possible count (so for x ≤ 0), 0 when
+x > min(n, M), and throws `ArgumentOutOfRangeException` for negative counts or M, n > N.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Build the distinct query set and the background set (defaulting to the union of pathway members when
-   none supplied); union the query into the background.
+1. Build the background set (defaulting to the union of pathway members when none supplied) and the
+   distinct query genes within it.
 2. For each pathway: intersect its members with the background (M), count overlap with the query (x).
-3. Compute P(X ≥ x) via `HypergeometricUpperTail` using log-Gamma binomial coefficients.
-4. Sort pathways ascending by p-value.
+3. Compute P(X ≥ x) via `HypergeometricUpperTail`.
+4. Adjust the p-values of the pathways with x > 0 by Benjamini-Hochberg; sort ascending by p-value.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-Binomial coefficients are evaluated in log-space via the Lanczos approximation of ln Γ to avoid
-overflow for large N. `LogChoose(n,k) = ln Γ(n+1) − ln Γ(k+1) − ln Γ(n−k+1)`, returning −∞ (term = 0)
-when k ∉ [0, n], which correctly zeroes infeasible partial tables (sampling-without-replacement
-constraint).
+The tail is computed by the canonical `StatisticsHelper.HypergeometricUpperTail` (Loader saddle-point pmf
+for one term, neighbour ratios for the rest); the adjustment by `StatisticsHelper.BenjaminiHochbergAdjust`.
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | FindPathwayEnrichment | O(P · (M̄ + x̄)) + O(P log P) sort | O(N) | P pathways; M̄ avg members; x̄ avg query size |
-| HypergeometricUpperTail | O(x) | O(1) | x summation terms, each O(1) log-Gamma |
+| HypergeometricUpperTail | O(min(n, M) − x) at most | O(1) | terms follow by ratio from the first |
 
 ## 5. Implementation Notes
 
@@ -123,14 +123,19 @@ constraint).
 
 **Implementation location:** [MetagenomicsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs)
 
-- `MetagenomicsAnalyzer.FindPathwayEnrichment(queryGenes, pathwayDatabase, backgroundGenes?)`: per-pathway ORA, sorted by p-value.
+- `MetagenomicsAnalyzer.FindPathwayEnrichment(queryGenes, pathwayDatabase, backgroundGenes?, options?)`: per-pathway ORA, BH-adjusted, sorted by p-value.
 - `MetagenomicsAnalyzer.HypergeometricUpperTail(x, bigN, bigM, n)`: core right-tail probability P(X ≥ x).
 
 ### 5.2 Current Behavior
 
-The query set is always unioned into the background, and pathway members are intersected with the
-background before counting, so M and overlap are measured relative to the actual sampled universe.
-Computation is in log-space; the final p is clamped to [0, 1]. This is not a substring/pattern-search
+Query and pathway genes are intersected with the background, so n, M and the overlap are measured in the
+sampled universe [3][4][5]. A supplied background is used as given (GO::TermFinder, GOATOOLS, GSEApy);
+`RestrictBackgroundToAnnotated` reproduces the clusterProfiler default `intersect(annotated, universe)` [3].
+Benjamini-Hochberg runs over the pathways that share a gene with the query (clusterProfiler [3]);
+`CorrectOverAllPathways` includes all reported pathways (GOATOOLS [4]). Size limits act on M before the
+correction; clusterProfiler's defaults are 10 and 500, here there are none unless given.
+With the matching options the rows equal enrichit 0.2.8 `ora_gson`
+(`tools/review/oracles/B17/pathway_enrichment_oracle.py`). This is not a substring/pattern-search
 task, so the repository suffix tree is **not applicable** (operations are set membership and arithmetic).
 
 ### 5.3 Conformance to Theory / Spec
@@ -140,6 +145,8 @@ task, so the repository suffix tree is **not applicable** (operations are set me
 - The right-tail hypergeometric p-value `P(X ≥ x) = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M,n−i)/C(N,n)` [1][2].
 - Sampling without replacement (hypergeometric, not binomial) [1].
 - Per-pathway p-values ranked ascending [1].
+- Discarding of query genes outside the background [3][4][5].
+- Benjamini-Hochberg adjustment [3][6].
 
 **Intentionally simplified:**
 
@@ -148,8 +155,8 @@ task, so the repository suffix tree is **not applicable** (operations are set me
 
 **Not implemented:**
 
-- Multiple-testing correction (FDR/Benjamini-Hochberg); **users should rely on:** applying their own
-  correction over the returned p-values.
+- Storey q-values, Bonferroni and other adjustment methods, gene-length bias correction (GOseq);
+  **users should rely on:** applying their own procedure over the returned p-values.
 - Built-in KEGG/MetaCyc pathway definitions; **users should rely on:** supplying pathway membership.
 
 ### 5.4 Deviations and Assumptions
@@ -165,14 +172,15 @@ task, so the repository suffix tree is **not applicable** (operations are set me
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Overlap x = 0 | p-value = 1.0 | Empty upper sum (INV-02) [2] |
-| Degenerate N/M/n ≤ 0 | p-value = 1.0 | No success drawable (INV-03) |
+| M = 0 or n = 0, x ≥ 1 (direct call) | p-value = 0 | X = 0 surely (INV-03) |
+| No query gene in the background | every p-value = 1 | x = 0 |
 | Empty pathway database | empty result list | Nothing to test |
 | Null query or database | ArgumentNullException | Contract |
 | Duplicate query genes | counted once | Set semantics |
 
 ### 6.2 Limitations
 
-No multiple-testing correction; no built-in pathway databases; assumes gene exchangeability (no
+No built-in pathway databases; BH is the only adjustment; assumes gene exchangeability (no
 length/abundance weighting). Not a search algorithm — suffix tree not applicable.
 
 ## 7. Examples and Related Material
@@ -215,3 +223,8 @@ var results = MetagenomicsAnalyzer.FindPathwayEnrichment(query, pathways, backgr
    https://pmc.ncbi.nlm.nih.gov/articles/PMC3037731/ (DOI: 10.1093/bioinformatics/bth456)
 2. PNNL Computational Mass Spectrometry. Proteomics Data Analysis in R/Bioconductor, §8.2
    Over-Representation Analysis. https://pnnl-comp-mass-spec.github.io/proteomics-data-analysis-tutorial/ora.html
+3. Yu G. enrichit 0.2.8 (CRAN), `R/ora_gson.R`, `src/enrichit.cpp` — the ORA engine of clusterProfiler `enricher`.
+4. GOATOOLS 1.6.11 `goatools/go_enrichment.py`; GSEApy 1.3.2 `gseapy/stats.py`.
+5. Sherlock G. GO-TermFinder 0.86 `lib/GO/TermFinder.pm` (CPAN): genes outside a supplied population are discarded.
+6. Benjamini Y, Hochberg Y. 1995. Controlling the false discovery rate. *J R Stat Soc B* 57:289-300 (as
+   implemented by R `p.adjust(method="BH")` and SciPy `false_discovery_control`).
