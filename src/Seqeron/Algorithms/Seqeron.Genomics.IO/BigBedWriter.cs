@@ -32,6 +32,13 @@ public sealed record BigBedWriteOptions
     /// <summary>Let BED12 blocks overlap the previous block by one base (<c>-allow1bpOverlap</c>).</summary>
     public bool AllowOneBaseOverlap { get; init; }
 
+    /// <summary>
+    /// When the score (column 5) is a standard BED column, store 0 for a score that is not all digits and 1000 for one
+    /// above 1000 (<c>-fixScores</c>). kent (2.10) stores the column unchanged when it is the last one, and writes 0
+    /// over it when it is a custom column; neither is done here.
+    /// </summary>
+    public bool FixScores { get; init; }
+
     /// <summary>String columns to build a name index for (<c>-extraIndex</c>).</summary>
     public IReadOnlyList<string> ExtraIndexFields { get; init; } = Array.Empty<string>();
 }
@@ -232,6 +239,8 @@ public static partial class BigBedWriter
             _autoSql = options.AutoSql ?? AutoSqlDefinition.BedText(_definedFieldCount, _fieldCount);
             definition ??= AutoSqlDefinition.Parse(_autoSql);
             CheckStandardColumns(definition);
+            if (options.FixScores && _definedFieldCount >= 5)
+                FixScores();
             ValidateItems(definition);
             _indexColumns = options.ExtraIndexFields.Select(name => IndexColumn(definition, name)).ToArray();
 
@@ -243,7 +252,7 @@ public static partial class BigBedWriter
 
         private static Chromosome NewChromosome(string name, IReadOnlyDictionary<string, long> sizes)
         {
-            var bytes = Encoding.UTF8.GetBytes(name);
+            var bytes = BigBedText.GetBytes(name);
             if (bytes.Length > MaxChromNameBytes || name.Contains('\0'))
                 throw new InvalidDataException($"Chromosome name '{name}' is too long (254 bytes at most).");
             if (!sizes.TryGetValue(name, out long size) || size == 0)
@@ -268,6 +277,29 @@ public static partial class BigBedWriter
             }
         }
 
+        // bedToBigBed -fixScores (kent loadAndValidateBed, BED_FIX_SCORE): a score that is not all digits becomes 0,
+        // one above 1000 becomes 1000. An integer beyond 32 bits is an error there too and is left to validation.
+        private void FixScores()
+        {
+            foreach (var chromosome in _chromosomes)
+            {
+                for (int i = 0; i < chromosome.Items.Count; i++)
+                {
+                    var item = chromosome.Items[i];
+                    var score = item.Fields[1];
+                    if (!score.All(char.IsAsciiDigit))
+                        item.Fields[1] = "0";
+                    else if (score.Length == 0)
+                        item.Fields[1] = "0";
+                    else if (int.TryParse(score, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
+                        item.Fields[1] = Math.Min(value, 1000).ToString(CultureInfo.InvariantCulture);
+                    else
+                        continue;
+                    chromosome.Items[i] = (item.Start, item.End, string.Join('\t', item.Fields), item.Fields);
+                }
+            }
+        }
+
         // The rules of kent loadAndValidateBed: standard columns by BedParser, the others by their autoSql types.
         private void ValidateItems(AutoSqlDefinition definition)
         {
@@ -283,7 +315,7 @@ public static partial class BigBedWriter
                     all[2] = end.ToString(CultureInfo.InvariantCulture);
                     fields.CopyTo(all, 3);
                     string? error = null;
-                    if (bedColumns > 3 && Encoding.UTF8.GetByteCount(all[3]) > 255)
+                    if (bedColumns > 3 && BigBedText.GetBytes(all[3]).Length > 255)
                         error = "the name is longer than 255 characters";
                     else if (BedParser.ParseFields(all, (BedParser.BedFormat)bedColumns, BedParser.BedScoreRule.Strict,
                                  _options.AllowOneBaseOverlap) == null)
@@ -339,7 +371,7 @@ public static partial class BigBedWriter
             var output = new Output(stream);
             output.Zeros(64 + MaxZoomLevels * 24);
             long autoSqlOffset = output.Position;
-            output.Bytes(Encoding.UTF8.GetBytes(_autoSql));
+            output.Bytes(BigBedText.GetBytes(_autoSql));
             output.Zeros(1);
             long totalSummaryOffset = output.Position;
             output.Zeros(40);
@@ -458,7 +490,7 @@ public static partial class BigBedWriter
                     var value = new byte[16];
                     BinaryPrimitives.WriteInt64LittleEndian(value, itemBlocks[ordinal].Offset);
                     BinaryPrimitives.WriteInt64LittleEndian(value.AsSpan(8), itemBlocks[ordinal].Size);
-                    entries.Add((Encoding.UTF8.GetBytes(item.Fields[column - 3]), value));
+                    entries.Add((BigBedText.GetBytes(item.Fields[column - 3]), value));
                     ordinal++;
                 }
             }
@@ -509,7 +541,7 @@ public static partial class BigBedWriter
                         BinaryPrimitives.WriteUInt32LittleEndian(numbers[4..], start);
                         BinaryPrimitives.WriteUInt32LittleEndian(numbers[8..], end);
                         block.Write(numbers);
-                        block.Write(Encoding.UTF8.GetBytes(rest));
+                        block.Write(BigBedText.GetBytes(rest));
                         block.WriteByte(0);
                         blockEnd = Math.Max(blockEnd, end);
 

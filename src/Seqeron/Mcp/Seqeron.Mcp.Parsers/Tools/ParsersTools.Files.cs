@@ -469,7 +469,8 @@ public partial class ParsersTools
         [Description("Sort the lines by chromosome and start first, as LC_ALL=C sort -k1,1 -k2,2n (-sort)")] bool sort = false,
         [Description("Let BED12 blocks overlap by one base (-allow1bpOverlap)")] bool allow1bpOverlap = false,
         [Description("chromSizes is the path of a UCSC .2bit file (-sizesIs2Bit)")] bool sizesIs2Bit = false,
-        [Description("chromSizes is the path of a chromAlias bigBed; BED names may be any indexed alias (-sizesIsChromAliasBb)")] bool sizesIsChromAliasBb = false)
+        [Description("chromSizes is the path of a chromAlias bigBed; BED names may be any indexed alias (-sizesIsChromAliasBb)")] bool sizesIsChromAliasBb = false,
+        [Description("Set a non-integer score (column 5, a standard BED column) to 0 and one above 1000 to 1000 (-fixScores)")] bool fixScores = false)
     {
         RequireText(filePath, nameof(filePath));
         RequireText(content, nameof(content));
@@ -486,6 +487,7 @@ public partial class ParsersTools
             DefinedFieldCount = bedFields,
             Compress = compress,
             AllowOneBaseOverlap = allow1bpOverlap,
+            FixScores = fixScores,
             ExtraIndexFields = extraIndex?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
         };
         var sizes = Read(nameof(chromSizes), () =>

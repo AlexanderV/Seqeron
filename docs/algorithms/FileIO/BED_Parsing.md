@@ -188,7 +188,7 @@ Indexed region queries on BGZF-compressed BED files with a tabix or CSI index re
 
 **Not implemented:**
 
-- bigBed writing: `-fixScores`, compressed input files (`.gz`, `.bz2`, `.Z`, `.zip`) and remote URLs (`-udcDir`); **users should rely on:** UCSC `bedToBigBed`.
+- bigBed writing: `.bz2` and `.Z` input files (kent pipes them through `bzip2 -dc` / `gzip -dc`; .NET has no bzip2 or LZW decoder: `System.IO.Compression` offers Deflate, GZip, ZLib, Brotli and Zip only), which are rejected with `InvalidDataException`, and remote URLs (`-udcDir`); **users should rely on:** UCSC `bedToBigBed`, or decompress first.
 
 ## 6. Edge Cases and Limitations
 
@@ -226,10 +226,17 @@ Coordinates, thick bounds and block values are signed 64-bit (`BedRecord`, `Geno
 | `-allow1bpOverlap` | `BigBedWriteOptions.AllowOneBaseOverlap` | `allow1bpOverlap` |
 | `-sizesIs2Bit` | `BigBedWriter.ReadTwoBitSizes` | `sizesIs2Bit` |
 | `-sizesIsChromAliasBb` | `BigBedChromosomeAliases.Open` (kent `bbiAlias.c`) | `sizesIsChromAliasBb` |
+| `-fixScores` | `BigBedWriteOptions.FixScores` | `fixScores` |
 
-Without `DefinedFieldCount` empty input is an error (`bedToBigBed`: "is empty"); with it an empty bigBed is written. With `DefinedFieldCount` further columns are custom (`-type=bedN+m`). A file written with a one-base overlap is rejected by `ReadRecords` (BEDv1); `ReadItems` returns it. With `Compress = false` the file is byte-identical to `bedToBigBed -unc`; with compression only the zlib streams differ.
+Compressed files (kent `linefile.c`, chosen by the name): `ReadBedItems(path)` and `ReadChromosomeSizes(path)` decompress `.gz` as `gzip -dc` does (concatenated members and zero padding accepted; a truncated file, a wrong CRC or trailing data is an error, which `GZipStream` alone does not report) and `.zip` archives of one entry.
 
-Differences from `bedToBigBed` v2.10, both where it loses data: a BED15 `expScores` list is stored whole (kent's `sqlFloatArray` splits the string in place and only the first value is written), and no zoom level of more than 2^32 bases per record is written (kent multiplies an `int`; for 1,000 items of 2 Gb it writes a second level 3705030704).
+`-fixScores` stores 0 for a score that is not all digits and 1000 for one above 1000 when column 5 is a standard BED column. kent 2.10 differs in two cases, not copied: a score that is the last column is stored unchanged (so the file can hold `5000` or `foo`), and with fewer than five standard columns a custom column 5 is overwritten with 0.
+
+Names and columns need not be UTF-8: bytes are kept, as kent keeps them. A byte that is not part of a UTF-8 sequence reads as the lone surrogate U+DC80..U+DCFF (`BigBedText`), and `BigBedText.GetBytes` gives the bytes back; this holds for `ReadBedItems(path)`, chromosome sizes, `.2bit` names and `BigBedReader`. A `TextReader` given by the caller has already decoded its bytes.
+
+Without `DefinedFieldCount` empty input is an error (`bedToBigBed`: "is empty"); with it an empty bigBed is written. With `DefinedFieldCount` further columns are custom (`-type=bedN+m`). `ReadRecords` accepts blocks that overlap by one base, as `-allow1bpOverlap` stores them (a bigBed does not record the option). With `Compress = false` the file is byte-identical to `bedToBigBed -unc`; with compression only the zlib streams differ.
+
+Further differences from `bedToBigBed` v2.10, both where it loses data: a BED15 `expScores` list is stored whole (kent's `sqlFloatArray` splits the string in place and only the first value is written), and no zoom level of more than 2^32 bases per record is written (kent multiplies an `int`; for 1,000 items of 2 Gb it writes a second level 3705030704).
 
 ### 7.3 Related Tests, Evidence, or Documents
 

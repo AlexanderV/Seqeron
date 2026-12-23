@@ -421,3 +421,17 @@ Run: the validator binary on one-rule probes and on its own `test/input_files` (
   and reference lengths; rejects `268435456M` ("CIGAR length too long"), accepts `268435455M`, `0M`; also
   accepts `B` (not in the specification, rejected here). 20,000 random CIGARs: query length equal; reference length equal except where no operation consumes the reference (htslib `bam_endpos` reports 1, `Cigar.ReferenceLength` 0; 3,086 cases).
 
+
+## Audit R3-WP3 (version-dependent rules)
+
+Opened: EBI vcf-validator 0.10.2 `inc/vcf/file_structure.hpp` (predefined tags per version, SV types, SVCLAIM
+values), `record.cpp` (SVLEN, SVCLAIM, tandem repeats, intervals, PSL/PSO/PSQ, CICN), `meta_entry.cpp`,
+`vcf.ragel` / `vcf_v41..v44.ragel` (url, identifier, META / SAMPLE / PEDIGREE grammar); VCF 4.4 §1.4 (ALT types),
+§3 (SV INFO keys), §1.6.2 (PSL, PSO); VCF 4.5 (the same sentences, FORMAT Number LA/LR/LG/M).
+
+- Corpus (`test/input_files`, 1,000 files), before -> after: `failed/` flagged 668 -> 849 of 865; `passed/` 89 -> 87
+  of 135; no passing file gained a diagnostic, and the false ones for 4.1/4.2 PEDIGREE without ID and FORMAT
+  Number=P are gone.
+- 45 one-rule 4.4 records compared with `vcf_validator`: the same verdict in 40; the other 5 are "must" sentences
+  of the specification it does not check (RUS alphabet, CIRB / CIPOS / CIEND bounds, PS with PSL).
+- The specification's verbatim examples gain no diagnostic apart from placeholder templates (`url`, `URL`).

@@ -55,7 +55,7 @@ foreach (var command in File.ReadLines(args[0]))
                     ExtraIndexFields = f[9] == "-" ? [] : f[9].Split(',')
                 });
             break;
-        case "bedToBigBed": // bed sizes destination compress(0/1) bedN(-) sizesKind(text|2bit|alias) flags(tab,sort,overlap or -)
+        case "bedToBigBed": // bed sizes destination compress(0/1) bedN(-) sizesKind(text|2bit|alias) flags(tab,sort,overlap,fix or -)
             var flags = f[7].Split(',');
             try
             {
@@ -68,7 +68,7 @@ foreach (var command in File.ReadLines(args[0]))
                         _ => BigBedWriter.ReadChromosomeSizes(f[2])
                     },
                     new BigBedWriteOptions
-                    {
+                    { FixScores = flags.Contains("fix"),
                         Compress = f[4] == "1",
                         DefinedFieldCount = f[5] == "-" ? null : int.Parse(f[5]),
                         AllowOneBaseOverlap = flags.Contains("overlap")

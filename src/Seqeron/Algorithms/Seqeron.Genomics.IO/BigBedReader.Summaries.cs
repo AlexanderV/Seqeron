@@ -226,7 +226,7 @@ public sealed partial class BigBedReader
         if (keySize == 0 || keySize > ushort.MaxValue || U32(header, 12) != 16)
             throw new InvalidDataException("Unsupported bigBed name index key/value size.");
 
-        var bytes = Encoding.UTF8.GetBytes(name);
+        var bytes = BigBedText.GetBytes(name);
         if (bytes.Length > keySize)
             return;
         var key = new byte[keySize];

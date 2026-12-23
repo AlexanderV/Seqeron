@@ -182,7 +182,9 @@ public sealed partial class BigBedReader : IDisposable
 
         // BED10 and BED11 are prohibited layouts: their 10th/11th columns are treated as custom.
         int bedFields = DefinedFieldCount >= 12 ? 12 : Math.Clamp(DefinedFieldCount, 3, 9);
-        return BedParser.ParseFields(fields, (BedParser.BedFormat)bedFields)
+        // Blocks may overlap by one base: bedToBigBed -allow1bpOverlap stores such items, and the file does not say so.
+        return BedParser.ParseFields(fields, (BedParser.BedFormat)bedFields, BedParser.BedScoreRule.Lenient,
+                allowOneBaseOverlap: true)
             ?? throw new InvalidDataException(
                 $"bigBed item {item.Chrom}:{item.Start}-{item.End} is not a valid BED{bedFields} record.");
     }
@@ -236,7 +238,7 @@ public sealed partial class BigBedReader : IDisposable
             if (terminator < 0)
                 throw new InvalidDataException("Unterminated item in a bigBed data block.");
 
-            yield return (id, itemStart, itemEnd, Encoding.UTF8.GetString(data, position, terminator - position));
+            yield return (id, itemStart, itemEnd, BigBedText.GetString(data.AsSpan(position, terminator - position)));
             position = terminator + 1;
         }
     }
@@ -341,7 +343,7 @@ public sealed partial class BigBedReader : IDisposable
             {
                 int length = Array.IndexOf(node, (byte)0, p, keySize) is var zero and >= 0 ? zero - p : keySize;
                 chromosomes.Add(new BigBedChromosome(
-                    Encoding.UTF8.GetString(node, p, length), U32(node, p + keySize), U32(node, p + keySize + 4)));
+                    BigBedText.GetString(node.AsSpan(p, length)), U32(node, p + keySize), U32(node, p + keySize + 4)));
             }
             else
             {
@@ -373,7 +375,7 @@ public sealed partial class BigBedReader : IDisposable
             bytes.WriteByte((byte)b);
         if (b < 0)
             throw new InvalidDataException("Unterminated autoSql text in a bigBed file.");
-        return Encoding.UTF8.GetString(bytes.ToArray());
+        return BigBedText.GetString(bytes.ToArray());
     }
 
     private ushort U16(byte[] data, int at) => _bigEndian

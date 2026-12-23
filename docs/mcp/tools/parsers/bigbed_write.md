@@ -36,6 +36,7 @@ A port of UCSC bedToBigBed: with compress=false the file is byte-identical to be
 | `allow1bpOverlap` | boolean | No | BED12 blocks may overlap by one base |
 | `sizesIs2Bit` | boolean | No | `chromSizes` is a `.2bit` file path |
 | `sizesIsChromAliasBb` | boolean | No | `chromSizes` is a chromAlias bigBed path; BED names may be any indexed alias |
+| `fixScores` | boolean | No | A non-integer score (column 5, a standard BED column) becomes 0, one above 1000 becomes 1000 (`-fixScores`) |
 
 ## Output Schema
 

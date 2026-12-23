@@ -246,3 +246,12 @@ Sources: kent `bedToBigBed.c`, `bbiWrite.c`, `bPlusTree.c`, `cirTree.c`, `rangeT
 Sources: kent `utils/bedToBigBed/bedToBigBed.c` (v2.10), `lib/linefile.c` (`lineFileNext`, `lineFileNextReal`, `lineFileChopNext`, `lineFileChopCharNext`, `lineFileRemoveInitialCustomTrackLines`), `lib/common.c` (`chopByWhite`, `chopByChar`, `startsWithWord`), `lib/bbiWrite.c`, `lib/basicBed.c` (`BED_ALLOW_1BP_OVERLAP`), `lib/twoBit.c` (`twoBitChromHash`), `lib/bbiAlias.c` (raw.githubusercontent.com). Oracle: `tools/review/oracles/B20/writers_crosscheck.py bedinput bigbed` with `LC_ALL=C`: 495 input cases (260 accepted by `bedToBigBed`, all `-unc` outputs byte-identical; 235 rejected, all rejected by the writer) over `-tab`, `-sort`, `-type`, `-allow1bpOverlap`, `-sizesIs2Bit` (both versions and byte orders), `-sizesIsChromAliasBb`; the 43 bigBed cases of section 12 stay byte-identical; 0 differences.
 
 Observed `bedToBigBed` behaviour: without `-tab` `chr1 0 10 <TAB>` is BED3 and a trailing tab after a name is ignored; with `-tab` the empty fourth column gives BED4; empty input fails without `-type` and gives an empty bigBed with it; track lines fail in the second pass; a data line with leading white space aborts the zoom pass (assertion); in tab mode a later CR of a mixed file stays in the last column.
+
+## Audit R3-WP4 (bigBed input)
+
+Opened: kent `bedToBigBed.c` (`writeBlocks`), `basicBed.c` (`loadAndValidateBedExt`, `BED_FIX_SCORE`), `linefile.c`
+(`getDecompressor`, `lineFileDecompress`, `getFileNameFromHdrSig`). `bedToBigBed` 2.10 run on the inputs:
+suffix decides decompression; `gzip -dc` fails on truncation and trailing data, not on zero padding; a two-entry zip
+fails; `-fixScores` leaves a last-column score unchanged and writes 0 over a custom column 5. .NET 10 `GZipStream`
+returns 169 bytes of a truncated 10,000-byte member without error and ignores trailing data.
+`writers_crosscheck.py bedinput`: 571 cases (306 accepted, 265 rejected by the binary), 0 differences.

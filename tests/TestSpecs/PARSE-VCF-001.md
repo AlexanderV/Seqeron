@@ -285,3 +285,10 @@ non-UTF-8 bytes through `ValidateFile`; unsorted POS and split CHROM blocks (`<1
 REF, repeated variant (symbolic alleles exempt); AF, GP, CNP in [0, 1] (GP not for 4.2); INFO CIGAR syntax.
 `Unit/Core/CigarTests.cs`: the SAM CIGAR grammar, 28-bit lengths, clip placement, query/reference lengths.
 
+
+## Audit R3-WP3: version-dependent rules of `Validate`
+
+`Unit/IO/VcfParser_VersionRules_Tests.cs`: reserved definitions of 4.1-4.4 and FORMAT Number P/LR/M; assembly /
+pedigreeDB URLs, META, SAMPLE, PEDIGREE, ALT subtype prefixes; VCF 4.4 SVLEN, SVCLAIM, intervals, tandem repeats,
+CICN and PSL/PSO. Verdicts equal EBI vcf-validator 0.10.2 except RUS alphabet, CIRB/CIPOS/CIEND bounds and PS with
+PSL, which the 4.4 text requires and that tool accepts.

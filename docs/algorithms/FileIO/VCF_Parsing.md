@@ -187,14 +187,36 @@ compares bytes); symbolic `<ID>` alleles are not compared (vcf-validator only wa
 `CIGAR` value, percent-decoded, is a SAM CIGAR string (`Seqeron.Genomics.Core.Cigar`; `*` is not accepted).
 
 Header (VCF 4.3 §1.4-1.5): `##fileformat=VCFvX.Y` first and once; `##key=value` lines, structured `<...>` lists
-for INFO/FORMAT/FILTER/ALT/contig/META/SAMPLE/PEDIGREE (`##pedigreeDB` / `##assembly` take a URL); ID required,
-unique per key and first; INFO/FORMAT start with ID, Number, Type, Description; Number, Type, Flag=0, quoted
-Description and extra fields, FILTER/ALT/contig ID rules, contig length and md5; reserved key definitions (files
-declaring VCFv4.3); one tab-delimited `#CHROM` line before the data, FORMAT plus unique sample names, no trailing
-tab. EBI vcf-validator 0.10.2 accepts some of what the specification text forbids (repeated IDs, non-zero Flag
-Number, contig length/md5, custom structured lines without ID, a second `##fileformat`); these are reported. It
-checks META attribute values and PEDIGREE/SAMPLE value characters, which the specification does not define; they
-are not checked.
+for INFO/FORMAT/FILTER/ALT/contig/META/SAMPLE/PEDIGREE; ID required (not for VCF 4.1/4.2 PEDIGREE, whose form is
+`<Name_0=G0,...>`), unique per key and first; INFO/FORMAT start with ID, Number, Type, Description; Number (also
+`P` from 4.4 and `LA`/`LR`/`LG`/`M` from 4.5 in FORMAT), Type, Flag=0, quoted Description and extra fields,
+FILTER/ALT/contig ID rules, contig length and md5; one tab-delimited `#CHROM` line before the data, FORMAT plus
+unique sample names, no trailing tab. EBI vcf-validator 0.10.2 accepts some of what the specification text forbids
+(repeated IDs, non-zero Flag Number, contig length/md5, custom structured lines without ID, a second
+`##fileformat`); these are reported.
+
+Version-dependent header rules: reserved INFO/FORMAT definitions of the declared version 4.1, 4.2, 4.3 or 4.4
+(vcf-validator's tables); `##assembly` and `##pedigreeDB` values are `scheme://…` URLs (assembly without angle
+brackets; an empty authority such as `file:///x` is taken); ALT IDs and symbolic ALT alleles with a subtype (`:`)
+start with DEL, INS, DUP, INV, CNV (and BND before 4.4); META (4.3+) has Number=`.`, Type=String and a
+`[a, b]` Values list; SAMPLE IDs are identifiers (`[A-Za-z0-9._+-]`), with Genomes, Mixture and Description in
+4.1/4.2; PEDIGREE genome names are identifiers and 4.3+ lines give Original, Father and Mother, or Name_N.
+
+From VCFv4.4 (`InvalidStructuralVariant`, `InvalidPhasing`): INFO SVLEN present for DEL/INS/DUP/INV/CNV alleles,
+equal for CNV/DEL/DUP when FORMAT CN is used; SVCLAIM D/J/DJ (required) for DEL/DUP, D for CNV, J/DJ for INS/INV,
+J for breakends, `.` for other symbolic alleles; CIPOS/CIEND/CILEN/CICN two and MEINFO/METRANS four values per
+ALT; CIPOS (and CIEND of SV alleles) span 0; `<CNV:TR>` needs RUS or RUL; RUS/RUL/RUC/RB have sum(RN) values, RUS
+is IUPAC, RUL equals the RUS length; CIRUC/CIRB two per value, only beside a RUC/RB value, spanning 0; RUB needs
+integer RUC and has their sum; FORMAT CICN only with CN; PSL `.` for unphased alleles, not together with PS;
+PSO/PSQ `.` where PSL is.
+
+Not rules (no requirement in the text and none enforced by vcf-validator, or not testable): the order of META and
+PEDIGREE fields (the specification's examples write `Type` before `Number` and `Mother` before `Father`, which
+vcf-validator's grammar rejects; VCF 4.4 §1.4: implementations must not rely on field order); the `;`-separated
+form of SAMPLE Genomes/Mixture in 4.3+ (examples only); contig URL syntax; "a precise ALT allele in an IMPRECISE
+record must set CIPOS" (4.4: an allele without CIPOS is by definition imprecise). Not enforced although the 4.4
+text says "must": END for `<*>` records (vcf-validator only warns and its passing corpus has records without it);
+an SVLEN written as `.` is taken as present, as vcf-validator does.
 
 Data lines: column count; CHROM, POS,
 QUAL; ID and FILTER (white space, repeats, reserved `0`); REF `[ACGTNacgtn]+`; ALT bases, `*`, lone `.`,

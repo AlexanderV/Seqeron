@@ -25,7 +25,9 @@ public static partial class BigBedWriter
     private const uint TwoBitSignature = 0x1A412743;
 
     /// <summary>
-    /// The items of a BED file as <c>bedToBigBed</c> reads it without <c>-tab</c> and <c>-sort</c>; see
+    /// The items of a BED file as <c>bedToBigBed</c> reads it without <c>-tab</c> and <c>-sort</c>: a <c>.gz</c> or
+    /// <c>.zip</c> file is decompressed (<c>.bz2</c> and <c>.Z</c> are not supported), and bytes that are not UTF-8
+    /// are kept (<see cref="BigBedText"/>); see
     /// <see cref="ReadBedItems(TextReader, BigBedInputOptions)"/>.
     /// </summary>
     public static IEnumerable<BigBedItem> ReadBedItems(string bedPath) => ReadBedItems(bedPath, new BigBedInputOptions());
@@ -39,9 +41,9 @@ public static partial class BigBedWriter
 
         static IEnumerable<BigBedItem> Items(string path, BigBedInputOptions options)
         {
+            using var stream = CompressedTextInput.Open(path);
             // A byte order mark is not skipped: it is part of the first chromosome name, as for bedToBigBed.
-            using var reader = new StreamReader(path, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false);
-            foreach (var item in ReadBedItems(reader, options))
+            foreach (var item in Parse(ByteLines(stream), options))
                 yield return item;
         }
     }
@@ -66,11 +68,23 @@ public static partial class BigBedWriter
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(options);
-        return Items(reader, options);
+        return Parse(Lines(reader), options);
+    }
 
-        static IEnumerable<BigBedItem> Items(TextReader text, BigBedInputOptions options)
+    // The lines of a byte stream: split as Latin-1 (one char per byte), then each decoded as BigBedText.
+    private static IEnumerable<string> ByteLines(Stream stream)
+    {
+        using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false);
+        foreach (var line in Lines(reader))
+            yield return BigBedText.GetString(Encoding.Latin1.GetBytes(line));
+    }
+
+    private static IEnumerable<BigBedItem> Parse(IEnumerable<string> lines, BigBedInputOptions options)
+    {
+        return Items(lines, options);
+
+        static IEnumerable<BigBedItem> Items(IEnumerable<string> lines, BigBedInputOptions options)
         {
-            var lines = Lines(text);
             if (options.Sort)
                 lines = SortedLines(lines);
 
@@ -216,7 +230,7 @@ public static partial class BigBedWriter
                 i++;
             while (i < line.Length && !IsBlank(line[i]))
                 i++;
-            int firstLength = Encoding.UTF8.GetByteCount(line.AsSpan(0, i));
+            int firstLength = BigBedText.GetBytes(line[..i]).Length;
 
             while (i < line.Length && IsBlank(line[i]))
                 i++;
@@ -239,7 +253,7 @@ public static partial class BigBedWriter
             int sign = negative ? -1 : 1;
             if (integer.Length == 0 && fraction.Length == 0)
                 sign = 0;
-            return new SortKey(line, Encoding.UTF8.GetBytes(line), firstLength, integer, fraction, sign);
+            return new SortKey(line, BigBedText.GetBytes(line), firstLength, integer, fraction, sign);
         }
 
         public static int Compare(SortKey x, SortKey y)
@@ -266,12 +280,15 @@ public static partial class BigBedWriter
 
     // ------------------------------------------------------------------ chromosome sizes
 
-    /// <summary>Reads a <c>chrom.sizes</c> file (name and length per line).</summary>
+    /// <summary>
+    /// Reads a <c>chrom.sizes</c> file (name and length per line); a <c>.gz</c> or <c>.zip</c> file is decompressed,
+    /// as kent does.
+    /// </summary>
     public static IReadOnlyDictionary<string, long> ReadChromosomeSizes(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        using var reader = new StreamReader(filePath);
-        return ReadChromosomeSizes(reader);
+        using var stream = CompressedTextInput.Open(filePath);
+        return ReadChromosomeSizes(new StringReader(string.Join('\n', ByteLines(stream)).TrimStart('\uFEFF')));
     }
 
     /// <summary><see cref="ReadChromosomeSizes(string)"/> over <c>chrom.sizes</c> text.</summary>
@@ -349,7 +366,7 @@ public static partial class BigBedWriter
                     : BinaryPrimitives.ReadInt64LittleEndian(number);
             }
 
-            index.Add((Encoding.UTF8.GetString(name, 0, length), offset));
+            index.Add((BigBedText.GetString(name.AsSpan(0, length)), offset));
         }
 
         var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
