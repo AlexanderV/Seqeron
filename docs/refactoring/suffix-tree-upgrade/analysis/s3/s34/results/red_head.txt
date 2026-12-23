@@ -1,0 +1,14 @@
+# S3.4 red suite: the build of tests/SuffixTree/SuffixTree.Esa.Tests (Release, --no-incremental) at the commit that holds the tests and no production code (the paths of the checkout are replaced by <repo>)
+# errors per code (distinct lines): CS0246 x7
+# missing names (CS0246): IMatchingStatisticsSink IStrandMatchingStatisticsSink StrandMatchingStatistic
+# the compiler binds the declarations first, so the types of the sink contracts are the names it reports; MatchingStatistics, MatchingStatisticsStream, MatchingStatisticsAnchorSink, MsEngine, MsNavigators, NarrowMsNavigator, LongMsNavigator and MsLimits are used in the bodies of the same files and are missing too
+0 Warning(s)
+7 Error(s)
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Ms/MsChecks.cs(124,88): error CS0246: The type or namespace name 'StrandMatchingStatistic' could not be found (are you missing a using directive or an assembly reference?)
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Ms/MsSupport.cs(22,59): error CS0246: The type or namespace name 'IMatchingStatisticsSink' could not be found (are you missing a using directive or an assembly reference?)
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Ms/MsSupport.cs(30,48): error CS0246: The type or namespace name 'StrandMatchingStatistic' could not be found (are you missing a using directive or an assembly reference?)
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Ms/MsSupport.cs(30,81): error CS0246: The type or namespace name 'IStrandMatchingStatisticsSink' could not be found (are you missing a using directive or an assembly reference?)
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Ms/MsSupport.cs(32,19): error CS0246: The type or namespace name 'StrandMatchingStatistic' could not be found (are you missing a using directive or an assembly reference?)
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Ms/MsSupport.cs(34,24): error CS0246: The type or namespace name 'StrandMatchingStatistic' could not be found (are you missing a using directive or an assembly reference?)
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/S3/Ms/MsSupport.cs(38,29): error CS0246: The type or namespace name 'IMatchingStatisticsSink' could not be found (are you missing a using directive or an assembly reference?)
+Build FAILED.

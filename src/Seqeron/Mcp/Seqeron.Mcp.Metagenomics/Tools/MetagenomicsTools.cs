@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
 using Seqeron.Genomics.Metagenomics;
+using Seqeron.Genomics.Phylogenetics;
 
 namespace Seqeron.Mcp.Metagenomics.Tools;
 
@@ -94,21 +95,30 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Compute beta-diversity metrics (Bray–Curtis, Jaccard) between two samples.
+    /// Compute beta-diversity metrics (Bray–Curtis, Jaccard and, with a tree, UniFrac) between two samples.
     /// </summary>
     [McpServerTool(Name = "beta_diversity", Title = "Metagenomics — Beta Diversity", ReadOnly = true)]
-    [Description("Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples. UniFrac is reported as 0 (no phylogenetic tree input).")]
-    public static MetagenomicsAnalyzer.BetaDiversity BetaDiversity(
+    [Description("Compute Bray–Curtis dissimilarity and Jaccard distance plus shared/unique species counts between two samples; with a rooted Newick tree (treeNewick) also unweighted, weighted and normalized weighted UniFrac (scikit-bio definitions). Values that are not defined are null: brayCurtis when both samples are empty, the UniFrac fields without a tree.")]
+    public static BetaDiversityResult BetaDiversity(
         [Description("Name/identifier of sample 1.")] string sample1Name,
-        [Description("Sample 1 abundance vector.")] IReadOnlyList<AbundanceItem> sample1,
+        [Description("Sample 1 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample1,
         [Description("Name/identifier of sample 2.")] string sample2Name,
-        [Description("Sample 2 abundance vector.")] IReadOnlyList<AbundanceItem> sample2)
+        [Description("Sample 2 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample2,
+        [Description("Optional rooted Newick tree with branch lengths whose tip names include every species of both samples; enables UniFrac.")]
+        string? treeNewick = null)
     {
-        return MetagenomicsAnalyzer.CalculateBetaDiversity(
-            sample1Name,
-            ToAbundanceDict(sample1),
-            sample2Name,
-            ToAbundanceDict(sample2));
+        var first = ToAbundanceDict(sample1);
+        var second = ToAbundanceDict(sample2);
+        var r = string.IsNullOrWhiteSpace(treeNewick)
+            ? MetagenomicsAnalyzer.CalculateBetaDiversity(sample1Name, first, sample2Name, second)
+            : MetagenomicsAnalyzer.CalculateBetaDiversity(sample1Name, first, sample2Name, second,
+                PhylogeneticAnalyzer.ParseNewick(treeNewick));
+
+        static double? Defined(double value) => double.IsNaN(value) ? null : value;
+        return new BetaDiversityResult(
+            r.Sample1, r.Sample2, Defined(r.BrayCurtis), r.JaccardDistance, Defined(r.UniFracDistance),
+            r.SharedSpecies, r.UniqueToSample1, r.UniqueToSample2,
+            Defined(r.WeightedUniFracDistance), Defined(r.NormalizedWeightedUniFracDistance));
     }
 
     /// <summary>
@@ -219,7 +229,7 @@ public class MetagenomicsTools
     /// + open vs closed classification, Tettelin et al. 2005) from a set of genomes.
     /// </summary>
     [McpServerTool(Name = "construct_pangenome", Title = "Pan-genome — Construct", ReadOnly = true)]
-    [Description("Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification from the permutation-averaged Heaps' law fit, Tettelin 2008 / micropan heaps(): open when alpha < 1, needs >= 3 genomes) from a set of genomes.")]
+    [Description("Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification from the Heaps' law fit averaged over all genome orderings, Tettelin 2008 / micropan heaps(): open when alpha < 1, needs >= 3 genomes) from a set of genomes.")]
     public static PanGenomeResultDto ConstructPanGenome(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
@@ -251,11 +261,12 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Cluster genes from multiple genomes into ortholog groups using a 7-mer
-    /// Jaccard similarity threshold.
+    /// Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy
+    /// incremental model and CD-HIT's global identity (identities in its band alignment /
+    /// shorter length); delegates to <see cref="PanGenomeAnalyzer.ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double)"/>.
     /// </summary>
     [McpServerTool(Name = "cluster_genes", Title = "Pan-genome — Cluster Genes", ReadOnly = true)]
-    [Description("Cluster genes from multiple genomes into ortholog groups using 7-mer Jaccard similarity. Returns clusters with member gene/genome ids, average identity, and a representative consensus sequence.")]
+    [Description("Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy incremental model (longest gene first; a gene joins the first representative whose CD-HIT global identity, identical residues in CD-HIT's band alignment / shorter length, reaches the threshold). Nucleotide or protein alphabet is detected. Returns clusters with member gene/genome ids, average identity, and the representative (longest) sequence.")]
     public static ClusterGenesResult ClusterGenes(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for cluster membership (default 0.9).")] double identityThreshold = 0.9)
@@ -291,11 +302,11 @@ public class MetagenomicsTools
     /// presence/absence orderings (Tettelin et al. 2008; micropan heaps()).
     /// </summary>
     [McpServerTool(Name = "fit_heaps_law", Title = "Pan-genome — Fit Heaps' Law", ReadOnly = true)]
-    [Description("Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the permuted new-gene-discovery curve (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1.")]
+    [Description("Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the new-gene-discovery curve averaged over genome orderings (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1; Alpha = 1 (not open) when the data do not determine it (2 genomes or no new genes).")]
     public static HeapsLawFitDto FitHeapsLaw(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
-        [Description("Number of random genome-order permutations to pool over (default 100).")] int permutations = 100)
+        [Description("0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order).")] int permutations = 0)
     {
         var dict = ToGenomesDict(genomes);
         var fit = PanGenomeAnalyzer.FitHeapsLaw(dict, identityThreshold, permutations);
@@ -320,11 +331,11 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Concatenate a single genome's representative sequences for the supplied
-    /// core clusters into a per-genome alignment block.
+    /// One genome's row of the core genome alignment of the supplied core clusters
+    /// (per-cluster multiple alignment, concatenated; gaps for absent genes).
     /// </summary>
     [McpServerTool(Name = "core_genome_alignment", Title = "Pan-genome — Core Genome Alignment", ReadOnly = true)]
-    [Description("Concatenate a single genome's representative sequences for the supplied core clusters into a per-genome alignment block.")]
+    [Description("Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary).")]
     public static CoreGenomeAlignmentResult CoreGenomeAlignment(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Core gene clusters (e.g. from core_gene_clusters).")]
@@ -379,7 +390,7 @@ public class MetagenomicsTools
     /// (Ding et al. 2018, panX; Page et al. 2015, Roary).
     /// </summary>
     [McpServerTool(Name = "select_phylogenetic_markers", Title = "Pan-genome — Select Phylogenetic Markers", ReadOnly = true)]
-    [Description("Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) with >= 1 parsimony-informative site, ranked by descending parsimony-informative-site count, capped at maxMarkers (panX/Roary).")]
+    [Description("Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) whose aligned members have >= 1 parsimony-informative site, ranked by descending parsimony-informative-site count, capped at maxMarkers.")]
     public static SelectPhylogeneticMarkersResult SelectPhylogeneticMarkers(
         [Description("Genomes (id + ordered list of genes), used to recover each cluster's member sequences.")]
         IReadOnlyList<GenomeInput> genomes,
@@ -417,7 +428,10 @@ public class MetagenomicsTools
     {
         var dict = new Dictionary<string, double>(items.Count);
         foreach (var item in items)
-            dict[item.Name] = item.Fraction;
+        {
+            if (!dict.TryAdd(item.Name, item.Fraction))
+                throw new ArgumentException($"Duplicate species name '{item.Name}' in an abundance vector.", nameof(items));
+        }
         return dict;
     }
 

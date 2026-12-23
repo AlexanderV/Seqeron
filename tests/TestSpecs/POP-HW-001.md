@@ -4,7 +4,7 @@
 **Title:** Hardy-Weinberg Equilibrium Test
 **Algorithm Group:** Population Genetics
 **Status:** Complete — Coverage Classification Done
-**Last Updated:** 2026-03-08
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -14,7 +14,7 @@
 
 | Method | Class | Complexity |
 |--------|-------|------------|
-| `TestHardyWeinberg(variantId, AA, Aa, aa, significance)` | PopulationGeneticsAnalyzer | O(1) |
+| `TestHardyWeinberg(variantId, AA, Aa, aa, significance, method)` | PopulationGeneticsAnalyzer | O(1) chi-square; exact O(min allele count) |
 
 ### Associated Types
 
@@ -75,6 +75,17 @@
 | HW-M16 | Custom significance (α=0.01) | API flexibility | Uses provided significance level |
 | HW-M17 | Default significance (α=0.05) | Default parameter | Uses 0.05 when not specified |
 
+#### P-value tail, exact test, validation (2026-12-23)
+
+| ID | Test Case | Evidence Source | Expected |
+|----|-----------|-----------------|----------|
+| HW-M18 | Chi-square p-value in the tail | `scipy.stats.chi2.sf(x, 1)` | equal to 1e-10 relative; (0,100,0) gives 1.52e-23 |
+| HW-M19 | Exact test | PLINK 1.9 `--hardy`, rational enumeration | equal to 1e-10 relative; symmetric in allele labels |
+| HW-M20 | Mid-p, including tied configurations | PLINK 1.9 `--hardy midp` | (3,2,1) and (2,4,0) give 17/33 |
+| HW-M21 | Large samples (n up to about 10^6) | PLINK 1.9 (4 digits) | same value |
+| HW-M22 | Negative counts, alpha outside [0,1], undefined method | Wigginton `SNPHWE` argument check | `ArgumentOutOfRangeException` |
+| HW-S04 | Sample size above `int.MaxValue` | exact 1:2:1 | no overflow |
+
 ### SHOULD Tests (Recommended)
 
 | ID | Test Case | Rationale |
@@ -105,7 +116,7 @@
 1. ∀ inputs: 0 ≤ PValue ≤ 1
 2. χ² = 0 → PValue = 1
 3. χ² → ∞ → PValue → 0
-4. PValue from chi-square CDF with df = 1
+4. Default PValue is the chi-square upper tail with df = 1; `Exact`/`ExactMidP` select the exact test
 
 ### Equilibrium Decision Invariants
 
@@ -206,7 +217,7 @@
 
 ## Deviations and Assumptions
 
-None. All formulas, behaviors, and edge cases are sourced from external references:
+None. The X-chromosome and multi-allelic HWE tests are separate methods (`TestHardyWeinbergXLinked`, `TestHardyWeinbergMultiallelic`), not part of this method's input. All formulas, behaviors, and edge cases are sourced from external references:
 
 - Wikipedia: Hardy–Weinberg principle (accessed 2026-02-01, verified 2026-03-08)
 - Wikipedia: Chi-squared distribution — CDF table, critical values (accessed 2026-02-01, verified 2026-03-08)
@@ -219,7 +230,7 @@ None. All formulas, behaviors, and edge cases are sourced from external referenc
 
 | Case | Behavior | Justification |
 |------|----------|---------------|
-| n = 0 | χ²=0, PValue=1, InEquilibrium=true | No data = no evidence against H₀ = fail to reject. Consistent with hypothesis testing: PValue=1 means maximum compatibility with the null hypothesis. |
+| n = 0 | χ²=0, PValue=1 (mid-p 0.5), InEquilibrium=true | PLINK 1.9 `--hardy` prints P = 1 (mid-p 0.5) for a variant with no observations. |
 | E(genotype) = 0 | Skip that term in χ² sum | Standard practice per Wikipedia: "χ² = Σ((O−E)²/E)" is computed only for categories where E > 0, to avoid division by zero. |
 | Fixed allele (monomorphic) | χ²=0, InEquilibrium=true | When p=1 (or q=1), all expected counts match observed. Observed = Expected ⇒ χ²=0. |
 
@@ -239,6 +250,24 @@ None. All formulas, behaviors, and edge cases are sourced from external referenc
 | df for biallelic HWE | 1 | 3 genotypes − 2 alleles = 1 | ✓ |
 
 ---
+
+## X-chromosome test (WP9)
+
+| Test | Reference | Expected |
+|------|-----------|----------|
+| `TestHardyWeinbergXLinked_MatchesRHardyWeinberg` | R HardyWeinberg 1.7.9 | 5 data sets, exact / mid-p / chi-square |
+| `TestHardyWeinbergXLinked_MatchesFullEnumeration` | BigInteger enumeration (n_m = 4, n_f = 5, all tables) | equal within 1e-12 |
+| `TestHardyWeinbergXLinked_FemalesOnly_EqualsAutosomalExactTest` | identity (Graffelman & Weir 2016) | equal |
+| `TestHardyWeinbergXLinked_NoDataAndInvalidInput` | contract | p = 1 / throw |
+
+## Multi-allelic test (WP10)
+
+| Test | Reference | Expected |
+|------|-----------|----------|
+| `TestHardyWeinbergMultiallelic_MatchesExactEnumerationAndR` | exact-rational enumeration, R HWTriExact | p = 0.8430810673, 0.4991827566, 0.7206685500, 0.1772932949 |
+| `TestHardyWeinbergMultiallelic_TwoAlleles_EqualsBiallelicTests` | identity with the biallelic tests | equal |
+| `TestHardyWeinbergMultiallelic_MonteCarlo_ConvergesToExactAndIsReproducible` | exact value, 4 SE | within |
+| `TestHardyWeinbergMultiallelic_DegenerateAndInvalidInput` | contract | p = 1 / throw |
 
 ## Open Questions / Decisions
 

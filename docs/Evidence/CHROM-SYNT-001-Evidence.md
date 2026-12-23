@@ -2,7 +2,7 @@
 
 **Test Unit ID:** CHROM-SYNT-001  
 **Area:** Chromosome Analysis  
-**Date:** 2026-03-08  
+**Date:** 2026-12-23  
 **Status:** Complete
 
 ---
@@ -61,37 +61,7 @@ Based on literature:
 
 ## 3. Algorithm Characteristics
 
-### 3.1 FindSyntenyBlocks Algorithm
-
-**Input:**
-- List of ortholog pairs with positions in both genomes
-- `minGenes`: Minimum genes to form a block (typical default: 3-5)
-- `maxGap`: Maximum gap between consecutive genes (in megabases)
-
-**Process:**
-1. Group ortholog pairs by chromosome pairs
-2. Sort by position in reference genome
-3. Identify collinear runs (same relative order)
-4. Merge consecutive collinear segments respecting gap constraints
-5. Output blocks meeting minimum gene threshold
-
-**Output:**
-- Synteny blocks with coordinates, strand, gene count, identity
-
-### 3.2 DetectRearrangements Algorithm
-
-**Input:**
-- List of synteny blocks
-
-**Process:**
-1. Sort blocks by reference chromosome and position
-2. Compare adjacent blocks:
-   - Different target chromosome → Translocation
-   - Same target chromosome, different strand → Inversion
-3. Output detected rearrangement events
-
-**Output:**
-- Rearrangement events with type, position, size
+Described in `docs/algorithms/Chromosome_Analysis/Synteny_Analysis.md`, sections 2 and 4; sources in section 9 below.
 
 ---
 
@@ -117,10 +87,10 @@ Based on literature:
 | Empty input | Return empty | Implementation |
 | Single block | Return empty (no adjacent pairs) | Definition |
 | All same chromosome, same strand | Return empty (no rearrangements) | Definition |
-| Strand change (same chromosome) | Inversion detected | Wikipedia |
-| Chromosome change | Translocation detected | Wikipedia |
-| Gap asymmetry (same chr pair, same strand) | Deletion detected | Wikipedia |
-| Overlapping source coords, different targets | Duplication detected | Wikipedia |
+| '-' block in place | Inversion of that block | SyRI |
+| Block at another place or chromosome | Translocation of that block | SyRI |
+| Gap asymmetry between neighbours in place | Deletion or insertion | Repository rule (factor 2 by default); SyRI: HDR |
+| Overlapping source coords, different targets | Duplication detected | SyRI |
 
 ---
 
@@ -157,7 +127,7 @@ Synteny blocks:
 Block1: chr1:1000-50000 → chrA:1000-50000, strand '+'
 Block2: chr1:60000-100000 → chrB:1000-40000, strand '+'
 
-Expected: Translocation detected (chrA → chrB), Position1=50000, Chromosome2="chrB", Position2=1000
+Expected: Translocation of Block2, Position1=60000, Chromosome2="chrB", Position2=1000, Size=40000
 ```
 
 ### 5.4 Inversion Detection
@@ -167,7 +137,7 @@ Synteny blocks:
 Block1: chr1:1000-50000 → chrA:1000-50000, strand '+'
 Block2: chr1:60000-100000 → chrA:60000-100000, strand '-'
 
-Expected: Inversion detected, Position1=50000, Position2=60000, Size=10000
+Expected: Inversion of Block2, Position1=60000, Position2=100000, Size=40000
 ```
 
 ---
@@ -194,9 +164,9 @@ Expected: Inversion detected, Position1=50000, Position2=60000, Size=10000
 
 ### 6.2 DetectRearrangements Invariants
 
-- **I1:** Rearrangement Type is a recognized value ("Inversion", "Translocation", "Deletion", "Duplication")
+- **I1:** Rearrangement Type is a recognized value ("Inversion", "Translocation", "Deletion", "Insertion", "Duplication")
 - **I2:** Position1 is always set (non-null)
-- **I3:** For translocations, Chromosome2 differs from source block's target chromosome
+- **I3:** One event per rearranged region
 
 ---
 
@@ -213,3 +183,77 @@ Expected: Inversion detected, Position1=50000, Position2=60000, Size=10000
 5. Wikipedia contributors. Comparative genomics. Wikipedia, The Free Encyclopedia. Accessed 2026-02-01.
 
 6. Wikipedia contributors. Chromosomal rearrangement. Wikipedia, The Free Encyclopedia. Accessed 2026-02-01.
+
+---
+
+## 9. Re-validation 2026-12-23 (review batch B19)
+
+### 9.1 Sources opened
+
+| Source | Read | Used for |
+|--------|------|----------|
+| MCScanX, github.com/wyp1125/MCScanX | `read_data.cc`, `dagchainer.cc`, `permutation.cc`; compiled and run | `CollinearityChainer`, `FindCollinearBlocks`; `msa.cc` for `AlignCollinearBlocks` |
+| SyRI (Goel et al. 2019), github.com/schneebergerlab/syri | `synsearchFunctions.pyx`, `inversions.pyx`, `tdfunc.pyx`, `findsv.pyx`, `function.pxd`; **read only, not run** | `DetectRearrangements` |
+
+### 9.2 Cross-checks
+
+| Check | Result |
+|-------|--------|
+| `FindCollinearBlocks` vs MCScanX `-a -b 2`, sample data `at_vv` | 857 of 857 blocks identical, in the same order |
+| Same, `os_sb` | 384 of 384 |
+| Python port vs MCScanX, 300 random inputs, 4 parameter sets | 1381 blocks; 296 inputs identical, 4 with another chain of equal score |
+| `FindSyntenyBlocks` vs Python port, 150 random inputs × 3 settings | 3859 blocks, no difference |
+| `DetectRearrangements` vs exhaustive Python implementation of the model, 1200 random block sets | 4883 events, no difference |
+
+The last two compare two implementations of this repository. They show that the code does what the documentation says, not that a published tool gives the same result.
+
+The published SyRI results are in section 10.
+
+Scripts: `tools/review/oracles/B19/synt_mcscanx_oracle.py`, `tools/review/oracles/B19/synt_rearrangement_oracle.py`, `tools/review/oracles/B19/synt_syri_published.py`.
+
+### 9.3 Observations on MCScanX
+
+- `filter_matches_x/y` are meant to keep the best BLAST hit of a tandem array, but compare a constant, so the first hit in gene order is kept. The port does the same.
+- The inverted search starts from the matches available in the last forward round, so a pair can end a forward and an inverted block.
+- Blocks with an E-value of at least the cutoff are dropped: five evenly spaced pairs reach 0.0037 and do not pass 1e-5.
+- With `-b 1` the overlap test of inverted chains on one chromosome compares mirrored gene numbers, so it drops blocks whose segments do not overlap: 196 of 1534 blocks on 300 random genomes, none on the sample data. `FindCollinearBlocksWithinGenome` keeps them.
+
+### 9.4 One genome and multiple alignment (MCScanX run)
+
+| Check | `at` | `at_vv` |
+|-------|------|---------|
+| Blocks, `-b 0` and `-b 1`: scores, E-values, pairs, order | 201 of 201, both | 1205 of 1205; 348 of 348 |
+| Tandem pairs | 2079 of 2079 | 4188 of 4188 |
+| Depth of every gene (HTML files) | 27169 of 27169 | 51452 of 51452 |
+| Rows of the multiple alignment identical, `-b 0` / `-b 1` | 26606 / 26606 | 43770 / 48803 |
+
+The other rows differ in the order of columns, for blocks that start at the same position; MCScanX leaves that order to `std::sort`. When MCScanX is built with a stable sort and with the gene name as last criterion, all rows are identical.
+
+---
+
+## 10. Comparison with published SyRI output
+
+SyRI was not run. plotsr (github.com/schneebergerlab/plotsr, MIT, Copyright (c) 2019 Manish Goel) ships SyRI results of Arabidopsis assemblies as examples: `example/col_lersyri.filtered.out` and `example/ler_cvisyri.filtered.out`. The alignments in them were given to `DetectRearrangements` with an infinite ratio and diverged regions, and the events compared with SyRI's, by label and both regions.
+
+| Label | Col-0/Ler: published, here, equal | Ler/Cvi: published, here, equal |
+|-------|------|------|
+| Inversion | 27, 27, 27 | 32, 33, 31 |
+| Translocation | 161, 160, 157 | 213, 211, 204 |
+| Inverted translocation | 141, 140, 139 | 166, 167, 162 |
+| Duplication, copy gained | 311, 308, 306 | 318, 310, 305 |
+| Duplication, copy lost | 47, 43, 41 | 54, 44, 31 |
+| Inverted duplication, copy gained | 239, 238, 233 | 197, 191, 190 |
+| Inverted duplication, copy lost | 35, 24, 17 | 46, 37, 30 |
+| **All rearrangements** | **961, 940, 920** | **1026, 993, 953** |
+| of these from several alignments | 162, –, 148 | 155, –, 128 |
+| Highly diverged regions | 4352, 4355, 4350 | 6151, 6154, 6140 |
+| Copy number (CPG, CPL, TDM) | 148, 148, 148 | 172, 172, 172 |
+
+Reasons for the differences:
+
+- The files contain neither the identities of the alignments, which SyRI uses in its scores, nor the alignments it rejected.
+- SyRI samples large groups of overlapping candidates at random. The differing events are in repetitive sequence with many copies, mostly around the centromeres, where groups are split, merged or labelled differently.
+- The remaining diverged regions follow from alignments merged differently.
+- Insertions and deletions cannot be compared, because they were filtered out of the files.
+
+`tests/Seqeron/Seqeron.Genomics.Tests/TestData/Syri/plotsr_col_ler_chr5.tsv` is an excerpt with the licence notice: Chr5, 10.0–14.5 Mb, 39 rearrangements of all labels but one, all reproduced.

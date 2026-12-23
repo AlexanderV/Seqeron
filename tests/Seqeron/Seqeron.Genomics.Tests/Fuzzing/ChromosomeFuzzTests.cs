@@ -60,13 +60,13 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Documented edge-case contract (Telomere_Analysis.md §3.1, §3.3, §6.1):
 ///   • Empty OR null sequence → the method special-cases it (line 258) and returns
 ///     a no-telomere result: lengths 0, Has*Telomere = false, purities 0, and
-///     IsCriticallyShort = TRUE (the documented empty-input flag).
+///     IsCriticallyShort = FALSE (no tract is measured).
 ///   • Sequence shorter than the 6-bp repeat → no k-mer ever
 ///     reaches the motif length → zero-length telomeres.
 ///   • No telomeric repeats → no motif-rotation hit → zero lengths,
 ///     Has*Telomere = false, and (non-empty input) IsCriticallyShort = FALSE
-///     (§5.2: critically-short is only flagged when a telomere is actually
-///     detected and is shorter than criticalLength).
+///     (§5.2: critically-short is only flagged when a tract is actually
+///     measured and is shorter than criticalLength).
 ///   • Non-DNA characters → there is NO validation/rejection gate: the input is
 ///     upper-cased and scanned verbatim. Garbage bases reset the k-mer
 ///     (never a hit), so a non-DNA sequence behaves like "no telomere" and must
@@ -197,8 +197,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • Autosomes are grouped by base name after stripping a trailing `_N` numeric
 ///     copy suffix (GetChromosomeBaseName); a group whose size != expectedPloidyLevel
 ///     is labelled with the absolute cytogenetic term (Monosomy/Trisomy/…).
-///   • Sex chromosomes are preserved in SexChromosomes but never grouped for
-///     abnormality calling (§5.2 deviation #1).
+///   • Sex chromosomes are preserved in SexChromosomes and judged by their total
+///     number (45,X monosomy; 47,XXY trisomy; XX and XY normal in a diploid).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Citations
@@ -223,8 +223,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The aneuploidy-detection contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// `DetectAneuploidy(IEnumerable&lt;(string Chromosome, int Position, double Depth)&gt;
-///      depthData, double medianDepth, int binSize = 1000000)`
-///   (ChromosomeAnalyzer.cs lines 832–876) is a LAZY iterator (`yield`), so any
+///      depthData, double medianDepth, int binSize = 1000000, …)`
+///   validates its arguments eagerly and then returns a LAZY iterator (`yield`), so any
 ///   exception or hang surfaces only when the result is *enumerated* — every fuzz
 ///   case below forces evaluation with `.ToList()`, otherwise the guard and the
 ///   per-bin arithmetic would never run. It emits one `CopyNumberState`
@@ -253,26 +253,15 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     in-range integer 0 — the documented "very low depth ⇒ floored at 0" case
 ///     (§6.1). No crash, no spurious gain.
 ///   • NEGATIVE DEPTH values (biologically impossible, with a valid baseline) →
-///     `meanDepth / median` is negative → `log2(negative)` = NaN → `2^NaN` = NaN →
-///     `(int)round(NaN)` = 0 (ECMA-335 NaN→int conversion) → clamp keeps 0. The
-///     method does NOT validate or reject a negative read depth, but it ALSO never
-///     produces a garbage NON-zero copy-number GAIN: the call collapses to
-///     copyNumber 0. The cost of not validating is that LogRatio and Confidence are
-///     emitted as NaN for that bin (the NaN propagates through the ratio). We pin
-///     this ACTUAL contract — no throw, CopyNumber in [0,10] and specifically 0, with
-///     LogRatio/Confidence NaN documented in line — rather than weaken to a falsely
-///     clean expectation. A negative depth is impossible input; the disciplined
-///     outcome we require is "no crash, no spurious aneuploidy call", which holds.
+///     ArgumentException. They used to collapse through NaN to copy number 0, i.e. a
+///     spurious whole-chromosome "Nullisomy"; NaN and infinite depths are rejected too.
 ///   • EXTREMELY HIGH depth → `(2^logRatio)*2` is enormous but the rounded copy
 ///     number is CLAMPED to 10 (line 860); the result is a finite, in-range integer
 ///     with no overflow (§6.1 "very high depth ratios ⇒ capped at 10").
 ///
 /// Invariants asserted (Aneuploidy_Detection.md §2.4):
 ///   • INV-01: every emitted CopyNumber is an integer in [0, 10] (round + clamp).
-///   • INV-02: Confidence ∈ [0, 1] — for FINITE input. (We document that negative
-///     depth, which is out-of-domain garbage, propagates NaN into Confidence; INV-02
-///     is stated for valid depth, and the negative-depth test pins the real NaN
-///     behaviour instead of pretending the bound holds on impossible input.)
+///   • INV-02: Confidence ∈ [0, 1] (invalid depths are rejected, so NaN cannot occur).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Citations
@@ -417,11 +406,11 @@ public class ChromosomeFuzzTests
     /// <summary>
     /// BE: the empty sequence is special-cased (ChromosomeAnalyzer.cs line 258;
     /// Telomere_Analysis.md §6.1). It must return a no-telomere result — zero
-    /// lengths, both Has*Telomere = false, purities 0 — and the documented
-    /// IsCriticallyShort = TRUE flag, never a crash.
+    /// lengths, both Has*Telomere = false, purities 0, not critically
+    /// short — never a crash.
     /// </summary>
     [Test]
-    public void AnalyzeTelomeres_EmptySequence_ReturnsNoTelomereAndCriticallyShort()
+    public void AnalyzeTelomeres_EmptySequence_ReturnsNoTelomere()
     {
         var act = () => ChromosomeAnalyzer.AnalyzeTelomeres("chrEmpty", string.Empty);
         act.Should().NotThrow("empty input is explicitly special-cased, not indexed");
@@ -435,18 +424,16 @@ public class ChromosomeFuzzTests
         result.TelomereLength3Prime.Should().Be(0);
         result.RepeatPurity5Prime.Should().Be(0);
         result.RepeatPurity3Prime.Should().Be(0);
-        result.IsCriticallyShort.Should().BeTrue(
-            "empty input carries the documented critically-short flag (Telomere_Analysis.md §6.1)");
+        result.IsCriticallyShort.Should().BeFalse("no tract is measured (Telomere_Analysis.md §6.1)");
     }
 
     /// <summary>
     /// BE: a null sequence is treated identically to empty via the
     /// string.IsNullOrEmpty short-circuit — it must NOT throw a
-    /// NullReferenceException and must return the same no-telomere, critically-short
-    /// result.
+    /// NullReferenceException and must return the same no-telomere result.
     /// </summary>
     [Test]
-    public void AnalyzeTelomeres_NullSequence_ReturnsNoTelomereAndCriticallyShort()
+    public void AnalyzeTelomeres_NullSequence_ReturnsNoTelomere()
     {
         var act = () => ChromosomeAnalyzer.AnalyzeTelomeres("chrNull", null!);
         act.Should().NotThrow("null is absorbed by the IsNullOrEmpty guard, never dereferenced");
@@ -455,7 +442,7 @@ public class ChromosomeFuzzTests
 
         result.Has3PrimeTelomere.Should().BeFalse();
         result.TelomereLength3Prime.Should().Be(0);
-        result.IsCriticallyShort.Should().BeTrue();
+        result.IsCriticallyShort.Should().BeFalse();
     }
 
     /// <summary>
@@ -570,9 +557,8 @@ public class ChromosomeFuzzTests
     /// BE: a SHORT pure tract — below minTelomereLength but a valid repeat — must be
     /// measured with the correct length (6 × copies) yet flagged Has3PrimeTelomere =
     /// false, pinning the minTelomereLength boundary rather than mis-flagging a short
-    /// real tract. With a default criticalLength of 3000 the detected short telomere
-    /// stays below it, but Has3Prime = false means IsCriticallyShort cannot trip
-    /// (it requires a *detected* telomere, line 279).
+    /// real tract. The measured 60 bp are below the default criticalLength of 3000, so
+    /// IsCriticallyShort is true although no telomere is called present.
     /// </summary>
     [Test]
     public void AnalyzeTelomeres_ShortPureTract_MeasuredButBelowPresenceThreshold()
@@ -586,8 +572,7 @@ public class ChromosomeFuzzTests
             "the short tract is still measured at its true length 6 × copies");
         result.Has3PrimeTelomere.Should().BeFalse(
             "60 bp is below the default minTelomereLength of 500, so presence is false");
-        result.IsCriticallyShort.Should().BeFalse(
-            "no telomere is flagged present, so the critically-short test never fires");
+        result.IsCriticallyShort.Should().BeTrue("a measured tract of 60 bp is below the critical 3000 bp");
     }
 
     #endregion
@@ -1092,8 +1077,8 @@ public class ChromosomeFuzzTests
 
     /// <summary>
     /// BE: an all-sex-chromosome set (no autosomes). Sex chromosomes are preserved in
-    /// SexChromosomes but never grouped for abnormality calling (Karyotype_Analysis.md
-    /// §5.2 deviation #1), so HasAneuploidy must be false even though the set is not a
+    /// SexChromosomes and judged by their total number (Karyotype_Analysis.md §2.2:
+    /// XY is the euploid pair), so HasAneuploidy must be false even though the set is not a
     /// normal diploid autosome complement. AutosomeCount 0 with the mean still computed
     /// over the full set (INV-02) — and crucially the mean is taken over a NON-empty
     /// list, so no zero divisor arises despite zero autosomes.
@@ -1112,7 +1097,7 @@ public class ChromosomeFuzzTests
         result.TotalChromosomes.Should().Be(2);
         result.AutosomeCount.Should().Be(0);
         result.SexChromosomes.Should().BeEquivalentTo("chrX", "chrY");
-        result.HasAneuploidy.Should().BeFalse("sex chromosomes are never grouped for abnormality calling");
+        result.HasAneuploidy.Should().BeFalse("XY is the euploid sex-chromosome pair of a diploid");
         result.Abnormalities.Should().BeEmpty();
         result.TotalGenomeSize.Should().Be(2_100_000);
         result.MeanChromosomeLength.Should().Be(2_100_000 / 2.0, "the mean is taken over the full non-empty set");
@@ -1313,35 +1298,20 @@ public class ChromosomeFuzzTests
     #region BE — Boundary: negative depth values (impossible input, must not mis-call)
 
     /// <summary>
-    /// BE (negative depth): NEGATIVE depth values are biologically impossible. The
-    /// method does NOT validate or reject them — but, crucially, it must NOT crash and
-    /// must NOT emit a garbage NON-zero copy-number GAIN. `meanDepth / median` is
-    /// negative → `log2(negative)` = NaN → `2^NaN` = NaN → `(int)round(NaN)` = 0 → clamp
-    /// keeps 0. So every bin collapses to copyNumber 0, the disciplined "no spurious
-    /// aneuploidy call" outcome. The cost of skipping validation is that LogRatio and
-    /// Confidence propagate as NaN; we pin that ACTUAL behaviour honestly rather than
-    /// weaken the test to a falsely clean expectation. (Verified against net10.0
-    /// NaN→int semantics; Aneuploidy_Detection.md §3.3 — no validation beyond the
-    /// baseline/empty checks.)
+    /// BE (impossible depth): a negative, NaN or infinite depth is rejected with a documented ArgumentException. It must
+    /// never reach the copy-number arithmetic, where NaN converts to copy number 0 and reads as a nullisomy.
     /// </summary>
-    [Test]
-    public void DetectAneuploidy_NegativeDepthValues_CollapseToCopyNumberZeroNoGarbageGain()
+    [TestCase(-15.0)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void DetectAneuploidy_ImpossibleDepthValues_AreRejected(double depth)
     {
-        var depthData = DepthProfile("chr1", depth: -15.0, bins: 5);
+        var depthData = DepthProfile("chr1", depth, bins: 5);
 
         var act = () => ChromosomeAnalyzer.DetectAneuploidy(depthData, AneuBaseline, AneuBinSize).ToList();
-        act.Should().NotThrow("negative depth produces NaN ratios but never an unhandled exception");
 
-        var result = ChromosomeAnalyzer.DetectAneuploidy(depthData, AneuBaseline, AneuBinSize).ToList();
-
-        result.Should().HaveCount(5, "one bin per planted observation; the method does not drop negative-depth bins");
-        result.Should().OnlyContain(s => s.CopyNumber == 0,
-            "a negative depth ratio yields NaN → (int)round(NaN) = 0; the call collapses to 0, never a spurious gain");
-        result.Should().OnlyContain(s => s.CopyNumber >= 0 && s.CopyNumber <= 10,
-            "INV-01: even on impossible input the emitted copy number stays in [0, 10]");
-        // Honest contract: the un-validated negative input propagates NaN, not a clean ratio.
-        result.Should().OnlyContain(s => double.IsNaN(s.LogRatio),
-            "log2 of a negative ratio is NaN; the method does not sanitize impossible negative depth");
+        act.Should().Throw<ArgumentException>().WithParameterName("depthData");
     }
 
     #endregion

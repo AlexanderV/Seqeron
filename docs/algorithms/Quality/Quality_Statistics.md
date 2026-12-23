@@ -6,7 +6,7 @@
 | Test Unit ID | QUALITY-STATS-001 |
 | Related Projects | Seqeron.Genomics.IO |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -103,9 +103,30 @@ are inclusive (≥). Encoding decoding is the contract of QUALITY-PHRED-001 [4].
 
 ### 5.2 Current Behavior
 
-Median for even-length input averages the two central order statistics. Standard deviation
+Decoding is deliberately tolerant (F72): both `CalculateStatistics` overloads decode with the named `QualityScoreAnalyzer.DecodeQualityStringLenient` (Q = ord(c) - offset, no range check), so arbitrary text never throws and the statistics stay finite; for out-of-alphabet characters they describe the offset arithmetic, not Phred qualities. Use `ParseQualityString` to validate input. Median for even-length input averages the two central order statistics. Standard deviation
 uses the population divisor (÷N). Q20/Q30 use inclusive `>=`. This unit performs no
 substring/pattern search, so the repository suffix tree is **not applicable**.
+
+`CalculatePerPositionQualityDistribution` returns, per read position, the statistics of FastQC's "Per base
+sequence quality" module (`--nogroup`): mean, median, lower/upper quartile and 10th/90th percentile, where
+percentile P is the lowest score whose cumulative count reaches floor(N·P/100) (FastQC
+`QualityCount.getPercentile`; rank at least 1). FastQC prints percentiles only for positions with N > 100; the
+method returns them for every N. FastQC's percentile median is a lower order statistic and can differ from the
+`MedianQuality` of §2.2 for even N. With `Auto`, the multi-read methods detect one encoding for the whole set.
+
+The other methods of the class (B20 review, F60-F63):
+
+| Method | Behaviour | Reference |
+|--------|-----------|-----------|
+| `SlidingWindowTrim` | 5'→3' scan, cut at the first window with mean < q, then strip trailing bases < q; reads shorter than the window or failing at the first window are dropped; N = Q0 | Trimmomatic 0.39 `SlidingWindowTrimmer` |
+| `QualityTrim` / `FastqParser.TrimByQuality` | LEADING + TRAILING; N = Q0; a single passing first base is kept | Trimmomatic `LeadingTrimmer`/`TrailingTrimmer` |
+| `MaskLowQualityBases` | Q < q → N; sequence and quality must have equal length | Cock et al. 2010 |
+| `FilterReads` | mean >= threshold; expected errors Σ10^(-Q/10) <= maximum | `vsearch --fastq_maxee` |
+| `FindLowQualityRegions` | union of windows with mean <= q; mean of the region's bases | `bedtools merge` semantics |
+| `CalculateConsensusQuality` | per-column maximum quality: the consensus quality of columns whose bases agree (does not see the bases) | FLASH `combine_reads.c` (Magoč & Salzberg 2011) |
+| `CombineOverlap` | two aligned segments: equal bases take max(q1,q2); different bases take the higher-quality base with max(2, abs(q1-q2)); tie takes read 2 unless `N` | FLASH 1.2.11 `generate_combined_read` |
+
+The BWA / `cutadapt -q` running-sum trimmer is in `SequenceAssembler` (Alignment), not here.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -115,6 +136,7 @@ substring/pattern search, so the repository suffix tree is **not applicable**.
 - Median: middle for odd N, average of the two central values for even N [5].
 - %≥Q30 and %≥Q20 with inclusive thresholds; Q30 = 99.9% accuracy benchmark [2][3].
 - Phred+33 / Phred+64 decode prior to statistics [4].
+- Per-position percentiles as FastQC 0.12.1 (see §5.2).
 
 **Intentionally simplified:**
 

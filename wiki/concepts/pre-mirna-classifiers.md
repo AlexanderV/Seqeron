@@ -14,11 +14,11 @@ mcp_tools:
 sources:
   - docs/algorithms/MiRNA/Pre_miRNA_Detection.md
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
-  - docs/Validation/review-2026-09/B13.md
+  - docs/Evidence/MIRNA-CLASSIFY-001-Evidence.md
   - tests/TestSpecs/MIRNA-CLASSIFY-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -50,7 +50,7 @@ Four opt-in ways to decide "is this hairpin a real pre-miRNA?", all downstream o
 | `CalculateRandfoldPValue` | Bonnet 2004 randfold: MFE rank among N dinucleotide shuffles, P = (1 + equal + less)/(N+1) | transcription of `randfold.c`; hsa-mir-21 and let-7a-1 P = 0.01 |
 
 **Details worth knowing.**
-- The ridge fit is the shared `StatisticsHelper.FitLogisticRegressionIrls` with a ridge option (F53; the
+- The ridge fit (F53; scikit-learn newton-cg oracle, 24 cases) is the shared `StatisticsHelper.FitLogisticRegressionIrls` with a ridge option (F53; the
   private fitter was deleted). Training constants are regenerated after B12 changed the MFEs (F24).
 - `DinucleotideShuffle` is the exact uShuffle algorithm (Wilson arborescence, no capped retry; 2000/2000
   identical vs `ushuffle.c`, F23), the background of every shuffle-based test.
@@ -58,6 +58,14 @@ Four opt-in ways to decide "is this hairpin a real pre-miRNA?", all downstream o
   `CalculateMfeIndex` validates its arguments (F48).
 - Triplet-SVM and MiPred use the canonical fold (RNAfold 1.x in the originals) and an uShuffle-seeded
   shuffle, documented as differences, not simplifications.
+
+**MiPred evidence** (`docs/Evidence/MIRNA-CLASSIFY-001-Evidence.md`, WP-R2-1). The original package (`model.RData`, `microRNAcheck_parallel.pl`
+from a public mirror; script read only, model parsed without executing R) is a randomForest of 1000 trees, mtry 3, classes N (168 pseudo) /
+P (163 human pre-miRNAs), 34 variables (32 centre-nucleotide x 3-position local-structure counts / length, MFE, randfold p-value), OOB error
+0.0332. Pre-judgement `MFE <= -15 && pairs >= 18 && no multiloop && 51 <= length <= 137`; real iff P(real) > 0.5. Oracle: local R
+randomForest 4.7-1.1 votes on 560 rows (4 exact ties, 160 rows on split points) and ViennaRNA 2.8 for the reference hairpins. Documented
+differences: canonical Turner-2004 fold instead of RNAfold 1.x, uShuffle-exact shuffle with fixed seed instead of randfold's triplet swap;
+no licence stated by the package (numeric parameters only are bundled, flagged to the owner).
 
 **Not available.** microPred (Batuwita and Palade 2009) is blocked: closed `RNAspectral.exe`, no UNAfold
 enthalpies in the repository, model trained on Turner 1999 energies (F49). Model data licence: the

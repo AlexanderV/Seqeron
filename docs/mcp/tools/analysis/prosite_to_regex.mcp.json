@@ -5,12 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.ConvertPrositeToRegex",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L277",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L537",
   "description": "Translate a PROSITE pattern to a .NET regex: '-' separators dropped, 'x'->'.', 'x(n,m)'->'.{n,m}', '[AC]'->'[AC]', '{P}'->'[^P]', '<'->'^', '>'->'$', 'A(2)'->'A{2}'.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "prositePattern": { "type": "string", "description": "PROSITE-format pattern", "minLength": 1 }
+      "prositePattern": { "type": "string", "description": "PROSITE-format pattern", "minLength": 1 },
+      "matchAmbiguityCodes": { "type": "boolean", "description": "Translate the ambiguity codes B (N or D) and Z (Q or E) as ps_scan does; false = letters are literal", "default": false }
     },
     "required": ["prositePattern"]
   },
@@ -34,6 +35,11 @@
       "name": "Variable-gap pattern",
       "input": { "prositePattern": "[AC]-x(2)-V" },
       "output": { "regex": "[AC].{2}V" }
+    },
+    {
+      "name": "Ambiguity codes",
+      "input": { "prositePattern": "B-x-Z", "matchAmbiguityCodes": true },
+      "output": { "regex": "[NDB].[QEZ]" }
     }
   ]
 }

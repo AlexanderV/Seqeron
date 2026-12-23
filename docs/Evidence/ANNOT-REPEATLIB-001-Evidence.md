@@ -19,7 +19,7 @@
 
 | Tool | Status |
 |---|---|
-| RepeatMasker / cross_match / RMBlast | **Not installable here** (no `repeatmasker` apt package, no conda; RepeatMasker needs RMBlast + libraries). Equivalence with RepeatMasker is **not** claimed and was **not** measured. |
+| RepeatMasker 4.1.9 + RMBlast 2.17.1 + TRF 4.09.1 + HMMER 3.4 | **Obtained and run (F73, 2026-12-22)** from the upstream release URLs (www.repeatmasker.org tarballs, TRF source tag from github.com, `apt hmmer`, `libtext-soundex-perl`, `pip h5py`), installed under a scratch directory; `-engine rmblast -lib Dfam-RepeatMasker.lib -nolow -no_is`. Results in §7. (F69 originally could not install it: it was looked for as an apt/conda package; the tarballs were reachable.) |
 | NCBI BLAST+ 2.12.0 `blastn` | `apt install ncbi-blast+`; run as `-task blastn -word_size 11 -reward 2 -penalty -3 -gapopen 5 -gapextend 2 -dust no -evalue 1e-5` against the same library (`makeblastdb`). |
 | Biopython 1.88 `PairwiseAligner` (local, match 9, mismatch −12, open −30, extend −5 = `GapOpen + k·GapExtend`) | Exhaustive Smith-Waterman oracle for each planted copy (true consensus, both strands, ±300 bp window). |
 | Ensembl REST soft-masked GRCh38 chr17:43,044,295–43,144,295 (BRCA1 locus) | Ensembl's own repeat mask (RepeatMasker + dust/TRF; other library release than Dfam 3.9). |
@@ -61,7 +61,7 @@ Seqeron and blastn masks overlap in 45,092 bp (Seqeron-only 702, blastn-only 2,8
 
 ## 5. What could not be verified
 
-- Equivalence with RepeatMasker / cross_match (not installable; GC-dependent matrices, CpG adjustment and the iterative excision are not implemented).
+- ~~Equivalence with RepeatMasker~~: measured in §7 (F73) on the same benchmark; not claimed as identical (GC-dependent matrices, CpG adjustment and iterative excision are not implemented), the agreement numbers are in §7. Not measured: RepeatMasker with a Dfam FamDB taxon partition (`-species`), only the supplied `Dfam-RepeatMasker.lib`; the Docker image of `tools/repeatmasker-oracle/` was written but not built (no Docker daemon in the build container).
 - `Dfam-curated_only-1.embl` was parsed only from its first 60 kB (the two sample records and the licence block are the unit-test shape); the full file (30.9 MB gz) was not downloaded.
 - Sensitivity at > 25 % divergence (see above), and any library other than the Dfam 3.9 RepeatMasker library.
 
@@ -72,3 +72,51 @@ python3 docs/Evidence/ANNOT-REPEATLIB-001/repeatlib_compare.py <Dfam-RepeatMaske
 python3 docs/Evidence/ANNOT-REPEATLIB-001/repeatlib_sweep.py <lib> <workdir> <driver.dll> "11,2,3" "10,2,3"
 ```
 `repeatlib_driver/` is a small console project (not in `Seqeron.sln`) calling `RepeatLibrary.Load` + `RepeatLibraryAnnotator.AnnotateRepeats`. The library file is never committed.
+
+## 7. RepeatMasker comparison (F73, 2026-12-22)
+
+Tool: RepeatMasker 4.1.9, RMBlast 2.17.1, TRF 4.09.1, library `Dfam-RepeatMasker.lib` (the same 26,292 consensuses), `RepeatMasker -engine rmblast -lib <lib> -pa 4 -nolow -no_is` (default cutoff 225, default scoring, no `-s`). Harness: `tools/repeatmasker-oracle/compare.py`; RepeatMasker's own output tables (our test sequences only) are committed in `ANNOT-REPEATLIB-001/repeatmasker/` (`*.rm.out`, `comparison_*.json`). The harness reproduced the F69 Seqeron results exactly (73/90 seed 1, 76/90 seed 2, 45,794 masked bp on BRCA1).
+
+### 7.1 Planted-copy benchmark (same seeds and sequences as §3)
+
+| | seed 1 | seed 2 |
+|---|---|---|
+| hits RepeatMasker / Seqeron | 90 / 75 | 92 / 80 |
+| **recall vs truth** RepeatMasker / Seqeron | **88/90** / 73/90 | **88/90** / 76/90 |
+| recall at 25 % / 30 % divergence, RepeatMasker | 24/24, 10/12 | 16/16, 14/16 |
+| recall at 25 % / 30 % divergence, Seqeron | 15/24, 4/12 | 10/16, 10/16 |
+| recall up to 20 % divergence, RepeatMasker / Seqeron | 100 % / 100 % | 100 % / 11/13 at 20 %, else 100 % |
+| base precision vs truth, RepeatMasker / Seqeron | 99.11 % / 99.49 % | 98.60 % / 99.56 % |
+| hits outside the planted copies, RepeatMasker / Seqeron | 0 / 0 | 2 / 0 |
+| best-hit class/family label correct, RepeatMasker / Seqeron | 86/88 / 73/73 | 88/88 / 75/76 |
+| best-hit exact family name correct, RepeatMasker / Seqeron | 73/88 / 57/73 | 84/88 / 63/76 |
+| median \|start\|,\|end\| error vs truth, RepeatMasker / Seqeron (bp) | 1,1 / 1,1 | 1,1 / 2,1 |
+| **Seqeron vs RepeatMasker, base level** (RepeatMasker = reference) | precision 99.85 %, recall 83.95 %, Jaccard 0.838 | precision 99.76 %, recall 82.75 %, Jaccard 0.826 |
+| Seqeron hits matched by a RepeatMasker hit (overlap >= 50 %) | 75/75 | 79/80 |
+| RepeatMasker hits matched by a Seqeron hit | 75/90 | 77/92 |
+| class/family label agreement of matched hits (Seqeron as reference) | 75/75 | 77/79 |
+| best hit per shared base: same class/family label / same top-level class / same family name | 99.96 % / 100 % / 71.8 % | 99.11 % / 99.41 % / 84.0 % |
+| boundary difference of matched hits, median start/end; p90 start/end (bp) | 0/0; 31/30 (Seqeron ref.) | 0/0; 96/28 |
+| time (4 threads RepeatMasker, 1 thread Seqeron) | 30.5 s / 7.7 s | 19.9 s / 6.3 s |
+
+### 7.2 Real sequence: BRCA1 locus, GRCh38 chr17:43,044,295-43,144,295 (100,001 bp)
+
+| | masked bp | precision | recall | vs |
+|---|---|---|---|---|
+| Seqeron vs RepeatMasker (`-nolow`, 54,347 bp, 343 hits) | 45,794 (224 hits) | 99.17 % | 83.56 % | RepeatMasker mask |
+| RepeatMasker `-nolow` vs Ensembl soft-mask (54,772 bp) | 54,347 | 94.15 % | 93.42 % | Ensembl mask |
+| RepeatMasker default (with simple/low complexity, 19 such lines) vs Ensembl | 54,543 | 94.35 % | 93.95 % | Ensembl mask |
+| Seqeron vs Ensembl (reproduces §4) | 45,794 | 99.02 % | 82.79 % | Ensembl mask |
+
+Hit level (343 RepeatMasker hits; 224 Seqeron hits): 270 RepeatMasker hits have a Seqeron hit over >= 50 % of their length; matched hits: strand agree 219/270, class/family label agree 136/270, family name agree 66/270, median boundary difference 18.5 bp (p90 192 / 155) with RepeatMasker as reference; per shared base the best-scoring hits carry the same class/family label on 83.9 %, the same top-level class on 86.2 %, the same family name on 37.7 %. The hit-level label figure is low because RepeatMasker reports many nested and fragmentary hits of one element (Alu/L1 pieces) where Seqeron reports one resolved hit; a base-level reading is the fairer one.
+
+The bases RepeatMasker masks and Seqeron does not (8.5 kb of 54.3 kb) sit in diverged copies: by RepeatMasker's own divergence column, 3.2 % of the bases of hits at <= 15 % divergence are missed by Seqeron, 17.1 % at 15-25 %, 40.8 % at > 25 %. That matches the planted benchmark: the 11-mer seeding, not the alignment, is the loss.
+
+### 7.3 Reading
+
+* Agreement: where both engines find a copy they agree on the position (median boundary difference 0 bp; p90 30-100 bp, mostly flank trimming), the strand (74/75, 75/75, 79/79), and the class/family (99-100 % of shared bases on the planted data); Seqeron's base precision against RepeatMasker is 99.2-99.9 %.
+* Not equivalent: RepeatMasker finds more. Recall on planted copies is 88/90 against 73/90 and 76/90, the gap being all at >= 20-30 % divergence (RMBlast seeds and scores differently from our k = 11 seeding with a flat match/mismatch matrix; the §3 sweep shows seed length drives our recall; the cause inside RepeatMasker was not dissected). On real human DNA Seqeron recovers 83.6 % of RepeatMasker's masked bases at 99.2 % precision.
+* Family names differ more often than classes (sibling subfamilies with near-identical consensuses; RepeatMasker also has 15 of 88 wrong names on seed 1), so a family *name* comparison is not a meaningful oracle, the class/family label is.
+* Scope not compared: simple repeats and low complexity (`-nolow`), `-species` / FamDB-limited searches, `-s` sensitivity levels, divergence (Kimura) output, RepeatMasker's GC-adjusted matrix choice.
+
+Reproduction: `tools/repeatmasker-oracle/README.md` (Docker image + harness, written and linted but not built here; the comparison above was produced with RepeatMasker installed by hand in the build container using the same steps as the Dockerfile).

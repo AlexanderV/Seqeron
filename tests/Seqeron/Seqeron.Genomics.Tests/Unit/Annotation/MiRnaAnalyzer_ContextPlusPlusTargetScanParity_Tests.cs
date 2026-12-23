@@ -25,7 +25,7 @@ public class MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests
         "GCUAAAGACAAUUACAUAACAUACACGUCACUACCUCAGCACGAAACUUGUUGGCCCAGUGUGAAUCGCUUAAGGGUUGCGUACCUCGAAGUAAG" +
         "UGUGAUGCAUACGCCUUUACUUGCUGUGGUACCUCAUCCACCCCAUCGGACUGGCAUUUUUAUUACACUCAGAAACAGAACUCGGG";
 
-    private static readonly MiRna Let7a = CreateMiRna("hsa-let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+    private static readonly MiRna Let7a = CreateMiRna("hsa-let-7a", B13HeavyData.Let7a);
 
     private static TargetSite Site(TargetSiteType type) =>
         FindTargetSites(Utr, Let7a, minScore: 0.0).Single(s => s.Type == type);

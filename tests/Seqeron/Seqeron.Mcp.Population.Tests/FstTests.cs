@@ -48,4 +48,20 @@ public class FstTests
 
         Assert.That(fst.Fst, Is.EqualTo(0.50).Within(1e-10));
     }
+
+    [Test]
+    public void Fst_Binding_HudsonAndUndefined()
+    {
+        // scikit-allel hudson_fst, p = 0.8 vs 0.2, 200 alleles each.
+        var hudson = PopulationTools.Fst(new[] { A(0.8, 100) }, new[] { A(0.2, 100) }, "hudson");
+        var monomorphic = PopulationTools.Fst(new[] { A(1.0, 100) }, new[] { A(1.0, 100) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hudson.Fst, Is.EqualTo(0.5270469997044044).Within(1e-12));
+            Assert.That(monomorphic.Fst, Is.Null);
+            Assert.Throws<ArgumentException>(() => PopulationTools.Fst(
+                new[] { A(0.8, 100) }, new[] { A(0.2, 100) }, "nei"));
+        });
+    }
 }

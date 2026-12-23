@@ -13,8 +13,8 @@
 
 | Method | Class | Type | Testing Strategy |
 |--------|-------|------|------------------|
-| `DetectAneuploidy(depthData, medianDepth, binSize)` | ChromosomeAnalyzer | Canonical | Deep testing |
-| `IdentifyWholeChromosomeAneuploidy(cnStates, minFraction)` | ChromosomeAnalyzer | Classification | Deep testing |
+| `DetectAneuploidy(depthData, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber)` | ChromosomeAnalyzer | Canonical | Deep testing |
+| `IdentifyWholeChromosomeAneuploidy(cnStates, minFraction, expectedPloidyLevel, expectedCopyNumbers)` | ChromosomeAnalyzer | Classification | Deep testing |
 
 ### 1.2 Supporting Types
 
@@ -45,6 +45,18 @@
 | M15 | IdentifyWholeChromosomeAneuploidy_Tetrasomy_IdentifiesTetrasomy | Classification correctness | Wikipedia |
 | M16 | IdentifyWholeChromosomeAneuploidy_MixedCN_RequiresMinFraction | Mosaicism threshold | Implementation |
 | M17 | IdentifyWholeChromosomeAneuploidy_Pentasomy_IdentifiesPentasomy | Classification correctness | Wikipedia |
+| M18 | DetectAneuploidy_PureSample_MatchesCnvkitClonalCall | 13 ratios incl. half-integers | CNVkit 0.9.14 run |
+| M19 | DetectAneuploidy_TriploidBaseline_MatchesCnvkit | `ploidy` | CNVkit 0.9.14 run |
+| M20 | DetectAneuploidy_Purity30Male_MatchesCnvkit | `purity`, sex chromosomes, clamp at 0 | CNVkit 0.9.14 run |
+| M21 | DetectAneuploidy_MosaicTrisomy_NeedsPurity | Mixture model | 0.7 + 0.3·1.5 = 1.15 |
+| M22 | DetectAneuploidy_InvalidDepth_Throws, _NegativePosition_Throws, _InvalidParameters_ThrowEagerly | No false nullisomy from NaN | Contract |
+| M23 | DetectAneuploidy_LastBinOfIntRange_EndDoesNotOverflow | Coordinates | Contract |
+| M24 | IdentifyWholeChromosomeAneuploidy_ExpectedCopyNumbers_JudgeSexChromosomes | 46,XY euploid; 47,XXY | CNVkit `expect` copies |
+| M25 | IdentifyWholeChromosomeAneuploidy_ExpectedPloidyLevel_IsTheNormalState | Triploid baseline | Definition |
+| M26 | IdentifyWholeChromosomeAneuploidy_TiedCopyNumbers_ReportNothingInAnyOrder | Order independence | Definition of "dominant" |
+| M27 | IdentifyWholeChromosomeAneuploidy_InvalidArguments_ThrowEagerly | Validation | Contract |
+| M28 | DetectAneuploidy_MaxCopyNumber_CapsTheCall | Cap parameter | Contract |
+| M29 | (MCP) DetectAneuploidy_ZeroDepthBin_SurvivesJsonRoundTripIntoIdentify | −∞ in JSON | Contract |
 
 ### 2.2 SHOULD Tests (Recommended)
 
@@ -53,7 +65,7 @@
 | S1 | DetectAneuploidy_Confidence_InRangeZeroToOne | Output invariant |
 | S2 | DetectAneuploidy_LogRatio_MatchesFormula | Mathematical correctness |
 | S3 | DetectAneuploidy_OutputOrdered_ByPosition | Ordering invariant |
-| S4 | IdentifyWholeChromosomeAneuploidy_HighCopyNumber_FormatsCorrectly | CN > 5 formatting |
+| S4 | IdentifyWholeChromosomeAneuploidy_HighCopyNumber_FormatsCorrectly | CN > 5 → "Polysomy (N copies)", as in CHROM-KARYO-001 |
 
 ### 2.3 COULD Tests (Nice to Have)
 
@@ -93,7 +105,9 @@ Nullisomy (CN=0): depth = 0.0     (ratio = 0.0)
 | Empty input | No depth data | Empty result | Implementation |
 | Zero median depth | medianDepth=0 | Empty result (avoid ÷0) | Implementation |
 | Negative median depth | medianDepth<0 | Empty result | Implementation |
-| Very high depth | ratio >> 5 | CN clamped to 10 | Implementation |
+| Very high depth | ratio >> 5 | CN capped at `maxCopyNumber` (10) | Implementation |
+| NaN / infinite / negative depth, negative position, binSize < 1 | — | Exception | Contract |
+| Tie for the largest share | minFraction ≤ 0.5 | No call | Definition |
 | Very low depth | ratio near 0 | CN = 0 | Implementation |
 | Mixed CN per chromosome | Variable depth | Uses dominant CN | Implementation |
 | Single data point | 1 bin | Works correctly | Implementation |
@@ -116,7 +130,7 @@ Assert.Multiple(() => {
 
 ```csharp
 Assert.Multiple(() => {
-    Assert.That(result.CopyNumber, Is.Not.EqualTo(2));  // Only aneuploid chromosomes
+    Assert.That(result.CopyNumber, Is.Not.EqualTo(2));  // the expected copy number; 2 by default
     Assert.That(result.Type, Is.Not.Null.And.Not.Empty);
     Assert.That(result.Chromosome, Is.Not.Null.And.Not.Empty);
 });
@@ -173,7 +187,7 @@ Assert.Multiple(() => {
 
 ### 6.4 Classification Summary
 
-- ✅ Covered: 31 tests (1 duplicate removed, 1 new test added — net 31)
+- ✅ Covered: 31 tests listed above plus M18–M29 (2026-12-22)
 - ❌ Missing: 0
 - ⚠ Weak: 0 (M1–M3, M6–M7: LogRatio + Confidence assertions added; S1: exact values; VeryLowDepth: exact CN)
 - 🔁 Duplicate: 0 (`CopyNumber_AlwaysInValidRange` removed — subsumed by M10 + VeryLowDepth)
@@ -185,9 +199,9 @@ Assert.Multiple(() => {
 | Decision | Rationale |
 |----------|-----------|
 | Extract to dedicated file | Consistent with other CHROM-* test units |
-| 80% default minFraction | Implementation default; test with explicit values |
-| No sex chromosome special case testing | Implementation does not differentiate; documented as limitation |
-| Pentasomy explicitly mapped | Wikipedia defines Pentasomy as 5 copies; CN>5 uses fallback format |
+| 80% default minFraction | Taylor et al. 2018 arm-level cutoff; test with explicit values |
+| Sex chromosomes via `expectedCopyNumbers` | The method cannot know the sex of the sample; default unchanged |
+| Pentasomy explicitly mapped | Wikipedia defines Pentasomy as 5 copies; CN>5 uses the class-wide "Polysomy (N copies)" |
 
 ---
 
@@ -195,7 +209,7 @@ Assert.Multiple(() => {
 
 | Limitation | Source | Impact |
 |------------|--------|--------|
-| Sex chromosomes treated same as autosomes | Wikipedia (males: 1 copy X/Y is normal) | Male monosomic X/Y flagged as aneuploidy |
+| Sex of the sample must be stated (`expectedCopyNumbers`) | Wikipedia (males: 1 copy X/Y is normal) | Without it a male X/Y is flagged as monosomy |
 | Partial aneuploidy | Wikipedia (translocations) | Detected at bin level, not classified as partial monosomy/trisomy |
 
 ---
@@ -207,9 +221,9 @@ Assert.Multiple(() => {
 - [x] COULD tests (C1, C2) implemented
 - [x] Edge cases documented and tested (empty, zero/negative median, single point, large bin)
 - [x] Invariants verified (Start < End, output ordered, confidence = 1.0 at boundaries)
-- [x] CN detection formula derived from theory: CN = round(depth/median × 2)
+- [x] CN detection formula: CN = round(ploidy × depth/median), checked against CNVkit
 - [x] LogRatio values verified against mathematical log₂ identities
-- [x] Confidence formula verified: 1 − min(1, |CN/2 − ratio|)
+- [x] Confidence formula verified: 1 − min(1, |implied ratio − ratio|); implied = CN/2 for ploidy 2, purity 1
 - [x] Classification names match Wikipedia (Nullisomy, Monosomy, Trisomy, Tetrasomy, Pentasomy)
 - [x] Threshold boundary (≥ 0.8) tested at exact boundary and below
 - [x] No assumptions — all behaviors sourced from Wikipedia or mathematical definitions

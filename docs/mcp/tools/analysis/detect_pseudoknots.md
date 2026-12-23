@@ -27,7 +27,7 @@ dot-bracket-letter notation, use [pseudoknot_orders](pseudoknot_orders.md).
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1785](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1785)
+- Source: [RnaSecondaryStructure.cs#L1849](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1849)
 
 ## Input Schema
 

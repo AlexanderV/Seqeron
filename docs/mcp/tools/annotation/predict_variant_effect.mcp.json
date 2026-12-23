@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantCaller.PredictEffect",
-  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L313",
-  "description": "Predict the protein-level effect of a variant in a coding sequence.",
+  "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs",
+  "description": "Predict the protein-level effect of a variant in a coding sequence starting at its initiation codon, by Ensembl VEP consequence rules (Synonymous/Missense/Nonsense/StopLoss/StartLost/Frameshift/InframeInsertion/InframeDeletion/Unknown).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -30,7 +30,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "effect": { "type": "string", "description": "Synonymous / Missense / Nonsense / StopLoss / Frameshift / Unknown" }
+      "effect": { "type": "string", "description": "Synonymous / Missense / Nonsense / StopLoss / StartLost / Frameshift / InframeInsertion / InframeDeletion / Unknown" }
     },
     "required": ["effect"]
   },

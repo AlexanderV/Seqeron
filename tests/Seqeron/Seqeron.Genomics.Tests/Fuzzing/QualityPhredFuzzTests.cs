@@ -1,4 +1,4 @@
-using Enc = Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding;
+using Enc = Seqeron.Genomics.IO.QualityEncoding;
 
 namespace Seqeron.Genomics.Tests.Fuzzing;
 

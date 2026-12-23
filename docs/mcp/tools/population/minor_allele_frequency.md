@@ -14,28 +14,28 @@ Compute minor allele frequency (MAF) from a diploid genotype vector.
 
 ## Description
 
-Sums alternate-allele copies from the `0/1/2` genotype encoding (0 = hom-ref, 1 = het, 2 = hom-alt), forms the alternate-allele frequency `altFreq = Σgenotypes / (2n)`, and returns the folded minor allele frequency `MAF = min(altFreq, 1 − altFreq)`. MAF is always in `[0, 0.5]`. Empty input and monomorphic loci return 0.
+Sums alternate-allele copies from the `0/1/2` genotype encoding (0 = hom-ref, 1 = het, 2 = hom-alt), forms the alternate-allele frequency `altFreq = Σgenotypes / (2n)`, and returns the folded minor allele frequency `MAF = min(altFreq, 1 − altFreq)`. A negative value is a missing call and is excluded from the allele number. MAF is in `[0, 0.5]`; monomorphic loci return 0; with no called genotype the result is `null`.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L164](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L164)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Allele_Frequency.md](../../../algorithms/Population_Genetics/Allele_Frequency.md)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genotypes` | integer[] | Yes | Genotype vector with values in {0, 1, 2} |
+| `genotypes` | integer[] | Yes | Genotype vector with values in {0, 1, 2}; negative = missing |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `maf` | number | Minor allele frequency in [0, 0.5] |
+| `maf` | number \| null | Minor allele frequency in [0, 0.5] |
 
 ## Errors
 
-None (empty input returns 0).
+A value greater than 2 is rejected.
 
 ## Examples
 
@@ -82,7 +82,7 @@ Alt alleles = 4, total = 8, altFreq = 0.5, MAF = 0.5.
 ## Performance
 
 - **Time Complexity:** O(n)
-- **Space Complexity:** O(n)
+- **Space Complexity:** O(1)
 
 ## References
 

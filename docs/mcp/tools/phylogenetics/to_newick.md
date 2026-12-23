@@ -14,11 +14,11 @@ Serialize a phylogenetic tree to canonical Newick format.
 
 ## Description
 
-Accepts a Newick string, parses it internally, and re-emits canonical Newick. Branch lengths are formatted with `F4` (four decimals, invariant culture) when `includeBranchLengths` is true, and omitted otherwise. Internal node names are emitted only if they are valid unquoted Newick labels (Olsen 1990); auto-generated names containing Newick metacharacters are dropped. Round-trips with `parse_newick` for trees whose labels are valid unquoted labels.
+Accepts a Newick string, parses it (see [parse_newick](parse_newick.md)), and re-emits canonical Newick. Branch lengths are written losslessly (shortest invariant-culture form that parses back to the same number) when `includeBranchLengths` is true, including a non-zero root length, and omitted otherwise. Leaf and internal labels containing whitespace, `( ) [ ] ' : ; ,` or `_` are single-quoted (`'` doubled), so names survive a round-trip; `[comments]` are dropped.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L577](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L577)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -26,6 +26,7 @@ Accepts a Newick string, parses it internally, and re-emits canonical Newick. Br
 |-----------|------|----------|-------------|
 | `newick` | string | Yes | Input tree in Newick format (min length 1) |
 | `includeBranchLengths` | boolean | No | Whether to include branch lengths (default `true`) |
+| `convertUnderscores` | boolean | No | Read underscores in unquoted labels as blanks (PHYLIP convention). Default `false` (kept, as Biopython) |
 
 ## Returns
 
@@ -52,15 +53,15 @@ Accepts a Newick string, parses it internally, and re-emits canonical Newick. Br
 
 **Response:**
 ```json
-{ "newick": "(A:0.1000,B:0.2000,C:0.3000);" }
+{ "newick": "(A:0.1,B:0.2,C:0.3);" }
 ```
 
-Branch lengths are re-emitted with four decimals. With `includeBranchLengths = false` the same input yields `(A,B,C);`.
+Branch lengths are re-emitted without loss of precision. With `includeBranchLengths = false` the same input yields `(A,B,C);`.
 
 ## References
 
 - Olsen (1990); Wikipedia: Newick format.
-- [PhylogeneticAnalyzer.ToNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L577)
+- [PhylogeneticAnalyzer.ToNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

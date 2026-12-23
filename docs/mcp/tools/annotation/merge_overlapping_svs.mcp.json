@@ -5,12 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.MergeOverlappingSVs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1070",
-  "description": "Merge structural variants of the same type whose reciprocal overlap fraction exceeds a threshold.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1436",
+  "description": "Merge structural variants of the same type by reciprocal overlap (translocations by breakend distance).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "variants": { "type": "array", "description": "Structural variants to merge", "items": { "type": "object" } },
+      "maxBreakendDistance": {"type": "integer", "description": "Maximum breakend distance to merge translocations", "default": 1000},
       "overlapFraction": { "type": "number", "description": "Minimum overlap fraction (0..1) to merge two SVs", "default": 0.5 }
     },
     "required": ["variants"]

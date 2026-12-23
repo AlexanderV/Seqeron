@@ -178,3 +178,10 @@ Sources opened: Biopython 1.88 `Bio.SeqIO.FastaIO` source (`SimpleFastaParser`, 
 
 Documented divergences kept: header-only records are not yielded (Biopython yields empty
 records); lowercase is uppercased (Biopython preserves case); the default path is strict DNA.
+
+
+## B20 audit R1-WP3 (2026-12-23)
+
+- Biopython 1.89 `Bio/SeqIO/FastaIO.py` (`FastaIterator`, `FastaPearsonIterator`): a title line without sequence lines yields a record with an empty `Seq`; residues are not validated or re-cased. `FastaWriter` writes `>a\n` (wrapped) / `>a\n\n` (wrap=0) for an empty sequence.
+- fasta36 `src/nmgetlib.c` `agetlib`: the record search stops at the first line beginning `>` **or** `;` (that line is the title); inside a record `;` lines are skipped. Implemented as `FastaReadOptions.LegacySemicolonTitle`.
+- This supersedes the earlier "Header without sequence is not yielded" statement above.

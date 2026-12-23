@@ -2,10 +2,10 @@
 
 **Test Unit ID:** EPIGEN-DMR-001
 **Area:** Epigenetics
-**Algorithm:** Differentially Methylated Region (DMR) detection — tiling window + Fisher's exact test (methylKit model)
+**Algorithm:** Differentially Methylated Region (DMR) detection — methylKit pipeline: fixed-grid tiling, `unite`, pooled meth.diff, Fisher's exact test, SLIM/BH q-values, q + difference cutoffs
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23 (B15 review)
 
 ---
 
@@ -28,7 +28,8 @@
 3. Hyper-methylated = higher methylation than control (`meth.diff > difference`); hypo-methylated = lower (`meth.diff < -difference`) — Sources 1, 3.
 4. Tiling defaults: `win.size=1000`, `step.size=1000`; tiles summarize methylated/unmethylated counts over the window — Source 2.
 5. With one sample per group (no replicates) the Fisher's exact test is applied for differential methylation — Source 4.
-6. Fisher's exact single-table probability `p = (a+b)!(c+d)!(a+c)!(b+d)! / (a!b!c!d!n!)`; two-sided p = sum of probabilities of all same-margin tables with probability ≤ observed. Worked example a=1,b=9,c=11,d=3 → p ≈ 0.001346076 — Source 5.
+6. (B15) methylKit pipeline: fixed grid windows `1 + k·win.size`; per-sample pooled counts, `cov.bases` per sample; `unite` keeps windows in both samples; `meth.diff` of pooled counts; q-values (default SLIM) over all tested windows; select `qvalue < 0.01 & |meth.diff| > 25` — methylKit 1.40.0 source `R/regionalize.R`, `R/diffMeth.R`.
+7. Fisher's exact single-table probability `p = (a+b)!(c+d)!(a+c)!(b+d)! / (a!b!c!d!n!)`; two-sided p = sum of probabilities of all same-margin tables with probability ≤ observed. Worked example a=1,b=9,c=11,d=3 → p ≈ 0.001346076 — Source 5.
 
 ### 1.3 Documented Corner Cases
 
@@ -61,9 +62,10 @@
 | INV-1 | Every reported DMR has `|MeanDifference| > minDifference` (strict) | Yes | Source 3 (`meth.diff > difference`) |
 | INV-2 | Annotation is "Hypermethylated" iff MeanDifference > 0, "Hypomethylated" iff < 0 | Yes | Sources 1, 3 (sign of meth.diff) |
 | INV-3 | `0 ≤ PValue ≤ 1` for every reported DMR | Yes | Source 5 (probability) |
-| INV-4 | Sites separated by ≥ windowSize are placed in different windows | Yes | Source 2 (win.size tiling) |
+| INV-4 | Sites separated by ≥ windowSize are placed in different windows (fixed grid ⌊p/windowSize⌋) | Yes | Source 2 (win.size tiling, windows 1 + k·win.size) |
 | INV-5 | A reported DMR contains ≥ minCpGCount covered sites | Yes | Sources 1, 2 (region of adjacent CpGs) |
-| INV-6 | MeanDifference = mean(level2 − level1) over the window, in the same [−1,1] fraction units as MethylationLevel | Yes | Source 1 (meth.diff definition) |
+| INV-6 | MeanDifference = C₂/(C₂+T₂) − C₁/(C₁+T₁) of the window's pooled counts (methylKit meth.diff, coverage-weighted), in [−1,1] fraction units (B15: was the unweighted mean of per-site differences) | Yes | Source 1, methylKit `calculateDiffMeth` |
+| INV-8 | A reported DMR has QValue < maxQValue (strict) over the q-values of all tested windows | Yes | Source 3 (`qvalue < qvalue`) |
 | INV-7 | Output is deterministic and ordered by Start ascending | Yes | Source 2 (deterministic tiling) |
 
 ---
@@ -74,7 +76,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
-| M1 | Hyper DMR | Window: g1 all level 0 cov 20, g2 all level 1 cov 20, 3 sites | 1 DMR, MeanDifference = +1.0, Annotation "Hypermethylated", PValue ≈ 0 | Sources 1,3,5 |
+| M1 | Hyper DMR | Window: g1 all level 0 cov 20, g2 all level 1 cov 20, 3 sites | 1 DMR, MeanDifference = +1.0, Annotation "Hypermethylated", PValue = 2.07e-35 (scipy/R) | Sources 1,3,5 |
 | M2 | Hypo DMR | Window: g1 all level 1, g2 all level 0, 3 sites | 1 DMR, MeanDifference = −1.0, Annotation "Hypomethylated" | Sources 1,3 |
 | M3 | Below cutoff | Window mean diff exactly 0.25 with minDifference 0.25 | NOT reported (strict `>`) | Source 3 |
 | M4 | Above cutoff | Window mean diff 0.30, minDifference 0.25 | reported | Source 3 |
@@ -88,8 +90,8 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | S1 | Too few sites | Window with < minCpGCount covered sites | not reported | INV-5; region needs adjacent CpGs |
-| S2 | Degenerate group | A window where one group has zero coverage | Fisher p = 1.0; not reported (also fails diff cutoff) | Source 5 degenerate margin |
-| S3 | One side missing position | Position present in g1 only → g2 level treated as 0 | diff computed against 0 | methylKit per-base; repo fallback |
+| S2 | Degenerate group | A window where one group has zero coverage | window not tested (not covered in that sample); Fisher on a degenerate margin = 1.0 | methylKit `unite`; Source 5 |
+| S3 | One side missing window | Window covered in g1 only | not tested (no zero-fill) | methylKit `unite` (B15) |
 | S4 | Null input | null sample → ArgumentNullException | throws | repo input-validation contract |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -173,17 +175,27 @@
 | M7 | ✅ Covered | `FindDMRs_EmptyInput_ReturnsNoRegions` |
 | M8 | ✅ Covered | `FindDMRs_ReportedRegion_PValueWithinUnitInterval` |
 | S1 | ✅ Covered | `FindDMRs_FewerSitesThanMinCpGCount_NotReported` |
-| S2 | ✅ Covered | `FisherExactProbability_DegenerateMargin_ReturnsOne` |
-| S3 | ✅ Covered | `FindDMRs_PositionMissingInSecondSample_TreatedAsZero` |
+| S2 | ✅ Covered | `FindDMRs_ZeroCoverageGroupInWindow_NotTested` (changed: window not tested, methylKit `unite`); degenerate Fisher margin → p = 1 in `StatisticsHelper_FisherSlim_Tests.FisherExactTwoSidedPValue_DegenerateMarginsAndEmptyTable_ReturnOne` |
+| S3 | ✅ Covered | `FindDMRs_WindowMissingInSecondSample_NotTested` (changed: no zero-fill) |
 | S4 | ✅ Covered | `FindDMRs_NullSample_Throws` |
 | C1 | ✅ Covered | `FindDMRs_RepeatedCalls_DeterministicAndOrderedByStart` |
 | C2 | ✅ Covered | `AnnotateDMRs_OverlappingAnnotation_LabelsRegion` |
+| R1 (B15) | ✅ Covered | `FindDMRs_MethylKitDefaults_CallsTheSameWindowsAsMethylKit` — 15 windows, start/end/CpG count/meth.diff/p/SLIM q vs R |
+| R2 (B15) | ✅ Covered | `FindDMRs_AllTestedWindows_PValuesAndSlimQValuesMatchMethylKit` — all 74 tested windows |
+| R3 (B15) | ✅ Covered | `FindDMRs_BenjaminiHochbergOption_MatchesMethylKitAdjustBH` |
+| R4 (B15) | ✅ Covered | `FindDMRs_UnequalCoverage_UsesPooledCountsNotMeanOfSiteDifferences` (meth.diff 0.5577 vs old mean −0.133) |
+| R5 (B15) | ✅ Covered | `FindDMRs_FixedGrid_SeparatesSitesAcrossGridBoundary` |
+| R6 (B15) | ✅ Covered | `FindDMRs_MinCoveredBasesAppliesToEachSample`, `FindDMRs_QValueGate_UsesStrictLessThan`, `FindDMRs_InvalidArguments_ThrowEagerly` |
+| R7 (B15) | ✅ Covered | `StatisticsHelper_FisherSlim_Tests` — canonical Fisher two-sided (14 R tables, symmetry, degenerate, huge counts), Fisher single table, `LogFactorial`, SLIM q/π0 vs R (150- and 100-p vectors, small inputs) |
+| R8 (A7) | ✅ Covered | `EpigeneticsAnalyzer_DmrReplicates_Tests.FindDMRsWithReplicates_EqualsMethylKit` (3v3, 2v2, 2v1: overdispersion none/MN/shrinkMN, F/χ², covariates, min.per.group, effect, step.size) |
+| R9 (A8) | ✅ Covered | same test: step.size, adjust holm/hochberg/hommel/bonferroni/BY/none/qvalue, midPval, hyper/hypo, destrand; `FindDMRs_Destrand_CountsDyadsAsOneCoveredBase`; `AdjustPValuesAndStoreyQValues_EqualR`; `Trigamma_EqualsR` |
+| R10 (A7) | ✅ Covered | `FindDMRsWithReplicates_InvalidArguments_ThrowEagerly`, `FitBinomialLogitIrls_AliasedColumn_EqualsRGlm`, `…_AllZeroGroupWithDeepCoverage_EqualsRGlm` |
 
 ---
 
 ## 6. Assumption Register
 
-**Total assumptions:** 2
+**Total assumptions:** 2 (B15: windows are now tiled on the methylKit fixed grid and united across samples; the pooling/rounding assumptions below are unchanged)
 
 | # | Assumption | Used In |
 |---|-----------|---------|

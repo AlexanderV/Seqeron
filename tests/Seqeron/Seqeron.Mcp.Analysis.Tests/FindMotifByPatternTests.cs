@@ -39,4 +39,15 @@ public class FindMotifByPatternTests
         var none = AnalysisTools.FindMotifByPattern("MKV", "W").Items;
         Assert.That(none, Is.Empty);
     }
+
+    [Test]
+    public void FindMotifByPattern_PsScanOptions_AreForwarded()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.FindMotifByPattern("LLALLAL", "L.{2,3}L").Items, Has.Length.EqualTo(2));
+            Assert.That(AnalysisTools.FindMotifByPattern("LLALLAL", "L.{2,3}L", allowIncludes: true).Items, Has.Length.EqualTo(3));
+            Assert.That(AnalysisTools.FindMotifByPattern("AAAA", "A.A", noOverlaps: true).Items, Has.Length.EqualTo(1));
+        });
+    }
 }

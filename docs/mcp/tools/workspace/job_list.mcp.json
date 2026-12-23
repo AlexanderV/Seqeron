@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "job_list",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "JobManager.List",
+  "docRef": "Seqeron.Mcp.Workspace/Jobs.cs#L85",
+  "description": "List the retained jobs, oldest first.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "Job snapshots, oldest first.",
+    "items": {
+      "type": "object",
+      "properties": {
+        "jobId": { "type": "string" },
+        "tool": { "type": "string" },
+        "state": { "type": "string", "enum": ["Working", "Completed", "Failed", "Cancelled"] },
+        "progress": {
+          "type": "object",
+          "properties": {
+            "progress": { "type": "number" },
+            "total": { "type": "number" },
+            "message": { "type": "string" }
+          },
+          "required": ["progress"]
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string" },
+              "size": { "type": "integer" },
+              "sha256": { "type": "string" }
+            },
+            "required": ["path", "size", "sha256"]
+          }
+        },
+        "error": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "finishedAt": { "type": "string" }
+      },
+      "required": ["jobId", "tool", "state", "outputs", "createdAt"]
+    }
+  },
+  "errors": [],
+  "examples": [
+    {
+      "name": "One finished and one working job",
+      "input": {},
+      "output": [
+        {
+          "jobId": "1a2b3c4d5e6f708192a3b4c5d6e7f801",
+          "tool": "assemble_reads",
+          "state": "Completed",
+          "progress": { "progress": 100, "total": 100 },
+          "outputs": [
+            { "path": "out/contigs.fa", "size": 3, "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" }
+          ],
+          "createdAt": "2026-12-23T10:00:00+00:00",
+          "finishedAt": "2026-12-23T10:04:12+00:00"
+        },
+        {
+          "jobId": "9f1c3b7a5d2e4f608a1b2c3d4e5f6071",
+          "tool": "scan_selection_signals",
+          "state": "Working",
+          "outputs": [],
+          "createdAt": "2026-12-23T10:05:30+00:00"
+        }
+      ]
+    },
+    {
+      "name": "No jobs retained",
+      "input": {},
+      "output": []
+    }
+  ]
+}

@@ -128,7 +128,7 @@ public class MiRnaAnalyzerTests
     {
         var mirnas = new List<MiRna>
         {
-            CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU"),
+            CreateMiRna("let-7a", B13HeavyData.Let7a),
             CreateMiRna("let-7b", "UGAGGUAGUAGGUUGUGUGGUU"),
             CreateMiRna("miR-1", "UGGAAUGUAAAGAAGUAUGUAU")
         };
@@ -223,7 +223,7 @@ public class MiRnaAnalyzerTests
         // let-7 family members have similar seeds
         var mirnas = new List<MiRna>
         {
-            CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU"),
+            CreateMiRna("let-7a", B13HeavyData.Let7a),
             CreateMiRna("let-7b", "UGAGGUAGUAGGUUGUGUGGUU"),
             CreateMiRna("let-7c", "UGAGGUAGUAGGUUGUAUGGUU")
         };

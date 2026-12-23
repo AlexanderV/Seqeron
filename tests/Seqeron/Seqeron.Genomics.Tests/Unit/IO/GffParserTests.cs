@@ -692,10 +692,10 @@ chr1	.	gene	1000	2000	.	+	.	ID=gene1;Name=Test%253BGene";
     #region File I/O Tests
 
     [Test]
-    public void ParseFile_NonexistentFile_ReturnsEmpty()
+    public void ParseFile_NonexistentFile_Throws()
     {
-        var records = GffParser.ParseFile("nonexistent.gff").ToList();
-        Assert.That(records, Is.Empty);
+        // B20 F75: a missing file is an error (Biopython / pysam raise), not an empty result.
+        Assert.Throws<FileNotFoundException>(() => GffParser.ParseFile("nonexistent.gff").ToList());
     }
 
     [Test]

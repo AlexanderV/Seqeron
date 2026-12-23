@@ -24,21 +24,28 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 
 ## 2. Signal peptide + transmembrane topology
 
-- `predict_signal_peptide`(**proteinSequence**, `prokaryote`?=false) → signal-peptide presence + cleavage-site position.
+- `predict_signal_peptide`(**proteinSequence**, `prokaryote`?=false, `minWeight`?=3.5, `searchLength`?) → signal-peptide presence + cleavage-site position.
   Set `prokaryote=true` for bacterial/archaeal sequences (different scoring matrix).
-- `predict_transmembrane_helices`(**proteinSequence**, `windowSize`?=19, `threshold`?=1.6) → TM segments + in/out topology.
+  Set `searchLength=40` for a yes/no answer: the default scans the whole chain and accepts internal hydrophobic sites in about half of cytosolic proteins. With `prokaryote=true` use `minWeight=7.5`.
+- `find_signal_peptide_cleavage_sites`(same parameters) → every site ≥ `minWeight`, best first; use it when the best site is doubtful.
+- `predict_transmembrane_helices`(**proteinSequence**, `windowSize`?=19, `threshold`?=1.6) → TM segments; add `method="toppred"` for in/out topology.
+  `topologies` holds the best `maxTopologies` (16) of `topologyCount`; prefer topologies whose segments are `isCertain`.
 - **C#:** `ProteinMotifFinder.PredictSignalPeptide` · `.PredictTransmembraneHelices`.
 - **Cross-check:** each TM segment should sit on a hydrophobicity **peak** (§5). A called signal peptide occupies
   the extreme N-terminus — do not double-count it as the first TM helix.
 
 ## 3. Coiled-coils + domains + PROSITE / common motifs
 
-- `predict_coiled_coils`(**proteinSequence**, `windowSize`?=28, `threshold`?=0.5) → coiled-coil intervals + score.
-- `find_protein_domains`(**proteinSequence**) → domain calls.
+- `predict_coiled_coils`(**proteinSequence**, `windowSize`?=28, `threshold`?=0.5, `weightCorePositions`?) → coiled-coil intervals + probability (COILS).
+- `coiled_coil_profile`(**proteinSequence**, same matrix/window options) → score, probability and heptad position per residue.
+- `find_protein_domains_hmm`(**proteinSequence**, `minBitScore`?, `databaseSize`?=1) → SH3 / PDZ / WD40 domains (bundled Pfam HMMs, GA cutoffs).
+- `hmmsearch`(**hmmText**, **targets**`[{name,sequence}]`, `cutoff`?="ga" for Pfam) → domains of any family whose HMMER3 profile you have; 1-based coordinates.
+- `find_protein_domains`(**proteinSequence**) → domains with an exact PROSITE pattern (zinc finger, WD signature, kinase ATP site, P-loop).
 - `find_protein_motifs`(**proteinSequence**) → common protein sequence motifs.
 - Targeted PROSITE: `prosite_to_regex`(**prositePattern**) → inspect the compiled regex, then
   `find_motif_by_prosite`(**proteinSequence**, **prositePattern**, `motifName`?=Custom) → hits.
-- **C#:** `ProteinMotifFinder.PredictCoiledCoils` · `.FindDomains` · `.FindCommonMotifs` · `.ConvertPrositeToRegex` · `.FindMotifByProsite`.
+  `prosite_expected_matches`(**prositePattern**, `residueCount`=protein length) → hits expected by chance.
+- **C#:** `ProteinMotifFinder.PredictCoiledCoils` · `.FindDomainHitsByHmm` · `Plan7ProfileHmm.HmmSearch` · `ProteinMotifFinder.FindDomains` · `.FindCommonMotifs` · `.ConvertPrositeToRegex` · `.FindMotifByProsite`.
 - **Scope reminder:** these are **protein** motifs. For **DNA** motifs (exact/degenerate/PWM, `MotifFinder.*`)
   use [`bio-annotation`](../../bio-annotation/SKILL.md); do not mix the two engines.
 
@@ -47,7 +54,7 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 Two equivalent SEG entry points (protein, entropy-based):
 
 - `predict_low_complexity_seg`(**sequence**, `triggerWindow`?=12, `triggerThreshold`?=2.2, `extensionThreshold`?=2.5, `minLength`?=1) — `DisorderPredictor.PredictLowComplexityRegions`.
-- `find_protein_low_complexity_regions`(**proteinSequence**, `windowSize`?=12, `triggerComplexity`?=2.2, `extensionComplexity`?=2.5) — `ProteinMotifFinder.FindLowComplexityRegions`.
+- `find_protein_low_complexity_regions`(**proteinSequence**, `windowSize`?=12, `triggerComplexity`?=2.2, `extensionComplexity`?=2.5, `maxTrim`?=50, `maxNonStandardResidues`?=2, `minHighComplexityLength`?=0, `mergeOverlaps`?=true, `compatibility`?=none) — `ProteinMotifFinder.FindLowComplexityRegions`.
 - Use as a **filter**: down-weight domain / PROSITE / motif hits that fall inside SEG regions (compositionally
   biased, prone to spurious matches). This is the protein analogue of DUST/SEG masking — do **not** reach for
   the nucleotide `SequenceComplexity.*` tools (those are DNA, in `bio-annotation`).
@@ -78,9 +85,9 @@ Two equivalent SEG entry points (protein, entropy-based):
 ```
 Provenance
 1) predict_disorder(sequence, minRegionLength=5) → disorderedRegions [0-based; boundaries validated, confidence advisory], overallDisorderContent
-2) predict_signal_peptide(proteinSequence, prokaryote=?) → signal peptide + cleavage site
-3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments + topology
-4) predict_coiled_coils(proteinSequence); find_protein_domains(proteinSequence); find_motif_by_prosite(...) → structure/motif calls
+2) predict_signal_peptide(proteinSequence, prokaryote=?, searchLength=40) → signal peptide + cleavage site
+3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology)
+4) predict_coiled_coils(proteinSequence); find_protein_domains_hmm(proteinSequence); find_protein_domains(proteinSequence); find_motif_by_prosite(...) → structure/motif calls
 5) find_protein_low_complexity_regions(proteinSequence) → SEG intervals (down-weight overlapping motif hits)
 6) hydrophobicity_profile(proteinSequence, windowSize=9) → peaks↔TM(2), troughs↔IDRs(1)
 Coordinates: 0-based residue indices; regions [start,end] inclusive.

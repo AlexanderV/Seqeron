@@ -1,302 +1,394 @@
-// PROTMOTIF-LC-001 — Low-Complexity Region Detection (SEG, Wootton & Federhen 1993)
+// PROTMOTIF-LC-001 — Low-Complexity Region Detection (SEG, Wootton & Federhen 1993/1996)
 // Evidence: docs/Evidence/PROTMOTIF-LC-001-Evidence.md
 // TestSpec: tests/TestSpecs/PROTMOTIF-LC-001.md
-// Source:   Wootton JC, Federhen S (1993) Comput. Chem. 17(2):149-163, eq.(3);
-//           NCBI ncbi-seg man page (W=12, K1=2.2, K2=2.5, bits/residue, max log2(20)=4.322);
-//           NCBI blast_seg.c (s_Entropy); SeqComplex `ce` (-Σ p·log2 p).
+// Source:   NCBI blast_seg.c (segmasker 2.12.0) and the original seg.c (ncbi-seg 0.0.20000620), both run by
+//           tools/review/oracles/B14/low_complexity_seg_oracle.py; expected regions are the program output.
+
+using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
 
 /// <summary>
-/// Canonical tests for PROTMOTIF-LC-001. SEG local complexity is the Shannon entropy of the window
-/// composition in bits/residue, K = -Σ pᵢ·log₂(pᵢ). Expected values are computed independently from
-/// the formula (not from the implementation output): e.g. an 11A/1B window = 0.413817 bits.
+/// Canonical tests for PROTMOTIF-LC-001. Regions are those of <c>segmasker</c> / <c>ncbi-seg</c> (converted to 0-based
+/// inclusive); complexities are the Shannon entropy of the region composition, which <c>ncbi-seg -l</c> prints.
 /// </summary>
 [TestFixture]
 [Category("PROTMOTIF-LC-001")]
 public class ProteinMotifFinder_FindLowComplexityRegions_Tests
 {
-    private const double Log2Of20 = 4.321928094887363; // max amino-acid complexity (man page)
+    private const string Flank = "ACDEFGHIKLMN";        // 12 distinct residues
+    private const string ReverseFlank = "NMLKIHGFEDCA";
 
-    // SEG complexity of a window, computed via the public API (single-window sequence).
-    // A sequence of exactly W residues yields one window; with K2 large enough it is always emitted
-    // (we pass triggerComplexity = extensionComplexity = Log2Of20 so any window triggers), letting us
-    // read the per-window complexity back as the region's Complexity field.
-    private static double WindowComplexity(string window)
+    // Human major prion protein precursor, the worked example of seg.doc.
+    private const string PrionHuman =
+        "MANLGCWMLVLFVATWSDLGLCKKRPKPGGWNTGGSRYPGQGSPGGNRYPPQGGGGWGQPHGGGWGQPHGGGWGQPHGGGWGQPHGGGWGQGGGTHSQWN"
+        + "KPSKPKTNMKHMAGAAAAGAVVGGLGGYMLGSAMSRPIIHFGSDYEDRYYRENMHRYPNQVYYRPMDEYSNQNNFVHDCVNITIKQHTVTTTTKGENFTE"
+        + "TDVKMMERVVEQMCITQYERESQAYYQRGSSMVLFSSPPVILLISFLIFLIVG";
+
+    private static void AssertRegions(
+        IEnumerable<(int Start, int End, double Complexity)> actual, params (int Start, int End, double Complexity)[] expected)
     {
-        var regions = ProteinMotifFinder
-            .FindLowComplexityRegions(window, windowSize: window.Length,
-                triggerComplexity: Log2Of20, extensionComplexity: Log2Of20)
-            .ToList();
-        Assert.That(regions, Has.Count.EqualTo(1), "A single full window with K1=K2=log2(20) must always be emitted.");
-        return regions[0].Complexity;
+        var regions = actual.ToList();
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(expected.Select(e => (e.Start, e.End))));
+        Assert.Multiple(() =>
+        {
+            for (int i = 0; i < expected.Length; i++)
+                Assert.That(regions[i].Complexity, Is.EqualTo(expected[i].Complexity).Within(1e-10), $"complexity of region {i}");
+        });
     }
 
-    #region CalculateSegComplexity (via single-window region complexity)
+    #region Regions of the reference programs
 
-    // M1 — Homopolymer: 12×A -> p=1 -> K = -1·log2(1) = 0.0 bits exactly.
+    // M1 — published example (seg.doc, "EXAMPLES", 1-based): 50-94, 113-135, 188-201, 237-252; ncbi-seg -l prints
+    // complexity 1.92, 2.47, 2.26, 2.50.
     [Test]
-    public void FindLowComplexityRegions_HomopolymerWindow_ComplexityIsZero()
+    public void FindLowComplexityRegions_HumanPrion_MatchesSegManual()
     {
-        double k = WindowComplexity(new string('A', 12));
-
-        Assert.That(k, Is.EqualTo(0.0).Within(1e-10),
-            "A homopolymer window has a single symbol (p=1), so Shannon entropy K = -1·log2(1) = 0 bits.");
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman),
+            (49, 93, 1.921446640765),
+            (112, 134, 2.466911133935),
+            (187, 200, 2.260820318172),
+            (236, 251, 2.5));
     }
 
-    // M2 — 11×A + 1×B, L=12: K = -[(11/12)log2(11/12) + (1/12)log2(1/12)] = 0.413817 bits.
-    [Test]
-    public void FindLowComplexityRegions_ElevenToOneWindow_ComplexityMatchesEntropy()
+    // M2 — the optimisation stage cuts the raw segment (6..37 for poly-Q) back to the homopolymer.
+    [TestCase('Q', 20, 31)]
+    [TestCase('A', 12, 23)]
+    [TestCase('P', 20, 31)]
+    public void FindLowComplexityRegions_HomopolymerInDiverseFlanks_IsTrimmedToTheTract(char residue, int length, int end)
     {
-        double k = WindowComplexity(new string('A', 11) + "B");
+        string sequence = Flank + new string(residue, length) + ReverseFlank;
 
-        Assert.That(k, Is.EqualTo(0.413817).Within(1e-6),
-            "K = -Σ pᵢ·log2(pᵢ) for {11/12, 1/12} = 0.413817 bits/residue (independently computed).");
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions(sequence), (12, end, 0.0));
     }
 
-    // M3 — 6×A + 6×B, L=12: K = -2·(1/2)log2(1/2) = 1.0 bit exactly.
+    // M3 — the raw segments 0..20 and 20..39 share residue 20; optimisation separates them.
     [Test]
-    public void FindLowComplexityRegions_EqualSplitWindow_ComplexityIsOneBit()
+    public void FindLowComplexityRegions_TwoTractsWithDiverseSpacer_ReturnsTheTwoTracts()
     {
-        double k = WindowComplexity(new string('A', 6) + new string('B', 6));
+        string sequence = new string('G', 14) + Flank + new string('S', 14);
 
-        Assert.That(k, Is.EqualTo(1.0).Within(1e-10),
-            "Two equiprobable symbols give K = -2·(1/2)log2(1/2) = 1 bit/residue.");
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions(sequence), (0, 13, 0.0), (26, 39, 0.0));
     }
 
-    // M4 — 10×A + 2×B, L=12: K = 0.650022 bits.
+    // M4 — a mixed region: 1 N, 10 A, 2 W, 14 N; ncbi-seg prints 1.28.
     [Test]
-    public void FindLowComplexityRegions_TenToTwoWindow_ComplexityMatchesEntropy()
+    public void FindLowComplexityRegions_MixedTracts_ReportsEntropyOfTheWholeRegion()
     {
-        double k = WindowComplexity(new string('A', 10) + "BB");
+        string sequence = Flank + new string('A', 10) + "WW" + new string('N', 14);
 
-        Assert.That(k, Is.EqualTo(0.650022).Within(1e-6),
-            "K = -Σ pᵢ·log2(pᵢ) for {10/12, 2/12} = 0.650022 bits/residue.");
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions(sequence), (11, 37, 1.279974913904));
     }
 
-    // M5 — 12 distinct residues, L=12: K = log2(12) = 3.584963 bits.
+    // M5 — one window: 11 A + C is trimmed to poly-A, 6 A + 6 C stays whole (1 bit).
     [Test]
-    public void FindLowComplexityRegions_MaxDiversityWindow_ComplexityIsLog2Of12()
+    public void FindLowComplexityRegions_SingleWindow_IsOptimised()
     {
-        double k = WindowComplexity("ACDEFGHIKLMN"); // 12 distinct amino acids
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions("AAAAAAAAAAAC"), (0, 10, 0.0));
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions("AAAAAACCCCCC"), (0, 11, 1.0));
+    }
 
-        Assert.That(k, Is.EqualTo(3.584962500721156).Within(1e-9),
-            "12 distinct residues, each p=1/12, give K = log2(12) = 3.584963 bits/residue.");
+    // M6 — a window between K1 and K2 (counts 3,3,2,2,2: 2.2925 bits) extends but does not trigger.
+    [Test]
+    public void FindLowComplexityRegions_WindowAboveK1WithinK2_NotTriggered_ReturnsEmpty()
+    {
+        Assert.That(ProteinMotifFinder.FindLowComplexityRegions("AAACCCDDEEFF"), Is.Empty);
+    }
+
+    // M7 — all 20 residues once: every window has log2(12) = 3.585 bits > K2.
+    [Test]
+    public void FindLowComplexityRegions_DiverseProtein_ReturnsNoRegions()
+    {
+        Assert.That(ProteinMotifFinder.FindLowComplexityRegions("ACDEFGHIKLMNPQRSTVWY"), Is.Empty);
+    }
+
+    // M8 — the defaults are W = 12, K1 = 2.2, K2 = 2.5 (seg.doc, blast_seg.c).
+    [Test]
+    public void FindLowComplexityRegions_DefaultParameters_AreTheSegDefaults()
+    {
+        Assert.That(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman),
+            Is.EqualTo(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman, 12, 2.2, 2.5)));
+    }
+
+    // M9 — the cut-offs are inclusive: "AACCDEFG" has exactly 2.5 bits (2,2,1,1,1,1 of 8).
+    [Test]
+    public void FindLowComplexityRegions_WindowExactlyAtK1_Triggers()
+    {
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions("AACCDEFG", 8, 2.5, 2.5), (0, 3, 1.0));
+        Assert.That(ProteinMotifFinder.FindLowComplexityRegions("AACCDEFG", 8, 2.49, 2.5), Is.Empty);
+    }
+
+    // M10 — "homopolymer analysis" parameters of seg.doc (seg sequence 7 0 0).
+    [Test]
+    public void FindLowComplexityRegions_ZeroCutoffs_FindHomopolymersOnly()
+    {
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions("MKLASSSSSSSSSDEFGHIK", 7, 0, 0), (4, 12, 0.0));
+    }
+
+    // M11 — a segment in the left trim is kept. The recursion returns two segments here; blast_seg.c overwrites the link
+    // to the rest of that list, so segmasker prints 15-24 and 25-44 only. The original seg.c prints all three.
+    [Test]
+    public void FindLowComplexityRegions_SeveralSegmentsInLeftTrim_AreAllKept()
+    {
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions("PPQQQQPQPQQIYIIGKGKGMKKKGLLLLLLLLLLLLLLLLLLLL"),
+            (0, 10, 0.945660304601),
+            (15, 24, 1.360964047444),
+            (25, 44, 0.0));
     }
 
     #endregion
 
-    #region FindLowComplexityRegions (SEG two-pass detection)
+    #region Non-standard residues
 
-    // M6 — Poly-Q tract embedded in diverse flanks: detected as exactly one region, complexity 0.
+    // N1 — maxbogus = 2 (blast_seg.c): a window with three X is not evaluated; X does not enter the composition.
     [Test]
-    public void FindLowComplexityRegions_PolyQTract_DetectedAsSingleRegion()
+    public void FindLowComplexityRegions_NonStandardResidues_LimitTwoPerWindow()
     {
-        // 12-residue diverse flanks (high entropy) ensure flank windows exceed K2 and are not merged.
-        string sequence = "ACDEFGHIKLMN" + new string('Q', 20) + "NMLKIHGFEDCA";
-
-        var regions = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-
-        // Boundaries (independently computed from K = -Σ p·log2 p per window, W=12, K1=2.2, K2=2.5):
-        // 44-residue sequence = flank[0..11] + Q[12..31] + flank[32..43]. Window K-values rise from the
-        // left flank, dip to 0 inside the Q core, then rise again. The maximal run of windows with K ≤ K2
-        // that contains a trigger window (K ≤ K1) is windows [6..26]; residue span = [6, 26+12-1] = [6,37].
-        Assert.That(regions, Has.Count.EqualTo(1),
-            "A single poly-Q tract between diverse flanks must yield exactly one low-complexity region.");
+        AssertRegions(ProteinMotifFinder.FindLowComplexityRegions("QQQQQXXQQQQQ"), (0, 11, 0.0));
         Assert.Multiple(() =>
         {
-            Assert.That(regions[0].Start, Is.EqualTo(6),
-                "Run of windows ≤K2 containing a trigger begins at window 6 (residue 6).");
-            Assert.That(regions[0].End, Is.EqualTo(37),
-                "Run ends at window 26; span = 26+12-1 = 37 (0-based inclusive).");
-            Assert.That(regions[0].Complexity, Is.EqualTo(0.0).Within(1e-10),
-                "The poly-Q core contains homopolymer windows, so the region's minimum complexity is 0 bits.");
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions("QQQQXXXQQQQQ"), Is.Empty);
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions(new string('X', 20)), Is.Empty);
         });
     }
 
-    // M6b — K1 trigger rule: a window with K1 < K ≤ K2 lies in the extension band but never triggers,
-    // so on its own it must NOT be reported. "AAABBBCCDDEE" (counts 3,3,2,2,2) has
-    // K = -Σ p·log2 p = 2.292481 bits/residue, which is > K1=2.2 and ≤ K2=2.5 (independently computed).
-    // A correct SEG emits a region only if at least one window has K ≤ K1; this one has none -> empty.
-    // This locks the trigger semantics: an implementation that emitted any run ≤ K2 would fail here.
+    #endregion
+
+    #region Options of seg and segmasker (oracle mode "options")
+
+    private const string LongRawSegment =
+        "TRTETETRTKRNRTNEEEERRTNTKRNKNTNTEEERRNKRKEKKKLKLKLKLCLKKKCKDSSSDDSDSDSSDDSDSSDDSDDDDDSSDSDSDDDDDSSSDDSSD";
+
+    private static (int Start, int End)[] Spans(string sequence, SegOptions options) =>
+        [.. ProteinMotifFinder.FindLowComplexityRegions(sequence, options).Select(r => (r.Start, r.End))];
+
+    // O1 — SegOptions defaults are those of the parameter overload; the published example also holds for the seg program.
     [Test]
-    public void FindLowComplexityRegions_WindowAboveK1WithinK2_NotTriggered_ReturnsEmpty()
+    public void Options_Defaults_EqualTheParameterOverload()
     {
-        // Single 12-residue window, K=2.2925: extension-band but never a trigger.
-        var regions = ProteinMotifFinder.FindLowComplexityRegions("AAABBBCCDDEE").ToList();
-
-        Assert.That(regions, Is.Empty,
-            "A window with K1(2.2) < K(2.2925) ≤ K2(2.5) is in the extension band but never triggers; "
-            + "with no window ≤ K1 the run must not be emitted (SEG two-pass trigger rule).");
-    }
-
-    // M7 — Fully diverse protein: every window has K = log2(20+) > K2 = 2.5 -> no regions.
-    [Test]
-    public void FindLowComplexityRegions_DiverseProtein_ReturnsNoRegions()
-    {
-        string sequence = "ACDEFGHIKLMNPQRSTVWY"; // all 20 distinct amino acids
-
-        var regions = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-
-        Assert.That(regions, Is.Empty,
-            "Every window of 20 distinct residues has K ≈ log2(20)=4.32 > K2=2.5, so no region is reported.");
-    }
-
-    // M8 — Defaults: a 12-residue poly-A homopolymer (K=0 ≤ K1=2.2) inside diverse flanks is detected
-    //      with default W=12, K1=2.2, K2=2.5, confirming the SEG default parameters are in force.
-    [Test]
-    public void FindLowComplexityRegions_DefaultParameters_DetectHomopolymerWithSegDefaults()
-    {
-        string sequence = "ACDEFGHIKLMN" + new string('A', 12) + "NMLKIHGFEDCA";
-
-        var withDefaults = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-        var withExplicit = ProteinMotifFinder
-            .FindLowComplexityRegions(sequence, windowSize: 12, triggerComplexity: 2.2, extensionComplexity: 2.5)
-            .ToList();
-
         Assert.Multiple(() =>
         {
-            Assert.That(withDefaults, Has.Count.EqualTo(1),
-                "Default call must detect the poly-A homopolymer (K=0 ≤ K1=2.2).");
-            Assert.That(withDefaults.Select(r => (r.Start, r.End, r.Complexity)),
-                Is.EqualTo(withExplicit.Select(r => (r.Start, r.End, r.Complexity))),
-                "Defaults must equal the explicit SEG defaults W=12, K1=2.2, K2=2.5.");
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman, new SegOptions()),
+                Is.EqualTo(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman)));
+            Assert.That(Spans(PrionHuman, SegOptions.NcbiSeg), Is.EqualTo(new[] { (49, 93), (112, 134), (187, 200), (236, 251) }));
         });
     }
 
-    // M9 — Two homopolymer tracts (poly-G, poly-S) separated by a 12-residue all-distinct spacer.
-    // The fully-diverse spacer window (start 14, K=log2(12)=3.585 > K2=2.5) breaks the run into two
-    // regions. Boundaries derived from K = -Σ p·log2 p per window (W=12, K1=2.2, K2=2.5):
-    //   poly-G run = windows [0..9] (window 9 K=2.2925 ≤ K2; window 10 K=2.6175 > K2) -> span [0,20];
-    //   poly-S run = windows [20..28] (window 20 K=2.2925 ≤ K2) -> span [20,39].
+    // O2 — seg -m: high-complexity segments of 18, 52 and 35 residues lie between the prion regions, 1 residue follows the last.
+    // ncbi-seg -m 31 -l prints 50-135 (3.17), 188-201 (2.26), 237-253 (2.68); -m 36 also joins the last two (3.92).
     [Test]
-    public void FindLowComplexityRegions_TwoTractsWithDiverseSpacer_ReturnsTwoRegions()
+    public void Options_MinHighComplexityLength_MergesShortHighComplexitySegments()
     {
-        string spacer = "ACDEFGHIKLMN"; // 12 distinct residues; central window K=log2(12) > K2
-        string sequence = new string('G', 14) + spacer + new string('S', 14); // length 40
+        var m31 = ProteinMotifFinder.FindLowComplexityRegions(PrionHuman, SegOptions.NcbiSeg with { MinHighComplexityLength = 31 }).ToList();
 
-        var regions = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(2),
-            "The fully-diverse central spacer window (K=3.585 > K2=2.5) splits the two tracts into two regions.");
         Assert.Multiple(() =>
         {
-            Assert.That(regions[0].Start, Is.EqualTo(0),
-                "The poly-G region begins at residue 0 (homopolymer window K=0 triggers).");
-            Assert.That(regions[0].End, Is.EqualTo(20),
-                "Poly-G run = windows [0..9]; window 9 (11 G + 1 spacer) has K=2.29 ≤ K2, window 10 K=2.62 > K2. Span = 9+12-1 = 20.");
-            Assert.That(regions[1].Start, Is.EqualTo(20),
-                "Poly-S run starts at window 20 (K=2.29 ≤ K2), giving residue start 20.");
-            Assert.That(regions[1].End, Is.EqualTo(39),
-                "Poly-S run = windows [20..28]; span = 28+12-1 = 39 (last residue).");
-            Assert.That(regions[0].Complexity, Is.EqualTo(0.0).Within(1e-10),
-                "The poly-G run contains homopolymer windows, so its minimum complexity is 0.");
-            Assert.That(regions[1].Complexity, Is.EqualTo(0.0).Within(1e-10),
-                "The poly-S run contains homopolymer windows, so its minimum complexity is 0.");
+            Assert.That(m31.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (49, 134), (187, 200), (236, 252) }));
+            Assert.That(m31.Select(r => Math.Round(r.Complexity, 2)), Is.EqualTo(new[] { 3.17, 2.26, 2.68 }));
+            Assert.That(Spans(PrionHuman, SegOptions.NcbiSeg with { MinHighComplexityLength = 36 }),
+                Is.EqualTo(new[] { (49, 134), (187, 252) }));
+            Assert.That(Spans(PrionHuman, new SegOptions { MinHighComplexityLength = 36 }), Is.EqualTo(new[] { (49, 134), (187, 252) }));
         });
+    }
+
+    // O3 — the limit is exclusive and also holds at the sequence ends: the 12-residue flanks stay at -m 12 and go at -m 13.
+    [TestCase(12, 12, 31)]
+    [TestCase(13, 0, 43)]
+    public void Options_MinHighComplexityLength_AppliesToTheSequenceEnds(int minimum, int start, int end)
+    {
+        string sequence = Flank + new string('Q', 20) + ReverseFlank;
+
+        Assert.That(Spans(sequence, new SegOptions { MinHighComplexityLength = minimum }), Is.EqualTo(new[] { (start, end) }));
+    }
+
+    // O4 — seg -o (and the list that segmasker prints): 187-192 lies inside 187-200; -m has no effect together with -o.
+    [Test]
+    public void Options_MergeOverlapsOff_ReturnsEverySegment()
+    {
+        (int, int)[] expected = [(49, 93), (112, 134), (187, 192), (187, 200), (236, 251)];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans(PrionHuman, SegOptions.NcbiSeg with { MergeOverlaps = false }), Is.EquivalentTo(expected));
+            Assert.That(Spans(PrionHuman, new SegOptions { MergeOverlaps = false, Compatibility = SegCompatibility.BlastPlus }),
+                Is.EquivalentTo(expected));
+            Assert.That(Spans(PrionHuman, SegOptions.NcbiSeg with { MergeOverlaps = false, MinHighComplexityLength = 36 }),
+                Is.EquivalentTo(expected));
+        });
+    }
+
+    // O5 — trim limit of a 104-residue raw segment: seg (-t 100) cuts elsewhere than BLAST+ (50); -t 0 keeps the raw segment.
+    [Test]
+    public void Options_MaxTrim_LimitsTheTrimmingOfLongRawSegments()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans(LongRawSegment, new SegOptions()), Is.EqualTo(new[] { (0, 41), (42, 103) }));
+            Assert.That(Spans(LongRawSegment, new SegOptions { MaxTrim = 100 }), Is.EqualTo(new[] { (0, 58), (59, 103) }));
+            Assert.That(Spans(LongRawSegment, SegOptions.NcbiSeg), Is.EqualTo(new[] { (0, 58), (59, 103) }));
+            Assert.That(Spans(LongRawSegment, SegOptions.NcbiSeg with { MaxTrim = 0 }), Is.EqualTo(new[] { (0, 103) }));
+        });
+    }
+
+    // O6 — seg.c has no limit on X, but does not evaluate a window with '-'.
+    [Test]
+    public void Options_NcbiSeg_NonStandardResidues()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans("QQQQXXXQQQQQ", SegOptions.NcbiSeg), Is.EqualTo(new[] { (0, 11) }));
+            Assert.That(Spans("QQQQXXXQQQQQ", new SegOptions { MaxNonStandardResidues = null }), Is.EqualTo(new[] { (0, 11) }));
+            Assert.That(Spans("QQQQXXXQQQQQ", new SegOptions { MaxNonStandardResidues = 3 }), Is.EqualTo(new[] { (0, 11) }));
+            Assert.That(Spans("QQQQQQ-QQQQQ", SegOptions.NcbiSeg), Is.Empty);
+            Assert.That(Spans("QQQQQQ-QQQQQ", new SegOptions()), Is.EqualTo(new[] { (0, 11) }));
+        });
+    }
+
+    // O6b — ncbi-seg does not raise a negative cut-off to 0: `seg <fa> 12 " -1" 2.5` finds nothing, `12 0 " -1"` finds 13-32
+    // (the extension cut-off is raised to the trigger); blast_seg.c raises both. The B15 entry point shares the core.
+    [Test]
+    public void Options_NcbiSeg_NegativeCutoffs()
+    {
+        string sequence = Flank + new string('Q', 20) + ReverseFlank;
+        byte[] codes = BlastCompositionAdjustment.Encode(sequence);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans(sequence, SegOptions.NcbiSeg with { Locut = -1 }), Is.Empty);
+            Assert.That(BlastSeg.FindSegmentsNcbiSeg(codes, locut: -1), Is.Empty);
+            Assert.That(Spans(sequence, SegOptions.NcbiSeg with { Locut = 0, Hicut = -1 }), Is.EqualTo(new[] { (12, 31) }));
+            Assert.That(BlastSeg.FindSegmentsNcbiSeg(codes, locut: 0, hicut: -1), Is.EqualTo(new[] { (12, 31) }));
+            Assert.That(Spans(sequence, new SegOptions { Locut = -1, Hicut = -1 }), Is.EqualTo(new[] { (12, 31) }));
+        });
+    }
+
+    // O7 — a window at the cut-off: with W = 10 blast_seg.c uses a log table of 7 digits (5 A + 5 C = 1.0000009 bits), seg.c does not.
+    [Test]
+    public void Options_NcbiSeg_UsesTheEntropyArithmeticOfSeg()
+    {
+        var options = SegOptions.NcbiSeg with { Window = 10, Locut = 1.0, Hicut = 1.0 };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans("AAAAACCCCC", options), Is.EqualTo(new[] { (0, 9) }));
+            Assert.That(Spans("AAAAACCCCC", options with { Compatibility = SegCompatibility.BlastPlus }), Is.Empty);
+        });
+    }
+
+    // O8 — segments 5-6 and 2-38 (ncbi-seg -o; found in this order): seg.c keeps the begin of the first and the end of the second.
+    [Test]
+    public void Options_NcbiSeg_MergeRule()
+    {
+        var options = SegOptions.NcbiSeg with { Window = 7 };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans("IFQLGIICIFGILCCCKFFFILILFFKLQCLFLIIKQQF", options), Is.EqualTo(new[] { (5, 38) }));
+            Assert.That(Spans("IFQLGIICIFGILCCCKFFFILILFFKLQCLFLIIKQQF", options with { Compatibility = SegCompatibility.None }),
+                Is.EqualTo(new[] { (2, 38) }));
+        });
+    }
+
+    // O9 — left trim with several segments: segmasker loses all but the last one, seg keeps them, and so does the default.
+    [TestCase("PPQQQQPQPQQIYIIGKGKGMKKKGLLLLLLLLLLLLLLLLLLLL", 12, 2.2, 2.5, 15, 24, 25, 44)]
+    [TestCase("WSQQSSSWWSSEMMMEEMFFFFMEEFEFERRRRVVRVVVVVVVVRVRRVRVVVVRVVVRVVV", 10, 1.8, 2.1, 11, 28, 29, 61)]
+    public void Options_BlastPlus_KeepsOnlyTheLastLeftTrimSegment(
+        string sequence, int window, double locut, double hicut, int start1, int end1, int start2, int end2)
+    {
+        var options = new SegOptions { Window = window, Locut = locut, Hicut = hicut };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans(sequence, options with { Compatibility = SegCompatibility.BlastPlus }),
+                Is.EqualTo(new[] { (start1, end1), (start2, end2) }));
+            Assert.That(Spans(sequence, options), Is.EqualTo(new[] { (0, 10), (start1, end1), (start2, end2) }));
+            Assert.That(Spans(sequence, SegOptions.NcbiSeg with { Window = window, Locut = locut, Hicut = hicut }),
+                Is.EqualTo(new[] { (0, 10), (start1, end1), (start2, end2) }));
+        });
+    }
+
+    // O10 — the subject filter of tblastn ("S 10 1.8 2.1") on the same sequence: BLAST+ leaves 0-10 unmasked.
+    [Test]
+    public void MaskSequence_BlastPlus_MasksWhatSegmaskerMasks()
+    {
+        byte[] plain = BlastCompositionAdjustment.Encode("WSQQSSSWWSSEMMMEEMFFFFMEEFEFERRRRVVRVVVVVVVVRVRRVRVVVVRVVVRVVV");
+        byte[] kept = [.. plain], blast = [.. plain];
+        byte x = BlastCompositionAdjustment.Encode("X")[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(BlastSeg.MaskSequence(kept, 0, kept.Length), Is.True);
+            Assert.That(kept, Is.All.EqualTo(x));
+            Assert.That(BlastSeg.MaskSequence(blast, 0, blast.Length, SegCompatibility.BlastPlus), Is.True);
+            Assert.That(blast[..11], Is.EqualTo(plain[..11]));
+            Assert.That(blast[11..], Is.All.EqualTo(x));
+        });
+    }
+
+    [Test]
+    public void Options_Invalid_Throw()
+    {
+        Assert.Throws<ArgumentNullException>(() => ProteinMotifFinder.FindLowComplexityRegions(Flank, null!));
+        SegOptions[] invalid =
+        [
+            new() { Window = 0 }, new() { Locut = double.NaN }, new() { Hicut = double.NaN }, new() { MaxTrim = -1 },
+            new() { MaxNonStandardResidues = -1 }, new() { MinHighComplexityLength = -1 }, new() { Compatibility = (SegCompatibility)9 },
+        ];
+        Assert.Multiple(() =>
+        {
+            foreach (var options in invalid)
+                Assert.Throws<ArgumentOutOfRangeException>(() => ProteinMotifFinder.FindLowComplexityRegions(Flank, options), options.ToString());
+        });
+        Assert.That(ProteinMotifFinder.FindLowComplexityRegions(null!, new SegOptions { MinHighComplexityLength = 5 }), Is.Empty);
     }
 
     #endregion
 
     #region Edge cases and invariants
 
-    // S1 — Sequence shorter than the window: no complete trigger window -> empty.
     [Test]
-    public void FindLowComplexityRegions_SequenceShorterThanWindow_ReturnsEmpty()
-    {
-        var regions = ProteinMotifFinder.FindLowComplexityRegions("AAAAA", windowSize: 12).ToList();
-
-        Assert.That(regions, Is.Empty,
-            "A sequence shorter than the window contains no complete trigger window (NCBI SEG man page).");
-    }
-
-    // S1b — null and empty inputs -> empty.
-    [Test]
-    public void FindLowComplexityRegions_NullOrEmpty_ReturnsEmpty()
+    public void FindLowComplexityRegions_NullEmptyOrShorterThanWindow_ReturnsEmpty()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(ProteinMotifFinder.FindLowComplexityRegions(null!).ToList(), Is.Empty,
-                "Null sequence yields no regions.");
-            Assert.That(ProteinMotifFinder.FindLowComplexityRegions(string.Empty).ToList(), Is.Empty,
-                "Empty sequence yields no regions.");
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions(null!), Is.Empty);
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions(string.Empty), Is.Empty);
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions("AAAAAAAAAAA"), Is.Empty);
         });
     }
 
-    // S1c — Invalid window size throws.
+    // Arguments are checked at the call, before enumeration.
     [Test]
-    public void FindLowComplexityRegions_NonPositiveWindow_Throws()
+    public void FindLowComplexityRegions_InvalidArguments_Throw()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => ProteinMotifFinder.FindLowComplexityRegions("ACDEFGHIKLMN", windowSize: 0).ToList(),
-            "Window size must be positive.");
-    }
-
-    // S2 — Region boundaries stay within the sequence and are well-ordered.
-    [Test]
-    public void FindLowComplexityRegions_ReportedRegion_WithinBounds()
-    {
-        string sequence = "ACDEFGHIKLMN" + new string('P', 20) + "NMLKIHGFEDCA";
-
-        var regions = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-
-        Assert.That(regions, Is.Not.Empty, "A poly-P tract must produce a region.");
         Assert.Multiple(() =>
         {
-            foreach (var r in regions)
-            {
-                Assert.That(r.Start, Is.GreaterThanOrEqualTo(0).And.LessThanOrEqualTo(r.End),
-                    "Start is non-negative and not after End.");
-                Assert.That(r.End, Is.LessThan(sequence.Length),
-                    "End is a valid 0-based inclusive index within the sequence.");
-            }
+            Assert.Throws<ArgumentOutOfRangeException>(() => ProteinMotifFinder.FindLowComplexityRegions(Flank, windowSize: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ProteinMotifFinder.FindLowComplexityRegions(Flank, triggerComplexity: double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ProteinMotifFinder.FindLowComplexityRegions(Flank, extensionComplexity: double.NaN));
         });
     }
 
-    // S3 — Case-insensitive: lowercase poly tract is detected like uppercase.
+    // SegParametersCheck: locut < 0 acts as 0; hicut < locut is raised to locut.
+    [Test]
+    public void FindLowComplexityRegions_OutOfOrderCutoffs_AreNormalisedAsInBlast()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions("MKLASSSSSSSSSDEFGHIK", 7, -1, -1),
+                Is.EqualTo(new[] { (4, 12, 0.0) }));
+            Assert.That(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman, 12, 2.2, 1.0),
+                Is.EqualTo(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman, 12, 2.2, 2.2)));
+        });
+    }
+
     [Test]
     public void FindLowComplexityRegions_LowercaseInput_DetectedCaseInsensitively()
     {
-        string upper = "ACDEFGHIKLMN" + new string('Q', 20) + "NMLKIHGFEDCA";
-        string lower = upper.ToLowerInvariant();
-
-        var upperRegions = ProteinMotifFinder.FindLowComplexityRegions(upper).ToList();
-        var lowerRegions = ProteinMotifFinder.FindLowComplexityRegions(lower).ToList();
-
-        Assert.That(lowerRegions.Select(r => (r.Start, r.End)),
-            Is.EqualTo(upperRegions.Select(r => (r.Start, r.End))),
-            "Lowercase input must be detected identically to uppercase (case-insensitive).");
-    }
-
-    // C1 — INV-01: every reported region complexity is within [0, log2(20)].
-    [Test]
-    public void FindLowComplexityRegions_RegionComplexity_WithinBounds()
-    {
-        string sequence = "ACDEFGHIKLMN" + new string('A', 10) + "BB" + new string('N', 14);
-
-        var regions = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-
-        Assert.That(regions, Is.Not.Empty, "Biased tracts must produce regions.");
-        Assert.Multiple(() =>
-        {
-            foreach (var r in regions)
-                Assert.That(r.Complexity, Is.GreaterThanOrEqualTo(0.0).And.LessThanOrEqualTo(Log2Of20),
-                    "SEG complexity is bounded by [0, log2(20)] for amino-acid windows.");
-        });
-    }
-
-    // C2 — INV-05: deterministic, identical results across repeated runs.
-    [Test]
-    public void FindLowComplexityRegions_RepeatedRuns_AreDeterministic()
-    {
-        string sequence = new string('G', 14) + "ACDEFGHIKLMN" + new string('S', 14);
-
-        var run1 = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-        var run2 = ProteinMotifFinder.FindLowComplexityRegions(sequence).ToList();
-
-        Assert.That(run2.Select(r => (r.Start, r.End, r.Complexity)),
-            Is.EqualTo(run1.Select(r => (r.Start, r.End, r.Complexity))),
-            "Two runs on the same input must yield identical regions (deterministic).");
+        Assert.That(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman.ToLowerInvariant()),
+            Is.EqualTo(ProteinMotifFinder.FindLowComplexityRegions(PrionHuman)));
     }
 
     #endregion

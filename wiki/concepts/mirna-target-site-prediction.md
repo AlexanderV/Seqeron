@@ -14,11 +14,10 @@ sources:
   - docs/Evidence/MIRNA-TARGET-001-Evidence.md
   - docs/algorithms/MiRNA/Target_Site_Prediction.md
   - docs/Validation/reports/MIRNA-TARGET-001.md
-  - docs/Validation/review-2026-09/B13.md
   - tests/TestSpecs/MIRNA-TARGET-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
 created: 2026-07-09
-updated: 2026-12-21
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -109,7 +108,7 @@ bundled**, not caller-supplied:
   (log10 of non-overlapping 8mer + 7mer-m8 + 7mer-A1 counts, Garcia 2011) remains for a custom UTR set;
 - **Len_ORF / ORF8m** from the ORF sequence (`CountTargetScanOrf8merSites`);
 - **SA** = real RNAplfold -W 80 -L 40 -u (B12 windowed McCaskill, `WindowedRegionUnpairedProbability`),
-  also behind `CalculateSiteAccessibility`; an exact RNAplfold value can still be passed;
+  also behind `CalculateSiteAccessibility` (u = site length; a site > 80 nt, beyond RNAplfold's `-u <= W`, uses the whole-sequence McCaskill region probability); the `site_accessibility` MCP description and the `seqeron-mirna` skill text (both copies) say the same since WP4; an exact RNAplfold value can still be passed;
 - **PCT** from bundled b0..b3, bin trees and a UTR alignment (Friedman 2009 Bls, `getPCT` rules; "NA"
   outside the 111 PCT families).
 

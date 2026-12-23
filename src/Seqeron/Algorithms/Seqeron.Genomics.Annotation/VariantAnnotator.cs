@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Core;
+using System.Text;
 using System.Globalization;
 
 namespace Seqeron.Genomics.Annotation;
@@ -6,7 +8,7 @@ namespace Seqeron.Genomics.Annotation;
 /// Provides variant annotation and effect prediction algorithms.
 /// Includes VEP-like annotation, pathogenicity prediction, and functional impact assessment.
 /// </summary>
-public static class VariantAnnotator
+public static partial class VariantAnnotator
 {
     #region Enums
 
@@ -70,7 +72,14 @@ public static class VariantAnnotator
         FeatureElongation,
         RegulatoryRegionVariant,
         FeatureTruncation,
-        IntergenicVariant
+        IntergenicVariant,
+
+        // Appended (numeric values above are unchanged).
+        SpliceDonor5thBaseVariant,
+        SpliceDonorRegionVariant,
+        SplicePolypyrimidineTractVariant,
+        CodingTranscriptVariant,
+        SequenceVariant
     }
 
     /// <summary>
@@ -146,7 +155,20 @@ public static class VariantAnnotator
         double? PolyphenScore,
         double? CaddScore,
         string? ExistingVariation,
-        IReadOnlyDictionary<string, double>? PopulationFrequencies);
+        IReadOnlyDictionary<string, double>? PopulationFrequencies)
+    {
+        private readonly ulong _terms;
+
+        /// <summary>
+        /// All consequence terms of this variant–transcript pair, most severe first (VEP's <c>Consequence</c>
+        /// column). <see cref="Consequence"/> is the first of them.
+        /// </summary>
+        public IReadOnlyList<ConsequenceType> Consequences
+        {
+            get => DecodeTerms(_terms, Consequence);
+            init => _terms = EncodeTerms(value);
+        }
+    }
 
     /// <summary>
     /// Pathogenicity prediction result.
@@ -187,18 +209,22 @@ public static class VariantAnnotator
     #region Variant Classification
 
     /// <summary>
-    /// Classifies variant type from reference and alternate alleles.
+    /// Classifies variant type from reference and alternate alleles. <c>"-"</c> denotes an empty allele
+    /// (as in VEP and <c>VariantCaller</c>): insertion when the reference is empty, deletion when the
+    /// alternate is. A null or empty string is not an allele and yields <see cref="VariantType.Complex"/>.
     /// </summary>
     public static VariantType ClassifyVariant(string reference, string alternate)
     {
         if (string.IsNullOrEmpty(reference) || string.IsNullOrEmpty(alternate))
             return VariantType.Complex;
 
-        reference = reference.ToUpperInvariant();
-        alternate = alternate.ToUpperInvariant();
+        reference = NormalizeAllele(reference.ToUpperInvariant());
+        alternate = NormalizeAllele(alternate.ToUpperInvariant());
 
-        if (reference.Length == 1 && alternate.Length == 1)
-            return VariantType.SNV;
+        if (reference.Length == 0)
+            return alternate.Length == 0 ? VariantType.Complex : VariantType.Insertion;
+        if (alternate.Length == 0)
+            return VariantType.Deletion;
 
         if (reference.Length == alternate.Length)
             return reference.Length > 1 ? VariantType.MNV : VariantType.SNV;
@@ -206,308 +232,233 @@ public static class VariantAnnotator
         if (reference.Length > alternate.Length)
         {
             // Check if it's a pure deletion
-            if (alternate.Length == 1 && reference.StartsWith(alternate))
+            if (alternate.Length == 1 && reference.StartsWith(alternate, StringComparison.Ordinal))
                 return VariantType.Deletion;
             return VariantType.Indel;
         }
 
         // alternate.Length > reference.Length
-        if (reference.Length == 1 && alternate.StartsWith(reference))
+        if (reference.Length == 1 && alternate.StartsWith(reference, StringComparison.Ordinal))
             return VariantType.Insertion;
 
         return VariantType.Indel;
     }
 
     /// <summary>
-    /// Normalizes variant representation (left-aligns and trims).
+    /// Normalizes a variant: parsimonious (shared suffix, then shared prefix, trimmed) and, when
+    /// <paramref name="referenceSequence"/> is given, left-aligned (Tan, Abecasis &amp; Kang 2015,
+    /// Bioinformatics 31:2202; the representation <c>vt normalize</c> and <c>bcftools norm</c> produce).
     /// </summary>
+    /// <param name="chromosome">Chromosome.</param>
+    /// <param name="position">1-based position of the first reference base (for an empty <c>"-"</c>
+    /// reference: of the base the insertion precedes).</param>
+    /// <param name="reference">Reference allele; <c>"-"</c> when empty.</param>
+    /// <param name="alternate">Alternate allele; <c>"-"</c> when empty.</param>
+    /// <param name="referenceSequence">Forward-strand reference starting at <paramref name="sequenceStart"/>.
+    /// Indels are returned VCF-padded (anchor base on the left, on the right only at position 1).</param>
+    /// <param name="sequenceStart">Genomic position of the first base of the reference sequence.</param>
+    /// <exception cref="ArgumentException">The reference allele disagrees with the reference sequence.</exception>
     public static Variant NormalizeVariant(
         string chromosome,
         int position,
         string reference,
         string alternate,
-        string? referenceSequence = null)
+        string? referenceSequence = null,
+        int sequenceStart = 1)
     {
-        reference = reference.ToUpperInvariant();
-        alternate = alternate.ToUpperInvariant();
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(alternate);
+        reference = NormalizeAllele(reference.ToUpperInvariant());
+        alternate = NormalizeAllele(alternate.ToUpperInvariant());
 
-        // Trim common suffix
-        while (reference.Length > 1 && alternate.Length > 1 &&
-               reference[^1] == alternate[^1])
+        if (reference != alternate)
+        {
+            if (string.IsNullOrEmpty(referenceSequence))
+                TrimPadded(ref position, ref reference, ref alternate);
+            else
+                LeftAlign(ref position, ref reference, ref alternate, referenceSequence, sequenceStart);
+        }
+
+        if (reference.Length == 0) reference = "-";
+        if (alternate.Length == 0) alternate = "-";
+        var type = ClassifyVariant(reference, alternate);
+        return new Variant(chromosome, position, reference, alternate, type);
+    }
+
+    // Removes shared suffix then shared prefix while both alleles keep at least one base.
+    private static void TrimPadded(ref int position, ref string reference, ref string alternate)
+    {
+        while (reference.Length > 1 && alternate.Length > 1 && reference[^1] == alternate[^1])
         {
             reference = reference[..^1];
             alternate = alternate[..^1];
         }
 
-        // Trim common prefix
-        while (reference.Length > 1 && alternate.Length > 1 &&
-               reference[0] == alternate[0])
+        while (reference.Length > 1 && alternate.Length > 1 && reference[0] == alternate[0])
+        {
+            reference = reference[1..];
+            alternate = alternate[1..];
+            position++;
+        }
+    }
+
+    // Tan et al. (2015), Algorithm 1.
+    private static void LeftAlign(
+        ref int position, ref string reference, ref string alternate, string referenceSequence, int sequenceStart)
+    {
+        string genome = referenceSequence.ToUpperInvariant();
+        int offset = position - sequenceStart;
+        if (offset < 0 || offset + reference.Length > genome.Length ||
+            !genome.AsSpan(offset, reference.Length).SequenceEqual(reference))
+        {
+            throw new ArgumentException("The reference allele does not match the reference sequence at this position.",
+                nameof(reference));
+        }
+
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            if (reference.Length > 0 && alternate.Length > 0 && reference[^1] == alternate[^1])
+            {
+                reference = reference[..^1];
+                alternate = alternate[..^1];
+                changed = true;
+            }
+
+            if ((reference.Length == 0 || alternate.Length == 0) && position > sequenceStart)
+            {
+                position--;
+                char anchor = genome[position - sequenceStart];
+                reference = $"{anchor}{reference}";
+                alternate = $"{anchor}{alternate}";
+                changed = true;
+            }
+        }
+
+        while (reference.Length > 1 && alternate.Length > 1 && reference[0] == alternate[0])
         {
             reference = reference[1..];
             alternate = alternate[1..];
             position++;
         }
 
-        var type = ClassifyVariant(reference, alternate);
-        return new Variant(chromosome, position, reference, alternate, type);
+        // At the first base of the sequence there is no left anchor: VCF pads with the following base.
+        int next = position - sequenceStart + reference.Length;
+        if ((reference.Length == 0 || alternate.Length == 0) && next < genome.Length)
+        {
+            reference += genome[next];
+            alternate += genome[next];
+        }
     }
 
     #endregion
 
     #region Consequence Prediction
 
+    private static ulong EncodeTerms(IReadOnlyList<ConsequenceType>? terms) =>
+        terms is null ? 0UL : terms.Aggregate(0UL, (mask, term) => mask | (1UL << (int)term));
+
+    private static IReadOnlyList<ConsequenceType> DecodeTerms(ulong mask, ConsequenceType fallback) =>
+        mask == 0
+            ? [fallback]
+            : Enum.GetValues<ConsequenceType>()
+                .Where(term => (mask & (1UL << (int)term)) != 0)
+                .OrderBy(GetConsequenceRank)
+                .ToList();
+
     /// <summary>
-    /// Predicts variant consequences on transcripts.
+    /// Predicts the consequences of a variant on every transcript of its chromosome that it overlaps or lies
+    /// within 5 kb of (VEP's upstream/downstream distance); <c>intergenic_variant</c> when there is none.
     /// </summary>
+    /// <param name="variant">1-based position; forward-strand alleles (VCF-style padded or <c>"-"</c> for an empty allele).</param>
+    /// <param name="transcripts">Transcript models.</param>
+    /// <param name="referenceSequence">
+    /// Forward-strand reference whose index 0 is genomic position <paramref name="sequenceStart"/>. It should
+    /// cover the transcripts' exons. Without it codons are unknown: coding substitutions are reported as
+    /// <c>coding_sequence_variant</c> and indels are classified by length only.
+    /// </param>
+    /// <param name="populationFrequencies">Attached unchanged to every annotation.</param>
+    /// <param name="sequenceStart">Genomic position (1-based) of <paramref name="referenceSequence"/>[0].</param>
+    /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
+    /// <remarks>SIFT, PolyPhen and CADD scores are left null: they come from external predictors.</remarks>
     public static IEnumerable<VariantAnnotation> AnnotateVariant(
         Variant variant,
         IEnumerable<Transcript> transcripts,
         string? referenceSequence = null,
-        IReadOnlyDictionary<string, double>? populationFrequencies = null)
+        IReadOnlyDictionary<string, double>? populationFrequencies = null,
+        int sequenceStart = 1,
+        GeneticCode? geneticCode = null)
     {
-        var relevantTranscripts = transcripts
-            .Where(t => t.Chromosome == variant.Chromosome &&
-                       OverlapsOrNear(variant.Position, variant.Position + variant.Reference.Length - 1,
-                                     t.Start, t.End, upstream: 5000, downstream: 500))
-            .ToList();
+        ArgumentNullException.ThrowIfNull(transcripts);
+        var code = geneticCode ?? StandardCode;
+        var models = transcripts
+            .Where(t => t.Chromosome == variant.Chromosome)
+            .Select(t => (Transcript: t, Model: new TranscriptModel(t, referenceSequence, sequenceStart, code)));
+        return AnnotateWithModels(variant, models, populationFrequencies, code);
+    }
 
-        if (relevantTranscripts.Count == 0)
+    private static IEnumerable<VariantAnnotation> AnnotateWithModels(
+        Variant variant,
+        IEnumerable<(Transcript Transcript, TranscriptModel Model)> models,
+        IReadOnlyDictionary<string, double>? populationFrequencies,
+        GeneticCode code)
+    {
+        bool any = false;
+        foreach (var (transcript, model) in models)
         {
-            // Intergenic variant
-            yield return new VariantAnnotation(
-                variant, "", "", "",
-                ConsequenceType.IntergenicVariant,
-                ImpactLevel.Modifier,
-                null, null, null, null,
-                null, null, null, null, populationFrequencies);
-            yield break;
-        }
+            if (transcript.Chromosome != variant.Chromosome)
+                continue;
 
-        foreach (var transcript in relevantTranscripts)
-        {
-            var consequence = DetermineConsequence(variant, transcript, referenceSequence);
-            var impact = GetImpactLevel(consequence);
+            var effect = Evaluate(variant, model, code);
+            var consequence = effect.Terms[0];
+            if (consequence == ConsequenceType.IntergenicVariant)
+                continue;
 
-            string? codonChange = null;
-            string? aaChange = null;
-            int? proteinPos = null;
-            int? cdsPos = null;
-
-            if (IsCodingConsequence(consequence) && transcript.CdsStart.HasValue)
-            {
-                cdsPos = CalculateCdsPosition(variant.Position, transcript);
-                if (cdsPos.HasValue)
-                {
-                    proteinPos = (cdsPos.Value - 1) / 3 + 1;
-                    (codonChange, aaChange) = PredictAminoAcidChange(
-                        variant, transcript, cdsPos.Value, referenceSequence);
-                }
-            }
-
-            // Calculate prediction scores
-            double? sift = null;
-            double? polyphen = null;
-
-            if (consequence == ConsequenceType.MissenseVariant && aaChange != null)
-            {
-                sift = PredictSiftScore(aaChange);
-                polyphen = PredictPolyphenScore(aaChange);
-            }
-
+            any = true;
+            var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
             yield return new VariantAnnotation(
                 variant,
                 transcript.TranscriptId,
                 transcript.GeneId,
                 transcript.GeneName,
                 consequence,
-                impact,
+                GetImpactLevel(consequence),
                 codonChange,
-                aaChange,
-                proteinPos,
-                cdsPos,
-                sift,
-                polyphen,
+                aminoAcidChange,
+                effect.ProteinStart,
+                effect.CdsStart,
                 null,
                 null,
-                populationFrequencies);
-        }
-    }
-
-    /// <summary>
-    /// Determines the most severe consequence for a variant on a transcript.
-    /// </summary>
-    private static ConsequenceType DetermineConsequence(
-        Variant variant,
-        Transcript transcript,
-        string? referenceSequence)
-    {
-        int varStart = variant.Position;
-        int varEnd = variant.Position + variant.Reference.Length - 1;
-
-        // Check if upstream
-        if (transcript.Strand == '+' && varEnd < transcript.Start)
-        {
-            return transcript.Start - varEnd <= 5000 ?
-                ConsequenceType.UpstreamGeneVariant :
-                ConsequenceType.IntergenicVariant;
-        }
-        if (transcript.Strand == '-' && varStart > transcript.End)
-        {
-            return varStart - transcript.End <= 5000 ?
-                ConsequenceType.UpstreamGeneVariant :
-                ConsequenceType.IntergenicVariant;
-        }
-
-        // Check if downstream
-        if (transcript.Strand == '+' && varStart > transcript.End)
-        {
-            return varStart - transcript.End <= 500 ?
-                ConsequenceType.DownstreamGeneVariant :
-                ConsequenceType.IntergenicVariant;
-        }
-        if (transcript.Strand == '-' && varEnd < transcript.Start)
-        {
-            return transcript.Start - varEnd <= 500 ?
-                ConsequenceType.DownstreamGeneVariant :
-                ConsequenceType.IntergenicVariant;
-        }
-
-        // Check splice sites
-        var spliceConsequence = CheckSpliceSite(variant, transcript);
-        if (spliceConsequence.HasValue)
-            return spliceConsequence.Value;
-
-        // Check if in exon
-        bool inExon = transcript.Exons.Any(e => varStart <= e.End && varEnd >= e.Start);
-
-        if (!inExon)
-            return ConsequenceType.IntronVariant;
-
-        // Check if in coding region
-        if (!transcript.CdsStart.HasValue || !transcript.CdsEnd.HasValue)
-            return ConsequenceType.NonCodingTranscriptExonVariant;
-
-        bool inCoding = transcript.CodingExons.Any(e => varStart <= e.End && varEnd >= e.Start);
-
-        if (!inCoding)
-        {
-            // In UTR
-            if (transcript.Strand == '+')
+                null,
+                null,
+                populationFrequencies)
             {
-                return varEnd < transcript.CdsStart.Value ?
-                    ConsequenceType.FivePrimeUtrVariant :
-                    ConsequenceType.ThreePrimeUtrVariant;
-            }
-            else
-            {
-                return varStart > transcript.CdsEnd.Value ?
-                    ConsequenceType.FivePrimeUtrVariant :
-                    ConsequenceType.ThreePrimeUtrVariant;
-            }
+                Consequences = effect.Terms
+            };
         }
 
-        // Coding variant - determine specific consequence
-        return DetermineCodingConsequence(variant, transcript, referenceSequence);
-    }
-
-    /// <summary>
-    /// Checks for splice site variants.
-    /// </summary>
-    private static ConsequenceType? CheckSpliceSite(Variant variant, Transcript transcript)
-    {
-        int varStart = variant.Position;
-        int varEnd = variant.Position + variant.Reference.Length - 1;
-
-        foreach (var exon in transcript.Exons)
+        if (!any)
         {
-            // Splice acceptor (2bp at start of exon)
-            if (transcript.Strand == '+')
-            {
-                if (varStart <= exon.Start && varEnd >= exon.Start - 1)
-                    return ConsequenceType.SpliceAcceptorVariant;
-                if (varStart <= exon.End + 2 && varEnd >= exon.End + 1)
-                    return ConsequenceType.SpliceDonorVariant;
-            }
-            else
-            {
-                if (varStart <= exon.End + 2 && varEnd >= exon.End + 1)
-                    return ConsequenceType.SpliceAcceptorVariant;
-                if (varStart <= exon.Start && varEnd >= exon.Start - 1)
-                    return ConsequenceType.SpliceDonorVariant;
-            }
-
-            // Splice region (3-8 bp into intron)
-            int donorStart = transcript.Strand == '+' ? exon.End + 3 : exon.Start - 8;
-            int donorEnd = transcript.Strand == '+' ? exon.End + 8 : exon.Start - 3;
-            int acceptorStart = transcript.Strand == '+' ? exon.Start - 8 : exon.End + 3;
-            int acceptorEnd = transcript.Strand == '+' ? exon.Start - 3 : exon.End + 8;
-
-            if ((varStart <= donorEnd && varEnd >= donorStart) ||
-                (varStart <= acceptorEnd && varEnd >= acceptorStart))
-            {
-                return ConsequenceType.SpliceRegionVariant;
-            }
+            yield return new VariantAnnotation(
+                variant, "", "", "",
+                ConsequenceType.IntergenicVariant,
+                ImpactLevel.Modifier,
+                null, null, null, null,
+                null, null, null, null, populationFrequencies);
         }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Determines consequence for coding variants.
-    /// </summary>
-    private static ConsequenceType DetermineCodingConsequence(
-        Variant variant,
-        Transcript transcript,
-        string? referenceSequence)
-    {
-        // Frameshift check for indels
-        if (variant.Type == VariantType.Insertion || variant.Type == VariantType.Deletion ||
-            variant.Type == VariantType.Indel)
-        {
-            int lengthDiff = variant.Alternate.Length - variant.Reference.Length;
-            if (lengthDiff % 3 != 0)
-                return ConsequenceType.FrameshiftVariant;
-
-            return lengthDiff > 0 ?
-                ConsequenceType.InframeInsertion :
-                ConsequenceType.InframeDeletion;
-        }
-
-        // SNV/MNV - check for stop codon, start codon, synonymous, missense
-        // Simplified: would need actual codon lookup
-        if (IsStartCodonPosition(variant.Position, transcript))
-            return ConsequenceType.StartLost;
-
-        // Default to missense for coding SNVs
-        return ConsequenceType.MissenseVariant;
-    }
-
-    /// <summary>
-    /// Checks if position is at start codon.
-    /// </summary>
-    private static bool IsStartCodonPosition(int position, Transcript transcript)
-    {
-        if (!transcript.CdsStart.HasValue) return false;
-
-        if (transcript.Strand == '+')
-            return position >= transcript.CdsStart.Value && position <= transcript.CdsStart.Value + 2;
-        else
-            return position >= transcript.CdsEnd!.Value - 2 && position <= transcript.CdsEnd.Value;
     }
 
     #endregion
 
     #region Functional Impact (VEP / Sequence Ontology) — VARIANT-ANNOT-001
 
-    // Standard genetic code (NCBI transl_table 1) used to translate reference and
-    // alternate codons. Codon → peptide comparison drives synonymous / missense /
-    // stop_gained / stop_lost classification per VEP VariationEffect.pm predicates.
-    // Source: NCBI gc.prt (table 1); Ensembl ensembl-variation VariationEffect.pm.
+    // Standard genetic code (NCBI transl_table 1), the default for codon translation.
     private static readonly GeneticCode StandardCode = GeneticCode.Standard;
 
     // Severity rank of each consequence (1 = most severe), copied verbatim from
     // Ensembl ensembl-variation Utils/Constants.pm OverlapConsequence 'rank' fields
-    // (release/110). Lower rank wins when selecting the most severe consequence.
+    // (release/115). Lower rank wins when selecting the most severe consequence.
     // Source: Constants.pm; McLaren et al. (2016) Genome Biology 17:122.
     private static readonly IReadOnlyDictionary<ConsequenceType, int> ConsequenceRank =
         new Dictionary<ConsequenceType, int>
@@ -548,6 +499,11 @@ public static class VariantAnnotator
             [ConsequenceType.RegulatoryRegionAmplification] = 38,
             [ConsequenceType.RegulatoryRegionVariant] = 39,
             [ConsequenceType.IntergenicVariant] = 40,
+            [ConsequenceType.SpliceDonor5thBaseVariant] = 15,
+            [ConsequenceType.SpliceDonorRegionVariant] = 17,
+            [ConsequenceType.SplicePolypyrimidineTractVariant] = 18,
+            [ConsequenceType.CodingTranscriptVariant] = 31,
+            [ConsequenceType.SequenceVariant] = 41,
         };
 
     /// <summary>
@@ -557,7 +513,30 @@ public static class VariantAnnotator
         ConsequenceType Consequence,
         ImpactLevel Impact,
         string? CodonChange,
-        string? AminoAcidChange);
+        string? AminoAcidChange)
+    {
+        private readonly ulong _terms;
+
+        /// <summary>All consequence terms, most severe first (VEP's <c>Consequence</c> column).</summary>
+        public IReadOnlyList<ConsequenceType> Consequences
+        {
+            get => DecodeTerms(_terms, Consequence);
+            init => _terms = EncodeTerms(value);
+        }
+
+        /// <summary>1-based CDS position of the variant (VEP <c>cds_start</c>: for an insertion, of the base after it);
+        /// null when outside the CDS.</summary>
+        public int? CdsPosition { get; init; }
+
+        /// <summary>1-based position of the first affected codon; null when outside the CDS.</summary>
+        public int? ProteinPosition { get; init; }
+
+        /// <summary>Reference/alternate codons in VEP's notation (e.g. <c>gAa/gTa</c>).</summary>
+        public string? Codons { get; init; }
+
+        /// <summary>Reference/alternate amino acids in VEP's notation (e.g. <c>E/V</c>, or <c>L</c>).</summary>
+        public string? AminoAcids { get; init; }
+    }
 
     /// <summary>
     /// Returns the Ensembl/Constants.pm severity rank of a consequence term
@@ -567,216 +546,100 @@ public static class VariantAnnotator
         ConsequenceRank.TryGetValue(consequence, out int rank) ? rank : int.MaxValue;
 
     /// <summary>
-    /// Predicts the functional impact (Sequence Ontology consequence term + IMPACT)
-    /// of a variant on one transcript, translating the affected reference and
-    /// alternate codons with the NCBI Standard genetic code.
-    /// Conforms to Ensembl VEP <c>VariationEffect.pm</c> consequence predicates.
+    /// Predicts the functional impact (Sequence Ontology consequence terms + IMPACT) of a variant on one
+    /// transcript, following the Ensembl VEP predicates (<c>VariationEffect.pm</c>): the variant is applied to
+    /// the spliced, strand-corrected CDS and the affected codons are translated.
     /// </summary>
-    /// <param name="variant">The variant (1-based genomic position; <see cref="Variant.Reference"/>/<see cref="Variant.Alternate"/> on the forward strand).</param>
-    /// <param name="transcript">The overlapping transcript with coding exons and CDS bounds.</param>
+    /// <param name="variant">1-based position; forward-strand alleles (VCF-style padded or <c>"-"</c> for an empty allele).</param>
+    /// <param name="transcript">Transcript model: exons, coding exons (including the stop codon) and CDS bounds.</param>
     /// <param name="referenceSequence">
-    /// Forward-strand reference sequence whose index 0 corresponds to genomic position
-    /// <paramref name="sequenceStart"/>. Must cover the variant and its codon context.
+    /// Forward-strand reference whose index 0 is genomic position <paramref name="sequenceStart"/>. It should
+    /// cover the transcript's exons; uncovered bases are read as N.
     /// </param>
     /// <param name="sequenceStart">Genomic position (1-based) of <paramref name="referenceSequence"/>[0]. Default 1.</param>
+    /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
     public static FunctionalImpact PredictFunctionalImpact(
         Variant variant,
         Transcript transcript,
         string referenceSequence,
-        int sequenceStart = 1)
+        int sequenceStart = 1,
+        GeneticCode? geneticCode = null)
     {
         if (string.IsNullOrEmpty(referenceSequence))
             throw new ArgumentException("Reference sequence must be provided.", nameof(referenceSequence));
 
-        var consequence = DetermineConsequence(variant, transcript, referenceSequence);
+        var code = geneticCode ?? StandardCode;
+        var effect = Evaluate(variant, new TranscriptModel(transcript, referenceSequence, sequenceStart, code), code);
+        var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
 
-        string? codonChange = null;
-        string? aaChange = null;
-
-        // Coding indels: frameshift vs inframe is purely length-based (already
-        // classified by DetermineCodingConsequence). Refine SNV/MNV coding
-        // substitutions via real codon translation.
-        if (IsCodingConsequence(consequence) &&
-            transcript.CdsStart.HasValue &&
-            (variant.Type == VariantType.SNV || variant.Type == VariantType.MNV))
+        string? codons = effect.RefCodon is null || effect.AltCodon is null
+            ? null
+            : $"{DisplayCodon(effect.RefCodon, effect.CodonOffset, effect.ReferenceAllele.Length)}/" +
+              $"{DisplayCodon(effect.AltCodon, effect.CodonOffset, effect.AlternateAllele.Length)}";
+        string? aminoAcids = null;
+        if (effect.RefPeptide is not null && effect.AltPeptide is not null)
         {
-            var refined = RefineCodingSubstitution(variant, transcript, referenceSequence, sequenceStart);
-            if (refined.HasValue)
-            {
-                consequence = refined.Value.Consequence;
-                codonChange = refined.Value.CodonChange;
-                aaChange = refined.Value.AaChange;
-            }
+            aminoAcids = effect.RefPeptide == effect.AltPeptide
+                ? effect.RefPeptide
+                : $"{effect.RefPeptide}/{effect.AltPeptide}";
         }
 
-        return new FunctionalImpact(consequence, GetImpactLevel(consequence), codonChange, aaChange);
-    }
-
-    /// <summary>
-    /// Translates the reference and alternate codon(s) overlapping a coding substitution
-    /// and assigns the Sequence Ontology term (synonymous / missense / stop_gained /
-    /// stop_lost / start_lost) per VEP predicate logic.
-    /// </summary>
-    private static (ConsequenceType Consequence, string? CodonChange, string? AaChange)?
-        RefineCodingSubstitution(
-            Variant variant,
-            Transcript transcript,
-            string referenceSequence,
-            int sequenceStart)
-    {
-        int? cdsPos = CalculateCdsPosition(variant.Position, transcript);
-        if (!cdsPos.HasValue)
-            return null;
-
-        // Codon boundaries within the CDS (0-based codon index, position within codon).
-        int positionInCodon = (cdsPos.Value - 1) % 3;           // 0,1,2
-        int codonNumber = (cdsPos.Value - 1) / 3 + 1;           // 1-based protein position
-        int codonGenomicStart = variant.Position - positionInCodon; // forward-strand only (ASSUMPTION A2)
-
-        string? refCodon = ExtractCodon(referenceSequence, sequenceStart, codonGenomicStart);
-        if (refCodon is null)
-            return null;
-
-        // Build the alternate codon by substituting the variant base(s).
-        char[] altCodonChars = refCodon.ToCharArray();
-        for (int i = 0; i < variant.Alternate.Length && positionInCodon + i < 3; i++)
-            altCodonChars[positionInCodon + i] = char.ToUpperInvariant(variant.Alternate[i]);
-        string altCodon = new(altCodonChars);
-
-        char refAa = TranslateOrUnknown(refCodon);
-        char altAa = TranslateOrUnknown(altCodon);
-
-        string codonChange = $"c.{cdsPos.Value}{variant.Reference}>{variant.Alternate}";
-
-        // start_lost: substitution at the canonical start (ATG) codon, codon 1.
-        // VEP: start_lost takes precedence over missense at the start codon.
-        if (codonNumber == 1 && StandardCode.IsStartCodon(refCodon) && !StandardCode.IsStartCodon(altCodon))
-            return (ConsequenceType.StartLost, codonChange, $"p.{refAa}1?");
-
-        // stop_gained: alt peptide contains a stop ('*') absent from ref. (Src: VariationEffect.pm)
-        if (altAa == '*' && refAa != '*')
-            return (ConsequenceType.StopGained, codonChange, $"p.{refAa}{codonNumber}*");
-
-        // stop_lost: ref peptide is a stop, alt is not. (Src: VariationEffect.pm)
-        if (refAa == '*' && altAa != '*')
-            return (ConsequenceType.StopLost, codonChange, $"p.*{codonNumber}{altAa}");
-
-        // Untranslatable/ambiguous codon ('X') is excluded from synonymous. (Src: VariationEffect.pm)
-        if (refAa == 'X' || altAa == 'X')
-            return (ConsequenceType.CodingSequenceVariant, codonChange, null);
-
-        // synonymous: ref peptide == alt peptide. (Src: VariationEffect.pm)
-        if (refAa == altAa)
-            return (ConsequenceType.SynonymousVariant, codonChange, $"p.{refAa}{codonNumber}=");
-
-        // missense: peptides differ, same length, not start/stop change. (Src: VariationEffect.pm)
-        return (ConsequenceType.MissenseVariant, codonChange, $"p.{refAa}{codonNumber}{altAa}");
-    }
-
-    /// <summary>
-    /// Translates a codon with the Standard code, mapping a codon that is neither a
-    /// standard nor a valid IUPAC codon (e.g. one assembled from a malformed
-    /// alternate allele containing an out-of-alphabet character) to the unknown
-    /// amino acid <c>'X'</c> rather than throwing. This keeps the VEP predicate
-    /// logic disciplined on malformed content: an untranslatable codon is excluded
-    /// from <c>synonymous</c> and reported as <see cref="ConsequenceType.CodingSequenceVariant"/>
-    /// (Variant_Annotation.md §3.3, §6.1), exactly as an IUPAC-ambiguous codon is.
-    /// </summary>
-    private static char TranslateOrUnknown(string codon)
-    {
-        try
+        var consequence = effect.Terms[0];
+        return new FunctionalImpact(consequence, GetImpactLevel(consequence), codonChange, aminoAcidChange)
         {
-            return StandardCode.Translate(codon);
-        }
-        catch (ArgumentException)
-        {
-            // Unknown/untranslatable codon → unknown amino acid (per IUPAC 'X' contract).
-            return 'X';
-        }
-    }
-
-    /// <summary>
-    /// Extracts the 3-base codon starting at <paramref name="codonGenomicStart"/>
-    /// (1-based) from the reference window, or null if out of range.
-    /// </summary>
-    private static string? ExtractCodon(string referenceSequence, int sequenceStart, int codonGenomicStart)
-    {
-        int offset = codonGenomicStart - sequenceStart;
-        if (offset < 0 || offset + 3 > referenceSequence.Length)
-            return null;
-        return referenceSequence.Substring(offset, 3).ToUpperInvariant();
+            Consequences = effect.Terms,
+            CdsPosition = effect.CdsStart,
+            ProteinPosition = effect.ProteinStart,
+            Codons = codons,
+            AminoAcids = aminoAcids
+        };
     }
 
     /// <summary>
     /// Annotates each variant against the supplied transcripts and returns the single
-    /// most severe consequence per variant (lowest Ensembl/Constants.pm rank),
-    /// matching VEP's most-severe-consequence behaviour (McLaren et al., 2016).
+    /// most severe annotation per variant (lowest Ensembl/Constants.pm rank, ties broken by
+    /// transcript id), matching VEP's most-severe-consequence behaviour (McLaren et al., 2016).
     /// </summary>
     /// <param name="variants">Variants to annotate.</param>
     /// <param name="annotations">Transcript models to annotate against.</param>
-    /// <param name="referenceSequence">Optional forward-strand reference for codon-level refinement.</param>
+    /// <param name="referenceSequence">Optional forward-strand reference; see <see cref="AnnotateVariant"/>.</param>
     /// <param name="sequenceStart">Genomic position (1-based) of <paramref name="referenceSequence"/>[0]. Default 1.</param>
+    /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
     public static IEnumerable<VariantAnnotation> Annotate(
         IEnumerable<Variant> variants,
         IEnumerable<Transcript> annotations,
         string? referenceSequence = null,
-        int sequenceStart = 1)
+        int sequenceStart = 1,
+        GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(annotations);
-        return AnnotateCore(variants, annotations, referenceSequence, sequenceStart);
+        return AnnotateCore(variants, annotations, referenceSequence, sequenceStart, geneticCode ?? StandardCode);
     }
 
     private static IEnumerable<VariantAnnotation> AnnotateCore(
-        IEnumerable<Variant> variants, IEnumerable<Transcript> annotations, string? referenceSequence, int sequenceStart)
+        IEnumerable<Variant> variants,
+        IEnumerable<Transcript> annotations,
+        string? referenceSequence,
+        int sequenceStart,
+        GeneticCode code)
     {
-        var transcripts = annotations.ToList();
+        var models = annotations
+            .Select(t => (Transcript: t, Model: new TranscriptModel(t, referenceSequence, sequenceStart, code)))
+            .ToList();
 
         foreach (var variant in variants)
         {
-            var candidates = AnnotateVariant(variant, transcripts, referenceSequence)
-                .Select(a => referenceSequence != null
-                    ? RefineAnnotation(a, transcripts, referenceSequence, sequenceStart)
-                    : a)
-                .ToList();
-
-            // Most severe = lowest rank. Deterministic tie-break on transcript id.
-            yield return candidates
+            yield return AnnotateWithModels(variant, models, null, code)
                 .OrderBy(a => GetConsequenceRank(a.Consequence))
                 .ThenBy(a => a.TranscriptId, StringComparer.Ordinal)
                 .First();
         }
     }
 
-    /// <summary>
-    /// Re-runs codon-level refinement for an annotation when a reference sequence is available.
-    /// </summary>
-    private static VariantAnnotation RefineAnnotation(
-        VariantAnnotation annotation,
-        IReadOnlyList<Transcript> transcripts,
-        string referenceSequence,
-        int sequenceStart)
-    {
-        if (string.IsNullOrEmpty(annotation.TranscriptId))
-            return annotation;
-
-        var transcript = transcripts.FirstOrDefault(t => t.TranscriptId == annotation.TranscriptId);
-        if (transcript.TranscriptId != annotation.TranscriptId)
-            return annotation;
-
-        var impact = PredictFunctionalImpact(annotation.Variant, transcript, referenceSequence, sequenceStart);
-        return annotation with
-        {
-            Consequence = impact.Consequence,
-            Impact = impact.Impact,
-            CodonChange = impact.CodonChange ?? annotation.CodonChange,
-            AminoAcidChange = impact.AminoAcidChange ?? annotation.AminoAcidChange,
-        };
-    }
-
     #endregion
 
-    #region Impact and Scores
+    #region Impact
 
     /// <summary>
     /// Gets impact level for a consequence type.
@@ -793,12 +656,18 @@ public static class VariantAnnotator
             ConsequenceType.StopLost => ImpactLevel.High,
             ConsequenceType.StartLost => ImpactLevel.High,
             ConsequenceType.TranscriptAmplification => ImpactLevel.High,
+            ConsequenceType.FeatureElongation => ImpactLevel.High,
+            ConsequenceType.FeatureTruncation => ImpactLevel.High,
 
             ConsequenceType.InframeInsertion => ImpactLevel.Moderate,
             ConsequenceType.InframeDeletion => ImpactLevel.Moderate,
             ConsequenceType.MissenseVariant => ImpactLevel.Moderate,
             ConsequenceType.ProteinAlteringVariant => ImpactLevel.Moderate,
+            ConsequenceType.TfbsAblation => ImpactLevel.Moderate,
 
+            ConsequenceType.SpliceDonor5thBaseVariant => ImpactLevel.Low,
+            ConsequenceType.SpliceDonorRegionVariant => ImpactLevel.Low,
+            ConsequenceType.SplicePolypyrimidineTractVariant => ImpactLevel.Low,
             ConsequenceType.SpliceRegionVariant => ImpactLevel.Low,
             ConsequenceType.IncompleteTerminalCodonVariant => ImpactLevel.Low,
             ConsequenceType.StartRetained => ImpactLevel.Low,
@@ -809,420 +678,194 @@ public static class VariantAnnotator
         };
     }
 
-    /// <summary>
-    /// Checks if consequence affects coding sequence.
-    /// </summary>
-    private static bool IsCodingConsequence(ConsequenceType consequence)
-    {
-        return consequence switch
-        {
-            ConsequenceType.StopGained => true,
-            ConsequenceType.FrameshiftVariant => true,
-            ConsequenceType.StopLost => true,
-            ConsequenceType.StartLost => true,
-            ConsequenceType.InframeInsertion => true,
-            ConsequenceType.InframeDeletion => true,
-            ConsequenceType.MissenseVariant => true,
-            ConsequenceType.SynonymousVariant => true,
-            ConsequenceType.ProteinAlteringVariant => true,
-            _ => false
-        };
-    }
-
-    /// <summary>
-    /// Calculates CDS position for a variant.
-    /// </summary>
-    private static int? CalculateCdsPosition(int genomicPosition, Transcript transcript)
-    {
-        if (!transcript.CdsStart.HasValue || !transcript.CdsEnd.HasValue)
-            return null;
-
-        int cdsPos = 0;
-        var codingExons = transcript.CodingExons.OrderBy(e =>
-            transcript.Strand == '+' ? e.Start : -e.End).ToList();
-
-        foreach (var exon in codingExons)
-        {
-            if (genomicPosition >= exon.Start && genomicPosition <= exon.End)
-            {
-                if (transcript.Strand == '+')
-                    return cdsPos + (genomicPosition - exon.Start) + 1;
-                else
-                    return cdsPos + (exon.End - genomicPosition) + 1;
-            }
-            cdsPos += exon.End - exon.Start + 1;
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Predicts amino acid change from variant.
-    /// </summary>
-    private static (string? CodonChange, string? AaChange) PredictAminoAcidChange(
-        Variant variant,
-        Transcript transcript,
-        int cdsPosition,
-        string? referenceSequence)
-    {
-        // Simplified amino acid prediction
-        // In real implementation, would use actual codon table and sequence lookup
-
-        if (variant.Type != VariantType.SNV)
-            return (null, null);
-
-        // Get codon position
-        int codonNumber = (cdsPosition - 1) / 3 + 1;
-
-        // Placeholder for actual codon lookup
-        // Would need reference sequence to get actual codons
-        string refAa = "X";
-        string altAa = "Y";
-
-        if (refAa == altAa)
-            return ($"c.{cdsPosition}{variant.Reference}>{variant.Alternate}",
-                    $"p.{refAa}{codonNumber}=");
-
-        return ($"c.{cdsPosition}{variant.Reference}>{variant.Alternate}",
-                $"p.{refAa}{codonNumber}{altAa}");
-    }
-
-    /// <summary>
-    /// Predicts SIFT-like score (deleterious < 0.05).
-    /// </summary>
-    private static double PredictSiftScore(string aminoAcidChange)
-    {
-        if (string.IsNullOrEmpty(aminoAcidChange))
-            return 1.0;
-
-        // Simplified scoring based on amino acid properties
-        // Real SIFT uses sequence alignment and conservation
-
-        // Parse amino acid change
-        if (!TryParseAaChange(aminoAcidChange, out char refAa, out char altAa))
-            return 0.5;
-
-        // Check for stop gained
-        if (altAa == '*')
-            return 0.0;
-
-        // Check for synonymous
-        if (refAa == altAa)
-            return 1.0;
-
-        // Score based on biochemical similarity
-        double score = GetAminoAcidSimilarity(refAa, altAa);
-        return score;
-    }
-
-    /// <summary>
-    /// Predicts PolyPhen-like score (probably damaging > 0.908).
-    /// </summary>
-    private static double PredictPolyphenScore(string aminoAcidChange)
-    {
-        if (string.IsNullOrEmpty(aminoAcidChange))
-            return 0.0;
-
-        if (!TryParseAaChange(aminoAcidChange, out char refAa, out char altAa))
-            return 0.5;
-
-        if (altAa == '*')
-            return 1.0;
-
-        if (refAa == altAa)
-            return 0.0;
-
-        // Inverse of SIFT-like score
-        double similarity = GetAminoAcidSimilarity(refAa, altAa);
-        return 1.0 - similarity;
-    }
-
-    /// <summary>
-    /// Parses amino acid change notation.
-    /// </summary>
-    private static bool TryParseAaChange(string aaChange, out char refAa, out char altAa)
-    {
-        refAa = 'X';
-        altAa = 'X';
-
-        if (aaChange.StartsWith("p.") && aaChange.Length >= 5)
-        {
-            refAa = aaChange[2];
-            altAa = aaChange[^1];
-            return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Calculates biochemical similarity between amino acids.
-    /// </summary>
-    private static double GetAminoAcidSimilarity(char aa1, char aa2)
-    {
-        // BLOSUM62-inspired scoring
-        var aromatic = new HashSet<char> { 'F', 'W', 'Y' };
-        var aliphatic = new HashSet<char> { 'A', 'V', 'L', 'I', 'M' };
-        var polar = new HashSet<char> { 'S', 'T', 'N', 'Q' };
-        var positive = new HashSet<char> { 'K', 'R', 'H' };
-        var negative = new HashSet<char> { 'D', 'E' };
-        var special = new HashSet<char> { 'G', 'P', 'C' };
-
-        if (aa1 == aa2) return 1.0;
-
-        // Same biochemical group
-        if ((aromatic.Contains(aa1) && aromatic.Contains(aa2)) ||
-            (aliphatic.Contains(aa1) && aliphatic.Contains(aa2)) ||
-            (polar.Contains(aa1) && polar.Contains(aa2)) ||
-            (positive.Contains(aa1) && positive.Contains(aa2)) ||
-            (negative.Contains(aa1) && negative.Contains(aa2)))
-        {
-            return 0.7;
-        }
-
-        // Glycine and proline are special
-        if (special.Contains(aa1) || special.Contains(aa2))
-            return 0.1;
-
-        // Charge change
-        if ((positive.Contains(aa1) && negative.Contains(aa2)) ||
-            (negative.Contains(aa1) && positive.Contains(aa2)))
-        {
-            return 0.05;
-        }
-
-        return 0.3;
-    }
-
     #endregion
 
     #region Pathogenicity Prediction
 
+    // ACMG/AMP 2015 (Richards et al., Genet. Med. 17:405) evidence in the point system of Tavtigian et al.
+    // (2020, Hum. Mutat. 41:1734): supporting 1, moderate 2, strong 4, very strong 8 points.
+    private const int Supporting = 1;
+    private const int Moderate = 2;
+    private const int Strong = 4;
+    private const int VeryStrong = 8;
+
+    // GERP++ RS above which InterVar (Li & Wang 2017) calls a position conserved.
+    private const double ConservedGerpScore = 2;
+
     /// <summary>
-    /// Predicts variant pathogenicity using ACMG-like criteria.
+    /// ACMG/AMP 2015 germline classification from the criteria that the supplied evidence can decide, combined
+    /// with the Tavtigian et al. (2020) point system: Pathogenic ≥ 10, Likely pathogenic 6–9, VUS 0–5, Likely
+    /// benign −1 to −6, Benign ≤ −7; BA1 is stand-alone benign.
+    /// <list type="bullet">
+    /// <item>PVS1: nonsense, frameshift, canonical splice site, initiation codon or transcript ablation, only
+    /// when <paramref name="lossOfFunctionIsKnownMechanism"/>. PM4: stop loss.</item>
+    /// <item>PS3: a functional-evidence label containing "LOF".</item>
+    /// <item>PM2 (supporting, ClinGen SVI): absent from controls (frequency 0). BA1: frequency &gt; 5%.
+    /// BS1: frequency above <paramref name="maxCredibleAlleleFrequency"/>.</item>
+    /// <item>PP3 / BP4: at least two computational lines, all agreeing — SIFT (deleterious &lt; 0.05),
+    /// PolyPhen-2 (damaging &gt; 0.446), GERP++ RS (conserved &gt; 2). Not with PVS1.</item>
+    /// <item>BP7: synonymous without a splice-region consequence at a position not known to be conserved.</item>
+    /// <item>PP5 / BP6: a ClinVar pathogenic / benign assertion (not "Conflicting …").</item>
+    /// </list>
     /// </summary>
+    /// <param name="annotation">Annotation of the variant on one transcript.</param>
+    /// <param name="populationFrequency">Alternate allele frequency in controls (0–1); null if unknown.</param>
+    /// <param name="conservationScore">GERP++ rejected-substitution score of the position.</param>
+    /// <returns>
+    /// <see cref="PathogenicityPrediction.ClinicalSignificance"/> is the point total (BA1 counted as −8) and
+    /// <see cref="PathogenicityPrediction.ConfidenceScore"/> the posterior probability of pathogenicity
+    /// (Tavtigian 2018/2020: odds 350^(points/8), prior 0.10).
+    /// </returns>
     public static PathogenicityPrediction PredictPathogenicity(
         VariantAnnotation annotation,
         double? populationFrequency = null,
         double? conservationScore = null,
         bool inClinvar = false,
         string? clinvarSignificance = null,
-        IEnumerable<string>? functionalEvidence = null)
+        IEnumerable<string>? functionalEvidence = null,
+        bool lossOfFunctionIsKnownMechanism = false,
+        double? maxCredibleAlleleFrequency = null)
     {
+        ValidateFrequency(populationFrequency, nameof(populationFrequency));
+        ValidateFrequency(maxCredibleAlleleFrequency, nameof(maxCredibleAlleleFrequency));
+
         var evidence = new List<string>();
-        int pathogenicPoints = 0;
-        int benignPoints = 0;
-
-        // PVS1: Null variant in gene where LOF is known mechanism
-        if (annotation.Impact == ImpactLevel.High)
+        int points = 0;
+        void Add(int weight, string criterion)
         {
-            pathogenicPoints += 8;
-            evidence.Add("PVS1: Null variant (high impact)");
+            points += weight;
+            evidence.Add(criterion);
         }
 
-        // PS1/PM5: Same/similar amino acid change as established pathogenic
-        // (Simplified - would need database lookup)
+        var terms = annotation.Consequences;
+        bool nullVariant = terms.Any(t => t is ConsequenceType.StopGained or ConsequenceType.FrameshiftVariant
+            or ConsequenceType.SpliceDonorVariant or ConsequenceType.SpliceAcceptorVariant
+            or ConsequenceType.StartLost or ConsequenceType.TranscriptAblation);
+        bool pvs1 = nullVariant && lossOfFunctionIsKnownMechanism;
+        if (pvs1)
+            Add(VeryStrong, "PVS1: Null variant in a gene where loss of function is a disease mechanism");
 
-        // PM1: Located in mutational hot spot or critical domain
-        // (Would need domain annotation)
+        if (terms.Contains(ConsequenceType.StopLost))
+            Add(Moderate, "PM4: Protein length change (stop loss)");
 
-        // PM2: Absent from controls
-        if (populationFrequency.HasValue)
-        {
-            if (populationFrequency < 0.0001)
-            {
-                pathogenicPoints += 2;
-                evidence.Add("PM2: Extremely rare (AF < 0.01%)");
-            }
-            else if (populationFrequency < 0.001)
-            {
-                pathogenicPoints += 1;
-                evidence.Add("PM2: Rare (AF < 0.1%)");
-            }
-            else if (populationFrequency > 0.05)
-            {
-                benignPoints += 4;
-                evidence.Add("BA1: MAF > 5%");
-            }
-            else if (populationFrequency > 0.01)
-            {
-                benignPoints += 2;
-                evidence.Add("BS1: MAF > 1%");
-            }
-        }
+        var functional = functionalEvidence?.FirstOrDefault(f => f.Contains("LOF", StringComparison.OrdinalIgnoreCase));
+        if (functional != null)
+            Add(Strong, $"PS3: {functional}");
 
-        // PP2/BP1: Missense in gene with constraint
-        if (annotation.Consequence == ConsequenceType.MissenseVariant)
-        {
-            if (annotation.SiftScore.HasValue && annotation.SiftScore < 0.05)
-            {
-                pathogenicPoints += 1;
-                evidence.Add("PP3: SIFT deleterious");
-            }
-            if (annotation.PolyphenScore.HasValue && annotation.PolyphenScore > 0.908)
-            {
-                pathogenicPoints += 1;
-                evidence.Add("PP3: PolyPhen probably damaging");
-            }
-        }
+        bool standAloneBenign = populationFrequency > 0.05;
+        if (standAloneBenign)
+            Add(-VeryStrong, "BA1: Allele frequency > 5%");
+        else if (populationFrequency > maxCredibleAlleleFrequency)
+            Add(-Strong, "BS1: Allele frequency above the maximum credible for the disorder");
+        else if (populationFrequency == 0)
+            Add(Supporting, "PM2_Supporting: Absent from controls");
 
-        // BP4: Computational evidence suggests no impact
-        if (annotation.SiftScore.HasValue && annotation.SiftScore > 0.95 &&
-            annotation.PolyphenScore.HasValue && annotation.PolyphenScore < 0.1)
-        {
-            benignPoints += 1;
-            evidence.Add("BP4: Computational evidence benign");
-        }
+        AddComputationalEvidence(annotation, conservationScore, pvs1, Add);
 
-        // BP7: Synonymous with no splicing impact
-        if (annotation.Consequence == ConsequenceType.SynonymousVariant)
-        {
-            benignPoints += 1;
-            evidence.Add("BP7: Synonymous variant");
-        }
+        bool synonymous = terms.Contains(ConsequenceType.SynonymousVariant);
+        bool splice = terms.Any(t => t is ConsequenceType.SpliceRegionVariant or ConsequenceType.SpliceDonorVariant
+            or ConsequenceType.SpliceAcceptorVariant or ConsequenceType.SpliceDonor5thBaseVariant
+            or ConsequenceType.SpliceDonorRegionVariant or ConsequenceType.SplicePolypyrimidineTractVariant);
+        if (synonymous && !splice && !(conservationScore > ConservedGerpScore))
+            Add(-Supporting, "BP7: Synonymous variant without predicted splice impact");
 
-        // Conservation score
-        if (conservationScore.HasValue)
-        {
-            if (conservationScore > 4.0)
-            {
-                pathogenicPoints += 1;
-                evidence.Add("PP3: Highly conserved position");
-            }
-            else if (conservationScore < -2.0)
-            {
-                benignPoints += 1;
-                evidence.Add("BP4: Non-conserved position");
-            }
-        }
-
-        // ClinVar evidence
-        if (inClinvar && clinvarSignificance != null)
+        if (inClinvar && clinvarSignificance != null &&
+            !clinvarSignificance.Contains("Conflicting", StringComparison.OrdinalIgnoreCase))
         {
             if (clinvarSignificance.Contains("Pathogenic", StringComparison.OrdinalIgnoreCase))
-            {
-                pathogenicPoints += 4;
-                evidence.Add("PP5: ClinVar pathogenic");
-            }
+                Add(Supporting, "PP5: ClinVar pathogenic");
             else if (clinvarSignificance.Contains("Benign", StringComparison.OrdinalIgnoreCase))
-            {
-                benignPoints += 4;
-                evidence.Add("BP6: ClinVar benign");
-            }
+                Add(-Supporting, "BP6: ClinVar benign");
         }
 
-        // Functional evidence
-        if (functionalEvidence != null)
-        {
-            foreach (var func in functionalEvidence)
-            {
-                if (func.Contains("LOF", StringComparison.OrdinalIgnoreCase))
-                {
-                    pathogenicPoints += 4;
-                    evidence.Add($"PS3: {func}");
-                }
-            }
-        }
-
-        // Classify based on points
-        var classification = ClassifyByPoints(pathogenicPoints, benignPoints);
-        double confidence = CalculateConfidence(pathogenicPoints, benignPoints);
-        bool actionable = classification == PathogenicityClass.Pathogenic ||
-                         classification == PathogenicityClass.LikelyPathogenic;
+        var classification = standAloneBenign ? PathogenicityClass.Benign : ClassifyByPoints(points);
 
         return new PathogenicityPrediction(
             annotation.Variant,
             classification,
-            confidence,
+            PosteriorProbability(points),
             evidence,
-            pathogenicPoints - benignPoints,
-            actionable);
+            points,
+            classification is PathogenicityClass.Pathogenic or PathogenicityClass.LikelyPathogenic);
     }
 
-    /// <summary>
-    /// Classifies pathogenicity based on evidence points.
-    /// </summary>
-    private static PathogenicityClass ClassifyByPoints(int pathogenic, int benign)
+    private static void ValidateFrequency(double? frequency, string name)
     {
-        int net = pathogenic - benign;
-
-        if (net >= 10 || pathogenic >= 10)
-            return PathogenicityClass.Pathogenic;
-        if (net >= 6)
-            return PathogenicityClass.LikelyPathogenic;
-        if (net <= -6)
-            return PathogenicityClass.Benign;
-        if (net <= -2)
-            return PathogenicityClass.LikelyBenign;
-
-        return PathogenicityClass.UncertainSignificance;
+        if (frequency is { } value && !(value >= 0 && value <= 1))
+            throw new ArgumentOutOfRangeException(name, value, "An allele frequency lies in [0, 1].");
     }
 
-    /// <summary>
-    /// Calculates confidence score for classification.
-    /// </summary>
-    private static double CalculateConfidence(int pathogenic, int benign)
+    // PP3 / BP4: counted once, only when several computational predictions agree (Richards et al. 2015).
+    private static void AddComputationalEvidence(
+        VariantAnnotation annotation, double? conservationScore, bool pvs1, Action<int, string> add)
     {
-        int total = pathogenic + benign;
-        if (total == 0) return 0.5;
+        var deleterious = new List<bool>();
+        if (annotation.SiftScore is { } sift)
+            deleterious.Add(sift < 0.05);
+        if (annotation.PolyphenScore is { } polyphen)
+            deleterious.Add(polyphen > 0.446);
+        if (conservationScore is { } gerp)
+            deleterious.Add(gerp > ConservedGerpScore);
 
-        double ratio = Math.Abs(pathogenic - benign) / (double)total;
-        return Math.Min(0.99, 0.5 + ratio * 0.5);
+        if (deleterious.Count < 2)
+            return;
+
+        if (deleterious.TrueForAll(d => d))
+        {
+            if (!pvs1)
+                add(Supporting, "PP3: Multiple computational predictions support a deleterious effect");
+        }
+        else if (!deleterious.Exists(d => d))
+        {
+            add(-Supporting, "BP4: Multiple computational predictions suggest no impact");
+        }
+    }
+
+    private static PathogenicityClass ClassifyByPoints(int points) => points switch
+    {
+        >= 10 => PathogenicityClass.Pathogenic,
+        >= 6 => PathogenicityClass.LikelyPathogenic,
+        >= 0 => PathogenicityClass.UncertainSignificance,
+        >= -6 => PathogenicityClass.LikelyBenign,
+        _ => PathogenicityClass.Benign
+    };
+
+    // Bayesian form of the point system: 8 points = OddsPath 350, prior probability 0.10.
+    private static double PosteriorProbability(int points)
+    {
+        const double prior = 0.10;
+        double odds = Math.Pow(350, points / 8.0);
+        return odds * prior / ((odds - 1) * prior + 1);
     }
 
     #endregion
 
     #region Conservation Analysis
 
-    /// <summary>
-    /// Calculates conservation scores for positions.
-    /// </summary>
-    public static IEnumerable<ConservationScore> CalculateConservation(
-        IEnumerable<(string Chromosome, int Position, IReadOnlyList<char> SpeciesAlleles)> alignedPositions)
-    {
-        foreach (var (chromosome, position, alleles) in alignedPositions)
-        {
-            if (alleles.Count == 0)
-            {
-                yield return new ConservationScore(chromosome, position, 0, 0, 0, 0);
-                continue;
-            }
-
-            // Calculate conservation metrics
-            char reference = alleles[0];
-            int conserved = alleles.Count(a => a == reference);
-            int total = alleles.Count;
-
-            double conservationFraction = conserved / (double)total;
-
-            // PhyloP-like score (-14 to +6 scale)
-            double phyloP = (conservationFraction - 0.5) * 12;
-
-            // PhastCons-like score (0 to 1)
-            double phastCons = conservationFraction;
-
-            // GERP-like score
-            double expectedConserved = total * 0.25; // Random expectation
-            double gerp = (conserved - expectedConserved) / Math.Max(1, total - expectedConserved);
-            gerp = Math.Max(-12.36, Math.Min(6.18, gerp * 6));
-
-            yield return new ConservationScore(
-                chromosome,
-                position,
-                phyloP,
-                phastCons,
-                gerp,
-                conserved);
-        }
-    }
+    // CalculateConservation / PredictConservedElements: VariantAnnotator.Conservation.cs.
 
     /// <summary>
-    /// Identifies conserved elements from conservation scores.
+    /// Threshold segmentation of per-position scores: joins positions with PhastCons ≥
+    /// <paramref name="threshold"/> that are at most <paramref name="maxGap"/> positions apart and keeps spans
+    /// of at least <paramref name="minLength"/>; the score is the mean PhastCons of the joined positions.
+    /// (phastCons' own element prediction is <see cref="PredictConservedElements"/>.)
     /// </summary>
     public static IEnumerable<(string Chromosome, int Start, int End, double Score)> FindConservedElements(
         IEnumerable<ConservationScore> scores,
         double threshold = 0.8,
-        int minLength = 20)
+        int minLength = 20,
+        int maxGap = 10)
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxGap, 1);
+        return FindConservedElementsCore(scores, threshold, minLength, maxGap);
+    }
+
+    private static IEnumerable<(string Chromosome, int Start, int End, double Score)> FindConservedElementsCore(
+        IEnumerable<ConservationScore> scores,
+        double threshold,
+        int minLength,
+        int maxGap)
     {
         var byChromosome = scores.GroupBy(s => s.Chromosome);
 
@@ -1240,7 +883,7 @@ public static class VariantAnnotator
 
                 if (isConserved)
                 {
-                    if (!elementStart.HasValue || score.Position > lastPosition + 10)
+                    if (!elementStart.HasValue || score.Position > lastPosition + maxGap)
                     {
                         // End previous element if exists
                         if (elementStart.HasValue && lastPosition - elementStart.Value + 1 >= minLength)
@@ -1258,7 +901,7 @@ public static class VariantAnnotator
                     count++;
                     lastPosition = score.Position;
                 }
-                else if (elementStart.HasValue && score.Position > lastPosition + 10)
+                else if (elementStart.HasValue && score.Position > lastPosition + maxGap)
                 {
                     // End element
                     if (lastPosition - elementStart.Value + 1 >= minLength)
@@ -1311,74 +954,83 @@ public static class VariantAnnotator
     }
 
     /// <summary>
-    /// Predicts transcription factor binding disruption.
+    /// Compares how well each IUPAC consensus motif matches the reference and the alternate allele of a SNV.
+    /// The score of an allele is the best fraction of motif positions matched over all windows of either
+    /// strand that cover the variant; a motif is reported when the two scores differ and the higher one reaches
+    /// its threshold (the allele creates or destroys a site).
     /// </summary>
+    /// <param name="variant">SNV; other types yield nothing.</param>
+    /// <param name="motifs">Motif name, IUPAC consensus and minimum match fraction of a site.</param>
+    /// <param name="referenceContext">Reference sequence around the variant.</param>
+    /// <param name="contextOffset">0-based index of the variant in <paramref name="referenceContext"/>.</param>
+    /// <returns>Scores and <c>ScoreDifference = RefScore − AltScore</c>.</returns>
     public static IEnumerable<(string TfName, double RefScore, double AltScore, double ScoreDifference)> PredictTfBindingChange(
         Variant variant,
         IEnumerable<(string TfName, string Motif, double Threshold)> motifs,
         string referenceContext,
         int contextOffset = 20)
     {
-        if (variant.Type != VariantType.SNV)
-            yield break;
+        ArgumentNullException.ThrowIfNull(motifs);
+        ArgumentNullException.ThrowIfNull(referenceContext);
+        // A position outside the context has no window to compare.
+        if (variant.Type != VariantType.SNV || contextOffset < 0 || contextOffset >= referenceContext.Length)
+            return [];
 
-        foreach (var (tfName, motif, _) in motifs)
+        string reference = referenceContext.ToUpperInvariant().Replace('U', 'T');
+        if (variant.Reference.Length != 1 || variant.Alternate.Length != 1 ||
+            char.ToUpperInvariant(variant.Reference[0]) != reference[contextOffset])
         {
-            // Get reference and alternate contexts
-            int motifStart = Math.Max(0, contextOffset - motif.Length + 1);
-            int motifEnd = Math.Min(referenceContext.Length, contextOffset + motif.Length);
-
-            // Score reference
-            double refScore = ScoreMotif(referenceContext, motif, motifStart, motifEnd);
-
-            // Create alternate sequence
-            if (contextOffset < referenceContext.Length)
-            {
-                char[] altContext = referenceContext.ToCharArray();
-                altContext[contextOffset] = variant.Alternate[0];
-
-                double altScore = ScoreMotif(new string(altContext), motif, motifStart, motifEnd);
-
-                if (Math.Abs(refScore - altScore) > 0.1)
-                {
-                    yield return (tfName, refScore, altScore, refScore - altScore);
-                }
-            }
+            throw new ArgumentException(
+                "A SNV needs single-base alleles, the reference one matching the context at contextOffset.",
+                nameof(variant));
         }
+
+        var bases = reference.ToCharArray();
+        bases[contextOffset] = char.ToUpperInvariant(variant.Alternate[0]);
+        return CompareSites(motifs, reference, new string(bases), contextOffset);
     }
 
-    /// <summary>
-    /// Scores a motif match.
-    /// </summary>
-    private static double ScoreMotif(string sequence, string motif, int start, int end)
-    {
-        double bestScore = 0;
-
-        for (int i = start; i <= end - motif.Length; i++)
-        {
-            int matches = 0;
-            for (int j = 0; j < motif.Length; j++)
+    private static IEnumerable<(string TfName, double RefScore, double AltScore, double ScoreDifference)> CompareSites(
+        IEnumerable<(string TfName, string Motif, double Threshold)> motifs,
+        string reference,
+        string alternate,
+        int offset) =>
+        motifs.Select(m =>
             {
-                char m = char.ToUpperInvariant(motif[j]);
-                char s = char.ToUpperInvariant(sequence[i + j]);
+                if (string.IsNullOrEmpty(m.Motif))
+                    throw new ArgumentException("Motifs cannot be empty.");
 
-                if (m == s || m == 'N')
-                    matches++;
-                else if (m == 'R' && (s == 'A' || s == 'G'))
-                    matches++;
-                else if (m == 'Y' && (s == 'C' || s == 'T'))
-                    matches++;
-                else if (m == 'W' && (s == 'A' || s == 'T'))
-                    matches++;
-                else if (m == 'S' && (s == 'G' || s == 'C'))
-                    matches++;
-            }
+                string consensus = m.Motif.ToUpperInvariant();
+                double refScore = BestSiteScore(reference, consensus, offset);
+                double altScore = BestSiteScore(alternate, consensus, offset);
+                return (m.TfName, RefScore: refScore, AltScore: altScore, m.Threshold);
+            })
+            .Where(m => m.RefScore != m.AltScore && Math.Max(m.RefScore, m.AltScore) >= m.Threshold)
+            .Select(m => (m.TfName, m.RefScore, m.AltScore, m.RefScore - m.AltScore));
 
-            double score = matches / (double)motif.Length;
-            bestScore = Math.Max(bestScore, score);
+    private static double BestSiteScore(string sequence, string motif, int offset)
+    {
+        double best = 0;
+        int last = Math.Min(offset, sequence.Length - motif.Length);
+        for (int start = Math.Max(0, offset - motif.Length + 1); start <= last; start++)
+        {
+            string window = sequence.Substring(start, motif.Length);
+            best = Math.Max(best, Math.Max(MatchFraction(window, motif), MatchFraction(ReverseComplement(window), motif)));
         }
 
-        return bestScore;
+        return best;
+    }
+
+    private static double MatchFraction(string window, string motif)
+    {
+        int matches = 0;
+        for (int i = 0; i < motif.Length; i++)
+        {
+            if (IupacHelper.MatchesIupac(window[i], motif[i]))
+                matches++;
+        }
+
+        return matches / (double)motif.Length;
     }
 
     #endregion
@@ -1386,56 +1038,39 @@ public static class VariantAnnotator
     #region Batch Processing
 
     /// <summary>
-    /// Annotates multiple variants efficiently.
+    /// <see cref="AnnotateVariant"/> over many variants: one group per variant with its annotations on every
+    /// relevant transcript. Transcript models are built once.
     /// </summary>
     public static IEnumerable<IGrouping<Variant, VariantAnnotation>> AnnotateVariants(
         IEnumerable<Variant> variants,
         IEnumerable<Transcript> transcripts,
-        IReadOnlyDictionary<string, double>? populationFrequencies = null)
+        IReadOnlyDictionary<string, double>? populationFrequencies = null,
+        string? referenceSequence = null,
+        int sequenceStart = 1,
+        GeneticCode? geneticCode = null)
     {
-        var transcriptList = transcripts.ToList();
-        var transcriptIndex = BuildTranscriptIndex(transcriptList);
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(transcripts);
+        return AnnotateGroups(variants, transcripts, populationFrequencies, referenceSequence, sequenceStart,
+            geneticCode ?? StandardCode);
+    }
+
+    private static IEnumerable<IGrouping<Variant, VariantAnnotation>> AnnotateGroups(
+        IEnumerable<Variant> variants,
+        IEnumerable<Transcript> transcripts,
+        IReadOnlyDictionary<string, double>? populationFrequencies,
+        string? referenceSequence,
+        int sequenceStart,
+        GeneticCode code)
+    {
+        var index = transcripts
+            .Select(t => (Transcript: t, Model: new TranscriptModel(t, referenceSequence, sequenceStart, code)))
+            .ToLookup(m => m.Transcript.Chromosome);
 
         foreach (var variant in variants)
         {
-            var relevantTranscripts = GetRelevantTranscripts(variant, transcriptIndex);
-            var annotations = AnnotateVariant(variant, relevantTranscripts, null, populationFrequencies);
-
+            var annotations = AnnotateWithModels(variant, index[variant.Chromosome], populationFrequencies, code);
             yield return new VariantAnnotationGroup(variant, annotations.ToList());
-        }
-    }
-
-    /// <summary>
-    /// Builds spatial index for transcripts.
-    /// </summary>
-    private static Dictionary<string, List<Transcript>> BuildTranscriptIndex(List<Transcript> transcripts)
-    {
-        return transcripts.GroupBy(t => t.Chromosome)
-                         .ToDictionary(g => g.Key, g => g.OrderBy(t => t.Start).ToList());
-    }
-
-    /// <summary>
-    /// Gets transcripts near a variant.
-    /// </summary>
-    private static IEnumerable<Transcript> GetRelevantTranscripts(
-        Variant variant,
-        Dictionary<string, List<Transcript>> index)
-    {
-        if (!index.TryGetValue(variant.Chromosome, out var transcripts))
-            yield break;
-
-        int varPos = variant.Position;
-        int searchStart = varPos - 5000;
-        int searchEnd = varPos + variant.Reference.Length + 500;
-
-        foreach (var transcript in transcripts)
-        {
-            if (transcript.End < searchStart)
-                continue;
-            if (transcript.Start > searchEnd)
-                break;
-
-            yield return transcript;
         }
     }
 
@@ -1464,8 +1099,11 @@ public static class VariantAnnotator
     #region VCF Integration
 
     /// <summary>
-    /// Parses variant from VCF fields.
+    /// Builds a variant from the fields of one VCF record. A <c>"."</c> ID is null; a missing, symbolic
+    /// (<c>&lt;DEL&gt;</c>), overlapping-deletion (<c>*</c>) or breakend ALT is
+    /// <see cref="VariantType.Complex"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">ALT lists several alleles (split the record first).</exception>
     public static Variant ParseVcfVariant(
         string chromosome,
         int position,
@@ -1474,28 +1112,53 @@ public static class VariantAnnotator
         string alternate,
         double? quality = null)
     {
-        var type = ClassifyVariant(reference, alternate);
-        return new Variant(chromosome, position, reference, alternate, type, quality, id);
+        if (alternate != null && alternate.Contains(','))
+            throw new ArgumentException("Multi-allelic ALT: one variant per alternate allele is required.", nameof(alternate));
+
+        bool sequence = alternate is not null && alternate != "." && alternate != "*" &&
+                        alternate.AsSpan().IndexOfAny("<>[]") < 0 && !alternate.StartsWith('.') && !alternate.EndsWith('.');
+        var type = sequence ? ClassifyVariant(reference, alternate!) : VariantType.Complex;
+        return new Variant(chromosome, position, reference, alternate!, type, quality, id == "." ? null : id);
+    }
+
+    // VCF 4.3 §1.2: characters with a meaning in the INFO column are percent-encoded.
+    private static string EncodeInfoValue(string value)
+    {
+        var encoded = new StringBuilder(value.Length);
+        foreach (char c in value)
+        {
+            if (c is '%' or ':' or ';' or '=' or ',' or '\r' or '\n' or '\t')
+                encoded.Append('%').Append(((int)c).ToString("X2", CultureInfo.InvariantCulture));
+            else
+                encoded.Append(c);
+        }
+
+        return encoded.ToString();
     }
 
     /// <summary>
-    /// Formats annotation as VCF INFO field.
+    /// Formats annotation as VCF INFO field; values are percent-encoded as VCF 4.3 requires and empty ones
+    /// omitted.
     /// </summary>
     public static string FormatAsVcfInfo(VariantAnnotation annotation)
     {
         var parts = new List<string>
         {
-            $"GENE={annotation.GeneName}",
-            $"TRANSCRIPT={annotation.TranscriptId}",
             $"CONSEQUENCE={annotation.Consequence}",
             $"IMPACT={annotation.Impact}"
         };
 
-        if (annotation.AminoAcidChange != null)
-            parts.Add($"HGVSP={annotation.AminoAcidChange}");
+        if (!string.IsNullOrEmpty(annotation.TranscriptId))
+            parts.Insert(0, $"TRANSCRIPT={EncodeInfoValue(annotation.TranscriptId)}");
 
-        if (annotation.CodonChange != null)
-            parts.Add($"HGVSC={annotation.CodonChange}");
+        if (!string.IsNullOrEmpty(annotation.GeneName))
+            parts.Insert(0, $"GENE={EncodeInfoValue(annotation.GeneName)}");
+
+        if (!string.IsNullOrEmpty(annotation.AminoAcidChange))
+            parts.Add($"HGVSP={EncodeInfoValue(annotation.AminoAcidChange)}");
+
+        if (!string.IsNullOrEmpty(annotation.CodonChange))
+            parts.Add($"HGVSC={EncodeInfoValue(annotation.CodonChange)}");
 
         // VCF 4.x INFO fields are locale-independent ASCII: numeric values use a
         // '.' decimal separator regardless of the current culture (VCFv4.x spec).
@@ -1506,19 +1169,6 @@ public static class VariantAnnotator
             parts.Add($"POLYPHEN={annotation.PolyphenScore.Value.ToString("F3", CultureInfo.InvariantCulture)}");
 
         return string.Join(";", parts);
-    }
-
-    #endregion
-
-    #region Helpers
-
-    /// <summary>
-    /// Checks if regions overlap with optional flanking.
-    /// </summary>
-    private static bool OverlapsOrNear(int start1, int end1, int start2, int end2,
-                                        int upstream = 0, int downstream = 0)
-    {
-        return end1 >= (start2 - upstream) && start1 <= (end2 + downstream);
     }
 
     #endregion

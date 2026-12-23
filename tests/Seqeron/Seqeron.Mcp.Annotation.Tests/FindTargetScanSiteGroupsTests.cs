@@ -79,8 +79,8 @@ public class FindTargetScanSiteGroupsTests
     public void FindTargetScanSiteGroups_DelegatesToLibrary_MatureMiRnaEqualsSeed()
     {
         var utrs = TargetScanKitLin28b.AlignedUtrs();
-        var direct = MiRnaAnalyzer.FindTargetScanSiteGroups("UGAGGUAGUAGGUUGUAUAGUU", utrs, KitSpecies);
-        var viaTool = AnnotationTools.FindTargetScanSiteGroups("UGAGGUAGUAGGUUGUAUAGUU", utrs, KitSpecies).Groups;
+        var direct = MiRnaAnalyzer.FindTargetScanSiteGroups(MiRnaTestSequences.Let7a, utrs, KitSpecies);
+        var viaTool = AnnotationTools.FindTargetScanSiteGroups(MiRnaTestSequences.Let7a, utrs, KitSpecies).Groups;
         Assert.That(viaTool, Has.Count.EqualTo(direct.Count));
         for (int i = 0; i < direct.Count; i++)
         {

@@ -137,13 +137,13 @@ public class FileIoMetamorphicTests
 
     #region PARSE-FASTQ-001 — Helpers
 
-    private static FastqParser.FastqRecord MakeFastqRecord(string id, string description, string sequence, string quality)
+    private static FastqRecord MakeFastqRecord(string id, string description, string sequence, string quality)
     {
-        var scores = FastqParser.DecodeQualityScores(quality, FastqParser.QualityEncoding.Phred33);
-        return new FastqParser.FastqRecord(id, description, sequence, quality, scores);
+        var scores = FastqParser.DecodeQualityScores(quality, QualityEncoding.Phred33);
+        return new FastqRecord(id, description, sequence, quality, scores);
     }
 
-    private static string SerializeFastq(IEnumerable<FastqParser.FastqRecord> records) =>
+    private static string SerializeFastq(IEnumerable<FastqRecord> records) =>
         string.Concat(records.Select(FastqParser.ToFastqString));
 
     #endregion
@@ -182,15 +182,15 @@ public class FileIoMetamorphicTests
     {
         int[] scores = { 0, 2, 20, 30, 40, 60 }; // all within both Phred+33 (≤93) and Phred+64 (≤62) ranges
 
-        foreach (var encoding in new[] { FastqParser.QualityEncoding.Phred33, FastqParser.QualityEncoding.Phred64 })
+        foreach (var encoding in new[] { QualityEncoding.Phred33, QualityEncoding.Phred64 })
         {
             string encoded = FastqParser.EncodeQualityScores(scores, encoding);
             FastqParser.DecodeQualityScores(encoded, encoding).Should().Equal(scores,
                 because: $"decoding the {encoding} encoding of a score recovers the score exactly");
         }
 
-        string p33 = FastqParser.EncodeQualityScores(scores, FastqParser.QualityEncoding.Phred33);
-        string p64 = FastqParser.EncodeQualityScores(scores, FastqParser.QualityEncoding.Phred64);
+        string p33 = FastqParser.EncodeQualityScores(scores, QualityEncoding.Phred33);
+        string p64 = FastqParser.EncodeQualityScores(scores, QualityEncoding.Phred64);
 
         for (int i = 0; i < scores.Length; i++)
             (p64[i] - p33[i]).Should().Be(31,
@@ -251,7 +251,7 @@ public class FileIoMetamorphicTests
 
     #region PARSE-BED-001 — Helpers
 
-    private static (string Chrom, int Start, int End, string? Name, int? Score, char? Strand) Bed6(BedParser.BedRecord r)
+    private static (string Chrom, long Start, long End, string? Name, int? Score, char? Strand) Bed6(BedParser.BedRecord r)
         => (r.Chrom, r.ChromStart, r.ChromEnd, r.Name, r.Score, r.Strand);
 
     private static string WriteBed(IEnumerable<BedParser.BedRecord> records, BedParser.BedFormat format = BedParser.BedFormat.BED6)

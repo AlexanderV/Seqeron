@@ -58,7 +58,7 @@ public static partial class MiRnaAnalyzer
     /// (an 8mer includes its A1).
     /// </summary>
     /// <returns>
-    /// <c>null</c> for sites TargetScan 5.0 has no coefficients for (6mer, offset 6mer, supplementary,
+    /// <c>null</c> for sites TargetScan 5.0 has no coefficients for (6mer, offset 6mer,
     /// centered), for empty input or for coordinates outside the sequence. For a site with a 1-based
     /// start &lt; 15 the contributions are returned and <see cref="GrimsonContextScore.ContextScore"/>
     /// is <c>null</c> (the perl prints <c>too_close</c>).
@@ -167,6 +167,7 @@ public static partial class MiRnaAnalyzer
     /// <see cref="TargetSite.SeedMatchLength"/>); the duplex fields are built like those of
     /// <see cref="FindTargetSites"/>. TargetScan has no coefficients for centered sites, so
     /// <see cref="TargetSite.Score"/> is 0 and <see cref="TargetSite.ContextScore"/> is <c>null</c>.
+    /// The miRNA must be at least 15 nt long (nt 4–15 are examined); a shorter miRNA yields no sites.
     /// The additional Shin criterion "lacks 3'-compensatory pairing" is not tested.
     /// </remarks>
     public static IEnumerable<TargetSite> FindCenteredSites(string mRnaSequence, MiRna miRna)

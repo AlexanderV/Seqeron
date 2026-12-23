@@ -96,7 +96,7 @@ returns the same engine's `Z`, `P(i,j)`, `p_unpaired`, `ΔG_ens`. The MFE folder
 | `UnpairedProbabilities` | `IReadOnlyList<double>` | `p_unpaired(i)`, one per position |
 | `EnsembleFreeEnergy` | `double` | `−RT·ln Z` (kcal/mol) |
 
-`CalculateRegionUnpairedProbability` returns `double` — `P(window unpaired) ∈ [0,1]`; `CalculateRegionOpeningEnergy` returns the opening energy `−RT·ln P` (kcal/mol; 0 when `P = 1`, `+∞` when `P` underflows to 0; Kertesz et al. 2007). MCP: `rna_region_accessibility`.
+`CalculateRegionUnpairedProbability` returns `double` — `P(window unpaired) ∈ [0,1]`; `CalculateRegionOpeningEnergy` returns the opening energy `−RT·ln P` (kcal/mol; 0 when `P = 1`; computed from `ln P`, so it stays finite when `P` itself is below the double range; Kertesz et al. 2007). MCP: `rna_region_accessibility`.
 
 ### 3.3 Preconditions and Validation
 
@@ -112,8 +112,12 @@ not fit throws `ArgumentOutOfRangeException` (this includes a null/empty sequenc
 1. Fold the MFE and fill the scaled inside matrices (`FillPartitionInside`), `Z = W(n)`; fill the outside matrices
    (`ComputeOutside`) → `P(i,j)`; `p_unpaired(i) = 1 − Σ_j P(i,j)` (see [RNA_Partition_Function](./RNA_Partition_Function.md)).
 2. `ΔG_ensemble = −RT·ln Z`.
-3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing (both fills share one scale,
-   which cancels in the ratio; the scale is ViennaRNA's default estimate `−185 + (T−37)·7.27` cal/(mol·nt) since no MFE is needed).
+3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing, both at the
+   MFE-based `pf_scale`, the ratio formed from logarithms. The double pass is accepted only if every value of both fills
+   that must be positive lies in [1e−150, 1e140]; otherwise (and below 200 K) both run in extended-exponent arithmetic.
+   The constrained fills exclude a forbidden base from every loop term, including the middle pairs of the GGUC/CUGG
+   three-stack. Below 0.001 K the ensemble is that of 0.001 K (T → 0). The O(n²) tables limit the sequence to 46340 nt
+   (`ArgumentException`).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables
 
@@ -181,8 +185,9 @@ in `OmittedFeatures` (matching the perl's missing-`_lunp` → 0).
 `CalculateWindowedPartition` is the Bernhart et al. (2006) local ensemble (ViennaRNA `pf_window.c`): for every window `[a, a+W−1]` the pseudoknot-free structures with pairs of span ≤ `L`, probabilities averaged over the windows that contain the pair / region.
 The inside weights of loops are window-independent and computed once in band storage (`FillPartitionInside(maxSpan: L)`, the same engine and `TurnerModel` as the whole-sequence case); the window exterior is `Q(a,b)`; the outside recursion (`ComputeOutside`) is shared with the global case and only its
 exterior term (`Σ_a Q(a,i−1) Q(j+1,a+W−1)/Q(a,a+W−1)`) and normalisation (number of windows containing the pair) differ; region probabilities decompose over the loop that contains the unpaired run (exterior, hairpin, bulge/interior strand, multiloop leading/trailing run).
-Cost O(n·L²) + O(n·W·L) + O(n·u·W), memory O(n·(L+W+u)); n = 1000, W = 80, L = 40, u = 14 takes 0.24 s. Oracle `RNA.pfl_fold_up` / `RNA.pfl_fold` (240 random sequences, max |Δ| 0.0066 = ViennaRNA's end-dangle `SMOOTH()`), exhaustive per-window enumeration 1e-9;
-`W = L = n` equals `CalculatePartitionFunction` / `CalculateRegionUnpairedProbability`. Details and numbers: [Evidence RNA-ACCESS-001 §5](../../Evidence/RNA-ACCESS-001-Evidence.md).
+Cost O(n·L²) + O(n·W·L) + O(n·u·W), memory O(n·(L+W+u)); n = 1000, W = 80, L = 40, u = 14 takes 0.24 s. Oracle `RNA.pfl_fold_up` / `RNA.pfl_fold` (240 random sequences, max |Δ| 0.0066 = ViennaRNA's 3'-end dangle `SMOOTH()` plus the NNDB-only terms; on NNDB-neutral sequences 4e-8 away from the 3' end, engine = exhaustive per-window sum to 2e-15), exhaustive per-window enumeration 1e-9;
+`W = L = n` equals `CalculatePartitionFunction` / `CalculateRegionUnpairedProbability`.
+Numerical range: no single `pf_scale` fits every input (long GC helices above ≈ 62 °C, where the default scale is 1; A-only next to GC-helix windows), so the fills are written once over a number type and run (1) in IEEE doubles with ViennaRNA's default `pf_scale`, accepted only if every inside, exterior and outside table stays ≤ 1e285 and every full-window `Q` ≥ 1e−285 (then neither underflow nor overflow can change a result), else and below 200 K (2) in extended-exponent arithmetic (double mantissa, 64-bit block exponent, no scale). Every input within the length limit (band tables within the largest array) has a result; temperatures below 0.001 K are evaluated at 0.001 K (ground state). The second pass takes a few times longer and twice the table memory (n = W = L = 1000 GC helix at 343 K: about 10 s). Details and numbers: [Evidence RNA-ACCESS-001 §5](../../Evidence/RNA-ACCESS-001-Evidence.md).
 
 ### 5.x Sparse / pairless inputs and cancellation (audit round 2, WP-J)
 

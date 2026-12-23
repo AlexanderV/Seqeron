@@ -46,7 +46,7 @@ public class FindPreMiRnaHairpinsTests
     public void FindPreMiRnaHairpins_BulgedRealPreMiRna_DetectedByDefault()
     {
         // hsa-mir-21 (MI0000077): bulged stem, missed by the consecutive-pairing screen; ViennaRNA 2.8 −34.70.
-        const string mir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
+        const string mir21 = MiRnaTestSequences.Mir21;
         var h = AnnotationTools.FindPreMiRnaHairpins(mir21).Hairpins.Single(x => x.Start == 1 && x.End == 71);
         Assert.That(h.FreeEnergy, Is.EqualTo(-34.70).Within(0.5));
     }

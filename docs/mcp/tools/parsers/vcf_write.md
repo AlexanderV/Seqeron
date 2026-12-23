@@ -14,11 +14,11 @@ Write VCF records to a file.
 
 ## Description
 
-Writes VCF records to a file at the specified path. Preserves header metadata and creates properly formatted VCF output. If the file exists, it will be overwritten.
+Writes VCF records to a file at the specified path. All `##` meta-information lines of the input are written back (including `contig`, `ALT` and extra attributes). QUAL keeps full precision (`29`, `0.001`, `inf`); records without genotypes in a file with samples get `.` columns. If the file exists, it will be overwritten.
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L702](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L702)
+- Source: [VcfParser.cs#L835](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L835)
 
 ## Input Schema
 

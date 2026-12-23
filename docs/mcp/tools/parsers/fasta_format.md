@@ -25,7 +25,7 @@ Formats a DNA sequence into FASTA format string. Takes a sequence ID, the DNA se
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `id` | string | Yes | Sequence identifier |
-| `sequence` | string | Yes | DNA sequence |
+| `sequence` | string | Yes | DNA sequence (may be empty: a header-only record) |
 | `description` | string | No | Optional sequence description |
 | `lineWidth` | integer | No | Line width for sequence wrapping (default: 80) |
 
@@ -40,7 +40,7 @@ Formats a DNA sequence into FASTA format string. Takes a sequence ID, the DNA se
 | Code | Message |
 |------|---------|
 | 1001 | ID cannot be null or empty |
-| 1002 | Sequence cannot be null or empty |
+| 1002 | Sequence cannot be null |
 | 1003 | Line width must be at least 1 |
 
 ## Examples

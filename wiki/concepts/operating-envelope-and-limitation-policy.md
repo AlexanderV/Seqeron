@@ -4,9 +4,9 @@ title: "Operating envelope and LimitationPolicy"
 tags: [rigor, governance, limitations]
 sources:
   - docs/Validation/LIMITATIONS.md
-source_commit: 45545719fbdd7689c20bb680104862f6098adf32
+source_commit: 3c615b168c9799acc7c6862d211c026c10ecf6e8
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-22
 graph:
   relationships:
     - predicate: relates_to
@@ -48,7 +48,7 @@ Each guarded unit declares a **minimum access mode** (single source of truth: `L
 
 - **`Permissive` min** (non-ideal output — blocked in Strict *and* Moderate): PARSE-FASTQ-001 (encoding
   undetermined), CHROM-CENT-001 (`Sf1OrSf2Dimeric`), DISORDER-REGION-001 (uncalibrated confidence),
-  MIRNA-TARGET-001 (partial context++), MIRNA-CLEAVAGE-001 (approximate 3p/star span).
+  MIRNA-TARGET-001 (partial context++). (MIRNA-CLEAVAGE-001 was retired — fold-based Drosha/Dicer cut, no guard.)
 - **`Moderate` min** (correct-but-incomplete — blocked only in Strict): ONCO-MHC-001 (SMM/BIMAS matrix
   score), ONCO-IMMUNE-001 (ABIS/matrix deconvolution & ESTIMATE purity), META-BIN-001 (domain-level
   CheckM), PROBE-DESIGN-001 (qualitative MGB rules).

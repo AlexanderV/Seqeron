@@ -60,7 +60,7 @@ internal static class MiRnaTripletSvmReferenceData
 
     internal static readonly SeqeronRow[] SeqeronFolds =
     {
-        new("hsa-mir-21 MI0000077", "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU", "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................",
+        new("hsa-mir-21 MI0000077", B13HeavyData.PriMir21, "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................",
             new ReferenceCandidate[] { new(22, 111, 1.3585309106654253, 1) },
             new ReferenceCandidate[] { new(22, 111, 1.3585309106654253, 1) }),
         new("hsa-let-7a-1 MI0000060", "CACCAUUCACCCUGGAUGUUCUCUUCACUGUGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUAACGUGAUAGAAAAGUCUGCAUCCAGGCGGU", ".......(..((((((((((((..((((..(((((.(((((((((((((((((((((.....(((...((((....)))).)))))))))))))))))))))))))))))..)))).))).......)))))))))..).",

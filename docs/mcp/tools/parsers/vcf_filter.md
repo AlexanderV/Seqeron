@@ -1,6 +1,6 @@
 # vcf_filter
 
-Filter VCF variants by type, quality, chromosome, or PASS status.
+Filter VCF variants by type, quality, chromosome or region, or PASS status.
 
 ## Overview
 
@@ -18,17 +18,20 @@ Filters VCF variants using multiple optional criteria. All filters can be combin
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L431](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L431)
+- Source: [VcfParser.cs#L539](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L539)
 
 ## Input Schema
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | VCF format content to filter |
-| `variantType` | string | No | - | Filter by type: 'snp', 'indel', 'insertion', 'deletion', 'complex' |
-| `chrom` | string | No | - | Filter by chromosome name |
+| `variantType` | string | No | - | Keep records with any ALT allele of the type: 'snp', 'mnp', 'indel', 'insertion', 'deletion', 'complex', 'symbolic' (as `bcftools view -v`) |
+| `chrom` | string | No | - | Filter by chromosome name (exact, case-sensitive) |
 | `minQuality` | number | No | - | Minimum quality score |
 | `passOnly` | boolean | No | false | Only include PASS variants |
+| `start` | integer | No | - | Region start (1-based, inclusive); requires `chrom` |
+| `end` | integer | No | - | Region end (1-based, inclusive); requires `chrom` |
+| `regionsOverlap` | string | No | 'record' | As `bcftools view -r --regions-overlap`: 'record' (1): the record's span (REF, `END`, `SVLEN`, gVCF `LEN`) overlaps the region; 'pos' (0): POS inside; 'variant' (2): overlap after the leading bases shared by REF and all ALTs |
 
 ## Output Schema
 
@@ -79,6 +82,22 @@ Filters VCF variants using multiple optional criteria. All filters can be combin
     "variantType": "snp",
     "chrom": "chr1",
     "passOnly": true
+  }
+}
+```
+
+### Example 4: Deletions and SVs overlapping a region
+
+**Expected Tool Call:**
+```json
+{
+  "tool": "vcf_filter",
+  "arguments": {
+    "content": "...",
+    "chrom": "chr1",
+    "start": 1000,
+    "end": 2000,
+    "regionsOverlap": "record"
   }
 }
 ```

@@ -11,7 +11,7 @@ namespace Seqeron.Genomics.Tests.Unit.Annotation;
 [Category("MIRNA-TARGET-001")]
 public class MiRnaAnalyzer_GrimsonContext_Tests
 {
-    private static readonly MiRna Let7a = CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+    private static readonly MiRna Let7a = CreateMiRna("let-7a", B13HeavyData.Let7a);
 
     private static TargetSiteType ToType(string t) => t switch
     {

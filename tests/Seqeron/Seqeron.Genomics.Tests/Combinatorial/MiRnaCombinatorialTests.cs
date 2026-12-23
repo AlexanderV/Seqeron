@@ -354,7 +354,7 @@ public class MiRnaCombinatorialTests
     // ═══════════════════════════════════════════════════════════════════════
 
     private const string ClassifyPrecursor =
-        "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA"; // hsa-mir-21 (72 nt)
+        B13HeavyData.PreMir21; // hsa-mir-21 (72 nt)
 
     // Replaces the 3' arm with poly-A from position `keep`, progressively destroying the hairpin pairing.
     private static string DisruptHairpin(string pre, int keep) =>

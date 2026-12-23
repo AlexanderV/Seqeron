@@ -14,11 +14,11 @@ Sum of branch lengths along the unique path between two taxa in a rooted tree.
 
 ## Description
 
-Computes the patristic (tree-path) distance between two taxa: the sum of the branch lengths on the unique path connecting them, routed through their MRCA. Returns `NaN` when the MRCA cannot be found (one or both taxa missing). Identical taxa return `0`. Multifurcations (polytomies) are traversed over all children.
+Computes the patristic (tree-path) distance between two taxa: the sum of the branch lengths on the unique path connecting them, routed through their MRCA. `distance` is `null` with status `undefined` when a taxon is missing (no MRCA), or `overflow` when the sum exceeds the double range (JSON has no NaN/Infinity). Identical taxa return `0`. Multifurcations (polytomies) are traversed over all children.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L1125](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1125)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -32,13 +32,15 @@ Computes the patristic (tree-path) distance between two taxa: the sum of the bra
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `distance` | number | Patristic distance; `NaN` if a taxon is missing; `0` for identical taxa |
+| `distance` | number \| null | Patristic distance; `0` for identical taxa; `null` if a taxon is missing or the sum overflows |
+| `status` | string | `ok`, `undefined` (taxon missing) or `overflow` |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 2001 | Newick string is empty |
+| 2002 | A queried taxon name labels more than one leaf |
 
 ## Example
 
@@ -52,14 +54,14 @@ Computes the patristic (tree-path) distance between two taxa: the sum of the bra
 
 **Response:**
 ```json
-{ "distance": 3 }
+{ "distance": 3, "status": "ok" }
 ```
 
-The path A→root→B sums the two leaf branch lengths (1 + 2 = 3). A missing taxon returns `NaN`; `taxon1 == taxon2` returns `0`.
+The path A→root→B sums the two leaf branch lengths (1 + 2 = 3). A missing taxon returns `{ "distance": null, "status": "undefined" }`; `taxon1 == taxon2` returns `0`.
 
 ## References
 
-- [PhylogeneticAnalyzer.PatristicDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1125)
+- [PhylogeneticAnalyzer.PatristicDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

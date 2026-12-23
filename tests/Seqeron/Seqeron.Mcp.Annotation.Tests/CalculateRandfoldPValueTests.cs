@@ -6,7 +6,6 @@ namespace Seqeron.Mcp.Annotation.Tests;
 [TestFixture]
 public class CalculateRandfoldPValueTests
 {
-    private const string Mir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
     private const string Unstructured = "GAUCAGUCAUGACUAGCUAGAUUGACAAGCUUACGAUCAGGACUUAGCAUCGUAGCAUGACUAG";
 
     [Test]
@@ -14,9 +13,9 @@ public class CalculateRandfoldPValueTests
     {
         Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateRandfoldPValue(""));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CalculateRandfoldPValue(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CalculateRandfoldPValue(Mir21, -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CalculateRandfoldPValue(Mir21, 10001));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CalculateRandfoldPValue(Mir21, 1, 1, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CalculateRandfoldPValue(MiRnaTestSequences.Mir21, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CalculateRandfoldPValue(MiRnaTestSequences.Mir21, 10001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CalculateRandfoldPValue(MiRnaTestSequences.Mir21, 1, 1, -1));
     }
 
     [Test]
@@ -24,7 +23,7 @@ public class CalculateRandfoldPValueTests
     {
         // Library test CalculateRandfoldPValue_CountsAsRandfold (randfold.c counting; same System.Random(seed) draws).
         var r = AnnotationTools.CalculateRandfoldPValue(Unstructured, 199, 11);
-        var m = AnnotationTools.CalculateRandfoldPValue(Mir21, 99, 7);
+        var m = AnnotationTools.CalculateRandfoldPValue(MiRnaTestSequences.Mir21, 99, 7);
         Assert.Multiple(() =>
         {
             Assert.That(r.Found, Is.True);
@@ -49,7 +48,7 @@ public class CalculateRandfoldPValueTests
     [Test]
     public void CalculateRandfoldPValue_ZeroIterations_PIsOne()
     {
-        var r = AnnotationTools.CalculateRandfoldPValue(Mir21, 0);
+        var r = AnnotationTools.CalculateRandfoldPValue(MiRnaTestSequences.Mir21, 0);
         Assert.That(r.PValue, Is.EqualTo(1.0));
         Assert.That(r.LowerOrEqualCount, Is.EqualTo(0));
     }

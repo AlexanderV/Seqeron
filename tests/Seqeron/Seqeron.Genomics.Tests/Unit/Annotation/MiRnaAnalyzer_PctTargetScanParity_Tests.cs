@@ -326,7 +326,7 @@ public class MiRnaAnalyzer_PctTargetScanParity_Tests
     [Test]
     public void ContextPlusPlus_NoCallerRow_UsesBundledRow_CallerRowOverrides()
     {
-        var let7a = CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU");
+        var let7a = CreateMiRna("let-7a", B13HeavyData.Let7a);
         string mrna = "GGGGG" + "CUACCUC" + "G" + "GGGGG";
         var site = FindTargetSites(mrna, let7a, minScore: 0.0).First(s => s.Type == TargetSiteType.Seed7merM8);
         var tree = PhylogeneticAnalyzer.ParseNewick(MiRnaPctTargetScanKitData.TreeBin01);
@@ -373,5 +373,17 @@ public class MiRnaAnalyzer_PctTargetScanParity_Tests
             Assert.That(ctx.BranchLengthScore, Is.GreaterThan(0.0), "BL is still reported for every site");
             Assert.That(ctx.OmittedFeatures, Has.None.Contains("PCT"));
         });
+    }
+
+    // ParseNewick reads trees of any depth (B16), so the branch-length walk must not recurse.
+    [Test]
+    public void ComputeBranchLengthScore_VeryDeepLadder_SumsWithoutStackOverflow()
+    {
+        const int depth = 200_000;
+        var newick = new string('(', depth) + "a:1" + string.Concat(Enumerable.Repeat(",x:1):1", depth)) + ";";
+        var tree = PhylogeneticAnalyzer.ParseNewick(newick.Replace(",x:1):1;", ",b:1);"));
+
+        // a and b are the deepest and the shallowest leaf: the path has depth edges up from a plus b's edge.
+        Assert.That(MiRnaAnalyzer.ComputeBranchLengthScore(tree, new[] { "a", "b" }), Is.EqualTo(depth + 1).Within(1e-6));
     }
 }

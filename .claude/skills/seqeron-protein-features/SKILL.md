@@ -52,12 +52,17 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | Protein low-complexity (SEG) — from the disorder engine | `predict_low_complexity_seg` / `DisorderPredictor.PredictLowComplexityRegions` |
 | Protein low-complexity (SEG) — from the motif engine | `find_protein_low_complexity_regions` / `ProteinMotifFinder.FindLowComplexityRegions` |
 | N-terminal signal peptide + cleavage site | `predict_signal_peptide` / `ProteinMotifFinder.PredictSignalPeptide` |
-| Transmembrane helices + membrane topology | `predict_transmembrane_helices` / `ProteinMotifFinder.PredictTransmembraneHelices` |
-| Coiled-coil regions (heptad / MTIDK-style) | `predict_coiled_coils` / `ProteinMotifFinder.PredictCoiledCoils` |
-| Protein domains | `find_protein_domains` / `ProteinMotifFinder.FindDomains` |
+| All cleavage sites above a score, best first | `find_signal_peptide_cleavage_sites` / `ProteinMotifFinder.FindSignalPeptideCleavageSites` |
+| Transmembrane helices + membrane topology | `predict_transmembrane_helices` (`method="toppred"` for topology) / `ProteinMotifFinder.PredictTransmembraneHelices`, `.PredictMembraneTopology` |
+| Coiled-coil regions (COILS, MTIDK / MTK) | `predict_coiled_coils` / `ProteinMotifFinder.PredictCoiledCoils` |
+| COILS score, probability and heptad position per residue | `coiled_coil_profile` / `ProteinMotifFinder.PredictCoiledCoilProfile` |
+| Protein domains — SH3, PDZ, WD40 (Pfam profile HMM) | `find_protein_domains_hmm` / `ProteinMotifFinder.FindDomainHitsByHmm` |
+| Protein domains — any other family, from a Pfam / HMMER3 profile you supply | `hmmsearch` (`cutoff="ga"`) / `Plan7ProfileHmm.HmmSearch` |
+| Protein domains — C2H2 zinc finger, kinase ATP site, P-loop, WD signature (PROSITE pattern) | `find_protein_domains` / `ProteinMotifFinder.FindDomains` |
 | Common protein sequence motifs | `find_protein_motifs` / `ProteinMotifFinder.FindCommonMotifs` |
 | Scan a PROSITE pattern in a protein | `find_motif_by_prosite` / `ProteinMotifFinder.FindMotifByProsite` |
 | Compile a PROSITE pattern → regex | `prosite_to_regex` / `ProteinMotifFinder.ConvertPrositeToRegex` |
+| How many random hits a PROSITE pattern has | `prosite_expected_matches` / `ProteinMotifFinder.ExpectedRandomMatches` |
 | Kyte–Doolittle hydrophobicity profile | `hydrophobicity_profile` / `SequenceStatistics.CalculateHydrophobicityProfile` |
 
 **⚠ Envelope note.** `predict_disorder`'s per-residue / per-region **confidence** is **DISORDER-REGION-001**
@@ -67,7 +72,7 @@ threshold and are fine to report.
 ## Canonical dual-mode pipelines
 
 Coordinates: protein positions are **0-based residue indices**; regions are `[start,end]` inclusive per the
-tool doc. Report the base explicitly.
+tool doc. Exception: `hmmsearch` reports 1-based inclusive coordinates, as HMMER does. Report the base explicitly.
 
 ### (a) Disorder + IDRs → MoRFs (intrinsic-disorder characterization)
 1. **[MCP]** `predict_disorder`(sequence, windowSize?=21, disorderThreshold?=0.542, minRegionLength?=5) → `residuePredictions`, `disorderedRegions[{start,end,meanScore,confidence,regionType}]`, `overallDisorderContent`.
@@ -77,16 +82,16 @@ tool doc. Report the base explicitly.
 - **Cross-check:** an IDR should overlap a hydrophobicity **minimum** from pipeline (e) and (usually) a protein SEG low-complexity region.
 
 ### (b) Membrane / secretion topology → signal peptide + TM helices
-1. **[MCP]** `predict_signal_peptide`(proteinSequence, prokaryote?=false) → signal-peptide presence + cleavage site.
-2. **[MCP]** `predict_transmembrane_helices`(proteinSequence, windowSize?=19, threshold?=1.6) → TM segments + in/out topology.
+1. **[MCP]** `predict_signal_peptide`(proteinSequence, prokaryote?=false, searchLength=40) → signal-peptide presence + cleavage site.
+2. **[MCP]** `predict_transmembrane_helices`(proteinSequence, windowSize?=19, threshold?=1.6) → TM segments; add `method="toppred"` for in/out topology (check `topologiesTruncated`; cutoffs, window and loop length are parameters).
 - **[C# API]** `ProteinMotifFinder.PredictSignalPeptide(...)` → `.PredictTransmembraneHelices(...)`.
 - **Cross-check:** each TM segment should sit on a hydrophobicity **peak** from pipeline (e); a called signal peptide occupies the N-terminus and should not be double-counted as TM1.
 
 ### (c) Structural / functional motifs → coiled-coils + domains + PROSITE
-1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28, threshold?=0.5) → coiled-coil intervals + score.
-2. **[MCP]** `find_protein_domains`(proteinSequence) → domain calls; `find_protein_motifs`(proteinSequence) → common motifs.
-3. **[MCP]** targeted PROSITE: `find_motif_by_prosite`(proteinSequence, prositePattern, motifName?) → hits; `prosite_to_regex`(prositePattern) inspects the compiled regex first.
-- **[C# API]** `ProteinMotifFinder.PredictCoiledCoils(...)` · `.FindDomains(...)` · `.FindCommonMotifs(...)` · `.FindMotifByProsite(...)` · `.ConvertPrositeToRegex(...)`.
+1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28 (14/21/28), threshold?=0.5, weightCorePositions?) → coiled-coil intervals + probability; confirm charged or Gln-rich hits with `weightCorePositions=true`.
+2. **[MCP]** `find_protein_domains_hmm`(proteinSequence) → SH3 / PDZ / WD40 domains with E-values; `find_protein_domains`(proteinSequence) → PROSITE-pattern domains; `hmmsearch`(hmmText, targets, cutoff="ga") → any Pfam family; `find_protein_motifs`(proteinSequence) → common motifs.
+3. **[MCP]** targeted PROSITE: `find_motif_by_prosite`(proteinSequence, prositePattern, motifName?) → hits; `prosite_to_regex`(prositePattern) inspects the compiled regex first; `prosite_expected_matches`(prositePattern, residueCount=protein length) tells how many hits chance alone gives.
+- **[C# API]** `ProteinMotifFinder.PredictCoiledCoils(...)` · `.FindDomainHitsByHmm(...)` · `.FindDomains(...)` · `Plan7ProfileHmm.ParseAll(...)` + `.HmmSearch(...)` · `ProteinMotifFinder.FindCommonMotifs(...)` · `.FindMotifByProsite(...)` · `.ConvertPrositeToRegex(...)`.
 - **Cross-check:** confirm a PROSITE hit's residue span against `prosite_to_regex` before interpreting.
 
 ### (d) Protein low-complexity (SEG) masking before motif interpretation
@@ -118,18 +123,18 @@ hydrophobicity to corroborate (1) and (3).
 
 Tool / `Method ID` chain (MCP names; C# path in parentheses):
 1. `predict_disorder`(sequence, minRegionLength=5) → `disorderedRegions` (report boundaries + `overallDisorderContent`; confidence advisory). (`DisorderPredictor.PredictDisorder`)
-2. `predict_signal_peptide`(proteinSequence, prokaryote=false) → N-terminal signal + cleavage site. (`ProteinMotifFinder.PredictSignalPeptide`)
-3. `predict_transmembrane_helices`(proteinSequence, threshold=1.6) → TM segments + topology. (`ProteinMotifFinder.PredictTransmembraneHelices`)
-4. `predict_coiled_coils`(proteinSequence) + `find_protein_domains`(proteinSequence) → coiled-coil + domain calls. (`ProteinMotifFinder.PredictCoiledCoils` / `.FindDomains`)
+2. `predict_signal_peptide`(proteinSequence, prokaryote=false, searchLength=40) → N-terminal signal + cleavage site. (`ProteinMotifFinder.PredictSignalPeptide`)
+3. `predict_transmembrane_helices`(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology). (`ProteinMotifFinder.PredictTransmembraneHelices`)
+4. `predict_coiled_coils`(proteinSequence) + `find_protein_domains_hmm`(proteinSequence) + `find_protein_domains`(proteinSequence) → coiled-coil + domain calls. (`ProteinMotifFinder.PredictCoiledCoils` / `.FindDomainHitsByHmm` / `.FindDomains`)
 5. `find_protein_low_complexity_regions`(proteinSequence) → SEG intervals to down-weight motif hits. (`ProteinMotifFinder.FindLowComplexityRegions`)
 6. `hydrophobicity_profile`(proteinSequence, windowSize=9) → peaks over TM (step 3), troughs over IDRs (step 1). (`SequenceStatistics.CalculateHydrophobicityProfile`)
 
 ```
 Provenance
 1) predict_disorder(sequence, minRegionLength=5) → disorderedRegions [0-based, boundaries validated; confidence advisory], overallDisorderContent
-2) predict_signal_peptide(proteinSequence, prokaryote=false) → signal peptide + cleavage site
-3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments + topology
-4) predict_coiled_coils(proteinSequence); find_protein_domains(proteinSequence) → coiled-coil + domains
+2) predict_signal_peptide(proteinSequence, prokaryote=false, searchLength=40) → signal peptide + cleavage site
+3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology)
+4) predict_coiled_coils(proteinSequence); find_protein_domains_hmm(proteinSequence); find_protein_domains(proteinSequence) → coiled-coil + domains
 5) find_protein_low_complexity_regions(proteinSequence) → SEG intervals (mask/down-weight)
 6) hydrophobicity_profile(proteinSequence, windowSize=9) → peaks corroborate TM (3), troughs corroborate IDRs (1)
 Coordinates: 0-based residue indices; regions [start,end] inclusive. Units: normalized scores / bits / kcal-scale KD.

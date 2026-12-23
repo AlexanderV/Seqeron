@@ -60,6 +60,24 @@
 
 ---
 
+### MSIsensor source code (retrieved 2026-12-23)
+
+**URL:** https://raw.githubusercontent.com/niu-lab/msisensor/master/{homo,chi,sample,param,window,polyscan}.cpp (identical to ding-lab/msisensor for the files compared)
+
+- `window.cpp`: a read with `c` repeat units increments bin `c-1` (100 bins).
+- `homo.cpp`: site evaluated if normal and tumor totals >= `covCutoff` (20); distribution difference `(AreaMax-AreaMin)/AreaMax`.
+- `chi.cpp`: 2×k Pearson chi-square, `df = k-1`, p = 1 if k = 1 or statistic 0; `-z 1` scales the smaller histogram (truncating).
+- `sample.cpp`: `FDR = p*N/rank`, somatic if FDR <= 0.05; score = somatic / evaluated.
+
+**Numerical cross-check (2026-12-23):** 3000 simulated locus pairs (2694 evaluable), raw and `-z 1`: difference identical to compiled `DistanceBetweenTwo`; X² and p equal `scipy.stats.chi2_contingency(correction=False)` (relative error <= 1.2e-13); unstable calls identical to compiled `X2BetweenTwo` + FDR (1197 raw, 1734 normalized; 0 mismatches). MSIsensor p-values differ by up to 0.0053 because of its approximate integral; for `N=[1×8,30,40]`, `T=[1×8,31,40]` (X²=0.010024, df 9) it returns 1e-14 while the exact p is 0.9999999999991499.
+
+### Bethesda criteria for panels larger than five markers (retrieved 2026-12-23)
+
+- https://www.nature.com/articles/6602534: per the NCI (1998) recommendations, instability at "30% or more of the tested microsatellite loci" is MSI-H, less than 30% MSI-L.
+- Umar et al. 2004, https://pmc.ncbi.nlm.nih.gov/articles/PMC2933058: 5-marker count rule; a reported larger-panel rule of MSI-H >= 40%, MSI-L < 40% (Dietmaier 1997).
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Boland et al. (1998)
@@ -130,3 +148,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation (ONCO-MSI-001).
+- **2026-12-23**: MSIsensor paired test implemented; Bethesda large-panel fraction rule corrected.

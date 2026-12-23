@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.BuildTreeFromMatrix",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L174",
-  "description": "Build a phylogenetic tree directly from a precomputed symmetric distance matrix.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Build a phylogenetic tree directly from a precomputed symmetric distance matrix (UPGMA or NeighborJoining). Useful for verifying tree-construction algorithms against reference matrices. The matrix must be finite, symmetric with a zero diagonal, and taxon names unique.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -48,7 +48,10 @@
     { "code": 1001, "message": "At least 2 taxa required" },
     { "code": 1002, "message": "Distance matrix is required" },
     { "code": 1003, "message": "Distance matrix dimensions must match the number of taxa" },
-    { "code": 1004, "message": "Unknown tree method" }
+    { "code": 1004, "message": "Unknown tree method" },
+    { "code": 1005, "message": "Taxon names must be unique" },
+    { "code": 1006, "message": "Distance is not finite (NaN / Infinity)" },
+    { "code": 1007, "message": "Distance matrix must be symmetric with a zero diagonal" }
   ],
   "examples": [
     {
@@ -65,7 +68,7 @@
         "treeMethod": "UPGMA"
       },
       "output": {
-        "newick": "(((a:8.5000,b:8.5000):2.5000,e:11.0000):5.5000,(c:14.0000,d:14.0000):2.5000);",
+        "newick": "(((a:8.5,b:8.5):2.5,e:11):5.5,(c:14,d:14):2.5);",
         "method": "UPGMA"
       }
     },
@@ -83,7 +86,7 @@
         "treeMethod": "NeighborJoining"
       },
       "output": {
-        "newick": "(((a:2.0000,b:3.0000):3.0000,c:4.0000):2.0000,d:2.0000,e:1.0000);",
+        "newick": "(((a:2,b:3):3,c:4):2,d:2,e:1);",
         "method": "NeighborJoining"
       }
     }

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculateTreeLength",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L830",
-  "description": "Sum of all branch lengths in a tree.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Sum of all branch lengths in a tree. Negative branch lengths (possible from Neighbor-Joining output) are summed as-is. length is null if the sum exceeds the double range.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,9 +17,17 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "length": { "type": "number", "description": "Sum of all branch lengths (root edge included)." }
+      "length": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Sum of all branch lengths (root edge included); null if the sum exceeds the double range."
+      }
     },
-    "required": ["length"]
+    "required": [
+      "length"
+    ]
   },
   "errors": [
     { "code": 2001, "message": "Newick string is empty" }

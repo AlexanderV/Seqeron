@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EmblParser.Parse",
-  "docRef": "Seqeron.Genomics/EmblParser.cs#L114",
+  "docRef": "Seqeron.Genomics/EmblParser.cs",
   "description": "Parse EMBL flat file format into structured records. Returns accession, description, features, and sequence.",
   "inputSchema": {
     "type": "object",
@@ -46,8 +46,11 @@
         "organism": { "type": "string" },
         "organismClassification": { "type": "array", "items": { "type": "string" } },
         "features": { "type": "array", "items": { "$ref": "#/definitions/Feature" } },
+        "accessions": { "type": "array", "items": { "type": "string" } },
         "actualSequenceLength": { "type": "integer" },
-        "sequence": { "type": "string" }
+        "sequence": { "type": "string" },
+        "construct": { "type": ["string", "null"], "description": "CO join() of a CON record" },
+        "diagnostics": { "type": "array", "items": { "type": "string" }, "description": "Non-fatal inconsistencies; empty for a consistent record" }
       }
     },
     "Feature": {
@@ -59,7 +62,8 @@
         "isComplement": { "type": "boolean" },
         "isJoin": { "type": "boolean" },
         "rawLocation": { "type": "string" },
-        "qualifiers": { "type": "object", "additionalProperties": { "type": "string" } }
+        "qualifiers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "qualifierValues": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
       }
     }
   },

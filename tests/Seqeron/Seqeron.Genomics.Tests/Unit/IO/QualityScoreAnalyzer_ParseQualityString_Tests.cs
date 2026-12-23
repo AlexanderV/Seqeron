@@ -8,8 +8,8 @@ namespace Seqeron.Genomics.Tests.Unit.IO;
 [TestFixture]
 public class QualityScoreAnalyzer_ParseQualityString_Tests
 {
-    private const QualityScoreAnalyzer.QualityEncoding Phred33 = QualityScoreAnalyzer.QualityEncoding.Phred33;
-    private const QualityScoreAnalyzer.QualityEncoding Phred64 = QualityScoreAnalyzer.QualityEncoding.Phred64;
+    private const QualityEncoding Phred33 = QualityEncoding.Phred33;
+    private const QualityEncoding Phred64 = QualityEncoding.Phred64;
 
     #region ParseQualityString
 
@@ -193,6 +193,115 @@ public class QualityScoreAnalyzer_ParseQualityString_Tests
 
         Assert.That(roundTrip, Is.EqualTo(original),
             "Encode after decode reconstructs the original Phred+33 quality string (INV-03).");
+    }
+
+    #endregion
+    #region Solexa+64 (F57) — oracle literals from Biopython 1.89 Bio.SeqIO.QualityIO
+
+    private const QualityEncoding Solexa = QualityEncoding.Solexa64;
+
+    // Every fastq-solexa character, ASCII 59..126 (Solexa -5..62).
+    private static readonly string AllSolexa = new(Enumerable.Range(59, 68).Select(c => (char)c).ToArray());
+
+    // Phred 0..62 as fastq-sanger / fastq-illumina.
+    private static readonly string Sanger0To62 = new(Enumerable.Range(33, 63).Select(c => (char)c).ToArray());
+    private static readonly string Illumina0To62 = new(Enumerable.Range(64, 63).Select(c => (char)c).ToArray());
+
+    // SeqIO.convert(..., "fastq-solexa", "fastq"), all 68 input characters.
+    private const string BiopythonSolexaToSanger =
+        "\"\"##$$%%&&'()*++,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_";
+
+    // SeqIO.convert(..., "fastq-solexa", "fastq-illumina").
+    private const string BiopythonSolexaToIllumina =
+        "AABBCCDDEEFGHIJJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+
+    // SeqIO.convert(..., "fastq" (or "fastq-illumina"), "fastq-solexa"), Phred 0..62.
+    private const string BiopythonPhredToSolexa =
+        ";;>@BCEFGHJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+
+    [Test]
+    public void ConvertEncoding_Solexa_AllCharacters_MatchesBiopythonConvert()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(QualityScoreAnalyzer.ConvertEncoding(AllSolexa, Solexa, Phred33), Is.EqualTo(BiopythonSolexaToSanger));
+            Assert.That(QualityScoreAnalyzer.ConvertEncoding(AllSolexa, Solexa, Phred64), Is.EqualTo(BiopythonSolexaToIllumina));
+            Assert.That(QualityScoreAnalyzer.ConvertEncoding(AllSolexa, Solexa, Solexa), Is.EqualTo(AllSolexa));
+            Assert.That(QualityScoreAnalyzer.ConvertEncoding(Sanger0To62, Phred33, Solexa), Is.EqualTo(BiopythonPhredToSolexa));
+            Assert.That(QualityScoreAnalyzer.ConvertEncoding(Illumina0To62, Phred64, Solexa), Is.EqualTo(BiopythonPhredToSolexa));
+        });
+    }
+
+    [TestCase(-5, 1.1933104806609456)]
+    [TestCase(0, 3.0102999566398116)]
+    [TestCase(10, 10.41392685158225)]
+    [TestCase(20, 20.043213737826427)]
+    [TestCase(40, 40.00043427276863)]
+    public void SolexaToPhred_MatchesBiopython(double solexa, double expected)
+        => Assert.That(QualityScoreAnalyzer.SolexaToPhred(solexa), Is.EqualTo(expected).Within(1e-12));
+
+    [TestCase(0, -5.0)]
+    [TestCase(1, -5.0)]
+    [TestCase(2, -2.329234333362482)]
+    [TestCase(3, -0.020624399283004465)]
+    [TestCase(4, 1.7951916945809137)]
+    [TestCase(10, 9.542425094393248)]
+    [TestCase(20, 19.9563519459755)]
+    [TestCase(62, 61.999997259786205)]
+    public void PhredToSolexa_MatchesBiopython(double phred, double expected)
+        => Assert.That(QualityScoreAnalyzer.PhredToSolexa(phred), Is.EqualTo(expected).Within(1e-12));
+
+    [Test]
+    public void SolexaStrings_RawScores_RoundTripAndRange()
+    {
+        int[] raw = QualityScoreAnalyzer.ParseSolexaQualityString(";@h~");
+        Assert.Multiple(() =>
+        {
+            Assert.That(raw, Is.EqualTo(new[] { -5, 0, 40, 62 }));
+            Assert.That(QualityScoreAnalyzer.ToSolexaQualityString(raw), Is.EqualTo(";@h~"));
+            Assert.That(QualityScoreAnalyzer.ParseQualityString(";@Ih~", Solexa), Is.EqualTo(new[] { 1, 3, 10, 40, 62 }));
+            // Biopython fastq-solexa rejects ASCII 58 and 127 (InvalidCharError) and accepts 59.
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ParseSolexaQualityString(":"));
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ParseQualityString("\u007f", Solexa));
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ToSolexaQualityString(new[] { -6 }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ToSolexaQualityString(new[] { 63 }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ToQualityString(new[] { 63 }, Solexa));
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.ConvertEncoding("~", Phred33, Solexa));
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.PhredToSolexa(-1));
+            Assert.Throws<ArgumentNullException>(() => QualityScoreAnalyzer.ParseSolexaQualityString(null!));
+        });
+    }
+
+    [Test]
+    public void FastqParser_Solexa_ReadsPhredScoresAndKeepsQualityString()
+    {
+        var record = FastqParser.Parse("@r\nACGTA\n+\n;@Ih~\n", Solexa).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(record.QualityString, Is.EqualTo(";@Ih~"));
+            Assert.That(record.QualityScores, Is.EqualTo(new[] { 1, 3, 10, 40, 62 }));
+            // Biopython convert fastq-solexa -> fastq of ";@Ih~" is "\"$+I_".
+            Assert.That(FastqParser.EncodeQualityScores(record.QualityScores), Is.EqualTo("\"$+I_"));
+            // Writing clamps to 62, as Biopython does for fastq-solexa.
+            Assert.That(FastqParser.EncodeQualityScores(new[] { 0, 93 }, Solexa), Is.EqualTo(";~"));
+            Assert.That(QualityScoreAnalyzer.DecodeQualityStringLenient(";@h", Solexa), Is.EqualTo(new[] { 1, 3, 40 }));
+            Assert.Throws<FormatException>(() => FastqParser.Parse("@r\nA\n+\n:\n", Solexa).ToList());
+        });
+    }
+
+    #endregion
+
+    #region PhredToErrorProbability domain (F58)
+
+    [Test]
+    public void PhredToErrorProbability_NegativeScore_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(QualityScoreAnalyzer.PhredToErrorProbability(0), Is.EqualTo(1.0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => QualityScoreAnalyzer.PhredToErrorProbability(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FastqParser.PhredToErrorProbability(-5));
+        });
     }
 
     #endregion

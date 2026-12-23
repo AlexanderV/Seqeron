@@ -141,10 +141,11 @@ Based on current implementation (`PhylogeneticAnalyzer.cs`):
 |-----------------|--------|-------|
 | Semicolon termination | ✅ Compliant | `ToNewick` appends `;` |
 | Internal node names in output | ✅ Compliant | Emits valid unquoted labels per grammar |
-| Invalid label suppression | ✅ Compliant | UPGMA/NJ names with metacharacters omitted per Olsen label rules |
-| Branch length format | ✅ Compliant | Uses `.` decimal separator via InvariantCulture |
+| Label quoting | ✅ Compliant | Labels needing it are single-quoted per Olsen quoted_label |
+| Branch length format | ✅ Compliant | Lossless round-trip form, `.` separator (InvariantCulture) |
 | Root branch length parsing | ✅ Compliant | Handles Olsen `[:branch_length]` after root subtree |
 | Parsing: balanced parens | ✅ Compliant | Recursive descent matches `(` `)` |
+| Multifurcation | ✅ Compliant | `BranchSet` of any size parsed into `PhyloNode.Children` and serialized |
 | Parsing: InvariantCulture | ✅ Compliant | `double.TryParse` with InvariantCulture |
 | Parsing: scientific notation | ✅ Compliant | Handles `e`, `E`, `+`, `-` in numbers |
 
@@ -170,11 +171,10 @@ Based on current implementation (`PhylogeneticAnalyzer.cs`):
 
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
-| Binary trees only | Wikipedia: `BranchSet → Branch \| Branch "," BranchSet` supports N children | UPGMA/NJ produce bifurcating trees |
 | Quoted labels (parse only) | Olsen: `quoted_label ==> ' string '` | Parsed since B13 F52 (`''` = literal quote, inner blanks kept); serializer never quotes |
-| No `[]` comments | Wikipedia Notes: comments in square brackets | Out of scope |
-| No underscore→blank | PHYLIP: underscore convention | Out of scope |
-| F4 precision | Spec imposes no precision limit | Adequate for UPGMA/NJ; ±0.00005 |
+| `[]` comments | Wikipedia Notes: comments in square brackets | Resolved (B16 review): `ParseNewick` skips nested comments |
+| Underscore→blank | PHYLIP: underscore convention | Resolved (B16 review): opt-in `convertUnderscores` |
+| Branch length precision | Spec imposes no precision limit | Resolved (B16 review): shortest round-trip form instead of F4 |
 
 ---
 
@@ -200,3 +200,15 @@ Based on current implementation (`PhylogeneticAnalyzer.cs`):
 
 3. Olsen, G. "Interpretation of Newick's 8:45 Tree Format." 30 August 1990.
    https://phylipweb.github.io/phylip/newick_doc.html
+
+---
+
+## B16 review addition (2026-12-23): writer quoting, lossless lengths, comments, strict numbers
+
+Supersedes the "Binary trees only", "F4 precision", "No [] comments", "No underscore" and "serializer never quotes" rows above, and M18 (internal labels are now quoted, not omitted; builder trees have unlabelled internal nodes).
+
+- `ToNewick` single-quotes labels containing whitespace, `( ) [ ] ' : ; , _` (`''` = quote); writes branch lengths in shortest round-trip form; writes a non-zero root length; throws for non-finite lengths.
+- `ParseNewick` skips nested `[...]` comments; a `:` without a finite number throws `FormatException`; `ParseNewick(s, convertUnderscores: true)` applies the PHYLIP underscore rule.
+
+Sources: PHYLIP newicktree.html, Olsen newick_doc.html; references Biopython 1.89 `Bio/Phylo/NewickIO.py`, scikit-bio 0.7.4 `skbio/io/format/newick.py`.
+Tests: region "Writer quoting, lossless lengths, comments, strict numbers (B16 review)" in PhylogeneticAnalyzer_NewickIO_Tests.cs.

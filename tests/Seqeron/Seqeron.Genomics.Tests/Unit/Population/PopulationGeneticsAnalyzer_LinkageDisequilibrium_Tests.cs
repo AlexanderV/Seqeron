@@ -4,461 +4,430 @@ namespace Seqeron.Genomics.Tests.Unit.Population;
 /// Tests for PopulationGeneticsAnalyzer linkage disequilibrium methods.
 /// Test Unit: POP-LD-001
 /// Evidence: docs/Evidence/POP-LD-001.md
+/// Reference values: PLINK v1.90b7.2 (--r2, --r2 dprime, --ld, --blocks), haplo.stats 1.9.5.1 (haplo.em).
 /// </summary>
 [TestFixture]
 public class PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests
 {
-    #region CalculateLD - Basic Functionality
+    /// <summary>
+    /// 60 individuals × 11 variants (allele counts, '.' = missing). s0–s4 and s5–s7 are two haplotype
+    /// segments, s8 is rare (MAF 1/120), s9–s10 are two variants of a third segment.
+    /// </summary>
+    private static readonly (int Position, string Genotypes)[] Fixture =
+    [
+        (1000, "2201101012012121122222222211001120102212.1222211201112122212"),
+        (3000, "002112121021010110000000001122110212001001000011021110100010"),
+        (5000, "110000001100201011200012110000012000000011121211200000111211"),
+        (7000, "112112122121211121200012111122122212001012121222221110211221"),
+        (9000, "11.00000110020101120001211000001200000001112121.200000111211"),
+        (40000, "001100020110011020101011001111210001002.111110001001.2000020"),
+        (43000, "100111100111201100010110011101011211010110001202021110011102"),
+        (46000, "001100021110011020101011001111210001002101111000100102000020"),
+        (48000, "100000000000000000000000000000000010000000000000000000000000"),
+        (90000, "011012111112110111221100111102201021101111220212101212111022"),
+        (95000, "011012112112110111221100111102201021101121220212101212111022"),
+    ];
+
+    private static readonly (int Position, string Genotypes)[] Seed1155 =
+    [
+        (11179, "100002110000210111200110111010121101221100102"),
+        (21477, "222221122.22012121022122121222101222.11122121"),
+        (25084, "122221212222221212222212212212222122212222221"),
+        (34428, "122.212122222212122222122.2212222121212222221"),
+        (37993, "2212222221122112222222222222112.2222221222222"),
+        (48045, "12122011211200001102211221020110112.00012212."),
+        (61136, "000000000000000000000000000000000001000000000"),
+        (65708, "101001010110011010000010010021000101011000001"),
+        (67364, "221222222112.11222222222222211222222221222.22"),
+        (78332, ".00001110000001010.00010010010000101010010001"),
+        (85534, "211211122112011121022122121210101222010112121"),
+        (86520, "101000010110012000000010010021000101011010000"),
+    ];
+
+    private static int[] Dosages(string genotypes) => genotypes.Select(c => c == '.' ? -1 : c - '0').ToArray();
+
+    private static LdInput[] FixtureVariants() =>
+        Fixture.Select((v, i) => new LdInput($"s{i}", v.Position, Dosages(v.Genotypes))).ToArray();
+
+    private readonly record struct LdInput(string Id, int Position, int[] Genotypes);
+
+    private static List<PopulationGeneticsAnalyzer.HaplotypeBlock> Blocks(
+        IEnumerable<LdInput> variants, PopulationGeneticsAnalyzer.HaplotypeBlockOptions? options = null) =>
+        PopulationGeneticsAnalyzer
+            .FindHaplotypeBlocks(variants.Select(v => (v.Id, v.Position, (IReadOnlyList<int>)v.Genotypes)), options)
+            .ToList();
+
+    private static PopulationGeneticsAnalyzer.LinkageDisequilibrium Ld(int[] first, int[] second) =>
+        PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", first.Zip(second, (a, b) => (a, b)), 1000);
+
+    /// <summary>Six genotypes 0,0,1,1,2,2 repeated <paramref name="times"/> times.</summary>
+    private static int[] Balanced(int times) =>
+        Enumerable.Range(0, times).SelectMany(_ => new[] { 0, 0, 1, 1, 2, 2 }).ToArray();
+
+    private static LdInput[] Identical(int count, int times, params int[] positions) =>
+        Enumerable.Range(0, count).Select(i => new LdInput($"V{i + 1}", positions[i], Balanced(times))).ToArray();
+
+    #region CalculateLD
 
     /// <summary>
-    /// M1: Empty genotypes should return zero LD.
-    /// Source: Wikipedia (LD definition) - No data means no association.
+    /// Pairs of the fixture. RSquared = PLINK --r2; DPrime and HaplotypeRSquared = PLINK --r2 dprime / --ld;
+    /// |D| = PLINK --r2 d (the sign follows the counted alleles). Missing calls are deleted pairwise.
     /// </summary>
-    [Test]
-    public void CalculateLD_EmptyGenotypes_ReturnsZeroLD()
+    [TestCase(0, 1, -0.224074, 1.0, 1.0, 1.0)]
+    [TestCase(0, 5, -0.0360861, 0.183912, 0.0422102, 0.0276443)]
+    [TestCase(5, 7, 0.201995, 0.958746, 0.924211, 0.919195)]
+    public void CalculateLD_UnphasedGenotypes_MatchesPlink(
+        int i, int j, double d, double dPrime, double rSquared, double haplotypeRSquared)
     {
-        var ld = PopulationGeneticsAnalyzer.CalculateLD(
-            "V1", "V2", new List<(int, int)>(), 1000);
+        var ld = Ld(Dosages(Fixture[i].Genotypes), Dosages(Fixture[j].Genotypes));
 
         Assert.Multiple(() =>
         {
-            Assert.That(ld.RSquared, Is.EqualTo(0), "r² should be 0 for empty genotypes");
-            Assert.That(ld.DPrime, Is.EqualTo(0), "D' should be 0 for empty genotypes");
+            Assert.That(ld.D, Is.EqualTo(d).Within(1e-6));
+            Assert.That(ld.DPrime, Is.EqualTo(dPrime).Within(1e-6));
+            Assert.That(ld.RSquared, Is.EqualTo(rSquared).Within(1e-6));
+            Assert.That(ld.HaplotypeRSquared, Is.EqualTo(haplotypeRSquared).Within(1e-6));
         });
     }
 
     /// <summary>
-    /// M4, M5: CalculateLD should preserve variant IDs and distance.
-    /// Source: API contract - Data integrity.
+    /// Genotypes 0,0,1,1,2,2 at both loci: the heterozygotes are phased by maximum likelihood, so only
+    /// haplotypes 00 and 11 exist: D = 0.25, D′ = 1, r² = 1 (PLINK --ld). The composite covariance / 2
+    /// (1/3) exceeds D_max = 0.25 and is not D.
     /// </summary>
+    [Test]
+    public void CalculateLD_PerfectLd_DIsTheHaplotypeValue()
+    {
+        var ld = Ld(Balanced(1), Balanced(1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ld.D, Is.EqualTo(0.25).Within(1e-12));
+            Assert.That(ld.DPrime, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(ld.RSquared, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(ld.HaplotypeRSquared, Is.EqualTo(1.0).Within(1e-12));
+        });
+    }
+
+    /// <summary>Balanced 3×3 design: independent loci.</summary>
+    [Test]
+    public void CalculateLD_IndependentLoci_AllStatisticsZero()
+    {
+        var ld = Ld([0, 0, 0, 1, 1, 1, 2, 2, 2], [0, 1, 2, 0, 1, 2, 0, 1, 2]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ld.D, Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(ld.DPrime, Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(ld.RSquared, Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(ld.HaplotypeRSquared, Is.EqualTo(0.0).Within(1e-12));
+        });
+    }
+
+    /// <summary>A monomorphic locus leaves every statistic undefined (scikit-allel: nan; PLINK --ld refuses).</summary>
+    [TestCase(new[] { 0, 0, 0, 0 }, new[] { 0, 1, 2, 0 })]
+    [TestCase(new[] { 1, 0, 2, 1 }, new[] { 2, 2, 2, 2 })]
+    [TestCase(new[] { 1 }, new[] { 0 })]
+    [TestCase(new int[0], new int[0])]
+    [TestCase(new[] { -1, 1 }, new[] { 1, -1 })]
+    public void CalculateLD_NoVariationOrNoData_IsUndefined(int[] first, int[] second)
+    {
+        var ld = Ld(first, second);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ld.D, Is.NaN);
+            Assert.That(ld.DPrime, Is.NaN);
+            Assert.That(ld.RSquared, Is.NaN);
+            Assert.That(ld.HaplotypeRSquared, Is.NaN);
+        });
+    }
+
+    /// <summary>
+    /// Only double heterozygotes: the genotype correlation is undefined (no genotype variance), while the
+    /// likelihood has two equal maxima with complete LD. PLINK --r2 dprime d: r² = 1, D′ = 1, D = −0.25.
+    /// </summary>
+    [Test]
+    public void CalculateLD_OnlyDoubleHeterozygotes_PhasedSolutionIsCompleteLd()
+    {
+        var ld = Ld([1, 1, 1, 1], [1, 1, 1, 1]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ld.RSquared, Is.NaN);
+            Assert.That(ld.D, Is.EqualTo(-0.25).Within(1e-12));
+            Assert.That(ld.DPrime, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(ld.HaplotypeRSquared, Is.EqualTo(1.0).Within(1e-12));
+        });
+    }
+
+    /// <summary>Negative calls remove the individual from the pair.</summary>
+    [Test]
+    public void CalculateLD_MissingCalls_PairwiseDeletion()
+    {
+        var withMissing = Ld([0, 0, 1, 1, -1, 2, 2, 1, 0], [0, 1, 1, -1, 2, 2, 2, 0, 0]);
+        var complete = Ld([0, 0, 1, 2, 2, 1, 0], [0, 1, 1, 2, 2, 0, 0]);
+
+        Assert.That(withMissing, Is.EqualTo(complete));
+    }
+
+    [Test]
+    public void CalculateLD_GenotypeAboveTwo_Throws() =>
+        Assert.That(() => Ld([0, 3], [0, 1]), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+
     [Test]
     public void CalculateLD_PreservesVariantIdsAndDistance()
     {
-        var genotypes = new List<(int, int)> { (0, 0), (1, 1) };
-
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("Variant1", "Variant2", genotypes, 5000);
+        var ld = PopulationGeneticsAnalyzer.CalculateLD("Variant1", "Variant2", [(0, 0), (1, 1)], 5000);
 
         Assert.Multiple(() =>
         {
-            Assert.That(ld.Variant1, Is.EqualTo("Variant1"), "Variant1 ID should be preserved");
-            Assert.That(ld.Variant2, Is.EqualTo("Variant2"), "Variant2 ID should be preserved");
-            Assert.That(ld.Distance, Is.EqualTo(5000), "Distance should be preserved");
-        });
-    }
-
-    /// <summary>
-    /// M6: Perfect LD (identical genotype vectors) should return r² = 1.0 and D' = 1.0.
-    /// Source: Wikipedia (LD as a correlation) — squared Pearson correlation of identical
-    /// vectors is exactly 1.0. D' is clamped to 1.0 per Lewontin (1964).
-    /// Math: X₁=X₂=[0,0,1,1,2,2], mean=1, Cov=Var=2/3 → r²=1.0.
-    ///       D=Cov/2=1/3, p₁=p₂=0.5, D_max=0.25, |D|/D_max=4/3 → clamped to 1.0.
-    /// </summary>
-    [Test]
-    public void CalculateLD_PerfectLD_ReturnsExactValues()
-    {
-        // Perfect LD: genotypes always match → Pearson correlation = 1.0 → r² = 1.0
-        var genotypes = new List<(int, int)>
-        {
-            (0, 0), (0, 0), (1, 1), (1, 1), (2, 2), (2, 2)
-        };
-
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 1000);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(ld.RSquared, Is.EqualTo(1.0).Within(1e-10),
-                "r² must be 1.0 for identical genotype vectors (perfect LD)");
-            Assert.That(ld.DPrime, Is.EqualTo(1.0).Within(1e-10),
-                "D' must be 1.0 for perfect LD (Lewontin 1964, clamped)");
-        });
-    }
-
-    /// <summary>
-    /// M7: No LD (independent alleles) should return r² = 0 and D' = 0.
-    /// Source: Wikipedia (LD definition) — when alleles are independent, D = 0 and r² = 0.
-    /// Data: 3×3 balanced design where every X₂ value appears equally within each X₁ level,
-    /// giving Cov(X₁,X₂) = 0 exactly → D = 0 → D' = 0.
-    /// </summary>
-    [Test]
-    public void CalculateLD_NoLD_ReturnsZeroValues()
-    {
-        // Balanced 3×3 design: each (X₁, X₂) pair appears once → Cov = 0, r² = 0
-        var genotypes = new List<(int, int)>
-        {
-            (0, 0), (0, 1), (0, 2),
-            (1, 0), (1, 1), (1, 2),
-            (2, 0), (2, 1), (2, 2)
-        };
-
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 1000);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(ld.RSquared, Is.EqualTo(0.0).Within(1e-10),
-                "r² must be 0 for perfectly balanced (independent) genotypes");
-            Assert.That(ld.DPrime, Is.EqualTo(0.0).Within(1e-10),
-                "D' must be 0 when Cov = 0 (no linkage disequilibrium)");
+            Assert.That(ld.Variant1, Is.EqualTo("Variant1"));
+            Assert.That(ld.Variant2, Is.EqualTo("Variant2"));
+            Assert.That(ld.Distance, Is.EqualTo(5000));
         });
     }
 
     #endregion
 
-    #region CalculateLD - Range Invariants
+    #region FindHaplotypeBlocks
 
     /// <summary>
-    /// M2: r² must always be in range [0, 1].
-    /// Source: Hill & Robertson (1968) - Mathematical invariant.
+    /// PLINK --blocks (defaults) calls s0–s4, s5–s7 and s9–s10 (the rare s8 is skipped); haplotype
+    /// frequencies of the first two blocks from haplo.stats::haplo.em, those ≥ 0.01.
     /// </summary>
     [Test]
-    [TestCase(new[] { 0, 0, 1, 1, 2, 2 }, new[] { 0, 0, 1, 1, 2, 2 })]
-    [TestCase(new[] { 0, 2, 1, 0, 2, 1 }, new[] { 2, 0, 1, 2, 0, 1 })]
-    [TestCase(new[] { 0, 0, 0, 0 }, new[] { 0, 1, 2, 1 })]
-    [TestCase(new[] { 1, 1, 1, 1 }, new[] { 1, 1, 1, 1 })]
-    public void CalculateLD_RSquared_AlwaysInValidRange(int[] geno1, int[] geno2)
+    public void FindHaplotypeBlocks_Fixture_MatchesPlinkBlocksAndHaploEm()
     {
-        var genotypes = geno1.Zip(geno2, (g1, g2) => (g1, g2)).ToList();
+        var blocks = Blocks(FixtureVariants().Reverse());
 
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 100);
-
+        Assert.That(blocks.Select(b => string.Join(" ", b.Variants)),
+            Is.EqualTo(new[] { "s0 s1 s2 s3 s4", "s5 s6 s7", "s9 s10" }));
         Assert.Multiple(() =>
         {
-            Assert.That(ld.RSquared, Is.GreaterThanOrEqualTo(0), "r² must be >= 0");
-            Assert.That(ld.RSquared, Is.LessThanOrEqualTo(1), "r² must be <= 1");
+            Assert.That((blocks[0].Start, blocks[0].End), Is.EqualTo((1000, 9000)));
+            Assert.That(blocks[0].Haplotypes.Select(h => h.Haplotype), Is.EqualTo(new[] { "10000", "01010", "10111" }));
+            Assert.That(blocks[0].Haplotypes.Select(h => h.Frequency),
+                Is.EqualTo(new[] { 0.35, 0.3333333, 0.3166667 }).Within(1e-6));
+            Assert.That(blocks[1].Haplotypes.Select(h => h.Haplotype), Is.EqualTo(new[] { "010", "000", "101" }));
+            Assert.That(blocks[1].Haplotypes.Select(h => h.Frequency),
+                Is.EqualTo(new[] { 0.3583333, 0.3330596, 0.291363 }).Within(1e-6));
         });
     }
 
     /// <summary>
-    /// M3: D' must always be in range [0, 1] (using |D'|).
-    /// Source: Lewontin (1964) - Normalized measure invariant.
+    /// 12 variants of 45 founders (simulation seed 1155 of the PLINK cross-check) in which the pair s2/s4 has the genotype table
+    /// [[0,0,0],[0,2,9],[0,6,27]]: its likelihood cubic has two roots, x = 0 (D' = 1) and the maximum x = h/2 (D = 0 to rounding).
+    /// PLINK 1.90b7.2 <c>--blocks no-pheno-req</c> calls the single block s2 s3 s4 s5 s7 s8 s9; the orientation of the D' grid
+    /// (and with it this pair's confidence bounds, (0, 42) against (3, 96)) depends on the rounding of D, which follows
+    /// <c>em_phase_hethet</c> of plink_ld.c.
     /// </summary>
     [Test]
-    [TestCase(new[] { 0, 0, 1, 1, 2, 2 }, new[] { 0, 0, 1, 1, 2, 2 })]
-    [TestCase(new[] { 0, 2, 1, 0, 2, 1 }, new[] { 2, 0, 1, 2, 0, 1 })]
-    [TestCase(new[] { 0, 0, 0, 0 }, new[] { 0, 1, 2, 1 })]
-    public void CalculateLD_DPrime_AlwaysInValidRange(int[] geno1, int[] geno2)
+    public void FindHaplotypeBlocks_CubicWithTwoRoots_MatchesPlink()
     {
-        var genotypes = geno1.Zip(geno2, (g1, g2) => (g1, g2)).ToList();
+        var variants = Seed1155.Select((v, i) => new LdInput($"s{i}", v.Position, Dosages(v.Genotypes)));
+        Assert.That(Blocks(variants).Select(b => string.Join(" ", b.Variants)), Is.EqualTo(new[] { "s2 s3 s4 s5 s7 s8 s9" }));
+    }
 
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 100);
+    [Test]
+    public void FindHaplotypeBlocks_FewerThanTwoVariants_ReturnsNoBlocks()
+    {
+        Assert.That(Blocks(Identical(1, 10, 100)), Is.Empty);
+        Assert.That(Blocks([]), Is.Empty);
+    }
+
+    /// <summary>
+    /// Identical genotypes have r² = 1 at any sample size, but with 6 individuals the D′ confidence interval
+    /// is too wide for strong LD; with 18 it is not (PLINK --blocks).
+    /// </summary>
+    [Test]
+    public void FindHaplotypeBlocks_UsesConfidenceBounds_NotPointEstimates()
+    {
+        Assert.That(Blocks(Identical(2, 1, 100, 200)), Is.Empty);
+
+        var block = Blocks(Identical(2, 3, 100, 200)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(block.Variants, Is.EqualTo(new[] { "V1", "V2" }));
+            Assert.That(block.Haplotypes.Select(h => h.Haplotype), Is.EqualTo(new[] { "00", "11" }));
+            Assert.That(block.Haplotypes.Select(h => h.Frequency), Is.EqualTo(new[] { 0.5, 0.5 }).Within(1e-9));
+        });
+    }
+
+    /// <summary>2-variant blocks span at most 20 kb and 3-variant blocks at most 30 kb (PLINK --blocks).</summary>
+    [TestCase(new[] { 1000, 21000 }, "V1 V2")]
+    [TestCase(new[] { 1000, 21001 }, "")]
+    [TestCase(new[] { 1000, 2000, 31000 }, "V1 V2 V3")]
+    [TestCase(new[] { 1000, 2000, 31001 }, "V1 V2")]
+    [TestCase(new[] { 1000, 2000, 3000, 100000 }, "V1 V2 V3 V4")]
+    public void FindHaplotypeBlocks_SmallBlockSpanLimits(int[] positions, string expected)
+    {
+        var blocks = Blocks(Identical(positions.Length, 10, positions));
+
+        Assert.That(string.Join("|", blocks.Select(b => string.Join(" ", b.Variants))), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FindHaplotypeBlocks_UnlinkedVariant_SeparatesBlocks()
+    {
+        int[] a = Enumerable.Range(0, 10).SelectMany(_ => new[] { 0, 0, 0, 1, 1, 1, 2, 2, 2 }).ToArray();
+        int[] b = Enumerable.Range(0, 30).SelectMany(_ => new[] { 0, 1, 2 }).ToArray();
+        var blocks = Blocks(
+        [
+            new LdInput("V1", 100, a), new LdInput("V2", 200, a), new LdInput("V3", 300, b),
+            new LdInput("V4", 400, a), new LdInput("V5", 500, a),
+        ]);
+
+        Assert.That(blocks.Select(x => string.Join(" ", x.Variants)), Is.EqualTo(new[] { "V1 V2", "V4 V5" }));
+    }
+
+    [Test]
+    public void FindHaplotypeBlocks_MaxSpanAndMinMafOptions()
+    {
+        var narrow = Blocks(FixtureVariants(), new() { MaxSpan = 4000 });
+        var highMaf = Blocks(Identical(2, 10, 100, 200), new() { MinMaf = 0.5 });
+        var tooHighMaf = Blocks(FixtureVariants().Skip(8).Take(1), new() { MinMaf = 0.05 });
 
         Assert.Multiple(() =>
         {
-            Assert.That(ld.DPrime, Is.GreaterThanOrEqualTo(0), "D' must be >= 0");
-            Assert.That(ld.DPrime, Is.LessThanOrEqualTo(1), "D' must be <= 1");
+            Assert.That(narrow.All(b => b.End - b.Start <= 4000), Is.True);
+            Assert.That(highMaf, Has.Count.EqualTo(1), "MAF 0.5 is not below the threshold");
+            Assert.That(tooHighMaf, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// 30 identical variants: too many compatible haplotype pairs (2^30) to enumerate, so loci are inserted
+    /// one at a time; only the two haplotypes carried by the data remain.
+    /// </summary>
+    [Test]
+    public void FindHaplotypeBlocks_LongBlock_HaplotypesByProgressiveInsertion()
+    {
+        var variants = Identical(30, 5, Enumerable.Range(1, 30).Select(i => i * 100).ToArray());
+
+        var block = Blocks(variants).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(block.Variants, Has.Count.EqualTo(30));
+            Assert.That(block.Haplotypes.Select(h => h.Haplotype),
+                Is.EqualTo(new[] { new string('0', 30), new string('1', 30) }));
+            Assert.That(block.Haplotypes.Select(h => h.Frequency), Is.EqualTo(new[] { 0.5, 0.5 }).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public void FindHaplotypeBlocks_InvalidInput_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => Blocks([new LdInput("a", 1, [0, 1]), new LdInput("b", 2, [0])]),
+                NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => Blocks([new LdInput("a", 1, [0, 3])]), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => Blocks([], new() { MinMaf = 0.6 }), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
         });
     }
 
     #endregion
 
-    #region CalculateLD - Edge Cases
+    #region Haplotype blocks: founders and chromosome X (PLINK 1.90b7.2 --blocks no-pheno-req)
 
-    /// <summary>
-    /// M8: Monomorphic locus should handle division by zero gracefully.
-    /// Source: Mathematical edge case - Denominator = 0 protection.
-    /// </summary>
+    private static LdInput[] Dosages(int[] positions, params string[] rows) => rows
+        .Select((row, i) => new LdInput($"s{i}", positions[i], row.Select(c => c == '.' ? -1 : c - '0').ToArray()))
+        .ToArray();
+
+    private static bool[] Flags(string flags) => flags.Select(c => c == '1').ToArray();
+
+    private static string[] Members(IEnumerable<PopulationGeneticsAnalyzer.HaplotypeBlock> blocks) =>
+        blocks.Select(b => string.Join('|', b.Variants)).ToArray();
+
+    // Nine variants of chromosome 23 (rows), 37 individuals; PLINK .blocks.det with founders and male sexes.
+    private static readonly string[] ChromosomeXRows =
+    [
+        "0102202.01001002120110000.20001221011", "2120020221221220102112222202221001111",
+        "2120020221221220102212222202121001111", "0101202001001002120010000020101221112",
+        "00022020.110100212.110001020101221112", "0000000000000010000000.00000..000000.",
+        "0102.02001001002120.12000.20101201112", "0000000000100000001000000000000000000",
+        "2120220221201222222111222222121021120"
+    ];
+
+    private static readonly int[] ChromosomeXPositions =
+        [9950, 20909, 26096, 32747, 46142, 51797, 54116, 68729, 78435];
+
+    private const string ChromosomeXFounders = "1111111011101111111100111011111011111";
+    private const string ChromosomeXMales = "1000111000110111010001101110010110000";
+
     [Test]
-    public void CalculateLD_MonomorphicFirstLocus_ReturnsZeroRSquared()
+    public void FindHaplotypeBlocks_ChromosomeXWithNonFounders_MatchesPlink()
     {
-        // First locus all homozygous major (p1 = 0), second varies
-        var genotypes = new List<(int, int)>
-        {
-            (0, 0), (0, 1), (0, 2), (0, 0)
-        };
+        var variants = Dosages(ChromosomeXPositions, ChromosomeXRows);
+        var founders = Flags(ChromosomeXFounders);
+        var males = Flags(ChromosomeXMales);
 
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 100);
+        var x = Blocks(variants, new() { Founders = founders, ChromosomeX = true, Males = males });
+        var everyone = Blocks(variants, new() { ChromosomeX = true, Males = males });
+        var diploid = Blocks(variants, new() { Founders = founders });
 
         Assert.Multiple(() =>
         {
-            Assert.That(ld.RSquared, Is.EqualTo(0), "r² should be 0 for monomorphic locus");
-            Assert.That(double.IsNaN(ld.RSquared), Is.False, "r² should not be NaN");
-            Assert.That(double.IsInfinity(ld.RSquared), Is.False, "r² should not be Infinity");
+            Assert.That(Members(x), Is.EqualTo(new[] { "s0|s1" }), "founders, hemizygous males");
+            Assert.That(Members(everyone), Is.EqualTo(new[] { "s0|s1", "s2|s3|s4|s6" }), "PLINK with every sample a founder");
+            Assert.That(Members(diploid), Is.EqualTo(new[] { "s0|s1", "s2|s3|s4|s6" }), "PLINK with the same data on an autosome");
         });
     }
 
-    /// <summary>
-    /// M8: Monomorphic second locus should handle division by zero gracefully.
-    /// </summary>
     [Test]
-    public void CalculateLD_MonomorphicSecondLocus_ReturnsZeroRSquared()
+    public void FindHaplotypeBlocks_AutosomeNonFounders_AreIgnored_MatchesPlink()
     {
-        // First varies, second locus all homozygous major
-        var genotypes = new List<(int, int)>
-        {
-            (0, 0), (1, 0), (2, 0), (1, 0)
-        };
+        var variants = Dosages(
+            [8117, 16056, 19610, 20778, 25760, 32039, 40087],
+            "122221121121221222122122212", "201011212112002020121111112", "12222112112122122212212.212",
+            "100001.01101001000100100010", "12212112112122122212212221.", "00000.000000000.000000.0000",
+            "112121111121111220021112112");
 
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 100);
+        var founders = Blocks(variants, new() { Founders = Flags("101011110011001101001111101") });
 
         Assert.Multiple(() =>
         {
-            Assert.That(ld.RSquared, Is.EqualTo(0), "r² should be 0 for monomorphic locus");
-            Assert.That(double.IsNaN(ld.RSquared), Is.False, "r² should not be NaN");
+            Assert.That(Members(founders), Is.EqualTo(new[] { "s2|s3|s4" }));
+            Assert.That(Members(Blocks(variants)), Is.EqualTo(new[] { "s0|s1|s2|s3|s4" }));
         });
     }
 
-    /// <summary>
-    /// S1: Single genotype pair should produce valid (though unreliable) result.
-    /// Source: Statistical validity - Minimum sample.
-    /// </summary>
+    // PLINK --ld s0 s1 on chrX: haplotypes "11" 0.5, "00" 0.473684, "10" 0.026316, "01" 0 (males counted once).
     [Test]
-    public void CalculateLD_SingleGenotypePair_ReturnsValidResult()
+    public void FindHaplotypeBlocks_ChromosomeX_HemizygoteHaplotypesMatchPlinkLd()
     {
-        var genotypes = new List<(int, int)> { (1, 1) };
+        static string Triple(string s) => s + s + s;
+        var variants = Dosages(
+            [100, 200], Triple("2222220000001111220022"), Triple("2222220000001111220020"));
+        var males = Flags(Triple("0000000000000000111111"));
 
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 100);
+        var block = Blocks(variants, new() { ChromosomeX = true, Males = males }).Single();
+        var frequencies = block.Haplotypes.ToDictionary(h => h.Haplotype, h => h.Frequency);
 
         Assert.Multiple(() =>
         {
-            Assert.That(double.IsNaN(ld.RSquared), Is.False, "r² should not be NaN");
-            Assert.That(double.IsNaN(ld.DPrime), Is.False, "D' should not be NaN");
+            Assert.That(block.Variants, Is.EqualTo(new[] { "s0", "s1" }));
+            Assert.That(frequencies["11"], Is.EqualTo(0.5).Within(5e-7));
+            Assert.That(frequencies["00"], Is.EqualTo(0.473684).Within(5e-7));
+            Assert.That(frequencies["10"], Is.EqualTo(0.026316).Within(5e-7));
         });
     }
 
-    /// <summary>
-    /// S2: All homozygous major genotypes (no variation).
-    /// Source: No variation edge case.
-    /// </summary>
     [Test]
-    public void CalculateLD_AllHomozygousMajor_ReturnsZeroRSquared()
+    public void FindHaplotypeBlocks_SampleFlagsOfWrongLength_Throw()
     {
-        var genotypes = new List<(int, int)>
+        var variants = Dosages([100, 200], "0120", "0120");
+
+        Assert.Multiple(() =>
         {
-            (0, 0), (0, 0), (0, 0), (0, 0)
-        };
-
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 100);
-
-        Assert.That(ld.RSquared, Is.EqualTo(0), "r² should be 0 when no variation exists");
-    }
-
-    /// <summary>
-    /// S3: All homozygous minor genotypes (no variation).
-    /// Source: No variation edge case.
-    /// </summary>
-    [Test]
-    public void CalculateLD_AllHomozygousMinor_ReturnsZeroRSquared()
-    {
-        var genotypes = new List<(int, int)>
-        {
-            (2, 2), (2, 2), (2, 2), (2, 2)
-        };
-
-        var ld = PopulationGeneticsAnalyzer.CalculateLD("V1", "V2", genotypes, 100);
-
-        Assert.That(ld.RSquared, Is.EqualTo(0), "r² should be 0 when no variation exists");
+            Assert.That(() => Blocks(variants, new() { Founders = [true] }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => Blocks(variants, new() { ChromosomeX = true }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => Blocks(variants, new() { ChromosomeX = true, Males = [true] }),
+                NUnit.Framework.Throws.ArgumentException);
+        });
     }
 
     #endregion
-
-    #region FindHaplotypeBlocks - Basic Functionality
-
-    /// <summary>
-    /// M9: Single variant cannot form a block.
-    /// Source: Gabriel (2002) - Block requires ≥2 variants.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_SingleVariant_ReturnsNoBlocks()
-    {
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V1", 100, new List<int> { 0, 1, 2 })
-        };
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants).ToList();
-
-        Assert.That(blocks, Is.Empty, "Single variant cannot form a block");
-    }
-
-    /// <summary>
-    /// M10: Empty variants list returns no blocks.
-    /// Source: Gabriel (2002) - Block definition.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_EmptyVariants_ReturnsNoBlocks()
-    {
-        var variants = new List<(string, int, IReadOnlyList<int>)>();
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants).ToList();
-
-        Assert.That(blocks, Is.Empty, "Empty variants should return no blocks");
-    }
-
-    /// <summary>
-    /// M11: Variants with high LD should form a block.
-    /// Source: Gabriel (2002) — consecutive variants with r² ≥ threshold form a block.
-    /// Identical genotype vectors have r² = 1.0 ≥ 0.7.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_HighLD_CreatesBlock()
-    {
-        // Identical genotypes → r² = 1.0 between all adjacent pairs
-        var genotypes = new List<int> { 0, 0, 1, 1, 2, 2 };
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V1", 100, genotypes),
-            ("V2", 200, genotypes),
-            ("V3", 300, genotypes)
-        };
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.7).ToList();
-
-        Assert.That(blocks, Has.Count.EqualTo(1), "Identical genotypes (r²=1.0) must form exactly one block");
-    }
-
-    /// <summary>
-    /// M12: Variants with low LD should not form a block.
-    /// Source: Gabriel (2002) — no block when r² < threshold.
-    /// Data: balanced design gives r² = 0 exactly, which is < 0.7.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_LowLD_ReturnsNoBlocks()
-    {
-        // Balanced design: every genotype value of V2 appears equally within each V1 level
-        // → Cov = 0, r² = 0 < 0.7 → no block
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V1", 100, new List<int> { 0, 0, 0, 1, 1, 1, 2, 2, 2 }),
-            ("V2", 200, new List<int> { 0, 1, 2, 0, 1, 2, 0, 1, 2 })
-        };
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.7).ToList();
-
-        Assert.That(blocks, Is.Empty, "Uncorrelated variants (r²=0) must not form a block");
-    }
-
-    #endregion
-
-    #region FindHaplotypeBlocks - Invariants
-
-    /// <summary>
-    /// M13: Block start position must be less than or equal to end position.
-    /// Source: Position ordering invariant.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_BlockPositions_StartLessThanOrEqualToEnd()
-    {
-        var genotypes = new List<int> { 0, 0, 1, 1, 2, 2 };
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V1", 100, genotypes),
-            ("V2", 500, genotypes),
-            ("V3", 1000, genotypes)
-        };
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.7).ToList();
-
-        foreach (var block in blocks)
-        {
-            Assert.That(block.Start, Is.LessThanOrEqualTo(block.End),
-                $"Block start ({block.Start}) must be <= end ({block.End})");
-        }
-    }
-
-    /// <summary>
-    /// M14: Each block must contain at least 2 variants.
-    /// Source: Gabriel (2002) - Block definition.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_EachBlock_ContainsAtLeastTwoVariants()
-    {
-        var genotypes = new List<int> { 0, 0, 1, 1, 2, 2 };
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V1", 100, genotypes),
-            ("V2", 200, genotypes),
-            ("V3", 300, genotypes)
-        };
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.7).ToList();
-
-        foreach (var block in blocks)
-        {
-            Assert.That(block.Variants.Count, Is.GreaterThanOrEqualTo(2),
-                "Each block must contain at least 2 variants");
-        }
-    }
-
-    #endregion
-
-    #region FindHaplotypeBlocks - Should Tests
-
-    /// <summary>
-    /// S4: ldThreshold parameter should affect block formation.
-    /// Source: API contract - Threshold customization.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_ThresholdParameter_AffectsBlockFormation()
-    {
-        var genotypes = new List<int> { 0, 0, 1, 1, 2, 2 };
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V1", 100, genotypes),
-            ("V2", 200, genotypes)
-        };
-
-        var blocksLowThreshold = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.1).ToList();
-        var blocksHighThreshold = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.99).ToList();
-
-        // With very low threshold, blocks more likely; with very high threshold, less likely
-        Assert.That(blocksLowThreshold.Count, Is.GreaterThanOrEqualTo(blocksHighThreshold.Count),
-            "Lower threshold should produce same or more blocks than higher threshold");
-    }
-
-    /// <summary>
-    /// S5: Variants should be ordered by position before block detection.
-    /// Source: Gabriel (2002) - Correct block boundaries.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_UnorderedInput_OrdersByPosition()
-    {
-        var genotypes = new List<int> { 0, 0, 1, 1, 2, 2 };
-        // Provide variants out of order
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V3", 300, genotypes),
-            ("V1", 100, genotypes),
-            ("V2", 200, genotypes)
-        };
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.7).ToList();
-
-        // Identical genotypes → r² = 1.0 between all adjacent pairs → one block
-        Assert.That(blocks, Has.Count.EqualTo(1),
-            "Identical genotypes should produce r²=1.0 and form one block");
-        Assert.That(blocks[0].Start, Is.EqualTo(100), "Block should start at lowest position");
-        Assert.That(blocks[0].End, Is.EqualTo(300), "Block should end at highest position");
-        Assert.That(blocks[0].Variants, Has.Count.EqualTo(3), "Block should contain all 3 variants");
-    }
-
-    /// <summary>
-    /// S6: Multiple separate blocks should be detected when LD breaks.
-    /// Source: Gabriel (2002) — consecutive high-LD regions separated by low-LD pair.
-    /// V1-V2 have r²=1.0; V2→V3 breaks LD; V4-V5 have r²=1.0.
-    /// </summary>
-    [Test]
-    public void FindHaplotypeBlocks_MultipleBlocks_DetectsAll()
-    {
-        var genoA = new List<int> { 0, 0, 0, 1, 1, 1, 2, 2, 2 };
-        // Balanced design against genoA → r² = 0 between V2 and V3
-        var genoB = new List<int> { 0, 1, 2, 0, 1, 2, 0, 1, 2 };
-
-        var variants = new List<(string, int, IReadOnlyList<int>)>
-        {
-            ("V1", 100, genoA),
-            ("V2", 200, genoA),    // Block 1: V1-V2 (r²=1.0)
-            ("V3", 300, genoB),    // LD break (r²=0 with V2)
-            ("V4", 400, genoA),
-            ("V5", 500, genoA)     // Block 2: V4-V5 (r²=1.0)
-        };
-
-        var blocks = PopulationGeneticsAnalyzer.FindHaplotypeBlocks(variants, ldThreshold: 0.7).ToList();
-
-        Assert.That(blocks, Has.Count.EqualTo(2), "Should detect two separate blocks");
-        Assert.That(blocks[0].Variants, Has.Count.EqualTo(2), "First block: V1-V2");
-        Assert.That(blocks[1].Variants, Has.Count.EqualTo(2), "Second block: V4-V5");
-    }
-
-    #endregion
-
-
 }

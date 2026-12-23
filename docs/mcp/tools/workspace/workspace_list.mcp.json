@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "workspace_list",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "WorkspaceRoot.List",
+  "docRef": "Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L294",
+  "description": "List files and directories of the workspace; links are listed but not followed. The reserved directory .seqeron is never listed.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "directory": { "type": "string", "default": "", "description": "Root-relative directory handle with '/' separators; empty string lists the workspace root." },
+      "recursive": { "type": "boolean", "default": false, "description": "List sub-directories recursively; links are still not followed." }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "array",
+    "description": "Directory entries, sorted by name within each directory.",
+    "items": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "description": "Root-relative handle of the entry" },
+        "size": { "type": "integer", "description": "Size in bytes for a file; 0 for a directory or a link" },
+        "isDirectory": { "type": "boolean", "description": "True for a directory; false for a file and for any link" }
+      },
+      "required": ["path", "size", "isDirectory"]
+    }
+  },
+  "errors": [
+    { "code": 1001, "message": "Invalid workspace handle: <reason> (<violation>)." },
+    { "code": 1001, "message": "No directory at '<directory>'." },
+    { "code": 1001, "message": "The directory '<directory>' cannot be listed." }
+  ],
+  "examples": [
+    {
+      "name": "List the workspace root",
+      "input": {},
+      "output": [
+        { "path": "notes", "size": 0, "isDirectory": true },
+        { "path": "reads", "size": 0, "isDirectory": true }
+      ]
+    },
+    {
+      "name": "One directory, recursively",
+      "input": { "directory": "notes", "recursive": true },
+      "output": [
+        { "path": "notes/abc.txt", "size": 3, "isDirectory": false }
+      ]
+    }
+  ]
+}

@@ -61,7 +61,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   H3K4me1, no H3K27ac          → WeakEnhancer    (Enh)
 ///   H3K36me3                      → Transcribed     (Tx)
 ///   H3K27me3 (alone)             → Repressed       (ReprPC)
-///   H3K9me3 (alone)             → Heterochromatin (Het)
+///   H3K9me3 (alone)             → Heterochromatin (Het) in the legacy table; ZNF/Rpts (ZnfRepeats) under the default Roadmap18
 ///   none present                  → LowSignal       (Quies)        [INV-02]
 ///   — docs/algorithms/Epigenetics/Chromatin_State_Prediction.md §2.2, §6.1.
 ///
@@ -79,7 +79,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   H3K27AC                      → ActiveEnhancer
 ///   H3K36ME3                     → Transcribed
 ///   H3K27ME3                     → Repressed
-///   H3K9ME3                      → Heterochromatin
+///   H3K9ME3                      → ZnfRepeats (default Roadmap18; legacy table: Heterochromatin)
 ///   H3K9AC                       → ActivePromoter
 ///   any other (unknown) mark     → LowSignal  (no KeyNotFound)
 ///   — docs/algorithms/Epigenetics/Chromatin_State_Prediction.md §3.3;
@@ -175,8 +175,8 @@ public sealed class EpigeneticChromatinFuzzTests
             ("H3K27ac", ChromatinState.ActiveEnhancer),
             ("H3K36me3", ChromatinState.Transcribed),
             ("H3K27me3", ChromatinState.Repressed),
-            ("H3K9me3", ChromatinState.Heterochromatin),
-            ("H3K9ac", ChromatinState.ActivePromoter),
+            ("H3K9me3", ChromatinState.ZnfRepeats),     // Roadmap18 argmax (near tie with Het; legacy table: Heterochromatin)
+            ("H3K9ac", ChromatinState.LowSignal),       // not a mark of the Roadmap model (legacy table: ActivePromoter)
         };
 
         foreach (var (mark, state) in expectations)
@@ -314,8 +314,10 @@ public sealed class EpigeneticChromatinFuzzTests
         PredictChromatinState(0, 0, 0, 0, 0.9, 0)
             .Should().Be(ChromatinState.Repressed);
 
-        // H3K9me3 alone → Heterochromatin (Het).
+        // H3K9me3 alone → ZNF/Rpts under the default Roadmap18 model (posterior 0.4412 vs Het 0.4156); legacy table: Het.
         PredictChromatinState(0, 0, 0, 0, 0, 0.9)
+            .Should().Be(ChromatinState.ZnfRepeats);
+        PredictChromatinState(0, 0, 0, 0, 0, 0.9, method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable)
             .Should().Be(ChromatinState.Heterochromatin);
 
         // H3K4me3 + H3K27me3 → BivalentPromoter (TssBiv) — INV-03 override.

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_linker_junction_kmers",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaLinkerLibrary.GetJunctionKmers",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaLinker.cs#L174",
+  "description": "Enumerates the k-mers of left + linker + right that span an epitope/linker boundary (windows lying entirely inside the left or the right epitope are excluded): the neo-epitope candidates a junction creates (Schubert & Kohlbacher 2016). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "left": {
+        "type": "string",
+        "description": "Left epitope."
+      },
+      "linker": {
+        "type": "string",
+        "description": "Linker (`None` or empty = no spacer)."
+      },
+      "right": {
+        "type": "string",
+        "description": "Right epitope."
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer length, >= 1."
+      }
+    },
+    "required": [
+      "left",
+      "linker",
+      "right",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "kmers": {
+        "type": "array",
+        "description": "{start, length, peptide}; start is 0-based in left + linker + right."
+      }
+    },
+    "required": [
+      "kmers"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Linker cannot be null (use empty or None for no spacer)."
+    },
+    {
+      "code": 1002,
+      "message": "k must be at least 1."
+    },
+    {
+      "code": 1003,
+      "message": "Empty epitope or residue outside the 20 standard amino acids."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Junction-spanning k-mers of an epitope pair",
+      "input": {
+        "left": "KLLEEVLLL",
+        "linker": "HDH",
+        "right": "ALADGVQKV",
+        "k": 9
+      },
+      "output": {
+        "kmers": [
+          {
+            "start": 1,
+            "length": 9,
+            "peptide": "LLEEVLLLH"
+          },
+          "... 11 in total, last {start 11, HALADGVQK}"
+        ]
+      }
+    }
+  ]
+}

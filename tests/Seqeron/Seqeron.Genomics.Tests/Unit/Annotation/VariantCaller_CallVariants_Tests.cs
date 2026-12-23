@@ -67,9 +67,9 @@ public class VariantCaller_CallVariants_Tests
     // (VCF POS = anchor base, 1-based; first deleted/inserted base = 0-based index POS).
     [TestCase("ACGTTTTACG", "ACGTTTACG", VariantType.Deletion, new[] { 3 }, new[] { "T" },
         TestName = "CallVariants_HomopolymerDeletion_LeftAlignedLikeBcftoolsNorm")]    // norm: POS 3 GT>G
-    [TestCase("CAGAGAGT", "CAGAGT", VariantType.Deletion, new[] { 1, 2 }, new[] { "A", "G" },
+    [TestCase("CAGAGAGT", "CAGAGT", VariantType.Deletion, new[] { 1 }, new[] { "AG" },
         TestName = "CallVariants_DinucleotideDeletion_LeftAlignedLikeBcftoolsNorm")]   // norm: POS 1 CAG>C
-    [TestCase("GCACAT", "GCACACAT", VariantType.Insertion, new[] { 1, 1 }, new[] { "C", "A" },
+    [TestCase("GCACAT", "GCACACAT", VariantType.Insertion, new[] { 1 }, new[] { "CA" },
         TestName = "CallVariants_DinucleotideInsertion_LeftAlignedLikeBcftoolsNorm")]  // norm: POS 1 G>GCA
     [TestCase("ATTG", "ATTTG", VariantType.Insertion, new[] { 1 }, new[] { "T" },
         TestName = "CallVariants_HomopolymerInsertion_LeftAlignedLikeBcftoolsNorm")]   // norm: POS 1 A>AT
@@ -81,7 +81,7 @@ public class VariantCaller_CallVariants_Tests
         Assert.Multiple(() =>
         {
             Assert.That(variants.Select(v => v.Type), Is.EqualTo(Enumerable.Repeat(type, positions.Length)),
-                "Exactly one gap column per indel base, all of the expected type.");
+                "One event per indel (as bcftools norm writes one record), of the expected type.");
             Assert.That(variants.Select(v => v.Position), Is.EqualTo(positions),
                 "Indel must be reported at its leftmost equivalent position (Tan et al. 2015; bcftools norm).");
             Assert.That(variants.Select(v => type == VariantType.Deletion ? v.ReferenceAllele : v.AlternateAllele),
@@ -173,21 +173,12 @@ public class VariantCaller_CallVariants_Tests
 
     // M6 — Source 2 §1.1 (microsatellite "deletion of 2 bases (TC)"); INV-04.
     [Test]
-    public void CallVariantsFromAlignment_TwoBaseDeletion_ReturnsTwoConsecutiveDeletions()
+    public void CallVariantsFromAlignment_TwoBaseDeletion_ReturnsOneDeletion()
     {
-        // GTC (ref) vs G (query) deletes T then C — VCFv4.3 §1.1 microsatellite example.
+        // GTC (ref) vs G (query): VCFv4.3 §1.1 writes this as one allele, "a deletion of 2 bases (TC)".
         var variants = VariantCaller.CallVariantsFromAlignment("GTCAA", "G--AA").ToList();
 
-        Assert.That(variants, Has.Count.EqualTo(2), "Deleting TC produces two single-base deletion columns.");
-        Assert.Multiple(() =>
-        {
-            Assert.That(variants[0].Type, Is.EqualTo(VariantType.Deletion));
-            Assert.That(variants[0].Position, Is.EqualTo(1), "First deleted base T is at reference position 1.");
-            Assert.That(variants[0].ReferenceAllele, Is.EqualTo("T"), "First deleted base is T.");
-            Assert.That(variants[1].Type, Is.EqualTo(VariantType.Deletion));
-            Assert.That(variants[1].Position, Is.EqualTo(2), "Second deleted base C is at reference position 2.");
-            Assert.That(variants[1].ReferenceAllele, Is.EqualTo("C"), "Second deleted base is C.");
-        });
+        Assert.That(variants, Is.EqualTo(new[] { new Variant(1, "TC", "-", VariantType.Deletion, 1) }));
     }
 
     // S5 — INV-04 (each mismatch column an independent SNP).

@@ -14,11 +14,11 @@ Compute Watterson's θ estimator from segregating sites, sample size, and sequen
 
 ## Description
 
-Computes Watterson's per-site estimator `θ_W = S / (a₁ · L)`, where `a₁ = Σ_{i=1}^{n-1} 1/i` is the (n−1)th harmonic number, S the number of segregating sites, and L the sequence length. For `n = 2`, `a₁ = 1`, so `θ_W = S / L`. Returns 0 when `n < 2` or `L ≤ 0`.
+Computes Watterson's per-site estimator `θ_W = S / (a₁ · L)`, where `a₁ = Σ_{i=1}^{n-1} 1/i` is the (n−1)th harmonic number, S the number of segregating sites, and L the sequence length. For `n = 2`, `a₁ = 1`, so `θ_W = S / L`. θ is `null` (undefined) when `n < 2` or `L = 0`.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L239](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L239)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Diversity_Statistics.md](../../../algorithms/Population_Genetics/Diversity_Statistics.md)
 
 ## Input Schema
@@ -33,11 +33,11 @@ Computes Watterson's per-site estimator `θ_W = S / (a₁ · L)`, where `a₁ = 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `theta` | number | Watterson's θ per site (0 when n < 2 or L ≤ 0) |
+| `theta` | number \| null | Watterson's θ per site |
 
 ## Errors
 
-None (degenerate cases return 0).
+Negative arguments raise an argument error.
 
 ## Examples
 

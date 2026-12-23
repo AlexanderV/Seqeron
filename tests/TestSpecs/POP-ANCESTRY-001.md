@@ -2,10 +2,16 @@
 
 **Test Unit ID:** POP-ANCESTRY-001
 **Area:** PopGen
-**Algorithm:** Ancestry Estimation (supervised / projection ADMIXTURE — EM with fixed reference allele frequencies)
+**Algorithm:** Ancestry Estimation (supervised / projection ADMIXTURE — maximum likelihood with fixed reference allele frequencies)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
+
+> 2026-12-23 revision: default optimizer is ADMIXTURE block relaxation; M1-M3, M7, S1, S6 exercise `FrappeEm` (Eq. 4).
+> S7 now expects `ArgumentException` (ADMIXTURE rejects all-missing individuals). Added: ADMIXTURE 1.3.0 / scipy reference
+> values (missing data, 0/1 frequencies), uninformative SNP, input validation. Sections 5.x record the 2026-06-13 work.
+> 2026-12-23 (B16 A21/A22): unsupervised estimation and bootstrap standard errors; cases in section 4.4
+> (`PopulationGeneticsAnalyzer_UnsupervisedAncestry_Tests.cs`).
 
 ---
 
@@ -44,7 +50,7 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `EstimateAncestry(individuals, referencePops, maxIterations)` | PopulationGeneticsAnalyzer | Canonical | Supervised/projection EM (Eq. 4), F fixed |
+| `EstimateAncestry(individuals, referencePops, maxIterations, algorithm, tolerance)` | PopulationGeneticsAnalyzer | Canonical | Block relaxation (default) or FRAPPE EM (Eq. 4), F fixed |
 
 ---
 
@@ -89,6 +95,19 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | C1 | Reference-panel order independence | permute ref panels | proportions permute consistently | Eq. 2 label invariance |
+
+---
+
+### 4.4 Unsupervised estimation and bootstrap
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| U1 | K=2 and K=3 data sets at tolerance 1e-10 | log-likelihood, Q, F equal ADMIXTURE 1.3.0 `-C=1e-10` | ADMIXTURE |
+| U2 | Block with/without quasi-Newton, EM | same maximum | [1][5] |
+| U3 | Same seed; SNP without genotypes; invalid input | deterministic; F = NaN; exceptions | contract |
+| B1 | Unsupervised bootstrap (600 replicates, 10 iterations) | SE close to ADMIXTURE `-B` for interior individuals | ADMIXTURE |
+| B2 | Supervised bootstrap | point estimate unchanged, positive SE, validation | ADMIXTURE `-P -B` |
+| B3 | Block size from positions | ceil(10 Mb / mean spacing) | ADMIXTURE manual |
 
 ---
 

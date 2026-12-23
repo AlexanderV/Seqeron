@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.PatristicDistance",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1125",
-  "description": "Sum of branch lengths along the unique path between two taxa in a rooted tree.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Sum of branch lengths along the unique path between two taxa in a rooted tree (via MRCA). distance is null with status 'undefined' when one or both taxa are missing, or 'overflow' when the sum exceeds the double range (JSON has no NaN/Infinity); otherwise status is 'ok'. Identical taxa returns 0. Fails when a queried name labels more than one leaf.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,23 +19,67 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "distance": { "type": "number", "description": "Patristic distance; NaN when either taxon is missing; 0 for identical taxa." }
+      "distance": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Patristic distance; 0 for identical taxa; null when a taxon is missing or on overflow."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "undefined",
+          "overflow"
+        ]
+      }
     },
-    "required": ["distance"]
+    "required": [
+      "distance",
+      "status"
+    ]
   },
   "errors": [
-    { "code": 2001, "message": "Newick string is empty" }
+    { "code": 2001, "message": "Newick string is empty" },
+    { "code": 2002, "message": "A queried taxon name labels more than one leaf" }
   ],
   "examples": [
     {
       "name": "Sibling distance",
-      "input": { "newick": "(A:1,B:2);", "taxon1": "A", "taxon2": "B" },
-      "output": { "distance": 3 }
+      "input": {
+        "newick": "(A:1,B:2);",
+        "taxon1": "A",
+        "taxon2": "B"
+      },
+      "output": {
+        "distance": 3,
+        "status": "ok"
+      }
     },
     {
       "name": "Across a polytomy",
-      "input": { "newick": "((A:0.1,B:0.2,C:0.3):0.0,(D:0.4,E:0.5):0.6);", "taxon1": "A", "taxon2": "C" },
-      "output": { "distance": 0.4 }
+      "input": {
+        "newick": "((A:0.1,B:0.2,C:0.3):0.0,(D:0.4,E:0.5):0.6);",
+        "taxon1": "A",
+        "taxon2": "C"
+      },
+      "output": {
+        "distance": 0.4,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "Missing taxon",
+      "input": {
+        "newick": "(A:1,B:2);",
+        "taxon1": "A",
+        "taxon2": "Z"
+      },
+      "output": {
+        "distance": null,
+        "status": "undefined"
+      }
     }
   ]
 }

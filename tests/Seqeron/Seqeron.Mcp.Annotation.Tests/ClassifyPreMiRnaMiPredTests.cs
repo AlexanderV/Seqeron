@@ -8,22 +8,21 @@ namespace Seqeron.Mcp.Annotation.Tests;
 public class ClassifyPreMiRnaMiPredTests
 {
     // hsa-mir-21 hairpin part (MiRnaAnalyzer_MiPred_Tests MP8: 781 votes with the default seed and 999 shuffles).
-    private const string Mir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
 
     [Test]
     public void ClassifyPreMiRnaMiPred_Schema_ValidatesCorrectly()
     {
         Assert.Throws<ArgumentException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(""));
         Assert.Throws<ArgumentException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(Mir21, 1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(Mir21, 1, 10001));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(Mir21, 1, 99, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(MiRnaTestSequences.Mir21, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(MiRnaTestSequences.Mir21, 1, 10001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ClassifyPreMiRnaMiPred(MiRnaTestSequences.Mir21, 1, 99, -1));
     }
 
     [Test]
     public void ClassifyPreMiRnaMiPred_Binding_Mir21_Locked781Votes()
     {
-        var r = AnnotationTools.ClassifyPreMiRnaMiPred(Mir21);
+        var r = AnnotationTools.ClassifyPreMiRnaMiPred(MiRnaTestSequences.Mir21);
         Assert.Multiple(() =>
         {
             Assert.That(r.Found, Is.True);
@@ -36,7 +35,7 @@ public class ClassifyPreMiRnaMiPredTests
             Assert.That(r.Features, Has.Count.EqualTo(34));
             Assert.That(r.Features![32], Is.EqualTo(r.FreeEnergy));
             Assert.That(r.Features[33], Is.EqualTo(r.PValue));
-            Assert.That(r.Length, Is.EqualTo(Mir21.Length));
+            Assert.That(r.Length, Is.EqualTo(MiRnaTestSequences.Mir21.Length));
             Assert.That(r.Seed, Is.EqualTo(MiRnaAnalyzer.MiPredDefaultSeed));
         });
     }
@@ -44,8 +43,8 @@ public class ClassifyPreMiRnaMiPredTests
     [Test]
     public void ClassifyPreMiRnaMiPred_Binding_MatchesLibrary_SmallShuffleCount()
     {
-        var r = AnnotationTools.ClassifyPreMiRnaMiPred(Mir21, 7, 49);
-        var lib = MiRnaAnalyzer.ClassifyPreMiRnaMiPred(Mir21, new Random(7), 49)!.Value;
+        var r = AnnotationTools.ClassifyPreMiRnaMiPred(MiRnaTestSequences.Mir21, 7, 49);
+        var lib = MiRnaAnalyzer.ClassifyPreMiRnaMiPred(MiRnaTestSequences.Mir21, new Random(7), 49)!.Value;
         Assert.Multiple(() =>
         {
             Assert.That(r.DotBracket, Is.EqualTo(lib.DotBracket));

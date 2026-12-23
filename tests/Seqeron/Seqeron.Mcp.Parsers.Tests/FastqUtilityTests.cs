@@ -211,6 +211,20 @@ public class FastqUtilityTests
         Assert.That(result.ReadsWithAdapter, Is.EqualTo(0));
     }
 
+    [Test]
+    public void FastqTrimAdapter_Binding_ErrorTolerantLikeCutadapt()
+    {
+        // cutadapt 5.2 -a AGATCGGAAGAGC -O 5: -e 0.1 (default) cuts at 12 despite one mismatch, -e 0 does not.
+        var fastq = "@seq1\nACGTACGTACGTAGATCGGTAGAGCAC\n+\nIIIIIIIIIIIIIIIIIIIIIIIIIII";
+
+        var tolerant = ParsersTools.FastqTrimAdapter(fastq, "AGATCGGAAGAGC");
+        var exact = ParsersTools.FastqTrimAdapter(fastq, "AGATCGGAAGAGC", errorRate: 0);
+
+        Assert.That(tolerant.Entries[0].Sequence, Is.EqualTo("ACGTACGTACGT"));
+        Assert.That(exact.ReadsWithAdapter, Is.EqualTo(0));
+        Assert.Throws<ArgumentException>(() => ParsersTools.FastqTrimAdapter(fastq, "AGATC", errorRate: -1));
+    }
+
     // ========================
     // fastq_format Tests
     // ========================
@@ -281,5 +295,21 @@ public class FastqUtilityTests
             if (File.Exists(tempFile))
                 File.Delete(tempFile);
         }
+    }
+
+    // ========================
+    // Solexa+64 encoding (F57); expected values from Biopython 1.89
+    // ========================
+
+    [Test]
+    public void FastqTools_SolexaEncoding_ParsesAndEncodes()
+    {
+        var parsed = ParsersTools.FastqParse("@r\nACGTA\n+\n;@Ih~\n", "solexa");
+        Assert.That(parsed.Entries[0].QualityScores, Is.EqualTo(new[] { 1, 3, 10, 40, 62 }));
+
+        // Phred 0, 10, 20, 30, 40 -> Solexa -5, 10, 20, 30, 40.
+        Assert.That(ParsersTools.FastqEncodeQuality(new List<int> { 0, 10, 20, 30, 40 }, "solexa").QualityString,
+            Is.EqualTo(";JT^h"));
+        Assert.Throws<ArgumentException>(() => ParsersTools.FastqEncodeQuality(new List<int> { 1 }, "auto"));
     }
 }
