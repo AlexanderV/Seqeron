@@ -1,5 +1,7 @@
 # Validation Report: CHROM-ANEU-001 — Aneuploidy Detection (read-depth copy-number)
 
+> **Superseded (campaign B19):** the current verdict is in "Re-validation 2026-12-22" and "Review 2026-12-23" at the end of this file.
+
 - **Validated:** 2026-06-24   **Area:** Chromosome Analysis
 - **Canonical method(s):** `ChromosomeAnalyzer.DetectAneuploidy(depthData, medianDepth, binSize)`, `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(copyNumberStates, minFraction)` (supporting type `CopyNumberState`)
 - **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs:832–917`

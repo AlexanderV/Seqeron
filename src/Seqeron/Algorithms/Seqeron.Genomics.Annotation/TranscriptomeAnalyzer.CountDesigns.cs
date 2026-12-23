@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Annotation;
 
 // Negative binomial model of read counts for any design matrix: covariates, more than two groups, contrasts and the likelihood-ratio
 // test (Love, Huber & Anders 2014, Genome Biology 15:550, "Contrasts", "Wald test", "Hypothesis tests for differential expression").
-// Details that the paper leaves open follow PyDESeq2 0.7.0 (MIT licence) and the manual pages of DESeq2. Oracles:
+// Details that the paper leaves open follow PyDESeq2 0.7.0 (MIT licence, see Data/TranscriptomeAnalyzer.LICENSE.md) and the manual pages of DESeq2. Oracles:
 // tools/review/oracles/B19/diff_design_oracle.R and diff_design_oracle.py.
 public static partial class TranscriptomeAnalyzer
 {
