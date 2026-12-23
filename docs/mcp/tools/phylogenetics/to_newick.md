@@ -18,7 +18,7 @@ Accepts a Newick string, parses it (see [parse_newick](parse_newick.md)), and re
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L622](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L622)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -61,7 +61,7 @@ Branch lengths are re-emitted without loss of precision. With `includeBranchLeng
 ## References
 
 - Olsen (1990); Wikipedia: Newick format.
-- [PhylogeneticAnalyzer.ToNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L622)
+- [PhylogeneticAnalyzer.ToNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

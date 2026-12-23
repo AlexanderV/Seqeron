@@ -276,7 +276,7 @@ public class EpigeneticsAnalyzer_ChromHmm_Tests
         {
             double V(int bit) => (mask >> bit & 1) == 1 ? 0.9 : 0.0;
             var model = EpigeneticsAnalyzer.PredictRoadmapChromatinState(V(0), V(1), V(2), V(3), V(4), V(5)).State;
-            var table = EpigeneticsAnalyzer.PredictChromatinState(V(0), V(1), V(2), V(3), V(4), V(5));
+            var table = EpigeneticsAnalyzer.PredictChromatinState(V(0), V(1), V(2), V(3), V(4), V(5), method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable);
             if (model == table) agree++;
         }
 
@@ -292,7 +292,8 @@ public class EpigeneticsAnalyzer_ChromHmm_Tests
         double[] post = m.LocusPosterior([0, 0, 0, 0, 0, 1]);
         Assert.That(post[11], Is.EqualTo(0.4412236947197131).Within(1e-9));    // ZNF/Rpts
         Assert.That(post[12], Is.EqualTo(0.41561409366115937).Within(1e-9));   // Het
-        Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9), Is.EqualTo(ChromatinState.Heterochromatin));
+        Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9, method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable), Is.EqualTo(ChromatinState.Heterochromatin));
+        Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9), Is.EqualTo(ChromatinState.ZnfRepeats), "default = Roadmap18 model");
     }
 
     [Test]
@@ -386,4 +387,22 @@ public class EpigeneticsAnalyzer_ChromHmm_Tests
     }
 
     #endregion
+
+    // numpy decode of the 15-state Roadmap model, stationary prior: no mark -> state 15 (Quies) 0.7264289318774744.
+    [Test]
+    public void DecodeLocus_IsArgMaxOfLocusPosterior()
+    {
+        var model = EpigeneticsAnalyzer.ChromHmmModel.Roadmap15CoreMarks;
+        int[] observation = [0, 0, 0, 0, 0];
+
+        var (state, posterior) = model.DecodeLocus(observation);
+
+        double[] all = model.LocusPosterior(observation);
+        Assert.Multiple(() =>
+        {
+            Assert.That(state, Is.EqualTo(14));
+            Assert.That(posterior, Is.EqualTo(0.7264289318774744).Within(1e-9));
+            Assert.That(posterior, Is.EqualTo(all.Max()));
+        });
+    }
 }

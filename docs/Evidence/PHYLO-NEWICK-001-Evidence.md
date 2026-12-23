@@ -172,9 +172,9 @@ Based on current implementation (`PhylogeneticAnalyzer.cs`):
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
 | Quoted labels (parse only) | Olsen: `quoted_label ==> ' string '` | Parsed since B13 F52 (`''` = literal quote, inner blanks kept); serializer never quotes |
-| No `[]` comments | Wikipedia Notes: comments in square brackets | Out of scope |
-| No underscore→blank | PHYLIP: underscore convention | Out of scope |
-| F4 precision | Spec imposes no precision limit | Adequate for UPGMA/NJ; ±0.00005 |
+| `[]` comments | Wikipedia Notes: comments in square brackets | Resolved (B16 review): `ParseNewick` skips nested comments |
+| Underscore→blank | PHYLIP: underscore convention | Resolved (B16 review): opt-in `convertUnderscores` |
+| Branch length precision | Spec imposes no precision limit | Resolved (B16 review): shortest round-trip form instead of F4 |
 
 ---
 

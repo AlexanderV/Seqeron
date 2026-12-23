@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/COMPGEN-REARR-001-Evidence.md
 // TestSpec: tests/TestSpecs/COMPGEN-REARR-001.md
 // Source: Bafna V, Pevzner PA (1998). Sorting by Transpositions. SIAM J. Discrete Math. 11(2):224-240.
-//         Tannier E, Zheng C, Sankoff D (2009) breakpoint distance (PMC3887456).
+//         Tannier E, Zheng C, Sankoff D (2009) BMC Bioinformatics 10:120 (d = n - a - e/2).
 //         Hunter College CompBio Lecture 16 (worked example b(alpha)=6; criterion y != x+1).
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
@@ -376,6 +376,168 @@ public class ComparativeGenomics_DetectRearrangements_Tests
 
                 Assert.That(count, Is.Zero, $"INV-01: identity order has 0 breakpoints for n={n}");
             }
+        });
+    }
+
+    #endregion
+    #region Multichromosomal / circular genomes (Tannier, Zheng & Sankoff 2009)
+
+    // "chromosome:genes" notation, '-' marks a reverse gene: "a:1 -3 -2 4;b:5".
+    private static List<ComparativeGenomics.Gene> Karyotype(string prefix, string text)
+        => text.Split(';')
+            .SelectMany(c => c.Split(':')[1].Split(' ')
+                .Select(t => (Chromosome: c.Split(':')[0], Token: t)))
+            .Select((x, i) => new ComparativeGenomics.Gene(
+                prefix + x.Token.TrimStart('-'), x.Chromosome, i * 100, i * 100 + 50,
+                x.Token.StartsWith('-') ? '-' : '+'))
+            .ToList();
+
+    private static (double Distance, List<ComparativeGenomics.RearrangementEvent> Events) Compare(
+        string genome1, string genome2, params string[] circular)
+    {
+        var g1 = Karyotype("g", genome1);
+        var g2 = Karyotype("h", genome2);
+        var map = g1.ToDictionary(g => g.Id, g => "h" + g.Id[1..]);
+        return (ComparativeGenomics.CalculateBreakpointDistance(g1, g2, map, circular),
+            ComparativeGenomics.DetectRearrangements(g1, g2, map, circular).ToList());
+    }
+
+    // Published example (BMC Bioinformatics 10:120, "The breakpoint distance"): (1 2 3 4 5) against
+    // five one-gene linear chromosomes has distance n - a - e/2 = 5 - 0 - 2/2 = 4.
+    [Test]
+    public void CalculateBreakpointDistance_TannierPublishedExample_IsFour()
+    {
+        var (distance, events) = Compare("x:1 2 3 4 5", "a:1;b:2;c:3;d:4;e:5");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(distance, Is.EqualTo(4.0));
+            Assert.That(events, Has.Count.EqualTo(4));
+            Assert.That(events.Select(e => e.Type),
+                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Translocation));
+        });
+    }
+
+    // Hunter permutation under n - a - e/2: only {4,5} is a common adjacency, no common telomere
+    // => 6 - 1 - 0 = 5 (the fixed-end permutation count b is 6).
+    [Test]
+    public void CalculateBreakpointDistance_HunterPermutation_IsFive()
+    {
+        var (distance, events) = Compare("x:-2 -3 1 6 -5 -4", "y:1 2 3 4 5 6");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(distance, Is.EqualTo(5.0));
+            Assert.That(events, Has.Count.EqualTo(6));
+        });
+    }
+
+    // Chromosomes are unordered and unoriented: listing them in another order or reading one from
+    // the other end changes nothing.
+    [Test]
+    public void DetectRearrangements_SameKaryotypeOtherChromosomeOrderAndReading_NoEvents()
+    {
+        var (distance, events) = Compare("b:3 4 5;a:-2 -1", "a:1 2;b:3 4 5");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events, Is.Empty);
+            Assert.That(distance, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void DetectRearrangements_ReciprocalTranslocation_TwoTranslocationBreakpoints()
+    {
+        var (distance, events) = Compare("a:1 4;b:3 2", "a:1 2;b:3 4");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(distance, Is.EqualTo(2.0));
+            Assert.That(events.Select(e => e.TargetPosition), Is.EqualTo(new[] { "h1_h|h4_t", "h3_h|h2_t" }));
+            Assert.That(events.Select(e => e.Type),
+                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Translocation));
+            Assert.That(events.Select(e => e.GenomeId), Is.EqualTo(new[] { "a", "b" }));
+            Assert.That(events.Select(e => e.Position), Is.EqualTo(new[] { 100, 300 }));
+            Assert.That(events.Select(ComparativeGenomics.ClassifyRearrangement),
+                Is.EqualTo(events.Select(e => e.Type)));
+        });
+    }
+
+    // Fusion/fission count as one breakpoint (g = psi = 0 in the paper), in either direction.
+    [TestCase("x:1 2 3 4", "a:1 2;b:3 4", 1)]
+    [TestCase("a:1 2;b:3 4", "x:1 2 3 4", 2)]
+    public void DetectRearrangements_FusionFission_DistanceOne(string genome1, string genome2, int expectedEvents)
+    {
+        var (distance, events) = Compare(genome1, genome2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(distance, Is.EqualTo(1.0));
+            Assert.That(events, Has.Count.EqualTo(expectedEvents));
+            Assert.That(events.Select(e => e.Type),
+                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Translocation));
+        });
+    }
+
+    // Inversion of a chromosome end: one adjacency (weight 1) and one telomere (weight 1/2) change.
+    [Test]
+    public void DetectRearrangements_TerminalInversionInMultichromosomalGenome_Inversion()
+    {
+        var (distance, events) = Compare("a:-2 -1 3 4;b:5", "a:1 2 3 4;b:5");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(distance, Is.EqualTo(1.5));
+            Assert.That(events.Select(e => e.TargetPosition), Is.EqualTo(new[] { "h2_h|telomere", "h1_t|h3_t" }));
+            Assert.That(events.Select(e => e.Type),
+                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Inversion));
+        });
+    }
+
+    // A circular chromosome has no start: a rotation is the same genome; linear framing reports 3.
+    [Test]
+    public void DetectRearrangements_CircularRotation_NoBreakpoints()
+    {
+        var circular = Compare("x:3 4 5 1 2", "y:1 2 3 4 5", "x", "y");
+        var linear = Compare("x:3 4 5 1 2", "y:1 2 3 4 5");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(circular.Events, Is.Empty);
+            Assert.That(circular.Distance, Is.Zero);
+            Assert.That(linear.Events, Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void DetectRearrangements_CircularInversion_TwoInversionBreakpoints()
+    {
+        var (distance, events) = Compare("x:1 -3 -2 4", "y:1 2 3 4", "x", "y");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(distance, Is.EqualTo(2.0));
+            Assert.That(events, Has.Count.EqualTo(2));
+            Assert.That(events.Select(e => e.Type),
+                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Inversion));
+        });
+    }
+
+    // Permutation model: every marker is present exactly once in each genome.
+    [Test]
+    public void DetectRearrangements_ManyToOneAnchors_Throws()
+    {
+        var genome1 = new List<ComparativeGenomics.Gene> { G1(0, '+'), G1(1, '+'), G1(2, '+') };
+        var genome2 = Genome2Ref(2);
+        var map = new Dictionary<string, string> { ["g0"] = "h0", ["g1"] = "h0", ["g2"] = "h1" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(
+                () => ComparativeGenomics.DetectRearrangements(genome1, genome2, map).ToList());
+            Assert.Throws<ArgumentException>(
+                () => ComparativeGenomics.CalculateBreakpointDistance(genome1, genome2, map));
         });
     }
 

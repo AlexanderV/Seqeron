@@ -31,4 +31,13 @@ public class PrositeToRegexTests
         // Single x -> '.'
         Assert.That(AnalysisTools.PrositeToRegex("A-x-C").Regex, Is.EqualTo("A.C"));
     }
+
+    // ps_scan prositeToRegexp: N also accepts B; B accepts N/D/B, Z accepts Q/E/Z.
+    [TestCase("N-{P}-[ST]-{P}", "[NB][^P][ST][^P]", "N[^P][ST][^P]")]
+    [TestCase("B-x-Z", "[NDB].[QEZ]", "B.Z")]
+    public void PrositeToRegex_ForwardsMatchAmbiguityCodes(string pattern, string ambiguityAware, string literal)
+    {
+        Assert.That(AnalysisTools.PrositeToRegex(pattern, matchAmbiguityCodes: true).Regex, Is.EqualTo(ambiguityAware));
+        Assert.That(AnalysisTools.PrositeToRegex(pattern).Regex, Is.EqualTo(literal));
+    }
 }

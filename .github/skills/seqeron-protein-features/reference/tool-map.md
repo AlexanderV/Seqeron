@@ -18,6 +18,11 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 |---|---|---|---|
 | `predict_disorder` ⚠ | `DisorderPredictor.PredictDisorder` | TOP-IDP per-residue disorder + IDRs (`start,end,meanScore,confidence,regionType`) + `overallDisorderContent`. **Confidence guarded (DISORDER-REGION-001).** | `predict_disorder.md` |
 | `predict_morfs` | `DisorderPredictor.PredictMoRFs` | Molecular-recognition features within disordered context (`minLength`/`maxLength`). | `predict_morfs.md` |
+| `classify_disorder_flavor` | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` | MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged. | `classify_disorder_flavor.md` |
+| `disorder_flavor_subregions` | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` | MobiDB-lite 3.0 disorder-flavor sub-regions (7-residue window, morphology, runs >= 10) inside disordered regions. | `disorder_flavor_subregions.md` |
+| `predict_iupred2_long` | `DisorderPredictor.PredictIupred2Long` | IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). | `predict_iupred2_long.md` |
+| `predict_anchor2` | `DisorderPredictor.PredictAnchor2` | ANCHOR2 (Meszaros 2018) per-residue probability of a disordered binding region. | `predict_anchor2.md` |
+| `predict_morfs_anchor2` | `DisorderPredictor.PredictMoRFsAnchor2` | Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). | `predict_morfs_anchor2.md` |
 | `disorder_propensity` | `DisorderPredictor.GetDisorderPropensity` | TOP-IDP normalized propensity of a single amino-acid letter. | `disorder_propensity.md` |
 | `is_disorder_promoting` | `DisorderPredictor.IsDisorderPromoting` | Whether a single amino-acid letter is disorder-promoting. | `is_disorder_promoting.md` |
 | `predict_low_complexity_seg` | `DisorderPredictor.PredictLowComplexityRegions` | Protein SEG low-complexity (trigger/extension entropy thresholds) — from the disorder engine. | `predict_low_complexity_seg.md` |
@@ -27,12 +32,17 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `predict_signal_peptide` | `ProteinMotifFinder.PredictSignalPeptide` | N-terminal signal peptide + cleavage site (`prokaryote` matrix flag; `searchLength=40` to decide presence). | `predict_signal_peptide.md` |
-| `predict_transmembrane_helices` | `ProteinMotifFinder.PredictTransmembraneHelices` | TM helices (`windowSize`, hydropathy `threshold`); membrane topology with `method="toppred"`. | `predict_transmembrane_helices.md` |
+| `find_signal_peptide_cleavage_sites` | `ProteinMotifFinder.FindSignalPeptideCleavageSites` | All cleavage sites with score ≥ `minWeight`, best first (sigcleave report). | `find_signal_peptide_cleavage_sites.md` |
+| `predict_transmembrane_helices` | `ProteinMotifFinder.PredictTransmembraneHelices` | TM helices (`windowSize`, hydropathy `threshold`); membrane topology with `method="toppred"` (`certainCutoff`, `putativeCutoff`, `coreWindow`, `wedgeWindow`, `minSegmentSpacing`, `criticalLoopLength`, `scale`, `maxTopologies`). | `predict_transmembrane_helices.md` |
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | COILS coiled-coil regions + probability (`windowSize` 14/21/28, `threshold`, `matrix`, `weightCorePositions`, `scoreAllRegisters`). | `predict_coiled_coils.md` |
-| `find_protein_domains` | `ProteinMotifFinder.FindDomains` | Protein domain calls. | `find_protein_domains.md` |
+| `coiled_coil_profile` | `ProteinMotifFinder.PredictCoiledCoilProfile` | COILS score, probability and heptad position (`a`-`g`) of every residue. | `coiled_coil_profile.md` |
+| `find_protein_domains_hmm` | `ProteinMotifFinder.FindDomainHitsByHmm` | SH3, PDZ and WD40 domains by bundled Pfam HMMs (GA cutoffs, or `minBitScore`); envelope, bit score, E-value (`databaseSize`). | `find_protein_domains_hmm.md` |
+| `hmmsearch` | `Plan7ProfileHmm.HmmSearch` | Any HMMER3 profile text against many sequences, with the options of `hmmsearch` (`cutoff="ga"` for Pfam). 1-based coordinates. | `hmmsearch.md` |
+| `find_protein_domains` | `ProteinMotifFinder.FindDomains` | Domains with an exact PROSITE pattern: C2H2 zinc finger, WD signature, kinase ATP site, P-loop. | `find_protein_domains.md` |
 | `find_protein_motifs` | `ProteinMotifFinder.FindCommonMotifs` | Common protein sequence motifs. | `find_protein_motifs.md` |
 | `find_motif_by_prosite` | `ProteinMotifFinder.FindMotifByProsite` | Scan a PROSITE pattern in a protein (`prositePattern`, `motifName`). | `find_motif_by_prosite.md` |
-| `prosite_to_regex` | `ProteinMotifFinder.ConvertPrositeToRegex` | Compile a PROSITE pattern to a regex (inspect before scanning). | `prosite_to_regex.md` |
+| `prosite_to_regex` | `ProteinMotifFinder.ConvertPrositeToRegex` | Compile a PROSITE pattern to a regex (inspect before scanning); `matchAmbiguityCodes=true` gives the regex the scan uses. | `prosite_to_regex.md` |
+| `prosite_expected_matches` | `ProteinMotifFinder.ExpectedRandomMatches` | Expected random matches of a pattern in `residueCount` residues (default 50 M, as ScanProsite). | `prosite_expected_matches.md` |
 | `find_protein_low_complexity_regions` | `ProteinMotifFinder.FindLowComplexityRegions` | Protein SEG low-complexity — from the motif engine (`triggerComplexity`/`extensionComplexity` bits). | `find_protein_low_complexity_regions.md` |
 
 ## Composition — `SequenceStatistics`

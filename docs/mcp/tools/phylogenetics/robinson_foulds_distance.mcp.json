@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.RobinsonFouldsDistance",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1035",
-  "description": "Robinson-Foulds (symmetric clade-difference) distance between two rooted trees over the same taxon set.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Robinson-Foulds (symmetric clade-difference) distance between two rooted trees over the same taxon set. Compares non-trivial clades only; trivial clades (single leaf, full taxon set) are excluded. Fails when the leaf sets differ or a leaf name is repeated.",
   "inputSchema": {
     "type": "object",
     "properties": {

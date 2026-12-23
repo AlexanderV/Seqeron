@@ -5,8 +5,8 @@
 | Algorithm Group | ProteinPred |
 | Test Unit ID | DISORDER-PRED-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Implemented (TOP-IDP default; published IUPred2 long / ANCHOR2 available with user-supplied licensed tables) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -111,13 +111,18 @@ The implementation clips edge windows to the available sequence bounds rather th
 - Normalization against the documented TOP-IDP minimum (`-0.884`) and maximum (`0.987`) before window averaging.
 - Default residue classification at the TOP-IDP cutoff `0.542`.
 
+**Additionally implemented (published, reference-reproduced; not the default per-residue score):**
+
+- IUPred2 "long" disorder scores, `DisorderPredictor.PredictIupred2Long(sequence, Iupred2aParameters)`, and ANCHOR2 binding-region scores, `PredictAnchor2` / `PredictMoRFsAnchor2` (Mészáros, Erdős & Dosztányi 2018, NAR 46:W329-W337), ported from the authors' `iupred2a_lib.py`; the C# port reproduces the reference on TP53 (max |Δ| 0 for IUPred2 long, 5.6e-16 for ANCHOR2; see [DISORDER-MORF-001 Evidence](../../Evidence/DISORDER-MORF-001-Evidence.md)). The parameter tables are loaded from the user's licensed IUPred2A distribution (`Iupred2aParameters.Load` / `LoadFromDirectory`) because the ELTE academic licence forbids redistribution, so they are not bundled.
+- MobiDB-lite 3.0 disorder-flavor classification of regions (`ClassifyRegionFlavorMobiDbLite`, `PredictFlavorSubregionsMobiDbLite`; see [Disordered_Region_Detection.md](Disordered_Region_Detection.md)).
+
 **Intentionally simplified:**
 
-- This implementation is a single-feature TOP-IDP heuristic without evolutionary profiles or trained model components; **consequence:** its residue scores are useful for coarse screening within this repository but are not competitive with modern disorder predictors named in the source remarks.
+- The **default** `PredictDisorder` / `PredictDisorderRegions` residue score is a single-feature TOP-IDP composition average (the published Campen et al. 2008 method, applied exactly as published) without evolutionary profiles or trained model components; **consequence:** it is suited to coarse screening and is not competitive with modern predictors. For a published predictor use the IUPred2 long entry point above.
 
 **Not implemented:**
 
-- Predictors that incorporate evolutionary profiles, predicted secondary structure, or trained machine-learning models; **users should rely on:** external tools named in the source remarks, such as IUPred2A or MobiDB-lite, rather than this repository's single-feature heuristic ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)).
+- Predictors that incorporate evolutionary profiles, predicted secondary structure, or trained machine-learning models, and MobiDB-lite's full consensus pipeline of external predictors; **users should rely on:** the external tools MobiDB-lite or a DisProt-trained model ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). MoRFchibi (Malhis et al. 2016) is not implemented (worklist A20).
 
 ### 5.4 Deviations and Assumptions
 
@@ -160,3 +165,7 @@ The prediction tests use homopolymeric anchor sequences to verify the normalizat
 5. [DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)
 6. [DisorderPredictor_DisorderPrediction_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderPrediction_Tests.cs)
 7. [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)
+
+## MCP exposure
+
+`PredictIupred2Long` is the MCP tool `predict_iupred2_long` (caller-supplied IUPred2A tables: `parametersDirectory` or `SEQERON_IUPRED2A_DATA`).

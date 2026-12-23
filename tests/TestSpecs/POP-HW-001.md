@@ -217,7 +217,7 @@
 
 ## Deviations and Assumptions
 
-None. The X-chromosome and multi-allelic HWE tests are not offered (not part of this method's input). All formulas, behaviors, and edge cases are sourced from external references:
+None. The X-chromosome and multi-allelic HWE tests are separate methods (`TestHardyWeinbergXLinked`, `TestHardyWeinbergMultiallelic`), not part of this method's input. All formulas, behaviors, and edge cases are sourced from external references:
 
 - Wikipedia: Hardy–Weinberg principle (accessed 2026-02-01, verified 2026-03-08)
 - Wikipedia: Chi-squared distribution — CDF table, critical values (accessed 2026-02-01, verified 2026-03-08)

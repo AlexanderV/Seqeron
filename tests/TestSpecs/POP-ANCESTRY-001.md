@@ -10,6 +10,8 @@
 > 2026-12-23 revision: default optimizer is ADMIXTURE block relaxation; M1-M3, M7, S1, S6 exercise `FrappeEm` (Eq. 4).
 > S7 now expects `ArgumentException` (ADMIXTURE rejects all-missing individuals). Added: ADMIXTURE 1.3.0 / scipy reference
 > values (missing data, 0/1 frequencies), uninformative SNP, input validation. Sections 5.x record the 2026-06-13 work.
+> 2026-12-23 (B16 A21/A22): unsupervised estimation and bootstrap standard errors; cases in section 4.4
+> (`PopulationGeneticsAnalyzer_UnsupervisedAncestry_Tests.cs`).
 
 ---
 
@@ -93,6 +95,19 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | C1 | Reference-panel order independence | permute ref panels | proportions permute consistently | Eq. 2 label invariance |
+
+---
+
+### 4.4 Unsupervised estimation and bootstrap
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| U1 | K=2 and K=3 data sets at tolerance 1e-10 | log-likelihood, Q, F equal ADMIXTURE 1.3.0 `-C=1e-10` | ADMIXTURE |
+| U2 | Block with/without quasi-Newton, EM | same maximum | [1][5] |
+| U3 | Same seed; SNP without genotypes; invalid input | deterministic; F = NaN; exceptions | contract |
+| B1 | Unsupervised bootstrap (600 replicates, 10 iterations) | SE close to ADMIXTURE `-B` for interior individuals | ADMIXTURE |
+| B2 | Supervised bootstrap | point estimate unchanged, positive SE, validation | ADMIXTURE `-P -B` |
+| B3 | Block size from positions | ceil(10 Mb / mean spacing) | ADMIXTURE manual |
 
 ---
 
@@ -195,3 +210,31 @@ In-scope cases: 15. ✅ count: 15. No ❌/⚠ remaining.
 ## 7. Open Questions / Decisions
 
 1. The pre-existing implementation used a per-population genotype-likelihood responsibility update, which is NOT ADMIXTURE Eq. 4 (it produces 0.941 instead of 0.8 after one iteration on M1). Decision: correct the implementation to Eq. 4 (Present-but-nonconforming → fixed).
+
+---
+
+## Supervised mode, cross-validation, penalized estimation (2026-12-23)
+
+File: `PopulationGeneticsAnalyzer_AncestrySupervisedCv_Tests.cs` (ADMIXTURE 1.3.0 reference values).
+
+| ID | Test | Status |
+|----|------|--------|
+| SV1 | `EstimateAncestrySupervised_MatchesAdmixture` (lambda 0, 5) | ✅ |
+| PN1 | `EstimateAncestry_Penalized_MatchesAdmixtureProjection` (lambda 0, 3) | ✅ |
+| CV1 | `CrossValidateAncestry_LeaveOneOut_IsTheMeanDevianceResidual` | ✅ |
+| CV2 | `CrossValidateAncestry_IsDeterministic_AndSupportsSupervisedMode` | ✅ |
+| V1 | `SupervisedCvAndPenalty_InvalidInput_Throws` | ✅ |
+
+## Haploid data (ADMIXTURE `--haploid`)
+
+Class: `PopulationGeneticsAnalyzer_AncestryHaploid_Tests`; MCP: `EstimateAncestryTests`, `EstimateAncestryUnsupervisedTests`.
+
+| ID | Case | Expected (source) |
+|----|------|-------------------|
+| HAP-01 | Projection, `male:23` | ADMIXTURE 1.3.0 Q within 2e-5, logL -101.375958; females unchanged |
+| HAP-02 | EM and penalized (λ = 5) | same logL; penalized objective -146.389964 |
+| HAP-03 | Unsupervised / supervised | logL -79.301002 / -81.014406, supervised Q as the binary |
+| HAP-04 | Cross-validation, all haploid, K = 1, leave-one-out | mean Bernoulli deviance (closed form) |
+| HAP-05 | All haploid vs homozygous diploid | same Q and bootstrap SE; half the logL |
+| HAP-06 | `*` sex with unknown sexes; specification matching nothing | haploid (manual 2.13); diploid |
+| HAP-07 | Heterozygous haploid genotype, malformed specification, missing sexes/chromosomes | `ArgumentException` |

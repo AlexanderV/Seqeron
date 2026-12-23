@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_linker_catalogue",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaLinkerLibrary.Catalogue",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaLinker.cs#L93",
+  "description": "Lists the 21 sourced epitope linkers / spacers (Flexible, Rigid, CleavageDirecting, HelperEpitopeSpacer, DesignedSpacer, Candidate), each with the citation of an opened source, and the ordered 13-entry pVACvector default spacer list (\"None\" = no spacer). An optional `linker_class` filters the catalogue. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "linker_class": {
+        "type": "string",
+        "description": "Optional class filter: Flexible | Rigid | CleavageDirecting | HelperEpitopeSpacer | DesignedSpacer | Candidate (case-insensitive). Omit for all entries."
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "linkers": {
+        "type": "array",
+        "description": "Entries {sequence, linkerClass, source}."
+      },
+      "pvacvectorDefaultSpacers": {
+        "type": "array",
+        "description": "pVACvector `--spacers` default list in published order, first entry `None`."
+      }
+    },
+    "required": [
+      "linkers",
+      "pvacvectorDefaultSpacers"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown linker class 'X'. Expected: Flexible | Rigid | CleavageDirecting | HelperEpitopeSpacer | DesignedSpacer | Candidate."
+    }
+  ],
+  "examples": [
+    {
+      "name": "List sourced epitope linkers and the pVACvector default spacers",
+      "input": {
+        "linker_class": "Rigid"
+      },
+      "output": {
+        "linkers": [
+          {
+            "sequence": "EAAAK",
+            "linkerClass": "Rigid",
+            "source": "Chen, Zaro, Shen 2013, Adv Drug Deliv Rev 65:1357 (Arai 2001)"
+          }
+        ],
+        "pvacvectorDefaultSpacers": [
+          "None",
+          "AAY",
+          "HHHH",
+          "GGS",
+          "GPGPG",
+          "HHAA",
+          "AAL",
+          "HH",
+          "HHC",
+          "HHH",
+          "HHHD",
+          "HHL",
+          "HHHC"
+        ]
+      }
+    }
+  ]
+}

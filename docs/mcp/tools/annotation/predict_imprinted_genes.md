@@ -14,31 +14,35 @@ Predict imprinted genes from allele-specific methylation differences.
 
 ## Description
 
-Flags candidate imprinted genes with an allelic-methylation-difference screen: a gene is reported when the absolute
-difference between its maternal- and paternal-allele methylation fractions (both in [0, 1]) is at least
-`minDifference` (in (0, 1], default 0.4; inclusive). This is the allelic-DMR criterion of genome-wide imprinting
-screens (|Δ| > 0.30 over ≥ 3 probes, Court et al. 2014, Genome Res 24:554; |Δ| > 0.20 with p < 0.001, Akbari et al.
-2022, eLife 11:e77898); the default 0.4 is a library policy stricter than both. Each hit records:
+Flags candidate imprinted genes from allele-specific methylation (maternal- and paternal-allele fractions in [0, 1]) with a
+**published allelic-DMR criterion** (`criterion`):
 
-- `parentalOrigin` — **Maternal** when the maternal allele is the more methylated one, otherwise **Paternal** (the
-  methylated parental allele, not the expressed allele).
-- `imprintingScore` — `|diff| / (maternal + paternal + 0.01)`, capped at 1 (a library relative-difference score, not published).
-- `hasDMR` — `true` when `|diff| > 0.5` (library flag, not published).
+- **`Akbari2022Delta` (default)** — |maternal − paternal| > 0.20 (Akbari et al. 2022, eLife 11:e77898). Only the Δ leg of that
+  criterion is evaluable from fractions; its p < 0.001 leg needs read counts (C# `PredictImprintedGenesFromAlleleCounts`:
+  Fisher exact + Benjamini–Hochberg).
+- `Court2014` — average |Δβ| > 0.3 over at least 3 informative probes (Court et al. 2014, Genome Res 24:554, Methods;
+  PMC3975056). Requires `probeCount` for every gene; an optional `normalMethylation` applies the paper's further conditions
+  (normal-tissue β between the two parental values and within 0.25–0.75). Its Limma P < 0.05 leg needs per-probe data and is not
+  evaluated.
+- `Legacy` — |Δ| >= `minDifference` (default 0.4; library policy, stricter than both published values) with the previous
+  unsourced relative score and `hasDMR = |Δ| > 0.5`.
 
-For a statistical allele-specific test on read counts (Fisher exact + Benjamini–Hochberg, Akbari 2022 defaults) use the
-C# API `EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts`. Sequence/epigenomic-feature classifiers (Luedi et
-al. 2005/2007) are trained models whose parameters are not published and are not implemented.
+For the published criteria `imprintingScore` is |Δ| and `hasDMR` is `true` (the gene passed the criterion);
+`parentalOrigin` is **Maternal** when the maternal allele is the more methylated one, otherwise **Paternal** (the methylated
+parental allele, not the expressed allele). Sequence/epigenomic-feature classifiers (Luedi et al. 2005/2007) are trained
+models whose parameters are not published and are not implemented.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1463](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1463)
+- Source: [EpigeneticsAnalyzer.cs#L1362](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1362)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genes` | array | Yes | Per-gene `{ geneId, start, end, maternalMethylation, paternalMethylation }` |
-| `minDifference` | number | No | Minimum allele methylation difference, in (0, 1] (default 0.4) |
+| `genes` | array | Yes | Per-gene `{ geneId, start, end, maternalMethylation, paternalMethylation, probeCount?, normalMethylation? }` (`probeCount` required for `Court2014`) |
+| `minDifference` | number | No | Used only by `Legacy`: minimum allele methylation difference, in (0, 1] (default 0.4) |
+| `criterion` | string | No | `Akbari2022Delta` (default), `Court2014` or `Legacy` |
 
 ## Output Schema
 
@@ -47,9 +51,9 @@ al. 2005/2007) are trained models whose parameters are not published and are not
 | `imprinted[].geneId` | string | Gene identifier |
 | `imprinted[].start` | integer | Gene start |
 | `imprinted[].end` | integer | Gene end |
-| `imprinted[].imprintingScore` | number | diff / (maternal + paternal + 0.01), capped at 1 |
+| `imprinted[].imprintingScore` | number | \|Δ\| (published criteria); `Legacy`: diff / (maternal + paternal + 0.01), capped at 1 |
 | `imprinted[].parentalOrigin` | string | `Maternal` or `Paternal` |
-| `imprinted[].hasDMR` | boolean | true when \|diff\| > 0.5 |
+| `imprinted[].hasDMR` | boolean | true when the gene passed the criterion (`Legacy`: \|diff\| > 0.5) |
 
 ## Errors
 
@@ -57,16 +61,17 @@ al. 2005/2007) are trained models whose parameters are not published and are not
 |------|---------|
 | 1001 | genes cannot be null |
 | — | a methylation fraction outside [0, 1] / not finite, or `minDifference` not in (0, 1] (`ArgumentOutOfRangeException`) |
+| — | unknown `criterion`, or `Court2014` without `probeCount` (`ArgumentException`) |
 
 ## Examples
 
 ### Example 1: Maternally methylated locus
 
-IGF2 with maternal 0.9 / paternal 0.1 (diff 0.8):
+IGF2 with maternal 0.9 / paternal 0.1 (diff 0.8), default criterion:
 
 **Response:**
 ```json
-{ "imprinted": [ { "geneId": "IGF2", "start": 1000, "end": 2000, "imprintingScore": 0.7920792079207921, "parentalOrigin": "Maternal", "hasDMR": true } ] }
+{ "imprinted": [ { "geneId": "IGF2", "start": 1000, "end": 2000, "imprintingScore": 0.8, "parentalOrigin": "Maternal", "hasDMR": true } ] }
 ```
 
 ### Example 2: Below difference threshold

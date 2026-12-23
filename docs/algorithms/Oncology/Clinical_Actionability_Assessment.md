@@ -65,7 +65,9 @@ level uses **1 > 2 > 3A > 3B > 4**, and highest resistance level uses **R1 > R2*
 5. **Order**: level, then curated priority, then name.
 
 Diagnostic (Dx1 > Dx2 > Dx3) and prognostic (Px1 > Px2 > Px3) evidence uses rule 1 only. FDA levels: 1, 2, R1 → FDA
-Level 2; 3A, 3B, 4, R2 → FDA Level 3. For a sample, each axis takes the highest level over all variants [4].
+Level 2; 3A, 3B, 4, R2 → FDA Level 3. For a sample, each axis takes the highest level over all variants [4]. The sample also lists
+its oncogenic (oncogenic, likely, predicted), germline pathogenic (pathogenic, likely) and resistance variants, one entry
+per input row; these labels come from the caller.
 
 ### 2.4 Properties and Invariants
 
@@ -156,7 +158,8 @@ single-axis maxima [4]; standard-care set {1,2,R1} is from the SOP grouping [3].
 - `OncologyAnalyzer.AssessTumorTypeActionability(...)`: levels in one tumor type from curated rows (rules 1–5).
 - `OncologyAnalyzer.GetDefaultPropagationLevel(...)`, `ToFdaEvidenceLevel(...)`: single rules of §2.2.
 - `OncologyAnalyzer.AssessDiagnosticImplications(...)`, `AssessPrognosticImplications(...)`: Dx / Px axes.
-- `OncologyAnalyzer.AssessSampleActionability(...)`: all variants of a sample.
+- `OncologyAnalyzer.AssessSampleActionability(...)`: all variants of a sample, with the lists of oncogenic, germline pathogenic and resistance variants.
+- `OncologyAnalyzer.GetStructuralVariantName(...)`: "A-B fusion" or "A intragenic deletion" for these lists [4].
 - `OncoTree.Parse(...)`: loads a published OncoTree version (CC BY 4.0, not embedded).
 
 ### 5.2 Current Behavior
@@ -179,7 +182,6 @@ is caller-supplied; the library performs no database lookup.
 
 **Not implemented:**
 
-- Lists of oncogenic, pathogenic and resistance mutations of the annotator's sample output [4]; they only repeat the caller's own oncogenicity labels.
 - Matching a variant to curated alterations (ranges, hotspots, "Oncogenic Mutations", tags) [5]; **users should rely on:** rows selected by the caller. It needs the curated oncogenicity and alteration data.
 - The curated OncoKB content itself (biomarker→level lookup); **users should rely on:** caller-supplied associations (framework boundary).
 

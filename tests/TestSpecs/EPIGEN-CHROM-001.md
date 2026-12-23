@@ -47,13 +47,14 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold)` | EpigeneticsAnalyzer | Canonical | Binary mark signature → ChromatinState |
-| `AnnotateHistoneModifications(modifications)` | EpigeneticsAnalyzer | Delegate | Per-region single-mark → state label |
+| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, method)` | EpigeneticsAnalyzer | Canonical | Binary marks → ChromatinState; `method` = `Roadmap18` (default, published 18-state ChromHMM model argmax, stationary prior), `Roadmap15`, or the legacy `SignatureTable` (39/64 agreement with Roadmap18) |
+| `AnnotateHistoneModifications(modifications, presenceThreshold, method)` | EpigeneticsAnalyzer | Delegate | Per-region single mark → state: the mark vector is decoded by the chosen `ChromatinStateMethod` (marks outside the model → LowSignal) |
 | `FindAccessibleRegions(signal, threshold, minWidth, maxGap[, binWidth])` | EpigeneticsAnalyzer | Canonical | MACS3 `bdgpeakcall` narrow-peak calling over a score track (verified against `macs3 bdgpeakcall` 3.1.0) |
 | `ChromHmmModel` (`Parse`, `Roadmap15CoreMarks`, `Roadmap18CoreK27ac`, `Posterior`, `DecodeStates`, `LocusPosterior`, `StationaryDistribution`) | EpigeneticsAnalyzer | Canonical | The published ChromHMM HMM with the Roadmap 15/18-state models embedded; verified against `ChromHMM.jar` v1.28 `MakeSegmentation` |
 | `SegmentChromatinStates`, `PredictRoadmapChromatinState`, `CollapseRoadmap18Mnemonic` | EpigeneticsAnalyzer | Canonical | ChromHMM segmentation (max-posterior) / single-locus Roadmap 18-state call |
 | `BinarizeReadCounts` | EpigeneticsAnalyzer | Canonical | ChromHMM Poisson-background binarization (`BinarizeSignal`), verified against `ChromHMM.jar` |
-| `PredictImprintedGenes`, `PredictImprintedGenesFromAlleleCounts` | EpigeneticsAnalyzer | Canonical | Allelic-difference screen (declared policy) / Fisher + BH allelic-DMR test (Akbari 2022 criteria) |
+| `PredictImprintedGenesByCriterion` (Court2014 / Akbari2022Delta), `PredictImprintedGenesFromAlleleCounts` | EpigeneticsAnalyzer | Canonical | Published allelic-DMR criteria (score = \|Δ\|, HasDMR = criterion passed) / Fisher + BH test (Akbari 2022); the legacy `PredictImprintedGenes` (0.4, relative score) is declared library policy |
+| `FindAccessibleRegions(..., genes)` | EpigeneticsAnalyzer | Delegate | `PeakType` = `narrowPeak`; `NearbyGenes` = overlapping feature ids (`AnnotateDMRs` overlap rule) |
 
 ---
 
@@ -219,4 +220,32 @@ Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_Access
 ## 7. Open Questions / Decisions
 
 1. ~~The ChromHMM emission/transition probabilities are learned per dataset and are not obtainable.~~ **Resolved (B15 review):** the Roadmap Epigenomics 15- and 18-state joint models are published (`egg2.wustl.edu/.../model_15_coreMarks.txt`, `model_18_core_K27ac.txt`) and are embedded; `ChromHmmModel` implements the real ChromHMM decoding and `BinarizeReadCounts` its Poisson binarization (both oracle-checked against `ChromHMM.jar`). `PredictChromatinState` remains the nine-class *signature table* (Assumption 1, 2), which agrees with the 18-state model on 39/64 patterns (R5).
-2. Declared, not implemented: ChromHMM `LearnModel` (EM training of a new model) — see B15 report "Simplifications kept".
+2. ~~ChromHMM `LearnModel` not implemented.~~ **Resolved (audit A9/A10):** see section 9.
+
+---
+
+## 8. Audit A14 + A15 additions (B15, 2026-12-23)
+
+Tests: `EpigeneticsAnalyzer_PolicyValues_Tests` (Unit/Annotation). Oracles: independent numpy decode of the embedded Roadmap model files
+(stationary prior = leading left eigenvector of the transition matrix, Bernoulli emissions) over **all 64** six-mark patterns
+(`Roadmap18_AllSixtyFourPatterns_…`) and **all 32** five-mark patterns (`Roadmap15_AllThirtyTwoPatterns_…`, H3K27ac must not matter),
+single-locus posteriors (15-state Het 0.742221, Quies 0.7264289318774744), the legacy-table agreement (39/64), and per-method single-mark
+labels (`AnnotateHistoneModifications_SingleMark_ByMethod`). Court 2014 (≥ 3 probes, |Δ| > 0.3, normal β conditions) and Akbari 2022 Δ > 0.20
+criteria are locked with exactly representable fractions; `PeakType = narrowPeak`; `NearbyGenes` overlap boundaries (A,B,C overlap; D, E do not).
+Existing tests that locked the legacy table (K9me3 → Heterochromatin, H3K9ac → ActivePromoter, `Strong` peak label) were re-pointed to
+`method: SignatureTable` or to the sourced values (K9me3 alone → ZnfRepeats under the default; H3K9ac → LowSignal under Roadmap models).
+
+---
+
+## 9. Audit A9 + A10 additions (ChromHMM learning and utilities)
+
+Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmmToolsTests` (MCP Annotation). Oracle:
+`ChromHMM.jar` v1.28 run on the files in `TestData/Epigenetics/ChromHmmLearn` (jar output committed verbatim).
+
+| Area | Cases |
+|------|-------|
+| `LearnChromHmmModel` | ten option sets (information, `-p`, random `-s 7`, load, `-pseudo`/transition order, `-nopseudolast`, `-many`, `-scalebeta`, `-n` sampling, `-z`): parameters, iterations, log-likelihood, mark order; `Write`/`Parse` round trip; unsupported state count; invalid input |
+| `OverlapEnrichment` | default, `-multicount`, `-center` (with p-values), `-center -multicount`, `-signal`, `-binres` |
+| `NeighborhoodEnrichment` | default, `-nostrand`, `-signal` |
+| `CompareModels`, `ReorderStates`, `ReorderSegments` | jar tables; marks matched by name; invalid input |
+| Browser BED | dense, expanded, labelled, `-n 18` colours; Roadmap colormaps |

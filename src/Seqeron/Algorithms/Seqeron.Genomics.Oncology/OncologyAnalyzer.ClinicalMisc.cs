@@ -27,6 +27,20 @@ public static partial class OncologyAnalyzer
         new(StringComparer.Ordinal) { "MICA", "MICB", "TAP1", "TAP2", "HFE" };
 
     /// <summary>
+    /// Every gene of IPD-IMGT/HLA release 3.66.0 whose official symbol starts with <c>HLA-</c>. The release files
+    /// (<c>Allelelist.txt</c>, <c>hla_nom_p.txt</c>, <c>hla_nom_g.txt</c>) list their names without that prefix
+    /// (<c>A*02:01</c>), so the prefix is restored for these genes. An unprefixed name of any other gene is rejected:
+    /// other gene families use star alleles too (<c>CYP2D6*04</c>).
+    /// </summary>
+    private static readonly HashSet<string> HlaGenes =
+        new(StringComparer.Ordinal)
+        {
+            "A", "B", "C", "E", "F", "G", "H", "J", "K", "L", "N", "P", "R", "S", "T", "U", "V", "W", "Y",
+            "DRA", "DRB1", "DRB2", "DRB3", "DRB4", "DRB5", "DRB6", "DRB7", "DRB8", "DRB9",
+            "DQA1", "DQA2", "DQB1", "DQB2", "DOA", "DOB", "DMA", "DMB", "DPA1", "DPA2", "DPB1", "DPB2",
+        };
+
+    /// <summary>
     /// Genes whose first field is three digits wide and may stand alone (<c>MICA*002:01</c>, <c>MICA*005</c>): all
     /// 1153 MICA, MICB and HFE names of IPD-IMGT/HLA release 3.66.0.
     /// </summary>
@@ -199,7 +213,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>Result of an allele-specific HLA LOH determination (LOHHLA classification).</summary>
     /// <param name="IsLoh">True iff allele-specific HLA LOH was called (one allele lost with significant imbalance).</param>
-    /// <param name="LostAllele">Which allele was lost (<see cref="HlaLostAllele.None"/> when no LOH).</param>
+    /// <param name="LostAllele">Which allele was lost (<see cref="HlaLostAllele.None"/> when no LOH;
+    /// <see cref="HlaLostAllele.Both"/>, with <paramref name="IsLoh"/> false, when both are below the threshold).</param>
     /// <param name="AllelicImbalanceSignificant">True iff the allelic-imbalance p value is below the threshold.</param>
     public readonly record struct HlaLohResult(bool IsLoh, HlaLostAllele LostAllele, bool AllelicImbalanceSignificant);
 
@@ -231,9 +246,10 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Parses and validates an allele name per the WHO HLA Nomenclature
-    /// (<c>HLA-&lt;Gene&gt;*F1:F2[:F3[:F4]][suffix]</c>). The input is trimmed and upper-cased; the <c>HLA-</c> prefix is
-    /// mandatory for HLA genes and optional for MICA, MICB, TAP1, TAP2 and HFE, whose official names do not carry it
-    /// (<see cref="HlaAllele.Name"/> drops it). Every field has at least two digits, a leading zero only pads 1–9 ("a
+    /// (<c>HLA-&lt;Gene&gt;*F1:F2[:F3[:F4]][suffix]</c>). The input is trimmed and upper-cased. The <c>HLA-</c> prefix may
+    /// be left out for the HLA genes of the IPD-IMGT/HLA database, whose release files write <c>A*02:01</c>;
+    /// <see cref="HlaAllele.Name"/> always has it. MICA, MICB, TAP1, TAP2 and HFE names do not officially carry the
+    /// prefix; it is accepted and dropped. Every field has at least two digits, a leading zero only pads 1–9 ("a
     /// single leading zero must be added to all fields containing the values 1–9, but beyond that no leading zeros are
     /// allowed", Marsh et al. 2010), and the first field of MICA, MICB and HFE is padded to three digits. An optional
     /// expression-status letter (N/L/S/C/A/Q) may follow the last field. Membership of the name in the IPD-IMGT/HLA
@@ -245,7 +261,7 @@ public static partial class OncologyAnalyzer
     /// <exception cref="ArgumentNullException"><paramref name="alleleName"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="alleleName"/> is empty or whitespace.</exception>
     /// <exception cref="FormatException">The name does not conform to WHO HLA nomenclature (missing
-    /// <c>HLA-</c> prefix or <c>*</c>; malformed gene symbol; wrong number of fields; a field that is not a correctly
+    /// <c>*</c>; malformed gene symbol; no <c>HLA-</c> prefix and not a gene of the database; wrong number of fields; a field that is not a correctly
     /// padded digit group; an invalid trailing letter, including the P and G group codes, for which see
     /// <see cref="ParseHlaAlleleGroup"/>).</exception>
     public static HlaAllele ParseHlaAllele(string alleleName)
@@ -274,7 +290,7 @@ public static partial class OncologyAnalyzer
     /// Parses and validates a WHO allele-group code: <c>HLA-&lt;Gene&gt;*F1:F2P</c> or
     /// <c>HLA-&lt;Gene&gt;*F1:F2:F3G</c>. "[P groups] will be designated by an upper case 'P' which follows the 2 field
     /// allele designation"; the 'G' "follows the first 3 fields" (hla.alleles.org "P Groups", "G Groups"; Marsh et al.
-    /// 2010). The letter is case-sensitive. Gene and field rules are those of <see cref="ParseHlaAllele(string)"/>.
+    /// 2010). The letter is case-sensitive. Gene, prefix and field rules are those of <see cref="ParseHlaAllele(string)"/>.
     /// </summary>
     /// <param name="groupName">The group code to parse.</param>
     /// <returns>The parsed <see cref="HlaAlleleGroup"/>.</returns>
@@ -389,9 +405,9 @@ public static partial class OncologyAnalyzer
             return "The HLA-C gene symbol of an allele name is 'C' since the April 2010 nomenclature update, not 'Cw'";
         }
 
-        if (!hasPrefix && !GenesWithoutHlaPrefix.Contains(gene))
+        if (!hasPrefix && !HlaGenes.Contains(gene) && !GenesWithoutHlaPrefix.Contains(gene))
         {
-            return $"HLA allele name must start with '{HlaGenePrefix}'";
+            return $"'{gene}' is not a gene of the IPD-IMGT/HLA database; a name of another HLA gene must start with '{HlaGenePrefix}'";
         }
 
         string fieldBlock = body[(star + 1)..];
@@ -426,8 +442,9 @@ public static partial class OncologyAnalyzer
     /// of the two homologous alleles has copy number strictly below
     /// <see cref="HlaLohCopyNumberThreshold"/> (0.5) <b>and</b> the allelic-imbalance p value is strictly
     /// below <see cref="HlaLohAllelicImbalancePValueThreshold"/> (0.01). If both alleles fall below the loss
-    /// threshold the locus is reported as homozygous loss (<see cref="HlaLostAllele.Both"/>), which is not
-    /// allele-specific LOH. Source: McGranahan et al. (2017), Cell 171(6):1259–1271 (PMC5720478) — "A copy
+    /// threshold the locus is reported as homozygous loss (<see cref="HlaLostAllele.Both"/>), whatever the p value: it is
+    /// not an allele-specific LOH call, and two alleles lost alike show no imbalance.
+    /// <see cref="HlaLohResult.AllelicImbalanceSignificant"/> tells whether p was below the threshold. Source: McGranahan et al. (2017), Cell 171(6):1259–1271 (PMC5720478) — "A copy
     /// number &lt; 0.5, is classified as subject to loss, and thereby indicative of LOH" and "Allelic
     /// imbalance is determined if p &lt; 0.01 using the paired Student's t-Test".
     /// </summary>
@@ -462,7 +479,7 @@ public static partial class OncologyAnalyzer
 
         if (allele1Lost && allele2Lost)
         {
-            // Both homologs below 0.5 → homozygous loss, not allele-specific LOH (Evidence assumption).
+            // Homozygous loss, not allele-specific LOH: the imbalance guard protects LOH calls only (ASM-01).
             return new HlaLohResult(false, HlaLostAllele.Both, imbalanceSignificant);
         }
 
@@ -1473,6 +1490,9 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public const int LowConfidenceOscillatingSegments = 4;
 
+    /// <summary>Significance level of <see cref="TestBreakpointClustering"/>.</summary>
+    private const double BreakpointClusteringSignificance = 0.05;
+
     /// <summary>
     /// Coefficient of variation of inter-breakpoint distances expected under the random-breakpoint null.
     /// Source: Korbel &amp; Campbell (2013) — "the null hypothesis of random breakpoints predicts that the
@@ -1490,8 +1510,8 @@ public static partial class OncologyAnalyzer
         NotComplex,
 
         /// <summary>
-        /// Chromothripsis: clustered breakpoints with oscillation between ≤ 3 (canonically 2) copy-number
-        /// states and sufficient oscillation/SV burden (Korbel &amp; Campbell 2013; Cortés-Ciriano 2020).
+        /// Passes the first-pass chromothripsis screen: ≥ 10 copy-number changes over ≤ 3 (canonically 2)
+        /// states and ≥ 6 clustered SVs.
         /// </summary>
         Chromothripsis
     }
@@ -1527,7 +1547,7 @@ public static partial class OncologyAnalyzer
     /// <param name="Type">The classification (chromothripsis or not).</param>
     /// <param name="Confidence">The confidence tier derived from adjacent oscillating-segment count.</param>
     /// <param name="OscillationCount">Number of per-segment copy-number state transitions.</param>
-    /// <param name="OscillatingSegmentCount">Number of segments participating in the oscillation.</param>
+    /// <param name="OscillatingSegmentCount">Longest run of contiguous segments that alternate between two copy-number states.</param>
     /// <param name="DistinctStateCount">Number of distinct copy-number states in the profile.</param>
     /// <param name="StructuralVariantCount">Clustered intrachromosomal SV burden of the region.</param>
     public readonly record struct ComplexRearrangementResult(
@@ -1544,12 +1564,14 @@ public static partial class OncologyAnalyzer
     /// <param name="BreakpointCount">Number of breakpoints provided.</param>
     /// <param name="MeanGap">Mean inter-breakpoint distance.</param>
     /// <param name="CoefficientOfVariation">Standard deviation / mean of inter-breakpoint distances.</param>
-    /// <param name="IsClustered">True when CV &gt; 1 (over-dispersed relative to the exponential null).</param>
+    /// <param name="IsClustered">True when the distances differ from the exponential null (p &lt; 0.05) and CV &gt; 1.</param>
+    /// <param name="PValue">Kolmogorov–Smirnov p-value of the distances against the exponential null; NaN when not assessable.</param>
     public readonly record struct BreakpointClusteringResult(
         int BreakpointCount,
         double MeanGap,
         double CoefficientOfVariation,
-        bool IsClustered);
+        bool IsClustered,
+        double PValue = double.NaN);
 
     /// <summary>
     /// Counts the number of oscillating copy-number changes along a region: the number of adjacent segments
@@ -1580,9 +1602,10 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Tests a set of genomic breakpoint positions for clustering against the random-breakpoint null.
     /// Under the null of uniformly random breakpoints the inter-breakpoint distances are exponentially
-    /// distributed, which has a coefficient of variation (CV = sd/mean) of 1; over-dispersion toward many
-    /// short gaps with a few long gaps (a tight cluster plus outliers) gives CV &gt; 1, which flags
-    /// clustering. Source: Korbel &amp; Campbell (2013), Cell 152:1226–1236 (criterion A, exponential null).
+    /// distributed (Korbel &amp; Campbell 2013, criterion A). The distances are tested with the Kolmogorov–Smirnov
+    /// goodness-of-fit test against the exponential distribution with the same mean. A rejected null (p &lt; 0.05) means
+    /// clustering when the distances are over-dispersed (coefficient of variation sd/mean &gt; 1, many short and a few
+    /// long distances); a rejected null with CV ≤ 1 means regular spacing.
     /// </summary>
     /// <param name="breakpointPositions">Genomic breakpoint coordinates (any order); sorted internally.</param>
     /// <returns>The clustering summary; with fewer than three breakpoints clustering cannot be assessed
@@ -1598,14 +1621,7 @@ public static partial class OncologyAnalyzer
             return new BreakpointClusteringResult(breakpointPositions.Count, 0.0, 0.0, false);
         }
 
-        var sorted = breakpointPositions.OrderBy(p => p).ToArray();
-        int gapCount = sorted.Length - 1;
-        var gaps = new double[gapCount];
-        for (int i = 0; i < gapCount; i++)
-        {
-            gaps[i] = sorted[i + 1] - sorted[i];
-        }
-
+        double[] gaps = Gaps(breakpointPositions.Select(p => (double)p).Order().ToArray());
         double mean = gaps.Average();
         if (mean <= 0.0)
         {
@@ -1613,27 +1629,27 @@ public static partial class OncologyAnalyzer
             return new BreakpointClusteringResult(breakpointPositions.Count, 0.0, 0.0, false);
         }
 
-        double variance = gaps.Sum(g => (g - mean) * (g - mean)) / gapCount;
-        double cv = Math.Sqrt(variance) / mean;
-        bool clustered = cv > ExponentialNullCoefficientOfVariation;
+        double cv = Math.Sqrt(StatisticsHelper.PopulationVariance(gaps)) / mean;
+        double pValue = ExponentialGapPValue(gaps);
+        bool clustered = pValue < BreakpointClusteringSignificance && cv > ExponentialNullCoefficientOfVariation;
 
-        return new BreakpointClusteringResult(breakpointPositions.Count, mean, cv, clustered);
+        return new BreakpointClusteringResult(breakpointPositions.Count, mean, cv, clustered, pValue);
     }
 
     /// <summary>
-    /// Classifies a chromosomal region's somatic structural-rearrangement profile as chromothripsis or not,
-    /// applying the Korbel &amp; Campbell (2013) hallmark criteria together with the Cortés-Ciriano (2020)
-    /// operational thresholds. A region is called <see cref="ComplexRearrangementType.Chromothripsis"/> when
-    /// ALL of the following hold: (i) the copy-number profile oscillates between at most
-    /// <see cref="MaxChromothripsisCopyNumberStates"/> (canonically 2) distinct states — the two-state
-    /// hallmark, excluding progressive amplification; (ii) it has at least
-    /// <see cref="MinOscillatingCopyNumberChanges"/> oscillating copy-number changes (first-pass screen);
-    /// and (iii) the clustered intrachromosomal SV burden is at least <see cref="MinChromothripsisSvBurden"/>.
-    /// The confidence tier is derived independently from the number of adjacent oscillating segments
-    /// (≥ <see cref="HighConfidenceOscillatingSegments"/> → High; [<see cref="LowConfidenceOscillatingSegments"/>, 6] → Low; else None).
-    /// Source: Korbel &amp; Campbell (2013), Cell 152:1226–1236; Cortés-Ciriano et al. (2020), Nat. Genet. 52:331–341;
-    /// Magrangeas et al. (2011), Blood 118(3):675–678.
+    /// First-pass chromothripsis screen for a region of which only the copy-number profile and the number of clustered SVs are
+    /// known. The type is <see cref="ComplexRearrangementType.Chromothripsis"/> when the profile has at least
+    /// <see cref="MinOscillatingCopyNumberChanges"/> copy-number changes (Magrangeas et al. 2011) over 2 to
+    /// <see cref="MaxChromothripsisCopyNumberStates"/> states (Korbel &amp; Campbell 2013) and at least
+    /// <see cref="MinChromothripsisSvBurden"/> clustered SVs (Cortés-Ciriano et al. 2020).
+    /// The confidence is reported separately: it is the Cortés-Ciriano tier of the longest run of contiguous segments that
+    /// alternate between two states (≥ <see cref="HighConfidenceOscillatingSegments"/> → High;
+    /// ≥ <see cref="LowConfidenceOscillatingSegments"/> → Low; else None).
     /// </summary>
+    /// <remarks>
+    /// The published calls also need the statistical tests on the individual SVs, which this input cannot give; when SV calls are
+    /// available use <see cref="DetectChromothripsis"/>, whose criteria replace this older, stricter copy-number screen.
+    /// </remarks>
     /// <param name="input">Per-segment copy numbers and the clustered SV burden of the region.</param>
     /// <returns>The classification result.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="input"/>.SegmentCopyNumbers is null.</exception>
@@ -1644,27 +1660,13 @@ public static partial class OncologyAnalyzer
         var states = input.SegmentCopyNumbers;
         int oscillations = CountCopyNumberStateOscillations(states);
 
-        // Segments participating in an oscillation: a run of k transitions spans k+1 segments.
-        int oscillatingSegments = oscillations > 0 ? oscillations + 1 : 0;
+        int oscillatingSegments = LongestOscillation(MergedCopyNumbers(states), 0).Length;
 
         int distinctStates = states.Count == 0 ? 0 : states.Distinct().Count();
 
-        // Confidence tier from adjacent oscillating-segment count (Cortés-Ciriano 2020).
-        ChromothripsisConfidence confidence;
-        if (oscillatingSegments >= HighConfidenceOscillatingSegments)
-        {
-            confidence = ChromothripsisConfidence.High;
-        }
-        else if (oscillatingSegments >= LowConfidenceOscillatingSegments)
-        {
-            confidence = ChromothripsisConfidence.Low;
-        }
-        else
-        {
-            confidence = ChromothripsisConfidence.None;
-        }
+        ChromothripsisConfidence confidence = OscillationConfidence(oscillatingSegments);
 
-        // Chromothripsis hallmark gate: two-state oscillation + ≥10 oscillations + ≥6 clustered SVs.
+        // First-pass screen: 2-3 states, ≥10 copy-number changes, ≥6 clustered SVs.
         bool isChromothripsis =
             distinctStates >= 2 &&
             distinctStates <= MaxChromothripsisCopyNumberStates &&

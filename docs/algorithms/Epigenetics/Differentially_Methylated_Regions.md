@@ -5,7 +5,7 @@
 | Algorithm Group | Epigenetics |
 | Test Unit ID | EPIGEN-DMR-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Complete (single sample per group; replicate/logistic-regression regime not covered) |
+| Implementation Status | Complete (methylKit single-sample and replicate regimes) |
 | Last Reviewed | 2026-12-23 (B15 review) |
 
 ## 1. Overview
@@ -39,7 +39,7 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | One sample per group (no replicates), so Fisher's exact test is the appropriate test [4]. | With biological replicates, methylKit uses logistic regression instead (a different regime, not part of this unit); Fisher's exact (on pooled reads) ignores between-replicate variance and overstates significance. |
+| ASM-01 | With one sample per group Fisher's exact test (or mid-p) is used; with more samples logistic regression (§4.4) [4]. | Pooling replicates into one Fisher table ignores between-replicate variance; pass them to `FindDMRsWithReplicates` instead. |
 | ASM-02 | Per-site methylated/unmethylated counts can be reconstructed from `MethylationLevel × Coverage` (rounded). | If the stored level/coverage do not encode integer read counts, the reconstructed 2×2 table — and hence the p-value — is approximate. |
 
 ### 2.4 Properties and Invariants
@@ -102,6 +102,17 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 - Fisher's exact p-value in log space, O(1) `ln k!` (Stirling error form); two-sided rule and `1 + 10⁻⁷` tie tolerance as in R `fisher.test` (which methylKit `fast.fisher` cuts down) [4].
 - SLIM (Wang, Tuominen & Tsai 2011; methylKit `SLIMfunc`/`QValuesfun`): π₀ from the sliding linear model of the p-value CDF, q = π₀ · BH. With a handful of tests π₀ ≈ 0 and every q ≈ 0 — the reference behaviour; use `BenjaminiHochberg` for small inputs.
 
+- Options (`DmrOptions`): `StepSize` (overlapping windows `[k·step, k·step + win)`; per sample `k ≤ ⌊(max position + 1 − (win − step))/step⌋`, at least one window, so trailing partial windows are not generated, as `tileMethylCounts`), `Destrand` (`MergeStrands` per sample before tiling; `unite(destrand=TRUE)`), `Direction` (`getMethylDiff(type)`), `PairTest` (`fast.fisher` / `midPval`), `QValueMethod` = SLIM, BH (= fdr), holm, hochberg, hommel, bonferroni, BY, none, qvalue (`StatisticsHelper.AdjustPValues`, `StoreyQValues`).
+
+### 4.4 Replicate regime (`FindDMRsWithReplicates`)
+
+1. Tile every sample as above; `unite(min.per.group)`: a window needs `MinSamplesPerGroup` (default all) samples of each group.
+2. More than two samples in total: per window the binomial GLM `glm.fit(cbind(treatment, covariates), C/n, weights = n, binomial)` (`StatisticsHelper.FitBinomialLogitIrls`), statistic = deviance(without group) − deviance(full).
+3. Dispersion φ: `none` = 1; `MN` = max(1, Pearson X²/(samples − coefficients)); `shrinkMN` = max(1, (df·φ + d₀s₀²)/(df + d₀)) with d₀, s₀² from limma `squeezeVar` over all windows (first 100000; `EstimateVariancePrior`).
+4. p = `pf(stat/φ, 1, samples − coefficients, lower=FALSE)` when `test = "F"` and φ > 1, else `pchisq(stat/φ, 1, lower=FALSE)`; NaN → 1.
+5. `meth.diff` = treatment − control of the group level (`wmean` ΣC/Σn, `mean` of fractions, `predicted` mean fitted), then adjustment and selection as §4.1.
+6. Exactly one sample per group: the pairwise path of §4.1. Covariates: at most `samples − 3` columns (methylKit "Too many covariates/too few replicates").
+
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
@@ -115,7 +126,8 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 **Implementation location:** [EpigeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs)
 
-- `EpigeneticsAnalyzer.FindDMRs(...)`: methylKit tiling-window DMR detection (two overloads: the 5-argument form with methylKit defaults q < 0.01/SLIM, and the full form with `maxQValue`, `qValueMethod`).
+- `EpigeneticsAnalyzer.FindDMRs(...)` ([EpigeneticsAnalyzer.Dmr.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Dmr.cs)): one sample per group (5-argument form with methylKit defaults, form with `maxQValue`/`qValueMethod`, form with `DmrOptions`).
+- `EpigeneticsAnalyzer.FindDMRsWithReplicates(controls, treatments, options)`: replicate regime (§4.4).
 - `EpigeneticsAnalyzer.AnnotateDMRs(...)`: relabels DMRs with overlapping genomic features.
 - `EpigeneticsAnalyzer.FisherExactProbability(a,b,c,d)`: single-table hypergeometric probability (delegates to `StatisticsHelper.FisherTableProbability`; the canonical two-sided test is `StatisticsHelper.FisherExactTwoSidedPValue`, the canonical SLIM is `StatisticsHelper.SlimQValues`).
 
@@ -123,6 +135,7 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 - The two-sided Fisher's exact p-value enumerates all tables sharing the observed margins and sums those with probability ≤ the observed (relative 1e-7 tie tolerance, as R). Degenerate margins (a zero row/column total) return p = 1.0.
 - Verified against the original methylKit code: `fast.fisher`, `p.adjusted(·, "SLIM")` and the tiling/unite/meth.diff rules were run in R 4.3 on a 160-window, 74-tested-window dataset; p, q, meth.diff and the 15 called windows agree to ≤ 1e-9 relative (see the unit tests).
+- Replicate regime and options verified against methylKit 1.40.0 `logReg`/`estimateShrinkageMN`/`p.adjusted`, limma 4.0.1 `squeezeVar` and qvalue 2.46.0 run in R 4.3.3: 30 option sets, every returned window (p, q, meth.diff) agrees to ≤ 1e-9 relative (q absolute ≤ 1e-11 where SLIM's π0 is a rounding residue).
 - Read counts are reconstructed from `MethylationLevel × Coverage` rounded to the nearest integer (ASM-02), because `MethylationSite` stores a fraction plus coverage rather than raw C/T counts.
 - This is not a search/matching unit; the repository suffix tree is not applicable (no substring or occurrence search is performed).
 
@@ -139,7 +152,6 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 **Not implemented:**
 
-- Logistic-regression differential methylation for replicated designs (methylKit `calculateDiffMeth` with ≥ 2 samples per group); this unit's input is one profile per group, i.e. the Fisher regime of the reference. **Users should rely on:** methylKit (R) for replicated data.
 - CpG/CHG/CHH context stratification of DMRs; **users should rely on:** `GetMethylationContext` upstream to pre-filter sites by context.
 
 ### 5.4 Deviations and Assumptions
@@ -166,7 +178,7 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 ### 6.2 Limitations
 
-Single-sample-per-group only (no replicate modelling); reconstructs read counts from fractional levels; does not stratify by sequence context; as in methylKit, tiling does not merge adjacent significant windows into larger DMRs (each window is reported independently); SLIM q-values are only meaningful for many tests (see 4.2).
+Covariates are numeric (code factors as indicator columns); only two groups (methylKit also accepts more); one sequence per call (no chromosome field); reconstructs read counts from fractional levels; does not stratify by sequence context; as in methylKit, tiling does not merge adjacent significant windows into larger DMRs (each window is reported independently); SLIM q-values are only meaningful for many tests (see 4.2).
 
 ## 7. Examples and Related Material
 
@@ -199,3 +211,7 @@ var dmrs = EpigeneticsAnalyzer.FindDMRs(control, treatment).ToList();
 3. Fisher's exact test (hypergeometric probability of a 2×2 table; two-sided p-value; worked example). Wikipedia, citing Fisher RA (1922, 1935). https://en.wikipedia.org/wiki/Fisher's_exact_test
 4. methylKit `calculateDiffMeth` reference manual (Fisher's exact test applied when one sample per group) and source `R/diffMeth.R` (`fast.fisher`, `p.adjusted`, `SLIMfunc`, `meth.diff`), `R/regionalize.R` (`tileMethylCounts`, `regionCounts`), methylKit 1.40.0 (Bioconductor source tarball). al2na/methylKit. https://github.com/al2na/methylKit/blob/master/man/calculateDiffMeth-methods.Rd
 5. Wang H-Q, Tuominen LK, Tsai C-J. 2011. SLIM: a sliding linear model for estimating the proportion of true null hypotheses in datasets with dependence structures. Bioinformatics 27(2):225–231. https://doi.org/10.1093/bioinformatics/btq650
+
+## MCP exposure
+
+MCP: `annotate_dmrs`, `fisher_exact_test` (besides `find_dmrs`).

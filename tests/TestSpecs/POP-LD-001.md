@@ -28,6 +28,9 @@
 | M9 | 20 kb / 30 kb limits for 2 / 3 variants | PLINK `--blocks` |
 | M10 | Unlinked variant separates blocks; fewer than 2 variants | PLINK `--blocks` |
 | M11 | MaxSpan, MinMaf options; invalid input throws | contract |
+| M12 | chrX: hemizygous males, founders only; autosomal non-founders excluded | PLINK `--blocks no-pheno-req` |
+| M13 | chrX haplotype frequencies with hemizygotes; flag-length validation | PLINK `--ld`, contract |
+| M14 | Two-root cubic with D = 0 at the maximum (`FindHaplotypeBlocks_CubicWithTwoRoots_MatchesPlink`, 12 variants x 45 founders, seed 1155 of the 3000-set cross-check) | PLINK 1.90b7.2 `--blocks no-pheno-req`; `em_phase_hethet` / `haploview_blocks_classify` of plink_ld.c |
 
 The MCP tools are covered by `LinkageDisequilibriumTests` and `HaplotypeBlocksTests`.
 

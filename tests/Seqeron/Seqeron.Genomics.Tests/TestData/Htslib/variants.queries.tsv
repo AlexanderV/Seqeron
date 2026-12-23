@@ -1,0 +1,40 @@
+variants.bcf	chr1	1	1	
+variants.bcf	chr1	100	100	chr1:100
+variants.bcf	chr1	219	219	chr1:200
+variants.bcf	chr1	220	220	
+variants.bcf	chr1	300	450	chr1:300,chr1:400
+variants.bcf	chr1	19999	20000	chr1:400,chr1:500,chr1:600
+variants.bcf	chr1	20001	20001	chr1:400,chr1:500
+variants.bcf	chr1	50400	50400	chr1:400,chr1:500
+variants.bcf	chr1	50401	50401	chr1:500
+variants.bcf	chr1	70499	70499	chr1:500
+variants.bcf	chr1	70500	70500	
+variants.bcf	chr1	16384	16385	chr1:400,chr1:500,chr1:600
+variants.bcf	chr1	131000	131200	chr1:131127,chr1:131150
+variants.bcf	chr1	600000	610000	chr1:600303,chr1:600791,chr1:601069,chr1:601266,chr1:601493,chr1:601826,chr1:602242,chr1:602508,chr1:602690,chr1:602856,chr1:603248,chr1:603617,chr1:604451,chr1:605209,chr1:605341,chr1:606161,chr1:606522,chr1:607200,chr1:607337,chr1:608138,chr1:608294,chr1:608811,chr1:609034,chr1:609730
+variants.bcf	chr1	1100000	1100000	
+variants.bcf	chr1	2999999	3000000	
+variants.bcf	chr2	1	200000	chr2:5,chr2:150000
+variants.bcf	chr2	150001	150001	
+variants.bcf	empty	1	100	
+variants.bcf	nope	1	100	
+variants.vcf.gz	chr1	1	1	
+variants.vcf.gz	chr1	100	100	chr1:100
+variants.vcf.gz	chr1	219	219	chr1:200
+variants.vcf.gz	chr1	220	220	
+variants.vcf.gz	chr1	300	450	chr1:300,chr1:400
+variants.vcf.gz	chr1	19999	20000	chr1:400,chr1:500,chr1:600
+variants.vcf.gz	chr1	20001	20001	chr1:400,chr1:500
+variants.vcf.gz	chr1	50400	50400	chr1:500
+variants.vcf.gz	chr1	50401	50401	chr1:500
+variants.vcf.gz	chr1	70499	70499	chr1:500
+variants.vcf.gz	chr1	70500	70500	
+variants.vcf.gz	chr1	16384	16385	chr1:400,chr1:500,chr1:600
+variants.vcf.gz	chr1	131000	131200	chr1:131127,chr1:131150
+variants.vcf.gz	chr1	600000	610000	chr1:600303,chr1:600791,chr1:601069,chr1:601266,chr1:601493,chr1:601826,chr1:602242,chr1:602508,chr1:602690,chr1:602856,chr1:603248,chr1:603617,chr1:604451,chr1:605209,chr1:605341,chr1:606161,chr1:606522,chr1:607200,chr1:607337,chr1:608138,chr1:608294,chr1:608811,chr1:609034,chr1:609730
+variants.vcf.gz	chr1	1100000	1100000	
+variants.vcf.gz	chr1	2999999	3000000	
+variants.vcf.gz	chr2	1	200000	chr2:5,chr2:150000
+variants.vcf.gz	chr2	150001	150001	
+variants.vcf.gz	empty	1	100	
+variants.vcf.gz	nope	1	100	

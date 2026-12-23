@@ -4,16 +4,17 @@
   "serverName": "Analysis",
   "version": "1.0.0",
   "stability": "stable",
-  "methodId": "DisorderPredictor.PredictDisorder",
+  "methodId": "DisorderPredictor.PredictDisorderRegions",
   "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L238",
-  "description": "TOP-IDP intrinsic-disorder prediction (Campen 2008): per-residue disorder scores plus contiguous disordered regions with confidence and subtype classification.",
+  "description": "TOP-IDP intrinsic-disorder prediction (Campen 2008): per-residue disorder scores plus contiguous disordered regions; each region carries scoreMargin (mean score minus 0.542) and flavor (MobiDB-lite 3.0 disorder flavor, Necci 2020), plus the legacy regionType label.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequence": { "type": "string", "description": "Protein sequence (single-letter amino acids)", "minLength": 1 },
       "windowSize": { "type": "integer", "description": "Sliding window size (default 21)", "default": 21 },
       "disorderThreshold": { "type": "number", "description": "Threshold on TOP-IDP normalized score (default 0.542)", "default": 0.542 },
-      "minRegionLength": { "type": "integer", "description": "Minimum reported region length (default 5)", "default": 5 }
+      "minRegionLength": { "type": "integer", "description": "Minimum reported region length (default 5)", "default": 5 },
+      "includeConfidence": { "type": "boolean", "description": "Also return the uncalibrated heuristic per-region confidence (default false; requires Permissive mode, DISORDER-REGION-001)", "default": false }
     },
     "required": ["sequence"]
   },

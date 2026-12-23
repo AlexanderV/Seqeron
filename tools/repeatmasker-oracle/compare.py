@@ -83,9 +83,9 @@ def planted(lib_path, work, seed):
     return fa, truth, len(q)
 
 
-def run_rm(rm, fa, lib, work, engine, threads, extra):
+def run_rm(rm, fa, lib, work, engine, threads, extra, low=False):
     d = os.path.join(work, "rm"); os.makedirs(d, exist_ok=True)
-    cmd = [rm, "-engine", engine, "-lib", os.path.abspath(lib), "-pa", str(threads), "-nolow", "-no_is", "-dir", d] + extra + [os.path.abspath(fa)]
+    cmd = [rm, "-engine", engine, "-lib", os.path.abspath(lib), "-pa", str(threads)] + ([] if low else ["-nolow"]) + ["-no_is", "-dir", d] + extra + [os.path.abspath(fa)]
     t = time.time(); subprocess.run(cmd, check=True); dt = time.time() - t
     out = os.path.join(d, os.path.basename(fa) + ".out")
     return out, dt
@@ -219,6 +219,7 @@ def main():
     ap.add_argument("--rm", default=shutil.which("RepeatMasker") or "RepeatMasker"); ap.add_argument("--rm-out")
     ap.add_argument("--engine", default="rmblast"); ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--rm-extra", default="", help="extra RepeatMasker arguments, e.g. '-s' or '-cutoff 225'")
+    ap.add_argument("--low", action="store_true", help="do not pass -nolow: RepeatMasker also masks simple repeats / low complexity (Seqeron does not annotate them)")
     ap.add_argument("--driver"); ap.add_argument("--seqeron-tsv")
     a = ap.parse_args()
     os.makedirs(a.workdir, exist_ok=True)
@@ -233,7 +234,7 @@ def main():
         ap.error("need --fasta or --planted-seed")
     secs = {}
     if a.rm_out: rmo = a.rm_out
-    else: rmo, secs["repeatmasker"] = run_rm(a.rm, fa, a.lib, a.workdir, a.engine, a.threads, a.rm_extra.split())
+    else: rmo, secs["repeatmasker"] = run_rm(a.rm, fa, a.lib, a.workdir, a.engine, a.threads, a.rm_extra.split(), a.low)
     if a.seqeron_tsv: sq = a.seqeron_tsv
     else: sq, secs["seqeron"] = run_driver(a.driver, a.lib, fa, a.workdir)
     rm_hits = parse_rm_out(rmo); sq_hits = parse_seqeron(sq)

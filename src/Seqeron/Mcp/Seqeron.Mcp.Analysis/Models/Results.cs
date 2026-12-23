@@ -729,6 +729,9 @@ public record FindProteinMotifsResult(ProteinMotifMatchItem[] Items);
 /// <summary>Result of <c>prosite_to_regex</c>.</summary>
 public record PrositeRegexResult(string Regex);
 
+/// <summary>Result of <c>prosite_expected_matches</c>.</summary>
+public record PrositeExpectedMatchesResult(double ExpectedMatches);
+
 /// <summary>Signal-peptide cleavage-site prediction (von Heijne 1986 weight-matrix method).</summary>
 public record SignalPeptideResult(
     bool Found,
@@ -738,14 +741,34 @@ public record SignalPeptideResult(
     string WindowSequence,
     bool IsLikelySignalPeptide);
 
+/// <summary>An accepted cleavage site; <c>CleavagePosition</c> is the 1-based first mature residue.</summary>
+public record SignalPeptideCleavageSiteItem(int CleavagePosition, double Score, string SignalSequence, string WindowSequence);
+
+/// <summary>Result of <c>find_signal_peptide_cleavage_sites</c>, best site first.</summary>
+public record FindSignalPeptideCleavageSitesResult(SignalPeptideCleavageSiteItem[] Items);
+
 /// <summary>A scored region (start, end, score) — used for TM helices and coiled-coils.</summary>
-public record RegionScoreItem(int Start, int End, double Score);
+public record RegionScoreItem(int Start, int End, double Score)
+{
+    /// <summary>TopPred segments only: the score reaches the certain cutoff.</summary>
+    public bool? IsCertain { get; init; }
+
+    /// <summary>TopPred segments only: 1 for a certain segment, else (score − putative) / (certain − putative).</summary>
+    public double? Probability { get; init; }
+}
 
 /// <summary>
 /// Result of <c>predict_transmembrane_helices</c>: predicted segments and, with the TopPred method only, the ranked
 /// topologies (null with Kyte-Doolittle).
 /// </summary>
-public record PredictTransmembraneHelicesResult(RegionScoreItem[] Items, MembraneTopologyItem[]? Topologies = null);
+public record PredictTransmembraneHelicesResult(RegionScoreItem[] Items, MembraneTopologyItem[]? Topologies = null)
+{
+    /// <summary>TopPred only: number of topologies found, of which <see cref="Topologies"/> holds the best.</summary>
+    public int? TopologyCount { get; init; }
+
+    /// <summary>TopPred only: true when <see cref="Topologies"/> leaves some out.</summary>
+    public bool? TopologiesTruncated { get; init; }
+}
 
 /// <summary>One TopPred topology; <c>NTerminus</c> is Cytoplasmic, Extracytoplasmic or Undecided.</summary>
 public record MembraneTopologyItem(
@@ -758,10 +781,20 @@ public record MembraneTopologyItem(
     double Probability);
 
 /// <summary>A loop of a TopPred topology: 0-based inclusive span, its Lys+Arg count and membrane side.</summary>
-public record MembraneLoopItem(int Start, int End, int LysArgCount, string Side);
+public record MembraneLoopItem(int Start, int End, int LysArgCount, string Side)
+{
+    /// <summary>Composition distance to cytoplasmic minus distance to extracytoplasmic domains; negative = cytoplasmic.</summary>
+    public double CytExtDistance { get; init; }
+}
 
 /// <summary>Result of <c>predict_coiled_coils</c>.</summary>
 public record PredictCoiledCoilsResult(RegionScoreItem[] Items);
+
+/// <summary>COILS values of one residue; <c>HeptadPosition</c> is a-g, or x when no window scores the residue.</summary>
+public record CoiledCoilResidueItem(int Position, string HeptadPosition, double Score, double Probability);
+
+/// <summary>Result of <c>coiled_coil_profile</c>: one item per residue.</summary>
+public record CoiledCoilProfileResult(CoiledCoilResidueItem[] Items);
 
 /// <summary>A protein low-complexity region (SEG): 0-based inclusive span and minimum window complexity in bits/residue.</summary>
 public record ProteinLowComplexityItem(int Start, int End, double Complexity);
@@ -780,6 +813,61 @@ public record ProteinDomainItem(
 
 /// <summary>Result of <c>find_protein_domains</c>.</summary>
 public record FindProteinDomainsResult(ProteinDomainItem[] Items);
+
+/// <summary>A profile-HMM domain hit: 0-based inclusive envelope, domain bit score and independent E-value.</summary>
+public record ProteinDomainHmmItem(
+    string Name,
+    string Accession,
+    int Start,
+    int End,
+    double Score,
+    double EValue,
+    string Description);
+
+/// <summary>Result of <c>find_protein_domains_hmm</c>.</summary>
+public record FindProteinDomainsHmmResult(ProteinDomainHmmItem[] Items);
+
+/// <summary>A target sequence of <c>hmmsearch</c>.</summary>
+public record HmmSearchTargetInput(string Name, string Sequence);
+
+/// <summary>Result of <c>hmmsearch</c>: one item per profile, in file order.</summary>
+public record HmmSearchToolResult(HmmSearchProfileItem[] Profiles);
+
+/// <summary>Search result of one profile with the search-space sizes behind its E-values.</summary>
+public record HmmSearchProfileItem(
+    string Name,
+    string Accession,
+    string Description,
+    int Length,
+    double Z,
+    double DomZ,
+    HmmSearchHitItem[] Hits);
+
+/// <summary>A reported sequence; <c>UnreportedDomains</c> counts the domains below the domain threshold.</summary>
+public record HmmSearchHitItem(
+    string Name,
+    double EValue,
+    double Score,
+    double Bias,
+    bool Included,
+    HmmSearchDomainItem[] Domains,
+    int UnreportedDomains);
+
+/// <summary>A reported domain; all coordinates are 1-based inclusive, as HMMER prints them.</summary>
+public record HmmSearchDomainItem(
+    int EnvelopeFrom,
+    int EnvelopeTo,
+    int AlignmentFrom,
+    int AlignmentTo,
+    int HmmFrom,
+    int HmmTo,
+    double Score,
+    double Bias,
+    double ConditionalEValue,
+    double IndependentEValue,
+    bool Included,
+    string StatePath,
+    string AlignedTarget);
 
 // ================================
 // SequenceComplexity Results
@@ -873,7 +961,7 @@ public record RearrangementEventItem(
     string? TargetPosition);
 
 /// <summary>Result of <c>detect_rearrangements</c>.</summary>
-public record DetectRearrangementsResult(RearrangementEventItem[] Items);
+public record DetectRearrangementsResult(RearrangementEventItem[] Items, double BreakpointDistance = 0);
 
 /// <summary>Result of <c>compare_genomes</c>.</summary>
 public record CompareGenomesResult(
@@ -908,7 +996,7 @@ public record GenerateDotPlotResult(DotPlotPoint[] Points);
 public record DisorderResiduePredictionItem(int Position, char Residue, double DisorderScore, bool IsDisordered);
 
 /// <summary>Contiguous disordered region.</summary>
-public record DisorderRegionItem(int Start, int End, double MeanScore, double Confidence, string RegionType);
+public record DisorderRegionItem(int Start, int End, double MeanScore, double? Confidence, string RegionType, double ScoreMargin = 0, string Flavor = "");
 
 /// <summary>Result of <c>predict_disorder</c>.</summary>
 public record PredictDisorderResult(
@@ -929,6 +1017,21 @@ public record MorfItem(int Start, int End, double Score);
 
 /// <summary>Result of <c>predict_morfs</c>.</summary>
 public record PredictMorfsResult(MorfItem[] Items);
+
+/// <summary>Result of <c>classify_disorder_flavor</c>.</summary>
+public record ClassifyDisorderFlavorResult(string Flavor);
+
+/// <summary>A residue span, 0-based inclusive.</summary>
+public record DisorderSpanItem(int Start, int End);
+
+/// <summary>MobiDB-lite disorder-flavor sub-region.</summary>
+public record DisorderFlavorSubregionItem(int Start, int End, string Flavor);
+
+/// <summary>Result of <c>disorder_flavor_subregions</c>.</summary>
+public record DisorderFlavorSubregionsResult(DisorderSpanItem[] DisorderedRegions, DisorderFlavorSubregionItem[] Subregions);
+
+/// <summary>Per-residue scores (<c>predict_iupred2_long</c>, <c>predict_anchor2</c>).</summary>
+public record ResidueScoresResult(double[] Scores);
 
 /// <summary>Result of <c>disorder_propensity</c>.</summary>
 public record DisorderPropensityResult(double Propensity);

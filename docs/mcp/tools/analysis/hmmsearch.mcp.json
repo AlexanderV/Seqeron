@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "hmmsearch",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Plan7ProfileHmm.HmmSearch",
+  "docRef": "Seqeron.Genomics.Analysis/Plan7ProfileHmm.HmmSearch.cs#L65",
+  "description": "Search protein sequences with one or more HMMER3 profile HMMs, e.g. from Pfam (hmmsearch 3.4 with its options and defaults). Per profile: the reported sequences, best first, with their domains, bit scores, E-values and 1-based envelope / alignment / profile coordinates.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "hmmText": {
+        "type": "string",
+        "description": "Text of a HMMER3 ASCII profile file (amino acids, calibrated); may hold several profiles, each ending with //",
+        "minLength": 1
+      },
+      "targets": {
+        "type": "array",
+        "minItems": 1,
+        "description": "Protein sequences to search",
+        "items": {
+          "type": "object",
+          "properties": { "name": { "type": "string" }, "sequence": { "type": "string", "minLength": 1 } },
+          "required": ["name", "sequence"]
+        }
+      },
+      "cutoff": {
+        "type": "string",
+        "description": "Model cutoffs instead of all E-value and score thresholds: --cut_ga, --cut_tc or --cut_nc",
+        "enum": ["none", "ga", "tc", "nc"],
+        "default": "none"
+      },
+      "maxEValue": {
+        "type": "number",
+        "description": "Highest E-value of a reported sequence (-E)",
+        "exclusiveMinimum": 0,
+        "default": 10
+      },
+      "minScore": {
+        "type": ["number", "null"],
+        "description": "Lowest bit score of a reported sequence (-T); replaces maxEValue",
+        "default": null
+      },
+      "maxDomainEValue": {
+        "type": "number",
+        "description": "Highest conditional E-value of a reported domain (--domE)",
+        "exclusiveMinimum": 0,
+        "default": 10
+      },
+      "minDomainScore": {
+        "type": ["number", "null"],
+        "description": "Lowest bit score of a reported domain (--domT); replaces maxDomainEValue",
+        "default": null
+      },
+      "inclusionEValue": {
+        "type": "number",
+        "description": "Highest E-value of an included sequence (--incE)",
+        "exclusiveMinimum": 0,
+        "default": 0.01
+      },
+      "inclusionScore": {
+        "type": ["number", "null"],
+        "description": "Lowest bit score of an included sequence (--incT); replaces inclusionEValue",
+        "default": null
+      },
+      "inclusionDomainEValue": {
+        "type": "number",
+        "description": "Highest conditional E-value of an included domain (--incdomE)",
+        "exclusiveMinimum": 0,
+        "default": 0.01
+      },
+      "inclusionDomainScore": {
+        "type": ["number", "null"],
+        "description": "Lowest bit score of an included domain (--incdomT); replaces inclusionDomainEValue",
+        "default": null
+      },
+      "z": {
+        "type": ["number", "null"],
+        "description": "Database size for the E-values (-Z). Default: number of targets",
+        "default": null,
+        "exclusiveMinimum": 0
+      },
+      "domZ": {
+        "type": ["number", "null"],
+        "description": "Domain search space for the conditional E-values (--domZ). Default: number of reported sequences",
+        "default": null,
+        "exclusiveMinimum": 0
+      },
+      "noFilters": { "type": "boolean", "description": "Switch off all acceleration filters (--max)", "default": false },
+      "f1": { "type": "number", "description": "P-value limit of the MSV filter (--F1)", "default": 0.02 },
+      "f2": { "type": "number", "description": "P-value limit of the Viterbi filter (--F2)", "default": 0.001 },
+      "f3": { "type": "number", "description": "P-value limit of the Forward filter (--F3)", "default": 1e-05 },
+      "biasFilter": { "type": "boolean", "description": "Composition bias filter; false = --nobias", "default": true },
+      "null2": {
+        "type": "boolean",
+        "description": "Score correction for biased composition; false = --nonull2",
+        "default": true
+      }
+    },
+    "required": ["hmmText", "targets"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "profiles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "accession": { "type": "string" },
+            "description": { "type": "string" },
+            "length": { "type": "integer" },
+            "z": { "type": "number" },
+            "domZ": { "type": "number" },
+            "hits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "eValue": { "type": "number" },
+                  "score": { "type": "number" },
+                  "bias": { "type": "number" },
+                  "included": { "type": "boolean" },
+                  "domains": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "envelopeFrom": { "type": "integer" },
+                        "envelopeTo": { "type": "integer" },
+                        "alignmentFrom": { "type": "integer" },
+                        "alignmentTo": { "type": "integer" },
+                        "hmmFrom": { "type": "integer" },
+                        "hmmTo": { "type": "integer" },
+                        "score": { "type": "number" },
+                        "bias": { "type": "number" },
+                        "conditionalEValue": { "type": "number" },
+                        "independentEValue": { "type": "number" },
+                        "included": { "type": "boolean" },
+                        "statePath": { "type": "string", "description": "M / I / D per alignment column" },
+                        "alignedTarget": { "type": "string", "description": "Residue for M, lower-case residue for I, - for D" }
+                      },
+                      "required": [
+                        "envelopeFrom",
+                        "envelopeTo",
+                        "alignmentFrom",
+                        "alignmentTo",
+                        "hmmFrom",
+                        "hmmTo",
+                        "score",
+                        "bias",
+                        "conditionalEValue",
+                        "independentEValue",
+                        "included",
+                        "statePath",
+                        "alignedTarget"
+                      ]
+                    }
+                  },
+                  "unreportedDomains": { "type": "integer" }
+                },
+                "required": ["name", "eValue", "score", "bias", "included", "domains", "unreportedDomains"]
+              }
+            }
+          },
+          "required": ["name", "accession", "description", "length", "z", "domZ", "hits"]
+        }
+      }
+    },
+    "required": ["profiles"]
+  },
+  "errors": [
+    { "code": 1001, "message": "Profile text cannot be null or empty" },
+    { "code": 1002, "message": "At least one target sequence is required" },
+    { "code": 1003, "message": "Target sequences cannot be null or empty" },
+    { "code": 1004, "message": "Cutoff must be 'none', 'ga', 'tc' or 'nc'" },
+    { "code": 1005, "message": "E-value limits, z and domZ must be greater than 0" },
+    { "code": 1006, "message": "The text is not a valid HMMER3 amino-acid profile" },
+    { "code": 1007, "message": "The profile has no STATS LOCAL lines, or not the requested cutoff line" }
+  ],
+  "examples": [
+    {
+      "name": "Pfam SH3 against two sequences",
+      "input": {
+        "hmmText": "HMMER3/f [3.3 | Nov 2019]\nNAME  SH3_1\n...\n//\n",
+        "targets": [
+          { "name": "SRC_SH3", "sequence": "TFVALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPSNYVAP" },
+          { "name": "polyA", "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
+        ],
+        "cutoff": "ga"
+      },
+      "output": {
+        "profiles": [
+          {
+            "name": "SH3_1",
+            "accession": "PF00018.35",
+            "description": "SH3 domain",
+            "length": 48,
+            "z": 2,
+            "domZ": 1,
+            "hits": [
+              {
+                "name": "SRC_SH3",
+                "eValue": 2.6207925526363968e-23,
+                "score": 68.68418668374781,
+                "bias": 0.025555923138181297,
+                "included": true,
+                "domains": [
+                  {
+                    "envelopeFrom": 3,
+                    "envelopeTo": 50,
+                    "alignmentFrom": 3,
+                    "alignmentTo": 50,
+                    "hmmFrom": 1,
+                    "hmmTo": 48,
+                    "score": 68.5407008761854,
+                    "bias": 0.025555923138181297,
+                    "conditionalEValue": 1.4528527606917095e-23,
+                    "independentEValue": 2.905705521383419e-23,
+                    "included": true,
+                    "statePath": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+                    "alignedTarget": "VALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPS"
+                  }
+                ],
+                "unreportedDomains": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "No hit",
+      "input": { "hmmText": "HMMER3/f [3.3 | Nov 2019]\nNAME  SH3_1\n...\n//\n", "targets": [{ "name": "polyA", "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }] },
+      "output": { "profiles": [{ "name": "SH3_1", "accession": "PF00018.35", "description": "SH3 domain", "length": 48, "z": 1, "domZ": 0, "hits": [] }] }
+    }
+  ]
+}

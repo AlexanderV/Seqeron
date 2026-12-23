@@ -840,7 +840,7 @@ public static partial class RestrictionAnalyzer
         // Biopython searches data + data[1:size] so a site may wrap past the origin; a start
         // index is therefore considered exactly once, for 0 <= i < n. A distal (Type IIS) cut
         // offset can be negative or exceed the length, so every cut is reduced with a
-        // non-negative modulo into [0, n) (review 2026-09 B08 F54).
+        // non-negative modulo into [0, n), in long: an offset of int.MaxValue overflows int (review 2026-09 B08 F54, A5R-7).
         string extended = WrapExtend(seq, n + len - 1);
         for (int i = 0; i < n; i++)
         {
@@ -853,7 +853,7 @@ public static partial class RestrictionAnalyzer
                     Position: i,
                     Enzyme: enzyme,
                     IsForwardStrand: true,
-                    CutPosition: Modulo((long)i + fwd, n),
+                    CutPosition: IntegerMath.NonNegativeRemainder((long)i + fwd, n),
                     RecognizedSequence: extended.Substring(i, len)) { IsSecondCut = second };
             }
         }
@@ -862,10 +862,10 @@ public static partial class RestrictionAnalyzer
         string revExtended = WrapExtend(revComp, n + len - 1);
         for (int i = 0; i < n; i++)
         {
-            if (!IupacPattern.MatchesAt(revExtended, i, pattern) || MethylationMask.IsBlocked(blocked, Modulo(n - i - len, n), len))
+            if (!IupacPattern.MatchesAt(revExtended, i, pattern) || MethylationMask.IsBlocked(blocked, IntegerMath.NonNegativeRemainder(n - i - len, n), len))
                 continue;
 
-            int forwardPos = ((n - i - len) % n + n) % n;
+            int forwardPos = IntegerMath.NonNegativeRemainder(n - i - len, n);
 
             foreach (var (fwd, _, second) in pairs)
             {
@@ -873,7 +873,7 @@ public static partial class RestrictionAnalyzer
                     Position: forwardPos,
                     Enzyme: enzyme,
                     IsForwardStrand: false,
-                    CutPosition: Modulo((long)forwardPos + len - fwd, n),
+                    CutPosition: IntegerMath.NonNegativeRemainder((long)forwardPos + len - fwd, n),
                     RecognizedSequence: revExtended.Substring(i, len)) { IsSecondCut = second };
             }
         }
@@ -910,13 +910,6 @@ public static partial class RestrictionAnalyzer
             }
         });
     }
-
-    /// <summary>
-    /// The non-negative remainder of <paramref name="value"/> modulo <paramref name="n"/>. The value is a <c>long</c>:
-    /// a caller-supplied cut offset of <c>int.MaxValue</c> added to a position overflows <c>int</c> and used to
-    /// land on the wrong base of a circular molecule (B08 round 5 A5R-7).
-    /// </summary>
-    private static int Modulo(long value, int n) => (int)(((value % n) + n) % n);
 
     /// <summary>
     /// True when both strand cuts of a site fall on a phosphodiester bond that exists in a linear
@@ -1328,7 +1321,7 @@ public static partial class RestrictionAnalyzer
 
         var (forward, reverse) = site.CutOffsets;
         long watson = (long)site.CutPosition + forward - reverse;
-        return topology == MoleculeTopology.Circular ? Modulo(watson, length) : (int)watson;
+        return topology == MoleculeTopology.Circular ? IntegerMath.NonNegativeRemainder(watson, length) : (int)watson;
     }
 
     /// <summary>
@@ -1363,7 +1356,7 @@ public static partial class RestrictionAnalyzer
         // On a circle two cuts are the same bond when they are congruent modulo the length: the offsets (1, 5) and (13, 17) cut a 12-mer at the
         // same two bonds, so their reverse reading is the same cleavage in both cases (B08 A8-8; the digest was right either way, because its
         // cut set absorbs a duplicate, but the map counted the congruent enzyme twice). On a linear molecule the cuts are absolute.
-        bool Same(long a, long b) => circularLength > 0 ? Modulo(a - b, circularLength) == 0 : a == b;
+        bool Same(long a, long b) => circularLength > 0 ? IntegerMath.NonNegativeRemainder(a - b, circularLength) == 0 : a == b;
 
         if (enzyme.SecondCut is not { } second)
             return Same(fwd, len - rev);
@@ -1460,7 +1453,7 @@ public static partial class RestrictionAnalyzer
         // On a circle the window may run past either edge; read it modulo the length.
         var builder = new System.Text.StringBuilder(length);
         for (int k = 0; k < length; k++)
-            builder.Append(seq[((lo + k) % n + n) % n]);
+            builder.Append(seq[IntegerMath.NonNegativeRemainder(lo + k, n)]);
 
         return (type, builder.ToString());
     }

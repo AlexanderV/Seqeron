@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.PatristicDistance",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1354",
-  "description": "Sum of branch lengths along the unique path between two taxa in a rooted tree; distance is null with status \"undefined\" when a taxon is missing, or \"overflow\" when the sum exceeds the double range (JSON has no NaN/Infinity).",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Sum of branch lengths along the unique path between two taxa in a rooted tree (via MRCA). distance is null with status 'undefined' when one or both taxa are missing, or 'overflow' when the sum exceeds the double range (JSON has no NaN/Infinity); otherwise status is 'ok'. Identical taxa returns 0. Fails when a queried name labels more than one leaf.",
   "inputSchema": {
     "type": "object",
     "properties": {

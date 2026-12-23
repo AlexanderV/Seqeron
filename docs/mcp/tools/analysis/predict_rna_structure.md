@@ -26,7 +26,7 @@ than the true MFE fold — use [rna_mfe_structure](rna_mfe_structure.md) for tha
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1729](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1729) (`PredictStructure`)
+- Source: [RnaSecondaryStructure.cs#L1900](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1900) (`PredictStructure`)
 
 ## Input Schema
 
@@ -51,10 +51,11 @@ than the true MFE fold — use [rna_mfe_structure](rna_mfe_structure.md) for tha
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Sequence cannot be null or empty |
-| 1001 | `minStemLength` is less than 1 |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | minStemLength ('{value}') must be a non-negative and non-zero value. | minStemLength < 1 |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

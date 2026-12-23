@@ -358,7 +358,7 @@ public record DmrDto(
     double PValue,
     int CpGCount,
     string Annotation,
-    double QValue = double.NaN);
+    double QValue);
 
 /// <summary>Histone modification interval (input to annotation).</summary>
 public record HistoneModificationInputDto(int Start, int End, string Mark, double Signal);
@@ -383,13 +383,19 @@ public record AccessibilityRegionDto(
     IReadOnlyList<string> NearbyGenes,
     int SummitPosition = 0);
 
-/// <summary>Allele-specific methylation gene input for imprinting prediction.</summary>
+/// <summary>Allele-specific methylation gene input for imprinting prediction.
+/// <c>ProbeCount</c> (informative probes in the region) is required only by the Court2014 criterion.</summary>
 public record ImprintedGeneInputDto(
     string GeneId,
     int Start,
     int End,
     double MaternalMethylation,
-    double PaternalMethylation);
+    double PaternalMethylation,
+    int? ProbeCount = null,
+    double? NormalMethylation = null);
+
+/// <summary>Genomic interval (gene/feature id, 0-based half-open [Start, End)) used to populate nearbyGenes of accessible regions.</summary>
+public record GeneIntervalInputDto(string Id, int Start, int End);
 
 /// <summary>Predicted imprinted gene output.</summary>
 public record ImprintedGeneDto(
@@ -847,7 +853,14 @@ public record BreakpointDto(
     int Position2,
     char Strand2,
     int SupportingReads,
-    double Quality);
+    double Quality)
+{
+    /// <summary>SV type implied by the breakend orientations; null for a one-sided junction.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>Mean inserted length of a split-read insertion call, otherwise null.</summary>
+    public int? InsertionLength { get; init; }
+}
 
 /// <summary>A copy-number segment.</summary>
 public record CopyNumberSegmentDto(
@@ -878,7 +891,20 @@ public record SplitReadDto(
     int PrimaryPosition,
     int SupplementaryPosition,
     int ClipLength,
-    string ClippedSequence);
+    string ClippedSequence)
+{
+    /// <summary>Clipped end of the alignment: "Left", "Right" or "Unknown" (default).</summary>
+    public string ClipSide { get; init; } = "Unknown";
+}
+
+/// <summary>SAM fields of one alignment record (primary, supplementary or secondary).</summary>
+public record SamAlignmentInputDto(
+    string ReadName,
+    int Flag,
+    string Chromosome,
+    int Position,
+    int MappingQuality,
+    string Cigar);
 
 /// <summary>SV annotation against gene/exon models.</summary>
 public record SvAnnotationDto(
@@ -949,6 +975,9 @@ public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 
 /// <summary>Result of cluster_split_reads.</summary>
 public record ClusterSplitReadsResult(IReadOnlyList<BreakpointDto> Breakpoints);
+
+/// <summary>Result of find_split_read_breakpoints.</summary>
+public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints);
 
 /// <summary>Result of segment_copy_number.</summary>
 public record SegmentCopyNumberResult(IReadOnlyList<CopyNumberSegmentDto> Segments);

@@ -8,7 +8,7 @@ namespace Seqeron.Genomics.IO;
 /// Parser for VCF (Variant Call Format) files.
 /// VCF is the standard format for storing genetic variation data.
 /// </summary>
-public static class VcfParser
+public static partial class VcfParser
 {
     #region Records
 
@@ -51,6 +51,19 @@ public static class VcfParser
     /// <summary>VCF FILTER field definition</summary>
     public readonly record struct VcfFilterField(string Id, string Description);
 
+    /// <summary>How a region selects records (<c>bcftools --regions-overlap</c> / <c>--targets-overlap</c> 0, 1, 2).</summary>
+    public enum VcfRegionOverlap
+    {
+        /// <summary>0 ("pos"): POS lies in the region (default of <c>bcftools view -t</c>).</summary>
+        Position = 0,
+
+        /// <summary>1 ("record"): POS..<see cref="GetRecordEnd"/> overlaps the region (default of <c>bcftools view -r</c>).</summary>
+        Record = 1,
+
+        /// <summary>2 ("variant"): as Record, after skipping the leading bases REF shares with every ALT.</summary>
+        Variant = 2
+    }
+
     /// <summary>Variant type classification</summary>
     public enum VariantType
     {
@@ -71,7 +84,8 @@ public static class VcfParser
     #region Parsing Methods
 
     /// <summary>
-    /// Parses VCF records from a file. Plain text and gzip/BGZF compressed (<c>.vcf.gz</c>) input are read.
+    /// Parses VCF records from a file. Plain text, gzip/BGZF compressed (<c>.vcf.gz</c>) and BCF2 input are read
+    /// (BCF as <see cref="BcfReader"/>; indexed region queries: <see cref="IndexedVcfReader"/>).
     /// </summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static IEnumerable<VcfRecord> ParseFile(string filePath)
@@ -88,18 +102,38 @@ public static class VcfParser
         return ParseWithHeader(ReadText(filePath));
     }
 
-    // htslib detects compression from the gzip magic bytes, not from the file name.
+    // htslib detects compression and format from the content, not from the file name.
     private static string ReadText(string filePath)
+    {
+        // BCF: its VCF text.
+        if (IsBcfContent(filePath))
+        {
+            using var bcf = BcfReader.Open(filePath);
+            var text = new StringBuilder(bcf.HeaderText);
+            foreach (var line in bcf.ReadVcfLines())
+                text.Append(line).Append('\n');
+            return text.ToString();
+        }
+
+        using var reader = new StreamReader(OpenDecompressed(filePath));
+        return reader.ReadToEnd();
+    }
+
+    private static bool IsBcfContent(string filePath)
+    {
+        using var stream = OpenDecompressed(filePath);
+        Span<byte> magic = stackalloc byte[3];
+        return stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) == magic.Length
+            && magic.SequenceEqual("BCF"u8);
+    }
+
+    private static Stream OpenDecompressed(string filePath)
     {
         Stream stream = File.OpenRead(filePath);
         int first = stream.ReadByte();
         int second = stream.ReadByte();
         stream.Position = 0;
-        if (first == 0x1f && second == 0x8b)
-            stream = new GZipStream(stream, CompressionMode.Decompress);
-
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        return first == 0x1f && second == 0x8b ? new GZipStream(stream, CompressionMode.Decompress) : stream;
     }
 
     /// <summary>
@@ -253,7 +287,7 @@ public static class VcfParser
         };
     }
 
-    private static Dictionary<string, string>? ParseMetadataLine(string content)
+    internal static Dictionary<string, string>? ParseMetadataLine(string content)
     {
         if (!content.StartsWith('<') || !content.EndsWith('>'))
             return null;
@@ -539,6 +573,7 @@ public static class VcfParser
 
     /// <summary>
     /// Filters variants whose POS lies in [start, end] (1-based, inclusive), like <c>bcftools view -t</c>.
+    /// Use the overload with <see cref="VcfRegionOverlap"/> to select records that overlap the region.
     /// </summary>
     public static IEnumerable<VcfRecord> FilterByRegion(
         IEnumerable<VcfRecord> records,
@@ -549,6 +584,110 @@ public static class VcfParser
         return records.Where(r =>
             r.Chrom.Equals(chrom, StringComparison.Ordinal) &&
             r.Pos >= start && r.Pos <= end);
+    }
+
+    /// <summary>
+    /// Filters variants by the region chrom:start-end (1-based, inclusive) as <c>bcftools view -r</c> with
+    /// <c>--regions-overlap</c> <paramref name="overlap"/> (htslib 1.24). With
+    /// <see cref="VcfRegionOverlap.Record"/> a deletion or SV that starts before <paramref name="start"/> but
+    /// reaches into the region is kept. An empty region (end &lt; start) selects nothing.
+    /// </summary>
+    public static IEnumerable<VcfRecord> FilterByRegion(
+        IEnumerable<VcfRecord> records,
+        string chrom,
+        int start,
+        int end,
+        VcfRegionOverlap overlap)
+    {
+        if (overlap == VcfRegionOverlap.Position)
+            return FilterByRegion(records, chrom, start, end);
+        if (overlap is not (VcfRegionOverlap.Record or VcfRegionOverlap.Variant))
+            throw new ArgumentOutOfRangeException(nameof(overlap), overlap, "Unknown region overlap mode.");
+
+        return records.Where(r =>
+        {
+            if (end < start || !r.Chrom.Equals(chrom, StringComparison.Ordinal))
+                return false;
+
+            long recordEnd = GetRecordEnd(r);
+            long first = r.Pos;
+            if (overlap == VcfRegionOverlap.Variant)
+                first += SharedPrefixLength(r, recordEnd - r.Pos + 1);
+            // For an insertion or a record without ALT, first can be recordEnd + 1; htslib applies the same test.
+            return recordEnd >= start && first <= end;
+        });
+    }
+
+    // htslib _set_variant_boundaries: the number of leading bases REF shares (case-sensitively) with every ALT,
+    // at most rlen; a record without ALT shares all of them.
+    private static long SharedPrefixLength(VcfRecord record, long recordLength)
+    {
+        long shared = recordLength;
+        foreach (var alt in record.Alt)
+        {
+            if (alt == "." && record.Alt.Length == 1)
+                break;
+
+            int j = 0;
+            while (j < record.Ref.Length && j < alt.Length && record.Ref[j] == alt[j])
+                j++;
+            shared = Math.Min(shared, j);
+        }
+
+        return shared;
+    }
+
+    /// <summary>
+    /// Gets the last reference position (1-based, inclusive) covered by the record, i.e. POS + rlen − 1 of htslib
+    /// 1.24: the largest of POS + len(REF) − 1, INFO <c>END</c>, POS + |<c>SVLEN</c>| of a symbolic
+    /// <c>DEL</c>, <c>DUP</c>, <c>CNV</c> or <c>INV</c> allele, and, for a reference block
+    /// (<c>&lt;*&gt;</c>, <c>&lt;NON_REF&gt;</c>), POS + FORMAT <c>LEN</c> − 1 over all samples.
+    /// <c>END</c> and <c>SVLEN</c> are reserved keys and read as integers whether or not a header declares them.
+    /// </summary>
+    public static long GetRecordEnd(VcfRecord record)
+    {
+        long pos = record.Pos;
+        long end = pos + record.Ref.Length - 1;
+
+        if (record.Info.TryGetValue("END", out var endText) && TryParseFirstInt(endText, out long infoEnd))
+            end = Math.Max(end, infoEnd);
+
+        record.Info.TryGetValue("SVLEN", out var svlenText);
+        var svlen = svlenText?.Split(',');
+        bool referenceBlock = false;
+        for (int i = 0; i < record.Alt.Length; i++)
+        {
+            var alt = record.Alt[i];
+            if (alt is "<*>" or "<NON_REF>")
+                referenceBlock = true;
+            else if (svlen != null && i < svlen.Length && SpansReference(alt) && TryParseFirstInt(svlen[i], out long length))
+                end = Math.Max(end, pos + Math.Abs(length));
+        }
+
+        if (referenceBlock && record.Samples != null)
+        {
+            foreach (var sample in record.Samples)
+            {
+                if (sample.TryGetValue("LEN", out var lenText) && TryParseFirstInt(lenText, out long length))
+                    end = Math.Max(end, pos + length - 1);
+            }
+        }
+
+        return end;
+    }
+
+    // htslib svlen_on_ref_for_vcf_alt: <DEL>, <DUP>, <CNV>, <INV> and their subtypes (<DUP:TANDEM>).
+    internal static bool SpansReference(string alt) =>
+        alt.Length >= 5 && alt[^1] == '>' && alt[4] is '>' or ':' &&
+        alt.AsSpan(0, 4) is "<DEL" or "<DUP" or "<CNV" or "<INV";
+
+    private static bool TryParseFirstInt(string text, out long value)
+    {
+        int comma = text.IndexOf(',');
+        bool parsed = int.TryParse(comma < 0 ? text : text[..comma], NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture, out int first);
+        value = first;
+        return parsed;
     }
 
     /// <summary>

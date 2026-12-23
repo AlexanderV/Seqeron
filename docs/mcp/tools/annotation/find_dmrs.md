@@ -8,26 +8,30 @@ Identify differentially methylated regions (DMRs) between two methylation sample
 |----------|-------|
 | **Server** | Annotation |
 | **Tool Name** | `find_dmrs` |
-| **Method ID** | `EpigeneticsAnalyzer.FindDMRs` |
+| **Method ID** | `EpigeneticsAnalyzer.FindDMRsWithReplicates` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
 ## Description
 
-Implements the methylKit DMR pipeline (Akalin et al. 2012) for one sample per group. CpG positions are assigned to
-fixed, non-overlapping windows of `windowSize` bp (grid `[k·windowSize, (k+1)·windowSize)`, default 1000). Per sample
+Implements the methylKit DMR pipeline (Akalin et al. 2012). CpG positions are assigned to
+fixed windows of `windowSize` bp (window `k` covers `[k·stepSize, k·stepSize + windowSize)`; `stepSize` defaults to
+`windowSize`, i.e. non-overlapping, default 1000). Per sample
 the methylated/unmethylated read counts of each window are pooled; a window needs at least `minCpGCount` covered
-cytosines in **each** sample and is tested only if it is covered in both. Each window gets a two-sided Fisher's-exact
-p-value on the pooled 2×2 table and a q-value over all tested windows (`qValueMethod`: `SLIM`, the methylKit default,
-or `BH`). A window is reported when `q < maxQValue` (default 0.01) and its pooled methylation difference
+cytosines in a sample to count for it and is tested only if every sample (or `minSamplesPerGroup` of each group)
+covers it. With one sample per group each window gets a two-sided Fisher's-exact p-value (or mid-p) on the pooled 2×2
+table. With replicates (`additionalControlSamples` / `additionalTreatmentSamples`) each window is tested by logistic
+regression of the per-sample counts on the group (plus `covariates`), optionally corrected for overdispersion (`MN`,
+`shrinkMN`), F or χ² likelihood-ratio test. The q-value is computed over all tested windows (`qValueMethod`: `SLIM`, the
+methylKit default, `BH`/`fdr`, `holm`, `hochberg`, `hommel`, `bonferroni`, `BY`, `none`, `qvalue`). A window is reported when `q < maxQValue` (default 0.01) and its pooled methylation difference
 (`C₂/(C₂+T₂) − C₁/(C₁+T₁)`, treatment − control, fraction) exceeds `minDifference` in absolute value (strict `>`,
-default 0.25). It is labelled **Hypermethylated** when the treatment is higher than the control (positive
+default 0.25; `direction` restricts to hyper or hypo). It is labelled **Hypermethylated** when the treatment is higher than the control (positive
 difference) or **Hypomethylated** when lower. SLIM q-values are meaningful for many windows only (with a handful of
 windows every q is ≈ 0); use `BH` for small inputs.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L963](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L963)
+- Source: [EpigeneticsAnalyzer.Dmr.cs#L282](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Dmr.cs#L282)
 
 ## Input Schema
 
@@ -39,7 +43,18 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | `minDifference` | number | No | Minimum absolute pooled methylation difference (0..1), strict (default 0.25) |
 | `minCpGCount` | integer | No | Minimum covered CpGs per sample and window (default 3) |
 | `maxQValue` | number | No | q-value cutoff in (0,1], strict (default 0.01) |
-| `qValueMethod` | string | No | `SLIM` (default) or `BH` |
+| `qValueMethod` | string | No | `SLIM` (default), `BH`, `fdr`, `holm`, `hochberg`, `hommel`, `bonferroni`, `BY`, `none`, `qvalue` |
+| `stepSize` | integer | No | Distance between window starts (default `windowSize`) |
+| `destrand` | boolean | No | Pool both strands of each CpG (default false) |
+| `direction` | string | No | `all` (default), `hyper`, `hypo` |
+| `additionalControlSamples` | array of arrays | No | Further control replicates |
+| `additionalTreatmentSamples` | array of arrays | No | Further treatment replicates |
+| `pairTest` | string | No | One sample per group: `fisher` (default), `midp` |
+| `overdispersion` | string | No | Replicates: `none` (default), `MN`, `shrinkMN` |
+| `test` | string | No | Replicates: `F` (default), `Chisq` |
+| `effect` | string | No | Replicates: `wmean` (default), `mean`, `predicted` |
+| `minSamplesPerGroup` | integer | No | Replicates: `min.per.group` (default all samples) |
+| `covariates` | array of arrays | No | Replicates: numeric covariates, one row per sample, controls first |
 
 ## Output Schema
 
@@ -48,7 +63,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | `regions[].start` | integer | First covered CpG of the window |
 | `regions[].end` | integer | Last covered CpG of the window |
 | `regions[].meanDifference` | number | Pooled methylation difference C₂/(C₂+T₂) − C₁/(C₁+T₁) (coverage-weighted) |
-| `regions[].pValue` | number | Two-sided Fisher's exact test on pooled counts |
+| `regions[].pValue` | number | Fisher exact / mid-p (one sample per group) or logistic-regression test (replicates) |
 | `regions[].qValue` | number | Adjusted p-value over all tested windows |
 | `regions[].cpGCount` | integer | Number of distinct covered CpG sites in the window |
 | `regions[].annotation` | string | `Hypermethylated` or `Hypomethylated` |
@@ -60,7 +75,8 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | 1001 | sample1 cannot be null |
 | 1001 | sample2 cannot be null |
 | 1001 | Both samples cannot be empty |
-| 1001 | qValueMethod must be 'SLIM' or 'BH' |
+| 1001 | `<parameter>` must be one of … (unknown choice) |
+| 1001 | Too many covariates/too few replicates; malformed covariate table |
 | 1001 | windowSize / minCpGCount < 1, minDifference outside [0,1], maxQValue outside (0,1], site level outside [0,1] or negative coverage |
 
 ## Examples
@@ -85,7 +101,7 @@ Identical samples produce no DMRs:
 
 ## Performance
 
-- **Time Complexity:** O(n + w·k) for n sites, w tested windows, k pooled reads per window (O(1) ln k! per table); SLIM adds O(w log w)
+- **Time Complexity:** O(n + w·k) for n sites, w tested windows, k pooled reads per window (O(1) ln k! per table); SLIM adds O(w log w); replicates add O(w·s·c²·i) for s samples, c columns, i ≤ 25 IRLS iterations
 - **Space Complexity:** O(n + w·k)
 
 ## See Also

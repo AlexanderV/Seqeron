@@ -5,9 +5,9 @@ tags: [rna, algorithm]
 sources:
   - docs/algorithms/RnaStructure/RNA_Secondary_Structure.md
   - docs/Evidence/RNA-STRUCT-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -139,24 +139,26 @@ Mathews 2004 and ViennaRNA 2.7.2 are mutually consistent; the Evidence records w
 The canonical algorithm spec is `docs/algorithms/RnaStructure/RNA_Secondary_Structure.md`; the code lives in
 `RnaSecondaryStructure` in `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs` (status **Production**):
 
-- **`CalculateMfeStructure(string rnaSequence, int minLoopSize = 3)` → `MfeStructure`** — the **MFE-optimal** fold: fills V/W/WM via the
+- **`CalculateMfeStructure(string rnaSequence, int minLoopSize = 3, double temperature = 310.15)` → `MfeStructure`** — the **MFE-optimal** fold: fills V/W/WM via the
   shared `FillDp` (identical to [[rna-minimum-free-energy-folding|`CalculateMinimumFreeEnergy`]], into non-pooled arrays that survive the
   fill) then runs the Zuker–Stiegler traceback. Returns sequence, dot-bracket, base pairs and energy `W(0,n−1)`.
-- **`PredictStructureMfe(string, int minLoopSize = 3)` → `SecondaryStructure`** — the same fold in the `SecondaryStructure` record shape;
+- **`PredictStructureMfe(string, int minLoopSize = 3, double temperature = 310.15)` → `SecondaryStructure`** — the same fold in the `SecondaryStructure` record shape;
   its `Pseudoknots` field is empty (INV-06).
-- **`PredictStructure(string, int minLoopSize = 3, int minStemLength = 3, int maxLoopSize = 10)` → `SecondaryStructure`** — the
+- **`PredictStructure(string, int minStemLength = 3, int minLoopSize = 3, int maxLoopSize = 10, double temperature = 310.15)` → `SecondaryStructure`** — the
   **stem-loop-candidate** predictor: `FindStemLoops` candidates, each scored in context, combined by the exact exterior recursion; the
   former greedy energy-sorted overlap-marking pass (which could select destabilising stem-loops) is **gone**. Chosen spans are disjoint, so
   `Pseudoknots` is always empty; the reported `MinimumFreeEnergy` is `CalculateFreeEnergy` of the returned structure (≤ 0, ≥ the global
   MFE; the search space has no multiloops / bulges / interior loops). A candidate with ΔG ≥ 0 in context is never selected.
-- **`FindStemLoops(string, int, int, int, bool allowWobble)`** — candidate generator (`allowWobble` defaults `true`, ASM-02).
+  `minStemLength < 1` → `ArgumentOutOfRangeException`.
+- **`FindStemLoops(string, int minStemLength, int minLoopSize, int maxLoopSize, bool allowWobble, int maxInternalLoopSize, double temperature)`** — candidate generator (`allowWobble` defaults `true`, ASM-02).
 
 **`SecondaryStructure` record contract** — `Sequence` (uppercased, INV-01), `DotBracket` (`(`/`)`/`.` only, length = `Sequence.Length`,
 INV-02), `BasePairs` ordered by ascending 5′ position (INV-04), `StemLoops`, `Pseudoknots`, `MinimumFreeEnergy`. **INV-05**
 `CalculateMfeStructure(s).FreeEnergy == CalculateMinimumFreeEnergy(s)`; **INV-06** the traceback structure is pseudoknot-free.
 
 **Complexity** — `PredictStructure` is `O(C + h·n)` (each of `h` candidates scored in context in O(n)), `O(n + h + b)` space; the MFE
-traceback is the `O(n³)` fill plus an `O(n²)`-order traceback in `O(n²)` space (baseline in `RnaSecondaryStructure_MFE_Benchmark`).
+traceback is the `O(n³)` fill plus an `O(n²)`-order traceback in `O(n²)` space (baseline in `RnaSecondaryStructure_MFE_Benchmark`). The square
+tables cap the input at 46340 nt (`ArgumentException`).
 
 **Not implemented** (accepted scope): pseudoknotted optima in these paths (→ [[rna-pseudoknot-prediction]]); comparative / consensus
 prediction; modified bases.

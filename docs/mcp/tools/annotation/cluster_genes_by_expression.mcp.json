@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.ClusterGenesByExpression",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1175",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1284",
   "description": "Average-linkage hierarchical clustering of genes with the distance 1 - Pearson correlation of their expression profiles, cut into flat clusters; the representative of a cluster is its gene with the highest mean correlation.",
   "inputSchema": {
     "type": "object",
