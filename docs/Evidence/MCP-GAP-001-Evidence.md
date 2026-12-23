@@ -266,7 +266,7 @@ The roadmap's three "found by name search only" candidates were each checked aga
 | # | Marker | Item | Backing C# member(s) | Verdict | Tool(s) / member a tool must delegate to |
 |---|---|---|---|---|---|
 | 1 | ✅ | FASTQ parser, quality statistics (Q20/Q30) | `FastqParser.ParseFastq/CalculateStatistics`, `QualityScoreAnalyzer.*` | EXPOSED | `fastq_parse`, `fastq_statistics` (result record carries `Q20Percentage`, `Q30Percentage`), `fastq_position_quality`, `fastq_detect_encoding`, `fastq_encode_quality`, `fastq_combine_overlap`, `fastq_filter`, `fastq_phred_to_error`, `fastq_error_to_phred` — Parsers |
-| 2 | ✅ | Quality trimming | `QualityScoreAnalyzer.QualityTrim/SlidingWindowTrim`, `FastqParser.TrimByQuality` | EXPOSED | `fastq_trim_quality` (Trimmomatic LEADING+TRAILING) — Parsers; `trim_reads` (cutadapt/BWA running sum, auto-detects the offset with `QualityScoreAnalyzer.DetectEncoding`) — Alignment |
+| 2 | ✅ | Quality trimming | `QualityScoreAnalyzer.QualityTrim/SlidingWindowTrim`, `FastqParser.TrimByQuality` | EXPOSED | `fastq_trim_quality` (Trimmomatic LEADING+TRAILING) — Parsers; `quality_trim_reads` (cutadapt/BWA running sum, auto-detects the offset with `QualityScoreAnalyzer.DetectEncoding`) — Alignment |
 | 4 | 🟡 | SAM (simplified parser, alignment records only) | `SequenceIO.ParseSam/ReadSam/FormatSamLine/WriteSam/ToSam` + the 12 FLAG predicates | EXPOSED | `sam_parse`, `sam_write` — Parsers. (BAM/CRAM/BGZF is gap 5, ❌, owned by IO-BAM-001/B27; `bgzf_compress` and `tabix_index`/`tabix_query` already exist.) |
 | 6 | ✅ | VCF read and write | `VcfParser.*`, `VariantCaller.ToVcfLines` | EXPOSED | `vcf_parse`, `vcf_write`, `vcf_validate`, `vcf_statistics`, `vcf_filter`, `vcf_query_region`, `vcf_classify`, `vcf_is_snp/_is_indel/_is_het/…` — Parsers; `variants_to_vcf` (delegates to `VariantCaller.ToVcfLines`), `format_vcf_info`, `parse_vcf_variant` — Annotation |
 | 7 | ✅ | FASTA, GFF/GTF, GenBank, BED | `FastaParser`, `GffParser`, `GenBankParser`, `BedParser`, `EmblParser` | EXPOSED | `fasta_parse/_write/_format`, `gff_parse/_filter/_convert/_document/_statistics`, `genbank_parse/_features/_statistics/_extract_sequence/_parse_location`, `bed_parse/_filter/_merge/_intersect`, `embl_parse/_features/_statistics` — Parsers; `parse_gff3`, `to_gff3` — Annotation |
@@ -580,4 +580,8 @@ Hand check of the formula: round(2·2^(−1)) = round(1.0) = 1; round(2·2^0.585
 
 ## Change History
 
+- **2026-12-23** (U4): gap item 2's quality-trim tool corrected from `trim_reads` to `quality_trim_reads`
+  (`Seqeron.Mcp.Alignment`, `AlignmentTools.cs:2573`, `Title = "Reads — Quality Trim (BWA/cutadapt running
+  sum)"`). The U1 row carried a name no `[McpServerTool(Name=…)]` declares; the declaration is the
+  primary evidence (S4) and decides. Found by M1, which is exactly the staleness check L-1 proposes.
 - **2026-12-23**: Initial documentation (B34, U1/U2): 38 items audited (32 EXPOSED, 5 NEEDS-TOOL, 1 NOT-EXPOSABLE); the three roadmap candidates re-verified (RNA partition function and SAM parser refuted, `ReportGenerator` confirmed); 13 tools proposed over 8 delegate members plus the report builder and the limitation catalogue.
