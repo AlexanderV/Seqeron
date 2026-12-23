@@ -425,8 +425,19 @@ public static partial class MetagenomicsAnalyzer
             }
         }
 
+        var (assigned, rtlScore, cladeKmers) = ResolveCall(hitCounts, totalKmers, confidenceThreshold, taxonomy);
+        return BuildResult(id, assigned, rtlScore, cladeKmers, totalKmers, taxonomy);
+    }
+
+    /// <summary>
+    /// The call for one fragment from its per-taxon hit counts: RTL-path maximum, then the confidence re-walk
+    /// (kraken2 <c>ResolveTree</c>). An unclassified fragment is returned as (root, 0, 0).
+    /// </summary>
+    private static (int Taxon, int RtlScore, int CladeKmers) ResolveCall(
+        IReadOnlyDictionary<int, int> hitCounts, int totalKmers, double confidenceThreshold, TaxonomyTree taxonomy)
+    {
         if (hitCounts.Count == 0)
-            return BuildResult(id, taxonomy.Root, 0, 0, totalKmers, taxonomy);
+            return (taxonomy.Root, 0, 0);
 
         var (assigned, bestScore) = ResolveRtlPaths(hitCounts, taxonomy);
 
@@ -436,17 +447,17 @@ public static partial class MetagenomicsAnalyzer
 
         int cladeKmers = CladeKmers(assigned);
 
-        // Confidence re-walk (kraken2 ResolveTree): climb until the clade holds the required support.
+        // Confidence re-walk: climb until the clade holds the required support.
         double requiredKmers = Math.Ceiling(confidenceThreshold * totalKmers);
         while (cladeKmers < requiredKmers)
         {
             if (assigned == taxonomy.Root)
-                return BuildResult(id, taxonomy.Root, 0, 0, totalKmers, taxonomy); // unclassified
+                return (taxonomy.Root, 0, 0); // unclassified
             assigned = taxonomy.GetParent(assigned);
             cladeKmers = CladeKmers(assigned);
         }
 
-        return BuildResult(id, assigned, bestScore, cladeKmers, totalKmers, taxonomy);
+        return (assigned, bestScore, cladeKmers);
     }
 
     /// <summary>

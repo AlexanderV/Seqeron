@@ -154,6 +154,32 @@ folds the pairwise LCA. The database is a `Dictionary<string,int>`.
 - `MetagenomicsAnalyzer.BuildKmerDatabase(IEnumerable<(int,string)>, TaxonomyTree, int)`: LCA k-mer database.
 - `MetagenomicsAnalyzer.ClassifyReads(IEnumerable<(string,string)>, IReadOnlyDictionary<string,int>, TaxonomyTree, int[, double])`: RTL classification, optionally with the confidence threshold.
 - `MetagenomicsAnalyzer.ClassifyReadPairs(...)`: paired-end fragments.
+- Kraken 2 minimizer mode (`MetagenomicsAnalyzer.Minimizers.cs`): `BuildKmerDatabase(refs, taxonomy, KrakenMinimizerOptions)`,
+  `ClassifyReads` / `ClassifyReadPairs(..., KrakenMinimizerDatabase, taxonomy, confidence, minimumHitGroups)`,
+  `EnumerateKrakenMinimizers`.
+
+### 5.1a Kraken 2 minimizer / spaced-seed mode
+
+Port of kraken2 2.1.3 `mmscanner.cc`, `build_db.cc`, `classify.cc` (Wood, Lu & Langmead 2019, Genome Biology 20:257).
+Defaults are those of `kraken2-build` / `kraken2` for nucleotide databases: `k = 35`, `l = 31`, 7 minimizer spaces
+(seed template `1×17 + 01×7`), toggle mask `0xe37e28c4271b5a2d`, `--minimum-hit-groups 2`.
+
+1. Each l-mer is made canonical (2-bit code), ANDed with the seed mask and XORed with the toggle mask; the minimizer
+   of a k-mer is the smallest value among its `k − l + 1` l-mers.
+2. Database: every unambiguous minimizer of a reference maps to the LCA of the taxa producing it.
+3. Classification: each k-mer of a read is looked up through its minimizer; `Q` counts all k-mers including
+   ambiguous ones; a hit group is counted when a new (different from the previous) minimizer is found; the call is
+   `ResolveTree` (RTL maximum, LCA on ties, confidence re-walk), voided below `minimumHitGroups`.
+
+The scanner keeps kraken2's behaviour after an ambiguous symbol (the k-mer one position before the first clean one is
+already queried). Cross-check `tools/review/oracles/B17/kraken_minimizer_oracle.py`: 20 000 sequences (630 794
+k-mers) identical to `mmscanner.cc`; 700 databases identical per taxon to `kraken2-inspect`; 42 000 reads / pairs
+identical in call, C and Q to `kraken2`.
+
+Differences of scope: minimizers are stored exactly (no compact-hash collisions); library masking (`k2mask` /
+`dustmasker`) is a preprocessing step left to the caller; `build_db` splits references longer than one block
+(`--block-size`) into thread-dependent sub-blocks, this method does not; `--quick` and translated search are not
+provided.
 
 ### 5.2 Conformance to Theory / Spec
 
@@ -164,8 +190,8 @@ exclusion from `Q`.
 
 The `Kingdom` field holds the D-level taxon (NCBI rank `superkingdom` or `domain`, as kraken2 `src/reports.cc`); a `kingdom` node is used only when there is no D-level node.
 
-**Not implemented:** the minimizer / spaced-seed and compact-hash index of Kraken 2 (this is the
-exact-k-mer Kraken 1 model); Kraken 2's `--minimum-hit-groups` (defined on minimizers).
+The default overloads are the exact-k-mer Kraken 1 model; Kraken 2's minimizer index and `--minimum-hit-groups`
+are the opt-in mode of §5.1a.
 
 The confidence re-walk equals kraken2 v2.1.3 `ResolveTree` on 3000 random cases (0 mismatches; `kraken-filter` differs
 once, at its `1e-5` boundary epsilon): `tools/review/oracles/B17/confidence_oracle.py`.
@@ -186,7 +212,7 @@ once, at its `1e-5` boundary epsilon): `tools/review/oracles/B17/confidence_orac
 
 ### 6.2 Limitations
 
-This is the exact-k-mer Kraken 1 model; it does not use minimizers/spaced seeds and depends on the
+The default mode is the exact-k-mer Kraken 1 model (minimizers / spaced seeds: §5.1a). Results depend on the
 caller-supplied reference database and taxonomy. Choice of `k` trades specificity against
 sensitivity.
 

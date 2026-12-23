@@ -23,6 +23,10 @@ value is collapsed to the **lowest common ancestor** of those taxa in the taxono
 Ambiguous (non-ACGT) windows are skipped and input is upper-cased. A reference whose taxon id
 is not present in the taxonomy tree raises an error.
 
+With `minimizerLength` the tool builds a Kraken 2 database (kraken2 2.1.3 `build_db`): every unambiguous
+minimizer of a reference is mapped to the LCA of its taxa. Low-complexity masking (`kraken2-build` runs
+`k2mask`/`dustmasker` over the library) is not applied; pass masked references (non-ACGT) to reproduce it.
+
 ## Core Documentation Reference
 
 - Source: [MetagenomicsAnalyzer.cs#L363](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L363)
@@ -33,7 +37,10 @@ is not present in the taxonomy tree raises an error.
 |-----------|------|----------|-------------|
 | `referenceGenomes` | ReferenceGenomeInput[] | Yes | `{ taxonId, sequence }` references. |
 | `taxonomy` | TaxonNodeInput[] | Yes | `{ id, name, rank, parentId }` nodes; root is self-parented. |
-| `k` | integer | No | k-mer length (default 31). |
+| `k` | integer | No | k-mer length (default 31; 35 in minimizer mode). |
+| `minimizerLength` | integer | No | Kraken 2 minimizer mode (kraken2 default 31); entries are minimizers written as l-mers (masked seed positions read `A`). |
+| `minimizerSpaces` | integer | No | Minimizer mode: masked spaced-seed positions (default 7, at most `minimizerLength`/4). |
+| `spacedSeedTemplate` | string | No | Minimizer mode: explicit 1/0 seed template, overrides `minimizerSpaces`. |
 
 ## Output Schema
 

@@ -21,6 +21,10 @@ the LCA of the tied leaves. Reads with no hits are assigned the root (unclassifi
 Confidence reuses Kraken 2's C/Q score = clade k-mers / non-ambiguous k-mers queried
 (Wood & Salzberg 2014).
 
+With `minimizerLength` the tool works as kraken2 2.1.3: every k-mer is looked up through its minimizer
+(smallest toggled, seed-masked canonical l-mer), `totalKmers` counts every k-mer of the read including ambiguous
+ones, and calls supported by fewer than `minimumHitGroups` hit groups are left unclassified.
+
 ## Core Documentation Reference
 
 - Source: [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L191)
@@ -32,7 +36,11 @@ Confidence reuses Kraken 2's C/Q score = clade k-mers / non-ambiguous k-mers que
 | `reads` | ReadInput[] | Yes | `{ id, sequence, mate2? }` reads. |
 | `kmerDatabase` | KmerDatabaseEntry[] | Yes | Canonical `{ kmer, taxonId }` entries (e.g. from `build_kmer_database`). |
 | `taxonomy` | TaxonNodeInput[] | Yes | `{ id, name, rank, parentId }` nodes. |
-| `k` | integer | No | k-mer length (default 31). |
+| `k` | integer | No | k-mer length (default 31; 35 in minimizer mode). |
+| `minimizerLength` | integer | No | Kraken 2 minimizer mode (kraken2 default 31): the database holds minimizers (from `build_kmer_database` with the same `k` / `minimizerLength` / seed). |
+| `minimizerSpaces` | integer | No | Minimizer mode: masked spaced-seed positions (default 7, at most `minimizerLength`/4). |
+| `spacedSeedTemplate` | string | No | Minimizer mode: explicit 1/0 seed template, overrides `minimizerSpaces`. |
+| `minimumHitGroups` | integer | No | Minimizer mode: kraken2 `--minimum-hit-groups` (default 2). |
 | `confidenceThreshold` | number | No | Kraken `--confidence` in [0, 1]: the label moves up until its clade holds `ceil(T * Q)` k-mers, else unclassified (default 0). |
 | `paired` | boolean | No | Every read carries `mate2`; both mates are one fragment, no k-mer spans the junction (default false). |
 

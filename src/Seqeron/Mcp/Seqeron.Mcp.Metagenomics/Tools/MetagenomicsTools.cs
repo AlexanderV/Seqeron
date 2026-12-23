@@ -29,25 +29,70 @@ public partial class MetagenomicsTools
         [Description("Reads to classify (id + nucleotide sequence).")] IReadOnlyList<ReadInput> reads,
         [Description("Flattened canonical-k-mer→taxon-id database. Keys must be canonical k-mers (lex-min of forward / reverse complement); values are taxon ids in the taxonomy tree.")] IReadOnlyList<KmerDatabaseEntry> kmerDatabase,
         [Description("Taxonomy tree nodes (id, name, rank, parent id); the root is self-parented.")] IReadOnlyList<TaxonNodeInput> taxonomy,
-        [Description("k-mer length (default 31, per Kraken).")] int k = 31,
+        [Description("k-mer length (default 31 per Kraken; 35 per Kraken 2 when minimizerLength is given).")] int? k = null,
         [Description("Confidence threshold in [0, 1] (Kraken 2 --confidence): the label moves up the tree until its clade holds ceil(threshold * non-ambiguous k-mers), else the read is unclassified. Default 0.")]
         double confidenceThreshold = 0,
         [Description("Paired-end reads: true when every read carries its second mate in mate2; both mates are classified as one fragment (no k-mer spans the junction). Default false.")]
-        bool paired = false)
+        bool paired = false,
+        [Description("Kraken 2 minimizer mode: minimizer length l (kraken2 default 31). The database entries are then minimizers, as built by build_kmer_database with the same k, minimizerLength and seed. Omit for exact canonical k-mers.")]
+        int? minimizerLength = null,
+        [Description("Minimizer mode: masked positions of the spaced seed (kraken2 --minimizer-spaces, default 7, at most minimizerLength/4).")]
+        int minimizerSpaces = 7,
+        [Description("Minimizer mode: explicit seed template of minimizerLength characters 1 (compared) / 0 (ignored); overrides minimizerSpaces.")]
+        string? spacedSeedTemplate = null,
+        [Description("Minimizer mode: kraken2 --minimum-hit-groups (default 2).")]
+        int minimumHitGroups = 2)
     {
+        if (minimizerLength is int l)
+            return new ClassifyReadsResult(ClassifyWithMinimizers(reads, kmerDatabase, ToTaxonomyTree(taxonomy),
+                MinimizerOptions(k, l, minimizerSpaces, spacedSeedTemplate), confidenceThreshold, paired, minimumHitGroups));
+
         var dict = new Dictionary<string, int>(kmerDatabase.Count);
         foreach (var entry in kmerDatabase)
             dict[entry.Kmer] = entry.TaxonId;
 
         var tree = ToTaxonomyTree(taxonomy);
-        if (reads.Any(r => (r.Mate2 is null) == paired))
-            throw new ArgumentException("Every read must carry mate2 when paired is true, and none when it is false.", nameof(reads));
+        CheckMates(reads, paired);
         var classifications = (paired
             ? MetagenomicsAnalyzer.ClassifyReadPairs(
-                reads.Select(r => (r.Id, r.Sequence, r.Mate2!)), dict, tree, k, confidenceThreshold)
+                reads.Select(r => (r.Id, r.Sequence, r.Mate2!)), dict, tree, k ?? 31, confidenceThreshold)
             : MetagenomicsAnalyzer.ClassifyReads(
-                reads.Select(r => (r.Id, r.Sequence)), dict, tree, k, confidenceThreshold)).ToList();
+                reads.Select(r => (r.Id, r.Sequence)), dict, tree, k ?? 31, confidenceThreshold)).ToList();
         return new ClassifyReadsResult(classifications);
+    }
+
+    private static void CheckMates(IReadOnlyList<ReadInput> reads, bool paired)
+    {
+        if (reads.Any(r => (r.Mate2 is null) == paired))
+            throw new ArgumentException("Every read must carry mate2 when paired is true, and none when it is false.", nameof(reads));
+    }
+
+    private static MetagenomicsAnalyzer.KrakenMinimizerOptions MinimizerOptions(
+        int? k, int minimizerLength, int minimizerSpaces, string? spacedSeedTemplate) => new()
+        {
+            K = k ?? 35,
+            L = minimizerLength,
+            MinimizerSpaces = minimizerSpaces,
+            SpacedSeedTemplate = spacedSeedTemplate,
+        };
+
+    private static List<MetagenomicsAnalyzer.TaxonomicClassification> ClassifyWithMinimizers(
+        IReadOnlyList<ReadInput> reads,
+        IReadOnlyList<KmerDatabaseEntry> entries,
+        TaxonomyTree taxonomy,
+        MetagenomicsAnalyzer.KrakenMinimizerOptions options,
+        double confidenceThreshold,
+        bool paired,
+        int minimumHitGroups)
+    {
+        CheckMates(reads, paired);
+        var database = new MetagenomicsAnalyzer.KrakenMinimizerDatabase(options, entries.ToDictionary(
+            e => MetagenomicsAnalyzer.KrakenMinimizerDatabase.EncodeLmer(e.Kmer), e => e.TaxonId));
+        return (paired
+            ? MetagenomicsAnalyzer.ClassifyReadPairs(reads.Select(r => (r.Id, r.Sequence, r.Mate2!)),
+                database, taxonomy, confidenceThreshold, minimumHitGroups)
+            : MetagenomicsAnalyzer.ClassifyReads(reads.Select(r => (r.Id, r.Sequence)),
+                database, taxonomy, confidenceThreshold, minimumHitGroups)).ToList();
     }
 
     /// <summary>
@@ -59,11 +104,26 @@ public partial class MetagenomicsTools
     public static BuildKmerDatabaseResult BuildKmerDatabase(
         [Description("Reference sequences (taxon id + nucleotide sequence).")] IReadOnlyList<ReferenceGenomeInput> referenceGenomes,
         [Description("Taxonomy tree nodes (id, name, rank, parent id); the root is self-parented.")] IReadOnlyList<TaxonNodeInput> taxonomy,
-        [Description("k-mer length (default 31).")] int k = 31)
+        [Description("k-mer length (default 31; 35 when minimizerLength is given).")] int? k = null,
+        [Description("Kraken 2 minimizer mode: minimizer length l (kraken2 default 31). Entries are then minimizers written as l-mers (masked seed positions read as A). Omit for exact canonical k-mers.")]
+        int? minimizerLength = null,
+        [Description("Minimizer mode: masked positions of the spaced seed (kraken2 --minimizer-spaces, default 7, at most minimizerLength/4).")]
+        int minimizerSpaces = 7,
+        [Description("Minimizer mode: explicit seed template of minimizerLength characters 1 (compared) / 0 (ignored); overrides minimizerSpaces.")]
+        string? spacedSeedTemplate = null)
     {
         var tree = ToTaxonomyTree(taxonomy);
         var inputs = referenceGenomes.Select(g => (g.TaxonId, g.Sequence));
-        var dict = MetagenomicsAnalyzer.BuildKmerDatabase(inputs, tree, k);
+        if (minimizerLength is int l)
+        {
+            var minimizers = MetagenomicsAnalyzer.BuildKmerDatabase(
+                inputs, tree, MinimizerOptions(k, l, minimizerSpaces, spacedSeedTemplate));
+            var minimizerEntries = minimizers.Minimizers.Select(kv => new KmerDatabaseEntry(
+                MetagenomicsAnalyzer.KrakenMinimizerDatabase.DecodeLmer(kv.Key, l), kv.Value)).ToList();
+            return new BuildKmerDatabaseResult(minimizerEntries, minimizerEntries.Count);
+        }
+
+        var dict = MetagenomicsAnalyzer.BuildKmerDatabase(inputs, tree, k ?? 31);
         var entries = dict.Select(kv => new KmerDatabaseEntry(kv.Key, kv.Value)).ToList();
         return new BuildKmerDatabaseResult(entries, entries.Count);
     }
