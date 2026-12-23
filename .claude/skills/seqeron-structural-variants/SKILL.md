@@ -61,6 +61,7 @@ Three boundaries to draw:
 | Cluster discordant pairs → SV candidates | `cluster_discordant_pairs` / `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
 | Find split reads (soft-clip CIGAR) | `find_split_reads` / `StructuralVariantAnalyzer.FindSplitReads` |
 | Cluster split reads → breakpoints | `cluster_split_reads` / `StructuralVariantAnalyzer.ClusterSplitReads` |
+| Two-sided typed split-read breakpoints (DELLY) | `find_split_read_breakpoints` / `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | Assemble breakpoint-junction sequence | `assemble_breakpoint_sequence` / `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | Microhomology at a junction | `find_microhomology` / `StructuralVariantAnalyzer.FindMicrohomology` |
 | Segment copy-number probes → log-ratio plateaus | `segment_copy_number` / `StructuralVariantAnalyzer.SegmentCopyNumber` |
@@ -80,7 +81,7 @@ Three boundaries to draw:
 ### (b) Split-read breakpoints → junction sequence + microhomology
 1. **[MCP]** `find_split_reads`(alignments, minClipLength=20) → split `reads[]`.
 2. **[MCP]** `cluster_split_reads`(splitReads, clusterDistance=10, minSupport=2) → `breakpoints[]` (single-base resolution).
-3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence` (longest-clip heuristic).
+3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence` (OLC of the clipped sequences).
 4. **[MCP]** `find_microhomology`(leftFlank, rightFlank, maxLength=20) → shared microhomology (MMBIR/MMEJ signature).
 - **[C# API]** `.FindSplitReads` → `.ClusterSplitReads` → `.AssembleBreakpointSequence` → `.FindMicrohomology`.
 
@@ -92,8 +93,8 @@ Three boundaries to draw:
 
 ### (d) Post-processing: filter → merge → genotype → annotate
 1. **[MCP]** `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
-2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged` (adjacent, same-chr, same-type only).
-3. **[MCP]** `genotype_sv`(sv, refReads, altReads, totalReads) → `genotype` + `quality` (altFraction thresholds; ./. if totalReads=0).
+2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged` (same type/chromosomes, reciprocal overlap; translocations by breakend distance).
+3. **[MCP]** `genotype_sv`(sv, refReads, altReads, totalReads) → `genotype` + `quality` (SVTyper Bayesian GT/GQ, GQ ≤ 200; ./. if no reads).
 4. **[MCP]** `annotate_svs`(variants, genes) → per-SV `affectedGenes`, `affectedExons`, `functionalImpact`, `isPathogenic`.
 - **[C# API]** `.FilterSVs` → `.MergeOverlappingSVs` → `.GenotypeSV` → `.AnnotateSVs`.
 
@@ -105,7 +106,7 @@ appear there) — so nothing throws a `SeqeronLimitationException` and there is 
 rule to fabricate**. Report the **model floors** instead: all three algorithms are
 Implementation-Status **Simplified** — signature-then-cluster heuristics, not exhaustive assembly
 or probabilistic segmentation; `segment_copy_number` is CBS-*like*, not statistical change-point;
-`assemble_breakpoint_sequence` is a longest-clip heuristic (no true overlap-layout); no purity/GC
+split-read calls are not re-aligned against the reference; no purity/GC
 model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
 
@@ -118,14 +119,14 @@ reads, then filter and genotype it.
 2. `cluster_discordant_pairs`(pairs, minSupport=3) → one Deletion SV with support + span. (`.ClusterDiscordantPairs`)
 3. `find_split_reads`(alignments) → soft-clip split reads at the same locus; `cluster_split_reads` → single-base breakpoint that should sit inside the step-2 SV span (independent evidence). (`.FindSplitReads` → `.ClusterSplitReads`)
 4. `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50) → the SV passes. (`.FilterSVs`)
-5. `genotype_sv`(sv, refReads=10, altReads=10, totalReads=20) → `0/1`, quality 40. (`.GenotypeSV`)
+5. `genotype_sv`(sv, refReads=10, altReads=10, totalReads=20) → `0/1`, quality 44. (`.GenotypeSV`)
 ```
 Provenance
 1) find_discordant_pairs(readPairs,expectedInsertSize=400,insertSizeStdDev=50) → discordant pairs
 2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=3) → Deletion SV (span,support)
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
 4) filter_svs(variants,minQuality=20,minSupport=2,minLength=50) → SV passes
-5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 40
+5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44
 Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: Simplified signature-then-cluster heuristics.
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```

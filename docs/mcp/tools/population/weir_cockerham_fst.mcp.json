@@ -1,0 +1,383 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "weir_cockerham_fst",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateWeirCockerham",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Weir & Cockerham (1984) estimators theta (Fst), F (Fit) and f (Fis) from diploid genotypes of two or more populations at loci with any number of alleles: variance components a, b, c per allele, summed over alleles and loci (hierfstat wc, scikit-allel weir_cockerham_fst). With haploid=true the genotypes are single alleles [allele] and only a, b and theta exist (hierfstat wc diploid=FALSE; c, Fit, Fis null). A genotype is [allele1, allele2]; a negative allele is missing and leaves the individual out of that locus. Loci with fewer than two populations or mean sample size <= 1 are skipped; null when undefined.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "loci": {
+        "type": "array",
+        "description": "Loci; each has a populations list with that population's genotypes: [allele1, allele2], or [allele] when haploid (negative allele = missing; the individual is then left out of the locus).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "locusId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "populations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "populationId": {
+                    "type": "string"
+                  },
+                  "genotypes": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "description": "[allele1, allele2], or [allele] when haploid; an allele < 0 is missing."
+                    }
+                  }
+                },
+                "required": [
+                  "populationId",
+                  "genotypes"
+                ]
+              }
+            }
+          },
+          "required": [
+            "populations"
+          ]
+        }
+      },
+      "haploid": {
+        "type": "boolean",
+        "description": "Haploid data: every genotype is [allele] (hierfstat diploid=FALSE).",
+        "default": false
+      }
+    },
+    "required": [
+      "loci"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fst": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "fit": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "fis": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "a": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "b": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "c": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "lociAnalysed": {
+        "type": "integer"
+      },
+      "loci": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "locusIndex": {
+              "type": "integer"
+            },
+            "locusId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "analysed": {
+              "type": "boolean"
+            },
+            "populationsWithData": {
+              "type": "integer"
+            },
+            "individualsGenotyped": {
+              "type": "integer"
+            },
+            "meanSampleSize": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "fst": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "fit": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "fis": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "a": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "b": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "c": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "alleles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "allele": {
+                    "type": "integer"
+                  },
+                  "a": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "b": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "c": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "allele",
+                  "a",
+                  "b",
+                  "c"
+                ]
+              }
+            }
+          },
+          "required": [
+            "locusIndex",
+            "analysed",
+            "populationsWithData",
+            "individualsGenotyped",
+            "meanSampleSize",
+            "fst",
+            "fit",
+            "fis",
+            "a",
+            "b",
+            "c",
+            "alleles"
+          ]
+        }
+      }
+    },
+    "required": [
+      "fst",
+      "fit",
+      "fis",
+      "a",
+      "b",
+      "c",
+      "lociAnalysed",
+      "loci"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A diploid genotype has exactly two alleles: [allele1, allele2]; every locus needs a populations list; every population needs a genotypes list."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One locus, three populations, one missing genotype",
+      "input": {
+        "loci": [
+          {
+            "locusId": "L0",
+            "populations": [
+              {
+                "populationId": "P0",
+                "genotypes": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ]
+              },
+              {
+                "populationId": "P1",
+                "genotypes": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ]
+              },
+              {
+                "populationId": "P2",
+                "genotypes": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    -1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "fst": -0.08845831769224108,
+        "fit": 0.18500765210360648,
+        "fis": 0.25124156373360496,
+        "a": -0.044692460317460325,
+        "b": 0.13816526610644256,
+        "c": 0.4117647058823529,
+        "lociAnalysed": 1,
+        "loci": [
+          {
+            "locusIndex": 0,
+            "locusId": "L0",
+            "analysed": true,
+            "populationsWithData": 3,
+            "individualsGenotyped": 17,
+            "meanSampleSize": 5.666666666666667,
+            "fst": -0.08845831769224108,
+            "fit": 0.18500765210360648,
+            "fis": 0.25124156373360496,
+            "a": -0.044692460317460325,
+            "b": 0.13816526610644256,
+            "c": 0.4117647058823529,
+            "alleles": [
+              {
+                "allele": 1,
+                "a": -0.02234623015873016,
+                "b": 0.06908263305322128,
+                "c": 0.20588235294117646
+              },
+              {
+                "allele": 2,
+                "a": -0.022346230158730163,
+                "b": 0.06908263305322128,
+                "c": 0.20588235294117646
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

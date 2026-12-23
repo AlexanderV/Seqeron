@@ -18,7 +18,7 @@ Computes the Robinson-Foulds distance between two **rooted** trees over the same
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L1035](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1035)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -60,7 +60,7 @@ The two trees share no non-trivial clade (`{A,B},{C,D}` vs `{A,C},{B,D}`), givin
 ## References
 
 - Robinson DF, Foulds LR (1981). *Comparison of phylogenetic trees.* Math. Biosci. 53:131–147.
-- [PhylogeneticAnalyzer.RobinsonFouldsDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1035)
+- [PhylogeneticAnalyzer.RobinsonFouldsDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

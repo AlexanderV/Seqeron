@@ -14,11 +14,12 @@ Collinear runs of orthologous genes (syntenic blocks).
 
 ## Description
 
-Finds **syntenic blocks** — collinear runs of orthologous genes — between two genomes,
-given an ortholog map (`genome1 gene id → genome2 gene id`). Anchors that are adjacent
-(within `maxGap`) and consistently ordered are chained; a block must contain at least
-`minBlockSize` anchors. Each block reports its coordinates in both genomes, gene count,
-whether it is inverted, and its identity.
+Finds **syntenic (collinear) blocks** between two genomes with the MCScanX algorithm (Wang et al. 2012),
+given an ortholog map (`genome1 gene id → genome2 gene id`): local repeat matches are collapsed, anchors are
+chained by dynamic programming in both orientations (50 per pair, −1 per intervening gene, at most `maxGap`
+intervening genes), chains scoring ≥ 50×`minBlockSize` are kept if their collinearity E-value is below
+`maxEValue`. `genomeId` names the chromosome; genes are ordered by `start`, and real coordinates are required
+by the E-value. With the defaults an isolated, perfectly collinear run needs 7 gene pairs (E = 4.6e-6).
 
 ## Core Documentation Reference
 
@@ -31,8 +32,9 @@ whether it is inverted, and its identity.
 | `genome1Genes` | array of Gene | Yes | Genes of genome 1 |
 | `genome2Genes` | array of Gene | Yes | Genes of genome 2 |
 | `orthologMap` | object | Yes | `genome1 gene id → genome2 gene id` |
-| `minBlockSize` | integer | No | Minimum block size (default 3) |
-| `maxGap` | integer | No | Maximum gap (default 5) |
+| `minBlockSize` | integer | No | MCScanX `MATCH_SIZE`; score cutoff 50× (default 5) |
+| `maxGap` | integer | No | MCScanX `MAX_GAPS`, intervening genes (default 25) |
+| `maxEValue` | number | No | MCScanX `E_VALUE` (default 1e-5) |
 
 A Gene is `{ id, genomeId, start, end, strand, sequence? }`.
 
@@ -40,7 +42,7 @@ A Gene is `{ id, genomeId, start, end, strand, sequence? }`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | Blocks `{ genome1Id, start1, end1, genome2Id, start2, end2, isInverted, geneCount, identity }` |
+| `items` | array | Blocks `{ genome1Id, start1, end1, genome2Id, start2, end2, isInverted, geneCount, identity, score, eValue }` (`identity` is a constant 1.0 placeholder) |
 
 ## Errors
 
@@ -51,25 +53,25 @@ None (empty inputs yield an empty result).
 ### Example 1: Five collinear anchors
 
 **User Prompt:**
-> Find syntenic blocks for 5 genes g0..g4 mapping 1:1 to h0..h4 in the same order.
+> Find syntenic blocks for 7 genes g0..g6 mapping 1:1 to h0..h6 in the same order.
 
 **Expected Tool Call:**
 ```json
 {
   "tool": "find_syntenic_blocks",
-  "arguments": { "genome1Genes": "g0..g4 at 0,100,…", "genome2Genes": "h0..h4 at 0,100,…", "orthologMap": { "g0": "h0", "g1": "h1", "g2": "h2", "g3": "h3", "g4": "h4" } }
+  "arguments": { "genome1Genes": "g0..g6 at 0,100,…", "genome2Genes": "h0..h6 at 0,100,…", "orthologMap": { "g0": "h0", "g1": "h1", "g2": "h2", "g3": "h3", "g4": "h4", "g5": "h5", "g6": "h6" } }
 }
 ```
 
 **Response:**
 ```json
-{ "items": [ { "geneCount": 5, "isInverted": false } ] }
+{ "items": [ { "geneCount": 7, "isInverted": false, "score": 350, "eValue": 4.6e-06 } ] }
 ```
-Five adjacent collinear anchors form exactly one forward block.
+Seven adjacent collinear anchors form one forward block (MCScanX reports the same score and E-value; five or six are not significant).
 
 ## Performance
 
-- **Time Complexity:** O(n log n) anchor chaining.
+- **Time Complexity:** O(a log a + a·w) per DP pass for a anchors, w = anchors within `maxGap` genes (worst case O(a²)).
 - **Space Complexity:** O(number of anchors).
 
 ## See Also

@@ -309,6 +309,29 @@ public static partial class OncologyAnalyzer
     public const int BethesdaMsiLowMarkerCount = 1;
 
     /// <summary>
+    /// Number of markers in the NCI/Bethesda reference panel (BAT-25, BAT-26, D5S346, D2S123, D17S250;
+    /// Boland et al. 1998). Larger panels are classified by the fraction of unstable markers.
+    /// </summary>
+    public const int BethesdaReferencePanelSize = 5;
+
+    /// <summary>
+    /// Default fraction of unstable markers at or above which a panel of more than
+    /// <see cref="BethesdaReferencePanelSize"/> markers is MSI-H (below it, with at least one unstable marker,
+    /// MSI-L). The NCI workshop (Boland et al. 1998) gives "30–40%"; the lower bound 0.30 is the default, as in
+    /// e.g. Br J Cancer (2005), doi:10.1038/sj.bjc.6602534 ("instability at 30% or more of the tested
+    /// microsatellite loci"). Umar et al. (2004) also report a 40% cut-off (Dietmaier 1997); pass 0.40 for it.
+    /// </summary>
+    public const double BethesdaLargePanelMsiHighFraction = 0.30;
+
+    /// <summary>
+    /// MSI score cutoff (fraction) for paired tumor–normal MSIsensor scores: Niu et al. (2014), Bioinformatics
+    /// 30(7):1015–1016 — 70 of 71 MSI samples had a score &gt;3.5 (%) and 165 of 168 MSS samples &lt;3.5.
+    /// The boundary is treated as inclusive. Other cohorts use other values (e.g. ≥10% for MSK-IMPACT, Middha
+    /// et al. 2017); set <see cref="MsiSensorOptions.MsiHighScoreThreshold"/> accordingly.
+    /// </summary>
+    public const double MsiSensorPairedScoreThreshold = 0.035;
+
+    /// <summary>
     /// Microsatellite-instability status of a sample.
     /// <list type="bullet">
     /// <item><description><b>MSS</b> — microsatellite stable.</description></item>
@@ -333,7 +356,7 @@ public static partial class OncologyAnalyzer
     /// <param name="UnstableLoci">Number of loci called unstable (somatic indel in tumor vs normal).</param>
     /// <param name="TotalLoci">Total number of valid evaluated microsatellite loci.</param>
     /// <param name="Score">MSI score = <paramref name="UnstableLoci"/> / <paramref name="TotalLoci"/>, in [0,1].</param>
-    /// <param name="Status">MSI-H (score ≥ 20%) or MSS, per the MSIsensor2 continuous-score cutoff.</param>
+    /// <param name="Status">MSI-H or MSS at the cutoff of the producing method (20% MSIsensor2 for <c>DetectMSI</c>; <see cref="MsiSensorOptions.MsiHighScoreThreshold"/> for the paired test).</param>
     public readonly record struct MsiResult(int UnstableLoci, int TotalLoci, double Score, MsiStatus Status);
 
     /// <summary>
@@ -391,21 +414,34 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Classifies a sample under the NCI/Bethesda categorical criteria from the number of unstable markers in a
-    /// fixed reference panel: <see cref="MsiStatus.MSI_High"/> when ≥ 2 markers are unstable,
-    /// <see cref="MsiStatus.MSI_Low"/> when exactly 1 is unstable, and <see cref="MsiStatus.MSS"/> when none is.
-    /// Source: Boland CR et al. (1998), Cancer Res 58(22):5248–5257 — MSI-H "if two or more of the five markers
-    /// show instability", MSI-L "if only one of the five markers shows instability", MSS otherwise.
+    /// Classifies a sample under the NCI/Bethesda categorical criteria. For the reference panel (up to
+    /// <see cref="BethesdaReferencePanelSize"/> = 5 markers): <see cref="MsiStatus.MSI_High"/> when ≥ 2 markers
+    /// are unstable, <see cref="MsiStatus.MSI_Low"/> when exactly 1 is unstable, and <see cref="MsiStatus.MSS"/>
+    /// when none is (Boland CR et al. (1998), Cancer Res 58(22):5248–5257). For panels of more than 5 markers
+    /// the criteria are fractional: MSI-H when unstable/total ≥ <paramref name="largePanelMsiHighFraction"/>
+    /// (default 30%), MSI-L when some but fewer markers are unstable, MSS when none is.
     /// </summary>
     /// <param name="unstableMarkers">Number of unstable markers (0 ≤ unstableMarkers ≤ totalMarkers).</param>
     /// <param name="totalMarkers">Total markers evaluated in the panel (&gt; 0; classically 5).</param>
+    /// <param name="largePanelMsiHighFraction">MSI-H fraction cut-off for panels of more than 5 markers,
+    /// in (0,1] (default <see cref="BethesdaLargePanelMsiHighFraction"/>).</param>
     /// <returns>The Bethesda MSI status.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="totalMarkers"/> ≤ 0, <paramref name="unstableMarkers"/> negative, or
-    /// <paramref name="unstableMarkers"/> &gt; <paramref name="totalMarkers"/>.
+    /// <paramref name="unstableMarkers"/> &gt; <paramref name="totalMarkers"/>, or
+    /// <paramref name="largePanelMsiHighFraction"/> outside (0,1].
     /// </exception>
-    public static MsiStatus ClassifyBethesdaPanel(int unstableMarkers, int totalMarkers)
+    public static MsiStatus ClassifyBethesdaPanel(
+        int unstableMarkers,
+        int totalMarkers,
+        double largePanelMsiHighFraction = BethesdaLargePanelMsiHighFraction)
     {
+        if (!(largePanelMsiHighFraction > 0.0 && largePanelMsiHighFraction <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(largePanelMsiHighFraction), largePanelMsiHighFraction, "Fraction must be in (0,1].");
+        }
+
         if (totalMarkers <= 0)
         {
             throw new ArgumentOutOfRangeException(
@@ -419,13 +455,17 @@ public static partial class OncologyAnalyzer
                 "Unstable markers must satisfy 0 ≤ unstableMarkers ≤ totalMarkers.");
         }
 
-        // Boland et al. (1998): ≥2 unstable → MSI-H; exactly 1 → MSI-L; 0 → MSS.
-        if (unstableMarkers >= BethesdaMsiHighMarkerCount)
+        if (unstableMarkers == 0)
         {
-            return MsiStatus.MSI_High;
+            return MsiStatus.MSS;
         }
 
-        return unstableMarkers == BethesdaMsiLowMarkerCount ? MsiStatus.MSI_Low : MsiStatus.MSS;
+        // Boland et al. (1998): 5-marker panel by count (≥2 MSI-H, 1 MSI-L); larger panels by fraction (30–40%).
+        bool isHigh = totalMarkers > BethesdaReferencePanelSize
+            ? (double)unstableMarkers / totalMarkers >= largePanelMsiHighFraction
+            : unstableMarkers >= BethesdaMsiHighMarkerCount;
+
+        return isHigh ? MsiStatus.MSI_High : MsiStatus.MSI_Low;
     }
 
     /// <summary>
@@ -433,9 +473,9 @@ public static partial class OncologyAnalyzer
     /// score (<see cref="CalculateMSIScore"/>), and classifies it with the MSIsensor2 continuous-score cutoff
     /// (<see cref="ClassifyMSIStatus"/>). Each element of <paramref name="locusUnstableFlags"/> is one valid
     /// evaluated microsatellite locus: <c>true</c> = unstable (somatic indel), <c>false</c> = stable. This
-    /// matches the MSIsensor pipeline where per-locus instability (chi-square tumor-vs-normal length
-    /// distributions) is determined upstream and the sample score is the fraction of unstable loci
-    /// (Niu et al. 2014; niu-lab/msisensor2).
+    /// is for flags called elsewhere (e.g. MSIsensor2 tumor-only, whose 20% cut-off is applied here). To call
+    /// loci from paired tumor/normal repeat-length histograms with the MSIsensor test, use
+    /// <see cref="DetectMSIFromLengthDistributions"/>.
     /// </summary>
     /// <param name="locusUnstableFlags">Per-locus stability flags (one entry per valid evaluated locus).</param>
     /// <returns>The unstable/total counts, the MSI score, and the MSI status.</returns>
@@ -464,6 +504,261 @@ public static partial class OncologyAnalyzer
 
         double score = CalculateMSIScore(unstable, total);
         return new MsiResult(unstable, total, score, ClassifyMSIStatus(score));
+    }
+
+    /// <summary>Multiple-testing correction applied to the per-locus MSIsensor p-values.</summary>
+    public enum MsiFdrMethod
+    {
+        /// <summary>
+        /// The MSIsensor rule (<c>Sample::calculateFDR</c>): with p-values sorted ascending, each site is tested
+        /// on its own value p·N/rank ≤ threshold (no step-up monotonisation).
+        /// </summary>
+        MsiSensor,
+
+        /// <summary>Benjamini–Hochberg step-up (<see cref="StatisticsHelper.BenjaminiHochbergAdjust"/>).</summary>
+        BenjaminiHochberg
+    }
+
+    /// <summary>
+    /// Repeat-length histograms of one microsatellite locus. Element i of each list is the number of spanning
+    /// reads showing i+1 repeat units (the layout of the MSIsensor <c>_dis</c> output). Lists may have
+    /// different lengths; missing elements are zero.
+    /// </summary>
+    public sealed record MsiLocusHistogram(
+        string LocusId,
+        IReadOnlyList<int> NormalLengthCounts,
+        IReadOnlyList<int> TumorLengthCounts);
+
+    /// <summary>Parameters of the paired MSIsensor analysis; defaults are those of <c>msisensor msi</c>.</summary>
+    public sealed record MsiSensorOptions
+    {
+        /// <summary>Minimum spanning reads required in both normal and tumor (<c>-c</c>; 20 for WXS, 15 for WGS).</summary>
+        public int MinimumCoverage { get; init; } = 20;
+
+        /// <summary>Scale the lower-coverage histogram to the higher one before testing (<c>-z 1</c>; default off).</summary>
+        public bool NormalizeCoverage { get; init; }
+
+        /// <summary>FDR threshold for calling a site unstable (<c>-f</c>).</summary>
+        public double FdrThreshold { get; init; } = 0.05;
+
+        /// <summary>Multiple-testing correction (default: the MSIsensor rule).</summary>
+        public MsiFdrMethod FdrMethod { get; init; } = MsiFdrMethod.MsiSensor;
+
+        /// <summary>Score (fraction) at or above which the sample is MSI-H (MSIsensor itself only reports the score).</summary>
+        public double MsiHighScoreThreshold { get; init; } = MsiSensorPairedScoreThreshold;
+    }
+
+    /// <summary>Per-locus result of the paired MSIsensor test.</summary>
+    /// <param name="LocusId">Locus identifier.</param>
+    /// <param name="NormalCoverage">Total normal spanning reads.</param>
+    /// <param name="TumorCoverage">Total tumor spanning reads.</param>
+    /// <param name="IsEvaluated">Both coverages reach the minimum; only such loci enter the score.</param>
+    /// <param name="Difference">MSIsensor distribution-difference value in [0,1] (NaN if not evaluated).</param>
+    /// <param name="ChiSquare">Pearson chi-square of the 2×k table (NaN if not evaluated).</param>
+    /// <param name="DegreesOfFreedom">Non-empty length bins − 1 (0 if not evaluated).</param>
+    /// <param name="PValue">Upper-tail chi-square p-value (1 if not evaluated or k &lt; 2).</param>
+    /// <param name="Fdr">Adjusted p-value under <see cref="MsiSensorOptions.FdrMethod"/> (NaN if not evaluated).</param>
+    /// <param name="IsUnstable">Evaluated and <paramref name="Fdr"/> ≤ the FDR threshold (somatic site).</param>
+    public sealed record MsiLocusResult(
+        string LocusId,
+        long NormalCoverage,
+        long TumorCoverage,
+        bool IsEvaluated,
+        double Difference,
+        double ChiSquare,
+        int DegreesOfFreedom,
+        double PValue,
+        double Fdr,
+        bool IsUnstable);
+
+    /// <summary>Sample-level summary and per-locus results (input order) of the paired MSIsensor analysis.</summary>
+    public sealed record MsiSensorResult(MsiResult Summary, IReadOnlyList<MsiLocusResult> Loci);
+
+    /// <summary>
+    /// Paired tumor–normal MSI detection from per-locus repeat-length histograms with the MSIsensor method
+    /// (Niu et al. 2014; niu-lab/msisensor <c>homo.cpp</c>, <c>chi.cpp</c>, <c>sample.cpp</c>): loci with enough
+    /// spanning reads in both samples are compared by Pearson's chi-square test on the 2×k table (k = non-empty
+    /// length bins, df = k − 1; p = 1 if k = 1 or the statistic is 0), p-values are FDR-corrected over the
+    /// evaluated loci, and the MSI score is unstable / evaluated loci.
+    /// The p-value is the exact chi-square upper tail; MSIsensor's own approximate integral differs (it floors
+    /// at 1e-14 and reports 1e-14 also for some near-zero statistics with many bins).
+    /// </summary>
+    /// <param name="loci">One histogram pair per microsatellite locus.</param>
+    /// <param name="options">Parameters; MSIsensor defaults when null.</param>
+    /// <returns>Score, MSI status at <see cref="MsiSensorOptions.MsiHighScoreThreshold"/>, and per-locus results.</returns>
+    /// <exception cref="ArgumentNullException">The sequence, a locus or a histogram is null.</exception>
+    /// <exception cref="ArgumentException">A read count is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An option is out of range, or no locus reaches the minimum coverage (the score is undefined).
+    /// </exception>
+    public static MsiSensorResult DetectMSIFromLengthDistributions(
+        IEnumerable<MsiLocusHistogram> loci, MsiSensorOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(loci);
+        options ??= new MsiSensorOptions();
+        if (options.MinimumCoverage < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinimumCoverage, "MinimumCoverage must be ≥ 1.");
+        }
+
+        if (!(options.FdrThreshold >= 0.0 && options.FdrThreshold <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.FdrThreshold, "FdrThreshold must be in [0,1].");
+        }
+
+        if (!(options.MsiHighScoreThreshold >= 0.0 && options.MsiHighScoreThreshold <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), options.MsiHighScoreThreshold, "MsiHighScoreThreshold must be in [0,1].");
+        }
+
+        var results = loci.Select(locus => TestMsiLocus(locus, options)).ToArray();
+        int[] evaluated = Enumerable.Range(0, results.Length).Where(i => results[i].IsEvaluated).ToArray();
+        if (evaluated.Length == 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(loci), "No locus has sufficient coverage; the MSI score is undefined.");
+        }
+
+        double[] pValues = evaluated.Select(i => results[i].PValue).ToArray();
+        double[] fdr = options.FdrMethod == MsiFdrMethod.BenjaminiHochberg
+            ? StatisticsHelper.BenjaminiHochbergAdjust(pValues)
+            : MsiSensorFdr(pValues);
+
+        int unstable = 0;
+        for (int k = 0; k < evaluated.Length; k++)
+        {
+            bool isUnstable = fdr[k] <= options.FdrThreshold;
+            results[evaluated[k]] = results[evaluated[k]] with { Fdr = fdr[k], IsUnstable = isUnstable };
+            if (isUnstable)
+            {
+                unstable++;
+            }
+        }
+
+        double score = CalculateMSIScore(unstable, evaluated.Length);
+        MsiStatus status = score >= options.MsiHighScoreThreshold ? MsiStatus.MSI_High : MsiStatus.MSS;
+        return new MsiSensorResult(new MsiResult(unstable, evaluated.Length, score, status), results);
+    }
+
+    // MSIsensor Sample::calculateFDR: FDR = p · N / rank over the p-values sorted ascending (stable for ties).
+    private static double[] MsiSensorFdr(double[] pValues)
+    {
+        var fdr = new double[pValues.Length];
+        int rank = 1;
+        foreach (int i in Enumerable.Range(0, pValues.Length).OrderBy(i => pValues[i]))
+        {
+            fdr[i] = pValues[i] * pValues.Length / rank++;
+        }
+
+        return fdr;
+    }
+
+    // MSIsensor HomoSite::DisGenotyping for one site, without the sample-level FDR step.
+    private static MsiLocusResult TestMsiLocus(MsiLocusHistogram locus, MsiSensorOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(locus);
+        ArgumentNullException.ThrowIfNull(locus.NormalLengthCounts);
+        ArgumentNullException.ThrowIfNull(locus.TumorLengthCounts);
+
+        int bins = Math.Max(locus.NormalLengthCounts.Count, locus.TumorLengthCounts.Count);
+        double[] normal = ToBins(locus.NormalLengthCounts, bins, out long normalCoverage);
+        double[] tumor = ToBins(locus.TumorLengthCounts, bins, out long tumorCoverage);
+
+        if (normalCoverage < options.MinimumCoverage || tumorCoverage < options.MinimumCoverage)
+        {
+            return new MsiLocusResult(
+                locus.LocusId, normalCoverage, tumorCoverage, false, double.NaN, double.NaN, 0, 1.0, double.NaN, false);
+        }
+
+        // The difference value is computed on the raw counts, before any coverage normalisation.
+        double difference = MsiSensorDistributionDifference(normal, normalCoverage, tumor, tumorCoverage);
+
+        double sumNormal = normalCoverage;
+        double sumTumor = tumorCoverage;
+        if (options.NormalizeCoverage)
+        {
+            // chi.cpp -z 1: scale the smaller sample up; counts are truncated to integers as in MSIsensor.
+            double[] smaller = sumNormal > sumTumor ? tumor : normal;
+            double ratio = sumNormal > sumTumor ? sumNormal / sumTumor : sumTumor / sumNormal;
+            for (int i = 0; i < bins; i++)
+            {
+                smaller[i] = Math.Truncate(smaller[i] * ratio);
+            }
+
+            sumNormal = normal.Sum();
+            sumTumor = tumor.Sum();
+        }
+
+        double total = sumNormal + sumTumor;
+        double chiSquare = 0.0;
+        int nonEmptyBins = 0;
+        for (int i = 0; i < bins; i++)
+        {
+            double column = normal[i] + tumor[i];
+            if (column <= 0.0)
+            {
+                continue;
+            }
+
+            nonEmptyBins++;
+            double expectedNormal = column * sumNormal / total;
+            double expectedTumor = column * sumTumor / total;
+            chiSquare += (normal[i] - expectedNormal) * (normal[i] - expectedNormal) / expectedNormal;
+            chiSquare += (tumor[i] - expectedTumor) * (tumor[i] - expectedTumor) / expectedTumor;
+        }
+
+        int degreesOfFreedom = nonEmptyBins - 1;
+        double pValue = degreesOfFreedom == 0 || chiSquare == 0.0
+            ? 1.0
+            : StatisticsHelper.RegularizedGammaQ(degreesOfFreedom / 2.0, chiSquare / 2.0);
+
+        return new MsiLocusResult(
+            locus.LocusId, normalCoverage, tumorCoverage, true, difference,
+            chiSquare, degreesOfFreedom, pValue, double.NaN, false);
+    }
+
+    private static double[] ToBins(IReadOnlyList<int> counts, int bins, out long coverage)
+    {
+        var values = new double[bins];
+        coverage = 0;
+        for (int i = 0; i < counts.Count; i++)
+        {
+            if (counts[i] < 0)
+            {
+                throw new ArgumentException("Read counts cannot be negative.", nameof(counts));
+            }
+
+            values[i] = counts[i];
+            coverage += counts[i];
+        }
+
+        return values;
+    }
+
+    // MSIsensor HomoSite::DistanceBetweenTwo: (area under max − area under min) / area under max of the two
+    // frequency distributions (trapezoids between adjacent bins, with a trailing zero).
+    private static double MsiSensorDistributionDifference(
+        double[] normal, long normalCoverage, double[] tumor, long tumorCoverage)
+    {
+        double areaMin = 0.0, areaMax = 0.0;
+        double previousMin = 0.0, previousMax = 0.0;
+        for (int i = 0; i <= normal.Length; i++)
+        {
+            double n = i < normal.Length ? normal[i] / normalCoverage : 0.0;
+            double t = i < tumor.Length ? tumor[i] / tumorCoverage : 0.0;
+            double min = Math.Min(n, t), max = Math.Max(n, t);
+            if (i > 0)
+            {
+                areaMin += previousMin + min;
+                areaMax += previousMax + max;
+            }
+
+            previousMin = min;
+            previousMax = max;
+        }
+
+        return (areaMax - areaMin) / areaMax;
     }
 
     #endregion

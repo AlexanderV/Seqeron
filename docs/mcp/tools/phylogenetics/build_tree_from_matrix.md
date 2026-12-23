@@ -18,7 +18,7 @@ Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square d
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L178](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L178)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -85,7 +85,7 @@ This matches the hand-derived ultrametric tree of the Wikipedia UPGMA working ex
 ## References
 
 - Wikipedia: UPGMA — Neighbor joining (worked examples).
-- [PhylogeneticAnalyzer.BuildTreeFromMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L178)
+- [PhylogeneticAnalyzer.BuildTreeFromMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

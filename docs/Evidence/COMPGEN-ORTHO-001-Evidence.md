@@ -125,7 +125,7 @@ Expected paralogs within G1: {p1↔p2} (mutual within-genome best hits, similari
 
 ## Assumptions
 
-1. **ASSUMPTION: Alignment-free similarity score as the best-hit ranking metric.** Moreno-Hagelsieb (2008) ranks best hits by BLAST bit-score. The repository `ComparativeGenomics` class has no alignment-based bit-score available in its project (the `Seqeron.Genomics.Alignment` project is not referenced). The implementation therefore ranks candidates by a k-mer (5-mer) Jaccard similarity, which is a monotone alignment-free similarity (cf. Mash, Ondov et al. 2016). This affects **which** pair wins ties only when sequences are near-identical; the RBH reciprocity rule, coverage gate, and threshold semantics (the correctness-critical parts) are source-backed. The metric is order-preserving for the test datasets above (identical sequences score 1.0). The 50%-coverage gate is mapped from Moreno-Hagelsieb to "shared k-mers ≥ 50% of the smaller k-mer set."
+1. **ASSUMPTION: Alignment-free similarity score as the best-hit ranking metric.** Moreno-Hagelsieb (2008) ranks best hits by BLAST bit-score. The k-mer entry points are alignment-free: they rank candidates by a k-mer (5-mer) Jaccard similarity, which is a monotone alignment-free similarity (cf. Mash, Ondov et al. 2016). This affects **which** pair wins ties only when sequences are near-identical; the RBH reciprocity rule, coverage gate, and threshold semantics (the correctness-critical parts) are source-backed. The metric is order-preserving for the test datasets above (identical sequences score 1.0). The 50%-coverage gate is mapped from Moreno-Hagelsieb to "shared k-mers ≥ 50% of the smaller k-mer set."
 
 ---
 
@@ -151,6 +151,22 @@ Expected paralogs within G1: {p1↔p2} (mutual within-genome best hits, similari
 4. Remm M, Storm CEV, Sonnhammer ELL. 2001. Automatic clustering of orthologs and in-paralogs from pairwise species comparisons. *J. Mol. Biol.* 314(5):1041–1052. https://doi.org/10.1006/jmbi.2000.5197 — https://www.sciencedirect.com/science/article/abs/pii/S0022283600951970
 5. Li L, Stoeckert CJ, Roos DS. 2003. OrthoMCL: identification of ortholog groups for eukaryotic genomes. *Genome Res.* 13(9):2178–2189. https://doi.org/10.1101/gr.1224503 (in-paralog corroboration via review https://pmc.ncbi.nlm.nih.gov/articles/PMC5674930)
 6. Ondov BD, et al. 2016. Mash: fast genome and metagenome distance estimation using MinHash. *Genome Biol.* 17:132. https://doi.org/10.1186/s13059-016-0997-x (basis for alignment-free k-mer similarity ranking; see Assumption 1)
+
+---
+
+## Alignment-based RBH and InParanoid (2026-12-23)
+
+**Opened:** InParanoid 4.1 `inparanoid.pl` and `blast_parser.pl` (https://raw.githubusercontent.com/fabsta/Hieranoid/master/),
+read for parameters and clustering rules (academic-use licence; the C# code is an independent implementation, nothing copied,
+the script was not executed). NCBI BLAST+ 2.12.0 (Ubuntu package) used as the search reference.
+
+**Cross-checks:** 8 random proteome pairs, 917 hits with E ≤ 1e-3: bit score, E-value and aligned span equal to
+`blastp -seg no -comp_based_stats 0 -use_sw_tback` (to printed precision); 168 RBH pairs identical. InParanoid clustering:
+3000 random hit tables + 500 with an outgroup, identical groups, order and confidences to a separate Python transcription of
+the rules (same reviewer; not a run of the original program).
+
+Assumption 1 below (5-mer Jaccard) applies only to `FindOrthologs` / `FindParalogs` / `FindReciprocalBestHits`. The statement
+that `FindParalogs` yields in-paralogs is withdrawn: in-paralogs are defined relative to a second species [4].
 
 ---
 

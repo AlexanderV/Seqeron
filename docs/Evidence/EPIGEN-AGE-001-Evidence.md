@@ -103,6 +103,7 @@
 | 9 | `probeAnnotation21kdatMethUsed.csv` + `StepwiseAnalysis.R` (aldringsvitenskap/epigeneticclock) | `goldstandard2` (353 clock probes, equal to pyaging `horvath2013.reference_values` to the last digit); NA → goldstandard2 imputation; stop on absent probes |
 | 10 | BioAge `R/phenoage_calc.R` (`orig = TRUE`) | Levine's unrounded Phenotypic Age parameters (−19.90667, −0.03359355 … 0.08035356, γ 0.007692696, 0.0055305, 0.090165, 141.50225); executed in R |
 | 11 | pyaging 0.6.6 model files (`huggingface.co/pyaging/{horvath2013,skinandblood,dnamphenoage,phenoage}`) parsed without torch; biolearn 0.9.1 `data/*.csv` | independent weights/intercepts: max |Δ| 5.9e-8 / 5.5e-8 / 1.5e-6 (float32) vs C#; biolearn identical (0.0). Full-profile ages reproduced to ≤ 2e-6 |
+| 12 | biolearn 0.9.1 sdist (PyPI): `imputation.py` `hybrid_impute`, `model_gallery.py` (`global_default = "sesame_450k"`, threshold 0.8), `data/sesame_450k_median.csv`; `LICENSE` (New BSD) | Reference imputation vector for every biolearn clock: 486,427 per-probe 450K β medians (SeSAMe pipeline, Zhou 2018); covers Horvath1 353/353, Horvath2 391/391, PhenoAge 513/513; the 1,119 clock rows are embedded verbatim (`Data/sesame_450k_clock_medians.csv`, licence note `.LICENSE.md`). Oracle: the unmodified `hybrid_impute` source run on single-sample and 5-sample test matrices (`biolearn.util`/`torch` stubbed only to import) |
 
 Oracle execution: `Rscript` with Horvath's own `anti.trafo` (source #2) and the `StepwiseAnalysis.R` prediction formula on the supplement CSVs
 (probes sorted ordinally; deterministic profiles g1(i) = ((i·7919+13) mod 1000)/1000, g2(i) = ((i·31337+101) mod 1009)/1008).
@@ -116,6 +117,21 @@ Supplement text gives γ = 0.0076927 (BioAge 0.007692696) — the full-precision
 "only CpGs present contribute" behaviour of the built-in clocks equals imputing β = 0 and is not a reference behaviour.
 
 ---
+
+### BMIQ calibration (B15 audit A12, 2026-12-23; all opened and executed)
+
+| # | Source | Used for |
+|---|--------|----------|
+| 13 | `NORMALIZATION.R` (sha256 `28cef415…`), `StepwiseAnalysis.R`, `probeAnnotation21kdatMethUsed.csv` (sha256 `03801fda…`), `LICENSE` (Apache 2.0), aldringsvitenskap/epigeneticclock (raw.githubusercontent.com) | `BMIQcalibration`, `blc2`, `betaEst2`, `CalibrateUnitInterval`, the data steps, the 21,368-probe gold standard |
+| 14 | CRAN `RPMM_1.25.tar.gz` (Archive; sha256 `f04a524b…`) | `blc`, `betaEst` (BFGS), `betaObjf` |
+| 15 | R 4.3.3 sources (wch/r-source): `src/appl/optim.c`, `library/stats/src/optim.c`, `nmath/dbeta.c`, `dbinom.c`, `lbeta.c`; `density.default` | `vmmin`, `nmmin`, numerical gradient, `dbeta` |
+| 16 | `pyaging.s3.amazonaws.com/example_data/GSE139307.pkl` (GEO GSE139307, 450K; read with a pandas/numpy-only unpickler) | real samples GSM4137709 / GSM4137710 |
+
+**Oracle run:** the unmodified R files (only `printFlush` / `incProgress` defined as no-ops). Profiles: GSM4137709,
+GSM4137710, the synthetic and stretched profiles of the test header. C# minus R over all 21,368 probes of the four
+profiles ≤ 2.8e-11; DNAm ages (normalised) 29.179048671 / 27.751283037 / 39.811206175 / 40.976069028 years against
+33.624764407 / 28.829349136 / 43.823176982 / 39.624080912 without normalisation. No Infinium design-type vector is used
+by the reference calibration (the audit's A12.1 premise), so none is embedded.
 
 ## Documented Corner Cases and Failure Modes
 
@@ -156,7 +172,7 @@ Supplement text gives γ = 0.0076927 (BioAge 0.007692696) — the full-precision
 ## Assumptions
 
 1. **RESOLVED (2026-06-22): the 353-CpG coefficient table is now embedded.** Previously the table was externalised to the caller because it had not been retrieved. It has since been retrieved verbatim from Horvath (2013) Additional file 3 (Springer supplement, source #5) and cross-verified byte-identical against an independent GitHub mirror (source #6) for all 353 `(CpGmarker, CoefficientTraining)` pairs plus the intercept (0.695507258). The built-in clock is exposed via `HorvathMultiTissueCoefficients` / `HorvathMultiTissueIntercept` and a parameterless `CalculateEpigeneticAge(methylation)` overload; the caller-supplied overload is retained unchanged. No correctness-affecting assumption remains for the multi-tissue clock.
-2. **Scope note (updated 2026-10-24):** all three clocks (Horvath 2013 353 CpGs, Horvath 2018 skin & blood 391 CpGs, Levine 2018 PhenoAge 513 CpGs) are embedded and verified (sources #7, #8, #11), plus the clinical Phenotypic Age (sources #8, #10). BMIQ array normalisation (optional step of Horvath's calculator) is not implemented: separate preprocessing algorithm over the whole array.
+2. **Scope note (updated 2026-10-24):** all three clocks (Horvath 2013 353 CpGs, Horvath 2018 skin & blood 391 CpGs, Levine 2018 PhenoAge 513 CpGs) are embedded and verified (sources #7, #8, #11), plus the clinical Phenotypic Age (sources #8, #10). BMIQ calibration (optional step of Horvath's calculator) was added by audit A12 (section "BMIQ calibration").
 
 ---
 
@@ -188,3 +204,4 @@ Supplement text gives γ = 0.0076927 (BioAge 0.007692696) — the full-precision
 - **2026-06-13**: Initial documentation.
 - **2026-06-22**: Embedded the published Horvath (2013) 353-CpG multi-tissue clock coefficients (intercept 0.695507258 + 353 weights from Additional file 3), cross-verified byte-identical against an independent GitHub mirror; resolved the "coefficients are caller-supplied" assumption (sources #5, #6).
 - **2026-10-24 (B15 review)**: all three coefficient tables re-verified against the primary supplements, biolearn and pyaging; added gold-standard imputation (`goldstandard2`) and `ClockMissingCpGHandling`; added clinical Phenotypic Age (Levine 2018, BioAge-run); recorded the discrepancies above.
+- **2026-12-23 (B15 audit A13)**: the claim "no reference means exist for skin & blood / PhenoAge" was wrong — biolearn 0.9.1 imputes every clock from `sesame_450k_median.csv` (source #12). Embedded the 1,119 clock-CpG medians (BSD-3 note), made them the default reference of `CalculateSkinBloodAge` / `CalculatePhenoAge`, added `referenceMeans` to the Horvath 2013 overload and `HybridImputeClockMatrix` (= `hybrid_impute`); verified against the biolearn run. Note: biolearn is BSD-3, not MIT. Horvath 2013 keeps `goldstandard2` (the clock author's own reference) by default.

@@ -6,7 +6,7 @@
 | Test Unit ID | TRANS-EXPR-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -38,11 +38,26 @@ where `N` = total mapped reads/fragments in the sample. The `10^9` factor combin
 
 **Quantile normalization** [4, citing Bolstad et al. 2003]: sort each sample (column); the value at rank `r` across all samples is replaced by the arithmetic mean of the rank-`r` values; the rank means are placed back at each value's original position. Values tied within a sample receive the mean of the rank means they would otherwise span (tie-average rule) [4].
 
+**Tie rules.** Two rules are in use and differ for three or more tied values. `MeanOfQuantiles` (default) is the rule above, also used by the Python package qnorm [7]. `QuantileAtMeanRank` takes the rank mean at the average of the tied ranks; this is what the R packages preprocessCore and limma output [6].
+
+**Missing values** (NaN) are taken as missing at random [6]: the `n` observed values of a sample are spread over the `N` ranks, so the observed rank `r` (0-based) corresponds to position `r·(N−1)/(n−1)`, with linear interpolation. This is used both to build the rank means and to read them back.
+
+**Effective length** [3][8]: `l̃ = l − μ + 1`, with `μ` the mean fragment length, and 0 when the result is below 1. It replaces `l` in the TPM and FPKM formulas.
+
+**Factors between samples** (raw counts, genes in rows). Neither is part of TPM or FPKM; both are for comparing the counts of a gene between samples.
+
+- *Median of ratios* [10]: `s_j = median_i X_ij / (Π_k X_ik)^(1/m)` over the genes counted in every sample. Divide counts by `s_j`.
+- *TMM* [11]: with library sizes `N`, sample `k` and reference `r`, for the genes with reads in both
+  `M = log2((X_k/N_k)/(X_r/N_r))`, `A = ½·log2((X_k/N_k)·(X_r/N_r))`. Genes in the lowest or highest 30 % of `M` or 5 % of `A` are
+  left out, and `log2 f_k = Σ wM / Σ w` with `1/w = (N_k − X_k)/(N_k·X_k) + (N_r − X_r)/(N_r·X_r)`. The factors are scaled to a
+  product of 1; `N_k·f_k` is the effective library size. The reference is the sample whose upper quartile of `X/N` is closest to
+  the mean of all samples [12].
+
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | Effective length ≈ annotated length (no fragment-length correction) | Absolute FPKM/TPM shift slightly for very short transcripts; within-sample ratios unaffected [3] |
+| ASM-01 | Annotated-length overload only: effective length ≈ annotated length | Absolute FPKM/TPM shift slightly for very short transcripts; within-sample ratios unaffected [3] |
 | ASM-02 | Quantile normalization presumes samples share a common underlying distribution | Forcing identical distributions can mask genuine global expression differences [4] |
 
 ### 2.4 Properties and Invariants
@@ -61,11 +76,14 @@ where `N` = total mapped reads/fragments in the sample. The `10^9` factor combin
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| geneCounts | `IEnumerable<(string GeneId, double RawCount, int Length)>` | required | per-gene count and length | Length > 0 for a meaningful rate; RawCount ≥ 0 |
+| geneCounts | `IEnumerable<(string GeneId, double RawCount, int Length)>` or the same with `double EffectiveLength` | required | per-gene count and length | RawCount finite and ≥ 0 (else throws); a length ≤ 0 gives 0 |
+| totalMappedReads (TPM) | `double?` | sum of counts | N for the FPKM field | finite, ≥ 0 |
+| meanFragmentLength | `double` | required | μ of `CalculateEffectiveLength` | finite, ≥ 1 |
 | rawCount (FPKM) | `double` | required | reads mapped to the transcript | ≥ 0 |
 | length (FPKM) | `int` | required | transcript length | > 0 (else returns 0) |
 | totalReads (FPKM) | `double` | required | total mapped reads N | > 0 (else returns 0) |
-| samples (QN) | `IEnumerable<IEnumerable<double>>` | required | one inner sequence per sample | all samples same length |
+| samples (QN) | `IEnumerable<IEnumerable<double>>` | required | one inner sequence per sample; NaN = missing | all samples same length |
+| tieMethod (QN) | `QuantileTieMethod` | `MeanOfQuantiles` | value of tied entries | — |
 
 ### 3.2 Output / Return Value
 
@@ -77,7 +95,7 @@ where `N` = total mapped reads/fragments in the sample. The `10^9` factor combin
 
 ### 3.3 Preconditions and Validation
 
-Empty `geneCounts` / empty `samples` / zero genes yield an empty sequence. TPM with an all-zero count denominator (Σ(X/l) = 0) returns TPM = 0 and FPKM = 0 for every gene (0/0 undefined). FPKM returns 0 when length ≤ 0 or totalReads ≤ 0. Quantile normalization uses the first sample's length as the gene count. No exceptions are raised for these degenerate inputs.
+Empty `geneCounts` / empty `samples` / zero genes yield an empty sequence. TPM with an all-zero count denominator (Σ(X/l) = 0) returns TPM = 0 and FPKM = 0 for every gene (0/0 undefined). A gene with a non-positive (effective) length gets TPM = FPKM = 0 and does not enter Σ(X/l). FPKM returns 0 when length ≤ 0 or totalReads ≤ 0. Negative, NaN or infinite counts throw, as in edgeR. Quantile normalization throws when the samples differ in length or when a sample with missing values has fewer than two observed values (as limma does); a single sample is returned unchanged.
 
 ## 4. Algorithm
 
@@ -90,7 +108,7 @@ Empty `geneCounts` / empty `samples` / zero genes yield an empty sequence. TPM w
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 - TPM scaling constant `10^6` and FPKM scaling constant `10^9` are named constants citing Sources [1][2][3].
-- Tie handling in QN follows the Bolstad tie-average rule [4]; the suffix tree is not applicable (no substring search) — N/A for search reuse.
+- Tie handling in QN: see the two rules in §2.2 [4][6][7]; the suffix tree is not applicable (no substring search) — N/A for search reuse.
 
 ### 4.3 Complexity
 
@@ -107,12 +125,15 @@ Empty `geneCounts` / empty `samples` / zero genes yield an empty sequence. TPM w
 **Implementation location:** [TranscriptomeAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs)
 
 - `TranscriptomeAnalyzer.CalculateTPM(...)`: per-gene TPM (and FPKM) from raw counts.
-- `TranscriptomeAnalyzer.CalculateFPKM(rawCount, length, totalReads)`: single-gene FPKM.
-- `TranscriptomeAnalyzer.QuantileNormalize(samples)`: rank-based cross-sample normalization with tie averaging.
+- `TranscriptomeAnalyzer.CalculateFPKM(rawCount, length, totalReads)`: single-gene FPKM (annotated or effective length).
+- `TranscriptomeAnalyzer.CalculateEffectiveLength(length, meanFragmentLength)`: `l − μ + 1`.
+- `TranscriptomeAnalyzer.QuantileNormalize(samples, tieMethod)`: rank-based cross-sample normalization.
+- `TranscriptomeAnalyzer.CalculateSizeFactors(samples)`, `CalculateTmmFactors(samples, referenceSample, logRatioTrim, sumTrim)`: factors between samples, in [TranscriptomeAnalyzer.Normalization.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs).
+- `TranscriptomeAnalyzer.Log2Transform(values, pseudocount)`: `log2(x + c)`; −∞ for a sum of 0, NaN for a negative sum.
 
 ### 5.2 Current Behavior
 
-TPM also fills the `FPKM` field of each `GeneExpression` using the sample's total raw count as N. QuantileNormalize re-sorts each sample twice (once for rank means, once for placement) for clarity rather than caching; inputs are materialized to lists. No substring/pattern search is involved, so the repository suffix tree is not used (N/A).
+TPM also fills the `FPKM` field of each `GeneExpression` using `totalMappedReads`, or the sample's total raw count when it is not given, as N. QuantileNormalize sorts each sample once. No substring/pattern search is involved, so the repository suffix tree is not used (N/A).
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -122,19 +143,19 @@ TPM also fills the `FPKM` field of each `GeneExpression` using the sample's tota
 - FPKM `= X_i·10^9/(l_i·N)` exactly as in [2][3].
 - Quantile normalization rank-mean transform with the tie-average rule, per [4].
 
-**Intentionally simplified:**
-
-- Effective length: uses annotated length (l̃_i = l_i); **consequence:** no fragment-length/bias correction — within-sample ratios match the source, very-short-transcript absolutes differ slightly (ASM-01).
+- Median-of-ratios size factors [10] and TMM factors [11]; the latter equal edgeR to 1e-14 in 402 random count tables.
+- Effective length `l − μ + 1` [3][8], opt-in because μ is a property of the library that the counts do not contain.
 
 **Not implemented:**
 
-- Library-size scaling factors (TMM, DESeq median-of-ratios); **users should rely on:** dedicated differential-expression tooling (out of scope for this unit).
+- Estimating sequence or positional bias needs the reads; bias-corrected effective lengths of a quantification tool can be passed in.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Pre-fix QN ignored tied ranks | Deviation | tied values got wrong rank means | fixed | corrected to Bolstad tie-average rule [4] |
+| 3 | Until 2026-12 a gene of length 0 counted as 1 base long | Deviation | took most of the per-million budget | fixed | excluded, as in RSEM [8] |
 | 2 | All-zero TPM denominator → 0 | Assumption | degenerate 0/0 input | accepted | ASSUMPTION-01; no source specifies; convention emits 0 |
 
 ## 6. Edge Cases and Limitations
@@ -146,12 +167,17 @@ TPM also fills the `FPKM` field of each `GeneExpression` using the sample's tota
 | Empty geneCounts / samples | empty sequence | nothing to quantify |
 | All-zero counts (TPM) | all TPM = 0 | Σ(X/l)=0 ⇒ 0/0 undefined; convention 0 |
 | length ≤ 0 or N ≤ 0 (FPKM) | 0 | formula undefined |
-| Tied values within a sample (QN) | averaged rank means | Bolstad tie rule [4] |
+| length ≤ 0 (TPM) | 0; other genes unaffected | rate undefined; RSEM rule [8] |
+| Missing value (QN) | stays NaN | limma, preprocessCore [6] |
+| Tied values within a sample (QN) | averaged rank means, or the rank mean at the mean rank | [4][7], or [6] |
+| Sample without reads (TMM) | `ArgumentException` | no library size |
+| No gene with reads in both samples (TMM) | factor of an unchanged sample | edgeR [12] |
+| Most upper quartiles 0 (TMM) | reference = largest `Σ√X` | edgeR [12] |
 | Identical columns (QN) | output equals input | mean of equal values is the value |
 
 ### 6.2 Limitations
 
-TPM and FPKM are within-sample relative measures and are misused when compared directly across samples or protocols [1][2]. No effective-length or GC/bias correction is applied. Quantile normalization assumes a shared underlying distribution and can mask genuine global shifts (ASM-02).
+TPM and FPKM are within-sample relative measures and are misused when compared directly across samples or protocols [1][2]. No GC or sequence-bias correction is estimated. Quantile normalization assumes a shared underlying distribution and can mask genuine global shifts (ASM-02). Median of ratios and TMM assume that most genes are not differentially expressed.
 
 ## 7. Examples and Related Material
 
@@ -174,6 +200,7 @@ double fpkm = TranscriptomeAnalyzer.CalculateFPKM(1000, 2000, 1_000_000); // 500
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs) — covers INV-01..INV-05
+- Tests: [TranscriptomeAnalyzer_TmmNormalization_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_TmmNormalization_Tests.cs); reference values from `tools/review/oracles/B19/expr_tmm_oracle.R`
 - Evidence: [TRANS-EXPR-001-Evidence.md](../../../docs/Evidence/TRANS-EXPR-001-Evidence.md)
 
 ## 8. References
@@ -183,3 +210,10 @@ double fpkm = TranscriptomeAnalyzer.CalculateFPKM(1000, 2000, 1_000_000); // 500
 3. Pimentel H. 2014. What the FPKM? A review of RNA-Seq expression units. https://haroldpimentel.wordpress.com/2014/05/08/what-the-fpkm-a-review-rna-seq-expression-units/
 4. Bolstad BM, Irizarry RA, Astrand M, Speed TP. 2003. A comparison of normalization methods for high density oligonucleotide array data based on variance and bias. Bioinformatics 19(2):185–193. (worked example via) https://en.wikipedia.org/wiki/Quantile_normalization
 5. Mortazavi A, Williams BA, McCue K, Schaeffer L, Wold B. 2008. Mapping and quantifying mammalian transcriptomes by RNA-Seq. Nature Methods 5(7):621–628. https://doi.org/10.1038/nmeth.1226
+6. R packages limma 3.58 (`normalizeQuantiles`) and preprocessCore 1.64 (`normalize.quantiles`): reference manual pages and program output.
+7. qnorm 1.0.0 (Python, MIT). https://github.com/Maarten-vd-Sande/qnorm
+8. RSEM, `rsem-calculate-expression` manual page (`effective_length`). https://manpages.ubuntu.com/manpages/bionic/man1/rsem-calculate-expression.1.html
+9. Pachter L. 2011. Models for transcript quantification from RNA-Seq. arXiv:1104.3889 (eq. 13: RPKM with effective length).
+10. Anders S, Huber W. 2010. Differential expression analysis for sequence count data. Genome Biology 11:R106. https://doi.org/10.1186/gb-2010-11-10-r106
+11. Robinson MD, Oshlack A. 2010. A scaling normalization method for differential expression analysis of RNA-seq data. Genome Biology 11:R25. https://pmc.ncbi.nlm.nih.gov/articles/PMC2864565/
+12. edgeR 4.0.16, `calcNormFactors`: reference manual page and program output.

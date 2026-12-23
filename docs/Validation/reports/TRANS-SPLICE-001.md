@@ -6,6 +6,12 @@
 - **Stage B verdict:** FAIL (defect found and **fixed** in-session)
 - **End-state:** ✅ CLEAN
 
+
+> **Re-validated 2026-12-23 (campaign B19).** The end-state below is superseded.
+> - **Stage A: PASS-WITH-NOTES.** The Ψ formulas hold. The event rules had no source: "unique exon" patterns of a pair instead of shared flanking splice sites; terminal exons with another end were called A5SS/A3SS.
+> - **Stage B: FAIL → fixed.** One event per isoform pair (further differences lost, repeated across pairs), a fallback that called anything else SkippedExon, no strand; negative reads gave Ψ = 1.2 in `FindSkippedExonEvents`; no significance test for differential splicing.
+> - **Now:** SUPPA strict events (8426/8426 equal to the original code), transcript Ψ, SUPPA2 empirical test (4500 tests within 1e-15), validated inputs. See `docs/Evidence/TRANS-SPLICE-001-Evidence.md` and `docs/Validation/review-2026-09/B19.md`.
+
 ---
 
 ## Stage A — Description

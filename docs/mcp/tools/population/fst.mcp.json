@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateFst",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L893",
-  "description": "Compute Fst between two populations from per-variant allele frequencies and numbers of diploid individuals: Wright's variance ratio (default, plug-in) or the Hudson estimator (Bhatia et al. 2013).",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Compute Fst between two populations from per-variant allele frequencies and numbers of diploid individuals: Wright's variance ratio (default, plug-in) or the sample-size-corrected Hudson estimator (Bhatia et al. 2013); ratio of sums over loci. null when undefined (no variation).",
   "inputSchema": {
     "type": "object",
     "properties": {

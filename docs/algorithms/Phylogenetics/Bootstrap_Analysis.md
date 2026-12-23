@@ -152,6 +152,8 @@ A group appearing in 100% of replicates has support 1.0 [1].
 | 1 | Support as proportion [0,1] vs percentage | Assumption | Units/labeling only | accepted | ×100 = published percentage |
 | 2 | NJ ties may be resolved differently from ape | Deviation | ≤0.01 on tie-rich short alignments (7 taxa, 80 columns: 0.853 vs 0.861; all 277 of 20000 differing replicate topologies had an exact Q tie) | accepted | Tie resolution is not defined by the method |
 
+`Bootstrap(sequences, DistanceOptions, ...)` applies complete deletion / gamma rates to the reference and every replicate matrix (as ape `boot.phylo` with a tree function passing them to `dist.dna`). MCP `bootstrap_support` exposes `seed` (42), `completeDeletion`, `gammaShape` and limits `replicates` to 10000.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateInbreedingFromROH",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Estimate the genomic inbreeding coefficient F_ROH = Σ(ROH lengths) / genomeLength (McQuillan et al. 2008).",
+  "description": "Estimate the genomic inbreeding coefficient F_ROH = Σ(end − start) / genomeLength (McQuillan et al. 2008). null when genomeLength is not positive.",
   "inputSchema": {
     "type": "object",
     "properties": {

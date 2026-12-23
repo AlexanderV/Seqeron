@@ -42,7 +42,10 @@ public class EpigeneticsAnalyzerMutationTests
     [Test]
     public void PredictChromatinState_K9me3ExactlyAtThreshold_IsHeterochromatin()
     {
-        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.5), Is.EqualTo(ChromatinState.Heterochromatin));
+        // signal == threshold is present: legacy table → Heterochromatin; Roadmap18 (default) → the near-tie ZNF/Rpts. Below the threshold → Quies.
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.5, method: ChromatinStateMethod.SignatureTable), Is.EqualTo(ChromatinState.Heterochromatin));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.5), Is.EqualTo(ChromatinState.ZnfRepeats));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.49), Is.EqualTo(ChromatinState.LowSignal));
     }
 
     [Test]

@@ -179,7 +179,26 @@ formula confirmed via Szpiech & Hernandez (2014) and the rehh vignette (see belo
 
 ---
 
+## Missing alleles inside haplotypes (2026-12-23, B16 audit A17)
+
+Sources opened: scikit-allel 1.3.13 `allel/opt/stats.pyx` (`ihh_scan`, `ssl01_scan`, `ihh01_scan`: "missing allele, assume sharing continues"; `ehh_decay` rejects missing calls), rehh 3.2.3 source (`calc_ehh.c`, `haplotypes.c` `update_hap`, `homozygosity.c`, `data2haplohh.R`; CRAN tarball). Voight et al. (2006) does not treat missing data.
+
+- `AssumeShared`: pair (j, k) stays identical across a marker unless both alleles are known and differ; only chromosomes with a known core allele form the pair set (scikit-allel `a1 == a2 == 0` / `== 1` at the core). Oracle: scikit-allel `ihs(min_maf = 0)` on 200 random matrices, 4493 finite scores max |Δ| 4.4e-16, identical NaN positions.
+- `ExcludeChromosome`: rehh `update_hap`: chromosomes with a missing value at the marker are removed from their haplotype group; groups of one chromosome are skipped (never removed); EHH = Σ n_h(n_h − 1)/(N(N − 1)) with N the chromosomes left; stop when N < limhaplo = 2. Oracle: rehh `calc_ehh(limhaplo = 2, limehh = 0, phased = TRUE)` EHH curves, 681,554 values; 644,452 identical (≤ 5e-16); 816 differ exactly where a whole multi-member group is missing at one marker: rehh's loop then skips the following group (`for (i...)` increments after the group was deleted and `index_in_hap` is not advanced), a defect of the C code; the rule stated in its own comments is implemented.
+- Missing characters: `.` (VCF; rehh `allele_coding = "01"`) and `?` by default, configurable; every other character remains an allele symbol.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: B16 review (scikit-allel / rehh cross-check, edge/gap/MAF rules, NaN contract, Fst p-value removed).
+
+## Unphased iHS, nSL, iHH12, XP-EHH, Rsb (2026-12-23, B16 audit A18-A20)
+
+Sources opened: selscan 3.2.0 source (`selscan-data.cpp`, `stats/ihs.cpp`, `stats/xpehh.cpp`; built and run), scikit-allel 1.3.13 `allel/opt/stats.pyx` and `allel/stats/selection.py` (`nsl01_scan`, `ihh_scan`, `xpehh`), rehh 3.2.3 source (`R/*.R`, `src/*.c`: `scan_hh`, `integrate`, `calc_ehhs`, `ihh2ihs`, `ies2xpehh`, `ines2rsb`) and Klassmann and Gautier 2022.
+
+- Unphased iHS (selscan MLG): group identity includes the genotype class; per-class cutoff for iHH0 / iHH2, complements over the whole loop; `s2 > s0 ? s2 : -s0`; core skips for MAF, monomorphic class and heterozygote fraction. 3 x 60 random data sets agree with selscan to its printed precision.
+- nSL: scikit-allel convention (ln(SL1/SL0), no cutoff, core counted per direction); matches `allel.nsl` to 1.9e-15. The selscan convention is a separate option (`NslConvention.Selscan`, round 2 B5): selscan 3.2.0 `--nsl` source (`stats/ihs.cpp` `calc_ehh_unidirection`: unit step scaled by `--gap-scale`, `--max-gap`, `--max-extend-nsl` 100, edge skip unless `--trunc-ok`, loader MAF prefilter) ported and compared with the built 3.2.0 binary on 4 x 40-120 random data sets (13,600 finite scores, identical skipped markers, relative 4.9e-6 = the 6 printed digits). The two conventions differ by end effects, not by a constant.
+- iHH12: EHH12 over all chromosomes with the core allele in the haplotype identity; selscan `--pmap` distances are in Mb.
+- XP-EHH: two defined variants (scikit-allel, selscan). selscan removes pooled-monomorphic sites before integrating, which changes the gaps; this is reproduced.
+- rehh: `integrate` differs from the trapezoid rule (interpolated last segment, area above the limit); unphased EHH is the fraction of core-homozygous individuals homozygous over the window; Rsb centres on the median, XP-EHH on the mean.
+- Not reproduced by rehh itself: wholly missing haplogroup (see 6.3).

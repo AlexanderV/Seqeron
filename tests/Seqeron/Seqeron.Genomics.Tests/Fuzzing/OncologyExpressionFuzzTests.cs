@@ -25,14 +25,13 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ArgumentException). For z-score normalization the headline hazards are:
 ///   • a zero-variance / all-equal reference cohort → σ = 0 → z = (r − μ)/0,
 ///     i.e. DivideByZero / ±Infinity / NaN. The DOCUMENTED guard converts this
-///     into an ArgumentException (mirroring the reference NormalizeExpressionLevels
-///     .java fatal error) — NO Inf/NaN may leak out. THIS is the headline contract.
+///     into an ArgumentException (NA in the reference NormalizeExpressionLevels
+///     .java) — NO Inf/NaN may leak out. THIS is the headline contract.
 ///   • a single-sample cohort (n = 1) → sample SD (divisor n − 1) divides by zero
 ///     → variance undefined. The DOCUMENTED guard throws ArgumentException; there
 ///     must be no DivideByZero or variance-of-one crash.
-///   • a NaN expression value / NaN cohort entry → must not crash, hang, or be
-///     mistaken for a valid finite z-score (per IEEE-754 it propagates as NaN;
-///     the σ = 0 guard must NOT misfire on a NaN σ and silently emit a finite z).
+///   • a NaN expression value gives a NaN z-score; a NaN cohort entry is a missing
+///     value and is skipped, as in the reference programs.
 /// — docs/ADVANCED_TESTING_CHECKLIST.md §8 "Fuzzing".
 ///
 /// ───────────────────────────────────────────────────────────────────────────
@@ -56,7 +55,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • Combined signature score a = (Σz)/√k; k member z-scores      (§2.2, INV-05)
 ///   • k = 1 ⇒ a = z₁                                               (INV-06, §6.1)
 ///   • DEGENERATE handling (§3.3 / §6.1):
-///       – zero-spread (σ = 0) cohort      → ArgumentException
+///       – zero-spread (σ = 0) cohort      → ArgumentException from the single z-score;
+///                                           not an outlier in IdentifyOutlierGenes
 ///       – cohort size n < 2 (single)      → ArgumentException (sample SD undefined)
 ///       – null cohort / dictionaries      → ArgumentNullException
 ///       – non-positive threshold          → ArgumentOutOfRangeException
@@ -225,20 +225,18 @@ public sealed class OncologyExpressionFuzzTests
     }
 
     [Test]
-    public void BE_AllEqualCohort_InOutlierDetection_PropagatesThrow()
+    public void BE_AllEqualCohort_InOutlierDetection_IsNotAnOutlier()
     {
-        // IdentifyOutlierGenes delegates to CalculateExpressionZScore, so a
-        // degenerate cohort must surface as the same documented ArgumentException
-        // (§3.3 "or a cohort is degenerate"), not a swallowed Inf/NaN outlier.
-        var sample = new Dictionary<string, double> { ["G1"] = 3.0 };
+        // NormalizeExpressionLevels.java writes NA for a gene with σ = 0 and goes on
+        // with the next gene; no Inf/NaN outlier may be reported.
+        var sample = new Dictionary<string, double> { ["CONST"] = 3.0, ["OVER"] = 10.0 };
         var cohorts = new Dictionary<string, IReadOnlyList<double>>
         {
-            ["G1"] = new[] { 2.0, 2.0, 2.0 },
+            ["CONST"] = new[] { 2.0, 2.0, 2.0 },
+            ["OVER"] = WorkedCohort(),
         };
 
-        Action act = () => IdentifyOutlierGenes(sample, cohorts);
-
-        act.Should().Throw<ArgumentException>();
+        IdentifyOutlierGenes(sample, cohorts).Select(o => o.Gene).Should().Equal("OVER");
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -299,18 +297,14 @@ public sealed class OncologyExpressionFuzzTests
     }
 
     [Test]
-    public void BE_NaNInCohort_DoesNotMisfireZeroVarianceGuard_PropagatesNaN()
+    public void BE_NaNInCohort_IsSkippedAsMissing()
     {
-        // A NaN cohort entry makes μ and σ NaN. The σ = 0 guard compares (NaN == 0)
-        // which is FALSE, so the method does NOT throw — it returns (value − NaN)/NaN
-        // = NaN. The danger this pins: the guard must not be tricked into emitting a
-        // FINITE z from a NaN-poisoned cohort. The result is NaN, never a finite number.
-        var cohort = new[] { 2.0, double.NaN, 6.0, 4.0 };
+        // The reference programs leave NA values out of μ and σ:
+        // {2, 6, 4} → μ = 4, σ = 2, z(5) = 0.5.
+        CalculateExpressionZScore(5.0, new[] { 2.0, double.NaN, 6.0, 4.0 }).Should().BeApproximately(0.5, Tol);
 
-        double z = CalculateExpressionZScore(5.0, cohort);
-
-        double.IsNaN(z).Should().BeTrue("a NaN-poisoned cohort produces a NaN z-score, never a finite one");
-        double.IsInfinity(z).Should().BeFalse();
+        Action act = () => CalculateExpressionZScore(5.0, new[] { 2.0, double.NaN });
+        act.Should().Throw<ArgumentException>("one present value has no sample SD");
     }
 
     [Test]
@@ -399,24 +393,13 @@ public sealed class OncologyExpressionFuzzTests
     [TestCase(double.NaN)]
     public void BE_NonPositiveThreshold_ThrowsArgumentOutOfRange(double threshold)
     {
-        // threshold ≤ 0 (or NaN, since NaN ≤ 0 is false but the contract requires
-        // a positive cutoff) — boundary value 0 and -1 must be rejected (§3.3).
+        // The contract requires a positive cutoff (§3.3); NaN is not positive.
         var sample = new Dictionary<string, double> { ["G"] = 10.0 };
         var cohorts = new Dictionary<string, IReadOnlyList<double>> { ["G"] = WorkedCohort() };
 
         Action act = () => IdentifyOutlierGenes(sample, cohorts, threshold);
 
-        if (double.IsNaN(threshold))
-        {
-            // NaN ≤ 0 is false, so the guard does not fire; the run must still not
-            // crash and must yield no outliers (NaN comparisons are all false).
-            IReadOnlyList<ExpressionOutlier> outliers = IdentifyOutlierGenes(sample, cohorts, threshold);
-            outliers.Should().BeEmpty("a NaN threshold makes every z > t / z < −t comparison false");
-        }
-        else
-        {
-            act.Should().Throw<ArgumentOutOfRangeException>("the outlier threshold must be positive");
-        }
+        act.Should().Throw<ArgumentOutOfRangeException>("the outlier threshold must be positive");
     }
 
     [Test]

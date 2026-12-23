@@ -22,7 +22,7 @@ public class FindAccessibleRegionsTests
     {
         // EpigeneticsAnalyzer.FindAccessibleRegions: defaults threshold=0.5, minWidth=100, maxGap=50.
         // All 21 positions (0..200) exceed threshold with gaps of 10 -> one region 0..200,
-        // width 200 >= 100, max signal 0.9 -> PeakType "Strong" (>0.8).
+        // width 200 >= 100, max signal 0.9 -> PeakType "narrowPeak" (MACS output class).
         var result = AnnotationTools.FindAccessibleRegions(HighSignal());
 
         Assert.That(result.Regions, Has.Count.EqualTo(1));
@@ -31,9 +31,18 @@ public class FindAccessibleRegionsTests
             Assert.That(result.Regions[0].Start, Is.EqualTo(0));
             Assert.That(result.Regions[0].End, Is.EqualTo(200));
             Assert.That(result.Regions[0].AccessibilityScore, Is.EqualTo(0.9).Within(1e-9));
-            Assert.That(result.Regions[0].PeakType, Is.EqualTo("Strong"));
+            Assert.That(result.Regions[0].PeakType, Is.EqualTo("narrowPeak"));
             Assert.That(result.Regions[0].NearbyGenes, Is.Empty);
         });
+    }
+
+    [Test]
+    public void FindAccessibleRegions_Genes_PopulateNearbyGenes()
+    {
+        var genes = new List<GeneIntervalInputDto> { new("TP53", 150, 400), new("FAR", 201, 500), new("BEFORE", -100, 0) };
+        var result = AnnotationTools.FindAccessibleRegions(HighSignal(), genes: genes);
+        // Region [0, 200]: TP53 [150,400) overlaps; FAR starts at 201 > End; BEFORE ends at 0 (half-open) → not overlapping.
+        Assert.That(result.Regions.Single().NearbyGenes, Is.EqualTo(new[] { "TP53" }));
     }
 
     [Test]

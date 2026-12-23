@@ -14,14 +14,15 @@ Find split reads from soft-clipped CIGAR alignments.
 
 ## Description
 
-Parses each alignment's CIGAR string for soft-clips (`S` operations) and emits a split read for every clip
-at least `minClipLength` long. Each split read records the primary alignment position, the inferred
-supplementary position (the aligned length past the primary for a right clip), the clip length, and the
-clipped sequence. Split reads pinpoint breakpoints at single-base resolution.
+Parses each alignment's CIGAR string (SAMv1) and emits a split read for every soft clip at least
+`minClipLength` long. `supplementaryPosition` is the junction coordinate, the first reference base to the
+right of the cut: POS for a left (leading) clip, POS + aligned reference length (M, D, N, =, X) for a right
+(trailing) clip. `clipSide` records which end was clipped. Hard-clipped bases are not in SEQ; with SEQ `*`
+the clipped sequence is empty. A malformed CIGAR, or one that does not match the SEQ length, is an error.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L414](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L414)
+- Source: [StructuralVariantAnalyzer.SplitReads.cs#L111](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L111)
 
 ## Input Schema
 
@@ -37,15 +38,17 @@ clipped sequence. Split reads pinpoint breakpoints at single-base resolution.
 | `reads[].readId` | string | Read identifier |
 | `reads[].chromosome` | string | Chromosome |
 | `reads[].primaryPosition` | integer | Primary alignment position |
-| `reads[].supplementaryPosition` | integer | Inferred supplementary position |
+| `reads[].supplementaryPosition` | integer | Junction coordinate |
 | `reads[].clipLength` | integer | Soft-clip length |
 | `reads[].clippedSequence` | string | Clipped sequence |
+| `reads[].clipSide` | string | `Left` or `Right` |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 1001 | alignments cannot be null |
+| 1001 | Invalid CIGAR, or CIGAR / SEQ length mismatch |
 
 ## Examples
 

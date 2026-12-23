@@ -42,11 +42,9 @@ public static class FastqParser
     /// (two streaming passes; see <see cref="Parse(TextReader, QualityEncoding)"/>).
     /// </remarks>
     /// <exception cref="FormatException">Thrown (during enumeration) when a record is malformed.</exception>
+    /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<FastqRecord> ParseFile(string filePath, QualityEncoding encoding = QualityEncoding.Auto)
     {
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            yield break;
-
         var actualEncoding = encoding;
         if (encoding == QualityEncoding.Auto)
         {
@@ -357,28 +355,63 @@ public static class FastqParser
         record.QualityScores.Skip(start).Take(end - start).ToList());
 
     /// <summary>
-    /// Removes a 3' adapter and everything after it (cutadapt regular 3' adapter, <c>-a ADAPTER -e 0
-    /// -O minOverlap</c>): the read is cut at the leftmost position i where the read from i onward matches
-    /// the adapter exactly (case-insensitive) — either a full adapter occurrence anywhere, including at
-    /// position 0 (the whole read is removed), or an adapter prefix of at least
-    /// <paramref name="minOverlap"/> bases running off the 3' end.
+    /// Removes a 3' adapter and everything after it, as cutadapt 5.2 does for a regular 3' adapter
+    /// (<c>-a ADAPTER -e errorRate -O minOverlap</c>): error-tolerant semi-global alignment (mismatches and, unless
+    /// <paramref name="indels"/> is <c>false</c>, insertions/deletions) with at most <c>errorRate × aligned adapter length</c>
+    /// errors; IUPAC wildcards in the adapter (<c>N</c> matches any base and is not counted in the length); a full
+    /// occurrence anywhere in the read, or an adapter prefix of at least <c>min(minOverlap, adapter length)</c> bases at the
+    /// 3' end; the leftmost of the best matches is removed. Reads are compared case-insensitively and keep their case.
+    /// cutadapt's k-mer pre-filter is applied too, so the result is that of the tool, not only of its aligner.
     /// </summary>
-    /// <remarks>Exact matching only (cutadapt's default error rate 0.1 is not modelled).</remarks>
-    public static FastqRecord TrimAdapter(FastqRecord record, string adapter, int minOverlap = 5)
+    /// <param name="record">The read.</param>
+    /// <param name="adapter">Adapter sequence (IUPAC; <c>U</c> reads as <c>T</c>, <c>I</c> as <c>N</c>). Null or empty: no trimming.
+    /// cutadapt's placement notation (<c>X</c>, <c>^</c>, <c>$</c>), 5' and linked adapters are offered by
+    /// <c>SequenceAssembler.TrimAdapters</c> (Alignment).</param>
+    /// <param name="minOverlap">cutadapt <c>-O</c>; at least 1 (cutadapt's own default is 3; this method's is 5).</param>
+    /// <param name="errorRate">cutadapt <c>-e</c>, default 0.1; a value ≥ 1 is an absolute number of errors (more than the adapter length counts as the adapter length); 0 = exact matching.</param>
+    /// <param name="indels">Allow insertions/deletions (cutadapt default); <c>false</c> = <c>--no-indels</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> &lt; 1, or <paramref name="errorRate"/> negative or NaN.</exception>
+    /// <exception cref="ArgumentException">The adapter is not an IUPAC sequence or consists of <c>N</c> only, or the read is not ASCII.</exception>
+    public static FastqRecord TrimAdapter(FastqRecord record, string adapter, int minOverlap = 5,
+        double errorRate = 0.1, bool indels = true)
     {
-        if (string.IsNullOrEmpty(adapter) || adapter.Length < minOverlap)
+        if (string.IsNullOrEmpty(adapter))
             return record;
 
-        var sequence = record.Sequence;
-        int minLength = Math.Max(1, minOverlap);
-        for (int i = 0; i <= sequence.Length - minLength; i++)
-        {
-            int overlap = Math.Min(adapter.Length, sequence.Length - i);
-            if (string.Compare(sequence, i, adapter, 0, overlap, StringComparison.OrdinalIgnoreCase) == 0)
-                return Slice(record, 0, i);
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(minOverlap, 1);
+        if (!(errorRate >= 0))
+            throw new ArgumentOutOfRangeException(nameof(errorRate), errorRate, "The error rate must not be negative.");
 
-        return record;
+        // cutadapt adapters.py SingleAdapter.__init__
+        string reference = SequenceCase.ToUpperAscii(adapter).Replace('U', 'T').Replace('I', 'N');
+        foreach (char c in reference)
+        {
+            if (!(IupacHelper.IsNucleotideCode(c) || c == 'X'))
+                throw new ArgumentException($"Character '{c}' in adapter sequence '{adapter}' is not a valid IUPAC code.", nameof(adapter));
+        }
+        if (reference[0] == 'X' || reference[^1] == 'X')
+            throw new ArgumentException("A leading or trailing X is cutadapt placement notation, not adapter sequence; use SequenceAssembler.TrimAdapters.", nameof(adapter));
+
+        int nCount = reference.Count(c => c == 'N');
+        if (nCount == reference.Length)
+            throw new ArgumentException("Cannot have only N wildcards in the sequence.", nameof(adapter));
+        // An alignment never needs more errors than the adapter is long, so a larger absolute count changes nothing
+        // (and, unclamped, would size cutadapt's k-mer chunks and error band by the number given).
+        double maxErrorRate = errorRate >= 1
+            ? Math.Min(errorRate, reference.Length) / (reference.Length - nCount)
+            : errorRate;
+        int overlap = Math.Min(minOverlap, reference.Length);
+        bool wildcards = reference.Any(c => c is not ('A' or 'C' or 'G' or 'T'));
+
+        var filter = CutadaptKmerFilter.Create(reference, overlap, maxErrorRate, backAdapter: true, frontAdapter: false,
+            internalMatch: true, refWildcards: wildcards, queryWildcards: false);
+        if (filter is not null && !filter.KmersPresent(record.Sequence))
+            return record;
+
+        var aligner = new CutadaptAligner(reference, maxErrorRate, CutadaptAligner.Back, wildcards, wildcardQuery: false,
+            indelCost: indels ? 1 : 100000, overlap);
+        // (refStart, refStop, queryStart, queryStop, score, errors): the read is cut where the match starts.
+        return aligner.Locate(record.Sequence) is { } match ? Slice(record, 0, match.Item3) : record;
     }
 
     #endregion
@@ -526,42 +559,95 @@ public static class FastqParser
     #region Paired-End Support
 
     /// <summary>
-    /// Interleaves paired-end reads.
+    /// Interleaves paired-end reads (R1, R2, R1, R2, …). Both inputs must hold the same number of records: as
+    /// cutadapt/dnaio and BBTools do, unequal inputs are an error instead of being cut to the shorter one. The sequence is
+    /// lazy, so the exception is raised when the enumeration reaches the point where one input ends.
     /// </summary>
+    /// <param name="read1">Forward reads.</param>
+    /// <param name="read2">Reverse reads, in the same order.</param>
+    /// <param name="checkNames">Also require every pair to have matching names (dnaio <c>SequenceRecord.is_mate</c>: equal
+    /// ids, ignoring a final <c>1</c>/<c>2</c>/<c>3</c> when both ids end in one).</param>
+    /// <exception cref="FormatException">The inputs have different record counts, or (with <paramref name="checkNames"/>) a
+    /// pair's names do not match.</exception>
     public static IEnumerable<FastqRecord> InterleavePairedReads(
         IEnumerable<FastqRecord> read1,
-        IEnumerable<FastqRecord> read2)
+        IEnumerable<FastqRecord> read2,
+        bool checkNames = false)
     {
         using var enum1 = read1.GetEnumerator();
         using var enum2 = read2.GetEnumerator();
 
-        while (enum1.MoveNext() && enum2.MoveNext())
+        while (true)
         {
+            bool has1 = enum1.MoveNext();
+            bool has2 = enum2.MoveNext();
+            if (!has1 && !has2)
+                yield break;
+            if (has1 != has2)
+            {
+                throw new FormatException(
+                    $"Reads are improperly paired. There are more reads in file {(has1 ? 1 : 2)} than in file {(has1 ? 2 : 1)}.");
+            }
+
+            if (checkNames)
+                RequireMates(enum1.Current, enum2.Current);
+
             yield return enum1.Current;
             yield return enum2.Current;
         }
     }
 
     /// <summary>
-    /// Splits interleaved paired-end reads.
+    /// Splits interleaved paired-end reads (R1, R2, R1, R2, …). An odd number of records is an error (cutadapt/dnaio
+    /// "Interleaved input file incomplete"), not a silently unpaired last read.
     /// </summary>
+    /// <param name="interleaved">Interleaved reads.</param>
+    /// <param name="checkNames">Also require every pair to have matching names (see <see cref="InterleavePairedReads"/>).</param>
+    /// <exception cref="FormatException">The last record has no partner, or (with <paramref name="checkNames"/>) a pair's
+    /// names do not match.</exception>
     public static (IReadOnlyList<FastqRecord> Read1, IReadOnlyList<FastqRecord> Read2)
-        SplitInterleavedReads(IEnumerable<FastqRecord> interleaved)
+        SplitInterleavedReads(IEnumerable<FastqRecord> interleaved, bool checkNames = false)
     {
         var read1 = new List<FastqRecord>();
         var read2 = new List<FastqRecord>();
-        bool isRead1 = true;
 
         foreach (var record in interleaved)
         {
-            if (isRead1)
+            if (read1.Count == read2.Count)
+            {
                 read1.Add(record);
-            else
-                read2.Add(record);
-            isRead1 = !isRead1;
+                continue;
+            }
+
+            if (checkNames)
+                RequireMates(read1[^1], record);
+            read2.Add(record);
+        }
+
+        if (read1.Count != read2.Count)
+        {
+            throw new FormatException(
+                $"Interleaved input file incomplete: Last record '{read1[^1].Id}' has no partner.");
         }
 
         return (read1, read2);
+    }
+
+    // dnaio record_names_match: the id is the name up to the first whitespace; a final 1/2/3 on both ids is ignored.
+    private static void RequireMates(FastqRecord first, FastqRecord second)
+    {
+        ReadOnlySpan<char> a = first.Id, b = second.Id;
+        if (a.Length > 0 && b.Length > 0 && a[^1] is '1' or '2' or '3' && b[^1] is '1' or '2' or '3')
+        {
+            a = a[..^1];
+            b = b[..^1];
+        }
+
+        if (!a.SequenceEqual(b))
+        {
+            throw new FormatException(
+                $"Reads are improperly paired. Read name '{first.Id}' does not match '{second.Id}'.");
+        }
     }
 
     #endregion

@@ -20,7 +20,8 @@
         "description": "Clock coefficients keyed by CpG identifier (caller supplies the published clock table)",
         "additionalProperties": { "type": "number" }
       },
-      "intercept": { "type": "number", "description": "Model intercept added before the Horvath inverse transform", "default": 0.0 }
+      "intercept": { "type": "number", "description": "Model intercept added before the Horvath inverse transform", "default": 0.0 },
+      "normalizeBmiq": { "type": "boolean", "description": "BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator before the clock (supply the whole array; fewer than 3000 of its 21368 probes may be missing)", "default": false }
     },
     "required": ["methylationAtClockCpGs", "coefficients"]
   },
@@ -33,7 +34,8 @@
   },
   "errors": [
     { "code": 1001, "message": "Methylation map cannot be null or empty" },
-    { "code": 1001, "message": "Clock coefficient table cannot be null or empty" }
+    { "code": 1001, "message": "Clock coefficient table cannot be null or empty" },
+    { "code": 1001, "message": "3000 or more gold-standard probes are missing (normalizeBmiq)" }
   ],
   "examples": [
     {

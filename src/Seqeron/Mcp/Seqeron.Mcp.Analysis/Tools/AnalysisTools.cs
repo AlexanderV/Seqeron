@@ -2319,14 +2319,28 @@ public class AnalysisTools
     [McpServerTool(Name = "prosite_to_regex", Title = "Protein — PROSITE → Regex", ReadOnly = true)]
     [Description("Translate a PROSITE pattern string to a .NET regex string.")]
     public static PrositeRegexResult PrositeToRegex(
-        [Description("PROSITE-format pattern.")] string prositePattern)
+        [Description("PROSITE-format pattern.")] string prositePattern,
+        [Description("True: translate the ambiguity codes B (N or D) and Z (Q or E) as ps_scan does; this is the regex find_motif_by_prosite uses by default. False (default): letters are literal.")] bool matchAmbiguityCodes = false)
     {
         if (string.IsNullOrEmpty(prositePattern))
             throw new ArgumentException("PROSITE pattern cannot be null or empty", nameof(prositePattern));
 
         var regex = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .ConvertPrositeToRegex(prositePattern);
+            .ConvertPrositeToRegex(prositePattern, matchAmbiguityCodes);
         return new PrositeRegexResult(regex);
+    }
+
+    [McpServerTool(Name = "prosite_expected_matches", Title = "Protein — Expected Random Matches of a PROSITE Pattern", ReadOnly = true)]
+    [Description("Expected number of random matches of a PROSITE pattern in a given number of residues (Swiss-Prot composition), the statistic ScanProsite prints for a user pattern. A large value means that a hit alone is weak evidence.")]
+    public static PrositeExpectedMatchesResult PrositeExpectedMatches(
+        [Description("PROSITE-format pattern.")] string prositePattern,
+        [Description("Number of residues searched, >= 0 (default 50000000, as ScanProsite; use the protein length for one protein). Memory grows with this number when the pattern has a Kleene star (*).")] int residueCount = 50_000_000)
+    {
+        if (string.IsNullOrEmpty(prositePattern))
+            throw new ArgumentException("PROSITE pattern cannot be null or empty", nameof(prositePattern));
+
+        return new PrositeExpectedMatchesResult(
+            global::Seqeron.Genomics.Analysis.ProteinMotifFinder.ExpectedRandomMatches(prositePattern, residueCount));
     }
 
     [McpServerTool(Name = "predict_signal_peptide", Title = "Protein — Signal Peptide (von Heijne)", ReadOnly = true)]
@@ -2335,7 +2349,8 @@ public class AnalysisTools
         [Description("Protein sequence.")] string proteinSequence,
         [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
         [Description("Acceptance threshold for isLikelySignalPeptide (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
-        [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null)
+        [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null,
+        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2343,11 +2358,32 @@ public class AnalysisTools
         var sp = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
             .PredictSignalPeptide(proteinSequence,
                 new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
-                    prokaryote, minWeight, searchLength ?? int.MaxValue));
+                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts));
         if (sp is null)
             return new SignalPeptideResult(false, 0, 0.0, "", "", false);
         var v = sp.Value;
         return new SignalPeptideResult(true, v.CleavagePosition, v.Score, v.SignalSequence, v.WindowSequence, v.IsLikelySignalPeptide);
+    }
+
+    [McpServerTool(Name = "find_signal_peptide_cleavage_sites", Title = "Protein — All Signal-Peptide Cleavage Sites", ReadOnly = true)]
+    [Description("Every signal-peptide cleavage site that scores at least minWeight by the von Heijne weight matrix, best first (the EMBOSS sigcleave report). Use it to see alternative sites; predict_signal_peptide returns only the best one.")]
+    public static FindSignalPeptideCleavageSitesResult FindSignalPeptideCleavageSites(
+        [Description("Protein sequence.")] string proteinSequence,
+        [Description("Score against the prokaryotic matrix instead of the default eukaryotic one.")] bool prokaryote = false,
+        [Description("Lowest score of a reported site (default 3.5; PSORT uses 7.5 with the prokaryotic matrix).")] double minWeight = 3.5,
+        [Description("Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave.")] int? searchLength = null,
+        [Description("Replacement of a zero count at positions -3 and -1: false (default) = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986).")] bool originalZeroCounts = false)
+    {
+        if (string.IsNullOrEmpty(proteinSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
+
+        var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+            .FindSignalPeptideCleavageSites(proteinSequence,
+                new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SignalPeptideScanOptions(
+                    prokaryote, minWeight, searchLength ?? int.MaxValue, originalZeroCounts))
+            .Select(s => new SignalPeptideCleavageSiteItem(s.CleavagePosition, s.Score, s.SignalSequence, s.WindowSequence))
+            .ToArray();
+        return new FindSignalPeptideCleavageSitesResult(items);
     }
 
     [McpServerTool(Name = "predict_transmembrane_helices", Title = "Protein — Transmembrane Helices (Kyte-Doolittle / TopPred)", ReadOnly = true)]
@@ -2357,14 +2393,39 @@ public class AnalysisTools
         [Description("Kyte-Doolittle sliding window size (default 19).")] int windowSize = 19,
         [Description("Kyte-Doolittle hydropathy threshold; a window mean must be greater (default 1.6).")] double threshold = 1.6,
         [Description("'kyte-doolittle' (default) or 'toppred'; toppred uses its own parameters and ignores windowSize and threshold.")] string method = "kyte-doolittle",
-        [Description("TopPred only: true for a eukaryotic protein (the N-terminal charge always counts).")] bool eukaryote = false)
+        [Description("TopPred only: true for a eukaryotic protein (the N-terminal charge always counts).")] bool eukaryote = false,
+        [Description("TopPred only: score from which a segment is certain (default 1.0).")] double certainCutoff = 1.0,
+        [Description("TopPred only: score above which a segment is a candidate (default 0.6).")] double putativeCutoff = 0.6,
+        [Description("TopPred only: length of the fully weighted window core (default 11).")] int coreWindow = 11,
+        [Description("TopPred only: length of each triangular window flank (default 5); 0 = rectangular window. A segment is coreWindow + 2 * wedgeWindow residues long.")] int wedgeWindow = 5,
+        [Description("TopPred only: fewest residues between two segments (default 2).")] int minSegmentSpacing = 2,
+        [Description("TopPred only: longest loop whose Lys+Arg content counts for the orientation (default 60).")] int criticalLoopLength = 60,
+        [Description("TopPred only: hydrophobicity scale 'GES' (default), 'GVH' (von Heijne 1992) or 'KD' (Kyte-Doolittle). The default cutoffs are for GES.")] string scale = "GES",
+        [Description("TopPred only: most topologies returned (default 16, as TopPred; at most 1024 exist). topologyCount gives the number found.")] int maxTopologies = 16)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
         if (windowSize < 1)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
         if (string.Equals(method, "toppred", StringComparison.OrdinalIgnoreCase))
-            return PredictMembraneTopology(proteinSequence, eukaryote);
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxTopologies, 1);
+            return PredictMembraneTopology(
+                proteinSequence,
+                new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneTopologyOptions
+                {
+                    Eukaryote = eukaryote,
+                    CertainCutoff = certainCutoff,
+                    PutativeCutoff = putativeCutoff,
+                    CoreWindow = coreWindow,
+                    WedgeWindow = wedgeWindow,
+                    MinSegmentSpacing = minSegmentSpacing,
+                    CriticalLoopLength = criticalLoopLength,
+                    Scale = ResolveTopPredScale(scale),
+                },
+                maxTopologies);
+        }
+
         if (!string.Equals(method, "kyte-doolittle", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Method must be 'kyte-doolittle' or 'toppred'", nameof(method));
 
@@ -2375,30 +2436,47 @@ public class AnalysisTools
         return new PredictTransmembraneHelicesResult(items);
     }
 
-    // TopPred prints its 16 best topologies.
-    private const int MaxReportedTopologies = 16;
+    // Names of the scale files shipped with TopPred (GES-scale, GVH-scale, KD-scale).
+    private static IReadOnlyDictionary<char, double> ResolveTopPredScale(string? scale) =>
+        scale?.ToUpperInvariant() switch
+        {
+            "GES" => ProteinScales.GoldmanEngelmanSteitz,
+            "GVH" => ProteinScales.VonHeijne1992,
+            "KD" => ProteinScales.KyteDoolittle,
+            _ => throw new ArgumentException("Scale must be 'GES', 'GVH' or 'KD'", nameof(scale)),
+        };
 
-    private static PredictTransmembraneHelicesResult PredictMembraneTopology(string proteinSequence, bool eukaryote)
+    private static PredictTransmembraneHelicesResult PredictMembraneTopology(
+        string proteinSequence, global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneTopologyOptions options, int maxTopologies)
     {
-        var prediction = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PredictMembraneTopology(
-            proteinSequence,
-            new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneTopologyOptions { Eukaryote = eukaryote });
+        var prediction = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PredictMembraneTopology(proteinSequence, options);
 
         var topologies = prediction.Topologies
-            .Take(MaxReportedTopologies)
+            .Take(maxTopologies)
             .Select(t => new MembraneTopologyItem(
                 ToItems(t.Segments),
-                t.Loops.Select(l => new MembraneLoopItem(l.Start, l.End, l.LysArgCount, l.Side.ToString())).ToArray(),
+                t.Loops.Select(l => new MembraneLoopItem(l.Start, l.End, l.LysArgCount, l.Side.ToString())
+                {
+                    CytExtDistance = l.CytExtDistance,
+                }).ToArray(),
                 t.ChargeBias,
                 t.NTerminus.ToString(),
                 t.CytExtDifference,
                 t.NTerminalChargeDifference,
                 t.Probability))
             .ToArray();
-        return new PredictTransmembraneHelicesResult(ToItems(prediction.CandidateSegments), topologies);
+        return new PredictTransmembraneHelicesResult(ToItems(prediction.CandidateSegments), topologies)
+        {
+            TopologyCount = prediction.Topologies.Count,
+            TopologiesTruncated = prediction.Topologies.Count > topologies.Length,
+        };
 
         static RegionScoreItem[] ToItems(IEnumerable<global::Seqeron.Genomics.Analysis.ProteinMotifFinder.MembraneSegment> segments) =>
-            segments.Select(s => new RegionScoreItem(s.Start, s.End, s.Score)).ToArray();
+            segments.Select(s => new RegionScoreItem(s.Start, s.End, s.Score)
+            {
+                IsCertain = s.IsCertain,
+                Probability = s.Probability,
+            }).ToArray();
     }
 
     [McpServerTool(Name = "predict_coiled_coils", Title = "Protein — Coiled-Coils (COILS)", ReadOnly = true)]
@@ -2413,28 +2491,52 @@ public class AnalysisTools
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
-        if (windowSize is not (14 or 21 or 28))
-            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be 14, 21 or 28");
 
-        var coilMatrix = matrix?.ToUpperInvariant() switch
-        {
-            "MTIDK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtidk,
-            "MTK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtk,
-            _ => throw new ArgumentException("Matrix must be 'MTIDK' or 'MTK'", nameof(matrix)),
-        };
-
+        var options = CreateCoiledCoilOptions(windowSize, matrix, weightCorePositions, scoreAllRegisters) with { Threshold = threshold };
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .PredictCoiledCoils(proteinSequence, new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilOptions
-            {
-                Matrix = coilMatrix,
-                WindowSize = windowSize,
-                Threshold = threshold,
-                WeightCorePositions = weightCorePositions,
-                ScoreAllRegisters = scoreAllRegisters,
-            })
+            .PredictCoiledCoils(proteinSequence, options)
             .Select(t => new RegionScoreItem(t.Start, t.End, t.Score))
             .ToArray();
         return new PredictCoiledCoilsResult(items);
+    }
+
+    [McpServerTool(Name = "coiled_coil_profile", Title = "Protein — Coiled-Coil Profile per Residue (COILS)", ReadOnly = true)]
+    [Description("COILS score, coiled-coil probability and heptad position (a-g) of every residue, the per-residue output of ncoils. Use it to plot the prediction or to read the heptad register; predict_coiled_coils returns the regions above a probability threshold.")]
+    public static CoiledCoilProfileResult CoiledCoilProfile(
+        [Description("Protein sequence.")] string proteinSequence,
+        [Description("Window size: 14, 21 or 28 (default 28).")] int windowSize = 28,
+        [Description("Residue-frequency matrix: 'MTIDK' (default) or 'MTK' (the 1991 paper).")] string matrix = "MTIDK",
+        [Description("True: weight the core positions a and d 2.5 times (ncoils -w).")] bool weightCorePositions = false,
+        [Description("True: score each window in all seven registers (as EMBOSS pepcoil).")] bool scoreAllRegisters = false)
+    {
+        if (string.IsNullOrEmpty(proteinSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
+
+        var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+            .PredictCoiledCoilProfile(proteinSequence, CreateCoiledCoilOptions(windowSize, matrix, weightCorePositions, scoreAllRegisters))
+            .Select(r => new CoiledCoilResidueItem(r.Position, r.HeptadPosition.ToString(), r.Score, r.Probability))
+            .ToArray();
+        return new CoiledCoilProfileResult(items);
+    }
+
+    private static global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilOptions CreateCoiledCoilOptions(
+        int windowSize, string? matrix, bool weightCorePositions, bool scoreAllRegisters)
+    {
+        if (windowSize is not (14 or 21 or 28))
+            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be 14, 21 or 28");
+
+        return new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilOptions
+        {
+            Matrix = matrix?.ToUpperInvariant() switch
+            {
+                "MTIDK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtidk,
+                "MTK" => global::Seqeron.Genomics.Analysis.ProteinMotifFinder.CoiledCoilMatrix.Mtk,
+                _ => throw new ArgumentException("Matrix must be 'MTIDK' or 'MTK'", nameof(matrix)),
+            },
+            WindowSize = windowSize,
+            WeightCorePositions = weightCorePositions,
+            ScoreAllRegisters = scoreAllRegisters,
+        };
     }
 
     [McpServerTool(Name = "find_protein_low_complexity_regions", Title = "Protein — Low-Complexity Regions", ReadOnly = true)]
@@ -2443,22 +2545,51 @@ public class AnalysisTools
         [Description("Protein sequence.")] string proteinSequence,
         [Description("Sliding window size W (default 12).")] int windowSize = 12,
         [Description("Trigger complexity K1 in bits/residue (default 2.2).")] double triggerComplexity = 2.2,
-        [Description("Extension complexity K2 in bits/residue (default 2.5).")] double extensionComplexity = 2.5)
+        [Description("Extension complexity K2 in bits/residue (default 2.5).")] double extensionComplexity = 2.5,
+        [Description("Trim limit in residues (seg -t): 50 as BLAST+ (default), 100 as the stand-alone seg program.")] int maxTrim = 50,
+        [Description("Most non-standard symbols (X, B, Z, U, *, ...) in an evaluated window: 2 as BLAST+ (default), -1 = no limit as the stand-alone seg program.")] int maxNonStandardResidues = 2,
+        [Description("Minimum length of a high-complexity segment (seg -m, default 0); shorter ones are merged into the adjacent regions. Ignored when mergeOverlaps is false.")] int minHighComplexityLength = 0,
+        [Description("False: report overlapping segments one by one (seg -o). Default true: merge them.")] bool mergeOverlaps = true,
+        [Description("Program to reproduce exactly where SEG implementations disagree: 'none' (default, keeps every segment), 'segmasker' (BLAST+, loses some left-trim segments) or 'seg' (the stand-alone program; its defaults also need maxTrim 100 and maxNonStandardResidues -1).")] string compatibility = "none")
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
         if (windowSize < 1)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 1");
+        if (maxTrim < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxTrim), "Trim limit must be at least 0");
+        if (maxNonStandardResidues < -1)
+            throw new ArgumentOutOfRangeException(nameof(maxNonStandardResidues), "Limit on non-standard residues must be at least -1");
+        if (minHighComplexityLength < 0)
+            throw new ArgumentOutOfRangeException(nameof(minHighComplexityLength), "Minimum high-complexity length must be at least 0");
+
+        var options = new global::Seqeron.Genomics.Alignment.SegOptions
+        {
+            Window = windowSize,
+            Locut = triggerComplexity,
+            Hicut = extensionComplexity,
+            MaxTrim = maxTrim,
+            MaxNonStandardResidues = maxNonStandardResidues < 0 ? null : maxNonStandardResidues,
+            MinHighComplexityLength = minHighComplexityLength,
+            MergeOverlaps = mergeOverlaps,
+            Compatibility = compatibility?.ToLowerInvariant() switch
+            {
+                "none" => global::Seqeron.Genomics.Alignment.SegCompatibility.None,
+                "segmasker" => global::Seqeron.Genomics.Alignment.SegCompatibility.BlastPlus,
+                "seg" => global::Seqeron.Genomics.Alignment.SegCompatibility.NcbiSeg,
+                _ => throw new ArgumentException("Compatibility must be 'none', 'segmasker' or 'seg'", nameof(compatibility)),
+            },
+        };
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .FindLowComplexityRegions(proteinSequence, windowSize, triggerComplexity, extensionComplexity)
+            .FindLowComplexityRegions(proteinSequence, options)
             .Select(t => new ProteinLowComplexityItem(t.Start, t.End, t.Complexity))
             .ToArray();
         return new FindProteinLowComplexityRegionsResult(items);
     }
 
     [McpServerTool(Name = "find_protein_domains", Title = "Protein — Common Domains", ReadOnly = true)]
-    [Description("Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-binding region (PS00107), ATP/GTP-binding P-loop / Walker A (PS00017). Profile-only domains (SH3 PS50002, PDZ PS50106) are not detected (no deterministic pattern).")]
+    [Description("Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-binding region (PS00107), ATP/GTP-binding P-loop / Walker A (PS00017). Profile-only domains (SH3 PS50002, PDZ PS50106) have no pattern: use find_protein_domains_hmm for SH3, PDZ and WD40, and hmmsearch with a Pfam profile for any other family.")]
     public static FindProteinDomainsResult FindProteinDomains(
         [Description("Protein sequence.")] string proteinSequence)
     {
@@ -2470,6 +2601,102 @@ public class AnalysisTools
             .Select(d => new ProteinDomainItem(d.Name, d.Accession, d.Start, d.End, d.Score, d.Description))
             .ToArray();
         return new FindProteinDomainsResult(items);
+    }
+
+    [McpServerTool(Name = "find_protein_domains_hmm", Title = "Protein — SH3 / PDZ / WD40 Domains (Pfam HMM)", ReadOnly = true)]
+    [Description("Find SH3 (PF00018), PDZ (PF00595) and WD40 (PF00400) domains with the bundled Pfam profile HMMs, as hmmsearch --cut_ga does: every domain with its envelope, bit score and E-value. More sensitive than the PROSITE patterns of find_protein_domains. For other families give their profile to hmmsearch.")]
+    public static FindProteinDomainsHmmResult FindProteinDomainsHmm(
+        [Description("Protein sequence.")] string proteinSequence,
+        [Description("Lowest bit score of the protein and of each domain, for all three families (hmmsearch -T and --domT). Default: the curated Pfam gathering (GA) cutoffs of each family.")] double? minBitScore = null,
+        [Description("Number of sequences searched, Z >= 0 (default 1). It scales the E-values and does not change which domains are reported.")] double databaseSize = 1)
+    {
+        if (string.IsNullOrEmpty(proteinSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
+
+        var hits = minBitScore is { } threshold
+            ? global::Seqeron.Genomics.Analysis.ProteinMotifFinder.FindDomainHitsByHmm(proteinSequence, databaseSize, threshold)
+            : global::Seqeron.Genomics.Analysis.ProteinMotifFinder.FindDomainHitsByHmm(proteinSequence, databaseSize);
+        return new FindProteinDomainsHmmResult(hits
+            .Select(h => new ProteinDomainHmmItem(h.Name, h.Accession, h.Start, h.End, h.Score, h.EValue, h.Description))
+            .ToArray());
+    }
+
+    [McpServerTool(Name = "hmmsearch", Title = "Protein — Search Sequences with HMMER3 Profiles", ReadOnly = true)]
+    [Description("Search protein sequences with one or more HMMER3 profile HMMs, e.g. from Pfam (hmmsearch 3.4 with its options and defaults). Returns per profile the reported sequences, best first, and their domains with bit scores, E-values and envelope / alignment / profile coordinates (1-based inclusive, as HMMER).")]
+    public static HmmSearchToolResult HmmSearch(
+        [Description("Text of a HMMER3 ASCII profile file (amino acids, calibrated); may hold several profiles, each ending with //.")] string hmmText,
+        [Description("Protein sequences to search: { name, sequence }.")] HmmSearchTargetInput[] targets,
+        [Description("Model cutoffs instead of all E-value and score thresholds: 'none' (default), 'ga' (--cut_ga, gathering, as Pfam), 'tc' (--cut_tc) or 'nc' (--cut_nc). The profile must have that line.")] string cutoff = "none",
+        [Description("Highest E-value of a reported sequence (-E, default 10).")] double maxEValue = 10,
+        [Description("Lowest bit score of a reported sequence (-T); replaces maxEValue.")] double? minScore = null,
+        [Description("Highest conditional E-value of a reported domain (--domE, default 10).")] double maxDomainEValue = 10,
+        [Description("Lowest bit score of a reported domain (--domT); replaces maxDomainEValue.")] double? minDomainScore = null,
+        [Description("Highest E-value of an included sequence (--incE, default 0.01).")] double inclusionEValue = 0.01,
+        [Description("Lowest bit score of an included sequence (--incT); replaces inclusionEValue.")] double? inclusionScore = null,
+        [Description("Highest conditional E-value of an included domain (--incdomE, default 0.01).")] double inclusionDomainEValue = 0.01,
+        [Description("Lowest bit score of an included domain (--incdomT); replaces inclusionDomainEValue.")] double? inclusionDomainScore = null,
+        [Description("Database size for the E-values (-Z). Default: number of targets.")] double? z = null,
+        [Description("Domain search space for the conditional E-values (--domZ). Default: number of reported sequences.")] double? domZ = null,
+        [Description("True: switch off all acceleration filters (--max); slower, finds a few more weak hits.")] bool noFilters = false,
+        [Description("P-value limit of the MSV filter (--F1, default 0.02).")] double f1 = 0.02,
+        [Description("P-value limit of the Viterbi filter (--F2, default 0.001).")] double f2 = 1e-3,
+        [Description("P-value limit of the Forward filter (--F3, default 0.00001).")] double f3 = 1e-5,
+        [Description("False: no composition bias filter (--nobias).")] bool biasFilter = true,
+        [Description("False: no score correction for biased composition (--nonull2).")] bool null2 = true)
+    {
+        if (string.IsNullOrWhiteSpace(hmmText))
+            throw new ArgumentException("Profile text cannot be null or empty", nameof(hmmText));
+        if (targets is null || targets.Length == 0)
+            throw new ArgumentException("At least one target sequence is required", nameof(targets));
+        if (targets.Any(t => string.IsNullOrEmpty(t?.Sequence)))
+            throw new ArgumentException("Target sequences cannot be null or empty", nameof(targets));
+        foreach (double? positive in new[] { maxEValue, maxDomainEValue, inclusionEValue, inclusionDomainEValue, z, domZ })
+        {
+            if (positive is not (null or > 0))
+                throw new ArgumentOutOfRangeException(nameof(maxEValue), "E-value limits, z and domZ must be greater than 0");
+        }
+
+        var options = new Plan7ProfileHmm.HmmSearchOptions(
+            maxEValue, minScore, maxDomainEValue, minDomainScore,
+            inclusionEValue, inclusionScore, inclusionDomainEValue, inclusionDomainScore,
+            z, domZ,
+            cutoff?.ToUpperInvariant() switch
+            {
+                "NONE" => Plan7ProfileHmm.ModelCutoff.None,
+                "GA" => Plan7ProfileHmm.ModelCutoff.Gathering,
+                "TC" => Plan7ProfileHmm.ModelCutoff.Trusted,
+                "NC" => Plan7ProfileHmm.ModelCutoff.Noise,
+                _ => throw new ArgumentException("Cutoff must be 'none', 'ga', 'tc' or 'nc'", nameof(cutoff)),
+            },
+            noFilters ? Plan7ProfileHmm.Plan7SearchOptions.Max : new Plan7ProfileHmm.Plan7SearchOptions(true, f1, f2, f3, biasFilter),
+            null2);
+        var database = targets.Select(t => (t.Name ?? string.Empty, t.Sequence)).ToArray();
+
+        using var reader = new StringReader(hmmText);
+        return new HmmSearchToolResult(Plan7ProfileHmm.ParseAll(reader)
+            .Select(hmm =>
+            {
+                var result = hmm.HmmSearch(database, options);
+                return new HmmSearchProfileItem(
+                    hmm.Name, hmm.Accession, hmm.Description, hmm.Length, result.Z, result.DomZ, result.Hits.Select(ToItem).ToArray());
+            })
+            .ToArray());
+
+        static HmmSearchHitItem ToItem(Plan7ProfileHmm.HmmSearchHit hit)
+        {
+            var domains = hit.Domains
+                .Where(d => d.Reported)
+                .Select(d => new HmmSearchDomainItem(
+                    d.Hit.Envelope.EnvelopeStart, d.Hit.Envelope.EnvelopeEnd,
+                    d.Hit.AlignmentStart, d.Hit.AlignmentEnd,
+                    d.Hit.HmmFrom, d.Hit.HmmTo,
+                    d.Hit.Envelope.BitScore, d.Hit.Envelope.BiasBits,
+                    d.ConditionalEValue, d.IndependentEValue, d.Included,
+                    d.Hit.StatePath, d.Hit.AlignedTarget))
+                .ToArray();
+            return new HmmSearchHitItem(
+                hit.Name, hit.EValue, hit.Hit.BitScore, hit.Hit.BiasBits, hit.Included, domains, hit.Domains.Count - domains.Length);
+        }
     }
 
     #endregion
@@ -2658,7 +2885,7 @@ public class AnalysisTools
         => (genes ?? Array.Empty<GeneInput>()).Select(ToGene).ToList();
 
     private static SyntenicBlockItem MapBlock(global::Seqeron.Genomics.Analysis.ComparativeGenomics.SyntenicBlock b)
-        => new(b.Genome1Id, b.Start1, b.End1, b.Genome2Id, b.Start2, b.End2, b.IsInverted, b.GeneCount, b.Identity);
+        => new(b.Genome1Id, b.Start1, b.End1, b.Genome2Id, b.Start2, b.End2, b.IsInverted, b.GeneCount, b.Identity, b.Score, b.EValue);
 
     private static OrthologPairItem MapOrtholog(global::Seqeron.Genomics.Analysis.ComparativeGenomics.OrthologPair o)
         => new(o.Gene1Id, o.Gene2Id, o.Identity, o.Coverage, o.AlignmentLength);
@@ -2667,24 +2894,25 @@ public class AnalysisTools
         => new(e.Type.ToString(), e.GenomeId, e.Position, e.Length, e.TargetPosition);
 
     [McpServerTool(Name = "find_syntenic_blocks", Title = "Comparative — Syntenic Blocks", ReadOnly = true)]
-    [Description("Collinear runs of orthologous genes between two genomes.")]
+    [Description("MCScanX collinear (syntenic) blocks between two genomes from orthologous gene pairs: DP chaining, score cutoff 50×minBlockSize and E-value test. Gene start coordinates are required; genomeId names the chromosome.")]
     public static FindSyntenicBlocksResult FindSyntenicBlocks(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Mapping from genome1 gene id to genome2 gene id.")] Dictionary<string, string> orthologMap,
-        [Description("Minimum block size (default 3).")] int minBlockSize = 3,
-        [Description("Maximum gap (default 5).")] int maxGap = 5)
+        [Description("MCScanX MATCH_SIZE: chain-score cutoff is 50 × this (default 5).")] int minBlockSize = 5,
+        [Description("MCScanX MAX_GAPS: maximum intervening genes between anchors (default 25).")] int maxGap = 25,
+        [Description("MCScanX E_VALUE: keep blocks with E-value below this (default 1e-5).")] double maxEValue = 1e-5)
     {
         var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
             .FindSyntenicBlocks(ToGenes(genome1Genes), ToGenes(genome2Genes),
-                orthologMap ?? new Dictionary<string, string>(), minBlockSize, maxGap)
+                orthologMap ?? new Dictionary<string, string>(), minBlockSize, maxGap, maxEValue)
             .Select(MapBlock)
             .ToArray();
         return new FindSyntenicBlocksResult(items);
     }
 
     [McpServerTool(Name = "find_orthologs", Title = "Comparative — Orthologs (Best-Hit)", ReadOnly = true)]
-    [Description("Best-hit ortholog pairs between two genomes by k-mer similarity (one-directional). Requires Gene.sequence populated.")]
+    [Description("Ortholog pairs between two genomes as reciprocal best hits ranked by 5-mer Jaccard similarity (alignment-free; suited to closely related sequences, not diverged proteins). Requires Gene.sequence populated.")]
     public static FindOrthologsResult FindOrthologs(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
@@ -2713,11 +2941,12 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Comparative — Rearrangements", ReadOnly = true)]
-    [Description("Inversions, deletions, insertions inferred from gene-order disagreements between two genomes.")]
+    [Description("Rearrangement breakpoints between two gene orders (genomeId names the chromosome): inversion / transposition boundaries for one linear chromosome, plus translocation for multichromosomal or circular genomes; also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). Does not report deletions, insertions or duplications.")]
     public static DetectRearrangementsResult DetectRearrangements(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
-        [Description("Mapping from genome1 gene id to genome2 gene id.")] Dictionary<string, string> orthologMap)
+        [Description("Mapping from genome1 gene id to genome2 gene id (one-to-one).")] Dictionary<string, string> orthologMap,
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -2726,11 +2955,15 @@ public class AnalysisTools
         if (orthologMap is null)
             throw new ArgumentException("Ortholog map cannot be null", nameof(orthologMap));
 
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
         var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .DetectRearrangements(ToGenes(genome1Genes), ToGenes(genome2Genes), orthologMap)
+            .DetectRearrangements(genes1, genes2, orthologMap, circularChromosomes)
             .Select(MapRearrangement)
             .ToArray();
-        return new DetectRearrangementsResult(items);
+        var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
+            .CalculateBreakpointDistance(genes1, genes2, orthologMap, circularChromosomes);
+        return new DetectRearrangementsResult(items, distance);
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
@@ -2739,7 +2972,7 @@ public class AnalysisTools
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Minimum ortholog identity (default 0.3).")] double minOrthologIdentity = 0.3,
-        [Description("Minimum syntenic block size (default 3).")] int minSyntenicBlockSize = 3)
+        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -2844,22 +3077,25 @@ public class AnalysisTools
     #region DisorderPredictor
 
     [McpServerTool(Name = "predict_disorder", Title = "Disorder — TOP-IDP Prediction", ReadOnly = true)]
-    [Description("TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with confidence and subtype classification.")]
+    [Description("TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions; each region carries scoreMargin (mean TOP-IDP score minus the 0.542 cut-off) and flavor (MobiDB-lite 3.0 / Das-Pappu disorder flavor, Necci 2020) — the sourced classification — plus the legacy regionType label (library 0.25 composition rule). Works under every limitation mode; the uncalibrated per-region confidence is returned only when includeConfidence=true (requires Permissive mode, otherwise the guard error is surfaced).")]
     public static PredictDisorderResult PredictDisorder(
         [Description("Protein sequence (single-letter amino acids).")] string sequence,
         [Description("Sliding window size (default 21).")] int windowSize = 21,
         [Description("Disorder threshold on TOP-IDP normalized score (default 0.542).")] double disorderThreshold = 0.542,
-        [Description("Minimum length for a reported disordered region (default 5).")] int minRegionLength = 5)
+        [Description("Minimum length for a reported disordered region (default 5).")] int minRegionLength = 5,
+        [Description("Also return the uncalibrated heuristic per-region confidence (default false). Runs the guarded Permissive branch of DISORDER-REGION-001; under Moderate/Strict the limitation-guard error is returned instead. When false, confidence is null.")] bool includeConfidence = false)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var r = DisorderPredictor.PredictDisorder(sequence, windowSize, disorderThreshold, minRegionLength);
+        var r = includeConfidence
+            ? DisorderPredictor.PredictDisorder(sequence, windowSize, disorderThreshold, minRegionLength)
+            : DisorderPredictor.PredictDisorderRegions(sequence, windowSize, disorderThreshold, minRegionLength);
         var residues = r.ResiduePredictions
             .Select(p => new DisorderResiduePredictionItem(p.Position, p.Residue, p.DisorderScore, p.IsDisordered))
             .ToArray();
         var regions = r.DisorderedRegions
-            .Select(g => new DisorderRegionItem(g.Start, g.End, g.MeanScore, g.Confidence, g.RegionType))
+            .Select(g => new DisorderRegionItem(g.Start, g.End, g.MeanScore, double.IsNaN(g.Confidence) ? null : g.Confidence, g.RegionType, g.ScoreMargin, g.Flavor.ToString()))
             .ToArray();
         return new PredictDisorderResult(r.Sequence, residues, regions, r.OverallDisorderContent, r.MeanDisorderScore);
     }

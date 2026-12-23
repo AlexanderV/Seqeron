@@ -67,6 +67,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `cluster_discordant_pairs` | A | Cluster pairs → SV candidates | `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
+| `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
 | `identify_cnvs` | A | CN segments → del/dup SVs | `StructuralVariantAnalyzer.IdentifyCNVs` |
@@ -113,7 +114,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_motif_by_pattern` | X | Regex match in a protein | `ProteinMotifFinder.FindMotifByPattern` |
 | `find_motif_by_prosite` | X | PROSITE-pattern match in a protein | `ProteinMotifFinder.FindMotifByProsite` |
 | `find_protein_domains` | X | Domains via exact PROSITE patterns | `ProteinMotifFinder.FindDomains` |
+| `find_protein_domains_hmm` | X | SH3 / PDZ / WD40 domains via Pfam profile HMMs | `ProteinMotifFinder.FindDomainHitsByHmm` |
+| `hmmsearch` | X | Search proteins with any HMMER3 profile | `Plan7ProfileHmm.HmmSearch` |
 | `prosite_to_regex` | X | PROSITE pattern → .NET regex | `ProteinMotifFinder.ConvertPrositeToRegex` |
+| `prosite_expected_matches` | X | Random matches expected for a PROSITE pattern | `ProteinMotifFinder.ExpectedRandomMatches` |
 
 ## 5. Repeat analysis
 
@@ -244,7 +248,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `perform_pca` | A | Project onto first 2 PCs | `TranscriptomeAnalyzer.PerformPCA` |
 | `cluster_genes_by_expression` | A | Cluster by profile correlation | `TranscriptomeAnalyzer.ClusterGenesByExpression` |
 | `build_coexpression_network` | A | Co-expression network | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` |
-| `enrichment_score` | A | GSEA-like running-sum score | `TranscriptomeAnalyzer.CalculateEnrichmentScore` |
+| `enrichment_score` | A | GSEA enrichment score | `TranscriptomeAnalyzer.CalculateEnrichmentScore` |
 | `over_representation_analysis` | A | Pathway/gene-set ORA | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` |
 | `rnaseq_quality_metrics` | A | Basic RNA-seq QC metrics | `TranscriptomeAnalyzer.CalculateQualityMetrics` |
 | `detect_differential_splicing` | A | Differential splicing (2 conditions) | `TranscriptomeAnalyzer.DetectDifferentialSplicing` |
@@ -273,8 +277,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `is_disorder_promoting` | X | Dunker disorder-promoting set | `DisorderPredictor.IsDisorderPromoting` |
 | `predict_morfs` | X | MoRFs within IDRs | `DisorderPredictor.PredictMoRFs` |
 | `predict_signal_peptide` | X | von Heijne cleavage-site | `ProteinMotifFinder.PredictSignalPeptide` |
+| `find_signal_peptide_cleavage_sites` | X | All sites above a score (sigcleave) | `ProteinMotifFinder.FindSignalPeptideCleavageSites` |
 | `predict_transmembrane_helices` | X | Hydropathy TM-helix prediction | `ProteinMotifFinder.PredictTransmembraneHelices` |
 | `predict_coiled_coils` | X | Coiled coils (COILS probability) | `ProteinMotifFinder.PredictCoiledCoils` |
+| `coiled_coil_profile` | X | COILS values per residue | `ProteinMotifFinder.PredictCoiledCoilProfile` |
 | `predict_chou_fasman` | X | Chou-Fasman windowed helix/sheet/turn propensity profile | `SequenceStatistics.PredictSecondaryStructure` |
 | `chou_fasman_assign` | X | Chou-Fasman per-residue H/E/T/C assignment (Standard / Graded1978) | `SequenceStatistics.PredictSecondaryStructureChouFasman` |
 | `hydrophobicity_profile` | X | Kyte-Doolittle hydropathy — owned by **seqeron-protein-features** | `SequenceStatistics.CalculateHydrophobicityProfile` |

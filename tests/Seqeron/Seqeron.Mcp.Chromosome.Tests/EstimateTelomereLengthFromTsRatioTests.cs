@@ -17,6 +17,10 @@ public class EstimateTelomereLengthFromTsRatioTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.EstimateTelomereLengthFromTsRatio(1.0, referenceRatio: 0));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.EstimateTelomereLengthFromTsRatio(1.0, referenceRatio: -1));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.EstimateTelomereLengthFromTsRatio(1.0, referenceLength: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.EstimateTelomereLengthFromTsRatio(-1.0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.EstimateTelomereLengthFromTsRatio(double.NaN));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.EstimateTelomereLengthFromTsRatio(1.0, slope: 2413));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.EstimateTelomereLengthFromTsRatio(1.0, intercept: 3274));
     }
 
     [Test]
@@ -29,5 +33,8 @@ public class EstimateTelomereLengthFromTsRatioTests
         // 10000 * 0.5 / 2 = 2500
         Assert.That(ChromosomeTools.EstimateTelomereLengthFromTsRatio(0.5, referenceRatio: 2.0, referenceLength: 10000).TelomereLength,
             Is.EqualTo(2500.0).Within(1e-6));
+        // NHANES 1999-2002: 3274 + 2413 * T/S
+        Assert.That(ChromosomeTools.EstimateTelomereLengthFromTsRatio(1.0, slope: 2413, intercept: 3274).TelomereLength,
+            Is.EqualTo(5687.0).Within(1e-6));
     }
 }

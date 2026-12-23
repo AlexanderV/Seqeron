@@ -1,6 +1,6 @@
 # assemble_breakpoint_sequence
 
-Heuristically assemble a breakpoint-junction sequence from split-read clipped fragments.
+Assemble a breakpoint-junction sequence from split-read clipped fragments.
 
 ## Overview
 
@@ -14,15 +14,15 @@ Heuristically assemble a breakpoint-junction sequence from split-read clipped fr
 
 ## Description
 
-Given the split reads that support a structural-variant breakpoint, returns a representative
-junction sequence. The current heuristic selects the **clipped sequence of the read with the
-largest `clipLength`** (the longest soft-clip carries the most junction evidence). If no reads are
-supplied, the result is `null`. `minOverlap` is reserved for future overlap-layout assembly and
-does not change the selection today.
+Assembles the clipped sequences of the split reads of one breakpoint (one chromosome and clip side) with the
+library's overlap-layout-consensus assembler (the CREST approach of assembling soft-clipped reads): contained
+clips are placed inside longer ones, clips overlapping by at least `minOverlap` bases (identity >= 0.9) are
+chained, each column is the majority base (`N` on ties). Returns the longest contig, or `null` when no read
+carries a clipped sequence.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1265](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1265)
+- Source: [StructuralVariantAnalyzer.SplitReads.cs#L871](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L871)
 
 ## Input Schema
 
@@ -42,12 +42,13 @@ does not change the selection today.
 | Code | Message |
 |------|---------|
 | 1001 | splitReads cannot be null |
+| 1001 | minOverlap must be at least 1 |
 
 ## Examples
 
-### Example 1: Longest split read wins
+### Example 1: Contained clips
 
-Three split reads with clip lengths 20, 50, 30 — the 50 nt read's clipped sequence is returned.
+Three clips of 20, 50 and 30 nt; the shorter two are contained in the longest, so the contig is the 50 nt sequence.
 
 **Response:**
 ```json
@@ -63,8 +64,8 @@ Three split reads with clip lengths 20, 50, 30 — the 50 nt read's clipped sequ
 
 ## Performance
 
-- **Time Complexity:** O(n) over the split reads
-- **Space Complexity:** O(n)
+- **Time Complexity:** O(n^2 L^2) worst case (all-pairs overlap of n clips of length L)
+- **Space Complexity:** O(n L)
 
 ## See Also
 

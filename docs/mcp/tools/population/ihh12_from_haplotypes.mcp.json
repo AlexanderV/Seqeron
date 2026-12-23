@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ihh12_from_haplotypes",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateIhh12",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Integrated EHH of the two most frequent haplotypes merged (iHH12; Torres et al. 2018; selscan --ihh12): EHH12 = [sum C(n_h,2) - C(n1,2) - C(n2,2) + C(n1+n2,2)] / C(N,2) over all chromosomes, 1 at the core, trapezoid-integrated with the iHS stopping rules (minEhh, gap scaling, maxGap, maxExtend). Haplotypes must have no missing alleles. Null when EHH12 does not decay before an edge (unless includeEdges), a gap exceeds maxGap, or the MAF filter rejects the SNP.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "haplotypes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "coreIndex": {
+        "type": "integer"
+      },
+      "minEhh": {
+        "type": "number",
+        "default": 0.05
+      },
+      "includeEdges": {
+        "type": "boolean",
+        "default": false
+      },
+      "minMaf": {
+        "type": "number",
+        "default": 0.05
+      },
+      "gapScale": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 20000
+      },
+      "maxGap": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 200000
+      },
+      "maxExtend": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "mapPositions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "haplotypes",
+      "positions",
+      "coreIndex"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ihh12": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "derivedAlleleFrequency": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "ihh12",
+      "derivedAlleleFrequency"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Lengths differ; missing character; core not 0/1; positions not strictly increasing; option out of range."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Twelve haplotypes, marker 1, Mb map",
+      "input": {
+        "haplotypes": [
+          "111111000001100111",
+          "111110000001110111",
+          "110110100000101010",
+          "111110100000101010",
+          "111111000001110111",
+          "100011000000011010",
+          "111100000001110101",
+          "111100110000111010",
+          "100011000000011010",
+          "111110100000001010",
+          "111111000001110111",
+          "100011100000011010"
+        ],
+        "positions": [
+          10000,
+          11862,
+          13967,
+          15352,
+          17632,
+          18202,
+          21103,
+          51103,
+          53410,
+          54529,
+          56570,
+          58034,
+          59554,
+          61754,
+          62852,
+          65299,
+          66855,
+          68128
+        ],
+        "coreIndex": 1,
+        "minMaf": 0.1,
+        "includeEdges": true,
+        "mapPositions": [
+          0.01,
+          0.011862,
+          0.013966999999999999,
+          0.015352,
+          0.017632,
+          0.018202,
+          0.021103,
+          0.051102999999999996,
+          0.05341,
+          0.054528999999999994,
+          0.056569999999999995,
+          0.058033999999999995,
+          0.059553999999999996,
+          0.061753999999999996,
+          0.06285199999999999,
+          0.065299,
+          0.066855,
+          0.068128
+        ]
+      },
+      "expectedOutput": {
+        "summary": "{ \"ihh12\": 0.0130124, ... }"
+      }
+    }
+  ]
+}

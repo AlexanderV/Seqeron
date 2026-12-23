@@ -21,16 +21,16 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `differential_expression` | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | Two-group log2FC + t-test p + BH-adjusted p; `isSignificant` iff \|log2FC\|≥`foldChangeThreshold`(1.0) & adjP<`pValueThreshold`(0.05); regulation Up/Down/Unchanged. | `differential_expression.md` |
-| `over_representation_analysis` | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | Hypergeometric pathway ORA among DE genes vs `backgroundGeneCount`; per-pathway overlap, enrichmentScore(>1=enriched), p-value. | `over_representation_analysis.md` |
-| `enrichment_score` | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | GSEA-like running sum over a ranked gene list vs a gene set → max deviation (score). | `enrichment_score.md` |
+| `differential_expression` | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | Two-group log2FC + p (`method`: `welch-t` on linear values, `moderated-t`/`moderated-t-trend` on log2 values, `negative-binomial` on raw counts) + BH-adjusted p; `isSignificant` iff \|log2FC\|≥`foldChangeThreshold`(1.0) & adjP<`pValueThreshold`(0.05); regulation Up/Down/Unchanged. | `differential_expression.md` |
+| `over_representation_analysis` | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | Exact hypergeometric pathway ORA among DE genes vs `backgroundGeneCount`; per-pathway overlap, enrichmentScore(>1=enriched), p-value, BH-adjusted p. | `over_representation_analysis.md` |
+| `enrichment_score` | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | GSEA running sum over a ranked gene list vs a gene set → max deviation (score); weighted with `rankingMetric`; NES, p and leading edge with `permutations`>0. | `enrichment_score.md` |
 
 ## Sample / gene structure
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `perform_pca` | `TranscriptomeAnalyzer.PerformPCA` | Project samples onto PC1/PC2 using the `topGenes`(500) most variable genes. **Lightweight approximation, NOT SVD-PCA**; <2 samples → origin. | `perform_pca.md` |
-| `cluster_genes_by_expression` | `TranscriptomeAnalyzer.ClusterGenesByExpression` | k-means-like clustering of gene expression profiles → clusters with members, meanCorrelation, representativeGene (`numClusters`=5, `correlationThreshold`=0.5 informational). | `cluster_genes_by_expression.md` |
+| `perform_pca` | `TranscriptomeAnalyzer.PerformPCA` | PCA (centred, SVD) of the `topGenes`(500) most variable genes → PC1/PC2 and explained variance; 1 sample → origin. | `perform_pca.md` |
+| `cluster_genes_by_expression` | `TranscriptomeAnalyzer.ClusterGenesByExpression` | Average-linkage clustering (1 − r) of gene expression profiles → clusters with members, meanCorrelation, representativeGene (`numClusters`=5, optional `correlationThreshold` limits joining). | `cluster_genes_by_expression.md` |
 | `pearson_correlation` | `TranscriptomeAnalyzer.CalculatePearsonCorrelation` | Pearson r ∈ [-1,1] between two equal-length expression vectors. | `pearson_correlation.md` |
 | `build_coexpression_network` | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` | Upper-triangle pairwise Pearson over gene profiles; edge iff \|r\|≥`correlationThreshold`(0.7). | `build_coexpression_network.md` |
 
@@ -46,7 +46,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_dominant_isoforms` | `TranscriptomeAnalyzer.FindDominantIsoforms` | Per gene, highest-expression isoform + dominanceRatio (dominant / total gene expression). | `find_dominant_isoforms.md` |
-| `detect_isoform_switching` | `TranscriptomeAnalyzer.DetectIsoformSwitching` | Per-condition usage proportions per gene; switch when \|delta-usage\|≥`switchThreshold`(0.3); switchScore = \|deltaUp\|+\|deltaDown\|. | `detect_isoform_switching.md` |
+| `detect_isoform_switching` | `TranscriptomeAnalyzer.DetectIsoformSwitching` | Per-condition usage proportions per gene; switch when one isoform rises and another falls by more than `switchThreshold`(0.3); switchScore = \|deltaUp\|+\|deltaDown\|. | `detect_isoform_switching.md` |
 
 ## QC
 
@@ -57,9 +57,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 ## Envelope
 
 - **No guarded unit.** `docs/Validation/LIMITATIONS.md` has **no** transcriptome /
-  `TranscriptomeAnalyzer` entry — no `SeqeronLimitationException` is thrown by these tools. The only
-  model caveat is documentary: `perform_pca` is a top-variable-gene **approximation, not SVD** — do
-  not report SVD-style variance-explained. See
+  `TranscriptomeAnalyzer` entry — no `SeqeronLimitationException` is thrown by these tools. See
   [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md).
 
 ## Not a tool here (route elsewhere)

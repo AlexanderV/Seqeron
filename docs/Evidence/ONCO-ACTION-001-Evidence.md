@@ -64,6 +64,23 @@
 3. **HIGHEST_RESISTANCE_LEVEL order:** "Order: LEVEL_R1 > LEVEL_R2".
 4. **Highest-level definition:** HIGHEST_LEVEL is "The highest level of evidence for therapeutic implications." — i.e. for a variant with several leveled drug associations, the actionable level is the maximum under the order above.
 
+### OncoKB server source and OncoTree (added 2026-12-23)
+
+**URL:** https://github.com/oncokb/oncokb (commit d9ef66396efef913d5ab4028444caa6d86d73a28, AGPL-3.0); https://github.com/cBioPortal/oncotree (commit 5d84ef0fd1dc8388f8bccb4f00baa5047f61d56a, data CC BY 4.0)
+**Accessed:** 2026-12-23
+**Authority rank:** 3 (reference implementation maintained by OncoKB)
+**Retrieved how:** shallow `git clone`; sources read, not built or run. No OncoKB code is copied into this repository. oncokb.org and sop.oncokb.org were not reachable on this date.
+
+**Key Extracted Points:**
+
+1. **Order** (`LevelUtils.PUBLIC_LEVELS`, `compareLevel`, `LevelUtilsTest`): R1 > 1 > 2 > 3A > 3B > 4 > R2; a value outside the list ranks last.
+2. **Tumor-type match** (`TumorTypeUtils`): evidence covers its tumor types and their descendants, minus the excluded types.
+3. **Propagation** (`EvidenceUtils.filterEvidence`, `getPropagationLevel`, `LevelUtils.getDefaultPropagationLevelByTumorForm`): allowed 3B, 4, none; default 1/2/3A → 3B solid to solid only; not for excluded types; resistance evidence is fetched by tumor type and so never propagated.
+4. **Same therapy** (`keepHighestLevelForSameTreatments`, `getOnlyHighestLevelEvidences`): exact tumor type and resistance rows first, then the highest level, R2 beside it (`INFO_LEVELS`); sensitivity for the exact alteration beats R1 for a broader one; 3B ties by curated level, then most frequent tumor type.
+5. **FDA** (`FdaAlterationUtils.convertToFdaLevel`): 1, 2, R1 → Fda2; 3A, 3B, 4, R2 → Fda3.
+6. **Dx / Px definitions** (`LevelOfEvidence`): quoted in the XML documentation of the enums.
+7. **Sample** (`oncokb-annotator` `process_clinical_data`): highest level per axis over all variants; therapy counts over distinct variants, other counts over rows.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -111,6 +128,23 @@
 | Level R1 category | Standard Care Resistance, FDA-approved drug, in-indication |
 | Level R2 category | Investigational Resistance, compelling clinical evidence |
 
+### Dataset: published OncoKB unit tests
+
+**Source:** oncokb/oncokb `core/src/test` at the commit above; expected values copied into `OncologyAnalyzer_TumorTypeActionability_Tests`.
+
+| Test | Expected |
+|------|----------|
+| EvidenceUtilsTest, same drug {1, R1}, {2, R1} | R1 row only |
+| EvidenceUtilsTest, same drug {2, R2}, {4, R2} | both rows |
+| EvidenceUtilsTest, 3A in another type, 4 in the queried type | Level 4 row |
+| IndicatorUtilsTest, KRAS Q61K, Colorectal Cancer | sensitive 3B, resistance R1 |
+| TumorTypeUtilsTest, upward and evidence-relevant types | lists for LIPO, DDLS, NSCLC, SCLC, CML BCR-ABL1+, MEL, Melanoma |
+| TumorTypeUtilsTest, size of All / All Liquid / All Solid Tumors | 1020 / 252 / 769 |
+
+One-off checks on 2026-12-23, not stored: the three sizes were reproduced exactly from `oncotree_2025_10_03.json`; 20 000
+random cases (22 tumor types, 6 main types and 3 groups; 1–7 rows) gave the same therapies and levels as an independent Python
+transcription of the reference methods (0 differences).
+
 ---
 
 ## Assumptions
@@ -144,3 +178,4 @@
 ## Change History
 
 - **2026-06-15**: Initial documentation.
+- **2026-12-23**: OncoKB server rules (tumor type, propagation, same therapy), Dx/Px, FDA, sample level, OncoTree.
