@@ -8,6 +8,7 @@
 //         Bartel DP (2009) Cell 136:215 (site classes). https://doi.org/10.1016/j.cell.2009.01.002
 
 using System.Text.Json;
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaUtrDesign_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;
