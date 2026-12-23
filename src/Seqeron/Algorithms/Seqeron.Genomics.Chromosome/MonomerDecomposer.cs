@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Seqeron.Genomics.Chromosome;
 
@@ -8,9 +9,9 @@ namespace Seqeron.Genomics.Chromosome;
 /// that has the best global alignment to the sequence (match +1, mismatch, insertion and deletion −1).
 /// </summary>
 /// <remarks>
-/// Independent implementation of the published problem, exact over the whole sequence: each cell carries the start of its
-/// block, so one row of cells and one block per sequence position are enough to trace the optimum back. N never matches,
-/// so an assembly gap is not read as a repeat.
+/// Independent implementation of the published problem, exact over the whole sequence. The forward pass keeps one row of
+/// scores and records the best score and the last monomer of every prefix; the start of a block is found by aligning that
+/// monomer again. N never matches, so an assembly gap is not read as a repeat.
 /// </remarks>
 internal static class MonomerDecomposer
 {
@@ -22,35 +23,18 @@ internal static class MonomerDecomposer
     {
         var strands = monomers.Concat(monomers.Select(DnaSequence.GetReverseComplementString)).ToArray();
         var rows = new MonomerRows(strands);
-        var profiles = new Dictionary<char, Vector<int>[]>();
 
-        // closing[i]: the last block of the best decomposition of the first i bases.
-        var closing = new (int Strand, int Start)[sequence.Length + 1];
+        // Score and last monomer of the best decomposition of every prefix.
+        var best = new int[sequence.Length + 1];
+        var last = new int[sequence.Length + 1];
         for (int end = 1; end <= sequence.Length; end++)
-        {
-            char symbol = sequence[end - 1];
-            if (!profiles.TryGetValue(symbol, out var profile))
-                profiles[symbol] = profile = rows.CreateProfile(symbol);
-
-            rows.AlignBase(profile);
-            int best = int.MinValue;
-            for (int s = 0; s < strands.Length; s++)
-            {
-                var (score, start) = rows.Complete(s);
-                if (score > best)
-                {
-                    best = score;
-                    closing[end] = (s, start);
-                }
-            }
-
-            rows.OpenBlock(best, end);
-        }
+            (best[end], last[end]) = rows.AddBase(sequence[end - 1]);
 
         var blocks = new List<Block>();
-        for (int end = sequence.Length; end > 0; end = closing[end].Start)
+        for (int end = sequence.Length, start; end > 0; end = start)
         {
-            var (strand, start) = closing[end];
+            int strand = last[end];
+            start = FindBlockStart(sequence, best, strands[strand], end);
             blocks.Add(new Block(strand % monomers.Count, strand >= monomers.Count, start, end));
         }
 
@@ -58,122 +42,181 @@ internal static class MonomerDecomposer
         return blocks;
     }
 
+    /// <summary>Start of the copy of <paramref name="monomer"/> that ends the best decomposition of the prefix.</summary>
+    private static int FindBlockStart(string sequence, int[] best, string monomer, int end)
+    {
+        var scores = new int[monomer.Length + 1];
+        var starts = new int[monomer.Length + 1];
+        long window = monomer.Length;
+        while (true)
+        {
+            window *= 2;
+            int from = (int)Math.Max(0, end - window);
+            Array.Fill(scores, int.MinValue / 2);
+            OpenBlock(from);
+            for (int position = from; position < end; position++)
+            {
+                if (position > from)
+                    OpenBlock(position);
+
+                char symbol = sequence[position];
+                int diagonal = scores[0], diagonalStart = starts[0];
+                scores[0]--;
+                for (int c = 1; c < scores.Length; c++)
+                {
+                    int above = scores[c], aboveStart = starts[c];
+                    int score = diagonal + (symbol == monomer[c - 1] && symbol != 'N' ? 1 : -1), start = diagonalStart;
+                    if (above - 1 > score)
+                        (score, start) = (above - 1, aboveStart);
+                    if (scores[c - 1] - 1 > score)
+                        (score, start) = (scores[c - 1] - 1, starts[c - 1]);
+                    (scores[c], starts[c]) = (score, start);
+                    (diagonal, diagonalStart) = (above, aboveStart);
+                }
+            }
+
+            if (scores[^1] == best[end])
+                return starts[^1];
+        }
+
+        void OpenBlock(int position)
+        {
+            for (int c = 0; c < scores.Length && best[position] - c > scores[c]; c++)
+                (scores[c], starts[c]) = (best[position] - c, position);
+        }
+    }
+
     /// <summary>
-    /// The current row of every monomer: column c holds the best score with c of its bases consumed and where that block
-    /// started. Monomers are independent within a row, so each vector lane is one monomer.
+    /// The current row of every monomer: column c holds the best score with c of its bases consumed. Monomers are independent
+    /// within a row, so each vector lane is one monomer; monomers of similar length share a vector.
     /// </summary>
     private sealed class MonomerRows
     {
+        /// <summary>Scores of a row differ from the best one by at most the monomer length; they are moved back to 0 before they
+        /// can overflow.</summary>
+        private const int MaxOffset = short.MaxValue / 2;
+
         private readonly string[] _monomers;
-        private readonly int _columns;
-        private readonly int _groups;
-        private readonly Vector<int>[] _scores;
-        private readonly Vector<int>[] _starts;
+        private readonly Vector<short>[] _scores;
+        private readonly (int First, int Columns)[] _groups;
+
+        /// <summary>First lane-sized cell of each monomer; column c is c vectors further.</summary>
+        private readonly int[] _firstCell;
+        private readonly int[] _lastCell;
+        private readonly Dictionary<char, Vector<short>[]> _profiles = [];
+
+        /// <summary>True score of a stored 0.</summary>
+        private int _base;
 
         internal MonomerRows(string[] monomers)
         {
             _monomers = monomers;
-            _columns = monomers.Max(m => m.Length) + 1;
-            _groups = (monomers.Length + Vector<int>.Count - 1) / Vector<int>.Count;
-            _scores = new Vector<int>[_groups * _columns];
-            _starts = new Vector<int>[_groups * _columns];
+            _firstCell = new int[monomers.Length];
+            _lastCell = new int[monomers.Length];
+            _groups = new (int, int)[(monomers.Length + Vector<short>.Count - 1) / Vector<short>.Count];
+
+            int cells = 0, group = 0;
+            foreach (int[] members in Enumerable.Range(0, monomers.Length).OrderBy(m => monomers[m].Length).Chunk(Vector<short>.Count))
+            {
+                int columns = monomers[members[^1]].Length + 1;
+                for (int lane = 0; lane < members.Length; lane++)
+                {
+                    _firstCell[members[lane]] = cells * Vector<short>.Count + lane;
+                    _lastCell[members[lane]] = (cells + monomers[members[lane]].Length) * Vector<short>.Count + lane;
+                }
+
+                _groups[group++] = (cells, columns);
+                cells += columns;
+            }
 
             // Before the first base of the sequence only deletions are possible.
-            for (int i = 0; i < _scores.Length; i++)
-                _scores[i] = new Vector<int>(-(i % _columns));
+            _scores = new Vector<short>[cells];
+            foreach (var (first, columns) in _groups)
+            {
+                for (int c = 0; c < columns; c++)
+                    _scores[first + c] = new Vector<short>((short)-c);
+            }
+        }
+
+        /// <summary>Advances all rows by one base and lets a new block start after it.</summary>
+        /// <returns>The best score of a decomposition that ends here, and its last monomer.</returns>
+        internal (int Score, int Monomer) AddBase(char symbol)
+        {
+            if (!_profiles.TryGetValue(symbol, out var profile))
+                _profiles[symbol] = profile = CreateProfile(symbol);
+            foreach (var (first, columns) in _groups)
+                AlignBase(_scores.AsSpan(first, columns), profile.AsSpan(first, columns));
+
+            var cells = MemoryMarshal.Cast<Vector<short>, short>(_scores.AsSpan());
+            int best = short.MinValue, monomer = 0;
+            for (int m = 0; m < _lastCell.Length; m++)
+            {
+                if (cells[_lastCell[m]] > best)
+                    (best, monomer) = (cells[_lastCell[m]], m);
+            }
+
+            foreach (var (first, columns) in _groups)
+                OpenBlock(_scores.AsSpan(first, columns), best);
+
+            int score = _base + best;
+            if (Math.Abs(best) > MaxOffset)
+            {
+                var offset = new Vector<short>((short)best);
+                foreach (ref var cell in _scores.AsSpan())
+                    cell -= offset;
+                _base = score;
+            }
+
+            return (score, monomer);
         }
 
         /// <summary>Match (+1) or mismatch (−1) of a symbol against every monomer base.</summary>
-        internal Vector<int>[] CreateProfile(char symbol)
+        private Vector<short>[] CreateProfile(char symbol)
         {
-            var profile = new Vector<int>[_scores.Length];
-            Array.Fill(profile, new Vector<int>(-1));
-            if (symbol == 'N')
-                return profile;
-
-            for (int s = 0; s < _monomers.Length; s++)
+            var profile = new Vector<short>[_scores.Length];
+            var cells = MemoryMarshal.Cast<Vector<short>, short>(profile.AsSpan());
+            cells.Fill(-1);
+            for (int m = 0; m < _monomers.Length && symbol != 'N'; m++)
             {
-                for (int c = 1; c <= _monomers[s].Length; c++)
+                for (int c = 1; c <= _monomers[m].Length; c++)
                 {
-                    if (_monomers[s][c - 1] == symbol)
-                    {
-                        ref var cell = ref profile[Cell(s, c)];
-                        cell = cell.WithElement(s % Vector<int>.Count, 1);
-                    }
+                    if (_monomers[m][c - 1] == symbol)
+                        cells[_firstCell[m] + c * Vector<short>.Count] = 1;
                 }
             }
 
             return profile;
         }
 
-        /// <summary>Advances all rows by one sequence base (global alignment recurrence).</summary>
-        internal void AlignBase(Vector<int>[] profile)
+        /// <summary>Global alignment recurrence for one sequence base.</summary>
+        private static void AlignBase(Span<Vector<short>> scores, ReadOnlySpan<Vector<short>> symbolScores)
         {
-            for (int group = 0; group < _groups; group++)
+            var diagonal = scores[0];
+            var left = diagonal - Vector<short>.One; // base skipped before the first base of the monomer
+            scores[0] = left;
+            for (int c = 1; c < scores.Length; c++)
             {
-                int first = group * _columns;
-                var scores = _scores.AsSpan(first, _columns);
-                var starts = _starts.AsSpan(first, _columns);
-                var symbolScores = profile.AsSpan(first, _columns);
-
-                Vector<int> diagonal = scores[0], diagonalStart = starts[0];
-                var left = diagonal - Vector<int>.One; // base skipped before the first base of the monomer
-                var leftStart = diagonalStart;
-                scores[0] = left;
-                for (int c = 1; c < scores.Length; c++)
-                {
-                    Vector<int> above = scores[c], aboveStart = starts[c];
-                    var value = diagonal + symbolScores[c];
-                    var start = diagonalStart;
-
-                    var insertion = above - Vector<int>.One;
-                    var better = Vector.GreaterThan(insertion, value);
-                    value = Vector.ConditionalSelect(better, insertion, value);
-                    start = Vector.ConditionalSelect(better, aboveStart, start);
-
-                    var deletion = left - Vector<int>.One;
-                    better = Vector.GreaterThan(deletion, value);
-                    left = Vector.ConditionalSelect(better, deletion, value);
-                    leftStart = Vector.ConditionalSelect(better, leftStart, start);
-
-                    scores[c] = left;
-                    starts[c] = leftStart;
-                    diagonal = above;
-                    diagonalStart = aboveStart;
-                }
+                var above = scores[c];
+                left = Vector.Max(
+                    Vector.Max(diagonal + symbolScores[c], above - Vector<short>.One),
+                    left - Vector<short>.One);
+                scores[c] = left;
+                diagonal = above;
             }
         }
 
-        /// <summary>Score and block start with all bases of a monomer consumed.</summary>
-        internal (int Score, int Start) Complete(int monomer)
+        /// <summary>Lets a new block start with score <paramref name="best"/>, possibly with its first bases deleted.</summary>
+        private static void OpenBlock(Span<Vector<short>> scores, int best)
         {
-            int cell = Cell(monomer, _monomers[monomer].Length), lane = monomer % Vector<int>.Count;
-            return (_scores[cell][lane], _starts[cell][lane]);
-        }
-
-        /// <summary>Lets a new block start at <paramref name="position"/>, possibly with its first bases deleted.</summary>
-        internal void OpenBlock(int best, int position)
-        {
-            var newStart = new Vector<int>(position);
-            for (int group = 0; group < _groups; group++)
+            for (int c = 0; c < scores.Length; c++)
             {
-                for (int c = 0; c < _columns; c++)
-                {
-                    ref var score = ref _scores[group * _columns + c];
-                    var opened = new Vector<int>(best - c);
-                    var better = Vector.GreaterThan(opened, score);
+                var opened = new Vector<short>((short)(best - c));
 
-                    // Scores fall by at most 1 per column: once a column is not improved, no later one is.
-                    if (better == Vector<int>.Zero)
-                        break;
-
-                    score = Vector.ConditionalSelect(better, opened, score);
-                    ref var start = ref _starts[group * _columns + c];
-                    start = Vector.ConditionalSelect(better, newStart, start);
-                }
+                // Scores fall by at most 1 per column: once a column is not improved, no later one is.
+                if (!Vector.GreaterThanAny(opened, scores[c]))
+                    break;
+                scores[c] = Vector.Max(scores[c], opened);
             }
         }
-
-        private int Cell(int monomer, int column) => monomer / Vector<int>.Count * _columns + column;
     }
 }

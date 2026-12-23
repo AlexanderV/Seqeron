@@ -393,7 +393,33 @@ public record BisulfiteReadInputDto(string Name, string Sequence, string? Qualit
 /// </summary>
 public record BisulfiteAlignmentDto(
     string ReadName, string Status, string? Chromosome, int? Position, int? ReferenceEnd, string? Strand, string? Cigar,
-    int? Score, int? SecondBestScore, int? Mapq);
+    int? Score, int? SecondBestScore, int? Mapq, int? NonBisulfiteMismatches = null, BisulfiteAmbiguousRecordDto? AmbiguousRecord = null);
+
+/// <summary>A Bowtie 2 record of the --ambig_bam file: flag, 0-based position, Bowtie 2 MAPQ, CIGAR, TLEN, converted sequence, Phred+33 qualities, AS and XS.</summary>
+public record BisulfiteBowtieRecordDto(
+    int Flag, int Position, int Mapq, string Cigar, int TemplateLength, string Sequence, string Qualities, int Score, int? SecondBestScore);
+
+/// <summary>The --ambig_bam entry of an ambiguous read (Mate2 only for a pair).</summary>
+public record BisulfiteAmbiguousRecordDto(string Chromosome, BisulfiteBowtieRecordDto Mate1, BisulfiteBowtieRecordDto? Mate2 = null);
+
+/// <summary>Reads or pairs Bismark would write to its --un / --ambiguous files (names, in input order).</summary>
+public record BisulfiteRoutingDto(IReadOnlyList<string> Unmapped, IReadOnlyList<string> Ambiguous);
+
+/// <summary>A read pair to align (mates 1 and 2 in sequencing orientation, Phred qualities optional).</summary>
+public record BisulfitePairInputDto(string Name, string Sequence1, string Sequence2, string? Qualities1 = null, string? Qualities2 = null);
+
+/// <summary>
+/// Alignment of one read pair (Bismark paired-end decision). <c>Status</c> = Unique, Unaligned, Ambiguous or ContextUnavailable; the other fields are null unless the pair has a unique
+/// alignment (or ContextUnavailable). Positions are 0-based on the forward strand; <c>Score</c> is the sum of both mates' scores, <c>SecondBestScore</c> the sum of the second best.
+/// </summary>
+public record BisulfitePairAlignmentDto(
+    string PairName, string Status, string? Chromosome, int? Position1, int? Position2, int? ReferenceEnd1, int? ReferenceEnd2, string? Strand,
+    string? Cigar1, string? Cigar2, int? Score1, int? Score2, int? Score, int? SecondBestScore, int? Mapq,
+    int? NonBisulfiteMismatches1 = null, int? NonBisulfiteMismatches2 = null, BisulfiteAmbiguousRecordDto? AmbiguousRecord = null);
+
+/// <summary>Result of align_bisulfite_read_pairs.</summary>
+public record AlignBisulfiteReadPairsResult(
+    IReadOnlyList<BisulfitePairAlignmentDto> Alignments, BisulfiteAlignmentReportDto Report, BisulfiteRoutingDto? Routing = null);
 
 /// <summary>Bismark mapping-report counts of align_bisulfite_reads.</summary>
 public record BisulfiteAlignmentReportDto(
@@ -401,7 +427,7 @@ public record BisulfiteAlignmentReportDto(
     int ComplementaryToOriginalTop, int ComplementaryToOriginalBottom);
 
 /// <summary>Result of align_bisulfite_reads.</summary>
-public record AlignBisulfiteReadsResult(IReadOnlyList<BisulfiteAlignmentDto> Alignments, BisulfiteAlignmentReportDto Report);
+public record AlignBisulfiteReadsResult(IReadOnlyList<BisulfiteAlignmentDto> Alignments, BisulfiteAlignmentReportDto Report, BisulfiteRoutingDto? Routing = null);
 
 /// <summary>Methylation sites of one chromosome.</summary>
 public record ChromosomeMethylationSitesDto(string Chromosome, IReadOnlyList<MethylationSiteDto> Sites);
@@ -445,6 +471,23 @@ public record BedGraphRecordDto(string Chromosome, int Start, int End, double Va
 
 /// <summary>A refined summit of refine_peak_summits (0-based; the summit interval is [Position, Position + 1)).</summary>
 public record RefinedSummitDto(string Chromosome, int Position, string Name, double Score);
+
+/// <summary>A run of bins of one state in call_hmmratac (0-based, half-open).</summary>
+public record HmmRatacStateDto(string Chromosome, int Start, int End, string State);
+
+/// <summary>An accessible region of call_hmmratac: the refined nucleosome-open-nucleosome open run, with the fold-change score at its summit (MACS3 narrowPeak).</summary>
+public record HmmRatacAccessibleRegionDto(string Chromosome, int Start, int End, int Summit, double Score);
+
+/// <summary>Posterior probabilities of the three states over the decoded bins as bedGraph rows (call_hmmratac, includeLikelihoods).</summary>
+public record HmmRatacLikelihoodsDto(
+    IReadOnlyList<BedGraphRecordDto> Open, IReadOnlyList<BedGraphRecordDto> Nucleosomal, IReadOnlyList<BedGraphRecordDto> Background);
+
+/// <summary>Result of call_hmmratac. Everything but CutoffAnalysis is null when cutoffAnalysisOnly is set; Training* are null/empty when a model was given.</summary>
+public record CallHmmRatacResult(
+    string CutoffAnalysis, IReadOnlyList<double>? FragmentMeans, IReadOnlyList<double>? FragmentStandardDeviations,
+    long FragmentCount, string? ModelJson, bool? ModelConverged, IReadOnlyList<HmmRatacStateDto>? States,
+    IReadOnlyList<HmmRatacAccessibleRegionDto>? AccessibleRegions, string? NarrowPeak,
+    IReadOnlyList<HmmRatacStateDto>? TrainingRegions, HmmRatacLikelihoodsDto? Likelihoods);
 
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(

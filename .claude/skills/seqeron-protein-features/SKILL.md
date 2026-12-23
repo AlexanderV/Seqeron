@@ -65,6 +65,7 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | Protein domains — C2H2 zinc finger, kinase ATP site, P-loop, WD signature (PROSITE pattern) | `find_protein_domains` / `ProteinMotifFinder.FindDomains` |
 | Common protein sequence motifs | `find_protein_motifs` / `ProteinMotifFinder.FindCommonMotifs` |
 | All PROSITE patterns and profiles, from a `prosite.dat` file you supply | `scan_prosite_database` (`skipFrequent=true`) / `ProteinMotifFinder.ReadPrositeEntries` + `.FindPrositeEntryMatches` (patterns), `.FindPrositeProfileMatches` (profiles) |
+| One generalized profile you supply as text (pftools `.prf` / PROSITE `MATRIX` entry) | `scan_prosite_profile` / `ProteinMotifFinder.ReadPrositeProfile` + `PrositeProfile.FindMatches` |
 | Scan a PROSITE pattern in a protein | `find_motif_by_prosite` / `ProteinMotifFinder.FindMotifByProsite` |
 | Compile a PROSITE pattern → regex | `prosite_to_regex` / `ProteinMotifFinder.ConvertPrositeToRegex` |
 | How many random hits a PROSITE pattern has | `prosite_expected_matches` / `ProteinMotifFinder.ExpectedRandomMatches` |

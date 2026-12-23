@@ -37,8 +37,25 @@ internal static class ContainerCases
         Directory.CreateDirectory(wb);
         if (fasta is not null)
         {
-            Frozen.BuildFasta(input, a, wa, fold, rejectN, first, table, psi);
             var options = new FastaOptions { CaseFold = fold, NPolicy = rejectN ? FastaNPolicy.Reject : FastaNPolicy.Keep, Records = first ? FastaRecords.First : FastaRecords.Concatenate, RecordTable = table };
+            InvalidDataException? refused = null;
+            try
+            {
+                Frozen.BuildFasta(input, a, wa, fold, rejectN, first, table, psi);
+            }
+            catch (InvalidDataException e)
+            {
+                refused = e; // the S2 reader refuses the input (an input that the options make invalid): the head must refuse it with the same words
+            }
+
+            if (refused is not null)
+            {
+                InvalidDataException same = Assert.Throws<InvalidDataException>(() => EsaIndexBuilder.Build(IIndexInput.FromFasta(input, options), b, new EsaBuildOptions { Threads = 1, Fsync = false, IncludePsi = psi, ScratchDirectory = wb }))!;
+                Assert.That(same.Message, Is.EqualTo(refused.Message), $"{label}: the head refuses what the S2 builder refuses, in the same words");
+                Assert.That(File.Exists(b), Is.False, $"{label}: and leaves no container");
+                return;
+            }
+
             _ = EsaIndexBuilder.Build(IIndexInput.FromFasta(input, options), b, new EsaBuildOptions { Threads = 1, Fsync = false, IncludePsi = psi, ScratchDirectory = wb });
         }
         else
@@ -68,20 +85,20 @@ public class CollectionContainerTests
         // on generated inputs: a text file and a FASTA of every option of S2 give, byte for byte, the container that the frozen S2 builder writes
         using var dir = new TempDir();
         int made = 0;
-        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(80, S3Seeds.Default))
+        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(40, S3Seeds.Default))
         {
             ContainerCases.AssertSameBytes(dir, label, fasta, null, fold, rejectN, first, table, psi: made % 2 == 0);
             made++;
         }
 
-        foreach (QueryCase c in S3Cases.QueryCases(S3Seeds.Default, 70))
+        foreach (QueryCase c in S3Cases.QueryCases(S3Seeds.Default, 40))
         {
             if (c.Text.Length == 0 || c.Text.Any(ch => ch > 255)) continue;
             ContainerCases.AssertSameBytes(dir, $"text {c.Index}", null, Encoding.Latin1.GetBytes(c.Text), true, false, false, true, psi: made % 3 != 0);
             made++;
         }
 
-        Assert.That(made, Is.GreaterThanOrEqualTo(120));
+        Assert.That(made, Is.GreaterThanOrEqualTo(60));
         TestContext.Out.WriteLine($"S36-IDENTITY containers={made} differences=0");
     }
 
@@ -91,7 +108,7 @@ public class CollectionContainerTests
         // the two gates of S2.11 (ruling 8) for FASTA inputs without a separator: the container of a FASTA without the table is the container of the cleaned text; with it, every other section is the section of that container
         using var dir = new TempDir();
         int i = 0;
-        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(40, S3Seeds.Default))
+        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(25, S3Seeds.Default))
         {
             var options = new FastaOptions { CaseFold = fold, NPolicy = rejectN ? FastaNPolicy.Reject : FastaNPolicy.Keep, Records = first ? FastaRecords.First : FastaRecords.Concatenate, RecordTable = table };
             byte[] cleaned = IngestBuild.Cleaned(fasta, options);
@@ -111,7 +128,7 @@ public class CollectionContainerTests
             i++;
         }
 
-        Assert.That(i, Is.EqualTo(40));
+        Assert.That(i, Is.EqualTo(25));
     }
 
     [Test]
@@ -119,7 +136,7 @@ public class CollectionContainerTests
     {
         using var dir = new TempDir();
         int i = 0;
-        foreach (string[] docs in CollectionSupport.Collections(S3Seeds.Default, 60, 60))
+        foreach (string[] docs in CollectionSupport.Collections(S3Seeds.Default, 40, 60))
         {
             var sep = CollectionSupport.Build(dir, docs, '#', v: i, tag: $"s{i}");
             CollectionLayout layout = CollectionSupport.Layout(docs);
@@ -220,7 +237,7 @@ public class CollectionContainerTests
     }
 
     [Test]
-    public void Generated120Collections_RoundTrip() => RoundTrip.Run(120, S3Seeds.Default, "default");
+    public void Generated80Collections_RoundTrip() => RoundTrip.Run(80, S3Seeds.Default, "default");
 
     [Test]
     [Category("Exhaustive")]

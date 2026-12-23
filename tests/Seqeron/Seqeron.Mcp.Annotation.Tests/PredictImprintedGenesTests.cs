@@ -42,29 +42,25 @@ public class PredictImprintedGenesTests
     [Test]
     public void PredictImprintedGenes_PaternalOriginAndNoDmr()
     {
-        // Paternal higher, diff exactly 0.45 (>=0.4 included, <=0.5 -> HasDMR false).
+        // Paternal higher, |Δ| = 0.45 > 0.20 (Akbari 2022): HasDMR = criterion passed, score = |Δ|.
         var genes = new List<ImprintedGeneInputDto>
         {
             new ImprintedGeneInputDto("PEG", 10, 20, 0.1, 0.55),
         };
-        var result = AnnotationTools.PredictImprintedGenes(genes, criterion: "Legacy");
-        Assert.That(result.Imprinted, Has.Count.EqualTo(1));
+        var sourced = AnnotationTools.PredictImprintedGenes(genes).Imprinted.Single();
         Assert.Multiple(() =>
         {
-            Assert.That(result.Imprinted[0].ParentalOrigin, Is.EqualTo("Paternal"));
-            Assert.That(result.Imprinted[0].HasDMR, Is.False); // legacy: diff 0.45 not > 0.5
-            Assert.That(result.Imprinted[0].ImprintingScore, Is.EqualTo(0.45 / 0.66).Within(1e-9)); // legacy relative score
+            Assert.That(sourced.ParentalOrigin, Is.EqualTo("Paternal"));
+            Assert.That(sourced.HasDMR, Is.True);
+            Assert.That(sourced.ImprintingScore, Is.EqualTo(0.45).Within(1e-9));
         });
-        // The sourced default (Akbari 2022 Δ > 0.20): same gene passes, HasDMR = criterion passed, score = |Δ|.
-        var sourced = AnnotationTools.PredictImprintedGenes(genes).Imprinted.Single();
-        Assert.That(sourced.HasDMR, Is.True);
-        Assert.That(sourced.ImprintingScore, Is.EqualTo(0.45).Within(1e-9));
+        // The retired 'Legacy' criterion (0.4 cut-off, relative score) is no longer accepted (R2-A7.2).
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictImprintedGenes(genes, criterion: "Legacy"));
     }
 
     [Test]
     public void PredictImprintedGenes_RejectsOutOfDomainInput()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictImprintedGenes(Genes(), 0, "Legacy"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.PredictImprintedGenes(Genes(), criterion: "nope"));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.PredictImprintedGenes(
             new List<ImprintedGeneInputDto> { new("X", 0, 1, 1.5, 0.1) }));

@@ -19,8 +19,8 @@ After the fix: periods 6, 5, 16, 8, 12, 34 for these arrays; monomeric arrays ha
 ### Nested HORs and variants (item A32)
 
 `AnnotateHigherOrderRepeats` and `FindHigherOrderRepeatCopies` are new. Same results as an independent script on 36 CHM13 slices; chr15
-cascading 15-mer 431 copies / 289 canonical (published 429 / 279); first HOR of 20 of 23 live arrays within 7 % of HiCAT Table S4,
-chr5, chr9 and chr17 differ. Numbers and sources: `docs/Evidence/CHROM-CENT-001-Evidence.md`.
+cascading 15-mer 446 copies / 283 canonical (published 429 / 279); first HOR of 22 of 23 live arrays within 10 % of HiCAT Table S4
+(chr15 follows Glunčić et al.), after monomers were cut at the published position. Numbers and sources: `docs/Evidence/CHROM-CENT-001-Evidence.md`.
 
 ---
 

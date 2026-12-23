@@ -279,7 +279,7 @@ public class EpigeneticsAnalyzerTests
             ("GENE1", 0, 1000, 0.9, 0.1) // Maternal methylated, paternal unmethylated
         };
 
-        var imprinted = EpigeneticsAnalyzer.PredictImprintedGenes(genes, minDifference: 0.4).ToList();
+        var imprinted = EpigeneticsAnalyzer.PredictImprintedGenes(genes).ToList();
 
         Assert.That(imprinted, Has.Count.EqualTo(1));
         Assert.That(imprinted[0].ParentalOrigin, Is.EqualTo("Maternal"));
@@ -294,7 +294,7 @@ public class EpigeneticsAnalyzerTests
             ("GENE2", 0, 1000, 0.1, 0.9) // Paternal methylated
         };
 
-        var imprinted = EpigeneticsAnalyzer.PredictImprintedGenes(genes, minDifference: 0.4).ToList();
+        var imprinted = EpigeneticsAnalyzer.PredictImprintedGenes(genes).ToList();
 
         Assert.That(imprinted, Has.Count.EqualTo(1));
         Assert.That(imprinted[0].ParentalOrigin, Is.EqualTo("Paternal"));
@@ -308,7 +308,7 @@ public class EpigeneticsAnalyzerTests
             ("GENE3", 0, 1000, 0.5, 0.5)
         };
 
-        var imprinted = EpigeneticsAnalyzer.PredictImprintedGenes(genes, minDifference: 0.4).ToList();
+        var imprinted = EpigeneticsAnalyzer.PredictImprintedGenes(genes).ToList();
 
         Assert.That(imprinted, Is.Empty);
     }
@@ -323,7 +323,7 @@ public class EpigeneticsAnalyzerTests
 
         var imprinted = EpigeneticsAnalyzer.PredictImprintedGenes(genes).ToList();
 
-        Assert.That(imprinted[0].ImprintingScore, Is.GreaterThan(0.9));
+        Assert.That(imprinted[0].ImprintingScore, Is.EqualTo(1.0).Within(1e-12), "Akbari 2022 score = |Δ|");
     }
 
     #endregion

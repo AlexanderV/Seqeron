@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindDomains",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1449",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1555",
   "description": "Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-binding region (PS00107), ATP/GTP-binding P-loop / Walker A (PS00017). Profile-only domains are not detected: use find_protein_domains_hmm for SH3, PDZ and WD40, and hmmsearch with a Pfam profile for any other family.",
   "inputSchema": {
     "type": "object",

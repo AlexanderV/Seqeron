@@ -96,7 +96,7 @@ Centromere-position nomenclature follows Levan et al. (1964) and is based on the
 | `CentromereResult.TandemRepeatContent` | `double` | Fraction of the region covered by the candidate repeat. |
 | `CentromereResult.MonomerLength` | `int` | Length of the candidate monomer, or 0. |
 | `CentromereResult.IsAcrocentric` | `bool` | Convenience flag for the `Acrocentric` class only. |
-| `CentromereCandidate` | record | `Chromosome`, `Start`, `End` (half-open), `Length`, `Monomer`, `RepeatLength` (bases in arrays of the family), `RepeatCoverage`, `FamilyLength` (bases of the family on all given chromosomes). |
+| `CentromereCandidate` | record | `Chromosome`, `Start`, `End` (half-open), `Length`, `Monomer`, `RepeatLength` (bases in arrays of the family or other copies of its monomer), `RepeatCoverage`, `FamilyLength` (bases in arrays of the family on all given chromosomes). |
 
 ### 3.3 Preconditions and Validation
 
@@ -110,8 +110,9 @@ Centromere-position nomenclature follows Levan et al. (1964) and is based on the
 2. Of repeats that describe the same array keep the one with the shortest monomer, then apply the period limits.
 3. Cluster the monomers into families, longest array first.
 4. Join the arrays of a family over gaps of at most `MaxGap`; drop regions shorter than `MinRegionLength`.
-5. Order the regions by the abundance of their family, then by the bases covered by repeats.
-6. `AnalyzeCentromere`: take the first region with `RepeatCoverage >= minAlphaSatelliteContent`, compute the arm ratio about its midpoint, and measure its alpha-satellite content.
+5. In every region, and up to `MaxGap` beyond it, add the copies of the family monomer outside the arrays; apply step 4 again.
+6. Order the regions by the abundance of their family, then by the bases covered by copies.
+7. `AnalyzeCentromere`: take the first region with `RepeatCoverage >= minAlphaSatelliteContent`, compute the arm ratio about its midpoint, and measure its alpha-satellite content.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -119,6 +120,7 @@ Centromere-position nomenclature follows Levan et al. (1964) and is based on the
 |------|------------|--------|
 | Same array | At least 90 % of the span is covered by accepted repeats with a shorter consensus. | "we only retained the shortest repeat";[8] 90 % is the overlap of TRF's redundancy rule |
 | Same family | Lengths differ by at most `MaxPeriodDifference`, and the monomer occurs in two consecutive copies of the representative, on either strand, with at most `(1 - identity) x length` edits. | Clustering limits of CentroMiner;[9] duplicated target as in Melters et al., because the boundaries of a tandem repeat are arbitrary |
+| Copy outside the arrays | At most `(1 - identity) x length` edits to the family monomer, on either strand; of overlapping matches the best one. | Same limit as for the family; CentroMiner searches the monomers with BLASTN[9] |
 | Abundance | Bases inside arrays of the family, on all given chromosomes. | Genomic fraction in Melters et al.[8] |
 
 The same-array rule is applied before the period limits. A 42-bp satellite (HSat1A) is therefore not taken for its 126-bp multiple, and a higher-order repeat counts as its monomer.
@@ -129,6 +131,7 @@ The same-array rule is applied before the period limits. A 42-bp satellite (HSat
 |-----------|------|-------|-------|
 | Tandem-repeat search | O(n x period) scan plus one banded alignment per array | O(array x band) | Dominates; about 19 min for CHM13 chr21 (45 Mb) on one core, similar to TRF. Homopolymer and short-period arrays are the slowest. |
 | Clustering | O(arrays x families x monomer) | O(arrays) | Bit-parallel edit distance. |
+| Copies outside the arrays | O((region + 2 `MaxGap`) x monomer / 64) | O(region) | About 1 s for all families of CHM13 chrX. |
 | Alpha-satellite content | O(region x reference length) | O(region) | `AnalyzeCentromere` only. |
 
 ## 5. Implementation Notes
@@ -165,7 +168,13 @@ Validated on CHM13v2.0 against the censat track: the first candidate contains th
 
 - Melters et al. use unassembled reads and exclude repeats covering less than 80 % of a read; here the input is an assembly.
 - CentroMiner joins arrays of all families and ranks the regions by coverage. On human chromosomes unrelated minisatellites then join over tens of megabases, and the ranking misses the live array or hides it in a long region (evidence file). Here a region belongs to one family and the ranking is the abundance of Melters et al.
-- CentroMiner also finds copies outside TRF arrays with BLASTN; here a region consists of the TRF arrays.
+- CentroMiner searches the monomers in the whole chromosome with BLASTN. Here copies outside the TRF arrays count only in and next to a
+  region, and never as abundance: some short arrays consist of pieces of dispersed elements such as Alu, and with all their copies three
+  families (monomers of 181, 120 and 166 bp; 1.1-1.2 Mb each) would rank before the alpha satellite (1.0 Mb) of chr21.
+- These copies change little on CHM13: the first region of chr21, chrX and chrY 0-28 Mb gains 17, 349 and 344 bp. TRF arrays already cover
+  92.3, 96.9 and 87.2 % of the annotated alpha satellite; the hits of CentroMiner's own BLASTN search add 0.1, 0.2 and 1.1 points.
+- Regions of dispersed families grow by them: chrY 0-28 Mb has two of a 133-bp family with 8 and 11 % coverage. They rank last, and
+  `AnalyzeCentromere` rejects them.
 - Gene and transposable-element tracks, which CentroMiner plots for a manual choice, are not used.
 
 ### 5.4 Deviations and Assumptions

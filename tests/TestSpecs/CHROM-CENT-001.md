@@ -258,3 +258,5 @@ R-CENT-1 to R-CENT-5 locked the window heuristic that was replaced in 2026-12; t
 | R-CENT-6 | A tiny windowSize terminates; windowSize ≤ 0 throws `ArgumentOutOfRangeException` | Unknown / throws | — |
 | R-SF-1 | Period-2 A·A dimer is not SF1/SF2 | Family = Unknown | McNulty & Sullivan 2018 (J1=A·J2=B, D1=B·D2=A) |
 | R-SF-2 | Monomeric B-only array | Family = Unknown | SF4 = A-type M1; SF5 = R1/R2 mix |
+| R-CENT-7 | Copies of the family monomer between and next to two arrays, on both strands | in the region when 90 % identical, not when 65 % identical; `FamilyLength` counts the arrays only | CentroMiner (BLASTN of the monomers); Melters et al. 2013 (abundance of tandem repeats) |
+| R-CENT-8 | 100 dispersed copies of a repeat that also has one short array | its family stays behind the larger satellite; no region of dispersed copies | same |

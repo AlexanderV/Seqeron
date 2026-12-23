@@ -296,6 +296,7 @@ exact-substring search, so the repository suffix tree does not apply.
 | 1 | `ViterbiScore` / `ForwardScore` are glocal; HMMER3 programs score locally only | Design | valid for excised domains; GA thresholds and `STATS LOCAL` do not apply to them | accepted | §5.1 |
 | 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); clustering of overlapping-domain regions is on by default (`clusterOverlapping=true`) | Design | same envelopes, alignments and scores as x86-64 `hmmsearch` 3.4 | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
 | 3 | Bias filter of a profile without a `COMPO` line | Deviation from `hmmsearch` 3.4 | bias filter score, only for such files (`hmmbuild` always writes the line) | accepted | here the composition `p7_hmm_SetComposition` would store; `hmmsearch` does not call it on reading and uses the unset placeholder −1 as the probability of every residue |
+| 4 | Glocal scores use the file's insert emissions and B→M1 | Deviation from unmodified HMMER core profile (`p7_ProfileConfig` replaces both) | small score difference against `p7_GViterbi` / `p7_GForward` | accepted | §6; `hmmer_glocal_oracle.c` puts the file values back before comparing |
 
 ## 6. Edge Cases and Limitations
 

@@ -295,7 +295,8 @@ public class ProteinPredFuzzTests
             // INV-03 — finite, in-range mean and clamped confidence.
             double.IsNaN(region.MeanScore).Should().BeFalse("a region MeanScore must never be NaN");
             region.MeanScore.Should().BeInRange(0.0, 1.0, "a region MeanScore is a mean of in-range scores");
-            region.Confidence.Should().BeInRange(0.0, 1.0, "INV-03: region Confidence is clamped to [0, 1]");
+            region.ScoreMargin.Should().BeApproximately(region.MeanScore - 0.542, 1e-12, "INV-03: ScoreMargin = MeanScore - 0.542 (Campen cut-off)");
+            region.RegionType.Should().Be(region.Flavor.ToString(), "INV-03: RegionType is the MobiDB-lite flavor name");
         }
     }
 
@@ -852,7 +853,7 @@ public class ProteinPredFuzzTests
             "the region covers the disorder-saturated centre of the core");
 
         region.MeanScore.Should().BeGreaterThan(0.542, "the emitted region is genuinely disordered on average");
-        region.RegionType.Should().Be("Proline-rich", "a poly-P core is classified Proline-rich");
+        region.RegionType.Should().Be("ProlineRich", "a poly-P core has the MobiDB-lite ProlineRich flavor");
     }
 
     /// <summary>

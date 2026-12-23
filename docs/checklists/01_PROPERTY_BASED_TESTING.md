@@ -115,7 +115,7 @@ Property-based testing генерує сотні випадкових вході
 | 83 | ☑ | PROTMOTIF-PROSITE-001 | ProteinMotif | R: match positions valid; P: match conforms to PROSITE pattern regex; D: deterministic | ProteinMotifProperties.cs |
 | 84 | ☑ | PROTMOTIF-DOMAIN-001 | ProteinMotif | R: domain start < end; D: deterministic; P: domain score above threshold | ProteinMotifProperties.cs |
 | 85 | ☑ | EPIGEN-CPG-001 | Epigenetics | R: CpG ratio ≥ 0; R: GC% ∈ [0,1]; M: more CG → higher ratio; D: deterministic | EpigeneticsProperties.cs (new) |
-| 86 | ☑ | ONCO-IMMUNE-001 | Oncology | R: infiltration score ∈ [0,1]; P: sum(cell fractions) ≤ 1.0; D: deterministic | OncologyProperties.cs (new) |
+| 86 | ☑ | ONCO-IMMUNE-001 | Oncology | R: TumorPurity = cos(a + b·EstimateScore) ∈ [0,1], NaN where the cosine is negative (never clamped; the ssGSEA scores themselves are not bounded); P: sum(cell fractions) ≤ 1.0; D: deterministic | OncologyProperties.cs (new) |
 | 87 | ☑ | ONCO-SOMATIC-001 | Oncology | R: VAF ∈ [0,1]; P: somatic calls absent in matched normal; M: higher tumor depth → ≥ confident calls; D: deterministic | OncologyProperties.cs (new) |
 | 88 | ☑ | ONCO-VAF-001 | Oncology | R: VAF = alt/(alt+ref) ∈ [0,1]; M: more alt reads → higher VAF; R: VAF=0 when no alt reads; D: deterministic | OncologyProperties.cs (new) |
 | 89 | ☑ | ONCO-DRIVER-001 | Oncology | R: driver score ≥ 0; M: more recurrent/hotspot → higher driver likelihood; P: known oncogenes flagged; D: deterministic | OncologyProperties.cs |
@@ -138,7 +138,7 @@ Property-based testing генерує сотні випадкових вході
 | 106 | ☑ | ONCO-PURITY-001 | Oncology | R: purity ∈ [0,1]; M: higher clonal VAF → higher purity; D: deterministic | OncologyProperties.cs (new) |
 | 107 | ☑ | ONCO-PLOIDY-001 | Oncology | R: ploidy > 0; M: more amplified genome → higher ploidy; D: deterministic | OncologyProperties.cs (new) |
 | 108 | ☑ | ONCO-CLONAL-001 | Oncology | P: clonal ⟺ CCF ≈ 1, else subclonal; R: class ∈ enum; D: deterministic | OncologyProperties.cs (new) |
-| 109 | ☑ | ONCO-NEO-001 | Oncology | R: peptide length ∈ [8,11]; P: mutated residue inside every peptide window; P: peptides tile the mutation; D: deterministic | OncologyProperties.cs (new) |
+| 109 | ☑ | ONCO-NEO-001 | Oncology | R: peptide length ∈ [8,14] (default; pVACseq's 8–11 via maxLength 11); P: mutated residue inside every peptide window; P: peptides tile the mutation (lengths pVACseq drops as non-novel excepted); D: deterministic | OncologyProperties.cs (new) |
 | 110 | ☑ | ONCO-MHC-001 | Oncology | R: %rank ∈ [0,100]; M: lower IC50 → stronger binding; P: strong binder ⟺ rank ≤ threshold; D: deterministic | OncologyProperties.cs (new) |
 | 111 | ☑ | ONCO-CTDNA-001 | Oncology | R: ctDNA fraction ∈ [0,1]; M: more tumor-supporting reads → higher fraction; D: deterministic | OncologyProperties.cs (new) |
 | 112 | ☑ | ONCO-MRD-001 | Oncology | R: detection ∈ {positive,negative}; M: more tracked variants observed → MRD-positive; R: sensitivity ∈ [0,1]; D: deterministic | OncologyProperties.cs (new) |

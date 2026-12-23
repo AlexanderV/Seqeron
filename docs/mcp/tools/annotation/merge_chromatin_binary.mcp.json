@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "merge_chromatin_binary",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.MergeBinary",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L785",
+  "description": "ChromHMM MergeBinary (v1.28): column-wise merge of binarized (or signal) files of different mark subsets held in several sub-directories; a set without the file contributes 0. Marks must be unique across sets. Optional row splitting writes all rows (the plain-text -splitrows mode of ChromHMM v1.28 keeps only the first row of each split).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sets": {
+        "type": "array",
+        "description": "Sub-directories: {name, files:[{name,text}]}"
+      },
+      "fileType": {
+        "type": "string",
+        "description": "binary (default) or signal"
+      },
+      "rowsPerFile": {
+        "type": "integer",
+        "description": "-splitrows -j; 0 = one file per cell and chromosome"
+      }
+    },
+    "required": [
+      "sets"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "description": "Merged files {name, text}"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Mark in two sets, a set without a matching file, malformed header (FormatException); no sets (ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hand-checkable example",
+      "input": {
+        "sets": [
+          {
+            "name": "a",
+            "files": [
+              {
+                "name": "y_binary.txt",
+                "text": "x\tc\nM1\n1\n1\n"
+              }
+            ]
+          },
+          {
+            "name": "b",
+            "files": [
+              {
+                "name": "y_binary.txt",
+                "text": "x\tc\nM2\n0\n1\n"
+              }
+            ]
+          }
+        ]
+      },
+      "output": "one file `y_binary.txt` with columns `M1\tM2`"
+    }
+  ]
+}

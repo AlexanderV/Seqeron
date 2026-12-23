@@ -114,9 +114,6 @@ public static partial class TranscriptomeAnalyzer
     // Source: RSEM manual page (rsem-calculate-expression, 'effective_length').
     private const double MinEffectiveLength = 1.0;
 
-    // Observed values needed before a sample with gaps defines a quantile function (limma refuses fewer).
-    private const int MinObservedValuesWithGaps = 2;
-
     /// <summary>
     /// Value given to equal values of one sample by <see cref="QuantileNormalize"/>.
     /// The two rules differ only for three or more tied values (or two when values are missing).
@@ -302,95 +299,9 @@ public static partial class TranscriptomeAnalyzer
             throw new ArgumentOutOfRangeException(nameof(tieMethod), tieMethod, "Unknown tie method.");
 
         var values = samples.Select(s => s.ToArray()).ToList();
-        if (values.Count == 0 || values.All(v => v.Length == 0))
-            return Enumerable.Empty<IReadOnlyList<double>>();
-
-        int geneCount = values[0].Length;
-        if (values.Any(v => v.Length != geneCount))
-            throw new ArgumentException("All samples must have the same length.", nameof(samples));
-
-        // A single sample is its own reference (limma returns it unchanged as well).
-        if (values.Count == 1)
-            return new IReadOnlyList<double>[] { values[0] };
-
-        // Observed positions of each sample in ascending order of their value.
-        var orders = values.Select(ObservedPositionsByValue).ToList();
-        if (orders.Any(o => o.Length < geneCount && o.Length < MinObservedValuesWithGaps))
-            throw new ArgumentException(
-                $"A sample with missing values needs at least {MinObservedValuesWithGaps} observed values.",
-                nameof(samples));
-
-        var reference = new double[geneCount];
-        for (int s = 0; s < values.Count; s++)
-        {
-            var sorted = Array.ConvertAll(orders[s], position => values[s][position]);
-            for (int rank = 0; rank < geneCount; rank++)
-                reference[rank] += InterpolateAt(sorted, RescaleRank(rank, geneCount, sorted.Length));
-        }
-        for (int rank = 0; rank < geneCount; rank++)
-            reference[rank] /= values.Count;
-
-        return values
-            .Select((v, s) => (IReadOnlyList<double>)AssignReferenceQuantiles(v, orders[s], reference, tieMethod))
-            .ToList();
-    }
-
-    private static int[] ObservedPositionsByValue(double[] sample) =>
-        Enumerable.Range(0, sample.Length)
-            .Where(position => !double.IsNaN(sample[position]))
-            .OrderBy(position => sample[position])
-            .ToArray();
-
-    private static double[] AssignReferenceQuantiles(
-        double[] sample, int[] order, double[] reference, QuantileTieMethod tieMethod)
-    {
-        double QuantileAtRank(double rank) =>
-            InterpolateAt(reference, RescaleRank(rank, order.Length, reference.Length));
-
-        var normalized = new double[sample.Length];
-        Array.Fill(normalized, double.NaN);
-
-        int first = 0;
-        while (first < order.Length)
-        {
-            int last = first;
-            while (last + 1 < order.Length && sample[order[last + 1]] == sample[order[first]])
-                last++;
-
-            double quantile;
-            if (tieMethod == QuantileTieMethod.QuantileAtMeanRank)
-            {
-                quantile = QuantileAtRank((first + last) / 2.0);
-            }
-            else
-            {
-                double sum = 0;
-                for (int rank = first; rank <= last; rank++)
-                    sum += QuantileAtRank(rank);
-                quantile = sum / (last - first + 1);
-            }
-
-            for (int rank = first; rank <= last; rank++)
-                normalized[order[rank]] = quantile;
-
-            first = last + 1;
-        }
-
-        return normalized;
-    }
-
-    /// <summary>Maps a 0-based rank among <paramref name="fromCount"/> values onto the ranks of <paramref name="toCount"/> values.</summary>
-    private static double RescaleRank(double rank, int fromCount, int toCount) =>
-        fromCount == toCount ? rank : rank * (toCount - 1) / (fromCount - 1);
-
-    /// <summary>Linear interpolation of <paramref name="values"/> at a fractional index.</summary>
-    private static double InterpolateAt(double[] values, double index)
-    {
-        int lower = (int)index;
-        double fraction = index - lower;
-        return fraction == 0
-            ? values[lower]
-            : (1 - fraction) * values[lower] + fraction * values[lower + 1];
+        return values.Count == 0 || values.All(v => v.Length == 0)
+            ? Enumerable.Empty<IReadOnlyList<double>>()
+            : QuantileNormalization.Normalize(values, averageTiedQuantiles: tieMethod == QuantileTieMethod.MeanOfQuantiles);
     }
 
     /// <summary>

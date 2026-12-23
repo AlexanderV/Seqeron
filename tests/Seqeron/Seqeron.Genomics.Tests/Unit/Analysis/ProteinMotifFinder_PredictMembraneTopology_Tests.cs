@@ -232,6 +232,32 @@ public class ProteinMotifFinder_PredictMembraneTopology_Tests
             Is.EqualTo(PredictMembraneTopology(sequence).CandidateSegments));
     }
 
+    // A window longer than the sequence predicts nothing, also when core + 2·wedge exceeds int.MaxValue.
+    [TestCase(int.MaxValue, 5)]
+    [TestCase(11, int.MaxValue)]
+    [TestCase(int.MaxValue, int.MaxValue)]
+    [TestCase(1, 1_073_741_824)] // 2·wedge wraps to int.MinValue
+    public void HugeWindow_ReturnsEmpty(int core, int wedge)
+    {
+        var options = new MembraneTopologyOptions { CoreWindow = core, WedgeWindow = wedge };
+
+        var prediction = PredictMembraneTopology(MembraneProteinSequences.Bacteriorhodopsin, options);
+
+        Assert.That(prediction.CandidateSegments, Is.Empty);
+        Assert.That(prediction.Topologies, Is.Empty);
+    }
+
+    // The weight sum (q + 1)(n + q) exceeds int.MaxValue here; the window mean of a constant profile is that constant.
+    [Test]
+    public void LongWindow_WeightSumDoesNotOverflow()
+    {
+        var options = new MembraneTopologyOptions { CoreWindow = 50_000, WedgeWindow = 50_000 };
+
+        var segment = PredictMembraneTopology(new string('I', 150_000), options).CandidateSegments[0];
+
+        Assert.That(segment.Score, Is.EqualTo(3.1).Within(1e-9));
+    }
+
     // Same limits as the toppred command line.
     [Test]
     public void OptionsOutsideTopPredRange_Throw()

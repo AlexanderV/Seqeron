@@ -148,3 +148,13 @@ adjusted p-values of DESeq2 exactly when it gets its p-values.
 | Test against a fold-change threshold | not implemented; the threshold only filtered the estimates | `FoldChangeAlternative` in `WaldTest` and `FindDifferentiallyExpressedFromCounts`, `testAgainstThreshold` in `FindDifferentiallyExpressedModerated`; MCP `alternative` | DESeq2 `lfcThreshold`/`altHypothesis`, limma 3.58.1 `treat` |
 | s-values | checked against their definition | compared with apeglm: median difference 2e-4 on 120 designs | apeglm 1.24.0 |
 | `Counts_MatchDESeq2`, `Design_MatchesReferencePrograms` | standard errors and small p-values hardly tested | standard errors, ln p, likelihood at the dispersions of DESeq2 | DESeq2 1.42.0 |
+
+### Follow-up: weights, normalisation, shrunken contrasts (2026-12-23)
+
+| Point | Before | Now | Reference |
+|-------|--------|-----|-----------|
+| Observation weights | not implemented | `observationWeights` of `FitCountModel`; MCP `weights` | DESeq2 1.42.0: median difference of a p-value 1.4e-4 on 120 designs |
+| Factors per gene, known size factors, sparse data | the model always estimated median-of-ratios factors and threw when no gene had reads in every sample | `CountNormalization` in `FitCountModel` and `FindDifferentiallyExpressedFromCounts`; MCP `normalizationFactors`, `sizeFactors`, `sizeFactorMethod` | DESeq2 1.42.0: median difference 4.6e-5 (factors per gene) and 1.4e-4 (`poscounts`) |
+| Shrinkage of a contrast that is no coefficient | needed a second fit with another reference level | `ShrinkFoldChanges(contrast, prior)`; MCP `contrast` | DESeq2 `lfcShrink(type = "normal")`: median 3.1e-5; apeglm: 2.4e-4 (log2) on 100 designs |
+
+The defaults and the results of existing calls did not change.

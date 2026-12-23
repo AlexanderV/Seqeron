@@ -19,7 +19,7 @@ strand, joins copies of one class into regions, and adds telomeric repeats at th
 With `minUnclassifiedLength` long tandem arrays of unknown families are reported too; use it for other species. See
 [Heterochromatin_Regions.md](../../../algorithms/Chromosome_Analysis/Heterochromatin_Regions.md) for definition, accuracy and limits.
 
-Time grows with the length: about 2 minutes for 45 Mb on 4 cores.
+Time grows with the length: 4 to 7 minutes for 100 to 150 Mb on 4 cores.
 
 ## Core Documentation Reference
 
@@ -30,7 +30,7 @@ Time grows with the length: about 2 minutes for 45 Mb on 4 cores.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | DNA sequence. |
-| `minRepeatLength` | integer | No | Minimum bases inside repeat copies of a region (default 3000). |
+| `minRepeatLength` | integer | No | Minimum bases inside repeat copies of a region (default 2000). |
 | `maxGap` | integer | No | Largest distance in bp between neighbouring copies of a region (default 5000). |
 | `minUnclassifiedLength` | integer | No | Also report tandem arrays of unknown families of at least this length. Omitted: not searched. |
 

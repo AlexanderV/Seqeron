@@ -1346,7 +1346,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict chromatin state from histone modification signal levels.</summary>
     [McpServerTool(Name = "predict_chromatin_state", Title = "Epigenetics — Predict Chromatin State", ReadOnly = true)]
-    [Description("Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). method 'Roadmap18' (default) decodes the locus with the published Roadmap Epigenomics 18-state ChromHMM model (stationary prior) and collapses the state to the nine-class summary; 'Roadmap15' uses the 15-state core-marks model (H3K27ac unused); 'SignatureTable' is the legacy hand-written rule (agrees with the 18-state model on 39/64 binary patterns).")]
+    [Description("Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). method 'Roadmap18' (default) decodes the locus with the published Roadmap Epigenomics 18-state ChromHMM model (stationary prior) and collapses the state to the nine-class summary; 'Roadmap15' uses the 15-state core-marks model (H3K27ac unused).")]
     public static PredictChromatinStateResult PredictChromatinState(
         [Description("H3K4me3 signal (active promoter), 0..1")] double h3k4me3,
         [Description("H3K4me1 signal (enhancer), 0..1")] double h3k4me1,
@@ -1354,7 +1354,7 @@ public partial class AnnotationTools
         [Description("H3K36me3 signal (transcription), 0..1")] double h3k36me3,
         [Description("H3K27me3 signal (Polycomb repression), 0..1")] double h3k27me3,
         [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3,
-        [Description("Decoder: 'Roadmap18' (default), 'Roadmap15' or 'SignatureTable' (legacy)")] string method = "Roadmap18")
+        [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         var decoder = ParseChromatinMethod(method);
         ValidateSignal(h3k4me3, nameof(h3k4me3));
@@ -1371,10 +1371,10 @@ public partial class AnnotationTools
 
     /// <summary>Annotate intervals with predicted chromatin state from a single histone mark.</summary>
     [McpServerTool(Name = "annotate_histone_modifications", Title = "Epigenetics — Annotate Histone Modifications", ReadOnly = true)]
-    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= 0.5). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model; 'SignatureTable' is the legacy single-mark table. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
+    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= 0.5). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
     public static AnnotateHistoneModificationsResult AnnotateHistoneModifications(
         [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications,
-        [Description("Decoder: 'Roadmap18' (default), 'Roadmap15' or 'SignatureTable' (legacy)")] string method = "Roadmap18")
+        [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         ArgumentNullException.ThrowIfNull(modifications);
         var decoder = ParseChromatinMethod(method);
@@ -1414,25 +1414,19 @@ public partial class AnnotationTools
 
     /// <summary>Predict imprinted genes from allele-specific methylation differences.</summary>
     [McpServerTool(Name = "predict_imprinted_genes", Title = "Epigenetics — Predict Imprinted Genes", ReadOnly = true)]
-    [Description("Flag candidate imprinted genes from maternal/paternal-allele methylation fractions (0..1) by a published allelic-DMR criterion. criterion 'Akbari2022Delta' (default): |maternal - paternal| > 0.20 (Akbari 2022 eLife; its p < 0.001 leg needs read counts); 'Court2014': average |Δ| > 0.30 over >= 3 informative probes (probeCount required; optional normalMethylation applies Court's intermediate-methylation conditions); 'Legacy': |Δ| >= minDifference (default 0.4, library policy) with the unsourced relative score. imprintingScore is |Δ| and hasDMR true for the published criteria. parentalOrigin names the parent whose allele is the more methylated one.")]
+    [Description("Flag candidate imprinted genes from maternal/paternal-allele methylation fractions (0..1) by a published allelic-DMR criterion. criterion 'Akbari2022Delta' (default): |maternal - paternal| > 0.20 (Akbari 2022 eLife; its p < 0.001 leg needs read counts); 'Court2014': average |Δ| > 0.30 over >= 3 informative probes (probeCount required; optional normalMethylation applies Court's intermediate-methylation conditions). imprintingScore is |Δ| and hasDMR is true (the gene passed the published criterion). parentalOrigin names the parent whose allele is the more methylated one.")]
     public static PredictImprintedGenesResult PredictImprintedGenes(
         [Description("Per-gene allele-specific methylation values (probeCount required for Court2014)")] IReadOnlyList<ImprintedGeneInputDto> genes,
-        [Description("Minimum methylation difference between alleles, in (0, 1]; used only by criterion 'Legacy'")] double minDifference = 0.4,
-        [Description("Criterion: 'Akbari2022Delta' (default), 'Court2014' or 'Legacy'")] string criterion = "Akbari2022Delta")
+        [Description("Criterion: 'Akbari2022Delta' (default) or 'Court2014'")] string criterion = "Akbari2022Delta")
     {
         ArgumentNullException.ThrowIfNull(genes);
 
         IEnumerable<EpigeneticsAnalyzer.ImprintedGene> result;
         switch (criterion)
         {
-            case "Legacy":
-                result = EpigeneticsAnalyzer.PredictImprintedGenes(
-                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation)), minDifference);
-                break;
             case "Akbari2022Delta":
-                result = EpigeneticsAnalyzer.PredictImprintedGenesByCriterion(
-                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation)),
-                    EpigeneticsAnalyzer.ImprintingCriterion.Akbari2022Delta);
+                result = EpigeneticsAnalyzer.PredictImprintedGenes(
+                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation)));
                 break;
             case "Court2014":
                 if (genes.Any(g => g.ProbeCount is null))
@@ -1444,7 +1438,7 @@ public partial class AnnotationTools
                     EpigeneticsAnalyzer.ImprintingCriterion.Court2014, normal);
                 break;
             default:
-                throw new ArgumentException("criterion must be 'Akbari2022Delta', 'Court2014' or 'Legacy'", nameof(criterion));
+                throw new ArgumentException("criterion must be 'Akbari2022Delta' or 'Court2014'", nameof(criterion));
         }
 
         var imprinted = result
@@ -1554,8 +1548,7 @@ public partial class AnnotationTools
     {
         "Roadmap18" => EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap18,
         "Roadmap15" => EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap15,
-        "SignatureTable" => EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable,
-        _ => throw new ArgumentException("method must be 'Roadmap18', 'Roadmap15' or 'SignatureTable'", nameof(method))
+        _ => throw new ArgumentException("method must be 'Roadmap18' or 'Roadmap15'", nameof(method))
     };
 
     private static void ValidateSignal(double value, string name)
@@ -3365,7 +3358,9 @@ public partial class AnnotationTools
         [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
         [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0,
         [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none",
-        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters the estimates), 'greaterAbs' (|b| above it; limma treat, DESeq2 lfcThreshold), and with 'negative-binomial' also 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold). 'welch-t' has only 'notZero'")] string alternative = "notZero")
+        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters the estimates), 'greaterAbs' (|b| above it; limma treat, DESeq2 lfcThreshold), and with 'negative-binomial' also 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold). 'welch-t' has only 'notZero'")] string alternative = "notZero",
+        [Description("Estimation of the size factors of 'negative-binomial': 'medianOfRatios' (genes with reads in every sample) or 'poscounts' (sparse data)")] string sizeFactorMethod = "medianOfRatios",
+        [Description("Known size factors for 'negative-binomial', used instead of estimated ones: the samples of group 1, then those of group 2")] IReadOnlyList<double>? sizeFactors = null)
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
@@ -3388,6 +3383,10 @@ public partial class AnnotationTools
             && !(againstThreshold && method.StartsWith("moderated-t", StringComparison.Ordinal)))
             throw new ArgumentException($"The method '{method}' has no test with the alternative '{alternative}'.", nameof(alternative));
 
+        var normalization = ToNormalization(sizeFactorMethod, sizeFactors);
+        if ((sizeFactors is not null || sizeFactorMethod != "medianOfRatios") && method != "negative-binomial")
+            throw new ArgumentException("Only the method 'negative-binomial' uses size factors.", nameof(sizeFactorMethod));
+
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
         IEnumerable<DifferentialExpressionDto> results = method switch
         {
@@ -3400,7 +3399,8 @@ public partial class AnnotationTools
                 .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
                 .FindDifferentiallyExpressedFromCounts(
-                    input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior, alternative: foldChangeAlternative)
+                    input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior, alternative: foldChangeAlternative,
+                    normalization: normalization)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(
