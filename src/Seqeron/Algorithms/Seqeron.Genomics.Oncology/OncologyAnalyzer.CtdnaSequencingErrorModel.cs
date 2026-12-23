@@ -93,6 +93,12 @@ public static partial class OncologyAnalyzer
         /// <summary>Genome equivalents shed per cell death q_d. Default 1.4e-4.</summary>
         public double SheddingProbabilityPerDeath { get; init; } = 1.4e-4;
 
+        /// <summary>Genome equivalents shed per cell division q_b. Default 0: shedding by dying cells only.</summary>
+        public double SheddingProbabilityPerDivision { get; init; }
+
+        /// <summary>Genome equivalents shed by necrosis per cell and day q_n. Default 0.</summary>
+        public double NecrosisSheddingRate { get; init; }
+
         /// <summary>Half-life of cell-free DNA in minutes. Default 30 (Wan et al. 2017).</summary>
         public double HalfLifeMinutes { get; init; } = 30.0;
     }
@@ -313,7 +319,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Mean number of tumour genome equivalents in the bloodstream for a tumour of M cells:
-    /// M·d·q_d / (ε + b − d), with cfDNA elimination rate ε = ln 2 / half-life in days (Avanzini et al. 2020, Eq. 1).
+    /// M·λ / (ε + b − d), with shedding rate λ = d·q_d + q_n + b·q_b (apoptosis, necrosis, division) and cfDNA elimination
+    /// rate ε = ln 2 / half-life in days (Avanzini et al. 2020, Eq. 1 and its generalisation). Holds for M ≫ 1 and λ ≪ 1.
     /// </summary>
     /// <param name="tumorCells">Tumour size M in cells (finite, ≥ 0).</param>
     /// <param name="shedding">Growth and shedding parameters; <c>null</c> uses the published lung cancer defaults.</param>
@@ -328,6 +335,8 @@ public static partial class OncologyAnalyzer
         ThrowIfNotFiniteNonNegative(shedding.BirthRate, nameof(shedding.BirthRate));
         ThrowIfNotFiniteNonNegative(shedding.DeathRate, nameof(shedding.DeathRate));
         ThrowIfNotUnitFraction(shedding.SheddingProbabilityPerDeath, nameof(shedding.SheddingProbabilityPerDeath));
+        ThrowIfNotUnitFraction(shedding.SheddingProbabilityPerDivision, nameof(shedding.SheddingProbabilityPerDivision));
+        ThrowIfNotFiniteNonNegative(shedding.NecrosisSheddingRate, nameof(shedding.NecrosisSheddingRate));
         ThrowIfNotFinitePositive(shedding.HalfLifeMinutes, nameof(shedding.HalfLifeMinutes));
 
         double eliminationRate = Math.Log(2) / (shedding.HalfLifeMinutes / MinutesPerDay);
@@ -338,7 +347,9 @@ public static partial class OncologyAnalyzer
                 nameof(shedding), netRate, "The elimination rate plus the net growth rate must be positive.");
         }
 
-        return tumorCells * (shedding.SheddingProbabilityPerDeath * shedding.DeathRate) / netRate;
+        double sheddingRate = (shedding.SheddingProbabilityPerDeath * shedding.DeathRate) + shedding.NecrosisSheddingRate
+            + (shedding.SheddingProbabilityPerDivision * shedding.BirthRate);
+        return tumorCells * sheddingRate / netRate;
     }
 
     /// <summary>

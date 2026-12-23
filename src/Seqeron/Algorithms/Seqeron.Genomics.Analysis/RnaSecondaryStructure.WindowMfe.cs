@@ -15,12 +15,14 @@ public static partial class RnaSecondaryStructure
         private readonly string _sequence;      // the whole normalised sequence (upper-case, T read as U), shared by all windows
         private readonly int _minLoopSize;
         private readonly double _temperature;
+        private readonly RnaEnergyParameters _parameters;
         private readonly StartTables? _tables; // the shared DP tables of this window's start, valid while the enumeration stays on it
         private MfeStructure? _structure;
 
         internal WindowMfe(string sequence, int start, int length, double freeEnergy, int minLoopSize, double temperature,
-            StartTables? tables = null)
+            RnaEnergyParameters parameters, StartTables? tables = null)
         {
+            _parameters = parameters;
             _tables = tables;
             _sequence = sequence;
             Start = start;
@@ -56,7 +58,7 @@ public static partial class RnaSecondaryStructure
         /// Read later (after the enumeration moved on, or was disposed) it is recomputed by an independent
         /// <see cref="CalculateMfeStructure"/> of <see cref="Sequence"/>, which gives the identical result.
         /// </remarks>
-        public MfeStructure Structure => _structure ??= _tables?.TryTrace(this) ?? CalculateMfeStructure(Sequence, _minLoopSize, _temperature);
+        public MfeStructure Structure => _structure ??= _tables?.TryTrace(this) ?? CalculateMfeStructure(Sequence, _parameters, _minLoopSize, _temperature);
     }
 
     /// <summary>
@@ -148,18 +150,34 @@ public static partial class RnaSecondaryStructure
     public static IEnumerable<WindowMfe> CalculateWindowMfe(
         string rnaSequence, int minWindow, int maxWindow, int step = 1, int minLoopSize = 3,
         double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
+        => WindowMfeOf(RnaEnergyParameters.Turner2004, rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature, cancellationToken);
+
+    /// <summary>
+    /// <see cref="CalculateWindowMfe(string, int, int, int, int, double, CancellationToken)"/> under the given
+    /// parameter set.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static IEnumerable<WindowMfe> CalculateWindowMfe(
+        string rnaSequence, RnaEnergyParameters parameters, int minWindow, int maxWindow, int step = 1, int minLoopSize = 3,
+        double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
+        => WindowMfeOf(parameters, rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature,
+            cancellationToken);
+
+    private static IEnumerable<WindowMfe> WindowMfeOf(
+        RnaEnergyParameters parameters, string rnaSequence, int minWindow, int maxWindow, int step, int minLoopSize,
+        double temperature, CancellationToken cancellationToken)
     {
-        var model = ModelFor(temperature);
+        var model = ModelFor(parameters, temperature);
         ArgumentOutOfRangeException.ThrowIfLessThan(minWindow, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(step, 1);
         minLoopSize = ClampMinLoop(minLoopSize);
 
-        return CalculateWindowMfeIterator(model, rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature, cancellationToken);
+        return CalculateWindowMfeIterator(model, parameters, rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature, cancellationToken);
     }
 
     private static IEnumerable<WindowMfe> CalculateWindowMfeIterator(
-        TurnerModel m, string? rnaSequence, int minWindow, int maxWindow, int step, int minLoopSize, double temperature,
-        CancellationToken ct)
+        TurnerModel m, RnaEnergyParameters parameters, string? rnaSequence, int minWindow, int maxWindow, int step,
+        int minLoopSize, double temperature, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(rnaSequence)) yield break;
 
@@ -219,7 +237,7 @@ public static partial class RnaSecondaryStructure
                         for (int len = minWindow; len <= maxLen; len++)
                         {
                             double e = len < minLoopSize + 2 ? 0.0 : WindowEnergy(m, s, n, minLoopSize, vBuf, wInt, ls, ls + len - 1);
-                            windows.Add(new WindowMfe(seq, start, len, RoundEnergy(m, e), minLoopSize, temperature, lent));
+                            windows.Add(new WindowMfe(seq, start, len, RoundEnergy(m, e), minLoopSize, temperature, parameters, lent));
                         }
 
                         foreach (var w in windows) yield return w;

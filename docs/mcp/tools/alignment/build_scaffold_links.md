@@ -18,7 +18,7 @@ Scaffolding links from read pairs aligned to contig ends. A pair on two contigs 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1787](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1787)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1789](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1789)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.7)
 
 ## Input Schema

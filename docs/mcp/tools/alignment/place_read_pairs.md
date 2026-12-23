@@ -18,7 +18,7 @@ Places both mates of every read pair on the contigs with the Bowtie 2 placement 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L29](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L29)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L30](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L30)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

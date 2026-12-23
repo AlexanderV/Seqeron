@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parse_alignment_reads",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ParseBedReads",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40",
+  "description": "Parse alignment text the way macs3 callpeak reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns) or SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads; mean fragment length for BEDPE) and whether the intervals are fragments (pass that as pairedEnd). BAM (binary) is not parsed here.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "description": "File text (BED, BEDPE or SAM)",
+        "type": "string"
+      },
+      "format": {
+        "description": "Format: BED, BEDPE or SAM",
+        "type": "string",
+        "default": "BED"
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "tagSize": {
+        "type": "integer"
+      },
+      "pairedEnd": {
+        "type": "boolean"
+      },
+      "count": {
+        "type": "integer"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "text is empty or has no reads"
+    },
+    {
+      "code": 1003,
+      "message": "Malformed line, strand or unknown format"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two BED reads, one per strand",
+      "input": {
+        "text": "chr1\t100\t136\tr1\t0\t+\nchr1\t300\t340\tr2\t0\t-\n",
+        "format": "BED"
+      },
+      "output": {
+        "reads": [
+          {
+            "chromosome": "chr1",
+            "start": 100,
+            "end": 136,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 300,
+            "end": 340,
+            "reverseStrand": true
+          }
+        ],
+        "tagSize": 38,
+        "pairedEnd": false,
+        "count": 2
+      }
+    }
+  ]
+}

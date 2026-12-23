@@ -5,7 +5,7 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-FUSION-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Implemented (STAR-Fusion cascade + Arriba rules; genome-bound filters via caller predicates; 13 Arriba event-level filters, 10 record-level filters, coverage/recover/blacklist/in_vitro/spliced stages, the three viral-contig filters, genomic support, confidence and mismappers ported, see 5.5) |
+| Implementation Status | Implemented (STAR-Fusion cascade + Arriba rules; genome-bound filters via caller predicates; 13 Arriba event-level filters, 10 record-level filters, coverage/recover/blacklist/in_vitro/spliced stages, the three viral-contig filters, genomic support, confidence and mismappers ported, see 5.5; Arriba from SAM records to the list of events: `RunArriba`, and its two output files: `WriteArribaOutput`) |
 | Last Reviewed | 2026-09 (B23 review) |
 
 ## 1. Overview
@@ -207,11 +207,14 @@ Section 2.2 gives the rule of every stage.
 - `OncologyAnalyzer.ComputeTotalSupport(FusionCandidate)`: split1 + split2 + discordant.
 - Arriba event-level filters ([OncologyAnalyzer.ArribaFilters.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaFilters.cs)): `IsArribaHomolog`, `FilterArribaHomologs`, `MergeAdjacentFusions`, `EstimateExpectedFusions`, `FilterArribaRelativeSupport`, `FilterArribaNonCodingNeighbors`, `FilterArribaIntragenicBothExonic`, `FilterArribaMinSupport`, `FilterArribaBothIntronic`, `SelectMostSupportedBreakpoints`, `RecoverManySpliced`, `FilterArribaShortAnchor`, `FilterArribaEndToEnd`, `RecoverIsoforms`, `IsLowEntropyFragment`; opt-in homolog stage of `DetectFusions` via `FusionFilterOptions.ArribaGeneSequence`.
 - Arriba genomic support and confidence ([OncologyAnalyzer.ArribaGenomicSupport.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaGenomicSupport.cs)): `ParseArribaGenomicBreakpoints`, `MarkArribaGenomicSupport`, `AssignArribaConfidence`, `FilterArribaNoGenomicSupport`, `RecoverArribaGenomicSupport`; mismappers ([OncologyAnalyzer.ArribaMismappers.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaMismappers.cs)): `ArribaKmerIndex`, `FilterArribaMismappers`.
+- Arriba as a whole ([OncologyAnalyzer.ArribaPipeline.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaPipeline.cs)): `RunArriba(assembly, annotation, alignments, chimericAlignments, options)`, `ArribaOptions`; its reader ([OncologyAnalyzer.ArribaChimericReads.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaChimericReads.cs)): `ReadArribaChimericAlignments`.
+- The output files of Arriba ([OncologyAnalyzer.ArribaOutput.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaOutput.cs), [OncologyAnalyzer.ArribaFusionTranscript.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaFusionTranscript.cs)): `WriteArribaOutput(writer, run, discarded)`, `GetArribaOutputRows(run, discarded)` with `ArribaOutputRow`, `GetArribaFusionType`, `ArribaOutputHeader`.
 
 ### 5.2 Current Behavior
 
-Operates on candidate-level read counts, not on BAM records: finding chimeric reads and grouping them per breakpoint is the
-work of the aligner and of the caller. No suffix tree is used: the cascade works on counts, names and sets of read names and searches
+There are two entry points. `DetectFusions` operates on candidate-level read counts: finding chimeric reads and grouping them per breakpoint is the
+work of the aligner and of the caller. `RunArriba` starts from the alignments (SAM records), a gene annotation and the genome, and does this work itself; see "From SAM records to the list of events" in 5.5 and the example in 7.1.
+The two are separate: the events of `RunArriba` do not go through the STAR-Fusion cascade. No suffix tree is used: the cascade works on counts, names and sets of read names and searches
 no substrings, so the repository suffix tree does not apply. `ReadingFrame` is `Unknown`, never guessed, when the quantities
 it needs are unset.
 
@@ -234,8 +237,9 @@ it needs are unset.
 
 **Not implemented:**
 
-- Chimeric-read extraction from BAM and the grouping of the reads into candidates; **users should rely on:** an upstream aligner
-  (STAR, Arriba) that gives the counts per candidate.
+- Alignment of the reads and the binary formats BAM and CRAM; **users should rely on:** STAR with the options that Arriba recommends, and `samtools view -h` for the SAM text that `SequenceIO.ReadSam` reads.
+- Grouping of reads into candidates for `DetectFusions` (STAR-Fusion's own first step); **users should rely on:** STAR-Fusion or another caller that gives the counts per candidate. Arriba's grouping is part of `RunArriba`.
+- The figures and the VCF conversion that Arriba ships as separate scripts (`draw_fusions.R`, `convert_fusions_to_vcf.sh`); **users should rely on:** these scripts, which read the file that `WriteArribaOutput` writes.
 
 Known-fusion lookup and the analysis of a breakpoint and its protein are separate units, ONCO-FUSION-002 and ONCO-FUSION-003.
 
@@ -245,7 +249,7 @@ Arriba (v2.5.1, `source/arriba.cpp`) is a chain of filters; the order below is t
 line by line and checked against the **executed** C++ (g++ -O1, htslib `sam.h` stubbed; oracle files `tests/.../TestData/Oncology/arriba_event_filters_oracle.tsv.gz`, `arriba_low_entropy_oracle.tsv.gz`);
 the event-level ports take events in the iteration order of Arriba's `fusions_t` (`unordered_map`) wherever the C++ result depends on it (`homologs` second stage, `select_best` ties,
 `estimate_expected_fusions` partner sets, `recover_isoforms`). Genes, exons, fragments with their genes, and events come from the functions of WP17 ("From alignments to events" below)
-or from the caller, who also supplies the alignments, the sequence strings, the coverage, and the breakpoint and blacklist lines.
+or from the caller, who also supplies the alignments, the sequence strings, the coverage, and the breakpoint and blacklist lines. `RunArriba` ("From SAM records to the list of events" below) calls all of them in this order.
 
 | # | Arriba filter (source) | Needs | Status |
 |---|---|---|---|
@@ -349,7 +353,72 @@ Behaviour of the reference that looks unintended, reproduced and locked by the e
 
 Check: 9 000 random cases (GTF files with overlapping genes on both strands, several isoforms, genes with one identifier on two strands, coordinate-sorted and gene-sorted files; split reads, pairs and single-end fragments on known, viral and intergenic regions), all steps in the order of `main()`, from the GTF file and the alignments only:
 34 074 134 compared values (genes, exons, genes and strands of the alignments, filters, fragment length, every field and list of the events in their order), no difference. 52 of the cases are stored in `arriba_find_fusions_oracle.txt.gz`. The iteration order was also compared with a C++ program for up to 100 000 elements.
-Not ported: reading the alignments (`read_chimeric_alignments`: selection of chimeric reads from BAM, single-end reads, coverage and numbers of mapped reads). `Seqeron.Genomics.IO` reads SAM text (`SequenceIO.ParseSam`, `ReadSam`), but not BAM or CRAM.
+
+**From SAM records to the list of events (A2-1, WP18).** `OncologyAnalyzer.ArribaChimericReads.cs`, `ArribaPipeline.cs`. `ReadArribaChimericAlignments` is `read_chimeric_alignments`: it goes once over the records of `SequenceIO.ReadSam` and collects
+
+| Kind of read | Rule | Fragment |
+|---|---|---|
+| Split read | A supplementary alignment, and a primary alignment with an `SA` tag that is clipped at the outer end of the fragment (paired reads) | Both mates and the supplementary alignment |
+| Discordant mates | Paired, not a proper pair | Both mates |
+| Read-through | A proper pair or single read whose ends lie in different genes: an intron that contains the end of the first or the start of the second gene, or the mates on both sides of the space between them | The read is cut at the intron and becomes a split read; without an intron the mates are discordant |
+| Tandem duplication | At least 12 clipped bases that align at most `-l` bases away on the same contig (9 to `-l` bases, one mismatch behind the first six bases, at least 15 matches or the whole clip), but do not continue the alignment | A split read, name + `ITD` |
+
+Secondary alignments (`,HI` in the name) are further alignments of the same read. A fragment whose alignments do not fit together is left out and counted (`MalformedCount`); overlapping segments of a split read are shortened; a single-end split read becomes a paired-end one whose mate is a copy of the longer segment.
+Of all records it counts mapped reads on interesting contigs, the reads of every viral contig that align without clips, indels and short repeats, and the coverage. With STAR's separate `Chimeric.out.sam` (`-c`) this file gives the split reads and discordant mates, the main file the rest.
+
+`RunArriba` then runs the stages of the table above in the order of `main()` with the options of `options.cpp` (`ArribaOptions`, same defaults and ranges). A filter in `DisabledFilters` (`-f`) does not run; `blacklist`, `known_fusions` and the stages with structural variants run when their lines are given. The result (`ArribaRun`) holds all events in the order
+of `fusions_t` with the filter that discarded them, `Remaining` and `Discarded`, the number that Arriba prints for every stage, the fragments, the coverage and the annotation with the dummy genes. Three rules concern the state between the stages: without an estimated fragment length `-F` (200) stands for the mate gap and for the read length; the flank of the k-mer index is
+`max_mate_gap + 2 * read length`; of several genes with one name, the last one of the file is found by its name (blacklist, known fusions).
+
+| Behaviour of the reference that looks unintended | Here |
+|---|---|
+| Single-end reads with a separate `Chimeric.out.sam`: its fragments are checked again after the main file, in the form that the first check gave them, and all are discarded as malformed | Reproduced (`MalformedCount`, `FragmentsPerFile`); single-end data need `--chimOutType WithinBAM` |
+| `coverage_t::add_fragment` compares `bam_cigar_type` with `BAM_CSOFT_CLIP`, which is never equal | Reproduced: clipped reads that are not chimeric count as starts and ends of fragments |
+| `is_interesting_contig` looks for the first occurrence of a segment: `*ab` does not match `abab` | Reproduced |
+| `breakpoint_overlaps_both_genes` compares coordinates without the contigs, so a breakpoint on `chr1` can lie "in" a gene of `chr2` (stages `intragenic_exonic`, `min_support`, `end_to_end`, `spliced`, `many_spliced`, confidence) | Reproduced |
+| Reads with `=` in the CIGAR string do not count as viral reads (`X` does) | Reproduced |
+| `make_annotation_index` makes one entry per gene, not per contig: with fewer genes than contigs it writes outside of the index | No such limit |
+| An unmapped record in `Chimeric.out.sam` gets the contig id of a table entry that does not exist | Ignored |
+| A chimeric primary alignment without sequence (`*`) reads bases behind the record | `ArgumentException` |
+| No mapped reads, no chimeric reads, no sequence for an interesting contig: the program stops with a message | `ArgumentException` |
+| The program refuses to run without a blacklist unless `-f blacklist` is given | The stage is left out |
+| A record on a contig that the header lacks counts as unmapped (htslib) | The same for records that the caller makes; `SequenceIO.ReadSam` refuses such a file |
+
+Check: 6 001 cases (0-5999 with random genomes, annotation, reads and command lines, and the example of section 7.1), run by the whole unmodified program on files and by `RunArriba` on the same lines: 33 204 303 compared values (after reading: counts, coverage and all alignments; at the end: the number of every stage, the filter of
+every fragment, all fields and read lists of the events in their order), no difference. 30 of the cases are stored in `arriba_pipeline_oracle.txt.gz`.
+
+**The output files (A2-8, WP19).** `OncologyAnalyzer.ArribaOutput.cs`, `ArribaFusionTranscript.cs`. `WriteArribaOutput(writer, run)` writes `fusions.tsv`, with `discarded: true` it writes `fusions.discarded.tsv`; `GetArribaOutputRows` returns the same lines as typed rows (`ArribaOutputRow`, `ToString()` is the line).
+Four settings of `ArribaOptions` belong to the output only: `Tags` (`-t`), `ProteinDomains` (`-p`), `PrintExtraInfoForDiscardedFusions` (`-X`) and `FillSequenceGaps` (`-I`). Without `-X` the discarded events have no transcript, peptide, reading frame, transcript ids and read names.
+
+| Column | Rule |
+|---|---|
+| Order of the lines | Confidence, number of supporting reads (both descending), e-value (ascending), gene ids, breakpoints; the events between the same two genes stand together at the place of the best of them. Discarded events keep the order of `run.Discarded` |
+| `gene1`, `gene2` | Gene 1 is the 5' gene, or the one with the lower coordinate when the transcript start is not known. Intergenic breakpoint: the closest genes before and behind it with their distances, `A(120),B(3400)` |
+| `site1`, `site2` | `intergenic` outside of the gene; `intron` when no exon of the gene has the breakpoint; `CDS` when some isoform is coding there; else `5'UTR` or `3'UTR` by the majority of the isoforms, `UTR` on a tie, `exon` without a coding region. `/splice-site` is added to all but the first two |
+| `type` | From contigs, directions and strands (`GetArribaFusionType`) |
+| `fusion_transcript` | See below |
+| `transcript_id1`, `transcript_id2` | The isoforms that fit the assembled transcript best (as in `ResolveFusionTranscripts`, ONCO-FUSION-003). If several fit equally well, the first pair that is in frame |
+| `reading_frame`, `peptide_sequence` | Translation of the assembled transcript between the gaps next to the junction, from the start codon of the 5' isoform or in its frame; needs `ATG` at the start of the coding region. The peptide is left out when the frame is `stop-codon` |
+| `retained_protein_domains` | Domains of gene 1, a pipe, domains of gene 2 with their retained fractions (`GetRetainedProteinDomains`); nothing for a gene that is transcribed in antisense direction or in unknown direction |
+| `tags` | Labels of the lines of `Tags` whose first gene or range matches gene 1 and whose second one matches gene 2 (rules of the blacklist, without its keywords); characters outside of `!`-`~` and commas become `_` |
+| `filters` | Filter of the event, and the filters of its reads with the number of reads, in alphabetical order |
+
+The transcript is assembled from the reads. For each breakpoint the aligned bases of the split reads, of their mates and of the discordant mates (these only within 200 bases of the breakpoint) are piled up. The most frequent allele of a position is taken; `?` when less than 75 % of the reads have it and it is not the reference base. Positions far from the breakpoint
+with less than 10 % of the highest coverage are cut off. The signs: `|` junction; two pipes around bases that belong to neither gene; lower case: differs from the reference; `[..]` insertion; `-` deletion; `___` intron; `...` not covered. With `FillSequenceGaps` the transcript is completed with the exons of the selected isoforms: `(..)` added bases,
+`^` and `$` start and end of the isoform.
+
+| Behaviour of the reference that looks unintended | Here |
+|---|---|
+| `get_fusion_type` tests "upstream and reverse strand" twice for an inversion at the 5' ends: two genes on the forward strand that are joined at their 5' ends are called `inversion/3'-3'` | Reproduced |
+| `fill_gaps_in_fusion_transcript_sequence` does not extend an imprecise 3' breakpoint in the last exon; the first exon, which has no splice site at its start, is extended | Reproduced |
+| `is_in_frame` for a peptide without junction (3' part of one or two bases) reads behind the end of the string: `in-frame` whenever a residue of the wild-type protein occurs | Reproduced in the table; `ClassifyFusionPeptide` returns `Unknown` |
+| `N` in the reference within a gap that `-I` fills is skipped in the translation, which shifts the frame; a `?` from the reads counts as a base | Reproduced |
+| `get_transcripts` visits the isoforms in the order of their addresses; when coding and UTR rules contradict each other, the result depends on it | Order of the annotation |
+| A primary alignment with hard-clipped bases whose event is written: the program ends with `std::out_of_range` | `ArgumentException` |
+| Events that differ in their directions only are equal for the sort; `std::sort` leaves their order open when there are more than 16 events | Order of the events |
+
+Check: 1 800 generated inputs (cases 0-599, 2000000-2000399, 2001000-2001399 and 2002000-2002399 of `harness18.cpp`; genomes, GTF, SAM, tags, protein domains and random command lines) were run through the original program, with its isoform maps ordered by transcript id, and through this code. 8.1 million values were compared, among them 97 992 lines and
+line counts of the two files: all equal. In 18 of the inputs both end with an exception (hard-clipped primary alignment). 46 cases are stored in `arriba_output_oracle.txt.gz`; the lines of the unmodified program are the same there. The table of types was compared for every combination of its inputs (3 072).
 
 **Chained stages (A2-2, A2-3, A2-5, A2-11, A2-12, A2-14, WP15).** The stages share one state, as in `main()`: a stage sees the fragments and events as the stages before it left them. Fill `SplitReadList1`, `SplitReadList2` and
 `DiscordantMateList` of **all** events and set `ArribaAlignment.IsExonic` (Arriba's `alignment_t::exonic`); nothing else has to be carried from stage to stage. The rules:
@@ -442,9 +511,48 @@ calls = OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDe
 // two calls: EML4::ALK, then CD74::ROS1 (J = 0, S = 5 reaches the floor of 5 spanning fragments), ReadingFrame Unknown
 ```
 
+**From SAM records to a fusion.** Two genes with three exons of 200 bases each on the plus strand: A on `chr1` (exons at 501, 1001 and 1501) and B on `chr2` (1801, 2201 and 2601); exon 2 of A is joined to exon 2 of B. Paired reads of 50 bases, 62 fragments:
+
+| Fragments | Records | Seen by Arriba as |
+|---|---|---|
+| 12 (`s15`-`s26`) | The first mate has a = 15 ... 26 bases of A: `aS(50-a)M` at `chr2:2201` with an `SA` tag and the supplementary alignment `aM(50-a)H` that ends at `chr1:1200`; the second mate lies in B | Split read of B (`SplitReads2`) |
+| 8 (`t20`-`t27`) | The second mate has a = 20 ... 27 bases of A: `aM(50-a)S` that ends at `chr1:1200`, supplementary alignment at `chr2:2201`; the first mate lies in A | Split read of A (`SplitReads1`) |
+| 2 (`d1`, `d9`) | One mate in exon 2 of A, the other in exon 2 of B, not a proper pair | Discordant mates |
+| 40 (`n...`) | Proper pairs within exon 2 of A or B | Mapped reads and coverage |
+
+```csharp
+FusionGeneAnnotation genes = OncologyAnalyzer.BuildFusionGeneAnnotation(GffParser.Parse(gtf, GffParser.GffFormat.GTF));
+OncologyAnalyzer.ArribaRun run = OncologyAnalyzer.RunArriba(
+    [("chr1", sequence1), ("chr2", sequence2)], genes, SequenceIO.ReadSam(new StringReader(sam))); // options: new OncologyAnalyzer.ArribaOptions { Blacklist = lines, ... }
+
+OncologyAnalyzer.ArribaFusionEvent fusion = run.Remaining.Single();
+// A (chr1:1200) :: B (chr2:2201); positions are 0-based: Breakpoint1 = 1199, Breakpoint2 = 2200; names: run.Reads.ContigNames[fusion.Contig1]
+// SplitReads1 = 8, SplitReads2 = 12, DiscordantMates = 2, both breakpoints at splice sites, EValue = 0.0016 (cutoff 0.3), Confidence = High, TranscriptStartsInGene1 = true
+```
+
+| Stage (`run.Stages`) | Count |
+|---|---|
+| `read_chimeric_alignments` ... `low_entropy` | 22 fragments |
+| `find_fusions` ... `min_support` | 3 events: the junction, and one for each discordant pair (`chr1:1178`/`chr2:2239`, `chr1:1170`/`chr2:2231`), which could also come from a breakpoint next to its mates |
+| `relative_support` | 1; the other two have an e-value of 2.2 and are in `run.Discarded` |
+| `internal_tandem_duplication` ... `isoforms` | 1 |
+
+Arriba v2.5.1 gives the same line for the same files. The test `WorkedExample_FusionOfTwoGenes` builds the files, runs the example and compares it with the output of the original.
+
+```csharp
+OncologyAnalyzer.WriteArribaOutput(Console.Out, run);                       // fusions.tsv: header and one line
+OncologyAnalyzer.ArribaOutputRow row = OncologyAnalyzer.GetArribaOutputRows(run).Single();
+// Gene1 = "A", Gene2 = "B", Breakpoint1 = "chr1:1200", Breakpoint2 = "chr2:2201", Site1 = Site2 = "exon/splice-site", Type = "translocation", Coverage1 = 15, Coverage2 = 22
+// TranscriptId1 = "A1", TranscriptId2 = "B1", ReadingFrame = "." and PeptideSequence = "." (the annotation has no CDS)
+// FusionTranscript = 57 bases of A, "...", 80 bases of A up to chr1:1200, "|", 88 bases of B from chr2:2201 on, "...", 59 bases of B
+```
+
+`...` are the bases of the two exons that no supporting read covers. The test is `GetArribaOutputRows_WorkedExample`.
+
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_DetectFusions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectFusions_Tests.cs) — covers `INV-01`–`INV-05`; `OncologyAnalyzer_DetectFusions_*_Tests.cs` compare each stage with the executed scripts
+- `OncologyAnalyzer_ArribaOutput_Tests.cs`, `OncologyAnalyzer_ArribaPipeline_Tests.cs`, `OncologyAnalyzer_ArribaFindFusions_Tests.cs`, `OncologyAnalyzer_ArribaChain_Tests.cs`: the Arriba stages against the executed original: the output files, the events from SAM records, from chimeric alignments and from events
 - Generators of the reference data: [TestData/Oncology/README.md](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/README.md)
 - Evidence: [ONCO-FUSION-001-Evidence.md](../../../docs/Evidence/ONCO-FUSION-001-Evidence.md)
 

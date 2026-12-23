@@ -30,6 +30,7 @@ Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop betw
 | `p` | integer | No | 5' position of the inner pair, or -1 for a hairpin (default -1) |
 | `q` | integer | No | 3' position of the inner pair, or -1 for a hairpin (default -1) |
 | `temperature` | number | No | Kelvin, default 310.15 |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set). |
 
 ## Output Schema
 
@@ -47,6 +48,7 @@ Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop betw
 | 1001 | Closing pair ({i},{j}) is not a canonical pair. | bases at i, j cannot pair |
 | 1001 | Inner pair ({p},{q}) is not a canonical pair. | bases at p, q cannot pair |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | `model` is neither value |
 
 ## Examples
 

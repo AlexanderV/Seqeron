@@ -135,7 +135,7 @@
 | Akbari et al. 2022, eLife 11:e77898 (`api.elifesciences.org/articles/77898`) | curl (JSON body) | allelic-DMR criterion p < 0.001 and \|Δ methylation\| > 0.20; well-characterised imprinted DMRs show 0.35–0.65 partial methylation |
 | Court et al. 2014, Genome Res 24:554 | WebSearch snippets only (publisher pages 429/403) | screen: ≥ 3 consecutive probes with mean \|Δβ\| > 0.3 between UPD samples, intermediate average 0.25–0.75 |
 | Luedi et al. 2005/2007 (Genome Res 15:875, 17:1723) | **Opened (audit A19):** 2005 full text PMC1142478 and 2007 full text PMC2099581 (pmc.ncbi.nlm.nih.gov, 200), 2005 Supplemental Tables 1–6 (geneimprint.com/media/pdfs/15930497_supplement.pdf, 24 pp.) | 2005: imprinted-vs-not model = Equbits Foresight SVM, linear-kernel selection of 722 features then an **RBF** SVM (Methods); Suppl. Table 4 lists the 722 linear-selection weights only (no support vectors, α, γ, bias, unit-length scaling constants); parental-preference model = linear SVM on the top 30 features (Suppl. Table 5 weights) without intercept/scaling and with features from RepeatMasker orientation ratios + RGSiteScan TFBS + an Equbits-trained methylation-prone CpG classifier on Ensembl 16.30. 2007: Equbits + SMLR, each with linear and RBF kernels (820/626 retained features), human Ensembl v20 features; the SMLR code/data/scripts are said to be at cs.duke.edu/~amink (host unreachable: curl 000/503; web.archive.org 403 through the proxy; genome.cshlp.org 429/403/404; supplement DC1 404; sourceforge/pypi search: no SMLR package). **BLOCKED**: the trained RBF models and the feature-extraction inputs are not obtainable, so no oracle can be built — not implemented |
-| AIMER (ZhaoLab-TMU/AIMER, README via raw.githubusercontent.com; Comput Struct Biotechnol J 2023) | curl README | SNP-independent imprinting-like AMR caller from aligned bisulfite reads (EM read grouping + trained probability); different input type — recorded, not implemented |
+| AIMER (R2-A1): Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (PMC10809074 full text, `pmc.ncbi.nlm.nih.gov/articles/PMC10809074/`, 200) + supplement `mmc1.zip` (Europe PMC REST `…/europepmc/webservices/rest/PMC10809074/supplementaryFiles`, 200 on retry; Supplementary Fig. S1 flow chart, Tables S1–S5); ZhaoLab-TMU/AIMER 0.1.1 repository (README, `examples/` inputs and shipped outputs; MIT) | Methods 2.3–2.5 and Fig. S1 | **Specified by the paper:** EM of the two-group Bernoulli mixture (E/M formulas, ≤ 100 cycles, diff = \|m1−m2\|), valid bin 0.85/0.3, gap < 700, final filters 0.9/10/0.4, longest region, logistic regression on (diff, length, CpG, ratio) with gene / known-DMR / tissue annotation → implemented (`EpigeneticsAnalyzer.AlleleSpecificMethylation.cs`; EM locked to an independent numpy transcription, bin_extension checked on the shipped example: 6 of 9 regions exact). **Not specified, hence caller-supplied / declared (BLOCKED per piece):** the five get_amr coefficients (the package ships Python source only as compiled Cython `.so`; reading constants out of a compiled binary was ruled out for this work), the sliding of the 300-bp window and the read-to-bin assignment (an independent re-derivation from the shipped BAM reproduces the shipped per-bin read counts in 61 of 239 bins and the shipped bin start coordinates in none of the tiling variants tried), EM start/tolerance (random start in the reference), the boundary-bin rule of bin_extension (3 of 9 shipped regions differ: chr6, chr8, chr13 — the example was run with `-r 0.4 -d 0.9 -g 700 -c 10` but its chr8/chr13 regions have mean ratio 0.39), and the exact annotation semantics (no shipped output has Gene/Known/Tissue columns) |
 
 Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com` (403).
 
@@ -231,8 +231,24 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
   `PairedEndTrack.py` (callpeak stages; the paired-end control sum is held in an integer). CLI `macs3 bdgpeakcall` / `callpeak` used as oracle
   on generated data: 10 float32 cases and 21 callpeak parameter sets, all equal.
 
+## Audit R2-A3 (B15): remaining callpeak modes, parsers, bdgcmp, refinepeak
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Signal/CallPeakUnit.py`
+  (`__close_peak_with_subpeaks`, `call_broadpeaks`, `__pre_computes`), `Signal/SignalProcessing.py` (`maxima`, `savitzky_golay_order2_deriv1`,
+  `enforce_peakyness`), `IO/PeakIO.py` (narrowPeak/broadPeak/gappedPeak writers, `filter_fc`), `Signal/PeakDetect.py` (broad levels),
+  `Signal/FixWidthTrack.py` / `PairedEndTrack.py` (`sample_percent`), `IO/Parser.py` (BED/BEDPE/SAM), `Commands/callpeak_cmd.py`,
+  `Commands/bdgcmp_cmd.py`, `Signal/BedGraph.py` (`make_ScoreTrackII_for_macs`), `Signal/ScoreTrack.py` (`compute_*`, `make_pq_table`),
+  `Signal/Prob.py`, `Commands/refinepeak_cmd.py` (`find_summit`), `Signal/FixWidthTrack.py` (`compute_region_tags_from_peaks`).
+- numpy 2.5.3 `RandomState.shuffle` / `random_interval` (legacy Fisher-Yates), checked on seeds 7, 0, 123 and `MT19937(SeedSequence(5))`.
+- Oracles: `macs3 callpeak` (27 mode runs, 6 parser runs), `macs3 bdgcmp` (7 track pairs, 40 method outputs), `macs3 refinepeak` (4 sets);
+  generators `macs3_callpeak_modes_simulate.py`, `macs3_callpeak_parsers_simulate.py`, `macs3_bdgcmp_simulate.py`, `macs3_refinepeak_simulate.py`
+  under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
+- Finding in the oracle: MACS3 3.1.0 `SAMParser.fw_parse_line` raises `TypeError` for every reverse-strand read, so reverse-strand SAM
+  semantics are checked through `samtools view -b` + `macs3 -f BAM` (same flag filter and 5' rule).
+
 ## Change History
 
+- **2026-12-23 (B15 audit R2-A3)**: `--call-summits`, `--broad`, `--cutoff-analysis`, `--down-sample`, BED/BEDPE/SAM parsers, `bdgcmp`, `refinepeak`.
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
 - **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).
 - **2026-06-13**: Initial documentation.

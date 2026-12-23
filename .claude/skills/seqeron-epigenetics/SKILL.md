@@ -64,6 +64,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Call per-CpG methylation level from bisulfite reads | `methylation_from_bisulfite` / `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` |
 | Align raw bisulfite reads (Bismark scheme) and call methylation from them | `align_bisulfite_reads`, `methylation_from_bisulfite_reads` / `EpigeneticsAnalyzer.AlignBisulfiteReads`, `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
 | Read-position methylation bias (M-bias) of bisulfite reads | `bisulfite_mbias` / `EpigeneticsAnalyzer.ComputeMBias` |
+| Imprinting-like allele-specific methylated regions from bisulfite reads (AIMER: per-bin EM, bin extension, scoring) | `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr` / `EpigeneticsAnalyzer.CallAimerBin`, `EpigeneticsAnalyzer.ExtendAimerBins`, `EpigeneticsAnalyzer.ScoreAimerRegions` |
 | Aggregate sites → weighted global/CpG/CHG/CHH profile | `methylation_profile` / `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | DMRs between two samples (hyper/hypomethylated) | `find_dmrs` / `EpigeneticsAnalyzer.FindDMRs` |
 | Epigenetic (DNAm) age from clock CpGs | `epigenetic_age` / `EpigeneticsAnalyzer.CalculateEpigeneticAge` |
@@ -72,7 +73,10 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Chromatin state from six histone marks | `predict_chromatin_state` / `EpigeneticsAnalyzer.PredictChromatinState` |
 | Per-interval state from a single histone mark | `annotate_histone_modifications` / `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | Accessible (ATAC-seq-like) chromatin peaks | `find_accessible_regions` / `EpigeneticsAnalyzer.FindAccessibleRegions` |
-| Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
+| Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak; summits, broad, cutoff analysis, down-sample) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
+| Read BED / BEDPE / SAM text for `call_peaks` | `parse_alignment_reads` / `EpigeneticsAnalyzer.ParseBedReads` |
+| Compare two bedGraphs (MACS3 bdgcmp) | `compare_bedgraphs` / `EpigeneticsAnalyzer.CompareBedGraphs` |
+| Refine peak summits (MACS3 refinepeak) | `refine_peak_summits` / `EpigeneticsAnalyzer.RefinePeakSummits` |
 | Imprinted genes from allele-specific methylation | `predict_imprinted_genes` / `EpigeneticsAnalyzer.PredictImprintedGenes` |
 
 > Coordinates 0-based; island `end` is exclusive. Methylation levels & β-values are fractions

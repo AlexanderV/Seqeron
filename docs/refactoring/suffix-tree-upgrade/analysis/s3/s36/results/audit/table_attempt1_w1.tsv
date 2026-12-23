@@ -1,0 +1,28 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+F02	a separator before the first record too	FastaReader.cs	killed	1	yes	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText (+34)	47
+F04	the offset in the record counts from the start of the text	FastaReader.cs	killed	1	yes	ARecordThatHoldsTheSeparator_IsRefusedByName	69
+F06	the separator is not counted as a letter: the starts are wrong	FastaReader.cs	killed	1	yes	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;Generated120Collections_RoundTrip;TheSection_BehindAResumedBuild_IsTheSectionOfAnUninterruptedBuild (+31)	45
+F08	the last separator letter of the plain part is named, not the first	FastaReader.cs	killed	1	yes	TheFirstSeparatorLetterOfARecord_IsTheOneNamed;TheIngest_EqualsTheIndependentPythonOracle	69
+F10	the mapped (folded) letters are never compared with the separator	FastaReader.cs	killed	1	yes	TheIngest_EqualsTheIndependentPythonOracle;TheSeparatorLetter_IsJudgedAfterTheCaseFold_AndFromTheLeft	69
+F12	the name of the record is cut to nothing	FastaReader.cs	killed	1	yes	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;ARecordThatHoldsTheSeparator_IsRefusedByName	69
+F14	the separator of a last header without a line feed is not given to the sink	FastaReader.cs	killed	1	yes	ALastHeaderWithoutItsLineFeed_StillGetsItsSeparator;TheIngest_EqualsTheIndependentPythonOracle	71
+O01	a space is a valid separator	FastaOptions.cs	killed	1	no	TheOptions_AreValidated_ByName	70
+O03	a separator is refused when the table is on	FastaOptions.cs	killed	1	yes	ARecordThatHoldsTheSeparatorLetter_FailsTheBuildByName_AndLeavesNoTarget;EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;Generated120Collections_RoundTrip (+30)	50
+I02	the stream source says one document too few	IndexInputs.cs	killed	1	no	TheStreamInput_GivesTheContainerOfTheFile	81
+I04	the stream source never gives its collection	IndexInputs.cs	BUILD-FAIL	-	-	S4275	19
+B02	the option has another name in the refusal of a resume	SesaInputBinding.cs	killed	1	no	TheSection_BehindAResumedBuild_IsTheSectionOfAnUninterruptedBuild;TheSeparator_IsPartOfTheOptionsOfAResumableBuild_OnlyWhenItIsSet	73
+V01	the kind of the section is 17	SesaFormat.cs	killed	1	yes	OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel;ADamagedSection_IsRefusedByName_AtTheStructureLevel (+9)	68
+V03	a table without the section is "of 1.2"	SesaFormat.cs	killed	1	yes	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;FastaIdentityGates_AreUnchanged;NoSeparator_IsTheOldBytes_WithAndWithoutTheTable (+4)	56
+V05	the writer says 1.1 for a collection	SesaFormat.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+22)	52
+H03	a REQUIRED section of kind 16 is "not supported" at the Header level, not damage	SesaHeaderReader.cs	killed	1	yes	ADamagedSection_IsRefusedByName_AtTheSectionsLevel	74
+L01	the section is placed over DOCMAP	SesaLayout.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+21)	53
+L03	a container without the section reserves room for it	SesaLayout.cs	killed	1	yes	EmptyInput_AndARecordlessFasta_HaveNoSection_NoTable_AndTheBytesOfS2;FastaIdentityGates_AreUnchanged;NoSeparator_IsTheOldBytes_WithAndWithoutTheTable (+10)	48
+L05	the room of the section is not aligned	SesaLayout.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+22)	57
+W02	the payload says one document too many	SesaBuilder.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+21)	48
+W04	the entry says one document too many	SesaBuilder.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+21)	51
+W06	the entry has codec 2	SesaBuilder.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+22)	55
+W08	the entry has PARAM1 1	SesaBuilder.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+22)	57
+W10	the payload of the section is written over the room of BUILD_INFO	SesaBuilder.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;TheSeparatedContainer_IsTheContainerOfTheSeparatedText_PlusTheTwoSections (+24)	51
+C01	the payload has version 2	CollectionSection.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+22)	51
+C03	the payload names another letter	CollectionSection.cs	killed	1	yes	Generated120Collections_RoundTrip;OneDocument_WithASeparator_HasTheSectionAndNoSeparatorLetterInTheText;ADamagedSection_IsRefusedByName_AtTheSectionsLevel (+22)	53
+C05	a payload of another length is accepted when it is longer	CollectionSection.cs	killed	1	yes	TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection	66

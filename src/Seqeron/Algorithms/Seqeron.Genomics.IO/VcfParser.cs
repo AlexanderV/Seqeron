@@ -86,44 +86,144 @@ public static partial class VcfParser
     /// Parses VCF records from a file. Plain text, gzip/BGZF compressed (<c>.vcf.gz</c>) and BCF2 input are read
     /// (BCF as <see cref="BcfReader"/>; indexed region queries: <see cref="IndexedVcfReader"/>).
     /// </summary>
+    /// <remarks>
+    /// <para>The records are streamed: the call opens the file and raises open errors (a missing file, a BGZF file
+    /// without its end-of-file marker, a bad BCF header); errors further on, truncation included, are raised during
+    /// enumeration. Each enumeration reads the file anew.</para>
+    /// <para>A pipe, FIFO or <c>/dev/stdin</c> is opened once and its records can be enumerated once; a second
+    /// enumeration throws <see cref="InvalidOperationException"/>.</para>
+    /// </remarks>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static IEnumerable<VcfRecord> ParseFile(string filePath)
     {
-        return Parse(ReadText(filePath));
+        var path = Path.GetFullPath(filePath);
+        var reader = OpenVcfText(path, out bool rereadable);
+        if (rereadable)
+            reader.Dispose();
+        return new FileRecords(path, DataRecords, rereadable ? null : reader);
     }
 
     /// <summary>
     /// Parses VCF file with header.
     /// </summary>
+    /// <remarks>The header is read by the call, the records are streamed as by <see cref="ParseFile"/>.</remarks>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static (VcfHeader Header, IEnumerable<VcfRecord> Records) ParseFileWithHeader(string filePath)
     {
-        return ParseWithHeader(ReadText(filePath));
+        var path = Path.GetFullPath(filePath);
+        var reader = OpenVcfText(path, out bool rereadable);
+        try
+        {
+            var header = ParseHeader(reader, out var firstDataLine);
+            if (!rereadable)
+                return (header, new FileRecords(path, rest => RecordsAfterHeader(rest, header, firstDataLine), reader));
+
+            reader.Dispose();
+            return (header, new FileRecords(path, anew =>
+            {
+                var again = ParseHeader(anew, out var first);
+                return RecordsAfterHeader(anew, again, first);
+            }, pipe: null));
+        }
+        catch
+        {
+            reader.Dispose();
+            throw;
+        }
     }
 
-    // htslib detects compression and format from the content, not from the file name.
-    private static string ReadText(string filePath)
+    // The records of a file. A file is opened again by each enumeration; a pipe is read by its one enumeration.
+    private sealed class FileRecords(string path, Func<TextReader, IEnumerable<VcfRecord>> parse, TextReader? pipe)
+        : IEnumerable<VcfRecord>
     {
-        // BCF: its VCF text.
-        if (IsBcfContent(filePath))
+        private readonly bool _once = pipe != null;
+        private TextReader? _pipe = pipe;
+
+        public IEnumerator<VcfRecord> GetEnumerator()
         {
-            using var bcf = BcfReader.Open(filePath);
-            var text = new StringBuilder(bcf.HeaderText);
-            foreach (var line in bcf.ReadVcfLines())
-                text.Append(line).Append('\n');
-            return text.ToString();
+            var reader = _once
+                ? Interlocked.Exchange(ref _pipe, null) ?? throw new InvalidOperationException(
+                    $"'{path}' cannot be read again (a pipe or FIFO): its records can be enumerated once.")
+                : OpenVcfText(path, out _);
+            return Read(reader).GetEnumerator();
         }
 
-        using var reader = CompressedTextInput.OpenText(filePath);
-        return reader.ReadToEnd();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private IEnumerable<VcfRecord> Read(TextReader reader)
+        {
+            using (reader)
+            {
+                foreach (var record in parse(reader))
+                    yield return record;
+            }
+        }
     }
 
-    private static bool IsBcfContent(string filePath)
+    // The VCF text of a file (for BCF, what its records are in VCF). htslib detects compression and format from the
+    // content, not from the file name.
+    private static TextReader OpenVcfText(string filePath, out bool rereadable)
     {
-        using var stream = CompressedTextInput.OpenDetected(filePath);
-        Span<byte> magic = stackalloc byte[3];
-        return stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) == magic.Length
-            && magic.SequenceEqual("BCF"u8);
+        var data = OpenContent(filePath, out rereadable, out var bcf);
+        return bcf == null
+            ? new StreamReader(data)
+            : new LineReader(BcfLines(bcf).Select(line => line.Line), bcf);
+    }
+
+    // Opens a file once: decompressed, and as a BcfReader when it holds BCF.
+    private static Stream OpenContent(string filePath, out bool rereadable, out BcfReader? bcf)
+    {
+        var data = CompressedTextInput.OpenDetected(filePath, out rereadable);
+        try
+        {
+            var input = CompressedTextInput.Peek(data, 3, out var magic);
+            bcf = magic.AsSpan().SequenceEqual("BCF"u8) ? new BcfReader(new BufferedStream(input)) : null;
+            return input;
+        }
+        catch
+        {
+            data.Dispose();
+            throw;
+        }
+    }
+
+    // The header lines, then one line per record.
+    private static IEnumerable<(string Line, string Separator)> BcfLines(BcfReader bcf)
+    {
+        foreach (var line in SplitLines(new StringReader(bcf.HeaderText)))
+            yield return line;
+
+        foreach (var record in bcf.ReadVcfLines())
+        {
+            if (record.AsSpan().IndexOfAny('\r', '\n') < 0)
+            {
+                yield return (record, "\n");
+            }
+            else
+            {
+                foreach (var line in SplitLines(new StringReader(record + "\n")))
+                    yield return line;
+            }
+        }
+    }
+
+    // A TextReader over lines that are already split.
+    private sealed class LineReader(IEnumerable<string> lines, IDisposable? owned = null) : TextReader
+    {
+        private readonly IEnumerator<string> _lines = lines.GetEnumerator();
+
+        public override string? ReadLine() => _lines.MoveNext() ? _lines.Current : null;
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _lines.Dispose();
+                owned?.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>
@@ -133,20 +233,21 @@ public static partial class VcfParser
     {
         using var reader = new StringReader(content);
         var header = ParseHeader(reader, out var firstDataLine);
-        var sampleNames = header.SampleNames.ToArray();
+        return (header, RecordsAfterHeader(reader, header, firstDataLine).ToList());
+    }
 
-        var records = new List<VcfRecord>();
+    private static IEnumerable<VcfRecord> RecordsAfterHeader(TextReader reader, VcfHeader header, string? firstDataLine)
+    {
+        var sampleNames = header.SampleNames.ToArray();
         for (var line = firstDataLine; line != null; line = reader.ReadLine())
         {
             if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith('#'))
             {
                 var record = ParseLine(line, sampleNames);
                 if (record.HasValue)
-                    records.Add(record.Value);
+                    yield return record.Value;
             }
         }
-
-        return (header, records);
     }
 
     /// <summary>
@@ -158,6 +259,13 @@ public static partial class VcfParser
             yield break;
 
         using var reader = new StringReader(content);
+        foreach (var record in DataRecords(reader))
+            yield return record;
+    }
+
+    // The records of VCF text; sample names come from the #CHROM line.
+    private static IEnumerable<VcfRecord> DataRecords(TextReader reader)
+    {
         string[]? sampleNames = null;
 
         string? line;
@@ -964,8 +1072,7 @@ public static partial class VcfParser
         string[]? sampleNames = null)
     {
         // No UTF-8 BOM: htslib rejects a BOM-prefixed VCF and a BOM corrupts the first BED contig name (same defect as PARSE-FASTQ-001 F10).
-        using var writer = new StreamWriter(filePath, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        WriteToStream(writer, records, header, sampleNames);
+        OutputFile.WriteText(filePath, writer => WriteToStream(writer, records, header, sampleNames));
     }
 
     /// <summary>

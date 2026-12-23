@@ -18,7 +18,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363)
 
 ## Input Schema
 
@@ -41,6 +41,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 | `readOrderNodeNumbering` | boolean | No | Velvet node numbering by read order (velveth roadmaps, preGraphConstruction.c, concatenatedPreGraph.c, graphReConstruction.c): the explicit Tour Bus runs on Velvet's own graph of the reads, so node ids and arc-list order (the heap tie order and the starting strand) are the read-order ones; stretches of k-mers seen once at the end of a read have no pre-node there and stay as they are. False = the unitig graph (node pair j = j-th spelling in ordinal order). Used with explicitTourBus, double-stranded read arcs. (default: true) |
 | `velvetNodeContigs` | boolean | No | Velvet keeps the assembly on its node graph after the Tour Bus (run2.c: concatenateGraph, clipTipsHard, -cov_cutoff = removeLowCoverageNodesAndDenounceDubiousReads, clipTipsHard) and reports the NODES as contigs (exportLongNodeSequences, expandNode), so arcs between nodes whose overlaps differ (arcs the Tour Bus re-pointed) are not lost. Default true (as Velvet, which has only this path since run2.c). False = the earlier route that re-enters through the k-mer set: those arcs are lost and node sequences are re-derived from k-mers, but the stretches of k-mers seen once at the end of a read (for which Velvet makes no node, so they are absent from true) are kept. Used for every read-order explicit Tour Bus assembly with odd k (F880; before it was used only when the Tour Bus merged at least one bubble, and every other assembly kept the stretches seen once at the end of a read that Velvet drops: real velvetg 1.2.10 equals this route on 90/90 generated assemblies, the earlier behaviour on 54/90). (default: true) |
 | `velvethHashLength` | boolean | No | Use the hash length `velveth` really uses (`run.c`): `kmerSize` above 31 is reduced to 31, an even one is decremented ("Velvet can't work with even length k-mers ... We'll use k-1"); the default minimum contig length 2k - 1 follows the used k. Default true since R21a (as `velveth` always does); false = `kmerSize` exactly as given (an even k then uses the k-mer route, k above 31 stays). |
+| `emulatePackagedVelvetgUnguardedRead` | boolean | No | Velvet engine: the packaged velvetg 1.2.10 binary's `cleanUpRedundancy` read (F1190; differs only for reads with an `A^k` stretch). Default true (the real binary); false = the published guarded text. |
 | `engine` | string | No | Assembler: `velvet` (default; the Velvet-model options apply) or `abyss` = the ABySS 2.3.7 `ABYSS` k-mer assembler (distinct k-mers, adjacency of every (k-1)-overlap, erosion of blunt ends, tip trimming, low-coverage contig removal, bubble popping, branch-point splitting). Only `kmerSize` and the `abyss*` options are used then; contigs are reported once per strand pair, sorted. Verified against the real binary (apt abyss 2.3.7) on 150 generated read sets and 36 `abyss-pe` libraries. (default: velvet) |
 | `abyssErode` | integer | No | engine=abyss, `ABYSS -e`: erode ends of blunt contigs below this k-mer coverage; omitted = round(minCov) from the coverage histogram, 0 = off. |
 | `abyssErodeStrand` | integer | No | engine=abyss, `-E`: erode k-mers below this coverage on either strand; omitted = 0 when minCov <= 2, else 1. |
@@ -173,7 +174,7 @@ double-stranded graph, reads `GATTACAGGT` and `TAAGGACCTG` (k = 5) join into `GA
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L362)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
 
 ### Example 1g: Read-consecutive arcs (Velvet)

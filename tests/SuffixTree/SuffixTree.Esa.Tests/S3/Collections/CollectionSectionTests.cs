@@ -289,27 +289,45 @@ public class CollectionSectionTests
         Refuses("the payload version is 0", i => i[at] = 0, "version");
         Refuses("the payload letter is below the letter of the entry", i => i[at + 4] = (byte)'!', "separator");
         Refuses("the payload counts fewer documents than the entry", i => i[at + 8] = 3, "documents");
-        Refuses("the entry has COUNT 4 and ELEM_WIDTH 2", i => Set(i, 16, ElemWidthAt, 2, 4), "ELEM_WIDTH");
+        Refuses("ELEM_WIDTH is 1", i => Set(i, 16, ElemWidthAt, 1, 4), "ELEM_WIDTH");
+        Refuses("ELEM_WIDTH is 2", i => Set(i, 16, ElemWidthAt, 2, 4), "ELEM_WIDTH");
         Refuses("the codec is 0", i => Set(i, 16, CodecAt, 0, 4), "codec");
         Refuses("PARAM1 is 2", i => Set(i, 16, Param1At, 2, 8), "PARAM1");
         Refuses("the entry says COUNT 3 and DOCMAP lists 4 (the payload agrees with the entry)", i => { i[at + 8] = 3; Set(i, 16, CountAt, 3, 8); }, "DOCMAP");
         Refuses("COUNT 5, the payload 5, DOCMAP lists 4 (the larger number)", i => { i[at + 8] = 5; Set(i, 16, CountAt, 5, 8); }, "DOCMAP");
+
+        // the entry says 4, the payload and DOCMAP say 3 (a container of three documents whose entry COUNT was raised): the two copies of the number must agree
+        byte[] three = Image(["AB", "", "C"]);
+        Set(three, 16, CountAt, 4, 8);
+        SesaTestFile.Reseal(three);
+        Assert.That(Refused(three, EsaValidationLevel.Sections).Message, Does.Contain("COLLECTION").And.Contain("documents").And.Contain("COUNT"), "the payload is smaller than the entry");
     }
 
     [Test]
     public void ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionBeforeIt()
     {
         using var dir = new TempDir();
-        byte[] image = CollectionSupport.Build(dir, ["ACGT", "TT"], '#').Container;
+        byte[] image = CollectionSupport.Build(dir, ["ACGTACGTACGTACGT", "TT"], '#').Container;
         int docAt = (int)SesaOracle.FromBytes(image).Get(14).Offset;
-        image[docAt] = 5;
+        image[docAt] = 3; // the first document starts at 3, leaves 13 letters before the next start: positions 0, 1 and 2 belong to no document
         SesaTestFile.Reseal(image);
         string path = dir.File("damaged.sesa");
         File.WriteAllBytes(path, image);
         using EsaSuffixTree tree = CollectionSupport.Open(path, EsaValidationLevel.Header);
         DocumentMap map = DocumentMap.Of(tree)!;
-        for (long p = 0; p < 5; p++) Assert.That(map.DocumentOf(p, out long o), Is.EqualTo(-1), $"position {p}: no document owns it (offset {o})");
-        Assert.Throws<InvalidDataException>(() => map.Length(0), "a start that does not leave room for its document");
+        for (long p = 0; p < 3; p++) Assert.That(map.DocumentOf(p, out long o), Is.EqualTo(-1), $"position {p}: no document owns it (offset {o})");
+        Assert.That(map.DocumentOf(3), Is.EqualTo(0));
+
+        // and a start that leaves no room for its document is damage that Length names
+        byte[] tight = CollectionSupport.Build(dir, ["ACGT", "TT"], '#', tag: "t").Container;
+        int docAt2 = (int)SesaOracle.FromBytes(tight).Get(14).Offset;
+        tight[docAt2] = 9;
+        SesaTestFile.Reseal(tight);
+        string path2 = dir.File("tight.sesa");
+        File.WriteAllBytes(path2, tight);
+        using EsaSuffixTree tree2 = CollectionSupport.Open(path2, EsaValidationLevel.Header);
+        DocumentMap map2 = DocumentMap.Of(tree2)!;
+        Assert.Throws<InvalidDataException>(() => map2.Length(0));
     }
 
     private static void SetSymbol(byte[] image, int textAt, int bits, int position, int symbol)

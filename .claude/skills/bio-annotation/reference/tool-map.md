@@ -234,7 +234,13 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `bisulfite_mbias` | A | Bismark M-bias table of aligned bisulfite reads | `EpigeneticsAnalyzer.ComputeMBias` |
 | `align_bisulfite_reads` | A | Bismark-style alignment of single-end bisulfite reads | `EpigeneticsAnalyzer.AlignBisulfiteReads` |
 | `methylation_from_bisulfite_reads` | A | Align bisulfite reads (Bismark) and call per-cytosine methylation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
-| `call_peaks` | A | MACS3 callpeak narrow peaks from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
+| `aimer_get_bin` | A | AIMER per-bin EM split of reads into hyper-/hypo-methylated groups | `EpigeneticsAnalyzer.CallAimerBin` |
+| `aimer_bin_extension` | A | AIMER merge of adjacent differentially methylated bins into regions | `EpigeneticsAnalyzer.ExtendAimerBins` |
+| `aimer_get_amr` | A | AIMER imprinting-like AMR probability + gene/known-DMR/tissue annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` |
+| `call_peaks` | A | MACS3 callpeak peaks (narrow, summits, broad) from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
+| `parse_alignment_reads` | A | MACS3 BED/BEDPE/SAM text parsers for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
+| `compare_bedgraphs` | A | MACS3 bdgcmp (ppois/qpois/subtract/logFE/FE/logLR/slogLR/max) | `EpigeneticsAnalyzer.CompareBedGraphs` |
+| `refine_peak_summits` | A | MACS3 refinepeak strand-balance summit refinement | `EpigeneticsAnalyzer.RefinePeakSummits` |
 | `predict_imprinted_genes` | A | Allele-specific-methylation imprinting | `EpigeneticsAnalyzer.PredictImprintedGenes` |
 | `annotate_histone_modifications` | A | Chromatin state from a histone mark | `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | `predict_chromatin_state` | A | State from histone-mod signals | `EpigeneticsAnalyzer.PredictChromatinState` |

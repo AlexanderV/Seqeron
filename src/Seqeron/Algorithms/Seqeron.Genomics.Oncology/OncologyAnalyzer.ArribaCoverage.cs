@@ -92,7 +92,7 @@ public static partial class OncologyAnalyzer
         }
 
         // htslib BAM_CIGAR_TYPE 0x3C1A7: bit 0 = consumes query, bit 1 = consumes reference.
-        private static int CigarType(ArribaCigarOperation op) => (0x3C1A7 >> ((int)op << 1)) & 3;
+        internal static int CigarType(ArribaCigarOperation op) => (0x3C1A7 >> ((int)op << 1)) & 3;
 
         /// <summary>
         /// <c>coverage_t::add_fragment</c>. <paramref name="mate2"/> null = single-end data. Note a quirk reproduced from the source: the "clipped => likely split read" tests compare

@@ -25,7 +25,7 @@ public class SequenceAssembler_VelvetExports_R14c_Tests
             libs.Add(new PebbleLibrary(Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1)).ToList(), r.GetProperty("ins").GetInt32(), r.GetProperty("sd").GetInt32()));
         string cut = r.GetProperty("cut").GetString()!;
         var report = withReport ? new VelvetRunReport() : null;
-        var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, cleanGraph: true, coverageCutoff: cut == "auto" ? 0 : double.Parse(cut),
+        var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, coverageCutoff: cut == "auto" ? null : double.Parse(cut),
             autoCoverageCutoff: cut == "auto", coverageMask: 0, maxCoverage: r.GetProperty("maxcov").ValueKind == JsonValueKind.Number ? r.GetProperty("maxcov").GetDouble() : null, report: report, emulatePackagedVelvetgUnguardedRead: true);
         return (contigs, report!);
     }
@@ -133,7 +133,7 @@ public class SequenceAssembler_VelvetExports_R14c_Tests
             }
 
             var report = new VelvetRunReport();
-            SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, cleanGraph: true, coverageCutoff: rng.Next(0, 4), maxCoverage: rng.Next(2) == 0 ? null : rng.Next(3, 12), report: report);
+            SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, coverageCutoff: rng.Next(0, 4), maxCoverage: rng.Next(2) == 0 ? null : rng.Next(3, 12), report: report);
             Assert.Multiple(() =>
             {
                 Assert.That(report.ReadCount, Is.EqualTo(reads.Count));

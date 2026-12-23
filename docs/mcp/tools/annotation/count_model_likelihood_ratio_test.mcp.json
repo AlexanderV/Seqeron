@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L410",
   "description": "Test all coefficients that a reduced design leaves out at once, for example any difference between more than two groups or over time: likelihood-ratio test of the negative binomial model of raw read counts (DESeq2 nbinomLRT).",
   "inputSchema": {
     "type": "object",

@@ -153,7 +153,7 @@ public class AssemblyR6Wp2FuzzTests
                 }
             }
 
-            var opt = new SgaGraphOptions(rng.Next(3) == 0 ? 0.05 : 0.0, rng.Next(4, 12), rng.Next(8) == 0, rng.Next(8) == 0, 0, rng.Next(3) == 0 ? 5 : 128, HashOrder: false);
+            var opt = new SgaGraphOptions(rng.Next(3) == 0 ? 0.05 : 0.0, rng.Next(4, 12), rng.Next(8) == 0, rng.Next(8) == 0, 0, rng.Next(3) == 0 ? 5 : 128, FullAssemble: false, SmoothingRounds: 0, Simplify: false, HashOrder: false);
             bool identical = rng.Next(3) == 0;
             SgaGraphResult a;
             try
