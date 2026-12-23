@@ -12,7 +12,7 @@ namespace Seqeron.Mcp.Analysis.Tests;
 [TestFixture]
 public class PredictSignalPeptideTests
 {
-    private const string Ach2Drome =
+    internal const string Ach2Drome =
         "MAPGCCTTRPRPIALLAHIWRHCKPLCLLLVLLLLCETVQANPDAKRLYDDLLSNYNRLI" +
         "RPVSNNTDTVLVKLGLRLSQLIDLNLKDQILTTNVWLEHEWQDHKFKWDPSEYGGVTELY" +
         "VPSEHIWLPDIVLYNNADGEYVVTTMTKAILHYTGKVVWTPPAIFKSSCEIDVRYFPFDQ" +
@@ -60,4 +60,24 @@ public class PredictSignalPeptideTests
                 Throws.InstanceOf<ArgumentOutOfRangeException>());
         });
     }
+
+    // Zero count at -1 replaced by 1/N (von Heijne 1986) keeps site 23 best, 1e-10 (sigcleave) moves it to 29; values from
+    // ProteinMotifFinder_PredictSignalPeptide_Tests M14 (tools/review/oracles/B14/signal_peptide_sigcleave_oracle.py).
+    [Test]
+    public void PredictSignalPeptide_ForwardsOriginalZeroCounts()
+    {
+        var sigcleave = AnalysisTools.PredictSignalPeptide(Rnas7, searchLength: 40);
+        var original = AnalysisTools.PredictSignalPeptide(Rnas7, searchLength: 40, originalZeroCounts: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sigcleave.CleavagePosition, Is.EqualTo(29));
+            Assert.That(sigcleave.Score, Is.EqualTo(6.0788413665411).Within(1e-9));
+            Assert.That(original.CleavagePosition, Is.EqualTo(23));
+            Assert.That(original.Score, Is.EqualTo(6.349596225633819).Within(1e-9));
+        });
+    }
+
+    internal const string Rnas7 =
+        "MAPARAGFCPLLLLLLLGLWVAEIPVSAKPKGMTSSQWFKIQHMQPSPQACNSAMKNINKHTKRCKDLNTFLHEPFSSVAATCQTPKIACKNGDKNCHQSHGAVSL" +
+        "TMCKLTSGKHPNCRYKEKRQNKSYVVACKPPQKKDSQQFHLVPVHLDRVL";
 }

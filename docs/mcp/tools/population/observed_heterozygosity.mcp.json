@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "observed_heterozygosity",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateObservedHeterozygosity",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Observed heterozygosity of one locus: the fraction of genotyped individuals carrying at least two different alleles (scikit-allel heterozygosity_observed). A call that is empty or has a negative (missing) allele is excluded; null when no individual is genotyped.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genotypeCalls": {
+        "type": "array",
+        "description": "One genotype call per individual: the allele indices it carries (negative = missing).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "required": [
+      "genotypeCalls"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "heterozygosityObserved": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "heterozygosityObserved"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "A genotype call cannot be null."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two heterozygotes of three called",
+      "input": {
+        "genotypeCalls": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            -1,
+            0
+          ]
+        ]
+      },
+      "output": {
+        "heterozygosityObserved": 0.6666666666666666
+      }
+    }
+  ]
+}

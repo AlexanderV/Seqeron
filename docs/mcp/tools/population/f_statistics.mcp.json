@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateFStatistics",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L996",
-  "description": "Compute F-statistics (Fis, Fit, Fst) between two populations from per-variant observed heterozygote counts, sample sizes and allele frequencies: Wright's heterozygosity ratios (default) or Weir & Cockerham (1984). Heterozygote counts must be possible for the frequency (integer genotype counts with |c/2n - p| <= 0.0005; none at p = 0 or 1).",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Compute F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygote counts, diploid sample sizes and allele frequencies: Wright's heterozygosity ratios (default, plug-in) or the Weir & Cockerham (1984) estimators. Heterozygote counts must be possible for the frequency (integer genotype counts with |c/2n - p| <= 0.0005; none at p = 0 or 1). null when undefined (no variation).",
   "inputSchema": {
     "type": "object",
     "properties": {

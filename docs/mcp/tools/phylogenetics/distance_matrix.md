@@ -24,7 +24,7 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L199](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L199)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -76,7 +76,7 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 ## References
 
 - Jukes & Cantor (1969); Kimura (1980).
-- [PhylogeneticAnalyzer.CalculateDistanceMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L199)
+- [PhylogeneticAnalyzer.CalculateDistanceMatrix](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

@@ -18,7 +18,7 @@ Sums alternate-allele copies from the `0/1/2` genotype encoding (0 = hom-ref, 1 
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L235](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L235)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Allele_Frequency.md](../../../algorithms/Population_Genetics/Allele_Frequency.md)
 
 ## Input Schema

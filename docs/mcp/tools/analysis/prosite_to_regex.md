@@ -27,17 +27,22 @@ Converts a **PROSITE PA-line pattern** into an equivalent **.NET regular express
 | `<` (N-term) | `^` |
 | `>` (C-term) | `$` |
 
+With `matchAmbiguityCodes: true` the regex also handles `B` (N or D) and `Z` (Q or E), as the PROSITE scanner `ps_scan`
+does: a position that accepts N or D accepts `B`, and `B-x-Z` becomes `[NDB].[QEZ]`. This is the regex that
+[find_motif_by_prosite](find_motif_by_prosite.md) uses by default.
+
 Unsupported metacharacters raise a format error rather than being silently dropped.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L520](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L520)
+- Source: [ProteinMotifFinder.cs#L537](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L537)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `prositePattern` | string | Yes | PROSITE-format pattern (min length 1) |
+| `matchAmbiguityCodes` | boolean | No | Translate the ambiguity codes `B` and `Z` as `ps_scan` does (default false: letters are literal) |
 
 ## Output Schema
 
@@ -96,5 +101,6 @@ Unsupported metacharacters raise a format error rather than being silently dropp
 
 ## See Also
 
+- [prosite_expected_matches](prosite_expected_matches.md) — how many random matches the pattern has
 - [find_motif_by_prosite](find_motif_by_prosite.md) — convert and scan
 - [find_motif_by_pattern](find_motif_by_pattern.md) — scan with a raw regex
