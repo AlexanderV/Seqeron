@@ -266,3 +266,7 @@ File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_GtfHierarchy_Alignm
 | F93 | comment and `###` positions through `ParseDocument` / `WriteDocument` | GFF3 "Other Syntax" |
 
 MCP (F94): `DocumentAndUtilityToolTests.cs` (Seqeron.Mcp.Parsers.Tests).
+
+## Audit R2-WP3 tests
+
+`GffParser_GapBlocks_Directives_Tests`: GFF3 v1.26 Gap worked examples, directive positions, GTF/GFF2 documents.

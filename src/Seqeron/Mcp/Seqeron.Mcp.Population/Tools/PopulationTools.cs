@@ -231,14 +231,14 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "hardy_weinberg_multiallelic_test", Title = "Population — Hardy-Weinberg Test (multi-allelic)", ReadOnly = true)]
-    [Description("Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir).")]
+    [Description("Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir). Work is bounded: exact fails beyond maxTables tables or 2e9 enumeration steps; Monte Carlo needs permutations x (2N + alleles) <= 1e9 (default permutations: up to about 5000 individuals).")]
     public static HardyWeinbergMultiallelicTestResult HardyWeinbergMultiallelicTest(
         [Description("Variant identifier.")] string variantId,
         [Description("Lower-triangular genotype counts; row i holds genotypes {j, i}, j = 0..i: [[AA], [AB, BB], [AC, BC, CC]]. Female genotypes for an X marker.")] int[][] genotypeCounts,
         [Description("X-chromosomal markers only: males carrying each allele.")] int[]? maleAlleleCounts = null,
         [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
         [Description("exact (default) or montecarlo.")] string? method = "exact",
-        [Description("Monte Carlo replicates (default 100000, at most 10000000).")] int permutations = 100_000,
+        [Description("Monte Carlo replicates (default 100000, at most 10000000; permutations x (2N + alleles) at most 1000000000).")] int permutations = 100_000,
         [Description("Monte Carlo seed (default 1).")] int seed = 1,
         [Description("Largest number of tables the exact test may enumerate (default 20000000, at most 200000000).")] long maxTables = 20_000_000)
     {
@@ -251,8 +251,9 @@ public class PopulationTools
         // Bounds on the work of one server call.
         if (permutations > 10_000_000)
             throw new ArgumentException("permutations is limited to 10000000.", nameof(permutations));
-        if (maxTables > 200_000_000)
-            throw new ArgumentException("maxTables is limited to 200000000.", nameof(maxTables));
+        if (maxTables > PopulationGeneticsAnalyzer.MaxMultiallelicExactTables)
+            throw new ArgumentException(
+                $"maxTables is limited to {PopulationGeneticsAnalyzer.MaxMultiallelicExactTables}.", nameof(maxTables));
 
         PopulationGeneticsAnalyzer.MultiallelicHardyWeinbergResult r;
         try
@@ -843,9 +844,9 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "estimate_ancestry", Title = "Population — Estimate Ancestry", ReadOnly = true)]
-    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.")]
+    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, an individual's genotype count differs from the panels, or an individual has no informative genotype.")]
     public static EstimateAncestryResult EstimateAncestry(
-        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). An individual whose genotype count differs from the panels is skipped (an error with bootstrap).")] IndividualItem[] individuals,
+        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). Every individual needs one value per panel SNP.")] IndividualItem[] individuals,
         [Description("Reference populations with per-SNP allele-1 frequencies in [0,1].")] RefPopItem[] referencePops,
         [Description("Maximum iterations per individual (default 100, at most 100000).")] int maxIterations = 100,
         [Description("Optimizer: block (default; ADMIXTURE block relaxation) or em (FRAPPE EM, converges slowly).")] string algorithm = "block",

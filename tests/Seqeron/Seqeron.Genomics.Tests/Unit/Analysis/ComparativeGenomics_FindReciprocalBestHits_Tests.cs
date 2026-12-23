@@ -305,6 +305,51 @@ public class ComparativeGenomics_FindReciprocalBestHits_Tests
 
     #endregion
 
+    #region Gene identity and the meaning of a hit
+
+    // M8 — gene ids identify genes within a genome. A repeated id merged the two genes (old result: (x,b2) twice,
+    // the x/b1 pair lost). Reciprocal-BLAST tools reject repeated identifiers (Cock et al. 2015, blast_rbh.py).
+    [Test]
+    public void FindReciprocalBestHits_RepeatedIdWithinOneGenome_Throws()
+    {
+        var repeated = new[] { Gene("x", "G1", AcgtRepeat14), Gene("x", "G1", TtBlock) };
+        var unique = new[] { Gene("b1", "G2", AcgtRepeat14), Gene("b2", "G2", TtBlock) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => ComparativeGenomics.FindReciprocalBestHits(repeated, unique));
+            Assert.Throws<ArgumentException>(() => ComparativeGenomics.FindReciprocalBestHits(unique, repeated));
+            Assert.Throws<ArgumentException>(() => ComparativeGenomics.FindOrthologsByAlignment(repeated, unique));
+            Assert.Throws<ArgumentException>(() => ComparativeGenomics.FindOrthologsByAlignment(unique, repeated));
+            Assert.Throws<ArgumentException>(() => ComparativeGenomics.FindParalogs(repeated));
+        });
+    }
+
+    // M9 — the same id in the two genomes names two different genes.
+    [Test]
+    public void FindReciprocalBestHits_SameIdInBothGenomes_IsAllowed()
+    {
+        var pairs = ComparativeGenomics.FindReciprocalBestHits(
+            new[] { Gene("gene1", "G1", AcgtRepeat14) }, new[] { Gene("gene1", "G2", AcgtRepeat14) }).ToList();
+
+        Assert.That(pairs.Select(p => (p.Gene1Id, p.Gene2Id)), Is.EqualTo(new[] { ("gene1", "gene1") }));
+    }
+
+    // M10 — two genes with no shared 5-mer have no hit, so they are not reciprocal best hits even with both
+    // thresholds at 0 (BLAST, the hit source of the RBH definition, reports nothing for such a pair).
+    [Test]
+    public void FindReciprocalBestHits_NoSharedKmerAtZeroThresholds_NoPair()
+    {
+        var pairs = ComparativeGenomics.FindReciprocalBestHits(
+            new[] { Gene("a1", "G1", "AAAAAAAAAAAA"), Gene("a2", "G1", "ACGT") },
+            new[] { Gene("b1", "G2", "CCCCCCCCCCCC"), Gene("b2", "G2", "ACGT") },
+            minIdentity: 0, minCoverage: 0).ToList();
+
+        Assert.That(pairs, Is.Empty);
+    }
+
+    #endregion
+
     #region FindOrthologs — Delegate smoke test
 
     // Delegate — FindOrthologs delegates to FindReciprocalBestHits; one smoke test proves equivalence.

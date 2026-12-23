@@ -531,7 +531,7 @@
 | `select_phylogenetic_markers` | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../mcp/tools/metagenomics/taxonomic_profile.md) |
 
-## MolTools (70 tools)
+## MolTools (76 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -579,6 +579,12 @@
 | `longest_dinucleotide_repeat` | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../mcp/tools/moltools/longest_homopolymer.md) |
 | `mrna_cap_start_check` | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../mcp/tools/moltools/mrna_cap_start_check.md) |
+| `mrna_ivt_assess_linearization` | `MrnaIvtTemplate.AssessLinearization` | [doc](../../mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
+| `mrna_ivt_find_promoters` | `MrnaIvtTemplate.FindT7Promoters` | [doc](../../mcp/tools/moltools/mrna_ivt_find_promoters.md) |
+| `mrna_ivt_linearization_sites` | `MrnaIvtTemplate.FindLinearizationSites` | [doc](../../mcp/tools/moltools/mrna_ivt_linearization_sites.md) |
+| `mrna_ivt_template_check` | `MrnaIvtTemplate.AnalyzeTemplate` | [doc](../../mcp/tools/moltools/mrna_ivt_template_check.md) |
+| `mrna_ivt_termination_signals` | `MrnaIvtTemplate.FindTerminationSignals` | [doc](../../mcp/tools/moltools/mrna_ivt_termination_signals.md) |
+| `mrna_ivt_three_prime_stem` | `MrnaIvtTemplate.ThreePrimeSelfComplementarityStem` | [doc](../../mcp/tools/moltools/mrna_ivt_three_prime_stem.md) |
 | `mrna_linker_build` | `MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker` | [doc](../../mcp/tools/moltools/mrna_linker_build.md) |
 | `mrna_linker_catalogue` | `MrnaLinkerLibrary.Catalogue` | [doc](../../mcp/tools/moltools/mrna_linker_catalogue.md) |
 | `mrna_linker_join` | `MrnaLinkerLibrary.Join` | [doc](../../mcp/tools/moltools/mrna_linker_join.md) |
@@ -606,14 +612,20 @@
 | `three_prime_stability` | `PrimerDesigner.Calculate3PrimeStability` | [doc](../../mcp/tools/moltools/three_prime_stability.md) |
 | `validate_probe` | `ProbeDesigner.ValidateProbe` | [doc](../../mcp/tools/moltools/validate_probe.md) |
 
-## Parsers (47 tools)
+## Parsers (60 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `bcf_read` | `BcfReader.ReadRecords` | [doc](../../mcp/tools/parsers/bcf_read.md) |
+| `bcf_write` | `BcfWriter.WriteVcfLine` | [doc](../../mcp/tools/parsers/bcf_write.md) |
 | `bed_filter` | `BedParser.FilterBy*` | [doc](../../mcp/tools/parsers/bed_filter.md) |
 | `bed_intersect` | `BedParser.Intersect` | [doc](../../mcp/tools/parsers/bed_intersect.md) |
 | `bed_merge` | `BedParser.MergeOverlapping` | [doc](../../mcp/tools/parsers/bed_merge.md) |
 | `bed_parse` | `BedParser.Parse` | [doc](../../mcp/tools/parsers/bed_parse.md) |
+| `bgzf_compress` | `BgzfWriter.CompressFile` | [doc](../../mcp/tools/parsers/bgzf_compress.md) |
+| `bigbed_read` | `BigBedReader.Query` | [doc](../../mcp/tools/parsers/bigbed_read.md) |
+| `bigbed_write` | `BigBedWriter.Write` | [doc](../../mcp/tools/parsers/bigbed_write.md) |
+| `clustal_parse` | `SequenceIO.ParseClustal` | [doc](../../mcp/tools/parsers/clustal_parse.md) |
 | `contig_assemble` | `GenBankParser.AssembleContig` | [doc](../../mcp/tools/parsers/contig_assemble.md) |
 | `embl_features` | `EmblParser.GetFeatures` | [doc](../../mcp/tools/parsers/embl_features.md) |
 | `embl_parse` | `EmblParser.Parse` | [doc](../../mcp/tools/parsers/embl_parse.md) |
@@ -644,6 +656,12 @@
 | `gff_filter` | `GffParser.Filter*` | [doc](../../mcp/tools/parsers/gff_filter.md) |
 | `gff_parse` | `GffParser.Parse` | [doc](../../mcp/tools/parsers/gff_parse.md) |
 | `gff_statistics` | `GffParser.CalculateStatistics` | [doc](../../mcp/tools/parsers/gff_statistics.md) |
+| `phylip_parse` | `SequenceIO.ParsePhylip` | [doc](../../mcp/tools/parsers/phylip_parse.md) |
+| `phylip_write` | `SequenceIO.ToPhylip` | [doc](../../mcp/tools/parsers/phylip_write.md) |
+| `sam_parse` | `SequenceIO.ReadSam` | [doc](../../mcp/tools/parsers/sam_parse.md) |
+| `sam_write` | `SequenceIO.WriteSam` | [doc](../../mcp/tools/parsers/sam_write.md) |
+| `tabix_index` | `TabixIndexWriter.Build` | [doc](../../mcp/tools/parsers/tabix_index.md) |
+| `tabix_query` | `TabixReader.Query` | [doc](../../mcp/tools/parsers/tabix_query.md) |
 | `vcf_classify` | `VcfParser.ClassifyVariant` | [doc](../../mcp/tools/parsers/vcf_classify.md) |
 | `vcf_filter` | `VcfParser.Filter*` | [doc](../../mcp/tools/parsers/vcf_filter.md) |
 | `vcf_has_flag` | `VcfParser.HasInfoFlag` | [doc](../../mcp/tools/parsers/vcf_has_flag.md) |
@@ -653,6 +671,7 @@
 | `vcf_is_indel` | `VcfParser.IsIndel` | [doc](../../mcp/tools/parsers/vcf_is_indel.md) |
 | `vcf_is_snp` | `VcfParser.IsSNP` | [doc](../../mcp/tools/parsers/vcf_is_snp.md) |
 | `vcf_parse` | `VcfParser.Parse` | [doc](../../mcp/tools/parsers/vcf_parse.md) |
+| `vcf_query_region` | `IndexedVcfReader.Query` | [doc](../../mcp/tools/parsers/vcf_query_region.md) |
 | `vcf_statistics` | `VcfParser.CalculateStatistics` | [doc](../../mcp/tools/parsers/vcf_statistics.md) |
 | `vcf_validate` | `VcfParser.Validate` | [doc](../../mcp/tools/parsers/vcf_validate.md) |
 | `vcf_variant_length` | `VcfParser.GetVariantLength` | [doc](../../mcp/tools/parsers/vcf_variant_length.md) |

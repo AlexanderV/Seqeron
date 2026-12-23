@@ -16,6 +16,18 @@ public readonly record struct TabixConfig(
 {
     /// <summary>True for BED-like 0-based half-open coordinates.</summary>
     public bool IsZeroBased => (Preset & 0x10000) != 0;
+
+    /// <summary>The <c>tabix -p vcf</c> layout.</summary>
+    public static TabixConfig Vcf { get; } = new(2, 1, 2, 0, '#', 0);
+
+    /// <summary>The <c>tabix -p bed</c> layout (0-based half-open).</summary>
+    public static TabixConfig Bed { get; } = new(0x10000, 1, 2, 3, '#', 0);
+
+    /// <summary>The <c>tabix -p gff</c> layout.</summary>
+    public static TabixConfig Gff { get; } = new(0, 1, 4, 5, '#', 0);
+
+    /// <summary>The <c>tabix -p sam</c> layout.</summary>
+    public static TabixConfig Sam { get; } = new(1, 3, 4, 0, '@', 0);
 }
 
 /// <summary>

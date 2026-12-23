@@ -17,7 +17,7 @@
 |---|--------|---------------|------------|----------|
 | 1 | Korbel JO, Campbell PJ (2013). Criteria for Inference of Chromothripsis in Cancer Genomes. Cell 152:1226–1236. | 1 | https://doi.org/10.1016/j.cell.2013.02.023 (PMID 23498933) | 2026-06-15 |
 | 2 | Cortés-Ciriano I et al. (2020). Comprehensive analysis of chromothripsis in 2,658 human cancers. Nat Genet 52:331–341. | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC7058534/ | 2026-06-15 |
-| 3 | Magrangeas F et al. (2011). Chromothripsis in multiple myeloma. Blood 118:675–678 (≥10 oscillating-CN-change first-pass screen). | 1 | https://doi.org/10.1182/blood-2011-03-344069 | 2026-06-15 |
+| 3 | Magrangeas F et al. (2011). Chromothripsis in multiple myeloma. Blood 118:675–678. States no copy-number-change threshold; not a source of the screen. | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC3142904/ | 2026-12-23 |
 | 4 | Zhang C-Z et al. (2013). "Chromothripsis and beyond", Genes Dev 27:2513–2530, review stating the Korbel & Campbell criteria. | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ | 2026-06-15 |
 | 5 | Cortés-Ciriano et al. (2020) Supplementary Note; parklab/ShatterSeek @3b3f4cd | 1 / 3 | https://doi.org/10.1038/s41588-019-0576-7 | 2026-12-23 |
 | 6 | Hadi K et al. (2020) Cell 183:197–210; mskilab-org/gGnome `chromoplexy()` | 1 / 3 | https://github.com/mskilab-org/gGnome | 2026-12-23 |
@@ -26,7 +26,7 @@
 
 1. Six hallmark criteria for chromothripsis: clustering of breakpoints; oscillating CN states; interspersed LOH; haplotype-specific rearrangement; random fragment order/joins; ability to walk the derivative chromosome — Source 1 (via Source 4).
 2. Canonical CN profile oscillates between **two** copy-number states (alternation of loss and retention), not progressively rising amplification — Source 1/4.
-3. First-pass screen threshold: **≥ 10 oscillating copy-number changes** — Magrangeas et al. 2011 (Source 3, via Source 4).
+3. First-pass screen threshold: **≥ 10 oscillating copy-number changes**, the lowest of the examples "say, 10, 20, or 50" — Source 4.
 4. High-confidence chromothripsis = oscillation between two states in **≥ 7 adjacent segments**; low-confidence = **4–6 segments** — Source 2.
 5. Canonical events have **> 60%** of CN segments oscillating between two states — Source 2.
 6. Focal events with **< 6 SVs** are excluded — minimum clustered intrachromosomal SV burden = 6 — Source 2.
@@ -35,7 +35,7 @@
 ### 1.3 Documented Corner Cases
 
 - Clustering of breakpoints is "necessary but not sufficient": clustered breakpoints with progressively rising CN (>3 states, monotone) are NOT chromothripsis (Source 1/4).
-- Fewer than the screening minimum of oscillating CN changes / adjacent oscillating segments → not called (Sources 2, 3).
+- Fewer than the screening minimum of oscillating CN changes / adjacent oscillating segments → not called (Sources 2, 4).
 
 ### 1.4 Known Failure Modes / Pitfalls
 
@@ -63,8 +63,8 @@
 
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
-| INV-1 | Oscillation count = number of adjacent segments differing in CN state from predecessor; for n segments, 0 ≤ count ≤ n−1. | Yes | Magrangeas 2011 / Korbel & Campbell 2013 |
-| INV-2 | A profile is classified Chromothripsis only if it oscillates between ≤ 3 distinct CN states (canonically 2) AND has ≥ 10 oscillations AND SV burden ≥ 6. | Yes | Korbel & Campbell 2013; Cortés-Ciriano 2020 |
+| INV-1 | Oscillation count = number of adjacent segments differing in CN state from predecessor; for n segments, 0 ≤ count ≤ n−1. | Yes | Zhang 2013 / Korbel & Campbell 2013 |
+| INV-2 | A profile is classified Chromothripsis only if it oscillates between ≤ 3 distinct CN states (canonically 2) AND has ≥ 10 oscillations AND a two-state run ≥ 4 segments (confidence not None) AND SV burden ≥ 6. | Yes | Korbel & Campbell 2013; Zhang 2013; Cortés-Ciriano 2020 |
 | INV-3 | Confidence follows the longest run of contiguous segments alternating between two states: High ≥ 7, Low 4–6, None < 4. | Yes | Cortés-Ciriano 2020 |
 | INV-4 | Monotone (strictly rising/falling, > 3 distinct states) CN profile is never Chromothripsis regardless of segment count. | Yes | Korbel & Campbell 2013 (two-state hallmark) |
 | INV-5 | Clustered ⇔ CV > 1 and Kolmogorov–Smirnov p < 0.05 against the exponential null; equal gaps are never clustered. | Yes | Korbel & Campbell 2013 |
@@ -78,11 +78,11 @@
 
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
-| M1 | Oscillation count on 2,1,2,1,... | 11-segment two-state profile (2,1,…,2) | count = 10 | Magrangeas 2011 (transition count) |
+| M1 | Oscillation count on 2,1,2,1,... | 11-segment two-state profile (2,1,…,2) | count = 10 | Zhang 2013 (transition count) |
 | M2 | Oscillation count, all-equal | [2,2,2,2] | count = 0 | INV-1 |
 | M3 | Oscillation count, monotone | [2,3,4,5,6] | count = 4 (each step is a transition) | INV-1 |
-| M4 | Classify two-state, 10 osc, SV≥6 | states 2,1×11; 12 SVs | Chromothripsis, 2 states | Korbel & Campbell + Magrangeas (10 screen) |
-| M5 | Classify two-state, 5 osc | states 2,1,2,1,2,1 (5 osc); 12 SVs | NotComplex (5 < 10) | Magrangeas 10 screen |
+| M4 | Classify two-state, 10 osc, SV≥6 | states 2,1×11; 12 SVs | Chromothripsis, 2 states | Korbel & Campbell + Zhang 2013 (10 screen) |
+| M5 | Classify two-state, 5 osc | states 2,1,2,1,2,1 (5 osc); 12 SVs | NotComplex (5 < 10) | Zhang 2013 10 screen |
 | M6 | Classify monotone rising | 2,3,4,5,6,7,8,9,10,11,12 (10 osc but 11 states) | NotComplex (>3 states, not 2-state oscillation) | Korbel & Campbell two-state hallmark (INV-4) |
 | M7 | Classify, SV burden < 6 | valid 10-osc two-state profile but 5 SVs | NotComplex (focal exclusion <6 SVs) | Cortés-Ciriano 2020 |
 | M8 | Confidence High | two-state oscillation across ≥7 adjacent segments (≥10 osc) | Confidence = High | Cortés-Ciriano 2020 |
@@ -93,8 +93,8 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | Confidence Low | Two-state profile with 5 oscillations → 6 oscillating segments (in [4,6]); below the ≥10 screen | Confidence = Low AND Type = NotComplex | Cortés-Ciriano 2020 (tier); Magrangeas 2011 (screen) |
-| S2 | Three-state oscillation accepted | CN bounded to {1,2,3} oscillating, 10 osc, ≥6 SV | Chromothripsis (≤3 states allowed) | Korbel & Campbell "two or three" tolerance |
+| S1 | Confidence Low | Two-state profile with 5 oscillations → 6 oscillating segments (in [4,6]); below the ≥10 screen | Confidence = Low AND Type = NotComplex | Cortés-Ciriano 2020 (tier); Zhang 2013 (screen) |
+| S2 | Three-state oscillation accepted | 2,1,2,1,2,3,2,1,2,3,2: 10 osc, two-state run 5, 12 SVs | Chromothripsis, Low (≤3 states allowed) | Korbel & Campbell "two or three" tolerance |
 | S3 | Clustering CV exact value | known distances giving an exact CV | CV matches computed value within 1e-10 | exponential CV definition |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -118,6 +118,7 @@
 | D6 | Chromoplexy: closed chain, strand rule, 9,999 / 10,000 bp, amplified junction, minimum chromosomes | gGnome |
 | D7 | `ClassifyComplexRearrangement_ConfidenceUsesLongestTwoStateRun`, `TestBreakpointClustering_OverDispersedButNotSignificant_NotClustered` (class `…ClassifyComplexRearrangement_Tests`) | SN §1.2; R / scipy |
 | D8 | `StatisticsHelper_GoodnessOfFit_Tests` | R 4.3.3, scipy |
+| D9 | `ClassifyComplexRearrangement_NoTwoStateRun_NotComplex`: 1,2,3,1,2,3,… and 2,1,2,3,2,1,… (10 changes, no run of 4) are not called | SN §1.2 |
 
 Oracles of the property, combinatorial and fuzz tests were changed to INV-3 and INV-5.
 
