@@ -191,4 +191,20 @@
 
 ## 7. Open Questions / Decisions
 
-1. The Mutect2 somatic likelihoods model (TLOD, NLOD, allele fraction; uniform or per-read qualities) is implemented and tested (§5.7). Strelka's somatic probability model is not implemented. `CallSomaticMutations` remains the rule-based classification per Saunders 2012 / Yan 2021; its score is a documented surrogate, not a caller LOD.
+1. The Mutect2 somatic likelihoods model (TLOD, NLOD, allele fraction; uniform or per-read qualities) is implemented and tested (§5.7). Strelka's somatic SNV model is implemented as `CallStrelkaSomaticSnv` (section below). `CallSomaticMutations` remains the rule-based classification per Saunders 2012 / Yan 2021; its score is a documented surrogate, not a caller LOD.
+
+## Strelka somatic SNV model (2026-12)
+
+Source: Saunders et al. 2012 §2.3 and the original Strelka strand-grid caller (see the Evidence addendum).
+Tests: `OncologyAnalyzer_CallStrelkaSomaticSnv_Tests`.
+
+| ID | Case | Expected |
+|----|------|----------|
+| STR-01 | Ten default-model pileups (somatic 25%/10%/5%, germline het/hom, LOH, normal 2/60, shallow, all ref, uncovered normal) | QSS, QSS_NT, NT, IsSomatic from the reference transcription |
+| STR-02 | P(S\|D), P(G_n\|D_n) | reference values within 1e-9 |
+| STR-03 | Alt on forward strand only | QSS 6 with strands; 47 without; 44 with σ = 0 |
+| STR-04 | Base quality 10 / 20 / 40 | QSS 0 / 37 / 38 |
+| STR-05 | μ = 1e-3; γ = 1e-4 | QSS 55; 23 |
+| STR-06 | Two tiers | minimum quality; NT conflict ⇒ QSS_NT 0 |
+| STR-07 | Count overload | equals unstranded reads |
+| STR-08 | Invalid bases, qualities, options, alleles, one tier-2 list, nulls | argument exceptions |

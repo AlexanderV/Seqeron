@@ -13,7 +13,9 @@ public static partial class OncologyAnalyzer
     /// ref/ref normal genotype (Saunders et al. 2012; Kim et al. 2018).
     /// <para>
     /// This is a deterministic VAF-threshold rule (tumor limit of detection τ_t, normal absence ceiling τ_n),
-    /// not a probabilistic caller: it does not weigh read depth or base quality. The published Mutect2
+    /// not a probabilistic caller: it does not weigh read depth or base quality. The published Strelka joint
+    /// allele-frequency model is available as
+    /// <see cref="CallStrelkaSomaticSnv(StrelkaSnvSite, StrelkaSnvModelOptions?)"/> and the Mutect2
     /// likelihood model (TLOD/NLOD) is available as
     /// <see cref="CallSomaticMutationsMutect2(IEnumerable{VariantObservation}, int, bool, double, double)"/>.
     /// </para>
@@ -729,6 +731,573 @@ public static partial class OncologyAnalyzer
         if (!double.IsFinite(value))
         {
             throw new ArgumentOutOfRangeException(paramName, value, "Log-odds threshold must be finite.");
+        }
+    }
+
+    #endregion
+
+
+    #region Strelka somatic SNV model (Saunders et al. 2012)
+
+    /// <summary>
+    /// Strelka prior probability of a somatic state, P(S) = 1×10⁻⁶ (Saunders et al. 2012, §2.3; the
+    /// <c>somatic_snv_rate</c> default of the original <c>strelka_shared.hh</c>).
+    /// </summary>
+    public const double DefaultStrelkaSomaticSnvPrior = 1e-6;
+
+    /// <summary>
+    /// Strelka shared (tumor and normal) site noise rate μ = 5×10⁻⁷ for SNVs (Saunders et al. 2012, §2.3.1).
+    /// </summary>
+    public const double DefaultStrelkaNoiseRate = 5e-7;
+
+    /// <summary>Strelka fraction σ = 0.5 of SNV noise that is confined to one strand (Saunders et al. 2012, §2.3.1).</summary>
+    public const double DefaultStrelkaStrandNoiseFraction = 0.5;
+
+    /// <summary>Strelka germline SNV heterozygosity θ = 0.001 (Saunders et al. 2012, §2.3.1).</summary>
+    public const double DefaultStrelkaHeterozygosity = 0.001;
+
+    /// <summary>
+    /// Minimum normal-ref/ref somatic quality for a reported SNV: 15 (Strelka workflow
+    /// <c>ssnvQuality_LowerBound = 15</c>; Saunders et al. 2012 reports SNV calls with Q ≥ 15).
+    /// </summary>
+    public const int DefaultStrelkaMinSomaticQuality = 15;
+
+    /// <summary>Allele-frequency grid: 0, 0.1, …, 1 — 11 points per allele-pair axis (Saunders et al. 2012, §2.3.2).</summary>
+    private const int StrelkaFrequencySteps = 10;
+
+    private const int StrelkaBaseCount = 4;
+
+    /// <summary>Unordered base pairs (allele-frequency axes); bases are indexed A, C, G, T.</summary>
+    private static readonly (int First, int Second)[] StrelkaAllelePairs =
+        { (0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3) };
+
+    /// <summary>Frequency states: 4 homozygous + 6 axes × 9 interior frequencies.</summary>
+    private const int StrelkaStateCount = StrelkaBaseCount + 6 * (StrelkaFrequencySteps - 1);
+
+    /// <summary>Strand-noise states: 3 non-reference alleles × on-strand frequencies 0.1–0.4.</summary>
+    private const int StrelkaStrandStateCount = 3 * (StrelkaFrequencySteps / 2 - 1);
+
+    /// <summary>One base call covering a site, as used by the Strelka model.</summary>
+    /// <param name="Base">Called base (A, C, G or T).</param>
+    /// <param name="BaseQuality">Phred base quality Q (≥ 1); error probability e = 10^(−Q/10).</param>
+    /// <param name="IsForwardStrand">
+    /// Read strand. Null when unknown; the single-strand noise states are then not evaluated (see
+    /// <see cref="StrelkaSomaticSnvResult.StrandNoiseModelled"/>).
+    /// </param>
+    public readonly record struct StrelkaRead(char Base, int BaseQuality, bool? IsForwardStrand = null);
+
+    /// <summary>A candidate SNV site with tumor and matched-normal base calls.</summary>
+    /// <param name="ReferenceBase">Reference base (A, C, G or T).</param>
+    /// <param name="TumorReads">Tumor base calls (Strelka tier-1 filtering is the caller's responsibility).</param>
+    /// <param name="NormalReads">Matched-normal base calls (tier 1).</param>
+    /// <param name="TumorTier2Reads">
+    /// Optional tumor base calls under the permissive tier-2 read filtration; supply together with
+    /// <paramref name="NormalTier2Reads"/> to obtain Q = min(Q_tier1, Q_tier2).
+    /// </param>
+    /// <param name="NormalTier2Reads">Optional normal tier-2 base calls.</param>
+    public sealed record StrelkaSnvSite(
+        char ReferenceBase,
+        IReadOnlyList<StrelkaRead> TumorReads,
+        IReadOnlyList<StrelkaRead> NormalReads,
+        IReadOnlyList<StrelkaRead>? TumorTier2Reads = null,
+        IReadOnlyList<StrelkaRead>? NormalTier2Reads = null);
+
+    /// <summary>Parameters of the Strelka somatic SNV model; defaults are those of Saunders et al. 2012.</summary>
+    public sealed record StrelkaSnvModelOptions
+    {
+        /// <summary>Prior probability of a somatic state, P(S), in (0, 1).</summary>
+        public double SomaticPrior { get; init; } = DefaultStrelkaSomaticSnvPrior;
+
+        /// <summary>Shared site noise rate μ, in (0, 1).</summary>
+        public double NoiseRate { get; init; } = DefaultStrelkaNoiseRate;
+
+        /// <summary>Single-strand fraction σ of the noise, in [0, 1].</summary>
+        public double StrandNoiseFraction { get; init; } = DefaultStrelkaStrandNoiseFraction;
+
+        /// <summary>Germline heterozygosity θ, in (0, 0.5].</summary>
+        public double Heterozygosity { get; init; } = DefaultStrelkaHeterozygosity;
+
+        /// <summary>QSS_NT threshold used by <see cref="StrelkaSomaticSnvResult.IsSomatic"/>.</summary>
+        public int MinSomaticQuality { get; init; } = DefaultStrelkaMinSomaticQuality;
+    }
+
+    /// <summary>Most probable normal genotype (Strelka <c>NT</c>).</summary>
+    public enum StrelkaNormalGenotype
+    {
+        /// <summary>Homozygous reference.</summary>
+        Reference,
+
+        /// <summary>Heterozygous (any non-homozygous normal allele frequency).</summary>
+        Heterozygous,
+
+        /// <summary>Homozygous non-reference.</summary>
+        Homozygous,
+
+        /// <summary>Tier 1 and tier 2 disagree on the normal genotype.</summary>
+        Conflict,
+    }
+
+    /// <summary>Result of the Strelka somatic SNV model at one site.</summary>
+    /// <param name="SomaticQuality">
+    /// QSS: Phred-scaled posterior probability that there is no somatic variant, −10·log10(1 − P(S|D)),
+    /// rounded; the minimum over the two tiers when tier-2 evidence is supplied.
+    /// </param>
+    /// <param name="NormalGenotype">NT: most probable normal genotype.</param>
+    /// <param name="NormalGenotypeSomaticQuality">
+    /// QSS_NT: Phred-scaled 1 − P(S|D)·P(G_n|D_n) for G_n = <paramref name="NormalGenotype"/>, rounded;
+    /// 0 when QSS is 0 or the tiers disagree on G_n.
+    /// </param>
+    /// <param name="SomaticProbability">P(S|D) of the tier that determines <paramref name="SomaticQuality"/>.</param>
+    /// <param name="NormalGenotypeProbability">
+    /// P(G_n|D_n) of the most probable normal frequency state, for the tier that determines
+    /// <paramref name="NormalGenotypeSomaticQuality"/>.
+    /// </param>
+    /// <param name="IsSomatic">
+    /// True when NT is <see cref="StrelkaNormalGenotype.Reference"/> and QSS_NT is at least
+    /// <see cref="StrelkaSnvModelOptions.MinSomaticQuality"/>.
+    /// </param>
+    /// <param name="StrandNoiseModelled">
+    /// False when a read lacks strand information, so the single-strand noise states were not evaluated.
+    /// </param>
+    public readonly record struct StrelkaSomaticSnvResult(
+        int SomaticQuality,
+        StrelkaNormalGenotype NormalGenotype,
+        int NormalGenotypeSomaticQuality,
+        double SomaticProbability,
+        double NormalGenotypeProbability,
+        bool IsSomatic,
+        bool StrandNoiseModelled);
+
+    /// <summary>
+    /// Scores a candidate somatic SNV with the joint tumor/normal allele-frequency model of Strelka
+    /// (Saunders et al. 2012, Bioinformatics 28:1811, §2.3), as realized by the original Strelka strand-grid
+    /// SNV caller:
+    /// <list type="number">
+    /// <item><description>Each sample's likelihood L(f) = Π_b P(b | f) is evaluated on the frequency states
+    /// {A, C, G, T homozygous; six allele pairs × 0.1 … 0.9}; a base matches its allele with probability 1−e and
+    /// each other base has probability e/3, e = 10^(−Q/10).</description></item>
+    /// <item><description>Normal frequency prior π(f_n) = (1−μ)·P_diploid(f_n) + μ·P_noise(f_n): P_diploid from θ;
+    /// strand-symmetric noise (weight 1−σ) is uniform over the non-diploid frequencies of each axis, weighted by
+    /// that axis's diploid mass P(het) + [P(hom₁) + P(hom₂)]/3; single-strand noise (weight σ) mixes the
+    /// reference with one other allele at 0.1 … 0.4 on one strand only.</description></item>
+    /// <item><description>Joint prior: P(f_t, f_n) = π(f_n)·(1−γ) when f_t = f_n, and π(f_n)·γ·U(f_t) for
+    /// f_t ≠ f_n (γ = P(S)); single-strand noise is shared by construction.</description></item>
+    /// <item><description>QSS = −10·log10 P(f_t = f_n | D); QSS_NT = −10·log10(1 − P(S|D)·P(G_n|D_n)), where
+    /// P(G_n|D_n) is a single-sample posterior (Strelka's polymorphic-site genotype prior) over the normal
+    /// frequency states.</description></item>
+    /// </list>
+    /// Reads must already be filtered as desired (Strelka tiers filter by mapping quality and mismatch
+    /// density); contamination of the normal by tumor cells is not part of this 2012 model. The model is for
+    /// SNVs only. Tumor purity needs no parameter: low tumor allele frequencies are covered by the grid.
+    /// </summary>
+    /// <param name="site">Reference base and base calls.</param>
+    /// <param name="options">Model parameters; null selects the published defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="site"/> or a required read list is null.</exception>
+    /// <exception cref="ArgumentException">A base is not A/C/G/T, or only one tier-2 list is supplied.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A quality or option is out of range.</exception>
+    public static StrelkaSomaticSnvResult CallStrelkaSomaticSnv(
+        StrelkaSnvSite site, StrelkaSnvModelOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        options ??= new StrelkaSnvModelOptions();
+        ValidateStrelkaOptions(options);
+        int reference = StrelkaBaseIndex(site.ReferenceBase, nameof(site));
+        ValidateStrelkaReads(site.TumorReads, nameof(site.TumorReads));
+        ValidateStrelkaReads(site.NormalReads, nameof(site.NormalReads));
+        if ((site.TumorTier2Reads is null) != (site.NormalTier2Reads is null))
+        {
+            throw new ArgumentException("Tier-2 evidence needs both tumor and normal reads.", nameof(site));
+        }
+
+        IEnumerable<StrelkaRead> allReads = site.TumorReads.Concat(site.NormalReads);
+        if (site.TumorTier2Reads is not null)
+        {
+            ValidateStrelkaReads(site.TumorTier2Reads, nameof(site.TumorTier2Reads));
+            ValidateStrelkaReads(site.NormalTier2Reads!, nameof(site.NormalTier2Reads));
+            allReads = allReads.Concat(site.TumorTier2Reads).Concat(site.NormalTier2Reads!);
+        }
+
+        bool strand = allReads.All(r => r.IsForwardStrand.HasValue);
+        StrelkaPriors priors = BuildStrelkaPriors(reference, options);
+
+        StrelkaTier tier1 = EvaluateStrelkaTier(
+            reference, site.TumorReads, site.NormalReads, priors, options.SomaticPrior, strand);
+        StrelkaTier qssTier = tier1;
+        StrelkaTier ntTier = tier1;
+        bool conflict = false;
+        if (site.TumorTier2Reads is not null)
+        {
+            StrelkaTier tier2 = EvaluateStrelkaTier(
+                reference, site.TumorTier2Reads, site.NormalTier2Reads!, priors, options.SomaticPrior, strand);
+            if (tier2.Quality < tier1.Quality)
+            {
+                qssTier = tier2;
+            }
+
+            if (tier2.NormalGenotypeQuality < tier1.NormalGenotypeQuality)
+            {
+                ntTier = tier2;
+            }
+
+            conflict = tier1.NormalGenotype != tier2.NormalGenotype;
+        }
+
+        StrelkaNormalGenotype genotype = conflict ? StrelkaNormalGenotype.Conflict : ntTier.NormalGenotype;
+        int ntQuality = conflict || qssTier.Quality == 0 ? 0 : ntTier.NormalGenotypeQuality;
+        return new StrelkaSomaticSnvResult(
+            qssTier.Quality,
+            genotype,
+            ntQuality,
+            qssTier.SomaticProbability,
+            ntTier.NormalGenotypeProbability,
+            genotype == StrelkaNormalGenotype.Reference && ntQuality >= options.MinSomaticQuality,
+            strand);
+    }
+
+    /// <summary>
+    /// <see cref="CallStrelkaSomaticSnv(StrelkaSnvSite, StrelkaSnvModelOptions?)"/> from read counts: every read
+    /// gets base quality <paramref name="baseQuality"/> and the reference reads are total − alt. Counts carry no
+    /// strand, so the single-strand noise states are not evaluated.
+    /// </summary>
+    /// <param name="variant">A single-base substitution with tumor and normal counts.</param>
+    /// <param name="baseQuality">Phred base quality Q (≥ 1) of every read.</param>
+    /// <param name="options">Model parameters; null selects the published defaults.</param>
+    /// <exception cref="ArgumentException">The alleles are not two different A/C/G/T bases.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Counts, quality or options are out of range.</exception>
+    public static StrelkaSomaticSnvResult CallStrelkaSomaticSnv(
+        VariantObservation variant, int baseQuality, StrelkaSnvModelOptions? options = null)
+    {
+        ValidateBaseQuality(baseQuality);
+        CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads); // validates the counts
+        CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
+        if (variant.ReferenceAllele is not { Length: 1 } || variant.AlternateAllele is not { Length: 1 })
+        {
+            throw new ArgumentException("The Strelka model here scores single-base substitutions only.", nameof(variant));
+        }
+
+        char reference = variant.ReferenceAllele[0];
+        char alternate = variant.AlternateAllele[0];
+        if (StrelkaBaseIndex(reference, nameof(variant)) == StrelkaBaseIndex(alternate, nameof(variant)))
+        {
+            throw new ArgumentException("Reference and alternate bases must differ.", nameof(variant));
+        }
+
+        StrelkaRead[] Reads(int alt, int total) => Enumerable.Repeat(new StrelkaRead(reference, baseQuality), total - alt)
+            .Concat(Enumerable.Repeat(new StrelkaRead(alternate, baseQuality), alt))
+            .ToArray();
+
+        return CallStrelkaSomaticSnv(
+            new StrelkaSnvSite(
+                reference,
+                Reads(variant.TumorAltReads, variant.TumorTotalReads),
+                Reads(variant.NormalAltReads, variant.NormalTotalReads)),
+            options);
+    }
+
+    /// <summary>Log priors over the normal frequency states (natural log).</summary>
+    private sealed record StrelkaPriors(double[] Somatic, double[] NormalGenotype, double StrandState);
+
+    private readonly record struct StrelkaTier(
+        int Quality,
+        int NormalGenotypeQuality,
+        StrelkaNormalGenotype NormalGenotype,
+        double SomaticProbability,
+        double NormalGenotypeProbability);
+
+    private static StrelkaPriors BuildStrelkaPriors(int reference, StrelkaSnvModelOptions options)
+    {
+        double theta = options.Heterozygosity;
+
+        // Diploid genotype priors (10 genotypes: hom b, het pair p) of the genomic and polymorphic-site models.
+        var genomicHom = new double[StrelkaBaseCount];
+        var genomicHet = new double[StrelkaAllelePairs.Length];
+        var polyHom = new double[StrelkaBaseCount];
+        var polyHet = new double[StrelkaAllelePairs.Length];
+        double nonReference = 0.0;
+        for (int b = 0; b < StrelkaBaseCount; b++)
+        {
+            polyHom[b] = b == reference ? 0.25 * (1 - theta) : 0.25 / 3 * (1 - theta);
+            if (b != reference)
+            {
+                genomicHom[b] = theta / 3 / 2;
+                nonReference += genomicHom[b];
+            }
+        }
+
+        for (int p = 0; p < StrelkaAllelePairs.Length; p++)
+        {
+            bool hasReference = StrelkaAllelePairs[p].First == reference || StrelkaAllelePairs[p].Second == reference;
+            genomicHet[p] = hasReference ? theta / 3 : theta / 3 * theta;
+            polyHet[p] = hasReference ? 0.5 / 3 * (1 - theta) : theta / 3;
+            nonReference += genomicHet[p];
+        }
+
+        genomicHom[reference] = 1 - nonReference;
+
+        // Strand noise: half-axes reference + one allele, weighted by P(ref/ref)/3, spread over 2·4 frequencies.
+        double strandState = Math.Log(genomicHom[reference] / 3) +
+                             Math.Log(options.NoiseRate * options.StrandNoiseFraction) -
+                             Math.Log(StrelkaFrequencySteps - 2);
+
+        return new StrelkaPriors(
+            StrelkaFrequencyPrior(genomicHom, genomicHet, options),
+            StrelkaFrequencyPrior(polyHom, polyHet, options),
+            strandState);
+    }
+
+    /// <summary>(1−μ)·diploid prior at the diploid states, μ(1−σ)·axis mass/8 at the other frequencies.</summary>
+    private static double[] StrelkaFrequencyPrior(double[] hom, double[] het, StrelkaSnvModelOptions options)
+    {
+        double logSignal = Math.Log(1 - options.NoiseRate);
+        double logNoise = Math.Log(options.NoiseRate * (1 - options.StrandNoiseFraction)) -
+                          Math.Log(StrelkaFrequencySteps - 2);
+        var prior = new double[StrelkaStateCount];
+        for (int b = 0; b < StrelkaBaseCount; b++)
+        {
+            prior[b] = Math.Log(hom[b]) + logSignal;
+        }
+
+        for (int p = 0; p < StrelkaAllelePairs.Length; p++)
+        {
+            (int first, int second) = StrelkaAllelePairs[p];
+            double axis = Math.Log(het[p] + (hom[first] + hom[second]) / 3);
+            for (int k = 1; k < StrelkaFrequencySteps; k++)
+            {
+                prior[StrelkaPairState(p, k)] =
+                    k == StrelkaFrequencySteps / 2 ? Math.Log(het[p]) + logSignal : axis + logNoise;
+            }
+        }
+
+        return prior;
+    }
+
+    private static int StrelkaPairState(int pair, int step)
+        => StrelkaBaseCount + pair * (StrelkaFrequencySteps - 1) + step - 1;
+
+    /// <summary>ln L(f) over the frequency states; the pair frequency is that of the pair's first allele.</summary>
+    private static double[] StrelkaLogLikelihoods(IReadOnlyList<StrelkaRead> reads)
+    {
+        var likelihood = new double[StrelkaStateCount];
+        foreach (StrelkaRead read in reads)
+        {
+            int observed = StrelkaBaseIndex(read.Base, nameof(reads));
+            double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
+            double match = 1 - error;
+            double mismatch = error / 3;
+            for (int b = 0; b < StrelkaBaseCount; b++)
+            {
+                likelihood[b] += Math.Log(observed == b ? match : mismatch);
+            }
+
+            for (int p = 0; p < StrelkaAllelePairs.Length; p++)
+            {
+                (int first, int second) = StrelkaAllelePairs[p];
+                for (int k = 1; k < StrelkaFrequencySteps; k++)
+                {
+                    double f = (double)k / StrelkaFrequencySteps;
+                    double pFirst = observed == first ? match : mismatch;
+                    double pSecond = observed == second ? match : mismatch;
+                    likelihood[StrelkaPairState(p, k)] += Math.Log(f * pFirst + (1 - f) * pSecond);
+                }
+            }
+        }
+
+        return likelihood;
+    }
+
+    /// <summary>
+    /// ln L of the single-strand noise states: one strand carries reference + allele at frequency f, the other
+    /// is error-only reference; the noisy strand is forward or reverse with probability ½ each.
+    /// </summary>
+    private static double[] StrelkaStrandLogLikelihoods(int reference, IReadOnlyList<StrelkaRead> reads)
+    {
+        var likelihood = new double[StrelkaStrandStateCount];
+        int state = 0;
+        for (int alternate = 0; alternate < StrelkaBaseCount; alternate++)
+        {
+            if (alternate == reference)
+            {
+                continue;
+            }
+
+            for (int k = 1; k < StrelkaFrequencySteps / 2; k++, state++)
+            {
+                double f = (double)k / StrelkaFrequencySteps;
+                double forwardNoise = 0.0;
+                double reverseNoise = 0.0;
+                foreach (StrelkaRead read in reads)
+                {
+                    int observed = StrelkaBaseIndex(read.Base, nameof(reads));
+                    double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
+                    double match = 1 - error;
+                    double mismatch = error / 3;
+                    double onStrand, offStrand;
+                    if (observed == reference)
+                    {
+                        onStrand = match * (1 - f) + mismatch * f;
+                        offStrand = match;
+                    }
+                    else
+                    {
+                        onStrand = observed == alternate ? match * f + mismatch * (1 - f) : mismatch;
+                        offStrand = mismatch;
+                    }
+
+                    bool forward = read.IsForwardStrand == true;
+                    forwardNoise += Math.Log(forward ? onStrand : offStrand);
+                    reverseNoise += Math.Log(forward ? offStrand : onStrand);
+                }
+
+                likelihood[state] = StatisticsHelper.LogAddExp(forwardNoise, reverseNoise) + Math.Log(0.5);
+            }
+        }
+
+        return likelihood;
+    }
+
+    private static StrelkaTier EvaluateStrelkaTier(
+        int reference,
+        IReadOnlyList<StrelkaRead> tumorReads,
+        IReadOnlyList<StrelkaRead> normalReads,
+        StrelkaPriors priors,
+        double somaticPrior,
+        bool strand)
+    {
+        double[] tumor = StrelkaLogLikelihoods(tumorReads);
+        double[] normal = StrelkaLogLikelihoods(normalReads);
+
+        double logSame = Math.Log(1 - somaticPrior);
+        double logDifferent = Math.Log(somaticPrior) - Math.Log(StrelkaStateCount - 1);
+        double nonSomatic = double.NegativeInfinity;
+        double somatic = double.NegativeInfinity;
+        for (int n = 0; n < StrelkaStateCount; n++)
+        {
+            double weighted = priors.Somatic[n] + normal[n];
+            for (int t = 0; t < StrelkaStateCount; t++)
+            {
+                if (t == n)
+                {
+                    nonSomatic = StatisticsHelper.LogAddExp(nonSomatic, weighted + logSame + tumor[t]);
+                }
+                else
+                {
+                    somatic = StatisticsHelper.LogAddExp(somatic, weighted + logDifferent + tumor[t]);
+                }
+            }
+        }
+
+        if (strand && priors.StrandState > double.NegativeInfinity)
+        {
+            double[] tumorStrand = StrelkaStrandLogLikelihoods(reference, tumorReads);
+            double[] normalStrand = StrelkaStrandLogLikelihoods(reference, normalReads);
+            for (int s = 0; s < StrelkaStrandStateCount; s++)
+            {
+                nonSomatic = StatisticsHelper.LogAddExp(
+                    nonSomatic, priors.StrandState + logSame + normalStrand[s] + tumorStrand[s]);
+            }
+        }
+
+        double total = StatisticsHelper.LogAddExp(nonSomatic, somatic);
+        double logNonSomatic = nonSomatic - total;
+        double somaticProbability = Math.Exp(somatic - total);
+
+        // Single-sample normal posterior.
+        int best = 0;
+        var posterior = new double[StrelkaStateCount];
+        for (int n = 0; n < StrelkaStateCount; n++)
+        {
+            posterior[n] = priors.NormalGenotype[n] + normal[n];
+            if (posterior[n] > posterior[best])
+            {
+                best = n;
+            }
+        }
+
+        double evidence = double.NegativeInfinity;
+        double others = double.NegativeInfinity;
+        for (int n = 0; n < StrelkaStateCount; n++)
+        {
+            evidence = StatisticsHelper.LogAddExp(evidence, posterior[n]);
+            if (n != best)
+            {
+                others = StatisticsHelper.LogAddExp(others, posterior[n]);
+            }
+        }
+
+        double logOtherGenotype = others - evidence;
+        double logGenotype = posterior[best] - evidence;
+        // ln[1 − P(S)·P(G)] = ln[(1 − P(S)) + P(S)·(1 − P(G))].
+        double logWrong = StatisticsHelper.LogAddExp(logNonSomatic, (somatic - total) + logOtherGenotype);
+
+        StrelkaNormalGenotype genotype = StrelkaGenotypeOfState(best, reference);
+
+        return new StrelkaTier(
+            StrelkaPhred(logNonSomatic),
+            StrelkaPhred(logWrong),
+            genotype,
+            somaticProbability,
+            Math.Exp(logGenotype));
+    }
+
+    /// <summary>Strelka <c>NT</c> of a frequency state: any non-homozygous frequency is heterozygous.</summary>
+    private static StrelkaNormalGenotype StrelkaGenotypeOfState(int state, int reference)
+    {
+        if (state >= StrelkaBaseCount)
+        {
+            return StrelkaNormalGenotype.Heterozygous;
+        }
+
+        return state == reference ? StrelkaNormalGenotype.Reference : StrelkaNormalGenotype.Homozygous;
+    }
+
+    /// <summary>Strelka <c>error_prob_to_qphred</c>: ⌊−10·max(−307, log10 p) + ½⌋.</summary>
+    private static int StrelkaPhred(double logProbability)
+        => (int)Math.Floor(-10.0 * Math.Max(-307.0, logProbability / Math.Log(10.0)) + 0.5);
+
+    private static int StrelkaBaseIndex(char nucleotide, string parameterName)
+        => char.ToUpperInvariant(nucleotide) switch
+        {
+            'A' => 0,
+            'C' => 1,
+            'G' => 2,
+            'T' => 3,
+            _ => throw new ArgumentException($"Base '{nucleotide}' is not A, C, G or T.", parameterName),
+        };
+
+    private static void ValidateStrelkaReads(IReadOnlyList<StrelkaRead> reads, string parameterName)
+    {
+        if (reads is null)
+        {
+            throw new ArgumentNullException(parameterName);
+        }
+
+        foreach (StrelkaRead read in reads)
+        {
+            StrelkaBaseIndex(read.Base, parameterName);
+            ValidateBaseQuality(read.BaseQuality);
+        }
+    }
+
+    private static void ValidateStrelkaOptions(StrelkaSnvModelOptions options)
+    {
+        if (!(options.SomaticPrior > 0 && options.SomaticPrior < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.SomaticPrior, "SomaticPrior must be in (0, 1).");
+        }
+
+        if (!(options.NoiseRate > 0 && options.NoiseRate < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.NoiseRate, "NoiseRate must be in (0, 1).");
+        }
+
+        if (!(options.StrandNoiseFraction >= 0 && options.StrandNoiseFraction <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.StrandNoiseFraction, "StrandNoiseFraction must be in [0, 1].");
+        }
+
+        if (!(options.Heterozygosity > 0 && options.Heterozygosity <= 0.5))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.Heterozygosity, "Heterozygosity must be in (0, 0.5].");
         }
     }
 

@@ -186,3 +186,26 @@ Reference dataset (per-read Python port of the above, scipy 1.18.1); `n×Qq` = n
 - **2026-06-14**: Initial documentation.
 - **2026-09-28**: Added Mutect2 somatic likelihoods model evidence (campaign 2026-09 review).
 - **2026-12-23**: Per-read base/mapping qualities, base-quality threshold and allele-fraction estimate.
+
+## Addendum 2026-12: Strelka somatic SNV model (Saunders et al. 2012)
+
+**Opened:**
+- https://academic.oup.com/bioinformatics/article/28/14/1811/218573 (via WebFetch; curl gets 403). §2.3 prose: joint
+  posterior P(f_t,f_n|D), somatic state f_t ≠ f_n, P(S,G_n|D) = P(S|D)·P(G_n|D_n), mixture of diploid variation and
+  noise, strand-symmetric and single-strand noise, uniform tumor prior, P(S) = 1e-6, μ = 5e-7 (SNV), θ = 1e-3,
+  σ = 0.5, 11 points per axis, Q = min over tiers. The equations are images and the supplement was not reachable.
+- https://github.com/Illumina/strelka (git clone). Commit f5d2dc0a (2012-10-08):
+  `starka/src/lib/strelka/position_somatic_snv_strand_grid.{cpp,hh}`, `strelka_shared.hh`,
+  `blt_common/position_snp_call_pprob_digt.cpp`, `blt_util/{digt,prob_util,math_util}.hh`. Master: the later
+  strand grid, `qscore_calculator.cpp` (adds normal contamination tolerance and a different noise term), and
+  `configureStrelkaSomaticWorkflow.py.ini` (`ssnvQuality_LowerBound = 15`).
+
+**Choices fixed by the original code:** per-base error e/3; noise-axis weighting; strand states carry P(ref/ref)/3
+on half-axes; tumor prior uniform over the 57 states other than f_n; NT from the polymorphic-site genotype prior.
+
+**Numerical cross-check:** the 2012 likelihood, prior and posterior functions compiled with minimal stubs (g++),
+an independent Python transcription, and `CallStrelkaSomaticSnv` gave identical QSS / QSS_NT / NT on 3000 random
+pileups (seeds 1–5 × 600). Test values come from the Python transcription.
+
+**Not identical by design:** the original computes in single precision and drops negligible states before
+normalising; this implementation sums all states in log space. No difference in rounded qualities was observed.
