@@ -17,6 +17,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     protected override string[] ExpectedToolNames { get; } =
     {
         "alignment_statistics",
+        "bwa_mem",
         "assemble_de_bruijn",
         "assemble_de_bruijn_multik",
         "assemble_de_bruijn_spades",
