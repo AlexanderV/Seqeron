@@ -95,7 +95,7 @@ canonical ID and one canonical folder; see [Canonicalization](#canonicalization)
 
 ## MCP infrastructure
 
-- [Mcp](Mcp) — workspace file handles (path containment, SHA-256 content identity), long-running jobs, provenance records.
+- [Mcp](Mcp) — workspace file handles (path containment, SHA-256 content identity), long-running jobs, provenance records; the oncology tool-binding contract (naming, determinism, structured limitation errors).
 
 ---
 
