@@ -33,7 +33,7 @@ m('O09', 'the constructor sets the minimum length one higher', OPT, '=> MinLengt
 m('R01', 'the state takes the minimum length one higher', RULE, 'MinLength = options.MinLength;', 'MinLength = options.MinLength + 1;')
 m('R02', 'the state takes no maximum of occurrences', RULE, 'MaxOccurrences = options.MaxOccurrences;', 'MaxOccurrences = long.MaxValue;')
 m('R03', 're-seeding is on with the factor 0', RULE, 'Reseeds = options.ReseedFactor > 0;', 'Reseeds = options.ReseedFactor >= 0;')
-m('R04', 'the split length drops the rounding term', RULE, '(options.MinLength * options.ReseedFactor) + 0.499)', '(options.MinLength * options.ReseedFactor))')
+m('R04', 'the split length drops the rounding term', RULE, '((options.MinLength * options.ReseedFactor) + 0.499)', '(options.MinLength * options.ReseedFactor)')
 m('R05', 'the split length rounds by one half (not by .499)', RULE, '(options.MinLength * options.ReseedFactor) + 0.499)', '(options.MinLength * options.ReseedFactor) + 0.5)')
 m('R06', 'the split length with re-seeding off is 0', RULE, ': long.MaxValue;\n        Strand = strand;', ': 0;\n        Strand = strand;')
 
