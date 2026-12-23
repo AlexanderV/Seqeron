@@ -6,6 +6,20 @@
 
 ---
 
+## Review 2026-12-23 (supersedes the assumptions and simplifications recorded below)
+
+Reference tools run for this review:
+
+| Tool | Scope | Result |
+|------|-------|--------|
+| Ensembl VEP release/115 (`--gff --fasta --shift_hgvs 0`) | random genes, both strands, about 77,000 variants per seed, 5 seeds | plus strand: differences only in the two classes listed in the algorithm document (extra splice_region, all 270 checked satisfy SO:0001630; sequence_variant vs intergenic_variant); protein/CDS positions, codons, amino acids identical |
+| phyloP, phastCons (PHAST 1.6) | 300 random trees/models, 19,695 columns | phastCons identical; phyloP identical on conserved columns, equal or higher likelihood on accelerated ones; GERP identical on all columns without a dangling root branch |
+| bcftools norm 1.24 | 3,956 random indels | identical |
+
+Criteria sources: Richards et al. 2015; Tavtigian et al. 2020 (point system); InterVar.py (BP7 and GERP++ cutoff 2);
+`acmg-points` package (BA1 stand-alone); Ensembl PolyPhen-2 bands (0.446). The GERP++ rate bound of 3 is inferred
+from the published RS range (-12.3 to 6.17 for a neutral length of about 6.18), not read from GERP++ source.
+
 ## Online Sources
 
 ### Ensembl VEP — `Bio::EnsEMBL::Variation::Utils::Constants` (OverlapConsequence table)

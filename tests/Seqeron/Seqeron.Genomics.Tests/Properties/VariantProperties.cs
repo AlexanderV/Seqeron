@@ -73,8 +73,9 @@ public class VariantProperties
     }
 
     /// <summary>
-    /// INV-3 (P, coding effects): in coding mode, indels are Frameshift unless their length is a multiple of three
-    /// (SO:0001589/0001821/0001822), and SNPs map to a coding effect.
+    /// INV-3 (P, coding effects, Ensembl VEP rules): an indel is Frameshift only if its length is not a multiple
+    /// of three, and away from both ends of the coding sequence and from any stop codon such an indel is
+    /// Frameshift or, when it creates a stop, the more severe Nonsense; SNPs map to a substitution effect.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Annotate_CodingMode_EffectsAreConsistent()
@@ -83,17 +84,31 @@ public class VariantProperties
         {
             var (r, q) = input;
             var annotated = VariantCaller.AnnotateVariants(new DnaSequence(r), new DnaSequence(q), isCodingSequence: true).ToList();
+            int lastCodonStart = r.Length / 3 * 3 - 3;
+            // stop_retained_variant: a change at a (premature) stop codon that keeps the stop.
+            bool TouchesStop(int position, int referenceBases) =>
+                Enumerable.Range(0, r.Length / 3)
+                    .Any(c => 3 * c <= position + referenceBases && 3 * c + 3 >= position
+                              && r.Substring(3 * c, 3) is "TAA" or "TAG" or "TGA");
+            bool Indel(AnnotatedVariant a, string allele, int referenceBases)
+            {
+                if (allele.Length % 3 == 0)
+                    return a.Effect != VariantEffect.Frameshift;
+                bool interior = a.Variant.Position >= 3 && a.Variant.Position + referenceBases <= lastCodonStart;
+                return !interior || TouchesStop(a.Variant.Position, referenceBases)
+                       || a.Effect is VariantEffect.Frameshift or VariantEffect.Nonsense;
+            }
+
             bool ok = annotated.All(a => a.Variant.Type switch
             {
-                VariantType.Insertion => a.Effect == (a.Variant.AlternateAllele.Length % 3 == 0
-                    ? VariantEffect.InframeInsertion : VariantEffect.Frameshift),
-                VariantType.Deletion => a.Effect == (a.Variant.ReferenceAllele.Length % 3 == 0
-                    ? VariantEffect.InframeDeletion : VariantEffect.Frameshift),
+                VariantType.Insertion => Indel(a, a.Variant.AlternateAllele, 0),
+                VariantType.Deletion => Indel(a, a.Variant.ReferenceAllele, a.Variant.ReferenceAllele.Length),
                 VariantType.SNP => a.Effect is VariantEffect.Synonymous or VariantEffect.Missense
-                    or VariantEffect.Nonsense or VariantEffect.StopLoss or VariantEffect.Unknown,
+                    or VariantEffect.Nonsense or VariantEffect.StopLoss or VariantEffect.StartLost or VariantEffect.Unknown,
                 _ => true,
             });
-            return ok.Label("a coding-mode effect was inconsistent with the variant type");
+            var bad = annotated.Select(a => $"{a.Variant.Type} {a.Variant.Position} {a.Variant.ReferenceAllele}>{a.Variant.AlternateAllele} {a.Effect}");
+            return ok.Label($"a coding-mode effect was inconsistent with the variant type: {string.Join('|', bad)}");
         });
     }
 
