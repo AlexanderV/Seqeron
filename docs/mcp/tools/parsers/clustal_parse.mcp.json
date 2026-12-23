@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "clustal_parse",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceIO.ParseClustal",
+  "docRef": "Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L283",
+  "description": "Parse a Clustal alignment (Biopython 'clustal'): CLUSTAL-compatible header, blocks of 'name sequence [count]' lines; residues are kept as written.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "description": "Clustal format content to parse",
+        "type": "string"
+      }
+    },
+    "required": [
+      "content"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "entries": {
+        "type": "array",
+        "description": "name, sequence, length"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of sequences"
+      }
+    },
+    "required": [
+      "entries",
+      "count"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "content cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Clustal: <violation>"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "content": "CLUSTAL W (1.83) multiple sequence alignment\n\ns1      ACGT-ACG\ns2      ACGTTACG\n        **** ***\n"
+      },
+      "output": {
+        "entries": [
+          {
+            "name": "s1",
+            "sequence": "ACGT-ACG",
+            "length": 8
+          },
+          {
+            "name": "s2",
+            "sequence": "ACGTTACG",
+            "length": 8
+          }
+        ],
+        "count": 2
+      }
+    }
+  ]
+}

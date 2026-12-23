@@ -7,6 +7,7 @@
 //         Hornung V et al. (2005) Nat Med 11:263. https://doi.org/10.1038/nm1191
 //         Judge AD et al. (2005) Nat Biotechnol 23:457 (secondary quotation only, Evidence A1)
 
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaImmunostim_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;
@@ -132,7 +133,10 @@ public class MrnaImmunostim_FindStimulatoryMotifs_Tests
     {
         string rna = Rows.Rna("bnt162b2-transcript");
 
-        Assert.That(MrnaImmunostim.FindStimulatoryMotifs(rna), Is.EqualTo(MrnaImmunostim.FindStimulatoryMotifs(rna)), "INV-14");
+        var first = MrnaImmunostim.FindStimulatoryMotifs(rna);
+        var second = MrnaImmunostim.FindStimulatoryMotifs(rna);
+
+        Assert.That(second, Is.EqualTo(first), "INV-14");
     }
 
     #endregion

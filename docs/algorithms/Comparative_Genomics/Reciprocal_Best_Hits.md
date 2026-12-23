@@ -6,7 +6,7 @@
 | Test Unit ID | COMPGEN-RBH-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Simplified |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -62,11 +62,11 @@ The best hit is chosen by sorting candidates "from highest to lowest bit-score, 
 | `Gene2Id` | `string` | id of its reciprocal best hit in genome 2 |
 | `Identity` | `double` | similarity score of the hit (5-mer Jaccard; see ASM-01) |
 | `Coverage` | `double` | shared-k-mer coverage of the shorter sequence |
-| `AlignmentLength` | `int` | min length of the two sequences |
+| `AlignmentLength` | `int` | min length of the two sequences (no alignment is computed) |
 
 ### 3.3 Preconditions and Validation
 
-Null genome lists throw `ArgumentNullException`. Genes whose `Sequence` is null or empty are skipped (similarity is undefined without a sequence). An empty genome (no sequence-bearing genes) yields no pairs. Sequences shorter than k = 5 produce a similarity of 0 and so never qualify. Comparison is case-insensitive (k-mers upper-cased).
+Null genome lists throw `ArgumentNullException`. Genes whose `Sequence` is null or empty are skipped (similarity is undefined without a sequence). An empty genome (no sequence-bearing genes) yields no pairs. Two genes with a sequence and the same id within one genome throw `ArgumentException` (the same id may occur in both genomes). A pair sharing no 5-mer is not a hit whatever the thresholds, so sequences shorter than k = 5 never pair. Nucleotide pairs of 50 nt or more must also pass the significance gate (§4.2). Comparison is case-insensitive (k-mers upper-cased) and forward-strand only (give coding sequences).
 
 ## 4. Algorithm
 
@@ -79,7 +79,9 @@ Null genome lists throw `ArgumentNullException`. Genes whose `Sequence` is null 
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures (Optional)
 
-Best-hit selection: maximum similarity score; ties broken by larger coverage, then by ordinal gene id, making the winner unique (mapping the bit-score → E-value tie-break of [1] onto the alignment-free score). Significance gate: `identity ≥ minIdentity (0.3)` and `coverage ≥ minCoverage (0.5)` [1]. Similarity is a 5-mer Jaccard index (alignment-free; ASM-01).
+Best-hit selection: maximum similarity score; ties broken by larger coverage, then by ordinal gene id, making the winner unique (mapping the bit-score → E-value tie-break of [1] onto the alignment-free score). A candidate must share at least one 5-mer with the query. Gates: `identity ≥ minIdentity (0.3)` and `coverage ≥ minCoverage (0.5)` [1]. Similarity is a 5-mer Jaccard index (alignment-free; ASM-01).
+
+**Significance gate (nucleotide pairs, both ≥ 50 nt).** 5-mers cannot separate homology from chance in long DNA (4⁵ = 1024 words): two unrelated 900-nt sequences have Jaccard ≈ 0.4 and passed the two gates above. A hit must therefore also reach E ≤ 1×10⁻⁶ [1] computed as BLASTN would: 11-mer seeds (the `blastn` word size), best ungapped segment on a seeded diagonal with reward 2 / penalty −3, `E = K·m'·n'·e^(−λS)` (`BlastStatistics.EValue`, database = the genes searched). On 960 simulated pairs (60–3000 nt, GC 0.5/0.7, unrelated and 70–95 % identical) the accept/reject decision equalled that of BLAST+ 2.12.0 `blastn -task blastn -dust no -evalue 1e-6` in every case. Sequences under 50 nt (BLAST+ `blastn-short` range; chance 5-mer Jaccard < 0.05) and protein sequences are not tested.
 
 ### 4.3 Complexity
 
@@ -96,10 +98,14 @@ Best-hit selection: maximum similarity score; ties broken by larger coverage, th
 - `ComparativeGenomics.FindReciprocalBestHits(genome1Genes, genome2Genes, minIdentity, minCoverage)`: the canonical RBH entry point.
 - `ComparativeGenomics.FindOrthologs(...)`: delegates to `FindReciprocalBestHits` (orthology by RBH is the same criterion).
 - `ComparativeGenomics.FindBestHit(...)` (private): selects the single best qualifying hit with deterministic tie-break.
+- `ComparativeGenomics.FindOrthologsByAlignment(...)` / `FindOrthologsFromHits(...)`: the criterion of [1] on protein alignments (see [Ortholog_Identification](./Ortholog_Identification.md)).
+- MCP `find_reciprocal_best_hits`: `method` = `kmer` (default, this entry point) or `protein_alignment` (`FindOrthologsByAlignment`).
+
+Exact ties are broken (coverage, then ordinal id), so of several identical paralogs one is paired; some tools instead drop tied best hits (Cock et al. 2015 `blast_rbh.py`).
 
 ### 5.2 Current Behavior
 
-The similarity used to rank candidates is an alignment-free 5-mer Jaccard index (`CalculateSequenceSimilarity`), because the Analysis project does not reference an alignment engine (ASM-01). `Identity` is the Jaccard score, `Coverage` is the fraction of the shorter sequence's k-mers that are shared, and `AlignmentLength` is the minimum of the two sequence lengths. The result is returned as a fully materialized list, so enumeration is side-effect-free and repeatable.
+The similarity used to rank candidates is an alignment-free 5-mer Jaccard index (`CalculateSequenceSimilarity`), so that nucleotide coding sequences can be compared without an alignment (ASM-01); the protein-alignment criterion of [1] is `FindOrthologsByAlignment`. `Identity` is the Jaccard score, `Coverage` is the shared 5-mers over the smaller distinct 5-mer set, and `AlignmentLength` is the minimum of the two sequence lengths. The result is returned as a fully materialized list, so enumeration is side-effect-free and repeatable.
 
 **Search-infrastructure decision (suffix tree):** not used. RBH ranks candidates by a scoring function over k-mer sets (set intersection/union), not by exact-substring occurrence; the repository suffix tree answers exact-match occurrence queries and does not fit a scoring-based all-vs-all best-hit search.
 
@@ -111,15 +117,14 @@ The similarity used to rank candidates is an alignment-free 5-mer Jaccard index 
 - Best hit = maximum score with a deterministic tie-break [1].
 - Significance/coverage gate: `minIdentity` and `minCoverage` (≥ 50% coverage) filter qualifying hits [1].
 
-**Intentionally simplified:**
+**Simplification of the default (k-mer) method:**
 
-- Similarity metric: 5-mer Jaccard instead of BLAST bit-score; **consequence:** the ranking is alignment-free, so for near-identical candidates the tie-winner can differ from a bit-score ranking (ASM-01); identical sequences still score 1.0.
-- E-value gate mapped to a minimum-similarity threshold; **consequence:** no statistical E-value is computed; the user supplies `minIdentity` instead.
+- Similarity metric: 5-mer Jaccard instead of BLAST bit score, and a minimum-similarity threshold instead of the E-value; **consequence:** diverged sequences that share few 5-mers are not paired, and near-identical candidates can rank differently (ASM-01). **The cited criterion itself** (bit score, then E-value; E ≤ 1×10⁻⁶; ≥ 50% coverage; Smith-Waterman) is `FindOrthologsByAlignment` for proteins.
 
 **Not implemented:**
 
-- Soft-masking and Smith-Waterman alignment recommended by [1] for improved RBH recovery; **users should rely on:** the documented `minIdentity`/`minCoverage` gates, or an external alignment-based pipeline for production ortholog calling.
-- In-paralog clustering (InParanoid/OrthoMCL extensions); **users should rely on:** `ComparativeGenomics.FindParalogs` (COMPGEN-ORTHO-001) for within-genome best hits.
+- Nucleotide (BLASTN-style) alignment-based RBH; translate coding sequences and use `FindOrthologsByAlignment`, or pass external hits to `FindOrthologsFromHits`.
+- In-paralog clustering is not part of RBH; see `FindInParanoidGroups` (COMPGEN-ORTHO-001).
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -138,11 +143,13 @@ The similarity used to rank candidates is an alignment-free 5-mer Jaccard index 
 | Gene without sequence | skipped | similarity undefined |
 | One-directional best hit | excluded | reciprocity required [1][2] |
 | Sub-threshold pair | excluded | significance/coverage gate [1] |
-| Sequence shorter than k = 5 | similarity 0 → never qualifies | k-mer set empty |
+| Sequence shorter than k = 5 | never pairs | k-mer set empty, no hit |
+| Repeated gene id within one genome | `ArgumentException` | ids identify genes |
+| No shared 5-mer, thresholds 0 | no pair | no hit |
 
 ### 6.2 Limitations
 
-RBH is a heuristic and can miss orthologs lost by gene-family expansion/contraction, and can pair the wrong member of a recently expanded family. It is alignment-free here, so it does not detect orthology across distant homologs with low k-mer overlap. It identifies one-to-one orthologs only; many-to-many orthologous relationships and in-paralog co-clustering are out of scope.
+RBH is a heuristic and can miss orthologs lost by gene-family expansion/contraction, and can pair the wrong member of a recently expanded family. The default method is alignment-free, so it does not detect orthology across distant homologs with low k-mer overlap. It identifies one-to-one orthologs only; many-to-many orthologous relationships and in-paralog co-clustering are out of scope.
 
 ## 7. Examples and Related Material (Optional)
 

@@ -10,13 +10,13 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `calculate_ani`: `fragmentSize` = 1000 nt (> 0) · `minFragmentIdentity` = 0.7. ANI is a
   **fraction**; ~0.95 ≈ 70% DDH species boundary; returns **0** on empty / no qualifying fragment.
 - `find_orthologs`: `minIdentity` = 0.3 · `minCoverage` = 0.5 (5-mer Jaccard).
-- `find_reciprocal_best_hits`: `minIdentity` = 0.3 (no coverage arg).
+- `find_reciprocal_best_hits`: `minIdentity` = 0.3, `minCoverage` = 0.5, `method` = `kmer` (or `protein_alignment` for amino-acid sequences, `maxEValue` = 1e-6).
 - `find_syntenic_blocks`: `minBlockSize` = 3 · `maxGap` = 5 (anchor gap, in genes).
 - `reversal_distance`: two **equal-length** integer permutations; result = `⌈breakpoints/2⌉`.
 - `find_conserved_clusters`: `minClusterSize` = 3 (≥ 2) · `maxGap` = 2 (retained for compat; model
   is strict gap-free). Needs ≥ 2 genomes.
 - `generate_dot_plot`: `wordSize` = 10 (≥ 1) · `stepSize` = 1 (≥ 1).
-- `compare_genomes`: `minOrthologIdentity` = 0.3 · `minSyntenicBlockSize` = 3.
+- `compare_genomes`: `minOrthologIdentity` = 0.3 · `minSyntenicBlockSize` = 5.
 - A `Gene` = `{ id, genomeId, start, end, strand, sequence? }`; `start`/`end` **0-based**.
   `sequence` is **required** for `find_orthologs` / `find_reciprocal_best_hits` / `compare_genomes`.
 
@@ -109,7 +109,7 @@ Caveat: alpha.
 
 **Goal.** Run RBH + synteny + rearrangements + core/dispensable in one call.
 
-1. **[MCP]** `compare_genomes`(genome1Genes, genome2Genes, minOrthologIdentity=0.3, minSyntenicBlockSize=3)
+1. **[MCP]** `compare_genomes`(genome1Genes, genome2Genes, minOrthologIdentity=0.3, minSyntenicBlockSize=5)
    → `syntenicBlocks`, `orthologs` (RBH), `rearrangements`, `overallSynteny`, `conservedGenes`
    (core), `genomeSpecificGenes1`, `genomeSpecificGenes2` (dispensable, Tettelin 2005).
 
@@ -119,7 +119,7 @@ Caveat: alpha.
 
 ```
 Provenance
-1) compare_genomes(g1Genes,g2Genes,minOrthologIdentity=0.3,minSyntenicBlockSize=3)
+1) compare_genomes(g1Genes,g2Genes,minOrthologIdentity=0.3,minSyntenicBlockSize=5)
    → syntenicBlocks,orthologs,rearrangements,overallSynteny,conservedGenes,genomeSpecificGenes1/2
 Model floor: two genomes only; RBH orthology; Tettelin core/dispensable partition.
 Caveat: alpha.

@@ -198,13 +198,18 @@ def hand_ddg(seq, db, sites):
         assert seq[s] == "U", (s, seq[s])
         seqm[s] = "P"
     inner, parent, ext = loops(db)
-    res = {"vienna_engine": 0.0, "vienna_exml": 0.0, "nndb_exml": 0.0}
+    res = {"vienna_engine": 0.0, "vienna_exml": 0.0, "nndb_exml": 0.0, "nndb_all": 0.0}
     n_stack = n_term = 0
+    n_term_all = [0]
     tol = 0.0
     for (i, j), br in inner.items():
-        if len(br) == 1 and br[0][0] == i + 1 and br[0][1] == j - 1:  # stack (i,j) over (i+1,j-1)
+        if len(br) == 1 and (br[0][0] - i - 1, j - br[0][1] - 1) in ((0, 0), (1, 0), (0, 1)):
+            # stack (i,j) over (k,l), or a single-nucleotide bulge: the Turner bulge-1 energy is the stack of the two
+            # pairs as if the bulge were absent (NNDB; ViennaRNA 2.8.0 also replaces that stack for modified pairs - found
+            # by the MRNA-MODNUC-001 U8 differential run, 4 of 20 random structures)
+            k, l = br[0]
             p1 = (seqm[i], seqm[j])
-            p2 = (seqm[i + 1], seqm[j - 1])
+            p2 = (seqm[k], seqm[l])
             if not (is_psi_pair(p1) or is_psi_pair(p2)):
                 continue
             v, kind = doublet_value(p1, p2)
@@ -220,6 +225,7 @@ def hand_ddg(seq, db, sites):
             res["vienna_engine"] += d_v
             res["vienna_exml"] += d_v
             res["nndb_exml"] += v - nndb
+            res["nndb_all"] += v - nndb
             n_stack += 1
             tol += abs(vienna - nndb)
 
@@ -229,6 +235,10 @@ def hand_ddg(seq, db, sites):
         if not is_psi_pair(p) or set(p) - {"P", "A"}:
             return 0
         exml = where in ("ext", "ml")
+        # hand_nndb_all (MRNA-MODNUC-001 U8 independent check): the terminal correction 0.31 - 0.45 at EVERY helix end
+        # the engine charges (hairpin and interior-loop closing pairs too), Table 3 / Hopfinger WC values for the stacks
+        res["nndb_all"] += TERMINAL_PSI_A[2] - TERMINAL_UA_NNDB
+        n_term_all[0] += 1
         res["vienna_engine"] += (TERMINAL_PSI_A[2] * 100 - P.TerminalAU) / 100.0
         if exml:
             res["vienna_exml"] += (TERMINAL_PSI_A[2] * 100 - P.TerminalAU) / 100.0
@@ -255,7 +265,10 @@ def hand_ddg(seq, db, sites):
             for b in br:
                 nt += term(b, "ml")
     n_term = nt
+    tol_stack = tol
     tol += n_term * abs(P.TerminalAU / 100.0 - TERMINAL_UA_NNDB)
+    res["n_term_all"] = n_term_all[0]
+    res["tol_all"] = tol_stack + n_term_all[0] * abs(P.TerminalAU / 100.0 - TERMINAL_UA_NNDB)
     return res, n_stack, n_term, tol
 
 
@@ -326,7 +339,44 @@ def structure_cases():
     u_b1 = 3 + 1 + 1          # U of CUAG
     u_b2 = 3 + 1 + len(b1) + 1  # first U of UGCG
     cases += [(seq, db, [u_b1]), (seq, db, [u_b2]), (seq, db, [u_b1, u_b2]), (seq, db, [])]
+    # (f) single-nucleotide bulges (U8 independent check): the Turner bulge-1 energy is the stack of the two pairs, which the
+    #     engine replaces by the Psi value too; Psi.A on either side of the bulge, bulge on the 5' and on the 3' strand
+    o5, i5 = "GGC", "UAC"
+    comp = lambda x: "".join(COMP[c] for c in reversed(x))
+    seq = o5 + "A" + i5 + "GAAA" + comp(i5) + comp(o5)
+    db = "(((" + "." + "(((" + "...." + ")))" + ")))"
+    u_bulge = [i for i, c in enumerate(seq) if c == "U"]
+    cases += [(seq, db, [u]) for u in u_bulge] + [(seq, db, u_bulge)]
+    seq = o5 + i5 + "GAAA" + comp(i5) + "A" + comp(o5)
+    db = "(((" + "(((" + "...." + ")))" + "." + ")))"
+    u_bulge = [i for i, c in enumerate(seq) if c == "U"]
+    cases += [(seq, db, [u]) for u in u_bulge] + [(seq, db, u_bulge)]
+    # (f2) Psi at the LAST nucleotide (3' end pairs with the first A) and at both ends of the sequence
+    cases += [("AGCGGAAACGCU", "((((....))))", [11]), ("UGCGGAAACGCA", "((((....))))", [0]),
+              ("UGCGGAAACGCAAGCGGAAACGCU", "((((....))))((((....))))", [0, 23])]
+    # (g) interior loop 1x1, bulge of 2: Psi.A closing pairs on both sides (terminal term of the engine at interior-loop ends)
+    o5, i5 = "GGC", "UGC"
+    seq = o5 + "AA" + i5 + "GAAA" + comp(i5) + comp(o5)
+    cases.append((seq, "(((" + ".." + "(((" + "...." + ")))" + ")))", [u for u, c in enumerate(seq) if c == "U"]))
     return cases
+
+
+def random_cases(n_cases=24, seed=3232):
+    """Seeded random 25-70 nt sequences folded by ViennaRNA (MFE, dangles 2); every second case modifies ALL uridines,
+    the others a seeded half of them.  Structures contain whatever loops the MFE has (bulges, interior loops, multiloops)."""
+    rng = random.Random(seed)
+    out = []
+    while len(out) < n_cases:
+        n = rng.randint(25, 70)
+        seq = "".join(rng.choice("AUGCAU") for _ in range(n))
+        md = RNA.md(); md.dangles = 2
+        db, _ = RNA.fold_compound(seq, md).mfe()
+        us = [i for i, c in enumerate(seq) if c == "U"]
+        if "(" not in db or len(us) < 2:
+            continue
+        sites = us if len(out) % 2 == 0 else sorted(rng.sample(us, len(us) // 2))
+        out.append((seq, db, sites))
+    return out
 
 
 def main(out):
@@ -346,7 +396,7 @@ def main(out):
     for r in bad:
         print("  DIFF", r)
     mism = 0
-    for seq, db, sites in structure_cases():
+    for seq, db, sites in structure_cases() + random_cases():
         if len(seq) != len(db):
             raise SystemExit("bad case %s %s" % (seq, db))
         for i, j in ((i, j) for i, j in pairs_of(db).items() if i < j):
@@ -366,6 +416,8 @@ def main(out):
                      "hand_vienna_engine_rule": round(res["vienna_engine"], 4),
                      "hand_vienna_exml": round(res["vienna_exml"], 4), "hand_nndb_exml": round(res["nndb_exml"], 4),
                      "n_stack": n_stack, "n_term": n_term, "tol_nndb_vs_vienna": round(tol, 4),
+                     "hand_nndb_all": round(res["nndb_all"], 4), "n_term_all": res["n_term_all"],
+                     "tol_nndb_vs_vienna_all": round(res["tol_all"], 4),
                      "engine_rule_equals_exml_rule": abs(res["vienna_engine"] - res["vienna_exml"]) < 1e-9})
     print("structure rows engine==hand_vienna_engine_rule mismatches:", mism)
     rng = random.Random(32)
@@ -389,6 +441,8 @@ def main(out):
                      "dE_unmodstruct_engine": round(e_unmod_struct_mod - m0, 2),
                      "hand_vienna_engine_rule": round(res["vienna_engine"], 4), "hand_nndb_exml": round(res["nndb_exml"], 4),
                      "hand_vienna_exml": round(res["vienna_exml"], 4),
+                     "hand_nndb_all": round(res["nndb_all"], 4), "n_term_all": res["n_term_all"],
+                     "tol_nndb_vs_vienna_all": round(res["tol_all"], 4),
                      "n_stack": n_stack, "n_term": n_term, "tol_nndb_vs_vienna": round(tol, 4)})
         if abs((e_unmod_struct_mod - m0) - res["vienna_engine"]) > 0.0051:
             print("MFE row engine != hand", seq, round(e_unmod_struct_mod - m0, 3), res)

@@ -1,0 +1,739 @@
+id	alteration	consequence	ref	var	start	end	normalized
+1	Amplification	NA			-1	100000	Amplification
+2	amplification	NA			-1	100000	amplification
+3	gain	NA			-1	100000	Amplification
+4	Loss	NA			-1	100000	Deletion
+5	loss	NA			-1	100000	Deletion
+6	Deletion	NA			-1	100000	Deletion
+7	deletion	NA			-1	100000	deletion
+8	Fusions	NA			-1	100000	Fusions
+9	fusions	NA			-1	100000	fusions
+10	Truncating Mutations	feature_truncation			-1	100000	Truncating Mutations
+11	truncating mutations	feature_truncation			-1	100000	truncating mutations
+12	truncating mutation	feature_truncation			-1	100000	truncating mutation
+13	vIII	NA			-1	100000	vIII
+14	viii	NA			-1	100000	viii
+15	exon 14 skipping	NA			-1	100000	exon 14 skipping
+16	M1ext-5	inframe_insertion			1	1	M1ext-5
+17	m1ext-5	inframe_insertion			1	1	M1ext-5
+18	1ext	inframe_insertion			1	1	1ext
+19	*327Aext*?	stop_lost	*		327	327	*327Aext*?
+20	*327aext*?	stop_lost	*		327	327	*327Aext*?
+21	*757ext*36	stop_lost	*		757	757	*757ext*36
+22	M1?	start_lost	M	?	1	1	M1?
+23	m1?	start_lost	M	?	1	1	M1?
+24	M1V	start_lost	M	V	1	1	M1V
+25	m1v	start_lost	M	V	1	1	M1V
+26	M1*	stop_gained	M	*	1	1	M1*
+27	m1*	stop_gained	M	*	1	1	M1*
+28	*100*	stop_lost	*	*	100	100	*100*
+29	*100=	stop_retained_variant	*	*	100	100	*100=
+30	K120?	any	K	?	120	120	K120?
+31	k120?	any	K	?	120	120	K120?
+32	V2147483648E	NA			-1	100000	V2147483648E
+33	v2147483648e	NA			-1	100000	v2147483648e
+34	V600 {excluding V600E; V600K}	NA	V		600	600	V600 {excluding V600E; V600K}
+35	v600 {excluding v600e; v600k}	NA	V		600	600	V600 {excluding v600e; v600k}
+36	BCR::ABL1 Fusion	NA			-1	100000	BCR::ABL1 Fusion
+37	bcr::abl1 fusion	NA			-1	100000	bcr::abl1 fusion
+38	p.G12C	missense_variant	G	C	12	12	G12C
+39	p.g12c	missense_variant	G	C	12	12	G12C
+40	E17[Akt]	NA	E		17	17	E17
+41	e17[akt]	NA	E		17	17	E17
+42	TERT Promoter	NA			-1	100000	TERT Promoter
+43	tert promoter	NA			-1	100000	tert promoter
+44	150_154delEQTFH	inframe_deletion			150	154	150_154delEQTFH
+45	150_154deleqtfh	inframe_deletion			150	154	150_154delEQTFH
+46	Q688del	inframe_deletion	Q		688	688	Q688del
+47	q688del	inframe_deletion	Q		688	688	Q688del
+48	D61W	missense_variant	D	W	61	61	D61W
+49	d61w	missense_variant	D	W	61	61	D61W
+50	321_322delYL	inframe_deletion			321	322	321_322delYL
+51	321_322delyl	inframe_deletion			321	322	321_322delYL
+52	F785Rfs	frameshift_variant	F		785	785	F785Rfs
+53	f785rfs	frameshift_variant	F		785	785	F785Rfs
+54	P327_H332delinsF	inframe_deletion			327	332	P327_H332delinsF
+55	p327_h332delinsf	inframe_deletion			327	332	P327_H332delinsF
+56	W779_H781delinsKQCQIIP	inframe_insertion			779	781	W779_H781delinsKQCQIIP
+57	w779_h781delinskqcqiip	inframe_insertion			779	781	W779_H781delinsKQCQIIP
+58	116_122delinsTYTADL	inframe_deletion			116	122	116_122delinsTYTADL
+59	116_122delinstytadl	inframe_deletion			116	122	116_122delinsTYTADL
+60	L410mut	any	L		410	410	L410mut
+61	l410mut	any	L		410	410	L410mut
+62	K239ins	inframe_insertion	K		239	239	K239ins
+63	k239ins	inframe_insertion	K		239	239	K239ins
+64	C289ins	inframe_insertion	C		289	289	C289ins
+65	c289ins	inframe_insertion	C		289	289	C289ins
+66	W703Vfs*	frameshift_variant	W		703	703	W703Vfs*
+67	w703vfs*	frameshift_variant	W		703	703	W703Vfs*
+68	806_808splice	splice_region_variant			806	808	806_808splice
+69	H555_H560delinsSFFNQ	inframe_deletion			555	560	H555_H560delinsSFFNQ
+70	h555_h560delinssffnq	inframe_deletion			555	560	H555_H560delinsSFFNQ
+71	S80delinsPR	inframe_insertion	S		80	80	S80delinsPR
+72	s80delinspr	inframe_insertion	S		80	80	S80delinsPR
+73	C61Nfs	frameshift_variant	C		61	61	C61Nfs
+74	c61nfs	frameshift_variant	C		61	61	C61Nfs
+75	H458_G461del	inframe_deletion			458	461	H458_G461del
+76	h458_g461del	inframe_deletion			458	461	H458_G461del
+77	D860*	stop_gained	D	*	860	860	D860*
+78	d860*	stop_gained	D	*	860	860	D860*
+79	T694	NA	T		694	694	T694
+80	t694	NA	T		694	694	T694
+81	T205E	missense_variant	T	E	205	205	T205E
+82	t205e	missense_variant	T	E	205	205	T205E
+83	M609_A615_splice	splice_region_variant			609	615	M609_A615_splice
+84	m609_a615_splice	splice_region_variant			609	615	M609_A615_splice
+85	181_182mut	any			181	182	181_182mut
+86	157_162ins2I	inframe_insertion			157	162	157_162ins2I
+87	157_162ins2i	inframe_insertion			157	162	157_162ins2I
+88	X159splice	splice_region_variant			159	159	X159splice
+89	x159splice	splice_region_variant			159	159	X159splice
+90	H571_C574ins	inframe_insertion			571	574	H571_C574ins
+91	h571_c574ins	inframe_insertion			571	574	H571_C574ins
+92	133_137ins	inframe_insertion			133	137	133_137ins
+93	PHM825CPG	missense_variant	PHM	CPG	825	827	PHM825CPG
+94	phm825cpg	missense_variant	PHM	CPG	825	827	PHM825CPG
+95	Y827_P830_splice	splice_region_variant			827	830	Y827_P830_splice
+96	y827_p830_splice	splice_region_variant			827	830	Y827_P830_splice
+97	H522_F524splice	splice_region_variant			522	524	H522_F524splice
+98	h522_f524splice	splice_region_variant			522	524	H522_F524splice
+99	265_268dup	inframe_insertion			265	268	265_268dup
+100	Q517_W518delCW	inframe_deletion			517	518	Q517_W518delCW
+101	q517_w518delcw	inframe_deletion			517	518	Q517_W518delCW
+102	436_441splice	splice_region_variant			436	441	436_441splice
+103	M703dup	inframe_insertion	M		703	703	M703dup
+104	m703dup	inframe_insertion	M		703	703	M703dup
+105	H510_Y513delins2	inframe_deletion			510	513	H510_Y513delins2
+106	h510_y513delins2	inframe_deletion			510	513	H510_Y513delins2
+107	S455N	missense_variant	S	N	455	455	S455N
+108	s455n	missense_variant	S	N	455	455	S455N
+109	N875Sfs*28	frameshift_variant	N		875	875	N875Sfs*28
+110	n875sfs*28	frameshift_variant	N		875	875	N875Sfs*28
+111	S94Y	missense_variant	S	Y	94	94	S94Y
+112	s94y	missense_variant	S	Y	94	94	S94Y
+113	Y381_W385delinsA*	stop_gained			381	385	Y381_W385delinsA*
+114	y381_w385delinsa*	stop_gained			381	385	Y381_W385delinsA*
+115	X257_splice	splice_region_variant			257	257	X257_splice
+116	x257_splice	splice_region_variant			257	257	X257_splice
+117	F285del	inframe_deletion	F		285	285	F285del
+118	f285del	inframe_deletion	F		285	285	F285del
+119	P118del	inframe_deletion	P		118	118	P118del
+120	p118del	inframe_deletion	P		118	118	P118del
+121	K408del	inframe_deletion	K		408	408	K408del
+122	k408del	inframe_deletion	K		408	408	K408del
+123	P829_E835fs	frameshift_variant			829	835	P829_E835fs
+124	p829_e835fs	frameshift_variant			829	835	P829_E835fs
+125	N852_I858delins9	inframe_insertion			852	858	N852_I858delins9
+126	n852_i858delins9	inframe_insertion			852	858	N852_I858delins9
+127	801_803delinsWHYISL	inframe_insertion			801	803	801_803delinsWHYISL
+128	801_803delinswhyisl	inframe_insertion			801	803	801_803delinsWHYISL
+129	R888	NA	R		888	888	R888
+130	r888	NA	R		888	888	R888
+131	D279_G284ins2MN	inframe_insertion			279	284	D279_G284ins2MN
+132	d279_g284ins2mn	inframe_insertion			279	284	D279_G284ins2MN
+133	L12fs*	frameshift_variant	L		12	12	L12fs*
+134	l12fs*	frameshift_variant	L		12	12	L12fs*
+135	498_499ins2I	inframe_insertion			498	499	498_499ins2I
+136	498_499ins2i	inframe_insertion			498	499	498_499ins2I
+137	323_328_splice	splice_region_variant			323	328	323_328_splice
+138	T240dup	inframe_insertion	T		240	240	T240dup
+139	t240dup	inframe_insertion	T		240	240	T240dup
+140	621_625delKLYNH	inframe_deletion			621	625	621_625delKLYNH
+141	621_625delklynh	inframe_deletion			621	625	621_625delKLYNH
+142	251_257mut	any			251	257	251_257mut
+143	X387_splice	splice_region_variant			387	387	X387_splice
+144	x387_splice	splice_region_variant			387	387	X387_splice
+145	F335W	missense_variant	F	W	335	335	F335W
+146	f335w	missense_variant	F	W	335	335	F335W
+147	717_721delins2	inframe_deletion			717	721	717_721delins2
+148	I254_G259ins2KP	inframe_insertion			254	259	I254_G259ins2KP
+149	i254_g259ins2kp	inframe_insertion			254	259	I254_G259ins2KP
+150	K35?	any	K	?	35	35	K35?
+151	k35?	any	K	?	35	35	K35?
+152	Y642dup	inframe_insertion	Y		642	642	Y642dup
+153	y642dup	inframe_insertion	Y		642	642	Y642dup
+154	P726_D727del	inframe_deletion			726	727	P726_D727del
+155	p726_d727del	inframe_deletion			726	727	P726_D727del
+156	N800_I802ins	inframe_insertion			800	802	N800_I802ins
+157	n800_i802ins	inframe_insertion			800	802	N800_I802ins
+158	C667?	any	C	?	667	667	C667?
+159	c667?	any	C	?	667	667	C667?
+160	H260_N263delFIGF	inframe_deletion			260	263	H260_N263delFIGF
+161	h260_n263delfigf	inframe_deletion			260	263	H260_N263delFIGF
+162	E742_M743delins2	missense_variant			742	743	E742_M743delins2
+163	e742_m743delins2	missense_variant			742	743	E742_M743delins2
+164	Y843fs	frameshift_variant	Y		843	843	Y843fs
+165	y843fs	frameshift_variant	Y		843	843	Y843fs
+166	A248_G253delinsNTVME	inframe_deletion			248	253	A248_G253delinsNTVME
+167	a248_g253delinsntvme	inframe_deletion			248	253	A248_G253delinsNTVME
+168	AT850RYDY	inframe_insertion	AT	RYDY	850	851	AT850RYDY
+169	at850rydy	inframe_insertion	AT	RYDY	850	851	AT850RYDY
+170	349_353delNKWVS	inframe_deletion			349	353	349_353delNKWVS
+171	349_353delnkwvs	inframe_deletion			349	353	349_353delNKWVS
+172	E844_N847dup	inframe_insertion			844	847	E844_N847dup
+173	e844_n847dup	inframe_insertion			844	847	E844_N847dup
+174	432_436delFLSIP	inframe_deletion			432	436	432_436delFLSIP
+175	432_436delflsip	inframe_deletion			432	436	432_436delFLSIP
+176	A586del	inframe_deletion	A		586	586	A586del
+177	a586del	inframe_deletion	A		586	586	A586del
+178	576_578delinsY	inframe_deletion			576	578	576_578delinsY
+179	576_578delinsy	inframe_deletion			576	578	576_578delinsY
+180	W24_K30_splice	splice_region_variant			24	30	W24_K30_splice
+181	w24_k30_splice	splice_region_variant			24	30	W24_K30_splice
+182	V618_V623mis	missense_variant			618	623	V618_V623mis
+183	v618_v623mis	missense_variant			618	623	V618_V623mis
+184	606_607splice	splice_region_variant			606	607	606_607splice
+185	S360T	missense_variant	S	T	360	360	S360T
+186	s360t	missense_variant	S	T	360	360	S360T
+187	W672fs*	frameshift_variant	W		672	672	W672fs*
+188	w672fs*	frameshift_variant	W		672	672	W672fs*
+189	G106del	inframe_deletion	G		106	106	G106del
+190	g106del	inframe_deletion	G		106	106	G106del
+191	723_727ins2CE	inframe_insertion			723	727	723_727ins2CE
+192	723_727ins2ce	inframe_insertion			723	727	723_727ins2CE
+193	N587dup	inframe_insertion	N		587	587	N587dup
+194	n587dup	inframe_insertion	N		587	587	N587dup
+195	F145_E149delins2	inframe_deletion			145	149	F145_E149delins2
+196	f145_e149delins2	inframe_deletion			145	149	F145_E149delins2
+197	W496Y	missense_variant	W	Y	496	496	W496Y
+198	w496y	missense_variant	W	Y	496	496	W496Y
+199	W53_S56trunc	feature_truncation			53	56	W53_S56trunc
+200	w53_s56trunc	feature_truncation			53	56	W53_S56trunc
+201	D891_H897_splice	splice_region_variant			891	897	D891_H897_splice
+202	d891_h897_splice	splice_region_variant			891	897	D891_H897_splice
+203	V739_E740dup	inframe_insertion			739	740	V739_E740dup
+204	v739_e740dup	inframe_insertion			739	740	V739_E740dup
+205	P448_T449delYS	inframe_deletion			448	449	P448_T449delYS
+206	p448_t449delys	inframe_deletion			448	449	P448_T449delYS
+207	42splice	splice_region_variant			42	42	42splice
+208	A732_T733delHA	inframe_deletion			732	733	A732_T733delHA
+209	a732_t733delha	inframe_deletion			732	733	A732_T733delHA
+210	YC774KAQ	inframe_insertion	YC	KAQ	774	775	YC774KAQ
+211	yc774kaq	inframe_insertion	YC	KAQ	774	775	YC774KAQ
+212	I588_T590delinsALQLNI	inframe_insertion			588	590	I588_T590delinsALQLNI
+213	i588_t590delinsalqlni	inframe_insertion			588	590	I588_T590delinsALQLNI
+214	VVA505CHP	missense_variant	VVA	CHP	505	507	VVA505CHP
+215	vva505chp	missense_variant	VVA	CHP	505	507	VVA505CHP
+216	L639?	any	L	?	639	639	L639?
+217	l639?	any	L	?	639	639	L639?
+218	57_splice	splice_region_variant			57	57	57_splice
+219	187_190delSHYL	inframe_deletion			187	190	187_190delSHYL
+220	187_190delshyl	inframe_deletion			187	190	187_190delSHYL
+221	T752_N757fs	frameshift_variant			752	757	T752_N757fs
+222	t752_n757fs	frameshift_variant			752	757	T752_N757fs
+223	168_171trunc	feature_truncation			168	171	168_171trunc
+224	G143_T149delins2	inframe_deletion			143	149	G143_T149delins2
+225	g143_t149delins2	inframe_deletion			143	149	G143_T149delins2
+226	H170Y	missense_variant	H	Y	170	170	H170Y
+227	h170y	missense_variant	H	Y	170	170	H170Y
+228	F705Ffs	frameshift_variant	F		705	705	F705Ffs
+229	f705ffs	frameshift_variant	F		705	705	F705Ffs
+230	788_794ins2RP	inframe_insertion			788	794	788_794ins2RP
+231	788_794ins2rp	inframe_insertion			788	794	788_794ins2RP
+232	D217I	missense_variant	D	I	217	217	D217I
+233	d217i	missense_variant	D	I	217	217	D217I
+234	752_758delinsIF	inframe_deletion			752	758	752_758delinsIF
+235	752_758delinsif	inframe_deletion			752	758	752_758delinsIF
+236	111_114mis	missense_variant			111	114	111_114mis
+237	M710ins	inframe_insertion	M		710	710	M710ins
+238	m710ins	inframe_insertion	M		710	710	M710ins
+239	669_675splice	splice_region_variant			669	675	669_675splice
+240	X358_splice	splice_region_variant			358	358	X358_splice
+241	x358_splice	splice_region_variant			358	358	X358_splice
+242	D849=	synonymous_variant	D	D	849	849	D849=
+243	d849=	synonymous_variant	D	D	849	849	D849=
+244	E121Yfs*?	frameshift_variant	E		121	121	E121Yfs*?
+245	e121yfs*?	frameshift_variant	E		121	121	E121Yfs*?
+246	T523_A526splice	splice_region_variant			523	526	T523_A526splice
+247	t523_a526splice	splice_region_variant			523	526	T523_A526splice
+248	T725=	synonymous_variant	T	T	725	725	T725=
+249	t725=	synonymous_variant	T	T	725	725	T725=
+250	D285N	missense_variant	D	N	285	285	D285N
+251	d285n	missense_variant	D	N	285	285	D285N
+252	IHI682SKA	missense_variant	IHI	SKA	682	684	IHI682SKA
+253	ihi682ska	missense_variant	IHI	SKA	682	684	IHI682SKA
+254	H638Ifs*?	frameshift_variant	H		638	638	H638Ifs*?
+255	h638ifs*?	frameshift_variant	H		638	638	H638Ifs*?
+256	E638_N642_splice	splice_region_variant			638	642	E638_N642_splice
+257	e638_n642_splice	splice_region_variant			638	642	E638_N642_splice
+258	R24fs*7	frameshift_variant	R		24	24	R24fs*7
+259	r24fs*7	frameshift_variant	R		24	24	R24fs*7
+260	S119_M122delinsA3	NA			119	122	S119_M122delinsA3
+261	s119_m122delinsa3	NA			119	122	S119_M122delinsA3
+262	M64fs*	frameshift_variant	M		64	64	M64fs*
+263	m64fs*	frameshift_variant	M		64	64	M64fs*
+264	C690	NA	C		690	690	C690
+265	c690	NA	C		690	690	C690
+266	T17	NA	T		17	17	T17
+267	t17	NA	T		17	17	T17
+268	853_859fs	frameshift_variant			853	859	853_859fs
+269	531_533delRFL	inframe_deletion			531	533	531_533delRFL
+270	531_533delrfl	inframe_deletion			531	533	531_533delRFL
+271	I310Q	missense_variant	I	Q	310	310	I310Q
+272	i310q	missense_variant	I	Q	310	310	I310Q
+273	221_226delinsGVQ	inframe_deletion			221	226	221_226delinsGVQ
+274	221_226delinsgvq	inframe_deletion			221	226	221_226delinsGVQ
+275	R399V	missense_variant	R	V	399	399	R399V
+276	r399v	missense_variant	R	V	399	399	R399V
+277	696splice	splice_region_variant			696	696	696splice
+278	L302Q	missense_variant	L	Q	302	302	L302Q
+279	l302q	missense_variant	L	Q	302	302	L302Q
+280	R57=	synonymous_variant	R	R	57	57	R57=
+281	r57=	synonymous_variant	R	R	57	57	R57=
+282	WLT797FMRE	inframe_insertion	WLT	FMRE	797	799	WLT797FMRE
+283	wlt797fmre	inframe_insertion	WLT	FMRE	797	799	WLT797FMRE
+284	G374_E375_splice	splice_region_variant			374	375	G374_E375_splice
+285	g374_e375_splice	splice_region_variant			374	375	G374_E375_splice
+286	X855_splice	splice_region_variant			855	855	X855_splice
+287	x855_splice	splice_region_variant			855	855	X855_splice
+288	T614_V618mis	missense_variant			614	618	T614_V618mis
+289	t614_v618mis	missense_variant			614	618	T614_V618mis
+290	S279?	any	S	?	279	279	S279?
+291	s279?	any	S	?	279	279	S279?
+292	S344delinsQI	inframe_insertion	S		344	344	S344delinsQI
+293	s344delinsqi	inframe_insertion	S		344	344	S344delinsQI
+294	31_splice	splice_region_variant			31	31	31_splice
+295	L375T	missense_variant	L	T	375	375	L375T
+296	l375t	missense_variant	L	T	375	375	L375T
+297	432_438mis	missense_variant			432	438	432_438mis
+298	R883mut	any	R		883	883	R883mut
+299	r883mut	any	R		883	883	R883mut
+300	KQQ694Y	inframe_deletion	KQQ	Y	694	696	KQQ694Y
+301	kqq694y	inframe_deletion	KQQ	Y	694	696	KQQ694Y
+302	96_99delinsACDEFGHI3	inframe_insertion			96	99	96_99delinsACDEFGHI3
+303	96_99delinsacdefghi3	inframe_insertion			96	99	96_99delinsACDEFGHI3
+304	P431I	missense_variant	P	I	431	431	P431I
+305	p431i	missense_variant	P	I	431	431	P431I
+306	E68ins	inframe_insertion	E		68	68	E68ins
+307	e68ins	inframe_insertion	E		68	68	E68ins
+308	868_873ins2	inframe_insertion			868	873	868_873ins2
+309	EL481GP	missense_variant	EL	GP	481	482	EL481GP
+310	el481gp	missense_variant	EL	GP	481	482	EL481GP
+311	I92_E93ins	inframe_insertion			92	93	I92_E93ins
+312	i92_e93ins	inframe_insertion			92	93	I92_E93ins
+313	837_838delCK	inframe_deletion			837	838	837_838delCK
+314	837_838delck	inframe_deletion			837	838	837_838delCK
+315	G630Cfs	frameshift_variant	G		630	630	G630Cfs
+316	g630cfs	frameshift_variant	G		630	630	G630Cfs
+317	S819T	missense_variant	S	T	819	819	S819T
+318	s819t	missense_variant	S	T	819	819	S819T
+319	S763_S769delinsACDEFGHI3	inframe_insertion			763	769	S763_S769delinsACDEFGHI3
+320	s763_s769delinsacdefghi3	inframe_insertion			763	769	S763_S769delinsACDEFGHI3
+321	193_197_splice	splice_region_variant			193	197	193_197_splice
+322	T764fs*38	frameshift_variant	T		764	764	T764fs*38
+323	t764fs*38	frameshift_variant	T		764	764	T764fs*38
+324	280_283ins2CN	inframe_insertion			280	283	280_283ins2CN
+325	280_283ins2cn	inframe_insertion			280	283	280_283ins2CN
+326	T733*	stop_gained	T	*	733	733	T733*
+327	t733*	stop_gained	T	*	733	733	T733*
+328	D13_L15delQRR	inframe_deletion			13	15	D13_L15delQRR
+329	d13_l15delqrr	inframe_deletion			13	15	D13_L15delQRR
+330	L27=	synonymous_variant	L	L	27	27	L27=
+331	l27=	synonymous_variant	L	L	27	27	L27=
+332	X695splice	splice_region_variant			695	695	X695splice
+333	x695splice	splice_region_variant			695	695	X695splice
+334	X383_splice	splice_region_variant			383	383	X383_splice
+335	x383_splice	splice_region_variant			383	383	X383_splice
+336	R559fs*6	frameshift_variant	R		559	559	R559fs*6
+337	r559fs*6	frameshift_variant	R		559	559	R559fs*6
+338	R168_C174insV	inframe_insertion			168	174	R168_C174insV
+339	r168_c174insv	inframe_insertion			168	174	R168_C174insV
+340	F438	NA	F		438	438	F438
+341	f438	NA	F		438	438	F438
+342	393_399delinsA3	NA			393	399	393_399delinsA3
+343	393_399delinsa3	NA			393	399	393_399delinsA3
+344	H120_I121delinsACDEFGHI3	inframe_insertion			120	121	H120_I121delinsACDEFGHI3
+345	h120_i121delinsacdefghi3	inframe_insertion			120	121	H120_I121delinsACDEFGHI3
+346	21_25mut	any			21	25	21_25mut
+347	204_splice	splice_region_variant			204	204	204_splice
+348	M791=	synonymous_variant	M	M	791	791	M791=
+349	m791=	synonymous_variant	M	M	791	791	M791=
+350	KH886PN	missense_variant	KH	PN	886	887	KH886PN
+351	kh886pn	missense_variant	KH	PN	886	887	KH886PN
+352	K851*	stop_gained	K	*	851	851	K851*
+353	k851*	stop_gained	K	*	851	851	K851*
+354	P48H	missense_variant	P	H	48	48	P48H
+355	p48h	missense_variant	P	H	48	48	P48H
+356	48_51delinsVNHWMYP	inframe_insertion			48	51	48_51delinsVNHWMYP
+357	48_51delinsvnhwmyp	inframe_insertion			48	51	48_51delinsVNHWMYP
+358	577_581delinsSER	inframe_deletion			577	581	577_581delinsSER
+359	577_581delinsser	inframe_deletion			577	581	577_581delinsSER
+360	L873_T879dup	inframe_insertion			873	879	L873_T879dup
+361	l873_t879dup	inframe_insertion			873	879	L873_T879dup
+362	K210mut	any	K		210	210	K210mut
+363	k210mut	any	K		210	210	K210mut
+364	H859H	synonymous_variant	H	H	859	859	H859H
+365	h859h	synonymous_variant	H	H	859	859	H859H
+366	F654_R657delinsVFE	inframe_deletion			654	657	F654_R657delinsVFE
+367	f654_r657delinsvfe	inframe_deletion			654	657	F654_R657delinsVFE
+368	A542_Q548delWICNFHF	inframe_deletion			542	548	A542_Q548delWICNFHF
+369	a542_q548delwicnfhf	inframe_deletion			542	548	A542_Q548delWICNFHF
+370	D743_W746del	inframe_deletion			743	746	D743_W746del
+371	d743_w746del	inframe_deletion			743	746	D743_W746del
+372	84_90insSR	inframe_insertion			84	90	84_90insSR
+373	84_90inssr	inframe_insertion			84	90	84_90insSR
+374	77_splice	splice_region_variant			77	77	77_splice
+375	606_610_splice	splice_region_variant			606	610	606_610_splice
+376	I193ins	inframe_insertion	I		193	193	I193ins
+377	i193ins	inframe_insertion	I		193	193	I193ins
+378	N332_A338splice	splice_region_variant			332	338	N332_A338splice
+379	n332_a338splice	splice_region_variant			332	338	N332_A338splice
+380	DV790T	inframe_deletion	DV	T	790	791	DV790T
+381	dv790t	inframe_deletion	DV	T	790	791	DV790T
+382	I892W	missense_variant	I	W	892	892	I892W
+383	i892w	missense_variant	I	W	892	892	I892W
+384	229_233_splice	splice_region_variant			229	233	229_233_splice
+385	151_156splice	splice_region_variant			151	156	151_156splice
+386	T512_C516delins2	inframe_deletion			512	516	T512_C516delins2
+387	t512_c516delins2	inframe_deletion			512	516	T512_C516delins2
+388	274_280delinsA3	NA			274	280	274_280delinsA3
+389	274_280delinsa3	NA			274	280	274_280delinsA3
+390	X346_splice	splice_region_variant			346	346	X346_splice
+391	x346_splice	splice_region_variant			346	346	X346_splice
+392	H286_C288delins2	inframe_deletion			286	288	H286_C288delins2
+393	h286_c288delins2	inframe_deletion			286	288	H286_C288delins2
+394	D157_C163splice	splice_region_variant			157	163	D157_C163splice
+395	d157_c163splice	splice_region_variant			157	163	D157_C163splice
+396	A74fs*	frameshift_variant	A		74	74	A74fs*
+397	a74fs*	frameshift_variant	A		74	74	A74fs*
+398	A452_P456delinsQRWHI	missense_variant			452	456	A452_P456delinsQRWHI
+399	a452_p456delinsqrwhi	missense_variant			452	456	A452_P456delinsQRWHI
+400	D283_P288delinsMRCEPLE	inframe_insertion			283	288	D283_P288delinsMRCEPLE
+401	d283_p288delinsmrceple	inframe_insertion			283	288	D283_P288delinsMRCEPLE
+402	R583	NA	R		583	583	R583
+403	r583	NA	R		583	583	R583
+404	A170Y	missense_variant	A	Y	170	170	A170Y
+405	a170y	missense_variant	A	Y	170	170	A170Y
+406	R331_A334delins2	inframe_deletion			331	334	R331_A334delins2
+407	r331_a334delins2	inframe_deletion			331	334	R331_A334delins2
+408	669_675delinsA3	NA			669	675	669_675delinsA3
+409	669_675delinsa3	NA			669	675	669_675delinsA3
+410	821_826delinsA*	stop_gained			821	826	821_826delinsA*
+411	821_826delinsa*	stop_gained			821	826	821_826delinsA*
+412	K685_D686delinsA3	NA			685	686	K685_D686delinsA3
+413	k685_d686delinsa3	NA			685	686	K685_D686delinsA3
+414	676_682insR	inframe_insertion			676	682	676_682insR
+415	676_682insr	inframe_insertion			676	682	676_682insR
+416	K77_K78delinsE	inframe_deletion			77	78	K77_K78delinsE
+417	k77_k78delinse	inframe_deletion			77	78	K77_K78delinsE
+418	60_62delinsER	inframe_deletion			60	62	60_62delinsER
+419	60_62delinser	inframe_deletion			60	62	60_62delinsER
+420	V693Y	missense_variant	V	Y	693	693	V693Y
+421	v693y	missense_variant	V	Y	693	693	V693Y
+422	305_splice	splice_region_variant			305	305	305_splice
+423	644_splice	splice_region_variant			644	644	644_splice
+424	G232_C238delins	NA			232	238	G232_C238delins
+425	g232_c238delins	NA			232	238	G232_C238delins
+426	R149delinsEI	inframe_insertion	R		149	149	R149delinsEI
+427	r149delinsei	inframe_insertion	R		149	149	R149delinsEI
+428	55_61delins	NA			55	61	55_61delins
+429	685_690delTPLCPD	inframe_deletion			685	690	685_690delTPLCPD
+430	685_690deltplcpd	inframe_deletion			685	690	685_690delTPLCPD
+431	H564*	stop_gained	H	*	564	564	H564*
+432	h564*	stop_gained	H	*	564	564	H564*
+433	R377=	synonymous_variant	R	R	377	377	R377=
+434	r377=	synonymous_variant	R	R	377	377	R377=
+435	D617_H622_splice	splice_region_variant			617	622	D617_H622_splice
+436	d617_h622_splice	splice_region_variant			617	622	D617_H622_splice
+437	HY744LVTG	inframe_insertion	HY	LVTG	744	745	HY744LVTG
+438	hy744lvtg	inframe_insertion	HY	LVTG	744	745	HY744LVTG
+439	66_69_splice	splice_region_variant			66	69	66_69_splice
+440	E377mut	any	E		377	377	E377mut
+441	e377mut	any	E		377	377	E377mut
+442	I871_V876delVCLQTM	inframe_deletion			871	876	I871_V876delVCLQTM
+443	i871_v876delvclqtm	inframe_deletion			871	876	I871_V876delVCLQTM
+444	K529_A534mis	missense_variant			529	534	K529_A534mis
+445	k529_a534mis	missense_variant			529	534	K529_A534mis
+446	N712_T718delinsACDEFGHI3	inframe_insertion			712	718	N712_T718delinsACDEFGHI3
+447	n712_t718delinsacdefghi3	inframe_insertion			712	718	N712_T718delinsACDEFGHI3
+448	Q281_S287dup	inframe_insertion			281	287	Q281_S287dup
+449	q281_s287dup	inframe_insertion			281	287	Q281_S287dup
+450	N183*	stop_gained	N	*	183	183	N183*
+451	n183*	stop_gained	N	*	183	183	N183*
+452	Y511Q	missense_variant	Y	Q	511	511	Y511Q
+453	y511q	missense_variant	Y	Q	511	511	Y511Q
+454	N542ins	inframe_insertion	N		542	542	N542ins
+455	n542ins	inframe_insertion	N		542	542	N542ins
+456	815_820mut	any			815	820	815_820mut
+457	398_400trunc	feature_truncation			398	400	398_400trunc
+458	P310*	stop_gained	P	*	310	310	P310*
+459	p310*	stop_gained	P	*	310	310	P310*
+460	V7_P13delinsA3	NA			7	13	V7_P13delinsA3
+461	v7_p13delinsa3	NA			7	13	V7_P13delinsA3
+462	E615	NA	E		615	615	E615
+463	e615	NA	E		615	615	E615
+464	E754R	missense_variant	E	R	754	754	E754R
+465	e754r	missense_variant	E	R	754	754	E754R
+466	S93_Y99delLIDCNPD	inframe_deletion			93	99	S93_Y99delLIDCNPD
+467	s93_y99dellidcnpd	inframe_deletion			93	99	S93_Y99delLIDCNPD
+468	411_412ins2G	inframe_insertion			411	412	411_412ins2G
+469	411_412ins2g	inframe_insertion			411	412	411_412ins2G
+470	R719fs*?	frameshift_variant	R		719	719	R719fs*?
+471	r719fs*?	frameshift_variant	R		719	719	R719fs*?
+472	R819_C821delinsWAREF	inframe_insertion			819	821	R819_C821delinsWAREF
+473	r819_c821delinswaref	inframe_insertion			819	821	R819_C821delinsWAREF
+474	408_413ins	inframe_insertion			408	413	408_413ins
+475	K540Y	missense_variant	K	Y	540	540	K540Y
+476	k540y	missense_variant	K	Y	540	540	K540Y
+477	L662_L664delinsA3	NA			662	664	L662_L664delinsA3
+478	l662_l664delinsa3	NA			662	664	L662_L664delinsA3
+479	570_573delins2	inframe_deletion			570	573	570_573delins2
+480	886splice	splice_region_variant			886	886	886splice
+481	876_splice	splice_region_variant			876	876	876_splice
+482	87_splice	splice_region_variant			87	87	87_splice
+483	A444_T450delinsQFRHMRM	missense_variant			444	450	A444_T450delinsQFRHMRM
+484	a444_t450delinsqfrhmrm	missense_variant			444	450	A444_T450delinsQFRHMRM
+485	E830_F834delinsA*	stop_gained			830	834	E830_F834delinsA*
+486	e830_f834delinsa*	stop_gained			830	834	E830_F834delinsA*
+487	455_461delEPCLKRE	inframe_deletion			455	461	455_461delEPCLKRE
+488	455_461delepclkre	inframe_deletion			455	461	455_461delEPCLKRE
+489	187_188delins	NA			187	188	187_188delins
+490	851_854ins2F	inframe_insertion			851	854	851_854ins2F
+491	851_854ins2f	inframe_insertion			851	854	851_854ins2F
+492	579_582mut	any			579	582	579_582mut
+493	A891fs	frameshift_variant	A		891	891	A891fs
+494	a891fs	frameshift_variant	A		891	891	A891fs
+495	353_356delinsTCNMMQE	inframe_insertion			353	356	353_356delinsTCNMMQE
+496	353_356delinstcnmmqe	inframe_insertion			353	356	353_356delinsTCNMMQE
+497	Y17_N19delDGD	inframe_deletion			17	19	Y17_N19delDGD
+498	y17_n19deldgd	inframe_deletion			17	19	Y17_N19delDGD
+499	M871fs*5	frameshift_variant	M		871	871	M871fs*5
+500	m871fs*5	frameshift_variant	M		871	871	M871fs*5
+501	V57delinsHN	inframe_insertion	V		57	57	V57delinsHN
+502	v57delinshn	inframe_insertion	V		57	57	V57delinsHN
+503	S854P	missense_variant	S	P	854	854	S854P
+504	s854p	missense_variant	S	P	854	854	S854P
+505	H758Y	missense_variant	H	Y	758	758	H758Y
+506	h758y	missense_variant	H	Y	758	758	H758Y
+507	830_834insN	inframe_insertion			830	834	830_834insN
+508	830_834insn	inframe_insertion			830	834	830_834insN
+509	C691_Q695splice	splice_region_variant			691	695	C691_Q695splice
+510	c691_q695splice	splice_region_variant			691	695	C691_Q695splice
+511	P309I	missense_variant	P	I	309	309	P309I
+512	p309i	missense_variant	P	I	309	309	P309I
+513	G664fs*	frameshift_variant	G		664	664	G664fs*
+514	g664fs*	frameshift_variant	G		664	664	G664fs*
+515	Y218Yfs*?	frameshift_variant	Y		218	218	Y218Yfs*?
+516	y218yfs*?	frameshift_variant	Y		218	218	Y218Yfs*?
+517	RMA220SEWG	inframe_insertion	RMA	SEWG	220	222	RMA220SEWG
+518	rma220sewg	inframe_insertion	RMA	SEWG	220	222	RMA220SEWG
+519	T93*	stop_gained	T	*	93	93	T93*
+520	t93*	stop_gained	T	*	93	93	T93*
+521	516_520ins2T	inframe_insertion			516	520	516_520ins2T
+522	516_520ins2t	inframe_insertion			516	520	516_520ins2T
+523	K408	NA	K		408	408	K408
+524	k408	NA	K		408	408	K408
+525	W457Q	missense_variant	W	Q	457	457	W457Q
+526	w457q	missense_variant	W	Q	457	457	W457Q
+527	E781fs*?	frameshift_variant	E		781	781	E781fs*?
+528	e781fs*?	frameshift_variant	E		781	781	E781fs*?
+529	662_664delQVE	inframe_deletion			662	664	662_664delQVE
+530	662_664delqve	inframe_deletion			662	664	662_664delQVE
+531	G863_V867delNCCDF	inframe_deletion			863	867	G863_V867delNCCDF
+532	g863_v867delnccdf	inframe_deletion			863	867	G863_V867delNCCDF
+533	103_108delinsA*	stop_gained			103	108	103_108delinsA*
+534	103_108delinsa*	stop_gained			103	108	103_108delinsA*
+535	M147F	missense_variant	M	F	147	147	M147F
+536	m147f	missense_variant	M	F	147	147	M147F
+537	198_200delYRT	inframe_deletion			198	200	198_200delYRT
+538	198_200delyrt	inframe_deletion			198	200	198_200delYRT
+539	I579ins	inframe_insertion	I		579	579	I579ins
+540	i579ins	inframe_insertion	I		579	579	I579ins
+541	IM685KN	missense_variant	IM	KN	685	686	IM685KN
+542	im685kn	missense_variant	IM	KN	685	686	IM685KN
+543	D476_E479delins	NA			476	479	D476_E479delins
+544	d476_e479delins	NA			476	479	D476_E479delins
+545	X385_splice	splice_region_variant			385	385	X385_splice
+546	x385_splice	splice_region_variant			385	385	X385_splice
+547	854_856delRRV	inframe_deletion			854	856	854_856delRRV
+548	854_856delrrv	inframe_deletion			854	856	854_856delRRV
+549	W556G	missense_variant	W	G	556	556	W556G
+550	w556g	missense_variant	W	G	556	556	W556G
+551	X268splice	splice_region_variant			268	268	X268splice
+552	x268splice	splice_region_variant			268	268	X268splice
+553	G361_Q365splice	splice_region_variant			361	365	G361_Q365splice
+554	g361_q365splice	splice_region_variant			361	365	G361_Q365splice
+555	T255_G259delins	NA			255	259	T255_G259delins
+556	t255_g259delins	NA			255	259	T255_G259delins
+557	381_splice	splice_region_variant			381	381	381_splice
+558	H791=	synonymous_variant	H	H	791	791	H791=
+559	h791=	synonymous_variant	H	H	791	791	H791=
+560	SC634GGFH	inframe_insertion	SC	GGFH	634	635	SC634GGFH
+561	sc634ggfh	inframe_insertion	SC	GGFH	634	635	SC634GGFH
+562	LKF237WDEW	inframe_insertion	LKF	WDEW	237	239	LKF237WDEW
+563	lkf237wdew	inframe_insertion	LKF	WDEW	237	239	LKF237WDEW
+564	M795Efs*	frameshift_variant	M		795	795	M795Efs*
+565	m795efs*	frameshift_variant	M		795	795	M795Efs*
+566	75_79ins2E	inframe_insertion			75	79	75_79ins2E
+567	75_79ins2e	inframe_insertion			75	79	75_79ins2E
+568	M829*	stop_gained	M	*	829	829	M829*
+569	m829*	stop_gained	M	*	829	829	M829*
+570	D361_K366ins2	inframe_insertion			361	366	D361_K366ins2
+571	d361_k366ins2	inframe_insertion			361	366	D361_K366ins2
+572	D28mut	any	D		28	28	D28mut
+573	d28mut	any	D		28	28	D28mut
+574	597_603delAMFNGRY	inframe_deletion			597	603	597_603delAMFNGRY
+575	597_603delamfngry	inframe_deletion			597	603	597_603delAMFNGRY
+576	Y494_A498splice	splice_region_variant			494	498	Y494_A498splice
+577	y494_a498splice	splice_region_variant			494	498	Y494_A498splice
+578	D225?	any	D	?	225	225	D225?
+579	d225?	any	D	?	225	225	D225?
+580	V409*	stop_gained	V	*	409	409	V409*
+581	v409*	stop_gained	V	*	409	409	V409*
+582	X210splice	splice_region_variant			210	210	X210splice
+583	x210splice	splice_region_variant			210	210	X210splice
+584	T467_W470_splice	splice_region_variant			467	470	T467_W470_splice
+585	t467_w470_splice	splice_region_variant			467	470	T467_W470_splice
+586	D620_E626splice	splice_region_variant			620	626	D620_E626splice
+587	d620_e626splice	splice_region_variant			620	626	D620_E626splice
+588	860_862delinsA3	NA			860	862	860_862delinsA3
+589	860_862delinsa3	NA			860	862	860_862delinsA3
+590	H29_H32delinsLSSFQC	inframe_insertion			29	32	H29_H32delinsLSSFQC
+591	h29_h32delinslssfqc	inframe_insertion			29	32	H29_H32delinsLSSFQC
+592	A53_C55delNET	inframe_deletion			53	55	A53_C55delNET
+593	a53_c55delnet	inframe_deletion			53	55	A53_C55delNET
+594	751_755_splice	splice_region_variant			751	755	751_755_splice
+595	T777_P780insVH	inframe_insertion			777	780	T777_P780insVH
+596	t777_p780insvh	inframe_insertion			777	780	T777_P780insVH
+597	A832Ifs*?	frameshift_variant	A		832	832	A832Ifs*?
+598	a832ifs*?	frameshift_variant	A		832	832	A832Ifs*?
+599	T134=	synonymous_variant	T	T	134	134	T134=
+600	t134=	synonymous_variant	T	T	134	134	T134=
+601	P397_S400delinsA3	NA			397	400	P397_S400delinsA3
+602	p397_s400delinsa3	NA			397	400	P397_S400delinsA3
+603	Q716Dfs*	frameshift_variant	Q		716	716	Q716Dfs*
+604	q716dfs*	frameshift_variant	Q		716	716	Q716Dfs*
+605	WR450QG	missense_variant	WR	QG	450	451	WR450QG
+606	wr450qg	missense_variant	WR	QG	450	451	WR450QG
+607	170_176delPHFSWNF	inframe_deletion			170	176	170_176delPHFSWNF
+608	170_176delphfswnf	inframe_deletion			170	176	170_176delPHFSWNF
+609	R317Ffs*?	frameshift_variant	R		317	317	R317Ffs*?
+610	r317ffs*?	frameshift_variant	R		317	317	R317Ffs*?
+611	S511fs*?	frameshift_variant	S		511	511	S511fs*?
+612	s511fs*?	frameshift_variant	S		511	511	S511fs*?
+613	I559W	missense_variant	I	W	559	559	I559W
+614	i559w	missense_variant	I	W	559	559	I559W
+615	241_242splice	splice_region_variant			241	242	241_242splice
+616	893_splice	splice_region_variant			893	893	893_splice
+617	831_834_splice	splice_region_variant			831	834	831_834_splice
+618	W716_F722delins	NA			716	722	W716_F722delins
+619	w716_f722delins	NA			716	722	W716_F722delins
+620	L680_E683_splice	splice_region_variant			680	683	L680_E683_splice
+621	l680_e683_splice	splice_region_variant			680	683	L680_E683_splice
+622	770_772delADM	inframe_deletion			770	772	770_772delADM
+623	770_772deladm	inframe_deletion			770	772	770_772delADM
+624	LCE518WSL	missense_variant	LCE	WSL	518	520	LCE518WSL
+625	lce518wsl	missense_variant	LCE	WSL	518	520	LCE518WSL
+626	IRN320E	inframe_deletion	IRN	E	320	322	IRN320E
+627	irn320e	inframe_deletion	IRN	E	320	322	IRN320E
+628	M611_I615delGAQPI	inframe_deletion			611	615	M611_I615delGAQPI
+629	m611_i615delgaqpi	inframe_deletion			611	615	M611_I615delGAQPI
+630	H478_D479delins9	inframe_insertion			478	479	H478_D479delins9
+631	h478_d479delins9	inframe_insertion			478	479	H478_D479delins9
+632	705_splice	splice_region_variant			705	705	705_splice
+633	NN765DV	missense_variant	NN	DV	765	766	NN765DV
+634	nn765dv	missense_variant	NN	DV	765	766	NN765DV
+635	E301_S307ins	inframe_insertion			301	307	E301_S307ins
+636	e301_s307ins	inframe_insertion			301	307	E301_S307ins
+637	A480_R483ins2	inframe_insertion			480	483	A480_R483ins2
+638	a480_r483ins2	inframe_insertion			480	483	A480_R483ins2
+639	609_613delVKHDQ	inframe_deletion			609	613	609_613delVKHDQ
+640	609_613delvkhdq	inframe_deletion			609	613	609_613delVKHDQ
+641	822_825_splice	splice_region_variant			822	825	822_825_splice
+642	N61_T65ins2F	inframe_insertion			61	65	N61_T65ins2F
+643	n61_t65ins2f	inframe_insertion			61	65	N61_T65ins2F
+644	P816?	any	P	?	816	816	P816?
+645	p816?	any	P	?	816	816	P816?
+646	20_21delinsHVH	inframe_insertion			20	21	20_21delinsHVH
+647	20_21delinshvh	inframe_insertion			20	21	20_21delinsHVH
+648	P637_N639delinsG	inframe_deletion			637	639	P637_N639delinsG
+649	p637_n639delinsg	inframe_deletion			637	639	P637_N639delinsG
+650	K260mut	any	K		260	260	K260mut
+651	k260mut	any	K		260	260	K260mut
+652	V370_C375delinsQ	inframe_deletion			370	375	V370_C375delinsQ
+653	v370_c375delinsq	inframe_deletion			370	375	V370_C375delinsQ
+654	379_splice	splice_region_variant			379	379	379_splice
+655	G750_E754delCFKAA	inframe_deletion			750	754	G750_E754delCFKAA
+656	g750_e754delcfkaa	inframe_deletion			750	754	G750_E754delCFKAA
+657	797_803fs	frameshift_variant			797	803	797_803fs
+658	X872splice	splice_region_variant			872	872	X872splice
+659	x872splice	splice_region_variant			872	872	X872splice
+660	T381_R386ins2W	inframe_insertion			381	386	T381_R386ins2W
+661	t381_r386ins2w	inframe_insertion			381	386	T381_R386ins2W
+662	E244Pfs*1	frameshift_variant	E		244	244	E244Pfs*1
+663	e244pfs*1	frameshift_variant	E		244	244	E244Pfs*1
+664	608_614ins2	inframe_insertion			608	614	608_614ins2
+665	541_543_splice	splice_region_variant			541	543	541_543_splice
+666	200_201delIP	inframe_deletion			200	201	200_201delIP
+667	200_201delip	inframe_deletion			200	201	200_201delIP
+668	C207_I212dup	inframe_insertion			207	212	C207_I212dup
+669	c207_i212dup	inframe_insertion			207	212	C207_I212dup
+670	248splice	splice_region_variant			248	248	248splice
+671	NAK207TE	inframe_deletion	NAK	TE	207	209	NAK207TE
+672	nak207te	inframe_deletion	NAK	TE	207	209	NAK207TE
+673	L321_Y327_splice	splice_region_variant			321	327	L321_Y327_splice
+674	l321_y327_splice	splice_region_variant			321	327	L321_Y327_splice
+675	677splice	splice_region_variant			677	677	677splice
+676	R519*	stop_gained	R	*	519	519	R519*
+677	r519*	stop_gained	R	*	519	519	R519*
+678	D859_R863ins	inframe_insertion			859	863	D859_R863ins
+679	d859_r863ins	inframe_insertion			859	863	D859_R863ins
+680	A814ins	inframe_insertion	A		814	814	A814ins
+681	a814ins	inframe_insertion	A		814	814	A814ins
+682	Q222_S226delSVEWK	inframe_deletion			222	226	Q222_S226delSVEWK
+683	q222_s226delsvewk	inframe_deletion			222	226	Q222_S226delSVEWK
+684	R623_Y624delinsVKC	inframe_insertion			623	624	R623_Y624delinsVKC
+685	r623_y624delinsvkc	inframe_insertion			623	624	R623_Y624delinsVKC
+686	S384*	stop_gained	S	*	384	384	S384*
+687	s384*	stop_gained	S	*	384	384	S384*
+688	I44fs*	frameshift_variant	I		44	44	I44fs*
+689	i44fs*	frameshift_variant	I		44	44	I44fs*
+690	734_736delinsWCSLQDD	inframe_insertion			734	736	734_736delinsWCSLQDD
+691	734_736delinswcslqdd	inframe_insertion			734	736	734_736delinsWCSLQDD
+692	TF289QSYT	inframe_insertion	TF	QSYT	289	290	TF289QSYT
+693	tf289qsyt	inframe_insertion	TF	QSYT	289	290	TF289QSYT
+694	N323?	any	N	?	323	323	N323?
+695	n323?	any	N	?	323	323	N323?
+696	118_splice	splice_region_variant			118	118	118_splice
+697	P590dup	inframe_insertion	P		590	590	P590dup
+698	p590dup	inframe_insertion	P		590	590	P590dup
+699	G312?	any	G	?	312	312	G312?
+700	g312?	any	G	?	312	312	G312?
+701	728_730delDHK	inframe_deletion			728	730	728_730delDHK
+702	728_730deldhk	inframe_deletion			728	730	728_730delDHK
+703	V95delinsSN	inframe_insertion	V		95	95	V95delinsSN
+704	v95delinssn	inframe_insertion	V		95	95	V95delinsSN
+705	C817_V821ins2Q	inframe_insertion			817	821	C817_V821ins2Q
+706	c817_v821ins2q	inframe_insertion			817	821	C817_V821ins2Q
+707	671_673dup	inframe_insertion			671	673	671_673dup
+708	NGN597FLLS	inframe_insertion	NGN	FLLS	597	599	NGN597FLLS
+709	ngn597flls	inframe_insertion	NGN	FLLS	597	599	NGN597FLLS
+710	104_splice	splice_region_variant			104	104	104_splice
+711	214_219insT	inframe_insertion			214	219	214_219insT
+712	214_219inst	inframe_insertion			214	219	214_219insT
+713	225_227insG	inframe_insertion			225	227	225_227insG
+714	225_227insg	inframe_insertion			225	227	225_227insG
+715	HKN64YA	inframe_deletion	HKN	YA	64	66	HKN64YA
+716	hkn64ya	inframe_deletion	HKN	YA	64	66	HKN64YA
+717	S233Y	missense_variant	S	Y	233	233	S233Y
+718	s233y	missense_variant	S	Y	233	233	S233Y
+719	Y712_P718delRYSTTWY	inframe_deletion			712	718	Y712_P718delRYSTTWY
+720	y712_p718delrysttwy	inframe_deletion			712	718	Y712_P718delRYSTTWY
+721	X569splice	splice_region_variant			569	569	X569splice
+722	x569splice	splice_region_variant			569	569	X569splice
+723	373_374delinsLVN	inframe_insertion			373	374	373_374delinsLVN
+724	373_374delinslvn	inframe_insertion			373	374	373_374delinsLVN
+725	L248V	missense_variant	L	V	248	248	L248V
+726	l248v	missense_variant	L	V	248	248	L248V
+727	V77_D79ins	inframe_insertion			77	79	V77_D79ins
+728	v77_d79ins	inframe_insertion			77	79	V77_D79ins
+729	IG674VA	missense_variant	IG	VA	674	675	IG674VA
+730	ig674va	missense_variant	IG	VA	674	675	IG674VA
+731	N269_Q273mis	missense_variant			269	273	N269_Q273mis
+732	n269_q273mis	missense_variant			269	273	N269_Q273mis
+733	K569del	inframe_deletion	K		569	569	K569del
+734	k569del	inframe_deletion	K		569	569	K569del
+735	R720dup	inframe_insertion	R		720	720	R720dup
+736	r720dup	inframe_insertion	R		720	720	R720dup
+737	N381_V384delinsTY	inframe_deletion			381	384	N381_V384delinsTY
+738	n381_v384delinsty	inframe_deletion			381	384	N381_V384delinsTY

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_ivt_find_promoters",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaIvtTemplate.FindT7Promoters",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L119",
+  "description": "Finds the T7 promoter core TAATACGACTCACTATAG (-17..+1; RefSeq NC_001604.1) on both strands of an IVT template with at most max_mismatches differences. Coordinates are 0-based on the supplied strand; transcriptionStart is the index of +1 (forward hit: start + 17; for a reverse-strand hit the transcript runs towards lower indices). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template": {
+        "type": "string",
+        "description": "Template DNA (A, C, G, T; case-insensitive; U rejected)."
+      },
+      "max_mismatches": {
+        "type": "integer",
+        "description": "Maximum mismatches, 0..18 (default 0)."
+      }
+    },
+    "required": [
+      "template"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "promoters": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Hits {start, transcriptionStart, isForwardStrand, matched, mismatches}."
+      }
+    },
+    "required": [
+      "promoters"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Template cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Sequence must be DNA (A, C, G, T)."
+    },
+    {
+      "code": 1003,
+      "message": "maxMismatches outside 0..18."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Find T7 promoter cores on both strands.",
+      "input": {
+        "template": "TAATACGACTCACTATAGGGAGA"
+      },
+      "output": {
+        "promoters": [
+          {
+            "start": 0,
+            "transcriptionStart": 17,
+            "isForwardStrand": true,
+            "matched": "TAATACGACTCACTATAG",
+            "mismatches": 0
+          }
+        ]
+      }
+    }
+  ]
+}

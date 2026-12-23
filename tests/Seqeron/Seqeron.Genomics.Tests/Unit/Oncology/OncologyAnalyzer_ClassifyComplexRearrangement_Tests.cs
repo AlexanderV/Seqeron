@@ -3,7 +3,7 @@
 // TestSpec: tests/TestSpecs/ONCO-SV-001.md
 // Source: Korbel JO, Campbell PJ (2013). Cell 152(6):1226-1236. doi:10.1016/j.cell.2013.02.023
 //         Cortés-Ciriano I et al. (2020). Nat Genet 52:331-341. doi:10.1038/s41588-019-0576-7
-//         Magrangeas F et al. (2011). Blood 118(3):675-678 (>=10 oscillating-CN-change screen).
+//         Zhang C-Z et al. (2013). Genes Dev 27:2513-2530 ("say, 10, 20, or 50 oscillating copy number changes").
 
 using Type = Seqeron.Genomics.Oncology.OncologyAnalyzer.ComplexRearrangementType;
 using Confidence = Seqeron.Genomics.Oncology.OncologyAnalyzer.ChromothripsisConfidence;
@@ -19,7 +19,7 @@ public class OncologyAnalyzer_ClassifyComplexRearrangement_Tests
     #region CountCopyNumberStateOscillations
 
     // M1 — Two-state alternating profile 2,1,...,2 (11 segments) has 10 adjacent state transitions
-    //      (the >=10 first-pass oscillating-CN-change screen; Magrangeas 2011 / Korbel & Campbell 2013).
+    //      (the >=10 first-pass oscillating-CN-change screen; Zhang 2013 review of the Korbel & Campbell 2013 criteria).
     [Test]
     public void CountCopyNumberStateOscillations_TwoStateAlternating_Returns10()
     {
@@ -101,7 +101,7 @@ public class OncologyAnalyzer_ClassifyComplexRearrangement_Tests
         {
             Assert.That(r.OscillationCount, Is.EqualTo(5), "Six-segment alternation has 5 transitions.");
             Assert.That(r.Type, Is.EqualTo(Type.NotComplex),
-                "5 oscillations is below the >=10 first-pass chromothripsis screen (Magrangeas 2011).");
+                "5 oscillations is below the >=10 first-pass chromothripsis screen (Zhang 2013).");
         });
     }
 
@@ -162,21 +162,31 @@ public class OncologyAnalyzer_ClassifyComplexRearrangement_Tests
         });
     }
 
-    // S2 — Three-state oscillation {1,2,3} with 10 oscillations and 12 SVs -> Chromothripsis
-    //      (the "two-or-three state" tolerance of criterion B; <=3 distinct states is allowed).
+    // S2 — A third state is tolerated when at least four contiguous segments alternate between two states.
     [Test]
     public void ClassifyComplexRearrangement_ThreeStateOscillation_IsChromothripsis()
     {
-        // 2,1,2,3,2,1,2,3,2,1,2 -> states {1,2,3}=3 distinct, 10 transitions.
-        var input = new Input(new[] { 2, 1, 2, 3, 2, 1, 2, 3, 2, 1, 2 }, 12);
+        // Longest run of x[i] == x[i + 2]: the first five segments, 2,1,2,1,2.
+        var input = new Input(new[] { 2, 1, 2, 1, 2, 3, 2, 1, 2, 3, 2 }, 12);
         var r = OncologyAnalyzer.ClassifyComplexRearrangement(input);
         Assert.Multiple(() =>
         {
             Assert.That(r.DistinctStateCount, Is.EqualTo(3), "Profile uses states {1,2,3}.");
             Assert.That(r.OscillationCount, Is.EqualTo(10), "10 adjacent transitions.");
             Assert.That(r.Type, Is.EqualTo(Type.Chromothripsis),
-                "Up to 3 distinct oscillating states is permitted (Korbel & Campbell two-or-three hallmark).");
+                "Up to 3 distinct states are permitted (Korbel & Campbell two-or-three hallmark).");
+            Assert.That(r.Confidence, Is.EqualTo(Confidence.Low), "Five contiguous two-state segments.");
         });
+    }
+
+    // Ten changes over three states without four contiguous segments alternating between two states meet no published
+    // chromothripsis criterion (Cortés-Ciriano 2020 needs at least 4), so the screen must not call them.
+    [TestCase(new[] { 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2 })]
+    [TestCase(new[] { 2, 1, 2, 3, 2, 1, 2, 3, 2, 1, 2 })]
+    public void ClassifyComplexRearrangement_NoTwoStateRun_NotComplex(int[] states)
+    {
+        var r = OncologyAnalyzer.ClassifyComplexRearrangement(new Input(states, 12));
+        Assert.That((r.OscillationCount, r.DistinctStateCount, r.Confidence, r.Type), Is.EqualTo((10, 3, Confidence.None, Type.NotComplex)));
     }
 
     // The tier counts contiguous segments that alternate between two states (Cortés-Ciriano 2020), not copy-number changes:

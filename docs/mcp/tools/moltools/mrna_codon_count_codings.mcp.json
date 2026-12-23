@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_codon_count_codings",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaCodonStructure.CountSynonymousCodingsLog10",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L210",
+  "description": "Sum over residues of log10 of the codon degeneracy (A, G, P, T, V 4; C, D, E, F, H, K, N, Q, Y 2; I and the stop '*' 3; L, R, S 6; M, W 1); the SARS-CoV-2 spike with its stop codon gives 632.373 (2.36 x 10^632; Zhang et al. 2023). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "protein": {
+        "type": "string",
+        "description": "Protein, one-letter, case-insensitive (20 amino acids and '*')."
+      }
+    },
+    "required": [
+      "protein"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "log10Codings": {
+        "type": "number",
+        "description": "log10 of the number of codings."
+      },
+      "residues": {
+        "type": "integer",
+        "description": "Number of residues."
+      }
+    },
+    "required": [
+      "log10Codings",
+      "residues"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Protein cannot be null."
+    },
+    {
+      "code": 1002,
+      "message": "A residue is not one of the 20 amino acids or '*'."
+    }
+  ],
+  "examples": [
+    {
+      "name": "log10 of the number of mRNA sequences that encode a protein (standard genetic code).",
+      "input": {
+        "protein": "MNDTEAI"
+      },
+      "output": {
+        "log10Codings": 2.5843,
+        "residues": 7
+      }
+    }
+  ]
+}

@@ -14,20 +14,34 @@ public partial class ParsersTools
     // ========================
 
     [McpServerTool(Name = "fasta_parse", Title = "FASTA — Parse", ReadOnly = true)]
-    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions. A title line without sequence lines is returned with an empty sequence (as Biopython).")]
+    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions. A title line without sequence lines is returned with an empty sequence (as Biopython). Default: DNA (A/C/G/T) only, upper-cased, ';' lines are comments.")]
     public static FastaParseResult FastaParse(
-        [Description("FASTA format content to parse")] string content)
+        [Description("FASTA format content to parse")] string content,
+        [Description("Alphabet the sequences are validated against: 'dna' (A/C/G/T, default), 'rna' (A/C/G/U), 'nucleotide' (IUPAC codes, U and '-'), 'protein', or 'any' (no check)")] string alphabet = "dna",
+        [Description("Keep sequence letters as written (soft-masking survives); default false: upper-cased")] bool preserveCase = false,
+        [Description("Also accept a ';' title line for the first record (legacy Pearson FASTA, fasta36); default false")] bool legacySemicolonTitle = false)
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var entries = FastaParser.Parse(content).ToList();
-        var results = entries.Select(e => new FastaEntryResult(
-            e.Id,
-            e.Description,
-            e.Sequence.Sequence,
-            e.Sequence.Length
-        )).ToList();
+        var options = new FastaReadOptions
+        {
+            Alphabet = alphabet?.ToLowerInvariant() switch
+            {
+                "dna" => SequenceAlphabet.StrictDna,
+                "rna" => SequenceAlphabet.Rna,
+                "nucleotide" => SequenceAlphabet.IupacNucleotide,
+                "protein" => SequenceAlphabet.Protein,
+                "any" => SequenceAlphabet.Any,
+                _ => throw new ArgumentException($"Invalid alphabet: {alphabet}. Use 'dna', 'rna', 'nucleotide', 'protein', or 'any'", nameof(alphabet))
+            },
+            PreserveCase = preserveCase,
+            LegacySemicolonTitle = legacySemicolonTitle
+        };
+
+        var results = FastaParser.Parse(content, options)
+            .Select(e => new FastaEntryResult(e.Id, e.Description, e.Sequence, e.Sequence.Length))
+            .ToList();
 
         return new FastaParseResult(results, results.Count);
     }
@@ -411,12 +425,14 @@ public partial class ParsersTools
     [Description("Parse BED format content into genomic region records (0-based, half-open). 'auto' takes the layout from the first data line's field count; 'bed3'..'bed6'/'bed12' read exactly that many BED fields and ignore further custom fields (e.g. 'bed6' for BED6+4 narrowPeak). Lines that break the BED spec (negative or non-integer coordinates, start > end, bad strand/thick/itemRgb/blocks) are skipped.")]
     public static BedParseResult BedParse(
         [Description("BED format content to parse")] string content,
-        [Description("BED format: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
+        [Description("BED format: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto",
+        [Description("Apply the bedToBigBed score rule: skip lines whose score is not an integer 0-1000 (default: clamp integers, read other text as no score)")] bool strictScore = false)
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var records = BedParser.Parse(content, ParseBedFormat(format)).ToList();
+        var scoreRule = strictScore ? BedParser.BedScoreRule.Strict : BedParser.BedScoreRule.Lenient;
+        var records = BedParser.Parse(content, ParseBedFormat(format), scoreRule).ToList();
         var results = records.Select(ToBedRecordResult).ToList();
 
         return new BedParseResult(results, results.Count);
@@ -489,13 +505,14 @@ public partial class ParsersTools
         [Description("BED format content to merge")] string content,
         [Description("bedtools -d: merge features whose gap is at most this many bases (0 = overlapping or book-ended; -1 = only features that overlap)")] int maxDistance = 0,
         [Description("bedtools -s: merge only features on the same strand ('+' or '-'); features without a strand are left out")] bool strandSpecific = false,
-        [Description("BED format of the content: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
+        [Description("BED format of the content: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto",
+        [Description("Treat zero-length features as bedtools does (one base on each side)")] bool widenZeroLength = false)
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
         var records = BedParser.Parse(content, ParseBedFormat(format)).ToList();
-        var results = BedParser.MergeOverlapping(records, maxDistance, strandSpecific).Select(ToBedRecordResult).ToList();
+        var results = BedParser.MergeOverlapping(records, maxDistance, strandSpecific, widenZeroLength).Select(ToBedRecordResult).ToList();
 
         return new BedMergeResult(results, results.Count, records.Count);
     }
@@ -506,7 +523,8 @@ public partial class ParsersTools
         [Description("First BED format content (features to intersect)")] string contentA,
         [Description("Second BED format content (reference features)")] string contentB,
         [Description("bedtools -s: report overlaps only between features on the same strand ('+' or '-')")] bool sameStrand = false,
-        [Description("BED format of both contents: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
+        [Description("BED format of both contents: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto",
+        [Description("Treat zero-length features as bedtools does (one base on each side)")] bool widenZeroLength = false)
     {
         if (string.IsNullOrEmpty(contentA))
             throw new ArgumentException("Content A cannot be null or empty", nameof(contentA));
@@ -516,7 +534,7 @@ public partial class ParsersTools
         var bedFormat = ParseBedFormat(format);
         var recordsA = BedParser.Parse(contentA, bedFormat).ToList();
         var recordsB = BedParser.Parse(contentB, bedFormat).ToList();
-        var results = BedParser.Intersect(recordsA, recordsB, sameStrand).Select(ToBedRecordResult).ToList();
+        var results = BedParser.Intersect(recordsA, recordsB, sameStrand, widenZeroLength).Select(ToBedRecordResult).ToList();
 
         return new BedIntersectResult(results, results.Count, recordsA.Count, recordsB.Count);
     }
@@ -551,6 +569,17 @@ public partial class ParsersTools
     // VCF Tools
     // ========================
 
+    private static VcfRecordResult ToVcfRecordResult(VcfParser.VcfRecord r) => new(
+        r.Chrom,
+        r.Pos,
+        r.Id,
+        r.Ref,
+        r.Alt.ToList(),
+        r.Qual,
+        r.Filter.ToList(),
+        r.Info.ToDictionary(kv => kv.Key, kv => kv.Value),
+        VcfParser.ClassifyVariant(r).ToString());
+
     [McpServerTool(Name = "vcf_parse", Title = "VCF — Parse", ReadOnly = true)]
     [Description("Parse VCF (Variant Call Format) content into variant records. Returns chromosome, position, reference/alternate alleles, quality, and filter status.")]
     public static VcfParseResult VcfParse(
@@ -561,16 +590,7 @@ public partial class ParsersTools
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
         var records = VcfParser.Parse(content).ToList();
-        var results = records.Select(r => new VcfRecordResult(
-            r.Chrom,
-            r.Pos,
-            r.Id,
-            r.Ref,
-            r.Alt.ToList(),
-            r.Qual,
-            r.Filter.ToList(),
-            r.Info.ToDictionary(kv => kv.Key, kv => kv.Value),
-            VcfParser.ClassifyVariant(r).ToString())
+        var results = records.Select(r => ToVcfRecordResult(r) with
         {
             InfoValues = decodeValues
                 ? r.Info.Keys.ToDictionary(k => k, k => VcfParser.GetInfoValues(r, k)!.ToList())
@@ -581,7 +601,7 @@ public partial class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_validate", Title = "VCF — Validate", ReadOnly = true)]
-    [Description("Check VCF data lines against VCF 4.3 (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line; header lines are not checked.")]
+    [Description("Check VCF content against VCF 4.3: header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line.")]
     public static VcfValidateResult VcfValidate(
         [Description("VCF format content to validate")] string content)
     {
@@ -685,17 +705,7 @@ public partial class ParsersTools
         }
 
         var filteredList = filtered.ToList();
-        var results = filteredList.Select(r => new VcfRecordResult(
-            r.Chrom,
-            r.Pos,
-            r.Id,
-            r.Ref,
-            r.Alt.ToList(),
-            r.Qual,
-            r.Filter.ToList(),
-            r.Info.ToDictionary(kv => kv.Key, kv => kv.Value),
-            VcfParser.ClassifyVariant(r).ToString()
-        )).ToList();
+        var results = filteredList.Select(ToVcfRecordResult).ToList();
 
         return new VcfFilterResult(
             results,
@@ -896,7 +906,9 @@ public partial class ParsersTools
             Target = target is { } t
                 ? new GffTargetResult(t.TargetId, t.Start, t.End, t.Strand?.ToString())
                 : null,
-            Gap = GffParser.GetGap(r)?.Select(o => new GffGapOperationResult(o.Code.ToString(), o.Length)).ToList()
+            Gap = GffParser.GetGap(r)?.Select(o => new GffGapOperationResult(o.Code.ToString(), o.Length)).ToList(),
+            GapBlocks = GffParser.GetGapBlocks(r)?.Select(b => new GffGapBlockResult(
+                b.Code.ToString(), b.Length, b.ReferenceStart, b.ReferenceEnd, b.TargetStart, b.TargetEnd)).ToList()
         };
     }
 
@@ -927,16 +939,21 @@ public partial class ParsersTools
             document.Records.Select(ToGffRecordResult).ToList(),
             document.Comments.Select(c => new GffCommentResult(c.RecordIndex, c.Text)).ToList(),
             document.Sequences.Select(f => new GffSequenceResult(f.Id, f.Description, f.Sequence, f.Sequence.Length)).ToList(),
-            document.Records.Count);
+            document.Records.Count)
+        {
+            DirectivePositions = document.DirectivePositions
+                .Select(d => new GffDirectiveResult(d.RecordIndex, d.CommentIndex, d.Text)).ToList()
+        };
     }
 
     [McpServerTool(Name = "gff_convert", Title = "GFF — Convert / Rewrite", ReadOnly = true)]
-    [Description("Rewrite GFF/GTF content as GFF3, GTF or GFF2 text. GTF gene_id/transcript_id are derived from the GFF3 ID/Parent hierarchy as gffread -T does; GFF3 output keeps directives, comments, ### and ##FASTA.")]
+    [Description("Rewrite GFF/GTF content as GFF3, GTF or GFF2 text. GTF gene_id/transcript_id are derived from the GFF3 ID/Parent hierarchy as gffread -T does. GFF3 output keeps comments, ## directives (at their positions) and ##FASTA; GTF and GFF2 output holds the records only, unless keepDocumentLines is set.")]
     public static GffConvertResult GffConvert(
         [Description("GFF/GTF content to convert")] string content,
         [Description("Output format: 'gff3', 'gtf', or 'gff2'")] string outputFormat,
         [Description("Input format: 'gff3', 'gtf', 'gff2', or 'auto' (default)")] string format = "auto",
-        [Description("Alphabet of the ##FASTA sequences: 'nucleotide' (IUPAC, default), 'protein', or 'any'")] string sequenceAlphabet = "nucleotide")
+        [Description("Alphabet of the ##FASTA sequences: 'nucleotide' (IUPAC, default), 'protein', or 'any'")] string sequenceAlphabet = "nucleotide",
+        [Description("GTF/GFF2 output: also keep comment and ## lines (and, for GFF2, the sequences as ##DNA/##Protein blocks). Default false, as gffread.")] bool keepDocumentLines = false)
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
@@ -952,9 +969,20 @@ public partial class ParsersTools
         var document = GffParser.ParseDocument(content, ParseGffFormat(format), ParseSequenceAlphabet(sequenceAlphabet));
         using var writer = new StringWriter { NewLine = "\n" };
         if (output == GffParser.GffFormat.GFF3)
+        {
             GffParser.WriteDocument(writer, document);
+        }
+        else if (keepDocumentLines)
+        {
+            // GTF has no sequence section, so the ##FASTA sequences are left out of GTF output.
+            GffParser.WriteDocument(writer, output == GffParser.GffFormat.GTF
+                ? document with { Sequences = Array.Empty<FastaRecord>() }
+                : document, output);
+        }
         else
+        {
             GffParser.WriteToStream(writer, document.Records, output);
+        }
 
         // FASTA lines come from the FASTA writer, which uses the platform newline.
         string text = writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
@@ -966,7 +994,7 @@ public partial class ParsersTools
     }
 
     [McpServerTool(Name = "gff_parse", Title = "GFF — Parse", ReadOnly = true)]
-    [Description("Parse GFF3/GTF format content into feature records. Supports GFF3, GTF, and GFF2 formats for gene annotations. Target and Gap attributes are also returned parsed.")]
+    [Description("Parse GFF3/GTF format content into feature records. Supports GFF3, GTF, and GFF2 formats for gene annotations. Target and Gap attributes are also returned parsed, and Gap also as reference/target coordinate blocks (gapBlocks).")]
     public static GffParseResult GffParse(
         [Description("GFF/GTF format content to parse")] string content,
         [Description("Format: 'gff3', 'gtf', 'gff2', or 'auto' (default)")] string format = "auto")

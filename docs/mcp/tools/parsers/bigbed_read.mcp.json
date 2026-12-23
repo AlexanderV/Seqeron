@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bigbed_read",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BigBedReader.Query",
+  "docRef": "Seqeron.Genomics.IO/BigBedReader.cs#L30",
+  "description": "Read a bigBed file: header, chromosomes, autoSql and items (0-based, half-open), either all or those overlapping a region, as bigBedToBed -chrom -start -end.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "Path of the bigBed file",
+        "type": "string"
+      },
+      "chrom": {
+        "description": "Chromosome to query; omit to read all items",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "start": {
+        "description": "Region start, 0-based (needs chrom; default 0)",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "end": {
+        "description": "Region end, exclusive (needs chrom; default: end of the chromosome)",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "maxRecords": {
+        "description": "Maximum number of items returned (default 1000)",
+        "type": "integer",
+        "default": 1000
+      },
+      "names": {"type": ["string", "null"], "description": "Comma-separated names: return the items whose indexed field nameField equals one of them (instead of a region)", "default": null},
+      "nameField": {"type": "string", "description": "Indexed field that names refers to", "default": "name"},
+      "summaryBins": {"type": ["integer", "null"], "description": "Summarise the region (needs chrom) in this many bins (1-100000), as bigBedSummary", "default": null},
+      "summaryType": {"type": "string", "description": "'coverage', 'mean', 'min', 'max' or 'std'", "default": "coverage"},
+      "validate": {"type": "boolean", "description": "Check the returned items against the column definition, as bedToBigBed -as", "default": false}
+    },
+    "required": [
+      "filePath"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "integer",
+        "description": "bbi version"
+      },
+      "fieldCount": {
+        "type": "integer",
+        "description": "Columns per item"
+      },
+      "definedFieldCount": {
+        "type": "integer",
+        "description": "Standard BED columns"
+      },
+      "itemCount": {
+        "type": "integer",
+        "description": "Items in the file"
+      },
+      "autoSql": {
+        "type": "string",
+        "description": "autoSql definition, omitted when absent"
+      },
+      "chromosomes": {
+        "type": "array",
+        "description": "name, size"
+      },
+      "items": {
+        "type": "array",
+        "description": "chrom, start, end, rest[]"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Items returned"
+      },
+      "truncated": {
+        "type": "boolean",
+        "description": "True when more items follow maxRecords"
+      },
+      "fieldNames": {
+        "type": ["array", "null"],
+        "description": "Column names from the autoSql (or the BED defaults)"
+      },
+      "indexedFields": {
+        "type": ["array", "null"],
+        "description": "Fields with a name index"
+      },
+      "totalSummary": {
+        "type": ["object", "null"],
+        "description": "validCount, min, max, sum, sumSquares of the coverage depth"
+      },
+      "zoomReductionLevels": {
+        "type": ["array", "null"],
+        "description": "Bases per zoom record, one per level"
+      },
+      "summary": {
+        "type": ["array", "null"],
+        "description": "One value per bin (null = no data); only with summaryBins"
+      },
+      "validationErrors": {
+        "type": ["array", "null"],
+        "description": "Column-definition problems; only with validate"
+      }
+    },
+    "required": [
+      "version",
+      "fieldCount",
+      "definedFieldCount",
+      "itemCount",
+      "chromosomes",
+      "items",
+      "count",
+      "truncated"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "File not found"
+    },
+    {
+      "code": 1002,
+      "message": "A region needs chrom"
+    },
+    {
+      "code": 1003,
+      "message": "end must not be before start"
+    },
+    {
+      "code": 1004,
+      "message": "maxRecords must be at least 1"
+    },
+    {
+      "code": 1005,
+      "message": "Not a bigBed file (wrong magic number)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "/data/items.bb",
+        "chrom": "chr1",
+        "start": 450,
+        "end": 901
+      },
+      "output": {
+        "version": 4,
+        "fieldCount": 14,
+        "definedFieldCount": 12,
+        "itemCount": 6,
+        "autoSql": "table wp6Test\n\"BED12 plus two custom columns\"\n    (\n    string chrom;       \"Chromosome\"\n    uint chromStart;    \"Start\"\n    uint chromEnd;      \"End\"\n    string name;        \"Name\"\n    uint score;         \"Score\"\n    char[1] strand;     \"Strand\"\n    uint thickStart;    \"Thick start\"\n    uint thickEnd;      \"Thick end\"\n    uint reserved;      \"Colour\"\n    int blockCount;     \"Block count\"\n    int[blockCount] blockSizes;  \"Block sizes\"\n    int[blockCount] chromStarts; \"Block starts\"\n    string note;        \"Note\"\n    double value;       \"Value\"\n    )\n",
+        "chromosomes": [
+          {
+            "name": "chr1",
+            "size": 100000
+          },
+          {
+            "name": "chr10",
+            "size": 5000
+          },
+          {
+            "name": "chr2",
+            "size": 4000000000
+          }
+        ],
+        "items": [
+          {
+            "chrom": "chr1",
+            "start": 10,
+            "end": 500,
+            "rest": [
+              "g1",
+              "960",
+              "+",
+              "20",
+              "480",
+              "255,0,0",
+              "2",
+              "100,200,",
+              "0,290,",
+              "extra A",
+              "1.5"
+            ]
+          },
+          {
+            "chrom": "chr1",
+            "start": 450,
+            "end": 900,
+            "rest": [
+              "g2",
+              "5",
+              "-",
+              "450",
+              "900",
+              "0",
+              "1",
+              "450,",
+              "0,",
+              "x,y",
+              "-3"
+            ]
+          },
+          {
+            "chrom": "chr1",
+            "start": 900,
+            "end": 950,
+            "rest": [
+              "g3",
+              "7",
+              "+",
+              "900",
+              "900",
+              "0",
+              "1",
+              "50,",
+              "0,",
+              "z",
+              "4"
+            ]
+          }
+        ],
+        "count": 3,
+        "truncated": false
+      }
+    }
+  ]
+}

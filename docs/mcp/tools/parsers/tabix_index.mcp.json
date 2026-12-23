@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "tabix_index",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TabixIndexWriter.Build",
+  "docRef": "Seqeron.Genomics.IO/TabixIndexWriter.cs#L27",
+  "description": "Build the tabix (.tbi) or CSI (.csi) index of a coordinate-sorted BGZF file, as tabix (or, for BCF, bcftools index) does. Creates or overwrites the index file.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "Path of the BGZF-compressed file",
+        "type": "string"
+      },
+      "preset": {
+        "description": "'vcf' (default), 'bed', 'gff', 'sam', 'bcf' or 'generic'",
+        "type": "string"
+      },
+      "csi": {
+        "description": "Write a CSI index instead of TBI",
+        "type": "boolean"
+      },
+      "minShift": {
+        "description": "CSI minimal interval size in bits (default 14)",
+        "type": "integer"
+      },
+      "indexPath": {
+        "description": "Index path; default: filePath + .tbi or .csi",
+        "type": "string"
+      },
+      "sequenceColumn": {
+        "description": "generic: 1-based sequence name column",
+        "type": "integer"
+      },
+      "beginColumn": {
+        "description": "generic: 1-based start column",
+        "type": "integer"
+      },
+      "endColumn": {
+        "description": "generic: 1-based end column; 0 = none",
+        "type": "integer"
+      },
+      "zeroBased": {
+        "description": "generic: coordinates are 0-based half-open",
+        "type": "boolean"
+      },
+      "commentChar": {
+        "description": "generic: header lines start with this character",
+        "type": "string"
+      },
+      "skipLines": {
+        "description": "generic: leading lines to skip",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "filePath"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "indexPath": {
+        "type": "string",
+        "description": "Index written"
+      },
+      "format": {
+        "type": "string",
+        "description": "'tbi' or 'csi'"
+      }
+    },
+    "required": [
+      "indexPath",
+      "format"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "File not found"
+    },
+    {
+      "code": 1002,
+      "message": "Invalid preset"
+    },
+    {
+      "code": 1003,
+      "message": "The file is not BGZF-compressed, not sorted, or a position does not fit the index"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "genes.bed.gz",
+        "preset": "bed"
+      },
+      "output": {
+        "indexPath": "genes.bed.gz.tbi",
+        "format": "tbi"
+      }
+    }
+  ]
+}
