@@ -302,7 +302,9 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
 
     /// <summary>
     /// [M9] Tumor purity must always be in [0, 1].
-    /// Evidence: Yoshihara et al. (2013) — purity is clamped cosine value.
+    /// Evidence: Yoshihara et al. (2013) — purity is the cosine value, which is never above 1; ESTIMATE/tidyestimate set a negative cosine to NA
+    /// (here NaN, see the EstimateInfiltration purity tests of ImmuneAnalyzer_EstimateReference_Tests). These profiles have N ≈ 10 genes, so the score
+    /// is tiny and the cosine positive.
     /// Invariant: INV-3.
     /// </summary>
     [Test]
@@ -332,7 +334,7 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
 
             // Verify purity formula: purity = cos(a + b × estimateScore)
             double expectedPurity = Math.Cos(EstimateCoefficientA + EstimateCoefficientB * result.EstimateScore);
-            expectedPurity = Math.Clamp(expectedPurity, 0.0, 1.0);
+            expectedPurity = expectedPurity < 0.0 ? double.NaN : expectedPurity; // reference: ifelse(purity < 0, NA, purity); no clamp
             Assert.That(result.TumorPurity, Is.EqualTo(expectedPurity).Within(ExactTolerance),
                 "Tumor purity must equal cos(a + b × ESTIMATE score) per Yoshihara et al. (2013)");
         });
@@ -838,7 +840,7 @@ public class ImmuneAnalyzer_ImmuneInfiltration_Tests
 
             // INV-3 strengthened: verify formula purity = cos(a + b × estimateScore)
             double expectedPurity = Math.Cos(EstimateCoefficientA + EstimateCoefficientB * result.EstimateScore);
-            expectedPurity = Math.Clamp(expectedPurity, 0.0, 1.0);
+            expectedPurity = expectedPurity < 0.0 ? double.NaN : expectedPurity; // reference: ifelse(purity < 0, NA, purity); no clamp
             Assert.That(result.TumorPurity, Is.EqualTo(expectedPurity).Within(ExactTolerance),
                 "[INV-3] Tumor purity must equal cos(a + b × ESTIMATE score)");
 

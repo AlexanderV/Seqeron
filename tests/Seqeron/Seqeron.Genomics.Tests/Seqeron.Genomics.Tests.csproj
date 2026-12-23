@@ -495,6 +495,10 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_coverage_stages_oracle.tsv.gz" />
     <!-- ONCO-FUSION-001 (B23 WP12): executed Arriba v2.5.1 filter_genomic_support.cpp (parser, genomic_support, confidence) and filter_mismappers.cpp; see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_genomic_support_mismappers_oracle.tsv.gz" />
+    <!-- ONCO-IMMUNE-001 (B26 A1-5): the 60 harsh near-collinear and 280 random NNLS systems with the scipy.optimize.nnls 1.18.1 solution and
+         residual (17 significant digits); tools/review/oracles/B26/nnls_testdata.py (deterministic, sha256 in the Evidence file). -->
+    <EmbeddedResource Include="TestData\Oncology\nnls_scipy_harsh_systems.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\nnls_scipy_random_systems.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP15): executed Arriba v2.5.1, all stages of main() chained on one state (run15.sh, harness15.cpp, select15.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_chain_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP17): executed Arriba v2.5.1 from GTF file and chimeric alignments to events (run17.sh, harness17.cpp, select17.py); see the file header. -->
