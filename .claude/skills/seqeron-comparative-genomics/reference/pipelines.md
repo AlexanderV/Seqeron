@@ -15,7 +15,7 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `reversal_distance`: two **equal-length** integer permutations; result = the exact reversal distance (`signed` for stranded gene ids).
 - `find_conserved_clusters`: `minClusterSize` = 3 (≥ 2) · `maxGap` = 0 (common intervals; > 0 → gene teams).
   Needs ≥ 2 genomes.
-- `generate_dot_plot`: `wordSize` = 10 (≥ 1) · `stepSize` = 1 (≥ 1).
+- `generate_dot_plot`: `wordSize` = 10 (≥ 1) · `stepSize` = 1 (≥ 1) · `windowSize` = none (set, e.g. 10, for the scored mode) · `threshold` = 23.
 - `compare_genomes`: `minOrthologIdentity` = 0.3 · `minSyntenicBlockSize` = 5.
 - A `Gene` = `{ id, genomeId, start, end, strand, sequence? }`; `start`/`end` **0-based**.
   `sequence` is **required** for `find_orthologs` / `find_reciprocal_best_hits` / `compare_genomes`.

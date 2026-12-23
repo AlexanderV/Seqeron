@@ -5,15 +5,17 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.GenerateDotPlot",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1262",
-  "description": "Coordinates of matching k-mers (words) between two sequences for dot-plot visualization: each shared wordSize-mer at offsets i (seq1) and j (seq2) is a point (i, j).",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#GenerateDotPlot",
+  "description": "Dot plot of two sequences. Default (EMBOSS dottup): each word of length wordSize shared at offsets i (seq1) and j (seq2), ignoring case, is a point (i, j); words with N (nucleotide) or X (protein) are skipped. With windowSize (EMBOSS dotmatcher): diagonal segments whose sliding-window substitution score (EDNAFULL / EBLOSUM62) reaches threshold; points is then empty.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequence1": { "type": "string", "description": "Sequence 1", "minLength": 1 },
       "sequence2": { "type": "string", "description": "Sequence 2", "minLength": 1 },
       "wordSize": { "type": "integer", "description": "Word size (default 10)", "minimum": 1, "default": 10 },
-      "stepSize": { "type": "integer", "description": "Step size (default 1)", "minimum": 1, "default": 1 }
+      "stepSize": { "type": "integer", "description": "Step size (default 1)", "minimum": 1, "default": 1 },
+      "windowSize": { "type": ["integer", "null"], "description": "Window length of the windowed-score mode (dotmatcher default 10); omit for the word-match plot", "minimum": 1, "default": null },
+      "threshold": { "type": "integer", "description": "Minimum window score in the windowed-score mode (default 23)", "default": 23 }
     },
     "required": ["sequence1", "sequence2"]
   },
@@ -26,6 +28,14 @@
           "type": "object",
           "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } },
           "required": ["x", "y"]
+        }
+      },
+      "segments": {
+        "type": ["array", "null"],
+        "items": {
+          "type": "object",
+          "properties": { "x": { "type": "integer" }, "y": { "type": "integer" }, "length": { "type": "integer" } },
+          "required": ["x", "y", "length"]
         }
       }
     },

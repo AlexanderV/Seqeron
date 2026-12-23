@@ -5,7 +5,7 @@
 **Algorithm:** Dot Plot Generation (word-match / k-tuple dot matrix)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -46,7 +46,8 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `GenerateDotPlot(string, string, int wordSize=10, int stepSize=1)` | ComparativeGenomics | **Canonical** | Word-match dot plot; returns (x,y) match coordinates |
+| `GenerateDotPlot(string, string, int wordSize=10, int stepSize=1)` | ComparativeGenomics | **Canonical** | Word-match dot plot (dottup); returns (x,y) match coordinates |
+| `GenerateWindowedDotPlot(string, string, int windowSize=10, int threshold=23, Func<char,char,int>?)` | ComparativeGenomics | **Canonical** | Windowed-score dot plot (dotmatcher); returns diagonal segments |
 
 ---
 
@@ -55,7 +56,7 @@
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
 | INV-1 | A pair (x,y) is returned iff `sequence1[x..x+w]` equals `sequence2[y..y+w]` (case-insensitive), w=wordSize | Yes | Sources 2, 5 |
-| INV-2 | Self-comparison contains every (i,i) for 0≤i≤n−w (full main diagonal) | Yes | Source 4 |
+| INV-2 | Self-comparison contains every (i,i) whose word holds no unknown residue (N nucleotide / X protein) | Yes | Source 4 |
 | INV-3 | No dots when either sequence length < wordSize, is null, or is empty | Yes | Sources 2, 3 |
 | INV-4 | Number of returned pairs ≤ (#word-starts sampled) × (sequence2 length); each x is a multiple of stepSize | Yes | O(n×m) word-match model (Source 2) |
 | INV-5 | wordSize ≤ 0 or stepSize ≤ 0 throws ArgumentOutOfRangeException | Yes | Sibling validation convention; undefined window for dottup |
@@ -89,6 +90,19 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | C1 | INV-4 property | random-free constructed pair | all x multiples of stepSize; count ≤ bound | property check of O(n×m) bound |
+
+### 4.4 Added 2026-12-23 (expected values from EMBOSS 6.6.0 binary / data files)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| M9 | DNA with an N run, self, w=4 (also lower case) | dottup lines: no dot from a word holding N |
+| M10 | protein with X run and N residues, self, w=4 | only (i,i), i=0..6 |
+| W1 | windowed DNA, w=6 t=21 | (1,9,6), (0,4,16) |
+| W2 | windowed protein, w=4 t=12 | (3,10,5), (0,3,4), (4,1,4), (8,5,8) |
+| W3 | windowed defaults DNA / protein | (0,2,29) / (0,0,27), identical to dotmatcher |
+| W4 | off-main diagonal of length = window | (0,8,4) |
+| W5 | identity score, t=w | covers exactly the word-match dots |
+| W6 | windowSize 0; null/empty/short | throws / empty |
 
 ---
 

@@ -190,4 +190,100 @@ public class ComparativeGenomics_GenerateDotPlot_Tests
     }
 
     #endregion
+
+    #region Unknown residues (EMBOSS dottup)
+
+    // Reference: EMBOSS 6.6.0 `dottup -wordsize 4 -graph data`, sequence against itself, draws the lines
+    // (1,1)-(8,8), (21,21)-(31,31), (1,5)-(4,8), (5,1)-(8,4) (1-based): words holding N are not indexed.
+    [Test]
+    public void GenerateDotPlot_NucleotideWordsWithN_ProduceNoDots()
+    {
+        const string s = "ACGTACGTNNNNNNNNNNNNACGGTTAACCA";
+
+        var expected = Enumerable.Range(0, 5).Select(i => (i, i))
+            .Concat(Enumerable.Range(20, 8).Select(i => (i, i)))
+            .Concat(new[] { (0, 4), (4, 0) });
+
+        Assert.That(Dots(s, s, wordSize: 4), Is.EquivalentTo(expected));
+        Assert.That(Dots(s.ToLowerInvariant(), s, wordSize: 4), Is.EquivalentTo(expected));
+    }
+
+    // Reference: dottup -sprotein on this sequence draws one line (1,1)-(10,10): X words are skipped, N (Asn) is not.
+    [Test]
+    public void GenerateDotPlot_ProteinWordsWithX_ProduceNoDots_AsparagineMatches()
+    {
+        const string s = "MKTNNNNAYIXXXXQR";
+
+        Assert.That(Dots(s, s, wordSize: 4), Is.EquivalentTo(Enumerable.Range(0, 7).Select(i => (i, i))));
+    }
+
+    #endregion
+
+    #region GenerateWindowedDotPlot (EMBOSS dotmatcher)
+
+    private static (int, int, int)[] Segments(string s1, string s2, int window, int threshold)
+        => ComparativeGenomics.GenerateWindowedDotPlot(s1, s2, window, threshold)
+            .Select(s => (s.X, s.Y, s.Length)).ToArray();
+
+    // Expected values: the window definition evaluated with the EMBOSS 6.6.0 EDNAFULL / EBLOSUM62 data files.
+    // `dotmatcher -graph data` gives the same lines except that a run starting inside a diagonal is drawn one
+    // residue earlier: (0,8,7) for (1,9,6); (2,9,6), (3,0,5), (7,4,9) for (3,10,5), (4,1,4), (8,5,8).
+    [Test]
+    public void GenerateWindowedDotPlot_Nucleotide_MatchesEdnaFullWindows()
+    {
+        Assert.That(Segments("GGATCGTACGTTAGCAAGT", "TTACGGATCGAACGTTAGCTT", 6, 21),
+            Is.EqualTo(new[] { (1, 9, 6), (0, 4, 16) }));
+    }
+
+    [Test]
+    public void GenerateWindowedDotPlot_Protein_MatchesBlosum62Windows()
+    {
+        Assert.That(Segments("HEAGAWGHEEMKVLAW", "PAWHEAEMKILSWGG", 4, 12),
+            Is.EqualTo(new[] { (3, 10, 5), (0, 3, 4), (4, 1, 4), (8, 5, 8) }));
+    }
+
+    // Defaults of dotmatcher (windowsize 10, threshold 23); here dotmatcher draws exactly these lines.
+    [Test]
+    public void GenerateWindowedDotPlot_Defaults_MatchDotmatcher()
+    {
+        var dna = ComparativeGenomics.GenerateWindowedDotPlot(
+            "ACGGATCGTACGTTAGCAAGTCCGGATAC", "TTACGGATCGAACGTTAGCAAGACCGGTTAC").ToArray();
+        var protein = ComparativeGenomics.GenerateWindowedDotPlot(
+            "MSTNPKPQRKTKRNTNRRPQDVKFPGG", "MSTLPKPQRKTKRSTIRRPQNIKFPSS").ToArray();
+
+        Assert.That(dna, Is.EqualTo(new[] { new ComparativeGenomics.DotPlotSegment(0, 2, 29) }));
+        Assert.That(protein, Is.EqualTo(new[] { new ComparativeGenomics.DotPlotSegment(0, 0, 27) }));
+    }
+
+    // A diagonal whose length equals the window is examined (EMBOSS 6.6.0 dotmatcher skips it).
+    [Test]
+    public void GenerateWindowedDotPlot_CornerDiagonalOfWindowLength_IsExamined()
+    {
+        Assert.That(Segments("ACGTAAAAAAAA", "CCCCCCCCACGT", 4, 20), Is.EqualTo(new[] { (0, 8, 4) }));
+    }
+
+    // With match 1 / mismatch 0 and threshold = window, the covered residue pairs are those of the word plot.
+    [Test]
+    public void GenerateWindowedDotPlot_IdentityScore_CoversTheExactWordMatches()
+    {
+        const string a = "ACGTACGTTGACCAACGT", b = "TTACGTACGAACGTGACC";
+        var fromSegments = ComparativeGenomics
+            .GenerateWindowedDotPlot(a, b, 4, 4, (p, q) => p == q ? 1 : 0)
+            .SelectMany(s => Enumerable.Range(0, s.Length - 3).Select(k => (s.X + k, s.Y + k)))
+            .ToHashSet();
+
+        Assert.That(fromSegments, Is.EquivalentTo(Dots(a, b, wordSize: 4)));
+    }
+
+    [Test]
+    public void GenerateWindowedDotPlot_InvalidOrShortInput()
+    {
+        Assert.That(() => ComparativeGenomics.GenerateWindowedDotPlot("ACGT", "ACGT", windowSize: 0),
+            NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+        Assert.That(Segments(null!, "ACGT", 2, 1), Is.Empty);
+        Assert.That(Segments("ACGT", "", 2, 1), Is.Empty);
+        Assert.That(Segments("ACGT", "ACGTACGT", 5, 0), Is.Empty);
+    }
+
+    #endregion
 }

@@ -32,4 +32,15 @@ public class GenerateDotPlotTests
         var none = AnalysisTools.GenerateDotPlot("ATGC", "TTTT", 4, 1).Points;
         Assert.That(none, Is.Empty);
     }
+
+    [Test]
+    public void GenerateDotPlot_WindowSize_ReturnsDotmatcherSegments()
+    {
+        // Four identical bases score 4 x 5 = 20 under EDNAFULL; the only shared stretch is 8 bases at (0, 6).
+        var result = AnalysisTools.GenerateDotPlot("ACGTTGCA", "TTTTTTACGTTGCA", windowSize: 4, threshold: 20);
+
+        Assert.That(result.Points, Is.Empty);
+        Assert.That(result.Segments!.Select(s => (s.X, s.Y, s.Length)), Is.EqualTo(new[] { (0, 6, 8) }));
+        Assert.That(AnalysisTools.GenerateDotPlot("ATGC", "ATGC", 4, 1).Segments, Is.Null);
+    }
 }

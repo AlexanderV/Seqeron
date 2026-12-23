@@ -1035,8 +1035,11 @@ public record AniResult(double Ani);
 /// <summary>A dot-plot match coordinate.</summary>
 public record DotPlotPoint(int X, int Y);
 
-/// <summary>Result of <c>generate_dot_plot</c>.</summary>
-public record GenerateDotPlotResult(DotPlotPoint[] Points);
+/// <summary>A diagonal segment of a windowed-score dot plot (0-based start pair and length).</summary>
+public record DotPlotSegmentItem(int X, int Y, int Length);
+
+/// <summary>Result of <c>generate_dot_plot</c>; <c>Segments</c> is set only in the windowed-score mode.</summary>
+public record GenerateDotPlotResult(DotPlotPoint[] Points, DotPlotSegmentItem[]? Segments = null);
 
 // ================================
 // DisorderPredictor Results
