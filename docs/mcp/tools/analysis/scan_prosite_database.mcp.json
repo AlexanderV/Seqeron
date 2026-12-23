@@ -1,0 +1,335 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "scan_prosite_database",
+  "serverName": "Analysis",
+  "version": "1.1.0",
+  "stability": "stable",
+  "methodId": "ProteinMotifFinder.FindPrositeEntryMatches",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L178",
+  "description": "Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0). skipFrequent=true leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Positions are 0-based inclusive.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "proteinSequence": {
+        "type": "string",
+        "description": "Protein sequence",
+        "minLength": 1
+      },
+      "databasePath": {
+        "type": "string",
+        "description": "Path of the PROSITE data file (prosite.dat format); must exist",
+        "minLength": 1
+      },
+      "skipFrequent": {
+        "type": "boolean",
+        "description": "ps_scan -s: leave out entries flagged SKIP-FLAG=TRUE, also when named in accessions (default false).",
+        "default": false
+      },
+      "accessions": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "ps_scan -p: scan only these PROSITE accessions, patterns or profiles. Default: all entries."
+      },
+      "nonGreedy": {
+        "type": "boolean",
+        "description": "ps_scan -g: ranges (n,m) take as few residues as possible (default false).",
+        "default": false
+      },
+      "noOverlaps": {
+        "type": "boolean",
+        "description": "ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).",
+        "default": false
+      },
+      "allowIncludes": {
+        "type": "boolean",
+        "description": "ps_scan -i: also report hits that lie entirely inside the previous hit (default false).",
+        "default": false
+      },
+      "maxUnknownResidues": {
+        "type": "integer",
+        "description": "ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit. Default: option not given (a hit that runs over such an X is dropped; with 0 the shorter hit without X is found)."
+      },
+      "scanProfiles": {
+        "type": "boolean",
+        "description": "Scan the profile entries too (default true; false = ps_scan -r).",
+        "default": true
+      },
+      "profileLevel": {
+        "type": "integer",
+        "description": "ps_scan -l: lowest cut-off level of the profile hits. 0 = the hits PROSITE counts (default), -1 = also weak ones.",
+        "default": 0
+      },
+      "postProcessProfiles": {
+        "type": "boolean",
+        "description": "Adjust the levels of profile hits by the repeat and competition rules of PROSITE (default true; false = ps_scan --nopp).",
+        "default": true
+      }
+    },
+    "required": [
+      "proteinSequence",
+      "databasePath"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "entriesRead": {
+        "type": "integer",
+        "description": "Entries in the file"
+      },
+      "patternsScanned": {
+        "type": "integer",
+        "description": "Pattern entries scanned"
+      },
+      "frequentPatternsSkipped": {
+        "type": "integer",
+        "description": "Pattern entries left out by skipFrequent"
+      },
+      "profilesNotScanned": {
+        "type": "integer",
+        "description": "Profile entries left out by scanProfiles=false or skipFrequent"
+      },
+      "hits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "accession": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "documentation": {
+              "type": "string"
+            },
+            "skipFlag": {
+              "type": "boolean"
+            },
+            "score": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "sequence",
+            "accession",
+            "id",
+            "description",
+            "documentation",
+            "skipFlag",
+            "score",
+            "eValue"
+          ]
+        }
+      },
+      "profilesScanned": {
+        "type": "integer",
+        "description": "Profile entries scanned"
+      },
+      "profileHits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "accession": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "documentation": {
+              "type": "string"
+            },
+            "skipFlag": {
+              "type": "boolean"
+            },
+            "rawScore": {
+              "type": "integer"
+            },
+            "normalizedScore": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "level": {
+              "type": "integer"
+            },
+            "levelTag": {
+              "type": "string"
+            },
+            "profileStart": {
+              "type": "integer"
+            },
+            "profileEnd": {
+              "type": "integer"
+            },
+            "alignment": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "sequence",
+            "accession",
+            "id",
+            "description",
+            "documentation",
+            "skipFlag",
+            "rawScore",
+            "normalizedScore",
+            "level",
+            "levelTag",
+            "profileStart",
+            "profileEnd",
+            "alignment"
+          ]
+        }
+      }
+    },
+    "required": [
+      "entriesRead",
+      "patternsScanned",
+      "frequentPatternsSkipped",
+      "profilesNotScanned",
+      "hits",
+      "profilesScanned",
+      "profileHits"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "databasePath cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "PROSITE data file not found"
+    },
+    {
+      "code": 1004,
+      "message": "No PROSITE entries in the file"
+    },
+    {
+      "code": 1005,
+      "message": "PROSITE entries not found, or profiles requested with scanProfiles=false"
+    },
+    {
+      "code": 1006,
+      "message": "Malformed entry, truncated file, or invalid pattern or profile syntax"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Specific patterns only",
+      "input": {
+        "proteinSequence": "YKCPECGKSFSQSSNLQKHQRTHTGEKP",
+        "databasePath": "/data/prosite.dat",
+        "skipFrequent": true
+      },
+      "output": {
+        "hits": [
+          {
+            "start": 2,
+            "end": 22,
+            "sequence": "CPECGKSFSQSSNLQKHQRTH",
+            "accession": "PS00028",
+            "id": "ZINC_FINGER_C2H2_1",
+            "skipFlag": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "One entry",
+      "input": {
+        "proteinSequence": "MKRGDNFTAACCCRGDPKPQQFFGLM",
+        "databasePath": "/data/prosite.dat",
+        "accessions": [
+          "PS00016"
+        ]
+      },
+      "output": {
+        "patternsScanned": 1,
+        "hits": [
+          {
+            "start": 2,
+            "end": 4,
+            "accession": "PS00016"
+          },
+          {
+            "start": 13,
+            "end": 15,
+            "accession": "PS00016"
+          }
+        ]
+      }
+    },
+    {
+      "name": "A domain profile",
+      "input": {
+        "proteinSequence": "GGVTTFVALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPSNYVAPSD",
+        "databasePath": "/data/prosite.dat",
+        "accessions": [
+          "PS50002"
+        ]
+      },
+      "output": {
+        "patternsScanned": 0,
+        "profilesScanned": 1,
+        "hits": [],
+        "profileHits": [
+          {
+            "start": 0,
+            "end": 60,
+            "accession": "PS50002",
+            "id": "SH3",
+            "rawScore": 2962,
+            "normalizedScore": 29.772,
+            "level": 0,
+            "levelTag": "",
+            "profileStart": 1,
+            "profileEnd": 60,
+            "alignment": "GGVTTFVALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLsTGQTGYIPSNYVAPSD-"
+          }
+        ]
+      }
+    }
+  ]
+}

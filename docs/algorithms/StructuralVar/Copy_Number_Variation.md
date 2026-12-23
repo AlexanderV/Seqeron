@@ -5,8 +5,8 @@
 | Algorithm Group | StructuralVar |
 | Test Unit ID | SV-CNV-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Implemented (CBS = DNAcopy `segment()`; Yoon GC correction when a reference sequence is given; see 5.3) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -15,9 +15,8 @@ genomic region from how many sequencing reads map to it: under the read-depth mo
 a region is proportional to its copy number [1]. The algorithm summarises a per-position depth track
 into non-overlapping fixed-size windows, converts each window's mean depth to a log2 ratio against a
 copy-number-neutral reference depth, and converts that ratio to an integer copy number for a diploid
-genome [2][3]. It is a deterministic, specification-driven numeric transform; it is not a statistical
-change-point/segmentation test (e.g. circular binary segmentation), and it does not model tumour
-purity or GC bias beyond the median baseline.
+genome [2][3]. Noisy copy-number probe data are segmented with circular binary segmentation (CBS)
+[4][5]. GC bias is corrected when the reference sequence is given [1]; tumour purity is not modelled.
 
 ## 2. Scientific / Formal Basis
 
@@ -68,7 +67,7 @@ Reference log2 anchors (diploid), quoted from CNVkit [2][3]:
 | INV-03 | `CN ≥ 0` (non-negative integer). | CNVkit clamps `max(0, n)` [2]. |
 | INV-04 | CN is monotonically non-decreasing in `RD_w`. | `2·2^log2` is strictly increasing in `RD_w` (log2 increasing) [1][2]. |
 | INV-05 | Depth is partitioned into non-overlapping windows of the given size; a trailing partial window is dropped. | Fixed-size read-count windows [1]. |
-| INV-06 | A zero-depth window is a no-call (excluded), not a finite call. | `log2(0)` is undefined; CNVkit treats unusable signal as a no-call [1][2]. |
+| INV-06 | A zero-depth window has CN 0 and log2 = −20. | No reads ⇒ no copies [1]; CNVkit writes `NULL_LOG2_COVERAGE = -20` for uncovered bins instead of log2(0) [2]. |
 
 ## 3. Contract
 
@@ -78,9 +77,13 @@ Reference log2 anchors (diploid), quoted from CNVkit [2][3]:
 |------|------|---------|-------------|-------------|
 | `depthData` | `IReadOnlyList<int>` | required | Per-position read depth along one contig, 0-based. | Non-null; values ≥ 0. |
 | `windowSize` | `int` | 100 | Positions per non-overlapping window. | > 0 (else `ArgumentOutOfRangeException`). |
-| `referenceDepth` | `double?` | null | Neutral reference depth (log2 anchor); null ⇒ overall median of non-zero window means. | If given, used as-is; ≤ 0 reference ⇒ no calls. |
+| `referenceDepth` | `double?` | null | Neutral reference depth (log2 anchor); null ⇒ overall median of non-zero window means. | Finite (else `ArgumentOutOfRangeException`); ≤ 0 ⇒ no calls. |
 | `chromosome` | `string` | "chr1" | Contig label recorded on each segment. | — |
+| `referenceSequence` | `string?` | null | Reference bases of the same positions; enables GC correction `r' = r·m/m_GC` [1]. | Length = `depthData.Count` (else `ArgumentException`). |
 | `logRatios` (`SegmentCopyNumber`) | `IEnumerable<double>` | required | Per-window log2 ratios; window i covers coordinate i. | Non-null; NaN entries are no-calls. |
+| `probes` (`SegmentCopyNumber`) | `(Chromosome, Position, LogRatio, BAF)` | required | Copy-number probes, segmented with CBS. | Non-null; non-finite log ratios are ignored. |
+| `options` | `CircularBinarySegmentation.Options?` | DNAcopy defaults | alpha 0.01, 10000 permutations, hybrid p-values, min.width 2, seed 0xA5EED, optional undo and outlier smoothing. | Invalid values ⇒ `ArgumentOutOfRangeException`. |
+| `weights` | `IReadOnlyList<double>?` | null | One positive weight per probe (weighted CBS). | Count must match (else `ArgumentException`). |
 
 ### 3.2 Output / Return Value
 
@@ -96,7 +99,7 @@ Reference log2 anchors (diploid), quoted from CNVkit [2][3]:
 
 `depthData` / `logRatios` null ⇒ `ArgumentNullException`; `windowSize ≤ 0` ⇒ `ArgumentOutOfRangeException`.
 Coordinates are 0-based with inclusive end. `DetectCNV` drops a trailing partial window (INV-05) and
-excludes zero-depth windows as no-calls (INV-06); `SegmentCopyNumber` drops NaN log2 ratios as no-calls.
+reports zero-depth windows as CN 0 (INV-06); `SegmentCopyNumber(logRatios)` drops NaN log2 ratios as no-calls.
 When the computed reference depth is ≤ 0 (all windows zero), no segments are emitted.
 
 ## 4. Algorithm
@@ -105,12 +108,24 @@ When the computed reference depth is ≤ 0 (all windows zero), no segments are e
 
 1. Partition `depthData` into `floor(n / windowSize)` non-overlapping full windows; compute each
    window's mean read depth (INV-05).
-2. Determine the reference depth: the supplied `referenceDepth`, or the overall median of the non-zero
+2. If `referenceSequence` is given, correct each window by `m / m_GC` (`m` = median of all windows, `m_GC` =
+   median of the windows with the same integer G+C percentage) [1]. Then determine the reference depth: the supplied `referenceDepth`, or the overall median of the non-zero
    window means (ASM-01).
-3. For each window with positive mean depth, compute `log2 = log2(RD_w / RD_ref)` and
-   `CN = round(2 · 2^log2)` (INV-02); emit a `CopyNumberSegment`. Skip zero-depth windows (INV-06).
+3. For each window compute `log2 = log2(RD_w / RD_ref)` (−20 if the window has no reads, INV-06) and
+   `CN = round(2 · 2^log2)` (INV-02); emit a `CopyNumberSegment`.
 4. (`SegmentCopyNumber`) Convert each log2 ratio to CN with the same rule and merge maximal runs of
-   consecutive windows of equal CN into one segment (mean log2, window count as probe count).
+   consecutive windows of equal CN into one segment (mean log2, window count as probe count). This is
+   CNVkit `call` followed by the `cn` segment filter; it is not change-point detection.
+5. (`SegmentCopyNumber(probes)`) Order probes by chromosome and position and run CBS per chromosome
+   (`CircularBinarySegmentation`, a port of DNAcopy 1.88.0 `segment()` [4][5][6]): recursive circular
+   t statistic, hybrid tail-probability / permutation p-values with sequential stopping, optional
+   weights, `smooth.CNA` outlier smoothing and `undo.splits` (`prune`, `sdundo`). One random stream
+   (R `set.seed`) is shared by all chromosomes. Each segment reports first/last probe position, mean
+   log2, CN, the mirrored-median BAF (CNVkit `_mirrored_baf`) and its probe count.
+6. (`IdentifyCNVs`) Segments with CN below / above the normal CN and closed length
+   `End − Start + 1 ≥ minLength` become Deletion / Duplication calls (CNVkit `export vcf`); quality and
+   supporting reads are the probe count. `minLength` is an optional reporting filter, 0 by default (CNVkit
+   `export vcf` has no size filter).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -123,7 +138,8 @@ constants are the diploid ploidy (2) and the literature default window size (100
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `DetectCNV` | O(n) | O(n / windowSize) | n = depth positions; one pass to sum windows + O(w log w) median over w = windowCount windows (w ≪ n). |
-| `SegmentCopyNumber` | O(m) | O(s) | m = log2 ratios; s = longest merged run held for averaging. |
+| `SegmentCopyNumber(logRatios)` | O(m) | O(s) | m = log2 ratios; s = longest merged run held for averaging. |
+| `SegmentCopyNumber(probes)` | data dependent | O(n) | CBS; the block algorithm and sequential stopping make it near-linear on typical data [5]. |
 
 ## 5. Implementation Notes
 
@@ -132,19 +148,19 @@ constants are the diploid ploidy (2) and the literature default window size (100
 **Implementation location:** [StructuralVariantAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs)
 
 - `StructuralVariantAnalyzer.DetectCNV(depthData, windowSize, referenceDepth, chromosome)`: windowed
-  read-depth → log2 ratio → integer copy number; one segment per full non-zero window (canonical).
+  read-depth → log2 ratio → integer copy number; one segment per full window.
+- `StructuralVariantAnalyzer.SegmentCopyNumber(probes, options, weights)`: CBS segmentation of probes.
 - `StructuralVariantAnalyzer.SegmentCopyNumber(logRatios, chromosome)`: log2-ratio → CN with adjacent
-  equal-CN run merging (segmentation variant).
-- `LogRatioToCopyNumber` (private): `max(0, round(2 · 2^log2))`.
-- `OverallMedianNonZero` (private): overall median baseline of non-zero window means.
+  equal-CN run merging.
+- `StructuralVariantAnalyzer.IdentifyCNVs(segments, normalCopyNumber, minLength)`.
+- `Seqeron.Genomics.Infrastructure.CircularBinarySegmentation` (canonical CBS),
+  `CopyNumberMath.Log2RatioToAbsolute`, `StatisticsHelper.Median`.
 
 ### 5.2 Current Behavior
 
 The reference depth, when not supplied, is the overall median of non-zero window means (ASM-01); an
-explicit `referenceDepth` overrides it. Zero-depth windows are excluded (no-call, INV-06) rather than
-emitting a `−∞` log2; the existing `CopyNumberSegment.BAlleleFrequency` field is set to `NaN` because a
-depth-only caller has no allele-specific data. This unit performs no substring/pattern search, so the
-repository suffix tree is not applicable; the work is windowed numeric aggregation over a depth array.
+explicit `referenceDepth` overrides it. `DetectCNV` reports `BAlleleFrequency = NaN` (depth only).
+This unit performs no substring/pattern search, so the repository suffix tree is not applicable.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -153,22 +169,19 @@ repository suffix tree is not applicable; the work is windowed numeric aggregati
 - Windowed read-depth summary as a copy-number proxy (Yoon et al. 2009 [1]).
 - log2 ratio `log2(RD_w / RD_ref)` and integer copy number `round(ploidy · 2^log2)` for a diploid
   genome (CNVkit `_log2_ratio_to_absolute_pure` / calling docs [2][3]).
+- GC correction `r' = r·m/m_GC` (Yoon [1]; a window without A/C/G/T or in a class of median 0 is unchanged).
 - Non-negative copy number clamp and overall-median baseline (Yoon `m` [1]; CNVkit `max(0,n)` [2]).
-
-**Intentionally simplified:**
-
-- GC-content / mappability correction: omitted; **consequence:** windows with extreme GC are not
-  bias-corrected (Yoon `r' = r·m/m_GC` [1] is not applied), so calls in such regions may be biased.
-- Statistical segmentation: `DetectCNV` reports per-window calls and `SegmentCopyNumber` merges only
-  exact-equal-CN runs; **consequence:** no significance test / circular binary segmentation, so noisy
-  windows are not smoothed the way EWT (Yoon [1]) or CBS would.
+- Circular binary segmentation as DNAcopy `segment()` [4][5][6], with identical change points for the
+  same data, options and seed. One difference: with `undo.splits="prune"` and a single change point
+  left, this library keeps the change point with the smallest residual sum of squares, whereas DNAcopy
+  1.88.0 `prune.f` returns the last one it enumerated.
 
 **Not implemented:**
 
-- Tumour-purity / heterogeneity rescaling (CNVkit impure-sample formula `n = (r·2^v − x(1−p))/p` [2]);
-  **users should rely on:** a dedicated somatic CNV caller (e.g. CNVkit with `--purity`).
-- B-allele-frequency / allele-specific copy number; **users should rely on:** an SNP-aware caller; the
-  `BAlleleFrequency` field is reported as `NaN` here.
+- Mappability correction.
+- DNAcopy `segments.p` (change-point p-values and confidence intervals) and binary data type.
+- Tumour-purity / heterogeneity rescaling (CNVkit impure-sample formula `n = (r·2^v − x(1−p))/p` [2]).
+- Allele-specific copy number (see Oncology ASCAT-like methods).
 
 ### 5.4 Deviations and Assumptions
 
@@ -187,15 +200,15 @@ repository suffix tree is not applicable; the work is windowed numeric aggregati
 | Null `depthData` / `logRatios` | `ArgumentNullException` | Input-validation contract. |
 | `windowSize ≤ 0` | `ArgumentOutOfRangeException` | A window must have positive size. |
 | `windowSize` > length | Empty result | No full window (INV-05). |
-| Zero-depth window | Excluded (no-call) | `log2(0)` undefined (INV-06) [1][2]. |
+| Zero-depth window | CN 0, log2 −20 | INV-06 [1][2]. |
 | Window mean = reference | CN = 2 (neutral) | INV-01 [2]. |
+| Chromosome too short to split | One segment | DNAcopy [6]. |
 
 ### 6.2 Limitations
 
-Depth-only: no GC/mappability correction, no purity/ploidy estimation, no allele-specific signal, and
-no statistical change-point detection. Results are unreliable in low-mappability or extreme-GC regions
-and for non-diploid or impure (tumour) samples; for those, use a dedicated caller (CNVkit/EWT). Output
-is undefined-as-no-call where read depth is zero.
+No mappability correction and no purity/ploidy estimation; `DetectCNV` is per-window (segment its log
+ratios with the probe overload). Results are unreliable in low-mappability or extreme-GC regions and for
+non-diploid or impure (tumour) samples.
 
 ## 7. Examples and Related Material
 
@@ -218,6 +231,7 @@ var segments = StructuralVariantAnalyzer.DetectCNV(depth, windowSize: 4, referen
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [StructuralVariantAnalyzer_DetectCNV_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/StructuralVariantAnalyzer_DetectCNV_Tests.cs) — covers `INV-01`..`INV-06`
+- Tests: [CircularBinarySegmentationTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/CircularBinarySegmentationTests.cs) — DNAcopy reference values
 - Evidence: [SV-CNV-001-Evidence.md](../../../docs/Evidence/SV-CNV-001-Evidence.md)
 - Related algorithms: [SV_Detection](../StructuralVar/SV_Detection.md)
 
@@ -226,3 +240,6 @@ var segments = StructuralVariantAnalyzer.DetectCNV(depth, windowSize: 4, referen
 1. Yoon S, Xuan Z, Makarov V, Ye K, Sebat J. 2009. Sensitive and accurate detection of copy number variants using read depth of coverage. Genome Research 19(9):1586–1592. https://doi.org/10.1101/gr.092981.109 (open access: https://pmc.ncbi.nlm.nih.gov/articles/PMC2752127/)
 2. Talevich E, Shain AH, Botton T, Bastian BC. 2016. CNVkit: Genome-Wide Copy Number Detection and Visualization from Targeted DNA Sequencing. PLoS Comput Biol 12(4):e1004873. https://doi.org/10.1371/journal.pcbi.1004873 (source `cnvlib/call.py`: https://raw.githubusercontent.com/etal/cnvkit/master/cnvlib/call.py)
 3. CNVkit project. Calling copy number gains and losses (documentation). https://cnvkit.readthedocs.io/en/stable/calling.html (accessed 2026-06-13)
+4. Olshen AB, Venkatraman ES, Lucito R, Wigler M. 2004. Circular binary segmentation for the analysis of array-based DNA copy number data. Biostatistics 5(4):557–572. https://doi.org/10.1093/biostatistics/kxh008
+5. Venkatraman ES, Olshen AB. 2007. A faster circular binary segmentation algorithm for the analysis of array CGH data. Bioinformatics 23(6):657–663. https://doi.org/10.1093/bioinformatics/btl646
+6. Bioconductor DNAcopy 1.88.0 (source package; GPL (>= 2)). https://bioconductor.org/packages/DNAcopy

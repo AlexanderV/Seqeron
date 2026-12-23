@@ -1,11 +1,12 @@
 // ANNOT-CODING-001 - built-in clean-room CPAT models (CpatModel.BuiltIn("human" | "mouse" | "fly"), ToModelText / ParseModel), B11 F66 / F68
-// Evidence: docs/Evidence/ANNOT-CODING-001-Evidence.md (F66, F68), Data/cpat_{human,mouse,fly}_model.LICENSE.md
+// Evidence: docs/Evidence/ANNOT-CODING-001-Evidence.md (F66, F68, F76), Data/cpat_{human,mouse,fly,zebrafish}_model.LICENSE.md
 // TestSpec: tests/TestSpecs/ANNOT-CODING-001.md (8.4)
 // Oracle: the model was trained from GENCODE v50 (open access) by CpatModel.Train; the expected values come from independent runs of
 // CPAT 3.0.5 (`make_hexamer_tab`, `make_logitModel` -> R glm, `cpat` CLI) on the same files and from a Python TG-ROC over R predict() output.
 // CPAT's own prebuilt (GPL) tables are not used anywhere in the library or the tests.
 // Mouse (GENCODE vM39) and fly (Ensembl 116 / FlyBase BDGP6.54) are the same pipeline (F68); their expected coefficients come from R make_logitModel
 // (`make_logitModel -t TAG,TAA,TGA`: the 3.0.5 default stop list "TAG, TAA, TGA" keeps the blanks and only TAG stops an ORF) on the same training sets.
+// Zebrafish (Ensembl 116 GRCz11 + NCBI RefSeq RS_2024_08 GRCz11, F76) is checked the same way (R coefficients, make_hexamer_tab rows, 8 held-out transcripts + 1 without ORF).
 
 namespace Seqeron.Genomics.Tests.Unit.Annotation;
 
@@ -101,32 +102,34 @@ public class GenomeAnnotator_CpatBuiltInModel_Tests
     [Test]
     public void BuiltIn_UnknownName_ThrowsAndListsNames()
     {
-        // zebrafish was trained and compared but misses the AUC criterion (F68): not shipped
-        var ex = Assert.Throws<ArgumentException>(() => CpatModel.BuiltIn("zebrafish"))!;
-        Assert.That(ex.Message, Does.Contain("human").And.Contain("mouse").And.Contain("fly"));
+        var ex = Assert.Throws<ArgumentException>(() => CpatModel.BuiltIn("rat"))!;
+        Assert.That(ex.Message, Does.Contain("human").And.Contain("mouse").And.Contain("fly").And.Contain("zebrafish"));
         Assert.Throws<ArgumentNullException>(() => CpatModel.BuiltIn(null!));
-        Assert.That(CpatModel.BuiltInNames, Is.EqualTo(new[] { "human", "mouse", "fly" }));
+        Assert.That(CpatModel.BuiltInNames, Is.EqualTo(new[] { "human", "mouse", "fly", "zebrafish" }));
     }
 
     // ---- F68: mouse (GENCODE vM39) and fly (Ensembl 116 / FlyBase BDGP6.54), same pipeline ----
 
     [TestCase("mouse", -5.5412853150904349, 5.4875384546521818e-06, 0.0071690260412843329, 1.3659693967873037, 7.3370430333580323, 0.41002215504584344)]
     [TestCase("fly", -2.6568480635585838, -0.0018623116555986276, 0.0093461722709527427, -0.249621095050645, 6.7447980389206679, 0.3626090619543476)]
+    [TestCase("zebrafish", -4.0512126142936138, -0.00023011151694846439, 0.0050473423839660202, 0.24110733660284084, 7.3075921185347994, 0.4250005915444752)]
     public void BuiltIn_MouseFly_CoefficientsAndCutoff_MatchIndependentFit(string name, double b0, double b1, double b2, double b3, double b4, double cutoff)
     {
         // R make_logitModel glm on the same training set (coefficients agree to ~1e-12 relative); cutoff = TG-ROC recomputed in Python from R predict():
-        // mouse Se 0.95360974, Sp 0.95369395; fly Se 0.96043521, Sp 0.96063777.
+        // mouse Se 0.95360974, Sp 0.95369395; fly Se 0.96043521, Sp 0.96063777; zebrafish Se 0.94582153, Sp 0.94573367 (F76, deviance 2315.75429862).
+        // Zebrafish: our fit differs from R's in the 10th digit (IRLS stopping rule), so its cutoff is compared to 1e-10.
         var m = CpatModel.BuiltIn(name);
         Assert.That(m.Intercept, Is.EqualTo(b0).Within(1e-9));
         Assert.That(m.MrnaLengthCoefficient, Is.EqualTo(b1).Within(1e-11));
         Assert.That(m.OrfLengthCoefficient, Is.EqualTo(b2).Within(1e-11));
         Assert.That(m.FickettCoefficient, Is.EqualTo(b3).Within(1e-9));
         Assert.That(m.HexamerCoefficient, Is.EqualTo(b4).Within(1e-9));
-        Assert.That(m.CodingProbabilityCutoff, Is.EqualTo(cutoff).Within(1e-12));
+        Assert.That(m.CodingProbabilityCutoff, Is.EqualTo(cutoff).Within(name == "zebrafish" ? 1e-10 : 1e-12));
     }
 
     [TestCase("mouse", 0.0004825221921954026, 0.0018971386154207697, 0.0005079314569409394)]
     [TestCase("fly", 0.000479256681198271, 0.0024754804245953337, 0.000964195745316521)]
+    [TestCase("zebrafish", 0.0006386037448911701, 0.002482360828634314, 0.0008847422182900346)]
     public void BuiltIn_MouseFly_Tables_HaveAllHexamersAndSumToOne(string name, double codingAaaaaa, double noncodingAaaaaa, double noncodingAaaaac)
     {
         var m = CpatModel.BuiltIn(name);
@@ -142,6 +145,7 @@ public class GenomeAnnotator_CpatBuiltInModel_Tests
 
     [TestCase("mouse")]
     [TestCase("fly")]
+    [TestCase("zebrafish")]
     public void BuiltIn_MouseFly_MatchesCpatCliOnHeldOutTranscripts(string name)
     {
         var model = CpatModel.BuiltIn(name);
@@ -164,7 +168,7 @@ public class GenomeAnnotator_CpatBuiltInModel_Tests
             Assert.That(c.OrfLength, Is.EqualTo(int.Parse(f[6], CultureInfo.InvariantCulture)), f[0]);
             Assert.That(c.FickettScore, Is.EqualTo(double.Parse(f[7], CultureInfo.InvariantCulture)).Within(1e-12), f[0]);
             Assert.That(c.HexamerScore, Is.EqualTo(double.Parse(f[8], CultureInfo.InvariantCulture)).Within(1e-12), f[0]);
-            Assert.That(c.CodingProbability, Is.EqualTo(double.Parse(f[9], CultureInfo.InvariantCulture)).Within(1e-11), f[0]);
+            Assert.That(c.CodingProbability, Is.EqualTo(double.Parse(f[9], CultureInfo.InvariantCulture)).Within(name == "zebrafish" ? 1e-10 : 1e-11), f[0]);   // zebrafish: our IRLS and R glm coefficients differ in the 10th digit
             Assert.That(c.IsCoding, Is.EqualTo(c.CodingProbability >= model.CodingProbabilityCutoff), f[0]);
             checkedRows++;
         }
@@ -175,6 +179,7 @@ public class GenomeAnnotator_CpatBuiltInModel_Tests
 
     [TestCase("mouse")]
     [TestCase("fly")]
+    [TestCase("zebrafish")]
     public void BuiltIn_MouseFly_NameIsCaseInsensitive_AndRoundTrips(string name)
     {
         var m = CpatModel.BuiltIn(name.ToUpperInvariant());

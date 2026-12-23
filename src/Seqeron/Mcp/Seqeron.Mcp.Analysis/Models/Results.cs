@@ -726,6 +726,52 @@ public record ProteinMotifMatchItem(
 /// <summary>Result of <c>find_protein_motifs</c>, <c>find_motif_by_pattern</c>, and <c>find_motif_by_prosite</c>.</summary>
 public record FindProteinMotifsResult(ProteinMotifMatchItem[] Items);
 
+/// <summary>A hit of <c>scan_prosite_database</c>; <c>Start</c> and <c>End</c> are 0-based inclusive.</summary>
+public record PrositeDatabaseHitItem(
+    int Start,
+    int End,
+    string Sequence,
+    string Accession,
+    string Id,
+    string Description,
+    string Documentation,
+    bool SkipFlag,
+    double Score,
+    double EValue);
+
+/// <summary>
+/// A profile hit of <c>scan_prosite_database</c>; <c>Start</c> and <c>End</c> are 0-based inclusive, profile positions 1-based.
+/// </summary>
+public record PrositeProfileHitItem(
+    int Start,
+    int End,
+    string Sequence,
+    string Accession,
+    string Id,
+    string Description,
+    string Documentation,
+    bool SkipFlag,
+    int RawScore,
+    double? NormalizedScore,
+    int Level,
+    string LevelTag,
+    int ProfileStart,
+    int ProfileEnd,
+    string Alignment);
+
+/// <summary>
+/// Result of <c>scan_prosite_database</c>: hits in file order of the entries, and what was scanned. <c>ProfilesNotScanned</c>
+/// counts the profiles left out by <c>scanProfiles=false</c> or <c>skipFrequent</c>.
+/// </summary>
+public record ScanPrositeDatabaseResult(
+    int EntriesRead,
+    int PatternsScanned,
+    int FrequentPatternsSkipped,
+    int ProfilesNotScanned,
+    PrositeDatabaseHitItem[] Hits,
+    int ProfilesScanned,
+    PrositeProfileHitItem[] ProfileHits);
+
 /// <summary>Result of <c>prosite_to_regex</c>.</summary>
 public record PrositeRegexResult(string Regex);
 
@@ -1032,6 +1078,19 @@ public record DisorderFlavorSubregionsResult(DisorderSpanItem[] DisorderedRegion
 
 /// <summary>Per-residue scores (<c>predict_iupred2_long</c>, <c>predict_anchor2</c>).</summary>
 public record ResidueScoresResult(double[] Scores);
+
+/// <summary>Result of <c>predict_iupred2_glob</c> / <c>predict_iupred3_glob</c>: scores and globular domains (0-based inclusive).</summary>
+public record IupredGlobToolResult(double[] Scores, DisorderSpanItem[] Domains);
+
+/// <summary>Result of <c>predict_iupred3_redox</c>: redox (reduced-state) profile and redox-sensitive regions.</summary>
+public record IupredRedoxToolResult(double[] RedoxScores, DisorderSpanItem[] Regions);
+
+/// <summary>Result of <c>predict_disembl</c>.</summary>
+public record DisEmblToolResult(double[] HotLoops, double[] Remark465);
+
+/// <summary>Result of <c>predict_mobidb_lite_consensus</c>.</summary>
+public record MobiDbLiteConsensusToolResult(
+    double[] Agreement, int PredictorsUsed, string States, DisorderSpanItem[] Regions, DisorderFlavorSubregionItem[] Subregions);
 
 /// <summary>Result of <c>disorder_propensity</c>.</summary>
 public record DisorderPropensityResult(double Propensity);

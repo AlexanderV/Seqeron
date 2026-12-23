@@ -9533,10 +9533,10 @@ public class OncologyProperties
     #region ONCO-SV-001 — Complex Rearrangement (Chromothripsis) Classification
 
     // -------------------------------------------------------------------------
-    // Theory (Korbel & Campbell 2013; Cortés-Ciriano 2020; Magrangeas 2011):
+    // Theory (Korbel & Campbell 2013; Cortés-Ciriano 2020; Zhang 2013):
     //   • Oscillation count = adjacent copy-number state transitions, in [0, n−1].   (R count ≥ 0)
     //   • Breakpoint clustering: gaps exponential under the random null (CV=1); rejected (KS p<0.05) with CV>1 ⇒ clustered.
-    //   • Chromothripsis ⟺ 2–3 distinct CN states ∧ ≥10 oscillations ∧ ≥6 clustered SVs.  (P pattern)
+    //   • Chromothripsis ⟺ 2–3 distinct CN states ∧ ≥10 oscillations ∧ two-state run ≥4 ∧ ≥6 clustered SVs.  (P pattern)
     //   • Confidence: longest contiguous two-state run ≥7 segments ⇒ High, ≥4 ⇒ Low, else None.
     //
     // The transition count, the gap-CV clustering test and the hallmark gate are
@@ -9548,7 +9548,7 @@ public class OncologyProperties
 
     /// <summary>
     /// R (count ≥ 0): <c>CountCopyNumberStateOscillations</c> equals the number of adjacent differing
-    /// copy-number states and lies in [0, n−1]. (Magrangeas 2011 oscillating CN changes)
+    /// copy-number states and lies in [0, n−1]. (Zhang 2013 oscillating CN changes)
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property CountCopyNumberStateOscillations_CountsAdjacentTransitions()
@@ -9619,7 +9619,7 @@ public class OncologyProperties
     /// <summary>
     /// P (checklist "classified by breakpoint pattern"): <c>ClassifyComplexRearrangement</c> reproduces the
     /// independent Korbel & Campbell hallmark oracle — Chromothripsis iff 2–3 distinct CN states ∧ ≥10
-    /// oscillations ∧ ≥6 clustered SVs — with the oscillation/segment/state counts and confidence tier
+    /// oscillations ∧ a two-state run of ≥4 segments ∧ ≥6 clustered SVs — with the oscillation/segment/state counts and confidence tier
     /// (≥7 High, ≥4 Low, else None) all matching. (Korbel & Campbell 2013; Cortés-Ciriano 2020)
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -9661,7 +9661,7 @@ public class OncologyProperties
             var conf = oscSeg >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
                 : oscSeg >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low
                 : OncologyAnalyzer.ChromothripsisConfidence.None;
-            bool isChromo = distinct is >= 2 and <= 3 && osc >= 10 && t.sv >= 6;
+            bool isChromo = distinct is >= 2 and <= 3 && osc >= 10 && oscSeg >= 4 && t.sv >= 6;
             var type = isChromo ? OncologyAnalyzer.ComplexRearrangementType.Chromothripsis
                 : OncologyAnalyzer.ComplexRearrangementType.NotComplex;
 

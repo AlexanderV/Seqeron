@@ -7,6 +7,7 @@
 //         Calvo SE et al. (2009) PNAS 106:7507. https://doi.org/10.1073/pnas.0810916106
 
 using System.Text.Json;
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaUtrDesign_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;

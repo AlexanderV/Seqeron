@@ -38,7 +38,7 @@ PROSITE pattern element syntax (verbatim from the ScanProsite documentation) [2]
 - `x(n,m)` — between `n` and `m` arbitrary residues.
 - `-` separates consecutive elements.
 
-The library holds 18 patterns. The 13 PROSITE entries equal the `ID`/`PA` lines of `prosite.dat` release 2026_04
+The library holds 20 patterns. The 13 PROSITE entries equal the `ID`/`PA` lines of `prosite.dat` release 2026_04
 (04-Nov-2026) [3]; the entries marked *skip* carry `SKIP-FLAG=TRUE` there (PROSITE: frequently matching patterns):
 
 | Accession | Name | Pattern | PROSITE flag |
@@ -59,15 +59,17 @@ The library holds 18 patterns. The 13 PROSITE entries equal the `ID`/`PA` lines 
 
 PS00007 and PS60007 are the two tyrosine kinase patterns of one PROSITE document (PDOC00007).
 
-The other five are published consensus sequences written in PROSITE syntax:
+The other seven are published consensus sequences written in PROSITE syntax:
 
 | Accession | Name | Pattern | Source |
 |-----------|------|---------|--------|
 | NLS1 | NLS_MONOPARTITE | `K-[KR]-x-[KR]` | K(K/R)X(K/R), Lys required at P1 [4]; proposed by Chelsky et al. 1989 [5] |
 | NES1 | NES | `[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]` | Φ1-x(2,3)-Φ2-x(2,3)-Φ3-x-Φ4, Φ = L/V/I/F/M [6][7] |
 | SIM1 | SUMO_INTERACTION | `[VIL]-x-[VIL]-[VIL]` | hydrophobic core Ψ-x-Ψ-Ψ [8] |
+| SIM2 | SUMO_INTERACTION_INVERTED | `[VIL]-[VIL]-x-[VIL]` | inverted core Ψ-Ψ-x-Ψ, e.g. TTRAP (TDP2) `IVDV` [8] |
 | WW1 | WW_BINDING | `P-P-x-Y` | core of XPPXY [9]; ELM LIG_WW_1 `PP.Y` |
 | SH3_1 | SH3_BINDING_1 | `[RK]-x(2)-P-x(2)-P` | class I ligand +xxPxxP [10][11]; ELM LIG_SH3_1 `[RKY]..P..P` |
+| SH3_2 | SH3_BINDING_2 | `P-x(2)-P-x-[RK]` | class II ligand PxxPx+ [10][11]; ELM LIG_SH3_2 `P..P.[KR]` |
 
 ### 2.4 Properties and Invariants
 
@@ -141,7 +143,7 @@ stores both the PROSITE pattern string and the equivalent .NET regex. Per-patter
 Returns matches grouped by pattern in dictionary-iteration order; within a pattern, matches
 are in increasing start order. Matching is case-insensitive (input upper-cased). Overlapping
 occurrences are reported by the shared scan loop. On 1205 human protein sequences (some with `B`/`Z`/`X`
-substitutions) all 64 429 hits of the 18 patterns equal those of the original `ps_scan.pl` 1.91
+substitutions) all 70 856 hits of the 20 patterns equal those of the original `ps_scan.pl` 1.91
 (`tools/review/oracles/B14/common_motifs_ps_scan_oracle.pl`).
 
 **Search-infrastructure decision (suffix tree):** the repository `SuffixTree`
@@ -157,7 +159,7 @@ expansion of each pattern, which is exponential and incorrect for variable-lengt
 **Implemented (verbatim from the cited theory/spec):**
 
 - PROSITE element semantics `[..]`, `{..}`, `x`, `x(n)`, `x(n,m)`, `-` [2].
-- All 13 PROSITE entries, identical to `prosite.dat` 2026_04 [3]; the five literature consensus sequences [4]-[11].
+- All 13 PROSITE entries, identical to `prosite.dat` 2026_04 [3]; the seven literature consensus sequences [4]-[11].
 - Overlapping-occurrence reporting (PROSITE default) [2].
 
 **Intentionally simplified:**
@@ -166,7 +168,7 @@ expansion of each pattern, which is exponential and incorrect for variable-lengt
 
 **Not implemented:**
 
-- SUMO-interacting motifs with the inverted core Ψ-Ψ-x-Ψ (e.g. TTRAP `IVDV`) and the flanking acidic stretch described in [8]; class II SH3 ligands `PxxPx+`; **users should rely on:** `FindMotifByProsite` with the corresponding pattern.
+- The acidic stretch that flanks many SUMO-interacting cores [8]; SIM1 and SIM2 are the hydrophobic cores alone; **users should rely on:** `FindMotifByProsite` with the corresponding pattern.
 - N-/C-terminal anchors (`<`/`>`) inside the curated library entries here (none of the bundled patterns are anchored); **users should rely on:** `FindMotifByProsite` / `ConvertPrositeToRegex` (PROTMOTIF-PROSITE-001) for arbitrary anchored PROSITE patterns.
 
 ### 5.4 Deviations and Assumptions
@@ -194,7 +196,8 @@ expansion of each pattern, which is exponential and incorrect for variable-lengt
 The library is a fixed curated subset of PROSITE plus a few literature motifs; it is not the
 full PROSITE database. Patterns are exact (no scoring profile / HMM); biologically these motifs
 have high false-positive rates and PROSITE supplies skip-rules and profiles for some entries
-that are not modelled here (the skip flags are listed in §2.2; hits are not filtered by them). The NES consensus
+that are not modelled here (the skip flags are listed in §2.2; hits are not filtered by them).
+For all PROSITE patterns, with the skip flags, use `FindPrositeEntryMatches` on a downloaded `prosite.dat`. The NES consensus
 finds about 65 % of known signals with about 12 % precision [7]. For arbitrary patterns use `FindMotifByProsite`.
 
 ## 7. Examples and Related Material
@@ -233,4 +236,4 @@ satisfies all four elements is positions 4–7 = `N`,`F`(≠P),`T`(∈{S,T}),`A`
 8. Hecker CM, Rabiller M, Haglund K, Bayer P, Dikic I. 2006. Specification of SUMO1- and SUMO2-interacting motifs. J Biol Chem 281(23):16117–16127 (opened).
 9. Chen HI, Sudol M. 1995. The WW domain of Yes-associated protein binds a proline-rich ligand that differs from the consensus established for Src homology 3-binding modules. PNAS 92(17):7819–7823. PMC41237 (abstract opened).
 10. Mayer BJ. 2001. SH3 domains: complexity in moderation. J Cell Sci 114(7):1253–1263 (not opened; consensus as restated in [11]).
-11. Musi V, Birdsall B, et al. New approaches to high-throughput structure characterization of SH3 complexes. Protein Science. PMC2242487 (opened). ELM patterns: http://elm.eu.org (LIG_SH3_1, LIG_WW_1; opened).
+11. Musi V, Birdsall B, et al. New approaches to high-throughput structure characterization of SH3 complexes. Protein Science. PMC2242487 (opened). ELM patterns: http://elm.eu.org (LIG_SH3_1, LIG_SH3_2, LIG_WW_1; opened).

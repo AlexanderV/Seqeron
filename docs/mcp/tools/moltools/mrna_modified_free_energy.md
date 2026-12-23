@@ -14,7 +14,7 @@ Free energy of a structure with pseudouridine.
 
 ## Description
 
-Free energy of an RNA secondary structure with pseudouridine: the Turner 2004 energy (Psi read as U) with every stack containing a Psi-A pair next to a Watson-Crick pair replaced by its Hudson, Bloomingdale and Znosko 2013 Table 3 value and every exterior-loop / multiloop helix end closed by Psi-A charged 0.31 instead of 0.45 kcal/mol (37 C only). Un-parameterised Psi contexts keep the Turner value and are counted. Omit dot_bracket to use the repository MFE structure of the unmodified sequence (upper bound of the modified MFE). m1Psi, m5C and 5moU are refused.
+Free energy of an RNA secondary structure with pseudouridine: the Turner 2004 energy (Psi read as U) with every stack containing a Psi-A pair next to a Watson-Crick pair replaced by its Hudson, Bloomingdale and Znosko 2013 Table 3 value and every helix end facing a loop (exterior, multi, hairpin, interior except 1x1, bulge > 1) closed by Psi-A charged 0.31 instead of 0.45 kcal/mol (37 C only). Un-parameterised Psi contexts keep the Turner value and are counted. Omit dot_bracket to use the repository MFE structure of the unmodified sequence (upper bound of the modified MFE). m1Psi, m5C and 5moU are refused.
 
 Research-grade, alpha, not for clinical or diagnostic use.
 

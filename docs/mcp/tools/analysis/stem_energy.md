@@ -40,6 +40,7 @@ single base pair has no stacking interaction and returns 0.
 
 | Code | Message | When |
 |------|---------|------|
+| 1001 | Base pairs cannot contain a null element | a basePairs element is null |
 | 1001 | Sequence cannot be null or empty | the sequence is null or empty |
 | 1001 | Base pairs cannot be null | basePairs is null |
 | 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |

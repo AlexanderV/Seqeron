@@ -70,17 +70,17 @@ CLAUDE_SKILLS_ROOT = os.path.join(REPO_ROOT, ".claude", "skills")
 EXPECTED_COUNTS = {
     "core": 18,
     "sequence": 35,
-    "parsers": 47,
+    "parsers": 60,
     "alignment": 89,
-    "analysis": 149,
-    "annotation": 150,
+    "analysis": 160,
+    "annotation": 153,
     "chromosome": 70,
     "metagenomics": 19,
-    "moltools": 64,
-    "phylogenetics": 15,
+    "moltools": 76,
+    "phylogenetics": 18,
     "population": 37,
 }
-EXPECTED_TOTAL = 692
+EXPECTED_TOTAL = 744
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Population;
 
 public static partial class PopulationGeneticsAnalyzer
@@ -295,6 +297,10 @@ public static partial class PopulationGeneticsAnalyzer
         }
     }
 
+    // rehh's count compared with lim_homo_haplo: chromosomes minus haplogroups (+ 1), unphased: 2 × that difference.
+    private static int RehhHomozygousCount(int totalChromosomes, int groupCount, bool phased) =>
+        phased ? totalChromosomes - groupCount + 1 : (totalChromosomes - groupCount) * 2;
+
     /// <summary>rehh <c>homozygosity</c>: Σ n(n−1)/[N(N−1)] (phased) or 2(N − groups)/N (unphased: the fraction of chromosomes of intact individuals).</summary>
     private static double RehhHomozygosity(int totalChromosomes, int groupCount, IEnumerable<int> sizes, bool phased)
     {
@@ -302,10 +308,7 @@ public static partial class PopulationGeneticsAnalyzer
             return 0;
         if (!phased)
             return (totalChromosomes - groupCount) * 2.0 / totalChromosomes;
-        double sum = 0;
-        foreach (int n in sizes)
-            sum += n * (n - 1.0);
-        return sum / (totalChromosomes * (totalChromosomes - 1.0));
+        return EhhFromHaplotypeCounts(sizes, totalChromosomes);
     }
 
     /// <summary>rehh <c>calc_ehh</c>: the EHH curve of the chromosomes carrying <paramref name="allele"/> at <paramref name="focal"/> (0 where not evaluated).</summary>
@@ -318,7 +321,7 @@ public static partial class PopulationGeneticsAnalyzer
         totals[focal] = groups.TotalChromosomes;
         chromosomesAtFocal = totals[focal];
 
-        int homo = o.Phased ? totals[focal] - groups.Groups.Count + 1 : (totals[focal] - groups.Groups.Count) * 2;
+        int homo = RehhHomozygousCount(totals[focal], groups.Groups.Count, o.Phased);
         if (homo < o.LimHomoHaplo || totals[focal] < o.LimHaplo)
             return ehh;
 
@@ -342,7 +345,7 @@ public static partial class PopulationGeneticsAnalyzer
                 totals[marker] = groups.TotalChromosomes;
                 if (totals[marker] < o.LimHaplo)
                     break;
-                int homo = o.Phased ? totals[marker] - groups.Groups.Count + 1 : (totals[marker] - groups.Groups.Count) * 2;
+                int homo = RehhHomozygousCount(totals[marker], groups.Groups.Count, o.Phased);
                 if (homo < o.LimHomoHaplo)
                     break;
                 ehh[marker] = RehhHomozygosity(totals[marker], groups.Groups.Count, groups.Groups.Select(g => g.Count), o.Phased);
@@ -370,7 +373,7 @@ public static partial class PopulationGeneticsAnalyzer
         groups.InitSite(focal, o.Phased);
         totals[focal] = groups.TotalChromosomes;
 
-        int homo = o.Phased ? totals[focal] - groups.Groups.Count + 1 : (totals[focal] - groups.Groups.Count) * 2;
+        int homo = RehhHomozygousCount(totals[focal], groups.Groups.Count, o.Phased);
         if (homo < o.LimHomoHaplo || totals[focal] < o.LimHaplo)
             return;
 
@@ -387,7 +390,7 @@ public static partial class PopulationGeneticsAnalyzer
                     totals[marker] = groups.TotalChromosomes;
                     if (totals[marker] < o.LimHaplo)
                         break;
-                    int h = o.Phased ? totals[marker] - groups.Groups.Count + 1 : (totals[marker] - groups.Groups.Count) * 2;
+                    int h = RehhHomozygousCount(totals[marker], groups.Groups.Count, o.Phased);
                     if (h < o.LimHomoHaplo)
                         break;
                     ehhs[marker] = RehhHomozygosity(totals[marker], groups.Groups.Count, groups.Groups.Select(g => g.Count), o.Phased);
@@ -563,8 +566,7 @@ public static partial class PopulationGeneticsAnalyzer
                 .Where(t => double.IsFinite(t.Value)).ToList();
             if (logs.Count < 2)
                 continue;
-            double mean = logs.Average(t => t.Value);
-            double sd = Math.Sqrt(logs.Sum(t => (t.Value - mean) * (t.Value - mean)) / (logs.Count - 1));
+            var (mean, sd) = MeanAndSampleSd(logs.Select(t => t.Value).ToArray());
             if (!(sd > 0))
                 continue;
             foreach (var (index, value) in logs)
@@ -640,16 +642,12 @@ public static partial class PopulationGeneticsAnalyzer
         if (finite.Length > 0)
         {
             // ines2rsb centres on the median, ies2xpehh on the mean.
-            double median = finite.Length % 2 == 1
-                ? finite[finite.Length / 2]
-                : (finite[finite.Length / 2 - 1] + finite[finite.Length / 2]) / 2;
-            center = statistic == RehhCrossPopulationStatistic.Rsb ? median : finite.Average();
+            center = statistic == RehhCrossPopulationStatistic.Rsb ? StatisticsHelper.Median(finite) : finite.Average();
         }
 
         if (finite.Length > 1)
         {
-            double mean = finite.Average();
-            sd = Math.Sqrt(finite.Sum(v => (v - mean) * (v - mean)) / (finite.Length - 1));
+            sd = MeanAndSampleSd(finite).Sd;
         }
 
         return merged.Select(m =>

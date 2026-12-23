@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-COMMON-001 — Common Motif Finding
 
+> **Superseded in part by B14 F1, F14, F36-F38, F40 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: the statement that no bundled pattern can give an included match (NES1 can, F1), and the catalog contents: 20 motifs now, scanned with the `B`/`Z` rule of `ps_scan`.
+
 - **Validated:** 2026-06-16   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.FindCommonMotifs(string)` (delegates per-pattern to `FindMotifByPattern`)
 - **Stage A verdict:** PASS

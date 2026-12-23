@@ -5,7 +5,7 @@
 **Algorithm:** Read-Depth Copy Number Variation Detection
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -31,13 +31,13 @@
 
 ### 1.3 Documented Corner Cases
 
-- Zero-depth window ⇒ log2(0) undefined (−∞) ⇒ no-call, not a finite call (Yoon RD = read count; CNVkit treats unusable signal as neutral/no-call).
+- Zero-depth window ⇒ copy number 0 with log2 = −20 (Yoon RD ∝ CN; CNVkit `NULL_LOG2_COVERAGE`).
 - NaN log2 ⇒ replaced with neutral copy number (CNVkit `absolute_threshold`).
 - Copy number clamped to ≥ 0 (CNVkit).
 
 ### 1.4 Known Failure Modes / Pitfalls
 
-1. Taking log2 of a zero-RD window yields −∞ / undefined — must be guarded (Yoon RD definition; CNVkit no-call) .
+1. Taking log2 of a zero-RD window yields −∞ — must be guarded without losing the homozygous deletion.
 2. Choosing the wrong reference baseline shifts the log2=0 anchor and miscalls every window — baseline = overall median per Yoon et al.
 
 ---
@@ -60,7 +60,7 @@
 | INV-03 | Copy number is a non-negative integer (≥ 0). | Yes | CNVkit `max(0.0, ncopies)` |
 | INV-04 | Copy number is monotonically non-decreasing in window mean RD (more depth ⇒ ≥ copy number). | Yes | CN = 2·2^log2 strictly increasing in log2 (Yoon linear coverage↔CN) |
 | INV-05 | Depth data is partitioned into non-overlapping windows of the given size; a trailing partial window is dropped (windows are fixed-size read-count windows). | Yes | Yoon et al. (fixed-size windows) |
-| INV-06 | A zero-depth window produces a no-call (excluded), not a finite copy-number call. | Yes | Yoon RD=0 ⇒ undefined ratio; CNVkit no-call |
+| INV-06 | A zero-depth window has copy number 0 and log2 = −20. | Yes | Yoon RD ∝ CN; CNVkit `NULL_LOG2_COVERAGE` |
 
 ---
 
@@ -76,7 +76,7 @@
 | M4 | Amplification | Window mean RD = 200, reference 100 | log2 = 1.0; CopyNumber = 4 (Duplication) | CNVkit diploid CN=2·2^1=4 |
 | M5 | Windowing | 8 positions, window=4, two windows | Two segments; each ProbeCount = 4; means over each window | Yoon et al. windowed read counts; INV-05 |
 | M6 | Reference = overall median | Mixed-depth windows, no baseline given | Reference RD = overall median of window means; the median-depth window is CN 2 | Yoon overall-median baseline `m`; INV-01 (ASSUMPTION A1) |
-| M7 | Zero-depth window no-call | A window of all-zero depth | Excluded from output (no finite call) | Yoon RD=0 undefined; CNVkit no-call; INV-06 |
+| M7 | Zero-depth window | A window of all-zero depth | CN 0, log2 −20 | CNVkit `NULL_LOG2_COVERAGE`; INV-06 |
 | M8 | SegmentCopyNumber log2→CN + merge | log2 ratios [0,0,−1,−1] | Two segments: CN 2 (len 2) then CN 1 (len 2) | CNVkit CN=round(2·2^log2); same conversion as DetectCNV |
 
 ### 4.2 SHOULD Tests (Important edge cases)
@@ -93,6 +93,17 @@
 | C1 | Empty input | depthData empty | Empty result | Trivial defined behaviour |
 | C2 | Null input | depthData null | ArgumentNullException | Input-validation contract |
 | C3 | Window larger than data | window > length | Empty result (no full window) | INV-05 (partial window dropped) |
+
+---
+
+### 4.4 Segmentation and CNV calling (added 2026-12-23)
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| G1 | CBS on reference series (hybrid, permutation, min.width, weights, sdundo, two chromosomes, boundaries) | DNAcopy 1.88.0 segment lengths and means | `CircularBinarySegmentationTests` |
+| G2 | Probe `SegmentCopyNumber` | Change points found; position ordering; mirrored-median BAF; non-finite ratios ignored; no CN cap; weights follow probes | DNAcopy; CNVkit `_mirrored_baf` |
+| G3 | `IdentifyCNVs` | Closed length; quality = probe count | CNVkit `export vcf` |
+| G4 | Non-finite `referenceDepth` | `ArgumentOutOfRangeException` | input contract |
 
 ---
 
@@ -113,7 +124,7 @@
 | M4 Amplification | ✅ Covered | Implemented Phase 7 |
 | M5 Windowing | ✅ Covered | Implemented Phase 7 |
 | M6 Reference = overall median | ✅ Covered | Implemented Phase 7 |
-| M7 Zero-depth no-call | ✅ Covered | Implemented Phase 7 |
+| M7 Zero-depth window | ✅ Covered | Implemented Phase 7 |
 | M8 SegmentCopyNumber merge | ✅ Covered | Implemented Phase 7 |
 | S1 Non-negativity/monotonicity (property) | ✅ Covered | Implemented Phase 7 |
 | S2 Explicit baseline override | ✅ Covered | Implemented Phase 7 |
@@ -142,7 +153,7 @@
 | 4 | M4 | ❌ Missing | Implemented amplification test | ✅ Done |
 | 5 | M5 | ❌ Missing | Implemented windowing test | ✅ Done |
 | 6 | M6 | ❌ Missing | Implemented overall-median baseline test | ✅ Done |
-| 7 | M7 | ❌ Missing | Implemented zero-depth no-call test | ✅ Done |
+| 7 | M7 | ❌ Missing | Implemented zero-depth test | ✅ Done |
 | 8 | M8 | ❌ Missing | Implemented SegmentCopyNumber merge test | ✅ Done |
 | 9 | S1 | ❌ Missing | Implemented non-negativity + monotonicity property test | ✅ Done |
 | 10 | S2 | ❌ Missing | Implemented explicit-baseline test | ✅ Done |
@@ -163,7 +174,7 @@
 | M4 | ✅ | `DetectCNV_DoubleDepthWindow_CopyNumberFour` |
 | M5 | ✅ | `DetectCNV_EightPositionsWindowFour_TwoSegments` |
 | M6 | ✅ | `DetectCNV_NoBaseline_UsesOverallMedianReference` |
-| M7 | ✅ | `DetectCNV_ZeroDepthWindow_ExcludedAsNoCall` |
+| M7 | ✅ | `DetectCNV_ZeroDepthWindow_CopyNumberZero` |
 | M8 | ✅ | `SegmentCopyNumber_LogRatios_MergesAdjacentEqualCopyNumber` |
 | S1 | ✅ | `DetectCNV_NonNegativeDepths_CopyNumbersNonNegativeAndMonotone` |
 | S2 | ✅ | `DetectCNV_ExplicitBaseline_OverridesMedian` |

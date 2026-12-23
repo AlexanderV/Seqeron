@@ -269,7 +269,7 @@ public static partial class PopulationGeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(individuals);
         ArgumentOutOfRangeException.ThrowIfLessThan(populations, 1);
-        var ids = Enumerable.Range(1, populations).Select(k => "K" + k.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var ids = AnonymousPopulationIds(populations);
         return FitAncestry(individuals.ToList(), ids, null, options ?? new UnsupervisedAncestryOptions()).Result;
     }
 
@@ -348,7 +348,7 @@ public static partial class PopulationGeneticsAnalyzer
         int[]? references = null;
         if (populationLabels is null)
         {
-            ids = Enumerable.Range(1, populations).Select(k => "K" + k.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            ids = AnonymousPopulationIds(populations);
         }
         else
         {
@@ -412,6 +412,20 @@ public static partial class PopulationGeneticsAnalyzer
         return value;
     }
 
+    // Ids "K1".."Kn" of populations estimated without labels.
+    private static string[] AnonymousPopulationIds(int populations) =>
+        Enumerable.Range(1, populations).Select(k => "K" + k.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+
+    /// <summary>
+    /// The population a supervised-mode label names (the trimmed label), or null when the individual is not a
+    /// reference: an empty label or one not starting with a letter or digit (ADMIXTURE <c>.pop</c> file rules).
+    /// </summary>
+    public static string? AncestryPopulationLabel(string? label)
+    {
+        string trimmed = label?.Trim() ?? string.Empty;
+        return trimmed.Length == 0 || !char.IsLetterOrDigit(trimmed[0]) ? null : trimmed;
+    }
+
     // The .pop file rules of the ADMIXTURE manual, section "Supervised analysis".
     private static (string[] Ids, int[] References) ParseAncestryLabels(IReadOnlyList<string?> labels, int individuals)
     {
@@ -422,8 +436,8 @@ public static partial class PopulationGeneticsAnalyzer
         var references = new int[labels.Count];
         for (int i = 0; i < labels.Count; i++)
         {
-            string label = labels[i]?.Trim() ?? string.Empty;
-            if (label.Length == 0 || !char.IsLetterOrDigit(label[0]))
+            string? label = AncestryPopulationLabel(labels[i]);
+            if (label is null)
             {
                 references[i] = -1;
                 continue;
@@ -959,18 +973,25 @@ public static partial class PopulationGeneticsAnalyzer
             return new AncestryState(q, f);
         }
 
+        // Allele probabilities of one individual at one SNP from its proportions and that SNP's frequency column.
+        private static (double Allele1, double Allele2) MixColumn(double[] q, double[] f)
+        {
+            double allele1 = 0, allele2 = 0;
+            for (int k = 0; k < f.Length; k++)
+            {
+                allele1 += q[k] * f[k];
+                allele2 += q[k] * (1 - f[k]);
+            }
+            return (allele1, allele2);
+        }
+
         // Equation 2 restricted to one SNP, as a function of its K frequencies.
         private double SnpLogLikelihood(int snp, List<int> rows, double[][] q, double[] f)
         {
             double value = 0;
             foreach (int i in rows)
             {
-                double allele1 = 0, allele2 = 0;
-                for (int k = 0; k < populations; k++)
-                {
-                    allele1 += q[i][k] * f[k];
-                    allele2 += q[i][k] * (1 - f[k]);
-                }
+                var (allele1, allele2) = MixColumn(q[i], f);
                 int g = genotypes[i][snp];
                 if (g > 0)
                     value += Weight(i, snp) * g * Math.Log(allele1);
@@ -987,12 +1008,7 @@ public static partial class PopulationGeneticsAnalyzer
             var information = new double[populations, populations];
             foreach (int i in rows)
             {
-                double allele1 = 0, allele2 = 0;
-                for (int k = 0; k < populations; k++)
-                {
-                    allele1 += q[i][k] * f[k];
-                    allele2 += q[i][k] * (1 - f[k]);
-                }
+                var (allele1, allele2) = MixColumn(q[i], f);
                 int g = genotypes[i][snp];
                 double weight = Weight(i, snp);
                 double first = weight * ((g > 0 ? g / allele1 : 0) - (g < 2 ? (2 - g) / allele2 : 0));

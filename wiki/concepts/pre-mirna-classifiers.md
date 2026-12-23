@@ -1,11 +1,12 @@
 ---
 type: concept
-title: "Pre-miRNA classifiers (ridge-logistic, Triplet-SVM, MiPred, randfold)"
+title: "Pre-miRNA classifiers (ridge-logistic, Triplet-SVM, MiPred, microPred, randfold)"
 tags: [mirna, algorithm]
 mcp_tools:
   - classify_pre_mirna
   - classify_pre_mirna_triplet_svm
   - classify_pre_mirna_mipred
+  - classify_pre_mirna_micropred
   - calculate_randfold_pvalue
   - score_pre_mirna_features
   - compute_triplet_features
@@ -16,9 +17,10 @@ sources:
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
   - docs/Evidence/MIRNA-CLASSIFY-001-Evidence.md
   - tests/TestSpecs/MIRNA-CLASSIFY-001.md
-source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
+  - docs/THIRD_PARTY_DATA.md
+source_commit: d750323c0da2f8cfd96dbf0986b898fd82cd861e
 created: 2026-12-21
-updated: 2026-12-22
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -67,7 +69,19 @@ randomForest 4.7-1.1 votes on 560 rows (4 exact ties, 160 rows on split points) 
 differences: canonical Turner-2004 fold instead of RNAfold 1.x, uShuffle-exact shuffle with fixed seed instead of randfold's triplet swap;
 no licence stated by the package (numeric parameters only are bundled, flagged to the owner).
 
-**Not available.** microPred (Batuwita and Palade 2009) is blocked: closed `RNAspectral.exe`, no UNAfold
-enthalpies in the repository, model trained on Turner 1999 energies (F49). Model data licence: the
+**microPred (Batuwita & Palade 2009; F58 structure features, F59 classifier).** The model is the **authors' own** (Rukshan Batuwita and
+Vasile Palade, University of Oxford, Bioinformatics 25:989-995): libsvm RBF SVM (908 support vectors) and `svm-scale` range file,
+reproduced unchanged as numbers; Seqeron claims no authorship of them (provenance, checksums, licence status "none stated", removal path in
+`docs/THIRD_PARTY_DATA.md`). `ClassifyPreMiRnaMicroPred` computes the 21 SVM features from the definitions of the authors' package scripts on
+library helpers: `CalculateMicroPredFiedlerValue` = dF, the second Laplacian eigenvalue (`StatisticsHelper.SymmetricEigenvalues`) of the RNA
+tree graph (loops = vertices, helices = edges; 1-nt bulges / 1x1 mismatches absorbed, lone pairs removed), a rule fitted to the 1973 per-hairpin
+outputs shipped with SMIRP/HuntMi (**1973/1973**; the closed `RNAspectral.exe` was never run); dS, dS/L with `melt.pl`'s 1000 (dH - dG)/310.15 and
+the library's Turner-2004 enthalpies; dQ, NEFE, Diff, Diversity from the partition function; zD = z-score of sum p(1-p) against 1000
+dinucleotide shuffles (seeded, parallel); %GC, MFEI1-4, pair-type fractions. Each value is rounded where the package prints it. **Measured
+(F59):** the authors' own training feature table through the bundled model gives Se 93.2 % / Sp 97.7 % (691 pre-miRNAs vs 8494 pseudo hairpins +
+754 ncRNAs); this library's features Se 82 % / Sp 80 %, because the package used RNAfold 1.6.4 / UNAfold (Turner 1999) and the library Turner
+2004 (replacing only dQ, NEFE, Diff, Diversity by the authors' values: 89.6 % / 97.1 %; ViennaRNA 2.8 with Turner 1999 reproduces them to 0.1-0.2 %,
+so the definitions are right and a Turner-1999 mode, request 3c, is the way to close the gap). Package defects: `format1.java` drops feature 21
+(shipped predictions use Diversity = 0; option `zeroDiversityLikePackage`), the SMIRP/HuntMi copies emit a degenerate zD. Other classifier-model data licence: the
 Triplet-SVM package and MiPred state none; owner chose to keep the numeric parameters bundled with source
 URL and SHA-256 in the generated headers. The miRDeep2 read-stacking signal stays out of scope (needs reads).
