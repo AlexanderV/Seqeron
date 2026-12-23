@@ -69,17 +69,20 @@ public static partial class ProteinMotifFinder
         /// budget (only failing start positions can be exponential), the start is located with the
         /// linear-time <see cref="RegexOptions.NonBacktracking"/> engine, which finds the same match.
         /// </summary>
+        /// <param name="sequence">Upper-cased sequence.</param>
+        /// <param name="start">First index searched.</param>
+        /// <param name="startIsNTerminus">True when <c>^</c> matches at <paramref name="start"/> instead of index 0.</param>
         /// <exception cref="RegexMatchTimeoutException">
         /// The time budget is exceeded and the pattern uses a construct the linear-time engine does not
         /// support (back-reference, lookaround, atomic group, conditional).
         /// </exception>
-        public Match Match(string sequence, int start)
+        public Match Match(string sequence, int start, bool startIsNTerminus)
         {
             if (_linearTimeLocator is null)
             {
                 try
                 {
-                    return _regex.Match(sequence, start);
+                    return Search(_regex, start);
                 }
                 catch (RegexMatchTimeoutException)
                 {
@@ -97,8 +100,14 @@ public static partial class ProteinMotifFinder
                 }
             }
 
-            Match located = _linearTimeLocator.Match(sequence, start);
-            return located.Success ? _regex.Match(sequence, located.Index) : located;
+            Match located = Search(_linearTimeLocator, start);
+            if (!located.Success)
+                return located;
+            return located.Index == start ? Search(_regex, start) : _regex.Match(sequence, located.Index);
+
+            Match Search(Regex regex, int from) => startIsNTerminus
+                ? regex.Match(sequence, from, sequence.Length - from)
+                : regex.Match(sequence, from);
         }
 
         /// <summary>Number of X residues of the hit that lie on accepting (not <c>x</c> / <c>{...}</c>) positions.</summary>
@@ -139,7 +148,10 @@ public static partial class ProteinMotifFinder
 
             bool anchored = false;
             for (int i = 0; i < _anchorCount && !anchored; i++)
-                anchored = match.Groups[AnchorPrefix + i.ToString(CultureInfo.InvariantCulture)].Success;
+            {
+                Group anchor = match.Groups[AnchorPrefix + i.ToString(CultureInfo.InvariantCulture)];
+                anchored = anchor.Success && (anchor.Index == 0 || anchor.Index >= match.Index + match.Length);
+            }
 
             int positions = anchored ? 1 : sequenceLength - match.Length + 1;
             return (bits, positions * Math.Exp(lnProbability));

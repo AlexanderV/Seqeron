@@ -223,15 +223,15 @@ public class OncologyAnalyzer_ClassifyMutationalProcess_Tests
     [Test]
     public void ClassifyMutationalProcess_UnmappedSignature_ContributesToNoProcess()
     {
-        // SBS99 is not in the COSMIC aetiology map; SBS2 is APOBEC.
-        var exposures = new (string, double)[] { ("SBS2", 50), ("SBS99", 50) };
+        // SBS8 has COSMIC proposed aetiology "Unknown" (not in the map); SBS2 is APOBEC.
+        var exposures = new (string, double)[] { ("SBS2", 50), ("SBS8", 50) };
 
         var result = ClassifyMutationalProcess(exposures);
 
         Assert.Multiple(() =>
         {
             Assert.That(result.ActiveProcesses, Has.Count.EqualTo(1),
-                "Only the mapped SBS2 forms a process; SBS99 (unmapped) contributes to none.");
+                "Only the mapped SBS2 forms a process; SBS8 (unknown aetiology) contributes to none.");
             Assert.That(result.DominantProcess, Is.EqualTo(MutationalProcess.Apobec),
                 "APOBEC is the only recognized active process.");
         });
@@ -343,8 +343,13 @@ public class OncologyAnalyzer_ClassifyMutationalProcess_Tests
     [Test]
     public void GetMutationalProcess_UnmappedLabel_ReturnsUnknown()
     {
-        Assert.That(GetMutationalProcess("SBS99"), Is.EqualTo(MutationalProcess.Unknown),
-            "A label outside the COSMIC map resolves to Unknown.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetMutationalProcess("SBS8"), Is.EqualTo(MutationalProcess.Unknown),
+                "SBS8 has COSMIC proposed aetiology Unknown.");
+            Assert.That(GetMutationalProcess("SBS999"), Is.EqualTo(MutationalProcess.Unknown),
+                "A label outside the COSMIC catalogue resolves to Unknown.");
+        });
     }
 
     [Test]
@@ -353,6 +358,218 @@ public class OncologyAnalyzer_ClassifyMutationalProcess_Tests
         Assert.Throws<ArgumentNullException>(
             () => GetMutationalProcess(null!),
             "Null label is invalid.");
+    }
+
+    // F13 (ONCO-SIG-004 review): the map covers EVERY COSMIC v3.6 SBS signature with a non-Unknown proposed
+    // aetiology. Aetiology strings are copied verbatim from https://cancer.sanger.ac.uk/signatures/sbs/
+    // (opened 2026-12-23); the aetiology -> process table below is the test's own independent reading.
+    private static readonly (string Label, string Aetiology)[] CosmicV36Aetiologies =
+    {
+        ("SBS1", "Spontaneous deamination of 5-methylcytosine (clock-like signature)"),
+        ("SBS2", "Activity of APOBEC family of cytidine deaminases"),
+        ("SBS3", "Defective homologous recombination DNA damage repair"),
+        ("SBS4", "Tobacco smoking"),
+        ("SBS5", "Unknown (clock-like signature)"),
+        ("SBS6", "Defective DNA mismatch repair"),
+        ("SBS7a", "Ultraviolet light exposure"),
+        ("SBS7b", "Ultraviolet light exposure"),
+        ("SBS7c", "Ultraviolet light exposure"),
+        ("SBS7d", "Ultraviolet light exposure"),
+        ("SBS8", "Unknown"),
+        ("SBS9", "Polimerase eta somatic hypermutation activity"),
+        ("SBS10a", "Polymerase epsilon exonuclease domain mutations"),
+        ("SBS10b", "Polymerase epsilon exonuclease domain mutations"),
+        ("SBS10c", "Defective POLD1 proofreading"),
+        ("SBS10d", "Defective POLD1 proofreading"),
+        ("SBS11", "Temozolomide treatment"),
+        ("SBS12", "Unknown"),
+        ("SBS13", "Activity of APOBEC family of cytidine deaminases"),
+        ("SBS14", "Concurrent polymerase epsilon mutation and defective DNA mismatch repair"),
+        ("SBS15", "Defective DNA mismatch repair"),
+        ("SBS16", "Unknown"),
+        ("SBS17a", "Unknown"),
+        ("SBS17b", "Unknown"),
+        ("SBS18", "Damage by reactive oxygen species"),
+        ("SBS19", "Unknown"),
+        ("SBS20", "Concurrent POLD1 mutations and defective DNA mismatch repair"),
+        ("SBS21", "Defective DNA mismatch repair"),
+        ("SBS22a", "Aristolochic acid exposure"),
+        ("SBS22b", "Aristolochic acid exposure"),
+        ("SBS22c", "Aristolochic acid exposure"),
+        ("SBS23", "Unknown"),
+        ("SBS24", "Aflatoxin exposure"),
+        ("SBS25", "Chemotherapy treatment"),
+        ("SBS26", "Defective DNA mismatch repair"),
+        ("SBS28", "Unknown"),
+        ("SBS29", "Tobacco chewing"),
+        ("SBS30", "Defective DNA base excision repair due to NTHL1 mutations"),
+        ("SBS31", "Platinum chemotherapy treatment"),
+        ("SBS32", "Azathioprine treatment"),
+        ("SBS33", "Unknown"),
+        ("SBS34", "Unknown"),
+        ("SBS35", "Platinum chemotherapy treatment"),
+        ("SBS36", "Defective DNA base excision repair due to MUTYH mutations"),
+        ("SBS37", "Unknown"),
+        ("SBS38", "Indirect effect of ultraviolet light"),
+        ("SBS39", "Unknown"),
+        ("SBS40a", "Unknown"),
+        ("SBS40b", "Unknown"),
+        ("SBS40c", "Unknown"),
+        ("SBS41", "Unknown"),
+        ("SBS42", "Haloalkane exposure"),
+        ("SBS44", "Defective DNA mismatch repair"),
+        ("SBS84", "Activity of activation-induced cytidine deaminase (AID)"),
+        ("SBS85", "Indirect effects of activation-induced cytidine deaminase (AID)"),
+        ("SBS86", "Unknown chemotherapy treatment"),
+        ("SBS87", "Thiopurine chemotherapy treatment"),
+        ("SBS88", "Colibactin exposure (E.coli bacteria carrying pks pathogenicity island)"),
+        ("SBS89", "Unknown"),
+        ("SBS90", "Duocarmycin exposure"),
+        ("SBS91", "Unknown"),
+        ("SBS92", "Tobacco smoking"),
+        ("SBS93", "Unknown"),
+        ("SBS94", "Unknown"),
+        ("SBS96", "Unknown"),
+        ("SBS97", "Unknown"),
+        ("SBS98", "Unknown"),
+        ("SBS99", "Melphalan exposure"),
+        ("SBS100", "Tobacco smoking"),
+        ("SBS101", "Unknown"),
+        ("SBS102", "Unknown"),
+        ("SBS103", "Unknown"),
+        ("SBS104", "Unknown"),
+        ("SBS105", "Unknown"),
+        ("SBS106", "Unknown"),
+        ("SBS107", "Unknown"),
+        ("SBS108", "Unknown"),
+        ("SBS109", "Tobacco smoking"),
+        ("SBS110", "Unknown"),
+        ("SBS111", "Unknown"),
+        ("SBS112", "Unknown"),
+        ("SBS113", "Ganciclovir exposure"),
+        ("SBS27", "Artefact"),
+        ("SBS43", "Artefact"),
+        ("SBS45", "Artefact"),
+        ("SBS46", "Artefact"),
+        ("SBS47", "Artefact"),
+        ("SBS48", "Artefact"),
+        ("SBS49", "Artefact"),
+        ("SBS50", "Artefact"),
+        ("SBS51", "Artefact"),
+        ("SBS52", "Artefact"),
+        ("SBS53", "Artefact"),
+        ("SBS54", "Artefact"),
+        ("SBS55", "Artefact"),
+        ("SBS56", "Artefact"),
+        ("SBS57", "Artefact"),
+        ("SBS58", "Artefact"),
+        ("SBS59", "Artefact"),
+        ("SBS60", "Artefact"),
+        ("SBS95", "Artefact"),
+    };
+
+    private static readonly Dictionary<string, MutationalProcess> ProcessByAetiology = new()
+    {
+        ["Spontaneous deamination of 5-methylcytosine (clock-like signature)"] = MutationalProcess.Aging,
+        ["Unknown (clock-like signature)"] = MutationalProcess.Aging,
+        ["Activity of APOBEC family of cytidine deaminases"] = MutationalProcess.Apobec,
+        ["Tobacco smoking"] = MutationalProcess.TobaccoSmoking,
+        ["Ultraviolet light exposure"] = MutationalProcess.UltravioletLight,
+        ["Indirect effect of ultraviolet light"] = MutationalProcess.UltravioletLight,
+        ["Defective DNA mismatch repair"] = MutationalProcess.MismatchRepairDeficiency,
+        ["Concurrent polymerase epsilon mutation and defective DNA mismatch repair"] = MutationalProcess.MismatchRepairDeficiency,
+        ["Concurrent POLD1 mutations and defective DNA mismatch repair"] = MutationalProcess.MismatchRepairDeficiency,
+        ["Defective homologous recombination DNA damage repair"] = MutationalProcess.HomologousRecombinationDeficiency,
+        ["Polymerase epsilon exonuclease domain mutations"] = MutationalProcess.PolymeraseProofreadingDeficiency,
+        ["Defective POLD1 proofreading"] = MutationalProcess.PolymeraseProofreadingDeficiency,
+        ["Polimerase eta somatic hypermutation activity"] = MutationalProcess.PolymeraseEtaHypermutation,
+        ["Damage by reactive oxygen species"] = MutationalProcess.ReactiveOxygenSpecies,
+        ["Activity of activation-induced cytidine deaminase (AID)"] = MutationalProcess.ActivationInducedDeaminase,
+        ["Indirect effects of activation-induced cytidine deaminase (AID)"] = MutationalProcess.ActivationInducedDeaminase,
+        ["Defective DNA base excision repair due to NTHL1 mutations"] = MutationalProcess.BaseExcisionRepairDeficiency,
+        ["Defective DNA base excision repair due to MUTYH mutations"] = MutationalProcess.BaseExcisionRepairDeficiency,
+        ["Temozolomide treatment"] = MutationalProcess.TemozolomideTreatment,
+        ["Platinum chemotherapy treatment"] = MutationalProcess.PlatinumChemotherapy,
+        ["Azathioprine treatment"] = MutationalProcess.ThiopurineTreatment,
+        ["Thiopurine chemotherapy treatment"] = MutationalProcess.ThiopurineTreatment,
+        ["Chemotherapy treatment"] = MutationalProcess.OtherChemotherapyOrDrugExposure,
+        ["Unknown chemotherapy treatment"] = MutationalProcess.OtherChemotherapyOrDrugExposure,
+        ["Duocarmycin exposure"] = MutationalProcess.OtherChemotherapyOrDrugExposure,
+        ["Melphalan exposure"] = MutationalProcess.OtherChemotherapyOrDrugExposure,
+        ["Ganciclovir exposure"] = MutationalProcess.OtherChemotherapyOrDrugExposure,
+        ["Aristolochic acid exposure"] = MutationalProcess.AristolochicAcid,
+        ["Aflatoxin exposure"] = MutationalProcess.Aflatoxin,
+        ["Tobacco chewing"] = MutationalProcess.TobaccoChewing,
+        ["Haloalkane exposure"] = MutationalProcess.Haloalkane,
+        ["Colibactin exposure (E.coli bacteria carrying pks pathogenicity island)"] = MutationalProcess.Colibactin,
+        ["Artefact"] = MutationalProcess.SequencingArtefact,
+        // "Unknown" aetiology is deliberately absent => MutationalProcess.Unknown.
+    };
+
+    [Test]
+    public void GetMutationalProcess_EveryCosmicV36Signature_MatchesProposedAetiology()
+    {
+        Assert.That(CosmicV36Aetiologies, Has.Length.EqualTo(101), "COSMIC v3.6 lists 101 SBS signatures.");
+        Assert.Multiple(() =>
+        {
+            foreach ((string label, string aetiology) in CosmicV36Aetiologies)
+            {
+                MutationalProcess expected = ProcessByAetiology.GetValueOrDefault(aetiology, MutationalProcess.Unknown);
+                Assert.That(GetMutationalProcess(label), Is.EqualTo(expected), $"{label}: \"{aetiology}\"");
+            }
+        });
+    }
+
+    // Named labels from the review brief: SBS10a/b POLE, SBS44 dMMR, SBS21 dMMR, SBS38 UV-indirect, SBS18 ROS.
+    [TestCase("SBS10a", MutationalProcess.PolymeraseProofreadingDeficiency)]
+    [TestCase("SBS10b", MutationalProcess.PolymeraseProofreadingDeficiency)]
+    [TestCase("SBS44", MutationalProcess.MismatchRepairDeficiency)]
+    [TestCase("SBS21", MutationalProcess.MismatchRepairDeficiency)]
+    [TestCase("SBS38", MutationalProcess.UltravioletLight)]
+    [TestCase("SBS18", MutationalProcess.ReactiveOxygenSpecies)]
+    [TestCase("SBS3", MutationalProcess.HomologousRecombinationDeficiency)]
+    [TestCase("SBS84", MutationalProcess.ActivationInducedDeaminase)]
+    public void GetMutationalProcess_AdditionalCosmicAetiologies(string label, MutationalProcess expected)
+    {
+        Assert.That(GetMutationalProcess(label), Is.EqualTo(expected));
+    }
+
+    // F13: deconstructSigs sets weights < cutoff to 0 and a 0 weight is an absent signature. With cutoff = 0 a
+    // zero-exposure signature must therefore not activate its process (R: weights[weights < 0] never fires, but
+    // a weight of exactly 0 stays 0 = not present).
+    [Test]
+    public void ClassifyMutationalProcess_ZeroExposureSignature_WithZeroCutoff_IsNotActive()
+    {
+        var exposures = new (string, double)[] { ("SBS2", 0), ("SBS1", 10) };
+
+        var result = ClassifyMutationalProcess(exposures, 0.0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ActiveProcesses.Select(a => a.Process), Is.EqualTo(new[] { MutationalProcess.Aging }));
+            Assert.That(result.DominantProcess, Is.EqualTo(MutationalProcess.Aging));
+        });
+    }
+
+    [Test]
+    public void ClassifyMutationalProcess_NewProcesses_AggregateAndRank()
+    {
+        // SBS10a+SBS10c (POLE+POLD1 proofreading) 30+20 = 0.50; SBS18 (ROS) 0.30; SBS38 (UV indirect) 0.20.
+        var exposures = new (string, double)[] { ("SBS10a", 30), ("SBS10c", 20), ("SBS18", 30), ("SBS38", 20) };
+
+        var result = ClassifyMutationalProcess(exposures);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.DominantProcess, Is.EqualTo(MutationalProcess.PolymeraseProofreadingDeficiency));
+            Assert.That(result.ActiveProcesses.Select(a => a.Process), Is.EqualTo(new[]
+            {
+                MutationalProcess.PolymeraseProofreadingDeficiency,
+                MutationalProcess.ReactiveOxygenSpecies,
+                MutationalProcess.UltravioletLight,
+            }));
+            Assert.That(result.ActiveProcesses[0].Contribution, Is.EqualTo(0.50).Within(1e-12));
+        });
     }
 
     #endregion

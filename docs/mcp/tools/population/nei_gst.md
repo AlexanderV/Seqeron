@@ -27,6 +27,7 @@ Computes, per locus and overall, the gene diversities `hs` (within populations),
 |-----------|------|----------|-------------|
 | `loci` | object[] | Yes | As for `weir_cockerham_fst` |
 | `estimator` | string | No | `neichesser` (default) or `allelesampling` |
+| `haploid` | boolean | No | Default false. true: genotypes are `[allele]` (hierfstat `basic.stats(diploid=FALSE)`); `ho`, `fis` null; `neichesser` only |
 
 ## Output Schema
 
@@ -42,7 +43,7 @@ Computes, per locus and overall, the gene diversities `hs` (within populations),
 
 | Code | Message |
 |------|---------|
-| 1001 | Unknown estimator 'x': expected neichesser or allelesampling; a diploid genotype has exactly two alleles. |
+| 1001 | Unknown estimator 'x': expected neichesser or allelesampling; a diploid genotype has exactly two alleles (a haploid one exactly one); haploid with allelesampling is rejected. |
 
 ## Examples
 

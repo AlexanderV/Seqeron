@@ -6,13 +6,13 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateNeiGst",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Nei & Chesser (1983) gene diversities Ho, Hs, Ht, Dst and Nei's Gst = (Ht - Hs)/Ht for two or more populations and multi-allelic loci, with Hedrick's G'st and Jost's D (hierfstat basic.stats; R mmod).",
+  "description": "Gene diversities Ho, Hs, Ht, Dst and Nei's Gst = (Ht - Hs)/Ht for two or more populations and multi-allelic loci, with Hedrick's standardized G'st and Jost's D from the same Hs, Ht. estimator 'neichesser' (default): Nei & Chesser (1983) with observed heterozygosity (hierfstat basic.stats); 'allelesampling': 2n-gamete form without Ho (R package mmod Gst_Nei, Gst_Hedrick, D_Jost). With haploid=true the genotypes are single alleles [allele] and Ho, Fis are null (hierfstat basic.stats diploid=FALSE; neichesser only). Overall values use the means over loci. null when undefined.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "loci": {
         "type": "array",
-        "description": "Loci; each has a populations list with that population's diploid genotypes [allele1, allele2] (negative allele = missing; the individual is then left out of the locus).",
+        "description": "Loci; each has a populations list with that population's genotypes: [allele1, allele2], or [allele] when haploid (negative allele = missing; the individual is then left out of the locus).",
         "items": {
           "type": "object",
           "properties": {
@@ -37,7 +37,7 @@
                       "items": {
                         "type": "integer"
                       },
-                      "description": "[allele1, allele2]; an allele < 0 is missing."
+                      "description": "[allele1, allele2], or [allele] when haploid; an allele < 0 is missing."
                     }
                   }
                 },
@@ -61,6 +61,11 @@
         ],
         "default": "neichesser",
         "description": "neichesser (default; hierfstat basic.stats) or allelesampling (R mmod)."
+      },
+      "haploid": {
+        "type": "boolean",
+        "description": "Haploid data: every genotype is [allele] (hierfstat diploid=FALSE).",
+        "default": false
       }
     },
     "required": [
@@ -284,7 +289,7 @@
   "errors": [
     {
       "code": 1001,
-      "message": "Unknown estimator 'x': expected neichesser or allelesampling; a diploid genotype has exactly two alleles."
+      "message": "Unknown estimator 'x': expected neichesser or allelesampling; a diploid genotype has exactly two alleles (a haploid one exactly one); haploid with allelesampling is rejected."
     }
   ],
   "examples": [

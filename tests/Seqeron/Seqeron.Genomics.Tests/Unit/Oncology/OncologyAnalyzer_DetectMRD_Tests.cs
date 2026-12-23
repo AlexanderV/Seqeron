@@ -288,6 +288,43 @@ public class OncologyAnalyzer_DetectMRD_Tests
         });
     }
 
+    // C5 — read counts of a pileup record satisfy 0 <= alt <= total; anything else is an input error, not a zero count.
+    [TestCase(-1, 100)]
+    [TestCase(0, -1)]
+    [TestCase(101, 100)]
+    public void InvalidReadCounts_Throw(int altReads, int totalReads)
+    {
+        OncologyAnalyzer.TumorMarker[] panel = { Marker(3, 200), Marker(altReads, totalReads) };
+        OncologyAnalyzer.InvarLocus[] loci = { IL(3, 200, 0.4, 0.001), IL(altReads, totalReads, 0.4, 0.001) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.DetectMRD(panel));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.TrackVariantsOverTime(new[] { panel }));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.IsVariantDetected(panel[1]));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.IntegratedMutantAlleleFractionV2(loci));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.EstimateInvarSignal(loci));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.SuppressOutlierLoci(loci));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.IsInvarContaminationRisk(loci));
+        });
+    }
+
+    // C6 — the same for records with strand counts: each strand >= 0 and their sum <= DP.
+    [TestCase(-1, 2, 100)]
+    [TestCase(2, -1, 100)]
+    [TestCase(60, 41, 100)]
+    [TestCase(int.MaxValue, 1, int.MaxValue)]
+    public void InvalidStrandReadCounts_Throw(int altForward, int altReverse, int depth)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.EstimateLocusBackground(
+                new[] { new OncologyAnalyzer.ControlLocusObservation("A", altForward, altReverse, depth) }));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.EstimateContextBackgrounds(
+                new[] { Off('C', 'T', "ACG", altForward, altReverse, depth) }));
+        });
+    }
+
     #endregion
 
     #region IsVariantDetected

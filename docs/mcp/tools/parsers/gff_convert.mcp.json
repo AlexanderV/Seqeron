@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "gff_convert",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GffParser.WriteToStream",
+  "docRef": "Seqeron.Genomics.IO/GffParser.cs#L979",
+  "description": "Rewrite GFF/GTF content as GFF3, GTF or GFF2 text. GTF gene_id/transcript_id are derived from the GFF3 ID/Parent hierarchy as gffread -T does; GFF3 output keeps directives, comments, ### and ##FASTA.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string",
+        "description": "GFF/GTF content to convert",
+        "minLength": 1
+      },
+      "outputFormat": {
+        "type": "string",
+        "description": "Output format",
+        "enum": [
+          "gff3",
+          "gtf",
+          "gff2"
+        ]
+      },
+      "format": {
+        "type": "string",
+        "description": "Input format: 'gff3', 'gtf', 'gff2', or 'auto' (default)",
+        "enum": [
+          "gff3",
+          "gtf",
+          "gff2",
+          "auto"
+        ],
+        "default": "auto"
+      },
+      "sequenceAlphabet": {
+        "type": "string",
+        "description": "Alphabet of the ##FASTA sequences",
+        "enum": [
+          "nucleotide",
+          "protein",
+          "any"
+        ],
+        "default": "nucleotide"
+      }
+    },
+    "required": [
+      "content",
+      "outputFormat"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string",
+        "description": "Converted text ('\\n' line ends)"
+      },
+      "format": {
+        "type": "string",
+        "description": "Output format"
+      },
+      "linesWritten": {
+        "type": "integer",
+        "description": "Number of feature lines written"
+      }
+    },
+    "required": [
+      "content",
+      "format",
+      "linesWritten"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Content cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Invalid outputFormat / format / sequenceAlphabet"
+    },
+    {
+      "code": 1003,
+      "message": "A record cannot be represented in the output format"
+    }
+  ],
+  "examples": [
+    {
+      "name": "GFF3 to GTF",
+      "input": {
+        "content": "##gff-version 3\n##sequence-region c 1 12\n# note\nc\ts\tgene\t1\t12\t.\t+\t.\tID=g\nc\ts\tmRNA\t1\t12\t.\t+\t.\tID=t;Parent=g\nc\ts\texon\t1\t12\t.\t+\t.\tParent=t\n###\n##FASTA\n>c\nACGTACGTACGT\n",
+        "outputFormat": "gtf"
+      },
+      "output": {
+        "content": "c\ts\tgene\t1\t12\t.\t+\t.\tgene_id \"g\"; ID \"g\";\nc\ts\tmRNA\t1\t12\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\"; ID \"t\"; Parent \"g\";\nc\ts\texon\t1\t12\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\"; Parent \"t\";\n",
+        "format": "gtf",
+        "linesWritten": 3
+      }
+    }
+  ]
+}

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.BuildTree",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L137",
-  "description": "Build a phylogenetic tree from a set of named, pre-aligned sequences. U (RNA) is read as T.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Build a phylogenetic tree from a set of named, pre-aligned sequences. U (RNA) is read as T. Computes a pairwise distance matrix using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming) and constructs the tree using UPGMA or NeighborJoining. Returns the Newick string, taxa, distance matrix, and method name. Fails if any pair has a non-finite distance (no comparable site, or saturated JukesCantor/Kimura2Parameter distance).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -27,6 +27,15 @@
         "description": "Tree construction method.",
         "enum": ["UPGMA", "NeighborJoining"],
         "default": "UPGMA"
+      },
+      "completeDeletion": {
+        "type": "boolean",
+        "description": "Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U.",
+        "default": false
+      },
+      "gammaShape": {
+        "type": ["number", "null"],
+        "description": "Shape alpha (> 0) of gamma-distributed rates among sites; JukesCantor or Kimura2Parameter only."
       }
     },
     "required": ["sequences"]

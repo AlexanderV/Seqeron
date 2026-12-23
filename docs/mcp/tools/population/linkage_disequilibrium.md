@@ -23,7 +23,7 @@ A monomorphic variant or no jointly typed individual gives `null` statistics. Va
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L1158](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1158)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Linkage_Disequilibrium.md](../../../algorithms/Population_Genetics/Linkage_Disequilibrium.md)
 
 ## Input Schema

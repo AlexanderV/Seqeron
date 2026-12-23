@@ -5,12 +5,21 @@
 | Algorithm Group | Comparative Genomics |
 | Test Unit ID | COMPGEN-ORTHO-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Production (alignment RBH, InParanoid); heuristic (k-mer RBH) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Identifies orthologous gene pairs between two genomes and paralogous gene pairs within one genome. Orthologs are detected by the **Reciprocal Best Hit (RBH/BBH)** criterion: two genes are orthologs iff each is the other's best hit in the opposite genome [3]. Paralogs (recent in-paralogs) are detected as within-genome mutual best hits [1][4]. The method is a heuristic for the evolutionary relationships defined by Fitch (1970) [1]; it is alignment-free in this implementation (best hits are ranked by a k-mer similarity score, see §5.2 and §5.4) but the reciprocity logic is exact.
+Identifies orthologs between two genomes and paralogs. Three levels are offered:
+
+| Method | Best-hit score | What it reports |
+|--------|----------------|-----------------|
+| `FindOrthologs` / `FindParalogs` | 5-mer Jaccard (alignment-free heuristic) | reciprocal best hits between / within genomes |
+| `FindOrthologsByAlignment` (and `FindOrthologsFromHits`) | BLOSUM62 Smith-Waterman bit score | reciprocal best hits after Moreno-Hagelsieb & Latimer (2008) [3] |
+| `FindInParanoidGroups` (and `FindInParanoidGroupsFromHits`) | BLOSUM62 bit score | InParanoid ortholog groups with in-paralogs [4] |
+
+The k-mer methods are suited to closely related sequences only: an 80 %-identical protein pair with a substitution at every
+fifth residue shares no 5-mer and is missed. Use the alignment methods for proteins.
 
 ## 2. Scientific / Formal Basis
 
@@ -102,7 +111,7 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
 
 ### 5.2 Current Behavior
 
-`FindOrthologs` was corrected from a prior one-directional best-hit implementation (which violated INV-01) to the reciprocal criterion. `FindParalogs` is new. Best hits are ranked by an alignment-free 5-mer Jaccard similarity because the `Seqeron.Genomics.Analysis` project does not reference an alignment/bit-score implementation; the reciprocity, coverage gate, and thresholds follow the cited sources.
+`FindOrthologs` was corrected from a prior one-directional best-hit implementation (which violated INV-01) to the reciprocal criterion. `FindParalogs` is new. Best hits are ranked by an alignment-free 5-mer Jaccard similarity because this entry point is alignment-free (bit-score ranking is `FindOrthologsByAlignment`, §5.5); the reciprocity, coverage gate, and thresholds follow the cited sources.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -113,14 +122,15 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
 - ≥ 50% coverage qualification gate [3].
 - Deterministic best-hit selection with tie-break [3].
 
-**Intentionally simplified:**
-
-- Best-hit ranking score: alignment-free 5-mer Jaccard similarity instead of a BLAST bit-score [3]; **consequence:** the *score values* differ from bit-scores, and for sequences with identical 5-mer multisets the tie-break (not alignment) decides the winner. Reciprocity, ordering, and thresholds are preserved (see §5.4 and Evidence Assumption 1).
+**Simplified (k-mer methods only):** 5-mer Jaccard instead of a bit score; `AlignmentLength` is the shorter sequence length.
+`FindParalogs` reports only each gene's closest mutual relative and cannot separate in- from out-paralogs.
 
 **Not implemented:**
 
-- Multi-genome ortholog groups with merged in-paralogs (COG/OrthoMCL) [2][5]; **users should rely on:** running pairwise RBH per genome pair, or an external COG/OrthoMCL tool.
-- Outparalog vs in-paralog discrimination relative to a specific speciation node [4]; **users should rely on:** `FindParalogs` reports closest within-genome relatives only.
+- Multi-genome ortholog groups (COG, OrthoMCL, MultiParanoid) [2][5].
+- InParanoid's optional bootstrap confidence of seed orthologs (off by default in InParanoid 4.1; uses the external `seqstat.jar`).
+- Composition-based score adjustment in the built-in search (InParanoid runs BLASTP `-C2/-C3` passes). Pass BLASTP hits to
+  `FindInParanoidGroupsFromHits` / `FindOrthologsFromHits` to use it.
 
 ### 5.4 Deviations and Assumptions
 
@@ -144,7 +154,22 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
 
 ### 6.2 Limitations
 
-Pairwise only (two genomes). Alignment-free score is a heuristic proxy for sequence identity; does not detect outparalogs vs in-paralogs, fusion/fission genes, or many-to-many orthology. Very short sequences (< 5 nt) never qualify.
+Pairwise only (two genomes). The k-mer methods are a heuristic proxy for similarity and never qualify sequences shorter than 5 nt. The alignment methods take amino-acid sequences (translate CDS first) and are exhaustive: cost O(n·m·L²) for n×m proteins of length L (BLAST's seeding heuristics are not used).
+
+### 5.5 Alignment-based methods (added 2026-12-23)
+
+**Search** (`SearchProteinHits`): optimal Smith-Waterman per pair, BLOSUM62, gap 11 + k, bit score (λ = 0.267, K = 0.041),
+BLAST+ Spouge E-value scaled to the database length; equals `blastp -use_sw_tback -comp_based_stats 0` without seeding.
+
+**RBH** (`FindOrthologsByAlignment`): best hit = highest bit score, then lowest E-value (then ordinal id); E ≤ 1e-6; the
+aligned span covers ≥ 50 % of at least one of the two proteins [3].
+
+**InParanoid** [4] (rules and defaults of InParanoid 4.1): hits need ≥ 40 bits, match span ≥ 50 % and aligned segments
+≥ 25 % of both sequences; A→B and B→A scores are averaged (a missing direction counts as 40); seed orthologs are mutual best
+hits; an in-paralog x of seed a satisfies score(a,x) ≥ best inter-species score of both a and x, with confidence
+(score(a,x) − S)/(score(a,a) − S) ≥ 0.05 (S = seed pair score); overlapping groups are merged (same seeds, equal scores,
+seed with confidence > 0.5 elsewhere), deleted (overlap with a group > 40 bits stronger) or divided; optional outgroup
+rejects a pair beaten by > 50 bits.
 
 ## 7. Examples and Related Material
 

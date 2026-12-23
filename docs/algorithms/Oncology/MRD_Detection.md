@@ -69,12 +69,20 @@ Beside the read-pooled IMAF, the analyzer ports the detection part of INVAR2 [3]
   masses are **not** renormalised. The mutant molecules of the sample itself are removed from the pooled counts first (`leaveOneOutFilter`).
 - **Outlier suppression** (`repolish`): on the `n` loci with passing filters, `AF ≤ 0.01` and at most 10 mutant reads,
   `P = max(EM, Σ M_i·AF_i / Σ R_i·AF_i)` (0 without a mutant read). A locus is an outlier when `P(X ≥ M_i | R_i, P) ≤ α/n`.
+- **Pileup filters** (`formatAndAnnotateMutations.R`, `createMutationsTable.R`), per record (sample, position, alternate allele): depth ≥ 2; MQSB
+  present and > 0.01; no soft-masked (lower-case) allele; depth < 1500 (pipeline 500); not in the population database; ≥ 5 reference reads
+  (pipeline 1); off-target COSMIC variants dropped. On the records left, a position is blacklisted when the cohort shows ≥ 3 alternate alleles
+  there, the weakest with ≥ 2 reads summed over the samples (`createMultiallelicBlacklist`).
 - **Locus noise** (`createLociErrorRateTable`): over the samples of other patients `e = Σ(ALT_F+ALT_R)/Σ DP`; a locus passes when signal
   occurs in fewer than `controlProportion` of the **distinct** samples and `e < maxBackgroundAF`; without coverage it fails.
   Both-strands filter: `ALT_F > 0 & ALT_R > 0`, or no alt read.
 - **Detection cut-off** (`cutPointGLRT`): the ROC cut-point that maximises `min(Sp, Se)` over patient and control scores gives a
   specificity; the type-7 quantile of the control scores at that specificity is the threshold (`1e−31` instead of 0). Controls are samples at
   other patients' loci, 10 scores each (1 + 9 bootstrap resamples), without samples at contamination risk (own pooled AF above threshold).
+- **Final call per sample** (`getIFPatientData`, `scaleInvarScores`): without mutant reads IMAF and score are 0;
+  `ADJUSTED_IMAF = max(IMAF, 1/DP)`; `DETECTED = score ≥ cut-off`, separately with and without sizes; `SPECIFICITY` = share of the
+  control scores strictly below the score; `LOW_SENSITIVITY = DP < 20 000 and not DETECTED (with sizes)`. Control scores of samples whose own
+  `ADJUSTED_IMAF` exceeds 0.01 and controls with at most 20 000 reads are left out.
 
 ### 2.3 Modeling Assumptions
 
@@ -139,7 +147,8 @@ Beside the read-pooled IMAF, the analyzer ports the detection part of INVAR2 [3]
 
 `tumorMarkers` null → `ArgumentNullException`; empty → `ArgumentException`. `positivityThreshold < 1`,
 `minSupportingReads < 1`, or `genomeEquivalents < 0` → `ArgumentOutOfRangeException`. Read counts use
-1-based positions for display only; negative read counts are clamped to 0 when summing IMAF.
+1-based positions for display only. Every record with read counts (markers, INVAR loci, control and off-target observations) must
+satisfy `0 ≤ alt ≤ total` (sum of both strands where given), otherwise `ArgumentException`.
 `TrackVariantsOverTime` validates each timepoint panel by delegating to `DetectMRD` (null/empty panel
 throws).
 
@@ -156,12 +165,14 @@ throws).
 
 INVAR (order of the INVAR2 pipeline):
 
+0. `FilterInvarPileup` on the pileup records of the whole cohort.
 1. `EstimateContextBackgrounds` (off-target records) → `e`, depth and context key per locus.
 2. `EstimateLocusBackground`, `PassesBothStrandsFilter` → filter flags of each `InvarLocus`.
 3. `SuppressOutlierLoci` → loci with `OutlierPass` set.
 4. `EstimateInvarSignal` (loci) and/or `EstimateInvarSignalWithSize` (molecules of the passing loci, `FragmentSizeProfile.FromKernelDensity`
    on counts corrected by `ExcludeSampleMutantMolecules`).
 5. `ScoreInvarControl` for the controls, `CalibrateInvarDetectionThreshold` → `detectionThreshold`.
+6. `CallInvarSamples` for a cohort: contamination filter, calibration and the final call of every patient sample in one step.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -188,6 +199,8 @@ INVAR (order of the INVAR2 pipeline):
 - `OncologyAnalyzer.DetectMRD(...)`: tumour-informed panel-level MRD call (≥2 detected ⇒ positive).
 - `OncologyAnalyzer.TrackVariantsOverTime(...)`: longitudinal per-timepoint MRD with first-positive index.
 - `OncologyAnalyzer.IsVariantDetected(...)`: per-locus presence (alt reads ≥ minSupportingReads).
+- `OncologyAnalyzer.FilterInvarPileup(...)`: pileup record filters and multiallelic blacklist
+  ([OncologyAnalyzer.InvarPileup.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.InvarPileup.cs)).
 - `OncologyAnalyzer.EstimateContextBackgrounds(...)`: background rates per mutation class and trinucleotide.
 - `OncologyAnalyzer.EstimateLocusBackground(...)`, `PassesBothStrandsFilter(...)`, `IsInvarContaminationRisk(...)`: INVAR filters.
 - `OncologyAnalyzer.SuppressOutlierLoci(...)`: patient-specific outlier suppression.
@@ -196,6 +209,8 @@ INVAR (order of the INVAR2 pipeline):
 - `OncologyAnalyzer.FragmentSizeProfile.FromKernelDensity(...)`: INVAR2 size profile; `ExcludeSampleMutantMolecules(...)`: leave-one-out
   counts; the constructor builds an unsmoothed `count/total` histogram (not used by INVAR2).
 - `OncologyAnalyzer.ScoreInvarControl(...)`, `CalibrateInvarDetectionThreshold(...)`: detection cut-off from controls.
+- `OncologyAnalyzer.CallInvarSamples(...)`: final call per sample
+  ([OncologyAnalyzer.InvarSampleCalls.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.InvarSampleCalls.cs)).
 - Shared statistics: `StatisticsHelper.BandwidthNrd0`, `WeightedGaussianKernelDensity`, `BinomialUpperTail`, `SampleQuantileType7`;
   context folding: `ClassifySbsContext` (ONCO-SIG-001).
 - Reuses `OncologyAnalyzer.CtDnaDetectionProbability(...)` (ONCO-CTDNA-001) for the panel Poisson `p`.
@@ -214,21 +229,24 @@ sequence search).
 - Panel positivity rule `D ≥ 2` ⇒ MRD-positive [1][4].
 - IMAF = depth-weighted plasma VAF across loci [3].
 - Panel Poisson detection `p = 1 − e^(−n·f·m)` [2].
-- INVAR2 detection stage as listed in §2.2, compared with the original R code (`tools/review/oracles/B25/mrd_invar2_oracle.R`).
+- INVAR2 detection stage as listed in §2.2, compared with the original R code (`tools/review/oracles/B25/mrd_invar2_oracle.R`,
+  `mrd_invar2_calls_oracle.R`, `mrd_invar2_pileup_oracle.R`).
 
 **Conventions of this library (INVAR2 has no equivalent):**
 
 - Zero background rate with unknown `BackgroundDepth`: one error in the informative depth of the sample.
 - Loci without a `MutationContext` are contexts of their own in IMAFv2.
 - A size likelihood of 0 is floored at the smallest double before the logarithm (R gives ±∞).
+- `CallInvarSamples` without sized scores: the calls and `LowSensitivity` rest on the scores without sizes (INVAR2 always has both).
 - Parameter defaults follow the R functions/scripts; `nextflow.config` overrides are named in the XML docs.
 - The per-variant *detected* flag of `DetectMRD` is a supporting-read cut-off (`r_min`, default 1), see §5.4.
 
 **Not implemented:**
 
 - CHIP/germline filtering of markers; **users should rely on:** ONCO-CHIP-001 (`FilterCHIP`).
-- INVAR2 pileup preparation (MQSB, depth, SNP and multi-allelic filters, sampling of fragment lengths to the pileup depth): inputs are
-  read counts and molecules, not BAM files.
+- Sampling of fragment lengths to the pileup depth. Pileup generation itself (`samtools mpileup`) and the lookup of COSMIC / 1000 Genomes
+  entries: the records come with depth, MQSB and annotations.
+- INVAR2 report columns outside the call: genome mass on the sequencer, dPCR detectability, threshold-effect table, mutation tracking, plots.
 - Signatera's per-variant confidence model: proprietary, parameters unpublished.
 
 ### 5.4 Deviations and Assumptions
@@ -248,6 +266,8 @@ sequence search).
 | 0 detected | MRD-negative | no signal |
 | All total reads = 0 | IMAF = 0, p = 0 | no informative reads |
 | Empty panel | ArgumentException | nothing to interrogate |
+| Negative alt reads, or alt > total | ArgumentException | not a possible pileup record |
+| INVAR sample not detected with < 20 000 informative reads | `LowSensitivity` = true | negative result inconclusive [6] |
 | Custom τ = 1 | single detected ⇒ positive | parameterized threshold |
 | Fragment length outside the size window, or probability 0 in both profiles | ArgumentException | INVAR2 stops [6] |
 | Fewer than two distinct lengths in a kernel profile | every probability 0 | INVAR2 `length(counts) > 1` guard [6] |

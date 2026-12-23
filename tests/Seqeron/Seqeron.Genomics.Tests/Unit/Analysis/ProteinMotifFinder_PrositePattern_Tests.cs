@@ -866,6 +866,39 @@ public class ProteinMotifFinder_PrositePattern_Tests
 
     #endregion
 
+    #region Terminus inside a bracket at the N-terminal side (reference: ps_scan.pl 1.91 -p, executed)
+
+    // 0-based; ps_scan printed 1-based hits. It resumes on the cut sequence, whose first residue satisfies '<'
+    // again, and tries the residues of the bracket before the terminus (ACC: 1-3, not 1-2).
+    [TestCase("[<A]-C", "CCC", "0-0,1-1,2-2")]
+    [TestCase("[<A]-C", "ACC", "0-1,2-2")]
+    [TestCase("[<A]-C", "MCAC", "2-3")]
+    [TestCase("[<A]-x-C", "CCC", "0-1,1-2")]
+    [TestCase("[<A]-x-C", "ACC", "0-2")]
+    [TestCase("[<A]-x-C", "MCAC", "0-1")]
+    [TestCase("[<G]-S", "GSGS", "0-1,2-3")]
+    [TestCase("[<A]-C-[C>]", "ACC", "0-2")]
+    public void FindMotifByProsite_NTerminusInsideBracket_MatchesPsScan(string pattern, string sequence, string expected)
+    {
+        var hits = FindMotifByProsite(sequence, pattern).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(string.Join(",", hits.Select(m => $"{m.Start}-{m.End}")), Is.EqualTo(expected));
+            Assert.That(hits.Select(m => m.Sequence),
+                Is.EqualTo(hits.Select(m => sequence.Substring(m.Start, m.End - m.Start + 1))));
+        });
+    }
+
+    [Test]
+    public void FindMotifByPattern_CaretMatchesOnlyAtTheProteinStart()
+    {
+        // A raw regular expression keeps the .NET meaning of '^'; only the PROSITE scan follows ps_scan's restart.
+        Assert.That(FindMotifByPattern("CCC", "(?:A|^)C").Select(m => m.Start), Is.EqualTo(new[] { 0 }));
+    }
+
+    #endregion
+
     #region Regression: Supported Operators Still Parse Exactly
 
     [Test]

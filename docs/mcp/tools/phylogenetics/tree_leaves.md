@@ -18,7 +18,7 @@ Parses a Newick tree and returns each leaf (terminal/taxon) node in left-to-righ
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L801](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L801)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -68,7 +68,7 @@ Leaves are returned in left-to-right pre-order with their per-leaf branch length
 ## References
 
 - Biopython `Tree.get_terminals`; Tree (graph theory): leaf definition.
-- [PhylogeneticAnalyzer.GetLeaves](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L801)
+- [PhylogeneticAnalyzer.GetLeaves](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

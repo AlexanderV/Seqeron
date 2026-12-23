@@ -5,6 +5,8 @@
 - **Stage A verdict:** PASS (length window 8–14 = full NetMHCpan-4.1 class I window, now matching source exactly — the prior 8–11 PASS-WITH-NOTES divergence is resolved)
 - **Stage B verdict:** PASS
 
+> **Superseded in part (B26 review, 2026-12-23):** the SMM transform `IC50 = 50000^(1 − score)` stated below is the neural-network `log50k` target transform, not the SMM scale. IEDB's SMM reference code computes `IC50 = 10^(offset + Σ)` (nM); the PASS verdicts below are withdrawn for that part. See `docs/Validation/review-2026-09/B26.md` F2-F4 and `docs/Evidence/ONCO-MHC-001-Evidence.md`.
+
 ---
 
 ## 2026-06-26 — Fresh re-validation after the class I length-window widening (8–11 → 8–14)

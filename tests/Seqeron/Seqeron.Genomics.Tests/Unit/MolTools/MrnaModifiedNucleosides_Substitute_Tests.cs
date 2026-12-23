@@ -147,7 +147,7 @@ public class MrnaModifiedNucleosides_Substitute_Tests
     {
         var mods = new[] { new NucleosideModification(position, ModifiedNucleoside.Pseudouridine) };
 
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "A5/E4: the parent base of Psi is U");
     }
 
@@ -157,7 +157,7 @@ public class MrnaModifiedNucleosides_Substitute_Tests
     {
         var mods = new[] { new NucleosideModification(3, ModifiedNucleoside.FiveMethylcytidine) };
 
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "the parent base of m5C is C");
     }
 
@@ -169,7 +169,7 @@ public class MrnaModifiedNucleosides_Substitute_Tests
     {
         var mods = new[] { new NucleosideModification(position, ModifiedNucleoside.Pseudouridine) };
 
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), Throws.TypeOf<ArgumentOutOfRangeException>(),
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(),
             "A5: 0-based positions 0 .. length-1");
     }
 
@@ -183,7 +183,7 @@ public class MrnaModifiedNucleosides_Substitute_Tests
             new NucleosideModification(3, ModifiedNucleoside.N1MethylPseudouridine),
         };
 
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "one modification per position");
     }
 
@@ -197,7 +197,7 @@ public class MrnaModifiedNucleosides_Substitute_Tests
             new NucleosideModification(5, ModifiedNucleoside.FiveMethylcytidine),
         };
 
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), Throws.Nothing, "U at 3 and C at 5");
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), NUnit.Framework.Throws.Nothing, "U at 3 and C at 5");
     }
 
     #endregion
@@ -214,7 +214,7 @@ public class MrnaModifiedNucleosides_Substitute_Tests
         var all = u.Concat(c).ToList();
 
         Assert.That(u.Select(m => m.Position).Intersect(c.Select(m => m.Position)), Is.Empty, "U and C positions are disjoint");
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(rna, all), Throws.Nothing, "Andries 2015: both classes in one construct");
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(rna, all), NUnit.Framework.Throws.Nothing, "Andries 2015: both classes in one construct");
     }
 
     // S4 / A6 - lower case and T read as U give the same positions
@@ -231,14 +231,14 @@ public class MrnaModifiedNucleosides_Substitute_Tests
     [Test]
     public void Substitute_NullRna_ThrowsArgumentNull()
     {
-        Assert.That(() => MrnaModifiedNucleosides.Substitute(null!, ModifiedNucleoside.Pseudouridine), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaModifiedNucleosides.Substitute(null!, ModifiedNucleoside.Pseudouridine), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
     }
 
     [Test]
     public void ValidateModifications_NullArguments_ThrowArgumentNull()
     {
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(null!, []), Throws.TypeOf<ArgumentNullException>(), "rna");
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, null!), Throws.TypeOf<ArgumentNullException>(), "mods");
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(null!, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "rna");
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "mods");
     }
 
     // S5 - empty sequence -> empty list
@@ -255,7 +255,7 @@ public class MrnaModifiedNucleosides_Substitute_Tests
     public void Substitute_FractionOutsideUnitInterval_Throws(double fraction)
     {
         Assert.That(() => MrnaModifiedNucleosides.Substitute(Hairpin, ModifiedNucleoside.Pseudouridine, fraction),
-            Throws.TypeOf<ArgumentOutOfRangeException>(), "a fraction of the uridines lies in [0, 1] (Miles 2026)");
+            NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "a fraction of the uridines lies in [0, 1] (Miles 2026)");
     }
 
     #endregion

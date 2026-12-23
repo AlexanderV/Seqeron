@@ -243,3 +243,29 @@ spec §1.1 example statistics (bcftools stats), htslib allele types, any-ALT typ
 transition/transversion pairs, htslib genotype classes, AC/AN, case sensitivity, VCF float forms, POS domain,
 symbolic lengths, missing AD, header without `#CHROM`, meta-line round trip and modification, sample-less record
 output, QUAL precision, gzip input, SequenceIO delegation.
+
+## Audit R1-WP4 (B20): region overlap, percent encoding, validation
+
+`Unit/IO/VcfParserRegionAndValidationTests.cs` and `VcfFilter_Region_*` (MCP) lock: `FilterByRegion` in the three
+`--regions-overlap` modes and `GetRecordEnd` (bcftools / pysam 1.24 values: REF, END, SVLEN, gVCF LEN), the VCF
+4.3 §1.2 percent table (single pass, split before decode, values stored encoded), and `Validate` (every
+diagnostic kind with its htslib accept/reject flag, conformant lines without diagnostics, leading phase by
+version).
+
+## Audit R1-WP7: BGZF, BCF2, tabix / CSI (BinaryVariantReaderTests)
+
+Fixtures `TestData/Htslib` and expected values from htslib / bcftools 1.24 (pysam 0.24.1).
+
+| Test | Checks |
+|------|--------|
+| `BcfReader_TextOfHeaderAndRecords_EqualsBcftoolsView` | header and 2510 record lines equal `bcftools view`, IDX gap |
+| `ParseFile_Bcf_EqualsVcfParserOnBcftoolsViewText` | records and header equal `VcfParser` on that text |
+| `BcfReader_Float_IsWrittenAsHtslibWritesIt` (18) | `kputd` formatting, missing |
+| `BcfReader_Genotype_SpecEncodingExamples` (5) | VCF 4.3 §6.3.3 GT encodings |
+| `BcfReader_TypedValues_...` | INT16/INT32, MISSING, END_OF_VECTOR, long string, Flag as INT8 |
+| `BcfReader_MalformedInput_ThrowsInvalidData` | version, magic, contig, dictionary key, truncation, sample count |
+| `IndexedVcfReader_Query_EqualsBcftoolsViewRegions` (2), `..._WholeContigs_...` | `bcftools view -r` on BCF and VCF.gz |
+| `TabixReader_Query_EqualsHtslib` (4), `..._HeaderLines_...` | BED (tbi), GFF (csi), SAM, generic with skipped line |
+| `TabixIndex_Load_ReadsTabixAndCsiLayouts` | index layout, wrong index kinds, missing index |
+| `BgzfReader_...` (2) | virtual offsets, EOF marker, CRC, truncation, plain gzip rejected |
+
