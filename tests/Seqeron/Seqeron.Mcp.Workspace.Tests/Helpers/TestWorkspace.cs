@@ -99,6 +99,30 @@ internal sealed class OracleTree : IDisposable
     }
 }
 
+/// <summary>
+/// Creates file kinds that the .NET base class library cannot create, through the POSIX utilities of the host
+/// (<c>mkfifo</c>, <c>ln</c>). Used by the non-regular-file and hard-link edge tests (TestSpec M37, S14).
+/// </summary>
+internal static class PosixFileKinds
+{
+    /// <summary>Creates a FIFO (named pipe): <c>open(2)</c> on it blocks until the other end is opened.</summary>
+    internal static void MakeFifo(string path) => Run("mkfifo", path);
+
+    /// <summary>Creates a hard link at <paramref name="linkPath"/> pointing at the same inode as <paramref name="target"/>.</summary>
+    internal static void MakeHardLink(string target, string linkPath) => Run("ln", target, linkPath);
+
+    private static void Run(string file, params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(file) { RedirectStandardError = true, UseShellExecute = false };
+        foreach (string a in arguments) start.ArgumentList.Add(a);
+        using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start)
+            ?? throw new IOException($"'{file}' could not be started");
+        string error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0) throw new IOException($"'{file}' failed with exit code {process.ExitCode}: {error}");
+    }
+}
+
 /// <summary>Deterministic clock for retention tests (no wall clock in tests).</summary>
 internal sealed class ManualTimeProvider : TimeProvider
 {

@@ -38,10 +38,14 @@ public sealed class WorkspaceContext
     public string ServerVersion { get; }
 
     /// <summary>Starts the provenance scope of one tool call.</summary>
+    /// <exception cref="ArgumentException">A tool name or version with an unpaired surrogate, which RFC 8785 cannot
+    /// canonicalize (section 3.2.2.2); rejected here so that the record can always be written (INV-10).</exception>
     public ToolCallScope BeginCall(string tool, string toolVersion)
     {
         ArgumentException.ThrowIfNullOrEmpty(tool);
         ArgumentNullException.ThrowIfNull(toolVersion);
+        ProvenanceHash.EnsureValidUnicode(tool, nameof(tool));
+        ProvenanceHash.EnsureValidUnicode(toolVersion, nameof(toolVersion));
         return new ToolCallScope(this, tool, toolVersion);
     }
 }
