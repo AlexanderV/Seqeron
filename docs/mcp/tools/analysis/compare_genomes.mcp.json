@@ -5,15 +5,17 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.CompareGenomes",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L766",
-  "description": "End-to-end comparative pipeline: RBH orthologs + synteny + rearrangements + core/dispensable summary stats.",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268",
+  "description": "Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "genome1Genes": { "type": "array", "description": "Genes of genome 1", "minItems": 1, "items": { "$ref": "#/$defs/gene" } },
       "genome2Genes": { "type": "array", "description": "Genes of genome 2", "minItems": 1, "items": { "$ref": "#/$defs/gene" } },
-      "minOrthologIdentity": { "type": "number", "description": "Minimum ortholog identity", "default": 0.3 },
-      "minSyntenicBlockSize": { "type": "integer", "description": "MCScanX MATCH_SIZE for synteny blocks; blocks also need E-value < 1e-5", "default": 5 }
+      "minOrthologIdentity": { "type": "number", "description": "Minimum 5-mer Jaccard similarity of a kmer hit", "default": 0.3 },
+      "minSyntenicBlockSize": { "type": "integer", "description": "MCScanX MATCH_SIZE for synteny blocks; blocks also need E-value < 1e-5", "default": 5 },
+      "orthologMethod": { "type": "string", "enum": ["kmer", "alignment"], "description": "kmer: alignment-free RBH (nucleotide); alignment: Smith-Waterman bit-score RBH (protein)", "default": "kmer" },
+      "circularChromosomes": { "type": ["array", "null"], "items": { "type": "string" }, "description": "genomeId values of circular chromosomes" }
     },
     "required": ["genome1Genes", "genome2Genes"],
     "$defs": {
@@ -37,7 +39,7 @@
       "syntenicBlocks": { "type": "array" },
       "orthologs": { "type": "array" },
       "rearrangements": { "type": "array" },
-      "overallSynteny": { "type": "number", "description": "Fraction of syntenic genes in [0, 1]" },
+      "overallSynteny": { "type": "number", "description": "Collinear genes of both genomes / all genes" },
       "conservedGenes": { "type": "integer", "description": "Number of core genes (RBH ortholog pairs)" },
       "genomeSpecificGenes1": { "type": "integer", "description": "Dispensable genes unique to genome 1" },
       "genomeSpecificGenes2": { "type": "integer", "description": "Dispensable genes unique to genome 2" }

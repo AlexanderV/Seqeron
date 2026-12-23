@@ -1448,14 +1448,15 @@ public static partial class GenomeAnnotator
         private const string ModelResourceSuffix = "_model.txt";
 
         /// <summary>Names accepted by <see cref="BuiltIn"/> (models trained by this library on openly licensed data).</summary>
-        public static IReadOnlyList<string> BuiltInNames { get; } = Array.AsReadOnly(new[] { "human", "mouse", "fly" });
+        public static IReadOnlyList<string> BuiltInNames { get; } = Array.AsReadOnly(new[] { "human", "mouse", "fly", "zebrafish" });
 
         /// <summary>
-        /// Loads a built-in CPAT model by name (case-insensitive): <c>human</c> (GENCODE v50), <c>mouse</c> (GENCODE vM39) or <c>fly</c>
-        /// (Ensembl 116 / FlyBase BDGP6.54), each trained by <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
+        /// Loads a built-in CPAT model by name (case-insensitive): <c>human</c> (GENCODE v50), <c>mouse</c> (GENCODE vM39), <c>fly</c>
+        /// (Ensembl 116 / FlyBase BDGP6.54) or <c>zebrafish</c> (Ensembl 116 GRCz11 + NCBI RefSeq GRCz11), each trained by <see cref="Train(IEnumerable{string}, IEnumerable{string}, IEnumerable{string}, CpatTrainingOptions?)"/>
         /// on that organism's open-access protein-coding and long non-coding transcripts. The models are clean-room: they contain none of
         /// the GPL CPAT prebuilt tables; provenance, licence, sizes and held-out accuracy are in <c>Data/cpat_&lt;name&gt;_model.LICENSE.md</c>.
-        /// Zebrafish is not shipped (held-out AUC 0.01001 below CPAT, outside the 0.01 criterion; B11 F68).
+        /// Zebrafish (B11 F76): the F68 attempt on Ensembl alone (3,204 lncRNA genes, mixed labels) missed the AUC criterion (0.01001 below CPAT); the
+        /// F76 model uses the same Ensembl data plus RefSeq with the lncRNA class quality-filtered and the split made by genomic locus and sequence identity.
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="name"/> is not one of <see cref="BuiltInNames"/>.</exception>
         public static CpatModel BuiltIn(string name)

@@ -79,3 +79,5 @@ Identical sequences give Jaccard identity and coverage 1.0.
 - [find_reciprocal_best_hits](find_reciprocal_best_hits.md)
 - [find_syntenic_blocks](find_syntenic_blocks.md)
 - [compare_genomes](compare_genomes.md)
+
+> Nucleotide pairs of 50 nt or more must also be significant: BLASTN-style E-value ≤ 1e-6 (11-mer seed, ungapped segment, +2/−3), so chance 5-mer overlap of long genes is not a hit.
