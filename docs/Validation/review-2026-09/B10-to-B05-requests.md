@@ -25,3 +25,11 @@ Additive edit in `Plan7ProfileHmm.cs` (`AddEnvelope`; keep it when B05 re-review
 ## R22c (F2190-F2193, real hmmsearch 3.4)
 
 Additive edit in `Plan7ProfileHmm.Filters.cs` (keep it when B05 re-reviews the folder): `MsvFilterScore` / `MsvFilterBitScore` (the 8-bit `p7_MSVFilter` / `p7_SSVFilter` score of `impl_sse/msvfilter.c`, scale 3/ln 2, base 190), `ViterbiFilterScore` (the 16-bit `p7_ViterbiFilter`, scale 500/ln 2, base 12000, lazy F rule), helpers `FloatMatchScores` and `Wordify`; `RunHmmerFilters` thresholds these two instead of the generic float `MsvScore` / `LocalViterbiScore` (both unchanged and still public). Effect: the 11 sequences that only one program reported in `hmmer_h74_oracle` (F2002) are gone. Residual (F2193): the stochastic traceback of `RegionTraceEnsemble` samples a double matrix where HMMER samples the single-precision SSE matrix: 8 sequences of 12,245 keep another domain definition (see `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md`, R22c). Test: `Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests`.
+
+## R24d (F2193 closed, F2290-F2299, real hmmsearch 3.4)
+
+Changes in `Plan7ProfileHmm*` (keep them when B05 re-reviews the folder). Not purely additive: the double-precision domain definition was replaced.
+- New `Plan7ProfileHmm.SinglePrecision.cs` (striped `Vector128<float>` profile, `p7_Forward`, `p7_Backward`, decoding, null2 by expectation, `p7_FLogsum`) and `Plan7ProfileHmm.SinglePrecisionDomains.cs` (`FindDomainsCore`, `p7_StochasticTrace`, null2 by trace, OA alignment, envelope rescoring).
+- Removed from `Plan7ProfileHmm.cs`: the double `AddEnvelope` / `RescoreEnvelope` / `DomainDecoding` / `Null2ByExpectation` / `RegionTraceEnsemble` / `StochasticTrace` / `FChooseN` / `Null2ByTrace` / `Null2OddsOf`; `ClusterEnsemble` now orders by start before removing dominated clusters and uses float thresholds. `RunForwardBackward` (double) stays for the `DebugLocalForwardBackward` hook of the differential tests.
+- `Plan7ProfileHmm.DomainAlignment.cs`: `SearchSequence` sums in float as `p7_Pipeline`; the double OA alignment is gone. `Plan7ProfileHmm.Filters.cs`: the Forward stage of `RunHmmerFilters` uses the float Forward score.
+- Unchanged public scores: `LocalForwardScore`, `LocalViterbiScore`, `MsvScore`, `HmmSearchBitScore`, `Null2BiasBits`, glocal `ViterbiScore` / `ForwardScore`.

@@ -173,7 +173,7 @@ public static partial class SequenceAssembler
     /// <summary>
     /// <c>exportLongNodeSequences</c>: the node texts (first k characters from the twin descriptor, the rest from the descriptor), N over the gap markers, strand-canonical, longest first.
     /// With <paramref name="coverageMask"/> &gt; 0 and read tracking (<c>readStartsAreActivated</c>) the regions covered by fewer than that many reads are lower case (<c>-coverage_mask</c>,
-    /// <see cref="VelvetCoverageMask"/>; Velvet's default is 1, here 0 = off keeps the upper-case contigs of the earlier port); a contig is oriented by its upper-case text and its case mask follows it.
+    /// <see cref="VelvetCoverageMask"/>; the public entry points default to Velvet's 1, 0 = off); a contig is oriented by its upper-case text and its case mask follows it.
     /// </summary>
     internal static List<string> ExportVelvetContigs(VelvetGraph graph, int minKmers, int coverageMask = 0)
     {

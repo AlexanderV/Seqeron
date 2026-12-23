@@ -394,8 +394,8 @@ public sealed partial class Plan7ProfileHmm
             if (p > o.F2) return new HmmerFilterResult(false, 3, msvBits, msvP, biasP, vitP, fwdP, filterBits);
         }
 
-        double fwdsc = LocalForwardScore(sequence);
-        fwdP = ExponentialSurvival((fwdsc - filtersc) / Ln2, st.ForwardTau, st.ForwardLambda);
+        float fwdsc = PipelineForwardScore(sequence);
+        fwdP = ExponentialSurvival((float)((fwdsc - (float)filtersc) / Log2Const), st.ForwardTau, st.ForwardLambda);
         if (fwdP > o.F3) return new HmmerFilterResult(false, 4, msvBits, msvP, biasP, vitP, fwdP, filterBits);
         return new HmmerFilterResult(true, 0, msvBits, msvP, biasP, vitP, fwdP, filterBits);
     }

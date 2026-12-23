@@ -56,17 +56,12 @@ public class Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests
     }
 
     /// <summary>
-    /// All 32 real runs (8 families x 4 option sets): no sequence is reported by one program only and domZ equals hmmsearch's. The domain definition of eight sequences still
-    /// differs (stochastic-trace clustering, envelope borders; see F2002): the test pins that set so that nothing else can differ.
+    /// All 32 real runs (8 families x 4 option sets): every reported sequence, domain count, envelope, alignment and HMM coordinate, score, bias, E-value, flag and domZ equal
+    /// hmmsearch's. The eleven residual sequences of F2193 (domain definition of eight, a 0.05-bit printed tie of three) closed with the single-precision domain definition (R24d, F2290).
     /// </summary>
     [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(5)] [TestCase(6)] [TestCase(7)]
-    public void HmmSearch_RepeatCorpus_SequenceSetAndDomZMatchHmmsearch(int family)
+    public void HmmSearch_RepeatCorpus_MatchesHmmsearch(int family)
     {
-        var known = new HashSet<string>
-        {
-            "f0_t275", "f0_t331", "f1_t49", "f1_t355", "f4_t307", "f5_t99", "f5_t331", "f6_t19", // domain definition (stochastic traceback with float32 matrices)
-            "f2_t145", "f3_t369", "f5_t19",                                                       // score / bias differ by one printed digit (float32 rounding of a 0.05 bit tie)
-        };
         var (hmms, targets, runs) = Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests.Load("hmmer_h74_oracle.jsonl");
         var cache = new Dictionary<string, Plan7ProfileHmm.SequenceHit>();
         var unexpected = new List<string>();
@@ -75,8 +70,7 @@ public class Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests
         {
             n++;
             var res = hmms[family].HmmSearch(targets[family], Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests.OptionsOf(run.Args), cache);
-            unexpected.AddRange(Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests.Compare(run, res, out int h, out _)
-                .Where(m => m.Contains("only") || m.Contains("domZ") || !known.Any(k => m.Contains(k + " ") || m.Contains(k + ":"))));
+            unexpected.AddRange(Plan7ProfileHmm_HmmsearchDefaultReal_R16WP18_Tests.Compare(run, res, out int h, out _));
             hits += h;
         }
 

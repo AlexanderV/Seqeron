@@ -49,10 +49,10 @@ public static partial class SequenceAssembler
     /// <param name="text">ASQG text.</param>
     /// <param name="minOverlap">The <c>-m</c> argument of <c>loadASQG</c> (default 0).</param>
     /// <param name="maxEdges">The <c>--max-edges</c> argument (default 128).</param>
-    /// <param name="exactMode"><c>sga assemble --exact</c>.</param>
+    /// <param name="exactMode">No remodelling (default true: <c>sga assemble</c> 0.10.15).</param>
     /// <returns>The vertices, overlaps and graph options.</returns>
     /// <exception cref="FormatException">Where SGA prints an error and exits: unknown or too short record, misplaced record, incomplete record, bad tag.</exception>
-    public static SgaAsqgFile ParseAsqg(string text, int minOverlap = 0, int maxEdges = 128, bool exactMode = false)
+    public static SgaAsqgFile ParseAsqg(string text, int minOverlap = 0, int maxEdges = 128, bool exactMode = true)
     {
         ArgumentNullException.ThrowIfNull(text);
         var vertices = new List<SgaVertexInput>();
@@ -152,30 +152,39 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// <c>sga assemble</c> up to the containment rounds on ASQG text: <see cref="ParseAsqg"/>, the graph model of <see cref="ProcessSgaStringGraph"/> and the ASQG text of the result
-    /// (<c>Bigraph::writeASQG</c>).
+    /// <c>sga assemble</c> on ASQG text: <see cref="ParseAsqg"/>, the graph model of <see cref="ProcessSgaStringGraph"/> and the ASQG text of the result
+    /// (<c>Bigraph::writeASQG</c>). The defaults are those of the program, so the text equals its <c>-graph.asqg.gz</c>; <paramref name="fullAssemble"/> = false with
+    /// <paramref name="exactMode"/> = false, <paramref name="simplify"/> = false and <paramref name="smoothingRounds"/> = 0 is the containment-only primitive.
     /// </summary>
     /// <param name="asqg">ASQG text.</param>
     /// <param name="minOverlap">The <c>-m</c> argument of <c>loadASQG</c>.</param>
     /// <param name="maxEdges">The <c>--max-edges</c> argument.</param>
-    /// <param name="exactMode"><c>--exact</c>.</param>
+    /// <param name="exactMode">No remodelling (default true).</param>
     /// <param name="removeIdentical">Run <c>SGIdenticalRemoveVisitor</c> first (opt-in).</param>
     /// <param name="removeContained">Run <c>SGContainRemoveVisitor</c> rounds (default).</param>
     /// <param name="resolveSmallRepeatLength"><c>--resolve-small</c> (default 0 = off).</param>
-    /// <param name="simplify"><c>Bigraph::simplify</c> after the small-repeat step (merge unbranched chains into contigs; default off).</param>
-    /// <param name="smoothingRounds"><c>--bubble</c>: <c>SGSmoothingVisitor</c> rounds after the first simplify (implies <paramref name="simplify"/>; default 0 = off, SGA default 3).</param>
+    /// <param name="simplify"><c>Bigraph::simplify</c> after the small-repeat step (merge unbranched chains into contigs; default true, always run with <paramref name="fullAssemble"/>).</param>
+    /// <param name="smoothingRounds"><c>--bubble</c>: <c>SGSmoothingVisitor</c> rounds after the first simplify (implies <paramref name="simplify"/>; default 3, 0 = off).</param>
     /// <param name="maxBubbleDivergence"><c>-d</c> (default 0.05f).</param>
     /// <param name="maxBubbleGapDivergence"><c>-g</c> (default 0.01f).</param>
     /// <param name="maxBubbleIndelLength"><c>--max-indel</c> (default 20).</param>
     /// <param name="hashOrder">Vertices in the bucket order of SGA's <c>sparse_hash_map</c> (default, the real program); false = ascending id order.</param>
+    /// <param name="fullAssemble">The step order of <c>assemble.cpp</c> with trimming and renaming (default true).</param>
+    /// <param name="trimRounds"><c>-x</c> (default 10), with <paramref name="fullAssemble"/>.</param>
+    /// <param name="trimLength"><c>-l</c> (default 300), with <paramref name="fullAssemble"/>.</param>
     /// <returns>The graph result, the written ASQG and the warnings.</returns>
     public static SgaAsqgRun ProcessSgaAsqg(
-        string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = false, bool removeIdentical = false, bool removeContained = true, int resolveSmallRepeatLength = 0, bool simplify = false,
-        int smoothingRounds = 0, double maxBubbleDivergence = 0.05f, double maxBubbleGapDivergence = 0.01f, int maxBubbleIndelLength = 20, bool hashOrder = true)
+        string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = true, bool removeIdentical = false, bool removeContained = true, int resolveSmallRepeatLength = 0, bool simplify = true,
+        int smoothingRounds = 3, double maxBubbleDivergence = 0.05f, double maxBubbleGapDivergence = 0.01f, int maxBubbleIndelLength = 20, bool hashOrder = true,
+        bool fullAssemble = true, int trimRounds = 10, int trimLength = 300)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(trimRounds);
+        ArgumentOutOfRangeException.ThrowIfNegative(trimLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(smoothingRounds);
         var file = ParseAsqg(asqg, minOverlap, maxEdges, exactMode);
         var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with { HashOrder = hashOrder, ResolveSmallRepeatLength = resolveSmallRepeatLength, Simplify = simplify,
-            SmoothingRounds = smoothingRounds, MaxBubbleDivergence = maxBubbleDivergence, MaxBubbleGapDivergence = maxBubbleGapDivergence, MaxBubbleIndelLength = maxBubbleIndelLength }, removeIdentical, removeContained);
+            SmoothingRounds = smoothingRounds, MaxBubbleDivergence = maxBubbleDivergence, MaxBubbleGapDivergence = maxBubbleGapDivergence, MaxBubbleIndelLength = maxBubbleIndelLength,
+            FullAssemble = fullAssemble, TrimRounds = trimRounds, TrimLength = trimLength }, removeIdentical, removeContained);
         return new SgaAsqgRun(run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups), run.G.WriteAsqg(), file.Warnings);
     }
 

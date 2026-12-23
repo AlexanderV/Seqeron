@@ -91,7 +91,7 @@ public class SequenceAssembler_DeBruijnSpadesR7_Tests
     {
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
-        return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options);
+        return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, disableRepeatResolution: true);
     }
 
     private static string[] Strings(JsonElement c, string name) => c.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToArray();
@@ -238,16 +238,16 @@ public class SequenceAssembler_DeBruijnSpadesR7_Tests
         // and the post simplification compresses the result into one contig
         var reads = HaplotypeReads();
         Assert.That(reads.Count, Is.EqualTo(256));
-        var plain = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false });
+        var plain = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false }, disableRepeatResolution: true);
         Assert.That(plain.Contigs.ToArray(), Is.EqualTo(ExpectedWithoutCbr));
-        var withCbr = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false, ComplexBulgeRemover = true });
+        var withCbr = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false, ComplexBulgeRemover = true }, disableRepeatResolution: true);
         Assert.That(withCbr.Contigs.ToArray(), Is.EqualTo(ExpectedWithCbr));
         Assert.That(withCbr.Contigs.Count, Is.EqualTo(1));
         Assert.That(withCbr.LongestContig, Is.EqualTo(229));
         // the contig is the haplotype 1 (the alternative with both alleles of the second cluster) up to the last (k+1)-mer
         Assert.That(Haplotypes[1], Does.StartWith(withCbr.Contigs[0]));
         // a search length that cannot hold the component (k * 0.5) leaves the graph alone
-        var tooShort = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false, ComplexBulgeRemover = true, ComplexBulgeMaxRelativeLength = 0.5 });
+        var tooShort = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false, ComplexBulgeRemover = true, ComplexBulgeMaxRelativeLength = 0.5 }, disableRepeatResolution: true);
         Assert.That(tooShort.Contigs.ToArray(), Is.EqualTo(ExpectedWithoutCbr));
     }
 

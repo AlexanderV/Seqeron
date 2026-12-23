@@ -46,6 +46,18 @@ public class AssembleSgaAsqgTests
     }
 
     [Test]
+    public void ProcessSgaAsqg_Defaults_AreThoseOfSgaAssemble()
+    {
+        // real program: trim (-l 300) removes every 160-base island; with -x 0 the five contigs remain under their contig-N ids.
+        Assert.That(AlignmentTools.ProcessSgaAsqg(Asqg, minOverlap: 30).Graph.Vertices, Is.Empty);
+        var r = AlignmentTools.ProcessSgaAsqg(Asqg, minOverlap: 30, trimRounds: 0);
+        Assert.That(r.Graph.Vertices.Select(v => v.Id), Is.EquivalentTo(new[] { "contig-0", "contig-1", "contig-2", "contig-3", "contig-4" }));
+        Assert.That(r.Asqg, Is.EqualTo(AlignmentTools.AssembleSgaAsqg(Asqg, minOverlap: 30, trimRounds: 0).GraphAsqg));
+        var primitive = AlignmentTools.ProcessSgaAsqg(Asqg, minOverlap: 30, exactMode: false, simplify: false, smoothingRounds: 0, fullAssemble: false);
+        Assert.That(primitive.Graph.Vertices, Has.Length.EqualTo(10));
+    }
+
+    [Test]
     public void AssembleSgaAsqg_RejectsEmptyAsqg()
         => Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleSgaAsqg("  "));
 

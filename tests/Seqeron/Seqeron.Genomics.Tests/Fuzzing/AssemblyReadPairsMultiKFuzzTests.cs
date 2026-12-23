@@ -21,9 +21,11 @@ public class AssemblyReadPairsMultiKFuzzTests
                 .Select(_ => (Rand(rng, rng.Next(0, 30), "ACGTNx"), Rand(rng, rng.Next(0, 30)))).ToList();
             int k = rng.Next(1, 4);
             bool unique = rng.Next(2) == 0;
+            // F2260: the default is the SSPACE mapping (always -m 1); uniqueOnly = false exists in the generic placement mode only.
+            var placement = unique && rng.Next(2) == 0 ? null : SequenceAssembler.ReadPlacementOptions.EndToEnd;
             IReadOnlyList<SequenceAssembler.ScaffoldLink> got = null!;
             Assert.DoesNotThrow(() => got = SequenceAssembler.BuildScaffoldLinksFromPairs(
-                contigs, pairs, 100, 10, k, orientation: (SequenceAssembler.LibraryOrientation)rng.Next(4), uniqueOnly: unique));
+                contigs, pairs, 100, 10, k, orientation: (SequenceAssembler.LibraryOrientation)rng.Next(4), uniqueOnly: unique, placement: placement));
             foreach (var l in got)
             {
                 Assert.That(l.Contig1, Is.InRange(0, contigs.Count - 1));
@@ -33,9 +35,9 @@ public class AssemblyReadPairsMultiKFuzzTests
             }
 
             var again = SequenceAssembler.BuildScaffoldLinksFromPairs(
-                contigs, pairs, 100, 10, k, orientation: SequenceAssembler.LibraryOrientation.FR, uniqueOnly: unique);
+                contigs, pairs, 100, 10, k, orientation: SequenceAssembler.LibraryOrientation.FR, uniqueOnly: unique, placement: placement);
             Assert.That(again, Is.EqualTo(SequenceAssembler.BuildScaffoldLinksFromPairs(
-                contigs, pairs, 100, 10, k, orientation: SequenceAssembler.LibraryOrientation.FR, uniqueOnly: unique)));
+                contigs, pairs, 100, 10, k, orientation: SequenceAssembler.LibraryOrientation.FR, uniqueOnly: unique, placement: placement)));
         }
     }
 

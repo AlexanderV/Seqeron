@@ -91,12 +91,14 @@ int Bowtie2()
     foreach (var run in root.GetProperty("runs").EnumerateObject())
     {
         bool local = run.Value.GetProperty("mode").GetString() == "local", quals = run.Value.GetProperty("quals").GetBoolean();
-        var opt = local ? SA.ReadPlacementOptions.Local : SA.ReadPlacementOptions.EndToEnd;
+        // Bowtie 2 as run by container-run.sh: the default heuristic search; --ignore-quals for the "noquals" runs. The read name, bases and
+        // qualities seed Bowtie 2's tie-breaking generator, so all three are always passed.
+        var opt = (local ? SA.ReadPlacementOptions.Local : SA.ReadPlacementOptions.EndToEnd) with { IgnoreQualities = !quals };
         var sam = run.Value.GetProperty("sam");
         int same = 0, diff = 0, shown = 0, fPos = 0, fStrand = 0, fCigar = 0, fAs = 0, fXs = 0, fMapq = 0;
         foreach (var (name, seq, qual) in reads)
         {
-            var mine = SA.AlignRead(reference, seq, opt, true, quals ? qual : null);
+            var mine = SA.AlignRead(reference, seq, opt, true, qual, readName: name);
             bool has = sam.TryGetProperty(name, out var rec);
             if (!has && mine is null) { same++; continue; }
             if (!has || mine is null)

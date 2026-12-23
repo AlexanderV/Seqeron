@@ -78,6 +78,7 @@ public static partial class SequenceAssembler
             if (k % 2 == 0)
                 throw new InvalidOperationException("Velvet works with odd k only (a k-mer would be its own reverse complement).");
             velvet = BuildVelvetReadGraph(readOrderReads, k, clipTips, tipCutoff > 0 ? tipCutoff : 2L * k, out velvetKmers);
+            velvet.EmulatePackagedUnguardedRead = export?.EmulatePackagedUnguardedRead ?? false;
         }
         else
         {
@@ -149,6 +150,7 @@ public static partial class SequenceAssembler
     private sealed class VelvetNodeExport
     {
         public bool Used;
+        public bool EmulatePackagedUnguardedRead;
         public List<string> Contigs { get; } = new();
     }
 

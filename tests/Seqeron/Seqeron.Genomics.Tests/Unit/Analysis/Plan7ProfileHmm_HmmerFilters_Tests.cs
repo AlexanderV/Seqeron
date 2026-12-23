@@ -85,7 +85,8 @@ public class Plan7ProfileHmm_HmmerFilters_Tests
             {
                 var v = e.GetProperty(name);
                 if (v.ValueKind == JsonValueKind.Null) Assert.That(double.IsNaN(got), $"{name} not run, case {i}");
-                else Assert.That(got, Is.EqualTo(v.GetDouble()).Within(1e-9 + 1e-7 * v.GetDouble()), $"{name}, case {i}");
+                // the oracle's Forward is double precision; the cascade uses the single-precision score of p7_ForwardParser (R24d), which is off by float rounding
+                else Assert.That(got, Is.EqualTo(v.GetDouble()).Within(1e-9 + (name == "fwdP" ? 2e-5 : 1e-7) * v.GetDouble()), $"{name}, case {i}");
             }
 
             stages.Add(r.FailedStage);

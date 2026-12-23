@@ -16,14 +16,14 @@ public static partial class SequenceAssembler
     /// next contig the two are merged on it (the overlap is written in lower case), otherwise a single <c>n</c> joins them.
     /// </summary>
     private static string SpellScaffoldSspace(
-        List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int minOverlap)
+        List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int minOverlap, int[]? mergedOverlaps = null)
     {
         var prevSeq = new StringBuilder();
         string word = "";
         for (int i = 0; i < path.Count; i++)
         {
             string seq = contigs[path[i].Contig];
-            if (path[i].Reversed) seq = ReverseComplementKeepCase(seq);
+            if (path[i].Reversed) seq = SspaceReverseComplement(seq);   // Perl tr/ATGC/TACG/: lower-case merged bases are reversed but not complemented
             if (i == 0)
             {
                 prevSeq.Append(seq);
@@ -66,6 +66,7 @@ public static partial class SequenceAssembler
                     {
                         prevSeq.Length = last;
                         prevSeq.Append(dw.ToLowerInvariant()).Append(seq, start + dw.Length, seq.Length - start - dw.Length);
+                        if (mergedOverlaps is not null) mergedOverlaps[i] = dw.Length;
                     }
                     else
                     {

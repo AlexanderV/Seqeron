@@ -44,17 +44,17 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<(int K, IReadOnlyList<string> Contigs)> ResolveRepeatsWithLibrariesAtHashLengths(
         IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int first, int? last, int? step, double? expectedCoverage,
         int minPairCount = 5, double pairedExpFraction = 0.1, int minContigLength = 0, bool singleReadConnections = true,
-        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true,
-        bool autoCoverageCutoff = false, int coverageMask = 0,
+        bool scaffolding = true, bool cleanGraph = true, double? coverageCutoff = null, bool localCorrection = true,
+        bool? autoCoverageCutoff = null, int coverageMask = 1,
         IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1, IReadOnlyList<string>? references = null,
         PebbleLongReadLibrary? longReadLibrary = null, double? maxCoverage = null, bool conserveLong = false,
-        bool emulatePackagedVelvetgUnguardedRead = false, bool strandSpecific = false, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings = null)
+        bool emulatePackagedVelvetgUnguardedRead = true, bool strandSpecific = false, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings = null)
     {
         var result = new List<(int, IReadOnlyList<string>)>();
         foreach (int k in VelvethHashLengths(first, last, step))
         {
             result.Add((k, ResolveRepeatsWithLibraries(reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
-                cleanGraph, coverageCutoff, localCorrection, velvetGraph: true, autoCoverageCutoff, coverageMask, velvethHashLength: false, longReads, longMultCutoff,
+                cleanGraph, coverageCutoff, localCorrection, autoCoverageCutoff, coverageMask, velvethHashLength: false, longReads, longMultCutoff,
                 longCoverageCutoff, references, longReadLibrary, maxCoverage, conserveLong, null, emulatePackagedVelvetgUnguardedRead, strandSpecific, readMappings)));
         }
 

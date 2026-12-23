@@ -29,7 +29,7 @@ public class SequenceAssembler_Pebble_Tests
         {
             var (reads, pairs) = Data(row);
             string genome = row.GetProperty("genome").GetString()!;
-            var got = ResolveRepeatsWithReadPairs(reads, pairs, 15, 200, 15, row.GetProperty("expCov").GetDouble());
+            var got = ResolveRepeatsWithReadPairs(reads, pairs, 15, 200, 15, row.GetProperty("expCov").GetDouble()).Select(c => c.ToUpperInvariant()).ToList();
             string longest = got[0];
             Assert.That(genome.Contains(longest) || genome.Contains(Rc(longest)), Is.True);
             Assert.That(longest.Length, Is.GreaterThanOrEqualTo(genome.Length - 8), "the repeat-split contigs are joined into one (genome ends not covered by reads are lost)");
@@ -43,7 +43,7 @@ public class SequenceAssembler_Pebble_Tests
         foreach (var row in Rows())
         {
             var (reads, _) = Data(row);
-            var got = ResolveRepeatsWithReadPairs(reads, [], 15, 200, 15, row.GetProperty("expCov").GetDouble());
+            var got = ResolveRepeatsWithReadPairs(reads, [], 15, 200, 15, row.GetProperty("expCov").GetDouble()).Select(c => c.ToUpperInvariant()).ToList();
             var want = row.GetProperty("unitigs").EnumerateArray().Select(x => x.GetString()!).OrderByDescending(s => s.Length).ThenBy(s => s, StringComparer.Ordinal).ToList();
             Assert.That(got, Is.EqualTo(want));
         }

@@ -375,3 +375,35 @@ Oracles `tools/review/oracles/B10/abyss_{mergepaths,pathconsensus,popbubbles,sca
 | `SequenceAssembler_AbyssPipelineStagesReal_Tests` | `AllLibraries_EveryPortedStageEqualsTheRealFiles` (80 libraries x 8 stages), `GeneratedPairedLibraries_EqualRealFiles`, `ReplayedLibraries_EqualRealFiles`, `Corpus_HasNonTrivialStages_AndTheFourLibrariesWhoseUnitigsDifferFromStage1AreFiltergraphShims` |
 
 MCP: `AssemblyToolsR23aTests` (`AbyssMergePaths_MergesOverlappingPaths_LikeTheRealBinary`, `AbyssMergePaths_RejectsNullAndUnknownIds`, `AbyssScaffold_ScaffoldsAChainWithAGap`, `AbyssFilterGraph_RemovesAShim_AndRejectsNull`, `AbyssPopBubbles_PopsTheLowerCoverageBranch`, `AbyssPathConsensus_CountsAmbiguousPaths_AndRejectsNull`); `ToolRegistrationContractTests` lists `abyss_merge_paths`, `abyss_path_consensus`, `abyss_pop_bubbles`, `abyss_scaffold`, `abyss_filter_graph`.
+
+## R24c tests (F2260-F2261, F2280)
+
+- `SequenceAssembler_SspaceReal_Tests`: `BuildScaffoldLinksFromPairs_Default_MatchesRealSspaceEvidence`, `BuildScaffoldLinksFromPairs_Default_WithZAndMismatches_MatchesRealSspaceEvidence`, `BuildScaffoldLinksFromPairs_Bowtie2Mode_CountsMorePairsThanSspace_OnCase0` (replaces `..._DefaultBowtie2Placement_...`).
+- `SequenceAssembler_ReadPairLinks_Tests`: the real bowtie2 corpus test is now `BuildScaffoldLinksFromPairs_Bowtie2Mode_MatchesRealBowtie2PlacementAndSspaceOracle` (explicit `EndToEnd`).
+- `SequenceAssembler_AbyssGraphToolsReal_Tests`: `MoreThan16Branches_TieOrder_EqualsRealBinary`.
+
+## R25a tests (F2300-F2306): ABySS `AdjList`, `MergeContigs`, `abyss-map`, `Overlap`, `SimpleGraph`, graph formats, `abyss-pe`
+
+`SequenceAssembler_AbyssPeReal_Tests` (corpora `abyss_tools_r25a_real_oracle.jsonl.gz`, `abyss_pe_real_oracle.jsonl.gz`):
+
+- `AbyssAdjList_MatchesRealAdjList`
+- `ConvertAbyssGraph_MatchesRealAbyssTodot_AllInputAndOutputFormats`
+- `AbyssMergeContigs_MatchesRealMergeContigs`
+- `AbyssMap_MatchesRealAbyssMap`
+- `AbyssOverlap_MatchesRealOverlap`
+- `AbyssSimpleGraph_MatchesRealSimpleGraph`
+- `AbyssScaffold_GfaAsqgSamFastaAndDotGraphInputs_MatchRealAbyssScaffold`
+- `AbyssPe_EveryOutputFileEqualsRealAbyssPe` (78 frozen libraries, 60 successful)
+- `AssembleAbyss_BinaryContigOrder_IsTheAbyssOutputOrder`
+- `AbyssPe_Arguments_AreValidated`
+
+MCP: `AssemblyToolsR25aTests` (`abyss_pe`, `abyss_adj_list`, `abyss_convert_graph`, `abyss_merge_contigs`, `abyss_map`, `abyss_overlap`, `abyss_simple_graph`: values from real runs, argument errors).
+
+## R25b: SSPACE TAB libraries, evidence, `-p`, `-T` (F2350-F2353)
+
+| Test | Checks |
+|------|--------|
+| `SequenceAssembler_SspaceTabReal_R25b_Tests.RunSspace_TabLibraries_EqualRealSspace` | 150 real sspace runs: scaffolds, `.final.evidence`, `.dot`, read-pair statistics |
+| `...ParseSspaceTabFile_ReadsSixTabColumns_AndRejectsShortLines` | TAB format |
+| `...RunSspace_TabLibrary_RefusesZFilterAndUnknownContig` | SSPACE's refusals |
+| `R25bToolsTests.SspaceScaffold_TabLibrary_ReturnsScaffoldsEvidenceAndDotGraph` | MCP wrapper |

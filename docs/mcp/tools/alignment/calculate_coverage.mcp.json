@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateCoverage",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3254",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3277",
   "description": "Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement with Bowtie 2's own heuristic search (exact / 1-mismatch hits, -L 22 -i S,1,1.15 seeds, -D 15 -R 2 extension, deterministic per-read random stream; equal to real bowtie2 2.5.2 on every compared axis; the default since R21b, so a read the real tool leaves unaligned adds no depth and tied loci are drawn as bowtie2 draws them); placementMode 'exhaustive' / 'exhaustive-local' = the exhaustive affine-gap DP within pigeonhole seed windows that was the default before R21b (aligns reads real bowtie2 leaves unaligned; ties at the leftmost locus). Gapped model: read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (minMapq, samtools depth -Q) and by base quality (qualities + minBaseQuality, samtools depth -q).",
   "inputSchema": {
     "type": "object",
