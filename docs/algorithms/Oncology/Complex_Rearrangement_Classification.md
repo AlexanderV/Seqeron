@@ -64,8 +64,9 @@ leave ≥ 3 footprints after padding every breakend by 10 Mb. `ChainFraction` co
 
 ### 2.4 First-pass screens
 
-- `ClassifyComplexRearrangement`: chromothripsis pattern when the profile has ≥ 10 copy-number changes [3][4] over 2–3 states [1] and
-  ≥ 6 clustered SVs [2]. Confidence is the tier of the longest two-state run (≥ 7 High, 4–6 Low) [2].
+- `ClassifyComplexRearrangement`: chromothripsis pattern when the profile has ≥ 10 copy-number changes [4] over 2–3 states [1], a
+  two-state run of ≥ 4 segments [2] and ≥ 6 clustered SVs [2]. Confidence is the tier of that run (≥ 7 High, 4–6 Low) [2]. Ten is the
+  lowest of the examples in review [4] ("say, 10, 20, or 50"), not a calibrated cutoff; the study it cites [3] states no threshold.
 - `TestBreakpointClustering`: criterion A. Clustered when the Kolmogorov–Smirnov test rejects the exponential null (p < 0.05) **and**
   the distances are over-dispersed (CV > 1; regular spacing also rejects the null, with CV < 1).
 
@@ -74,7 +75,7 @@ leave ≥ 3 footprints after padding every breakend by 10 Mb. `ChainFraction` co
 | ID | Invariant |
 |----|-----------|
 | INV-01 | Copy-number change count ∈ [0, n−1] for n segments. |
-| INV-02 | Screen = Chromothripsis ⇒ 2–3 states, ≥ 10 changes, ≥ 6 SVs. |
+| INV-02 | Screen = Chromothripsis ⇔ 2–3 states, ≥ 10 changes, ≥ 6 SVs and confidence other than None. |
 | INV-03 | Screen confidence: High iff the longest two-state run ≥ 7; Low iff 4–6; else None. |
 | INV-04 | A profile with > 3 states never passes the screen. |
 | INV-05 | IsClustered ⇔ CV > 1 and p < 0.05; equal gaps are never clustered. |
@@ -157,7 +158,7 @@ published method does; this makes it conservative.
 | Case | Behaviour |
 |------|-----------|
 | Empty / single segment | 0 changes, no oscillation |
-| Staircase 1,2,3,1,2,3,… | oscillation length 2, confidence None |
+| Staircase 1,2,3,1,2,3,… | oscillation length 2, confidence None, not called |
 | Equal neighbouring segments | merged |
 | < 3 breakpoints, or all at one position | not clustered, p = NaN |
 | No copy-number segments | regions reported, not called (except sarcoma rule iii) |

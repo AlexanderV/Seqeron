@@ -28,6 +28,7 @@ Finds intersecting (overlapping) regions between two sets of BED records. Return
 | `contentB` | string | Yes | Second BED format content (reference features) |
 | `sameStrand` | boolean | No | bedtools `-s`: only same-strand (`+`/`-`) overlaps (default false) |
 | `format` | string | No | BED format of both contents (default `auto`, see [bed_parse](bed_parse.md)) |
+| `widenZeroLength` | boolean | No (false) | bedtools 2.31.1 handling of zero-length features (widened by one base on each side); default: empty half-open intervals |
 
 ## Output Schema
 

@@ -1,0 +1,400 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bisulfite_mbias",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ComputeMBias",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L135",
+  "description": "M-bias table of aligned bisulfite reads (Bismark methylation extractor M-bias.txt; Hansen 2012): methylated and unmethylated call counts per read number, context (CpG/CHG/CHH) and 1-based read position in sequencing orientation, used to choose the ignore* end trimming of methylation_from_bisulfite. Give bisulfiteReads (single-end) or readPairs (paired-end).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceSequence": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Reference DNA sequence"
+      },
+      "bisulfiteReads": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "readSequence": {
+              "type": "string"
+            },
+            "startPosition": {
+              "type": "integer",
+              "description": "0-based start on the reference"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false,
+              "description": "Read of the original bottom strand (G→A in forward orientation)"
+            },
+            "complementaryStrand": {
+              "type": "boolean",
+              "default": false,
+              "description": "CTOT/CTOB read of a non-directional library"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Phred+33 qualities in the orientation of readSequence"
+            }
+          },
+          "required": [
+            "readSequence",
+            "startPosition"
+          ]
+        },
+        "description": "Single-end bisulfite reads; not together with readPairs"
+      },
+      "readPairs": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "read1": {
+              "type": "object",
+              "properties": {
+                "readSequence": {
+                  "type": "string"
+                },
+                "startPosition": {
+                  "type": "integer",
+                  "description": "0-based start on the reference"
+                },
+                "reverseStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Read of the original bottom strand (G→A in forward orientation)"
+                },
+                "complementaryStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "CTOT/CTOB read of a non-directional library"
+                },
+                "qualities": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phred+33 qualities in the orientation of readSequence"
+                }
+              },
+              "required": [
+                "readSequence",
+                "startPosition"
+              ]
+            },
+            "read2": {
+              "type": "object",
+              "properties": {
+                "readSequence": {
+                  "type": "string"
+                },
+                "startPosition": {
+                  "type": "integer",
+                  "description": "0-based start on the reference"
+                },
+                "reverseStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Read of the original bottom strand (G→A in forward orientation)"
+                },
+                "complementaryStrand": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "CTOT/CTOB read of a non-directional library"
+                },
+                "qualities": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phred+33 qualities in the orientation of readSequence"
+                }
+              },
+              "required": [
+                "readSequence",
+                "startPosition"
+              ]
+            }
+          },
+          "required": [
+            "read1",
+            "read2"
+          ]
+        },
+        "description": "Paired-end reads; not together with bisulfiteReads"
+      },
+      "ignoreFivePrime": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Bases ignored at the 5' end of every read (read 1 of a pair); default 0"
+      },
+      "ignoreThreePrime": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Bases ignored at the 3' end (read 1); default 0"
+      },
+      "ignoreFivePrimeRead2": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Paired-end: bases ignored at the 5' end of read 2; default 0"
+      },
+      "ignoreThreePrimeRead2": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Paired-end: bases ignored at the 3' end of read 2; default 0"
+      },
+      "includeOverlap": {
+        "type": "boolean",
+        "default": false,
+        "description": "Paired-end: count the overlap of the two mates twice (--include_overlap); default false"
+      },
+      "minBaseQuality": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "description": "Skip calls of bases with Phred quality below this value (needs qualities); default 0 = off"
+      }
+    },
+    "required": [
+      "referenceSequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readNumber": {
+              "type": "integer"
+            },
+            "context": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "methylated": {
+              "type": "integer"
+            },
+            "unmethylated": {
+              "type": "integer"
+            },
+            "methylationLevel": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "readNumber",
+            "context",
+            "position",
+            "methylated",
+            "unmethylated"
+          ]
+        }
+      }
+    },
+    "required": [
+      "positions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Reference sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Give either bisulfiteReads or readPairs (non-empty)"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid trimming, quality or read-pair input"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One read with a methylated and an unmethylated CpG",
+      "input": {
+        "referenceSequence": "ACGTACGTAC",
+        "bisulfiteReads": [
+          {
+            "readSequence": "ACGTATGTAC",
+            "startPosition": 0
+          }
+        ]
+      },
+      "output": {
+        "positions": [
+          {
+            "readNumber": 1,
+            "context": "CpG",
+            "position": 1,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CpG",
+            "position": 2,
+            "methylated": 1,
+            "unmethylated": 0,
+            "methylationLevel": 1
+          },
+          {
+            "readNumber": 1,
+            "context": "CpG",
+            "position": 3,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CpG",
+            "position": 4,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CpG",
+            "position": 5,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CpG",
+            "position": 6,
+            "methylated": 0,
+            "unmethylated": 1,
+            "methylationLevel": 0
+          },
+          {
+            "readNumber": 1,
+            "context": "CHG",
+            "position": 1,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHG",
+            "position": 2,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHG",
+            "position": 3,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHG",
+            "position": 4,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHG",
+            "position": 5,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHG",
+            "position": 6,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHH",
+            "position": 1,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHH",
+            "position": 2,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHH",
+            "position": 3,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHH",
+            "position": 4,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHH",
+            "position": 5,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          },
+          {
+            "readNumber": 1,
+            "context": "CHH",
+            "position": 6,
+            "methylated": 0,
+            "unmethylated": 0,
+            "methylationLevel": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -65,7 +65,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     and < 2 segments ⇒ 0                                          (§2.2, INV-01)
 ///   • oscillating-segment count = transitions + 1 when > 0, else 0  (§3.2, §4.1)
 ///   • Chromothripsis ⇔ distinct states ∈ [2, 3] AND oscillations ≥ 10 AND
-///     SV burden ≥ 6                                                 (§4.1, INV-02)
+///     SV burden ≥ 6 AND confidence ≠ None                           (§2.4, INV-02)
 ///   • a monotone / >3-distinct-state profile is NEVER Chromothripsis (INV-04)
 ///   • confidence = High iff oscillating segments ≥ 7; Low iff in [4, 6]; None
 ///     iff < 4                                                       (§3.2, INV-03)
@@ -130,6 +130,7 @@ public sealed class OncologyStructuralVariantFuzzTests
                 "Chromothripsis ⇒ ≥10 oscillations first-pass screen (INV-02)");
             r.StructuralVariantCount.Should().BeGreaterThanOrEqualTo(MinSvBurden,
                 "Chromothripsis ⇒ ≥6 clustered SV burden (INV-02)");
+            r.Confidence.Should().NotBe(ChromothripsisConfidence.None, "Chromothripsis ⇒ a two-state run of ≥4 segments (INV-02)");
         }
     }
 
@@ -469,12 +470,10 @@ public sealed class OncologyStructuralVariantFuzzTests
     [Test]
     public void ClassifyComplexRearrangement_ThreeStateProfile_StillEligible_FourStateNot()
     {
-        // The hallmark cap is ≤ 3 distinct states. A 3-state oscillating profile
-        // (2,1,3,2,1,3,…) with ≥10 oscillations + SV burden is STILL Chromothripsis
-        // (states ∈ [2,3]); adding a 4th state breaks the hallmark ⇒ NotComplex
-        // (INV-02/INV-04 distinct-state boundary).
-        var threeState = new[] { 2, 1, 3, 2, 1, 3, 2, 1, 3, 2, 1, 3 }; // 11 transitions, 3 states
-        var fourState = new[] { 2, 1, 3, 4, 2, 1, 3, 4, 2, 1, 3, 4 };  // 11 transitions, 4 states
+        // The hallmark cap is ≤ 3 distinct states. A profile that oscillates between two states (run of 6) and
+        // visits a third is still called; a 4th state breaks the hallmark ⇒ NotComplex (INV-02/INV-04).
+        var threeState = new[] { 2, 1, 2, 1, 2, 1, 3, 2, 1, 3, 2, 1 }; // 11 transitions, 3 states
+        var fourState = new[] { 2, 1, 2, 1, 2, 1, 3, 4, 1, 3, 2, 1 };  // 11 transitions, 4 states
 
         var threeResult = ClassifyComplexRearrangement(
             new ComplexRearrangementInput(threeState, StructuralVariantCount: 8));

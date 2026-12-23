@@ -23,6 +23,7 @@ public sealed class BgzfReader : Stream
     private readonly byte[] _compressed = new byte[MaxBlockSize];
     private long _blockOffset;       // compressed offset of the loaded block
     private long _nextBlockOffset;   // compressed offset of the block after it
+    private long _dataEndOffset;     // compressed offset after the last block that held data
     private int _blockLength;
     private int _position;           // uncompressed offset within the loaded block
 
@@ -59,6 +60,9 @@ public sealed class BgzfReader : Stream
         ? (_blockOffset << 16) | (uint)_position
         : _nextBlockOffset << 16;
 
+    // Start of the block following the last data block read so far (where htslib's bgzf_tell stays at the end).
+    internal long VirtualDataEnd => _dataEndOffset << 16;
+
     /// <summary>Moves to a virtual file offset (<c>coffset &lt;&lt; 16 | uoffset</c>).</summary>
     public void SeekVirtual(long virtualOffset)
     {
@@ -84,11 +88,7 @@ public sealed class BgzfReader : Stream
     /// <summary>True when the (seekable) file ends with the 28-byte BGZF end-of-file marker block.</summary>
     public bool HasEofMarker()
     {
-        ReadOnlySpan<byte> marker =
-        [
-            0x1f, 0x8b, 0x08, 0x04, 0, 0, 0, 0, 0, 0xff, 0x06, 0, 0x42, 0x43, 0x02, 0, 0x1b, 0, 0x03, 0,
-            0, 0, 0, 0, 0, 0, 0, 0
-        ];
+        var marker = BgzfWriter.EofMarker;
         long saved = _stream.Position;
         if (_stream.Length - _start < marker.Length)
             return false;
@@ -205,6 +205,8 @@ public sealed class BgzfReader : Stream
         _nextBlockOffset += blockSize;
         _blockLength = length2;
         _position = 0;
+        if (length2 > 0)
+            _dataEndOffset = _nextBlockOffset;
         return true;
     }
 
