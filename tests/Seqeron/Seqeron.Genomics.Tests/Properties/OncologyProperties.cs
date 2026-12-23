@@ -9277,7 +9277,7 @@ public class OncologyProperties
             Assert.That(a.Fields, Is.EqualTo(new[] { "02", "01" }));
             Assert.That(OncologyAnalyzer.ParseHlaAllele("HLA-A*24:02:01:02N").Suffix, Is.EqualTo(OncologyAnalyzer.HlaExpressionSuffix.Null));
 
-            Assert.Throws<FormatException>(() => OncologyAnalyzer.ParseHlaAllele("A*02:01"), "Missing HLA- prefix.");
+            Assert.Throws<FormatException>(() => OncologyAnalyzer.ParseHlaAllele("CYP2D6*04:01"), "No HLA- prefix and not an HLA gene.");
             Assert.Throws<FormatException>(() => OncologyAnalyzer.ParseHlaAllele("HLA-A*02"), "Only one field.");
             Assert.Throws<FormatException>(() => OncologyAnalyzer.ParseHlaAllele("HLA-A*02:01:01:01:01"), "Five fields.");
             Assert.Throws<FormatException>(() => OncologyAnalyzer.ParseHlaAllele("HLA-A*0X:01"), "Non-numeric field.");

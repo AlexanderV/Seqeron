@@ -15,6 +15,118 @@ public static partial class PopulationGeneticsAnalyzer
     private const int DefaultAncestrySeed = 43;                // ADMIXTURE default --seed
     private const double DefaultAncestryPenaltyEpsilon = 0.1;  // ADMIXTURE default -e (1.3.0 output)
 
+    /// <summary>Sex of an individual as coded in a PLINK .fam file (1 male, 2 female, otherwise unknown).</summary>
+    public enum AncestrySex
+    {
+        /// <summary>Sex not known.</summary>
+        Unknown = 0,
+
+        /// <summary>Male.</summary>
+        Male = 1,
+
+        /// <summary>Female.</summary>
+        Female = 2,
+    }
+
+    /// <summary>
+    /// Which genotypes are haploid (ADMIXTURE <c>--haploid</c>; manual 1.3, section 2.13 "Haploid data analysis").
+    /// </summary>
+    /// <param name="Specification">
+    /// The argument of <c>--haploid</c>: <c>*</c> (all data), or <c>sex:chromosomes</c> with sex <c>male</c>,
+    /// <c>female</c> or <c>*</c> and chromosomes <c>*</c> or a comma-separated list, e.g. <c>male:23,24</c>.
+    /// </param>
+    /// <param name="Sexes">One sex per individual, in input order; required when the sex is male or female.</param>
+    /// <param name="SnpChromosomes">Chromosome of every SNP, compared as text; required when chromosomes are listed.</param>
+    /// <remarks>
+    /// <para>
+    /// A haploid genotype is one allele, so it is coded as the homozygous genotype of that allele (0 or 2; 1 is an
+    /// error) and contributes half of the diploid term to the log-likelihood: ln Σ_k q_k f_kj or
+    /// ln Σ_k q_k (1−f_kj). ADMIXTURE 1.3.0 reports the same likelihood and estimates.
+    /// </para>
+    /// <para>
+    /// A sex of <c>*</c> covers every individual, including those of unknown sex, as the manual states ("All data is
+    /// haploid"); the 1.3.0 binary treats individuals with .fam sex 0 as diploid even then.
+    /// </para>
+    /// </remarks>
+    public sealed record AncestryHaploidy(
+        string Specification,
+        IReadOnlyList<AncestrySex>? Sexes = null,
+        IReadOnlyList<string>? SnpChromosomes = null);
+
+    // Likelihood weight of a haploid genotype: one allele instead of two.
+    private const double HaploidGenotypeWeight = 0.5;
+
+    // The parsed --haploid argument applied to a data set; yields the per-SNP likelihood weights of an individual.
+    private sealed class AncestryHaploidMask
+    {
+        private readonly AncestrySex? _sex;          // null = every sex
+        private readonly bool[] _snps;               // SNPs on a haploid chromosome
+        private readonly IReadOnlyList<AncestrySex>? _sexes;
+
+        public AncestryHaploidMask(AncestryHaploidy haploidy, int individuals, int snps)
+        {
+            ArgumentNullException.ThrowIfNull(haploidy.Specification);
+            string[] parts = haploidy.Specification == "*" ? ["*", "*"] : haploidy.Specification.Split(':');
+            if (parts.Length != 2)
+                throw Invalid(haploidy, "expected * or sex:chromosomes");
+            _sex = parts[0] switch
+            {
+                "*" => null,
+                "male" => AncestrySex.Male,
+                "female" => AncestrySex.Female,
+                _ => throw Invalid(haploidy, "the sex must be male, female or *"),
+            };
+
+            _snps = new bool[snps];
+            if (parts[1] == "*")
+            {
+                Array.Fill(_snps, true);
+            }
+            else
+            {
+                var listed = parts[1].Split(',').ToHashSet(StringComparer.Ordinal);
+                if (listed.Any(c => c.Length == 0 || !c.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '.')))
+                    throw Invalid(haploidy, "the chromosomes must be * or a comma-separated list of names");
+                var chromosomes = haploidy.SnpChromosomes
+                    ?? throw Invalid(haploidy, "the chromosome of every SNP is required");
+                if (chromosomes.Count != snps)
+                    throw Invalid(haploidy, "one chromosome per SNP is required");
+                for (int snp = 0; snp < snps; snp++)
+                    _snps[snp] = chromosomes[snp] is { } name && listed.Contains(name);
+            }
+
+            if (_sex is not null)
+            {
+                _sexes = haploidy.Sexes ?? throw Invalid(haploidy, "the sex of every individual is required");
+                if (_sexes.Count != individuals)
+                    throw Invalid(haploidy, "one sex per individual is required");
+            }
+        }
+
+        private static ArgumentException Invalid(AncestryHaploidy haploidy, string reason) =>
+            new($"Haploid specification '{haploidy.Specification}': {reason}.", nameof(haploidy));
+
+        // Null when every genotype of the individual is diploid.
+        public double[]? Weights(int individual, string individualId, IReadOnlyList<int> genotypes)
+        {
+            if (_sex is { } sex && _sexes![individual] != sex)
+                return null;
+
+            var weights = new double[_snps.Length];
+            for (int snp = 0; snp < weights.Length; snp++)
+            {
+                weights[snp] = _snps[snp] ? HaploidGenotypeWeight : 1;
+                if (_snps[snp] && genotypes[snp] == 1)
+                {
+                    throw new ArgumentException(
+                        $"Hemizygous genotypes must be coded as homozygous for the observed allele: individual " +
+                        $"'{individualId}' is heterozygous at haploid SNP {snp}.", nameof(genotypes));
+                }
+            }
+            return weights;
+        }
+    }
+
     /// <summary>
     /// Parameters of the moving block bootstrap (ADMIXTURE <c>-B</c>; Alexander et al. 2009, "Standard errors").
     /// Blocks of <c>h</c> consecutive SNPs are drawn with replacement until ⌈J/h⌉ blocks are assembled, the first
@@ -75,6 +187,9 @@ public static partial class PopulationGeneticsAnalyzer
 
         /// <summary>Penalty shape ε in (0, 1) (ADMIXTURE <c>-e</c>, default 0.1).</summary>
         public double Epsilon { get; init; } = DefaultAncestryPenaltyEpsilon;
+
+        /// <summary>Haploid genotypes (ADMIXTURE <c>--haploid</c>); null = all diploid.</summary>
+        public AncestryHaploidy? Haploidy { get; init; }
     }
 
     /// <summary>Block-bootstrap uncertainty of the ancestry proportions (ADMIXTURE <c>.Q_se</c> and <c>.Q_bias</c>).</summary>
@@ -199,6 +314,8 @@ public static partial class PopulationGeneticsAnalyzer
     /// For each fold its genotypes are masked as missing, the model is re-estimated from the full-data estimate with
     /// <paramref name="iterations"/> iterations (ADMIXTURE <c>-c</c>, default 3), every masked genotype is predicted
     /// by μ = 2 Σ_k q_ik f_kj, and the deviance residuals are averaged over all masked entries of all folds.
+    /// The residual of a haploid genotype (<see cref="AncestryHaploidy"/>) is the binomial deviance of its single
+    /// allele, half of d(g, μ). ADMIXTURE 1.3.0 instead reports an error of 0 when all data are haploid.
     /// The fold assignment comes from the seed of <paramref name="options"/> and does not reproduce ADMIXTURE's
     /// random stream, so errors agree with ADMIXTURE statistically, not digit by digit.
     /// </remarks>
@@ -274,7 +391,7 @@ public static partial class PopulationGeneticsAnalyzer
                 double predicted = 0;
                 for (int k = 0; k < populations; k++)
                     predicted += state.Q[i][k] * state.F[k][snp];
-                sum += BinomialDevianceResidual(list[i].Genotypes[snp], 2 * predicted);
+                sum += fit.Model.Weight(i, snp) * BinomialDevianceResidual(list[i].Genotypes[snp], 2 * predicted);
                 count++;
             }
             foldErrors[fold] = sum / count;
@@ -392,9 +509,16 @@ public static partial class PopulationGeneticsAnalyzer
                 f[k][snp] = ClipFrequency(random.NextDouble(), AncestryParameterFloor);
         }
 
+        var haploid = options.Haploidy is null
+            ? null
+            : new AncestryHaploidMask(options.Haploidy, individuals.Count, snps);
+        var weights = new double[]?[individuals.Count];
+        for (int i = 0; i < weights.Length; i++)
+            weights[i] = haploid?.Weights(i, individuals[i].IndividualId, genotypes[i]);
+
         var fixedQ = references?.Select(r => r >= 0).ToArray();
-        var model = new AncestryModel(genotypes, informative, populations, AncestryParameterFloor, fixedF: false,
-            fixedQ, options.Lambda, options.Epsilon);
+        var model = new AncestryModel(genotypes, informative, weights, populations, AncestryParameterFloor,
+            fixedF: false, fixedQ, options.Lambda, options.Epsilon);
         var state = new AncestryState(q, f);
         if (options.MaxIterations > 0)
         {
@@ -468,6 +592,7 @@ public static partial class PopulationGeneticsAnalyzer
     /// <param name="tolerance">Stopping tolerance of the point estimate.</param>
     /// <param name="lambda">Penalty strength, as in <see cref="EstimateAncestry"/>.</param>
     /// <param name="epsilon">Penalty shape, as in <see cref="EstimateAncestry"/>.</param>
+    /// <param name="haploidy">Haploid genotypes, as in <see cref="EstimateAncestry"/>.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">Invalid input (see <see cref="EstimateAncestry"/>) or block size.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option out of range.</exception>
@@ -478,7 +603,8 @@ public static partial class PopulationGeneticsAnalyzer
         int maxIterations = 100,
         double tolerance = AncestryLogLikelihoodTolerance,
         double lambda = 0,
-        double epsilon = DefaultAncestryPenaltyEpsilon)
+        double epsilon = DefaultAncestryPenaltyEpsilon,
+        AncestryHaploidy? haploidy = null)
     {
         ArgumentNullException.ThrowIfNull(individuals);
         ArgumentNullException.ThrowIfNull(referencePops);
@@ -490,7 +616,7 @@ public static partial class PopulationGeneticsAnalyzer
             throw new ArgumentException("At least one individual and one reference population are required.", nameof(individuals));
 
         var estimates = EstimateAncestry(
-            list, references, maxIterations, AncestryAlgorithm.BlockRelaxation, tolerance, lambda, epsilon).ToList();
+            list, references, maxIterations, AncestryAlgorithm.BlockRelaxation, tolerance, lambda, epsilon, haploidy).ToList();
         if (estimates.Count != list.Count)
             throw new ArgumentException("Every individual needs one genotype per reference SNP.", nameof(individuals));
 
@@ -502,7 +628,9 @@ public static partial class PopulationGeneticsAnalyzer
         var f = references.Select(r => r.AlleleFrequencies.ToArray()).ToArray();
         var genotypes = list.Select(x => x.Genotypes).ToArray();
         var informative = genotypes.Select(g => InformativeAncestrySnps(g, references)).ToArray();
-        var model = new AncestryModel(genotypes, informative, ids.Length, 0, fixedF: true, null, lambda, epsilon);
+        var haploid = haploidy is null ? null : new AncestryHaploidMask(haploidy, list.Count, snps);
+        var weights = list.Select((x, i) => haploid?.Weights(i, x.IndividualId, x.Genotypes)).ToArray();
+        var model = new AncestryModel(genotypes, informative, weights, ids.Length, 0, fixedF: true, null, lambda, epsilon);
 
         var summary = BootstrapAncestry(model, new AncestryState(q, f), AncestryAlgorithm.BlockRelaxation,
             3, list.Select(x => x.IndividualId).ToList(), ids, bootstrap, blockSize);
@@ -679,14 +807,17 @@ public static partial class PopulationGeneticsAnalyzer
 
     // The likelihood of one data set and the fixed-point maps of its maximization.
     private sealed class AncestryModel(
-        IReadOnlyList<int>[] genotypes, int[][] informative, int populations, double floor, bool fixedF,
-        bool[]? fixedQ, double lambda, double epsilon)
+        IReadOnlyList<int>[] genotypes, int[][] informative, double[]?[] weights, int populations, double floor,
+        bool fixedF, bool[]? fixedQ, double lambda, double epsilon)
     {
+        // Likelihood weight of one genotype: 1, or 1/2 when it is haploid.
+        public double Weight(int individual, int snp) => weights[individual]?[snp] ?? 1;
+
         // The same data with the selected genotypes treated as missing (cross-validation).
         public AncestryModel Mask(Func<int, int, bool> masked) => new(
             genotypes,
             informative.Select((snps, i) => snps.Where(snp => !masked(i, snp)).ToArray()).ToArray(),
-            populations, floor, fixedF, fixedQ, lambda, epsilon);
+            weights, populations, floor, fixedF, fixedQ, lambda, epsilon);
 
         private bool KeepsQ(int individual) =>
             informative[individual].Length == 0 || (fixedQ is not null && fixedQ[individual]);
@@ -715,7 +846,8 @@ public static partial class PopulationGeneticsAnalyzer
                 resampled[i] = row;
                 called[i] = rowCalled.ToArray();
             }
-            return new AncestryModel(resampled, called, populations, floor, fixedF, fixedQ, lambda, epsilon);
+            var resampledWeights = weights.Select(row => row is null ? null : columns.Select(c => row[c]).ToArray()).ToArray();
+            return new AncestryModel(resampled, called, resampledWeights, populations, floor, fixedF, fixedQ, lambda, epsilon);
         }
 
         private static List<(string, IReadOnlyList<double>)> Panels(double[][] f) =>
@@ -726,7 +858,7 @@ public static partial class PopulationGeneticsAnalyzer
             var panels = Panels(state.F);
             var values = new double[genotypes.Length];
             Parallel.For(0, genotypes.Length, i =>
-                values[i] = AncestryLogLikelihood(genotypes[i], informative[i], panels, state.Q[i]));
+                values[i] = AncestryLogLikelihood(genotypes[i], informative[i], panels, state.Q[i], weights[i]));
             return values.Sum();
         }
 
@@ -742,7 +874,7 @@ public static partial class PopulationGeneticsAnalyzer
                     q[i] = state.Q[i];
                     return;
                 }
-                q[i] = AncestryEmStep(genotypes[i], informative[i], panels, state.Q[i]);
+                q[i] = AncestryEmStep(genotypes[i], informative[i], panels, state.Q[i], weights[i]);
                 ProjectOntoFlooredSimplex(q[i], floor);
             });
 
@@ -763,9 +895,9 @@ public static partial class PopulationGeneticsAnalyzer
                     {
                         double frequency = state.F[k][snp];
                         if (g > 0)
-                            one[k] += g * state.Q[i][k] * frequency / allele1;
+                            one[k] += Weight(i, snp) * g * state.Q[i][k] * frequency / allele1;
                         if (g < 2)
-                            two[k] += (2 - g) * state.Q[i][k] * (1 - frequency) / allele2;
+                            two[k] += Weight(i, snp) * (2 - g) * state.Q[i][k] * (1 - frequency) / allele2;
                     }
                 }
 
@@ -803,9 +935,9 @@ public static partial class PopulationGeneticsAnalyzer
                     q[i] = state.Q[i];
                     return;
                 }
-                double current = AncestryLogLikelihood(genotypes[i], informative[i], panels, state.Q[i]);
+                double current = AncestryLogLikelihood(genotypes[i], informative[i], panels, state.Q[i], weights[i]);
                 (q[i], _) = AncestrySqpStep(genotypes[i], informative[i], panels, state.Q[i],
-                    current - AncestryPenalty(state.Q[i], lambda, epsilon), floor, lambda, epsilon);
+                    current - AncestryPenalty(state.Q[i], lambda, epsilon), floor, lambda, epsilon, weights[i]);
             });
 
             if (fixedF)
@@ -841,9 +973,9 @@ public static partial class PopulationGeneticsAnalyzer
                 }
                 int g = genotypes[i][snp];
                 if (g > 0)
-                    value += g * Math.Log(allele1);
+                    value += Weight(i, snp) * g * Math.Log(allele1);
                 if (g < 2)
-                    value += (2 - g) * Math.Log(allele2);
+                    value += Weight(i, snp) * (2 - g) * Math.Log(allele2);
             }
             return value;
         }
@@ -862,8 +994,9 @@ public static partial class PopulationGeneticsAnalyzer
                     allele2 += q[i][k] * (1 - f[k]);
                 }
                 int g = genotypes[i][snp];
-                double first = (g > 0 ? g / allele1 : 0) - (g < 2 ? (2 - g) / allele2 : 0);
-                double second = (g > 0 ? g / (allele1 * allele1) : 0) + (g < 2 ? (2 - g) / (allele2 * allele2) : 0);
+                double weight = Weight(i, snp);
+                double first = weight * ((g > 0 ? g / allele1 : 0) - (g < 2 ? (2 - g) / allele2 : 0));
+                double second = weight * ((g > 0 ? g / (allele1 * allele1) : 0) + (g < 2 ? (2 - g) / (allele2 * allele2) : 0));
                 for (int a = 0; a < populations; a++)
                 {
                     gradient[a] += q[i][a] * first;

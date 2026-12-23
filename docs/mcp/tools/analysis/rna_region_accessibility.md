@@ -23,7 +23,7 @@ hard-constraint ratio `exp(-(G_constrained - G_ensemble)/RT)`. It is not the sli
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs#L323](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L323)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L367](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L367)
 - Algorithm: [Turner_McCaskill_Partition_Function.md](../../../algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md)
 - Evidence: [RNA-ACCESS-001-Evidence.md](../../../Evidence/RNA-ACCESS-001-Evidence.md)
 

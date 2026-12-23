@@ -26,7 +26,6 @@
 | `ehh` | Population | `PopulationGeneticsAnalyzer.CalculateEhh(haplotypes, handling, missingAlleles)` | [doc](../../../../docs/mcp/tools/population/ehh.md) |
 | `ehh_decay` | Population | `PopulationGeneticsAnalyzer.CalculateEhhDecay` | [doc](../../../../docs/mcp/tools/population/ehh_decay.md) |
 | `estimate_ancestry` | Population | `PopulationGeneticsAnalyzer.EstimateAncestry` | [doc](../../../../docs/mcp/tools/population/estimate_ancestry.md) |
-| `estimate_ancestry_unsupervised` | Population | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` | [doc](../../../../docs/mcp/tools/population/estimate_ancestry_unsupervised.md) |
 | `f_statistics` | Population | `PopulationGeneticsAnalyzer.CalculateFStatistics` | [doc](../../../../docs/mcp/tools/population/f_statistics.md) |
 | `filter_variants_by_maf` | Population | `PopulationGeneticsAnalyzer.FilterByMAF` | [doc](../../../../docs/mcp/tools/population/filter_variants_by_maf.md) |
 | `fst` | Population | `PopulationGeneticsAnalyzer.CalculateFst` | [doc](../../../../docs/mcp/tools/population/fst.md) |

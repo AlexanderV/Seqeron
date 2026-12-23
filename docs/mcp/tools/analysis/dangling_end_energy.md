@@ -23,7 +23,7 @@ over A/C/G/U (ViennaRNA's 'N' column); a non-canonical closing pair returns `0.0
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L585](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L585)
+- Source: [RnaSecondaryStructure.cs#L678](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L678)
 
 ## Input Schema
 

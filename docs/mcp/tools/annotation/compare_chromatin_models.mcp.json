@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "compare_chromatin_models",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CompareModels",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L341",
+  "description": "Best emission correlation between the states of models (ChromHMM CompareModels).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceModel": {
+        "type": "string",
+        "description": "ChromHMM model file text"
+      },
+      "models": {
+        "type": "array",
+        "description": "Model file texts"
+      }
+    },
+    "required": [
+      "referenceModel",
+      "models"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "bestCorrelation": {
+        "type": "array",
+        "description": "[referenceState][model]"
+      }
+    },
+    "required": [
+      "bestCorrelation"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A model lacks the reference marks (ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "referenceModel": "<model text>",
+        "models": [
+          "<model text>"
+        ]
+      }
+    }
+  ]
+}

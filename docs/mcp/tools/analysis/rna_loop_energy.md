@@ -18,7 +18,7 @@ Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop betw
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L754](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L754)
+- Source: [RnaSecondaryStructure.cs#L849](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L849)
 
 ## Input Schema
 
