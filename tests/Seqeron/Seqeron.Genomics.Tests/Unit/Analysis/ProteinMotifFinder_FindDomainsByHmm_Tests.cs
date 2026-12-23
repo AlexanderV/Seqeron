@@ -1311,4 +1311,27 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
         using var reader = new System.IO.StreamReader(stream);
         return reader.ReadToEnd();
     }
+
+    // A NaN cut-off compares false with every score: rejected instead of a silent empty (or unfiltered) result.
+    [Test]
+    public void DomainThresholds_NaN_Throw()
+    {
+        const string protein = "ACDEFGHIKLMNPQRSTVWY";
+        var profile = ProteinMotifFinder.GetBundledDomainProfile("PF00018");
+        var targets = new[] { (Name: "t", Sequence: protein) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => ProteinMotifFinder.FindDomainsByHmm(protein, double.NaN), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ProteinMotifFinder.FindDomainHitsByHmm(protein, 1, double.NaN), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ProteinMotifFinder.FindDomainHitsByHmm(protein, double.NaN), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ProteinMotifFinder.FindDomainEnvelopes(protein, double.NaN), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => profile.HmmSearch(targets, new Plan7ProfileHmm.HmmSearchOptions(E: double.NaN)),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => profile.HmmSearch(targets, new Plan7ProfileHmm.HmmSearchOptions(DomT: double.NaN)),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => profile.RunHmmerFilters(protein, new Plan7ProfileHmm.Plan7SearchOptions(true, double.NaN, 1e-3, 1e-5, true)),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+        });
+    }
 }

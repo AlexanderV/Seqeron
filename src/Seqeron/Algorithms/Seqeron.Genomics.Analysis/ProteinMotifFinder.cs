@@ -968,8 +968,11 @@ public static partial class ProteinMotifFinder
     public static SignalPeptide? PredictSignalPeptide(
         string proteinSequence,
         bool prokaryote = false,
-        double minWeight = DefaultMinWeight) =>
-        PredictSignalPeptide(proteinSequence, new SignalPeptideScanOptions(prokaryote, minWeight));
+        double minWeight = DefaultMinWeight)
+    {
+        ThrowIfNotANumber(minWeight, nameof(minWeight));
+        return PredictSignalPeptide(proteinSequence, new SignalPeptideScanOptions(prokaryote, minWeight));
+    }
 
     /// <summary>
     /// Predicts the signal-peptide cleavage site with explicit scan options, e.g.
@@ -983,7 +986,7 @@ public static partial class ProteinMotifFinder
     /// (with <see cref="SignalPeptideScanOptions.TruncatedWindows"/>: only when it is null or empty).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1, or the threshold is NaN.</exception>
     public static SignalPeptide? PredictSignalPeptide(string proteinSequence, SignalPeptideScanOptions options)
     {
         (int Site, double Score)? best = null;
@@ -1003,7 +1006,7 @@ public static partial class ProteinMotifFinder
     /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
     /// <param name="options">Scan options; <c>null</c> = the <c>sigcleave</c> defaults.</param>
     /// <returns>The accepted sites; empty when there is none or the sequence has fewer than 15 residues.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1, or the threshold is NaN.</exception>
     public static IReadOnlyList<SignalPeptide> FindSignalPeptideCleavageSites(
         string proteinSequence,
         SignalPeptideScanOptions? options = null)
@@ -1030,6 +1033,7 @@ public static partial class ProteinMotifFinder
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SearchLength, 1);
+        ThrowIfNotANumber(options.MinWeight, nameof(options));
 
         var sites = new List<(int Site, double Score)>();
         if (string.IsNullOrEmpty(proteinSequence) || (!options.TruncatedWindows && proteinSequence.Length < WeightMatrixColumns))
@@ -1189,10 +1193,18 @@ public static partial class ProteinMotifFinder
     /// the peak (maximum) window mean within the segment. Empty when the sequence is null/empty or
     /// shorter than <paramref name="windowSize"/>.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is NaN.</exception>
     public static IEnumerable<(int Start, int End, double Score)> PredictTransmembraneHelices(
         string proteinSequence,
         int windowSize = DefaultTransmembraneWindow,
         double threshold = DefaultTransmembraneThreshold)
+    {
+        ThrowIfNotANumber(threshold, nameof(threshold));
+        return ScanTransmembraneHelices(proteinSequence, windowSize, threshold);
+    }
+
+    private static IEnumerable<(int Start, int End, double Score)> ScanTransmembraneHelices(
+        string proteinSequence, int windowSize, double threshold)
     {
         if (string.IsNullOrEmpty(proteinSequence) || windowSize <= 0 || proteinSequence.Length < windowSize)
             yield break;
@@ -1265,12 +1277,14 @@ public static partial class ProteinMotifFinder
     /// <param name="windowSize">Window centred on each residue (default 21).</param>
     /// <param name="threshold">Cutoff on the normalized TOP-IDP score (default 0.542).</param>
     /// <returns>0-based inclusive <c>Start</c>/<c>End</c> and the highest per-residue score of each region.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1, or <paramref name="threshold"/> is
+    /// NaN.</exception>
     public static IEnumerable<(int Start, int End, double Score)> PredictDisorderedRegions(
         string proteinSequence,
         int windowSize = 21,
         double threshold = DefaultDisorderThreshold)
     {
+        ThrowIfNotANumber(threshold, nameof(threshold));
         var prediction = DisorderPredictor.PredictDisorderRegions(proteinSequence, windowSize, threshold);
         return prediction.DisorderedRegions.Select(region => (
             region.Start,
@@ -1515,8 +1529,12 @@ public static partial class ProteinMotifFinder
     /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minBitScore"/> is NaN.</exception>
     public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence, double minBitScore)
-        => ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore));
+    {
+        ThrowIfNotANumber(minBitScore, nameof(minBitScore));
+        return ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore));
+    }
 
     /// <summary>
     /// The <c>hmmsearch</c> full-sequence bit score of a protein against one bundled Pfam profile HMM: local multihit
@@ -1592,11 +1610,20 @@ public static partial class ProteinMotifFinder
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="databaseSize">Z — number of target sequences searched.</param>
     /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN, or
+    /// <paramref name="minBitScore"/> is NaN.</exception>
     public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(string proteinSequence, double databaseSize, double minBitScore)
     {
         ThrowIfInvalidDatabaseSize(databaseSize);
+        ThrowIfNotANumber(minBitScore, nameof(minBitScore));
         return SearchBundledProfiles(proteinSequence, databaseSize, minBitScore);
+    }
+
+    // Every comparison with NaN is false: a NaN cut-off would silently accept nothing (or everything).
+    private static void ThrowIfNotANumber(double value, string parameterName)
+    {
+        if (double.IsNaN(value))
+            throw new ArgumentOutOfRangeException(parameterName, value, "The threshold must be a number.");
     }
 
     private static void ThrowIfInvalidDatabaseSize(double databaseSize)
@@ -1658,9 +1685,11 @@ public static partial class ProteinMotifFinder
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="minBitScore">Minimum per-domain bit score to report an envelope. Default 10 bits.</param>
     /// <returns>The per-domain envelope hits across all bundled families, in ascending start order.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minBitScore"/> is NaN.</exception>
     public static IReadOnlyList<DomainEnvelopeHit> FindDomainEnvelopes(
         string proteinSequence, double minBitScore = DefaultHmmMinBitScore)
     {
+        ThrowIfNotANumber(minBitScore, nameof(minBitScore));
         var hits = new List<DomainEnvelopeHit>();
         if (string.IsNullOrEmpty(proteinSequence))
             return hits;

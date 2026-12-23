@@ -73,6 +73,7 @@ with it as printed on the test set of 69 proteins and three Pfam profiles.
 | 1005 | E-value limits, z and domZ must be greater than 0 |
 | 1006 | The text is not a valid HMMER3 amino-acid profile |
 | 1007 | The profile has no `STATS LOCAL` lines, or not the requested cutoff line |
+| 1008 | Score thresholds and `f1`/`f2`/`f3` must be numbers (NaN is rejected) |
 
 ## Examples
 

@@ -60,6 +60,7 @@ For bacterial proteins use `prokaryote: true` with `minWeight: 7.5` (the PSORT t
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1002 | `searchLength` must be at least 1 |
+| 1003 | `minWeight` must be a number (NaN is rejected) |
 
 ## Examples
 

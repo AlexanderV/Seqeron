@@ -25,7 +25,7 @@ of the original paper, to look for a signal peptide only. For bacterial proteins
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1007](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1007)
+- Source: [ProteinMotifFinder.cs#L1010](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1010)
 
 ## Input Schema
 
@@ -50,6 +50,7 @@ of the original paper, to look for a signal peptide only. For bacterial proteins
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1002 | `searchLength` must be at least 1 |
+| 1003 | `minWeight` must be a number (NaN is rejected) |
 
 ## Examples
 

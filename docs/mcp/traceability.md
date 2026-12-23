@@ -286,8 +286,8 @@
 | find_orthologs | Analysis | ComparativeGenomics.FindOrthologs | ComparativeGenomics.cs#L222 | 0/0 | – | – | Build-Ready |
 | find_palindromes | Analysis | RepeatFinder.FindPalindromes | RepeatFinder.cs#L5826 | 0/0 | – | – | Build-Ready |
 | find_promoter_elements_by_matrix | Analysis | MotifFinder.FindPromoterElementsByMatrix / MotifFinder.FindPromoterElementsByNativeCutoff (`cutoff: "native"`, MotifFinder.BucherNative.cs#L123) | MotifFinder.PromoterMatrices.cs#L89 | 2/2 | ✓ | ✓ | Ready |
-| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1449 | 0/0 | – | – | Build-Ready |
-| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1338 | 0/0 | – | – | Build-Ready |
+| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1463 | 0/0 | – | – | Build-Ready |
+| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1352 | 0/0 | – | – | Build-Ready |
 | find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L276 | 0/0 | – | – | Build-Ready |
 | find_reciprocal_best_hits | Analysis | ComparativeGenomics.FindReciprocalBestHits | ComparativeGenomics.cs#L260 | 0/0 | – | – | Build-Ready |
 | find_regulatory_elements | Analysis | MotifFinder.FindRegulatoryElements | MotifFinder.cs#L1051 | 0/0 | – | – | Build-Ready |
@@ -341,7 +341,7 @@
 | predict_rna_structure | Analysis | RnaSecondaryStructure.PredictStructure | RnaSecondaryStructure.cs#L1729 | 0/0 | – | – | Build-Ready |
 | predict_sigma70_promoters | Analysis | MotifFinder.PredictSigma70Promoters | MotifFinder.Sigma70Promoters.cs#L149 | 1/1 | ✓ | ✓ | Ready |
 | predict_signal_peptide | Analysis | ProteinMotifFinder.PredictSignalPeptide | ProteinMotifFinder.cs#L968 | 0/0 | – | – | Build-Ready |
-| predict_transmembrane_helices | Analysis | ProteinMotifFinder.PredictTransmembraneHelices | ProteinMotifFinder.cs#L1192 | 0/0 | – | – | Build-Ready |
+| predict_transmembrane_helices | Analysis | ProteinMotifFinder.PredictTransmembraneHelices | ProteinMotifFinder.cs#L1197 | 0/0 | – | – | Build-Ready |
 | prosite_to_regex | Analysis | ProteinMotifFinder.ConvertPrositeToRegex | ProteinMotifFinder.cs#L582 | 0/0 | – | – | Build-Ready |
 | pseudoknot_orders | Analysis | RnaSecondaryStructure.AssignPseudoknotOrders | RnaSecondaryStructure.cs#L1991 | 3/3 | ✓ | ✓ | Ready |
 | pwm_score_pvalue | Analysis | MotifFinder.PwmScorePValue | MotifFinder.PwmPValue.cs#L89 | 4/4 | ✓ | ✓ | Ready |
@@ -373,10 +373,10 @@
 | rna_to_dot_bracket | Analysis | RnaSecondaryStructure.ToDotBracket | RnaSecondaryStructure.cs#L1917 | 3/3 | ✓ | ✓ | Ready |
 | rna_window_mfe | Analysis | RnaSecondaryStructure.CalculateWindowMfe | RnaSecondaryStructure.WindowMfe.cs#L148 | 3/3 | ✓ | ✓ | Ready |
 | rna_loop_energy | Analysis | RnaSecondaryStructure.CalculateLoopEnergy | RnaSecondaryStructure.cs#L754 | 2/2 | ✓ | ✓ | Ready |
-| find_signal_peptide_cleavage_sites | Analysis | ProteinMotifFinder.FindSignalPeptideCleavageSites | ProteinMotifFinder.cs#L1007 | 3/3 | ✓ | ✓ | Ready |
+| find_signal_peptide_cleavage_sites | Analysis | ProteinMotifFinder.FindSignalPeptideCleavageSites | ProteinMotifFinder.cs#L1010 | 3/3 | ✓ | ✓ | Ready |
 | prosite_expected_matches | Analysis | ProteinMotifFinder.ExpectedRandomMatches | ProteinMotifFinder.cs#L460 | 6/6 | ✓ | ✓ | Ready |
 | coiled_coil_profile | Analysis | ProteinMotifFinder.PredictCoiledCoilProfile | ProteinMotifFinder.CoiledCoils.cs#L227 | 4/4 | ✓ | ✓ | Ready |
-| find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1596 | 3/3 | ✓ | ✓ | Ready |
+| find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1615 | 3/3 | ✓ | ✓ | Ready |
 | hmmsearch | Analysis | Plan7ProfileHmm.HmmSearch | Plan7ProfileHmm.HmmSearch.cs#L65 | 8/8 | ✓ | ✓ | Ready |
 | scan_prosite_database | Analysis | ProteinMotifFinder.FindPrositeEntryMatches | ProteinMotifFinder.PrositeDatabase.cs#L276 | 5/5 | ✓ | ✓ | Ready |
 | scan_prosite_profile | Analysis | ProteinMotifFinder.ReadPrositeProfile | ProteinMotifFinder.PrositeProfiles.cs#L87 | 6/6 | ✓ | ✓ | Ready |
