@@ -1646,7 +1646,8 @@ public static partial class OncologyAnalyzer
     /// <item>5' breakpoint in the 5'UTR: no coding region in the 5' part → <c>.</c> (NotPredicted);</item>
     /// <item>5' breakpoint in the 3'UTR, or the 5' stop codon is part of the transcribed 5' bases (<paramref name="stopRetained"/>, any site but CDS):
     /// <c>stop-codon</c>; without retained stop an intergenic 5' breakpoint has no 5' transcript → NotPredicted;</item>
-    /// <item>5' breakpoint outside the CDS with no coding base upstream (<c>fivePrimeCodingBases == 0</c>): NotPredicted;</item>
+    /// <item>5' breakpoint at a reported non-CDS site with no coding base upstream (<c>fivePrimeCodingBases == 0</c>): NotPredicted
+    /// (an unreported site, <see langword="null"/>, is unknown and is not treated as non-CDS);</item>
     /// <item>fewer than 3 coding bases upstream (no complete upper-case 5' codon) → <c>out-of-frame</c>;</item>
     /// <item>3' breakpoint in the 3'UTR, intergenic without a retained gene, or fewer than 3 retained 3' coding bases (no complete
     /// in-frame codon after the junction; a stop codon is not upper case) → <c>out-of-frame</c>;</item>
@@ -1677,7 +1678,9 @@ public static partial class OncologyAnalyzer
             return BreakpointFrameStatus.StopCodon;
         }
 
-        if (site5 != BreakpointSite.Cds && fivePrimeCodingBases == 0)
+        // Only an explicitly reported non-CDS site carries the Arriba "no coding base upstream" meaning; an unreported site (null)
+        // is unknown, not "outside the CDS", so zero coding bases there fall through to the numeric rule (< 3 bases -> out-of-frame).
+        if (site5 is not null && site5 != BreakpointSite.Cds && fivePrimeCodingBases == 0)
         {
             return BreakpointFrameStatus.NotPredicted;
         }

@@ -84,6 +84,32 @@ public partial class OncologyAnalyzer_ArribaFrameOracle_Tests
         Assert.That(OncologyAnalyzer.AnalyzeBreakpoint(new Break("A", "B", Site.Cds, Site.Intergenic, 15, 0)).FrameStatus, Is.EqualTo(BFrame.OutOfFrame));
     }
 
+    // WP11 / F55: pinned FsCheck counterexamples (replay seeds in the comments) of the frame-oracle properties.
+
+    [Test]
+    public void DetectFusions_UnreportedSite_ZeroUpstreamCodingBases_IsOutOfFrame_NotNotPredicted()
+    {
+        // Counterexample of DetectFusions_ReadingFrame_FollowsCodonPhaseOracle (RET/KIF5B, coding=0, phase=2, no site info).
+        // An unreported site (null) is unknown, not "outside the CDS": the Arriba "no coding base upstream -> '.'" rule needs a
+        // reported non-CDS site; with fewer than 3 upstream bases Arriba has no complete upper-case 5' codon -> out-of-frame.
+        var cand = new OncologyAnalyzer.FusionCandidate("RET", "KIF5B", 8, 0, 16, 0, 2);
+        var call = OncologyAnalyzer.DetectFusions(new[] { cand }).Single();
+        Assert.That(call.ReadingFrame, Is.EqualTo(Frame.OutOfFrame));
+        // The same candidate with a reported non-CDS 5' site keeps the Arriba '.' call.
+        var intron = cand with { Site5Prime = Site.Intron, Site3Prime = Site.Cds };
+        Assert.That(OncologyAnalyzer.DetectFusions(new[] { intron }).Single().ReadingFrame, Is.EqualTo(Frame.Unknown));
+    }
+
+    [TestCase(Site.Exon, Site.Cds, 2, 2)]            // seed (10018159783009269501,5281972774635506545,82)
+    [TestCase(Site.Cds, Site.FivePrimeUtr, 2, 2)]    // seed (10390371909093880033,1430574971592737213,74)
+    [TestCase(Site.Utr, Site.Cds, 1, 1)]             // seed (8604967780709519543,8716614165506888699,43)
+    public void AnalyzeBreakpoint_FewerThanThreeUpstreamCodingBases_IsOutOfFrame_EvenWhenPhaseMatches(Site s5, Site s3, int coding, int phase)
+    {
+        // Stale property oracle (plain (coding - phase) mod 3 == 0 called these in-frame); executed Arriba: < 3 coding bases = no
+        // complete upper-case 5' codon -> out-of-frame (see AnalyzeBreakpoint_FewerThanOneCompleteFivePrimeCodon_OutOfFrame).
+        Assert.That(OncologyAnalyzer.AnalyzeBreakpoint(new Break("GENE5", "GENE3", s5, s3, coding, phase)).FrameStatus, Is.EqualTo(BFrame.OutOfFrame));
+    }
+
     [Test]
     public void ReadThrough_UsesHgncHyphenDesignation_Bruford2021()
     {

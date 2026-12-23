@@ -5797,7 +5797,7 @@ public class OncologyProperties
         from split5 in Gen.Choose(0, 20)
         from split3 in Gen.Choose(0, 20)
         from disc in Gen.Choose(0, 20)
-        from coding in Gen.Choose(-1, 400)
+        from coding in Gen.Frequency((1, Gen.Choose(-1, 5)), (3, Gen.Choose(-1, 400)))
         from phase in Gen.Choose(-1, 2)
         from ldas in Gen.Elements<bool?>(null, false, true)
         select new OncologyAnalyzer.FusionCandidate(g5, g3, split5, split3, disc, coding, phase, LargeAnchorSupport: ldas);
@@ -6329,13 +6329,18 @@ public class OncologyProperties
     private static Gen<string> DnaStringGen(int length) =>
         Gen.Elements('A', 'C', 'G', 'T').ArrayOf(length).Select(cs => new string(cs));
 
-    /// <summary>An arbitrary breakpoint for AnalyzeBreakpoint: random sites and a valid codon phase (0..2).</summary>
+    /// <summary>
+    /// An arbitrary breakpoint for AnalyzeBreakpoint: random sites, a valid codon phase (0..2), coding-base counts biased towards
+    /// the 0..5 boundary of the Arriba "complete codon" rule, and the optional retained-stop / 3' retained-coding-base fields.
+    /// </summary>
     private static Arbitrary<OncologyAnalyzer.FusionBreakpoint> BreakpointArbitrary() =>
         (from site5 in Gen.Elements(Enum.GetValues<OncologyAnalyzer.BreakpointSite>())
          from site3 in Gen.Elements(Enum.GetValues<OncologyAnalyzer.BreakpointSite>())
-         from coding in Gen.Choose(0, 300)
+         from coding in Gen.Frequency((1, Gen.Choose(0, 5)), (1, Gen.Choose(0, 300)))
          from phase in Gen.Choose(0, 2)
-         select new OncologyAnalyzer.FusionBreakpoint("GENE5", "GENE3", site5, site3, coding, phase)).ToArbitrary();
+         from stop in Gen.Elements(false, true)
+         from r3 in Gen.Frequency((2, Gen.Constant(-1)), (1, Gen.Choose(0, 5)), (1, Gen.Choose(0, 300)))
+         select new OncologyAnalyzer.FusionBreakpoint("GENE5", "GENE3", site5, site3, coding, phase, stop, r3)).ToArbitrary();
 
     /// <summary>
     /// A protein-prediction problem: two short DNA CDS sequences with in-range junction offsets
@@ -6355,8 +6360,9 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-1 + INV-2 (P, checklist "reading frame correctly derived"): AnalyzeBreakpoint reports
-    /// BreakpointInCoding iff both sites are CDS; a frame call is made only then and equals InFrame ⟺
-    /// (coding − phase) mod 3 == 0, OutOfFrame otherwise; non-coding junctions are NotPredicted. Sites are
+    /// BreakpointInCoding iff both sites are CDS; the frame call follows the Arriba site table (WP5 executed oracle):
+    /// InFrame ⟺ ≥ 3 coding bases on each side of the junction and (coding − phase) mod 3 == 0, OutOfFrame otherwise;
+    /// 5'UTR / intergenic-without-stop 5' breakpoints are NotPredicted, 3'UTR (or retained stop) is StopCodon. Sites are
     /// carried through unchanged. (TestSpec §3 INV-1/2)
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -6368,13 +6374,32 @@ public class OncologyProperties
 
             bool bothCoding = bp.Site5Prime == OncologyAnalyzer.BreakpointSite.Cds
                               && bp.Site3Prime == OncologyAnalyzer.BreakpointSite.Cds;
-            // Independent oracle of the Arriba reading_frame site table (annotate_protein_domains.cpp).
+            // Independent oracle of the Arriba reading_frame site table (annotate_protein_domains.cpp, get_fusion_peptide_sequence /
+            // is_in_frame; verified by executing the compiled Arriba code, WP5 harness, see OncologyAnalyzer_ArribaFrameOracle_Tests):
+            //  * a residue is upper case (in-frame evidence) only when all three bases come from one partner, so < 3 coding bases
+            //    upstream, or < 3 retained 3' coding bases, give out-of-frame whatever the phase;
+            //  * a 5' breakpoint in a non-CDS site with no coding base upstream has no peptide ('.'), unless the stop codon is retained.
             OncologyAnalyzer.BreakpointFrameStatus expected;
-            if (bp.Site5Prime is OncologyAnalyzer.BreakpointSite.FivePrimeUtr or OncologyAnalyzer.BreakpointSite.Intergenic)
+            var s5 = bp.Site5Prime;
+            var s3 = bp.Site3Prime;
+            bool nonCds5 = s5 != OncologyAnalyzer.BreakpointSite.Cds;
+            if (s5 == OncologyAnalyzer.BreakpointSite.FivePrimeUtr)
                 expected = OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
-            else if (bp.Site5Prime == OncologyAnalyzer.BreakpointSite.ThreePrimeUtr)
+            else if (s5 == OncologyAnalyzer.BreakpointSite.ThreePrimeUtr)
                 expected = OncologyAnalyzer.BreakpointFrameStatus.StopCodon;
-            else if (bp.Site3Prime is OncologyAnalyzer.BreakpointSite.ThreePrimeUtr or OncologyAnalyzer.BreakpointSite.Intergenic)
+            else if (s5 == OncologyAnalyzer.BreakpointSite.Intergenic)
+                expected = bp.FivePrimeStopCodonRetained
+                    ? OncologyAnalyzer.BreakpointFrameStatus.StopCodon
+                    : OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+            else if (nonCds5 && bp.FivePrimeStopCodonRetained)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.StopCodon;
+            else if (nonCds5 && bp.FivePrimeCodingBases == 0)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+            else if (s3 == OncologyAnalyzer.BreakpointSite.ThreePrimeUtr
+                     || (s3 == OncologyAnalyzer.BreakpointSite.Intergenic && bp.ThreePrimeCodingBases < 3)
+                     || (bp.ThreePrimeCodingBases is >= 0 and < 3))
+                expected = OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
+            else if (bp.FivePrimeCodingBases < 3)
                 expected = OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
             else
                 expected = (bp.FivePrimeCodingBases - bp.ThreePrimeStartPhase) % 3 == 0
@@ -6386,7 +6411,7 @@ public class OncologyProperties
                       && result.Site5Prime == bp.Site5Prime
                       && result.Site3Prime == bp.Site3Prime;
             return ok.Label($"sites={bp.Site5Prime}/{bp.Site3Prime} coding={bp.FivePrimeCodingBases} phase={bp.ThreePrimeStartPhase}: " +
-                $"frame={result.FrameStatus} (expected {expected}), inCoding={result.BreakpointInCoding}");
+                $"stop={bp.FivePrimeStopCodonRetained} r3={bp.ThreePrimeCodingBases}: frame={result.FrameStatus} (expected {expected}), inCoding={result.BreakpointInCoding}");
         });
     }
 
