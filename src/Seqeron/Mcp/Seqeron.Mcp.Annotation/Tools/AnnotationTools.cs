@@ -1041,7 +1041,12 @@ public partial class AnnotationTools
             t.TranscriptId, t.GeneId, t.GeneName, t.Chromosome,
             t.Start, t.End, t.Strand,
             exons, codingExons,
-            t.CdsStart, t.CdsEnd);
+            t.CdsStart, t.CdsEnd)
+        {
+            CdsPhase = t.CdsPhase,
+            CdsStartNotFound = t.CdsStartNotFound,
+            CdsEndNotFound = t.CdsEndNotFound
+        };
     }
 
     private static VariantAnnotationDto ToDto(VariantAnnotator.VariantAnnotation a) =>
