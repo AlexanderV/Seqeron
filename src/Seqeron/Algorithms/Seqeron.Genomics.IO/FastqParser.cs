@@ -517,24 +517,8 @@ public static class FastqParser
     {
         foreach (var record in records)
         {
-            // Header
-            writer.Write('@');
-            writer.Write(record.Id);
-            if (!string.IsNullOrEmpty(record.Description))
-            {
-                writer.Write(' ');
-                writer.Write(record.Description);
-            }
-            writer.WriteLine();
-
-            // Sequence
-            writer.WriteLine(record.Sequence);
-
-            // Quality header
-            writer.WriteLine('+');
-
-            // Quality string
-            writer.WriteLine(record.QualityString);
+            foreach (var line in RecordLines(record))
+                writer.WriteLine(line);
         }
     }
 
@@ -544,14 +528,20 @@ public static class FastqParser
     public static string ToFastqString(FastqRecord record)
     {
         var sb = new StringBuilder();
-        sb.Append('@').Append(record.Id);
-        if (!string.IsNullOrEmpty(record.Description))
-            sb.Append(' ').Append(record.Description);
-        sb.AppendLine();
-        sb.AppendLine(record.Sequence);
-        sb.AppendLine("+");
-        sb.AppendLine(record.QualityString);
+        foreach (var line in RecordLines(record))
+            sb.AppendLine(line);
         return sb.ToString();
+    }
+
+    // The four lines of one record; the single FASTQ layout of the IO writers.
+    internal static IEnumerable<string> RecordLines(FastqRecord record)
+    {
+        yield return string.IsNullOrEmpty(record.Description)
+            ? $"@{record.Id}"
+            : $"@{record.Id} {record.Description}";
+        yield return record.Sequence;
+        yield return "+";
+        yield return record.QualityString;
     }
 
     #endregion

@@ -443,3 +443,9 @@ block, on and after a block boundary, before and inside the end-of-file marker; 
 keys, END, local alleles, reserved tables); vcf-validator 0.10.2 `record.cpp` and binary run on the same records.
 `bcftools view` and pysam fail on every cut, also on a block boundary ("no BGZF EOF marker"); `bgzip -t`, `gzip -t`
 and `tabix` accept the boundary cut. Corpus of 1002 files: diagnostics unchanged.
+
+## VCF 4.5 base modifications (F137)
+
+Source: samtools/hts-specs `VCFv4.5.tex`, "Individual format field format", the GT key and the reserved keys
+(read 2026-12-23). The four example records are the oracle (values per record: 1, 3, 2 + 2, 5); htslib and
+vcf-validator 0.10.2 do not check these counts.

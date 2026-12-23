@@ -609,6 +609,9 @@ public static partial class VcfParser
             string type = hasType ? attributes["Type"].Value : "";
             if (hasNumber && !NumberRegex().IsMatch(number) && !(!info && IsFormatOnlyNumber(number, fileFormat)))
                 Add(VcfDiagnosticKind.InvalidMetaValue, id, $"Number='{number}' is not an integer, A, R, G or '.'.");
+            // VCF 4.5: "The ID of all M fields must end with A, C, G, T, U, or N".
+            if (!info && number == "M" && IsFormatOnlyNumber(number, fileFormat) && !IsModificationBase(id))
+                Add(VcfDiagnosticKind.InvalidMetaValue, id, $"A Number=M ID ends with A, C, G, T, U or N, not '{id}'.");
             if (hasType && type is not ("Integer" or "Float" or "Character" or "String") && !(info && type == "Flag"))
                 Add(VcfDiagnosticKind.InvalidMetaValue, id, $"Type='{type}' is not allowed in {key}.");
             if (info && type == "Flag" && hasNumber && number != "0")
@@ -990,6 +993,8 @@ public static partial class VcfParser
                 if (gt >= 0 && gt < values.Length)
                     ploidy = CheckGenotype(values[gt], altCount, sample);
                 int? localAlts = _localAlleles ? CheckLocalAlleles(keys, values, altCount, sample) : null;
+                if (_localAlleles)
+                    CheckBaseModifications(keys, values, fields, sample);
 
                 for (int k = 0; k < keys.Length && k < values.Length; k++)
                 {
@@ -1004,6 +1009,100 @@ public static partial class VcfParser
                 if (_structuralVariantRules && gt == 0)
                     CheckPhasing(keys, values, sample);
             }
+        }
+
+        // VCF 4.5 base modifications (Number=M): a key with values needs GT, has one value for every base of the
+        // genotype's alleles that can carry the modification, and M<id> fractions lie in 0..1.
+        private void CheckBaseModifications(string[] keys, string[] values, string[] fields, int sample)
+        {
+            var alts = fields[4] == "." ? [] : fields[4].Split(',');
+            // A reference block's values apply to the bases of the whole block, which the record does not spell out.
+            bool referenceBlock = alts.Any(a => a is "<*>" or "<NON_REF>");
+            int gt = Array.IndexOf(keys, "GT");
+            bool missingGt = false;
+
+            for (int k = 0; k < keys.Length && k < values.Length; k++)
+            {
+                var key = keys[k];
+                if (values[k] is "" or "." || !_format.TryGetValue(key, out var definition) ||
+                    definition.Number != "M" || !IsModificationBase(key))
+                    continue;
+
+                if (BaseModificationRegex().Match(key) is { Success: true } m && !m.Groups[1].Success)
+                    CheckProbabilities(key, values[k], sample);
+
+                if (gt < 0 || gt >= values.Length || values[gt].Length == 0)
+                {
+                    missingGt = true;
+                    continue;
+                }
+
+                int count = values[k].Split(',').Length;
+                if (!referenceBlock &&
+                    ModificationValueCount(values[gt], fields[3], alts, key[^1]) is long expected && count != expected)
+                {
+                    Add(VcfDiagnosticKind.ValueCount, key,
+                        $"'{key}={values[k]}' has {count} values; GT {values[gt]} has {expected} bases that can carry it.",
+                        sample: sample);
+                }
+            }
+
+            if (missingGt)
+                Add(VcfDiagnosticKind.InvalidGenotype, "GT", "A base modification field needs GT.", sample: sample);
+        }
+
+        // The number of values of one Number=M field: over the GT allele values in order (unphased repeats of an
+        // allele are encoded once, at their first occurrence; missing and symbolic alleles and '*' have no bases),
+        // the bases of the allele that hold the modified base on either strand; 'N' counts both strands of every
+        // base. Null when the number cannot be told (unreadable genotype, a breakend, or an 'N' in the allele).
+        private static long? ModificationValueCount(string genotype, string reference, string[] alts, char modified)
+        {
+            if (!GenotypeRegex().IsMatch(genotype))
+                return null;
+
+            var alleles = SplitAlleles(genotype);
+            var phased = genotype.Where(c => c is '/' or '|').Select(c => c == '|').ToList();
+            // "The first phasing indicator may be omitted and is implicitly defined as / if any phasing indicators
+            // are / and | otherwise."
+            if (genotype[0] is not ('/' or '|'))
+                phased.Insert(0, !genotype.Contains('/'));
+
+            char forward = modified == 'U' ? 'T' : modified;
+            char reverse = SequenceExtensions.GetComplementBase(forward);
+            var unphased = new HashSet<int>();
+            long total = 0;
+            for (int i = 0; i < alleles.Length; i++)
+            {
+                if (alleles[i] == ".")
+                    continue;
+                if (!int.TryParse(alleles[i], NumberStyles.None, CultureInfo.InvariantCulture, out int a) || a > alts.Length)
+                    return null;
+                if (!phased[i] && !unphased.Add(a))
+                    continue;
+
+                var allele = a == 0 ? reference : alts[a - 1];
+                if (allele == "*" || allele.StartsWith('<'))
+                    continue;
+                if (IsBreakend(allele))
+                    return null;
+
+                if (modified == 'N')
+                {
+                    total += 2L * allele.Length;
+                    continue;
+                }
+
+                foreach (char c in allele)
+                {
+                    char upper = char.ToUpperInvariant(c);
+                    if (upper == 'N')
+                        return null;
+                    if (upper == forward || upper == reverse)
+                        total++;
+                }
+            }
+
+            return total;
         }
 
         private int? CheckGenotype(string genotype, int altCount, int sample)

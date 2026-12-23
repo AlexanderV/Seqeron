@@ -10,7 +10,9 @@ namespace Seqeron.Genomics.IO;
 /// and a BGZF file must also end with the end-of-file marker block, as <c>bcftools</c> and pysam require
 /// (a cut on a block boundary leaves a valid gzip file).
 /// </summary>
-internal static class CompressedTextInput
+/// <remarks>Public so that readers outside the IO layer use it instead of <c>GZipStream</c>, which returns a
+/// truncated input as if it were whole.</remarks>
+public static class CompressedTextInput
 {
     /// <summary>
     /// Text input of the sequence, annotation and variant parsers: gzip is recognised by its magic bytes, as zlib
@@ -22,11 +24,14 @@ internal static class CompressedTextInput
     public static Stream OpenDetected(string filePath)
     {
         var file = File.OpenRead(filePath);
-        int first = file.ReadByte();
-        int second = file.ReadByte();
+        Span<byte> magic = stackalloc byte[2];
+        int read = file.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
         file.Position = 0;
-        return first == 0x1f && second == 0x8b ? OpenGzip(file) : file;
+        return HasGzipMagic(magic[..read]) ? OpenGzip(file) : file;
     }
+
+    /// <summary>True when the bytes start with the gzip magic (RFC 1952).</summary>
+    internal static bool HasGzipMagic(ReadOnlySpan<byte> bytes) => bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
 
     /// <summary>
     /// A text input of <c>bedToBigBed</c> (BED, chrom.sizes), chosen by the name as kent <c>lineFileOpen</c> does: a
@@ -34,7 +39,7 @@ internal static class CompressedTextInput
     /// entry. <c>*.Z</c> and <c>*.bz2</c>, which kent hands to <c>gzip -dc</c> and <c>bzip2 -dc</c>, have no decoder
     /// in .NET and are rejected.
     /// </summary>
-    public static Stream Open(string filePath)
+    internal static Stream Open(string filePath)
     {
         if (filePath.EndsWith(".gz", StringComparison.Ordinal))
             return OpenGzip(File.OpenRead(filePath));
@@ -50,7 +55,7 @@ internal static class CompressedTextInput
     /// The uncompressed bytes of a seekable gzip stream; every member is verified when it ends. The missing BGZF
     /// end-of-file marker is not checked here.
     /// </summary>
-    public static Stream Inflate(Stream gzip) => new GzipMembersStream(gzip);
+    internal static Stream Inflate(Stream gzip) => new GzipMembersStream(gzip);
 
     // BGZF goes through BgzfReader, which verifies a block before it hands out any of its bytes, as htslib does;
     // the marker is looked for when the file is opened, as bcftools and pysam do.

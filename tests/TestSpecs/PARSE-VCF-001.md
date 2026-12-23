@@ -300,3 +300,5 @@ PSL, which the 4.4 text requires and that tool accepts.
   offsets, a wrong CRC, trailing data and corrupt blocks.
 - `VcfParser_ReservedValueRules_Tests`: SVTYPE, SVLEN before 4.4, AA / INFO characters, END, VCF 4.5 definitions
   and local alleles.
+- `VcfParser_BaseModification_Tests` (F137): VCF 4.5 `Number=M` counts (the specification's four example records and
+  its counting rules), GT requirement, 0..1 fractions, ID suffix.
